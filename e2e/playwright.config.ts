@@ -66,7 +66,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `bunx vite --port ${webPort} --strictPort`,
+      command: `bunx vite --port ${webPort} --strictPort --bypass-lock`,
       cwd: "../apps/web",
       url: `http://localhost:${webPort}`,
       env: { SCHREIBZEUG_API_URL: `http://localhost:${serverPort}` },
@@ -83,7 +83,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `bunx vite --port ${localWebPort} --strictPort`,
+      command: `bunx vite --port ${localWebPort} --strictPort --bypass-lock`,
       cwd: "../apps/web",
       url: `http://localhost:${localWebPort}`,
       env: { SCHREIBZEUG_API_URL: `http://localhost:${localPort}` },
@@ -117,7 +117,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `bunx vite --port ${E2E_EMBEDDED_WEB_PORT} --strictPort`,
+      command: `bunx vite --port ${E2E_EMBEDDED_WEB_PORT} --strictPort --bypass-lock`,
       cwd: "../apps/web",
       url: `http://localhost:${E2E_EMBEDDED_WEB_PORT}`,
       env: { SCHREIBZEUG_API_URL: `http://localhost:${E2E_EMBEDDED_PORT}` },
@@ -126,7 +126,7 @@ export default defineConfig({
     },
     {
       // The demo: the app with its server in the page, under the path GitHub Pages serves it at (demo.spec.ts).
-      command: `bunx vite --mode demo --port ${E2E_DEMO_WEB_PORT} --strictPort`,
+      command: `bunx vite --mode demo --port ${E2E_DEMO_WEB_PORT} --strictPort --bypass-lock`,
       cwd: "../apps/web",
       url: E2E_DEMO_URL,
       reuseExistingServer: !process.env.CI,
