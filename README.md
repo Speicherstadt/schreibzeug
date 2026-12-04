@@ -2,8 +2,6 @@
 
 <h1>Schreibzeug: the self-hosted, open-source alternative to Google Docs and Microsoft Office</h1>
 
-<sub><i>Schreibzeug</i> is German for “writing things”: pen and paper, the tools you write with.</sub>
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/editor-dark.png">
   <img src="docs/screenshots/editor-light.png" alt="Schreibzeug, a self-hosted Word editor in the browser: a .docx document with a toolbar for paragraph style, font, size, bold, italic, colors, lists and alignment" width="900">
@@ -39,7 +37,7 @@ Together in real time, in the browser or as a desktop app. No document server an
 
 ## Why Schreibzeug?
 
-Cloud office suites keep your documents on someone else's servers and charge per user.
+*Schreibzeug* is German for “writing things”. Cloud office suites keep your documents on someone else's servers and charge per user.
 Self-hosted office suites usually need their own document server next to Nextcloud.
 Schreibzeug is one small server with its own interface and its own file management.
 
