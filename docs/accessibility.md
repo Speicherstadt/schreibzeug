@@ -1,84 +1,84 @@
 ---
 description: >-
-  Barrierefreiheit in Schreibzeug: WCAG 2.2 AA als Ziel für die Oberfläche, die
-  Screenreader-Unterstützung der Engine (aus, solange nicht eingeschaltet, Strg+Alt+Z), Bedienung per
-  Tastatur, wie es geprüft wird und wo ein auf einen Canvas gezeichnetes Dokument an Grenzen stößt.
+  Accessibility in Schreibzeug: WCAG 2.2 AA as the goal for the interface, the engine's screen
+  reader support (off until switched on, Ctrl+Alt+Z), keyboard operation, how it is checked and
+  where a document drawn on a canvas reaches its limits.
 ---
 
-# Barrierefreiheit { #accessibility }
+# Accessibility { #accessibility }
 
-Schreibzeug soll mit einem Screenreader, allein mit der Tastatur und mit großer Schrift benutzbar
-sein. Das Ziel ist **WCAG 2.2 Stufe AA**, der Kern der europäischen Norm EN 301 549 und der
-deutschen BITV 2.0 für öffentliche Stellen. Die Oberfläche um das Dokument besteht deren
-automatische Prüfungen; das Dokument selbst zeichnet die Engine auf einen Canvas, was Grenzen
-setzt, die unten beschrieben sind.
+Schreibzeug should be usable with a screen reader, with the keyboard alone and with large text.
+The goal is **WCAG 2.2 level AA**, the core of the European standard EN 301 549 and of the
+German BITV 2.0 for public bodies. The interface around the document passes their
+automated checks; the document itself is drawn by the engine on a canvas, which sets
+limits that are described below.
 
-## Die Oberfläche { #the-interface }
+## The interface { #the-interface }
 
-- Jeder Button ohne Text hat einen Namen („Fett“, „Kommentare“), Icons neben Text sind vor
-  Screenreadern verborgen, und Meldungen wie „Gespeichert“ oder ein Fehler werden vorgelesen
-  (`role="status"`, `role="alert"`). Die Seite ist als Deutsch ausgezeichnet.
-- **Menüleiste** nach dem [ARIA-Menüleisten-Muster](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/):
-  Links und rechts gehen die Menüs entlang (und wechseln ein offenes), Enter, Leertaste oder unten
-  öffnen ein Menü bei seinem ersten Eintrag, oben und unten gehen hindurch, Pos1 und Ende zum ersten
-  und letzten, Escape zurück zur Menüleiste (`src/ui/menu-bar.tsx`, `src/ui/menu-keys.ts`).
-- **F6 und Umschalt+F6** wechseln zwischen dem Dokument, der Menüleiste und der Werkzeugleiste, wie
-  in Word und LibreOffice. Im Dokument ist Tab ein Tabulator (eine Zelle, ein Formularfeld), also
-  ist F6 der Weg hinaus; er führt zurück zum Cursor, wo er war.
-- **Werkzeugleisten** sind je ein Halt für Tab, wie es das
-  [ARIA-Toolbar-Muster](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) vorsieht: Tab erreicht
-  den zuletzt genutzten Button, die Pfeiltasten, Pos1 und Ende gehen die Buttons entlang; Listen wie
-  die Schriftart behalten ihren eigenen Halt und ihre Pfeiltasten (`src/ui/roving-toolbar.ts`).
-- Die **Tastenkürzel** jedes Editors stehen unter *Hilfe → Tastenkürzel*.
-- Die Eingabe der Engine trägt den Namen der Datei, sodass ein Screenreader sagt, welches Dokument
-  den Fokus hat.
+- Every button without text has a name (“Bold”, “Comments”), icons next to text are hidden from
+  screen readers, and messages like “Saved” or an error are read out
+  (`role="status"`, `role="alert"`). The page is marked up as German.
+- **Menu bar** following the [ARIA menu bar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/):
+  left and right go along the menus (and switch an open one), Enter, Space or down
+  open a menu at its first item, up and down go through it, Home and End to the first
+  and last, Escape back to the menu bar (`src/ui/menu-bar.tsx`, `src/ui/menu-keys.ts`).
+- **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as
+  in Word and LibreOffice. In the document, Tab is a tab (a cell, a form field), so
+  F6 is the way out; it leads back to the cursor where it was.
+- **Toolbars** are one Tab stop each, as the
+  [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
+  the last button used, the arrow keys, Home and End go along the buttons; lists like
+  the font keep their own stop and their arrow keys (`src/ui/roving-toolbar.ts`).
+- Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
+- The engine's input carries the file's name, so a screen reader says which document
+  has focus.
 
-## Screenreader-Unterstützung { #screen-reader-support }
+## Screen reader support { #screen-reader-support }
 
-Die Engine kann vorlesen, was im Dokument geschieht (`common/workerspeech.js`): Sie schreibt in
-einen `aria-live`-Bereich neben ihrer Eingabe, den ein Screenreader ansagt. **Sie ist aus, solange
-sie nicht eingeschaltet wird**, unter *Hilfe → Unterstützung für Screenreader* oder mit
-**Strg+Alt+Z** im Dokument (auf einem Mac auch Strg+Umschalt+Z). Ausgeschaltet hört die Engine nicht
-einmal darauf, es kostet also nichts; eingeschaltet vergleicht sie die Auswahl einmal pro
-Cursorbewegung. Die Wahl wird im Browser gespeichert (`schreibzeug.screenreader`), wie web-apps sie
-speichert.
+The engine can read out what happens in the document (`common/workerspeech.js`): it writes into
+an `aria-live` region next to its input, which a screen reader announces. **It is off until
+it is switched on**, under *Help → Screen reader support* or with
+**Ctrl+Alt+Z** in the document (on a Mac also Ctrl+Shift+Z). Switched off, the engine doesn't even
+listen for it, so it costs nothing; switched on, it compares the selection once per
+cursor movement. The choice is stored in the browser (`schreibzeug.screenreader`), the way
+web-apps stores it.
 
-Was sie vorliest:
+What it reads out:
 
 | | |
 | --- | --- |
-| Textdokumente | mit den Pfeiltasten das Zeichen, mit Strg das Wort, oben und unten die Zeile; eine Auswahl mit „ausgewählt“ |
-| Tabellen | Wert und Adresse der Zelle, einen ausgewählten Bereich von seiner ersten bis zu seiner letzten Zelle, das Blatt beim Wechsel |
-| Präsentationen | die Nummer der Folie, ein ausgewähltes Objekt mit seinem Alternativtext |
-| Bilder und Formen | ihre Art, Text, Titel und Beschreibung (Alternativtext) |
+| Text documents | with the arrow keys the character, with Ctrl the word, up and down the line; a selection with “selected” |
+| Spreadsheets | the cell's value and address, a selected range from its first to its last cell, the sheet when switching |
+| Presentations | the slide number, a selected object with its alt text |
+| Images and shapes | their kind, text, title and description (alt text) |
 
-Die Wörter um den Text („ausgewählt“, „leere Zelle“, „Folie“) sind Deutsch
-(`packages/editor-core/src/screen-reader.ts`); die Engine würde sie auf Englisch sagen.
+The words around the text (“selected”, “empty cell”, “slide”) follow the interface language
+(`apps/web/src/editor/engine-texts.ts`, from `apps/web/messages/`).
 
-## Wie es geprüft wird { #how-it-is-checked }
+## How it is checked { #how-it-is-checked }
 
-`e2e/accessibility.spec.ts` prüft die Anmeldung, die Dateiliste und jeden Editor (Dokument,
-Tabelle, Präsentation, Notiz) mit [axe-core](https://github.com/dequelabs/axe-core) gegen die Regeln
-von WCAG 2.2 AA, hell und dunkel; ein einziger Verstoß lässt es scheitern. Es geht außerdem mit der
-Tastatur durch die Menüleiste und prüft, dass die Screenreader-Unterstützung eine Auswahl auf
-Deutsch vorliest, gemerkt wird und auf Strg+Alt+Z reagiert, dass F6 aus einem Dokument und einer
-Tabelle hinaus und wieder zurück führt und dass eine Werkzeugleiste ein Halt für Tab ist. Die
-anderen End-to-End-Tests finden Elemente so, wie ein Screenreader es tut, nach Rolle und Name.
+`e2e/accessibility.spec.ts` checks sign-in, the file list and every editor (document,
+spreadsheet, presentation, note) with [axe-core](https://github.com/dequelabs/axe-core) against the
+WCAG 2.2 AA rules, light and dark; a single violation makes it fail. It also goes through the
+menu bar with the keyboard and checks that screen reader support reads out a selection in
+German, is remembered and responds to Ctrl+Alt+Z, that F6 leads out of a document and a
+spreadsheet and back again, and that a toolbar is one Tab stop. The
+other end-to-end tests find elements the way a screen reader does, by role and name.
 
-Eine Maschine findet nur einen Teil der Probleme: Ob eine Beschriftung Sinn ergibt und eine Aufgabe
-mit einem Screenreader zu erledigen ist, braucht einen Menschen.
+A machine only finds some of the problems: whether a label makes sense and a task
+can be done with a screen reader takes a human.
 
-## Wo es an Grenzen stößt { #where-it-falls-short }
+## Where it falls short { #where-it-falls-short }
 
-- **Das Dokument ist ein Canvas.** Ein Screenreader hört, was die Engine ansagt, kann aber nicht
-  durch das Dokument browsen: kein Lesemodus, kein „alles vorlesen“, kein Springen zwischen
-  Überschriften. Überschriften, Listenebenen und die Position in einer Tabelle werden nicht
-  angesagt, getippter Text auch nicht.
-- **PDFs** werden gar nicht vorgelesen; die Engine hat für sie keine Beschreibungen.
-- **Alternativtext**, den ein Dokument mitbringt, wird vorgelesen und beim Speichern erhalten; es
-  gibt noch keinen Dialog, um ihn zu einem Bild hinzuzufügen.
-- **Exportierte PDFs** sind nicht getaggt (PDF/UA).
-- Ein vollständiger Durchgang mit NVDA, VoiceOver und TalkBack steht noch aus.
+- **The document is a canvas.** A screen reader hears what the engine announces but cannot
+  browse through the document: no reading mode, no “read all”, no jumping between
+  headings. Headings, list levels and the position in a table are not
+  announced, and neither is typed text.
+- **PDFs** are not read out at all; the engine has no descriptions for them.
+- **Alt text** that a document brings along is read out and kept on save; there
+  is no dialog yet to add it to an image.
+- **Exported PDFs** are not tagged (PDF/UA).
+- A full pass with NVDA, VoiceOver and TalkBack is still pending.
 
-Für eine Erklärung zur Barrierefreiheit heißt das „teilweise konform“, mit den Punkten oben als den
-Inhalten, die nicht barrierefrei sind.
+For an accessibility statement this means “partially compliant”, with the points above as the
+content that is not accessible.

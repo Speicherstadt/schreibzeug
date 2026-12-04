@@ -5,7 +5,7 @@ Schreibzeug: Office-Dateien im Browser (Dokumente, Tabellen, Präsentationen, PD
 `sdkjs` in `packages/editor-core`, die festgelegte Euro-Office-Version in `engine/`.
 
 Die Regeln stehen einmal: Beitragen in [`docs/mitwirken.md`](docs/mitwirken.md), Bauen in
-[`docs/development.md`](docs/development.md), beides auf Deutsch, für Menschen und Agenten. Diese Datei sagt, wo was
+[`docs/development.md`](docs/development.md), beides auf Englisch, für Menschen und Agenten. Diese Datei sagt, wo was
 steht und was nie passieren darf. Sie gilt für jeden Agenten; `CLAUDE.md` verweist nur hierher.
 
 ## Doku
@@ -67,8 +67,8 @@ Mitziehen, was die Änderung berührt, im selben Pull Request, und nur das:
 
 - die Tests (Unit, Integration, Engine, E2E, Zusammenarbeit, Formattreue); ein Bugfix beginnt mit einem
   fehlschlagenden Test;
-- die Seiten in `docs/`, die es beschreiben (Deutsch, eine `x.md` je Seite);
-- das README (nur Deutsch), wenn eine Funktion, die Nutzer sehen, dazukommt, sich ändert oder wegfällt;
+- die Seiten in `docs/`, die es beschreiben (Englisch, eine `x.md` je Seite);
+- das README (nur Englisch), wenn eine Funktion, die Nutzer sehen, dazukommt, sich ändert oder wegfällt;
 - nach einer Änderung am Aussehen die Screenshots: **Actions → Update screenshots → Run workflow**, dann die neuen
   Bilder ansehen.
 
@@ -80,10 +80,10 @@ daran ändert; vor dem Merge ein unabhängiges Review durch einen eigenen Agente
 
 ## Arbeitsweise
 
-- Deutsch für Kommentare, Doku, Commits, Pull Requests und alles, was Nutzer lesen; Bezeichner englisch. Ältere
-  Kommentare und Commits sind englisch; was man anfasst, darf deutsch werden. Die Oberfläche auf Deutsch und Englisch:
-  jeder Text in `apps/web/messages/de.json` und `en.json` (Paraglide, `m.<datei>_<name>()`), im selben Commit, keiner
-  im Code; sonst schlägt `apps/web/i18n.test.ts` fehl (`docs/architecture.md#interface-texts`).
+- Welche Sprache wo (Doku, Kommentare, Commits, Pull Requests, Issues, Bezeichner): `docs/mitwirken.md`, „Language“.
+  Die Oberfläche auf Deutsch und Englisch: jeder Text in `apps/web/messages/de.json` und `en.json` (Paraglide,
+  `m.<datei>_<name>()`), im selben Commit, keiner im Code; sonst schlägt `apps/web/i18n.test.ts` fehl
+  (`docs/architecture.md#interface-texts`).
 - Technik nach `tech-stack.md` in firsttris/workflows, mit diesen Abweichungen:
     - **Bun** als Paketmanager und Laufzeit; Node nur im Playwright-Image und, falls nötig, für den Build der Engine.
     - **SPA und Hono-API statt TanStack Start.** Server-Funktionen gibt es nur, solange der Start-Server läuft; die

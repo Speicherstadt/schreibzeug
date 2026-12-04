@@ -1,9 +1,9 @@
 ---
-title: Word, Excel, PowerPoint und PDF auf dem eigenen Server
-og_title: "Schreibzeug: Fühlt sich vertraut an. Gehört dir."
+title: Word, Excel, PowerPoint and PDF on your own server
+og_title: "Schreibzeug: the self-hosted, open-source alternative to Google Docs and Microsoft Office"
 description: >-
-  Word, Excel, PowerPoint und PDF gemeinsam im Browser oder als Desktop-App bearbeiten – auf
-  deinem eigenen Server, ohne Kosten pro Benutzer. Ein Rundgang in Bildern.
+  Edit Word, Excel, PowerPoint and PDF together in the browser or as a desktop app – on
+  your own server, with no per-user fees. A tour in pictures.
 image: screenshots/editor-light.png
 hide:
   - navigation
@@ -15,79 +15,79 @@ hide:
 
 <div class="showcase-hero" markdown>
 
-# Fühlt sich vertraut an. Gehört dir.
+# The self-hosted, open-source alternative to Google Docs and Microsoft Office
 
-<p class="showcase-claim">Dokumente, Tabellen, Präsentationen und PDFs – gemeinsam in Echtzeit,
-im Browser oder als App auf dem PC. Deine Dateien bleiben bei dir, und sie bleiben, was sie sind:
+<p class="showcase-claim">Documents, spreadsheets, presentations and PDFs – together in real time,
+in the browser or as an app on your PC. Your files stay with you, and they stay what they are:
 .docx, .xlsx, .pptx.</p>
 
-[Rundgang starten](#rundgang){ .md-button .md-button--primary } [Demo ausprobieren](https://schreibzeug.app/demo/){ .md-button } [Alle Funktionen im Detail](overview.md){ .md-button }
+[Start the tour](#rundgang){ .md-button .md-button--primary } [Try the demo](https://schreibzeug.app/demo/){ .md-button } [All features in detail](overview.md){ .md-button }
 
 </div>
 
 <div class="showcase-shot" markdown>
-![Schreibzeug im Browser: ein Word-Dokument mit Werkzeugleiste](screenshots/editor-light.png#only-light){ width="1280" height="800" }
-![Schreibzeug im Browser: ein Word-Dokument mit Werkzeugleiste](screenshots/editor-dark.png#only-dark){ width="1280" height="800" }
+![Schreibzeug in the browser: a Word document with the toolbar](screenshots/editor-light.png#only-light){ width="1280" height="800" }
+![Schreibzeug in the browser: a Word document with the toolbar](screenshots/editor-dark.png#only-dark){ width="1280" height="800" }
 </div>
 
 <div class="showcase-feature" id="rundgang" markdown>
 <div markdown>
-<span class="showcase-kicker">Dokumente · .docx · hell und dunkel</span>
+<span class="showcase-kicker">Documents · .docx · light and dark</span>
 
-## Word im Browser. Ohne Word.
+## Word in the browser. Without Word. { #word-im-browser-ohne-word }
 
-Briefe, Angebote und Verträge schreiben, wie man es kennt: Formatvorlagen, Tabellen, Kopf- und
-Fußzeilen, Inhaltsverzeichnis, Rechtschreibprüfung auf Deutsch. Serienbriefe und PDF-Export
-inklusive. Hell oder dunkel, wie es dir gefällt.
+Write letters, quotes and contracts the way you know: styles, tables, headers and
+footers, table of contents, spell check in German. Mail merge and PDF export
+included. Light or dark, the way you like it.
 </div>
 <div class="showcase-shot" markdown>
-![Ein Word-Dokument im Browser im dunklen Design](screenshots/editor-dark.png#only-light){ width="1280" height="800" loading="lazy" }
-![Ein Word-Dokument im Browser im hellen Design](screenshots/editor-light.png#only-dark){ width="1280" height="800" loading="lazy" }
+![A Word document in the browser in the dark theme](screenshots/editor-dark.png#only-light){ width="1280" height="800" loading="lazy" }
+![A Word document in the browser in the light theme](screenshots/editor-light.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
 <div class="showcase-feature showcase-feature--flip" markdown>
 <div markdown>
-<span class="showcase-kicker">Gemeinsam</span>
+<span class="showcase-kicker">Together</span>
 
-## Zu dritt in einem Dokument. Gleichzeitig.
+## Three people, one document. At once. { #zu-dritt-in-einem-dokument-gleichzeitig }
 
-Jeder sieht die Cursor der anderen, Kommentare kommen live an, Änderungen lassen sich verfolgen
-und annehmen. Schluss mit „Angebot_final_v3_wirklich_final.docx“.
+Everyone sees the others' cursors, comments arrive live, changes can be tracked
+and accepted. No more “Angebot_final_v3_wirklich_final.docx”.
 </div>
 <div class="showcase-shot" markdown>
-![Ein Angebot mit dem Kommentar einer Kollegin und dem Feld zum Antworten](screenshots/comments-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Ein Angebot mit dem Kommentar einer Kollegin und dem Feld zum Antworten](screenshots/comments-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![A quote with a colleague's comment and the box to reply](screenshots/comments-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![A quote with a colleague's comment and the box to reply](screenshots/comments-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
 <div class="showcase-feature" markdown>
 <div markdown>
-<span class="showcase-kicker">Tabellen · .xlsx</span>
+<span class="showcase-kicker">Spreadsheets · .xlsx</span>
 
-## Excel-Tabellen, die Excel-Tabellen bleiben
+## Excel sheets that stay Excel sheets { #excel-tabellen-die-excel-tabellen-bleiben }
 
-Formeln, Zahlenformate, Filter, Diagramme, Pivot-Tabellen und bedingte Formatierung. Die Datei
-bleibt eine echte .xlsx – der Steuerberater öffnet sie in Excel wie immer.
+Formulas, number formats, filters, charts, pivot tables and conditional formatting. The file
+stays a real .xlsx – your accountant opens it in Excel as always.
 </div>
 <div class="showcase-shot" markdown>
-![Eine Preisliste als Tabelle mit Summenformel](screenshots/spreadsheet-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Eine Preisliste als Tabelle mit Summenformel](screenshots/spreadsheet-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![A price list as a spreadsheet with a sum formula](screenshots/spreadsheet-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![A price list as a spreadsheet with a sum formula](screenshots/spreadsheet-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
 <div class="showcase-feature showcase-feature--flip" markdown>
 <div markdown>
-<span class="showcase-kicker">Präsentationen · .pptx</span>
+<span class="showcase-kicker">Presentations · .pptx</span>
 
-## Die Präsentation fürs Kundengespräch
+## The deck for your client meeting { #die-prasentation-furs-kundengesprach }
 
-Folien, Layouts, Designs und Übergänge, Sprechernotizen und eine Bildschirmpräsentation direkt
-aus dem Browser. PowerPoint-Dateien bleiben PowerPoint-Dateien.
+Slides, layouts, themes and transitions, speaker notes and a slideshow right
+from the browser. PowerPoint files stay PowerPoint files.
 </div>
 <div class="showcase-shot" markdown>
-![Eine Präsentation mit Folienliste und Titelfolie](screenshots/presentation-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Eine Präsentation mit Folienliste und Titelfolie](screenshots/presentation-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![A presentation with the slide list and title slide](screenshots/presentation-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![A presentation with the slide list and title slide](screenshots/presentation-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
@@ -95,139 +95,139 @@ aus dem Browser. PowerPoint-Dateien bleiben PowerPoint-Dateien.
 <div markdown>
 <span class="showcase-kicker">PDF</span>
 
-## PDFs ausfüllen, unterschreiben, schwärzen
+## Fill in, sign, redact PDFs { #pdfs-ausfullen-unterschreiben-schwarzen }
 
-Formulare ausfüllen und unterschreiben, markieren und kommentieren, Seiten einfügen und
-entfernen, Vertrauliches schwärzen. Eingescannte Briefe werden per Texterkennung durchsuchbar.
+Fill in and sign forms, highlight and comment, insert and
+remove pages, redact what's confidential. Scanned letters become searchable with text recognition.
 </div>
 <div class="showcase-shot" markdown>
-![Ein Auftragsformular als PDF wird im Browser ausgefüllt](screenshots/pdf-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Ein Auftragsformular als PDF wird im Browser ausgefüllt](screenshots/pdf-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![An order form as a PDF being filled in in the browser](screenshots/pdf-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![An order form as a PDF being filled in in the browser](screenshots/pdf-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
 <div class="showcase-feature showcase-feature--flip" markdown>
 <div markdown>
-<span class="showcase-kicker">Notizen · .md, .txt</span>
+<span class="showcase-kicker">Notes · .md, .txt</span>
 
-## Notizen, die einfach Notizen sind
+## Notes that are just notes { #notizen-die-einfach-notizen-sind }
 
-Markdown mit Live-Vorschau, Checklisten und Tabellen – für Protokolle, To-dos und
-Projektnotizen. Die Datei bleibt Text, Byte für Byte.
+Markdown with live preview, checklists and tables – for minutes, to-dos and
+project notes. The file stays text, byte for byte.
 </div>
 <div class="showcase-shot" markdown>
-![Projektnotizen als Markdown mit Checkliste und Tabelle](screenshots/text-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Projektnotizen als Markdown mit Checkliste und Tabelle](screenshots/text-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![Project notes as Markdown with a checklist and a table](screenshots/text-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![Project notes as Markdown with a checklist and a table](screenshots/text-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
 <div class="showcase-feature" markdown>
 <div markdown>
-<span class="showcase-kicker">Dateien</span>
+<span class="showcase-kicker">Files</span>
 
-## Alle Dateien an einem Ort
+## All your files in one place { #alle-dateien-an-einem-ort }
 
-Ordner, Hochladen, zuletzt geöffnet, Papierkorb. Jede gespeicherte Version lässt sich
-zurückholen – auch die von letzter Woche, bevor jemand den halben Vertrag gelöscht hat.
+Folders, uploads, recently opened, trash. Every saved version can be
+brought back – even last week's, before someone deleted half the contract.
 </div>
 <div class="showcase-shot" markdown>
-![Meine Dateien: Ordner, Word-, Excel-, PDF-, Markdown- und PowerPoint-Dateien](screenshots/files-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Meine Dateien: Ordner, Word-, Excel-, PDF-, Markdown- und PowerPoint-Dateien](screenshots/files-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![My files: folders, Word, Excel, PDF, Markdown and PowerPoint files](screenshots/files-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![My files: folders, Word, Excel, PDF, Markdown and PowerPoint files](screenshots/files-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
 <div class="showcase-feature showcase-feature--flip" markdown>
 <div markdown>
-<span class="showcase-kicker">Teilen</span>
+<span class="showcase-kicker">Sharing</span>
 
-## Teilen mit einem Klick
+## Share in one click { #teilen-mit-einem-klick }
 
-Mit Kollegen oder per Link nach draußen, zum Bearbeiten oder nur zum Ansehen, auf Wunsch
-mit Ablaufdatum. Gäste legen mit einem Klick ein Konto an – ohne Installation, ohne
-Microsoft-Konto. Kein Anhang-Pingpong mehr.
+With colleagues or by link to the outside, to edit or just to view, with an
+expiry date if you like. Guests create an account in one click – no installation, no
+Microsoft account. No more attachment ping-pong.
 </div>
 <div class="showcase-shot" markdown>
-![Einen Ordner mit einem Kollegen und per Link teilen](screenshots/share-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Einen Ordner mit einem Kollegen und per Link teilen](screenshots/share-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![Sharing a folder with a colleague and by link](screenshots/share-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![Sharing a folder with a colleague and by link](screenshots/share-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
 <div class="showcase-feature" markdown>
 <div markdown>
-<span class="showcase-kicker">Neu anlegen</span>
+<span class="showcase-kicker">Create new</span>
 
-## In drei Sekunden zum neuen Dokument
+## A new document in three seconds { #in-drei-sekunden-zum-neuen-dokument }
 
-Neu, Name eintippen, los. Word, Excel, PowerPoint oder eine Notiz – direkt im richtigen
-Ordner.
+New, type a name, go. Word, Excel, PowerPoint or a note – right in the right
+folder.
 </div>
 <div class="showcase-shot" markdown>
-![Ein neues Dokument anlegen](screenshots/new-document-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![Ein neues Dokument anlegen](screenshots/new-document-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![Creating a new document](screenshots/new-document-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![Creating a new document](screenshots/new-document-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 
 <div class="showcase-center" markdown>
 
-## Und warum das alles bei dir besser aufgehoben ist
+## And why it's all better off with you { #und-warum-das-alles-bei-dir-besser-aufgehoben-ist }
 
 </div>
 
 <div class="showcase-cards" markdown>
 <div markdown>
-**🇪🇺 Deine Dateien bleiben bei dir**
+**🇪🇺 Your files stay with you**
 
-Auf deinem Server oder mit der Desktop-App auf deinem eigenen Rechner. Keine US-Cloud, keine
-Telemetrie. DSGVO ohne Bauchschmerzen.
+On your server or with the desktop app on your own computer. No US cloud, no
+telemetry. GDPR (DSGVO) without the headaches.
 </div>
 <div markdown>
-**📄 Echte Office-Dateien**
+**📄 Real Office files**
 
-Eine .docx bleibt eine .docx. Word, Excel und LibreOffice öffnen alles wie vorher – kein
-eigenes Format, kein Lock-in.
+A .docx stays a .docx. Word, Excel and LibreOffice open everything as before – no
+format of its own, no lock-in.
 </div>
 <div markdown>
-**💶 Keine Kosten pro Kopf**
+**💶 No per-head fees**
 
-Kein Abo pro Benutzer. Das ganze Team arbeitet mit, egal wie groß es wird.
+No subscription per user. The whole team works along, however big it gets.
 </div>
 <div markdown>
-**🧾 E-Rechnungen**
+**🧾 E-invoices**
 
-ZUGFeRD-Rechnungen direkt aus dem Rechnungsdokument; E-Rechnungen in PDFs werden gelesen und
-angezeigt.
+ZUGFeRD invoices straight from the invoice document; e-invoices in PDFs are read and
+displayed.
 </div>
 <div markdown>
-**🖥️ Auch als Desktop-App**
+**🖥️ Also as a desktop app**
 
-Für Windows, macOS und Linux – mit den Dateien im eigenen Dokumente-Ordner, ganz ohne Server.
+For Windows, macOS and Linux – with the files in your own Documents folder, no server at all.
 </div>
 <div markdown>
-**🤖 KI, wenn du willst**
+**🤖 AI, if you want it**
 
-Claude und andere Assistenten finden, lesen und schreiben deine Dateien mit deinen Rechten.
-Änderungen an einem offenen Dokument brauchen deine Zustimmung.
+Claude and other assistants find, read and write your files with your permissions.
+Changes to an open document need your approval.
 </div>
 <div markdown>
-**✉️ Passt zu Kontext**
+**✉️ Goes with Kontext**
 
-Zusammen mit [Kontext](https://kontext.email/) die Dokumente neben
-Mail, Kalender und Chat – mit einer Anmeldung.
+Together with [Kontext](https://kontext.email/), your documents sit next to
+mail, calendar and chat – with one sign-in.
 </div>
 <div markdown>
-**🔓 Open Source**
+**🔓 Open source**
 
-Offener Quellcode, gebaut auf der Euro-Office-Engine.
+Open source code, built on the Euro-Office engine.
 </div>
 </div>
 
 <div class="showcase-hero" markdown>
 
-## Office für Betriebe, die arbeiten, statt Lizenzen zu zählen
+## Office for businesses that work instead of counting licenses { #office-fur-betriebe-die-arbeiten-statt-lizenzen-zu-zahlen }
 
-<p class="showcase-claim">Handwerk · Kanzleien und Praxen · Selbstständige · kleine und mittlere
-Betriebe. Made in Europe.</p>
+<p class="showcase-claim">Trades · law firms and practices · freelancers · small and medium-sized
+businesses. Made in Europe.</p>
 
-[Alle Funktionen im Detail](overview.md){ .md-button .md-button--primary } [Mail, Kalender und Chat mit Kontext](https://kontext.email/){ .md-button }
+[All features in detail](overview.md){ .md-button .md-button--primary } [Mail, calendar and chat with Kontext](https://kontext.email/){ .md-button }
 
 </div>

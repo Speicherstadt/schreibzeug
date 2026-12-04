@@ -1,42 +1,42 @@
 # Schreibzeug { #schreibzeug }
 
-Schreibzeug ist eine selbst gehostete Open-Source-Office-Suite: Dokumente, Tabellen, Präsentationen
-und PDFs, gemeinsam in Echtzeit bearbeitet, im Browser oder in einer Desktop-App für Windows, macOS
-und Linux. Es nutzt die Euro-Office-Engine (den Open-Source-Fork von ONLYOFFICE) ohne Document
-Server, und es lässt deine Dateien, was sie sind: .docx, .xlsx, .pptx, .odt, .ods, .odp und .pdf,
-dazu Markdown-Notizen und Textdateien (.md, .txt).
+Schreibzeug is a self-hosted, open-source office suite: documents, spreadsheets, presentations
+and PDFs, edited together in real time, in the browser or in a desktop app for Windows, macOS
+and Linux. It uses the Euro-Office engine (the open-source fork of ONLYOFFICE) without the Document
+Server, and it leaves your files what they are: .docx, .xlsx, .pptx, .odt, .ods, .odp and .pdf,
+plus Markdown notes and text files (.md, .txt).
 
-Einen Rundgang in Bildern für Kunden und Kollegen bietet die [Startseite](index.md); die
-[Demo](https://schreibzeug.app/demo/) führt die Editoren mit Beispieldateien im
-Browser aus, ohne Server ([wie](development.md#the-demo)).
+The [home page](index.md) offers a tour in pictures for customers and colleagues; the
+[demo](https://schreibzeug.app/demo/) runs the editors with sample files in the
+browser, without a server ([how](development.md#the-demo)).
 
-![Der Schreibzeug-Editor mit einem geöffneten Word-Dokument, die Werkzeugleiste über der Seite](screenshots/editor-light.png)
+![The Schreibzeug editor with a Word document open, the toolbar above the page](screenshots/editor-light.png)
 
-## Hier anfangen { #start-here }
-
-| | |
-|---|---|
-| [Installation](installation.md) | den Server mit Docker betreiben: Einstellungen, Reverse Proxy, Backups, Updates, Fehlersuche |
-| [Konten und Teilen](accounts.md) | Registrierung, Rollen, Teilen mit Konten und per Link |
-| [Anmeldung über Kontext](kontext.md) | OpenID Connect, Schreibzeug als „Dokumente“ in Kontext |
-| [Desktop-App](desktop.md) | Dateien auf deinem Rechner ohne Server, oder ein Fenster zu einem Server |
-
-## Benutzen { #using-it }
+## Start here { #start-here }
 
 | | |
 |---|---|
-| [Dateien und Versionen](files.md) | Ordner, Hochladen, Versionen, Papierkorb, Suche (API und MCP) und die Dateien-API |
-| [Zusammenarbeit](collaboration.md) | mehrere Personen in einer Datei, über das Relay des Servers |
-| [PDFs](pdf.md) | Formulare, Notizen, Signaturen, OCR, Seiten, PDF/A |
-| [Markdown- und Textdateien](text.md) | Notizen mit Live-Vorschau, in ihrer eigenen Kodierung und mit ihren Zeilenenden erhalten |
-| [E-Rechnungen](e-invoice.md) | ZUGFeRD und Factur-X: sie lesen und aus einer Rechnung erstellen |
-| [MCP-Server](mcp.md) | Claude Code und andere KI-Assistenten in deinen Dateien |
-| [Barrierefreiheit](accessibility.md) | WCAG 2.2 AA als Ziel, die Menüleiste per Tastatur, die Screenreader-Unterstützung der Engine (Strg+Alt+Z) |
+| [Installation](installation.md) | run the server with Docker: settings, reverse proxy, backups, updates, troubleshooting |
+| [Accounts and sharing](accounts.md) | sign-up, roles, sharing with accounts and by link |
+| [Signing in through Kontext](kontext.md) | OpenID Connect, Schreibzeug as “Documents” in Kontext |
+| [Desktop app](desktop.md) | files on your computer without a server, or a window to a server |
 
-## Wie es gebaut ist { #how-it-is-built }
+## Using it { #using-it }
 
 | | |
 |---|---|
-| [Architektur](architecture.md) | die Workspaces, die Web-App, Screenshots und Formattreue |
-| [Die Bearbeitungs-Engine](engine.md) | wie die Oberfläche `sdkjs` steuert, Funktion für Funktion |
-| [Entwicklung](development.md) | aus dem Quellcode starten, Prüfungen, Tests, Releases |
+| [Files and versions](files.md) | folders, uploading, versions, trash, search (API and MCP) and the files API |
+| [Collaboration](collaboration.md) | several people in one file, through the server's relay |
+| [PDFs](pdf.md) | forms, notes, signatures, OCR, pages, PDF/A |
+| [Markdown and text files](text.md) | notes with live preview, kept in their own encoding and with their line endings |
+| [E-invoices](e-invoice.md) | ZUGFeRD and Factur-X: reading them and creating them from an invoice |
+| [MCP server](mcp.md) | Claude Code and other AI assistants in your files |
+| [Accessibility](accessibility.md) | WCAG 2.2 AA as the goal, the menu bar by keyboard, the engine's screen reader support (Ctrl+Alt+Z) |
+
+## How it is built { #how-it-is-built }
+
+| | |
+|---|---|
+| [Architecture](architecture.md) | the workspaces, the web app, screenshots and format fidelity |
+| [The editing engine](engine.md) | how the interface drives `sdkjs`, function by function |
+| [Development](development.md) | starting from source, checks, tests, releases |
