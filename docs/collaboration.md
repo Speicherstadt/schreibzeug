@@ -1,9 +1,9 @@
-# Zusammenarbeit { #collaboration }
+# Collaboration { #collaboration }
 
-Mehrere Personen bearbeiten dieselbe Datei gleichzeitig. Jeder Editor hat seine eigene Engine; was
-eine Person tippt, erreicht die anderen als Engine-Änderungen, über ein Relay im Schreibzeug-Server.
-Es gibt keinen Document Server: Das Relay spricht den Teil seines Protokolls, den `sdkjs` braucht,
-so wie CryptPad dieselbe Engine ohne einen betreibt.
+Several people edit the same file at the same time. Each editor has its own engine; what
+one person types reaches the others as engine changes, through a relay in the Schreibzeug server.
+There is no Document Server: the relay speaks the part of its protocol that `sdkjs` needs,
+the way CryptPad runs the same engine without one.
 
 ```
 browser A: engine ──fake socket.io──▶ CollabChannel ──WebSocket /api/collab/:fileId──┐
@@ -11,225 +11,225 @@ browser A: engine ──fake socket.io──▶ CollabChannel ──WebSocket /a
 browser B: engine ◀─fake socket.io─── CollabChannel ◀───────────────────── apps/server: hub ─▶ session
 ```
 
-## Einer Sitzung beitreten { #joining-a-session }
+## Joining a session { #joining-a-session }
 
-Das Relay braucht eine Sitzung, wie der Rest der API, und prüft jede Verbindung gegen die Datei;
-der Name, den die anderen sehen, ist der des angemeldeten Benutzers ([Konten](accounts.md)).
+The relay needs a session, like the rest of the API, and checks every connection against the file;
+the name the others see is that of the signed-in user ([Accounts](accounts.md)).
 
-1. Die Editor-Seite öffnet einen WebSocket zu `/api/collab/:fileId` (`joinSession` in
+1. The editor page opens a WebSocket to `/api/collab/:fileId` (`joinSession` in
    `packages/editor-core/src/collab.ts`).
-2. Der Server antwortet mit einer eigenen ersten Nachricht,
-   `{"type":"schreibzeug:session","baseVersion":n}`: der Dateiversion, von der die Sitzung ausging.
-   Die erste Person, die eine Datei öffnet, startet die Sitzung bei der neuesten Version der Datei;
-   alle nach ihr bekommen dieselbe Version.
-3. Die Seite lädt die Bytes dieser Version (`GET /api/files/:id/content?version=n`), konvertiert
-   sie und startet die Engine im Online-Modus. Die Engine authentifiziert sich dann, bekommt alle
-   Änderungen seit dem Start der Sitzung (`authChanges`) und spielt sie darauf ab.
+2. The server answers with a first message of its own,
+   `{"type":"schreibzeug:session","baseVersion":n}`: the file version the session started from.
+   The first person to open a file starts the session at the file's newest version;
+   everyone after them gets the same version.
+3. The page loads the bytes of this version (`GET /api/files/:id/content?version=n`), converts
+   them and starts the engine in online mode. The engine then authenticates, gets all
+   changes since the session started (`authChanges`) and plays them on top.
 
-Alle öffnen dieselben Bytes und wenden dieselben Änderungen in derselben Reihenfolge an, also
-stimmen alle Kopien überein. Ein PDF nimmt denselben Weg, ohne die Konvertierung: Die Engine öffnet
-das PDF selbst, und das Speichern schreibt die Änderungen hinein ([PDFs](pdf.md#together)).
+Everyone opens the same bytes and applies the same changes in the same order, so
+all copies match. A PDF takes the same path, without the conversion: the engine opens
+the PDF itself, and saving writes the changes into it ([PDFs](pdf.md#together)).
 
-## Die Seite der Engine { #the-engine-side }
+## The engine side { #the-engine-side }
 
-`sdkjs` spricht mit dem Document Server über socket.io (`common/docscoapi.js`). Es nimmt den
-socket.io-Client aus `window.io`, wenn das eine Funktion ist (`common/editorscommon.js`
-`getSocketIO`), also legt Schreibzeug dort einen Ersatz ab, bevor die Engine startet
-(`packages/editor-core/src/frame-socket.ts`). Der Ersatz reicht Nachrichten als JSON-Text durch den
-Kanal und feuert `connect`, `disconnect` und `message`, wie socket.io es täte. Nachrichten vom
-Relay werden mit dem eigenen `JSON` des Frames geparst, weil die Engine Werte mit `instanceof`
-prüft.
+`sdkjs` talks to the Document Server over socket.io (`common/docscoapi.js`). It takes the
+socket.io client from `window.io` if that is a function (`common/editorscommon.js`
+`getSocketIO`), so Schreibzeug puts a stand-in there before the engine starts
+(`packages/editor-core/src/frame-socket.ts`). The stand-in passes messages as JSON text through the
+channel and fires `connect`, `disconnect` and `message`, as socket.io would. Messages from the
+relay are parsed with the frame's own `JSON`, because the engine checks values with
+`instanceof`.
 
-Um den Offline-Modus zu verlassen, bekommt die Dokumentinfo eine echte URL statt
-`AscCommon.offlineMode`: eine Blob-URL des konvertierten Dokuments. Die Engine schickt sie in ihrem
-Öffnen-Befehl, und das Relay gibt sie in `documentOpen` zurück, sodass jede Engine die Kopie
-öffnet, die sie selbst konvertiert hat.
+To leave offline mode, the document info gets a real URL instead of
+`AscCommon.offlineMode`: a blob URL of the converted document. The engine sends it in its
+open command, and the relay returns it in `documentOpen`, so each engine opens the copy
+it converted itself.
 
-Wenn das Dokument angezeigt wird, schaltet der Editor die schnelle gemeinsame Bearbeitung ein, wie
-es die Editoren von web-apps tun (`Collaboration.jsx` `onDocumentReady`):
-`asc_SetFastCollaborative(true)`, keine Änderungsmarkierungen
-(`SetCollaborativeMarksShowType(None)`) und `asc_setAutoSaveGap(1)`, wodurch die Engine ihre
-Änderungen etwa einmal pro Sekunde schickt. Die Dokumentinfo trägt den Co-Editing-Modus `fast`.
+When the document is displayed, the editor turns on fast co-editing, as
+the web-apps editors do (`Collaboration.jsx` `onDocumentReady`):
+`asc_SetFastCollaborative(true)`, no change marks
+(`SetCollaborativeMarksShowType(None)`) and `asc_setAutoSaveGap(1)`, which makes the engine send its
+changes about once a second. The document info carries the co-editing mode `fast`.
 
-## Nachrichten { #messages }
+## Messages { #messages }
 
-Das Relay (`apps/server/src/collab/session.ts`) beantwortet die Nachrichten, die `sdkjs` schickt,
-in der Form, die `DocService/sources/DocsCoServer.js` verwendet:
+The relay (`apps/server/src/collab/session.ts`) answers the messages `sdkjs` sends,
+in the form `DocService/sources/DocsCoServer.js` uses:
 
-| Von der Engine | Das Relay antwortet |
+| From the engine | The relay answers |
 |---|---|
-| (Verbindung) | `license`: eine gültige Lizenz mit Bearbeitungsrechten. |
-| `auth` | an den Absender `authChanges` (das Änderungsprotokoll), `auth` (Sitzungs-ID, Teilnehmer, Sperren, Index des Benutzers) und `documentOpen`; an die anderen `connectState`. |
-| `auth` mit `sessionId` | eine Wiederverbindung, siehe unten. |
-| `isSaveLock` | `saveLock: false`: Die Engine darf senden. |
-| `saveChanges` | an die anderen `saveChanges` mit den neuen Änderungen; an den Absender `unSaveLock` (oder `savePartChanges` für einen Teil eines längeren Speichervorgangs). `deleteIndex` verwirft Änderungen, die ein wiederverbundener Client erneut schickt. |
-| `getLock` | alle Sperren an alle. Blöcke, die niemand hält, werden genommen; ist einer der angefragten schon gehalten, entscheidet die Regel des Editors (`src/collab/locks.ts`, portiert aus `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): Text gewährt alles, Tabellen verweigern überlappende Bereiche auf demselben Blatt, Präsentationen dieselbe Folie oder dasselbe Objekt. |
-| `unLockDocument` | verwirft Änderungen ab `deleteIndex`; mit `releaseLocks` `releaseLock` an den Absender und die anderen; mit `isSave` `unSaveLock` (-1) an den Absender, der darauf wartet, bevor er wieder sendet. |
-| `cursor` | den Cursor an die anderen. |
-| (der Upload eines Speichervorgangs) | `schreibzeug:saved` mit dem Index, den die neueste gespeicherte Version hält, an alle; siehe [Speichern](#saving). |
-| (Verbindungsabbau) | `connectState` an die anderen; die Sperren der Person werden freigegeben. |
+| (connection) | `license`: a valid license with editing rights. |
+| `auth` | to the sender `authChanges` (the change log), `auth` (session ID, participants, locks, the user's index) and `documentOpen`; to the others `connectState`. |
+| `auth` with `sessionId` | a reconnection, see below. |
+| `isSaveLock` | `saveLock: false`: the engine may send. |
+| `saveChanges` | to the others `saveChanges` with the new changes; to the sender `unSaveLock` (or `savePartChanges` for part of a longer save). `deleteIndex` discards changes that a reconnected client sends again. |
+| `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text grants everything, spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
+| `unLockDocument` | discards changes from `deleteIndex` on; with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
+| `cursor` | the cursor to the others. |
+| (the upload of a save) | `schreibzeug:saved` with the index the newest saved version holds, to everyone; see [Saving](#saving). |
+| (disconnect) | `connectState` to the others; the person's locks are released. |
 
-`auth` übergibt die Sperren für Textdokumente als Map und für die anderen Editoren als Liste, und
-die `excelAdditionalInfo` von Tabellen geht mit ihren Änderungen an die anderen weiter, wie
-DocsCoServer es tut. Was es noch nicht tut: die Bereichssperren anderer Personen verschieben, wenn
-jemand Zeilen oder Spalten einfügt oder löscht (`_recalcLockArray`); ihre nächste Sperranfrage
-rückt sie zurecht.
+`auth` passes the locks for text documents as a map and for the other editors as a list, and
+the `excelAdditionalInfo` of spreadsheets goes on to the others with their changes, as
+DocsCoServer does. What it does not do yet: shift other people's range locks when
+someone inserts or deletes rows or columns (`_recalcLockArray`); their next lock request
+puts them right.
 
-Wer die Datei nur ansehen darf, tritt als Betrachter bei: Der Hub setzt `mode: "view"` in seinem
-`auth` und ignoriert, was das Dokument ändern würde, auch die Sperren, die ein Betrachter beim
-Wiederverbinden ankündigt ([Teilen](accounts.md#sharing)).
+Anyone who may only view the file joins as a viewer: the hub sets `mode: "view"` in its
+`auth` and ignores whatever would change the document, including the locks a viewer announces when
+reconnecting ([Sharing](accounts.md#sharing)).
 
-Der Zugriff wird geprüft, wenn eine Verbindung öffnet, und erneut, wann immer er sich geändert haben
-kann: Nachdem eine Freigabe gesetzt oder entfernt wurde und nachdem eine Datei oder ein Ordner
-verschoben, in den Papierkorb gelegt oder wiederhergestellt wurde, lassen die Datei-Routen den Hub
-jede offene Verbindung prüfen (`hub.ts` `revalidate`, über `src/sockets.ts`). Wer die Datei
-verloren hat, und ein Bearbeiter, der sie jetzt nur noch ansehen darf, wird hinausgeschickt, so wie
-DocsCoServer eine Verbindung abwirft, deren Rechte sich geändert haben: Die Engine bekommt `drop`
-mit dem sdkjs-Code `accessDeny` und hört auf, sich neu zu verbinden, die Verbindung verlässt die
-Sitzung sofort, und der Socket schließt mit 4403. Der Editor zeigt den Fehler der Engine; erneut
-geöffnet, kommt das Dokument so, wie die Rolle es jetzt erlaubt. Der Job-Socket des
-[MCP-Servers](mcp.md#editing-in-the-open-tab) wird genauso geprüft.
+Access is checked when a connection opens, and again whenever it may have
+changed: after a share was set or removed and after a file or folder was
+moved, put in the trash or restored, the file routes have the hub check
+every open connection (`hub.ts` `revalidate`, via `src/sockets.ts`). Anyone who has
+lost the file, and an editor who may now only view it, is sent out, the way
+DocsCoServer drops a connection whose rights have changed: the engine gets `drop`
+with the sdkjs code `accessDeny` and stops reconnecting, the connection leaves the
+session right away, and the socket closes with 4403. The editor shows the engine's error; opened
+again, the document comes as the role now allows. The job socket of the
+[MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
 
-Eine Verbindung endet auch mit der Anmeldesitzung, mit der sie geöffnet wurde: Bei Abmeldung, einer
-widerrufenen Sitzung, einer Passwortänderung, die die anderen Geräte abmeldet, oder wenn Kontext die
-Person überall abmeldet ([Konten](accounts.md)), bekommt die Engine `drop` mit `sessionAbsolute`,
-und der Socket schließt mit 4401.
+A connection also ends with the sign-in session it was opened with: on sign-out, a
+revoked session, a password change that signs out the other devices, or when Kontext signs the
+person out everywhere ([Accounts](accounts.md)), the engine gets `drop` with `sessionAbsolute`,
+and the socket closes with 4401.
 
-Der Hub (`hub.ts`) hält eine Sitzung pro Datei im Speicher und stellt die Antworten zu; `routes.ts`
-macht das WebSocket-Upgrade mit Hono auf Bun. Fehlerhafte Nachrichten schließen den Socket mit Code
-4400, eine unbekannte Datei mit 4404, verlorener Zugriff mit 4403, eine beendete Anmeldung mit 4401
+The hub (`hub.ts`) keeps one session per file in memory and delivers the answers; `routes.ts`
+does the WebSocket upgrade with Hono on Bun. Malformed messages close the socket with code
+4400, an unknown file with 4404, lost access with 4403, an ended sign-in with 4401
 (`src/collab/limits.ts` `SOCKET_CLOSE`).
 
-## Die Namen über den Cursorn { #names-over-the-cursors }
+## The names over the cursors { #names-over-the-cursors }
 
-In einem Textdokument steht über dem Cursor jeder anderen Person ihr Name, in ihrer Farbe
-(`packages/editor-core/src/cursor-labels.ts`, `apps/web/src/editor/cursor-labels.tsx`). Die Engine
-zeichnet den fremden Cursor selbst, als schmalen Strich, und bittet ihre Oberfläche um das Schild:
-`asc_onShowForeignCursorLabel` bringt die Verbindung der Person, die Oberkante des Cursors relativ zur
-Ansicht der Engine (`#id_main_view`) und die Farbe, `asc_onHideForeignCursorLabel` nimmt es weg
-(`common/CollaborativeEditingBase.js`). Den Namen liest `editor-core` aus der Teilnehmerliste, die das
-Relay schickt (`common/docscoapi.js` `getParticipantName`); fehlt er, steht dort „Gast“. Die Web-App
-zeichnet das Schild über dem Frame, so wie web-apps es tut (`documenteditor/main`
+In a text document, each other person's name appears above their cursor, in their color
+(`packages/editor-core/src/cursor-labels.ts`, `apps/web/src/editor/cursor-labels.tsx`). The engine
+draws the foreign cursor itself, as a thin line, and asks its UI for the label:
+`asc_onShowForeignCursorLabel` brings the person's connection, the top of the cursor relative to
+the engine's view (`#id_main_view`) and the color, `asc_onHideForeignCursorLabel` takes it away
+(`common/CollaborativeEditingBase.js`). `editor-core` reads the name from the participant list the
+relay sends (`common/docscoapi.js` `getParticipantName`); if it is missing, it says “Guest”. The web app
+draws the label over the frame, the way web-apps does (`documenteditor/main`
 `controller/DocumentHolderExt.js` `onShowForeignCursorLabel`).
 
-Von sich aus zeigt die Engine das Schild nur, nachdem Änderungen dieser Person angekommen sind, oder
-solange die Maus über dem Cursor steht, und nimmt es nach 1,5 Sekunden wieder weg
-(`FOREIGN_CURSOR_LABEL_HIDETIME`). Ein Cursor, der nur wandert, bekommt keins
-(`word/Editor/Document.js` `Update_ForeignCursor`). Auf dem Handy gibt es keine Maus, und gerade der Name
-unterscheidet den fremden Cursor vom eigenen. Deshalb lässt `editor-core` in einer gemeinsamen Sitzung
-die Engine nach jedem `Update_ForeignCursorPosition` ihr eigenes `Show_ForeignCursorLabel` aufrufen und
-setzt die Wartezeit auf das Längste, was `setTimeout` annimmt. Das Schild bleibt, bis die Person geht
+On its own, the engine shows the label only after changes from that person have arrived, or
+while the mouse is over the cursor, and takes it away again after 1.5 seconds
+(`FOREIGN_CURSOR_LABEL_HIDETIME`). A cursor that only moves gets none
+(`word/Editor/Document.js` `Update_ForeignCursor`). On a phone there is no mouse, and it is the name
+that tells the foreign cursor from your own. So in a shared session `editor-core` has
+the engine call its own `Show_ForeignCursorLabel` after every `Update_ForeignCursorPosition` and
+sets the wait to the longest `setTimeout` accepts. The label stays until the person leaves
 (`Remove_ForeignCursorXY`).
 
-Präsentationen haben keine Namensschilder: Die Präsentations-Engine merkt sich keine Position für ein
-Schild (ihr `Update_ForeignCursorPosition` ruft `Add_ForeignCursorXY` nicht auf), und sie zeigt einen
-fremden Text-Cursor nur, solange man selbst in einem Textfeld steht
+Presentations have no name labels: the presentation engine keeps no position for a
+label (its `Update_ForeignCursorPosition` does not call `Add_ForeignCursorXY`), and it shows a
+foreign text cursor only while you are in a text box yourself
 (`common/Drawings/CommonController.js` `drawingsUpdateForeignCursor`).
 
-## Verbindung verloren { #losing-the-connection }
+## Losing the connection { #losing-the-connection }
 
-Der Kanal verbindet sich von selbst neu, mit wachsender Pause bis zu fünf Sekunden. Solange die
-Verbindung weg ist, startet die Engine ihre Aktion `Disconnect` und nimmt keine Bearbeitungen an
-(`common/apiBase.js` `CoAuthoringApi.onDisconnect`); die Statuszeile des Editors sagt „Verbindung
-unterbrochen“, bis die Aktion endet. Die Engine kommt mit ihrer alten Sitzungs-ID zurück. Das Relay
-stellt die Sitzung wieder her, wenn es diese ID vergeben hat oder die vorherige Sitzung der Datei,
-die mit allem gespeichert bei der Version endete, die die neue Sitzung öffnet, und der Client bis zu
-seiner letzten Änderung dabei war (einer Sitzung, die nach einem Neustart des Servers neu begann,
-fehlen die Änderungen, die die Kopie der Engine haben kann, also muss die Engine das Dokument neu
-öffnen), wenn niemand sonst das Dokument inzwischen geändert hat (die letzte Änderung von jemand
-anderem ist die, die der Client zuletzt gesehen hat, `lastOtherSaveTime`) und die Blöcke, die die
-Engine noch hält, dieselbe Prüfung bestehen wie bei einem `getLock`: Eine Textsperre, die jemand
-anderes inzwischen genommen hat, bleibt dessen, und ein Tabellen- oder Folienblock, den die Regel
-des Editors verweigert, beendet die Wiederherstellung („Restore error. Locks not checked.“,
-DocsCoServer.js `auth` mit `getLock(…, true)`). Sonst antwortet es mit Fehler 4004, und das
-Dokument muss neu geöffnet werden. Hat das Relay eine neue Sitzung bei einer anderen Version
-begonnen, teilt der Kanal der Engine mit, dass die Wiederverbindung gescheitert ist. Eine Sitzung,
-die die IDs der vorherigen übernimmt, beginnt ihren Benutzerindex außerdem hinter deren Indizes,
-sodass wer frisch beitritt, nie einen Index bekommt, den eine wiederhergestellte Engine noch nutzt
-(sdkjs baut seine Objekt-IDs daraus, `common/editorscommon.js` `CIdCounter`).
+The channel reconnects on its own, with a growing pause of up to five seconds. While the
+connection is gone, the engine starts its `Disconnect` action and accepts no edits
+(`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Connection
+lost” until the action ends. The engine comes back with its old session ID. The relay
+restores the session if it issued that ID or the file's previous session,
+which ended with everything saved at the version the new session opens, and the client was there up to
+its last change (a session that started fresh after a server restart
+lacks the changes the engine's copy may have, so the engine has to reopen the
+document), if nobody else has changed the document in the meantime (the last change by someone
+else is the one the client saw last, `lastOtherSaveTime`) and the blocks the
+engine still holds pass the same check as with a `getLock`: a text lock that someone
+else has taken in the meantime stays theirs, and a spreadsheet or slide block that the editor's rule
+refuses ends the restore (“Restore error. Locks not checked.”,
+DocsCoServer.js `auth` with `getLock(…, true)`). Otherwise it answers with error 4004, and the
+document has to be reopened. If the relay has started a new session at a different version,
+the channel tells the engine that the reconnection failed. A session
+that takes over the IDs of the previous one also starts its user index after their indexes,
+so whoever joins fresh never gets an index a restored engine is still using
+(sdkjs builds its object IDs from it, `common/editorscommon.js` `CIdCounter`).
 
-Das Relay vermerkt zu jeder Sitzungs-ID, die es vergibt, das Konto und den Benutzerindex, mit dem
-sie kam. Nur dieses Konto darf mit der ID zurückkommen, und es bekommt diesen Index wieder; der
-Index, den die Engine ankündigt, wird ignoriert, und nur ein frisches `auth` rückt den nächsten
-Index der Sitzung weiter. Die Engine stellt jedem Objekt, das sie anlegt, ihren Index voran
-(`common/editorscommon.js` `CIdCounter`), zwei Personen mit einem Index würden also Objekte mit
-denselben IDs anlegen.
+For every session ID it issues, the relay notes the account and the user index it
+came with. Only that account may come back with the ID, and it gets that index back; the
+index the engine announces is ignored, and only a fresh `auth` advances the session's next
+index. The engine prefixes every object it creates with its index
+(`common/editorscommon.js` `CIdCounter`), so two people with one index would create objects with
+the same IDs.
 
-## Speichern { #saving }
+## Saving { #saving }
 
-Die Sitzung lebt nur im Speicher des Servers. Sie endet, wenn die letzte Person geht, sobald eine
-gespeicherte Version ihr ganzes Protokoll hält; bis dahin bleibt sie, sodass jemand, dessen
-Verbindung abriss, bevor sein Editor gespeichert hat, sie wiederherstellen kann, und wer die Datei
-als Nächstes öffnet, öffnet die Version der Sitzung, spielt das Protokoll ab und speichert es. Eine
-Version, die inzwischen von außerhalb der Sitzung gespeichert wurde (eine wiederhergestellte
-Version, ein Upload, eine MCP-Bearbeitung), ist neuer als die wartenden Änderungen und gewinnt: Die
-nächste Person öffnet sie, wie ohne die Sitzung. Ein Speichervorgang der Sitzung selbst, der
-ankam, nachdem die Verbindung seines Editors abgerissen war, zählt nicht als von außen. Die
-Datei-Route kündigt einen Speichervorgang an, bevor sie etwas speichert (`hub.ts` `begin`), und die
-letzte Person, die geht, beendet die Sitzung nur, wenn eine gespeicherte Version das ganze
-Protokoll hält und kein Speichervorgang läuft: Einer, der später ankommt, ist die neueste Version
-und kann weniger enthalten. Eine Sitzung, deren Protokoll ein später Speichervorgang vervollständigt
-hat, bleibt bis zur nächsten Person oder einer Wiederherstellung. Ein Neustart des Servers verliert,
-was keine gespeicherte Version hält. Deshalb speichert der Editor von selbst.
+The session lives only in the server's memory. It ends when the last person leaves, once a
+saved version holds its whole log; until then it stays, so that someone whose
+connection dropped before their editor saved can restore it, and whoever opens the file
+next opens the session's version, plays the log and saves it. A
+version saved from outside the session in the meantime (a restored
+version, an upload, an MCP edit) is newer than the waiting changes and wins: the
+next person opens it, as without the session. A save by the session itself that
+arrived after its editor's connection had dropped does not count as from outside. The
+file route announces a save before it stores anything (`hub.ts` `begin`), and the
+last person to leave ends the session only if a saved version holds the whole
+log and no save is running: one that arrives later is the newest version
+and can contain less. A session whose log a late save completed
+stays until the next person or a restore. A server restart loses
+whatever no saved version holds. That is why the editor saves on its own.
 
-Eine Sitzung, in der niemand ist, wartet eine Stunde (`IDLE_SESSION_MS` in `hub.ts`); dann endet
-sie, und Änderungen, die keine gespeicherte Version hält, sind weg, wie nach einem Neustart. Ein
-Client, der seine Verbindung verloren hat, gibt lange vorher auf. Auch das Protokoll hat eine
-Obergrenze (`src/collab/limits.ts`): 100.000 Änderungen oder 64 MiB. Eine Änderung darüber wird
-nicht angenommen; das Relay schickt der Engine `drop` (sdkjs `c_oCloseCode.drop`), die sich
-endgültig trennt und im Ansichtsmodus bleibt, mit weiterhin möglichem Download. Der Server nimmt
-WebSocket-Nachrichten bis 8 MiB an (`maxPayloadLength` in `main.ts`) und schließt den Socket bei
-einer größeren; die Engine teilt ihre Änderungen in Nachrichten von etwa 1,5 MiB
+A session with nobody in it waits an hour (`IDLE_SESSION_MS` in `hub.ts`); then it
+ends, and changes no saved version holds are gone, as after a restart. A
+client that lost its connection gives up long before. The log has an upper limit too
+(`src/collab/limits.ts`): 100,000 changes or 64 MiB. A change beyond that is
+not accepted; the relay sends the engine `drop` (sdkjs `c_oCloseCode.drop`), which disconnects
+for good and stays in view mode, with download still possible. The server accepts
+WebSocket messages up to 8 MiB (`maxPayloadLength` in `main.ts`) and closes the socket on
+a larger one; the engine splits its changes into messages of about 1.5 MiB
 (`common/docscoapi.js` `websocketMaxPayloadSize`).
 
-Speichern funktioniert wie ohne Zusammenarbeit: Der Editor konvertiert seine Kopie zu .docx und
-speichert sie als neue Version. Alle Kopien haben denselben Inhalt, also speichert das Speichern
-einer Person die Änderungen aller. Der speichernde Editor schickt mit dem Upload den Header
-`x-schreibzeug-session-save: b:n`: Seine Kopie stammt aus der Sitzung, die bei Version `b` begann,
-und hält die ersten `n` Änderungen ihres Protokolls. Die Datei-Route teilt es dem Relay mit
-(`hub.ts` `stored`), auch wenn die Verbindung des Editors inzwischen abgerissen ist; eine Version,
-die ohne den Header gespeichert wird, ist von außen. Ein Speichervorgang, dessen Kopie bekanntermaßen
-alt ist, wird mit 409 abgelehnt, bevor er etwas speichert, da er als neueste Version Änderungen
-verlöre: einer aus einer anderen Sitzung als der jetzt offenen der Datei oder aus einer Sitzung,
-die mit gespeichertem Protokoll endete. Nach einem Neustart des Servers kennt das Relay keine von
-beiden, und der Speichervorgang wird gespeichert: Die Kopie des Editors ist vielleicht die einzige
-seiner Änderungen. Versionen werden nummeriert, wie sie gespeichert werden, also ist der Index der
-neuesten das, was gespeichert ist, auch wenn er niedriger ist als der einer früheren (ein
-langsamerer Speichervorgang, der vor einem schnelleren begann). Das Relay schickt
-`{"type":"schreibzeug:saved","index":n}` damit an alle (und an alle, die später beitreten), sodass
-jeder Editor weiß, ob die Sitzung der gespeicherten Datei voraus ist.
+Saving works as without collaboration: the editor converts its copy to .docx and
+saves it as a new version. All copies have the same content, so one person's save
+saves everyone's changes. The saving editor sends the header
+`x-schreibzeug-session-save: b:n` with the upload: its copy comes from the session that started at version `b`,
+and holds the first `n` changes of its log. The file route tells the relay
+(`hub.ts` `stored`), even if the editor's connection has dropped in the meantime; a version
+saved without the header is from outside. A save whose copy is known to be
+old is rejected with 409 before it stores anything, since as the newest version it would lose
+changes: one from a session other than the file's currently open one, or from a session
+that ended with its log saved. After a server restart the relay knows neither of
+them, and the save is stored: the editor's copy may be the only one of
+its changes. Versions are numbered as they are saved, so the index of the
+newest is what is saved, even if it is lower than that of an earlier one (a
+slower save that began before a faster one). The relay sends
+`{"type":"schreibzeug:saved","index":n}` with it to everyone (and to everyone who joins later), so
+every editor knows whether the session is ahead of the saved file.
 
-Jeder Editor zählt das Protokoll aus den Nachrichten des Relays
-(`packages/editor-core/src/session-progress.ts`): `authChanges` trägt das ganze Protokoll,
-`saveChanges` und `unSaveLock` die Länge des Protokolls nach der neuesten Änderung. Das eigene
-„modified“-Flag der Engine hilft hier nicht: In der schnellen gemeinsamen Bearbeitung fällt es,
-sobald das Relay eine Änderung hat. „Nicht gespeicherte Änderungen“ und die Warnung vor dem
-Schließen des Tabs bedeuten deshalb: Die Engine hat Änderungen, die sie nicht geschickt hat, oder
-das Protokoll ist der gespeicherten Version voraus.
+Each editor counts the log from the relay's messages
+(`packages/editor-core/src/session-progress.ts`): `authChanges` carries the whole log,
+`saveChanges` and `unSaveLock` the length of the log after the newest change. The engine's own
+“modified” flag does not help here: in fast co-editing it drops
+as soon as the relay has a change. “Unsaved changes” and the warning before
+closing the tab therefore mean: the engine has changes it has not sent, or
+the log is ahead of the saved version.
 
-Ein Bild, das jemand einfügt, wird zuerst auf dem Server gespeichert (`POST /api/files/:id/media`);
-die Änderung trägt nur seinen Namen. Eine Engine, die auf einen Namen trifft, für den sie keine URL
-hat, fragt das Relay, wie sie den Document Server fragen würde
+An image someone inserts is first stored on the server (`POST /api/files/:id/media`);
+the change carries only its name. An engine that comes across a name it has no URL
+for asks the relay, the way it would ask the Document Server
 (`common/CollaborativeEditingBase.js` `SendImagesUrlsFromChanges`:
-`{"type":"rpc","data":{"type":"pathurls","data":["media/<name>"]}}`, beantwortet in
-DocsCoServer.js `startRPC` mit Storage-URLs). Das Relay antwortet mit der Bild-Route der Datei,
-`/api/files/<id>/media/<name>` (`answerRpc` in `src/collab/session.ts`), sodass jede Kopie, auch
-eine, die später beitritt und das Protokoll abspielt, das Bild zeigen und in die Datei schreiben
-kann, die sie speichert.
+`{"type":"rpc","data":{"type":"pathurls","data":["media/<name>"]}}`, answered in
+DocsCoServer.js `startRPC` with storage URLs). The relay answers with the file's image route,
+`/api/files/<id>/media/<name>` (`answerRpc` in `src/collab/session.ts`), so every copy, including
+one that joins later and plays the log, can show the image and write it into the file
+it saves.
 
-Wenn das Protokoll voraus ist, speichert der Autor der neuesten Änderung drei Sekunden danach, alle
-anderen nach fünfzehn, falls diese Person gegangen ist. Jede neue Änderung startet das Warten neu.
-Ein Speichern, das angefordert wird, während eines läuft, folgt diesem. Jeder Speichervorgang ist
-eine Version, also hinterlässt eine Sitzung mehrere Versionen.
+When the log is ahead, the author of the newest change saves three seconds later, everyone
+else after fifteen, in case that person has left. Every new change restarts the wait.
+A save requested while one is running follows it. Every save is
+a version, so a session leaves several versions behind.
 
 ## Tests { #tests }
 
-`apps/server/test/collab.test.ts` deckt die Sitzungsfunktionen und den Hub ab, `locks.test.ts` die
-Sperren, `collab-limits.test.ts` die Obergrenze des Protokolls und das Ende untätiger Sitzungen,
-`collab-revocation.test.ts` das Schließen von Sockets, wenn der Zugriff oder die Anmeldung endet,
-`packages/editor-core/test` den Kanal, den Socket-Ersatz und das Zählen der Speichervorgänge.
-`e2e/collaboration.spec.ts` öffnet dieselbe Datei in zwei Browser-Kontexten: Beide tippen und sehen
-den Text des anderen; einer verliert seine Verbindung, wartet, bis sie zurückkommt, und bearbeitet
-weiter; eine Änderung wird gespeichert, ohne dass jemand „Speichern“ drückt; zwei Personen füllen
-eine Tabelle; zwei bearbeiten verschiedene Textfelder einer Folie; und jede Person sieht den Namen der
-anderen über deren Cursor, auch nach den 1,5 Sekunden, nach denen die Engine ihn sonst wegnimmt.
+`apps/server/test/collab.test.ts` covers the session functions and the hub, `locks.test.ts` the
+locks, `collab-limits.test.ts` the log's upper limit and the end of idle sessions,
+`collab-revocation.test.ts` the closing of sockets when access or the sign-in ends,
+`packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
+`e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
+each other's text; one loses its connection, waits until it comes back, and keeps
+editing; a change is saved without anyone pressing “Save”; two people fill
+a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
+name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.

@@ -1,26 +1,26 @@
 ---
 description: >-
-  Schreibzeug gehostet oder mit Partner: gehosteter Betrieb auf Anfrage, ein Partner für Einrichtung
-  und Betreuung und das Partnerprogramm für IT-Dienstleister und Hoster.
+  Schreibzeug hosted or with a partner: hosted service on request, a partner for setup
+  and support, and the partner program for IT service providers and hosting companies.
 ---
 
-# Gehostet oder mit Partner { #hosted-or-partner }
+# Hosted or with a partner { #hosted-or-partner }
 
-Diese Doku beschreibt, wie du Schreibzeug selbst betreibst.
+These docs describe how to run Schreibzeug yourself.
 
-## Gehostet { #hosted }
+## Hosted { #hosted }
 
-Schreibzeug gibt es auf Anfrage an [info@teufel-it.de](mailto:info@teufel-it.de) als gehosteten
-Dienst, ohne eigenen Server. Wer Einrichtung und Betreuung lieber einem IT-Dienstleister überlässt,
-fragt nach einem Partner oder dem gehosteten Betrieb (info@teufel-it.de).
+Schreibzeug is available on request at [info@teufel-it.de](mailto:info@teufel-it.de) as a hosted
+service, without your own server. If you would rather leave setup and support to an IT service
+provider, ask for a partner or the hosted service (info@teufel-it.de).
 
-## Partnerprogramm { #partner-programme }
+## Partner program { #partner-programme }
 
-IT-Dienstleister und Hoster, die Schreibzeug für ihre Kunden einrichten und betreuen wollen, werden
-Partner: siehe [Partnerprogramm](https://speicherstadt.org/partner/).
+IT service providers and hosting companies who want to set up and support Schreibzeug for their
+customers become partners: see [Partner program](https://speicherstadt.org/partner/).
 
-## Fragen { #questions }
+## Questions { #questions }
 
-Fragen zur Nutzung beantworten wir öffentlich in den
-[GitHub-Issues](https://github.com/Speicherstadt/schreibzeug/issues), damit alle etwas davon haben.
-Größere Einführungen übernehmen wir auch als bezahltes Projekt.
+We answer questions about using it publicly in the
+[GitHub issues](https://github.com/Speicherstadt/schreibzeug/issues), so everyone benefits.
+We also take on larger rollouts as a paid project.

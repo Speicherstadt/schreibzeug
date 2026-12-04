@@ -1,168 +1,168 @@
-# Konten { #accounts }
+# Accounts { #accounts }
 
-Alle melden sich mit E-Mail-Adresse und Passwort an oder, wo der Server es anbietet, über einen
-anderen Dienst wie Kontext ([Schreibzeug in Kontext](kontext.md)). Die Konten sind
-[Better Auth](https://www.better-auth.com/) auf dem Schreibzeug-Server (`apps/server/src/auth`),
-gespeichert in der eigenen SQLite-Datenbank der App über den Drizzle-Adapter von Better Auth.
+Everyone signs in with an email address and password or, where the server offers it, through
+another service such as Kontext ([Schreibzeug in Kontext](kontext.md)). The accounts are
+[Better Auth](https://www.better-auth.com/) on the Schreibzeug server (`apps/server/src/auth`),
+stored in the app's own SQLite database through Better Auth's Drizzle adapter.
 
 ## Server { #server }
 
-| Teil | Wo |
+| Part | Where |
 |---|---|
-| Die Routen von Better Auth: Registrierung, Anmeldung, Abmeldung, Sitzung | `/api/auth/*`, eingehängt in `src/app.ts` |
-| Seine Tabellen `user`, `session`, `account`, `verification` | `src/db/auth-schema.ts`, so wie der Drizzle-Schema-Generator von Better Auth sie schreibt |
-| Die Sitzungsprüfung vor jeder anderen Route | `src/auth/middleware.ts` (`requireUser`); ohne Sitzung lautet die Antwort `401` mit `kind: "unauthorized"`. Ein Bearer-Token von Kontext zählt ebenfalls ([Schreibzeug in Kontext](kontext.md#tokens-from-kontext)) |
-| Persönliche Zugriffstokens für MCP-Clients | `src/auth/tokens.ts`, `/api/tokens`; eine Anfrage mit `Authorization: Bearer sz_…` handelt für den Benutzer des Tokens, siehe [den MCP-Server](mcp.md#access-tokens) |
+| Better Auth's routes: sign-up, sign-in, sign-out, session | `/api/auth/*`, mounted in `src/app.ts` |
+| Its tables `user`, `session`, `account`, `verification` | `src/db/auth-schema.ts`, as Better Auth's Drizzle schema generator writes them |
+| The session check before every other route | `src/auth/middleware.ts` (`requireUser`); without a session the answer is `401` with `kind: "unauthorized"`. A bearer token from Kontext counts as well ([Schreibzeug in Kontext](kontext.md#tokens-from-kontext)) |
+| Personal access tokens for MCP clients | `src/auth/tokens.ts`, `/api/tokens`; a request with `Authorization: Bearer sz_…` acts for the token's user, see [the MCP server](mcp.md#access-tokens) |
 
-Die Sitzung ist ein Cookie namens `schreibzeug.session_token` (und so weiter,
-`advanced.cookiePrefix`): Neben Kontext auf einem Host, als `localhost` in der Entwicklung, würden
-die Standardnamen von Better Auth jede Anmeldung die andere ersetzen lassen, denn Cookies kennen
-keine Ports. Better Auth prüft den `Origin` von Anfragen, die einen mitbringen, gegen seine
-vertrauenswürdigen Origins; Schreibzeug vertraut seinem eigenen Origin, unter welchem Hostnamen der
-Server auch erreicht wird, und denen in `SCHREIBZEUG_TRUSTED_ORIGINS`. Die Desktop-App braucht
-keinen: Ihr Fenster zeigt die eigenen Seiten des Servers ([Desktop-App](desktop.md#how-it-fits-together)).
+The session is a cookie named `schreibzeug.session_token` (and so on,
+`advanced.cookiePrefix`): next to Kontext on one host, as `localhost` in development,
+Better Auth's default names would let each sign-in replace the other, because cookies know
+no ports. Better Auth checks the `Origin` of requests that carry one against its
+trusted origins; Schreibzeug trusts its own origin, under whatever hostname the
+server is reached, and those in `SCHREIBZEUG_TRUSTED_ORIGINS`. The desktop app needs
+none: its window shows the server's own pages ([Desktop app](desktop.md#how-it-fits-together)).
 
-Der Rest der API prüft dasselbe für Anfragen, die mit dem Sitzungs-Cookie kommen: Was etwas ändert
-(jede Methode außer `GET`, `HEAD` und `OPTIONS`) und die WebSocket-Upgrades des Relays
-(`/api/collab`) und der Editor-Jobs (`/api/agent`) müssen vom eigenen Origin der Anfrage kommen,
-von `SCHREIBZEUG_URL` oder `SCHREIBZEUG_TRUSTED_ORIGINS`, sonst lautet die Antwort `403`
-(`src/auth/origin.ts`). Das Cookie ist `SameSite=Lax`, also schickt der Browser es auch von einem
-anderen Origin derselben Site, etwa einer anderen Subdomain neben Kontext oder einem anderen Port
-des Hosts; ohne die Prüfung könnte eine Seite dort als die Person hochladen, in den Papierkorb
-verschieben oder einer laufenden Sitzung beitreten. Ohne `Origin`-Header entscheidet
-`Sec-Fetch-Site` des Browsers; eine Anfrage ohne beides kommt von keiner Seite. Persönliche
-Zugriffstokens und die Tokens von Kontext werden nicht geprüft: Ein Browser schickt sie nie von
-sich aus.
+The rest of the API checks the same for requests that come with the session cookie: whatever changes something
+(every method except `GET`, `HEAD` and `OPTIONS`) and the WebSocket upgrades of the relay
+(`/api/collab`) and the editor jobs (`/api/agent`) must come from the request's own origin,
+from `SCHREIBZEUG_URL` or `SCHREIBZEUG_TRUSTED_ORIGINS`, otherwise the answer is `403`
+(`src/auth/origin.ts`). The cookie is `SameSite=Lax`, so the browser also sends it from another
+origin of the same site, such as another subdomain next to Kontext or another port
+of the host; without the check, a page there could upload as the person, move to the trash
+or join a running session. Without an `Origin` header, the browser's
+`Sec-Fetch-Site` decides; a request with neither comes from no page. Personal
+access tokens and Kontext's tokens are not checked: a browser never sends them on
+its own.
 
-Jeder Knoten hat eine `owner_id`. Jede Abfrage in `src/files/repository.ts` nimmt den angemeldeten
-Benutzer entgegen und fragt `src/files/access.ts`, was er mit dem Knoten darf; eine Datei, auf die
-er keinen Zugriff hat, ist „nicht gefunden“, genau wie eine, die es nicht gibt. Namen sind auf der
-obersten Ebene pro Eigentümer eindeutig.
+Every node has an `owner_id`. Every query in `src/files/repository.ts` takes the signed-in
+user and asks `src/files/access.ts` what they may do with the node; a file they
+have no access to is “not found”, just like one that does not exist. Names at the
+top level are unique per owner.
 
-Auch das Relay für die Zusammenarbeit braucht eine Sitzung: Das WebSocket-Upgrade trägt das Cookie.
-Jede Verbindung wird gegen die Datei geprüft, auch wenn die Sitzung der Datei schon offen ist, und
-das Relay ersetzt den Benutzer, den die Engine in `auth` ankündigt, durch den angemeldeten, sodass
-die Namen an Cursorn und Kommentaren echt sind. Der Socket bleibt an die Anmeldesitzung gebunden,
-mit der er kam (`src/sockets.ts`): Wenn diese Sitzung endet (Abmeldung, eine widerrufene Sitzung,
-eine Passwortänderung, die die anderen Geräte abmeldet; `databaseHooks.session.delete` von Better
-Auth) oder Kontext die Person überall abmeldet, schließen das Relay und der Job-Socket die Sockets
-der Person (Code 4401), und die Engine zeigt, dass die Sitzung beendet ist. Eine Änderung an
-Freigaben, am Papierkorb oder ein Verschieben prüft jeden offenen Socket erneut gegen die Datei
-([Zusammenarbeit](collaboration.md#messages)).
+The collaboration relay needs a session too: the WebSocket upgrade carries the cookie.
+Every connection is checked against the file, even if the file's session is already open, and
+the relay replaces the user the engine announces in `auth` with the signed-in one, so
+the names on cursors and comments are genuine. The socket stays bound to the sign-in session
+it came with (`src/sockets.ts`): when that session ends (sign-out, a revoked session,
+a password change that signs out the other devices; Better Auth's `databaseHooks.session.delete`)
+or Kontext signs the person out everywhere, the relay and the job socket close the person's sockets
+(code 4401), and the engine shows that the session has ended. A change to
+shares, to the trash or a move checks every open socket against the file again
+([Collaboration](collaboration.md#messages)).
 
-## Teilen { #sharing }
+## Sharing { #sharing }
 
-Der Eigentümer teilt einen Ordner oder eine Datei mit dem Konto hinter einer E-Mail-Adresse, als
-`edit` oder `view` (Tabelle `shares`; `src/files/shares.ts`). Die Person braucht ein Konto, außer
-der Server meldet über Kontext an: Dann wartet eine Freigabe an eine Adresse ohne Konto (Tabelle
-`pending_shares`; der Freigabedialog sagt „Noch ohne Konto“) und wird zur Freigabe, sobald diese
-Adresse ein Konto bekommt, das der Anbieter bestätigt hat, bei ihrer ersten Anmeldung über Kontext
-oder mit dem ersten Token von Kontext für sie (`claimPendingShares`). Eine Registrierung mit
-Passwort bekommt sie nie, denn jeder könnte sich mit der Adresse eines anderen registrieren. Kontext
-nutzt das, wenn ein Dokument in einen Chat, eine Aufgabe oder einen Termin kommt
+The owner shares a folder or a file with the account behind an email address, as
+`edit` or `view` (table `shares`; `src/files/shares.ts`). The person needs an account, unless
+the server signs in through Kontext: then a share to an address without an account waits (table
+`pending_shares`; the share dialog says “No account yet”) and becomes a share as soon as that
+address gets an account the provider has confirmed, at its first sign-in through Kontext
+or with the first token from Kontext for it (`claimPendingShares`). A sign-up with a
+password never gets it, because anyone could sign up with someone else's address. Kontext
+uses this when a document goes into a chat, a task or an event
 ([Schreibzeug in Kontext](kontext.md#files-in-kontext)).
 
-Eine Adresse ist keine Identität, bis jemand sie bestätigt hat. Eine Registrierung mit Passwort
-speichert jede Adresse unbestätigt, auch die einer Kollegin, die noch kein Konto hat; eine Freigabe
-per Adresse darf also nicht stillschweigend bei dem landen, der sie zuerst registriert hat:
+An address is not an identity until someone has confirmed it. A sign-up with a password
+stores any address unconfirmed, even that of a colleague who has no account yet; a share
+by address must therefore not silently land with whoever registered it first:
 
-- Wo der Server über Kontext anmeldet, geht eine Freigabe nur an ein Konto, dessen Adresse bestätigt
-  ist. Ein Konto mit Passwort unter dieser Adresse bekommt sie nicht; die Freigabe wartet wie oben
-  („Noch ohne Konto“), bis die Adresse bestätigt ist, indem das Konto mit Kontext verknüpft wird
-  ([Registrierung](#sign-up)). Eine Freigabe, die ein solches Konto schon hat, ändert ihre Rolle
-  weiterhin an Ort und Stelle.
-- Auf einem Server nur mit Passwörtern ist nichts bestätigt, also geht eine Freigabe wie bisher an
-  das Konto mit der Adresse, aber die Freigabeliste markiert sie (`unverified` in
-  `GET /api/nodes/:id/shares`; der Dialog sagt „Adresse nicht bestätigt“), sodass der Eigentümer
-  sieht, dass das Konto nicht nachweislich die Person ist.
+- Where the server signs in through Kontext, a share only goes to an account whose address is confirmed.
+  An account with a password under that address does not get it; the share waits as above
+  (“No account yet”) until the address is confirmed by linking the account to Kontext
+  ([Sign-up](#sign-up)). A share such an account already has still changes its role
+  in place.
+- On a server with passwords only, nothing is confirmed, so a share goes as before to
+  the account with the address, but the share list marks it (`unverified` in
+  `GET /api/nodes/:id/shares`; the dialog says “address not confirmed”), so the owner
+  sees that the account is not provably the person.
 
-Eine Freigabe auf einen Ordner gilt für alles darunter; die Rolle des Benutzers auf einem Knoten ist
-„owner“ oder die stärkste Freigabe auf dem Knoten oder auf einem Ordner darüber, gefunden mit einer
-rekursiven Abfrage (`roleOf`).
+A share on a folder applies to everything below it; the user's role on a node is
+“owner” or the strongest share on the node or on a folder above it, found with a
+recursive query (`roleOf`).
 
 | | view | edit | owner |
 |---|:-:|:-:|:-:|
-| Öffnen, herunterladen, Versionen sehen | ✓ | ✓ | ✓ |
-| Speichern, eine Version wiederherstellen, umbenennen, in einem Ordner anlegen | | ✓ | ✓ |
-| Verschieben, in den Papierkorb, teilen | | | ✓ |
+| Open, download, see versions | ✓ | ✓ | ✓ |
+| Save, restore a version, rename, create in a folder | | ✓ | ✓ |
+| Move, move to trash, share | | | ✓ |
 
-Alles bleibt Eigentum seines Eigentümers: Was ein Bearbeiter in einem geteilten Ordner anlegt,
-gehört dem Eigentümer des Ordners, und Verschieben geschieht nur innerhalb der eigenen Ordner des
-Eigentümers. Eine schwächere Rolle als nötig wird mit `403 forbidden` beantwortet. Umbenennen
-braucht auch den Ordner, in dem der Knoten liegt (die oberste Ebene zählt als die ihres
-Eigentümers): Namen sind pro Ordner eindeutig, eine Kollision würde also jemandem mit einer Freigabe
-auf einen einzelnen Knoten verraten, welche Namen daneben liegen. Ein einzeln geteilter Knoten
-behält für die andere Person seinen Namen; nur eine Änderung der Groß- und Kleinschreibung geht
-durch. Papierkorb und zuletzt geöffnete Dateien listen nur die eigenen Knoten des Benutzers; „Für
-mich freigegeben“ (`GET /api/shared`) listet, was mit ihm geteilt wurde, und der Pfad eines
-geteilten Ordners beginnt bei dem Ordner, der geteilt wurde, jeder Ordner darin mit der Rolle, die
-der Benutzer darauf hat.
+Everything stays the property of its owner: what an editor creates in a shared folder
+belongs to the folder's owner, and moving happens only within the owner's own
+folders. A weaker role than needed is answered with `403 forbidden`. Renaming
+also needs the folder the node is in (the top level counts as its
+owner's): names are unique per folder, so a collision would reveal to someone with a share
+on a single node which names lie next to it. A node shared on its own
+keeps its name for the other person; only a change of upper and lower case goes
+through. Trash and recently opened files list only the user's own nodes; “Shared
+with me” (`GET /api/shared`) lists what has been shared with them, and the path of a
+shared folder starts at the folder that was shared, each folder in it with the role
+the user has on it.
 
 ### Links { #links }
 
-Statt einer Adresse kann der Eigentümer einen Link anlegen (`src/files/invites.ts`, Tabelle
-`invites`): ein zufälliges 24-Byte-Token, eine Rolle und ein Ablauf nach 1, 7 oder 30 Tagen. Er
-gilt für alle, die ihn öffnen, bis er abläuft oder der Eigentümer ihn löscht, und endet, wenn der
-Knoten in den Papierkorb kommt.
+Instead of an address, the owner can create a link (`src/files/invites.ts`, table
+`invites`): a random 24-byte token, a role and an expiry after 1, 7 or 30 days. It
+applies to everyone who opens it until it expires or the owner deletes it, and ends when the
+node goes to the trash.
 
-Der Link öffnet `/invite/<token>` in der Web-App, die zeigt, wer was teilt (`GET
-/api/invites/:token` braucht keine Sitzung). Wer keine Sitzung hat, meldet sich an oder legt ein
-Konto an und kommt zurück; „Einladung annehmen“ fügt eine Freigabe mit der Rolle des Links hinzu
-oder behält eine stärkere, die der Benutzer schon hat. Ein gültiger Link öffnet auch eine
-geschlossene Registrierung: Die Seite schickt sein Token im Header `x-schreibzeug-invite`, und der
-Registrierungs-Hook in `src/auth/auth.ts` lässt dieses eine Konto herein. Dieses Konto ist für den
-Link gemacht: Der Hook nimmt den Link mit der Registrierung an, sodass die Person mit der Freigabe
-ankommt („Einladung annehmen“ ändert danach nichts). Die Adresse, mit der es registriert wurde, ist
-durch den Link nicht bestätigt, denn er nennt keine Adresse; sie zählt wie oben.
+The link opens `/invite/<token>` in the web app, which shows who is sharing what (`GET
+/api/invites/:token` needs no session). Anyone without a session signs in or creates an
+account and comes back; “Accept invitation” adds a share with the link's role
+or keeps a stronger one the user already has. A valid link also opens a
+closed sign-up: the page sends its token in the `x-schreibzeug-invite` header, and the
+sign-up hook in `src/auth/auth.ts` lets this one account in. This account is made for the
+link: the hook accepts the link with the sign-up, so the person arrives with the share
+(“Accept invitation” changes nothing afterwards). The address it was registered with is
+not confirmed by the link, because the link names no address; it counts as above.
 
-Im Editor nimmt das Relay die Rolle für jede Verbindung aus der Datenbank. Ein Betrachter tritt mit
-`mode: "view"` bei, egal was der Client sagt, und das Relay verwirft, was das Dokument ändern würde
-(`getLock`, `saveChanges`, `isSaveLock`, die Speicher-Nachrichten; DocsCoServer weist die ersten
-drei von Betrachtern ebenfalls ab). Die Web-App öffnet die Datei schreibgeschützt
-(`put_Mode("view")`, `asc_setViewMode`), ohne Werkzeugleiste und Speichern; mit schneller
-gemeinsamer Bearbeitung ist die Engine dann ein Live-Betrachter und zeigt die Änderungen der anderen,
-sobald sie kommen.
+In the editor, the relay takes the role for each connection from the database. A viewer joins with
+`mode: "view"`, whatever the client says, and the relay discards whatever would change the document
+(`getLock`, `saveChanges`, `isSaveLock`, the save messages; DocsCoServer rejects the first
+three from viewers as well). The web app opens the file read-only
+(`put_Mode("view")`, `asc_setViewMode`), without toolbar and saving; with fast
+co-editing the engine is then a live viewer and shows the others' changes
+as they come.
 
-## Registrierung { #sign-up }
+## Sign-up { #sign-up }
 
-| Variable | Standard | |
+| Variable | Default | |
 |---|---|---|
-| `SCHREIBZEUG_OPEN_SIGNUP` | `false` | `true`: Jeder, der den Server erreicht, darf ein Konto anlegen. Sonst kann dort nur das erste Konto angelegt werden. |
-| `SCHREIBZEUG_AUTH_SECRET` | erzeugt | Signiert die Sitzungs-Cookies, mindestens 32 Zeichen. Ohne ihn erzeugt der Server beim ersten Start einen und bewahrt ihn in `SCHREIBZEUG_DATA_DIR/auth-secret` auf (Modus 600). |
-| `SCHREIBZEUG_TRUSTED_ORIGINS` | – | Weitere Origins, die sich anmelden und mit einer Sitzung Dinge ändern dürfen, durch Kommas getrennt. |
-| `SCHREIBZEUG_TRUSTED_PROXIES` | – | Die Reverse Proxys vor dem Server (Adressen oder CIDR-Bereiche). Anmeldung und Registrierung erlauben ein paar Versuche pro Client in zehn Sekunden; ein Client ist die Adresse der Verbindung, hinter diesen Proxys die erste weitergeleitete Adresse, die keiner von ihnen ist, nie ein `X-Forwarded-For`, das ein Client selbst schickt (`src/auth/client-ip.ts`, [Installation](installation.md#behind-a-reverse-proxy)). |
+| `SCHREIBZEUG_OPEN_SIGNUP` | `false` | `true`: anyone who can reach the server may create an account. Otherwise only the first account can be created there. |
+| `SCHREIBZEUG_AUTH_SECRET` | generated | Signs the session cookies, at least 32 characters. Without it, the server generates one on first start and keeps it in `SCHREIBZEUG_DATA_DIR/auth-secret` (mode 600). |
+| `SCHREIBZEUG_TRUSTED_ORIGINS` | – | Further origins that may sign in and change things with a session, separated by commas. |
+| `SCHREIBZEUG_TRUSTED_PROXIES` | – | The reverse proxies in front of the server (addresses or CIDR ranges). Sign-in and sign-up allow a few attempts per client in ten seconds; a client is the address of the connection, behind these proxies the first forwarded address that is none of them, never an `X-Forwarded-For` a client sends itself (`src/auth/client-ip.ts`, [Installation](installation.md#behind-a-reverse-proxy)). |
 
-Das erste Konto übernimmt die Dateien aus der Zeit vor den Konten (Knoten ohne Eigentümer), sodass
-eine bestehende Installation ihre Dateien behält.
+The first account takes over the files from the time before accounts (nodes without an owner), so
+an existing installation keeps its files.
 
-Die Anmeldung über Kontext öffnet ebenfalls eine geschlossene Registrierung: für alle, von denen
-Kontext weiß, dass sie zur Firma gehören (der Registrierungs-Hook lässt den Callback
-`/callback/:id` von Better Auth herein). Wer sich darüber mit der Adresse eines bestehenden Kontos
-anmeldet, bekommt dieses Konto, wenn dessen Adresse bestätigt ist (das Account Linking von Better
-Auth mit Kontext als vertrauenswürdigem Anbieter, `requireLocalEmailVerified`). Ein Konto mit
-Passwort hat eine Adresse, die niemand bestätigt hat: Better Auth antwortet `account_not_linked`,
-die Anmeldeseite sagt das, und eine Anmeldung mit dem Passwort verknüpft Kontext gleich danach
-(`linkSocial`, nur für dieselbe Adresse). Wenn Kontext die Adresse bestätigt (`email_verified:
-true` in seinem ID-Token oder Userinfo, nichts anderes zählt), gilt sie als bestätigt, und was mit
-ihr geteilt wurde, wartet nicht länger; eine Adresse, die der Anbieter nicht bestätigt, bleibt
-unbestätigt und bekommt dadurch nichts. Ein Konto hat genau eine Person bei Kontext: Ein zweites
-`sub` wird nicht verknüpft (der Account-Hook in `src/auth/auth.ts`), damit eine Adresse, die an
-jemand Neues vergeben wird, nicht die Dateien der früheren Person weitergibt. Von da an wird das
-Konto über das `sub` von Kontext gefunden, eine geänderte Adresse behält es also. Die Variablen
-stehen in [Schreibzeug in Kontext](kontext.md#settings).
+Signing in through Kontext also opens a closed sign-up: for everyone
+Kontext knows belongs to the company (the sign-up hook lets Better Auth's callback
+`/callback/:id` in). Anyone who signs in this way with the address of an existing account
+gets that account if its address is confirmed (Better Auth's account linking with
+Kontext as a trusted provider, `requireLocalEmailVerified`). An account with a
+password has an address nobody has confirmed: Better Auth answers `account_not_linked`,
+the sign-in page says so, and signing in with the password links Kontext right afterwards
+(`linkSocial`, only for the same address). When Kontext confirms the address (`email_verified:
+true` in its ID token or userinfo, nothing else counts), it counts as confirmed, and what was shared with
+it no longer waits; an address the provider does not confirm stays
+unconfirmed and gets nothing through it. An account has exactly one person at Kontext: a second
+`sub` is not linked (the account hook in `src/auth/auth.ts`), so that an address given to
+someone new does not pass on the previous person's files. From then on the
+account is found by Kontext's `sub`, so a changed address keeps it. The variables
+are in [Schreibzeug in Kontext](kontext.md#settings).
 
-## Für Administratoren { #for-administrators }
+## For administrators { #for-administrators }
 
-Schreibzeug hat keinen Administrator: keine Admin-Oberfläche und kein Konto mit Rechten über die
-anderen. Das erste Konto ist ein Konto wie jedes andere; es übernimmt nur die Dateien aus der Zeit
-vor den Konten ([Registrierung](#sign-up)). Was das dem überlässt, der den Server betreibt:
+Schreibzeug has no administrator: no admin UI and no account with rights over the
+others. The first account is an account like any other; it only takes over the files from the time
+before accounts ([Sign-up](#sign-up)). What that leaves to whoever runs the server:
 
-- **Kein „Passwort vergessen“**: Die Anmeldeseite hat kein Zurücksetzen des Passworts, der Server
-  verschickt keine E-Mail, und die App hat keine Seite, um ein Passwort zu ändern. Wer seines
-  vergessen hat, braucht den Betreiber, der im Container ein neues setzen kann. Das Skript hasht es
-  so, wie Better Auth es tut (`better-auth/crypto` `hashPassword`), und schreibt es in die Zeile
-  der Tabelle `account` zur Adresse mit dem Anbieter `credential` (`src/db/auth-schema.ts`); Better
-  Auth speichert Adressen in Kleinbuchstaben:
+- **No “forgot password”**: the sign-in page has no password reset, the server
+  sends no email, and the app has no page to change a password. Anyone who has forgotten
+  theirs needs the operator, who can set a new one in the container. The script hashes it
+  the way Better Auth does (`better-auth/crypto` `hashPassword`) and writes it into the row
+  of the `account` table for the address with the provider `credential` (`src/db/auth-schema.ts`); Better
+  Auth stores addresses in lowercase:
 
   ```bash
   read -rsp "New password: " PASSWORD && export PASSWORD
@@ -181,41 +181,41 @@ vor den Konten ([Registrierung](#sign-up)). Was das dem überlässt, der den Ser
   unset PASSWORD
   ```
 
-  `-w /app/apps/server` führt es dort aus, wo `better-auth` installiert ist; das Passwort wird vom
-  Terminal gelesen und bleibt so aus der Shell-History heraus. Angemeldete Geräte bleiben
-  angemeldet. Ein Konto, das sich nur über Kontext anmeldet, hat kein Passwort; das Skript sagt das
-  und ändert nichts.
-- **Kein Löschen von Konten**: Weder die Person noch der Betreiber kann ein Konto in der App
-  löschen.
-- **Dateien werden nicht endgültig gelöscht**: Der Papierkorb wird nie geleert, eine Datei im
-  Papierkorb behält also ihre Bytes und ihre Versionen. Versionen gehen nur durch das
-  [Ausdünnen](files.md#versions); die neueste Version und die aufbewahrten bleiben. Ein Antrag auf
-  Löschung der Daten einer Person (DSGVO Art. 17) braucht deshalb den Betreiber, und dafür gibt es
-  noch kein Werkzeug: Die Dateien eines Kontos, ihre Versionen und Bilder, seine Freigaben, Links,
-  Tokens und Sitzungen sind Zeilen in mehreren Tabellen und Blobs im Datenordner, und ein Verfahren,
-  das alles davon stimmig entfernt, ist noch nicht geschrieben.
+  `-w /app/apps/server` runs it where `better-auth` is installed; the password is read from the
+  terminal and so stays out of the shell history. Signed-in devices stay
+  signed in. An account that signs in only through Kontext has no password; the script says so
+  and changes nothing.
+- **No deleting accounts**: neither the person nor the operator can delete an account in the
+  app.
+- **Files are not deleted for good**: the trash is never emptied, so a file in the
+  trash keeps its bytes and its versions. Versions only go through
+  [thinning](files.md#versions); the newest version and the kept ones remain. A request for
+  erasure of a person's data (GDPR (DSGVO) Art. 17) therefore needs the operator, and there is
+  no tool for it yet: an account's files, their versions and images, its shares, links,
+  tokens and sessions are rows in several tables and blobs in the data folder, and a procedure
+  that removes all of it consistently has not been written yet.
 
-## Web-App { #web-app }
+## Web app { #web-app }
 
-`src/api/account.ts` umhüllt den Client von Better Auth (`better-auth/client`); TanStack Query
-behält, wer angemeldet ist. Jede Seite außer `/login` liegt unter einer Route, die zuerst die
-Sitzung liest und alle ohne Sitzung nach `/login?redirect=…` schickt (`src/router.tsx`). Ein `401`
-auf eine spätere Anfrage tut dasselbe. Der Editor öffnet Dokumente als der angemeldete Benutzer;
-die Navigation zeigt den Namen und den Weg hinaus.
+`src/api/account.ts` wraps Better Auth's client (`better-auth/client`); TanStack Query
+keeps track of who is signed in. Every page except `/login` sits under a route that first reads the
+session and sends everyone without a session to `/login?redirect=…` (`src/router.tsx`). A `401`
+on a later request does the same. The editor opens documents as the signed-in user;
+the navigation shows the name and the way out.
 
 ## Tests { #tests }
 
-`apps/server/test/accounts.test.ts`: keine Sitzung, keine API; jede Person sieht nur ihre Dateien;
-geschlossene Registrierung und die Übernahme alter Dateien; die Secret-Datei. Die Server-Tests
-registrieren in ihrem Harness ein Konto. Im E2E-Lauf (`SCHREIBZEUG_OPEN_SIGNUP=true`) registriert
-jeder Test über die API ein eigenes Konto (`e2e/app.ts`); `e2e/accounts.spec.ts` geht durch das
-Formular, meldet sich ab und wieder an und prüft, dass der Ordner eines anderen nicht gefunden
-wird. `apps/server/test/shares.test.ts` deckt die Rollen ab, Freigaben auf Ordner, das
-Zurücknehmen einer Freigabe, den Papierkorb und die Markierung einer unbestätigten Adresse;
-`apps/server/test/edge.test.ts` die Größengrenzen für Bodys, die Adresse, die das Rate Limit der
-Anmeldung zählt, und die Origin-Prüfung für Cookie-Anfragen und WebSocket-Upgrades;
-`e2e/sharing.spec.ts` teilt einen Ordner zwischen zwei Konten: schreibgeschützt mit Live-Änderungen
-und zum Bearbeiten; und jemand ohne Konto folgt einem Link, registriert sich und nimmt ihn an.
-`apps/server/test/invites.test.ts` deckt Links ab: einen ohne Sitzung lesen, annehmen, Rollen, die
-nie schwächer werden, Löschen, Ablauf, den Papierkorb und eine geschlossene Registrierung, die nur
-ein gültiger Link öffnet und die diesen Link annimmt.
+`apps/server/test/accounts.test.ts`: no session, no API; each person sees only their files;
+closed sign-up and the takeover of old files; the secret file. The server tests
+register an account in their harness. In the E2E run (`SCHREIBZEUG_OPEN_SIGNUP=true`)
+each test registers its own account through the API (`e2e/app.ts`); `e2e/accounts.spec.ts` goes through the
+form, signs out and back in, and checks that someone else's folder is not
+found. `apps/server/test/shares.test.ts` covers the roles, shares on folders, the
+revoking of a share, the trash and the marking of an unconfirmed address;
+`apps/server/test/edge.test.ts` the size limits for bodies, the address the sign-in rate limit
+counts, and the origin check for cookie requests and WebSocket upgrades;
+`e2e/sharing.spec.ts` shares a folder between two accounts: read-only with live changes
+and for editing; and someone without an account follows a link, signs up and accepts it.
+`apps/server/test/invites.test.ts` covers links: reading one without a session, accepting, roles that
+never get weaker, deleting, expiry, the trash and a closed sign-up that only
+a valid link opens and that accepts that link.

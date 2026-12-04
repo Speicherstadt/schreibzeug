@@ -1,249 +1,249 @@
 # PDFs { #pdfs }
 
-Schreibzeug öffnet ein PDF im PDF-Editor der Engine, im Browser, ohne Document Server, und
-speichert es wieder als PDF. Was sich damit machen lässt: Formulare ausfüllen, Notizen und
-Textfelder hinzufügen, Text markieren (hervorheben, unterstreichen, durchstreichen), freihand und
-Formen zeichnen, unterschreiben, Bereiche endgültig schwärzen, Seiten drehen, einfügen und
-entfernen, ein weiteres PDF anhängen, Seiten als eigenes PDF speichern, drucken und herunterladen.
-Wie die Engine die Datei liest und schreibt, steht unter [Die Engine](engine.md#pdfs).
+Schreibzeug opens a PDF in the engine's PDF editor, in the browser, without a Document Server, and
+saves it back as a PDF. What you can do with it: fill in forms, add notes and
+text boxes, mark up text (highlight, underline, strike through), draw freehand and
+shapes, sign, permanently redact areas, rotate, insert and
+remove pages, append another PDF, save pages as a PDF of their own, print and download.
+How the engine reads and writes the file is described under [The engine](engine.md#pdfs).
 
-Auf einem hochkant gehaltenen Telefon bekommen die Seiten die ganze Breite des Bildschirms: Die
-Seitenvorschauen daneben fallen weg (eine Media Query in
-`engine/frame/editor/pdf/main/index.html`, unterhalb der Breite, die die App für ein Telefon
-annimmt, `apps/web/src/editor/use-mobile-view.ts`), und Drehen oder Entfernen einer Seite wirkt auf
-die sichtbare Seite.
+On a phone held upright, the pages get the full width of the screen: the
+page thumbnails beside them go away (a media query in
+`engine/frame/editor/pdf/main/index.html`, below the width the app
+assumes for a phone, `apps/web/src/editor/use-mobile-view.ts`), and rotating or removing a page acts on
+the visible page.
 
-## Öffnen und Speichern { #opening-and-saving }
+## Opening and saving { #opening-and-saving }
 
-Ein PDF öffnet sich wie jede andere Datei: aus der Dateiliste nach `/edit/:id`, wo die
-Bearbeitungsseite die PDF-Ansicht wählt (`apps/web/src/editor/pdf-view.tsx`).
-`packages/editor-core` `openPdfDocument` (`src/pdf.ts`) übergibt dem Editor die eigenen Bytes der
-Datei; eine Umwandlung gibt es nicht. Beim Speichern fragt es den Editor nach seinen Änderungen
-seit dem Öffnen und lässt x2t sie in diese Datei schreiben (`savePdf`); jede Speicherung ist also
-ein ganzes PDF und eine neue Version auf dem Server, wie bei Office-Dateien. Ein PDF ohne
-Änderungen wird gespeichert, wie es ist. „Datei → Herunterladen“ lädt dieses PDF herunter;
-„Drucken“ druckt es über den Browser, wie bei Office-Dateien
+A PDF opens like any other file: from the file list to `/edit/:id`, where the
+editing page picks the PDF view (`apps/web/src/editor/pdf-view.tsx`).
+`packages/editor-core` `openPdfDocument` (`src/pdf.ts`) hands the editor the file's own
+bytes; there is no conversion. On save it asks the editor for its changes
+since opening and has x2t write them into this file (`savePdf`); so every save is
+a whole PDF and a new version on the server, as with Office files. A PDF without
+changes is saved as it is. “File → Download” downloads this PDF;
+“Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
 
-## Kommentieren, nicht gestalten { #commenting-not-designing }
+## Annotating, not designing { #commenting-not-designing }
 
-Der Editor öffnet im Kommentiermodus, so wie web-apps ein PDF öffnet (`pdfeditor` `Main.js`:
-annotate, `asc_setRestriction(View)`). Darin werden Formulare ausgefüllt, Anmerkungen hinzugefügt
-und Seiten gedreht, eingefügt und entfernt; der Seiteninhalt und die Felder des Formulars bleiben,
-wie sie sind. Ohne ihn ist der Editor der Formular-Designer: Jedes Feld zeigt seinen Namen, und ein
-Klick wählt das Feld aus, um es zu verschieben.
+The editor opens in annotation mode, the way web-apps opens a PDF (`pdfeditor` `Main.js`:
+annotate, `asc_setRestriction(View)`). In it, forms are filled in, annotations added
+and pages rotated, inserted and removed; the page content and the form's fields stay
+as they are. Without it, the editor is the form designer: every field shows its name, and a
+click selects the field to move it.
 
-## Die Werkzeuge { #the-tools }
+## The tools { #the-tools }
 
-| Werkzeug | Aufruf der Engine (pdf/api.js) |
+| Tool | Engine call (pdf/api.js) |
 |---|---|
-| auswählen, Seite verschieben (Hand) | `asc_setViewerTargetType("select" \| "hand")` |
-| hervorheben, unterstreichen, durchstreichen | `SetMarkerFormat(ANNOTATIONS_TYPES.Highlight …, true, opacity, r, g, b)`, aus: `SetMarkerFormat(undefined, false)`; die Engine beendet es mit `asc_onMarkerFormatChanged` |
-| freihand | `asc_StartDrawInk(pen)`, aus: `asc_StopInkDrawer()` |
-| Rechteck, Ellipse, Linie | `StartAddAnnot(ANNOTATIONS_TYPES.Square …, pen, true)`, aus: `StartAddAnnot("", undefined, false)`; beendet: `asc_onStartAddShapeChanged(false)` |
-| Textfeld | `AddFreeTextAnnot(FREE_TEXT_INTENT_TYPE.freeText)` auf der sichtbaren Seite |
-| Notiz | `asc_addComment(data)`: die Kommentarleiste, wie in den anderen Editoren; eine Notiz ist eine Textanmerkung auf der sichtbaren Seite |
-| schwärzen | `SetRedactTool(true)` zeichnet Kästen; `ApplyRedact()` entfernt, was darunter liegt, von der Seite (`drawingfile.wasm` `RedactPage`), und beim Speichern wird die Seite ohne es geschrieben. Die älteren Versionen der Datei enthalten noch das Original, und jeder, der die Datei öffnen darf, darf auch sie öffnen ([Dateien](files.md)): Teile ein geschwärztes PDF als neue Datei (lad es herunter oder speichere die Seiten getrennt) |
-| Seiten drehen, einfügen, entfernen | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` nach `asc_CanRemovePages`; auf den in den Vorschauen ausgewählten Seiten (`getSelectedPages`) oder der sichtbaren Seite |
-| rückgängig, wiederholen | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
+| select, move page (hand) | `asc_setViewerTargetType("select" \| "hand")` |
+| highlight, underline, strike through | `SetMarkerFormat(ANNOTATIONS_TYPES.Highlight …, true, opacity, r, g, b)`, off: `SetMarkerFormat(undefined, false)`; the engine ends it with `asc_onMarkerFormatChanged` |
+| freehand | `asc_StartDrawInk(pen)`, off: `asc_StopInkDrawer()` |
+| rectangle, ellipse, line | `StartAddAnnot(ANNOTATIONS_TYPES.Square …, pen, true)`, off: `StartAddAnnot("", undefined, false)`; ended: `asc_onStartAddShapeChanged(false)` |
+| text box | `AddFreeTextAnnot(FREE_TEXT_INTENT_TYPE.freeText)` on the visible page |
+| note | `asc_addComment(data)`: the comments panel, as in the other editors; a note is a text annotation on the visible page |
+| redact | `SetRedactTool(true)` draws boxes; `ApplyRedact()` removes what lies beneath them from the page (`drawingfile.wasm` `RedactPage`), and on save the page is written without it. The older versions of the file still contain the original, and anyone allowed to open the file may open them too ([Files](files.md)): share a redacted PDF as a new file (download it or save the pages separately) |
+| rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
+| undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
 
-## Unterschreiben { #signing }
+## Signing { #signing }
 
-„Unterschreiben“ öffnet einen Dialog (`apps/web/src/editor/signature-dialog.tsx`), um die
-Unterschrift mit der Maus, einem Stift oder einem Finger zu zeichnen oder die zuletzt in diesem
-Browser benutzte zu nehmen (als Striche in `localStorage` gespeichert, nur dort). Die Striche kommen
-als Freihand-Anmerkung auf die sichtbare Seite, scharf in jeder Größe, etwa 6 cm breit (eine hohe
-Zeichnung höchstens etwa 3 cm hoch) in der Mitte des sichtbaren Bereichs, und lassen sich dort
-verschieben und in der Größe ändern (`packages/editor-core/src/pdf-signature.ts`). Sie wird so
-aufgebaut, wie der Dokument-Builder der Engine eine aufbaut (`pdf/apiBuilder.js`
-`Api.CreateInkAnnot`: Anmerkungseigenschaften, ein durchgezogener Rand in Breite und Farbe des
-Stifts, `SetInkPoints`), in einem Schritt des Verlaufs. Es ist eine Unterschrift zum Ansehen, keine
-digitale Signatur mit Zertifikat.
+“Sign” opens a dialog (`apps/web/src/editor/signature-dialog.tsx`) to draw the
+signature with the mouse, a pen or a finger, or to take the one last used in this
+browser (stored as strokes in `localStorage`, only there). The strokes go
+onto the visible page as a freehand annotation, sharp at any size, about 6 cm wide (a tall
+drawing at most about 3 cm high) in the middle of the visible area, and can be
+moved and resized there (`packages/editor-core/src/pdf-signature.ts`). It is
+built the way the engine's document builder builds one (`pdf/apiBuilder.js`
+`Api.CreateInkAnnot`: annotation properties, a solid border in the width and color of the
+pen, `SetInkPoints`), in one step of the history. It is a signature to look at, not a
+digital signature with a certificate.
 
-Ein Bild einer Unterschrift wäre ein Bildstempel, aber diese Engine kann keinen erzeugen:
-`CPDFDoc.AddStampAnnot` liest die Stempeldarstellung, die einem Bildstempel fehlt, und wirft einen
-Fehler, und ist das umgangen, bleibt der WebAssembly-Build von x2t beim Schreiben des Stempels
-stehen. Der Dialog bietet deshalb nur das Zeichnen an. Beim Speichern übergibt es x2t trotzdem die
-Bilder des Dokuments in „media/“ neben der Änderungsdatei, für Änderungen, die sich auf Bilder
-beziehen.
+An image of a signature would be an image stamp, but this engine cannot create one:
+`CPDFDoc.AddStampAnnot` reads the stamp appearance, which an image stamp lacks, and throws an
+error, and with that worked around, the WebAssembly build of x2t hangs while writing the stamp.
+So the dialog offers only drawing. On save it still hands x2t the
+document's images in “media/” next to the changes file, for changes that refer
+to images.
 
-## Digitale Signaturen { #digital-signatures }
+## Digital signatures { #digital-signatures }
 
-„Kommentieren → Digital signieren …“ signiert das PDF mit dem eigenen Zertifikat der Person, einer
-PKCS#12-Datei (.p12, .pfx) und ihrem Passwort, im Browser; das Zertifikat verlässt ihn nie
-(PKCS#12, RSA; keine qualifizierte eIDAS-Signatur).
-`packages/pdf-sign` erledigt die Arbeit, ohne die Engine:
+“Annotate → Sign digitally…” signs the PDF with the person's own certificate, a
+PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate never leaves it
+(PKCS#12, RSA; not a qualified eIDAS signature).
+`packages/pdf-sign` does the work, without the engine:
 
-1. `readIdentity` öffnet die PKCS#12-Datei mit node-forge (RSA-Schlüssel; ein falsches Passwort
-   wird als solches gemeldet) und nimmt das Zertifikat, das zum Schlüssel gehört, die anderen als
-   seine Kette.
-2. `signPdf` speichert das PDF mit pdf-lib noch einmal, mit einem unsichtbaren Signaturfeld und
-   einem Signaturverzeichnis (`/Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached`, ein
-   /Contents aus 16 KB Nullen, ein /ByteRange aus Platzhaltern), füllt dann den Byte-Bereich um
-   /Contents aus und eine abgetrennte PKCS#7-Signatur (RFC 2315, SHA-256, mit Inhaltstyp,
-   Nachrichten-Digest und Signaturzeit als signierten Attributen) über diese Bytes
+1. `readIdentity` opens the PKCS#12 file with node-forge (RSA keys; a wrong password
+   is reported as such) and takes the certificate that belongs to the key, the others as
+   its chain.
+2. `signPdf` saves the PDF once more with pdf-lib, with an invisible signature field and
+   a signature dictionary (`/Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached`, a
+   /Contents of 16 KB of zeros, a /ByteRange of placeholders), then fills in the byte range around
+   /Contents and a detached PKCS#7 signature (RFC 2315, SHA-256, with content type,
+   message digest and signing time as signed attributes) over those bytes
    (ISO 32000-1 12.8).
-3. Die PDF-Ansicht speichert das signierte PDF als neueste Version und öffnet es.
+3. The PDF view saves the signed PDF as the newest version and opens it.
 
-`checkSignatures` liest jede Signatur eines PDFs: den Digest der Byte-Bereiche gegen den signierten
-Nachrichten-Digest, die RSA-Signatur über die signierten Attribute mit dem Zertifikat, das die
-Signatur mitbringt, und ob die Bereiche bis zum Ende der Datei reichen. Es liest einen /ByteRange
-nur so, wie Signierprogramme ihn schreiben (ab dem Anfang der Datei, geordnet, innerhalb der Datei,
-eine Lücke von höchstens 128 KB Hex), prüft höchstens 32 Signaturen und nennt eine Signatur
-ungültig, wenn die Lücke etwas anderes ist als ein Hex-String mit nur Nullen nach der
-DER-Signatur: Nichts Unsigniertes kann mitreisen. /Reason und /Location werden aus den signierten
-Bytes des Signaturverzeichnisses gelesen, nie aus der Lücke; die Signaturzeit kommt aus den
-signierten Attributen. Die Ansicht zeigt das Ergebnis über den Seiten, mit wer, wann und warum
-signiert hat; ein selbstsigniertes Zertifikat wird so genannt, und die Vertrauenskette anderer
-Zertifikate wird nicht geprüft. Sobald ein signiertes PDF geändert wird, warnt die Ansicht, dass
-das Speichern die Signatur bricht: Die Engine schreibt die Datei neu. Ein bereits signiertes PDF
-wird noch nicht ein zweites Mal signiert; das braucht ein inkrementelles Update, das pdf-lib nicht
-schreibt. Popplers `pdfsig` hält die Signaturen für gültig („Signature is Valid“, „Total document
-signed“).
+`checkSignatures` reads every signature of a PDF: the digest of the byte ranges against the signed
+message digest, the RSA signature over the signed attributes with the certificate the
+signature carries, and whether the ranges reach the end of the file. It reads a /ByteRange
+only the way signing programs write it (from the start of the file, ordered, within the file,
+a gap of at most 128 KB of hex), checks at most 32 signatures and calls a signature
+invalid if the gap is anything other than a hex string with only zeros after the
+DER signature: nothing unsigned can ride along. /Reason and /Location are read from the signed
+bytes of the signature dictionary, never from the gap; the signing time comes from the
+signed attributes. The view shows the result above the pages, with who signed, when and why;
+a self-signed certificate is called that, and the chain of trust of other
+certificates is not checked. As soon as a signed PDF is changed, the view warns that
+saving breaks the signature: the engine rewrites the file. A PDF that is already signed
+is not yet signed a second time; that needs an incremental update, which pdf-lib does not
+write. Poppler's `pdfsig` considers the signatures valid (“Signature is Valid”, “Total document
+signed”).
 
-Der Signier-Code (node-forge und pdf-lib, etwa 700 KB vor der Kompression) lädt, wenn jemand
-signiert oder ein PDF mit einer Signatur öffnet, nicht mit der App.
+The signing code (node-forge and pdf-lib, about 700 KB before compression) loads when someone
+signs or opens a PDF with a signature, not with the app.
 
-## Seiten zwischen Dateien { #pages-between-files }
+## Pages between files { #pages-between-files }
 
-„Seiten → PDF anhängen …“ setzt die Seiten eines PDFs vom Rechner ans Ende, so wie in die
-Vorschauen eingefügte Seiten hereinkommen (`CPDFDoc.MergePagesBinary` in einem Schritt des
-Verlaufs); Formulare und Anmerkungen beider Dateien bleiben. „Als neues PDF speichern“ macht aus
-den ausgewählten Seiten mit dem, was auf ihnen geändert wurde, ein PDF
-(`CPDFDoc.GetPagesBinary`, das `drawingfile.wasm` `SplitPages` schreibt) und speichert es neben
-der Datei als „<Name> – Seiten 1–2.pdf“ (in „Meine Dateien“, wenn der Ordner jemand anderem
-gehört).
+“Pages → Append PDF…” adds the pages of a PDF from your computer at the end, the way pages pasted
+into the thumbnails come in (`CPDFDoc.MergePagesBinary` in one step of the
+history); forms and annotations of both files remain. “Save as new PDF” turns
+the selected pages, with whatever was changed on them, into a PDF
+(`CPDFDoc.GetPagesBinary`, which `drawingfile.wasm` `SplitPages` writes) and saves it next to
+the file as “<Name> – Pages 1–2.pdf” (in “My files” if the folder belongs to
+someone else).
 
-## E-Rechnungen (ZUGFeRD) { #e-invoices-zugferd }
+## E-invoices (ZUGFeRD) { #e-invoices-zugferd }
 
-Eine ZUGFeRD- oder Factur-X-Rechnung ist ein PDF für Menschen, an das die Rechnung für Maschinen als
-XML angehängt ist (CII; eine XRechnung oder eine UBL-Rechnung kann auf dieselbe Weise angehängt
-sein). Wer ein solches PDF öffnet, sieht darüber eine Karte: Nummer und Datum der Rechnung, wer sie
-an wen schickt, netto, Steuer und Summe, was bis wann fällig ist; „Details“ ergänzt IBAN,
-Verwendungszweck, USt-IdNr., Leistungszeitraum und die Positionen. „XML herunterladen“ liefert das
-angehängte XML, wie es ist, für Buchhaltungssoftware, die es allein haben will. Die Karte zeigt,
-was das XML sagt, nicht was die Seite zeigt: Eine Änderung am PDF ändert die Rechnungsdaten nicht,
-und die Karte sagt das.
+A ZUGFeRD or Factur-X invoice is a PDF for humans with the invoice for machines attached as
+XML (CII; an XRechnung or a UBL invoice can be attached the same
+way). When you open such a PDF, you see a card above it: number and date of the invoice, who sends it
+to whom, net, tax and total, what is due by when; “Details” adds IBAN,
+payment reference, VAT ID, service period and the line items. “Download XML” delivers the
+attached XML as it is, for accounting software that wants it on its own. The card shows
+what the XML says, not what the page shows: a change to the PDF does not change the invoice data,
+and the card says so.
 
-`packages/einvoice` ist aus Haben übernommen (github.com/firsttris/haben, `packages/einvoice`,
-AGPL-3.0-only, derselbe Autor), ohne Node und mit Fehlern als Werten:
+`packages/einvoice` is taken from Haben (github.com/firsttris/haben, `packages/einvoice`,
+AGPL-3.0-only, same author), without Node and with errors as values:
 
-- `extractEmbeddedXml` sucht im Namensbaum `EmbeddedFiles`, in `/AF` des Katalogs (PDF/A-3) und,
-  wenn beides nichts ergibt, in jeder Dateispezifikation, und zieht `factur-x.xml`,
-  `zugferd-invoice.xml` und `xrechnung.xml` anderen XML-Anhängen vor. Ein Anhang wird auf höchstens
-  32 MB entpackt.
-- `readInvoiceXml` liest CII (ZUGFeRD 1 und 2, Factur-X, XRechnung CII) und UBL (Invoice,
-  CreditNote) mit fast-xml-parser, ohne Namensraum-Präfixe; Beträge in Cent als Ganzzahlen,
-  Gutschriften negativ. XML, das es nicht lesen kann, ergibt den Grund, und die Karte zeigt ihn
-  neben dem Download.
+- `extractEmbeddedXml` searches the `EmbeddedFiles` name tree, `/AF` of the catalog (PDF/A-3) and,
+  if both turn up nothing, every file specification, and prefers `factur-x.xml`,
+  `zugferd-invoice.xml` and `xrechnung.xml` over other XML attachments. An attachment is unpacked to at most
+  32 MB.
+- `readInvoiceXml` reads CII (ZUGFeRD 1 and 2, Factur-X, XRechnung CII) and UBL (Invoice,
+  CreditNote) with fast-xml-parser, without namespace prefixes; amounts in cents as integers,
+  credit notes negative. XML it cannot read yields the reason, and the card shows it
+  next to the download.
 
-Beim Speichern bleibt der Anhang: x2t schreibt die Änderungen in das PDF selbst (siehe „Öffnen und
-Speichern“), und `e2e/pdf-invoice.spec.ts` liest die Rechnung nach dem Drehen einer Seite aus der
-gespeicherten Datei zurück. Wie ZUGFeRD-Rechnungen aus einem Textdokument entstehen, steht unter
-[E-Rechnungen](e-invoice.md).
+On save the attachment stays: x2t writes the changes into the PDF itself (see “Opening and
+saving”), and `e2e/pdf-invoice.spec.ts` reads the invoice back from the saved file after rotating
+a page. How ZUGFeRD invoices are created from a text document is described under
+[E-invoices](e-invoice.md).
 
-## Texterkennung { #text-recognition }
+## Text recognition { #text-recognition }
 
-Ein gescanntes PDF besteht aus Bildern von Seiten: Seine Wörter lassen sich weder durchsuchen noch
-kopieren. Wer eines öffnet, sieht darüber einen Hinweis („Dieses PDF besteht nur aus Bildern …“),
-und „Text erkennen“ dort oder unter „Seiten → Text erkennen (OCR) …“ erkennt den Text mit
-[Tesseract](https://github.com/naptha/tesseract.js) (Apache-2.0) in einem Worker der Seite, Deutsch
-und Englisch, und speichert das PDF als neue Version. Es sieht aus wie vorher; der Text liegt
-unsichtbar über der Seite, dort, wo seine Buchstaben sind.
+A scanned PDF consists of images of pages: its words can be neither searched nor
+copied. When you open one, you see a notice above it (“This PDF consists only of images…”),
+and “Recognize text” there or under “Pages → Recognize text (OCR)…” recognizes the text with
+[Tesseract](https://github.com/naptha/tesseract.js) (Apache-2.0) in a worker of the page, German
+and English, and saves the PDF as a new version. It looks as before; the text lies
+invisibly over the page, where its letters are.
 
-- Welche Seiten: `packages/pdf-ocr` `textlessPages` liest das gespeicherte PDF mit pdf-lib und nimmt
-  die Seiten, deren Inhalt, samt den Form-XObjects, die er zeichnet, keinen Text zeigt (kein
-  `Tj`/`TJ` in einem Textobjekt). Seiten mit Text bleiben, wie sie sind, ein zweiter Durchlauf
-  findet also nichts zu tun.
-- Die Seitenbilder: Die Engine zeichnet jede dieser Seiten mit 300 dpi, ungedreht und ohne
-  Anmerkungen (`PageCommands.render` → pdf/src/file.js `CFile.getPage`); Tesseract bekommt sie als
-  PNG, weil sein Loader die Canvas-Elemente des Frames nicht als Canvas erkennt.
-- Die Textebene: `addTextLayer` setzt jedes Wort in Helvetica, Textdarstellungsmodus 3
-  (unsichtbar, ISO 32000-1 9.3.6), an Ort und Höhe seines Kastens im Bild und auf dessen Breite
-  gestreckt (`Tz`), wie OCRmyPDF es macht; Helvetica wird nicht eingebettet, da unsichtbarer Text
-  nie gezeichnet wird. Zeichen, für die WinAnsi keinen Code hat, werden zu „?“.
-- Nichts verlässt den Rechner: tesseract.js würde seinen Kern und die Sprachmodelle von einem CDN
-  laden; `apps/web/ocr-plugin.ts` liefert sie stattdessen aus der App unter `/ocr` aus (der Kern
-  gebaut mit und ohne SIMD, `tessdata_best`-Integer-Modelle von `deu` und `eng`, zusammen etwa
-  16 MB), und die Desktop-App hat sie offline. Sie laden, wenn Text erkannt wird, nicht mit der App.
+- Which pages: `packages/pdf-ocr` `textlessPages` reads the saved PDF with pdf-lib and takes
+  the pages whose content, including the form XObjects it draws, shows no text (no
+  `Tj`/`TJ` in a text object). Pages with text stay as they are, so a second pass
+  finds nothing to do.
+- The page images: the engine renders each of these pages at 300 dpi, unrotated and without
+  annotations (`PageCommands.render` → pdf/src/file.js `CFile.getPage`); Tesseract gets them as
+  PNG, because its loader does not recognize the frame's canvas elements as canvas.
+- The text layer: `addTextLayer` sets each word in Helvetica, text rendering mode 3
+  (invisible, ISO 32000-1 9.3.6), at the position and height of its box in the image and
+  stretched to its width (`Tz`), the way OCRmyPDF does it; Helvetica is not embedded, since invisible text
+  is never drawn. Characters WinAnsi has no code for become “?”.
+- Nothing leaves your computer: tesseract.js would load its core and the language models from a CDN;
+  `apps/web/ocr-plugin.ts` serves them from the app under `/ocr` instead (the core
+  built with and without SIMD, `tessdata_best` integer models of `deu` and `eng`, together about
+  16 MB), and the desktop app has them offline. They load when text is recognized, not with the app.
 
-Ein digital signiertes PDF wird nicht geändert: Die Textebene würde die Signatur brechen.
+A digitally signed PDF is not changed: the text layer would break the signature.
 
 ## PDF/A { #pdfa }
 
-„Datei → Als PDF/A herunterladen“ liefert das PDF mit den vorgenommenen Änderungen als PDF/A-2 für
-die Archivierung, als „<Name> (PDF-A).pdf“; die gespeicherte Datei bleibt, wie sie ist. x2t
-zeichnet das PDF neu in ein PDF/A (`X2tConverter/src/lib/pdf_image.h`: mit `m_bIsPDFA` wird ein PDF
-nicht in ein PDF kopiert), wobei die Änderungsdatei zuerst angewendet wird, wie beim Speichern, und
-die Schriften, mit denen die Engine es gezeichnet hat, in `m_sFontDir` liegen (`print.ts`).
-Textdokumente, Tabellen und Präsentationen haben denselben Menüpunkt (`docs/engine.md`).
+“File → Download as PDF/A” delivers the PDF with the changes made as PDF/A-2 for
+archiving, as “<Name> (PDF-A).pdf”; the saved file stays as it is. x2t
+redraws the PDF into a PDF/A (`X2tConverter/src/lib/pdf_image.h`: with `m_bIsPDFA`, a PDF
+is not copied into a PDF), with the changes file applied first, as on save, and
+the fonts the engine drew it with in `m_sFontDir` (`print.ts`).
+Text documents, spreadsheets and presentations have the same menu item (`docs/engine.md`).
 
-Das PDF/A bettet jede Schrift ein, wie es muss. Eine Grenze: Ein PDF, das eine der 14
-Standardschriften weglässt (Helvetica, Times, Courier und ihre Schnitte, die ein Reader
-mitbringt), wird mit den eigenen Kopien des Konverters gezeichnet, und das sind Type-1-Schriften;
-x2t bettet aber nur TrueType-, OpenType- und CFF-Schriften ein (`PdfFile/PdfWriter.cpp`
-`GetFont`), der Text in diesen Schriften wird also zu Umrissen: Er sieht gleich aus, lässt sich
-aber nicht durchsuchen oder kopieren. Text in Schriften, die das PDF einbettet, bleibt Text.
+The PDF/A embeds every font, as it must. One limit: a PDF that leaves out one of the 14
+standard fonts (Helvetica, Times, Courier and their styles, which a reader
+brings along) is drawn with the converter's own copies, and those are Type 1 fonts;
+x2t, however, only embeds TrueType, OpenType and CFF fonts (`PdfFile/PdfWriter.cpp`
+`GetFont`), so the text in these fonts becomes outlines: it looks the same but
+cannot be searched or copied. Text in fonts the PDF embeds stays text.
 
-## Stifte { #pens }
+## Pens { #pens }
 
-Stifte sind `asc_CStroke`-Objekte, so wie web-apps sie baut (`Toolbar.js`
-`onInsertShapeComment`): eine Vollfarbe, eine Breite in Millimetern, deckend. Es ist immer nur ein
-Werkzeug an; ein Wechsel beendet das vorige so, wie es gestartet wurde. Die letzte Seite lässt sich
-nicht entfernen; die Werkzeugleiste sagt das.
+Pens are `asc_CStroke` objects, the way web-apps builds them (`Toolbar.js`
+`onInsertShapeComment`): a solid color, a width in millimeters, opaque. Only one
+tool is on at a time; switching ends the previous one the way it was started. The last page cannot
+be removed; the toolbar says so.
 
-## In Formulare tippen { #typing-into-forms }
+## Typing into forms { #typing-into-forms }
 
-Der Editor sucht für jedes neue Zeichen eine Schrift und lädt sie beim Tippen. Bis sie da ist,
-nimmt ein Formularfeld keine Tasten an (`pdf/src/document.js` `getTextController` →
-`checkFieldFont`), sodass bei schnellem Tippen die zweite Taste verloren ging. Wenn ein PDF sich
-öffnet, lässt `preloadTypingFonts` die Schriftauswahl die Schriften für die Zeichen deutscher und
-englischer Texte sammeln und lädt sie, wie es die erste Taste täte. Tab springt zum nächsten Feld.
+The editor looks up a font for every new character and loads it while you type. Until it is there,
+a form field accepts no keys (`pdf/src/document.js` `getTextController` →
+`checkFieldFont`), so with fast typing the second key got lost. When a PDF
+opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
+English texts and loads them, as the first key would. Tab jumps to the next field.
 
-Das JavaScript eines Formulars (Format-, Tastendruck-, Berechnungs- und Link-Aktionen) läuft
-nicht; ein Feld, das ein anderes Programm per Skript formatiert, zeigt also seinen rohen Wert; die
-Skripte bleiben im gespeicherten PDF erhalten
-([Code in Dokumenten](engine.md#code-in-documents-does-not-run)).
+A form's JavaScript (format, keystroke, calculation and link actions) does not
+run; so a field that another program formats by script shows its raw value; the
+scripts are kept in the saved PDF
+([Code in documents](engine.md#code-in-documents-does-not-run)).
 
-## Gemeinsam { #together }
+## Together { #together }
 
-Mehrere Leute bearbeiten ein PDF gleichzeitig, wie eine Office-Datei: Die PDF-Ansicht öffnet sich
-in der Bearbeitungssitzung der Datei ([Zusammenarbeit](collaboration.md)), der PDF-Editor schickt
-seine Änderungen über das Relay und spielt die der anderen ein (pdf/src/CollaborativeEditing.js),
-und jede Speicherung schreibt die Änderungen aller in das PDF, mit dem die Sitzung begann. Notizen,
-Markierungen, Formularwerte und Seitenoperationen des einen erscheinen bei den anderen.
+Several people edit a PDF at the same time, like an Office file: the PDF view opens
+in the file's editing session ([Collaboration](collaboration.md)), the PDF editor sends
+its changes through the relay and plays in those of the others (pdf/src/CollaborativeEditing.js),
+and every save writes everyone's changes into the PDF the session started with. Notes,
+markups, form values and page operations of one person appear for the others.
 
-Tippen in ein Formularfeld holt sich für jede Taste die Sperre des Felds vom Relay: Der PDF-Editor
-prüft die Sperre ohne die Ausnahme für den schnellen Modus, die der Texteditor benutzt
+Typing into a form field fetches the field's lock from the relay for every key: the PDF editor
+checks the lock without the fast-mode exception the text editor uses
 (`CPDFDoc.Document_Is_
-SelectionLocked` → `CollaborativeEditing.Get_GlobalLock`), und Tasten, die kommen, während eine
-Anfrage unterwegs ist, gehen verloren. Im Tempo eines Menschen auf einem nahen Server passiert das
-nicht; über eine langsame Verbindung kann jemand, der sehr schnell tippt, in einem gemeinsamen
-Formular ein Zeichen verlieren.
+SelectionLocked` → `CollaborativeEditing.Get_GlobalLock`), and keys that come while a
+request is under way get lost. At a human pace on a nearby server this does not
+happen; over a slow connection, someone who types very fast can lose a character in a shared
+form.
 
 ## Tests { #tests }
 
-`e2e/pdf-sign.spec.ts` signiert über die App mit einem für den Test erzeugten Zertifikat (zuerst
-mit einem falschen Passwort), prüft die gespeicherte Datei und die Warnung nach einer Änderung;
-`packages/pdf-sign/test` signiert und prüft unterhalb der App, auch ein geändertes Byte, nach dem
-Signieren angehängte Bytes, in der Auffüllung von /Contents versteckte Daten, einen Bereich über
-das Dateiende hinaus und Tausende unsinnige /ByteRange-Einträge.
-`e2e/pdf-invoice.spec.ts` öffnet `test-files/rechnung.pdf` (eine ZUGFeRD-Rechnung, geschrieben von
-`test-files/rechnung.ts`), prüft die Karte und den XML-Download und dass beim Speichern die
-Rechnung erhalten bleibt; `packages/einvoice/test` liest CII, ZUGFeRD 2 BASIC WL, UBL und eine
-UBL-Gutschrift und findet das XML unter anderen Anhängen. `e2e/pdf-ocr.spec.ts` lädt einen im
-Browser erzeugten Scan hoch (Text in ein PNG gezeichnet), erkennt seinen Text über den Hinweis und
-prüft die gespeicherte Textebene und dass ein zweiter Durchlauf nichts zu tun hat;
-`packages/pdf-ocr/test` prüft, welche Seiten als textlos gelten und wohin die Wörter kommen, und
-`apps/web/src/editor/ocr.test.ts` den Durchlauf über die Seiten. `e2e/pdf-a.spec.ts` lädt ein
-Textdokument und ein bearbeitetes PDF als PDF/A herunter und prüft die Konformität in den
-XMP-Metadaten, den Output Intent und dass jede Schrift mit einer ToUnicode-Tabelle eingebettet ist.
-`e2e/pdf-engine.spec.ts` prüft die Engine unterhalb der App; in `e2e/pdf-together.spec.ts` füllen
-zwei Leute dasselbe PDF aus und kommentieren es. `e2e/pdf.spec.ts` arbeitet sich mit
-`test-files/formular.pdf` durch die App: eine Seite drehen und eine einfügen, beide Felder
-ausfüllen (sofort getippt, mit Tab zum nächsten), eine Seite entfernen und die letzte nicht, eine
-Notiz und eine Zeichnung hinzufügen, hervorheben, eine Überschrift schwärzen, mit einer
-gezeichneten Unterschrift unterschreiben, `test-files/anhang.pdf` anhängen, eine Seite als eigenes
-PDF speichern. Jeder Test liest die gespeicherte Datei mit pdf-lib zurück: Seiten, Drehung,
-Feldwerte, Anmerkungen und den Text, der auf der Seite übrig ist.
-`packages/editor-core/test/pdf.test.ts` prüft die Aufrufe, die die Befehle machen.
+`e2e/pdf-sign.spec.ts` signs through the app with a certificate created for the test (first
+with a wrong password), checks the saved file and the warning after a change;
+`packages/pdf-sign/test` signs and checks below the app, including a changed byte, bytes appended after
+signing, data hidden in the padding of /Contents, a range reaching past
+the end of the file and thousands of nonsensical /ByteRange entries.
+`e2e/pdf-invoice.spec.ts` opens `test-files/rechnung.pdf` (a ZUGFeRD invoice, written by
+`test-files/rechnung.ts`), checks the card and the XML download and that the
+invoice is kept on save; `packages/einvoice/test` reads CII, ZUGFeRD 2 BASIC WL, UBL and a
+UBL credit note and finds the XML among other attachments. `e2e/pdf-ocr.spec.ts` uploads a scan
+created in the browser (text drawn into a PNG), recognizes its text through the notice and
+checks the saved text layer and that a second pass has nothing to do;
+`packages/pdf-ocr/test` checks which pages count as textless and where the words go, and
+`apps/web/src/editor/ocr.test.ts` the pass over the pages. `e2e/pdf-a.spec.ts` downloads a
+text document and an edited PDF as PDF/A and checks the conformance in the
+XMP metadata, the output intent and that every font is embedded with a ToUnicode table.
+`e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
+two people fill in and comment on the same PDF. `e2e/pdf.spec.ts` works its way through the app with
+`test-files/formular.pdf`: rotate a page and insert one, fill in both fields
+(typed right away, with Tab to the next), remove a page and not the last one, add a
+note and a drawing, highlight, redact a heading, sign with a
+drawn signature, append `test-files/anhang.pdf`, save a page as a PDF of its
+own. Every test reads the saved file back with pdf-lib: pages, rotation,
+field values, annotations and the text left on the page.
+`packages/editor-core/test/pdf.test.ts` checks the calls the commands make.
