@@ -49,7 +49,7 @@ Schreibzeug window (Tauri) ┤
   running. A new folder restarts it and closes the windows that showed the old one.
   The folder is stored in `settings.json` in the app's config folder (`settings.rs`);
   without an entry it is the system's Documents folder (the Windows Known Folder, `~/Documents`
-  on macOS, the XDG one on Linux), called “Documents” in the app.
+  on macOS, the XDG one on Linux), called “Dokumente” (Documents) in the app.
 - **Native calls only from the start page**: its three commands (`open_local`, `local_folder`,
   `choose_folder`) belong to the app itself; the pages of a server or of the local server
   get none (`capabilities/default.json` grants only the core defaults, and only to the app's own
@@ -76,7 +76,7 @@ app looks in both places (`local.rs`).
 files API a single person needs (the same routes and shapes as `apps/server`, from
 `@schreibzeug/files-api`), over a folder on the computer, by default the system's Documents
 folder. The web app is the same; it asks `/api/info` what kind of server it is talking to,
-names the top level after the folder (“Documents”) for `local`, and leaves out what only makes sense with
+names the top level after the folder (“Dokumente”) for `local`, and leaves out what only makes sense with
 accounts.
 
 - **Files are the files**: a folder in the app is a folder on the disk, a file
