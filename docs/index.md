@@ -56,8 +56,8 @@ Everyone sees the others' cursors, comments arrive live, changes can be tracked
 and accepted. No more “Angebot_final_v3_wirklich_final.docx”.
 </div>
 <div class="showcase-shot" markdown>
-![A quote with a colleague's comment and the box to reply](screenshots/comments-light.png#only-light){ width="1280" height="800" loading="lazy" }
-![A quote with a colleague's comment and the box to reply](screenshots/comments-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+![A quote with a comment on a selected word and the box to reply](screenshots/comments-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![A quote with a comment on a selected word and the box to reply](screenshots/comments-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 </div>
 </div>
 

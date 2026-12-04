@@ -50,7 +50,8 @@ export default defineConfig({
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1280, height: 800 },
-        locale: "de-DE",
+        // The English interface (the docs are English), with the German sample files.
+        locale: "en-US",
         timezoneId: "Europe/Berlin",
       },
     },

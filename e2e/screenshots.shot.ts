@@ -8,8 +8,13 @@ import { join } from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { collectErrors, expectEditorReady, row, withoutSpellCheck } from "./app";
 import { runSql } from "./database";
+import { en } from "./ui-text";
 
-const NOW = new Date("2026-10-23T16:00:00+02:00");
+/**
+ * Ahead of the real date: the server checks the invitation's expiry (NOW + 7 days) against its own
+ * clock, which no picture can fix, and hides an expired one.
+ */
+const NOW = new Date("2030-10-23T16:00:00+02:00");
 const out = (name: string) => join(import.meta.dirname, "../docs/screenshots", `${name}.png`);
 const testFile = (name: string) => readFile(join(import.meta.dirname, "../test-files", name));
 
@@ -19,7 +24,7 @@ const TALK = "Projektstart Lagerverwaltung.pptx";
 const FORM = "Auftragsformular.pdf";
 const NOTE = "Projektnotizen Lager.md";
 
-/** What "Meine Dateien" holds, with how long before NOW each was last changed. */
+/** What "My files" holds, with how long before NOW each was last changed. */
 const FOLDERS = [
   { name: "Angebote 2026", ago: { days: 1, hours: 3 } },
   { name: "Projekte", ago: { days: 6 } },
@@ -115,6 +120,12 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 // Every picture but the sign-in page shows Anna's files.
 test.beforeEach(async ({ page }, testInfo) => {
   await withoutSpellCheck(page);
+  // The drive is the runner's, its free room different every run: the same drive in every picture.
+  await page.route("**/api/storage", async (route) => {
+    const response = await route.fetch();
+    const json = { ...(await response.json()), disk: { free: 60 * 1024 ** 3, total: 100 * 1024 ** 3 } };
+    await route.fulfill({ response, json });
+  });
   // The sign-in and the invitation are what someone without a session sees.
   if (testInfo.title === "login" || testInfo.title === "invitation") return;
   const { email, password } = ACCOUNT;
@@ -146,7 +157,7 @@ for (const scheme of schemes) {
 
     test("login", async ({ page }) => {
       await page.goto("/");
-      await expect(page.getByRole("heading", { name: "Anmelden" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: en("login_page_sign_in") })).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await shoot(page, "login", scheme);
     });
@@ -155,6 +166,10 @@ for (const scheme of schemes) {
       await page.clock.setFixedTime(NOW);
       await page.goto("/");
       await expect(row(page, LETTER)).toBeVisible();
+      // The room on the drive is the runner's, not the seed's; every run must show the same.
+      await expect(page.getByTestId("storage-meter")).toContainText(
+        en("storage_meter_free", { free: "60 GB" }),
+      );
       await page.evaluate(() => document.fonts.ready);
       await shoot(page, "files", scheme);
     });
@@ -163,19 +178,19 @@ for (const scheme of schemes) {
       await page.clock.setFixedTime(NOW);
       await page.goto("/");
       await expect(row(page, LETTER)).toBeVisible();
-      await page.getByRole("button", { name: "Neu", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Dokument" }).click();
-      await expect(page.getByLabel("Name des Dokuments")).toBeFocused();
+      await page.getByRole("button", { name: en("common_new"), exact: true }).click();
+      await page.getByRole("menuitem", { name: en("new_files_document") }).click();
+      await expect(page.getByLabel(en("new_files_document_label"))).toBeFocused();
       await shoot(page, "new-document", scheme);
     });
 
     test("share", async ({ page }) => {
       await page.clock.setFixedTime(NOW);
       await page.goto("/");
-      await page.getByRole("button", { name: `${SHARED} teilen` }).click();
+      await page.getByRole("button", { name: en("node_actions_share", { name: SHARED }) }).click();
       await expect(page.getByRole("dialog").locator(`[data-share="${COLLEAGUE.email}"]`)).toBeVisible();
       await expect(page.getByRole("dialog").locator(`[data-invite="${INVITE_TOKEN}"]`)).toBeVisible();
-      await page.getByRole("dialog").getByLabel("E-Mail des Kontos").blur();
+      await page.getByRole("dialog").getByLabel(en("share_dialog_email")).blur();
       await page.evaluate(() => document.fonts.ready);
       await shoot(page, "share", scheme);
     });
@@ -260,11 +275,11 @@ for (const scheme of schemes) {
       await page.waitForTimeout(2_000);
       // Selects the word "Lagerverwaltung" in the title, where the editor picture shows it.
       await page.getByTestId("engine-frame").dblclick({ position: { x: 440, y: 212 } });
-      await page.getByRole("button", { name: "Kommentar hinzufügen" }).click();
+      await page.getByRole("button", { name: en("toolbar_add_comment") }).click();
       await page
-        .getByRole("textbox", { name: "Kommentar zur Auswahl" })
+        .getByRole("textbox", { name: en("comments_panel_on_selection") })
         .fill("Können wir hier den Namen des Kunden ergänzen?");
-      await page.getByRole("button", { name: "Kommentieren", exact: true }).click();
+      await page.getByRole("button", { name: en("comments_panel_submit"), exact: true }).click();
       await expect(page.getByRole("article")).toHaveCount(1);
       await page.waitForTimeout(1_000);
       await shoot(page, "comments", scheme);
