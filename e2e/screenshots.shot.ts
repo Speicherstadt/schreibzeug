@@ -160,6 +160,10 @@ for (const scheme of schemes) {
       await page.clock.setFixedTime(NOW);
       await page.goto("/");
       await expect(row(page, LETTER)).toBeVisible();
+      // The room on the drive is the runner's, not the seed's; every run must show the same.
+      await expect(page.getByTestId("storage-meter")).toContainText(
+        en("storage_meter_free", { free: "60 GB" }),
+      );
       await page.evaluate(() => document.fonts.ready);
       await shoot(page, "files", scheme);
     });
