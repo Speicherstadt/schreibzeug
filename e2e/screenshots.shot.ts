@@ -120,6 +120,12 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 // Every picture but the sign-in page shows Anna's files.
 test.beforeEach(async ({ page }, testInfo) => {
   await withoutSpellCheck(page);
+  // The drive is the runner's, its free room different every run: the same drive in every picture.
+  await page.route("**/api/storage", async (route) => {
+    const response = await route.fetch();
+    const json = { ...(await response.json()), disk: { free: 60 * 1024 ** 3, total: 100 * 1024 ** 3 } };
+    await route.fulfill({ response, json });
+  });
   // The sign-in and the invitation are what someone without a session sees.
   if (testInfo.title === "login" || testInfo.title === "invitation") return;
   const { email, password } = ACCOUNT;
