@@ -92,7 +92,7 @@ automatically checked against WCAG 2.2 AA.
     <td width="50%"><a href="docs/screenshots/pdf-light.png?raw=true"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pdf-dark.png"><img src="docs/screenshots/pdf-light.png" alt="PDF editor in the browser: tools for highlighting, drawing, notes, signature and redaction next to a filled-in order form"></picture></a><br><sub><b>PDF</b>: fill in a form, sign, redact</sub></td>
   </tr>
   <tr>
-    <td width="50%"><a href="docs/screenshots/comments-light.png?raw=true"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/comments-dark.png"><img src="docs/screenshots/comments-light.png" alt="Comments next to a Word document in Schreibzeug, with replies"></picture></a><br><sub><b>Comments</b>: next to the document, with replies</sub></td>
+    <td width="50%"><a href="docs/screenshots/comments-light.png?raw=true"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/comments-dark.png"><img src="docs/screenshots/comments-light.png" alt="A comment next to a Word document in Schreibzeug, with the box to reply"></picture></a><br><sub><b>Comments</b>: next to the document, with replies</sub></td>
     <td width="50%"><a href="docs/screenshots/share-light.png?raw=true"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/share-dark.png"><img src="docs/screenshots/share-light.png" alt="Sharing a folder with another account or by link, for editing or viewing"></picture></a><br><sub><b>Sharing</b>: with an account or by link, for editing or viewing</sub></td>
   </tr>
 </table>
