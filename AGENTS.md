@@ -80,10 +80,10 @@ daran ändert; vor dem Merge ein unabhängiges Review durch einen eigenen Agente
 
 ## Arbeitsweise
 
-- README, CHANGELOG, CONTRIBUTING und `docs/` nur auf Englisch; Kommentare, Commits, Pull Requests und Issues auf
-  Deutsch (ältere Kommentare und Commits sind englisch; was man anfasst, darf deutsch werden); Bezeichner englisch. Die Oberfläche auf Deutsch und Englisch:
-  jeder Text in `apps/web/messages/de.json` und `en.json` (Paraglide, `m.<datei>_<name>()`), im selben Commit, keiner
-  im Code; sonst schlägt `apps/web/i18n.test.ts` fehl (`docs/architecture.md#interface-texts`).
+- Welche Sprache wo (Doku, Kommentare, Commits, Pull Requests, Issues, Bezeichner): `docs/mitwirken.md`, „Language“.
+  Die Oberfläche auf Deutsch und Englisch: jeder Text in `apps/web/messages/de.json` und `en.json` (Paraglide,
+  `m.<datei>_<name>()`), im selben Commit, keiner im Code; sonst schlägt `apps/web/i18n.test.ts` fehl
+  (`docs/architecture.md#interface-texts`).
 - Technik nach `tech-stack.md` in firsttris/workflows, mit diesen Abweichungen:
     - **Bun** als Paketmanager und Laufzeit; Node nur im Playwright-Image und, falls nötig, für den Build der Engine.
     - **SPA und Hono-API statt TanStack Start.** Server-Funktionen gibt es nur, solange der Start-Server läuft; die
