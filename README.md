@@ -29,7 +29,7 @@ Together in real time, in the browser or as a desktop app. No document server an
 🖱️ **[Try the demo](https://schreibzeug.app/demo/)**: with sample files, in the browser, nothing to install •
 🖼️ **[Tour in pictures](https://schreibzeug.app/)**
 
-<sub>🇩🇪 Schreibzeug ist die selbst gehostete Open-Source-Alternative zu Google Docs und Microsoft Office: Word-, Excel-, PowerPoint- und PDF-Dateien gemeinsam im Browser oder als Desktop-App bearbeiten, ohne Dokumentenserver, DSGVO-freundlich und ohne Kosten pro Kopf. Die App gibt es auf Deutsch und Englisch; Schreibzeug ist ein deutsches Projekt, Issues gern auf Deutsch.</sub>
+<sub>🇩🇪 Schreibzeug ist die selbst gehostete Open-Source-Alternative zu Google Docs und Microsoft Office: Word-, Excel-, PowerPoint- und PDF-Dateien gemeinsam im Browser oder als Desktop-App bearbeiten, ohne Dokumentenserver, DSGVO-freundlich und ohne Kosten pro Kopf.</sub>
 
 </div>
 
