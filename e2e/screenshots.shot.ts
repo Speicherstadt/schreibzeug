@@ -10,7 +10,11 @@ import { collectErrors, expectEditorReady, row, withoutSpellCheck } from "./app"
 import { runSql } from "./database";
 import { en } from "./ui-text";
 
-const NOW = new Date("2026-10-23T16:00:00+02:00");
+/**
+ * Ahead of the real date: the server checks the invitation's expiry (NOW + 7 days) against its own
+ * clock, which no picture can fix, and hides an expired one.
+ */
+const NOW = new Date("2030-10-23T16:00:00+02:00");
 const out = (name: string) => join(import.meta.dirname, "../docs/screenshots", `${name}.png`);
 const testFile = (name: string) => readFile(join(import.meta.dirname, "../test-files", name));
 
