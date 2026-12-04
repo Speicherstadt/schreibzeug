@@ -2,6 +2,8 @@
 
 <h1>Schreibzeug: the self-hosted, open-source alternative to Google Docs and Microsoft Office</h1>
 
+<sub><i>Schreibzeug</i> is German for “writing things”: pen and paper, the tools you write with.</sub>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/editor-dark.png">
   <img src="docs/screenshots/editor-light.png" alt="Schreibzeug, a self-hosted Word editor in the browser: a .docx document with a toolbar for paragraph style, font, size, bold, italic, colors, lists and alignment" width="900">
@@ -26,6 +28,8 @@ Together in real time, in the browser or as a desktop app. No document server an
 
 🖱️ **[Try the demo](https://schreibzeug.app/demo/)**: with sample files, in the browser, nothing to install •
 🖼️ **[Tour in pictures](https://schreibzeug.app/)**
+
+<sub>🇩🇪 Schreibzeug ist die selbst gehostete Open-Source-Alternative zu Google Docs und Microsoft Office: Word-, Excel-, PowerPoint- und PDF-Dateien gemeinsam im Browser oder als Desktop-App bearbeiten, ohne Dokumentenserver, DSGVO-freundlich und ohne Kosten pro Kopf. Die App gibt es auf Deutsch und Englisch; Schreibzeug ist ein deutsches Projekt, Issues gern auf Deutsch.</sub>
 
 </div>
 
