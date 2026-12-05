@@ -403,7 +403,7 @@ const startCoEditing = (api: EngineApiBase<CommonEventArgs>): void => {
  * Strg+Umschalt+= and Strg+Umschalt+- for inserting and deleting cells, so the app leaves those
  * keys to it and takes Strg+= and Strg++ without Shift only.
  */
-const listenForShortcuts = (win: EngineWindow, format: DocumentFormat) => {
+export const listenForShortcuts = (win: EngineWindow, format: DocumentFormat) => {
   const shortcuts = createListeners<AppShortcut>();
   const onKey = (event: KeyboardEvent) => {
     const shortcut = shortcutOf(event);
@@ -416,6 +416,126 @@ const listenForShortcuts = (win: EngineWindow, format: DocumentFormat) => {
   win.addEventListener("keydown", onKey, true);
   return { add: shortcuts.add, stop: () => win.removeEventListener("keydown", onKey, true) };
 };
+
+/** What `describeOpened` joins: the parts `openDocument` has made by the time the engine exists. */
+type Wiring<
+  W extends EngineWindow,
+  Events extends CommonEventArgs,
+  Api extends EngineApiBase<Events>,
+  S extends CoreState,
+  E extends { type: string },
+  Parts extends { view: ViewCommands },
+> = {
+  win: W;
+  api: Api;
+  options: OpenOptions;
+  binding: EditorBinding<W, Events, Api, S, E, Parts>;
+  file: FileFormat;
+  store: Store<S>;
+  parts: Parts;
+  shortcuts: ReturnType<typeof listenForShortcuts>;
+  screenReader: ReturnType<typeof followScreenReader>;
+  stopZoomGestures: () => void;
+  stopProgress: () => void;
+};
+
+/** The opened document: the editor's own parts and what every editor offers, over one engine. */
+const describeOpened = <
+  W extends EngineWindow,
+  Events extends CommonEventArgs,
+  Api extends EngineApiBase<Events>,
+  S extends CoreState,
+  E extends { type: string },
+  Parts extends { view: ViewCommands },
+>({
+  win,
+  api,
+  options,
+  binding,
+  file,
+  store,
+  parts,
+  shortcuts,
+  screenReader,
+  stopZoomGestures,
+  stopProgress,
+}: Wiring<W, Events, Api, S, E, Parts>): OpenedDocument<S> & Parts => {
+  const urls = win.AscCommon.g_oDocumentUrls;
+  const base = api as unknown as EngineApiBase<CommonEventArgs>;
+  // The document with the images it holds: those it came with and those added since, by
+  // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
+  const documentMedia = () => collectMedia(urls, fetchBytes(win));
+  const snapshot = async (): Promise<Snapshot> => {
+    const binary = new TextEncoder().encode(api.asc_nativeGetFile());
+    return { binary, media: await documentMedia() };
+  };
+  const { saveFile } = binding;
+
+  return {
+    ...parts,
+    store,
+    save: async () => {
+      const seen = store.get().session.seen;
+      const channel = options.collaboration?.channel;
+      const held = {
+        seen,
+        ...(channel ? { session: { baseVersion: channel.baseVersion, index: seen } } : {}),
+      };
+      if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
+      if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };
+      if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
+      const { binary: binaryNow, media: mediaNow } = await snapshot();
+      const saved = await options.convert(binaryNow, "bin", file.format, mediaNow);
+      return { bytes: saved.bytes, ...held };
+    },
+    exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
+    markSaved: () => binding.markUnchanged(api),
+    resize: () => binding.resize(api),
+    onShortcut: shortcuts.add,
+    // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
+    exportPdf:
+      saveFile && file.format === "pdf"
+        ? fileExport(api, options, win, documentMedia, saveFile, binding.pdfA)
+        : pdfExport(win, api, binding.printCommands, options.renderPdf, snapshot),
+    insertImage: insertImage(urls, base, options.images),
+    runBuilder: (script) => runBuilder(base, script),
+    setScreenReader: screenReader.set,
+    focus: () => api.getFocusElement().focus(),
+    close: () => {
+      shortcuts.stop();
+      stopZoomGestures();
+      screenReader.stop();
+      stopProgress();
+      api.asc_CloseFile?.();
+    },
+  };
+};
+
+/**
+ * Hands the converted file to the engine. The API loads the rest of the engine (sdk-all.js, 18 MB)
+ * as soon as it exists (common/apiBase.js _init → loadSdk), so that runs while x2t still converts.
+ * The document info follows once the file is converted, as web-apps sets it only after the API is
+ * made and its events are bound (documenteditor/mobile Main.jsx: new asc_docs_api, bindEvents,
+ * later loadDocument → asc_setDocInfo).
+ */
+const loadConverted = (
+  win: EngineWindow,
+  api: EngineApiBase<CommonEventArgs>,
+  options: OpenOptions,
+  format: DocumentFormat,
+  converted: Promise<Converted>,
+  fail: (error: unknown) => void,
+) =>
+  converted
+    .then(({ bytes: binary, media }) => {
+      provideMedia(win.AscCommon.g_oDocumentUrls, media, (image) =>
+        win.URL.createObjectURL(new win.Blob([image as BlobPart])),
+      );
+      const url = connectEngine(win, api, binary, options.collaboration);
+      api.asc_setDocInfo(createDocInfo(win, options, format, url));
+      api.asc_getEditorPermissions();
+    })
+    .catch(fail);
 
 /**
  * Opens an Office file in the engine of an already mounted frame. The engine of this build reads
@@ -463,14 +583,6 @@ export const openDocument = <
 
     const start = (converted: Promise<Converted>) => {
       const api = binding.createApi(win, options);
-      const urls = win.AscCommon.g_oDocumentUrls;
-      // The document with the images it holds: those it came with and those added since, by
-      // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
-      const documentMedia = () => collectMedia(urls, fetchBytes(win));
-      const snapshot = async (): Promise<Snapshot> => {
-        const binary = new TextEncoder().encode(api.asc_nativeGetFile());
-        return { binary, media: await documentMedia() };
-      };
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
       const stopProgress = followProgress(options.collaboration?.channel, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
@@ -486,46 +598,19 @@ export const openDocument = <
       const stopZoomGestures = attachZoomGestures(win, parts.view, () => store.get().document.zoom, {
         pinch: binding.format === "pdf",
       });
-      const { saveFile } = binding;
-
-      const opened: OpenedDocument<S> & Parts = {
-        ...parts,
+      const opened = describeOpened({
+        win,
+        api,
+        options,
+        binding,
+        file,
         store,
-        save: async () => {
-          const seen = store.get().session.seen;
-          const channel = options.collaboration?.channel;
-          const held = {
-            seen,
-            ...(channel ? { session: { baseVersion: channel.baseVersion, index: seen } } : {}),
-          };
-          if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
-          if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };
-          if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
-          const { binary: binaryNow, media: mediaNow } = await snapshot();
-          const saved = await options.convert(binaryNow, "bin", file.format, mediaNow);
-          return { bytes: saved.bytes, ...held };
-        },
-        exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
-        markSaved: () => binding.markUnchanged(api),
-        resize: () => binding.resize(api),
-        onShortcut: shortcuts.add,
-        // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
-        exportPdf:
-          saveFile && file.format === "pdf"
-            ? fileExport(api, options, win, documentMedia, saveFile, binding.pdfA)
-            : pdfExport(win, api, binding.printCommands, options.renderPdf, snapshot),
-        insertImage: insertImage(urls, base, options.images),
-        runBuilder: (script) => runBuilder(base, script),
-        setScreenReader: screenReader.set,
-        focus: () => api.getFocusElement().focus(),
-        close: () => {
-          shortcuts.stop();
-          stopZoomGestures();
-          screenReader.stop();
-          stopProgress();
-          api.asc_CloseFile?.();
-        },
-      };
+        parts,
+        shortcuts,
+        screenReader,
+        stopZoomGestures,
+        stopProgress,
+      });
 
       base.asc_registerCallback("asc_onGetEditorPermissions", () => {
         // web-apps applyMode (documenteditor/mobile Main.jsx): a viewer's engine refuses every
@@ -553,19 +638,7 @@ export const openDocument = <
         if (level === CRITICAL_ERROR_LEVEL) onFailure(`The engine reported error ${id}.`);
       });
 
-      // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
-      // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document
-      // info follows once the file is converted, as web-apps sets it only after the API is made
-      // and its events are bound (documenteditor/mobile Main.jsx: new asc_docs_api, bindEvents,
-      // later loadDocument → asc_setDocInfo).
-      converted
-        .then(({ bytes: binary, media }) => {
-          provideMedia(urls, media, (image) => win.URL.createObjectURL(new win.Blob([image as BlobPart])));
-          const url = connectEngine(win, base, binary, options.collaboration);
-          api.asc_setDocInfo(createDocInfo(win, options, binding.format, url));
-          api.asc_getEditorPermissions();
-        })
-        .catch(fail);
+      loadConverted(win, base, options, binding.format, converted, fail);
     };
 
     try {

@@ -395,14 +395,16 @@ spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the 
   finger. The bar is a `fieldset` (role `group`); the value button's name says the value (“Zoom, 150 %”), “−” and “+” show their
   keys as `title`. The menu (`MenuButton` in `ui/menu.tsx`) opens above the bar, scrolls when the window is low,
   opens on Enter, Space and the arrow down with the focus on the first entry, and gives the focus back to the button.
-- **Keys**: `shortcutOf` knows Ctrl/Cmd `+`, `-` and `0` (100 %). The shortcuts reach the app from the
+- **Keys**: `shortcutOf` knows Ctrl/Cmd `+`, `-` and `0` (100 %), by the key's place (`event.code`: Equal, Minus,
+  Digit0 and the numeric keypad) first, so Ctrl+Shift+0 of a German layout, which types `=`, resets instead of
+  zooming in; the characters `+` and `-` count where the place is another one (German: BracketRight, Slash). The shortcuts reach the app from the
   frame (`listenForShortcuts` in `document.ts`) and from the page around it (`use-shortcuts.ts`), which keeps the
   browser's own page zoom out: in the editor window Ctrl +/−/0 zoom the document instead of the page. Shift does
   not count for these keys, as `+` is Shift and `=` on many layouts. **In the spreadsheet** the engine keeps
   Ctrl+0 (100 %) and Ctrl+− (zoom out) itself (`cell/model/Shortcuts.js`: `Zoom100`, `ZoomOut`, and
   Ctrl+Shift+= / Ctrl+Shift+− for inserting and deleting cells), so the frame leaves those keys, and every
   zoom key with Shift, to it (`engineOwnsInSheet` in `view.ts`); only Ctrl+= and Ctrl++ without Shift are the
-  app's. Outside the frame (focus on a toolbar) the app's keys zoom the sheet as well.
+  app's. Outside the frame (focus on a toolbar) the app's keys zoom the sheet as well. The “+” button's title therefore says Ctrl+= in the sheet (`sheet` of `ZoomBar`) and Ctrl++ elsewhere.
 - **Ctrl/Cmd and the wheel, and a trackpad pinch** (it arrives as a wheel event with `ctrlKey`): the
   engine only swallows these to keep the browser from zooming (`word/Drawing/HtmlPage.js` and
   `slide/Drawing/HtmlPage.js` `onMouseWhell`; the spreadsheet has no handler). `zoom-gestures.ts` listens in the
@@ -410,8 +412,11 @@ spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the 
   `exp(-deltaY * 0.002)` (a notch is about 18 %, at most 200 px per event; a line counts 16 px, a page the
   most). The listener keeps the exact value, and `setZoom` rounds it (`clampZoom`), so a trackpad's steps of
   a tenth of a percent add up; it starts again from the shown zoom when that is no longer the rounded value
-  it set (the bar or a key changed it). In the rest of the window `use-shortcuts.ts` keeps Ctrl+wheel and
-  Safari's `gesture*` events from zooming the page (`preventDefault`, not passive).
+  it set, or when the bar, a key or the menu set a zoom meanwhile (`attachZoomGestures` wraps `setZoom`, `zoomIn` and
+  `zoomOut` for that). In the rest of the window `use-shortcuts.ts` keeps Ctrl+wheel and Safari's `gesture*` events
+  from zooming the page (`preventDefault`, not passive). The frame is its own window, and Safari sends
+  `gesturestart`, `gesturechange` and `gestureend` per window, so `zoom-gestures.ts` stops them there as well. On iOS
+  that also turns off the page's own pinch zoom in the editor, on purpose: the document zoom replaces it.
 - **Two fingers on a touch screen**: the engine pinches itself in word, slide and cell. In the desktop mode
   too, `initEventsMobile` makes a `CMobileTouchManager({ desktopMode: true })` (`word/Drawing/HtmlPage.js`,
   `slide/Drawing/HtmlPage.js`; the spreadsheet in `cell/api.js`), and for touch pointers its

@@ -91,6 +91,21 @@ describe("shortcutOf", () => {
     expect(press("0")).toBe("zoomReset");
   });
 
+  it("zooms by the place of the key, so Strg+Umschalt+0 of a German layout (which types =) resets and does not zoom in", () => {
+    expect(press("=", { code: "Digit0", shiftKey: true })).toBe("zoomReset");
+    expect(press("=", { code: "Equal" })).toBe("zoomIn");
+    expect(press("+", { code: "BracketRight" })).toBe("zoomIn");
+    expect(press("-", { code: "Slash" })).toBe("zoomOut");
+    expect(press("x", { code: "NumpadAdd" })).toBe("zoomIn");
+    expect(press("x", { code: "NumpadSubtract" })).toBe("zoomOut");
+    expect(press("x", { code: "Numpad0" })).toBe("zoomReset");
+  });
+
+  it("does not take a shifted = or 0 without a known place for a zoom key", () => {
+    expect(press("=", { shiftKey: true })).toBeNull();
+    expect(press("0", { shiftKey: true })).toBeNull();
+  });
+
   it("counts Cmd as Strg and leaves the keys alone without it or with Alt", () => {
     expect(press("0", { ctrlKey: false, metaKey: true })).toBe("zoomReset");
     expect(press("0", { ctrlKey: false })).toBeNull();

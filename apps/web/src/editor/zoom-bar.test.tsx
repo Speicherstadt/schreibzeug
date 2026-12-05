@@ -16,11 +16,11 @@ const view = () =>
   }) as unknown as ViewCommands;
 
 let root: Root | null = null;
-const mount = async (zoom: number | null, commands: ViewCommands | null = view()) => {
+const mount = async (zoom: number | null, commands: ViewCommands | null = view(), sheet = false) => {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root?.render(<ZoomBar view={commands} zoom={zoom} />));
+  await act(async () => root?.render(<ZoomBar view={commands} zoom={zoom} sheet={sheet} />));
   return host;
 };
 
@@ -55,6 +55,12 @@ describe("ZoomBar", () => {
     expect(byLabel(host, /^Vergrößern$/)?.title).toBe("Vergrößern (Strg++)");
     await act(async () => out?.click());
     expect(commands.zoomOut).toHaveBeenCalledOnce();
+  });
+
+  it("shows Strg+= for zoom in in a sheet, where the engine keeps Strg+Umschalt+=", async () => {
+    const host = await mount(100, view(), true);
+    expect(byLabel(host, /^Vergrößern$/)?.title).toBe("Vergrößern (Strg+=)");
+    expect(byLabel(host, /^Verkleinern$/)?.title).toBe("Verkleinern (Strg+-)");
   });
 
   it("disables everything until the engine is ready", async () => {

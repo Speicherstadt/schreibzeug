@@ -46,6 +46,9 @@ const zoomMemory = (shown: () => number | null) => {
     remember: (exact: number) => {
       last = { exact, rounded: Math.round(exact) };
     },
+    forget: () => {
+      last = null;
+    },
   };
 };
 
@@ -63,16 +66,34 @@ type GestureTarget = Pick<Window, "addEventListener" | "removeEventListener">;
  * would zoom twice and swallow the engine's two-finger scrolling. The PDF editor skips that manager
  * (word/Drawing/HtmlPage.js: `if (!isPdfEditor()) initEventsMobile()`), so only there `pinch` is on.
  * Listeners run in the capture phase on the frame's window; a single finger and the plain wheel
- * are left alone. Nothing here focuses the engine, so no keyboard opens. Returns the function that
- * removes them.
+ * are left alone. Nothing here focuses the engine, so no keyboard opens.
+ *
+ * Safari zooms the page with its own `gesture*` events, per window, so the frame's window needs
+ * them stopped too (the app's window does the same, use-shortcuts.ts). On iOS that also turns off
+ * the page's pinch zoom in the editor; the document zoom replaces it.
+ *
+ * `view`'s zoom commands are wrapped while attached: a zoom set from outside (bar, keys) makes the
+ * wheel start from the shown value again, even when it rounds to the exact value remembered.
+ * Returns the function that removes the listeners and the wrapping.
  */
 export const attachZoomGestures = (
   win: GestureTarget,
-  view: Pick<ViewCommands, "setZoom">,
+  view: Pick<ViewCommands, "setZoom" | "zoomIn" | "zoomOut">,
   currentZoom: () => number | null,
   { pinch: withPinch }: { pinch: boolean },
 ): (() => void) => {
   const memory = zoomMemory(currentZoom);
+  const engine = { setZoom: view.setZoom, zoomIn: view.zoomIn, zoomOut: view.zoomOut };
+  const forgetting = (command: () => void) => () => {
+    memory.forget();
+    command();
+  };
+  view.setZoom = (percent) => {
+    memory.forget();
+    engine.setZoom(percent);
+  };
+  view.zoomIn = forgetting(engine.zoomIn);
+  view.zoomOut = forgetting(engine.zoomOut);
   let pinch: { percent: number; distance: number } | null = null;
 
   const onWheel = (event: WheelEvent) => {
@@ -81,7 +102,7 @@ export const attachZoomGestures = (
     event.stopPropagation();
     const next = wheelZoom(memory.current(), event.deltaY, event.deltaMode);
     memory.remember(next);
-    view.setZoom(next);
+    engine.setZoom(next);
   };
   const onTouchStart = (event: TouchEvent) => {
     if (event.touches.length !== 2) {
@@ -99,7 +120,7 @@ export const attachZoomGestures = (
     const distance = distanceOf(event.touches);
     // Two fingers that started on one point have no distance to compare with: start again from here.
     if (pinch.distance <= 0) pinch = { percent: currentZoom() ?? 100, distance };
-    else view.setZoom(pinchZoom(pinch.percent, pinch.distance, distance));
+    else engine.setZoom(pinchZoom(pinch.percent, pinch.distance, distance));
   };
   const onTouchEnd = (event: TouchEvent) => {
     if (event.touches.length < 2) pinch = null;
@@ -109,9 +130,14 @@ export const attachZoomGestures = (
     pinch = null;
   };
 
+  const preventGesture = (event: Event) => event.preventDefault();
+
   const options = { capture: true, passive: false };
   const listeners: [string, EventListener][] = [
     ["wheel", onWheel as EventListener],
+    ["gesturestart", preventGesture],
+    ["gesturechange", preventGesture],
+    ["gestureend", preventGesture],
     ...(withPinch
       ? ([
           ["touchstart", onTouchStart],
@@ -124,5 +150,6 @@ export const attachZoomGestures = (
   for (const [type, listener] of listeners) win.addEventListener(type, listener, options);
   return () => {
     for (const [type, listener] of listeners) win.removeEventListener(type, listener, options);
+    Object.assign(view, engine);
   };
 };

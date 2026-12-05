@@ -101,13 +101,25 @@ export type AppShortcut =
 /** Strg+S saves through the app: the engine's own save (asc_Save) talks to the Document Server. */
 const SHORTCUT_KEYS: Record<string, AppShortcut> = { f: "find", h: "replace", p: "print", s: "save" };
 
-/** Strg +, Strg - and Strg 0 as in Word and the browsers; "=" is the unshifted "+" key. */
-const ZOOM_KEYS: Record<string, AppShortcut> = {
-  "+": "zoomIn",
-  "=": "zoomIn",
-  "-": "zoomOut",
-  "0": "zoomReset",
+/**
+ * Strg +, Strg - and Strg 0 as in Word and the browsers, by the key's place (`code`) where it is
+ * known: on a German layout Strg+Umschalt+0 types "=", which must not zoom in.
+ */
+const ZOOM_CODES: Record<string, AppShortcut> = {
+  Equal: "zoomIn",
+  NumpadAdd: "zoomIn",
+  Minus: "zoomOut",
+  NumpadSubtract: "zoomOut",
+  Digit0: "zoomReset",
+  Numpad0: "zoomReset",
 };
+
+/**
+ * What is left when the place says nothing, as the plus and the minus sit elsewhere on other
+ * layouts (German: "+" on BracketRight, "-" on Slash); "=" and "0" only unshifted.
+ */
+const ZOOM_CHARACTERS: Record<string, AppShortcut> = { "+": "zoomIn", "-": "zoomOut" };
+const ZOOM_UNSHIFTED: Record<string, AppShortcut> = { "=": "zoomIn", "0": "zoomReset" };
 
 /**
  * Whether the spreadsheet's engine keeps this shortcut: it zooms with Strg+0 and Strg+- itself and
@@ -120,6 +132,7 @@ export const engineOwnsInSheet = (shortcut: AppShortcut, shift: boolean): boolea
 /** The shortcut a key press stands for, if any; Cmd on a Mac counts as Strg. */
 export const shortcutOf = (event: {
   key: string;
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   altKey: boolean;
@@ -131,7 +144,10 @@ export const shortcutOf = (event: {
     return event.shiftKey ? "previousRegion" : "nextRegion";
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
   // Strg++ is Strg+Umschalt+= on many layouts, so the shift key does not count for the zoom keys.
-  const zoom = ZOOM_KEYS[event.key];
+  const zoom =
+    ZOOM_CODES[event.code ?? ""] ??
+    ZOOM_CHARACTERS[event.key] ??
+    (event.shiftKey ? undefined : ZOOM_UNSHIFTED[event.key]);
   if (zoom) return zoom;
   if (event.shiftKey) return null;
   return SHORTCUT_KEYS[event.key.toLowerCase()] ?? null;

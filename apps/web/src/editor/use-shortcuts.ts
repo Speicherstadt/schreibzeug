@@ -6,8 +6,8 @@ export type ShortcutSource = { onShortcut: (listener: (shortcut: AppShortcut) =>
 /**
  * Strg+F, Strg+H and Strg+P, in the document (the engine's frame tells through `onShortcut`) and
  * anywhere else in the window, instead of the browser's own search and print. Strg+wheel and the
- * Safari pinch gestures over the rest of the window do not zoom the page either (over the document
- * the frame's zoom gestures take them, zoom-gestures.ts in editor-core).
+ * Safari pinch gestures over the rest of the window do not zoom the page either; the frame is its
+ * own window, where zoom-gestures.ts in editor-core does the same for the document.
  */
 export const useShortcuts = (
   editor: ShortcutSource | null,

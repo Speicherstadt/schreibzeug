@@ -50,12 +50,8 @@ describe("attachZoomGestures", () => {
     const target = new EventTarget();
     const zooms: number[] = [];
     let shown = zoom;
-    const stop = attachZoomGestures(
-      target as unknown as Window,
-      { setZoom: (percent) => zooms.push(percent) },
-      () => shown,
-      { pinch },
-    );
+    const view = { setZoom: (percent: number) => zooms.push(percent), zoomIn: () => {}, zoomOut: () => {} };
+    const stop = attachZoomGestures(target as unknown as Window, view, () => shown, { pinch });
     const fire = (type: string, fields: object) => {
       const event = Object.assign(new Event(type, { cancelable: true }), fields);
       target.dispatchEvent(event);
@@ -63,7 +59,7 @@ describe("attachZoomGestures", () => {
     };
     const touches = (...xs: number[]) => xs.map((clientX) => ({ clientX, clientY: 0 }));
     const wheel = (deltaY: number) => fire("wheel", { ctrlKey: true, metaKey: false, deltaY, deltaMode: 0 });
-    return { zooms, stop, fire, touches, wheel, show: (value: number) => (shown = value) };
+    return { zooms, view, stop, fire, touches, wheel, show: (value: number) => (shown = value) };
   };
 
   it("zooms on Strg+wheel and Cmd+wheel and keeps the browser from zooming the page", () => {
@@ -154,10 +150,33 @@ describe("attachZoomGestures", () => {
     expect(zooms).toEqual([]);
   });
 
-  it("stops listening when removed", () => {
-    const { zooms, stop, wheel } = setup();
+  it("starts the wheel again from the shown zoom after a command from outside, even at the same rounded value", () => {
+    const { zooms, view, wheel, show } = setup(100);
+    wheel(-1);
+    show(Math.round(zooms.at(-1) as number));
+    expect(zooms.at(-1)).not.toBe(100);
+    view.setZoom(100);
+    show(100);
+    wheel(-1);
+    expect(zooms.at(-1)).toBe(wheelZoom(100, -1));
+    view.zoomIn();
+    wheel(-1);
+    expect(zooms.at(-1)).toBe(wheelZoom(100, -1));
+  });
+
+  it("keeps Safari's gesture events from zooming the page of the frame", () => {
+    const { fire } = setup(100, false);
+    for (const type of ["gesturestart", "gesturechange", "gestureend"])
+      expect(fire(type, {}).defaultPrevented).toBe(true);
+  });
+
+  it("stops listening when removed, and gives the commands back", () => {
+    const { zooms, view, stop, wheel, fire } = setup();
+    const wrapped = view.setZoom;
     stop();
     wheel(-100);
+    expect(fire("gesturestart", {}).defaultPrevented).toBe(false);
     expect(zooms).toEqual([]);
+    expect(view.setZoom).not.toBe(wrapped);
   });
 });
