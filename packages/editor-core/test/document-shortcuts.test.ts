@@ -62,13 +62,13 @@ describe("listenForShortcuts", () => {
     }
   });
 
-  it("zooms on the keys of a German layout and not on ß or ´", () => {
+  it("zooms out on the minus of a German layout, leaves its plus (Strg+], IncreaseFontSize) to the engine and ignores ß and ´", () => {
     const { seen, press } = setup("docx");
-    expect(press("+", { code: "BracketRight" }).defaultPrevented).toBe(true);
+    expect(press("+", { code: "BracketRight" }).defaultPrevented).toBe(false);
     expect(press("-", { code: "Slash" }).defaultPrevented).toBe(true);
     expect(press("ß", { code: "Minus" }).defaultPrevented).toBe(false);
     expect(press("Dead", { code: "Equal" }).defaultPrevented).toBe(false);
-    expect(seen).toEqual(["zoomIn", "zoomOut"]);
+    expect(seen).toEqual(["zoomOut"]);
   });
 
   it("zooms in the sheet with Strg+0, Strg+-, Strg+= and Strg++, which the engine lists but does not apply", () => {

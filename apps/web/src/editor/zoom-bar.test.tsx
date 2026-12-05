@@ -52,7 +52,7 @@ describe("ZoomBar", () => {
     const host = await mount(100, commands);
     const out = byLabel(host, /^Verkleinern$/);
     expect(out?.title).toBe("Verkleinern (Strg+-)");
-    expect(byLabel(host, /^Vergrößern$/)?.title).toBe("Vergrößern (Strg++)");
+    expect(byLabel(host, /^Vergrößern$/)?.title).toBe("Vergrößern (Strg+=)");
     await act(async () => out?.click());
     expect(commands.zoomOut).toHaveBeenCalledOnce();
   });

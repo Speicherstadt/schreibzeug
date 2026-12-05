@@ -75,8 +75,8 @@ describe("shortcutOf", () => {
     expect(press("0")).toBe("zoomReset");
   });
 
-  it("zooms by the character, so the keys of a German layout work and ß and ´ do not", () => {
-    expect(press("+", { code: "BracketRight" })).toBe("zoomIn");
+  it("zooms by the character, so the minus of a German layout works, its plus (BracketRight) is the engine's and ß and ´ do not", () => {
+    expect(press("+", { code: "BracketRight" })).toBeNull();
     expect(press("-", { code: "Slash" })).toBe("zoomOut");
     expect(press("ß", { code: "Minus" })).toBeNull();
     expect(press("Dead", { code: "Equal" })).toBeNull();

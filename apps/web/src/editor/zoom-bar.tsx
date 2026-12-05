@@ -44,7 +44,7 @@ export const ZoomBar = ({ view, zoom }: { view: ViewCommands | null; zoom: numbe
       variant="ghost"
       className={TOUCH_TARGET}
       aria-label={m.common_menus_zoom_in()}
-      title={m.zoom_bar_hint({ action: m.common_menus_zoom_in(), keys: keys("Ctrl++") })}
+      title={m.zoom_bar_hint({ action: m.common_menus_zoom_in(), keys: keys("Ctrl+=") })}
       disabled={!view}
       onClick={() => view?.zoomIn()}
     >

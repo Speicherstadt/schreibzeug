@@ -397,7 +397,7 @@ spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the 
   opens on Enter, Space and the arrow down with the focus on the first entry, and gives the focus back to the button.
 - **Keys**: `shortcutOf` knows Ctrl/Cmd `+`, `-` and `0` (100 %), by the key's place (`event.code`: Digit0 and the
   numeric keypad's plus and zero; its minus is the engine's in a document, see the table below) first, and by the
-  character where the place is another one (German: `+` on BracketRight, `-` on Slash). The shortcuts reach the app from the
+  character where the place is another one (German: `-` on Slash). An unshifted `+` zooms nowhere (German: it is Ctrl+], see below). The shortcuts reach the app from the
   frame (`listenForShortcuts` in `document.ts`) and from the page around it (`use-shortcuts.ts`), which keeps the
   browser's own page zoom out: in the editor window Ctrl +/−/0 zoom the document instead of the page, **in the
   spreadsheet too**. With Shift only these count: `+` (Ctrl++ is Ctrl+Shift+= on a US layout), the zero of
@@ -442,18 +442,17 @@ spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the 
     | --- | --- | --- | --- | --- |
     | Ctrl+Num− | **EnDash** (Windows/Linux table; Ctrl+Alt+Num−: EmDash) | none | none (ZoomOut is not unlocked) | leaves it to the engine in a text document; zooms out in sheets, slides and PDFs and outside the frame |
     | Ctrl+Shift+− | NonBreakingHyphen | none | EnDash | leaves it to the engine |
-    | Ctrl+] (German: Ctrl+“+” on BracketRight) | IncreaseFontSize | none | IncreaseFontSize | see below |
+    | Ctrl+] (German: Ctrl+“+” on BracketRight) | IncreaseFontSize | none | IncreaseFontSize | leaves it to the engine |
     | Ctrl+0, Ctrl+=, Ctrl+−, Ctrl+Num+ | Zoom100, ZoomIn, ZoomOut: listed, **not unlocked** | none | listed, **not unlocked** | zooms (the engine does nothing) |
     | Ctrl+Shift+=, Ctrl+Shift+0 | none | none | Insert/DeleteCells listed, **not unlocked** | zooms in and resets |
 
   **Ctrl+] on a German layout.** The plus key of a German keyboard is `BracketRight`, so Ctrl+“+” is the engine's
-  “increase font size” in Word and in the sheet (applied: IncreaseFontSize is unlocked), and the app also takes
-  its character `+` for zooming in. Both run on the same press. The app does not give the key up: Ctrl++ is
-  the zoom key a German keyboard offers and Ctrl+= is on Ctrl+Shift+0 there. On a US layout `]` is not a zoom key. The
-  frame listener runs in the capture phase and calls `stopPropagation`, so the font size does not change
-  there; a person who wants the engine's key uses the toolbar. *Not tried in a browser; read in the tables only.*
+  “increase font size” in Word and in the sheet (applied: IncreaseFontSize is unlocked). The app leaves the key to
+  the engine (decision: the font-size key outweighs a second zoom-in key). A German keyboard zooms in with the
+  numeric keypad's plus; Ctrl+= is on Ctrl+Shift+0 there and resets. Ctrl+Shift+= (US: Ctrl++) zooms in too.
+  *Not tried in a browser; read in the tables only.*
   Ctrl+Num− is where `shortcutOf` has `numMinusZooms` false (text documents only), so Word's en dash keeps working.
-  The “+” button's title says Ctrl++ in every editor.
+  The “+” button's title says Ctrl+= in every editor.
 
 **Resize keeps the zoom.** `resize` only calls `Resize()`; the engine refits only while the zoom
 type is still “fit width” or “fit page” (`m_nZoomType` in the `HtmlPage.js` files). The presentation fits

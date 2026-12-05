@@ -103,10 +103,11 @@ const SHORTCUT_KEYS: Record<string, AppShortcut> = { f: "find", h: "replace", p:
 
 /**
  * Strg +, Strg - and Strg 0 as in Word and the browsers. The character comes first, as the plus and
- * the minus sit elsewhere on other layouts (German: "+" on BracketRight, "-" on Slash); the key's
+ * the minus sit elsewhere on other layouts (German: "-" on Slash); the key's
  * place (`code`) only counts for the number pad and the zero, where the character may be a "="
  * (German Strg+Umschalt+0) or a letter. The place of the minus and the plus of the main block says
- * nothing: on a German layout it is "ß" and "´".
+ * nothing: on a German layout it is "ß" and "´". An unshifted "+" is no zoom key: on a German layout
+ * it is Strg+] (BracketRight), which the engine keeps as IncreaseFontSize.
  */
 const ZOOM_CODES: Record<string, AppShortcut> = {
   NumpadAdd: "zoomIn",
@@ -114,7 +115,6 @@ const ZOOM_CODES: Record<string, AppShortcut> = {
   Numpad0: "zoomReset",
 };
 const ZOOM_CHARACTERS: Record<string, AppShortcut> = {
-  "+": "zoomIn",
   "-": "zoomOut",
   "=": "zoomIn",
   "0": "zoomReset",
