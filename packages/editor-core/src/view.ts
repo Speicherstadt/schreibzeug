@@ -23,8 +23,11 @@ export type ViewCommands = {
 export const MIN_ZOOM = 25;
 export const MAX_ZOOM = 500;
 
-export const clampZoom = (percent: number): number =>
-  Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(percent)));
+/** The zoom inside the range the engine takes, not yet rounded; a number that is none counts as 100 %. */
+export const limitZoom = (percent: number): number =>
+  Number.isFinite(percent) ? Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, percent)) : 100;
+
+export const clampZoom = (percent: number): number => Math.round(limitZoom(percent));
 
 /**
  * word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. Paste may read the
@@ -84,24 +87,77 @@ export const contextMenuSource = (
  * Keys the engine leaves to its UI (word/Editor/Shortcuts.js OpenFindDialog, OpenFindAndReplaceMenu,
  * PrintPreviewAndPrint): Strg+F searches, Strg+H replaces, Strg+P prints.
  */
-export type AppShortcut = "find" | "replace" | "print" | "save" | "nextRegion" | "previousRegion";
+export type AppShortcut =
+  | "find"
+  | "replace"
+  | "print"
+  | "save"
+  | "nextRegion"
+  | "previousRegion"
+  | "zoomIn"
+  | "zoomOut"
+  | "zoomReset";
 
 /** Strg+S saves through the app: the engine's own save (asc_Save) talks to the Document Server. */
 const SHORTCUT_KEYS: Record<string, AppShortcut> = { f: "find", h: "replace", p: "print", s: "save" };
 
-/** The shortcut a key press stands for, if any; Cmd on a Mac counts as Strg. */
-export const shortcutOf = (event: {
-  key: string;
-  ctrlKey: boolean;
-  metaKey: boolean;
-  altKey: boolean;
-  shiftKey: boolean;
-}): AppShortcut | null => {
+/**
+ * Strg +, Strg - and Strg 0 as in Word and the browsers. The character comes first, as the plus and
+ * the minus sit elsewhere on other layouts (German: "+" on BracketRight, "-" on Slash); the key's
+ * place (`code`) only counts for the number pad and the zero, where the character may be a "="
+ * (German Strg+Umschalt+0) or a letter. The place of the minus and the plus of the main block says
+ * nothing: on a German layout it is "ß" and "´".
+ */
+const ZOOM_CODES: Record<string, AppShortcut> = {
+  NumpadAdd: "zoomIn",
+  Digit0: "zoomReset",
+  Numpad0: "zoomReset",
+};
+const ZOOM_CHARACTERS: Record<string, AppShortcut> = {
+  "+": "zoomIn",
+  "-": "zoomOut",
+  "=": "zoomIn",
+  "0": "zoomReset",
+};
+
+/**
+ * With Umschalt only what a layout needs: "+" (Strg++ is Strg+Umschalt+= on a US layout) and the
+ * zero of a German layout, which types "=". Anything else would take keys the engine applies:
+ * Strg+Umschalt+- is Word's protected hyphen and the sheet's en dash (word/Editor/Shortcuts.js
+ * NonBreakingHyphen, cell/model/Shortcuts.js EnDash, both unlocked). Strg+Umschalt+= and +0 have no
+ * applied binding in any editor (probe against `c_oAscUnlockedShortcutActionTypes`).
+ */
+const shiftedZoom = (event: { key: string; code?: string }): AppShortcut | undefined =>
+  event.key === "+" ? "zoomIn" : event.code === "Digit0" && event.key === "=" ? "zoomReset" : undefined;
+
+/**
+ * The shortcut a key press stands for, if any; Cmd on a Mac counts as Strg. `numMinusZooms` says
+ * whether Strg+Num- is ours: false where the engine applies it (Word's en dash), true elsewhere.
+ */
+export const shortcutOf = (
+  event: {
+    key: string;
+    code?: string;
+    ctrlKey: boolean;
+    metaKey: boolean;
+    altKey: boolean;
+    shiftKey: boolean;
+  },
+  numMinusZooms = false,
+): AppShortcut | null => {
   // F6 and Umschalt+F6 move between the document, the menus and the toolbar, as in Word and
   // LibreOffice: the way out of the document, where Tab is a tab or the next cell.
   if (event.key === "F6" && !(event.ctrlKey || event.metaKey || event.altKey))
     return event.shiftKey ? "previousRegion" : "nextRegion";
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return null;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
+  // Strg+Num- is Word's en dash (word/Editor/Shortcuts.js EnDash, keyCodes.NumpadMinus, unlocked);
+  // the sheet's ZoomOut is not unlocked and slides and PDFs have no key, so there it is ours.
+  if (event.code === "NumpadSubtract") return numMinusZooms ? "zoomOut" : null;
+  const zoom = event.shiftKey
+    ? shiftedZoom(event)
+    : (ZOOM_CODES[event.code ?? ""] ?? ZOOM_CHARACTERS[event.key]);
+  if (zoom) return zoom;
+  if (event.shiftKey) return null;
   return SHORTCUT_KEYS[event.key.toLowerCase()] ?? null;
 };
 

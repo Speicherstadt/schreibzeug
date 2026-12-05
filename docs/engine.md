@@ -384,6 +384,79 @@ pixel ratio 2 the step 22), and writes it into `ReaderFontSizeCur` before `Chang
 engine lays out the text only once. On the desktop, drawing stays as the engine intends. Spreadsheets
 draw without this loop and without pages.
 
+## Zooming { #zooming }
+
+Four ways reach the same `ViewCommands` (`packages/editor-core/src/view.ts`), so every editor, the
+spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the same way:
+
+- **Zoom bar** under the document (`src/editor/zoom-bar.tsx`, in `document-area.tsx`, which all four
+  views use): “−”, the value from `document.zoom` (a click opens the steps 25 to 500 % and, where
+  there is a page, “Fit width” and “Fit page”) and “+”. The buttons and the menu entries are 40 px high for a
+  finger. The bar is a `fieldset` (role `group`); the value button's name says the value (“Zoom, 150 %”), “−” and “+” show their
+  keys as `title`. The menu (`MenuButton` in `ui/menu.tsx`) opens above the bar, scrolls when the window is low,
+  opens on Enter, Space and the arrow down with the focus on the first entry, and gives the focus back to the button.
+- **Keys**: `shortcutOf` knows Ctrl/Cmd `+`, `-` and `0` (100 %), by the key's place (`event.code`: Digit0 and the
+  numeric keypad's plus and zero; its minus is the engine's in a document, see the table below) first, and by the
+  character where the place is another one (German: `+` on BracketRight, `-` on Slash). The shortcuts reach the app from the
+  frame (`listenForShortcuts` in `document.ts`) and from the page around it (`use-shortcuts.ts`), which keeps the
+  browser's own page zoom out: in the editor window Ctrl +/−/0 zoom the document instead of the page, **in the
+  spreadsheet too**. With Shift only two forms count: `+` (Ctrl++ is Ctrl+Shift+= on a US layout) and the zero of
+  a German layout (it types `=`, so Ctrl+Shift+0 resets instead of zooming in). Every other shifted key is the
+  engine's, as Ctrl+Shift+− is the protected hyphen in Word and the en dash in the sheet. Why the app takes the
+  sheet's keys: the engine lists Zoom100, ZoomIn and ZoomOut for the sheet (`cell/model/Shortcuts.js`), but
+  `common/apiBase.js` `initDefaultShortcuts` applies only the types in `c_oAscUnlockedShortcutActionTypes`, and none of
+  the zoom types (nor the sheet's OpenInsertCellsWindow and OpenDeleteCellsWindow) is in that list. Word's table
+  is the same (`word/Editor/Shortcuts.js`). Left alone, the browser would zoom the page.
+- **Ctrl/Cmd and the wheel, and a trackpad pinch** (it arrives as a wheel event with `ctrlKey`): the
+  engine only swallows these to keep the browser from zooming (`word/Drawing/HtmlPage.js` and
+  `slide/Drawing/HtmlPage.js` `onMouseWhell`; the spreadsheet has no handler). `zoom-gestures.ts` listens in the
+  capture phase on the frame's window and sets the zoom to the current one times
+  `exp(-deltaY * 0.002)` (a notch is about 18 %, at most 200 px per event; a line counts 16 px, a page the
+  most). The listener keeps the exact value, and `setZoom` rounds it (`clampZoom`), so a trackpad's steps of
+  a tenth of a percent add up; it starts again from the shown zoom when that is no longer the rounded value
+  it set, or when the bar, a key or the menu set a zoom meanwhile (`attachZoomGestures` wraps `setZoom`, `zoomIn` and
+  `zoomOut` for that). In the rest of the window `use-shortcuts.ts` keeps Ctrl+wheel and Safari's `gesture*` events
+  from zooming the page (`preventDefault`, not passive). The frame is its own window, and Safari sends
+  `gesturestart`, `gesturechange` and `gestureend` per window, so `zoom-gestures.ts` stops them there as well. On iOS
+  that also turns off the page's own pinch zoom in the editor, on purpose: the document zoom replaces it.
+- **Two fingers on a touch screen**: the engine pinches itself in word, slide and cell. In the desktop mode
+  too, `initEventsMobile` makes a `CMobileTouchManager({ desktopMode: true })` (`word/Drawing/HtmlPage.js`,
+  `slide/Drawing/HtmlPage.js`; the spreadsheet in `cell/api.js`), and for touch pointers its
+  `onTouchStart` switches to `MobileTouchMode.Zoom` with two fingers and `onTouchMove` calls `SetZoom`
+  (`word/Drawing/mobileTouchManager.js`, `slide/Drawing/mobileTouchManager.js`, `cell/view/mobileTouch.js`,
+  `common/Scrolls/mobileTouchManagerBase.js`; tag v9.3.8). The app adds nothing there. *Read in the source
+  only, not tried on a device:* that the engine's pinch works in our frame in all three editors (it needs pointer
+  events with `pointerType` touch) and where the engine's own minimum (the smaller of fit and 50 %) differs from our 25 %.
+  **Two-finger zoom in the PDF editor is not implemented.** The PDF editor skips that manager
+  (`word/Drawing/HtmlPage.js`: `if (!isPdfEditor()) initEventsMobile()`) and works through `pointer*` events, so
+  a pinch of our own on `touch*` events would also reach the engine as pointer events and could select text or
+  move an object. Without a device that cannot be checked, so there is none; the zoom bar, Ctrl+wheel and the
+  trackpad pinch work in a PDF.
+- **Keys the engine applies itself** (probe: the tables in `word/Editor/Shortcuts.js` and `cell/model/Shortcuts.js`
+  against `c_oAscUnlockedShortcutActionTypes`, tag v9.3.8; the slide engine has no table, the PDF editor's keys
+  were not read). Only these touch the zoom keys' places:
+
+    | Key | word | slide | cell | the app |
+    | --- | --- | --- | --- | --- |
+    | Ctrl+Num− | **EnDash** (Windows/Linux table; Ctrl+Alt+Num−: EmDash) | none | none (ZoomOut is not unlocked) | leaves it to the engine in a text document; zooms out in sheets, slides and PDFs and outside the frame |
+    | Ctrl+Shift+− | NonBreakingHyphen | none | EnDash | leaves it to the engine |
+    | Ctrl+] (German: Ctrl+“+” on BracketRight) | IncreaseFontSize | none | IncreaseFontSize | see below |
+    | Ctrl+0, Ctrl+=, Ctrl+−, Ctrl+Num+ | Zoom100, ZoomIn, ZoomOut: listed, **not unlocked** | none | listed, **not unlocked** | zooms (the engine does nothing) |
+    | Ctrl+Shift+=, Ctrl+Shift+0 | none | none | Insert/DeleteCells listed, **not unlocked** | zooms in and resets |
+
+  **Ctrl+] on a German layout.** The plus key of a German keyboard is `BracketRight`, so Ctrl+“+” is the engine's
+  “increase font size” in Word and in the sheet (applied: IncreaseFontSize is unlocked), and the app also takes
+  its character `+` for zooming in. Both run on the same press. The app does not give the key up: Ctrl++ is
+  the zoom key a German keyboard offers and Ctrl+= is on Ctrl+Shift+0 there. On a US layout `]` is not a zoom key. The
+  frame listener runs in the capture phase and calls `stopPropagation`, so the font size does not change
+  there; a person who wants the engine's key uses the toolbar. *Not tried in a browser; read in the tables only.*
+  Ctrl+Num− is where `shortcutOf` has `numMinusZooms` false (text documents only), so Word's en dash keeps working.
+  The “+” button's title says Ctrl++ in every editor.
+
+**Resize keeps the zoom.** `resize` only calls `Resize()`; the engine refits only while the zoom
+type is still “fit width” or “fit page” (`m_nZoomType` in the `HtmlPage.js` files). The presentation fits
+the page once, when the document opens (`contentReady`), or on “Fit page”.
+
 ## Mobile mode on a phone { #mobile-mode-on-a-phone }
 
 On a phone (screen narrower than 640 px, `isPhone` in `apps/web/src/editor/use-mobile-view.ts`)

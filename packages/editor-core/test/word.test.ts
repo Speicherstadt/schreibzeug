@@ -134,6 +134,26 @@ describe("openWordDocument in a shared session", () => {
   });
 });
 
+describe("zoom gestures of a text document", () => {
+  const fire = (engine: ReturnType<typeof createFakeEngine>, type: string, fields: object) => {
+    const event = Object.assign(new Event(type, { cancelable: true }), fields);
+    (engine.window as unknown as EventTarget).dispatchEvent(event);
+    return event;
+  };
+
+  it("zooms with Strg+wheel and leaves two fingers to the engine's own touch manager", async () => {
+    const { engine } = await openReady();
+    const wheel = fire(engine, "wheel", { ctrlKey: true, metaKey: false, deltaY: -100, deltaMode: 0 });
+    expect(wheel.defaultPrevented).toBe(true);
+    const touches = [
+      { clientX: 0, clientY: 0 },
+      { clientX: 100, clientY: 0 },
+    ];
+    expect(fire(engine, "touchstart", { touches }).defaultPrevented).toBe(false);
+    expect(fire(engine, "gesturestart", {}).defaultPrevented).toBe(true);
+  });
+});
+
 describe("openWordDocument", () => {
   it("converts the .docx into the engine's binary format before opening", async () => {
     const { converter } = await openReady();

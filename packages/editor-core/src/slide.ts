@@ -87,7 +87,7 @@ const withNotesState = (design: DesignCommands, onNotes: (shown: boolean) => voi
  * web-apps' presentationeditor/mobile does. The engine draws the slide list itself, left of the
  * slide, inside its frame.
  */
-const slideBinding: EditorBinding<
+export const slideBinding: EditorBinding<
   SlideWindow,
   SlideEventArgs,
   SlideEngineApi,
@@ -221,10 +221,9 @@ const slideBinding: EditorBinding<
     api.Resize();
     api.zoomFitToPage();
   },
-  resize: (api) => {
-    api.Resize();
-    api.zoomFitToPage();
-  },
+  // Resize keeps a zoom someone set and refits only while the page still follows "fit page"
+  // (slide/Drawing/HtmlPage.js m_nZoomType); contentReady fits once when the deck opens.
+  resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),
   // As slide/api.js `_downloadAs` for a PDF: every slide, not only the selected ones.
   printCommands: (api) => api.WordControl.m_oDrawingDocument.ToRendererPart(true, false),

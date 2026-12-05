@@ -41,7 +41,7 @@ export const searchItems = (onFind: (mode: "find" | "replace") => void, disabled
   },
 ];
 
-const ZOOM_STEPS = [50, 75, 100, 125, 150, 200];
+const ZOOM_STEPS = [25, 50, 75, 100, 125, 150, 200, 300, 400, 500];
 
 /** "Vergrößern", "Verkleinern", the steps with the current one checked, and fitting where there is a page. */
 export const zoomGroups = (view: ViewCommands | null, zoom: number | null): MenuItem[][] => {

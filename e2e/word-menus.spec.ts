@@ -226,6 +226,36 @@ test.describe("menus of the text editor", () => {
     );
   });
 
+  test("zooms with the bar, the keys and the mouse wheel", async ({ page }, testInfo) => {
+    await openHello(page, testInfo);
+    const bar = page.getByRole("group", { name: "Zoom", exact: true });
+    const value = bar.getByRole("button", { name: /^Zoom, \d+ %$/ });
+    const percent = async () => Number.parseInt((await value.textContent()) ?? "", 10);
+
+    await bar.getByRole("button", { name: "Vergrößern" }).click();
+    await expect.poll(percent).toBeGreaterThan(0);
+    const before = await percent();
+    await bar.getByRole("button", { name: "Vergrößern" }).click();
+    await expect.poll(percent).toBeGreaterThan(before);
+
+    await value.click();
+    await page.getByRole("menuitemcheckbox", { name: "300 %" }).click();
+    await expect(value).toHaveText("300 %");
+
+    await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+    await page.keyboard.press("Control+0");
+    await expect(value).toHaveText("100 %");
+    await page.keyboard.press("Control+-");
+    await expect.poll(percent).toBeLessThan(100);
+    await page.keyboard.press("Control+0");
+    await expect(value).toHaveText("100 %");
+
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up("Control");
+    await expect.poll(percent).toBeGreaterThan(100);
+  });
+
   test("renames the file in the title", async ({ page }, testInfo) => {
     await openHello(page, testInfo);
     const title = page.getByLabel("Dateiname");
