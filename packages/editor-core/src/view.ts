@@ -110,7 +110,6 @@ const SHORTCUT_KEYS: Record<string, AppShortcut> = { f: "find", h: "replace", p:
  */
 const ZOOM_CODES: Record<string, AppShortcut> = {
   NumpadAdd: "zoomIn",
-  NumpadSubtract: "zoomOut",
   Digit0: "zoomReset",
   Numpad0: "zoomReset",
 };
@@ -151,6 +150,9 @@ export const shortcutOf = (event: {
   if (event.key === "F6" && !(event.ctrlKey || event.metaKey || event.altKey))
     return event.shiftKey ? "previousRegion" : "nextRegion";
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
+  // Strg+Num- is Word's en dash (word/Editor/Shortcuts.js EnDash, keyCodes.NumpadMinus), and the
+  // sheet zooms out with it itself: never ours, whatever the character.
+  if (event.code === "NumpadSubtract") return null;
   const zoom = event.shiftKey
     ? shiftedZoom(event)
     : (ZOOM_CODES[event.code ?? ""] ?? ZOOM_CHARACTERS[event.key]);

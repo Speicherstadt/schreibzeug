@@ -598,9 +598,7 @@ export const openDocument = <
         dispatch({ type: "modified", value: api.isDocumentModified() }),
       );
       const parts = binding.setup({ win, api, store, dispatch, options });
-      const stopZoomGestures = attachZoomGestures(win, parts.view, () => store.get().document.zoom, {
-        pinch: binding.format === "pdf",
-      });
+      const stopZoomGestures = attachZoomGestures(win, parts.view, () => store.get().document.zoom);
       const opened = describeOpened({
         win,
         api,

@@ -101,9 +101,14 @@ describe("shortcutOf", () => {
 
   it("zooms by the place of the number pad and the zero", () => {
     expect(press("x", { code: "NumpadAdd" })).toBe("zoomIn");
-    expect(press("x", { code: "NumpadSubtract" })).toBe("zoomOut");
     expect(press("x", { code: "Numpad0" })).toBe("zoomReset");
     expect(press("=", { code: "Digit0", shiftKey: true })).toBe("zoomReset");
+  });
+
+  it("leaves Strg+Num- to the engine (en dash in documents, own zoom in sheets), by place and by character", () => {
+    expect(press("-", { code: "NumpadSubtract" })).toBeNull();
+    expect(press("x", { code: "NumpadSubtract" })).toBeNull();
+    expect(press("-", { code: "NumpadSubtract", ctrlKey: false, metaKey: true })).toBeNull();
   });
 
   it("does not take a shifted = or 0 without a known place for a zoom key", () => {

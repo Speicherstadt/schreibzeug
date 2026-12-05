@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attachZoomGestures, pinchZoom, wheelZoom } from "../src/zoom-gestures";
+import { attachZoomGestures, wheelZoom } from "../src/zoom-gestures";
 
 describe("wheelZoom", () => {
   it("zooms out for a wheel turned towards you and in for the other way", () => {
@@ -32,34 +32,20 @@ describe("wheelZoom", () => {
   });
 });
 
-describe("pinchZoom", () => {
-  it("scales the zoom at the start by how far the fingers moved apart", () => {
-    expect(pinchZoom(100, 100, 200)).toBe(200);
-    expect(pinchZoom(100, 200, 100)).toBe(50);
-    expect(pinchZoom(400, 100, 900)).toBe(500);
-  });
-
-  it("keeps the zoom when the fingers started at the same point or no finger is a number", () => {
-    expect(pinchZoom(120, 0, 50)).toBe(120);
-    expect(pinchZoom(120, 100, Number.NaN)).toBe(100);
-  });
-});
-
 describe("attachZoomGestures", () => {
-  const setup = (zoom: number | null = 100, pinch = true) => {
+  const setup = (zoom: number | null = 100) => {
     const target = new EventTarget();
     const zooms: number[] = [];
     let shown = zoom;
     const view = { setZoom: (percent: number) => zooms.push(percent), zoomIn: () => {}, zoomOut: () => {} };
-    const stop = attachZoomGestures(target as unknown as Window, view, () => shown, { pinch });
+    const stop = attachZoomGestures(target as unknown as Window, view, () => shown);
     const fire = (type: string, fields: object) => {
       const event = Object.assign(new Event(type, { cancelable: true }), fields);
       target.dispatchEvent(event);
       return event;
     };
-    const touches = (...xs: number[]) => xs.map((clientX) => ({ clientX, clientY: 0 }));
     const wheel = (deltaY: number) => fire("wheel", { ctrlKey: true, metaKey: false, deltaY, deltaMode: 0 });
-    return { zooms, view, stop, fire, touches, wheel, show: (value: number) => (shown = value) };
+    return { zooms, view, stop, fire, wheel, show: (value: number) => (shown = value) };
   };
 
   it("zooms on Strg+wheel and Cmd+wheel and keeps the browser from zooming the page", () => {
@@ -97,59 +83,6 @@ describe("attachZoomGestures", () => {
     expect(zooms.at(-1)).toBeLessThan(251);
   });
 
-  it("zooms with two fingers relative to where they started, and takes no part in one finger", () => {
-    const { zooms, fire, touches } = setup(100);
-    expect(fire("touchstart", { touches: touches(0) }).defaultPrevented).toBe(false);
-    expect(fire("touchmove", { touches: touches(0) }).defaultPrevented).toBe(false);
-    expect(fire("touchstart", { touches: touches(0, 100) }).defaultPrevented).toBe(true);
-    expect(fire("touchmove", { touches: touches(0, 150) }).defaultPrevented).toBe(true);
-    expect(zooms).toEqual([150]);
-    fire("touchend", { touches: touches(0) });
-    expect(fire("touchmove", { touches: touches(0, 300) }).defaultPrevented).toBe(false);
-    expect(zooms).toEqual([150]);
-  });
-
-  it("starts from 100 % while the engine has not told the zoom", () => {
-    const { zooms, fire, touches } = setup(null);
-    fire("touchstart", { touches: touches(0, 100) });
-    fire("touchmove", { touches: touches(0, 200) });
-    expect(zooms).toEqual([200]);
-  });
-
-  it("starts the pinch again from the first move when both fingers began on one point", () => {
-    const { zooms, fire, touches } = setup(100);
-    fire("touchstart", { touches: touches(10, 10) });
-    fire("touchmove", { touches: touches(0, 100) });
-    expect(zooms).toEqual([]);
-    fire("touchmove", { touches: touches(0, 200) });
-    expect(zooms).toEqual([200]);
-  });
-
-  it("ends the pinch on touchcancel even when the touch list still names fingers", () => {
-    const { zooms, fire, touches } = setup(100);
-    fire("touchstart", { touches: touches(0, 100) });
-    fire("touchcancel", { touches: touches(0, 100) });
-    expect(fire("touchmove", { touches: touches(0, 200) }).defaultPrevented).toBe(false);
-    expect(zooms).toEqual([]);
-  });
-
-  it("leaves three fingers to the engine and does not resume when one lifts", () => {
-    const { zooms, fire, touches } = setup(100);
-    fire("touchstart", { touches: touches(0, 100) });
-    expect(fire("touchstart", { touches: touches(0, 100, 200) }).defaultPrevented).toBe(false);
-    expect(fire("touchmove", { touches: touches(0, 100, 250) }).defaultPrevented).toBe(false);
-    fire("touchend", { touches: touches(0, 100) });
-    expect(fire("touchmove", { touches: touches(0, 300) }).defaultPrevented).toBe(false);
-    expect(zooms).toEqual([]);
-  });
-
-  it("does not listen to touches where the engine pinches itself", () => {
-    const { zooms, fire, touches } = setup(100, false);
-    expect(fire("touchstart", { touches: touches(0, 100) }).defaultPrevented).toBe(false);
-    expect(fire("touchmove", { touches: touches(0, 200) }).defaultPrevented).toBe(false);
-    expect(zooms).toEqual([]);
-  });
-
   it("starts the wheel again from the shown zoom after a command from outside, even at the same rounded value", () => {
     const { zooms, view, wheel, show } = setup(100);
     wheel(-1);
@@ -164,19 +97,8 @@ describe("attachZoomGestures", () => {
     expect(zooms.at(-1)).toBe(wheelZoom(100, -1));
   });
 
-  it("starts the wheel again from the shown zoom after a pinch, even at the same rounded value", () => {
-    const { zooms, wheel, show, fire, touches } = setup(100);
-    wheel(-1);
-    show(Math.round(zooms.at(-1) as number));
-    fire("touchstart", { touches: touches(0, 100) });
-    fire("touchmove", { touches: touches(0, 100) });
-    show(100);
-    wheel(-1);
-    expect(zooms.at(-1)).toBe(wheelZoom(100, -1));
-  });
-
   it("keeps Safari's gesture events from zooming the page of the frame", () => {
-    const { fire } = setup(100, false);
+    const { fire } = setup(100);
     for (const type of ["gesturestart", "gesturechange", "gestureend"])
       expect(fire(type, {}).defaultPrevented).toBe(true);
   });

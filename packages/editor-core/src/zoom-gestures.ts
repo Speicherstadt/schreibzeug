@@ -20,18 +20,6 @@ export const wheelZoom = (percent: number, deltaY: number, deltaMode = 0): numbe
   return limitZoom(percent * Math.exp(-limited * WHEEL_SENSITIVITY));
 };
 
-/** The zoom for two fingers that now are `distance` apart, where they were `startDistance` at `startPercent`. */
-export const pinchZoom = (startPercent: number, startDistance: number, distance: number): number =>
-  startDistance > 0 ? limitZoom((startPercent * distance) / startDistance) : startPercent;
-
-type Point = { clientX: number; clientY: number };
-type Touches = ArrayLike<Point>;
-
-const distanceOf = (touches: Touches): number => {
-  const [a, b] = [touches[0], touches[1]];
-  return a && b ? Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) : 0;
-};
-
 /**
  * The zoom a wheel step starts from: the exact value of the last step while the shown zoom is still
  * the one that step set (rounded), else the shown one, as it was changed from outside (the bar, a key).
@@ -55,18 +43,15 @@ const zoomMemory = (shown: () => number | null) => {
 type GestureTarget = Pick<Window, "addEventListener" | "removeEventListener">;
 
 /**
- * Strg+wheel (Cmd on a Mac; a trackpad pinch arrives the same way) zooms the document, and with
- * `pinch` so does a two-finger pinch.
+ * Strg+wheel (Cmd on a Mac; a trackpad pinch arrives the same way) zooms the document.
  *
  * The engine only swallows Strg+wheel to keep the browser from zooming the page
- * (word/Drawing/HtmlPage.js and slide/Drawing/HtmlPage.js onMouseWhell). Two fingers it handles
- * itself in word, slide and cell: their desktop mode makes a CMobileTouchManager (word and slide
- * `initEventsMobile`, cell/api.js) whose touch pointers start a zoom mode with two fingers
- * (common/Scrolls/mobileTouchManagerBase.js, v9.3.8), so there `pinch` stays off: a second pinch
- * would zoom twice and swallow the engine's two-finger scrolling. The PDF editor skips that manager
- * (word/Drawing/HtmlPage.js: `if (!isPdfEditor()) initEventsMobile()`), so only there `pinch` is on.
- * Listeners run in the capture phase on the frame's window; a single finger and the plain wheel
- * are left alone. Nothing here focuses the engine, so no keyboard opens.
+ * (word/Drawing/HtmlPage.js and slide/Drawing/HtmlPage.js onMouseWhell). Two fingers on a touch
+ * screen are the engine's: word, slide and cell pinch through their CMobileTouchManager
+ * (common/Scrolls/mobileTouchManagerBase.js, v9.3.8). The PDF editor skips that manager and uses
+ * pointer events, so a pinch of our own there could select text or move an object; it has none
+ * (docs/engine.md). Listeners run in the capture phase on the frame's window; the plain wheel is
+ * left alone.
  *
  * Safari zooms the page with its own `gesture*` events, per window, so the frame's window needs
  * them stopped too (the app's window does the same, use-shortcuts.ts). On iOS that also turns off
@@ -80,7 +65,6 @@ export const attachZoomGestures = (
   win: GestureTarget,
   view: Pick<ViewCommands, "setZoom" | "zoomIn" | "zoomOut">,
   currentZoom: () => number | null,
-  { pinch: withPinch }: { pinch: boolean },
 ): (() => void) => {
   const memory = zoomMemory(currentZoom);
   const engine = { setZoom: view.setZoom, zoomIn: view.zoomIn, zoomOut: view.zoomOut };
@@ -94,7 +78,6 @@ export const attachZoomGestures = (
   };
   view.zoomIn = forgetting(engine.zoomIn);
   view.zoomOut = forgetting(engine.zoomOut);
-  let pinch: { percent: number; distance: number } | null = null;
 
   const onWheel = (event: WheelEvent) => {
     if (!(event.ctrlKey || event.metaKey)) return;
@@ -104,32 +87,6 @@ export const attachZoomGestures = (
     memory.remember(next);
     engine.setZoom(next);
   };
-  const onTouchStart = (event: TouchEvent) => {
-    if (event.touches.length !== 2) {
-      pinch = null;
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    pinch = { percent: currentZoom() ?? 100, distance: distanceOf(event.touches) };
-  };
-  const onTouchMove = (event: TouchEvent) => {
-    if (!pinch || event.touches.length !== 2) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const distance = distanceOf(event.touches);
-    // Two fingers that started on one point have no distance to compare with: start again from here.
-    if (pinch.distance <= 0) pinch = { percent: currentZoom() ?? 100, distance };
-    else view.setZoom(pinchZoom(pinch.percent, pinch.distance, distance));
-  };
-  const onTouchEnd = (event: TouchEvent) => {
-    if (event.touches.length < 2) pinch = null;
-  };
-  // A cancelled touch ends the whole gesture, whatever `touches` still lists.
-  const onTouchCancel = () => {
-    pinch = null;
-  };
-
   const preventGesture = (event: Event) => event.preventDefault();
 
   const options = { capture: true, passive: false };
@@ -138,14 +95,6 @@ export const attachZoomGestures = (
     ["gesturestart", preventGesture],
     ["gesturechange", preventGesture],
     ["gestureend", preventGesture],
-    ...(withPinch
-      ? ([
-          ["touchstart", onTouchStart],
-          ["touchmove", onTouchMove],
-          ["touchend", onTouchEnd],
-          ["touchcancel", onTouchCancel],
-        ] as [string, EventListener][])
-      : []),
   ];
   for (const [type, listener] of listeners) win.addEventListener(type, listener, options);
   return () => {

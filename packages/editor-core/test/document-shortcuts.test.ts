@@ -47,6 +47,14 @@ describe("listenForShortcuts", () => {
     expect(seen).toEqual([]);
   });
 
+  it("leaves Strg+Num- (en dash in Word, no zoom key in slides) to the engine in documents and presentations", () => {
+    for (const format of ["docx", "pptx"] as const) {
+      const { seen, press } = setup(format);
+      expect(press("-", { code: "NumpadSubtract" }).defaultPrevented).toBe(false);
+      expect(seen).toEqual([]);
+    }
+  });
+
   it("zooms on the keys of a German layout and not on ß or ´", () => {
     const { seen, press } = setup("docx");
     expect(press("+", { code: "BracketRight" }).defaultPrevented).toBe(true);
