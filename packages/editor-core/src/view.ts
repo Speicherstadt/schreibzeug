@@ -84,10 +84,27 @@ export const contextMenuSource = (
  * Keys the engine leaves to its UI (word/Editor/Shortcuts.js OpenFindDialog, OpenFindAndReplaceMenu,
  * PrintPreviewAndPrint): Strg+F searches, Strg+H replaces, Strg+P prints.
  */
-export type AppShortcut = "find" | "replace" | "print" | "save" | "nextRegion" | "previousRegion";
+export type AppShortcut =
+  | "find"
+  | "replace"
+  | "print"
+  | "save"
+  | "nextRegion"
+  | "previousRegion"
+  | "zoomIn"
+  | "zoomOut"
+  | "zoomReset";
 
 /** Strg+S saves through the app: the engine's own save (asc_Save) talks to the Document Server. */
 const SHORTCUT_KEYS: Record<string, AppShortcut> = { f: "find", h: "replace", p: "print", s: "save" };
+
+/** Strg +, Strg - and Strg 0 as in Word and the browsers; "=" is the unshifted "+" key. */
+const ZOOM_KEYS: Record<string, AppShortcut> = {
+  "+": "zoomIn",
+  "=": "zoomIn",
+  "-": "zoomOut",
+  "0": "zoomReset",
+};
 
 /** The shortcut a key press stands for, if any; Cmd on a Mac counts as Strg. */
 export const shortcutOf = (event: {
@@ -101,7 +118,11 @@ export const shortcutOf = (event: {
   // LibreOffice: the way out of the document, where Tab is a tab or the next cell.
   if (event.key === "F6" && !(event.ctrlKey || event.metaKey || event.altKey))
     return event.shiftKey ? "previousRegion" : "nextRegion";
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return null;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
+  // Strg++ is Strg+Umschalt+= on many layouts, so the shift key does not count for the zoom keys.
+  const zoom = ZOOM_KEYS[event.key];
+  if (zoom) return zoom;
+  if (event.shiftKey) return null;
   return SHORTCUT_KEYS[event.key.toLowerCase()] ?? null;
 };
 

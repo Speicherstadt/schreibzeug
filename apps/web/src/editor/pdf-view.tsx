@@ -204,6 +204,8 @@ export const PdfView = ({
           searchState={state.search}
           searchBar={chrome.searchBar}
           readOnly={file.readOnly}
+          view={editor?.view ?? null}
+          zoom={state.document.zoom}
         />
         {comments.panel}
       </div>

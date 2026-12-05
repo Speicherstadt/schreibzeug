@@ -22,7 +22,8 @@ import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { createStore, type Store } from "./store";
-import { type AppShortcut, createListeners, shortcutOf } from "./view";
+import { type AppShortcut, createListeners, shortcutOf, type ViewCommands } from "./view";
+import { attachZoomGestures } from "./zoom-gestures";
 
 export type DocumentUser = { id: string; name: string };
 
@@ -192,7 +193,7 @@ export type EditorBinding<
   Api extends EngineApiBase<Events>,
   S extends CoreState,
   E extends { type: string },
-  Parts,
+  Parts extends { view: ViewCommands },
 > = {
   /** The format of the files this editor opens. */
   format: DocumentFormat;
@@ -409,7 +410,7 @@ export const openDocument = <
   Api extends EngineApiBase<Events>,
   S extends CoreState,
   E extends { type: string },
-  Parts,
+  Parts extends { view: ViewCommands },
 >(
   win: W,
   options: OpenOptions,
@@ -470,6 +471,7 @@ export const openDocument = <
         dispatch({ type: "modified", value: api.isDocumentModified() }),
       );
       const parts = binding.setup({ win, api, store, dispatch, options });
+      const stopZoomGestures = attachZoomGestures(win, parts.view, () => store.get().document.zoom);
       const { saveFile } = binding;
 
       const opened: OpenedDocument<S> & Parts = {
@@ -504,6 +506,7 @@ export const openDocument = <
         focus: () => api.getFocusElement().focus(),
         close: () => {
           win.removeEventListener("keydown", onKey, true);
+          stopZoomGestures();
           screenReader.stop();
           stopProgress();
           api.asc_CloseFile?.();

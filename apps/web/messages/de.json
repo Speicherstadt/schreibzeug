@@ -247,6 +247,7 @@
   "common_menus_zoom_percent": "{percent} %",
   "common_menus_fit_width": "Seitenbreite",
   "common_menus_fit_page": "Ganze Seite",
+  "zoom_bar_label": "Zoom",
   "file_menu_make_copy": "Kopie erstellen",
   "file_menu_download": "Herunterladen",
   "file_menu_download_pdf": "Als PDF herunterladen",

@@ -3,6 +3,7 @@ import type {
   ContextMenuArea,
   ContextMenuListener,
   ContextMenuRequest,
+  ViewCommands,
 } from "@schreibzeug/editor-core";
 import { type RefObject, useEffect, useState } from "react";
 import { frameToWindow } from "../lib/frame-to-window";
@@ -20,6 +21,8 @@ export type ChromeSource = {
   onContextMenu: (listener: ContextMenuListener) => () => void;
   insertImage: ((bytes: Uint8Array) => Promise<void>) | null;
   focus: () => void;
+  /** Zoom, for Strg +, Strg - and Strg 0 anywhere in the window. */
+  view: ViewCommands;
 };
 
 const toWindow = (container: HTMLElement | null, request: ContextMenuRequest) => ({
@@ -52,6 +55,9 @@ export const useEditorChrome = (
     ...(readOnly ? {} : { save }),
     ...(editor
       ? {
+          zoomIn: editor.view.zoomIn,
+          zoomOut: editor.view.zoomOut,
+          zoomReset: () => editor.view.setZoom(100),
           nextRegion: () => moveRegion(document, 1, editor.focus),
           previousRegion: () => moveRegion(document, -1, editor.focus),
         }

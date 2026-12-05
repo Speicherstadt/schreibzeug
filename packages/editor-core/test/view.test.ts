@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { clampZoom, createListeners, createViewCommands, toContextMenuRequest } from "../src/view";
+import {
+  clampZoom,
+  createListeners,
+  createViewCommands,
+  shortcutOf,
+  toContextMenuRequest,
+} from "../src/view";
 import { createFakeEngine } from "./fake-engine";
 
 const setup = () => {
@@ -50,5 +56,28 @@ describe("createListeners", () => {
     stop();
     listeners.emit(2);
     expect(seen).toEqual([1]);
+  });
+});
+
+describe("shortcutOf", () => {
+  const press = (key: string, extra: Partial<Parameters<typeof shortcutOf>[0]> = {}) =>
+    shortcutOf({ key, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, ...extra });
+
+  it("zooms with Strg +, Strg - and Strg 0, with or without shift for the plus", () => {
+    expect(press("=")).toBe("zoomIn");
+    expect(press("+", { shiftKey: true })).toBe("zoomIn");
+    expect(press("-")).toBe("zoomOut");
+    expect(press("0")).toBe("zoomReset");
+  });
+
+  it("counts Cmd as Strg and leaves the keys alone without it or with Alt", () => {
+    expect(press("0", { ctrlKey: false, metaKey: true })).toBe("zoomReset");
+    expect(press("0", { ctrlKey: false })).toBeNull();
+    expect(press("0", { altKey: true })).toBeNull();
+  });
+
+  it("still finds the other shortcuts and refuses them with shift", () => {
+    expect(press("f")).toBe("find");
+    expect(press("f", { shiftKey: true })).toBeNull();
   });
 });

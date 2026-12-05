@@ -384,6 +384,32 @@ pixel ratio 2 the step 22), and writes it into `ReaderFontSizeCur` before `Chang
 engine lays out the text only once. On the desktop, drawing stays as the engine intends. Spreadsheets
 draw without this loop and without pages.
 
+## Zooming { #zooming }
+
+Four ways reach the same `ViewCommands` (`packages/editor-core/src/view.ts`), so every editor, the
+spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the same way:
+
+- **Zoom bar** under the document (`src/editor/zoom-bar.tsx`, in `document-area.tsx`, which all four
+  views use): “−”, the value from `document.zoom` (a click opens the steps 25 to 500 % and, where
+  there is a page, “Fit width” and “Fit page”) and “+”. The buttons are 40 px high for a finger.
+- **Keys**: `shortcutOf` knows Ctrl/Cmd `+`, `-` and `0` (100 %). The shortcuts reach the app from the
+  frame (`onKey` in `document.ts`) and from the page around it (`use-shortcuts.ts`), which keeps the
+  browser's own page zoom out. Shift does not count for these keys, as `+` is Shift and `=` on many layouts.
+- **Ctrl/Cmd and the wheel, and a trackpad pinch** (it arrives as a wheel event with `ctrlKey`): the
+  engine only swallows these to keep the browser from zooming (`word/Drawing/HtmlPage.js` and
+  `slide/Drawing/HtmlPage.js` `onMouseWhell`; the spreadsheet has no handler). `zoom-gestures.ts` listens in the
+  capture phase on the frame's window and sets the zoom to the current one times
+  `exp(-deltaY * 0.002)` (a notch is about 18 %, at most 200 px per event), rounded and clamped by `clampZoom`.
+- **Two fingers on a touch screen**: the engine pinches only in its mobile touch managers
+  (`common/Scrolls/mobileTouchManagerBase.js`, `cell/view/mobileTouch.js`), and in the desktop mode
+  there is no touch handler on the document, so `zoom-gestures.ts` sets the zoom from the distance of
+  the two fingers relative to the zoom at the start. It calls `preventDefault` and stops the event only
+  while exactly two fingers are down; one finger scrolls as before. It focuses nothing, so no keyboard opens.
+
+**Resize keeps the zoom.** `resize` only calls `Resize()`; the engine refits only while the zoom
+type is still “fit width” or “fit page” (`m_nZoomType` in the `HtmlPage.js` files). The presentation fits
+the page once, when the document opens (`contentReady`), or on “Fit page”.
+
 ## Mobile mode on a phone { #mobile-mode-on-a-phone }
 
 On a phone (screen narrower than 640 px, `isPhone` in `apps/web/src/editor/use-mobile-view.ts`)
