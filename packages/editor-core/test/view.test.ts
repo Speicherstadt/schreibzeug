@@ -47,6 +47,10 @@ describe("engineOwnsInSheet", () => {
     expect(engineOwnsInSheet("zoomIn", true)).toBe(true);
   });
 
+  it("keeps Strg+Umschalt+0, which the sheet binds only with Cmd", () => {
+    expect(engineOwnsInSheet("zoomReset", true)).toBe(false);
+  });
+
   it("keeps Strg+= and every other shortcut", () => {
     expect(engineOwnsInSheet("zoomIn", false)).toBe(false);
     expect(engineOwnsInSheet("find", false)).toBe(false);
@@ -109,6 +113,25 @@ describe("shortcutOf", () => {
     expect(press("-", { code: "NumpadSubtract" })).toBeNull();
     expect(press("x", { code: "NumpadSubtract" })).toBeNull();
     expect(press("-", { code: "NumpadSubtract", ctrlKey: false, metaKey: true })).toBeNull();
+  });
+
+  it("zooms out with Strg+Num- where the caller says the engine has no key for it", () => {
+    const zoom = (extra: Partial<Parameters<typeof shortcutOf>[0]>) =>
+      shortcutOf(
+        {
+          key: "-",
+          code: "NumpadSubtract",
+          ctrlKey: true,
+          metaKey: false,
+          altKey: false,
+          shiftKey: false,
+          ...extra,
+        },
+        true,
+      );
+    expect(zoom({})).toBe("zoomOut");
+    expect(zoom({ shiftKey: true })).toBe("zoomOut");
+    expect(zoom({ ctrlKey: false })).toBeNull();
   });
 
   it("does not take a shifted = or 0 without a known place for a zoom key", () => {

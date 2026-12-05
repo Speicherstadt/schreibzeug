@@ -81,7 +81,7 @@ as the browser asks or as chosen in the settings;
 [accessibility](https://schreibzeug.app/accessibility.html): menus and toolbars by keyboard,
 screen reader support in documents, spreadsheets and presentations (only when switched on, Ctrl+Alt+Z),
 automatically checked against WCAG 2.2 AA; zoom with the bar under the document, Ctrl+mouse wheel,
-Ctrl +, − and 0; on a touch screen two fingers (not in PDFs).
+Ctrl +, − and 0; two fingers on a touch screen (from the source, not yet tried on a device; not in PDFs).
 
 ## Screenshots
 

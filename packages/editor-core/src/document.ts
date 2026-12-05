@@ -406,7 +406,7 @@ const startCoEditing = (api: EngineApiBase<CommonEventArgs>): void => {
 export const listenForShortcuts = (win: EngineWindow, format: DocumentFormat) => {
   const shortcuts = createListeners<AppShortcut>();
   const onKey = (event: KeyboardEvent) => {
-    const shortcut = shortcutOf(event);
+    const shortcut = shortcutOf(event, format === "pptx" || format === "pdf");
     if (!shortcut) return;
     if (format === "xlsx" && engineOwnsInSheet(shortcut, event.shiftKey)) return;
     event.preventDefault();

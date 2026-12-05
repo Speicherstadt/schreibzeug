@@ -21,7 +21,7 @@ export const useShortcuts = (
     const run = (shortcut: AppShortcut) => latest.current[shortcut]?.();
     const stop = editor.onShortcut(run);
     const onKey = (event: KeyboardEvent) => {
-      const shortcut = shortcutOf(event);
+      const shortcut = shortcutOf(event, true); // outside the frame there is no en dash to leave to the engine
       if (!shortcut || !latest.current[shortcut]) return;
       event.preventDefault();
       run(shortcut);
@@ -30,7 +30,7 @@ export const useShortcuts = (
       if (event.type.startsWith("gesture") || (event as WheelEvent).ctrlKey || (event as WheelEvent).metaKey)
         event.preventDefault();
     };
-    const zoomEvents = ["wheel", "gesturestart", "gesturechange"];
+    const zoomEvents = ["wheel", "gesturestart", "gesturechange", "gestureend"];
     window.addEventListener("keydown", onKey);
     for (const type of zoomEvents) window.addEventListener(type, keepPageZoom, { passive: false });
     return () => {

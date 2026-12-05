@@ -47,11 +47,20 @@ describe("listenForShortcuts", () => {
     expect(seen).toEqual([]);
   });
 
-  it("leaves Strg+Num- (en dash in Word, no zoom key in slides) to the engine in documents and presentations", () => {
-    for (const format of ["docx", "pptx"] as const) {
+  it("leaves Strg+Num- (en dash in Word, zoom out in sheets) to the engine in documents and sheets", () => {
+    for (const format of ["docx", "xlsx"] as const) {
       const { seen, press } = setup(format);
       expect(press("-", { code: "NumpadSubtract" }).defaultPrevented).toBe(false);
       expect(seen).toEqual([]);
+    }
+  });
+
+  it("zooms out with Strg+Num- (also with Umschalt) in presentations and PDFs, where the engine has no key", () => {
+    for (const format of ["pptx", "pdf"] as const) {
+      const { seen, press } = setup(format);
+      expect(press("-", { code: "NumpadSubtract" }).defaultPrevented).toBe(true);
+      expect(press("-", { code: "NumpadSubtract", shiftKey: true }).defaultPrevented).toBe(true);
+      expect(seen).toEqual(["zoomOut", "zoomOut"]);
     }
   });
 

@@ -134,25 +134,33 @@ const shiftedZoom = (event: { key: string; code?: string }): AppShortcut | undef
  * Zoom100, ZoomOut, OpenInsertCellsWindow, OpenDeleteCellsWindow). Only Strg+= without Shift stays ours.
  */
 export const engineOwnsInSheet = (shortcut: AppShortcut, shift: boolean): boolean =>
-  shortcut.startsWith("zoom") && !(shortcut === "zoomIn" && !shift);
+  shortcut === "zoomReset"
+    ? !shift // Strg+Umschalt+0 (Strg+= on a German layout) is bound only with Cmd on a Mac (Shortcuts.js)
+    : shortcut.startsWith("zoom") && !(shortcut === "zoomIn" && !shift);
 
-/** The shortcut a key press stands for, if any; Cmd on a Mac counts as Strg. */
-export const shortcutOf = (event: {
-  key: string;
-  code?: string;
-  ctrlKey: boolean;
-  metaKey: boolean;
-  altKey: boolean;
-  shiftKey: boolean;
-}): AppShortcut | null => {
+/**
+ * The shortcut a key press stands for, if any; Cmd on a Mac counts as Strg. `numMinusZooms` says
+ * whether Strg+Num- is ours: false where the engine binds it (Word's en dash), true elsewhere.
+ */
+export const shortcutOf = (
+  event: {
+    key: string;
+    code?: string;
+    ctrlKey: boolean;
+    metaKey: boolean;
+    altKey: boolean;
+    shiftKey: boolean;
+  },
+  numMinusZooms = false,
+): AppShortcut | null => {
   // F6 and Umschalt+F6 move between the document, the menus and the toolbar, as in Word and
   // LibreOffice: the way out of the document, where Tab is a tab or the next cell.
   if (event.key === "F6" && !(event.ctrlKey || event.metaKey || event.altKey))
     return event.shiftKey ? "previousRegion" : "nextRegion";
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
-  // Strg+Num- is Word's en dash (word/Editor/Shortcuts.js EnDash, keyCodes.NumpadMinus), and the
-  // sheet zooms out with it itself: never ours, whatever the character.
-  if (event.code === "NumpadSubtract") return null;
+  // Strg+Num- is Word's en dash (word/Editor/Shortcuts.js EnDash, keyCodes.NumpadMinus) and the
+  // sheet zooms out with it itself; slides and PDFs have no binding, so there it is ours.
+  if (event.code === "NumpadSubtract") return numMinusZooms ? "zoomOut" : null;
   const zoom = event.shiftKey
     ? shiftedZoom(event)
     : (ZOOM_CODES[event.code ?? ""] ?? ZOOM_CHARACTERS[event.key]);

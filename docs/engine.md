@@ -403,7 +403,7 @@ spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the 
   not count for these keys, as `+` is Shift and `=` on many layouts. **In the spreadsheet** the engine keeps
   Ctrl+0 (100 %) and Ctrl+− (zoom out) itself (`cell/model/Shortcuts.js`: `Zoom100`, `ZoomOut`, and
   Ctrl+Shift+= / Ctrl+Shift+− for inserting and deleting cells), so the frame leaves those keys, and every
-  zoom key with Shift, to it (`engineOwnsInSheet` in `view.ts`); only Ctrl+= and Ctrl++ without Shift are the
+  zoom key with Shift except Ctrl+Shift+0, to it (`engineOwnsInSheet` in `view.ts`); only Ctrl+= and Ctrl++ without Shift are the
   app's. Outside the frame (focus on a toolbar) the app's keys zoom the sheet as well. The “+” button's title therefore says Ctrl+= in the sheet (`sheet` of `ZoomBar`) and Ctrl++ elsewhere.
 - **Ctrl/Cmd and the wheel, and a trackpad pinch** (it arrives as a wheel event with `ctrlKey`): the
   engine only swallows these to keep the browser from zooming (`word/Drawing/HtmlPage.js` and
@@ -435,16 +435,20 @@ spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the 
 
     | Key | word | slide | cell | the app |
     | --- | --- | --- | --- | --- |
-    | Ctrl+Num− | **EnDash** (Ctrl+Alt+Num−: EmDash) | none | ZoomOut | leaves it to the engine in every format |
+    | Ctrl+Num− | **EnDash** (Ctrl+Alt+Num−: EmDash) | none | ZoomOut | leaves it to the engine in documents and sheets; zooms out in slides and PDFs and outside the frame |
     | Ctrl+Num+ | ZoomIn | none | ZoomIn | zooms in (where the engine has none, or zooms alike) |
-    | Ctrl+0 | Zoom100 | Zoom100 | Zoom100 | resets to 100 % (alike; the sheet's is the engine's) |
-    | Ctrl+= | ZoomIn | ZoomIn | ZoomIn | zooms in (alike; the sheet's is ours) |
-    | Ctrl+− (main block) | ZoomOut | ZoomOut | ZoomOut | zooms out (alike; the sheet's is the engine's) |
+    | Ctrl+0 | Zoom100 | none (the slide engine has no table) | Zoom100 | resets to 100 % (alike; the sheet's is the engine's) |
+    | Ctrl+= | ZoomIn | none (the slide engine has no table) | ZoomIn | zooms in (alike; the sheet's is ours) |
+    | Ctrl+− (main block) | ZoomOut | none (the slide engine has no table) | ZoomOut | zooms out (alike; the sheet's is the engine's) |
     | Ctrl+Num0 | none | none | none | resets to 100 % |
 
-  Only Ctrl+Num− in a document differs in meaning (the en dash), so `shortcutOf` returns nothing for the key
-  by its place (`NumpadSubtract`), whatever its character is. Where the engine zooms alike, the app's key does
-  the same thing and only keeps the browser from zooming the page.
+  Only Ctrl+Num− in a document differs in meaning (the en dash). `shortcutOf` returns nothing for the key by
+  its place (`NumpadSubtract`), whatever its character is, unless the caller passes `numMinusZooms`: the
+  frame does for slides and PDFs (the slide engine has no key table), and `use-shortcuts.ts` outside the
+  frame, where there is no en dash and the browser would zoom the page. In documents and sheets the key stays
+  the engine's. Where the engine zooms alike, the app's key does the same thing and only keeps the browser
+  from zooming the page. Ctrl+Shift+0 (Ctrl+= of a German layout) is not bound in the sheet (only with Cmd on
+  a Mac, `cell/model/Shortcuts.js`), so `engineOwnsInSheet` leaves only the unshifted Ctrl+0 to the engine.
 
 **Resize keeps the zoom.** `resize` only calls `Resize()`; the engine refits only while the zoom
 type is still “fit width” or “fit page” (`m_nZoomType` in the `HtmlPage.js` files). The presentation fits
