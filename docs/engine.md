@@ -400,8 +400,9 @@ spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the 
   character where the place is another one (German: `+` on BracketRight, `-` on Slash). The shortcuts reach the app from the
   frame (`listenForShortcuts` in `document.ts`) and from the page around it (`use-shortcuts.ts`), which keeps the
   browser's own page zoom out: in the editor window Ctrl +/−/0 zoom the document instead of the page, **in the
-  spreadsheet too**. With Shift only two forms count: `+` (Ctrl++ is Ctrl+Shift+= on a US layout) and the zero of
-  a German layout (it types `=`, so Ctrl+Shift+0 resets instead of zooming in). Every other shifted key is the
+  spreadsheet too**. With Shift only these count: `+` (Ctrl++ is Ctrl+Shift+= on a US layout), the zero of
+  a German layout (it types `=`, so Ctrl+Shift+0 resets instead of zooming in) and the numeric keypad's minus
+  where it zooms out at all (everywhere but in a text document). Every other shifted key is the
   engine's, as Ctrl+Shift+− is the protected hyphen in Word and the en dash in the sheet. Why the app takes the
   sheet's keys: the engine lists Zoom100, ZoomIn and ZoomOut for the sheet (`cell/model/Shortcuts.js`), but
   `common/apiBase.js` `initDefaultShortcuts` applies only the types in `c_oAscUnlockedShortcutActionTypes`, and none of
@@ -415,10 +416,11 @@ spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the 
   most). The listener keeps the exact value, and `setZoom` rounds it (`clampZoom`), so a trackpad's steps of
   a tenth of a percent add up; it starts again from the shown zoom when that is no longer the rounded value
   it set, or when the bar, a key or the menu set a zoom meanwhile (`attachZoomGestures` wraps `setZoom`, `zoomIn` and
-  `zoomOut` for that). In the rest of the window `use-shortcuts.ts` keeps Ctrl+wheel and Safari's `gesture*` events
-  from zooming the page (`preventDefault`, not passive). The frame is its own window, and Safari sends
-  `gesturestart`, `gesturechange` and `gestureend` per window, so `zoom-gestures.ts` stops them there as well. On iOS
-  that also turns off the page's own pinch zoom in the editor, on purpose: the document zoom replaces it.
+  `zoomOut` for that). In the rest of the window `use-shortcuts.ts` keeps Ctrl+wheel
+  from zooming the page (`preventDefault`, not passive); it leaves Safari's `gesture*` events alone, so the interface
+  stays enlargeable on iOS (WCAG 1.4.4). The frame is its own window, and Safari sends
+  `gesturestart`, `gesturechange` and `gestureend` per window, so `zoom-gestures.ts` stops them there. On iOS
+  that turns off the page's own pinch zoom inside the editor frame only, on purpose: the document zoom replaces it.
 - **Two fingers on a touch screen**: the engine pinches itself in word, slide and cell. In the desktop mode
   too, `initEventsMobile` makes a `CMobileTouchManager({ desktopMode: true })` (`word/Drawing/HtmlPage.js`,
   `slide/Drawing/HtmlPage.js`; the spreadsheet in `cell/api.js`), and for touch pointers its

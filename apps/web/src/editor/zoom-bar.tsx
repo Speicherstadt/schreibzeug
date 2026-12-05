@@ -13,13 +13,7 @@ const TOUCH_TARGET = "h-10! min-w-10!";
  * Zoom out, the value (a click opens the steps and the fit entries; its name says the value for
  * a screen reader) and zoom in, under the document. `view` is null until the engine is ready.
  */
-export const ZoomBar = ({
-  view,
-  zoom,
-}: {
-  view: ViewCommands | null;
-  zoom: number | null;
-}) => (
+export const ZoomBar = ({ view, zoom }: { view: ViewCommands | null; zoom: number | null }) => (
   <fieldset
     aria-label={m.zoom_bar_label()}
     className="m-0 flex min-w-0 shrink-0 items-center justify-end gap-1 border-t border-[var(--border)] px-2"

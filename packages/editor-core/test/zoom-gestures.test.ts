@@ -85,16 +85,26 @@ describe("attachZoomGestures", () => {
 
   it("starts the wheel again from the shown zoom after a command from outside, even at the same rounded value", () => {
     const { zooms, view, wheel, show } = setup(100);
-    wheel(-1);
+    wheel(-30);
     show(Math.round(zooms.at(-1) as number));
     expect(zooms.at(-1)).not.toBe(100);
     view.setZoom(100);
     show(100);
-    wheel(-1);
-    expect(zooms.at(-1)).toBe(wheelZoom(100, -1));
+    wheel(-30);
+    expect(zooms.at(-1)).toBe(wheelZoom(100, -30));
     view.zoomIn();
+    wheel(-30);
+    expect(zooms.at(-1)).toBe(wheelZoom(100, -30));
+  });
+
+  it("keeps the memory but does not set the engine's zoom again while the step rounds to the shown one", () => {
+    const { zooms, wheel, show } = setup(100);
     wheel(-1);
-    expect(zooms.at(-1)).toBe(wheelZoom(100, -1));
+    expect(zooms).toEqual([]);
+    for (let step = 0; step < 20; step++) wheel(-1);
+    expect(zooms.length).toBeGreaterThan(0);
+    expect(Math.round(zooms[0] as number)).not.toBe(100);
+    show(Math.round(zooms.at(-1) as number));
   });
 
   it("keeps Safari's gesture events from zooming the page of the frame", () => {

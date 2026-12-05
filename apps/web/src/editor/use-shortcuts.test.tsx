@@ -42,12 +42,16 @@ const fire = (type: string, fields: object = {}) => {
 };
 
 describe("useShortcuts", () => {
-  it("keeps the browser from zooming the page on Strg+wheel, Cmd+wheel and Safari's gestures", async () => {
+  it("keeps the browser from zooming the page on Strg+wheel, and Cmd+wheel", async () => {
     await mount(source());
     expect(fire("wheel", { ctrlKey: true, metaKey: false }).defaultPrevented).toBe(true);
     expect(fire("wheel", { ctrlKey: false, metaKey: true }).defaultPrevented).toBe(true);
-    expect(fire("gesturestart").defaultPrevented).toBe(true);
-    expect(fire("gesturechange").defaultPrevented).toBe(true);
+  });
+
+  it("leaves Safari's pinch gestures to the page, so the interface stays zoomable", async () => {
+    await mount(source());
+    expect(fire("gesturestart").defaultPrevented).toBe(false);
+    expect(fire("gesturechange").defaultPrevented).toBe(false);
   });
 
   it("leaves the plain wheel alone", async () => {
@@ -73,7 +77,6 @@ describe("useShortcuts", () => {
     root = null;
     expect(editor.stopped).toHaveBeenCalledOnce();
     expect(fire("wheel", { ctrlKey: true, metaKey: false }).defaultPrevented).toBe(false);
-    expect(fire("gesturestart").defaultPrevented).toBe(false);
     expect(
       fire("keydown", { key: "0", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false })
         .defaultPrevented,

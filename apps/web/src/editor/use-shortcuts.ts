@@ -5,9 +5,10 @@ export type ShortcutSource = { onShortcut: (listener: (shortcut: AppShortcut) =>
 
 /**
  * Strg+F, Strg+H and Strg+P, in the document (the engine's frame tells through `onShortcut`) and
- * anywhere else in the window, instead of the browser's own search and print. Strg+wheel and the
- * Safari pinch gestures over the rest of the window do not zoom the page either; the frame is its
- * own window, where zoom-gestures.ts in editor-core does the same for the document.
+ * anywhere else in the window, instead of the browser's own search and print. Strg+wheel over the
+ * rest of the window does not zoom the page either; the frame is its own window, where
+ * zoom-gestures.ts in editor-core does the same for the document. Safari's pinch gestures stay free
+ * here, so the interface can still be enlarged on iOS (WCAG 1.4.4).
  */
 export const useShortcuts = (
   editor: ShortcutSource | null,
@@ -26,17 +27,15 @@ export const useShortcuts = (
       event.preventDefault();
       run(shortcut);
     };
-    const keepPageZoom = (event: Event) => {
-      if (event.type.startsWith("gesture") || (event as WheelEvent).ctrlKey || (event as WheelEvent).metaKey)
-        event.preventDefault();
+    const keepPageZoom = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) event.preventDefault();
     };
-    const zoomEvents = ["wheel", "gesturestart", "gesturechange", "gestureend"];
     window.addEventListener("keydown", onKey);
-    for (const type of zoomEvents) window.addEventListener(type, keepPageZoom, { passive: false });
+    window.addEventListener("wheel", keepPageZoom, { passive: false });
     return () => {
       stop();
       window.removeEventListener("keydown", onKey);
-      for (const type of zoomEvents) window.removeEventListener(type, keepPageZoom);
+      window.removeEventListener("wheel", keepPageZoom);
     };
   }, [editor]);
 };

@@ -54,7 +54,7 @@ type GestureTarget = Pick<Window, "addEventListener" | "removeEventListener">;
  * left alone.
  *
  * Safari zooms the page with its own `gesture*` events, per window, so the frame's window needs
- * them stopped too (the app's window does the same, use-shortcuts.ts). On iOS that also turns off
+ * them stopped (the app's window leaves them alone, use-shortcuts.ts). On iOS that also turns off
  * the page's pinch zoom in the editor; the document zoom replaces it.
  *
  * `view`'s zoom commands are wrapped while attached: a zoom set from outside (bar, keys) makes the
@@ -85,7 +85,8 @@ export const attachZoomGestures = (
     event.stopPropagation();
     const next = wheelZoom(memory.current(), event.deltaY, event.deltaMode);
     memory.remember(next);
-    engine.setZoom(next);
+    // Word and slides drop their raster cache on every setZoom, so skip a step that rounds to the shown zoom.
+    if (Math.round(next) !== currentZoom()) engine.setZoom(next);
   };
   const preventGesture = (event: Event) => event.preventDefault();
 
