@@ -12,16 +12,13 @@ const TOUCH_TARGET = "h-10! min-w-10!";
 /**
  * Zoom out, the value (a click opens the steps and the fit entries; its name says the value for
  * a screen reader) and zoom in, under the document. `view` is null until the engine is ready.
- * In a sheet the engine keeps Ctrl+Shift+= (engineOwnsInSheet), so "+" shows Ctrl+= there.
  */
 export const ZoomBar = ({
   view,
   zoom,
-  sheet = false,
 }: {
   view: ViewCommands | null;
   zoom: number | null;
-  sheet?: boolean;
 }) => (
   <fieldset
     aria-label={m.zoom_bar_label()}
@@ -53,7 +50,7 @@ export const ZoomBar = ({
       variant="ghost"
       className={TOUCH_TARGET}
       aria-label={m.common_menus_zoom_in()}
-      title={m.zoom_bar_hint({ action: m.common_menus_zoom_in(), keys: keys(sheet ? "Ctrl+=" : "Ctrl++") })}
+      title={m.zoom_bar_hint({ action: m.common_menus_zoom_in(), keys: keys("Ctrl++") })}
       disabled={!view}
       onClick={() => view?.zoomIn()}
     >

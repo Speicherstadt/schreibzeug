@@ -47,16 +47,14 @@ describe("listenForShortcuts", () => {
     expect(seen).toEqual([]);
   });
 
-  it("leaves Strg+Num- (en dash in Word, zoom out in sheets) to the engine in documents and sheets", () => {
-    for (const format of ["docx", "xlsx"] as const) {
-      const { seen, press } = setup(format);
-      expect(press("-", { code: "NumpadSubtract" }).defaultPrevented).toBe(false);
-      expect(seen).toEqual([]);
-    }
+  it("leaves Strg+Num- (Word's en dash) to the engine in a text document", () => {
+    const { seen, press } = setup("docx");
+    expect(press("-", { code: "NumpadSubtract" }).defaultPrevented).toBe(false);
+    expect(seen).toEqual([]);
   });
 
-  it("zooms out with Strg+Num- (also with Umschalt) in presentations and PDFs, where the engine has no key", () => {
-    for (const format of ["pptx", "pdf"] as const) {
+  it("zooms out with Strg+Num- (also with Umschalt) in sheets, presentations and PDFs, where the engine applies no key", () => {
+    for (const format of ["xlsx", "pptx", "pdf"] as const) {
       const { seen, press } = setup(format);
       expect(press("-", { code: "NumpadSubtract" }).defaultPrevented).toBe(true);
       expect(press("-", { code: "NumpadSubtract", shiftKey: true }).defaultPrevented).toBe(true);
@@ -73,23 +71,28 @@ describe("listenForShortcuts", () => {
     expect(seen).toEqual(["zoomIn", "zoomOut"]);
   });
 
-  it("leaves Strg+0, Strg+- and every zoom key with Shift to the sheet's engine", () => {
+  it("zooms in the sheet with Strg+0, Strg+-, Strg+= and Strg++, which the engine lists but does not apply", () => {
     const { seen, press } = setup("xlsx");
     for (const event of [
       press("0"),
       press("-"),
-      press("=", { shiftKey: true, code: "Equal" }),
-      press("-", { shiftKey: true }),
+      press("=", { code: "Equal" }),
+      press("+", { shiftKey: true, code: "Equal" }),
     ])
-      expect(event.defaultPrevented).toBe(false);
+      expect(event.defaultPrevented).toBe(true);
+    expect(seen).toEqual(["zoomReset", "zoomOut", "zoomIn", "zoomIn"]);
+  });
+
+  it("leaves Strg+Umschalt+- (the sheet's en dash) to the engine in the sheet", () => {
+    const { seen, press } = setup("xlsx");
+    expect(press("_", { shiftKey: true, code: "Minus" }).defaultPrevented).toBe(false);
     expect(seen).toEqual([]);
   });
 
-  it("still takes Strg+= and the other app shortcuts in the sheet", () => {
+  it("still takes the other app shortcuts in the sheet", () => {
     const { seen, press } = setup("xlsx");
-    expect(press("=", { code: "Equal" }).defaultPrevented).toBe(true);
     expect(press("f").defaultPrevented).toBe(true);
-    expect(seen).toEqual(["zoomIn", "find"]);
+    expect(seen).toEqual(["find"]);
   });
 
   it("stops listening when removed", () => {

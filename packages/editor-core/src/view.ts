@@ -121,26 +121,18 @@ const ZOOM_CHARACTERS: Record<string, AppShortcut> = {
 };
 
 /**
- * With Umschalt only what no engine binding uses: "+" (Strg++ is Strg+Umschalt+= on a US layout) and
- * the zero. Strg+Umschalt+- is Word's protected hyphen (word/Editor/Shortcuts.js NonBreakingHyphen)
- * and Strg+Umschalt+= and Strg+Umschalt+- insert and delete cells in the sheet (cell/model/Shortcuts.js).
+ * With Umschalt only what a layout needs: "+" (Strg++ is Strg+Umschalt+= on a US layout) and the
+ * zero of a German layout, which types "=". Anything else would take keys the engine applies:
+ * Strg+Umschalt+- is Word's protected hyphen and the sheet's en dash (word/Editor/Shortcuts.js
+ * NonBreakingHyphen, cell/model/Shortcuts.js EnDash, both unlocked). Strg+Umschalt+= and +0 have no
+ * applied binding in any editor (probe against `c_oAscUnlockedShortcutActionTypes`).
  */
 const shiftedZoom = (event: { key: string; code?: string }): AppShortcut | undefined =>
-  event.key === "+" ? "zoomIn" : ZOOM_CODES[event.code ?? ""] === "zoomReset" ? "zoomReset" : undefined;
-
-/**
- * Whether the spreadsheet's engine keeps this shortcut: it zooms with Strg+0 and Strg+- itself and
- * uses Strg+Umschalt+= and Strg+Umschalt+- to insert and delete cells (cell/model/Shortcuts.js:
- * Zoom100, ZoomOut, OpenInsertCellsWindow, OpenDeleteCellsWindow). Only Strg+= without Shift stays ours.
- */
-export const engineOwnsInSheet = (shortcut: AppShortcut, shift: boolean): boolean =>
-  shortcut === "zoomReset"
-    ? !shift // Strg+Umschalt+0 (Strg+= on a German layout) is bound only with Cmd on a Mac (Shortcuts.js)
-    : shortcut.startsWith("zoom") && !(shortcut === "zoomIn" && !shift);
+  event.key === "+" ? "zoomIn" : event.code === "Digit0" && event.key === "=" ? "zoomReset" : undefined;
 
 /**
  * The shortcut a key press stands for, if any; Cmd on a Mac counts as Strg. `numMinusZooms` says
- * whether Strg+Num- is ours: false where the engine binds it (Word's en dash), true elsewhere.
+ * whether Strg+Num- is ours: false where the engine applies it (Word's en dash), true elsewhere.
  */
 export const shortcutOf = (
   event: {
@@ -158,8 +150,8 @@ export const shortcutOf = (
   if (event.key === "F6" && !(event.ctrlKey || event.metaKey || event.altKey))
     return event.shiftKey ? "previousRegion" : "nextRegion";
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
-  // Strg+Num- is Word's en dash (word/Editor/Shortcuts.js EnDash, keyCodes.NumpadMinus) and the
-  // sheet zooms out with it itself; slides and PDFs have no binding, so there it is ours.
+  // Strg+Num- is Word's en dash (word/Editor/Shortcuts.js EnDash, keyCodes.NumpadMinus, unlocked);
+  // the sheet's ZoomOut is not unlocked and slides and PDFs have no key, so there it is ours.
   if (event.code === "NumpadSubtract") return numMinusZooms ? "zoomOut" : null;
   const zoom = event.shiftKey
     ? shiftedZoom(event)

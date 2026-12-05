@@ -3,7 +3,6 @@ import {
   clampZoom,
   createListeners,
   createViewCommands,
-  engineOwnsInSheet,
   shortcutOf,
   toContextMenuRequest,
 } from "../src/view";
@@ -36,25 +35,6 @@ describe("view commands", () => {
   it("takes a number that is none for 100 %", () => {
     expect(clampZoom(Number.NaN)).toBe(100);
     expect(clampZoom(Number.POSITIVE_INFINITY)).toBe(100);
-  });
-});
-
-describe("engineOwnsInSheet", () => {
-  it("leaves Strg+0, Strg+- and the Shift forms to the spreadsheet's engine", () => {
-    expect(engineOwnsInSheet("zoomReset", false)).toBe(true);
-    expect(engineOwnsInSheet("zoomOut", false)).toBe(true);
-    expect(engineOwnsInSheet("zoomOut", true)).toBe(true);
-    expect(engineOwnsInSheet("zoomIn", true)).toBe(true);
-  });
-
-  it("keeps Strg+Umschalt+0, which the sheet binds only with Cmd", () => {
-    expect(engineOwnsInSheet("zoomReset", true)).toBe(false);
-  });
-
-  it("keeps Strg+= and every other shortcut", () => {
-    expect(engineOwnsInSheet("zoomIn", false)).toBe(false);
-    expect(engineOwnsInSheet("find", false)).toBe(false);
-    expect(engineOwnsInSheet("save", true)).toBe(false);
   });
 });
 
@@ -109,7 +89,7 @@ describe("shortcutOf", () => {
     expect(press("=", { code: "Digit0", shiftKey: true })).toBe("zoomReset");
   });
 
-  it("leaves Strg+Num- to the engine (en dash in documents, own zoom in sheets), by place and by character", () => {
+  it("leaves Strg+Num- to the engine (en dash in documents), by place and by character", () => {
     expect(press("-", { code: "NumpadSubtract" })).toBeNull();
     expect(press("x", { code: "NumpadSubtract" })).toBeNull();
     expect(press("-", { code: "NumpadSubtract", ctrlKey: false, metaKey: true })).toBeNull();
@@ -137,6 +117,12 @@ describe("shortcutOf", () => {
   it("does not take a shifted = or 0 without a known place for a zoom key", () => {
     expect(press("=", { shiftKey: true })).toBeNull();
     expect(press("0", { shiftKey: true })).toBeNull();
+  });
+
+  it("takes with Umschalt only the plus and the zero of a German layout, not Strg+Umschalt+0 of a US one", () => {
+    expect(press("+", { code: "Equal", shiftKey: true })).toBe("zoomIn");
+    expect(press("=", { code: "Digit0", shiftKey: true })).toBe("zoomReset");
+    expect(press(")", { code: "Digit0", shiftKey: true })).toBeNull();
   });
 
   it("leaves Strg+Umschalt+- to the engine (Word's protected hyphen) on every layout, with Cmd too", () => {

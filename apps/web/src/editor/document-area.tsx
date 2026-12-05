@@ -15,8 +15,6 @@ export type DocumentAreaProps = {
   /** Zoom commands and the zoom in percent, for the bar under the document. */
   view: ViewCommands | null;
   zoom: number | null;
-  /** A spreadsheet: its zoom-in key differs (zoom-bar.tsx). */
-  sheet?: boolean;
   /** The names over the others' cursors in a shared document. */
   cursorLabels?: readonly CursorLabel[];
 };
@@ -33,7 +31,6 @@ export const DocumentArea = ({
   readOnly,
   view,
   zoom,
-  sheet = false,
   cursorLabels = [],
 }: DocumentAreaProps) => (
   <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -49,6 +46,6 @@ export const DocumentArea = ({
         onClose={searchBar.close}
       />
     )}
-    <ZoomBar view={view} zoom={zoom} sheet={sheet} />
+    <ZoomBar view={view} zoom={zoom} />
   </div>
 );

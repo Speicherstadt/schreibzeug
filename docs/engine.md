@@ -396,15 +396,17 @@ spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the 
   keys as `title`. The menu (`MenuButton` in `ui/menu.tsx`) opens above the bar, scrolls when the window is low,
   opens on Enter, Space and the arrow down with the focus on the first entry, and gives the focus back to the button.
 - **Keys**: `shortcutOf` knows Ctrl/Cmd `+`, `-` and `0` (100 %), by the key's place (`event.code`: Digit0 and the
-  numeric keypad's plus and zero; its minus is the engine's, see the table below) first, so Ctrl+Shift+0 of a German layout, which types `=`, resets instead of
-  zooming in; the characters `+` and `-` count where the place is another one (German: BracketRight, Slash). The shortcuts reach the app from the
+  numeric keypad's plus and zero; its minus is the engine's in a document, see the table below) first, and by the
+  character where the place is another one (German: `+` on BracketRight, `-` on Slash). The shortcuts reach the app from the
   frame (`listenForShortcuts` in `document.ts`) and from the page around it (`use-shortcuts.ts`), which keeps the
-  browser's own page zoom out: in the editor window Ctrl +/−/0 zoom the document instead of the page. Shift does
-  not count for these keys, as `+` is Shift and `=` on many layouts. **In the spreadsheet** the engine keeps
-  Ctrl+0 (100 %) and Ctrl+− (zoom out) itself (`cell/model/Shortcuts.js`: `Zoom100`, `ZoomOut`, and
-  Ctrl+Shift+= / Ctrl+Shift+− for inserting and deleting cells), so the frame leaves those keys, and every
-  zoom key with Shift except Ctrl+Shift+0, to it (`engineOwnsInSheet` in `view.ts`); only Ctrl+= and Ctrl++ without Shift are the
-  app's. Outside the frame (focus on a toolbar) the app's keys zoom the sheet as well. The “+” button's title therefore says Ctrl+= in the sheet (`sheet` of `ZoomBar`) and Ctrl++ elsewhere.
+  browser's own page zoom out: in the editor window Ctrl +/−/0 zoom the document instead of the page, **in the
+  spreadsheet too**. With Shift only two forms count: `+` (Ctrl++ is Ctrl+Shift+= on a US layout) and the zero of
+  a German layout (it types `=`, so Ctrl+Shift+0 resets instead of zooming in). Every other shifted key is the
+  engine's, as Ctrl+Shift+− is the protected hyphen in Word and the en dash in the sheet. Why the app takes the
+  sheet's keys: the engine lists Zoom100, ZoomIn and ZoomOut for the sheet (`cell/model/Shortcuts.js`), but
+  `common/apiBase.js` `initDefaultShortcuts` applies only the types in `c_oAscUnlockedShortcutActionTypes`, and none of
+  the zoom types (nor the sheet's OpenInsertCellsWindow and OpenDeleteCellsWindow) is in that list. Word's table
+  is the same (`word/Editor/Shortcuts.js`). Left alone, the browser would zoom the page.
 - **Ctrl/Cmd and the wheel, and a trackpad pinch** (it arrives as a wheel event with `ctrlKey`): the
   engine only swallows these to keep the browser from zooming (`word/Drawing/HtmlPage.js` and
   `slide/Drawing/HtmlPage.js` `onMouseWhell`; the spreadsheet has no handler). `zoom-gestures.ts` listens in the
@@ -430,25 +432,26 @@ spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the 
   a pinch of our own on `touch*` events would also reach the engine as pointer events and could select text or
   move an object. Without a device that cannot be checked, so there is none; the zoom bar, Ctrl+wheel and the
   trackpad pinch work in a PDF.
-- **Keys the engine binds itself** (`grep -oE "new AscShortcut\([A-Za-z_.]+,keyCodes\.(KeyMinus|NumpadMinus|NumpadPlus|KeyEqual|Digit0)[^)]*\)" engine/dist/sdkjs/{word,slide,cell}/sdk-all.js`,
-  tag v9.3.8; the PDF editor's keys are in `src/` there and were not read):
+- **Keys the engine applies itself** (probe: the tables in `word/Editor/Shortcuts.js` and `cell/model/Shortcuts.js`
+  against `c_oAscUnlockedShortcutActionTypes`, tag v9.3.8; the slide engine has no table, the PDF editor's keys
+  were not read). Only these touch the zoom keys' places:
 
     | Key | word | slide | cell | the app |
     | --- | --- | --- | --- | --- |
-    | Ctrl+Num− | **EnDash** (Ctrl+Alt+Num−: EmDash) | none | ZoomOut | leaves it to the engine in documents and sheets; zooms out in slides and PDFs and outside the frame |
-    | Ctrl+Num+ | ZoomIn | none | ZoomIn | zooms in (where the engine has none, or zooms alike) |
-    | Ctrl+0 | Zoom100 | none (the slide engine has no table) | Zoom100 | resets to 100 % (alike; the sheet's is the engine's) |
-    | Ctrl+= | ZoomIn | none (the slide engine has no table) | ZoomIn | zooms in (alike; the sheet's is ours) |
-    | Ctrl+− (main block) | ZoomOut | none (the slide engine has no table) | ZoomOut | zooms out (alike; the sheet's is the engine's) |
-    | Ctrl+Num0 | none | none | none | resets to 100 % |
+    | Ctrl+Num− | **EnDash** (Windows/Linux table; Ctrl+Alt+Num−: EmDash) | none | none (ZoomOut is not unlocked) | leaves it to the engine in a text document; zooms out in sheets, slides and PDFs and outside the frame |
+    | Ctrl+Shift+− | NonBreakingHyphen | none | EnDash | leaves it to the engine |
+    | Ctrl+] (German: Ctrl+“+” on BracketRight) | IncreaseFontSize | none | IncreaseFontSize | see below |
+    | Ctrl+0, Ctrl+=, Ctrl+−, Ctrl+Num+ | Zoom100, ZoomIn, ZoomOut: listed, **not unlocked** | none | listed, **not unlocked** | zooms (the engine does nothing) |
+    | Ctrl+Shift+=, Ctrl+Shift+0 | none | none | Insert/DeleteCells listed, **not unlocked** | zooms in and resets |
 
-  Only Ctrl+Num− in a document differs in meaning (the en dash). `shortcutOf` returns nothing for the key by
-  its place (`NumpadSubtract`), whatever its character is, unless the caller passes `numMinusZooms`: the
-  frame does for slides and PDFs (the slide engine has no key table), and `use-shortcuts.ts` outside the
-  frame, where there is no en dash and the browser would zoom the page. In documents and sheets the key stays
-  the engine's. Where the engine zooms alike, the app's key does the same thing and only keeps the browser
-  from zooming the page. Ctrl+Shift+0 (Ctrl+= of a German layout) is not bound in the sheet (only with Cmd on
-  a Mac, `cell/model/Shortcuts.js`), so `engineOwnsInSheet` leaves only the unshifted Ctrl+0 to the engine.
+  **Ctrl+] on a German layout.** The plus key of a German keyboard is `BracketRight`, so Ctrl+“+” is the engine's
+  “increase font size” in Word and in the sheet (applied: IncreaseFontSize is unlocked), and the app also takes
+  its character `+` for zooming in. Both run on the same press. The app does not give the key up: Ctrl++ is
+  the zoom key a German keyboard offers and Ctrl+= is on Ctrl+Shift+0 there. On a US layout `]` is not a zoom key. The
+  frame listener runs in the capture phase and calls `stopPropagation`, so the font size does not change
+  there; a person who wants the engine's key uses the toolbar. *Not tried in a browser; read in the tables only.*
+  Ctrl+Num− is where `shortcutOf` has `numMinusZooms` false (text documents only), so Word's en dash keeps working.
+  The “+” button's title says Ctrl++ in every editor.
 
 **Resize keeps the zoom.** `resize` only calls `Resize()`; the engine refits only while the zoom
 type is still “fit width” or “fit page” (`m_nZoomType` in the `HtmlPage.js` files). The presentation fits

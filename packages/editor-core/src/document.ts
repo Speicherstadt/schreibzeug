@@ -22,7 +22,7 @@ import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { createStore, type Store } from "./store";
-import { type AppShortcut, createListeners, engineOwnsInSheet, shortcutOf, type ViewCommands } from "./view";
+import { type AppShortcut, createListeners, shortcutOf, type ViewCommands } from "./view";
 import { attachZoomGestures } from "./zoom-gestures";
 
 export type DocumentUser = { id: string; name: string };
@@ -398,17 +398,17 @@ const startCoEditing = (api: EngineApiBase<CommonEventArgs>): void => {
 };
 
 /**
- * The keys the app owns, caught in the frame before the engine sees them. In the sheet the engine
- * itself zooms with Strg+0 and Strg+- (cell/model/Shortcuts.js Zoom100, ZoomOut) and keeps
- * Strg+Umschalt+= and Strg+Umschalt+- for inserting and deleting cells, so the app leaves those
- * keys to it and takes Strg+= and Strg++ without Shift only.
+ * The keys the app owns, caught in the frame before the engine sees them. The engine lists zoom
+ * keys in its tables (word/Editor/Shortcuts.js, cell/model/Shortcuts.js Zoom100, ZoomIn, ZoomOut),
+ * but applies only the types in `c_oAscUnlockedShortcutActionTypes` (common/apiBase.js
+ * initDefaultShortcuts), and no zoom type is one of them: the keys are the app's in every editor.
+ * Only Strg+Num- stays the engine's in a text document (en dash).
  */
 export const listenForShortcuts = (win: EngineWindow, format: DocumentFormat) => {
   const shortcuts = createListeners<AppShortcut>();
   const onKey = (event: KeyboardEvent) => {
-    const shortcut = shortcutOf(event, format === "pptx" || format === "pdf");
+    const shortcut = shortcutOf(event, format !== "docx");
     if (!shortcut) return;
-    if (format === "xlsx" && engineOwnsInSheet(shortcut, event.shiftKey)) return;
     event.preventDefault();
     event.stopPropagation();
     shortcuts.emit(shortcut);
