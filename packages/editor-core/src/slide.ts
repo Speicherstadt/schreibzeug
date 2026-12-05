@@ -87,7 +87,7 @@ const withNotesState = (design: DesignCommands, onNotes: (shown: boolean) => voi
  * web-apps' presentationeditor/mobile does. The engine draws the slide list itself, left of the
  * slide, inside its frame.
  */
-const slideBinding: EditorBinding<
+export const slideBinding: EditorBinding<
   SlideWindow,
   SlideEventArgs,
   SlideEngineApi,

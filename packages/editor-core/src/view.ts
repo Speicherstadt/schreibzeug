@@ -23,8 +23,11 @@ export type ViewCommands = {
 export const MIN_ZOOM = 25;
 export const MAX_ZOOM = 500;
 
-export const clampZoom = (percent: number): number =>
-  Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(percent)));
+/** The zoom inside the range the engine takes, not yet rounded; a number that is none counts as 100 %. */
+export const limitZoom = (percent: number): number =>
+  Number.isFinite(percent) ? Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, percent)) : 100;
+
+export const clampZoom = (percent: number): number => Math.round(limitZoom(percent));
 
 /**
  * word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. Paste may read the
@@ -105,6 +108,14 @@ const ZOOM_KEYS: Record<string, AppShortcut> = {
   "-": "zoomOut",
   "0": "zoomReset",
 };
+
+/**
+ * Whether the spreadsheet's engine keeps this shortcut: it zooms with Strg+0 and Strg+- itself and
+ * uses Strg+Umschalt+= and Strg+Umschalt+- to insert and delete cells (cell/model/Shortcuts.js:
+ * Zoom100, ZoomOut, OpenInsertCellsWindow, OpenDeleteCellsWindow). Only Strg+= without Shift stays ours.
+ */
+export const engineOwnsInSheet = (shortcut: AppShortcut, shift: boolean): boolean =>
+  shortcut.startsWith("zoom") && !(shortcut === "zoomIn" && !shift);
 
 /** The shortcut a key press stands for, if any; Cmd on a Mac counts as Strg. */
 export const shortcutOf = (event: {

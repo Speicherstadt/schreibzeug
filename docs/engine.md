@@ -391,20 +391,41 @@ spreadsheet included (it takes a factor and `cell-view.ts` converts), zooms the 
 
 - **Zoom bar** under the document (`src/editor/zoom-bar.tsx`, in `document-area.tsx`, which all four
   views use): “−”, the value from `document.zoom` (a click opens the steps 25 to 500 % and, where
-  there is a page, “Fit width” and “Fit page”) and “+”. The buttons are 40 px high for a finger.
+  there is a page, “Fit width” and “Fit page”) and “+”. The buttons and the menu entries are 40 px high for a
+  finger. The bar is a `fieldset` (role `group`); the value button's name says the value (“Zoom, 150 %”), “−” and “+” show their
+  keys as `title`. The menu (`MenuButton` in `ui/menu.tsx`) opens above the bar, scrolls when the window is low,
+  opens on Enter, Space and the arrow down with the focus on the first entry, and gives the focus back to the button.
 - **Keys**: `shortcutOf` knows Ctrl/Cmd `+`, `-` and `0` (100 %). The shortcuts reach the app from the
-  frame (`onKey` in `document.ts`) and from the page around it (`use-shortcuts.ts`), which keeps the
-  browser's own page zoom out. Shift does not count for these keys, as `+` is Shift and `=` on many layouts.
+  frame (`listenForShortcuts` in `document.ts`) and from the page around it (`use-shortcuts.ts`), which keeps the
+  browser's own page zoom out: in the editor window Ctrl +/−/0 zoom the document instead of the page. Shift does
+  not count for these keys, as `+` is Shift and `=` on many layouts. **In the spreadsheet** the engine keeps
+  Ctrl+0 (100 %) and Ctrl+− (zoom out) itself (`cell/model/Shortcuts.js`: `Zoom100`, `ZoomOut`, and
+  Ctrl+Shift+= / Ctrl+Shift+− for inserting and deleting cells), so the frame leaves those keys, and every
+  zoom key with Shift, to it (`engineOwnsInSheet` in `view.ts`); only Ctrl+= and Ctrl++ without Shift are the
+  app's. Outside the frame (focus on a toolbar) the app's keys zoom the sheet as well.
 - **Ctrl/Cmd and the wheel, and a trackpad pinch** (it arrives as a wheel event with `ctrlKey`): the
   engine only swallows these to keep the browser from zooming (`word/Drawing/HtmlPage.js` and
   `slide/Drawing/HtmlPage.js` `onMouseWhell`; the spreadsheet has no handler). `zoom-gestures.ts` listens in the
   capture phase on the frame's window and sets the zoom to the current one times
-  `exp(-deltaY * 0.002)` (a notch is about 18 %, at most 200 px per event), rounded and clamped by `clampZoom`.
-- **Two fingers on a touch screen**: the engine pinches only in its mobile touch managers
-  (`common/Scrolls/mobileTouchManagerBase.js`, `cell/view/mobileTouch.js`), and in the desktop mode
-  there is no touch handler on the document, so `zoom-gestures.ts` sets the zoom from the distance of
-  the two fingers relative to the zoom at the start. It calls `preventDefault` and stops the event only
-  while exactly two fingers are down; one finger scrolls as before. It focuses nothing, so no keyboard opens.
+  `exp(-deltaY * 0.002)` (a notch is about 18 %, at most 200 px per event; a line counts 16 px, a page the
+  most). The listener keeps the exact value, and `setZoom` rounds it (`clampZoom`), so a trackpad's steps of
+  a tenth of a percent add up; it starts again from the shown zoom when that is no longer the rounded value
+  it set (the bar or a key changed it). In the rest of the window `use-shortcuts.ts` keeps Ctrl+wheel and
+  Safari's `gesture*` events from zooming the page (`preventDefault`, not passive).
+- **Two fingers on a touch screen**: the engine pinches itself in word, slide and cell. In the desktop mode
+  too, `initEventsMobile` makes a `CMobileTouchManager({ desktopMode: true })` (`word/Drawing/HtmlPage.js`,
+  `slide/Drawing/HtmlPage.js`; the spreadsheet in `cell/api.js`), and for touch pointers its
+  `onTouchStart` switches to `MobileTouchMode.Zoom` with two fingers and `onTouchMove` calls `SetZoom`
+  (`word/Drawing/mobileTouchManager.js`, `slide/Drawing/mobileTouchManager.js`, `cell/view/mobileTouch.js`,
+  `common/Scrolls/mobileTouchManagerBase.js`; tag v9.3.8). Our own pinch would zoom a second time and take the
+  events the engine needs for scrolling, so it is off there. The PDF editor skips that manager
+  (`word/Drawing/HtmlPage.js`: `if (!isPdfEditor()) initEventsMobile()`), so only for a PDF `zoom-gestures.ts`
+  sets the zoom from the distance of the two fingers relative to the zoom at the start. It calls
+  `preventDefault` and stops the event only while exactly two fingers are down (a third finger or a
+  `touchcancel` ends the gesture); fingers that start on one point count from the first move. It focuses
+  nothing, so no keyboard opens. *Read in the source only, not tried on a device:* that the engine's pinch
+  works in our frame in all three editors (it needs pointer events with `pointerType` touch), that the
+  PDF editor has no other touch handling, and where the engine's own minimum (the smaller of fit and 50 %) differs from our 25 %.
 
 **Resize keeps the zoom.** `resize` only calls `Resize()`; the engine refits only while the zoom
 type is still “fit width” or “fit page” (`m_nZoomType` in the `HtmlPage.js` files). The presentation fits

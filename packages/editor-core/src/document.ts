@@ -22,7 +22,7 @@ import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { createStore, type Store } from "./store";
-import { type AppShortcut, createListeners, shortcutOf, type ViewCommands } from "./view";
+import { type AppShortcut, createListeners, engineOwnsInSheet, shortcutOf, type ViewCommands } from "./view";
 import { attachZoomGestures } from "./zoom-gestures";
 
 export type DocumentUser = { id: string; name: string };
@@ -398,6 +398,26 @@ const startCoEditing = (api: EngineApiBase<CommonEventArgs>): void => {
 };
 
 /**
+ * The keys the app owns, caught in the frame before the engine sees them. In the sheet the engine
+ * itself zooms with Strg+0 and Strg+- (cell/model/Shortcuts.js Zoom100, ZoomOut) and keeps
+ * Strg+Umschalt+= and Strg+Umschalt+- for inserting and deleting cells, so the app leaves those
+ * keys to it and takes Strg+= and Strg++ without Shift only.
+ */
+const listenForShortcuts = (win: EngineWindow, format: DocumentFormat) => {
+  const shortcuts = createListeners<AppShortcut>();
+  const onKey = (event: KeyboardEvent) => {
+    const shortcut = shortcutOf(event);
+    if (!shortcut) return;
+    if (format === "xlsx" && engineOwnsInSheet(shortcut, event.shiftKey)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    shortcuts.emit(shortcut);
+  };
+  win.addEventListener("keydown", onKey, true);
+  return { add: shortcuts.add, stop: () => win.removeEventListener("keydown", onKey, true) };
+};
+
+/**
  * Opens an Office file in the engine of an already mounted frame. The engine of this build reads
  * only its binary format — its OOXML readers are not part of Euro-Office — so the file is converted
  * with x2t first, and saving converts back. The sequence follows the mobile editors of web-apps
@@ -457,21 +477,15 @@ export const openDocument = <
       subscribe(api, binding.events(win), dispatch);
       keepFocusOnClick(win, () => api.getFocusElement(), options.phone === true);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
-      const shortcuts = createListeners<AppShortcut>();
-      const onKey = (event: KeyboardEvent) => {
-        const shortcut = shortcutOf(event);
-        if (!shortcut) return;
-        event.preventDefault();
-        event.stopPropagation();
-        shortcuts.emit(shortcut);
-      };
-      win.addEventListener("keydown", onKey, true);
+      const shortcuts = listenForShortcuts(win, binding.format);
       // The event carries no value in word and slide; web-apps reads the flag on it.
       base.asc_registerCallback("asc_onDocumentModifiedChanged", () =>
         dispatch({ type: "modified", value: api.isDocumentModified() }),
       );
       const parts = binding.setup({ win, api, store, dispatch, options });
-      const stopZoomGestures = attachZoomGestures(win, parts.view, () => store.get().document.zoom);
+      const stopZoomGestures = attachZoomGestures(win, parts.view, () => store.get().document.zoom, {
+        pinch: binding.format === "pdf",
+      });
       const { saveFile } = binding;
 
       const opened: OpenedDocument<S> & Parts = {
@@ -505,7 +519,7 @@ export const openDocument = <
         setScreenReader: screenReader.set,
         focus: () => api.getFocusElement().focus(),
         close: () => {
-          win.removeEventListener("keydown", onKey, true);
+          shortcuts.stop();
           stopZoomGestures();
           screenReader.stop();
           stopProgress();

@@ -3,6 +3,7 @@ import {
   clampZoom,
   createListeners,
   createViewCommands,
+  engineOwnsInSheet,
   shortcutOf,
   toContextMenuRequest,
 } from "../src/view";
@@ -30,6 +31,26 @@ describe("view commands", () => {
     commands.setZoom(3);
     expect(calls.at(-1)).toEqual(["zoom", 25]);
     expect(clampZoom(99.6)).toBe(100);
+  });
+
+  it("takes a number that is none for 100 %", () => {
+    expect(clampZoom(Number.NaN)).toBe(100);
+    expect(clampZoom(Number.POSITIVE_INFINITY)).toBe(100);
+  });
+});
+
+describe("engineOwnsInSheet", () => {
+  it("leaves Strg+0, Strg+- and the Shift forms to the spreadsheet's engine", () => {
+    expect(engineOwnsInSheet("zoomReset", false)).toBe(true);
+    expect(engineOwnsInSheet("zoomOut", false)).toBe(true);
+    expect(engineOwnsInSheet("zoomOut", true)).toBe(true);
+    expect(engineOwnsInSheet("zoomIn", true)).toBe(true);
+  });
+
+  it("keeps Strg+= and every other shortcut", () => {
+    expect(engineOwnsInSheet("zoomIn", false)).toBe(false);
+    expect(engineOwnsInSheet("find", false)).toBe(false);
+    expect(engineOwnsInSheet("save", true)).toBe(false);
   });
 });
 

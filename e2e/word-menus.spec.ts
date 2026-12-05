@@ -228,8 +228,8 @@ test.describe("menus of the text editor", () => {
 
   test("zooms with the bar, the keys and the mouse wheel", async ({ page }, testInfo) => {
     await openHello(page, testInfo);
-    const bar = page.getByRole("toolbar", { name: "Zoom" });
-    const value = bar.getByRole("button", { name: "Zoom", exact: true });
+    const bar = page.getByRole("group", { name: "Zoom", exact: true });
+    const value = bar.getByRole("button", { name: /^Zoom, \d+ %$/ });
     const percent = async () => Number.parseInt((await value.textContent()) ?? "", 10);
 
     await bar.getByRole("button", { name: "Vergrößern" }).click();
