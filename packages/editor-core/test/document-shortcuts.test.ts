@@ -8,7 +8,10 @@ const setup = (format: DocumentFormat) => {
   const seen: AppShortcut[] = [];
   const listening = listenForShortcuts(target as unknown as EngineWindow, format);
   listening.add((shortcut) => seen.push(shortcut));
-  const press = (key: string, fields: { shiftKey?: boolean; code?: string } = {}) => {
+  const press = (
+    key: string,
+    fields: { shiftKey?: boolean; code?: string; ctrlKey?: boolean; metaKey?: boolean } = {},
+  ) => {
     const event = Object.assign(new Event("keydown", { cancelable: true }), {
       key,
       ctrlKey: true,
@@ -30,6 +33,27 @@ describe("listenForShortcuts", () => {
     expect(press("-").defaultPrevented).toBe(true);
     expect(press("+", { shiftKey: true }).defaultPrevented).toBe(true);
     expect(seen).toEqual(["zoomReset", "zoomOut", "zoomIn"]);
+  });
+
+  it("leaves Strg+Umschalt+- (Word's protected hyphen) to the engine in a text document, also with Cmd", () => {
+    const { seen, press } = setup("docx");
+    for (const event of [
+      press("_", { shiftKey: true, code: "Minus" }),
+      press("-", { shiftKey: true, code: "Minus" }),
+      press("_", { shiftKey: true, code: "Minus", ctrlKey: false, metaKey: true }),
+      press("_", { shiftKey: true, code: "Slash" }),
+    ])
+      expect(event.defaultPrevented).toBe(false);
+    expect(seen).toEqual([]);
+  });
+
+  it("zooms on the keys of a German layout and not on ß or ´", () => {
+    const { seen, press } = setup("docx");
+    expect(press("+", { code: "BracketRight" }).defaultPrevented).toBe(true);
+    expect(press("-", { code: "Slash" }).defaultPrevented).toBe(true);
+    expect(press("ß", { code: "Minus" }).defaultPrevented).toBe(false);
+    expect(press("Dead", { code: "Equal" }).defaultPrevented).toBe(false);
+    expect(seen).toEqual(["zoomIn", "zoomOut"]);
   });
 
   it("leaves Strg+0, Strg+- and every zoom key with Shift to the sheet's engine", () => {

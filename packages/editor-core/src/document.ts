@@ -428,6 +428,7 @@ type Wiring<
 > = {
   win: W;
   api: Api;
+  urls: EngineWindow["AscCommon"]["g_oDocumentUrls"];
   options: OpenOptions;
   binding: EditorBinding<W, Events, Api, S, E, Parts>;
   file: FileFormat;
@@ -450,6 +451,7 @@ const describeOpened = <
 >({
   win,
   api,
+  urls,
   options,
   binding,
   file,
@@ -460,7 +462,6 @@ const describeOpened = <
   stopZoomGestures,
   stopProgress,
 }: Wiring<W, Events, Api, S, E, Parts>): OpenedDocument<S> & Parts => {
-  const urls = win.AscCommon.g_oDocumentUrls;
   const base = api as unknown as EngineApiBase<CommonEventArgs>;
   // The document with the images it holds: those it came with and those added since, by
   // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
@@ -583,6 +584,8 @@ export const openDocument = <
 
     const start = (converted: Promise<Converted>) => {
       const api = binding.createApi(win, options);
+      // Read before anything is wired, as before: a window without it throws with nothing to undo.
+      const urls = win.AscCommon.g_oDocumentUrls;
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
       const stopProgress = followProgress(options.collaboration?.channel, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
@@ -601,6 +604,7 @@ export const openDocument = <
       const opened = describeOpened({
         win,
         api,
+        urls,
         options,
         binding,
         file,

@@ -6,7 +6,9 @@ import { MenuButton } from "./menu";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
-const mount = async (props: { up?: boolean; onSelect?: () => void } = {}) => {
+const mount = async (
+  props: { up?: boolean; onSelect?: () => void; onKeyDown?: (event: unknown) => void } = {},
+) => {
   const host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   await act(async () =>
@@ -14,6 +16,7 @@ const mount = async (props: { up?: boolean; onSelect?: () => void } = {}) => {
       <MenuButton
         label="Menü"
         up={props.up ?? false}
+        onKeyDown={props.onKeyDown}
         groups={[
           [
             { label: "Eins", onSelect: props.onSelect ?? (() => {}) },
@@ -53,6 +56,14 @@ describe("MenuButton", () => {
   it("opens with the focus on the first entry for the arrow down key", async () => {
     const host = await mount();
     await key(trigger(host), "ArrowDown");
+    expect(document.activeElement?.textContent).toBe("Eins");
+  });
+
+  it("still opens for the arrow down key when the caller passes its own key handler", async () => {
+    const onKeyDown = vi.fn();
+    const host = await mount({ onKeyDown });
+    await key(trigger(host), "ArrowDown");
+    expect(onKeyDown).toHaveBeenCalledOnce();
     expect(document.activeElement?.textContent).toBe("Eins");
   });
 

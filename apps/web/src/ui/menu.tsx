@@ -166,6 +166,7 @@ export const MenuButton = ({
   align = "left",
   up = false,
   tall = false,
+  onKeyDown,
   ...button
 }: MenuButtonProps) => {
   const { open, toggle, close, ref } = usePopover();
@@ -175,6 +176,7 @@ export const MenuButton = ({
   return (
     <div ref={ref} className="relative">
       <Button
+        {...button}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -184,12 +186,12 @@ export const MenuButton = ({
           toggle();
         }}
         onKeyDown={(event) => {
+          onKeyDown?.(event);
           if (event.key !== "ArrowDown" || open) return;
           event.preventDefault();
           setByKeyboard(true);
           toggle();
         }}
-        {...button}
       >
         {children}
       </Button>

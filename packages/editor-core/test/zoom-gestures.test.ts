@@ -164,6 +164,17 @@ describe("attachZoomGestures", () => {
     expect(zooms.at(-1)).toBe(wheelZoom(100, -1));
   });
 
+  it("starts the wheel again from the shown zoom after a pinch, even at the same rounded value", () => {
+    const { zooms, wheel, show, fire, touches } = setup(100);
+    wheel(-1);
+    show(Math.round(zooms.at(-1) as number));
+    fire("touchstart", { touches: touches(0, 100) });
+    fire("touchmove", { touches: touches(0, 100) });
+    show(100);
+    wheel(-1);
+    expect(zooms.at(-1)).toBe(wheelZoom(100, -1));
+  });
+
   it("keeps Safari's gesture events from zooming the page of the frame", () => {
     const { fire } = setup(100, false);
     for (const type of ["gesturestart", "gesturechange", "gestureend"])
@@ -178,5 +189,7 @@ describe("attachZoomGestures", () => {
     expect(fire("gesturestart", {}).defaultPrevented).toBe(false);
     expect(zooms).toEqual([]);
     expect(view.setZoom).not.toBe(wrapped);
+    view.setZoom(50);
+    expect(zooms).toEqual([50]);
   });
 });

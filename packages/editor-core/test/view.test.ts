@@ -91,19 +91,33 @@ describe("shortcutOf", () => {
     expect(press("0")).toBe("zoomReset");
   });
 
-  it("zooms by the place of the key, so Strg+Umschalt+0 of a German layout (which types =) resets and does not zoom in", () => {
-    expect(press("=", { code: "Digit0", shiftKey: true })).toBe("zoomReset");
-    expect(press("=", { code: "Equal" })).toBe("zoomIn");
+  it("zooms by the character, so the keys of a German layout work and ß and ´ do not", () => {
     expect(press("+", { code: "BracketRight" })).toBe("zoomIn");
     expect(press("-", { code: "Slash" })).toBe("zoomOut");
+    expect(press("ß", { code: "Minus" })).toBeNull();
+    expect(press("Dead", { code: "Equal" })).toBeNull();
+    expect(press("=", { code: "Equal" })).toBe("zoomIn");
+  });
+
+  it("zooms by the place of the number pad and the zero", () => {
     expect(press("x", { code: "NumpadAdd" })).toBe("zoomIn");
     expect(press("x", { code: "NumpadSubtract" })).toBe("zoomOut");
     expect(press("x", { code: "Numpad0" })).toBe("zoomReset");
+    expect(press("=", { code: "Digit0", shiftKey: true })).toBe("zoomReset");
   });
 
   it("does not take a shifted = or 0 without a known place for a zoom key", () => {
     expect(press("=", { shiftKey: true })).toBeNull();
     expect(press("0", { shiftKey: true })).toBeNull();
+  });
+
+  it("leaves Strg+Umschalt+- to the engine (Word's protected hyphen) on every layout, with Cmd too", () => {
+    for (const extra of [{ ctrlKey: true }, { ctrlKey: false, metaKey: true }]) {
+      expect(press("_", { code: "Minus", shiftKey: true, ...extra })).toBeNull();
+      expect(press("-", { code: "Minus", shiftKey: true, ...extra })).toBeNull();
+      expect(press("_", { code: "Slash", shiftKey: true, ...extra })).toBeNull();
+      expect(press("-", { code: "NumpadSubtract", shiftKey: true, ...extra })).toBeNull();
+    }
   });
 
   it("counts Cmd as Strg and leaves the keys alone without it or with Alt", () => {

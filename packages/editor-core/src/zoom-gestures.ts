@@ -120,7 +120,7 @@ export const attachZoomGestures = (
     const distance = distanceOf(event.touches);
     // Two fingers that started on one point have no distance to compare with: start again from here.
     if (pinch.distance <= 0) pinch = { percent: currentZoom() ?? 100, distance };
-    else engine.setZoom(pinchZoom(pinch.percent, pinch.distance, distance));
+    else view.setZoom(pinchZoom(pinch.percent, pinch.distance, distance));
   };
   const onTouchEnd = (event: TouchEvent) => {
     if (event.touches.length < 2) pinch = null;

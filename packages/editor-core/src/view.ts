@@ -102,24 +102,32 @@ export type AppShortcut =
 const SHORTCUT_KEYS: Record<string, AppShortcut> = { f: "find", h: "replace", p: "print", s: "save" };
 
 /**
- * Strg +, Strg - and Strg 0 as in Word and the browsers, by the key's place (`code`) where it is
- * known: on a German layout Strg+Umschalt+0 types "=", which must not zoom in.
+ * Strg +, Strg - and Strg 0 as in Word and the browsers. The character comes first, as the plus and
+ * the minus sit elsewhere on other layouts (German: "+" on BracketRight, "-" on Slash); the key's
+ * place (`code`) only counts for the number pad and the zero, where the character may be a "="
+ * (German Strg+Umschalt+0) or a letter. The place of the minus and the plus of the main block says
+ * nothing: on a German layout it is "ß" and "´".
  */
 const ZOOM_CODES: Record<string, AppShortcut> = {
-  Equal: "zoomIn",
   NumpadAdd: "zoomIn",
-  Minus: "zoomOut",
   NumpadSubtract: "zoomOut",
   Digit0: "zoomReset",
   Numpad0: "zoomReset",
 };
+const ZOOM_CHARACTERS: Record<string, AppShortcut> = {
+  "+": "zoomIn",
+  "-": "zoomOut",
+  "=": "zoomIn",
+  "0": "zoomReset",
+};
 
 /**
- * What is left when the place says nothing, as the plus and the minus sit elsewhere on other
- * layouts (German: "+" on BracketRight, "-" on Slash); "=" and "0" only unshifted.
+ * With Umschalt only what no engine binding uses: "+" (Strg++ is Strg+Umschalt+= on a US layout) and
+ * the zero. Strg+Umschalt+- is Word's protected hyphen (word/Editor/Shortcuts.js NonBreakingHyphen)
+ * and Strg+Umschalt+= and Strg+Umschalt+- insert and delete cells in the sheet (cell/model/Shortcuts.js).
  */
-const ZOOM_CHARACTERS: Record<string, AppShortcut> = { "+": "zoomIn", "-": "zoomOut" };
-const ZOOM_UNSHIFTED: Record<string, AppShortcut> = { "=": "zoomIn", "0": "zoomReset" };
+const shiftedZoom = (event: { key: string; code?: string }): AppShortcut | undefined =>
+  event.key === "+" ? "zoomIn" : ZOOM_CODES[event.code ?? ""] === "zoomReset" ? "zoomReset" : undefined;
 
 /**
  * Whether the spreadsheet's engine keeps this shortcut: it zooms with Strg+0 and Strg+- itself and
@@ -143,11 +151,9 @@ export const shortcutOf = (event: {
   if (event.key === "F6" && !(event.ctrlKey || event.metaKey || event.altKey))
     return event.shiftKey ? "previousRegion" : "nextRegion";
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
-  // Strg++ is Strg+Umschalt+= on many layouts, so the shift key does not count for the zoom keys.
-  const zoom =
-    ZOOM_CODES[event.code ?? ""] ??
-    ZOOM_CHARACTERS[event.key] ??
-    (event.shiftKey ? undefined : ZOOM_UNSHIFTED[event.key]);
+  const zoom = event.shiftKey
+    ? shiftedZoom(event)
+    : (ZOOM_CODES[event.code ?? ""] ?? ZOOM_CHARACTERS[event.key]);
   if (zoom) return zoom;
   if (event.shiftKey) return null;
   return SHORTCUT_KEYS[event.key.toLowerCase()] ?? null;
