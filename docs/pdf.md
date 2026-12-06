@@ -125,8 +125,8 @@ attached XML as it is, for accounting software that wants it on its own. The car
 what the XML says, not what the page shows: a change to the PDF does not change the invoice data,
 and the card says so.
 
-`packages/einvoice` is taken from Haben (github.com/firsttris/haben, `packages/einvoice`,
-AGPL-3.0-only, same author), without Node and with errors as values:
+`packages/einvoice` delegates PDF attachment extraction and CII/UBL XML reading to
+`@speicherstadt/einvoice` (zero Node built-ins, errors as values):
 
 - `extractEmbeddedXml` searches the `EmbeddedFiles` name tree, `/AF` of the catalog (PDF/A-3) and,
   if both turn up nothing, every file specification, and prefers `factur-x.xml`,

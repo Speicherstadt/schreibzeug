@@ -2,13 +2,9 @@ import { readFileSync } from "node:fs";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import type { Invoice } from "../src";
-import {
-  extractEmbeddedXml,
-  MAX_EMBEDDED_BYTES,
-  parseDecimal,
-  readEmbeddedInvoice,
-  readInvoiceXml,
-} from "../src";
+import { extractEmbeddedXml, readEmbeddedInvoice, readInvoiceXml } from "../src";
+
+const MAX_EMBEDDED_BYTES = 32 * 1024 * 1024;
 
 // The fixtures are written for Haben (github.com/firsttris/haben, AGPL-3.0-only, the same author).
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
@@ -36,18 +32,6 @@ const errorOf = (xml: string): string => {
   if (read.ok) throw new Error("read as an invoice");
   return read.error;
 };
-
-describe("parseDecimal", () => {
-  it("counts in whole hundredths, without floating point", () => {
-    expect(parseDecimal("1234.5", 2, true)).toBe(123450);
-    expect(parseDecimal("-0.07", 2, true)).toBe(-7);
-    expect(parseDecimal("100.000", 2, true)).toBe(10000);
-    expect(parseDecimal(".5", 2, true)).toBe(50);
-    expect(parseDecimal("12.3456", 2, false)).toBe(1235);
-    expect(parseDecimal("-12.345", 2, false)).toBe(-1235);
-    expect(parseDecimal("12.5", 3, false)).toBe(12500);
-  });
-});
 
 describe("readInvoiceXml", () => {
   it("reads CII with any namespace prefixes", () => {
@@ -147,12 +131,10 @@ describe("readInvoiceXml", () => {
   });
 
   it("says why XML is no invoice it can read", () => {
-    expect(errorOf("<rsm:CrossIndustryInvoice><ram:ID>1</rsm:CrossIndustryInvoice>")).toMatch(
-      /^Kein gültiges XML/,
-    );
-    expect(errorOf("<Order><ID>1</ID></Order>")).toMatch(/Unbekanntes XML-Format <Order>/);
+    expect(errorOf("<rsm:CrossIndustryInvoice><ram:ID>1</rsm:CrossIndustryInvoice>")).toMatch(/^Invalid XML/);
+    expect(errorOf("<Order><ID>1</ID></Order>")).toMatch(/Unknown XML format <Order>/);
     expect(errorOf(fixture("ubl-default-ns.xml").replace("<cbc:ID>INV-77</cbc:ID>", ""))).toBe(
-      "Rechnungsnummer fehlt in der E-Rechnung",
+      "Missing invoice number in e-invoice",
     );
     expect(
       errorOf(
@@ -161,7 +143,7 @@ describe("readInvoiceXml", () => {
           ">49.001</cbc:TaxInclusiveAmount",
         ),
       ),
-    ).toMatch(/mehr als 2 Nachkommastellen/);
+    ).toMatch(/more than 2 decimal places/);
   });
 });
 
@@ -196,7 +178,7 @@ describe("the invoice in a PDF", () => {
     expect(await readEmbeddedInvoice(pdf)).toEqual({
       filename: "factur-x.xml",
       xml: "<Order><ID>1</ID></Order>",
-      invoice: { ok: false, error: "Unbekanntes XML-Format <Order>: keine E-Rechnung (CII oder UBL)" },
+      invoice: { ok: false, error: "Unknown XML format <Order>: not an e-invoice (CII or UBL)" },
     });
   });
 

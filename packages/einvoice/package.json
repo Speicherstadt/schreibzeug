@@ -11,7 +11,7 @@
     "./german": "./src/german.ts"
   },
   "dependencies": {
-    "fast-xml-parser": "5.12.1",
+    "@speicherstadt/einvoice": "https://github.com/Speicherstadt/bausteine/releases/download/einvoice-v0.3.17/einvoice.tgz",
     "pdf-lib": "1.17.1"
   }
 }
