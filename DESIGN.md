@@ -50,7 +50,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
   waagerecht scrollbare Navigationsleiste oben. Inhalt zentriert bis `max-w-5xl` (`p-4 md:p-8`).
 - **Editor (`apps/web/src/editor/editor-header.tsx`):** kompakte Kopfzeile mit Zurück, Dateityp-Badge, bearbeitbarem
   Dateinamen, Speicherstatus (`SaveStatus`), Menüleiste (`MenuBar`), Editor-Aktionen (Kommentare, Versionen, Download,
-  Teilen) und einklappbarer Werkzeugleiste direkt über dem Dokument-Canvas.
+  Teilen) und Werkzeugleiste direkt über dem Dokument-Canvas (unter `sm` zusammen mit Menüleiste und Datei-Aktionen
+  über „Werkzeuge“ ein-/ausklappbar).
 - **Lokal / Desktop:** im lokalen Modus (`info.mode === "local"`) entfallen „Geteilt“, „Papierkorb“, Speicheranzeige
   und Abmelden; im Desktop-Menü lassen sich Ordner und Server wechseln.
 
