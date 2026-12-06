@@ -28,7 +28,7 @@ export type AuthDeps = {
   oidc?: OidcConfig | undefined;
   /** A session ended (sign-out, revoked, password changed): its open editors' sockets close (sockets.ts). */
   onSessionEnded?: (ended: { id: string; userId: string }) => void;
-  /** Better Auth's rate limit on sign-in and sign-up; absent: on in production only (its default). */
+  /** Better Auth's rate limit on sign-in and sign-up; absent: on (default of withBaseline). */
   rateLimit?: boolean;
 };
 
@@ -64,10 +64,11 @@ const oidcPlugin = (oidc: OidcConfig) =>
   });
 
 /**
- * Whether the provider's id token, stored with the account it was linked by, confirms `email`.
- * Better Auth checked the token against the provider's keys before (generic-oauth getUserInfo,
- * `requireIdTokenVerification`); linking from a session (`linkSocial`) does not mark the address
- * itself (oauth2/link-account.mjs linkOAuthAccount), so the hook reads the claim here.
+ * Whether the provider's id token confirms `email` before `withBaseline` strips provider tokens
+ * from the stored account row. Better Auth checked the token against the provider's keys before
+ * (generic-oauth getUserInfo, `requireIdTokenVerification`); linking from a session (`linkSocial`)
+ * does not mark the address itself (oauth2/link-account.mjs linkOAuthAccount), so the hook reads
+ * the claim in `account.create.before`.
  */
 const confirmedBy = (idToken: string | null | undefined, email: string): boolean => {
   if (!idToken) return false;

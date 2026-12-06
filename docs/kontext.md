@@ -31,8 +31,8 @@ Kontext registers `<SCHREIBZEUG_URL>/api/auth/callback/oidc`.
   `login_required`, and the sign-in page appears. The attempt is remembered for the frame
   (`sessionStorage`), so it never ends up in a loop; when Kontext opens the frame again
   (`?embedded=kontext`), the next one is allowed.
-- A new person gets an account; an address that has one is linked to it, see
-  [Accounts](accounts.md#sign-up).
+- A new person gets an account; an existing account under that address is linked after signing in
+  once with its password, see [Accounts](accounts.md#sign-up).
 
 The same works with other providers (Microsoft Entra, Google, Keycloak): issuer, client ID
 and secret are all it takes.
@@ -80,8 +80,8 @@ asymmetric algorithm (EdDSA, ES*, RS*, PS*), with `sub`, `iat` and `exp`, and no
 ten minutes; a token that names a client (`azp` or `client_id`) must name `OIDC_CLIENT_ID`,
 so a token the provider created for another client is rejected.
 It finds the person by `sub` (the account that keeps the sign-in), otherwise by the address,
-otherwise it creates them; the request then has exactly that person's rights. By the address only
-the way Better Auth links a sign-in: the account's address must be verified, the token must
+otherwise it creates them; the request then has exactly that person's rights. Matching by address
+requires strict checks: the account's address must already be verified, the token must
 verify it too (`email_verified: true`), and the account must not already belong to a different
 `sub`. A new account from a token has its address verified and gets what was shared with it,
 also only with `email_verified: true`; one that was created unverified is verified by the first
