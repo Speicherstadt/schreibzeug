@@ -104,4 +104,11 @@ describe("sharing asks the person first", () => {
     expect((await call("share", SHARE)).isError).toBe(false);
     expect(calls).toContain(`PUT /api/nodes/${NODE_ID}/shares`);
   });
+
+  it("hides unexpected internal errors behind 'Internal error'", async () => {
+    const failingApi: Api = () => Promise.reject(new Error("SQLITE_ERROR: /var/lib/schreibzeug/secret.db"));
+    const { call } = await connected(failingApi, null);
+    const result = await call("list_folder", { folder: "root" });
+    expect(result).toEqual({ isError: true, text: "Internal error" });
+  });
 });

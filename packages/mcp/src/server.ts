@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
-import { createMcpEndpoint, type McpEndpoint } from "@speicherstadt/mcp";
+import { createMcpEndpoint } from "@speicherstadt/mcp";
 import { type AnyTool, registerTools, type ToolContext } from "./tool";
 import { CREATE_TOOLS } from "./tools/create";
 import { EDIT_TOOLS } from "./tools/edit";
@@ -28,6 +28,8 @@ export type McpOptions = ToolContext & {
   /** Whether the caller may change things; a read-only caller does not see the tools that write. */
   canWrite: boolean;
   version?: string;
+  /** Browser origins allowed to call `/mcp`; defaults to `[origin]`. */
+  allowedOrigins?: readonly string[];
 };
 
 /** An MCP server with the tools the caller may use. */
@@ -44,26 +46,13 @@ export const createMcpServer = ({ canWrite, version = "0.0.0", ...context }: Mcp
   return server;
 };
 
-const endpoints = new Map<string, McpEndpoint>();
-
-const endpointFor = (allowedOrigin: string): McpEndpoint => {
-  let endpoint = endpoints.get(allowedOrigin);
-  if (!endpoint) {
-    endpoint = createMcpEndpoint({
-      server: ({ authInfo }) => createMcpServer(authInfo?.extra as McpOptions),
-      allowedOrigins: [allowedOrigin],
-    });
-    endpoints.set(allowedOrigin, endpoint);
-  }
-  return endpoint;
-};
-
 /**
  * Answers one HTTP request of the Streamable HTTP transport via `@speicherstadt/mcp` (SDK v2):
  * stateless JSON responses for both 2026-07-28 and older protocol versions, with strict `Origin`
- * validation against `options.origin`.
+ * validation against `options.allowedOrigins` (default `[options.origin]`).
  */
 export const handleMcpRequest = (request: Request, options: McpOptions): Promise<Response> =>
-  endpointFor(options.origin)(request, {
-    authInfo: { token: "", clientId: "", scopes: [], extra: options },
-  });
+  createMcpEndpoint({
+    server: () => createMcpServer(options),
+    allowedOrigins: options.allowedOrigins ?? [options.origin],
+  })(request);
