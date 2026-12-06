@@ -1,3 +1,4 @@
+import { createOriginCheck } from "@speicherstadt/auth-security";
 import { createMiddleware } from "hono/factory";
 import type { AuthEnv } from "../session/context";
 
@@ -5,17 +6,28 @@ const READING = new Set(["GET", "HEAD", "OPTIONS"]);
 
 const isWebSocketUpgrade = (headers: Headers) => headers.get("upgrade")?.toLowerCase() === "websocket";
 
+const isHttpOrigin = (entry: string) => {
+  const parsed = URL.parse(entry);
+  return parsed !== null && (parsed.protocol === "http:" || parsed.protocol === "https:");
+};
+
 /**
- * Whether a request comes from a page of this server or of an origin it trusts. The server's own
- * origin is the one the request was sent to, as Better Auth takes it for its own check
- * (api/middlewares/origin-check.mjs). Without an `Origin` header, the browser's `Sec-Fetch-Site`
- * decides; a request with neither comes from no browser page (a script, the tests).
+ * Whether a request comes from a page of this server or of an origin it trusts. Delegates the
+ * Fetch Metadata / Origin / Referer check to `@speicherstadt/auth-security`. Non-HTTP(S) origins
+ * configured as trusted (such as the Tauri desktop app's `tauri://localhost`) are matched exactly
+ * and never passed to `new URL().origin` (which evaluates to `"null"` for custom schemes).
  */
 export const fromTrustedOrigin = (request: Request, trusted: readonly string[]): boolean => {
   const origin = request.headers.get("origin");
-  if (origin) return origin === new URL(request.url).origin || trusted.includes(origin);
-  const site = request.headers.get("sec-fetch-site");
-  return !site || site === "same-origin" || site === "none";
+  if (origin && origin !== "null" && trusted.includes(origin)) return true;
+  const ownOrigin = new URL(request.url).origin;
+  const check = createOriginCheck({ allowed: [ownOrigin, ...trusted.filter(isHttpOrigin)] });
+  // createOriginCheck skips GET/HEAD/OPTIONS; requireTrustedOrigin already filters reading methods,
+  // while WebSocket upgrades (GET) and direct callers expect fromTrustedOrigin to check regardless of method.
+  const target = READING.has(request.method.toUpperCase())
+    ? new Request(request.url, { method: "POST", headers: request.headers })
+    : request;
+  return check(target).ok;
 };
 
 /**

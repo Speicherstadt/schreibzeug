@@ -29,8 +29,9 @@ from `SCHREIBZEUG_URL` or `SCHREIBZEUG_TRUSTED_ORIGINS`, otherwise the answer is
 (`src/auth/origin.ts`). The cookie is `SameSite=Lax`, so the browser also sends it from another
 origin of the same site, such as another subdomain next to Kontext or another port
 of the host; without the check, a page there could upload as the person, move to the trash
-or join a running session. Without an `Origin` header, the browser's
-`Sec-Fetch-Site` decides; a request with neither comes from no page. Personal
+or join a running session. After checking configured trusted origins against `Origin`,
+the server checks `Sec-Fetch-Site` (only `same-origin` passes), then `Origin`, and finally
+`Referer`; a request with none of these three headers comes from no browser page. Personal
 access tokens and Kontext's tokens are not checked: a browser never sends them on
 its own.
 

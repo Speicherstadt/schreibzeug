@@ -5,7 +5,7 @@ import { createAgentHub } from "./agent/hub";
 import { createApp } from "./app";
 import { createAuth, OIDC_PROVIDER } from "./auth/auth";
 import { createBearer } from "./auth/bearer";
-import { markClientAddress } from "./auth/client-ip";
+import { createClientAddressMarker } from "./auth/client-ip";
 import { loadSecret } from "./auth/secret";
 import { collectBlobs } from "./blob-collection";
 import { createBlobStore } from "./blobs";
@@ -72,7 +72,6 @@ const auth = createAuth({
   trustedOrigins,
   baseUrl: publicUrl,
   oidc,
-  trustedProxies,
   onSessionEnded: sockets.sessionEnded,
 });
 const { upgradeWebSocket, websocket } = createBunWebSocket();
@@ -112,12 +111,12 @@ const app = createApp({
 // The API and the MCP endpoint first; the web app, when there is one to serve, gets every other path.
 const site = new Hono().route("/", app).route("/", mcpRoutes({ db, api: app, publicUrl }));
 if (webDir) site.route("/", webRoutes(webDir, { embedOrigin }));
+const markClient = createClientAddressMarker(trustedProxies);
 // Bun's own limit is 128 MB; uploads are bounded by the API's body limit instead.
 const server = Bun.serve({
   port,
   // Better Auth counts sign-in tries by this address (auth/client-ip.ts).
-  fetch: (request, bun) =>
-    site.fetch(markClientAddress(request, bun.requestIP(request)?.address, trustedProxies), bun),
+  fetch: (request, bun) => site.fetch(markClient(request, bun.requestIP(request)?.address), bun),
   // A larger message closes the socket (code 1009); an engine's change batches stay far below.
   websocket: { ...websocket, maxPayloadLength: MAX_MESSAGE_BYTES },
   maxRequestBodySize: maxUploadBytes + 1024 * 1024,

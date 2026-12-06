@@ -1,5 +1,5 @@
-import { createHash, randomBytes } from "node:crypto";
 import type { AccessToken, CreateAccessToken } from "@schreibzeug/files-api";
+import { createApiToken, hashApiToken } from "@speicherstadt/auth-security";
 import { and, desc, eq } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import { type AccessTokenRow, accessTokens, user } from "../db/schema";
@@ -15,7 +15,7 @@ const DAY = 86_400_000;
  * A token has 32 random bytes; that is too much to guess, so a plain SHA-256 is enough to keep it
  * (a slow password hash protects guessable secrets, which this is not).
  */
-export const hashToken = (token: string): string => createHash("sha256").update(token).digest("hex");
+export const hashToken = hashApiToken;
 
 export const toAccessToken = (row: AccessTokenRow): AccessToken => ({
   id: row.id,
@@ -33,14 +33,14 @@ export const createToken = (
   input: CreateAccessToken,
   now = Date.now(),
 ): { row: AccessTokenRow; token: string } => {
-  const token = `${TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
+  const { token, hash } = createApiToken(TOKEN_PREFIX);
   const row = db
     .insert(accessTokens)
     .values({
       userId,
       name: input.name,
       scope: input.scope,
-      hash: hashToken(token),
+      hash,
       createdAt: new Date(now),
       expiresAt: input.days === null ? null : new Date(now + input.days * DAY),
     })

@@ -1,6 +1,7 @@
 import { nodeSchema } from "@schreibzeug/files-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { CLIENT_IP_HEADER, clientAddressOf, markClientAddress } from "../src/auth/client-ip";
+import { CLIENT_IP_HEADER, markClientAddress } from "../src/auth/client-ip";
+import { fromTrustedOrigin } from "../src/auth/origin";
 import { AUTH_BODY_BYTES, DEFAULT_BODY_BYTES } from "../src/limits";
 import { startServer, type TestServer } from "./harness";
 import { tokenFor } from "./mcp-client";
@@ -45,17 +46,29 @@ describe("body limits", () => {
 
 describe("the address the sign-in rate limit counts", () => {
   it("is the connection's peer, not a header the client sends", () => {
-    expect(clientAddressOf("198.51.100.1", "203.0.113.5", false)).toBe("203.0.113.5");
-    expect(clientAddressOf(null, undefined, false)).toBeNull();
-    const request = new Request("http://localhost/api/auth/sign-in/email", {
+    const direct = new Request("http://localhost/api/auth/sign-in/email", {
+      headers: { "x-forwarded-for": "198.51.100.1", [CLIENT_IP_HEADER]: "198.51.100.2" },
+    });
+    expect(markClientAddress(direct, "203.0.113.5", []).headers.get(CLIENT_IP_HEADER)).toBe("203.0.113.5");
+    const withoutPeer = new Request("http://localhost/api/auth/sign-in/email", {
       headers: { [CLIENT_IP_HEADER]: "198.51.100.1" },
     });
-    expect(markClientAddress(request, undefined, []).headers.has(CLIENT_IP_HEADER)).toBe(false);
+    expect(markClientAddress(withoutPeer, undefined, []).headers.has(CLIENT_IP_HEADER)).toBe(false);
   });
 
-  it("is the forwarded chain with the peer at its end behind trusted proxies", () => {
-    expect(clientAddressOf("198.51.100.1", "10.0.0.2", true)).toBe("198.51.100.1, 10.0.0.2");
-    expect(clientAddressOf(null, "203.0.113.5", true)).toBe("203.0.113.5");
+  it("resolves the rightmost non-proxy entry behind trusted proxies and ignores spoofed prefixes", () => {
+    const behindProxy = new Request("http://localhost/api/auth/sign-in/email", {
+      headers: { "x-forwarded-for": "192.0.2.99, 198.51.100.1" },
+    });
+    expect(markClientAddress(behindProxy, "10.0.0.2", ["10.0.0.0/8"]).headers.get(CLIENT_IP_HEADER)).toBe(
+      "198.51.100.1",
+    );
+    const untrustedPeer = new Request("http://localhost/api/auth/sign-in/email", {
+      headers: { "x-forwarded-for": "198.51.100.1" },
+    });
+    expect(
+      markClientAddress(untrustedPeer, "203.0.113.5", ["10.0.0.0/8"]).headers.get(CLIENT_IP_HEADER),
+    ).toBe("203.0.113.5");
   });
 
   it("keeps the limit for a client that changes X-Forwarded-For, and apart from other clients", async () => {
@@ -114,6 +127,7 @@ describe("the origin of what changes something with a session", () => {
     expect(await trash.json()).toMatchObject({ error: { kind: "forbidden" } });
     expect((await createFolder({ cookie, "sec-fetch-site": "same-site" }, "Fremd")).status).toBe(403);
     expect((await createFolder({ cookie, origin: "null" }, "Fremd")).status).toBe(403);
+    expect((await createFolder({ cookie, referer: `${SIBLING}/page` }, "Fremd")).status).toBe(403);
     for (const path of [`/api/collab/${folder.id}`, `/api/agent/${folder.id}`]) {
       expect((await upgrade(path, { cookie, origin: SIBLING })).status).toBe(403);
       expect((await upgrade(path, { cookie, origin: "http://localhost" })).status).not.toBe(403);
@@ -124,8 +138,19 @@ describe("the origin of what changes something with a session", () => {
     );
   });
 
-  it("trusts the configured origins, and does not ask tokens where they come from", async () => {
-    const trusting = await startServer({ trustedOrigins: ["tauri://localhost"] });
+  it("trusts the configured origins, rejects foreign custom schemes, and does not ask tokens where they come from", async () => {
+    // fromTrustedOrigin checks regardless of HTTP method (requireTrustedOrigin skips GET/HEAD/OPTIONS itself).
+    expect(
+      fromTrustedOrigin(new Request("http://localhost/api/nodes", { headers: { origin: SIBLING } }), []),
+    ).toBe(false);
+    expect(
+      fromTrustedOrigin(
+        new Request("http://localhost/api/nodes", { headers: { "sec-fetch-site": "cross-site" } }),
+        [],
+      ),
+    ).toBe(false);
+
+    const trusting = await startServer({ trustedOrigins: ["tauri://localhost", "https://trusted.example"] });
     try {
       const cookie = await trusting.signUp("Vera");
       const reply = await trusting.app.request("/api/folders", {
@@ -134,6 +159,19 @@ describe("the origin of what changes something with a session", () => {
         body: JSON.stringify({ name: "Desktop", parentId: null }),
       });
       expect(reply.status).toBe(201);
+      const viaReferer = await trusting.app.request("/api/folders", {
+        method: "POST",
+        headers: { cookie, referer: "https://trusted.example/docs", "content-type": "application/json" },
+        body: JSON.stringify({ name: "Referer", parentId: null }),
+      });
+      expect(viaReferer.status).toBe(201);
+      // Angriff: fremdes Nicht-HTTP-Schema (deren URL.origin ebenfalls "null" ist) darf nicht als tauri://localhost durchgehen
+      const spoofed = await trusting.app.request("/api/folders", {
+        method: "POST",
+        headers: { cookie, origin: "evil://attacker", "content-type": "application/json" },
+        body: JSON.stringify({ name: "Angriff", parentId: null }),
+      });
+      expect(spoofed.status).toBe(403);
     } finally {
       await trusting.stop();
     }

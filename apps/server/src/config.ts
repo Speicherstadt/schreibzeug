@@ -1,4 +1,4 @@
-import { isIP } from "node:net";
+import { parseNetwork } from "@speicherstadt/auth-security";
 import { z } from "zod";
 
 const MEGABYTE = 1024 * 1024;
@@ -22,11 +22,12 @@ const listOf = (value: string | undefined) =>
 
 /** An IPv4 or IPv6 address, or a CIDR range of them. */
 const isAddressOrRange = (entry: string) => {
-  const [address = "", prefix, ...rest] = entry.split("/");
-  const family = isIP(address);
-  if (!family || rest.length) return false;
-  if (prefix === undefined) return true;
-  return /^\d+$/.test(prefix) && Number(prefix) <= (family === 4 ? 32 : 128);
+  try {
+    parseNetwork(entry);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 const addressList = z
