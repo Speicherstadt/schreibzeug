@@ -80,11 +80,11 @@ client can connect without a copied token.
 
 ## The endpoint { #the-endpoint }
 
-`/mcp` (`apps/server src/mcp.ts`) speaks MCP's Streamable HTTP transport with the official
-TypeScript SDK (`@modelcontextprotocol/sdk`, `WebStandardStreamableHTTPServerTransport`). It accepts
-only a token, never a session cookie, so that no web page can steer it for the person.
-It is stateless: every request gets its own server and transport and is answered
-as JSON.
+`/mcp` (`apps/server src/mcp.ts`) speaks MCP's Streamable HTTP transport through
+`@speicherstadt/mcp` on the official TypeScript SDK v2 (`@modelcontextprotocol/server`),
+supporting both `2026-07-28` and older protocol versions. It accepts only a token, never a
+session cookie, and rejects browser requests from a foreign `Origin` with `403`, so that no
+web page can steer it for the person. It is stateless and answers as JSON.
 
 The tools live in `packages/mcp`, which knows nothing about the database: every tool calls the
 files API through `app.request` with the caller's token, so it goes through exactly the

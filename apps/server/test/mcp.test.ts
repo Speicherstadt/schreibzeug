@@ -90,6 +90,43 @@ describe("the MCP endpoint", () => {
     await server.app.request(`/api/tokens/${entry?.id}`, { method: "DELETE", headers: { cookie: anna } });
     await expect(call(client, "list_folder")).rejects.toThrow();
   });
+
+  it("refuses requests from a foreign browser origin (DNS rebinding and forged X-Forwarded-Host)", async () => {
+    const token = await tokenFor(anna, "read");
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+    const baseHeaders = {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    };
+    const foreign = await server.mcp.request(`${ORIGIN}/mcp`, {
+      method: "POST",
+      headers: { ...baseHeaders, origin: "https://evil.example" },
+      body,
+    });
+    expect(foreign.status).toBe(403);
+
+    // Angriff: gefälschter X-Forwarded-Host darf die Origin-Prüfung ohne SCHREIBZEUG_URL nicht aushebeln
+    const spoofed = await server.mcp.request(`${ORIGIN}/mcp`, {
+      method: "POST",
+      headers: {
+        ...baseHeaders,
+        origin: "https://evil.example",
+        "x-forwarded-host": "evil.example",
+        "x-forwarded-proto": "https",
+      },
+      body,
+    });
+    expect(spoofed.status).toBe(403);
+
+    // Angriff: ungültiger X-Forwarded-Host darf keinen unbehandelten 500-Fehler auslösen
+    const malformed = await server.mcp.request(`${ORIGIN}/mcp`, {
+      method: "POST",
+      headers: { ...baseHeaders, "x-forwarded-host": "not a valid host" },
+      body,
+    });
+    expect(malformed.status).toBe(200);
+  });
 });
 
 describe("sharing over MCP with someone who has no account yet", () => {

@@ -1,5 +1,5 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { createMcpEndpoint } from "@speicherstadt/mcp";
 import { type AnyTool, registerTools, type ToolContext } from "./tool";
 import { CREATE_TOOLS } from "./tools/create";
 import { EDIT_TOOLS } from "./tools/edit";
@@ -28,6 +28,8 @@ export type McpOptions = ToolContext & {
   /** Whether the caller may change things; a read-only caller does not see the tools that write. */
   canWrite: boolean;
   version?: string;
+  /** Browser origins allowed to call `/mcp`; defaults to `[origin]`. */
+  allowedOrigins?: readonly string[];
 };
 
 /** An MCP server with the tools the caller may use. */
@@ -45,18 +47,12 @@ export const createMcpServer = ({ canWrite, version = "0.0.0", ...context }: Mcp
 };
 
 /**
- * Answers one HTTP request of the Streamable HTTP transport. Stateless: every request gets its own
- * server and transport (the SDK's stateless mode: no sessionIdGenerator), so nothing is
- * kept between requests and any server process can answer; replies are JSON, not a stream, since
- * no tool sends progress.
+ * Answers one HTTP request of the Streamable HTTP transport via `@speicherstadt/mcp` (SDK v2):
+ * stateless JSON responses for both 2026-07-28 and older protocol versions, with strict `Origin`
+ * validation against `options.allowedOrigins` (default `[options.origin]`).
  */
-export const handleMcpRequest = async (request: Request, options: McpOptions): Promise<Response> => {
-  const server = createMcpServer(options);
-  const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
-  await server.connect(transport);
-  try {
-    return await transport.handleRequest(request);
-  } finally {
-    await server.close();
-  }
-};
+export const handleMcpRequest = (request: Request, options: McpOptions): Promise<Response> =>
+  createMcpEndpoint({
+    server: () => createMcpServer(options),
+    allowedOrigins: options.allowedOrigins ?? [options.origin],
+  })(request);

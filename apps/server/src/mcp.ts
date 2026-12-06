@@ -46,6 +46,8 @@ export const mcpRoutes = ({ db, api, publicUrl }: McpDeps) =>
         return api.request(path, { ...init, headers });
       },
       origin: (publicUrl ?? originOf(c)).replace(/\/$/, ""),
+      // Never trust unvalidated X-Forwarded-Host/Proto for Origin validation.
+      allowedOrigins: [publicUrl ? new URL(publicUrl).origin : new URL(c.req.url).origin],
       canWrite: access.scope === "write",
     });
   });
