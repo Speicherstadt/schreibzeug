@@ -1,9 +1,9 @@
 import { copyFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { readEmbeddedInvoice } from "@schreibzeug/einvoice";
 import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
+import { readEmbeddedInvoice } from "./einvoice";
 
 const rechnung = join(import.meta.dirname, "../test-files/rechnung.docx");
 

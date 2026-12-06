@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { readEmbeddedInvoice } from "@schreibzeug/einvoice";
 import { RECHNUNG_XML } from "../test-files/rechnung";
 import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
+import { readEmbeddedInvoice } from "./einvoice";
 
 const rechnung = join(import.meta.dirname, "../test-files/rechnung.pdf");
 
