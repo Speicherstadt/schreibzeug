@@ -138,13 +138,11 @@ an existing installation keeps its files.
 
 Signing in through Kontext also opens a closed sign-up: for everyone
 Kontext knows belongs to the company (the sign-up hook lets Better Auth's callback
-`/callback/:id` in). Anyone who signs in this way with the address of an existing account
-gets that account if its address is confirmed (Better Auth's account linking with
-Kontext as a trusted provider, `requireLocalEmailVerified`). An account with a
-password has an address nobody has confirmed: Better Auth answers `account_not_linked`,
-the sign-in page says so, and signing in with the password links Kontext right afterwards
-(`linkSocial`, only for the same address). When Kontext confirms the address (`email_verified:
-true` in its ID token or userinfo, nothing else counts), it counts as confirmed, and what was shared with
+`/callback/:id` in). Implicit linking by email address is disabled (`@speicherstadt/auth-baseline`,
+`disableImplicitLinking: true`): when an unlinked account already exists for that address,
+Better Auth answers `account_not_linked`, the sign-in page says so, and signing in with the
+password links Kontext right afterwards (`linkSocial`, only for the same address). When Kontext
+confirms the address (`email_verified: true` in its ID token or userinfo, nothing else counts), it counts as confirmed, and what was shared with
 it no longer waits; an address the provider does not confirm stays
 unconfirmed and gets nothing through it. An account has exactly one person at Kontext: a second
 `sub` is not linked (the account hook in `src/auth/auth.ts`), so that an address given to
@@ -171,7 +169,7 @@ before accounts ([Sign-up](#sign-up)). What that leaves to whoever runs the serv
   import { Database } from "bun:sqlite";
   import { hashPassword } from "better-auth/crypto";
   const { EMAIL, PASSWORD } = process.env;
-  if (!EMAIL || !PASSWORD || PASSWORD.length < 8) throw new Error("Needs EMAIL and a PASSWORD of at least 8 characters.");
+  if (!EMAIL || !PASSWORD || PASSWORD.length < 12) throw new Error("Needs EMAIL and a PASSWORD of at least 12 characters.");
   const db = new Database("/data/schreibzeug.db");
   db.exec("PRAGMA busy_timeout = 5000");
   const { changes } = db

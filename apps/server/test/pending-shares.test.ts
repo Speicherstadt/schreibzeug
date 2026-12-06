@@ -145,16 +145,18 @@ describe("shares with an address that has no account yet", () => {
       (await call("/api/shared", asBearer(await tokenFor("kontext-bob", "bob@example.org")))).status,
     ).toBe(401);
     expect(await sharesOf(owner, file.id)).toMatchObject([{ email: "bob@example.org", pending: true }]);
-    // Bob connects his account with Kontext from his own session (Better Auth links it and keeps
-    // Kontext's id token, which confirms the address).
+    // Bob connects his account with Kontext from his own session; auth-baseline checks the id token
+    // in the before-hook to confirm the address, then strips it so no provider token is persisted.
     const context = await server.auth.$context;
     const session = await server.auth.api.getSession({ headers: new Headers({ cookie: bob }) });
-    await context.internalAdapter.linkAccount({
+    if (!session) throw new Error("expected session");
+    const linked = await context.internalAdapter.linkAccount({
       providerId: "oidc",
       accountId: "kontext-bob",
-      userId: session!.user.id,
+      userId: session.user.id,
       idToken: await tokenFor("kontext-bob", "bob@example.org"),
     });
+    expect(linked.idToken).toBeNull();
     expect((await sharedWith(asCookie(bob))).map((node) => node.id)).toEqual([file.id]);
     expect(
       (await sharedWith(asBearer(await tokenFor("kontext-bob", "bob@example.org")))).map((node) => node.id),

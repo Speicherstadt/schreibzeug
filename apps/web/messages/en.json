@@ -583,7 +583,7 @@
   "login_page_no_account": "No account yet?",
   "account_invalid_credentials": "Wrong email or password.",
   "account_invalid_email": "That is not a valid email address.",
-  "account_password_too_short": "The password needs at least 8 characters.",
+  "account_password_too_short": "The password needs at least 12 characters.",
   "account_password_too_long": "The password is too long.",
   "account_user_exists": "There is already an account with this email.",
   "account_failed": "That didn't work. Please try again.",

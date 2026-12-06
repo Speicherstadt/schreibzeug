@@ -13,6 +13,7 @@ await rm(dataDir, { recursive: true, force: true });
 const server = Bun.spawn(["bun", join(import.meta.dir, "../apps/server/src/main.ts")], {
   env: {
     ...process.env,
+    NODE_ENV: "test",
     SCHREIBZEUG_DATA_DIR: dataDir,
     PORT: String(E2E_EMBEDDED_PORT),
     SCHREIBZEUG_URL: E2E_EMBEDDED_URL,

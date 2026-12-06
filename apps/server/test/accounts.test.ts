@@ -105,6 +105,31 @@ describe("sign-up", () => {
       await fresh.stop();
     }
   });
+
+  it("enforces the auth baseline: at least 12 characters for passwords and disabled profile-change paths", async () => {
+    // Angriff: kurzes Passwort (< 12 Zeichen) wird abgewiesen.
+    const shortPassword = await call("/api/auth/sign-up/email", null, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Kurz", email: "kurz@example.org", password: "nur-elf-123" }),
+    });
+    expect(shortPassword.status).toBe(400);
+
+    // Angriff: /update-user und /change-email sind über disabledPaths gesperrt.
+    const cookie = await server.signUp("Frida");
+    const updateUser = await call("/api/auth/update-user", cookie, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Anders" }),
+    });
+    expect(updateUser.status).toBe(404);
+    const changeEmail = await call("/api/auth/change-email", cookie, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ newEmail: "anders@example.org" }),
+    });
+    expect(changeEmail.status).toBe(404);
+  });
 });
 
 describe("loadSecret", () => {

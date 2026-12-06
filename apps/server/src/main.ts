@@ -72,6 +72,7 @@ const auth = createAuth({
   trustedOrigins,
   baseUrl: publicUrl,
   oidc,
+  rateLimit: process.env.NODE_ENV !== "test",
   onSessionEnded: sockets.sessionEnded,
 });
 const { upgradeWebSocket, websocket } = createBunWebSocket();

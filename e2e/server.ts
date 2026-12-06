@@ -14,6 +14,7 @@ await rm(E2E_DATA_DIR, { recursive: true, force: true });
 const server = Bun.spawn(["bun", join(import.meta.dir, "../apps/server/src/main.ts")], {
   env: {
     ...process.env,
+    NODE_ENV: "test",
     SCHREIBZEUG_DATA_DIR: E2E_DATA_DIR,
     PORT: process.env.E2E_SERVER_PORT ?? "3100",
     // Every test signs up an account of its own.

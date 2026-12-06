@@ -64,7 +64,7 @@ export const startServer = async ({
     db: connection.db,
     secret: TEST_SECRET,
     openSignup: true,
-    ...(rateLimit === undefined ? {} : { rateLimit }),
+    rateLimit: rateLimit ?? false,
     onSessionEnded: sockets.sessionEnded,
   });
   const app = createApp({

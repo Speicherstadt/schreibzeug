@@ -154,7 +154,7 @@ export const LoginPage = ({
             label={m.login_page_password()}
             name="password"
             type="password"
-            minLength={signingUp ? 8 : undefined}
+            minLength={signingUp ? 12 : undefined}
             autoComplete={signingUp ? "new-password" : "current-password"}
           />
           {error && (

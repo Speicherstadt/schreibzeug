@@ -118,7 +118,12 @@ describe("sign-up with a link", () => {
   it("opens a closed sign-up for someone who brings a link that holds", async () => {
     const fresh = await startServer();
     try {
-      const closed = createAuth({ db: fresh.db, secret: "x".repeat(40), openSignup: false });
+      const closed = createAuth({
+        db: fresh.db,
+        secret: "x".repeat(40),
+        openSignup: false,
+        rateLimit: false,
+      });
       const app = createApp({
         auth: closed,
         db: fresh.db,
