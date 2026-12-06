@@ -22,8 +22,9 @@ export const fromTrustedOrigin = (request: Request, trusted: readonly string[]):
   if (origin && origin !== "null" && trusted.includes(origin)) return true;
   const ownOrigin = new URL(request.url).origin;
   const check = createOriginCheck({ allowed: [ownOrigin, ...trusted.filter(isHttpOrigin)] });
-  // createOriginCheck skips GET; WebSocket upgrades arrive as GET and still carry session cookies.
-  const target = isWebSocketUpgrade(request.headers)
+  // createOriginCheck skips GET/HEAD/OPTIONS; requireTrustedOrigin already filters reading methods,
+  // while WebSocket upgrades (GET) and direct callers expect fromTrustedOrigin to check regardless of method.
+  const target = READING.has(request.method.toUpperCase())
     ? new Request(request.url, { method: "POST", headers: request.headers })
     : request;
   return check(target).ok;

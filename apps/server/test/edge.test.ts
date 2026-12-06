@@ -1,6 +1,7 @@
 import { nodeSchema } from "@schreibzeug/files-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CLIENT_IP_HEADER, markClientAddress } from "../src/auth/client-ip";
+import { fromTrustedOrigin } from "../src/auth/origin";
 import { AUTH_BODY_BYTES, DEFAULT_BODY_BYTES } from "../src/limits";
 import { startServer, type TestServer } from "./harness";
 import { tokenFor } from "./mcp-client";
@@ -138,7 +139,18 @@ describe("the origin of what changes something with a session", () => {
   });
 
   it("trusts the configured origins, rejects foreign custom schemes, and does not ask tokens where they come from", async () => {
-    const trusting = await startServer({ trustedOrigins: ["tauri://localhost"] });
+    // fromTrustedOrigin checks regardless of HTTP method (requireTrustedOrigin skips GET/HEAD/OPTIONS itself).
+    expect(
+      fromTrustedOrigin(new Request("http://localhost/api/nodes", { headers: { origin: SIBLING } }), []),
+    ).toBe(false);
+    expect(
+      fromTrustedOrigin(
+        new Request("http://localhost/api/nodes", { headers: { "sec-fetch-site": "cross-site" } }),
+        [],
+      ),
+    ).toBe(false);
+
+    const trusting = await startServer({ trustedOrigins: ["tauri://localhost", "https://trusted.example"] });
     try {
       const cookie = await trusting.signUp("Vera");
       const reply = await trusting.app.request("/api/folders", {
@@ -147,6 +159,12 @@ describe("the origin of what changes something with a session", () => {
         body: JSON.stringify({ name: "Desktop", parentId: null }),
       });
       expect(reply.status).toBe(201);
+      const viaReferer = await trusting.app.request("/api/folders", {
+        method: "POST",
+        headers: { cookie, referer: "https://trusted.example/docs", "content-type": "application/json" },
+        body: JSON.stringify({ name: "Referer", parentId: null }),
+      });
+      expect(viaReferer.status).toBe(201);
       // Angriff: fremdes Nicht-HTTP-Schema (deren URL.origin ebenfalls "null" ist) darf nicht als tauri://localhost durchgehen
       const spoofed = await trusting.app.request("/api/folders", {
         method: "POST",
