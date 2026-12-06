@@ -1,6 +1,4 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { ElicitRequestSchema, type ElicitResult } from "@modelcontextprotocol/sdk/types.js";
+import { Client, type ElicitResult, InMemoryTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vitest";
 import type { Api } from "../src/api";
 import { createMcpServer } from "../src/server";
@@ -49,7 +47,7 @@ const connected = async (api: Api, action: ElicitResult["action"] | null) => {
   );
   const asked: string[] = [];
   if (action) {
-    client.setRequestHandler(ElicitRequestSchema, (request) => {
+    client.setRequestHandler("elicitation/create", (request) => {
       asked.push(request.params.message);
       return { action };
     });

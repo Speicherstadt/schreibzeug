@@ -90,6 +90,21 @@ describe("the MCP endpoint", () => {
     await server.app.request(`/api/tokens/${entry?.id}`, { method: "DELETE", headers: { cookie: anna } });
     await expect(call(client, "list_folder")).rejects.toThrow();
   });
+
+  it("refuses requests from a foreign browser origin (DNS rebinding)", async () => {
+    const token = await tokenFor(anna, "read");
+    const reply = await server.mcp.request(`${ORIGIN}/mcp`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        origin: "https://evil.example",
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    });
+    expect(reply.status).toBe(403);
+  });
 });
 
 describe("sharing over MCP with someone who has no account yet", () => {

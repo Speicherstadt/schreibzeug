@@ -1,5 +1,5 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { createMcpEndpoint, type McpEndpoint } from "@speicherstadt/mcp";
 import { type AnyTool, registerTools, type ToolContext } from "./tool";
 import { CREATE_TOOLS } from "./tools/create";
 import { EDIT_TOOLS } from "./tools/edit";
@@ -44,19 +44,26 @@ export const createMcpServer = ({ canWrite, version = "0.0.0", ...context }: Mcp
   return server;
 };
 
-/**
- * Answers one HTTP request of the Streamable HTTP transport. Stateless: every request gets its own
- * server and transport (the SDK's stateless mode: no sessionIdGenerator), so nothing is
- * kept between requests and any server process can answer; replies are JSON, not a stream, since
- * no tool sends progress.
- */
-export const handleMcpRequest = async (request: Request, options: McpOptions): Promise<Response> => {
-  const server = createMcpServer(options);
-  const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
-  await server.connect(transport);
-  try {
-    return await transport.handleRequest(request);
-  } finally {
-    await server.close();
+const endpoints = new Map<string, McpEndpoint>();
+
+const endpointFor = (allowedOrigin: string): McpEndpoint => {
+  let endpoint = endpoints.get(allowedOrigin);
+  if (!endpoint) {
+    endpoint = createMcpEndpoint({
+      server: ({ authInfo }) => createMcpServer(authInfo?.extra as McpOptions),
+      allowedOrigins: [allowedOrigin],
+    });
+    endpoints.set(allowedOrigin, endpoint);
   }
+  return endpoint;
 };
+
+/**
+ * Answers one HTTP request of the Streamable HTTP transport via `@speicherstadt/mcp` (SDK v2):
+ * stateless JSON responses for both 2026-07-28 and older protocol versions, with strict `Origin`
+ * validation against `options.origin`.
+ */
+export const handleMcpRequest = (request: Request, options: McpOptions): Promise<Response> =>
+  endpointFor(options.origin)(request, {
+    authInfo: { token: "", clientId: "", scopes: [], extra: options },
+  });

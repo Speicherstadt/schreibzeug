@@ -1,4 +1,4 @@
-import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { Client } from "@modelcontextprotocol/client";
 import { readInvoiceXml } from "@schreibzeug/einvoice";
 import { docx, paragraphXml } from "@schreibzeug/ooxml";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
