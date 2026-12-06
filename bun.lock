@@ -54,6 +54,7 @@
         "@schreibzeug/files-api": "workspace:*",
         "@schreibzeug/mcp": "workspace:*",
         "@schreibzeug/ooxml": "workspace:*",
+        "@speicherstadt/auth-baseline": "https://github.com/Speicherstadt/bausteine/releases/download/auth-baseline-v0.2.12/auth-baseline.tgz",
         "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",
         "better-auth": "1.7.29",
         "drizzle-orm": "0.45.4",
@@ -577,6 +578,8 @@
     "@schreibzeug/web": ["@schreibzeug/web@workspace:apps/web"],
 
     "@sinclair/typebox": ["@sinclair/typebox@0.31.30", "", {}, "sha512-MGsM7bVmHg3sUKCphlu3SGQ+T+5JTbygZWYArfKQCW5anJeACHeqLhcnf+R7XlCWZ+QR3C8JTBx3kCKJTN69ow=="],
+
+    "@speicherstadt/auth-baseline": ["@speicherstadt/auth-baseline@https://github.com/Speicherstadt/bausteine/releases/download/auth-baseline-v0.2.12/auth-baseline.tgz", { "peerDependencies": { "better-auth": "^1.7.14" } }, "sha512-WDj9oTsVVmqQg6wF3SOXVWr+v18EU9w2gEVlf3h1FgQiY2QzHYi2PASJrKbupqfgwPUYKzu2/oFoR53jhacHdA=="],
 
     "@speicherstadt/auth-security": ["@speicherstadt/auth-security@https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz", {}, "sha512-pYKTZXe7YTIa8HgPcf07d2qc4PTIfbpFoQ6l209CED8QbAlXNP/ufBceNHksz5ZsWdcS/WZl50lpHbFytYko/Q=="],
 

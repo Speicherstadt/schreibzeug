@@ -1,3 +1,4 @@
+import { withBaseline } from "@speicherstadt/auth-baseline";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
@@ -110,95 +111,105 @@ export const createAuth = ({
   oidc,
   onSessionEnded = () => {},
   rateLimit,
-}: AuthDeps) =>
-  betterAuth({
-    secret,
-    ...(baseUrl ? { baseURL: baseUrl } : {}),
-    basePath: "/api/auth",
-    database: drizzleAdapter(db, { provider: "sqlite", schema }),
-    emailAndPassword: { enabled: true, minPasswordLength: 8, autoSignIn: true },
-    trustedOrigins: (request) => [...trustedOrigins, ...(request ? [new URL(request.url).origin] : [])],
-    telemetry: { enabled: false },
-    // Cookies of their own name: beside Kontext on one host (localhost in development and tests),
-    // Better Auth's default name would make each sign-in replace the other's (cookies know no ports).
-    // The rate limit counts each client by the address main.ts writes from the connection
-    // (client-ip.ts), never by a header the client sets.
-    advanced: {
-      cookiePrefix: "schreibzeug",
-      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
-    },
-    ...(rateLimit === undefined ? {} : { rateLimit: { enabled: rateLimit } }),
-    // Someone who signs in through Kontext with the address of an existing account gets that account
-    // when the address is confirmed here (Better Auth's `requireLocalEmailVerified`, on by default).
-    // An account with a password is linked from its own session instead (login page: signing in with
-    // the password after `account_not_linked` links Kontext right after, `linkSocial`).
-    account: { accountLinking: { enabled: true, trustedProviders: [OIDC_PROVIDER] } },
-    plugins: oidc ? [oidcPlugin(oidc)] : [],
-    databaseHooks: {
-      // Every way a session ends deletes its row through the internal adapter, which runs this
-      // hook per session (better-auth db/internal-adapter.mjs deleteSession, deleteSessions,
-      // deleteUserSessions): sign-out, revoke-session(s), revoke-other-sessions, a password change
-      // that revokes the others, an expired session found by getSession.
-      session: { delete: { after: async (ended) => onSessionEnded(ended) } },
-      account: {
-        create: {
-          // One person at the provider per account: an address given to someone new at Kontext (a
-          // new subject) does not take over the account the former person used.
-          before: async (created) => {
-            if (created.providerId !== OIDC_PROVIDER) return;
-            const other = linkedSubject(db, created.userId);
-            if (other && other !== created.accountId) return false;
+}: AuthDeps) => {
+  // withBaseline strips idToken in account.create.before before persisting; remember verified links for after.
+  const verifiedByIdToken = new Set<string>();
+  return betterAuth(
+    withBaseline(
+      {
+        secret,
+        ...(baseUrl ? { baseURL: baseUrl } : {}),
+        basePath: "/api/auth",
+        database: drizzleAdapter(db, { provider: "sqlite", schema }),
+        emailAndPassword: { enabled: true, autoSignIn: true },
+        trustedOrigins: (request) => [...trustedOrigins, ...(request ? [new URL(request.url).origin] : [])],
+        telemetry: { enabled: false },
+        // Cookies of their own name: beside Kontext on one host (localhost in development and tests),
+        // Better Auth's default name would make each sign-in replace the other's (cookies know no ports).
+        advanced: { cookiePrefix: "schreibzeug" },
+        // An account with a password is linked from its own session (login page: signing in with
+        // the password after `account_not_linked` links Kontext right after, `linkSocial`).
+        account: { accountLinking: { enabled: true, trustedProviders: [OIDC_PROVIDER] } },
+        plugins: oidc ? [oidcPlugin(oidc)] : [],
+        databaseHooks: {
+          // Every way a session ends deletes its row through the internal adapter, which runs this
+          // hook per session (better-auth db/internal-adapter.mjs deleteSession, deleteSessions,
+          // deleteUserSessions): sign-out, revoke-session(s), revoke-other-sessions, a password change
+          // that revokes the others, an expired session found by getSession.
+          session: { delete: { after: async (ended) => onSessionEnded(ended) } },
+          account: {
+            create: {
+              // One person at the provider per account: an address given to someone new at Kontext (a
+              // new subject) does not take over the account the former person used.
+              before: async (created) => {
+                if (created.providerId !== OIDC_PROVIDER) return;
+                const other = linkedSubject(db, created.userId);
+                if (other && other !== created.accountId) return false;
+                const key = `${created.userId}:${created.accountId}`;
+                verifiedByIdToken.delete(key);
+                const owner = db.select().from(schema.user).where(eq(schema.user.id, created.userId)).get();
+                if (owner && !owner.emailVerified && confirmedBy(created.idToken, owner.email)) {
+                  verifiedByIdToken.add(key);
+                }
+              },
+              // Better Auth links only an address that matches the provider's (oauth2/link-account.mjs).
+              // When the provider confirms it (or it was confirmed before), it counts as confirmed, and
+              // what was shared with it is the person's; an address the provider does not vouch for
+              // gets nothing by it.
+              after: async (created) => {
+                if (created.providerId !== OIDC_PROVIDER) return;
+                const confirmed = verifiedByIdToken.delete(`${created.userId}:${created.accountId}`);
+                const owner = db.select().from(schema.user).where(eq(schema.user.id, created.userId)).get();
+                if (!owner) return;
+                if (!owner.emailVerified && !confirmed) return;
+                if (!owner.emailVerified)
+                  db.update(schema.user)
+                    .set({ emailVerified: true })
+                    .where(eq(schema.user.id, owner.id))
+                    .run();
+                claimPendingShares(db, owner.id, owner.email);
+              },
+            },
           },
-          // Better Auth links only an address that matches the provider's (oauth2/link-account.mjs).
-          // When the provider confirms it (or it was confirmed before), it counts as confirmed, and
-          // what was shared with it is the person's; an address the provider does not vouch for
-          // gets nothing by it.
-          after: async (created) => {
-            if (created.providerId !== OIDC_PROVIDER) return;
-            const owner = db.select().from(schema.user).where(eq(schema.user.id, created.userId)).get();
-            if (!owner) return;
-            if (!owner.emailVerified && !confirmedBy(created.idToken, owner.email)) return;
-            if (!owner.emailVerified)
-              db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, owner.id)).run();
-            claimPendingShares(db, owner.id, owner.email);
+          user: {
+            create: {
+              // A link that still holds opens a closed sign-up: the page sends its token along. So does
+              // the sign-in through Kontext: whoever Kontext knows is one of the company.
+              before: async (_user, context) => {
+                const token = context?.headers?.get(INVITE_HEADER);
+                const invited = token ? findInvitation(db, token).ok : false;
+                const throughProvider = context?.path === OAUTH_CALLBACK_PATH;
+                if (!openSignup && !invited && !throughProvider && userCount(db) > 0) {
+                  throw new APIError("FORBIDDEN", {
+                    message: "Neue Konten gibt es hier nur über einen Einladungslink.",
+                  });
+                }
+              },
+              // The first account takes over the files from before there were accounts. An address
+              // the provider confirmed gets what was shared with it before it had an account. An
+              // account a link opened is made for that link: it accepts it right away (the page's
+              // "Einladung annehmen" after it changes nothing more).
+              after: async (user, context) => {
+                if (userCount(db) === 1) adoptOwnerless(db, user.id);
+                if (user.emailVerified) claimPendingShares(db, user.id, user.email);
+                const invite = context?.headers?.get(INVITE_HEADER);
+                if (invite) acceptInvite(db, user.id, invite);
+              },
+            },
+            // A sign-in through the provider confirms the address of an account it is linked to later
+            // (oauth2/link-account.mjs handleOAuthUserInfo): then it gets what waited for it.
+            update: {
+              after: async (user) => {
+                if (user.emailVerified) claimPendingShares(db, user.id, user.email);
+              },
+            },
           },
         },
       },
-      user: {
-        create: {
-          // A link that still holds opens a closed sign-up: the page sends its token along. So does
-          // the sign-in through Kontext: whoever Kontext knows is one of the company.
-          before: async (_user, context) => {
-            const token = context?.headers?.get(INVITE_HEADER);
-            const invited = token ? findInvitation(db, token).ok : false;
-            const throughProvider = context?.path === OAUTH_CALLBACK_PATH;
-            if (!openSignup && !invited && !throughProvider && userCount(db) > 0) {
-              throw new APIError("FORBIDDEN", {
-                message: "Neue Konten gibt es hier nur über einen Einladungslink.",
-              });
-            }
-          },
-          // The first account takes over the files from before there were accounts. An address
-          // the provider confirmed gets what was shared with it before it had an account. An
-          // account a link opened is made for that link: it accepts it right away (the page's
-          // "Einladung annehmen" after it changes nothing more).
-          after: async (user, context) => {
-            if (userCount(db) === 1) adoptOwnerless(db, user.id);
-            if (user.emailVerified) claimPendingShares(db, user.id, user.email);
-            const invite = context?.headers?.get(INVITE_HEADER);
-            if (invite) acceptInvite(db, user.id, invite);
-          },
-        },
-        // A sign-in through the provider confirms the address of an account it is linked to later
-        // (oauth2/link-account.mjs handleOAuthUserInfo): then it gets what waited for it.
-        update: {
-          after: async (user) => {
-            if (user.emailVerified) claimPendingShares(db, user.id, user.email);
-          },
-        },
-      },
-    },
-  });
+      { clientIpHeader: CLIENT_IP_HEADER, ...(rateLimit === undefined ? {} : { rateLimit }) },
+    ),
+  );
+};
 
 export type Auth = ReturnType<typeof createAuth>;
 

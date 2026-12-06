@@ -171,7 +171,7 @@ before accounts ([Sign-up](#sign-up)). What that leaves to whoever runs the serv
   import { Database } from "bun:sqlite";
   import { hashPassword } from "better-auth/crypto";
   const { EMAIL, PASSWORD } = process.env;
-  if (!EMAIL || !PASSWORD || PASSWORD.length < 8) throw new Error("Needs EMAIL and a PASSWORD of at least 8 characters.");
+  if (!EMAIL || !PASSWORD || PASSWORD.length < 12) throw new Error("Needs EMAIL and a PASSWORD of at least 12 characters.");
   const db = new Database("/data/schreibzeug.db");
   db.exec("PRAGMA busy_timeout = 5000");
   const { changes } = db
