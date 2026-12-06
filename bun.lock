@@ -54,6 +54,7 @@
         "@schreibzeug/files-api": "workspace:*",
         "@schreibzeug/mcp": "workspace:*",
         "@schreibzeug/ooxml": "workspace:*",
+        "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",
         "better-auth": "1.7.29",
         "drizzle-orm": "0.45.4",
         "hono": "4.13.23",
@@ -576,6 +577,8 @@
     "@schreibzeug/web": ["@schreibzeug/web@workspace:apps/web"],
 
     "@sinclair/typebox": ["@sinclair/typebox@0.31.30", "", {}, "sha512-MGsM7bVmHg3sUKCphlu3SGQ+T+5JTbygZWYArfKQCW5anJeACHeqLhcnf+R7XlCWZ+QR3C8JTBx3kCKJTN69ow=="],
+
+    "@speicherstadt/auth-security": ["@speicherstadt/auth-security@https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz", {}, "sha512-pYKTZXe7YTIa8HgPcf07d2qc4PTIfbpFoQ6l209CED8QbAlXNP/ufBceNHksz5ZsWdcS/WZl50lpHbFytYko/Q=="],
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 

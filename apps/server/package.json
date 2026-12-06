@@ -29,6 +29,7 @@
     "@schreibzeug/files-api": "workspace:*",
     "@schreibzeug/mcp": "workspace:*",
     "@schreibzeug/ooxml": "workspace:*",
+    "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",
     "better-auth": "1.7.29",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.23",

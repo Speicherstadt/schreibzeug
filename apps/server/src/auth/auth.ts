@@ -27,8 +27,6 @@ export type AuthDeps = {
   oidc?: OidcConfig | undefined;
   /** A session ended (sign-out, revoked, password changed): its open editors' sockets close (sockets.ts). */
   onSessionEnded?: (ended: { id: string; userId: string }) => void;
-  /** The proxies in front of the server, as addresses or CIDR ranges (client-ip.ts). */
-  trustedProxies?: readonly string[];
   /** Better Auth's rate limit on sign-in and sign-up; absent: on in production only (its default). */
   rateLimit?: boolean;
 };
@@ -111,7 +109,6 @@ export const createAuth = ({
   baseUrl,
   oidc,
   onSessionEnded = () => {},
-  trustedProxies = [],
   rateLimit,
 }: AuthDeps) =>
   betterAuth({
@@ -128,7 +125,7 @@ export const createAuth = ({
     // (client-ip.ts), never by a header the client sets.
     advanced: {
       cookiePrefix: "schreibzeug",
-      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER], trustedProxies: [...trustedProxies] },
+      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     },
     ...(rateLimit === undefined ? {} : { rateLimit: { enabled: rateLimit } }),
     // Someone who signs in through Kontext with the address of an existing account gets that account
