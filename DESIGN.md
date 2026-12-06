@@ -1,0 +1,79 @@
+# Gestaltung von Schreibzeug
+
+Regeln für alles, was man in Schreibzeug sieht und bedient, für Menschen und Agenten. Maßstab für neue Ansichten und
+den Skill `design-pruefen`; eine neue Regel kommt im selben Pull Request hierher wie die Änderung, die sie braucht.
+
+## Grundsätze
+
+- **Betriebsmodus Operate & Read:** Office-Werkzeug für Dokumente, Tabellen, Präsentationen und PDFs. Die Oberfläche
+  tritt hinter das Dokument zurück: ruhig, klar, ohne Dekoration und ohne Verläufe.
+- **Klare Grenze zur Engine:** `sdkjs` rendert das Dokument im eigenen Canvas; Tailwind und diese Regeln gelten für
+  Dateiverwaltung, Kopfzeile, Menüleiste, Werkzeugleisten, Seitenleisten und Dialoge drumherum.
+- **Eine Hauptaktion je Ansicht** (`primary`); übrige Aktionen `outline`, `ghost` oder `toggle` (für Zustands-Knöpfe in
+  Werkzeugleisten mit `aria-pressed`).
+- **Drei Umgebungen, ein Look:** eigenständige Web-App, Desktop-App (Tauri) und eingebettet in Kontext (`embed/bridge.tsx`).
+  Im Embed-Modus blendet die Shell Marke und Konto aus (Kontext zeigt beides selbst) und bietet im Editor „In neuem Tab
+  öffnen“.
+
+## Farben und Tokens
+
+Tailwind CSS v4 mit Zinc-Grundpalette in `apps/web/src/styles.css` (dort stehen alle konkreten Werte); keine rohen
+Farbwerte in Komponenten. Hell als Standard, Dunkelmodus über `<html data-theme="dark">` (vom System oder aus Kontext
+über `embed/bridge.tsx`).
+
+| Token | Wofür |
+| --- | --- |
+| `--background`, `--muted` | Seite, ruhige Flächen und Hover |
+| `--foreground`, `--muted-foreground` | Inhalt und Nebentext |
+| `--border` | Linien und Rahmen |
+| `--primary`, `--primary-foreground` | Hauptaktion und Text darauf |
+| `--docx` / `--docx-muted` | Dokument-Badge (`.docx`, `.odt`, Blau) |
+| `--xlsx` / `--xlsx-muted` | Tabellen-Badge (`.xlsx`, `.ods`, `.csv`, Grün) |
+| `--pptx` / `--pptx-muted` | Präsentations-Badge (`.pptx`, `.odp`, Orange) |
+| `--pdf` / `--pdf-muted` | PDF-Badge (Rot) |
+| `--md` / `--md-muted`, `--txt` / `--txt-muted` | Markdown- und Text-Badges (Petrol, Stein) |
+
+Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) zeigen immer Icon und Format- bzw. Typbezeichnung, nie nur Farbe.
+
+## Typografie und Icons
+
+- **Geist** (`@fontsource-variable/geist`) für die Oberfläche, **Geist Mono** (`@fontsource-variable/geist-mono`) für
+  technische Werte und Code; beide selbst gehostet (OFL).
+- **Icons** ausschließlich aus `lucide-react` (nie Grafiken oder Icons aus ONLYOFFICE/Euro-Office, siehe `AGENTS.md`).
+  Icon-Knöpfe tragen immer `aria-label` (und bei Platzmangel auf dem Handy `sr-only sm:not-sr-only` über `ButtonLabel`).
+
+## Aufbau und Bildschirmgrößen
+
+- **Dateiverwaltung (`apps/web/src/shell.tsx`):** ab `md` Seitenleiste links (`md:w-60`) mit Marke/Version, Bereichen
+  (Dateien, Zuletzt, Geteilt, Papierkorb, Einstellungen), Speicheranzeige (`StorageMeter`) und Kontobox; darunter eine
+  waagerecht scrollbare Navigationsleiste oben. Inhalt zentriert bis `max-w-5xl` (`p-4 md:p-8`).
+- **Editor (`apps/web/src/editor/editor-header.tsx`):** kompakte Kopfzeile mit Zurück, Dateityp-Badge, bearbeitbarem
+  Dateinamen, Speicherstatus (`SaveStatus`), Menüleiste (`MenuBar`), Editor-Aktionen (Kommentare, Versionen, Download,
+  Teilen) und einklappbarer Werkzeugleiste direkt über dem Dokument-Canvas.
+- **Lokal / Desktop:** im lokalen Modus (`info.mode === "local"`) entfallen „Geteilt“, „Papierkorb“, Speicheranzeige
+  und Abmelden; im Desktop-Menü lassen sich Ordner und Server wechseln.
+
+## Bausteine
+
+Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, auf nativen Elementen:
+
+- **`Button` (`ui/button.tsx`):** Varianten `primary`, `outline`, `ghost`, `toggle` (`aria-pressed`), sichtbarer
+  Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`.
+- **`Dialog` (`ui/dialog.tsx`):** natives `<dialog>` mit `showModal()` (Fokusfalle, `Escape`, Backdrop vom Browser);
+  Breiten `normal` (`26rem`), `wide` (`32rem`, z. B. Teilen) und `large` (`56rem`, z. B. E-Rechnung mit Tabelle).
+- **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
+  und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`).
+
+## Barrierefreiheit
+
+- Kontrast nach WCAG AA in Hell und Dunkel.
+- Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
+  Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
+- Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust.
+
+## Texte und Screenshots
+
+- Oberfläche zweisprachig in `apps/web/messages/de.json` und `apps/web/messages/en.json` über Paraglide (`m.*`), geprüft
+  durch `apps/web/i18n.test.ts`; kein sichtbarer Text direkt im Code.
+- Screenshots (`bun run screenshots`, `e2e/screenshots.shot.ts`, Ausgabe in `docs/screenshots/`) in Hell und Dunkel mit
+  festen Beispieldateien aus `test-files/` und eingefrorener Uhr.
