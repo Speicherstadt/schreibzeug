@@ -33,7 +33,8 @@ Farbwerte in Komponenten. Hell als Standard, Dunkelmodus über `<html data-theme
 | `--pdf` / `--pdf-muted` | PDF-Badge (Rot) |
 | `--md` / `--md-muted`, `--txt` / `--txt-muted` | Markdown- und Text-Badges (Petrol, Stein) |
 
-Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) zeigen immer Icon und Format- bzw. Typbezeichnung, nie nur Farbe.
+Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon und Typbezeichnung als `title`
+(Tooltip), nie Farbe allein.
 
 ## Typografie und Icons
 
