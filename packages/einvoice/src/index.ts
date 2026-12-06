@@ -1,10 +1,10 @@
-import { extractEmbeddedXml } from "./embedded";
+import { extractEmbeddedXml } from "@speicherstadt/einvoice/read-pdf";
 import { readInvoiceXml } from "./invoice";
 import type { Invoice, Read } from "./types";
 
-export { decodeXmlBytes, extractEmbeddedXml, MAX_EMBEDDED_BYTES } from "./embedded";
-export { parseDecimal, readInvoiceXml } from "./invoice";
+export { readInvoiceXml } from "./invoice";
 export type * from "./types";
+export { extractEmbeddedXml };
 
 /** The invoice a PDF carries: the attachment's name, its XML, and what that XML says. */
 export type EmbeddedInvoice = { filename: string; xml: string; invoice: Read<Invoice> };
