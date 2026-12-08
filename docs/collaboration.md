@@ -186,19 +186,23 @@ Saving works as without collaboration: the editor converts its copy to .docx and
 saves it as a new version. All copies have the same content, so one person's save
 saves everyone's changes. The saving editor sends the header
 `x-schreibzeug-session-save: b:n:key` with the upload: its copy comes from the session that started at version `b`
-with that key, and holds the first `n` changes of its log. The key is random for each session, so
-two sessions at the same version (one from before a server restart or an hour idle, one after)
-are told apart; a session an editor can restore into, at the version the previous one stored,
-keeps that one's key. The file route tells the relay
-(`hub.ts` `stored`), even if the editor's connection has dropped in the meantime. Only a save
-from the open session itself marks its changes as saved; a version saved without the header, or
-from another session, is from outside. A save whose copy is known to be
-old is rejected with 409 before it stores anything, since as the newest version it would lose
-changes: one from a session at another version than the file's currently open one, or from a session
-that ended with its log saved. After a server restart the relay knows neither of
-them, and the save is stored: the editor's copy may be the only one of
-its changes. An editor loaded before sessions had a key sends `b:n`; the relay knows its session by
-the version alone. Versions are numbered as they are saved, so the index of the
+with that key, and holds the first `n` changes of its log. The file route tells the relay
+(`hub.ts` `stored`), even if the editor's connection has dropped in the meantime.
+
+- The key is random for each session, so two sessions at the same version (one from before a
+  server restart or an hour idle, one after) are told apart. A session an editor can restore into,
+  at the version the previous one stored, keeps that one's key.
+- Only a save from the open session itself marks its changes as saved; a version saved without
+  the header, or from another session, is from outside.
+- A save whose copy is known to be old is rejected with 409 before it stores anything, since as
+  the newest version it would lose changes: one from a session at another version than the file's
+  currently open one, or from a session that ended with its log saved. After a server restart the
+  relay knows neither of them, and the save is stored: the editor's copy may be the only one of
+  its changes.
+- An editor loaded before sessions had a key sends `b:n`; the relay knows its session by the
+  version alone.
+
+Versions are numbered as they are saved, so the index of the
 newest is what is saved, even if it is lower than that of an earlier one (a
 slower save that began before a faster one). The relay sends
 `{"type":"schreibzeug:saved","index":n}` with it to everyone (and to everyone who joins later), so
