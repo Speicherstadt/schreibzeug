@@ -86,6 +86,28 @@ const CHANGING = new Set(["getLock", "saveChanges", "isSaveLock", "unSaveLock", 
 const ENDED_IDS_KEPT = 50;
 
 /**
+ * Whether a save comes from this session: by its version and its key, or by its version alone from
+ * an editor loaded before sessions had a key (files-api SessionSave).
+ */
+const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
+  session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
+
+/** A file's last session that ended with everything stored (`ended` in createHub). */
+type Ended = { ids: Issued[]; version: number; baseVersion: number; key: string };
+
+/**
+ * A new session at `version`. One at the version the last session stored is where that one's
+ * editors restore into: it takes over their ids and the key they save with.
+ */
+const sessionAfter = (fileId: string, version: number, last: Ended | undefined): Session => {
+  const continued = last?.version === version ? last : undefined;
+  const issued = continued?.ids ?? [];
+  // A restore hands back the index an inherited id had; new joiners must start past all of them.
+  const nextIndexUser = Math.max(1, ...issued.map(({ indexUser }) => indexUser + 1));
+  return { ...createSession(fileId, version, continued?.key ?? crypto.randomUUID()), issued, nextIndexUser };
+};
+
+/**
  * Holds the sessions of all open files and delivers what session.ts decides. A session starts
  * with the first connection to a file, at the file's newest version, and ends with the last one,
  * unless its log holds changes no stored version has: then it waits for the next connection, which
@@ -114,7 +136,7 @@ export const createHub = ({
    * may restore into the next session at that version (DocsCoServer refuses a restore only for a
    * changed document or locks, DocsCoServer.js auth).
    */
-  const ended = new Map<string, { ids: Issued[]; version: number; baseVersion: number }>();
+  const ended = new Map<string, Ended>();
   /** How many sessions each file has had in this process: which one a session is. */
   const generations = new Map<string, number>();
 
@@ -203,6 +225,7 @@ export const createHub = ({
       ids: whole.slice(-ENDED_IDS_KEPT),
       version: storedAt.get(fileId) ?? session.baseVersion,
       baseVersion: session.baseVersion,
+      key: session.key,
     });
     forget(fileId);
   };
@@ -213,10 +236,7 @@ export const createHub = ({
     generations.set(fileId, (generations.get(fileId) ?? 0) + 1);
     storedAt.set(fileId, version);
     leftSinceChange.set(fileId, []);
-    const issued = last?.version === version ? last.ids : [];
-    // A restore hands back the index an inherited id had; new joiners must start past all of them.
-    const nextIndexUser = Math.max(1, ...issued.map(({ indexUser }) => indexUser + 1));
-    return { ...createSession(fileId, version), issued, nextIndexUser };
+    return sessionAfter(fileId, version, last);
   };
 
   /** A connection is gone: its locks are freed, and the session may end. */
@@ -273,7 +293,7 @@ export const createHub = ({
       sessions.set(fileId, session);
       const connectionId = crypto.randomUUID();
       connections.set(connectionId, { fileId, user, viewer: allowed.role === "view", send, close });
-      send({ type: "schreibzeug:session", baseVersion: session.baseVersion });
+      send({ type: "schreibzeug:session", baseVersion: session.baseVersion, key: session.key });
       send(licenseMessage());
       return connectionId;
     },
@@ -319,13 +339,11 @@ export const createHub = ({
      * A save from a shared session starts (files-api SessionSaves): false when its copy is known
      * to be old. Until it is stored or abandoned, the file's session does not end.
      */
-    begin: (fileId: string, { baseVersion }: SessionSave): boolean => {
+    begin: (fileId: string, save: SessionSave): boolean => {
       const session = sessions.get(fileId);
-      // Old for sure: another session is open, or the one it comes from ended with its log stored.
-      // Without either (the server restarted), the editor's copy may be the only one of its changes.
-      const old = session
-        ? session.baseVersion !== baseVersion
-        : ended.get(fileId)?.baseVersion === baseVersion;
+      // Old for sure: a session at another version is open, or the one it comes from ended with its
+      // log stored. From one the relay does not know, the copy may be the only one of its changes.
+      const old = session ? session.baseVersion !== save.baseVersion : isFrom(ended.get(fileId), save);
       if (old) return false;
       saving.set(fileId, (saving.get(fileId) ?? 0) + 1);
       return true;
@@ -333,14 +351,15 @@ export const createHub = ({
 
     /**
      * A save begun was stored as `version`, holding the first `index` changes of its session's log
-     * (the save's SESSION_SAVE_HEADER). Told by the save itself, so it counts even when the client's
-     * connection dropped meanwhile. A session nobody is in waits for the next person or close.
+     * (the save's SESSION_SAVE_HEADER); one from another session is a version from outside. Told by
+     * the save itself, so it counts even when the client's connection dropped meanwhile. A session
+     * nobody is in waits for the next person or close.
      */
-    stored: (fileId: string, version: number, { baseVersion, index }: SessionSave) => {
+    stored: (fileId: string, version: number, save: SessionSave) => {
       saveDone(fileId);
-      if (sessions.get(fileId)?.baseVersion !== baseVersion) return;
+      if (!isFrom(sessions.get(fileId), save)) return;
       storedAt.set(fileId, version);
-      apply(fileId, "", (session) => markSaved(session, index));
+      apply(fileId, "", (session) => markSaved(session, save.index));
     },
 
     /** A save begun stored nothing (it failed). */

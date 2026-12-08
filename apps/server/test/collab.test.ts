@@ -25,7 +25,10 @@ const STORED = "test:stored";
 const stored = (index: number): [string, Record<string, unknown>] => ["", { type: STORED, index }];
 
 /** Runs messages through the session like the hub, keeping what each step sent. */
-const run = (steps: Array<[string, Record<string, unknown>]>, start: Session = createSession(FILE, 3)) =>
+const run = (
+  steps: Array<[string, Record<string, unknown>]>,
+  start: Session = createSession(FILE, 3, "key-1"),
+) =>
   steps.reduce(
     ({ session, log }, [connection, data], index) => {
       const step =
@@ -403,7 +406,7 @@ describe("collaboration hub", () => {
     const { join } = setup();
     const { messages } = await join();
     expect(messages).toEqual([
-      { type: "schreibzeug:session", baseVersion: 3 },
+      { type: "schreibzeug:session", baseVersion: 3, key: expect.any(String) },
       expect.objectContaining({ type: "license" }),
     ]);
   });
@@ -457,7 +460,11 @@ describe("collaboration hub", () => {
     hub.close(a.id); // the connection drops before Anna's editor saved
 
     const back = await join(ANNA);
-    expect(back.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 3 });
+    expect(back.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 3,
+      key: expect.any(String),
+    });
     hub.message(back.id, auth("anna", { sessionId: a.id, user: { indexUser: 1 }, lastOtherSaveTime: 0 }));
     expect(back.messages.find((m) => m.type === "auth" || m.type === "error")).toMatchObject({
       type: "auth",
@@ -484,7 +491,11 @@ describe("collaboration hub", () => {
     stored.version = 4; // a version restored, or an upload, meanwhile
 
     const next = await join(ANNA);
-    expect(next.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 4 });
+    expect(next.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 4,
+      key: expect.any(String),
+    });
     hub.message(next.id, auth("anna"));
     expect(next.messages.find((m) => m.type === "authChanges")?.changes).toEqual([]);
   });
@@ -513,7 +524,11 @@ describe("collaboration hub", () => {
 
   it("keeps a session whose own save landed after the drop, and lets its editor restore", async () => {
     const { hub, back } = await lateSave();
-    expect(back.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 3 });
+    expect(back.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 3,
+      key: expect.any(String),
+    });
     expect(back.messages.find((m) => m.type === "auth" || m.type === "error")).toMatchObject({
       type: "auth",
     });
@@ -594,7 +609,11 @@ describe("collaboration hub", () => {
     hub.stored(FILE, 4, { baseVersion: 3, index: 1 }); // it holds the whole log
 
     const back = await join(ANNA);
-    expect(back.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 3 });
+    expect(back.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 3,
+      key: expect.any(String),
+    });
     hub.message(back.id, auth("anna", { sessionId: a.id, user: { indexUser: 1 }, lastOtherSaveTime: 0 }));
     expect(back.messages.find((m) => m.type === "auth" || m.type === "error")).toMatchObject({
       type: "auth",
@@ -659,7 +678,11 @@ describe("collaboration hub", () => {
     hub.close(b.id); // c4 and c5 are in no newest version: the session is kept
 
     const next = await join(ANNA);
-    expect(next.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 3 });
+    expect(next.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 3,
+      key: expect.any(String),
+    });
     hub.message(next.id, auth("anna"));
     expect(next.messages.find((m) => m.type === "authChanges")?.changes).toHaveLength(5);
   });
@@ -698,7 +721,11 @@ describe("collaboration hub", () => {
     hub.close(b.id);
 
     const back = await join(ANNA);
-    expect(back.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 4 });
+    expect(back.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 4,
+      key: expect.any(String),
+    });
     hub.message(back.id, auth("anna", { sessionId: a.id, user: { indexUser: 1 }, lastOtherSaveTime: 0 }));
     expect(back.messages.find((m) => m.type === "auth" || m.type === "error")).toMatchObject({
       type: "error",
@@ -716,7 +743,11 @@ describe("collaboration hub", () => {
     hub.close(a.id); // nothing unsaved: the session ends
 
     const back = await join(ANNA);
-    expect(back.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 3 });
+    expect(back.messages[0]).toEqual({
+      type: "schreibzeug:session",
+      baseVersion: 3,
+      key: expect.any(String),
+    });
     hub.message(
       back.id,
       auth("anna", { sessionId: a.id, user: { indexUser: 1 }, lastOtherSaveTime: 0, block: ["p1"] }),
