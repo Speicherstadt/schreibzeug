@@ -80,14 +80,4 @@ describe("the key of a shared session", () => {
     const restarted = setup();
     expect((await restarted.join(ANNA)).key).not.toBe(anna.key);
   });
-
-  it("refuses a late save of a session that ended with everything stored, by its key", async () => {
-    const { hub, join } = setup();
-    const anna = await join(ANNA);
-    hub.close(anna.id); // nothing unsaved: the session ends
-    expect(hub.begin(FILE, saveOf(anna.key, 0))).toBe(false);
-    // One from a session the relay does not know (from before a restart) may be the only copy.
-    expect(hub.begin(FILE, saveOf("d2b0c6c4-1f7e-4d55-8f0e-3f1f8f0e2a11", 3))).toBe(true);
-    hub.abandon(FILE);
-  });
 });

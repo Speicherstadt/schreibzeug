@@ -195,8 +195,8 @@ from the open session itself marks its changes as saved; a version saved without
 from another session, is from outside. A save whose copy is known to be
 old is rejected with 409 before it stores anything, since as the newest version it would lose
 changes: one from a session at another version than the file's currently open one, or from a session
-that ended with its log saved. One from a session the relay does not know, such as after a server
-restart, is stored: the editor's copy may be the only one of
+that ended with its log saved. After a server restart the relay knows neither of
+them, and the save is stored: the editor's copy may be the only one of
 its changes. An editor loaded before sessions had a key sends `b:n`; the relay knows its session by
 the version alone. Versions are numbered as they are saved, so the index of the
 newest is what is saved, even if it is lower than that of an earlier one (a

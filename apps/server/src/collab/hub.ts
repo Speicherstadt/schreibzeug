@@ -96,15 +96,16 @@ const isFrom = (session: { baseVersion: number; key: string } | undefined, save:
 type Ended = { ids: Issued[]; version: number; baseVersion: number; key: string };
 
 /**
- * A new session at `version`. One at the version the last session stored is where that one's
- * editors restore into: it takes over their ids and the key they save with.
+ * A new session at `version`, with `key` unless it continues the last one: one at the version the
+ * last session stored is where that one's editors restore into, so it takes over their ids and the
+ * key they save with.
  */
-const sessionAfter = (fileId: string, version: number, last: Ended | undefined): Session => {
+const sessionAfter = (fileId: string, version: number, last: Ended | undefined, key: string): Session => {
   const continued = last?.version === version ? last : undefined;
   const issued = continued?.ids ?? [];
   // A restore hands back the index an inherited id had; new joiners must start past all of them.
   const nextIndexUser = Math.max(1, ...issued.map(({ indexUser }) => indexUser + 1));
-  return { ...createSession(fileId, version, continued?.key ?? crypto.randomUUID()), issued, nextIndexUser };
+  return { ...createSession(fileId, version, continued?.key ?? key), issued, nextIndexUser };
 };
 
 /**
@@ -236,7 +237,7 @@ export const createHub = ({
     generations.set(fileId, (generations.get(fileId) ?? 0) + 1);
     storedAt.set(fileId, version);
     leftSinceChange.set(fileId, []);
-    return sessionAfter(fileId, version, last);
+    return sessionAfter(fileId, version, last, crypto.randomUUID());
   };
 
   /** A connection is gone: its locks are freed, and the session may end. */
@@ -341,9 +342,11 @@ export const createHub = ({
      */
     begin: (fileId: string, save: SessionSave): boolean => {
       const session = sessions.get(fileId);
-      // Old for sure: a session at another version is open, or the one it comes from ended with its
-      // log stored. From one the relay does not know, the copy may be the only one of its changes.
-      const old = session ? session.baseVersion !== save.baseVersion : isFrom(ended.get(fileId), save);
+      // Old for sure: another session is open, or the one it comes from ended with its log stored.
+      // Without either (the server restarted), the editor's copy may be the only one of its changes.
+      const old = session
+        ? session.baseVersion !== save.baseVersion
+        : ended.get(fileId)?.baseVersion === save.baseVersion;
       if (old) return false;
       saving.set(fileId, (saving.get(fileId) ?? 0) + 1);
       return true;
