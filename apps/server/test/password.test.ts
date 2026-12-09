@@ -6,9 +6,9 @@ import { account } from "../src/db/schema";
 import { startServer, type TestServer } from "./harness";
 
 /**
- * Changing one's own password in the app: Better Auth's `/change-password` (docs/accounts.md,
- * "Changing the password"). Every attack here must fail: without the current password, for someone
- * else, without a session, from another origin, by guessing.
+ * Das eigene Passwort in der App ändern: Better Auths `/change-password` (docs/accounts.md,
+ * „Changing the password“). Jeder Angriff hier muss scheitern: ohne aktuelles Passwort, für jemand
+ * anderen, ohne Sitzung, von fremder Origin, durch Raten.
  */
 let server: TestServer;
 beforeAll(async () => {
@@ -17,7 +17,7 @@ beforeAll(async () => {
 afterAll(() => server?.stop());
 
 const OLD = "geheim-genug";
-/** The app's own origin, which a browser sends along (Better Auth checks it for requests with a cookie). */
+/** Die eigene Origin der App, die ein Browser mitschickt (Better Auth prüft sie bei Anfragen mit Cookie). */
 const SELF = "http://localhost";
 const NEW = "ein-ganz-neues-passwort";
 
@@ -144,7 +144,7 @@ describe("changing the password", () => {
     expect(reply.status).toBe(200);
     expect(await sessionOf(other)).toBeNull();
     expect(closed).toEqual([[SOCKET_CLOSE.signedOut, "Signed out"]]);
-    // This device stays signed in, with the new session the answer brings.
+    // Dieses Gerät bleibt angemeldet, mit der neuen Sitzung aus der Antwort.
     const renewed = cookieOf(reply);
     expect(renewed).not.toBe("");
     expect((await sessionOf(renewed))?.user.id).toBe(otherSession.user.id);

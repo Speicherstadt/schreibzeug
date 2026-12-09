@@ -56,8 +56,8 @@ shares, to the trash or a move checks every open socket against the file again
 Everyone with a password changes it in the settings, under “Password”: the current one, then the
 new one twice. The page uses Better Auth's `POST /api/auth/change-password`; only the signed-in
 person's own password changes, with a session cookie only (neither a personal access token nor a
-token from Kontext will do), and the current password must be right. Wrong guesses count against
-the same limit as signing in (three tries in ten seconds per client). The new password follows the
+token from Kontext will do), and the current password must be right. Guessing is limited like
+signing in: three tries in ten seconds per client. The new password follows the
 same rules as at sign-up (12 to 128 characters).
 
 A changed password signs out every other device, whatever the request asks: the server sets

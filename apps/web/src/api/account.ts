@@ -17,7 +17,7 @@ const MESSAGES: Record<string, () => string> = {
   CREDENTIAL_ACCOUNT_NOT_FOUND: m.account_no_password,
 };
 
-/** Better Auth's rate limit answers 429 without a code (api/rate-limiter). */
+/** Better Auths Rate-Limit antwortet 429 ohne Code (api/rate-limiter). */
 const TOO_MANY_REQUESTS = 429;
 
 type AuthError = { code?: string | undefined; message?: string | undefined; status: number };
@@ -56,13 +56,13 @@ export const createAccount = (baseUrl: string) => {
     staleTime: 60_000,
   });
 
-  /** Whether the account has a password of its own, or signs in only through the other service. */
+  /** Ob das Konto ein eigenes Passwort hat oder sich nur über den anderen Dienst anmeldet. */
   const hasPassword = queryOptions({
     queryKey: ["account", "has-password"] as const,
     queryFn: async (): Promise<boolean> => {
       const { data, error } = await client.listAccounts();
       if (error) throw new Error(accountMessage(error));
-      // Better Auth's provider id for email and password (api/routes/sign-up.mjs).
+      // Better Auths Provider-ID für E-Mail und Passwort (api/routes/sign-up.mjs).
       return data.some((linked) => linked.providerId === "credential");
     },
   });
@@ -116,11 +116,11 @@ export const createAccount = (baseUrl: string) => {
       if (error) fail(error);
     },
     /**
-     * Changes the signed-in person's password; the server signs out their other devices
-     * (apps/server src/auth/auth.ts) and answers this one with a new session cookie.
+     * Ändert das Passwort der angemeldeten Person; der Server meldet ihre anderen Geräte ab
+     * (apps/server src/auth/auth.ts) und gibt diesem ein neues Sitzungs-Cookie.
      */
     changePassword: async (input: { currentPassword: string; newPassword: string }) => {
-      const { error } = await client.changePassword({ ...input, revokeOtherSessions: true });
+      const { error } = await client.changePassword(input);
       if (error) fail(error);
     },
     signOut: async () => {

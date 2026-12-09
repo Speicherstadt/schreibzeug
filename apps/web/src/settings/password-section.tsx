@@ -5,6 +5,13 @@ import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 
+/**
+ * Die Grenzen des Servers (@speicherstadt/auth-baseline PASSWORD_MIN, PASSWORD_MAX), schon im Browser
+ * geprüft: Ein zu kurzes Passwort kostet so keinen der wenigen Versuche je zehn Sekunden.
+ */
+const PASSWORD_MIN = 12;
+const PASSWORD_MAX = 128;
+
 const inputClass =
   "h-9 max-sm:h-11 min-w-0 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 text-sm outline-none focus:border-[var(--foreground)]";
 
@@ -15,7 +22,7 @@ const Field = ({
   ...input
 }: { label: string; hint?: string; ref?: Ref<HTMLInputElement> } & InputHTMLAttributes<HTMLInputElement>) => {
   const id = useId();
-  // The hint stays outside the label: a screen reader reads it after the name, not as part of it.
+  // Der Hinweis steht außerhalb des Labels: Ein Screenreader liest ihn nach dem Namen, nicht als Teil davon.
   return (
     <div className="flex flex-col gap-1 text-sm">
       <label htmlFor={id} className="font-medium">
@@ -39,7 +46,7 @@ const Field = ({
   );
 };
 
-/** What the person typed; the new password twice, so a typo does not lock them out. */
+/** Was die Person eingibt; das neue Passwort zweimal, damit ein Tippfehler sie nicht aussperrt. */
 const EMPTY = { current: "", next: "", repeat: "" };
 
 const ChangeForm = () => {
@@ -51,7 +58,7 @@ const ChangeForm = () => {
   const change = useMutation({
     mutationFn: () => account.changePassword({ currentPassword: values.current, newPassword: values.next }),
     onSuccess: () => setValues(EMPTY),
-    // A wrong current password is the likeliest failure: back to where it is typed.
+    // Ein falsches aktuelles Passwort ist der häufigste Fehler: zurück in sein Feld.
     onError: () => currentRef.current?.focus(),
   });
   const set = (key: keyof typeof EMPTY) => (event: { target: { value: string } }) =>
@@ -81,6 +88,8 @@ const ChangeForm = () => {
         label={m.password_section_new()}
         hint={m.password_section_new_hint()}
         autoComplete="new-password"
+        minLength={PASSWORD_MIN}
+        maxLength={PASSWORD_MAX}
         value={values.next}
         onChange={set("next")}
       />
@@ -88,6 +97,8 @@ const ChangeForm = () => {
         ref={repeatRef}
         label={m.password_section_repeat()}
         autoComplete="new-password"
+        minLength={PASSWORD_MIN}
+        maxLength={PASSWORD_MAX}
         value={values.repeat}
         onChange={set("repeat")}
         aria-invalid={mismatch || undefined}
@@ -115,8 +126,8 @@ const ChangeForm = () => {
 };
 
 /**
- * Changing one's own password, with the current one. An account that signs in only through the
- * other service (Kontext) has none here; it is changed there (docs/accounts.md).
+ * Das eigene Passwort ändern, mit dem aktuellen. Ein Konto, das sich nur über den anderen Dienst
+ * (Kontext) anmeldet, hat hier keins; es wird dort geändert (docs/accounts.md).
  */
 export const PasswordSection = () => {
   const account = useAccount();

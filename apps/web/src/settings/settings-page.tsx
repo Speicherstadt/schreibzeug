@@ -7,8 +7,8 @@ import { PasswordSection } from "./password-section";
 import { StorageSection } from "./storage-section";
 
 /**
- * The person's settings: the language, and on a Schreibzeug server the room their files take, the
- * password and the access tokens.
+ * Die Einstellungen der Person: die Sprache, und auf einem Schreibzeug-Server der Platz ihrer
+ * Dateien, das Passwort und die Zugangsschlüssel.
  */
 export const SettingsPage = () => {
   const { info } = useFiles();
