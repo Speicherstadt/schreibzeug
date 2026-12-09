@@ -50,7 +50,10 @@ export const nodeSchema = z.object({
 /** A node someone shared with the signed-in user, with who owns it. */
 export const sharedNodeSchema = nodeSchema.extend({ ownerName: z.string() });
 
-/** The most hits `GET /search` answers with; the interface says when it was reached. */
+/**
+ * The most hits the interface shows. `GET /search` answers with one more when there are more, so the
+ * interface can tell exactly this many from a list that was cut.
+ */
 export const SEARCH_LIMIT = 50;
 
 /**

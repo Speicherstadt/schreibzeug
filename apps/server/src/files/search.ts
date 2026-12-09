@@ -39,14 +39,12 @@ const folderNamesOf = (db: Queryable, user: UserId, found: Accessible): string[]
   return parent ? pathTo(db, user, parent).map(({ node }) => node.name) : [];
 };
 
-/** GET /search: the hits for `query`, each with the folders it lies in, at most `limit`. */
-export const searchResults = (
-  db: Queryable,
-  user: UserId,
-  query: string,
-  limit = SEARCH_LIMIT,
-): SearchResult[] =>
-  searchNodes(db, user, query, limit).map((found) => ({
+/**
+ * GET /search: the hits for `query`, each with the folders it lies in, at most one more than
+ * SEARCH_LIMIT: that one only says that the list was cut.
+ */
+export const searchResults = (db: Queryable, user: UserId, query: string): SearchResult[] =>
+  searchNodes(db, user, query, SEARCH_LIMIT + 1).map((found) => ({
     ...toFileNode(found),
     path: folderNamesOf(db, user, found),
   }));

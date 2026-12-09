@@ -31,7 +31,7 @@ export const renamableHere = (result: SearchResult): boolean =>
 
 /**
  * The line under the title, which a screen reader announces: what the search is doing, how many it
- * found, and whether the server stopped at its limit.
+ * found, and whether the server stopped at its limit (it then sends one more than SEARCH_LIMIT).
  */
 export const searchStatus = ({
   searchable,
@@ -45,6 +45,6 @@ export const searchStatus = ({
   if (!searchable) return m.search_page_too_short();
   if (loading || count === undefined) return m.search_page_loading();
   if (count === 0) return m.search_page_empty();
-  if (count >= SEARCH_LIMIT) return m.search_page_limit({ count });
+  if (count > SEARCH_LIMIT) return m.search_page_limit({ count: SEARCH_LIMIT });
   return count === 1 ? m.search_page_count_one({ count }) : m.search_page_count_other({ count });
 };

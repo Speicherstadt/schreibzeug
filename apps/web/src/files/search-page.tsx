@@ -1,3 +1,4 @@
+import { SEARCH_LIMIT } from "@schreibzeug/files-api";
 import { useQuery } from "@tanstack/react-query";
 import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
@@ -27,7 +28,9 @@ export const SearchPage = ({ term }: { term: string }) => {
   const loading = searchable && (results.isPending || results.isPlaceholderData);
   const labels = { own: rootLabel(info), shared: m.shell_shared() };
   const title = searchable ? m.search_page_title({ term: trimmed }) : m.search_page_title_empty();
-  const hits = searchable && !results.isError ? results.data : undefined;
+  const found = searchable && !results.isError ? results.data : undefined;
+  // One more than SEARCH_LIMIT only says that the server cut the list (apps/server/src/files/search.ts).
+  const hits = found?.slice(0, SEARCH_LIMIT);
   return (
     <section className="flex flex-col gap-4" aria-label={title}>
       <PageHeader title={title} />
@@ -37,7 +40,7 @@ export const SearchPage = ({ term }: { term: string }) => {
         data-testid="search-status"
         className="-mt-2 m-0 text-sm text-[var(--muted-foreground)]"
       >
-        {results.isError ? "" : searchStatus({ searchable, loading, count: hits?.length })}
+        {results.isError ? "" : searchStatus({ searchable, loading, count: found?.length })}
       </p>
       {searchable && results.isError && <PageMessage tone="error">{messageOf(results.error)}</PageMessage>}
       {hits && hits.length > 0 && (

@@ -125,7 +125,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `POST /nodes/:id/restore` | Bring back from the trash |
 | `GET /trash`, `GET /recent` | What is in the trash; files by last change (both only the user's own) |
 | `GET /storage` | How much space there is, [below](#storage) |
-| `GET /search?q=` | Nodes whose name contains `q`, regardless of upper and lower case: the user's own and what is in or below what is shared with them, files first, at most 50; each with `path`, the names of the folders it lies in, [below](#search) |
+| `GET /search?q=` | Nodes whose name contains `q`, regardless of upper and lower case: the user's own and what is in or below what is shared with them, files first, at most 51 (one more than the 50 shown says the list was cut); each with `path`, the names of the folders it lies in, [below](#search) |
 | `GET /nodes/:id/shares` | Who the node is shared with (owner only) |
 | `PUT /nodes/:id/shares` | Share with the account behind `email` or change its `role` (`edit`, `view`) |
 | `DELETE /nodes/:id/shares/:userId` | Revoke a share |
