@@ -3,7 +3,7 @@ name: Release
 # A version tag vX.Y.Z (from Actions → Bump version, which keeps all version files in step)
 # publishes a release: the Docker image (docker/Dockerfile) with the web app, its engine and the
 # server, e.g. for Kontext's deploy/compose.yaml, and the GitHub release with the desktop app's
-# installers attached. The engine's font tool is a Linux x86_64 binary, so the image is for amd64.
+# installers attached. Das Image gibt es für amd64 und arm64 (#160).
 #
 # The image and the installers are built at the same time. The image is published once the checks
 # pass, a few minutes after the tag, without waiting for the installers, which take about a quarter
@@ -57,7 +57,10 @@ jobs:
       image: tristanteu/schreibzeug
       description: Office files in the browser – documents, spreadsheets, presentations and PDFs, self-hosted
       ghcr: true
-      platforms: linux/amd64
+      platforms: linux/amd64,linux/arm64
+      # arm64 auf dem amd64-Runner unter QEMU statt auf dem ARM-Runner: die Build-Stufe muss auf amd64
+      # laufen (docker/Dockerfile), unter QEMU läuft nur die kleine Laufzeit-Stufe.
+      native-runners: false
       # The release job below makes the GitHub release, with the installers.
       github-release: false
     # Passed by name: "secrets: inherit" only reaches reusable workflows of the same owner, and since

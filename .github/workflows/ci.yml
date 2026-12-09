@@ -146,21 +146,33 @@ jobs:
 
   # The Docker image, started hardened as in deploy/compose.yaml: read-only except /tmp and the
   # volume, no capabilities. Every import of the server must resolve without the peer dependencies
-  # the image leaves out (docker/Dockerfile).
+  # the image leaves out (docker/Dockerfile). Für jede Plattform des Releases (#160), arm64 unter
+  # QEMU wie im Release; dort startet der Server langsamer, daher bis zu zwei Minuten Wartezeit.
   image:
     # Draft pull requests do not build; "Ready for review" starts the run
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    env:
+      PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
-      - run: docker build -f docker/Dockerfile -t schreibzeug .
+      - if: matrix.platform != 'linux/amd64'
+        uses: docker/setup-qemu-action@v4
+      - run: docker build --platform "$PLATFORM" -f docker/Dockerfile -t schreibzeug .
       - run: |
           docker run -d --name schreibzeug -p 3000:3000 \
             --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
             -v schreibzeug-data:/data -e SCHREIBZEUG_URL=http://localhost:3000 \
             schreibzeug
-          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:3000/api/health && break; sleep 1; done
+          for i in $(seq 1 120); do curl -fsS -o /dev/null http://localhost:3000/api/health && break; sleep 1; done
+          # Der Server läuft wirklich auf der Zielplattform, nicht auf der des Runners.
+          arch=$(docker exec schreibzeug uname -m)
+          case "$PLATFORM" in linux/arm64) test "$arch" = aarch64 ;; *) test "$arch" = x86_64 ;; esac
           curl -fsS -o /dev/null http://localhost:3000/api/health
           curl -fsS -o /dev/null http://localhost:3000/
           docker exec schreibzeug test -f /data/schreibzeug.db
@@ -181,7 +193,7 @@ jobs:
           docker run -d --name restored -p 3001:3000 \
             --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
             -v schreibzeug-restored:/data schreibzeug
-          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:3001/api/health && break; sleep 1; done
+          for i in $(seq 1 120); do curl -fsS -o /dev/null http://localhost:3001/api/health && break; sleep 1; done
           curl -fsS -o /dev/null http://localhost:3001/api/health
           docker exec restored test -f /data/auth-secret
       - if: always()

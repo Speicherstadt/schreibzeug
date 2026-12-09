@@ -110,7 +110,7 @@ automatically checked against WCAG 2.2 AA.
 
 ## Quick start
 
-Schreibzeug runs as two containers: the app (`tristanteu/schreibzeug`, amd64) with an SQLite database and a
+Schreibzeug runs as two containers: the app (`tristanteu/schreibzeug`, amd64 and arm64) with an SQLite database and a
 data folder, and Caddy for HTTPS. You need a Linux server or VPS with Docker or Podman; a home server works
 too. With no server at all, there is the desktop app for Windows, macOS and Linux.
 
