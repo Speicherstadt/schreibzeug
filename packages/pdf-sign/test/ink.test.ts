@@ -73,8 +73,9 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
   it("puts the strokes into the field as the page shows it, with their proportions", async () => {
     // A4, 595 × 842 pt. Feld: x 0,5…0,8 und y 0,8…0,9 der Seite von oben links, also x 297,5…476
     // und, von unten gezählt, y 842 − 0,9 · 842 = 84,2 … 842 − 0,8 · 842 = 168,4. Der Strich ist
-    // 100 Pixel breit und hat keine Höhe: Er füllt die Breite des Felds (178,5 pt) in seiner Mitte,
-    // y = 842 − 0,85 · 842 = 126,3.
+    // 100 Pixel breit und hat keine Höhe: Er füllt die Breite des Felds in seiner Mitte,
+    // y = 842 − 0,85 · 842 = 126,3, bis auf den halben Stift (0,6 pt) an jedem Rand, damit das
+    // Erscheinungsbild ihn nicht abschneidet (Tabelle 95, /BBox): x 298,1…475,4.
     const [annot, ...rest] = await inks(
       await ink(formular, [{ page: 0, x: 0.5, y: 0.8, width: 0.3, height: 0.1 }]),
     );
@@ -82,7 +83,7 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
     if (!annot) throw new Error("Keine Ink-Anmerkung.");
     expectClose(rectOf(annot), [297.5, 84.2, 476, 168.4]);
     expect(inkListOf(annot)).toHaveLength(1);
-    expectClose(inkListOf(annot)[0] ?? [], [297.5, 126.3, 476, 126.3]);
+    expectClose(inkListOf(annot)[0] ?? [], [298.1, 126.3, 475.4, 126.3]);
     // Drucken und gesperrt (12.5.3, Tabelle 165: Bits 3 und 8), so dass ein Leser sie nicht verschiebt.
     expect(annot.lookup(PDFName.of("F"), PDFNumber).asNumber()).toBe(4 + 128);
     expect(annot.lookup(PDFName.of("T"), PDFHexString).decodeText()).toBe("Clara Diehl");
@@ -96,7 +97,7 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
     expect(stream.dict.get(PDFName.of("Subtype"))).toBe(PDFName.of("Form"));
     expectClose(numbers(stream.dict.lookup(PDFName.of("BBox"), PDFArray)), [297.5, 84.2, 476, 168.4]);
     const content = new TextDecoder().decode(stream.getContents());
-    expect(content).toMatch(/297\.5 126\.3 m\s+476 126\.3 l\s+S/);
+    expect(content).toMatch(/298\.1 126\.3 m\s+475\.4 126\.3 l\s+S/);
   });
 
   it("puts the same signature into every field given, on several pages", async () => {
@@ -122,34 +123,36 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
   it("places the field on a page turned by 90° as the reader shows it, and the strokes upright", async () => {
     // Angezeigt 400 × 600: Feld 0…200 × 0…150 pt. Oben links der Anzeige ist (0, 0) der Seite, nach
     // rechts wächst y, nach unten x: Rect 0 0 150 200. Der Strich liegt in der Höhe 75 der Anzeige
-    // quer über 200 pt, also bei x = 75 von y = 0 bis 200.
+    // quer über 200 pt, bis auf den halben Stift, also bei x = 75 von y = 0,6 bis 199,4.
     const [annot] = await inks(
       await ink(await rotatedPage(90), [{ page: 0, x: 0, y: 0, width: 0.5, height: 0.25 }]),
     );
     if (!annot) throw new Error("Keine Ink-Anmerkung.");
     expectClose(rectOf(annot), [0, 0, 150, 200]);
-    expectClose(inkListOf(annot)[0] ?? [], [75, 0, 75, 200]);
+    expectClose(inkListOf(annot)[0] ?? [], [75, 0.6, 75, 199.4]);
   });
 
   it("places the field on a page turned by 180°", async () => {
-    // Angezeigt 600 × 400: Feld 0…300 × 0…100. Oben links der Anzeige ist (600, 0): x = 600 − 0…300.
+    // Angezeigt 600 × 400: Feld 0…300 × 0…100. Oben links der Anzeige ist (600, 0): x = 600 − 0…300,
+    // der Strich in der Höhe 50 von 600 − 0,6 bis 600 − 299,4.
     const [annot] = await inks(
       await ink(await rotatedPage(180), [{ page: 0, x: 0, y: 0, width: 0.5, height: 0.25 }]),
     );
     if (!annot) throw new Error("Keine Ink-Anmerkung.");
     expectClose(rectOf(annot), [300, 0, 600, 100]);
-    expectClose(inkListOf(annot)[0] ?? [], [600, 50, 300, 50]);
+    expectClose(inkListOf(annot)[0] ?? [], [599.4, 50, 300.6, 50]);
   });
 
   it("places the field on a page turned by 270°", async () => {
     // Angezeigt 400 × 600: Feld 0…200 × 0…150. Oben links der Anzeige ist (600, 400); nach rechts
-    // fällt y, nach unten fällt x: x = 600 − 0…150, y = 400 − 0…200; der Strich bei x = 525.
+    // fällt y, nach unten fällt x: x = 600 − 0…150, y = 400 − 0…200; der Strich bei x = 525, von
+    // y = 400 − 0,6 bis 400 − 199,4.
     const [annot] = await inks(
       await ink(await rotatedPage(270), [{ page: 0, x: 0, y: 0, width: 0.5, height: 0.25 }]),
     );
     if (!annot) throw new Error("Keine Ink-Anmerkung.");
     expectClose(rectOf(annot), [450, 200, 600, 400]);
-    expectClose(inkListOf(annot)[0] ?? [], [525, 400, 525, 200]);
+    expectClose(inkListOf(annot)[0] ?? [], [525, 399.4, 525, 200.6]);
   });
 
   it("measures the page by its crop box, the part a reader shows (14.11.2)", async () => {
@@ -158,6 +161,64 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
     if (!annot) throw new Error("Keine Ink-Anmerkung.");
     expectClose(rectOf(annot), [50, 50, 550, 350]);
   });
+
+  // Seite 600 × 400 pt mit CropBox 50 50 550 350 (500 × 300), gedreht; Feld wie oben.
+  it("measures a turned page by its crop box too", async () => {
+    // 90°: angezeigt 300 × 500, Feld 0…150 × 0…125. x = 50 + 0…125, y = 50 + 0…150; der Strich in
+    // der Höhe 62,5 der Anzeige, also bei x = 112,5, von y = 50,6 bis 199,4.
+    const [turned] = await inks(
+      await ink(await rotatedPage(90, [50, 50, 500, 300]), [
+        { page: 0, x: 0, y: 0, width: 0.5, height: 0.25 },
+      ]),
+    );
+    if (!turned) throw new Error("Keine Ink-Anmerkung.");
+    expectClose(rectOf(turned), [50, 50, 175, 200]);
+    expectClose(inkListOf(turned)[0] ?? [], [112.5, 50.6, 112.5, 199.4]);
+    // 270°: x = 550 − 0…125, y = 350 − 0…150; der Strich bei x = 487,5, von y = 349,4 bis 200,6.
+    const [back] = await inks(
+      await ink(await rotatedPage(270, [50, 50, 500, 300]), [
+        { page: 0, x: 0, y: 0, width: 0.5, height: 0.25 },
+      ]),
+    );
+    if (!back) throw new Error("Keine Ink-Anmerkung.");
+    expectClose(rectOf(back), [425, 200, 550, 350]);
+    expectClose(inkListOf(back)[0] ?? [], [487.5, 349.4, 487.5, 200.6]);
+  });
+
+  /** formular.pdf mit einer anderen CropBox auf Seite 1, als Zahlen, wie sie im PDF stehen. */
+  const withCropBox = async (box: number[]) => {
+    const doc = await PDFDocument.load(formular);
+    doc.getPage(0).node.set(PDFName.of("CropBox"), doc.context.obj(box));
+    return doc.save({ useObjectStreams: false });
+  };
+  const A4_FIELD = { page: 0, x: 0.5, y: 0.8, width: 0.3, height: 0.1 };
+  const A4_RECT = [297.5, 84.2, 476, 168.4];
+
+  it("cuts a crop box that reaches beyond the media box down to it (14.11.2)", async () => {
+    // CropBox 0 0 612 1008 auf A4 (MediaBox 0 0 595 842): sichtbar ist nur die MediaBox.
+    const [annot] = await inks(await ink(await withCropBox([0, 0, 612, 1008]), [A4_FIELD]));
+    if (!annot) throw new Error("Keine Ink-Anmerkung.");
+    expectClose(rectOf(annot), A4_RECT);
+  });
+
+  it("reads a crop box given by its other two corners (7.9.5)", async () => {
+    const [annot] = await inks(await ink(await withCropBox([595, 842, 0, 0]), [A4_FIELD]));
+    if (!annot) throw new Error("Keine Ink-Anmerkung.");
+    expectClose(rectOf(annot), A4_RECT);
+  });
+
+  it("takes the media box when the crop box lies outside it", async () => {
+    const [annot] = await inks(await ink(await withCropBox([1000, 1000, 1200, 1200]), [A4_FIELD]));
+    if (!annot) throw new Error("Keine Ink-Anmerkung.");
+    expectClose(rectOf(annot), A4_RECT);
+  });
+
+  it("finds the edges of a drawing with very many points", async () => {
+    // Math.min(...punkte) liefe bei so vielen Argumenten über den Stack.
+    const many = [Array.from({ length: 1_000_000 }, (_, index) => ({ x: index % 1000, y: 0 }))];
+    const [annot] = await inks(await ink(formular, [A4_FIELD], many));
+    expect(annot).toBeDefined();
+  }, 60_000);
 
   it("keeps an earlier digital signature intact", async () => {
     const identity = await readIdentity(makeP12("Anna Berger", "geheim"), "geheim");

@@ -38,16 +38,52 @@ type Box = { x: number; y: number; width: number; height: number };
 /** Hundertstel Punkt reichen; so schreibt das PDF keine Zahlen wie 126.29999999999995. */
 const round = (value: number) => Math.round(value * 100) / 100;
 
+type Edges = { left: number; bottom: number; right: number; top: number };
+
+/** Ein Rechteck, gleich aus welchen zwei gegenüberliegenden Ecken (7.9.5). */
+const edgesOf = ({
+  x,
+  y,
+  width,
+  height,
+}: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}): Edges => ({
+  left: Math.min(x, x + width),
+  bottom: Math.min(y, y + height),
+  right: Math.max(x, x + width),
+  top: Math.max(y, y + height),
+});
+
+/**
+ * Was ein Leser von der Seite zeigt: die CropBox, geschnitten mit der MediaBox (14.11.2); liegt sie
+ * ganz außerhalb, die MediaBox, wie Poppler (`Page.cc` `clipBoxes`) und pdf.js (`getBoundingBox`).
+ */
+const visibleEdges = (page: PDFPage): Edges => {
+  const media = edgesOf(page.getMediaBox());
+  const crop = edgesOf(page.getCropBox());
+  const cut = {
+    left: Math.max(media.left, crop.left),
+    bottom: Math.max(media.bottom, crop.bottom),
+    right: Math.min(media.right, crop.right),
+    top: Math.min(media.top, crop.top),
+  };
+  return cut.right > cut.left && cut.top > cut.bottom ? cut : media;
+};
+
 /**
  * Von der angezeigten Seite (Punkte von oben links) in den Benutzerraum der Seite (Punkte von unten
- * links): /Rotate dreht die Anzeige im Uhrzeigersinn (Tabelle 30), die CropBox ist ihr Ausschnitt.
+ * links): /Rotate dreht die Anzeige im Uhrzeigersinn (Tabelle 30), der sichtbare Teil ist ihr Ausschnitt.
  */
 const toUserSpace = (page: PDFPage) => {
-  const crop = page.getCropBox();
-  const [left, bottom, right, top] = [crop.x, crop.y, crop.x + crop.width, crop.y + crop.height];
+  const { left, bottom, right, top } = visibleEdges(page);
   const rotation = (((page.getRotation().angle % 360) + 360) % 360) as 0 | 90 | 180 | 270;
   const turned = rotation === 90 || rotation === 270;
-  const shown = turned ? { width: crop.height, height: crop.width } : crop;
+  const [width, height] = [right - left, top - bottom];
+  const shown = turned ? { width: height, height: width } : { width, height };
   const map = {
     0: ([x, y]: Point): Point => [left + x, top - y],
     90: ([x, y]: Point): Point => [left + y, bottom + x],
@@ -71,22 +107,39 @@ const shownBox = (field: FieldBox, shown: { width: number; height: number }): Bo
   };
 };
 
+/** Kleinster und größter Wert, ohne sie alle auf einmal als Argumente zu übergeben (Stack). */
+const extent = (values: number[]) =>
+  values.reduce((range, value) => ({ min: Math.min(range.min, value), max: Math.max(range.max, value) }), {
+    min: Number.POSITIVE_INFINITY,
+    max: Number.NEGATIVE_INFINITY,
+  });
+
 /**
  * Die Striche ins Feld, mit ihren Proportionen so groß wie es passt und in seiner Mitte; ein Strich
- * ohne Breite oder Höhe zählt als ein Punkt breit, wie in `editor-core/src/pdf-signature.ts`.
+ * ohne Breite oder Höhe zählt als ein Punkt breit, wie in `editor-core/src/pdf-signature.ts`. Der
+ * halbe Stift bleibt an jedem Rand frei: Das Erscheinungsbild wird auf das Feld beschnitten
+ * (Tabelle 95, /BBox), ein Strich am Rand wäre sonst nur halb so dick.
  */
-const fitInto = (strokes: InkPoint[][], box: Box): Point[][] => {
+const fitInto = (strokes: InkPoint[][], field: Box): Point[][] => {
+  const inset = Math.min(INK_WIDTH / 2, field.width / 4, field.height / 4);
+  const box = {
+    x: field.x + inset,
+    y: field.y + inset,
+    width: field.width - 2 * inset,
+    height: field.height - 2 * inset,
+  };
   const points = strokes.flat();
-  const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
-  const [minX, minY] = [Math.min(...xs), Math.min(...ys)];
-  const drawn = { width: Math.max(...xs) - minX, height: Math.max(...ys) - minY };
+  const xs = extent(points.map((point) => point.x));
+  const ys = extent(points.map((point) => point.y));
+  const drawn = { width: xs.max - xs.min, height: ys.max - ys.min };
   const scale = Math.min(box.width / Math.max(drawn.width, 1), box.height / Math.max(drawn.height, 1));
   const left = box.x + (box.width - drawn.width * scale) / 2;
   const top = box.y + (box.height - drawn.height * scale) / 2;
   return strokes
     .filter((stroke) => stroke.length > 0)
-    .map((stroke) => stroke.map(({ x, y }): Point => [left + (x - minX) * scale, top + (y - minY) * scale]));
+    .map((stroke) =>
+      stroke.map(({ x, y }): Point => [left + (x - xs.min) * scale, top + (y - ys.min) * scale]),
+    );
 };
 
 /** Die Striche als Pfade (8.5.2): je Strich moveto, lineto; ein einzelner Punkt wird ein runder Punkt. */

@@ -169,11 +169,13 @@ as an incremental update, so the bytes before stay as they are and every earlier
 stays valid.
 
 - A field is given as a share of the page as a reader shows it: measured from the top left of the
-  crop box (14.11.2), turned clockwise by the page's /Rotate (Table 30). The function turns it into
+  crop box cut down to the media box (14.11.2; corners in either order, 7.9.5; the media box if
+  they do not meet, as Poppler and pdf.js do), turned clockwise by the page's /Rotate (Table 30). The function turns it into
   the page's own coordinates, so a signature drawn left to right lies left to right on screen, on a
   turned page too.
 - Each field gets an ink annotation (12.5.6.13): the strokes fitted into the field with their
-  proportions and centred in it, in the dialog's blue and 1.2 pt wide, with an appearance stream
+  proportions and centred in it, half the pen's width away from its edges (the appearance is clipped
+  to the field, Table 95), in the dialog's blue and 1.2 pt wide, with an appearance stream
   (12.5.5) that draws the same paths, so every reader shows the same; flagged Print and Locked
   (Table 165), the name of the person in /T. It is a signature to look at, not a digital signature.
 - It refuses a field outside its page or on a page the PDF does not have, a drawing without points,
@@ -309,7 +311,8 @@ with a cross-reference table and one with a cross-reference stream, checked with
 and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 `test/ink.test.ts` puts a drawn signature into fields (positions worked out by hand, on pages turned
-by 0°, 90°, 180° and 270° and with a crop box), checks that an earlier signature stays valid, that
+by 0°, 90°, 180° and 270°, with a crop box, one beyond the media box and one with its corners the
+other way round), checks that an earlier signature stays valid, that
 Poppler's `pdftoppm` draws it where the field is, and what it refuses;
 `test/angriff.test.ts`, `test/umgehung.test.ts` and `test/einstieg.test.ts` hide a second copy of
 a page or of /Annots behind %%EOF, in an update its cross-references do not name, behind a stream
