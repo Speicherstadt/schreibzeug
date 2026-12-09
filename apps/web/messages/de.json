@@ -675,6 +675,7 @@
   "node_actions_download": "Herunterladen",
   "node_actions_copy": "Kopie erstellen",
   "node_actions_copied": "„{name}“ angelegt",
+  "node_actions_copied_into": "„{name}“ in {place} angelegt",
   "node_actions_move": "Verschieben",
   "node_actions_versions": "Versionen",
   "node_actions_trash": "In den Papierkorb",

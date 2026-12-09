@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { m } from "../paraglide/messages";
+import { TOUCH_SIZE } from "../ui/button";
 import { MenuButton } from "../ui/menu";
 import { ariaSortOf, nextSort, SORT_COLUMNS, type Sort, type SortColumn } from "./sort";
 
@@ -31,7 +32,7 @@ const SortHeader = ({
     <button
       type="button"
       onClick={() => onSort(nextSort(sort, column))}
-      className={`group/sort inline-flex h-8 items-center gap-1 rounded-md px-1 hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--foreground)] max-sm:h-11 ${
+      className={`group/sort inline-flex h-8 items-center gap-1 rounded-md px-1 hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--foreground)] ${TOUCH_SIZE} ${
         sort?.column === column ? "text-[var(--foreground)]" : ""
       } ${column === "size" ? "flex-row-reverse" : ""}`}
     >

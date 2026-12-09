@@ -675,6 +675,7 @@
   "node_actions_download": "Download",
   "node_actions_copy": "Make a copy",
   "node_actions_copied": "“{name}” created",
+  "node_actions_copied_into": "“{name}” created in {place}",
   "node_actions_move": "Move",
   "node_actions_versions": "Versions",
   "node_actions_trash": "Move to the trash",

@@ -84,7 +84,12 @@ test("a folder shared to look at opens read-only for the other person", async ({
   await expect(viewMenu.getByRole("menuitem", { name: "Herunterladen" })).toBeVisible();
   await expect(viewMenu.getByRole("menuitem", { name: "Kopie erstellen" })).toBeVisible();
   await expect(viewMenu.getByRole("menuitem", { name: "Umbenennen" })).toHaveCount(0);
-  await ben.page.keyboard.press("Escape");
+  // The copy goes into Ben's own files, not into Anna's folder: the list says where.
+  await viewMenu.getByRole("menuitem", { name: "Kopie erstellen" }).click();
+  await expect(ben.page.getByTestId("node-table-status")).toHaveText(
+    "„hello (Kopie).docx“ in Meine Dateien angelegt",
+  );
+  await expect(row(ben.page, "hello (Kopie).docx")).toHaveCount(0);
 
   const errors = collectErrors(ben.page);
   await ben.page.getByRole("link", { name: "hello.docx", exact: true }).click();

@@ -8,7 +8,7 @@ import { useNotice } from "../ui/use-notice";
 import { FileBadge } from "./file-badge";
 import { COLUMN_LABELS, NodeTableHead } from "./node-table-head";
 import { SERVER_SORT, type Sort, type SortList, sortNodes, sortStorage } from "./sort";
-import { TableNotice } from "./table-notice";
+import { type Notice, TableNotice } from "./table-notice";
 
 export type NodeTableProps<N extends FileNode> = {
   nodes: N[];
@@ -65,7 +65,8 @@ const NodeName = ({ node, openable }: { node: FileNode; openable: boolean }) => 
 
 /**
  * Folders and files as a table: name, last change, size, and the row's actions. The heads sort it;
- * one live region, there before anything changes, says the new order and what a row's action did.
+ * one live region above it, there before anything changes, says the new order and what a row's
+ * action did (table-notice.ts).
  */
 export const NodeTable = <N extends FileNode>({
   nodes,
@@ -76,16 +77,25 @@ export const NodeTable = <N extends FileNode>({
   list,
 }: NodeTableProps<N>) => {
   const [sort, setSort] = useSort(list);
-  const [notice, announce] = useNotice();
+  const [notice, announce] = useNotice<Notice>();
   const onSort = (next: Sort) => {
     setSort(next);
-    announce(sortedText(next));
+    announce({ text: sortedText(next), look: "said" });
   };
   return (
     <TableNotice.Provider value={announce}>
-      <p role="status" data-testid="node-table-status" className="sr-only">
-        {notice ?? ""}
+      <p
+        role="status"
+        data-testid="node-table-status"
+        className={notice?.look === "shown" ? "m-0 text-sm text-[var(--muted-foreground)]" : "sr-only"}
+      >
+        {notice && notice.look !== "error" ? notice.text : ""}
       </p>
+      {notice?.look === "error" && (
+        <p role="alert" className="m-0 text-sm text-red-700 dark:text-red-300">
+          {notice.text}
+        </p>
+      )}
       {nodes.length === 0 ? (
         <div className="py-16 text-center text-sm text-[var(--muted-foreground)]">{empty}</div>
       ) : (

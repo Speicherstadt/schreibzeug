@@ -330,6 +330,12 @@ test.describe("on a small phone (360 px)", () => {
     await rowAction(page, "hello.docx", "Kopie erstellen");
     await expect(row(page, "hello (Kopie).docx")).toBeVisible();
     await expectFitsTheScreen(page, 360);
+
+    // The trash is the same table: its button, too, is a finger's size.
+    await rowAction(page, "hello (Kopie).docx", "In den Papierkorb");
+    await page.goto("/trash");
+    await expectFingerSized(page.getByRole("button", { name: "hello (Kopie).docx wiederherstellen" }));
+    await expectFitsTheScreen(page, 360);
   });
 });
 

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   collectErrors,
   createDocument,
@@ -16,6 +16,18 @@ import {
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 const umsatzXlsx = join(import.meta.dirname, "../test-files/umsatz.xlsx");
+
+/**
+ * Readable for someone who looks, not only there: wider than a word (not `sr-only`) and not faded
+ * out with the row's buttons. Playwright's `toBeVisible` counts both as visible.
+ */
+const readable = (target: Locator) =>
+  target.evaluate((element) => {
+    let opacity = 1;
+    for (let each: Element | null = element; each; each = each.parentElement)
+      opacity *= Number(getComputedStyle(each).opacity);
+    return element.getBoundingClientRect().width > 60 && opacity > 0.9;
+  });
 
 /** The names in the table, top to bottom. */
 const rowNames = (page: Page) =>
@@ -189,7 +201,10 @@ test.describe("files", () => {
 
     await rowAction(page, "hello.docx", "Kopie erstellen");
     await expect(row(page, "hello (Kopie).docx")).toBeVisible();
-    await expect(page.getByTestId("node-table-status")).toHaveText("„hello (Kopie).docx“ angelegt");
+    // Seen as well as heard: a copy that lands elsewhere would not show in this list.
+    const status = page.getByTestId("node-table-status");
+    await expect(status).toHaveText("„hello (Kopie).docx“ angelegt");
+    expect(await readable(status)).toBe(true);
     // The focus goes back to the button that opened the menu, not to the top of the page.
     await expect(rowMenuButton(page, "hello.docx")).toBeFocused();
 
@@ -200,6 +215,26 @@ test.describe("files", () => {
     expect(new Uint8Array(await readFile(await file.path()))).toEqual(
       new Uint8Array(await readFile(helloDocx)),
     );
+
+    // The newest version, not the first one.
+    const fileId = (await row(page, "hello.docx").getByRole("link").getAttribute("href"))?.split("/").at(-1);
+    const saved = await page.request.put(`/api/files/${fileId}/content`, {
+      data: Buffer.from("zweite Fassung"),
+    });
+    expect(saved.ok()).toBe(true);
+    const newest = page.waitForEvent("download");
+    await rowAction(page, "hello.docx", "Herunterladen");
+    expect(await readFile(await (await newest).path(), "utf8")).toBe("zweite Fassung");
+
+    // A copy that fails says why, where it is seen, not only on hover.
+    await page.route("**/api/files/*/copy", (route) => route.fulfill({ status: 500, body: "kaputt" }));
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    const alert = page.getByRole("alert");
+    await expect(alert).toHaveText("Der Server antwortet nicht wie erwartet (HTTP 500).");
+    await page.mouse.move(0, 0);
+    await page.locator("body").click({ position: { x: 5, y: 5 } });
+    expect(await readable(alert)).toBe(true);
+    await page.unroute("**/api/files/*/copy");
 
     // A folder is neither copied nor downloaded (a ZIP is not part of #148).
     await rowMenuButton(page, "Ablage").click();

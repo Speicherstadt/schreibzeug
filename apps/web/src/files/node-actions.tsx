@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Ellipsis, Share2 } from "lucide-react";
 import { useState } from "react";
 import { messageOf } from "../api/client";
-import { useFiles } from "../api/context";
+import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
@@ -30,6 +30,7 @@ type ActionDialog = "rename" | "move" | "versions" | "share";
 export const NodeActions = ({ node, renamable = true }: { node: FileNode; renamable?: boolean }) => {
   const { commands, info } = useFiles();
   const announce = useTableNotice();
+  const failed = (error: unknown) => announce({ look: "error", text: messageOf(error) });
   const [dialog, setDialog] = useState<ActionDialog | null>(null);
   const close = () => setDialog(null);
   const rename = useFileMutation((name: string) => commands.update(node.id, { name }));
@@ -52,6 +53,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
         onSelect: () =>
           download.mutate(undefined, {
             onSuccess: (bytes) => downloadBytes(bytes, node.name, node.mime ?? "application/octet-stream"),
+            onError: failed,
           }),
       }),
       ...item(file, {
@@ -59,7 +61,16 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
         disabled: copy.isPending,
         onSelect: () =>
           copy.mutate([], {
-            onSuccess: (created) => announce(m.node_actions_copied({ name: created.name })),
+            onSuccess: (created) =>
+              announce({
+                look: "shown",
+                // Where one may not add, the copy goes into the user's own files (repository.ts copyFile).
+                text:
+                  created.parentId === node.parentId
+                    ? m.node_actions_copied({ name: created.name })
+                    : m.node_actions_copied_into({ name: created.name, place: rootLabel(info) }),
+              }),
+            onError: failed,
           }),
       }),
     ],
@@ -76,15 +87,8 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
     }),
   ];
   const more = m.node_actions_more({ name: node.name });
-  const failure = copy.error ?? download.error;
-
   return (
     <>
-      {failure && (
-        <span role="alert" className="self-center truncate text-xs text-red-600 dark:text-red-400">
-          {messageOf(failure)}
-        </span>
-      )}
       {owner && server && (
         <Button
           variant="ghost"
