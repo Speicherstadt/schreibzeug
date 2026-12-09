@@ -43,12 +43,12 @@ const table = (offsets: Record<number, number>) =>
  * zweite Tabelle ohne /Prev, mit einer späteren Fassung von Seite 4 → „Preis 900000“; die ist auch
  * die letzte Fassung, die pdf-lib liest.
  */
-const linearisiertMitZweiSichten = () => {
+const linearisiertMitZweiSichten = (header = "%PDF-1.7\n") => {
   let length = 0;
   let out = "";
   for (let round = 0; round < 5; round++) {
     const offsets: Record<number, number> = {};
-    out = "%PDF-1.7\n";
+    out = header;
     offsets[7] = out.length;
     out += `7 0 obj\n<< /Linearized 1 /L ${length} /H [0 0] /O 4 /E 0 /N 1 /T 0 >>\nendobj\n`;
     const t1 = out.length;
@@ -147,6 +147,60 @@ describe("Angriff über die Tabelle eines linearisierten PDFs", () => {
     const signed = await sign(pdf);
     if (signed.ok && withPoppler) expect(poppler("pdftotext", signed.value)).not.toContain("Preis 900000");
     expect(signed).toEqual(REFUSED);
+  });
+
+  // Vierte Runde von sicherheit-pruefen: Ein Lexer überspringt Kommentare (7.2.3), ein Regex auf den
+  // Bytes nicht; der Kommentar sah wie das erste Objekt aus.
+  it("signiert nicht, wenn ein Kommentar „%0 0 obj“ vor dem Linearisierungs-Wörterbuch steht", async () => {
+    const pdf = linearisiertMitZweiSichten("%PDF-1.7\n%0 0 obj\n");
+    if (withPoppler) {
+      expect(poppler("pdftotext", pdf)).toContain("Preis 1000");
+      expect(poppler("pdftotext", pdf)).not.toContain("Preis 900000");
+    }
+    expect(await sign(pdf)).toEqual(REFUSED);
+  });
+
+  it("lehnt ab, wenn /Linearized am Anfang steht, aber nicht im ersten Objekt, das ein Lexer liest", async () => {
+    // Ein gewöhnliches PDF; nur ein Kommentar nennt /Linearized. Ein anderer Lexer könnte es anders
+    // lesen, deshalb lieber ablehnen.
+    let out = "%PDF-1.7\n% /Linearized 1\n";
+    const offsets: number[] = [];
+    for (let n = 1; n <= 5; n++) {
+      offsets.push(out.length);
+      out += `${n} 0 obj\n${OBJECTS[n]}\nendobj\n`;
+    }
+    const at = out.length;
+    out += `xref\n0 6\n0000000000 65535 f \n${offsets.map(row).join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`;
+    expect(await sign(ascii(out))).toEqual(REFUSED);
+    expect((await sign(ascii(out.replace("% /Linearized 1\n", "% Kommentar 1234\n")))).ok).toBe(true);
+  });
+});
+
+describe("Kommentare in einer Querverweistabelle (7.2.3)", () => {
+  const xref = latin1(formular).lastIndexOf("xref\n0 10\n");
+
+  it("liest den Trailer hinter einem Kommentar, nicht den im Kommentar", async () => {
+    // Vor dem echten Trailer: ein Kommentar, der wie ein Trailer aussieht. startxref zeigt weiter auf xref.
+    const text = latin1(formular);
+    const at = text.indexOf("trailer", xref);
+    const pdf = ascii(
+      `${text.slice(0, at)}% trailer << /Size 10 /Root 1 0 R /Falsch (ja) >>\n${text.slice(at)}`,
+    );
+    const signed = await sign(pdf);
+    if (!signed.ok) throw new Error(signed.error);
+    expect(latin1(signed.value.subarray(pdf.length))).not.toContain("/Falsch");
+  });
+
+  it("liest alle Unterabschnitte, auch hinter einem Kommentar", async () => {
+    // Die zehn Einträge in zwei Unterabschnitten zu fünf, dazwischen ein Kommentar.
+    const text = latin1(formular);
+    const entries = xref + "xref\n0 10\n".length;
+    const split = `${text.slice(xref, xref + 5)}0 5\n${text.slice(entries, entries + 100)}% Abschnitt\n5 5\n${text.slice(entries + 100)}`;
+    const pdf = ascii(text.slice(0, xref) + split);
+    const signed = await sign(pdf);
+    if (!signed.ok) throw new Error(signed.error);
+    expect(checkSignatures(signed.value)[0]?.intact).toBe(true);
+    if (withPoppler) expect(poppler("pdftotext", signed.value)).toContain("Auftragsformular");
   });
 });
 
