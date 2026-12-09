@@ -31,4 +31,13 @@ describe("a throttle", () => {
     expect(throttle("a", 4)).toEqual({ allowed: true });
     expect(throttle("c", 5)).toMatchObject({ allowed: false });
   });
+
+  // Angriff (sicherheit-pruefen zu #168, Befund 3): ständig neue Schlüssel über der Obergrenze. Das
+  // Verdrängen über `keys().next()` lief in Bun über die Lücken gelöschter Einträge (≈ 20 s).
+  it("stays linear when new keys keep coming above the limit", () => {
+    const throttle = createThrottle({ limit: 120, windowMs: 60_000 });
+    const start = performance.now();
+    for (let i = 0; i < 400_000; i++) throttle(`k${i}`, 1_000 + (i % 50_000));
+    expect(performance.now() - start).toBeLessThan(3_000);
+  });
 });
