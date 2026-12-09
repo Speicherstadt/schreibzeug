@@ -57,10 +57,11 @@ The engine is big: for a text document the browser loads about 68 MB (x2t.wasm 3
 this does not happen on every open and does not hold up the first open:
 
 - **Kept for good.** The build puts the engine into a folder named after the prepared engine,
-  `/engine/<id>/` (the start of the stamp that `engine:prepare` writes to `engine/dist/.version`,
-  a hash of release, scripts and frame pages; `apps/web/engine-plugin.ts`), and the app loads
-  it from there (`import.meta.env.ENGINE_PATH`, `apps/web/src/editor/engine.ts`). A new engine gets
-  a new name, so the server sends the engine and the app's own scripts (`/assets/`,
+  `/engine/<id>/` (a hash of the stamp that `engine:prepare` writes to `engine/dist/.version`,
+  itself a hash of release, scripts and frame pages, and of the Content-Security-Policy of the
+  engine's frames; `apps/web/engine-plugin.ts`), and the app loads it from there
+  (`import.meta.env.ENGINE_PATH`, `apps/web/src/editor/engine.ts`). A new engine or a new policy for
+  it gets a new name (a browser keeps the headers with the file), so the server sends the engine and the app's own scripts (`/assets/`,
   named after their content) with `Cache-Control: immutable` for a year; everything else, above all
   `index.html`, with `no-cache` and an `ETag`, which the browser checks every time and gets 304 for
   as long as nothing has changed (`apps/server/src/web.ts`). If you open a document a second time,

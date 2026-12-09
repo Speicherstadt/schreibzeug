@@ -87,9 +87,8 @@ export const API_POLICY = "default-src 'none'; frame-ancestors 'none'";
 export const securityHeaders = () =>
   createMiddleware(async (c, next) => {
     await next();
-    // Nach der Antwort, nicht nach der Anfrage: Ein übernommener WebSocket (101) hat keine Seite zu
-    // schützen, und `new Response` (c.header auf einer fertigen Antwort) nimmt 101 nicht überall.
-    if (c.res.status === 101) return;
+    // Auch nach einem WebSocket-Upgrade: hono/bun antwortet dann mit einer Platzhalter-Antwort (200),
+    // die Bun verwirft (test/security-headers.test.ts).
     if (!c.res.headers.has("content-security-policy")) c.header("content-security-policy", API_POLICY);
     c.header("x-content-type-options", "nosniff");
     c.header("referrer-policy", "same-origin");

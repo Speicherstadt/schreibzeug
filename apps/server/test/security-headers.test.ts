@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
+import { createBunWebSocket } from "hono/bun";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { API_POLICY, appPolicy, ENGINE_INLINE_SCRIPTS, securityHeaders } from "../src/security-headers";
 import { webRoutes } from "../src/web";
@@ -144,12 +145,27 @@ describe("the API's headers", () => {
     expect(answer.headers.get("referrer-policy")).toBe("same-origin");
   });
 
-  it("leaves a WebSocket's upgrade (101) alone", async () => {
-    const sockets = new Hono()
-      .use(securityHeaders())
-      .get("/api/collab/x", () => new Response(null, { status: 101 }));
-    const upgrade = await sockets.request("/api/collab/x", { headers: { upgrade: "websocket" } });
-    expect(upgrade.status).toBe(101);
-    expect(upgrade.headers.get("content-security-policy")).toBeNull();
+  // Wie main.ts: hono/bun übernimmt die Verbindung in server.upgrade und gibt eine Platzhalter-
+  // Antwort zurück, die Bun verwirft; die Header darauf stören den Socket nicht.
+  it("lets a WebSocket through, as Bun upgrades it", async () => {
+    const { upgradeWebSocket, websocket } = createBunWebSocket();
+    const sockets = new Hono().use(securityHeaders()).get(
+      "/api/collab/x",
+      upgradeWebSocket(() => ({ onMessage: (event, ws) => ws.send(`echo ${event.data}`) })),
+    );
+    const server = Bun.serve({ port: 0, fetch: sockets.fetch, websocket });
+    try {
+      const socket = new WebSocket(`ws://localhost:${server.port}/api/collab/x`);
+      const answer = new Promise<string>((resolve, reject) => {
+        socket.addEventListener("message", (event) => resolve(String(event.data)));
+        socket.addEventListener("error", () => reject(new Error("the socket failed")));
+      });
+      await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }));
+      socket.send("hallo");
+      expect(await answer).toBe("echo hallo");
+      socket.close();
+    } finally {
+      await server.stop(true);
+    }
   });
 });
