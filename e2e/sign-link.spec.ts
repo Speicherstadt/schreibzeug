@@ -297,3 +297,38 @@ test("when sending the signature fails, the dialog stays with the drawing and sa
   await action.click();
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Unterschrieben");
 });
+
+test("while the signature is on its way, a second click does not send it again", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const guest = await guestPage(browser, baseURL);
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+  await expect(guest.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  let sent = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await guest.route("**/api/sign/*/sign", async (route) => {
+    sent += 1;
+    await held;
+    await route.continue();
+  });
+  await guest.getByRole("button", { name: "Unterschreiben …" }).click();
+  await drawSignature(guest);
+  const action = guest
+    .getByRole("dialog", { name: "Unterschreiben" })
+    .getByRole("button", { name: "Unterschreiben und abschließen" });
+  await action.click();
+  await expect(action).toHaveAttribute("aria-busy", "true");
+  // Der Knopf bleibt bedienbar (der Fokus soll im Dialog bleiben), schickt aber nichts mehr.
+  await action.click();
+  release();
+  await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Unterschrieben");
+  expect(sent).toBe(1);
+});
