@@ -1,11 +1,12 @@
 import type { FileNode } from "@schreibzeug/files-api";
-import { useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { editorOf, isLegacyFile, kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { VIEWS } from "./editor-views";
+import { type FileActions, withoutCopy } from "./file-menu";
 import { Failure, Loading } from "./page-states";
 import { useEditorPage } from "./use-editor-page";
 import { VersionBar } from "./version-bar";
@@ -34,6 +35,8 @@ export const VersionPage = ({
     queryFn: () => commands.content(fileId, version),
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
+    // Eine Version, die es nicht gibt (ausgedünnt, alter Link), meldet das sofort.
+    retry: false,
   });
   const page = useEditorPage({
     name: node.name,
@@ -43,6 +46,28 @@ export const VersionPage = ({
     onRestored: () => void navigate({ to: "/edit/$fileId", params: { fileId }, replace: true }),
   });
 
+  return (
+    <div className="flex h-full flex-col">
+      <VersionBar file={node} number={version} />
+      <div className="min-h-0 flex-1">
+        <VersionView node={node} content={content} actions={withoutCopy(page.actions)} page={page} />
+      </div>
+      {page.dialogs}
+    </div>
+  );
+};
+
+const VersionView = ({
+  node,
+  content,
+  actions,
+  page,
+}: {
+  node: FileNode;
+  content: UseQueryResult<Uint8Array>;
+  actions: FileActions;
+  page: ReturnType<typeof useEditorPage>;
+}) => {
   if (content.isPending) return <Loading />;
   if (content.isError) return <Failure message={messageOf(content.error)} />;
   const editor = editorOf(kindOf(node));
@@ -50,18 +75,12 @@ export const VersionPage = ({
     return <Failure message={m.edit_page_unsupported()} />;
   const View = VIEWS[editor];
   return (
-    <div className="flex h-full flex-col">
-      <VersionBar file={node} number={version} />
-      <div className="min-h-0 flex-1">
-        <View
-          file={{ name: node.name, bytes: content.data, readOnly: true }}
-          name={node.name}
-          onSave={saveNothing}
-          fileActions={page.actions}
-          onCreateFile={async (name, bytes, type) => (await page.createFile(name, bytes, type)).name}
-        />
-      </div>
-      {page.dialogs}
-    </div>
+    <View
+      file={{ name: node.name, bytes: content.data, readOnly: true }}
+      name={node.name}
+      onSave={saveNothing}
+      fileActions={actions}
+      onCreateFile={async (name, bytes, type) => (await page.createFile(name, bytes, type)).name}
+    />
   );
 };

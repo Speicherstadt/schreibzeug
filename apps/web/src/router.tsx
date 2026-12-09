@@ -229,4 +229,8 @@ declare module "@tanstack/react-router" {
   interface Register {
     router: ReturnType<typeof createAppRouter>;
   }
+  interface HistoryState {
+    /** Die Version, die die Versionsleiste gerade wiederhergestellt hat (editor/version-bar.tsx). */
+    restoredVersion?: number;
+  }
 }

@@ -1,15 +1,15 @@
 import type { FileNode, FileVersion } from "@schreibzeug/files-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { Download, Eye, Pin, PinOff, RotateCcw } from "lucide-react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
-import { formatChanged, formatSize } from "../lib/format";
+import { formatDayTime, formatSize } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
 import { Dialog } from "../ui/dialog";
-import { authorLabel } from "./version-view";
+import { authorLabel, versionParamOf } from "./version-view";
 
 export type VersionsDialogProps = {
   file: FileNode;
@@ -36,6 +36,7 @@ const ICON_LINK = buttonClass("ghost");
 const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "open">) => {
   const { queries, commands } = useFiles();
   const versions = useQuery(queries.versions(file.id));
+  const shown = useShownVersion(file.id);
   const restore = useFileMutation((number: number) => commands.restoreVersion(file.id, number));
   const client = useQueryClient();
   const keep = useMutation({
@@ -66,8 +67,13 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
               data-version={version.number}
               className="flex items-center gap-3 border-b border-[var(--border)] py-2 last:border-b-0"
             >
-              <VersionSummary version={version} current={current} />
-              <VersionLinks file={file} number={version.number} onView={onClose} />
+              <VersionSummary version={version} current={current} shown={version.number === shown} />
+              <VersionLinks
+                file={file}
+                number={version.number}
+                shown={version.number === shown}
+                onView={onClose}
+              />
               {file.role !== "view" && (
                 <Button
                   variant="ghost"
@@ -113,32 +119,69 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
   );
 };
 
-/** Nummer, Kennzeichen „aktuell“ und „behalten“, darunter Zeitpunkt, Autor und Größe. */
-const VersionSummary = ({ version, current }: { version: FileVersion; current: boolean }) => (
+/** Die ältere Version, die der Editor hinter dem Dialog gerade zeigt (`/edit/:id?version=n`). */
+const useShownVersion = (fileId: string): number | undefined =>
+  versionParamOf(
+    useLocation({
+      select: (location) => (location.pathname.endsWith(`/edit/${fileId}`) ? location.searchStr : ""),
+    }),
+  );
+
+/** Nummer, Kennzeichen „aktuell“, „angezeigt“ und „behalten“, darunter Zeitpunkt, Autor und Größe. */
+const VersionSummary = ({
+  version,
+  current,
+  shown,
+}: {
+  version: FileVersion;
+  current: boolean;
+  shown: boolean;
+}) => (
   <span className="flex min-w-0 flex-1 flex-col">
     <span className="text-sm font-medium">
       {m.versions_dialog_version({ number: String(version.number) })}
-      {current && (
-        <span className="ml-2 text-xs font-normal text-[var(--muted-foreground)]">
-          {m.versions_dialog_current()}
-        </span>
-      )}
-      {version.kept && (
-        <span className="ml-2 text-xs font-normal text-[var(--muted-foreground)]">
-          {m.versions_dialog_kept()}
-        </span>
-      )}
+      {[
+        current && m.versions_dialog_current(),
+        shown && m.versions_dialog_shown(),
+        version.kept && m.versions_dialog_kept(),
+      ]
+        .filter((mark) => typeof mark === "string")
+        .map((mark) => (
+          <span key={mark} className="ml-2 text-xs font-normal text-[var(--muted-foreground)]">
+            {mark}
+          </span>
+        ))}
     </span>
-    <span className="text-xs text-[var(--muted-foreground)]">
-      {[formatChanged(version.createdAt), authorLabel(version.author), formatSize(version.size)]
-        .filter(Boolean)
-        .join(" · ")}
+    {/* Teile ohne Umbruch in sich („1,8 KB“), umgebrochen wird zwischen ihnen. */}
+    <span className="flex flex-wrap gap-x-1 text-xs text-[var(--muted-foreground)]">
+      {[formatDayTime(version.createdAt), authorLabel(version.author), formatSize(version.size)]
+        .filter((part) => part !== null)
+        .map((part, index) => (
+          <span key={part} className="whitespace-nowrap">
+            {index > 0 && "· "}
+            {part}
+          </span>
+        ))}
     </span>
   </span>
 );
 
-/** Ansehen im Editor (schließt den Dialog) und Herunterladen: für alle, die die Datei sehen. */
-const VersionLinks = ({ file, number, onView }: { file: FileNode; number: number; onView: () => void }) => {
+/**
+ * Ansehen im Editor (schließt den Dialog; für die aktuelle Version leitet die Edit-Seite auf den
+ * Editor wie sonst um, auch wenn die Liste hier nicht mehr frisch ist) und Herunterladen: für alle,
+ * die die Datei sehen.
+ */
+const VersionLinks = ({
+  file,
+  number,
+  shown,
+  onView,
+}: {
+  file: FileNode;
+  number: number;
+  shown: boolean;
+  onView: () => void;
+}) => {
   const { commands } = useFiles();
   return (
     <>
@@ -148,6 +191,7 @@ const VersionLinks = ({ file, number, onView }: { file: FileNode; number: number
         search={{ version: number }}
         onClick={onView}
         aria-label={m.versions_dialog_view({ number: String(number) })}
+        {...(shown ? { "aria-current": "page" as const } : {})}
         className={ICON_LINK}
       >
         <Eye size={15} />

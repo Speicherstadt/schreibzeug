@@ -1,5 +1,6 @@
 import type { FileNode, SessionSave } from "@schreibzeug/files-api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Navigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
@@ -12,6 +13,7 @@ import type { OpenedFile } from "./opened-file";
 import { Failure, Loading } from "./page-states";
 import { useEditorPage } from "./use-editor-page";
 import { useSessionFile } from "./use-session-file";
+import { RestoredNotice } from "./version-bar";
 import { VersionPage } from "./version-page";
 
 /** CodeMirror and its Markdown come with the first text file opened, not with every page. */
@@ -27,14 +29,21 @@ export const EditPage = ({ fileId, version }: { fileId: string; version?: number
   const { data, error } = useQuery(queries.node(fileId));
   // Once known, a failed refresh of the node (lists refresh after every save) keeps the editor open.
   if (!data) return error ? <Failure message={messageOf(error)} /> : <Loading />;
+  // Die aktuelle Version ist keine ältere: sie öffnet der Editor wie sonst.
+  if (version !== undefined && version === data.version)
+    return <Navigate to="/edit/$fileId" params={{ fileId }} replace />;
   if (isTextFile(data))
     return (
       <Suspense fallback={<Loading />}>
         <TextPage fileId={fileId} node={data} version={version} />
+        {version === undefined && <RestoredNotice />}
       </Suspense>
     );
   return version === undefined ? (
-    <SessionPage fileId={fileId} node={data} />
+    <>
+      <SessionPage fileId={fileId} node={data} />
+      <RestoredNotice />
+    </>
   ) : (
     <VersionPage fileId={fileId} node={data} version={version} />
   );

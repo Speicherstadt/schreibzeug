@@ -7,6 +7,7 @@ import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
 import { kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
+import { withoutCopy } from "./file-menu";
 import { Failure, Loading } from "./page-states";
 import { TextView } from "./text-view";
 import { useEditorPage } from "./use-editor-page";
@@ -67,35 +68,37 @@ export const TextPage = ({
     throw new Error(m.text_page_no_copy_name());
   };
 
-  if (opened.status === "loading") return <Loading />;
-  if (opened.status === "error") return <Failure message={opened.message} />;
-  const view = (
-    <TextView
-      // A reloaded or restored version is a new text: the editor starts over with it.
-      key={`${fileId}:${generation}`}
-      file={opened.file}
-      name={node.name}
-      markdown={kindOf(node) === "md"}
-      // Eine ältere Version wird nur angesehen: Speichern machte sie zur neuesten.
-      readOnly={node.role === "view" || version !== undefined}
-      onStore={store}
-      fileActions={page.actions}
-      onRename={page.onRename}
-      onReload={reload}
-      onSaveCopy={saveCopy}
-    />
-  );
+  const content = () => {
+    if (opened.status === "loading") return <Loading />;
+    if (opened.status === "error") return <Failure message={opened.message} />;
+    return (
+      <TextView
+        // A reloaded or restored version is a new text: the editor starts over with it.
+        key={`${fileId}:${generation}`}
+        file={opened.file}
+        name={node.name}
+        markdown={kindOf(node) === "md"}
+        // Eine ältere Version wird nur angesehen: Speichern machte sie zur neuesten.
+        readOnly={node.role === "view" || version !== undefined}
+        onStore={store}
+        fileActions={version === undefined ? page.actions : withoutCopy(page.actions)}
+        onRename={page.onRename}
+        onReload={reload}
+        onSaveCopy={saveCopy}
+      />
+    );
+  };
   if (version === undefined)
     return (
       <>
-        {view}
+        {content()}
         {page.dialogs}
       </>
     );
   return (
     <div className="flex h-full flex-col">
       <VersionBar file={node} number={version} />
-      <div className="min-h-0 flex-1">{view}</div>
+      <div className="min-h-0 flex-1">{content()}</div>
       {page.dialogs}
     </div>
   );
