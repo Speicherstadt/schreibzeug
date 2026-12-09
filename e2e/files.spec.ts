@@ -96,8 +96,12 @@ test.describe("files", () => {
     const own = await openOwnFolder(page, testInfo);
     await createFolder(page, "Weg damit");
 
+    await createFolder(page, "Bleibt");
     await rowAction(page, "Weg damit", "In den Papierkorb");
     await expect(row(page, "Weg damit")).toHaveCount(0);
+    // Said and seen; the keyboard goes on in the list, not at the top of the page.
+    await expect(page.getByTestId("node-table-status")).toHaveText("„Weg damit“ in den Papierkorb gelegt");
+    await expect(row(page, "Bleibt").getByRole("link", { name: "Bleibt" })).toBeFocused();
 
     await page.getByRole("link", { name: "Papierkorb", exact: true }).click();
     await page.getByRole("button", { name: "Weg damit wiederherstellen" }).click();
@@ -230,11 +234,32 @@ test.describe("files", () => {
     await page.route("**/api/files/*/copy", (route) => route.fulfill({ status: 500, body: "kaputt" }));
     await rowAction(page, "hello.docx", "Kopie erstellen");
     const alert = page.getByRole("alert");
-    await expect(alert).toHaveText("Der Server antwortet nicht wie erwartet (HTTP 500).");
+    await expect(alert).toContainText(
+      "Kopie von „hello.docx“ fehlgeschlagen: Der Server antwortet nicht wie erwartet (HTTP 500).",
+    );
     await page.mouse.move(0, 0);
     await page.locator("body").click({ position: { x: 5, y: 5 } });
     expect(await readable(alert)).toBe(true);
+    // The same failure again is a new alert, heard again; it stays until it is closed.
+    await alert.evaluate((element) => element.setAttribute("data-heard", ""));
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(page.locator('[role="alert"]:not([data-heard])')).toHaveCount(1);
+    await page.waitForTimeout(6500);
+    await expect(alert).toBeVisible();
+    await alert.getByRole("button", { name: "Schließen" }).click();
+    await expect(alert).toHaveCount(0);
     await page.unroute("**/api/files/*/copy");
+
+    // The menu with the keyboard (APG menu button): the first entry gets the focus, Escape goes back.
+    await rowMenuButton(page, "hello.docx").focus();
+    await page.keyboard.press("Enter");
+    const rowMenu = page.getByRole("menu", { name: "Aktionen für hello.docx" });
+    await expect(rowMenu.getByRole("menuitem", { name: "Herunterladen" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(rowMenu.getByRole("menuitem", { name: "Kopie erstellen" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(rowMenu).toHaveCount(0);
+    await expect(rowMenuButton(page, "hello.docx")).toBeFocused();
 
     // A folder is neither copied nor downloaded (a ZIP is not part of #148).
     await rowMenuButton(page, "Ablage").click();

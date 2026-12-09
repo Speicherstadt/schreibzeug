@@ -304,19 +304,27 @@ test.describe("on a small phone (360 px)", () => {
     await expectFitsTheScreen(page, 360);
 
     // The columns for the date and the size are hidden; their order is chosen from a menu.
-    const sort = page.getByRole("button", { name: "Sortieren", exact: true });
+    const sort = page.getByRole("button", { name: /^Sortieren/ });
+    await expect(sort).toHaveAccessibleName("Sortieren: Name, aufsteigend");
     await expectFingerSized(sort);
-    await expectFingerSized(page.getByRole("columnheader", { name: "Name" }).getByRole("button"));
+    await expectFingerSized(
+      page.getByRole("columnheader", { name: "Name", exact: true }).getByRole("button"),
+    );
     await sort.click();
-    const sortMenu = page.getByRole("menu", { name: "Sortieren" });
+    const sortMenu = page.getByRole("menu", { name: /^Sortieren/ });
     await expect(sortMenu.getByRole("menuitemcheckbox", { name: "Name" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
     await expectFingerSized(sortMenu.getByRole("menuitemcheckbox", { name: "Geändert" }));
     await sortMenu.getByRole("menuitemcheckbox", { name: "Geändert" }).click();
-    await expect(page.getByRole("columnheader", { name: "Name" })).not.toHaveAttribute("aria-sort");
+    await expect(page.getByRole("columnheader", { name: "Name", exact: true })).not.toHaveAttribute(
+      "aria-sort",
+    );
     await expect(page.getByTestId("node-table-status")).toHaveText("Sortiert nach Geändert, absteigend");
+    // Without the columns, the button itself says how the list is sorted.
+    await expect(sort).toHaveText("Geändert");
+    await expect(sort).toHaveAccessibleName("Sortieren: Geändert, absteigend");
 
     const more = rowMenuButton(page, "hello.docx");
     await expect(more).toBeVisible();
@@ -331,11 +339,36 @@ test.describe("on a small phone (360 px)", () => {
     await expect(row(page, "hello (Kopie).docx")).toBeVisible();
     await expectFitsTheScreen(page, 360);
 
+    // The menu of the last row opens upwards when there is no room below it.
+    const last = page.getByTestId("node-table").locator("tbody tr").last();
+    await last.getByRole("button", { name: /^Aktionen für/ }).click();
+    const lastMenu = page.getByRole("menu", { name: /^Aktionen für/ });
+    const lastBox = await lastMenu.boundingBox();
+    expect(lastBox && lastBox.y >= 0 && lastBox.y + lastBox.height <= 740).toBe(true);
+    await page.keyboard.press("Escape");
+
     // The trash is the same table: its button, too, is a finger's size.
     await rowAction(page, "hello (Kopie).docx", "In den Papierkorb");
     await page.goto("/trash");
     await expectFingerSized(page.getByRole("button", { name: "hello (Kopie).docx wiederherstellen" }));
     await expectFitsTheScreen(page, 360);
+  });
+});
+
+test.describe("on a tablet without a mouse (820 px)", () => {
+  test.use({ viewport: { width: 820, height: 1180 } });
+
+  test("the row's buttons are there to see, with nothing to hover over", async ({ page }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    await upload(page, helloDocx, "hello.docx");
+    const opacity = await rowMenuButton(page, "hello.docx").evaluate((element) => {
+      let value = 1;
+      for (let each: Element | null = element; each; each = each.parentElement)
+        value *= Number(getComputedStyle(each).opacity);
+      return value;
+    });
+    expect(opacity).toBe(1);
   });
 });
 
