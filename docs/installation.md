@@ -94,9 +94,7 @@ The server sends its own security headers with every answer, whatever proxy is i
   gets `default-src 'none'; frame-ancestors 'none'`.
 - `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`.
 
-The development server sends the same policy (`apps/web/csp-plugin.ts`), and the E2E run fails on
-anything it refuses (`e2e/csp-reports.ts`). A proxy in front passes them on
-([Behind a reverse proxy](#behind-a-reverse-proxy)).
+A proxy in front passes them on ([Behind a reverse proxy](#behind-a-reverse-proxy)).
 
 To build the image yourself from the repository:
 
