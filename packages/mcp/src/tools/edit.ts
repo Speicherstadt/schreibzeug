@@ -33,7 +33,10 @@ const run = async (context: ToolContext, fileId: string, command: AgentCommand) 
     context,
     fileId,
     mapOutcome(
-      await json(context.api(`/api/files/${fileId}/agent`, withJson("POST", { command })), agentResultSchema),
+      await json(
+        context.api(`/api/files/${fileId}/agent`, withJson<{ command: AgentCommand }>("POST", { command })),
+        agentResultSchema,
+      ),
       (result) => result.text,
     ),
   );

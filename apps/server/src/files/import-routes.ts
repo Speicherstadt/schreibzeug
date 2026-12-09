@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { AuthEnv } from "../session/context";
 import { checkLink, fetchLinked, importName } from "./import";
 import * as repository from "./repository";
-import { respond, validate } from "./routes";
+import { refuse, respond, validate } from "./routes";
 import { toFileNode } from "./serialize";
 import { createStoredFile, type StoreDeps } from "./store";
 
@@ -25,14 +25,14 @@ export const importRoutes = ({ db, blobs, maxUploadBytes, importOrigins, importT
     const user = c.var.user.id;
     // Nothing is fetched for a link the server may not fetch or a file it could not store.
     const link = checkLink(url, importOrigins);
-    if (!link.ok) return respond(c, link, () => null);
+    if (!link.ok) return refuse(c, link.error);
     const parent = repository.findTargetFolder(db, user, parentId);
-    if (!parent.ok) return respond(c, parent, () => null);
+    if (!parent.ok) return refuse(c, parent.error);
     const fetched = await fetchLinked(link.value, {
       maxBytes: maxUploadBytes,
       ...(importTimeoutMs === undefined ? {} : { timeoutMs: importTimeoutMs }),
     });
-    if (!fetched.ok) return respond(c, fetched, () => null);
+    if (!fetched.ok) return refuse(c, fetched.error);
     const created = await createStoredFile(
       { db, blobs },
       user,

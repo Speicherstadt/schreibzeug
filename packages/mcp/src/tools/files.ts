@@ -1,13 +1,17 @@
 import {
+  type CreateFolder,
+  type CreateInvite,
   type FileNode,
   folderListingSchema,
   inviteSchema,
   nodeIdSchema,
   nodeNameSchema,
   nodeSchema,
+  type PutShare,
   sharedNodeSchema,
   shareRoleSchema,
   shareSchema,
+  type UpdateNode,
   versionSchema,
 } from "@schreibzeug/files-api";
 import { z } from "zod";
@@ -115,7 +119,7 @@ export const createFolder = defineTool({
   },
   writes: true,
   run: async ({ api, origin }, input) =>
-    mapOutcome(await json(api("/api/folders", withJson("POST", input)), nodeSchema), (node) =>
+    mapOutcome(await json(api("/api/folders", withJson<CreateFolder>("POST", input)), nodeSchema), (node) =>
       asText(presentNode(origin, node)),
     ),
 });
@@ -127,8 +131,9 @@ export const rename = defineTool({
   input: { id, name: nodeNameSchema.describe("Der neue Name") },
   writes: true,
   run: async ({ api, origin }, { id, name }) =>
-    mapOutcome(await json(api(`/api/nodes/${id}`, withJson("PATCH", { name })), nodeSchema), (node) =>
-      asText(presentNode(origin, node)),
+    mapOutcome(
+      await json(api(`/api/nodes/${id}`, withJson<UpdateNode>("PATCH", { name })), nodeSchema),
+      (node) => asText(presentNode(origin, node)),
     ),
 });
 
@@ -143,8 +148,9 @@ export const move = defineTool({
   },
   writes: true,
   run: async ({ api, origin }, { id, parentId }) =>
-    mapOutcome(await json(api(`/api/nodes/${id}`, withJson("PATCH", { parentId })), nodeSchema), (node) =>
-      asText(presentNode(origin, node)),
+    mapOutcome(
+      await json(api(`/api/nodes/${id}`, withJson<UpdateNode>("PATCH", { parentId })), nodeSchema),
+      (node) => asText(presentNode(origin, node)),
     ),
 });
 
@@ -256,7 +262,7 @@ export const share = defineTool({
     if (!asked.ok) return asked;
     return mapOutcome(
       await json(
-        context.api(`/api/nodes/${id}/shares`, withJson("PUT", { email, role })),
+        context.api(`/api/nodes/${id}/shares`, withJson<PutShare>("PUT", { email, role })),
         shareSchema.array(),
       ),
       (list) => asText({ sharedWith: list.map(presentShare) }),
@@ -288,7 +294,10 @@ export const createLink = defineTool({
     );
     if (!asked.ok) return asked;
     return mapOutcome(
-      await json(context.api(`/api/nodes/${id}/invites`, withJson("POST", { role, days })), inviteSchema),
+      await json(
+        context.api(`/api/nodes/${id}/invites`, withJson<CreateInvite>("POST", { role, days })),
+        inviteSchema,
+      ),
       (invite) =>
         asText({
           link: `${context.origin}/invite/${invite.token}`,
