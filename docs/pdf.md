@@ -93,17 +93,23 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    (`src/xref.ts`); what pdf-lib read beyond that, no reader reaches, so it is dropped. Otherwise
    the update could rewrite and sign something no reader showed before. For the same reason it
    refuses a PDF a reader could enter elsewhere than through the last startxref: a header not at
-   byte 0 (7.5.2), anything but white space after the last %%EOF (7.5.5), and a linearized PDF
-   (its first object, found as a reader finds it, skipping comments, is a dictionary with
-   /Linearized and an /L equal to the file length, Table F.1) whose startxref does not point to the
-   first-page cross-reference section or whose /T does not point to the first entry of the main
-   one (F.3.11); /Linearized anywhere else in the first 1024 bytes is refused as well. Where it
-   reads the structure of a table (subsection headers, the trailer), it skips comments as a reader
-   does (7.2.3).
+   byte 0 (7.5.2), anything but white space after the last %%EOF (7.5.5), and a file a reader could
+   read as linearized from somewhere else than startxref. Poppler does that when /L, an integer, equals
+   the file length (`Linearization.cc`, `PDFDoc.cc` in poppler 24.02): it then reads the
+   cross-references right after the first “endobj” in the first 1024 bytes, found without its lexer.
+   So the PDF is refused if a cross-reference section starts there, startxref points elsewhere, and
+   the file length appears anywhere in the file as digits, as every such /L must, however it is
+   written. A freshly linearized PDF has its startxref there (F.3.11) and is signed; one with an
+   update appended has an /L that no longer matches and is signed too, unless its length happens to
+   appear as digits (none of 600 signed variants of the files in `test-files` did). Where it reads the
+   structure of a table (subsection headers, the trailer), it skips comments as a reader does
+   (7.2.3).
    What this does not cover: a reader that parses broken syntax differently from pdf-lib (both
-   views here come from pdf-lib's parser), a reader older than PDF 1.5 that ignores /XRefStm
-   (7.5.8.4), and a reader's own repair of a file it considers damaged. The checks were made
-   against Poppler; Acrobat and the engine were not tried.
+   views here come from pdf-lib's parser); a reader older than PDF 1.5 that ignores /XRefStm
+   (7.5.8.4); a reader's own repair of a file it considers damaged, including Poppler's, which then
+   reads the linearized cross-references for any positive /L (`PDFDoc.cc` 254–259, 706–716); and
+   other readers' rules for linearized files. Only Poppler was rebuilt and tried; Acrobat, pdf.js
+   and the engine were not.
 3. The PDF view saves the signed PDF as the newest version and opens it. An unsigned PDF is
    signed as the engine saves it; a signed one as it was opened, because the engine would write it
    anew and break its signatures. If a signed PDF was changed since it was opened, it is not
@@ -259,9 +265,10 @@ and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certifie
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 `test/angriff.test.ts`, `test/umgehung.test.ts` and `test/einstieg.test.ts` hide a second copy of
 a page or of /Annots behind %%EOF, in an update its cross-references do not name, behind a stream
-or a cross-reference stream, beyond /Size, or behind the first-page section of a linearized PDF,
-and check that it is not signed; every PDF in `test-files` and a linearized PDF built after F.3
-still sign.
+or a cross-reference stream, beyond /Size, or behind the first “endobj” of a file that reads as
+linearized (also written as `+7 0 obj` or `/Lineari#7aed`, or hidden in a string), and check that
+it is not signed; every PDF in `test-files`, a linearized PDF built after F.3 and one with an update
+after it still sign.
 `e2e/pdf-invoice.spec.ts` opens `test-files/rechnung.pdf` (a ZUGFeRD invoice, written by
 `test-files/rechnung.ts`), checks the card and the XML download and that the
 invoice is kept on save; `packages/einvoice/test` reads CII, ZUGFeRD 2 BASIC WL, UBL and a
