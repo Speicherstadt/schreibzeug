@@ -5,6 +5,7 @@ import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { cspPlugin } from "./csp-plugin";
 import { enginePlugin } from "./engine-plugin";
 import { ocrPlugin } from "./ocr-plugin";
 
@@ -21,6 +22,8 @@ export default defineConfig(({ mode }) => ({
   // The demo (src/demo) is served from GitHub Pages next to the docs; DEMO_BASE=/ serves it at the root.
   base: mode === "demo" ? (process.env.DEMO_BASE ?? "/demo/") : "/",
   plugins: [
+    // Zuerst, damit sein Header auf jeder Antwort steht, auch auf den Dateien der Engine.
+    cspPlugin(),
     react(),
     tailwindcss(),
     // The interface texts (messages/de.json, messages/en.json) as functions in src/paraglide; the
