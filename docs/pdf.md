@@ -81,7 +81,7 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    (`/Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached`, a /Contents of 16 KB of zeros, a
    /ByteRange of placeholders) to the file as an incremental update (ISO 32000-1 7.5.6,
    `src/update.ts`): the new and changed objects, a cross-reference section for just them in the
-   kind of the previous one (a table, or a cross-reference stream if the file uses only those,
+   kind of the section startxref points to (a table or a cross-reference stream,
    7.5.8.1) and a trailer with the entries of the previous one, a new /Size, /Prev and a new second
    half of /ID (14.4); /XRefStm and the entries only a cross-reference stream has are not carried
    over. The bytes before stay as they are. It then fills in the byte range around /Contents and a
@@ -126,6 +126,7 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
       the linearized cross-references for any positive /L (`PDFDoc.cc` 254–259, 706–716);
     - other readers' rules for linearized files: only Poppler's were rebuilt and tried; Acrobat,
       pdf.js and the engine were not.
+
 3. The PDF view saves the signed PDF as the newest version and opens it. An unsigned PDF is
    signed as the engine saves it; a signed one as it was opened, because the engine would write it
    anew and break its signatures. If a signed PDF was changed since it was opened, it is not
