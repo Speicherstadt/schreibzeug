@@ -43,6 +43,22 @@ for (const scheme of ["light", "dark"] as const) {
     await page.goto("/search?q=Barrierefrei");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Barrierefrei");
     expect(await violations(page), "search").toEqual([]);
+    // axe leaves out placeholders; this one carries the hint, so it has the muted text colour (4.5:1).
+    const placeholder = await page
+      .getByRole("searchbox", { name: "Dateien suchen" })
+      .evaluate((input) => [
+        getComputedStyle(input, "::placeholder").color,
+        getComputedStyle(document.body).getPropertyValue("--muted-foreground"),
+      ]);
+    const muted = await page.evaluate((value) => {
+      const probe = document.createElement("span");
+      probe.style.color = value;
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }, placeholder[1] ?? "");
+    expect(placeholder[0]).toBe(muted);
   });
 }
 

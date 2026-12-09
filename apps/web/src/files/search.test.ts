@@ -1,6 +1,6 @@
-import type { SearchResult } from "@schreibzeug/files-api";
+import { SEARCH_LIMIT, type SearchResult } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
-import { isSearchable, placeOf, renamableHere, searchHref, searchTermOf } from "./search";
+import { isSearchable, placeOf, renamableHere, searchHref, searchStatus, searchTermOf } from "./search";
 
 const result = (role: SearchResult["role"], path: string[]): SearchResult => ({
   id: "n1",
@@ -61,5 +61,24 @@ describe("renamableHere", () => {
 
   it("not for a node shared on its own, whose folder the server keeps from the user", () => {
     expect(renamableHere(result("edit", []))).toBe(false);
+  });
+});
+
+describe("searchStatus", () => {
+  it("says what the search is doing, for the eye and the screen reader", () => {
+    expect(searchStatus({ searchable: false, loading: false, count: undefined })).toBe(
+      "Mindestens zwei Zeichen eingeben.",
+    );
+    expect(searchStatus({ searchable: true, loading: true, count: 3 })).toBe("Sucht …");
+    expect(searchStatus({ searchable: true, loading: false, count: 0 })).toBe("Nichts gefunden.");
+    expect(searchStatus({ searchable: true, loading: false, count: 1 })).toBe("1 Treffer");
+    expect(searchStatus({ searchable: true, loading: false, count: 12 })).toBe("12 Treffer");
+  });
+
+  it("says when the server stopped at its limit", () => {
+    expect(SEARCH_LIMIT).toBe(50);
+    expect(searchStatus({ searchable: true, loading: false, count: SEARCH_LIMIT })).toBe(
+      "Nur die ersten 50 Treffer. Ein genauerer Begriff grenzt ein.",
+    );
   });
 });

@@ -18,6 +18,10 @@ test.describe("search", () => {
 
     await expect(page).toHaveURL(/\/search\?q=meyer$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Suche nach „meyer“");
+    // Said where a screen reader hears it, in a region that was there before the answer came.
+    const status = page.getByTestId("search-status");
+    await expect(status).toHaveAttribute("role", "status");
+    await expect(status).toHaveText("1 Treffer");
     const found = row(page, "Angebot Meyer.docx");
     await expect(found).toContainText(`Meine Dateien / ${own} / Kunden`);
 
@@ -30,14 +34,57 @@ test.describe("search", () => {
     await expect(found).toBeVisible();
 
     await field.fill("m");
-    await expect(page.getByText("Mindestens zwei Zeichen eingeben.")).toBeVisible();
+    await expect(status).toHaveText("Mindestens zwei Zeichen eingeben.");
     await field.fill("gibt es nicht 4711");
-    await expect(page.getByText("Nichts gefunden.")).toBeVisible();
+    await expect(status).toHaveText("Nichts gefunden.");
 
     // Typing changes the search in place: one step back leads to where the search began.
     await page.goBack();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kunden");
     await expect(field).toHaveValue("");
+  });
+
+  test("shows the earlier hits as stale while the next search loads", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Alt 1");
+    await page.goto("/search?q=Alt");
+    const table = page.getByTestId("search-results");
+    await expect(row(page, "Alt 1")).toBeVisible();
+
+    let answer: () => void = () => {};
+    await page.route("**/api/search?q=Alts*", async (route) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      await route.continue();
+    });
+    await page.getByRole("searchbox", { name: "Dateien suchen" }).fill("Alts");
+    await expect(page.getByTestId("search-status")).toHaveText("Sucht …");
+    await expect(table).toHaveAttribute("aria-busy", "true");
+    answer();
+    await expect(page.getByTestId("search-status")).toHaveText("Nichts gefunden.");
+  });
+
+  test("Enter searches at once; an input method searches only what was confirmed", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    const folderUrl = page.url();
+    const field = page.getByRole("searchbox", { name: "Dateien suchen" });
+    await expect(field).toHaveAttribute("enterkeyhint", "search");
+
+    // A word still being composed (Japanese, Chinese, …) is not a search yet.
+    await field.focus();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.imeSetComposition", { text: "めい", selectionStart: 2, selectionEnd: 2 });
+    await page.waitForTimeout(600);
+    expect(page.url()).toBe(folderUrl);
+    await cdp.send("Input.insertText", { text: "めいや" });
+    await expect(page).toHaveURL(/\/search\?q=%E3%82%81%E3%81%84%E3%82%84$/);
+
+    await field.fill("ab");
+    await field.press("Enter");
+    await expect(page).toHaveURL(/\/search\?q=ab$/, { timeout: 200 });
   });
 
   test("opens a folder it found", async ({ page }, testInfo) => {

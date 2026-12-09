@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, credentialsFor, expectEditorReady, signUp, upload } from "./app";
+import { collectErrors, credentialsFor, expectEditorReady, row, signUp, upload } from "./app";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 
@@ -24,10 +24,23 @@ test("files and the editor fit a phone's screen", async ({ page }, testInfo) => 
   await page.goto("/");
   await upload(page, helloDocx, "hello.docx");
   await expectFitsTheScreen(page);
+  await page.getByRole("button", { name: "Neuer Ordner" }).click();
+  await page.getByLabel("Name des Ordners").fill("Ein Ordner mit einem sehr langen Namen Kunde Meyer");
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await page.getByRole("link", { name: "Ein Ordner mit einem sehr langen Namen Kunde Meyer" }).click();
+  await upload(page, helloDocx, "hello.docx");
   await page.goto("/search?q=hello");
-  await expect(page.getByRole("searchbox", { name: "Dateien suchen" })).toBeInViewport();
-  await expect(page.getByRole("link", { name: "hello.docx", exact: true })).toBeVisible();
+  const field = page.getByRole("searchbox", { name: "Dateien suchen" });
+  await expect(field).toBeInViewport();
+  // A finger's height (44 px), and no key to promise on a screen without a keyboard.
+  expect((await field.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await expect(page.getByTestId("search-key-hint")).toBeHidden();
+  const hit = row(page, "hello.docx").filter({ hasText: "Meyer" });
+  await expect(hit.getByRole("link", { name: "hello.docx", exact: true })).toBeVisible();
+  // Too long for the screen, the path is cut at its start: the folder at its end stays in view.
+  expect(await lastFolderInView(page)).toBe(true);
   await expectFitsTheScreen(page);
+  await page.goto("/");
 
   await page.getByRole("link", { name: "hello.docx", exact: true }).click();
   await expectEditorReady(page, errors);
@@ -44,6 +57,22 @@ test("files and the editor fit a phone's screen", async ({ page }, testInfo) => 
   await expect(page.getByRole("toolbar", { name: "Formatierung" })).toBeInViewport();
   await expectFitsTheScreen(page);
 });
+
+/** Whether the end of the path line of the first search hit lies inside the line's box. */
+const lastFolderInView = (page: Page) =>
+  page
+    .getByTestId("search-place")
+    .first()
+    .evaluate((line) => {
+      const text = line.querySelector("bdi")?.firstChild;
+      if (!text?.textContent) return false;
+      const range = document.createRange();
+      range.setStart(text, text.textContent.length - 5);
+      range.setEnd(text, text.textContent.length);
+      const end = range.getBoundingClientRect();
+      const box = line.getBoundingClientRect();
+      return end.left >= box.left - 1 && end.right <= box.right + 1;
+    });
 
 /** Whether the engine shows the mobile view (word/Drawing/HtmlPage.js IsReaderMode); tests only. */
 const inMobileView = async (page: Page): Promise<boolean> => {
