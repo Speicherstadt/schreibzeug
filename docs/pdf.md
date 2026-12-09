@@ -357,7 +357,10 @@ what it does not, the signature only in that person's fields, the link that hold
 signing, declining, the deadline, cancelling and the trash, the frozen copy, two people signing at
 once, requests from another site, drawings that are empty or too large, the new file at the end,
 the blobs kept from collection, and how often a link and an address may ask
-(`test/throttle.test.ts` the window itself);
+(`test/throttle.test.ts` the window itself); `test/signing-races.test.ts` what may happen while a
+signature is being put into the PDF (the file goes into the trash, the request is cancelled or
+declined, the same link signs twice, the last two people sign at once) and migration 0006 over a
+database that already holds files;
 `packages/pdf-sign/test/ink.test.ts` puts a drawn signature into fields (positions worked out by
 hand, on pages turned by 0°, 90°, 180° and 270°, with a crop box, one beyond the media box and one
 with its corners the other way round), checks that an earlier signature stays valid, that
