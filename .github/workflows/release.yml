@@ -33,9 +33,25 @@ jobs:
     permissions:
       contents: read
 
+  # CHANGELOG.md und deploy/.env.example nennen die Version des Tags (#155). Auf dem Release-Commit
+  # läuft keine CI (der Push des Bots startet keine Workflows), deshalb hier, vor dem Image.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      BUN_VERSION: 1.4.5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun .checks/release-version.ts
+
   docker:
-    needs: [tested, checks]
-    if: ${{ !cancelled() && needs.tested.result == 'success' && needs.checks.result != 'failure' }}
+    needs: [tested, checks, version]
+    if: ${{ !cancelled() && needs.tested.result == 'success' && needs.checks.result != 'failure' && needs.version.result == 'success' }}
     uses: firsttris/workflows/.github/workflows/docker-release.yml@v1
     with:
       image: tristanteu/schreibzeug

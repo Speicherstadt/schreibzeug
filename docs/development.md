@@ -123,9 +123,9 @@ page:
 First a pull request names the new version: `## Unreleased` in `CHANGELOG.md` becomes
 `## X.Y.Z – <date>` (a version without changes for users says so in one line), and
 `SCHREIBZEUG_VERSION` in `deploy/.env.example` becomes `X.Y.Z`. `bun run lint`
-(`.checks/release-version.ts`) fails while `.env.example` names another version than the newest
-in the changelog, and once `package.json` has a final version without its section; a release
-candidate needs none.
+and the release (`.checks/release-version.ts`, before the Docker image) fail while
+`.env.example` names another version than the newest in the changelog, or when `package.json`
+has a final version without its section; a release candidate needs none.
 
 Then the release is one click: **Actions → Bump version → Run workflow**, with `patch`, `minor`
 or `major` (or a prerelease: `preminor` gives `v0.2.0-rc.1`, `prerelease` the next

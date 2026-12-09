@@ -51,7 +51,7 @@ once; the sign-in page then links it.
 
 ## 0.1.25 – 2026-11-20
 
-No change for users: dependency updates, Bun 1.4.5 in the image.
+No change for users: dependency updates.
 
 ## 0.1.24 – 2026-11-19
 
@@ -85,13 +85,13 @@ versions stay at `ghcr.io/firsttris/schreibzeug`, which gets no new ones. Docker
 
 ## 0.1.22 – 2026-11-18
 
-Tagged only; the image build failed, so no image or release was published. Its changes came out
-with 0.1.23.
+Tagged only; the image job was refused before it started, so no image or release was published.
+Its changes came out with 0.1.23.
 
 ## 0.1.21 – 2026-11-11
 
-Image only: the desktop build did not finish, so there are no desktop installers and no GitHub
-release.
+Image only: the Linux desktop build was cancelled, so there are no desktop installers and no
+GitHub release.
 
 - **Container hardening**: `deploy/compose.yaml` and the `docker run` examples start the server
   read-only except `/data` and `/tmp`, without capabilities and with `no-new-privileges`. The image
