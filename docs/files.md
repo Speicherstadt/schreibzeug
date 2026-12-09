@@ -135,6 +135,9 @@ take the rows (not one's own, or one of the dragged rows) shows a red dashed fra
 refuses the drop, so nothing is sent. On a touch screen rows are not dragged; a long press on a row
 selects it, as does its box, which is 44 px there.
 
+![Two files selected in a folder, with the bar for moving, downloading and the trash above the list](screenshots/selection-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![Two files selected in a folder, with the bar for moving, downloading and the trash above the list](screenshots/selection-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+
 ## Search { #search }
 
 The field at the top of the file pages (`apps/web/src/files/search-field.tsx`, the key `/` puts

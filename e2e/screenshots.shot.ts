@@ -216,6 +216,20 @@ for (const scheme of schemes) {
       await shoot(page, "files", scheme);
     });
 
+    test("selection", async ({ page }) => {
+      await page.clock.setFixedTime(NOW);
+      await page.goto("/");
+      await expect(row(page, LETTER)).toBeVisible();
+      for (const name of [LETTER, PRICES])
+        await row(page, name)
+          .getByRole("checkbox", { name: en("selection_select", { name }) })
+          .check();
+      await expect(page.getByRole("group", { name: en("selection_label") })).toBeVisible();
+      await page.mouse.move(0, 0);
+      await page.evaluate(() => document.fonts.ready);
+      await shoot(page, "selection", scheme);
+    });
+
     test("new document", async ({ page }) => {
       await page.clock.setFixedTime(NOW);
       await page.goto("/");

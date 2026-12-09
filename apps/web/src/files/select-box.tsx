@@ -28,7 +28,7 @@ export const SelectBox = ({
         // React takes the change from the click, so the click's keys come with it.
         onChange(event.target.checked, "shiftKey" in event.nativeEvent && Boolean(event.nativeEvent.shiftKey))
       }
-      className="size-4 cursor-pointer accent-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--foreground)]"
+      className="size-4 cursor-pointer accent-[var(--foreground)] dark:[color-scheme:dark] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--foreground)]"
     />
   </label>
 );
