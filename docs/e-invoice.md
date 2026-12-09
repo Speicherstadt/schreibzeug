@@ -54,8 +54,8 @@ Not yet: credit notes and corrections (a negative total is rejected), allowances
 charges (a line item with a negative price, which BR-27 forbids, is rejected), down payments,
 currencies other than the euro, XRechnung (the CIUS for public-sector buyers) and UBL.
 `@speicherstadt/einvoice` writes both, but XRechnung also needs the seller's contact with name and
-phone (BR-DE-2, BR-DE-5, BR-DE-6), which the draft doesn't have, and always a Leitweg-ID (BR-DE-15)
-and payment instructions (BR-DE-1).
+phone (BR-DE-2, BR-DE-5, BR-DE-6), which the draft doesn't have, and always a buyer reference such as the
+Leitweg-ID (BT-10, BR-DE-15) and payment instructions (BR-DE-1).
 That is what Haben, the accounting app, writes; Schreibzeug turns a document into an invoice.
 
 ## Checked against the rules { #checked-against-the-rules }
@@ -69,8 +69,8 @@ the E2E test creates, passed without a single failed assertion. In the CI, the
 `einvoice` job runs Mustang's validator (ZUGFeRD/mustangproject, the open-source library for
 ZUGFeRD) on the PDF that `e2e/e-invoice.spec.ts` creates: XML schema and rules, and the
 PDF/A-3 with veraPDF. Then the KoSIT validator (itplr-kosit/validator with the XRechnung
-configuration, scenario “EN16931 (CII)”: schema and EN 16931 rules) checks the XML from that PDF,
-as Haben checks its invoices.
+configuration, scenario “EN16931 (CII)”: schema and EN 16931 rules) checks the XML from that PDF;
+its report is kept when the job fails.
 
 ## Tests { #tests }
 

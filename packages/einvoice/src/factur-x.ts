@@ -93,7 +93,12 @@ const party = (draft: DraftParty, taxSchemes: ReturnType<typeof registrations>, 
 const seller = (draft: DraftSeller): Party =>
   party(draft, registrations(draft.vatId, draft.taxNumber), text(draft.vatId) ? "" : text(draft.taxNumber));
 
-/** BG-16: eine SEPA-Überweisung (UNTDID 4461, Code 58) auf das Konto des Verkäufers, BT-83 als Verwendungszweck. */
+/**
+ * BG-16: eine SEPA-Überweisung (UNTDID 4461, Code 58) auf das Konto des Verkäufers, BT-83 als
+ * Verwendungszweck. Ohne IBAN gibt es keine Zahlungsanweisung und damit keinen BT-83: In der
+ * UBL-Bindung (EN 16931-3-2) ist er cac:PaymentMeans/cbc:PaymentID, und eine Zahlungsanweisung
+ * braucht nach BR-49 eine Zahlungsart (BT-81).
+ */
 const paymentMeans = (draft: DraftSeller, reference: string): PaymentMeans[] => {
   const iban = text(draft.iban);
   const bic = text(draft.bic);

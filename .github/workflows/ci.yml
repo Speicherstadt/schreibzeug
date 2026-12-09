@@ -234,7 +234,7 @@ jobs:
   # The e-invoice the E2E tests made, checked by Mustang (ZUGFeRD/mustangproject): the Factur-X XML
   # against its schema and the EN 16931 rules, the PDF against PDF/A-3 (veraPDF). Its XML is then
   # checked by the KoSIT validator (scenario "EN16931 (CII)" of the XRechnung configuration), as
-  # Haben checks its invoices. See docs/e-invoice.md.
+  # the acceptance criteria of #112 ask. See docs/e-invoice.md.
   einvoice:
     needs: e2e
     runs-on: ubuntu-latest
@@ -269,7 +269,15 @@ jobs:
             grep -q '<summary status="valid"/>' result.xml
             java -jar mustang.jar --action extract --source "$file" --out "${file%.pdf}.xml"
           done
-          # The exit code is the number of invoices KoSIT does not accept.
+          # The exit code is the number of invoices KoSIT does not accept (validator v1.5.0,
+          # cmd/Validator.java: ReturnValue.createFailed with the count of failed checks).
           mkdir -p kosit
           java -jar validator/validationtool-1.5.0-standalone.jar -s configuration/scenarios.xml -r configuration \
             -o kosit --print $(find einvoices -name '*.zugferd.xml')
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kosit-reports
+          path: kosit
+          if-no-files-found: ignore
+          retention-days: 7

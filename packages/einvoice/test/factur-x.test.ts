@@ -17,7 +17,11 @@ const canonical = (xml: string): string =>
     .replaceAll("&quot;", '"')
     .trim();
 
-/** BT-23, den das Paket immer schreibt (Geschäftsprozess nach PEPPOL BIS Billing 3.0). */
+/**
+ * BT-23, den das Paket immer schreibt (Geschäftsprozess nach PEPPOL BIS Billing 3.0); im CII D16B
+ * optional (CrossIndustryInvoice_ReusableAggregateBusinessInformationEntity_100pD16B.xsd,
+ * minOccurs="0"), nach CII-SR-003 höchstens einmal.
+ */
 const BUSINESS_PROCESS =
   "<ram:BusinessProcessSpecifiedDocumentContextParameter><ram:ID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</ram:ID></ram:BusinessProcessSpecifiedDocumentContextParameter>";
 
