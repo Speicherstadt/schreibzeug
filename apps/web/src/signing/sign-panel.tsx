@@ -58,7 +58,12 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
                 variant="outline"
                 disabled={!editor}
                 aria-label={m.sign_page_show_page({ page: String(page + 1) })}
-                onClick={() => editor?.pages.goTo(page)}
+                onClick={() => {
+                  editor?.pages.goTo(page);
+                  // Am Handy liegt das PDF unter dem Text; ohne das sähe man nicht, was der Knopf tat.
+                  if (!window.matchMedia("(min-width: 768px)").matches)
+                    document.querySelector("[data-testid=signing-document]")?.parentElement?.scrollIntoView();
+                }}
               >
                 {m.sign_page_page({ page: String(page + 1) })}
               </Button>
@@ -87,11 +92,17 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
       <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.sign_page_level()}</p>
       <SignatureDialog
         open={dialog === "sign"}
-        onClose={() => setDialog(null)}
+        onClose={() => {
+          // Ein alter Fehler soll beim nächsten Öffnen nicht mehr dastehen; was unterwegs ist, bleibt.
+          if (!sign.isPending) sign.reset();
+          setDialog(null);
+        }}
         onInsert={(strokes) => sign.mutate(strokes)}
         intro={m.sign_page_pad_intro()}
         action={m.sign_page_sign_and_finish()}
         remember={false}
+        pending={sign.isPending}
+        failure={sign.error ? messageOf(sign.error) : null}
       />
       <DeclineDialog
         open={dialog === "decline"}
