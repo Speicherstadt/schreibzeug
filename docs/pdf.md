@@ -83,34 +83,43 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    `src/update.ts`): the new and changed objects, a cross-reference section for just them in the
    kind of the previous one (a table, or a cross-reference stream if the file uses only those,
    7.5.8.1) and a trailer with the entries of the previous one, a new /Size, /Prev and a new second
-   half of /ID (14.4); /XRefStm and the entries only a cross-reference stream has are not carried over. The bytes before stay as they are. It then fills in the byte
-   range around /Contents and a detached PKCS#7 signature (RFC 2315, SHA-256, with content type,
-   message digest and signing time as signed attributes) over those bytes (12.8). It refuses an
-   encrypted PDF and one certified so that no change is permitted (DocMDP with P 1, 12.8.2.2);
-   P 2 and 3 permit signing. It also refuses a PDF unless every object its cross-references point
-   to is, byte for byte, the one pdf-lib read (pdf-lib takes the last copy in the file, readers
-   follow the cross-references), streams included, and none of them lies at or beyond /Size
-   (`src/xref.ts`); what pdf-lib read beyond that, no reader reaches, so it is dropped. Otherwise
-   the update could rewrite and sign something no reader showed before. For the same reason it
-   refuses a PDF a reader could enter elsewhere than through the last startxref: a header not at
-   byte 0 (7.5.2), anything but white space after the last %%EOF (7.5.5), and a file a reader could
-   read as linearized from somewhere else than startxref. Poppler does that when the first object
-   has /Linearized and its /L, an integer, equals the file length (`Linearization.cc`, `PDFDoc.cc` in
-   poppler 24.02); the check here ignores the first condition: it then reads the
-   cross-references right after the first “endobj” in the first 1024 bytes, found without its lexer.
-   So the PDF is refused if a cross-reference section starts there, startxref points elsewhere, and
-   the file length appears anywhere in the file as digits, as every such /L must, however it is
-   written. A freshly linearized PDF has its startxref there (F.3.11) and is signed; one with an
-   update appended has an /L that no longer matches and is signed too, unless its length happens to
-   appear as digits. Where it reads the
-   structure of a table (subsection headers, the trailer), it skips comments as a reader does
-   (7.2.3).
-   What this does not cover: a reader that parses broken syntax differently from pdf-lib (both
-   views here come from pdf-lib's parser); a reader older than PDF 1.5 that ignores /XRefStm
-   (7.5.8.4); a reader's own repair of a file it considers damaged, including Poppler's, which then
-   reads the linearized cross-references for any positive /L (`PDFDoc.cc` 254–259, 706–716); and
-   other readers' rules for linearized files. Only Poppler was rebuilt and tried; Acrobat, pdf.js
-   and the engine were not.
+   half of /ID (14.4); /XRefStm and the entries only a cross-reference stream has are not carried
+   over. The bytes before stay as they are. It then fills in the byte range around /Contents and a
+   detached PKCS#7 signature (RFC 2315, SHA-256, with content type, message digest and signing time
+   as signed attributes) over those bytes (12.8).
+
+    It refuses:
+
+    - an encrypted PDF;
+    - one certified so that no change is permitted (DocMDP with P 1, 12.8.2.2); P 2 and 3 permit
+      signing;
+    - one in which an object its cross-references point to is not, byte for byte, the one pdf-lib
+      read, streams included, or lies at or beyond /Size (`src/xref.ts`). pdf-lib takes the last
+      copy in the file, readers follow the cross-references; otherwise the update could rewrite and
+      sign something no reader showed before. What pdf-lib read beyond that, no reader reaches, so
+      it is dropped. Where it reads the structure of a table (subsection headers, the trailer), it
+      skips comments as a reader does (7.2.3);
+    - for the same reason, one a reader could enter elsewhere than through the last startxref: a
+      header not at byte 0 (7.5.2), anything but white space after the last %%EOF (7.5.5), and a
+      file a reader could read as linearized from somewhere else than startxref. Poppler does that
+      when the first object has /Linearized and its /L, an integer, equals the file length
+      (`Linearization.cc`, `PDFDoc.cc` in poppler 24.02): it then reads the cross-references right
+      after the first “endobj” in the first 1024 bytes, found without its lexer. So the PDF is
+      refused if a cross-reference section starts there, startxref points elsewhere, and the file
+      length appears anywhere in the file as digits, as every such /L must, however it is written;
+      /Linearized is not looked at. A freshly linearized PDF has its startxref there (F.3.11) and is
+      signed; one with an update appended has an /L that no longer matches and is signed too,
+      unless its length happens to appear as digits.
+
+    What this does not cover:
+
+    - a reader that parses broken syntax differently from pdf-lib (both views here come from
+      pdf-lib's parser);
+    - a reader older than PDF 1.5 that ignores /XRefStm (7.5.8.4);
+    - a reader's own repair of a file it considers damaged, including Poppler's, which then reads
+      the linearized cross-references for any positive /L (`PDFDoc.cc` 254–259, 706–716);
+    - other readers' rules for linearized files: only Poppler's were rebuilt and tried; Acrobat,
+      pdf.js and the engine were not.
 3. The PDF view saves the signed PDF as the newest version and opens it. An unsigned PDF is
    signed as the engine saves it; a signed one as it was opened, because the engine would write it
    anew and break its signatures. If a signed PDF was changed since it was opened, it is not
