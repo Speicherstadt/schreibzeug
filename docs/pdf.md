@@ -105,11 +105,14 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
       when the first object has /Linearized and its /L, an integer, equals the file length
       (`Linearization.cc`, `PDFDoc.cc` in poppler 24.02): it then reads the cross-references right
       after the first “endobj” in the first 1024 bytes, found without its lexer. So the PDF is
-      refused if a cross-reference section starts there, startxref points elsewhere, and the file
-      length appears anywhere in the file as digits, as every such /L must, however it is written;
-      /Linearized is not looked at. A freshly linearized PDF has its startxref there (F.3.11) and is
-      signed; one with an update appended has an /L that no longer matches and is signed too,
-      unless its length happens to appear as digits.
+      refused if startxref points elsewhere than there and the file length appears anywhere in
+      the file as digits, as every such /L must, however it is written; what stands after that
+      “endobj” and whether there is a /Linearized are not looked at. A freshly linearized PDF has
+      its startxref there (F.3.11) and is signed; one with an update appended has an /L that no
+      longer matches and is signed too. The price: any PDF whose length happens to appear as digits
+      is refused as well, with a message of its own. Measured: 2 of 600 signed variants of the
+      files in `test-files`, 6 of 300 unsigned files made with pdf-lib and 5 of 100 signed variants
+      of a 400-page file, whose font names carry long random numbers.
 
     What this does not cover:
 
@@ -276,9 +279,9 @@ PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 `test/angriff.test.ts`, `test/umgehung.test.ts` and `test/einstieg.test.ts` hide a second copy of
 a page or of /Annots behind %%EOF, in an update its cross-references do not name, behind a stream
 or a cross-reference stream, beyond /Size, or behind the first “endobj” of a file that reads as
-linearized (also written as `+7 0 obj` or `/Lineari#7aed`, or hidden in a string), and check that
-it is not signed; every PDF in `test-files`, a linearized PDF built after F.3 and one with an update
-after it still sign.
+linearized (also written as `+7 0 obj`, `/Lineari#7aed` or `8 0obj`, or hidden in a string), and
+check that it is not signed (`test/linearisiert-stream.test.ts` too); every PDF in `test-files`, a
+linearized PDF built after F.3 and one with an update after it still sign.
 `e2e/pdf-invoice.spec.ts` opens `test-files/rechnung.pdf` (a ZUGFeRD invoice, written by
 `test-files/rechnung.ts`), checks the card and the XML download and that the
 invoice is kept on save; `packages/einvoice/test` reads CII, ZUGFeRD 2 BASIC WL, UBL and a
