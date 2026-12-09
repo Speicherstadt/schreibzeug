@@ -203,7 +203,10 @@ PDF as signed so far to download, “Cancel request”, and once it is done a li
   trash; otherwise every route answers the same `404`, so a guessed or old link learns nothing.
   Signing and declining must come from a page of this server (`Origin`, `Sec-Fetch-Site` or
   `Referer`, as for sessions, [Accounts](accounts.md#server)): another site that knows the link
-  cannot sign in the person's name.
+  cannot sign in the person's name. A link may try to sign or decline ten times a minute, a client
+  address make 120 requests to links a minute (the address as for the sign-in's rate limit,
+  [Accounts](accounts.md#sign-up)); beyond that the answer is `429` with `Retry-After`. The body of
+  a signature is at most 1 MB, with at most 200 strokes and 20,000 points.
 - **Signing** puts the drawn strokes into every field of the person (below), as an incremental
   update to the request's copy; the link then no longer holds. If two people sign at the same time,
   the second signature is put onto the first one's result (the copy moves on only from the state it
@@ -397,7 +400,8 @@ cancel one (nobody but the owner, no token that may only read the links), what a
 what it does not, the signature only in that person's fields, the link that holds no longer after
 signing, declining, the deadline, cancelling and the trash, the frozen copy, two people signing at
 once, requests from another site, drawings that are empty or too large, the new file at the end,
-and the blobs kept from collection;
+the blobs kept from collection, and how often a link and an address may ask
+(`test/throttle.test.ts` the window itself);
 `packages/pdf-sign/test/ink.test.ts` puts a drawn signature into fields (positions worked out by
 hand, on pages turned by 0°, 90°, 180° and 270°, with a crop box, one beyond the media box and one
 with its corners the other way round), checks that an earlier signature stays valid, that
