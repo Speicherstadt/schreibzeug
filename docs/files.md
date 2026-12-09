@@ -86,12 +86,15 @@ look first: names A to Z, the newest, the largest. Folders stay on top, and name
 read them (“Offer 9” before “Offer 10”, upper and lower case together). The head of the sorted
 column carries `aria-sort`, and a screen reader hears the new order. Each list remembers its own
 order in the browser (`schreibzeug.sort.folder`, `.recent`, `.shared`, `.trash`, `.search`), so
-*Recent* sorted by name stays *Recent* everywhere else. Until something is chosen a folder is A to
-Z as the server sends it, and *Recent* and the trash are newest first (in the trash, too, with
-folders on top); *Shared with me* and the
-search keep the server's order (the newest share first; files before folders, the newest first),
-and no column is marked. On a phone, where the date and the size have no column, a menu next to
-the heads chooses the column and the direction.
+*Recent* sorted by name stays *Recent* everywhere else. Until something is chosen:
+
+- a folder is A to Z, as the server sends it;
+- *Recent* and the trash are newest first;
+- *Shared with me* keeps the server's order (the newest share first) and the search too (files
+  before folders, the newest first); no column is marked.
+
+On a phone, where the date and the size have no column, a menu next to the heads chooses the column
+and the direction.
 
 At the end of a row, *Share* is a button of its own for the owner; everything else is in the menu
 “…”, as far as the role allows: *Download* (the newest version in its format) and *Make a copy*
