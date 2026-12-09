@@ -76,8 +76,9 @@ Every version records the account that saved, created, uploaded, imported, copie
 (`author_id`), and whether that came with a [personal access token](mcp.md) (`via_token`), as
 from an MCP client, rather than from the app. In shared editing that is the person whose editor saved; an edit an MCP
 client makes in an [open tab](mcp.md#editing-in-the-open-tab) is saved by that tab, so it shows as
-the person. Versions saved before the migration `0008_version_authors` have no author, and a
-deleted account leaves its versions without one.
+the person. Versions saved before the migration `0008_version_authors` have no author. The app
+cannot delete accounts ([Accounts](accounts.md#for-administrators)); an account removed from the
+database leaves its versions without one (`ON DELETE SET NULL`).
 
 `GET /files/:id/versions` gives each version `author: { name?, token }`. The name is only there
 for whom the account is visible anyway: the person themselves, and everyone with the file as long
