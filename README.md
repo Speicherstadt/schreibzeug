@@ -135,6 +135,8 @@ Pick the way that suits you:
 Then open `https://<your domain>`. More accounts come through share links or, with
 `SCHREIBZEUG_OPEN_SIGNUP=true` in `deploy/.env`, from anyone. Settings, your own reverse proxy, backups and
 updates are in the [installation guide](https://schreibzeug.app/installation.html).
+In Chrome, Edge or Safari, people can install it from there as an app with a window of its own
+([Install as an app](https://schreibzeug.app/installation.html#install-as-an-app)).
 
 ## FAQ
 

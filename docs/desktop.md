@@ -9,7 +9,9 @@ launch:
   account, no network.
 - **On a Schreibzeug server**: the app asks once for the server's address, remembers the
   last ones and then shows the server's own web app. Everything the browser can do works
-  the same, and an update of the server also updates the app's pages.
+  the same, and an update of the server also updates the app's pages. For this alone the
+  browser can also install the server's web app, without a download
+  ([Install as an app](installation.md#install-as-an-app)).
 
 ```
                       ┌─▶ http://127.0.0.1:<port> (apps/local + the web app inside the app) ─▶ ~/Documents

@@ -113,6 +113,20 @@ through the tunnel, as above.
 Just for trying it out on your own computer: `docker run -d -p 127.0.0.1:3000:3000 -v
 schreibzeug-data:/data tristanteu/schreibzeug`, then http://localhost:3000.
 
+## Install as an app { #install-as-an-app }
+
+People can install Schreibzeug from their server like an app, with a window and an icon in
+the dock or start menu of its own, without the [desktop app](desktop.md): in Chrome or Edge with
+“Install Schreibzeug” in the address bar, in Safari on macOS with “File → Add to Dock”, on iPhone
+and iPad with “Share → Add to Home Screen”. Firefox does not install web apps on the desktop.
+
+The server only needs HTTPS (or `localhost`); browsers offer nothing over plain HTTP. The
+installed app is the same web app: it needs the server, works only online and updates with
+it. Its service worker (`apps/web/public/sw.js`) handles no requests and keeps nothing, so no
+answer of the server, no document and no part of the engine stays behind in the browser.
+Inside [Kontext](kontext.md), in the desktop app and on its local server nothing is offered;
+there Kontext or the desktop app is the app.
+
 ## Settings { #settings }
 
 All settings are environment variables (`apps/server/src/config.ts`); the image sets
