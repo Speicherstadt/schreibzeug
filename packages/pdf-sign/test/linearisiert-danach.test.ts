@@ -102,7 +102,8 @@ describe("Runde 8: /L gleich der Länge nach dem Signieren", () => {
       if (!signed.ok) throw new Error(signed.error);
       const text = new TextDecoder("latin1").decode(signed.value);
       const range = (/\/ByteRange \[(\d+) (\d+) (\d+) (\d+)\]/.exec(text) ?? []).slice(1).map(Number);
-      expect(range[2]! + range[3]!).toBe(signed.value.length);
+      const [, , start = 0, rest = 0] = range;
+      expect(start + rest).toBe(signed.value.length);
       expect(range.every((n) => n < signed.value.length)).toBe(true);
     }
   }, 120_000);

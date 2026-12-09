@@ -29,6 +29,15 @@ type Entry =
 const MISMATCH =
   "Das PDF enthält Objekte, die nicht seinen Querverweisen entsprechen; signiert würde etwas anderes, als ein Leser zeigt. Schreibzeug signiert es deshalb nicht.";
 
+/** Die letzten Bytes der Datei: Trailer, „startxref“, sein Offset und „%%EOF“ (7.5.5). */
+export const TAIL_BYTES = 4096;
+
+/** Der Offset hinter dem letzten „startxref“ am Ende der Datei, NaN ohne einen. */
+export const lastStartxref = (pdf: Uint8Array): number => {
+  const tail = latin1(pdf.subarray(Math.max(0, pdf.length - TAIL_BYTES)));
+  return Number([...tail.matchAll(/startxref\s+(\d+)/g)].at(-1)?.[1] ?? Number.NaN);
+};
+
 /** Höchstens so viele Abschnitte: eine /Prev-Kette im Kreis oder ohne Ende kostet nicht beliebig. */
 const MAX_SECTIONS = 1024;
 
@@ -255,12 +264,23 @@ const LINEARIZED =
  * linearisiertes PDF hat dort seinen startxref (F.3.11), ein linearisiertes mit angehängtem Update
  * ein /L, das nicht mehr stimmt.
  */
-export const checkEntryPoints = (pdf: Uint8Array, start: number): void => {
+export const checkEntryPoints = (pdf: Uint8Array): void => {
   if (latin1(pdf.subarray(0, 5)) !== "%PDF-") refuse(MISMATCH);
   const end = new RegExp(`startxref[${SPACE}]+\\d+[${SPACE}]+%%EOF[${SPACE}]*$`);
   if (!end.test(latin1(pdf.subarray(Math.max(0, pdf.length - 1024))))) refuse(MISMATCH);
-  const linearized = popplerLinearizedStart(pdf);
-  if (linearized !== start && containsLength(pdf)) refuse(LINEARIZED, "linearized");
+  checkLinearizedReading(pdf);
+};
+
+/**
+ * Die Regel für linearisiertes Lesen allein. Sie gilt auch für das signierte Ergebnis: Dessen Länge
+ * lässt sich vorausberechnen (fester Platz für die Signatur), ein /L kann also erst nach dem
+ * Signieren stimmen (achte Runde von sicherheit-pruefen in #166). Die Zahlen der /ByteRange lösen
+ * sie nicht aus, sie sind alle kleiner als die Länge.
+ */
+export const checkLinearizedReading = (pdf: Uint8Array): void => {
+  if (popplerLinearizedStart(pdf) !== lastStartxref(pdf) && containsLength(pdf)) {
+    refuse(LINEARIZED, "linearized");
+  }
 };
 
 const bytesOf = (object: PDFObject): Uint8Array => {

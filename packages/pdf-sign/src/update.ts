@@ -18,7 +18,13 @@ import {
 } from "pdf-lib";
 import { latin1, toBinary } from "./bytes";
 import { refuse } from "./refusal";
-import { checkAgainstCrossReferences, checkEntryPoints, tableTrailerAt } from "./xref";
+import {
+  checkAgainstCrossReferences,
+  checkEntryPoints,
+  lastStartxref,
+  TAIL_BYTES,
+  tableTrailerAt,
+} from "./xref";
 
 /**
  * Ein inkrementelles Update (ISO 32000-1 7.5.6): Die geänderten und neuen Objekte kommen hinter die
@@ -32,9 +38,6 @@ type PreviousSection = { offset: number; stream: boolean; trailer: PDFDict };
 /** Das PDF, zum Ändern geöffnet, und sein letzter Querverweisabschnitt. */
 export type OpenedForUpdate = { doc: PDFDocument; previous: PreviousSection };
 
-/** Die letzten Bytes der Datei: Trailer, „startxref“, sein Offset und „%%EOF“ (7.5.5). */
-const TAIL_BYTES = 4096;
-
 const UNREADABLE_END = "Das Ende des PDFs (startxref) lässt sich nicht lesen.";
 
 /** Das Wörterbuch, das bei `at` mit „<<“ beginnt, bei einem Stream das des Streams. */
@@ -46,8 +49,7 @@ const dictionaryAt = (pdf: Uint8Array, at: number, context: PDFContext): PDFDict
 };
 
 const previousSection = (pdf: Uint8Array, context: PDFContext): PreviousSection => {
-  const tail = latin1(pdf.subarray(Math.max(0, pdf.length - TAIL_BYTES)));
-  const offset = Number([...tail.matchAll(/startxref\s+(\d+)/g)].at(-1)?.[1] ?? Number.NaN);
+  const offset = lastStartxref(pdf);
   if (!(offset > 0 && offset < pdf.length)) refuse(UNREADABLE_END);
   const section = latin1(pdf.subarray(offset, offset + TAIL_BYTES));
   // Eine Tabelle beginnt mit dem Schlüsselwort xref, ihr Trailer folgt ihr (7.5.4, 7.5.5). Er steht
@@ -74,7 +76,7 @@ export const openForUpdate = async (pdf: Uint8Array): Promise<OpenedForUpdate> =
   const doc = await PDFDocument.load(pdf, { updateMetadata: false, ignoreEncryption: true });
   if (doc.isEncrypted) refuse("Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.");
   const previous = previousSection(pdf, doc.context);
-  checkEntryPoints(pdf, previous.offset);
+  checkEntryPoints(pdf);
   checkAgainstCrossReferences(pdf, doc.context, previous.offset, previous.trailer);
   const size = previous.trailer.lookupMaybe(PDFName.of("Size"), PDFNumber)?.asNumber() ?? 0;
   doc.context.largestObjectNumber = Math.max(doc.context.largestObjectNumber, size - 1);

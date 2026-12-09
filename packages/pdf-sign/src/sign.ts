@@ -7,6 +7,7 @@ import {
   type SignatureInfo,
 } from "./placeholder";
 import { asResult, refuse, type Signed } from "./refusal";
+import { checkLinearizedReading } from "./xref";
 
 export type { Signed } from "./refusal";
 
@@ -152,5 +153,7 @@ const sign = async (
   if (signature.length > SIGNATURE_BYTES) refuse("Die Signatur passt nicht in ihren Platz.");
   const hex = Array.from(signature, (byte) => byte.toString(16).padStart(2, "0")).join("");
   signed.set(fromBinary(hex.padEnd(SIGNATURE_BYTES * 2, "0")), start + 1);
+  // Die fertigen Bytes: Ein /L, das erst jetzt der Länge gleicht, ließe Poppler anders lesen.
+  checkLinearizedReading(signed);
   return signed;
 };
