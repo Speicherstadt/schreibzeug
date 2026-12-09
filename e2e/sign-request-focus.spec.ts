@@ -2,6 +2,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
+import { openRequests } from "./signing";
 
 /**
  * Der Dialog „Unterschriften anfordern“ mit der Tastatur (WCAG 2.4.3, 4.1.3): Nach jedem Schritt,
@@ -10,14 +11,6 @@ import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
  */
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
-
-const openRequests = async (page: Page) => {
-  await page.getByRole("menubar").getByRole("menuitem", { name: "Kommentieren", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Unterschriften anfordern …" }).click();
-  const dialog = page.getByRole("dialog", { name: "Unterschriften anfordern" });
-  await expect(dialog).toBeVisible();
-  return dialog;
-};
 
 test("keeps the focus in the dialog at every step, and says what happened", async ({ page }, testInfo) => {
   test.setTimeout(180_000);

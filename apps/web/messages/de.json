@@ -1115,6 +1115,9 @@
   "signature_request_list_copy_failed": "Kopieren ging nicht. Markiere den Link und kopiere ihn selbst.",
   "signature_request_list_cancel": "Vorgang abbrechen …",
   "signature_request_list_link": "Link für {name}",
+  "signature_request_list_here": "Hier unterschreiben lassen",
+  "signature_request_list_here_detail": "({name}, öffnet einen neuen Tab)",
+  "signature_request_list_here_hint": "„Hier unterschreiben lassen“ öffnet die Seite zum Unterschreiben in einem neuen Tab. Dieser Tab mit deinen Dateien bleibt dahinter offen: Gib das Gerät nur zum Unterschreiben aus der Hand und schließe den neuen Tab, sobald „Unterschrieben“ erscheint.",
   "signature_request_list_result": "Unterschriebenes PDF öffnen",
   "use_signature_requests_no_file": "Die Datei ist noch nicht gespeichert.",
   "use_signature_requests_not_saved": "Die Änderungen ließen sich nicht speichern; ohne gespeicherte Fassung geht kein Vorgang.",
@@ -1132,5 +1135,7 @@
   "signature_request_list_confirm_yes": "Ja, abbrechen",
   "signature_request_list_confirm_no": "Nein",
   "signature_request_dialog_created": "Vorgang angelegt. Gib die Links unten weiter.",
-  "signature_request_dialog_cancelled": "Vorgang abgebrochen; seine Links gelten nicht mehr."
+  "signature_request_dialog_cancelled": "Vorgang abgebrochen; seine Links gelten nicht mehr.",
+  "signature_request_dialog_signed": "{name} hat unterschrieben.",
+  "signature_request_dialog_declined": "{name} hat abgelehnt."
 }

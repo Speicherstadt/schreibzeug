@@ -25,6 +25,9 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   ref?: Ref<HTMLButtonElement>;
 };
 
+/** Wie ein Knopf aussehen, etwa für einen Link, der wie eine Aktion wirkt. */
+export const buttonClass = (variant: Variant = "outline"): string => `${base} ${variants[variant]}`;
+
 export const Button = ({ variant = "outline", className = "", type = "button", ...props }: ButtonProps) => (
-  <button type={type} className={`${base} ${variants[variant]} ${className}`} {...props} />
+  <button type={type} className={`${buttonClass(variant)} ${className}`} {...props} />
 );
