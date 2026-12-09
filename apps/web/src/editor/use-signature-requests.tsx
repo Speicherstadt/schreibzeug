@@ -1,5 +1,5 @@
 import type { PdfEditor } from "@schreibzeug/editor-core";
-import type { SignatureRequest } from "@schreibzeug/files-api";
+import type { SignatureRequest, SignerStatus } from "@schreibzeug/files-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { messageOf } from "../api/client";
@@ -48,8 +48,12 @@ export const useSignatureRequests = ({
     queryKey: requestsKey(fileId ?? ""),
     queryFn: () => api.list(fileId ?? ""),
     enabled: opened && Boolean(fileId),
+    // Zurück aus dem Tab, in dem jemand an diesem Gerät unterschrieben hat (docs/pdf.md, „Signing on
+    // this device“): auch vor Ablauf der staleTime neu laden, sonst steht dort noch „Offen“.
+    refetchOnWindowFocus: "always",
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKey(fileId ?? "") });
+  useSettledNotice(requests.data, setNotice);
 
   const prepare = usePrepare({ fileId, unsaved, save, onPrepared: setPrepared });
   const create = useMutation({
@@ -157,6 +161,37 @@ const usePrepare = ({
     },
     onSuccess: onPrepared,
   });
+};
+
+/**
+ * Sagt an, wer seit dem letzten Laden unterschrieben oder abgelehnt hat, etwa zurück aus dem Tab, in
+ * dem jemand an diesem Gerät unterschrieb (docs/pdf.md, „Signing on this device“). Beim ersten Laden
+ * nichts: Da ist der Stand nichts Neues.
+ */
+const useSettledNotice = (
+  requests: SignatureRequest[] | undefined,
+  announce: (text: string | null) => void,
+) => {
+  const seen = useRef<Map<string, SignerStatus> | null>(null);
+  useEffect(() => {
+    if (!requests) return;
+    const signers = requests.flatMap((request) => request.signers);
+    const before = seen.current;
+    seen.current = new Map(signers.map((signer) => [signer.token, signer.status]));
+    const settled = signers.filter(
+      (signer) => before?.get(signer.token) === "pending" && signer.status !== "pending",
+    );
+    if (settled.length === 0) return;
+    announce(
+      settled
+        .map(({ name, status }) =>
+          status === "signed"
+            ? m.signature_request_dialog_signed({ name })
+            : m.signature_request_dialog_declined({ name }),
+        )
+        .join(" "),
+    );
+  }, [requests, announce]);
 };
 
 /**

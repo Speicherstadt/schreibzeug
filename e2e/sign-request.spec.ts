@@ -11,6 +11,7 @@ import {
   openOwnFolder,
   upload,
 } from "./app";
+import { drawAndFinish, openRequests } from "./signing";
 
 /**
  * Unterschriften anfordern im PDF-Editor (docs/pdf.md, „Signatures from others“): Personen eintragen,
@@ -33,12 +34,6 @@ const openPdf = async (
   return { errors, fileId: openFileId(page) };
 };
 
-const openRequests = async (page: Page) => {
-  await page.getByRole("menubar").getByRole("menuitem", { name: "Kommentieren", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Unterschriften anfordern …" }).click();
-  await expect(page.getByRole("dialog", { name: "Unterschriften anfordern" })).toBeVisible();
-};
-
 /** Klickt auf die Seite im Dialog, an der Stelle als Anteil der Seite von oben links. */
 const clickPage = async (page: Page, x: number, y: number) => {
   const image = page.getByTestId("field-page").locator("img");
@@ -53,18 +48,7 @@ const drawAndSign = async (browser: Browser, baseURL: string | undefined, link: 
     await browser.newContext({ ...(baseURL ? { baseURL } : {}), locale: "de-DE" })
   ).newPage();
   await guest.goto(link);
-  await expect(guest.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
-    timeout: 90_000,
-  });
-  await guest.getByRole("button", { name: "Unterschreiben …" }).click();
-  const pad = await guest.getByTestId("signature-pad").boundingBox();
-  if (!pad) throw new Error("No signature pad.");
-  await guest.mouse.move(pad.x + 40, pad.y + 100);
-  await guest.mouse.down();
-  await guest.mouse.move(pad.x + 200, pad.y + 60, { steps: 8 });
-  await guest.mouse.up();
-  await guest.getByRole("button", { name: "Unterschreiben und abschließen" }).click();
-  await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Unterschrieben");
+  await drawAndFinish(guest);
 };
 
 const inksPerPage = async (pdf: Uint8Array) => {
