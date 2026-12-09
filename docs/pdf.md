@@ -187,8 +187,9 @@ there; the pages for it are still being built.
   cannot sign in the person's name. A link may try to sign or decline ten times a minute, a client
   address make 120 requests to links a minute (the address as for the sign-in's rate limit,
   [Accounts](accounts.md#sign-up), an IPv6 address with its /64 network, from which any connection
-  can take a new address per request; counted in the server's memory, at most 100,000 keys with
-  the oldest forgotten first, `apps/server/src/signing/throttle.ts`); beyond that the answer is
+  can take a new address per request; counted in the server's memory, `apps/server/src/signing/throttle.ts`,
+  at most 100,000 keys, after which the older half is forgotten: a forgotten link gets ten more
+  tries for 50,000 requests of other keys, which is not worth it); beyond the limits the answer is
   `429` with `Retry-After`.
 - **Signing** puts the drawn strokes into every field of the person (below), as an incremental
   update to the request's copy; the link then no longer holds. If two people sign at the same time,
