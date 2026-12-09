@@ -92,3 +92,30 @@ test("in order, only the person whose turn it is can sign on this device", async
     dialog.getByRole("link", { name: "Clara Diehl an diesem Gerät unterschreiben lassen" }),
   ).toBeVisible();
 });
+
+test("back in the editor's tab, the open list shows the signature at once", async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+
+  const here = dialog.getByRole("link", { name: "Clara Diehl an diesem Gerät unterschreiben lassen" });
+  const [signing] = await Promise.all([page.waitForEvent("popup"), here.click()]);
+  await drawAndFinish(signing);
+  await signing.close();
+  // Zurück im Tab des Editors, auch wenn das Unterschreiben schnell ging. Headless meldet den
+  // Wechsel des Tabs nicht; ein Browser tut es mit visibilitychange (Page Visibility).
+  await page.bringToFront();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+
+  // Der Dialog blieb offen: Die Liste zeigt die Unterschrift, der Knopf ist weg.
+  await expect(dialog.getByTestId("signature-request-status")).toHaveText("Fertig");
+  await expect(here).toHaveCount(0);
+});
