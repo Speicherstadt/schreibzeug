@@ -1,6 +1,7 @@
 import { hasUnsavedChanges, initialPdfState, openPdfDocument } from "@schreibzeug/editor-core";
 import type { SignatureCheck } from "@schreibzeug/pdf-sign";
 import { useEffect, useRef, useState } from "react";
+import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { PdfToolbar } from "../toolbar/pdf-toolbar";
 import { ContextMenu } from "../ui/context-menu";
@@ -11,7 +12,7 @@ import { EditorHeader } from "./editor-header";
 import { PDF_SHORTCUTS } from "./help-dialogs";
 import { InvoiceCard, useEmbeddedInvoice } from "./invoice-card";
 import { ScanNotice } from "./ocr-dialog";
-import { downloadBytes, fileNameFor, MIME } from "./opened-file";
+import { fileNameFor, MIME } from "./opened-file";
 import { type PdfMenuContext, pdfContextMenu, pdfMenus } from "./pdf-menus";
 import type { EditorViewProps } from "./props";
 import { documentStatusOf } from "./save-status";

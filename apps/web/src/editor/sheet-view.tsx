@@ -1,5 +1,6 @@
 import { hasUnsavedChanges, initialSheetState, isOnSheet, openSheetDocument } from "@schreibzeug/editor-core";
 import { useEffect, useRef, useState } from "react";
+import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { ColumnFilter, useColumnFilter } from "../sheets/column-filter";
 import { DropdownDialog } from "../sheets/dropdown-dialog";
@@ -13,7 +14,7 @@ import { DocumentArea } from "./document-area";
 import { EditorHeader } from "./editor-header";
 import { screenReaderSwitch } from "./file-menu";
 import { SHEET_SHORTCUTS } from "./help-dialogs";
-import { downloadBytes, fileNameFor, MIME, savedFormatOf } from "./opened-file";
+import { fileNameFor, MIME, savedFormatOf } from "./opened-file";
 import type { EditorViewProps } from "./props";
 import { documentStatusOf } from "./save-status";
 import {

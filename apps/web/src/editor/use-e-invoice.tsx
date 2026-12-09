@@ -1,5 +1,6 @@
 import type { InvoiceDraft } from "@schreibzeug/einvoice/draft";
 import { useState } from "react";
+import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import {
   eInvoiceNameFor,
@@ -11,7 +12,6 @@ import {
   withRemembered,
 } from "./e-invoice";
 import { EInvoiceDialog, type EInvoiceStart } from "./e-invoice-dialog";
-import { downloadBytes } from "./opened-file";
 
 type EInvoiceSource = {
   save: () => Promise<{ bytes: Uint8Array }>;

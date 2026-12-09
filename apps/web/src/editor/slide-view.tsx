@@ -1,6 +1,7 @@
 import { hasUnsavedChanges, initialSlideState, openPresentation } from "@schreibzeug/editor-core";
 import { Presentation } from "lucide-react";
 import { useRef } from "react";
+import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { SlideToolbar } from "../toolbar/slide-toolbar";
 import { Button } from "../ui/button";
@@ -10,7 +11,7 @@ import { DocumentArea } from "./document-area";
 import { ButtonLabel, EditorHeader } from "./editor-header";
 import { screenReaderSwitch } from "./file-menu";
 import { SLIDE_SHORTCUTS } from "./help-dialogs";
-import { downloadBytes, fileNameFor, MIME, savedFormatOf } from "./opened-file";
+import { fileNameFor, MIME, savedFormatOf } from "./opened-file";
 import type { EditorViewProps } from "./props";
 import { documentStatusOf } from "./save-status";
 import { type SlideMenuContext, slideContextMenu, slideMenus } from "./slide-menus";
