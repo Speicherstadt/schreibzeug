@@ -45,6 +45,18 @@ describe("the web app beside the API", () => {
     expect(frameAncestors(undefined)).toBe("frame-ancestors 'self'");
   });
 
+  // Der Link zum Unterschreiben ist das Recht selbst: Er darf nicht als Referer an eine andere Seite
+  // gehen. Mit `no-referrer` schickte der Browser bei POST an diesen Server auch `Origin: null`.
+  it("keeps the link of the page for signing from other sites, but not from itself", async () => {
+    const page = await site.request("/sign/AbCdEf0123456789AbCdEf0123456789");
+    expect(await page.text()).toContain("<title>Schreibzeug</title>");
+    expect(page.headers.get("referrer-policy")).toBe("same-origin");
+    const again = await site.request("/sign/AbCdEf0123456789AbCdEf0123456789", {
+      headers: { "if-none-match": page.headers.get("etag") ?? "" },
+    });
+    expect(again.headers.get("referrer-policy")).toBe("same-origin");
+  });
+
   it("leaves the API alone and does not leave its folder", async () => {
     expect(await (await site.request("/api/health")).json()).toEqual({ ok: true });
     expect((await site.request("/api/missing")).status).toBe(404);
