@@ -104,7 +104,8 @@ the server names a copy “(Copy)” in English. Words read from documents stay 
 interface says (an invoice's “Rechnungsnummer”), as does what the agent tools say. Not translated
 yet: the checks the server shares with the app (names in `packages/files-api`, which a request that
 fails its schema also answers with, problems in `packages/einvoice`, what `packages/pdf-sign` finds
-when it checks a signature), and the names of the built-in templates (`packages/ooxml`), which are
+when it checks a signature), Better Auth's refusal of a sign-up without an invitation
+(`apps/server/src/auth/auth.ts`), and the names of the built-in templates (`packages/ooxml`), which are
 German documents.
 
 `apps/web/i18n.test.ts` makes sure in `bun run test` that it stays that way, and with it in the CI:
