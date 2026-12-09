@@ -18,6 +18,7 @@ import { DemoNotice } from "./demo/demo-notice";
 import { inDesktopApp, runDesktopCommand } from "./desktop";
 import { usePrefetchEngine } from "./editor/prefetch-engine";
 import { useEmbed } from "./embed/bridge";
+import { SearchField } from "./files/search-field";
 import { m } from "./paraglide/messages";
 import { LowSpaceNotice } from "./storage/low-space-notice";
 import { StorageMeter } from "./storage/storage-meter";
@@ -169,6 +170,8 @@ export const Shell = () => {
       </aside>
       <main className="min-h-0 min-w-0 flex-1 overflow-auto">
         <div className="mx-auto flex min-h-full max-w-5xl flex-col gap-4 p-4 md:p-8">
+          {/* The local server has no search (apps/local); there the field is left out. */}
+          {!local && <SearchField />}
           <LowSpaceNotice />
           <Outlet />
         </div>

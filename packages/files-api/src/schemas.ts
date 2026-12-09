@@ -50,6 +50,12 @@ export const nodeSchema = z.object({
 /** A node someone shared with the signed-in user, with who owns it. */
 export const sharedNodeSchema = nodeSchema.extend({ ownerName: z.string() });
 
+/**
+ * A hit of the search by name, with the names of the folders it lies in, from the top down as the
+ * user sees them: from their own files, or from the folder that was shared with them.
+ */
+export const searchResultSchema = nodeSchema.extend({ path: z.array(z.string()) });
+
 /** Who a node is shared with (only its owner sees this). */
 export const shareSchema = z.object({
   userId: z.string(),
@@ -314,6 +320,7 @@ export type FileNode = z.infer<typeof nodeSchema>;
 export type Role = z.infer<typeof roleSchema>;
 export type ShareRole = z.infer<typeof shareRoleSchema>;
 export type SharedNode = z.infer<typeof sharedNodeSchema>;
+export type SearchResult = z.infer<typeof searchResultSchema>;
 export type Share = z.infer<typeof shareSchema>;
 export type PutShare = z.infer<typeof putShareSchema>;
 export type Invite = z.infer<typeof inviteSchema>;

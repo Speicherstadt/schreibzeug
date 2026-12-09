@@ -12,6 +12,7 @@ import {
   SESSION_SAVE_HEADER,
   type SessionSave,
   type ShareRole,
+  searchResultSchema,
   sessionSaveHeader,
   sharedNodeSchema,
   shareSchema,
@@ -19,7 +20,13 @@ import {
   type UpdateNode,
   versionSchema,
 } from "@schreibzeug/files-api";
-import { type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  type QueryClient,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { type ApiClient, expectBytes, expectJson, expectOk } from "./client";
 
 /** Query keys: everything about files sits under "files", so one invalidation refreshes every list. */
@@ -30,6 +37,7 @@ export const fileKeys = {
   recent: ["files", "recent"] as const,
   trash: ["files", "trash"] as const,
   shared: ["files", "shared"] as const,
+  search: (term: string) => ["files", "search", term] as const,
   shares: (id: string) => ["files", "shares", id] as const,
   invites: (id: string) => ["files", "invites", id] as const,
   invitation: (token: string) => ["invitation", token] as const,
@@ -69,6 +77,13 @@ export const fileQueries = (api: ApiClient) => ({
     queryOptions({
       queryKey: fileKeys.shared,
       queryFn: () => expectJson(api.shared.$get(), sharedNodeSchema.array()),
+    }),
+  /** Files and folders by part of their name (GET /search); the earlier hits stay while the next load. */
+  search: (term: string) =>
+    queryOptions({
+      queryKey: fileKeys.search(term),
+      queryFn: () => expectJson(api.search.$get({ query: { q: term } }), searchResultSchema.array()),
+      placeholderData: keepPreviousData,
     }),
   shares: (id: string) =>
     queryOptions({
