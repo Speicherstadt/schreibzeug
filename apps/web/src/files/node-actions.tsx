@@ -64,9 +64,10 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
             onSuccess: (created) =>
               announce({
                 look: "shown",
-                // Where one may not add, the copy goes into the user's own files (repository.ts copyFile).
+                // Where one may not add, the copy goes into the user's own files (repository.ts copyFile);
+                // the top level is the same (null) for everyone, but next to the file only for its owner.
                 text:
-                  created.parentId === node.parentId
+                  created.parentId === node.parentId && (node.parentId !== null || owner)
                     ? m.node_actions_copied({ name: created.name })
                     : m.node_actions_copied_into({ name: created.name, place: rootLabel(info) }),
               }),
