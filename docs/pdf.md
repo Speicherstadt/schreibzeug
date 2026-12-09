@@ -191,7 +191,11 @@ form fields and annotations, which the engine draws apart; a page inserted in th
 was opened has no picture yet (it has no `originIndex`) and shows as a white page of its size.
 After “Request signatures” the request is listed with a link per person to copy and pass on
 (Schreibzeug sends no email), its state and each person's (in order: numbered, whose turn it is and
-who waits), the PDF as signed so far to download, “Cancel request”, and once it is done a link to the signed PDF.
+who waits), the PDF as signed so far to download, “Cancel request” (it asks first), and once it is
+done a link to the signed PDF. With a keyboard the focus stays in the dialog at every step (the
+first name when the form opens, “New request” when it closes, “No” when cancelling asks, the person
+moved with the arrows), and a live region above list and form says what happened: created,
+cancelled, a link copied, a person moved.
 
 ![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-dark.png#only-dark){ width="1280" height="800" loading="lazy" }

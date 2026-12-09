@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addedFieldPoint,
   changeField,
   FIELD_HEIGHT,
   FIELD_WIDTH,
@@ -79,5 +80,11 @@ describe("the people of a request", () => {
     expect(turnOf({ status: "open", ordered: true, signers })).toBe(1);
     expect(turnOf({ status: "open", ordered: false, signers })).toBeNull();
     expect(turnOf({ status: "expired", ordered: true, signers })).toBeNull();
+  });
+
+  it("put each added field one step above the last, so two never lie on top of each other", () => {
+    expect(addedFieldPoint(0)).toEqual({ x: 0.75, y: 0.85 });
+    expect(addedFieldPoint(1).y).toBeCloseTo(0.75, 5);
+    expect(addedFieldPoint(6)).toEqual(addedFieldPoint(0));
   });
 });

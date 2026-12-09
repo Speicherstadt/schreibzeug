@@ -100,7 +100,7 @@ test("the owner requests signatures, passes on the links, and gets the signed PD
   await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
   await dialog.getByLabel("Name von Person 2").fill("Dora Engel");
   await dialog.getByLabel("E-Mail-Adresse von Person 2").fill("dora@example.org");
-  await dialog.getByLabel("Person 2", { exact: true }).check();
+  await dialog.getByLabel("Felder für Person 2", { exact: true }).check();
   await dialog.getByRole("button", { name: "Nächste Seite" }).click();
   await expect(dialog.getByText("Seite 2 von 2")).toBeVisible();
   await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
@@ -257,7 +257,9 @@ test("says at each person what is missing, and focuses the first gap", async ({ 
   await expect(dialog.getByText("Person 1: Setze mindestens ein Feld auf eine Seite.")).toBeVisible();
   await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
   await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
-  await expect(dialog.getByRole("status")).toHaveText("Vorgang angelegt. Gib die Links unten weiter.");
+  await expect(dialog.getByTestId("signature-request-notice")).toHaveText(
+    "Vorgang angelegt. Gib die Links unten weiter.",
+  );
 });
 
 /**
@@ -350,7 +352,7 @@ test("asks for signatures in order, the second person signs once the first has",
   await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
   await dialog.getByLabel("Name von Person 2").fill("Dora Engel");
   await dialog.getByLabel("E-Mail-Adresse von Person 2").fill("dora@example.org");
-  await dialog.getByLabel("Person 2", { exact: true }).check();
+  await dialog.getByLabel("Felder für Person 2", { exact: true }).check();
   await clickPage(page, 0.7, 0.85);
   await dialog.getByLabel("Der Reihe nach unterschreiben, Person 1 zuerst").check();
   await expect(dialog.getByRole("button", { name: "Person 1 nach oben" })).toBeDisabled();
@@ -358,7 +360,7 @@ test("asks for signatures in order, the second person signs once the first has",
   await dialog.getByRole("button", { name: "Person 2 nach oben" }).focus();
   await page.keyboard.press("Enter");
   await expect(dialog.getByLabel("Name von Person 1")).toHaveValue("Dora Engel");
-  await expect(dialog.getByLabel("Person 1", { exact: true })).toBeChecked();
+  await expect(dialog.getByLabel("Felder für Person 1", { exact: true })).toBeChecked();
   await expect(dialog.getByRole("button", { name: "Person 1 nach unten" })).toBeFocused();
   await expect(dialog.getByRole("status").filter({ hasText: "Dora" })).toHaveText(
     "Dora Engel steht jetzt an Stelle 1.",

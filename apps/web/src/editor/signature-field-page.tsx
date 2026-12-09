@@ -72,7 +72,10 @@ export const FieldPage = ({
           src={image}
           alt={label}
           data-page=""
-          className="block max-h-[60vh] w-auto max-w-full"
+          // Das Verhältnis der Seite, schon bevor das Bild geladen ist.
+          width={Math.round(1000 * aspect)}
+          height={1000}
+          className="block h-auto max-h-[60vh] w-auto max-w-full"
           draggable={false}
         />
       ) : (
@@ -81,8 +84,8 @@ export const FieldPage = ({
           role="img"
           aria-label={label}
           data-page=""
-          className="h-[60vh] max-w-full"
-          style={{ aspectRatio: String(aspect) }}
+          className="max-w-full"
+          style={{ width: `${60 * aspect}vh`, aspectRatio: String(aspect) }}
         />
       )}
       {fields.map((placed) => (
@@ -148,7 +151,8 @@ const FieldBox = ({ placed, page, mine, area, onMove, onRemove }: FieldBoxProps)
         type="button"
         data-testid="signature-field"
         aria-label={m.signature_field_page_field({ name: placed.name, page: String(page + 1) })}
-        className="min-w-0 flex-1 cursor-move touch-none truncate px-1 text-left text-xs text-[var(--paper-ink)]"
+        // Am Handy ist das Feld nur gut 1 cm hoch: oben und unten eine unsichtbar größere Fläche zum Greifen.
+        className="relative min-w-0 flex-1 cursor-move touch-none truncate px-1 text-left text-xs text-[var(--paper-ink)] before:absolute before:inset-x-0 before:-inset-y-3 before:content-['']"
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId);
           drag.current = shareOf(area.current, event);

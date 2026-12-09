@@ -67,16 +67,26 @@ export const useSignatureRequests = ({
       await refresh();
     },
   });
-  const download = async (request: SignatureRequest) =>
-    downloadBytes(await api.content(request.id), name, MIME.pdf);
+  const download = useMutation({
+    mutationFn: async (request: SignatureRequest) =>
+      downloadBytes(await api.content(request.id), name, MIME.pdf),
+  });
+  // Was vorher scheiterte, soll nach dem nächsten Schritt nicht mehr dastehen.
+  const resetFailures = () => {
+    prepare.reset();
+    create.reset();
+    cancel.reset();
+    download.reset();
+  };
 
   if (!fileId || !owner || !editor) return { open: null, dialog: null };
-  const failure = prepare.error ?? create.error ?? cancel.error ?? requests.error;
+  const failure = prepare.error ?? create.error ?? cancel.error ?? download.error ?? requests.error;
   return {
     // Jedes Öffnen fragt neu: Inzwischen kann jemand unterschrieben haben.
     open: () => {
       setOpened(true);
       setNotice(null);
+      resetFailures();
       void refresh();
     },
     dialog: (
@@ -90,14 +100,23 @@ export const useSignatureRequests = ({
         notice={notice}
         editor={editor}
         onStart={() => {
-          create.reset();
+          resetFailures();
           setNotice(null);
           prepare.mutate();
         }}
         onCreate={(input) => prepared && create.mutate({ ...input, version: prepared.version })}
         onBack={() => setPrepared(null)}
         onCancelRequest={(request) => cancel.mutate(request)}
-        onDownload={(request) => void download(request)}
+        cancelling={cancel.isPending ? (cancel.variables?.id ?? null) : null}
+        onDownload={(request) => download.mutate(request)}
+        downloading={download.isPending ? (download.variables?.id ?? null) : null}
+        onCopied={(signer, copied) =>
+          setNotice(
+            copied
+              ? m.signature_request_list_copied({ name: signer })
+              : m.signature_request_list_copy_failed(),
+          )
+        }
         onClose={() => {
           setOpened(false);
           setPrepared(null);

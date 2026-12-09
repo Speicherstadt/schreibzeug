@@ -1,7 +1,7 @@
 import type { PdfEditor } from "@schreibzeug/editor-core";
 import type { SignatureRequest } from "@schreibzeug/files-api";
 import type { ShownPage } from "@schreibzeug/pdf-sign";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -28,17 +28,46 @@ export type RequestDialogProps = {
   onCreate: (input: RequestInput) => void;
   onBack: () => void;
   onCancelRequest: (request: SignatureRequest) => void;
+  /** Der Vorgang, dessen Abbruch gerade unterwegs ist. */
+  cancelling: string | null;
   onDownload: (request: SignatureRequest) => void;
+  downloading: string | null;
+  onCopied: (name: string, copied: boolean) => void;
   onClose: () => void;
 };
 
-/** Die Vorgänge der Datei und, nach „Neuer Vorgang …“, das Formular dafür. */
-export const RequestDialog = (props: RequestDialogProps) => (
-  <Dialog open={props.open} title={m.signature_request_dialog_title()} large onClose={props.onClose}>
-    {props.open &&
-      (props.prepared ? <NewRequest {...props} prepared={props.prepared} /> : <Requests {...props} />)}
-  </Dialog>
-);
+/**
+ * Die Vorgänge der Datei und, nach „Neuer Vorgang …“, das Formular dafür. Die Live-Region steht
+ * über beiden und bleibt beim Wechsel stehen, sonst sagte ein Screenreader „angelegt“ nicht an
+ * (WCAG 4.1.3); zurück in der Liste geht der Fokus auf „Neuer Vorgang …“.
+ */
+export const RequestDialog = (props: RequestDialogProps) => {
+  const showedForm = useRef(false);
+  const back = !props.prepared && showedForm.current;
+  useEffect(() => {
+    showedForm.current = Boolean(props.prepared);
+  });
+  return (
+    <Dialog open={props.open} title={m.signature_request_dialog_title()} large onClose={props.onClose}>
+      {props.open && (
+        <div className="flex flex-col gap-4">
+          <p
+            role="status"
+            data-testid="signature-request-notice"
+            className={props.notice ? "m-0 text-sm font-medium" : "sr-only"}
+          >
+            {props.notice ?? ""}
+          </p>
+          {props.prepared ? (
+            <NewRequest {...props} prepared={props.prepared} />
+          ) : (
+            <Requests {...props} focusNew={back} />
+          )}
+        </div>
+      )}
+    </Dialog>
+  );
+};
 
 const NewRequest = ({
   prepared,
@@ -72,37 +101,58 @@ const Requests = ({
   requests,
   preparing,
   failure,
+  cancelling,
+  downloading,
   onStart,
   onCancelRequest,
   onDownload,
+  onCopied,
   onClose,
-  notice,
-}: RequestDialogProps) => (
-  <div className="flex flex-col gap-4">
-    <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_intro()}</p>
-    {/* Immer da, damit ein Screenreader „angelegt“ und „abgebrochen“ ansagt (WCAG 4.1.3). */}
-    <p role="status" className="m-0 text-sm font-medium empty:hidden">
-      {notice ?? ""}
-    </p>
-    {requests === null ? (
-      <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_loading()}</p>
-    ) : requests.length === 0 ? (
-      <p className="m-0 text-sm">{m.signature_request_dialog_none()}</p>
-    ) : (
-      <RequestList requests={requests} onCancel={onCancelRequest} onDownload={onDownload} />
-    )}
-    {failure && (
-      <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-        {failure}
-      </p>
-    )}
-    <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="ghost" onClick={onClose}>
-        {m.common_close()}
-      </Button>
-      <Button variant="primary" disabled={preparing} onClick={onStart}>
-        {preparing ? m.signature_request_dialog_preparing() : m.signature_request_dialog_new()}
-      </Button>
+  focusNew,
+}: RequestDialogProps & { focusNew: boolean }) => {
+  const start = useRef<HTMLButtonElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Nur beim Zurückkommen aus dem Formular.
+  useEffect(() => {
+    if (focusNew) start.current?.focus();
+  }, []);
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_intro()}</p>
+      {requests === null ? (
+        <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_loading()}</p>
+      ) : requests.length === 0 ? (
+        <p className="m-0 text-sm">{m.signature_request_dialog_none()}</p>
+      ) : (
+        <RequestList
+          requests={requests}
+          cancelling={cancelling}
+          downloading={downloading}
+          onCancel={onCancelRequest}
+          onDownload={onDownload}
+          onCopied={onCopied}
+        />
+      )}
+      {failure && (
+        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+          {failure}
+        </p>
+      )}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" onClick={onClose}>
+          {m.common_close()}
+        </Button>
+        {/* Nicht `disabled`, solange vorbereitet wird: sonst fiele der Fokus auf die Seite. */}
+        <Button
+          ref={start}
+          variant="primary"
+          aria-disabled={preparing || undefined}
+          onClick={() => {
+            if (!preparing) onStart();
+          }}
+        >
+          {preparing ? m.signature_request_dialog_preparing() : m.signature_request_dialog_new()}
+        </Button>
+      </div>
     </div>
-  </div>
-);
+  );
+};
