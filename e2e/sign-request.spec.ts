@@ -333,3 +333,35 @@ test("offers a page inserted since the PDF was opened as a white page to place f
   await blank.click();
   await expect(dialog.getByTestId("signature-field")).toHaveCount(1);
 });
+
+test("does not freeze a version saved elsewhere, whose pages the owner does not see", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const { fileId } = await openPdf(page, testInfo, formular, "formular.pdf");
+  // Anderswo gespeichert, während das PDF hier offen ist und nichts Ungespeichertes hat: eine Seite.
+  const other = await PDFDocument.create();
+  other.addPage([600, 400]).drawRectangle({ x: 0, y: 300, width: 100, height: 100 });
+  const saved = await page.request.put(`/api/files/${fileId}/content`, {
+    data: Buffer.from(await other.save()),
+    headers: { "content-type": "application/octet-stream" },
+  });
+  expect(saved.ok()).toBe(true);
+  const newest = ((await saved.json()) as { version: number }).version;
+  expect(newest).toBeGreaterThan(1);
+
+  await openRequests(page);
+  const dialog = page.getByRole("dialog", { name: "Unterschriften anfordern" });
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("außerhalb des Editors gespeichert");
+  // Die Seiten im Dialog kamen aus dem Editor (formular.pdf, zwei Seiten); die neuere Version mit
+  // einer Seite hat der Eigentümer nie gesehen, also darf kein Vorgang sie einfrieren.
+  const listed = (await (await page.request.get(`/api/files/${fileId}/signature-requests`)).json()) as Array<{
+    version: number;
+  }>;
+  expect(listed.map((request) => request.version)).not.toContain(newest);
+});
