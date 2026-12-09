@@ -1,4 +1,9 @@
-import { accessTokenSchema, createdAccessTokenSchema, folderListingSchema } from "@schreibzeug/files-api";
+import {
+  accessTokenSchema,
+  apiErrorSchema,
+  createdAccessTokenSchema,
+  folderListingSchema,
+} from "@schreibzeug/files-api";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createToken, hashToken } from "../src/auth/tokens";
@@ -119,6 +124,15 @@ describe("personal access tokens", () => {
       (await server.app.request(`/api/tokens/${id}`, withCookie(ben, { method: "DELETE" }))).status,
     ).toBe(404);
     expect((await server.app.request("/api/nodes", withToken(token))).status).toBe(200);
+  });
+
+  it("answers a revoke with no token id as every API error, so the client can show it", async () => {
+    const reply = await server.app.request(
+      "/api/tokens/kein-schluessel",
+      withCookie(anna, { method: "DELETE" }),
+    );
+    expect(reply.status).toBe(400);
+    expect(apiErrorSchema.parse(await reply.json()).error.kind).toBe("invalid");
   });
 
   it("checks the name and the scope", async () => {
