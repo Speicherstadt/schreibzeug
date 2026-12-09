@@ -66,6 +66,17 @@ const previousSection = (pdf: Uint8Array, context: PDFContext): PreviousSection 
 };
 
 /**
+ * Höchstens 8 388 607 indirekte Objekte, also /Size höchstens 8 388 608 (ISO 32000-1 Anhang C,
+ * Tabelle C.1). Geprüft wird die /Size des Updates; ein zu großes /Size der Eingabe fällt damit auch.
+ */
+const MAX_SIZE = 8_388_608;
+
+const checkSize = (size: number) => {
+  if (size > MAX_SIZE)
+    refuse("Das PDF nennt mehr Objekte, als ein PDF haben kann (/Size); Schreibzeug signiert es nicht.");
+};
+
+/**
  * Öffnet das PDF für ein Update. Neue Objekte bekommen Nummern ab der vorigen /Size: Eine Nummer
  * darunter kann ein freier Eintrag mit späterer Generation sein, sie wiederzuverwenden wäre falsch
  * (7.5.4).
@@ -79,7 +90,9 @@ export const openForUpdate = async (pdf: Uint8Array): Promise<OpenedForUpdate> =
   checkEntryPoints(pdf);
   checkAgainstCrossReferences(pdf, doc.context, previous.offset, previous.trailer);
   const size = previous.trailer.lookupMaybe(PDFName.of("Size"), PDFNumber)?.asNumber() ?? 0;
-  doc.context.largestObjectNumber = Math.max(doc.context.largestObjectNumber, size - 1);
+  // Nach dem Abgleich hat pdf-lib nur noch Objekte unter /Size (xref.ts); eine größere Nummer, die
+  // es vorher gelesen hatte, bestimmt die neuen nicht.
+  doc.context.largestObjectNumber = size - 1;
   return { doc, previous };
 };
 
@@ -155,9 +168,12 @@ type Written = { ref: PDFRef; offset: number };
 const crossReference = (pdf: Uint8Array, opened: OpenedForUpdate, written: Written[], offset: number) => {
   const { context } = opened.doc;
   const startxref = [bytesOf(PDFTrailer.forLastCrossRefSectionOffset(offset)), ascii("\n")];
+  // Ein Querverweis-Stream ist selbst ein Objekt und bekommt die nächste Nummer.
+  const size = context.largestObjectNumber + 1 + (opened.previous.stream ? 1 : 0);
+  checkSize(size);
   if (opened.previous.stream) {
-    const ref = PDFRef.of(context.largestObjectNumber + 1);
-    const dict = trailerEntries(pdf, opened, ref.objectNumber + 1);
+    const ref = PDFRef.of(size - 1);
+    const dict = trailerEntries(pdf, opened, size);
     dict.set(PDFName.of("Type"), PDFName.of("XRef"));
     // Unkomprimiert: Ein Leser braucht keinen Filter, um die Objekte zu finden. Der Stream führt sich
     // selbst (7.5.8.3).
@@ -167,7 +183,7 @@ const crossReference = (pdf: Uint8Array, opened: OpenedForUpdate, written: Writt
   }
   const section = PDFCrossRefSection.createEmpty();
   for (const entry of written) section.addEntry(entry.ref, entry.offset);
-  const trailer = PDFTrailerDict.of(trailerEntries(pdf, opened, context.largestObjectNumber + 1));
+  const trailer = PDFTrailerDict.of(trailerEntries(pdf, opened, size));
   return [bytesOf(section), bytesOf(trailer), ascii("\n"), ...startxref];
 };
 
