@@ -1,0 +1,111 @@
+import type { PdfEditor } from "@schreibzeug/editor-core";
+import type { SignatureRequest } from "@schreibzeug/files-api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
+import { messageOf } from "../api/client";
+import { useFiles } from "../api/context";
+import { m } from "../paraglide/messages";
+import { loadPdfSign } from "./digital-signature";
+import { downloadBytes, MIME } from "./opened-file";
+import { type Prepared, RequestDialog } from "./signature-request-dialog";
+import type { RequestInput } from "./signature-request-form";
+
+export type SignatureRequestsHandle = {
+  /** „Unterschriften anfordern …“; null, wo es das nicht gibt (lokal, ohne Eigentum, ohne Ansicht). */
+  open: (() => void) | null;
+  dialog: ReactNode;
+};
+
+const requestsKey = (fileId: string) => ["files", "signature-requests", fileId] as const;
+
+/**
+ * Unterschriften für das offene PDF anfordern (docs/pdf.md, „Signatures from others“): nur auf einem
+ * Server und nur für den Eigentümer der Datei, wie Links. Ungespeicherte Änderungen werden vorher
+ * gespeichert; der Vorgang friert die gespeicherte Version ein, deren Seiten der Dialog zeigt.
+ */
+export const useSignatureRequests = ({
+  fileId,
+  name,
+  editor,
+  unsaved,
+  save,
+}: {
+  fileId: string | undefined;
+  name: string;
+  editor: PdfEditor | null;
+  unsaved: boolean;
+  save: () => Promise<boolean>;
+}): SignatureRequestsHandle => {
+  const { info, queries, commands, signatureRequests: api } = useFiles();
+  const queryClient = useQueryClient();
+  const node = useQuery({ ...queries.node(fileId ?? ""), enabled: Boolean(fileId) });
+  const [opened, setOpened] = useState(false);
+  const [prepared, setPrepared] = useState<Prepared | null>(null);
+  const owner = info.mode === "server" && node.data?.role === "owner";
+  const requests = useQuery({
+    queryKey: requestsKey(fileId ?? ""),
+    queryFn: () => api.list(fileId ?? ""),
+    enabled: opened && Boolean(fileId),
+  });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKey(fileId ?? "") });
+
+  const prepare = useMutation({
+    mutationFn: async (): Promise<Prepared> => {
+      if (!fileId) throw new Error(m.use_signature_requests_no_file());
+      if (unsaved && !(await save())) throw new Error(m.use_signature_requests_not_saved());
+      const current = await queryClient.fetchQuery({ ...queries.node(fileId), staleTime: 0 });
+      const version = current.version ?? 1;
+      const bytes = await commands.content(fileId, version);
+      const shown = await (await loadPdfSign()).shownPages(bytes);
+      if (!shown.ok) throw new Error(shown.error);
+      return { version, pages: shown.value };
+    },
+    onSuccess: setPrepared,
+  });
+  const create = useMutation({
+    mutationFn: (input: RequestInput & { version: number }) => api.create(fileId ?? "", input),
+    onSuccess: async () => {
+      setPrepared(null);
+      await refresh();
+    },
+  });
+  const cancel = useMutation({
+    mutationFn: (request: SignatureRequest) => api.cancel(request.id),
+    onSuccess: refresh,
+  });
+  const download = async (request: SignatureRequest) =>
+    downloadBytes(await api.content(request.id), name, MIME.pdf);
+
+  if (!fileId || !owner || !editor) return { open: null, dialog: null };
+  const failure = prepare.error ?? create.error ?? cancel.error ?? requests.error;
+  return {
+    // Jedes Öffnen fragt neu: Inzwischen kann jemand unterschrieben haben.
+    open: () => {
+      setOpened(true);
+      void refresh();
+    },
+    dialog: (
+      <RequestDialog
+        open={opened}
+        requests={requests.data ?? null}
+        prepared={prepared}
+        preparing={prepare.isPending}
+        creating={create.isPending}
+        failure={failure ? messageOf(failure) : null}
+        editor={editor}
+        onStart={() => {
+          create.reset();
+          prepare.mutate();
+        }}
+        onCreate={(input) => prepared && create.mutate({ ...input, version: prepared.version })}
+        onBack={() => setPrepared(null)}
+        onCancelRequest={(request) => cancel.mutate(request)}
+        onDownload={(request) => void download(request)}
+        onClose={() => {
+          setOpened(false);
+          setPrepared(null);
+        }}
+      />
+    ),
+  };
+};

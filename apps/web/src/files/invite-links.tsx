@@ -13,7 +13,7 @@ import { RoleSelect } from "./role-select";
 
 type Days = (typeof INVITE_DAYS)[number];
 
-const daysLabel = (days: Days): string =>
+export const daysLabel = (days: Days): string =>
   days === 1 ? m.invite_links_days_one() : m.invite_links_days_other({ count: String(days) });
 const ROLE_TEXT: Record<ShareRole, () => string> = {
   edit: m.invite_links_role_edit,
@@ -24,7 +24,7 @@ const ROLE_TEXT: Record<ShareRole, () => string> = {
 export const inviteUrl = (token: string): string => `${window.location.origin}/invite/${token}`;
 
 /** Copies the link, and says so for a moment. */
-const CopyButton = ({ url }: { url: string }) => {
+export const CopyButton = ({ url }: { url: string }) => {
   const [copied, setCopied] = useState(false);
   return (
     <Button

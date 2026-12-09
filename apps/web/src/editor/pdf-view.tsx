@@ -12,7 +12,7 @@ import { PDF_SHORTCUTS } from "./help-dialogs";
 import { InvoiceCard, useEmbeddedInvoice } from "./invoice-card";
 import { ScanNotice } from "./ocr-dialog";
 import { downloadBytes, fileNameFor, MIME } from "./opened-file";
-import { type PdfMenuContext, pagesLabel, pdfContextMenu, pdfMenus } from "./pdf-menus";
+import { type PdfMenuContext, pdfContextMenu, pdfMenus } from "./pdf-menus";
 import type { EditorViewProps } from "./props";
 import { documentStatusOf } from "./save-status";
 import { SignatureDialog } from "./signature-dialog";
@@ -23,14 +23,10 @@ import { useDocumentSave } from "./use-document-save";
 import { useEditorChrome } from "./use-editor-chrome";
 import { useEngineEditor } from "./use-engine-editor";
 import { useOcr } from "./use-ocr";
+import { usePageFiles } from "./use-page-files";
+import { useSignatureRequests } from "./use-signature-requests";
 
 /** A PDF: title and menus, the tools above, the engine's page thumbnails and the pages below. */
-/** "%PDF" at the start: what PDF readers check before they read a file. */
-const isPdf = (bytes: Uint8Array) =>
-  bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
-
-const baseName = (name: string) => name.replace(/\.pdf$/i, "");
-
 /** Whether the file has a signature at all, before the signing code is loaded to check it. */
 const mayBeSigned = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes).includes("/ByteRange");
 
@@ -83,7 +79,6 @@ export const PdfView = ({
   const [signing, setSigning] = useState(false);
   const signature = editor?.signature ?? null;
   const onSign = signature && !file.readOnly ? () => setSigning(true) : null;
-  const appendInput = useRef<HTMLInputElement>(null);
   const checks = useSignatureChecks(file.bytes);
   const digitalSigning = useDigitalSigning({
     editor,
@@ -101,29 +96,14 @@ export const PdfView = ({
     signed: checks.length > 0,
   });
 
-  const appendPdf = async (picked: File) => {
-    const bytes = new Uint8Array(await picked.arrayBuffer());
-    if (!isPdf(bytes)) return chrome.notify(m.pdf_view_not_pdf({ name: picked.name }));
-    editor?.pages.append(bytes, "end");
-  };
-  const pages = editor?.pages;
-  const extractPages =
-    pages && onCreateFile
-      ? async () => {
-          const label = pagesLabel(pages.selected());
-          try {
-            const saved = await onCreateFile(`${baseName(name)} – ${label}.pdf`, pages.extract(), MIME.pdf);
-            chrome.notify(m.pdf_view_pages_saved({ pages: label, name: saved }));
-          } catch (error) {
-            chrome.notify(
-              m.pdf_view_pages_failed({
-                pages: label,
-                error: error instanceof Error ? error.message : String(error),
-              }),
-            );
-          }
-        }
-      : null;
+  const pageFiles = usePageFiles({ pages: editor?.pages ?? null, name, onCreateFile, notify: chrome.notify });
+  const requests = useSignatureRequests({
+    fileId,
+    name,
+    editor,
+    unsaved: hasUnsavedChanges(state),
+    save: saving.save,
+  });
 
   const download = async () => {
     if (editor) downloadBytes((await editor.save()).bytes, fileNameFor(name, "pdf"), MIME.pdf);
@@ -138,8 +118,9 @@ export const PdfView = ({
     onAddNote: comments.compose,
     onSign,
     onSignDigitally: digitalSigning.start,
-    onAppendPdf: () => appendInput.current?.click(),
-    onExtractPages: extractPages,
+    onRequestSignatures: requests.open,
+    onAppendPdf: pageFiles.append,
+    onExtractPages: pageFiles.extract,
     onRecognizeText: ocr.start,
     notify: chrome.notify,
   };
@@ -196,20 +177,10 @@ export const PdfView = ({
           pages: Math.max(state.document.pages, 1),
         })}
       </p>
-      <input
-        ref={appendInput}
-        type="file"
-        accept="application/pdf,.pdf"
-        className="hidden"
-        data-testid="append-pdf-input"
-        onChange={(event) => {
-          const picked = event.target.files?.[0];
-          event.target.value = "";
-          if (picked) void appendPdf(picked);
-        }}
-      />
+      {pageFiles.input}
       {ocr.dialog}
       {digitalSigning.dialog}
+      {requests.dialog}
       {signature && (
         <SignatureDialog open={signing} onClose={() => setSigning(false)} onInsert={signature.insert} />
       )}

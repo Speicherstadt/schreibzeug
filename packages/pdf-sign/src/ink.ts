@@ -1,4 +1,4 @@
-import { PDFHexString, type PDFPage, type PDFRef, PDFString } from "pdf-lib";
+import { PDFDocument, PDFHexString, type PDFPage, type PDFRef, PDFString } from "pdf-lib";
 import { addToAnnots, docMdpPermission } from "./placeholder";
 import { asResult, refuse, type Signed } from "./refusal";
 import { appendUpdate, openForUpdate } from "./update";
@@ -103,8 +103,24 @@ const toUserSpace = (page: PDFPage) => {
     270: ([x, y]: Point): Point => [right - y, top - x],
   }[rotation];
   if (!map) refuse("Die Seite ist um einen Winkel gedreht, den ein PDF nicht kennt.");
-  return { shown, map };
+  return { shown, map, rotation };
 };
+
+/** Eine Seite, wie ein Leser sie zeigt: Breite und Höhe in Punkten, und um wie viel sie gedreht ist. */
+export type ShownPage = { width: number; height: number; rotation: 0 | 90 | 180 | 270 };
+
+/**
+ * Die Seiten, wie ein Leser sie zeigt, nach denselben Regeln wie die Felder (sichtbarer Teil,
+ * /Rotate): So setzt die Oberfläche Felder auf ein Bild der Seite, das zu dem passt, was hier daraus wird.
+ */
+export const shownPages = (pdf: Uint8Array): Promise<Signed<ShownPage[]>> =>
+  asResult(async () => {
+    const doc = await PDFDocument.load(pdf, { ignoreEncryption: true, updateMetadata: false });
+    return doc.getPages().map((page) => {
+      const { shown, rotation } = toUserSpace(page);
+      return { width: round(shown.width), height: round(shown.height), rotation };
+    });
+  });
 
 /** Das Feld in Punkten der angezeigten Seite; ein Feld, das über die Seite hinausreicht, gilt nicht. */
 const shownBox = (field: FieldBox, shown: { width: number; height: number }): Box => {

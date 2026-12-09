@@ -1,4 +1,9 @@
-import { type Sign, signingSchema } from "@schreibzeug/files-api";
+import {
+  type CreateSignatureRequest,
+  type Sign,
+  signatureRequestSchema,
+  signingSchema,
+} from "@schreibzeug/files-api";
 import { z } from "zod";
 import { type ApiClient, expectBytes, expectJson, expectOk } from "./client";
 
@@ -23,3 +28,22 @@ export const signingApi = (api: ApiClient) => ({
 });
 
 export type SigningApi = ReturnType<typeof signingApi>;
+
+/** Unterschriften anfordern, für den Eigentümer der Datei (apps/server src/signing/routes.ts). */
+export const signatureRequestApi = (api: ApiClient) => ({
+  list: (fileId: string) =>
+    expectJson(
+      api.files[":id"]["signature-requests"].$get({ param: { id: fileId } }),
+      signatureRequestSchema.array(),
+    ),
+  create: (fileId: string, request: CreateSignatureRequest) =>
+    expectJson(
+      api.files[":id"]["signature-requests"].$post({ param: { id: fileId }, json: request }),
+      signatureRequestSchema,
+    ),
+  cancel: (id: string) =>
+    expectJson(api["signature-requests"][":id"].$delete({ param: { id } }), signatureRequestSchema),
+  content: (id: string) => expectBytes(api["signature-requests"][":id"].content.$get({ param: { id } })),
+});
+
+export type SignatureRequestApi = ReturnType<typeof signatureRequestApi>;

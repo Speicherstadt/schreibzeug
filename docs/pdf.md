@@ -167,9 +167,22 @@ signs or opens a PDF with a signature, not with the app.
 ## Signatures from others { #signatures-from-others }
 
 The owner of a PDF asks one or more people to sign it, each through a link of their own, without
-an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). The server side and
-the page behind the link are there; the dialog to create a request in the PDF editor is still being
-built.
+an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). Not yet: a record
+of who opened and signed when, the server's own signature after each signature, and the API for
+Kontext; they follow in further steps of the issue.
+
+“Annotate → Request signatures …” in the PDF editor, offered on a server to the owner of the file
+only (`apps/web/src/editor/use-signature-requests.tsx` and the `signature-*` files beside it), lists the file's requests and starts a new one. Changes not yet saved
+are saved first: the request freezes the saved version, and the dialog shows its pages. For each
+person a name and an address; a click on a page places a field for the person chosen on the left,
+with its middle where the click was, about 6 cm wide on A4; a field can be dragged, or moved with
+the arrow keys and removed with Delete, and “Add field” places one without a mouse. The page is the
+engine's picture of it (`PageCommands.render`), which the engine draws unturned
+(pdf/src/file.js `CFile.getPage`; its view turns it, viewer.js `Rotate`): the dialog turns it by
+/Rotate and measures the fields on what is shown, as `shownPages` in `packages/pdf-sign` reads the
+page, so a field lands where it was placed. After “Request signatures” the request is listed with a
+link per person to copy and pass on (Schreibzeug sends no email), its state and each person's, the
+PDF as signed so far to download, “Cancel request”, and once it is done a link to the signed PDF.
 
 - **The request** (`apps/server/src/signing/`, tables in [Files](files.md#data)) freezes the saved
   version the owner sees and works on its own copy of it: every signature is appended to that copy,
@@ -367,11 +380,15 @@ the end of the file and thousands of nonsensical /ByteRange entries, and signs t
 with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
 and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
-`e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
+`e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
+by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
+shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
+the PDF is only shared with. `e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
 (not offered the one kept in the browser, nor keeping its own) and checks the PDF of the request
 and the focus afterwards, declines, opens a link that does not hold, runs axe on the
 page and the decline dialog, light and dark, and checks the room for the PDF on a small phone;
-`apps/web/src/editor/signature-pad.test.ts` the points of a pad shown narrower; `apps/server/test/signing.test.ts` goes through
+`apps/web/src/editor/signature-pad.test.ts` the points of a pad shown narrower;
+`apps/web/src/editor/signature-fields.test.ts` where a field lands and how it moves; `apps/server/test/signing.test.ts` goes through
 requests and links: who may create, read and
 cancel one (nobody but the owner, no token that may only read the links), what a link shows and
 what it does not, the signature only in that person's fields, the link that holds no longer after
