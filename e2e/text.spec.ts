@@ -25,6 +25,22 @@ const uploadAndOpen = async (page: Page, name: string, bytes: Uint8Array) => {
 };
 
 test.describe("text files", () => {
+  test("opens an older version read-only and saves nothing from it", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await uploadAndOpen(page, "Alt.txt", new TextEncoder().encode("erste Fassung"));
+    const fileId = openFileId(page);
+    expect((await page.request.put(`/api/files/${fileId}/content`, { data: "zweite Fassung" })).ok()).toBe(
+      true,
+    );
+
+    await page.goto(`/edit/${fileId}?version=1`);
+    await expect(page.getByRole("region", { name: "Ältere Version" })).toContainText("Version 1 vom");
+    await expect(text(page)).toHaveText("erste Fassung");
+    await expect(text(page)).toHaveAttribute("contenteditable", "false");
+    await expect(status(page)).toContainText("Nur ansehen");
+    expect(await stored(page, fileId)).toBe("zweite Fassung");
+  });
+
   test("creates a Markdown note, formats it from the toolbar and saves it on its own", async ({
     page,
   }, testInfo) => {

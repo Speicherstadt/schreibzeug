@@ -291,6 +291,27 @@ test("a PDF gives its pages the width of the screen, without the page thumbnails
 test.describe("on a small phone (360 px)", () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
+  test("an older version opens with its bar on the screen, its buttons finger-sized", async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    await upload(page, helloDocx, "hello.docx");
+    const fileId = (await row(page, "hello.docx").getByRole("link").getAttribute("href"))?.split("/").at(-1);
+    const saved = await page.request.put(`/api/files/${fileId}/content`, { data: await readFile(helloDocx) });
+    expect(saved.ok()).toBe(true);
+
+    await rowAction(page, "hello.docx", "Versionen");
+    await page.getByRole("link", { name: "Version 1 ansehen" }).click();
+    await expectEditorReady(page, errors);
+    const bar = page.getByRole("region", { name: "Ältere Version" });
+    await expect(bar).toBeInViewport();
+    await expectFingerSized(bar.getByRole("button", { name: "Wiederherstellen" }));
+    await expectFingerSized(bar.getByRole("button", { name: "Zur aktuellen Version" }));
+    await expectFitsTheScreen(page, 360);
+  });
+
   test("the list sorts and the row's menu opens with a finger, without anything sticking out", async ({
     page,
   }, testInfo) => {
