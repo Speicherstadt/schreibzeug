@@ -87,8 +87,11 @@ The server sends its own security headers with every answer, whatever proxy is i
   `'wasm-unsafe-eval'` (the engine and the converter are WebAssembly; it compiles WebAssembly, not
   strings as JavaScript), the three inline scripts of the engine's frame pages by their hash,
   inline styles (sdkjs writes `style` attributes), `data:` and `blob:` pictures, `blob:` requests
-  (a document's pictures) and a `blob:` frame (the PDF that is printed). No `'unsafe-eval'`, no
-  `'unsafe-inline'` for scripts. The API gets `default-src 'none'; frame-ancestors 'none'`.
+  (a document's pictures) and a `blob:` frame (the PDF that is printed). No `'unsafe-inline'` for
+  scripts. `'unsafe-eval'` only on the pages of the text, spreadsheet and presentation editors in
+  the engine's frame: a job an assistant gives the open document ([MCP](mcp.md)) is a builder script
+  that sdkjs runs from a string; the app page, the PDF editor and the workers don't get it. The API
+  gets `default-src 'none'; frame-ancestors 'none'`.
 - `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`.
 
 The development server sends the same policy (`apps/web/csp-plugin.ts`), and the E2E run fails on

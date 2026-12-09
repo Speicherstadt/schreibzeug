@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { appPolicy } from "@schreibzeug/server/security-headers";
+import { appPolicy, isBuilderFrame } from "@schreibzeug/server/security-headers";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { underBase } from "./engine-plugin";
@@ -12,6 +12,8 @@ export const REPORT_PATH = "/__csp-report";
 const sha256 = (text: string) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
 
 export type DevPolicyOptions = {
+  /** Für die Seite eines Editors, in der Builder-Skripte laufen (isBuilderFrame). */
+  builderFrame?: boolean | undefined;
   /** Die Seite, die die App in einem Frame zeigt, wie beim Server (SCHREIBZEUG_EMBED_ORIGIN). */
   embedOrigin?: string | undefined;
   /** Die Datei für jede Verweigerung (SCHREIBZEUG_CSP_REPORTS; e2e/csp-reports.ts liest sie). */
@@ -23,9 +25,9 @@ export type DevPolicyOptions = {
  * und E2E-Tests unter denselben Regeln laufen wie in Produktion. Ein Inline-Skript mehr: die Präambel
  * für React Refresh, die der Dev-Server in index.html schreibt (@vitejs/plugin-react, `preambleCode`).
  */
-export const devPolicy = (base: string, { embedOrigin, reports }: DevPolicyOptions = {}): string => {
+export const devPolicy = (base: string, { embedOrigin, builderFrame, reports }: DevPolicyOptions = {}) => {
   const preamble = react.preambleCode.replace("__BASE__", base);
-  const policy = appPolicy({ embedOrigin, scriptHashes: [sha256(preamble)] });
+  const policy = appPolicy({ embedOrigin, builderFrame, scriptHashes: [sha256(preamble)] });
   return reports ? `${policy}; report-uri ${underBase(base, REPORT_PATH)}` : policy;
 };
 
@@ -47,14 +49,17 @@ export const cspPlugin = ({
   reports = process.env.SCHREIBZEUG_CSP_REPORTS,
 }: DevPolicyOptions = {}): Plugin => {
   let policy = "";
-  const guard = (_req: IncomingMessage, res: ServerResponse, next: () => void) => {
-    res.setHeader("Content-Security-Policy", policy);
+  let builderFramePolicy = "";
+  const guard = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    const path = (req.url ?? "/").split("?")[0] ?? "/";
+    res.setHeader("Content-Security-Policy", isBuilderFrame(path) ? builderFramePolicy : policy);
     next();
   };
   return {
     name: "schreibzeug-csp",
     configResolved: (config) => {
       policy = devPolicy(config.base, { embedOrigin, reports });
+      builderFramePolicy = devPolicy(config.base, { embedOrigin, builderFrame: true, reports });
     },
     configureServer: (server) => {
       server.middlewares.use(guard);

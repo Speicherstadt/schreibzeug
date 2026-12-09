@@ -20,6 +20,13 @@ describe("devPolicy", () => {
     expect(devPolicy("/demo/")).not.toContain(preambleHash("/"));
   });
 
+  it("lets only the editors' frames run builder scripts, as the server does", () => {
+    expect(devPolicy("/", { builderFrame: true })).toBe(
+      appPolicy({ builderFrame: true, scriptHashes: [preambleHash("/")] }),
+    );
+    expect(devPolicy("/", { builderFrame: true })).toContain("'unsafe-eval'");
+  });
+
   it("lets the site that embeds the app show it in a frame, as the server does", () => {
     expect(devPolicy("/", { embedOrigin: "http://localhost:3300" })).toContain(
       "frame-ancestors 'self' http://localhost:3300",

@@ -127,6 +127,13 @@ so `src/document-scripts.ts` switches all of this off:
 `engine/scripts/prepare.ts` (`checkScriptHooks`) counts, in the built bundles, the places these
 switches rely on, and aborts if an engine update moves one of them.
 
+A second layer is the server's Content-Security-Policy ([Hardening](installation.md#hardening),
+`apps/server/src/security-headers.ts`): the frame runs scripts only from the server and the three
+inline scripts of its pages, by their hash, so a script a document puts into the page as markup
+does not run. It still allows `eval` in the text, spreadsheet and presentation editors' pages,
+because an assistant's job runs as a builder script from a string (`src/agent.ts`); the switches
+above are what keeps a document's own code from reaching it.
+
 ## Why a converter { #why-a-converter }
 
 The engine opens and saves its own binary format (“DOCY”, “XLSY”, “PPTY”). Reading and writing OOXML

@@ -3,7 +3,7 @@ import { join, resolve, sep } from "node:path";
 import type { BunFile } from "bun";
 import { Hono } from "hono";
 import { createCompressionCache, type Encoding, encodingFor, isCompressible } from "./compression";
-import { appPolicy } from "./security-headers";
+import { appPolicy, isBuilderFrame } from "./security-headers";
 
 /** The file a path names inside the folder, or null for one outside it or that is not a file. */
 const fileIn = async (root: string, path: string): Promise<string | null> => {
@@ -76,6 +76,7 @@ export type WebOptions = {
 export const webRoutes = (folder: string, { embedOrigin, compress = true }: WebOptions = {}) => {
   const root = resolve(folder);
   const policy = appPolicy({ embedOrigin });
+  const builderFramePolicy = appPolicy({ embedOrigin, builderFrame: true });
   const compressed = createCompressionCache(COMPRESSION_BUDGET_BYTES);
   return new Hono().get("*", async (c, next) => {
     if (c.req.path === "/api" || c.req.path.startsWith("/api/")) return next();
@@ -87,7 +88,8 @@ export const webRoutes = (folder: string, { embedOrigin, compress = true }: WebO
     const etag = etagOf(body, encoding);
     // nosniff und die Referrer-Policy kommen aus securityHeaders (security-headers.ts), auch für die API.
     const headers: Record<string, string> = {
-      "content-security-policy": policy,
+      // Nur eine Seite, die es gibt: index.html unter einem erfundenen Pfad bekommt die strenge.
+      "content-security-policy": found && isBuilderFrame(c.req.path) ? builderFramePolicy : policy,
       "cache-control": found ? cacheControlOf(c.req.path) : "no-cache",
       etag,
       vary: "accept-encoding",

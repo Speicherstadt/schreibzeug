@@ -15,9 +15,20 @@ export const ENGINE_INLINE_SCRIPTS = [
   "'sha256-DJCcb2KIgkarFmzTE2rz4Ky19fweIGESjRCJ1c9KOKM='",
 ] as const;
 
+/**
+ * Die Seiten der Editoren, in denen Aufträge eines Assistenten laufen (MCP, packages/editor-core
+ * src/agent.ts): Text, Tabelle, Präsentation, nicht PDF. Pfad nach packages/editor-core src/frame.ts.
+ */
+const BUILDER_FRAME = /\/engine\/[^/]+\/frame\/editor\/(word|cell|slide)\/main\/index\.html$/;
+
+/** Ob ein Pfad (ohne Query) eine Seite ist, in der die Engine Builder-Skripte ausführt. */
+export const isBuilderFrame = (path: string): boolean => BUILDER_FRAME.test(path);
+
 export type AppPolicyOptions = {
   /** Die eine Seite, die die App in einem Frame zeigen darf (Kontext, SCHREIBZEUG_EMBED_ORIGIN). */
   embedOrigin?: string | undefined;
+  /** Für die Seite eines Editors, in der Builder-Skripte laufen (isBuilderFrame). */
+  builderFrame?: boolean | undefined;
   /** Weitere Inline-Skripte über ihren Hash: die des Entwicklungsservers (apps/web/csp-plugin.ts). */
   scriptHashes?: readonly string[];
 };
@@ -27,12 +38,22 @@ export type AppPolicyOptions = {
  * „Hardening“). Skripte nur von diesem Server, nie aus einem Dokument: Ein Skript, das ein Dokument in
  * die Seite schmuggelt, ein `<object>` oder ein `<base>`, das woandershin zeigt, läuft nicht.
  */
-export const appPolicy = ({ embedOrigin, scriptHashes = [] }: AppPolicyOptions = {}): string =>
+export const appPolicy = ({ embedOrigin, builderFrame = false, scriptHashes = [] }: AppPolicyOptions = {}) =>
   [
     "default-src 'self'",
-    // 'wasm-unsafe-eval': Die Engine übersetzt WebAssembly (x2t, Schriften, PDF-Renderer,
-    // Rechtschreibung, Texterkennung). Das erlaubt WebAssembly, keine Zeichenketten als JavaScript.
-    `script-src 'self' 'wasm-unsafe-eval' ${[...ENGINE_INLINE_SCRIPTS, ...scriptHashes].join(" ")}`,
+    [
+      "script-src 'self'",
+      // Die Engine übersetzt WebAssembly (x2t, Schriften, PDF-Renderer, Rechtschreibung, Texterkennung).
+      // 'wasm-unsafe-eval' erlaubt nur das, keine Zeichenketten als JavaScript (CSP Level 3, 4.5.1 gegen
+      // 4.4.1 „unsafe-eval“).
+      "'wasm-unsafe-eval'",
+      // Ein Auftrag eines Assistenten ist ein Builder-Skript, das sdkjs als Zeichenkette ausführt
+      // (common/apiBase.js callCommand → common/plugins.js, eval in _safePluginEval). Nur in den Seiten,
+      // in denen er läuft; Makros und eigene Funktionen bleiben abgeschaltet (engine/scripts/prepare.ts).
+      ...(builderFrame ? ["'unsafe-eval'"] : []),
+      ...ENGINE_INLINE_SCRIPTS,
+      ...scriptHashes,
+    ].join(" "),
     // 'unsafe-inline' für Styles: sdkjs und jQuery schreiben `style`-Attribute in ihr Markup, React
     // und Vite setzen `<style>`-Elemente in die Seite. CSS führt kein Skript aus.
     "style-src 'self' 'unsafe-inline'",

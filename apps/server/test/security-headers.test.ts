@@ -33,13 +33,13 @@ const inlineScriptHashes = (html: string): string[] =>
 
 beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), "schreibzeug-headers-"));
-  await mkdir(join(folder, "engine", "0123abcd", "frame", "editor", "word", "main"), { recursive: true });
   await mkdir(join(folder, "engine", "0123abcd", "frame", "x2t"), { recursive: true });
   await writeFile(join(folder, "index.html"), "<!doctype html><title>Schreibzeug</title>");
-  await writeFile(
-    join(folder, "engine", "0123abcd", "frame", "editor", "word", "main", "index.html"),
-    "<!doctype html>",
-  );
+  for (const editor of ["word", "cell", "slide", "pdf"]) {
+    const page = join(folder, "engine", "0123abcd", "frame", "editor", editor, "main");
+    await mkdir(page, { recursive: true });
+    await writeFile(join(page, "index.html"), "<!doctype html>");
+  }
   await writeFile(join(folder, "engine", "0123abcd", "frame", "x2t", "worker.js"), "importScripts();");
   const api = new Hono().basePath("/api").get("/health", (c) => c.json({ ok: true }));
   // Wie main.ts den Server zusammensetzt.
@@ -55,8 +55,9 @@ describe("the app's Content-Security-Policy", () => {
     app: "/",
     "a route of the app": "/edit/8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11",
     "the page for signing": "/sign/AbCdEf0123456789AbCdEf0123456789",
-    "the engine's frame": "/engine/0123abcd/frame/editor/word/main/index.html",
+    "the PDF editor's frame": "/engine/0123abcd/frame/editor/pdf/main/index.html",
     "the converter's worker": "/engine/0123abcd/frame/x2t/worker.js",
+    "a frame page that is not there": "/engine/0123abcd/frame/editor/word/main/index.html/x",
   };
 
   for (const [name, path] of Object.entries(pages)) {
@@ -66,6 +67,26 @@ describe("the app's Content-Security-Policy", () => {
       expect(response.headers.get("content-security-policy")).toBe(appPolicy({ embedOrigin: EMBED_ORIGIN }));
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
       expect(response.headers.get("referrer-policy")).toBe("same-origin");
+    });
+  }
+
+  // Aufträge eines Assistenten laufen als Builder-Skript, das sdkjs mit eval ausführt
+  // (MCP, e2e/mcp-edit.spec.ts).
+  for (const editor of ["word", "cell", "slide"]) {
+    it(`lets the ${editor} editor's frame run the assistant's builder scripts, and only it`, async () => {
+      const response = await site.request(`/engine/0123abcd/frame/editor/${editor}/main/index.html`);
+      expect(response.status).toBe(200);
+      const policy = response.headers.get("content-security-policy");
+      expect(directives(policy)["script-src"]).toEqual([
+        "'self'",
+        "'wasm-unsafe-eval'",
+        "'unsafe-eval'",
+        ...ENGINE_INLINE_SCRIPTS,
+      ]);
+      expect({ ...directives(policy), "script-src": [] }).toEqual({
+        ...directives(appPolicy({ embedOrigin: EMBED_ORIGIN })),
+        "script-src": [],
+      });
     });
   }
 
@@ -100,6 +121,7 @@ describe("the app's Content-Security-Policy", () => {
     const again = await site.request("/", { headers: { "if-none-match": page.headers.get("etag") ?? "" } });
     expect(again.status).toBe(304);
     expect(again.headers.get("content-security-policy")).toBe(appPolicy({ embedOrigin: EMBED_ORIGIN }));
+    expect(again.headers.get("referrer-policy")).toBe("same-origin");
   });
 });
 
