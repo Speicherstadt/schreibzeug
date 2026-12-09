@@ -112,6 +112,29 @@ test.describe("files", () => {
     await expect(row(page, "Weg damit")).toBeVisible();
   });
 
+  test("a slow move to the trash leaves the focus where the user went", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Weg damit");
+    await createFolder(page, "Bleibt");
+
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/nodes/*/trash", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await rowAction(page, "Weg damit", "In den Papierkorb");
+    // While the server takes its time, the user goes on to the search.
+    const search = page.getByRole("searchbox");
+    await search.focus();
+    release();
+    await expect(row(page, "Weg damit")).toHaveCount(0);
+    await expect(page.getByTestId("node-table-status")).toHaveText("„Weg damit“ in den Papierkorb gelegt");
+    await expect(search).toBeFocused();
+  });
+
   test("moves a folder into another one through the folder picker", async ({ page }, testInfo) => {
     await openOwnFolder(page, testInfo);
     await createFolder(page, "Ziel");
