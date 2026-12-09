@@ -6,6 +6,7 @@ import {
   createFile,
   expectEditorReady,
   openOwnFolder,
+  row,
   rowAction,
 } from "./app";
 
@@ -47,9 +48,16 @@ for (const scheme of ["light", "dark"] as const) {
       expect(await violations(page), kind).toEqual([]);
       await page.goto(folder);
     }
-    // The versions dialog and an older version, read-only below its bar.
+    // The versions dialog and an older version, read-only below its bar: a second version first.
+    const docx = await row(page, "Barrierefrei Dokument.docx").getByRole("link").getAttribute("href");
+    const docxId = docx?.split("/").at(-1);
+    const first = await page.request.get(`/api/files/${docxId}/content`);
+    expect((await page.request.put(`/api/files/${docxId}/content`, { data: await first.body() })).ok()).toBe(
+      true,
+    );
+    await page.reload();
     await rowAction(page, "Barrierefrei Dokument.docx", "Versionen");
-    await expect(page.getByRole("list", { name: "Versionen" }).getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByRole("list", { name: "Versionen" }).getByRole("listitem")).toHaveCount(2);
     expect(await violations(page), "versions").toEqual([]);
     const errors = collectErrors(page);
     await page.getByRole("link", { name: "Version 1 ansehen" }).click();

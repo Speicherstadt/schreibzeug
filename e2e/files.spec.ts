@@ -260,6 +260,7 @@ test.describe("files", () => {
   }, testInfo) => {
     const errors = collectErrors(page);
     await openOwnFolder(page, testInfo);
+    const folder = page.url();
     await upload(page, helloDocx, "hello.docx");
     const fileId = (await row(page, "hello.docx").getByRole("link").getAttribute("href"))?.split("/").at(-1);
     expect(
@@ -282,7 +283,7 @@ test.describe("files", () => {
     await expect(bar).toHaveCount(0);
 
     // Opened from the dialog, the focus goes to the bar, which says what restoring does.
-    await page.goto("/");
+    await page.goto(folder);
     await rowAction(page, "hello.docx", "Versionen");
     await page.getByRole("link", { name: "Version 1 ansehen" }).press("Enter");
     await expectEditorReady(page, errors);
