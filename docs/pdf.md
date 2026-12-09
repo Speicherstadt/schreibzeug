@@ -77,7 +77,8 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 1. `readIdentity` opens the PKCS#12 file with node-forge (RSA keys; a wrong password
    is reported as such) and takes the certificate that belongs to the key, the others as
    its chain.
-2. `signPdf` appends an invisible signature field and a signature dictionary
+2. `signPdf` appends an invisible signature field (in an /Annots array of the first page's own,
+   for the same reason as [below](#signatures-from-others)) and a signature dictionary
    (`/Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached`, a /Contents of 16 KB of zeros, a
    /ByteRange of placeholders) to the file as an incremental update (ISO 32000-1 7.5.6,
    `src/update.ts`): the new and changed objects, a cross-reference section for just them in the
@@ -172,7 +173,8 @@ stays valid.
 
 - A field is given as a share of the page as a reader shows it: measured from the top left of the
   crop box cut down to the media box (14.11.2; corners in either order, 7.9.5; the media box if
-  they do not meet, as Poppler and pdf.js do), turned clockwise by the page's /Rotate (Table 30). The function turns it into
+  they do not meet, as Poppler and pdf.js do; a crop box that is not four numbers counts as absent,
+  as they read it), turned clockwise by the page's /Rotate (Table 30). The function turns it into
   the page's own coordinates, so a signature drawn left to right lies left to right on screen, on a
   turned page too.
 - Each field gets an ink annotation (12.5.6.13): the strokes fitted into the field with their
@@ -180,7 +182,11 @@ stays valid.
   to the field, Table 95), in the dialog's blue and 1.2 pt wide, with an appearance stream
   (12.5.5) that draws the same paths, so every reader shows the same; flagged Print and Locked
   (Table 165), the name of the person in /T. It is a signature to look at, not a digital signature.
-- It refuses a field outside its page or on a page the PDF does not have, a drawing without points,
+  The page gets an /Annots array of its own with the new annotation: an indirect array may be
+  shared with another page (7.3.10), which would then show the signature as well.
+- It refuses a field outside its page or on a page the PDF does not have, more than 200 fields,
+  a drawing without points, with more than 20,000 points or a point further than 1,000,000 from
+  the origin (beyond that, fitting it in would write NaN), a page without a readable media box,
   a PDF certified with DocMDP P 1 or 2, which permit no new annotation (Table 254), and what
   [signing](#digital-signatures) refuses (step 2), the check of the finished file included.
 
@@ -315,7 +321,10 @@ PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 `test/ink.test.ts` puts a drawn signature into fields (positions worked out by hand, on pages turned
 by 0°, 90°, 180° and 270°, with a crop box, one beyond the media box and one with its corners the
 other way round), checks that an earlier signature stays valid, that
-Poppler's `pdftoppm` draws it where the field is, and what it refuses;
+Poppler's `pdftoppm` draws it where the field is, and what it refuses; `test/ink-angriff.test.ts`
+has the attacks from the security review: an /Annots array shared with a page without a field (for
+the signature field of signing too), points large enough to make NaN, too many points and fields,
+and a crop box or media box that is not four numbers;
 `test/angriff.test.ts`, `test/umgehung.test.ts` and `test/einstieg.test.ts` hide a second copy of
 a page or of /Annots behind %%EOF, in an update its cross-references do not name, behind a stream
 or a cross-reference stream, beyond /Size, or behind the first “endobj” of a file that reads as

@@ -5,6 +5,7 @@ import {
   PDFHexString,
   PDFName,
   PDFNumber,
+  type PDFPage,
   PDFRef,
   PDFString,
 } from "pdf-lib";
@@ -37,8 +38,18 @@ export type SignatureInfo = {
 const fieldName = (form: PDFDict | undefined) =>
   `Signatur${(form?.lookupMaybe(PDFName.of("Fields"), PDFArray)?.size() ?? 0) + 1}`;
 
+/**
+ * Hängt die Anmerkung an /Annots der Seite, als eigenes, direktes Array aus den alten Einträgen und
+ * ihr. Ein indirektes Array kann auch eine andere Seite nennen (7.3.10); es zu ändern, zeigte die
+ * Anmerkung dort ebenso, an einer Stelle, für die niemand ein Feld gesehen hat.
+ */
+export const addToAnnots = (page: PDFPage, annotation: PDFRef): void => {
+  const old = page.node.lookupMaybe(PDFName.of("Annots"), PDFArray)?.asArray() ?? [];
+  page.node.set(PDFName.of("Annots"), page.doc.context.obj([...old, annotation]));
+};
+
 /** Die Referenz hinter dem Eintrag, falls er eine ist: das Objekt, das nach einer Änderung neu geschrieben wird. */
-export const indirect = (dict: PDFDict, key: string): PDFRef[] => {
+const indirect = (dict: PDFDict, key: string): PDFRef[] => {
   const value = dict.get(PDFName.of(key));
   return value instanceof PDFRef ? [value] : [];
 };
@@ -112,9 +123,7 @@ export const addSignaturePlaceholder = async (
   });
   const widgetRef = context.register(widget);
 
-  const annots = page.node.lookupMaybe(PDFName.of("Annots"), PDFArray);
-  if (annots) annots.push(widgetRef);
-  else page.node.set(PDFName.of("Annots"), context.obj([widgetRef]));
+  addToAnnots(page, widgetRef);
 
   if (!form) {
     form = context.obj({ Fields: [] });
@@ -135,7 +144,6 @@ export const addSignaturePlaceholder = async (
     signatureRef,
     widgetRef,
     page.ref,
-    ...indirect(page.node, "Annots"),
     ...(root instanceof PDFRef ? [root] : []),
     ...indirect(catalog, "AcroForm"),
     ...indirect(form, "Fields"),
