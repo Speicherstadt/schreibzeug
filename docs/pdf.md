@@ -165,11 +165,47 @@ signs or opens a PDF with a signature, not with the app.
 
 ## Signatures from others { #signatures-from-others }
 
-Someone without an account will sign a PDF through a link of their own ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81));
-the request, the links and the pages for it are still being built. What is there: `addInkSignature`
-in `packages/pdf-sign`, which nothing calls yet, puts a drawn signature into the fields meant for
-that person as an incremental update, so the bytes before stay as they are and every earlier digital signature
-stays valid.
+The owner of a PDF asks one or more people to sign it, each through a link of their own, without
+an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). The server side is
+there; the pages for it are still being built.
+
+- **The request** (`apps/server/src/signing/`, tables in [Files](files.md#data)) freezes the saved
+  version the owner sees and works on its own copy of it: every signature is appended to that copy,
+  and the file itself can go on being edited without touching the request. Only the owner of the file creates one (as only the
+  owner creates [links](accounts.md#links)), for up to 10 people with up to 20 fields each, valid for
+  1, 7 or 30 days. Before it is created, the server tries a signature in every field of the frozen
+  PDF and refuses the request if one would not go in (a field off its page, an encrypted PDF, one
+  whose certification permits no annotation).
+- **The link** is a random 24-byte token per person, shown to the owner with the request to pass
+  on. It opens only that person's part: the PDF as the request holds it, their own fields, their
+  name and the requester's; the server says nothing about the other people, though the PDF
+  carries the signatures made before, each with its signer's name. It holds while the person has neither
+  signed nor declined, the request is open and not past its deadline, and the file is not in the
+  trash; otherwise every route answers the same `404`, so a guessed or old link learns nothing.
+  Signing and declining must come from a page of this server or a trusted origin (`Origin`,
+  `Sec-Fetch-Site` or `Referer`, as for sessions, [Accounts](accounts.md#server)): another site that knows the link
+  cannot sign in the person's name. A link may try to sign or decline ten times a minute, a client
+  address make 120 requests to links a minute (the address as for the sign-in's rate limit,
+  [Accounts](accounts.md#sign-up), an IPv6 address with its /64 network, from which any connection
+  can take a new address per request; counted in the server's memory, `apps/server/src/signing/throttle.ts`,
+  at most 100,000 keys, after which the older half is forgotten: a forgotten link gets ten more
+  tries for 50,000 requests of other keys, which is not worth it); beyond the limits the answer is
+  `429` with `Retry-After`.
+- **Signing** puts the drawn strokes into every field of the person (below), as an incremental
+  update to the request's copy; the link then no longer holds. If two people sign at the same time,
+  the second signature is put onto the first one's result (the copy moves on only from the state it
+  was signed on). Declining ends the whole request: no other link holds.
+- **The end:** once everyone has signed, the signed PDF becomes a new file beside the original,
+  “<Name> (unterschrieben).pdf” (numbered if the name is taken), in the same transaction as the
+  last signature, and the request is completed. The
+  owner can cancel an open request; a request past its deadline shows as expired. The level is a
+  simple electronic signature ([eIDAS](https://eur-lex.europa.eu/eli/reg/2014/910/oj), Art. 3(10)); the server does not yet sign the PDF itself.
+  What it proves is limited by who holds the links: the owner gets every link to pass on and could
+  sign with any of them, so the record of who signed when (step 3 in the issue's order) has to say how a
+  link was handed on.
+
+The drawn signature goes in with `packages/pdf-sign` `addInkSignature`, as an incremental update,
+so the bytes before stay as they are and every earlier digital signature stays valid.
 
 - A field is given as a share of the page as a reader shows it: measured from the top left of the
   crop box cut down to the media box (14.11.2; corners in either order, 7.9.5; the media box if
@@ -318,9 +354,19 @@ the end of the file and thousands of nonsensical /ByteRange entries, and signs t
 with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
 and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
-`test/ink.test.ts` puts a drawn signature into fields (positions worked out by hand, on pages turned
-by 0°, 90°, 180° and 270°, with a crop box, one beyond the media box and one with its corners the
-other way round), checks that an earlier signature stays valid, that
+`apps/server/test/signing.test.ts` goes through requests and links: who may create, read and
+cancel one (nobody but the owner, no token that may only read the links), what a link shows and
+what it does not, the signature only in that person's fields, the link that holds no longer after
+signing, declining, the deadline, cancelling and the trash, the frozen copy, two people signing at
+once, requests from another site, drawings that are empty or too large, the new file at the end,
+the blobs kept from collection, and how often a link and an address may ask
+(`test/throttle.test.ts` the window itself); `test/signing-races.test.ts` what may happen while a
+signature is being put into the PDF (the file goes into the trash, the request is cancelled or
+declined, the same link signs twice, the last two people sign at once) and migration 0006 over a
+database that already holds files;
+`packages/pdf-sign/test/ink.test.ts` puts a drawn signature into fields (positions worked out by
+hand, on pages turned by 0°, 90°, 180° and 270°, with a crop box, one beyond the media box and one
+with its corners the other way round), checks that an earlier signature stays valid, that
 Poppler's `pdftoppm` draws it where the field is, and what it refuses; `test/ink-angriff.test.ts`
 has the attacks from the security review: an /Annots array shared with a page without a field (for
 the signature field of signing too), points large enough to make NaN, too many points and fields,

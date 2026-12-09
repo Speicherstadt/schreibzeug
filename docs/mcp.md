@@ -58,7 +58,7 @@ time it was last used.
 
 | Scope | What it may do |
 |---|---|
-| `read` | Only `GET` requests, and not a node's links (`GET /api/nodes/:id/invites`, `refuseReadToken`): their secret would let another account edit; over MCP it does not even see the writing tools |
+| `read` | Only `GET` requests, and not a node's links (`GET /api/nodes/:id/invites`, `refuseReadToken`): their secret would let another account edit; nor a file's signature requests (`GET /api/files/:id/signature-requests`), whose links sign; over MCP it does not even see the writing tools |
 | `write` | Whatever its user may do |
 
 `requireUser` (`src/auth/middleware.ts`) accepts a session cookie or

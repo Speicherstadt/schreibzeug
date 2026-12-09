@@ -1,4 +1,4 @@
-import { CHANGED_SINCE, copyName } from "@schreibzeug/files-api";
+import { CHANGED_SINCE, copyName, type Role } from "@schreibzeug/files-api";
 import { and, asc, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import { type NodeRow, nameKey, nodes, shares, type VersionRow, versions } from "../db/schema";
@@ -41,12 +41,7 @@ const active = isNull(nodes.trashedAt);
 const ownedBy = (user: UserId) => eq(nodes.ownerId, user);
 const asOwner = (node: NodeRow): Accessible => ({ node, role: "owner" });
 
-export const requireFile = (
-  db: Queryable,
-  user: UserId,
-  id: string,
-  needed: "view" | "edit",
-): Result<Accessible> => {
+export const requireFile = (db: Queryable, user: UserId, id: string, needed: Role): Result<Accessible> => {
   const access = requireRole(db, user, id, needed);
   if (!access.ok) return access;
   return access.value.node.kind === "file" ? access : fail("invalid", NOT_A_FILE);

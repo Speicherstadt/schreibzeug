@@ -5,6 +5,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -225,3 +226,89 @@ export const accessTokens = sqliteTable(
 );
 
 export type AccessTokenRow = typeof accessTokens.$inferSelect;
+
+export const REQUEST_STATUSES = ["open", "completed", "declined", "cancelled"] as const;
+export const SIGNER_STATUSES = ["pending", "signed", "declined"] as const;
+
+/**
+ * Unterschriften angefordert (signing/requests.ts): Der Vorgang friert beim Anlegen eine Version der
+ * Datei ein und arbeitet nur auf seiner Kopie; jede Unterschrift hängt ein inkrementelles Update an,
+ * `current_sha256` ist der Stand im Blob-Speicher. Am Original kann man weiter arbeiten, ohne den
+ * Vorgang zu berühren. Ob er abgelaufen ist, sagt `expires_at`, nicht `status`.
+ */
+export const signatureRequests = sqliteTable(
+  "signature_requests",
+  {
+    id: id(),
+    fileId: text("file_id")
+      .notNull()
+      .references(() => nodes.id, { onDelete: "cascade" }),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    baseSha256: text("base_sha256").notNull(),
+    currentSha256: text("current_sha256").notNull(),
+    status: text("status", { enum: REQUEST_STATUSES }).notNull().default("open"),
+    /** Das fertige PDF, eine neue Datei neben dem Original. */
+    resultFileId: text("result_file_id").references((): AnySQLiteColumn => nodes.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at").notNull(),
+    endedAt: timestamp("ended_at"),
+  },
+  (table) => [
+    index("signature_requests_file").on(table.fileId),
+    check(
+      "signature_requests_status",
+      sql`${table.status} in ('open', 'completed', 'declined', 'cancelled')`,
+    ),
+  ],
+);
+
+/** Die Personen eines Vorgangs, je mit einem eigenen Link (24 Zufallsbytes, wie `invites`). */
+export const signatureSigners = sqliteTable(
+  "signature_signers",
+  {
+    id: id(),
+    requestId: text("request_id")
+      .notNull()
+      .references(() => signatureRequests.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    token: text("token").notNull(),
+    status: text("status", { enum: SIGNER_STATUSES }).notNull().default("pending"),
+    signedAt: timestamp("signed_at"),
+    declinedAt: timestamp("declined_at"),
+    declineReason: text("decline_reason"),
+  },
+  (table) => [
+    uniqueIndex("signature_signers_token").on(table.token),
+    index("signature_signers_request").on(table.requestId),
+    check("signature_signers_status", sql`${table.status} in ('pending', 'signed', 'declined')`),
+  ],
+);
+
+/** Die Felder einer Person: Anteile der Seite, wie ein Leser sie zeigt (pdf-sign `FieldBox`). */
+export const signatureFields = sqliteTable(
+  "signature_fields",
+  {
+    id: id(),
+    signerId: text("signer_id")
+      .notNull()
+      .references(() => signatureSigners.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    page: integer("page").notNull(),
+    x: real("x").notNull(),
+    y: real("y").notNull(),
+    width: real("width").notNull(),
+    height: real("height").notNull(),
+  },
+  (table) => [index("signature_fields_signer").on(table.signerId)],
+);
+
+export type SignatureRequestRow = typeof signatureRequests.$inferSelect;
+export type SignatureSignerRow = typeof signatureSigners.$inferSelect;
+export type SignatureFieldRow = typeof signatureFields.$inferSelect;

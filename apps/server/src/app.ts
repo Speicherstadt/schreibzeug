@@ -16,6 +16,7 @@ import { importRoutes } from "./files/import-routes";
 import { type FilesDeps, filesRoutes, invitationRoutes } from "./files/routes";
 import { authBodyLimit, defaultBodyLimit } from "./limits";
 import type { AuthEnv } from "./session/context";
+import { signatureRequestRoutes, signingRoutes } from "./signing/routes";
 import { bindSignInSession, openSockets } from "./sockets";
 
 export type AppDeps = FilesDeps & {
@@ -49,8 +50,9 @@ export const withArchive = (info: ServerInfo, archive: ArchiveConfig | undefined
  * The whole HTTP surface under /api. Built from its dependencies, so the tests run it against a
  * test database and a temporary blob folder with `app.request()` and no open port.
  *
- * Better Auth answers under /api/auth (sign-up, sign-in, sign-out, session), and what a link
- * shares can be read without signing in; everything after that needs a session, a token from the
+ * Better Auth answers under /api/auth (sign-up, sign-in, sign-out, session), what a link
+ * shares can be read without signing in, and someone asked to sign a PDF signs with their link
+ * alone (signing/routes.ts); everything after that needs a session, a token from the
  * sign-in provider, or a personal access token (auth/tokens.ts); tokens and live editing sessions
  * are for the person in the app. With a session, what changes something and the WebSocket upgrades
  * must come from a page of this server or a trusted origin (auth/origin.ts). `DELETE /api/sessions` is only for the sign-in provider's server,
@@ -80,6 +82,7 @@ export const createApp = ({
     .on(["GET", "POST"], "/auth/*", authBodyLimit, (c) => auth.handler(c.req.raw))
     .use(defaultBodyLimit)
     .route("/", invitationRoutes(deps))
+    .route("/", signingRoutes({ ...deps, trustedOrigins }))
     .delete("/sessions", async (c) => {
       const token = bearerToken(c.req.raw.headers);
       const result = bearer && token ? await bearer.endSessions(token) : "refused";
@@ -104,6 +107,7 @@ export const createApp = ({
         ...(archiveTimeoutMs === undefined ? {} : { archiveTimeoutMs }),
       }),
     )
+    .route("/", signatureRequestRoutes(deps))
     .route("/", agentRoutes({ db: deps.db, hub: agent }))
     .use("/collab/*", requireSession, bindSignInSession(auth))
     .use("/agent/*", requireSession, bindSignInSession(auth))

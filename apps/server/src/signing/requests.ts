@@ -1,0 +1,267 @@
+import type { SignatureField, SignatureRequestStatus } from "@schreibzeug/files-api";
+import { and, asc, desc, eq, exists, gt, inArray, isNull } from "drizzle-orm";
+import type { Queryable } from "../db/database";
+import {
+  type NodeRow,
+  nodes,
+  type SignatureFieldRow,
+  type SignatureRequestRow,
+  type SignatureSignerRow,
+  signatureFields,
+  signatureRequests,
+  signatureSigners,
+  user,
+} from "../db/schema";
+import { requireRole, type UserId } from "../files/access";
+import { DAY, newToken } from "../files/invites";
+import { fail, ok, type Result } from "../result";
+
+/**
+ * Der Vorgang in der Datenbank: anlegen, lesen, abbrechen, und was eine Person über ihren Link tut.
+ * Alles hier ist synchron (bun:sqlite, db/database.ts); Blobs und PDF liegen in flow.ts.
+ */
+
+/** Für jeden Link, der nicht (mehr) gilt, dieselbe Antwort: Wer rät, erfährt nichts. */
+export const LINK_INVALID = "Dieser Link zum Unterschreiben gilt nicht (mehr).";
+const NOT_FOUND = "Diesen Vorgang gibt es nicht.";
+
+export type SignerInput = { name: string; email: string; fields: SignatureField[] };
+
+export type SignerView = SignatureSignerRow & { fields: SignatureField[] };
+export type RequestView = SignatureRequestRow & {
+  signers: SignerView[];
+  shownStatus: SignatureRequestStatus;
+};
+
+/** Offen und über die Frist heißt abgelaufen; gespeichert wird das nicht, die Zeit entscheidet. */
+const shownStatusOf = (request: SignatureRequestRow, now: Date): SignatureRequestStatus =>
+  request.status === "open" && request.expiresAt.getTime() <= now.getTime() ? "expired" : request.status;
+
+const fieldOf = ({ page, x, y, width, height }: SignatureFieldRow): SignatureField => ({
+  page,
+  x,
+  y,
+  width,
+  height,
+});
+
+const fieldsBySigner = (db: Queryable, signerIds: string[]): Map<string, SignatureField[]> => {
+  const rows =
+    signerIds.length === 0
+      ? []
+      : db
+          .select()
+          .from(signatureFields)
+          .where(inArray(signatureFields.signerId, signerIds))
+          .orderBy(asc(signatureFields.position))
+          .all();
+  const grouped = new Map<string, SignatureField[]>();
+  for (const row of rows) grouped.set(row.signerId, [...(grouped.get(row.signerId) ?? []), fieldOf(row)]);
+  return grouped;
+};
+
+const viewsOf = (db: Queryable, requests: SignatureRequestRow[], now: Date): RequestView[] => {
+  if (requests.length === 0) return [];
+  const signers = db
+    .select()
+    .from(signatureSigners)
+    .where(
+      inArray(
+        signatureSigners.requestId,
+        requests.map((request) => request.id),
+      ),
+    )
+    .orderBy(asc(signatureSigners.position))
+    .all();
+  const fields = fieldsBySigner(
+    db,
+    signers.map((signer) => signer.id),
+  );
+  return requests.map((request) => ({
+    ...request,
+    shownStatus: shownStatusOf(request, now),
+    signers: signers
+      .filter((signer) => signer.requestId === request.id)
+      .map((signer) => ({ ...signer, fields: fields.get(signer.id) ?? [] })),
+  }));
+};
+
+/** Legt den Vorgang über die eingefrorene Version an; prüfen, ob das PDF die Felder trägt, muss vorher. */
+export const createRequest = (
+  db: Queryable,
+  owner: UserId,
+  input: {
+    fileId: string;
+    version: number;
+    sha256: string;
+    days: number;
+    signers: SignerInput[];
+  },
+  now: Date,
+): RequestView => {
+  const request = db
+    .insert(signatureRequests)
+    .values({
+      fileId: input.fileId,
+      createdBy: owner,
+      version: input.version,
+      baseSha256: input.sha256,
+      currentSha256: input.sha256,
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + input.days * DAY),
+    })
+    .returning()
+    .get();
+  input.signers.forEach((signer, position) => {
+    const row = db
+      .insert(signatureSigners)
+      .values({ requestId: request.id, position, name: signer.name, email: signer.email, token: newToken() })
+      .returning()
+      .get();
+    db.insert(signatureFields)
+      .values(signer.fields.map((field, index) => ({ signerId: row.id, position: index, ...field })))
+      .run();
+  });
+  return viewsOf(db, [request], now)[0] as RequestView;
+};
+
+/** Die Vorgänge einer Datei, neueste zuerst; nur für ihren Eigentümer. */
+export const listRequests = (
+  db: Queryable,
+  owner: UserId,
+  fileId: string,
+  now: Date,
+): Result<RequestView[]> => {
+  const access = requireRole(db, owner, fileId, "owner");
+  if (!access.ok) return access;
+  const requests = db
+    .select()
+    .from(signatureRequests)
+    .where(eq(signatureRequests.fileId, fileId))
+    .orderBy(desc(signatureRequests.createdAt))
+    .all();
+  return ok(viewsOf(db, requests, now));
+};
+
+/** Ein Vorgang für den Eigentümer seiner Datei; für alle anderen gibt es ihn nicht. */
+export const findOwnRequest = (db: Queryable, owner: UserId, id: string, now: Date): Result<RequestView> => {
+  const request = db.select().from(signatureRequests).where(eq(signatureRequests.id, id)).get();
+  if (!request) return fail("not_found", NOT_FOUND);
+  const access = requireRole(db, owner, request.fileId, "owner");
+  if (!access.ok) return fail("not_found", NOT_FOUND);
+  return ok(viewsOf(db, [request], now)[0] as RequestView);
+};
+
+/** Bricht einen offenen Vorgang ab: Kein Link gilt mehr. Ein beendeter bleibt, wie er ist. */
+export const cancelRequest = (db: Queryable, owner: UserId, id: string, now: Date): Result<RequestView> => {
+  const found = findOwnRequest(db, owner, id, now);
+  if (!found.ok) return found;
+  db.update(signatureRequests)
+    .set({ status: "cancelled", endedAt: now })
+    .where(and(eq(signatureRequests.id, id), eq(signatureRequests.status, "open")))
+    .run();
+  return findOwnRequest(db, owner, id, now);
+};
+
+/** Was ein Link öffnet: die Person, ihr Vorgang, die Datei und wer angefordert hat. */
+export type Signing = {
+  signer: SignatureSignerRow;
+  request: SignatureRequestRow;
+  node: NodeRow;
+  requesterName: string;
+  fields: SignatureField[];
+};
+
+/**
+ * Ein Link, der gilt: Die Person hat noch nicht unterschrieben oder abgelehnt, der Vorgang ist offen
+ * und nicht abgelaufen, die Datei liegt nicht im Papierkorb. Sonst gilt er nicht, ohne Grund.
+ */
+export const findSigning = (db: Queryable, token: string, now: Date): Result<Signing> => {
+  const found = db
+    .select({ signer: signatureSigners, request: signatureRequests, node: nodes, requesterName: user.name })
+    .from(signatureSigners)
+    .innerJoin(signatureRequests, eq(signatureRequests.id, signatureSigners.requestId))
+    .innerJoin(nodes, eq(nodes.id, signatureRequests.fileId))
+    .innerJoin(user, eq(user.id, signatureRequests.createdBy))
+    .where(
+      and(
+        eq(signatureSigners.token, token),
+        eq(signatureSigners.status, "pending"),
+        eq(signatureRequests.status, "open"),
+        gt(signatureRequests.expiresAt, now),
+        isNull(nodes.trashedAt),
+      ),
+    )
+    .get();
+  if (!found) return fail("not_found", LINK_INVALID);
+  return ok({ ...found, fields: fieldsBySigner(db, [found.signer.id]).get(found.signer.id) ?? [] });
+};
+
+const CHANGED = "Der Vorgang hat sich gerade geändert. Bitte versuche es noch einmal.";
+
+/**
+ * Hält die Unterschrift einer Person fest, wenn der Vorgang noch auf dem Stand ist, auf dem sie
+ * gesetzt wurde (`previous`): Zwei Personen zugleich schreiben so nie über die andere hinweg. Was
+ * `findSigning` verlangt, gilt hier noch einmal, denn das Setzen ins PDF wartete: offen, nicht
+ * abgelaufen, die Datei nicht im Papierkorb. Haben danach alle unterschrieben, ist der Vorgang fertig.
+ */
+export const recordSignature = (
+  db: Queryable,
+  { signing, previous, next }: { signing: Signing; previous: string; next: string },
+  now: Date,
+): Result<{ completed: boolean }> => {
+  const { request, signer } = signing;
+  const moved = db
+    .update(signatureRequests)
+    .set({ currentSha256: next })
+    .where(
+      and(
+        eq(signatureRequests.id, request.id),
+        eq(signatureRequests.status, "open"),
+        eq(signatureRequests.currentSha256, previous),
+        gt(signatureRequests.expiresAt, now),
+        exists(
+          db
+            .select({ id: nodes.id })
+            .from(nodes)
+            .where(and(eq(nodes.id, signatureRequests.fileId), isNull(nodes.trashedAt))),
+        ),
+      ),
+    )
+    .returning({ id: signatureRequests.id })
+    .all();
+  if (moved.length !== 1) return fail("conflict", CHANGED);
+  const signed = db
+    .update(signatureSigners)
+    .set({ status: "signed", signedAt: now })
+    .where(and(eq(signatureSigners.id, signer.id), eq(signatureSigners.status, "pending")))
+    .returning({ id: signatureSigners.id })
+    .all();
+  if (signed.length !== 1) throw new Error("Die Person war nicht mehr offen, der Vorgang schon.");
+  const waiting = db
+    .select({ id: signatureSigners.id })
+    .from(signatureSigners)
+    .where(and(eq(signatureSigners.requestId, request.id), eq(signatureSigners.status, "pending")))
+    .get();
+  if (waiting) return ok({ completed: false });
+  db.update(signatureRequests)
+    .set({ status: "completed", endedAt: now })
+    .where(eq(signatureRequests.id, request.id))
+    .run();
+  return ok({ completed: true });
+};
+
+/** Lehnt ab: Die Person und mit ihr der ganze Vorgang sind beendet, kein Link gilt mehr. */
+export const recordDecline = (db: Queryable, signing: Signing, reason: string | undefined, now: Date) => {
+  db.update(signatureSigners)
+    .set({ status: "declined", declinedAt: now, declineReason: reason ?? null })
+    .where(eq(signatureSigners.id, signing.signer.id))
+    .run();
+  db.update(signatureRequests)
+    .set({ status: "declined", endedAt: now })
+    .where(eq(signatureRequests.id, signing.request.id))
+    .run();
+};
+
+export const setResultFile = (db: Queryable, requestId: string, fileId: string) =>
+  db.update(signatureRequests).set({ resultFileId: fileId }).where(eq(signatureRequests.id, requestId)).run();

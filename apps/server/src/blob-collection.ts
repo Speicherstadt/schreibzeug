@@ -1,6 +1,6 @@
 import type { BlobStore } from "./blobs";
 import type { Queryable } from "./db/database";
-import { media, versions } from "./db/schema";
+import { media, signatureRequests, versions } from "./db/schema";
 
 /**
  * How long a blob nobody refers to stays: a save stores the bytes before it writes their row
@@ -9,7 +9,7 @@ import { media, versions } from "./db/schema";
  */
 export const BLOB_GRACE_MS = 60 * 60 * 1000;
 
-/** The blobs to remove: older than the grace and named by no version and no image. */
+/** The blobs to remove: older than the grace and named by no version, no image and no signature request. */
 export const unusedBlobs = (
   blobs: readonly { sha256: string; storedAt: Date }[],
   used: ReadonlySet<string>,
@@ -27,6 +27,9 @@ export const collectBlobs = async (db: Queryable, blobs: BlobStore, now: Date): 
     [
       ...db.selectDistinct({ sha256: versions.sha256 }).from(versions).all(),
       ...db.selectDistinct({ sha256: media.sha256 }).from(media).all(),
+      // Ein Vorgang hält die eingefrorene Version und seinen Stand (signing/requests.ts).
+      ...db.selectDistinct({ sha256: signatureRequests.baseSha256 }).from(signatureRequests).all(),
+      ...db.selectDistinct({ sha256: signatureRequests.currentSha256 }).from(signatureRequests).all(),
     ].map((row) => row.sha256),
   );
   const unused = unusedBlobs(listed, used, now);
