@@ -115,7 +115,7 @@ describe("a change to who may open what", () => {
   const call = (path: string, cookie: string, method = "GET", body?: unknown) =>
     server.app.request(path, {
       method,
-      headers: { cookie, "content-type": "application/json" },
+      headers: { cookie, origin: "http://localhost", "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   const userId = async (cookie: string) =>

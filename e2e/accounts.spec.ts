@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { credentialsFor } from "./app";
+import { credentialsFor, signIn, signUp } from "./app";
 
 test("signs up through the form, signs out and back in", async ({ page }, testInfo) => {
   const { email, password } = credentialsFor(testInfo);
@@ -45,4 +45,53 @@ test("someone else's file is not found", async ({ page, browser }, testInfo) => 
   await ben.goto(`/folders/${id}`);
   await expect(ben.getByText("existiert nicht")).toBeVisible();
   await other.close();
+});
+
+test("changes the password in the settings and signs out the other devices", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const anna = credentialsFor(testInfo);
+  await signUp(page, anna);
+  const elsewhere = await browser.newContext();
+  const otherDevice = await elsewhere.newPage();
+  await signIn(otherDevice, anna);
+
+  await page.goto("/settings");
+  const section = page.getByRole("region", { name: "Passwort" });
+  const current = section.getByLabel("Aktuelles Passwort");
+  const next = section.getByLabel("Neues Passwort", { exact: true });
+  const repeat = section.getByLabel("Neues Passwort wiederholen");
+  const change = section.getByRole("button", { name: "Passwort ändern" });
+
+  await current.fill("falsch-geraten!");
+  await next.fill("ein-ganz-neues-passwort");
+  await repeat.fill("ein-ganz-neues-passwort");
+  await change.click();
+  await expect(section.getByRole("alert")).toHaveText("Das aktuelle Passwort stimmt nicht.");
+
+  await current.fill(anna.password);
+  await repeat.fill("ein-anderes-passwort");
+  await change.click();
+  await expect(section.getByRole("alert")).toHaveText("Die beiden neuen Passwörter sind verschieden.");
+  await expect(repeat).toBeFocused();
+
+  await repeat.fill("ein-ganz-neues-passwort");
+  await change.click();
+  await expect(section.getByRole("status")).toHaveText(
+    "Passwort geändert. Deine anderen Geräte sind abgemeldet.",
+  );
+  await expect(current).toHaveValue("");
+
+  // This device stays signed in, the other one is out and gets in only with the new password.
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Einstellungen");
+  await otherDevice.goto("/recent");
+  await expect(otherDevice).toHaveURL(/\/login/);
+  const old = await otherDevice.request.post("/api/auth/sign-in/email", {
+    data: { email: anna.email, password: anna.password },
+  });
+  expect(old.status()).toBe(401);
+  await signIn(otherDevice, { ...anna, password: "ein-ganz-neues-passwort" });
+  await elsewhere.close();
 });
