@@ -47,6 +47,20 @@ export const comparisonDrafts: { name: string; title: string; draft: InvoiceDraf
     draft: { ...sample, serviceFrom: undefined, serviceTo: undefined, dueDate: undefined },
   },
   {
+    name: "service-from-only",
+    title: "nur Beginn der Leistung, ohne Ende",
+    draft: { ...sample, serviceTo: undefined },
+  },
+  {
+    name: "abroad",
+    title: "Käufer in Österreich, BIC klein und mit Leerzeichen",
+    draft: {
+      ...sample,
+      buyer: { ...sample.buyer, city: "Wien", postcode: "1010", country: "AT", vatId: "ATU12345678" },
+      seller: { ...sample.seller, bic: " byla dem1 001 " },
+    },
+  },
+  {
     name: "not-xml-chars",
     title: "Zeichen, die XML 1.0 nicht kennt",
     draft: {
