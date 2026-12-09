@@ -220,7 +220,7 @@ Compose the volume is called `schreibzeug_schreibzeug-data` (the project name fi
 cd /opt/schreibzeug
 docker compose -f deploy/compose.yaml exec schreibzeug bun apps/server/src/backup.ts /data/backup
 docker run --rm -v schreibzeug_schreibzeug-data:/data -v "$PWD":/backup alpine \
-  sh -c "tar -czf /backup/schreibzeug-$(date +%F).tar.gz -C /data/backup . && rm -r /data/backup"
+  sh -c "umask 077 && tar -czf /backup/schreibzeug-$(date +%F).tar.gz -C /data/backup . && rm -r /data/backup"
 ```
 
 Without Compose:
@@ -228,18 +228,19 @@ Without Compose:
 ```bash
 docker exec schreibzeug bun apps/server/src/backup.ts /data/backup
 docker run --rm -v schreibzeug-data:/data -v "$PWD":/backup alpine \
-  sh -c "tar -czf /backup/schreibzeug-$(date +%F).tar.gz -C /data/backup . && rm -r /data/backup"
+  sh -c "umask 077 && tar -czf /backup/schreibzeug-$(date +%F).tar.gz -C /data/backup . && rm -r /data/backup"
 ```
 
 With a folder mounted from the host (`-v /srv/schreibzeug:/data`), archive the copy on the host
-after the script: `sudo tar -czf schreibzeug-$(date +%F).tar.gz -C /srv/schreibzeug/backup .`,
+after the script: `sudo sh -c 'umask 077 && tar -czf schreibzeug-$(date +%F).tar.gz -C /srv/schreibzeug/backup .'`,
 then `sudo rm -r /srv/schreibzeug/backup`.
 
-The backup is complete only when the script ends with exit code 0. It never overwrites: if the
-target exists, or none is given, it stops with exit code 2. Exit code 1 means the backup failed,
-and nothing is left under the target. The script works in a folder `.backup.partial-…` next to
-the target and gives it the target's name only when it is complete; if the script is
-interrupted, for instance because the container stops, delete that folder. The archive has the
+`umask 077` makes the archive readable only by its owner: it holds every document and
+`auth-secret`. The backup is complete only when the script ends with exit code 0. It never
+overwrites: if the target exists, or none is given, it stops with exit code 2. Exit code 1
+means the backup failed, and nothing is left under the target. The script works in a folder
+`.backup.partial-…` next to the target and gives it the target's name only when it is complete;
+if the script is interrupted, for instance because the container stops, delete that folder. The archive has the
 layout of the data folder, so [Restore](#restore) unpacks it as it is.
 
 With `SCHREIBZEUG_AUTH_SECRET` instead of `auth-secret`, keep its value with the backup: it signs
@@ -254,13 +255,13 @@ file made while the server writes can miss what is still in `schreibzeug.db-wal`
 cd /opt/schreibzeug
 docker compose -f deploy/compose.yaml stop schreibzeug
 docker run --rm -v schreibzeug_schreibzeug-data:/data:ro -v "$PWD":/backup alpine \
-  tar -czf /backup/schreibzeug-$(date +%F).tar.gz -C /data .
+  sh -c "umask 077 && tar -czf /backup/schreibzeug-$(date +%F).tar.gz -C /data ."
 docker compose -f deploy/compose.yaml start schreibzeug
 ```
 
 Without Compose, the same with `docker stop schreibzeug`, the volume `schreibzeug-data` and
 `docker start schreibzeug`. A folder mounted from the host works the same way, with the
-container stopped: `sudo tar -czf schreibzeug-$(date +%F).tar.gz -C /srv/schreibzeug .`
+container stopped: `sudo sh -c 'umask 077 && tar -czf schreibzeug-$(date +%F).tar.gz -C /srv/schreibzeug .'`
 
 ### Restore { #restore }
 

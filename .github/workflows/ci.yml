@@ -172,7 +172,7 @@ jobs:
           code=0; docker exec schreibzeug bun apps/server/src/backup.ts /data/backup || code=$?
           test "$code" -eq 2
           docker run --rm -v schreibzeug-data:/data -v "$PWD":/backup alpine \
-            sh -c "tar -czf /backup/schreibzeug.tar.gz -C /data/backup . && rm -r /data/backup"
+            sh -c "umask 077 && tar -czf /backup/schreibzeug.tar.gz -C /data/backup . && rm -r /data/backup"
           # Das Archiv hält auth-secret und alle Dokumente: nur für seinen Besitzer lesbar.
           test "$(stat -c %a schreibzeug.tar.gz)" = 600
           docker volume create schreibzeug-restored
