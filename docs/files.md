@@ -88,12 +88,17 @@ its access is gone, the dialog says “Jemand ohne Zugriff” (someone without a
 
 ### Looking at a version { #looking-at-a-version }
 
-The versions dialog shows date, author and size of each version. *View* opens one read-only in the
+The versions dialog shows day and time, author and size of each version. *View* opens one read-only in the
 editor at `/edit/:id?version=n`: the page loads that version's bytes
 (`GET /files/:id/content?version=n`, for everyone who may look at the file), joins no editing
-session and takes no jobs from an assistant, so it saves nothing. A bar above it names the version
-and offers *Restore* (for those who may edit, `POST /files/:id/versions/:number/restore`) and *To
-the current version*; both open the newest version. There is no comparison of two versions.
+session and takes no jobs from an assistant, so it saves nothing; *Make a copy* is not in its
+*File* menu, since a copy is made of the newest version. A bar above it names the version and
+offers *Restore* (for those who may edit, `POST /files/:id/versions/:number/restore`) and *To
+the current version*; both open the newest version, and after restoring a short notice says which
+version was restored. The bar has the focus when the page opens, so a screen reader starts there. The
+link of the current version opens the editor as usual, and a version that does not exist (thinned
+out, an old link) says so at once, below the same bar. While the view is open, the dialog marks
+that version as shown. There is no comparison of two versions.
 
 ## Trash { #trash }
 
