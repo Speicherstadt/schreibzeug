@@ -166,6 +166,8 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
       {listing.isError && <PageMessage tone="error">{messageOf(listing.error)}</PageMessage>}
       {listing.data && (
         <NodeTable
+          // A folder of its own: a failure from the last one does not follow into it.
+          key={folderId ?? ""}
           nodes={listing.data.children}
           actions={(node) => <NodeActions node={node} />}
           empty={m.folder_page_empty()}

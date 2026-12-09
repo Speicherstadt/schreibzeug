@@ -29,7 +29,7 @@ type ActionDialog = "rename" | "move" | "versions" | "share";
  */
 export const NodeActions = ({ node, renamable = true }: { node: FileNode; renamable?: boolean }) => {
   const { commands, info } = useFiles();
-  const { announce, leaving } = useTableNotice();
+  const { announce, leaving, succeeded } = useTableNotice();
   const failed = (message: (texts: { name: string; reason: string }) => string) => (error: unknown) =>
     announce({ look: "error", text: message({ name: node.name, reason: messageOf(error) }) });
   const [dialog, setDialog] = useState<ActionDialog | null>(null);
@@ -53,7 +53,10 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
         disabled: download.isPending,
         onSelect: () =>
           download.mutate(undefined, {
-            onSuccess: (bytes) => downloadBytes(bytes, node.name, node.mime ?? "application/octet-stream"),
+            onSuccess: (bytes) => {
+              succeeded();
+              downloadBytes(bytes, node.name, node.mime ?? "application/octet-stream");
+            },
             onError: failed(m.node_actions_download_failed),
           }),
       }),
@@ -121,7 +124,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
         label={m.node_actions_new_name()}
         initialName={node.name}
         confirm={m.common_rename()}
-        onSubmit={(name) => rename.mutateAsync([name])}
+        onSubmit={(name) => rename.mutateAsync([name]).then(succeeded)}
         onClose={close}
       />
       {owner && <MoveDialog node={node} open={dialog === "move"} onClose={close} />}

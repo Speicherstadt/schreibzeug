@@ -17,8 +17,14 @@ export type Notice = { text: string; look: NoticeLook };
 export type TableContext = {
   announce: (notice: Notice) => void;
   leaving: (id: string) => void;
+  /** An action of a row went through: an earlier failure no longer applies. */
+  succeeded: () => void;
 };
 
-export const TableNotice = createContext<TableContext>({ announce: () => {}, leaving: () => {} });
+export const TableNotice = createContext<TableContext>({
+  announce: () => {},
+  leaving: () => {},
+  succeeded: () => {},
+});
 
 export const useTableNotice = () => useContext(TableNotice);

@@ -8,6 +8,7 @@ import { useFileMutation } from "../api/files";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { useTableNotice } from "./table-notice";
 
 export type MoveDialogProps = { node: FileNode; open: boolean; onClose: () => void };
 
@@ -20,6 +21,7 @@ export const MoveDialog = ({ node, open, onClose }: MoveDialogProps) => (
 
 const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
   const { queries, commands, info } = useFiles();
+  const { succeeded } = useTableNotice();
   const [folderId, setFolderId] = useState<string | null>(node.parentId);
   const listing = useQuery(queries.folder(folderId));
   const move = useFileMutation((parentId: string | null) => commands.update(node.id, { parentId }));
@@ -79,6 +81,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
           disabled={folderId === node.parentId || move.isPending}
           onClick={async () => {
             await move.mutateAsync([folderId]);
+            succeeded();
             onClose();
           }}
         >

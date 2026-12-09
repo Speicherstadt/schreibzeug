@@ -37,6 +37,7 @@ export const useTableMessages = (shown: readonly FileNode[], body: RefObject<HTM
       if (next.look === "shown") setFailure(null);
       announce(next);
     },
+    succeeded: () => setFailure(null),
     leaving: (id) => {
       const index = shown.findIndex((node) => node.id === id);
       const next = shown[index + 1] ?? shown[index - 1];
