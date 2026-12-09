@@ -217,3 +217,50 @@ describe("migration 0008", () => {
     }
   });
 });
+
+describe("who saved a version, on every way in", () => {
+  const asToken = (token: string, path: string, init: RequestInit = {}) =>
+    server.app.request(path, { ...init, headers: { authorization: `Bearer ${token}`, ...init.headers } });
+
+  it("records an upload, a new blank file and a copy made with a personal access token", async () => {
+    const token = await tokenFor(server, owner, "write");
+    const form = new FormData();
+    form.append("file", new File(["per Skript"], "Skript.txt", { type: "text/plain" }));
+    const uploaded = nodeSchema.parse(
+      await (await asToken(token, "/api/files", { method: "POST", body: form })).json(),
+    );
+    const blank = nodeSchema.parse(
+      await (
+        await asToken(
+          token,
+          "/api/files/blank",
+          json("POST", { parentId: null, name: "Leer", format: "docx" }),
+        )
+      ).json(),
+    );
+    const copy = nodeSchema.parse(
+      await (await asToken(token, `/api/files/${uploaded.id}/copy`, { method: "POST" })).json(),
+    );
+
+    const byToken = [[1, { name: "Vera", token: true }]];
+    expect(await authors(uploaded.id, owner)).toEqual(byToken);
+    expect(await authors(blank.id, owner)).toEqual(byToken);
+    expect(await authors(copy.id, owner)).toEqual(byToken);
+  });
+
+  it("keeps the versions of a deleted account, without an author", async () => {
+    const lotte = await server.signUp("Lotte");
+    const file = await upload("Abschied.txt", "von Vera");
+    await share(file.id, "lotte@example.org", "edit");
+    expect(
+      (await call(`/api/files/${file.id}/content`, lotte, { method: "PUT", body: "von Lotte" })).status,
+    ).toBe(200);
+    // Wie ein Löschen des Kontos in der Datenbank: die Fremdschlüssel entscheiden (Migration 0008).
+    server.db.run(sql`delete from user where email = 'lotte@example.org'`);
+
+    expect(await authors(file.id, owner)).toEqual([
+      [2, null],
+      [1, { name: "Vera", token: false }],
+    ]);
+  });
+});
