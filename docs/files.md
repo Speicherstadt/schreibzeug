@@ -161,8 +161,8 @@ and answers are the schemas in `packages/files-api/src/signing.ts`.
 | `DELETE /signature-requests/:id` | Cancels an open request; an ended one stays as it is. Owner only |
 | `GET /sign/:token` | What the person learns: `fileName`, `requesterName`, `signerName`, `expiresAt`, their `fields`. **No session needed** |
 | `GET /sign/:token/content` | The request's PDF, as a download. **No session needed** |
-| `POST /sign/:token/sign` | `{ strokes }`: at most 200 strokes and 20,000 points; answers `{ completed }`. **No session needed**, but a page of this server |
-| `POST /sign/:token/decline` | `{ reason? }` ends the request. **No session needed**, but a page of this server |
+| `POST /sign/:token/sign` | `{ strokes }`: at most 200 strokes and 20,000 points; answers `{ completed }`. **No session needed**, but a page of this server or a trusted origin |
+| `POST /sign/:token/decline` | `{ reason? }` ends the request. **No session needed**, but a page of this server or a trusted origin |
 
 Every route under `/sign/:token` answers `404` with the same message for a link that does not
 hold, whatever the reason, and `429` with `Retry-After` beyond ten attempts to sign or decline per

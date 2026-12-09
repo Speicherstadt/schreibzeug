@@ -183,8 +183,8 @@ there; the pages for it are still being built.
   carries the signatures made before, each with its signer's name. It holds while the person has neither
   signed nor declined, the request is open and not past its deadline, and the file is not in the
   trash; otherwise every route answers the same `404`, so a guessed or old link learns nothing.
-  Signing and declining must come from a page of this server (`Origin`, `Sec-Fetch-Site` or
-  `Referer`, as for sessions, [Accounts](accounts.md#server)): another site that knows the link
+  Signing and declining must come from a page of this server or a trusted origin (`Origin`,
+  `Sec-Fetch-Site` or `Referer`, as for sessions, [Accounts](accounts.md#server)): another site that knows the link
   cannot sign in the person's name. A link may try to sign or decline ten times a minute, a client
   address make 120 requests to links a minute (the address as for the sign-in's rate limit,
   [Accounts](accounts.md#sign-up)); beyond that the answer is `429` with `Retry-After`. The body of
