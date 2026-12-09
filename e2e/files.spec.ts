@@ -152,6 +152,32 @@ test.describe("files", () => {
     await expect(row(page, "Wandert")).toBeVisible();
   });
 
+  test("a renaming or a move that goes through clears the failure above the table", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await createFolder(page, "Ziel");
+    await page.route("**/api/files/*/copy", (route) => route.fulfill({ status: 500, body: "kaputt" }));
+    const alert = page.getByRole("alert");
+
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(alert).toHaveCount(1);
+    await rename(page, "hello.docx", "umbenannt.docx");
+    await expect(row(page, "umbenannt.docx")).toBeVisible();
+    await expect(alert).toHaveCount(0);
+
+    await rowAction(page, "umbenannt.docx", "Kopie erstellen");
+    await expect(alert).toHaveCount(1);
+    await rowAction(page, "umbenannt.docx", "Verschieben");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Ordner Ziel öffnen" }).click();
+    await expect(dialog.getByTestId("move-target")).toHaveText("Ziel");
+    await dialog.getByRole("button", { name: "Hierher verschieben" }).click();
+    await expect(row(page, "umbenannt.docx")).toHaveCount(0);
+    await expect(alert).toHaveCount(0);
+  });
+
   test("lists the versions of a file and restores an older one", async ({ page }, testInfo) => {
     await openOwnFolder(page, testInfo);
     await upload(page, helloDocx, "hello.docx");
