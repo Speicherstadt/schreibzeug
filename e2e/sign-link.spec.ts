@@ -127,6 +127,7 @@ test("someone without an account signs the PDF in their fields through their lin
   const heading = guest.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("Unterschrieben");
   await expect(heading).toBeFocused();
+  await expect(guest).toHaveTitle("Unterschrieben");
   // Und die des Gasts bleibt nicht im Browser.
   expect(await guest.evaluate(() => localStorage.getItem("schreibzeug:signature"))).toBe(someoneElse);
 
@@ -233,6 +234,9 @@ test("on a small phone the PDF keeps most of the screen, below what the person r
   await expect(document).toHaveAttribute("data-status", "ready", { timeout: 90_000 });
   const area = await document.locator("..").boundingBox();
   expect(area?.height ?? 0).toBeGreaterThanOrEqual(0.8 * 640);
+  // „Seite 2“ zeigt die Seite: Am Handy liegt das PDF unter dem Text, also dorthin.
+  await guest.getByRole("button", { name: "Seite 2 zeigen" }).click();
+  await expect.poll(() => guest.evaluate(() => window.scrollY)).toBeGreaterThan(200);
 });
 
 test("on a small phone the signature keeps its shape, and the button its label", async ({
