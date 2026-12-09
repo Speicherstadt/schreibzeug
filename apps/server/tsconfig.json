@@ -10,6 +10,7 @@
   "references": [
     { "path": "../../packages/files-api" },
     { "path": "../../packages/ooxml" },
+    { "path": "../../packages/pdf-sign" },
     { "path": "../../packages/mcp" }
   ]
 }

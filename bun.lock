@@ -54,6 +54,7 @@
         "@schreibzeug/files-api": "workspace:*",
         "@schreibzeug/mcp": "workspace:*",
         "@schreibzeug/ooxml": "workspace:*",
+        "@schreibzeug/pdf-sign": "workspace:*",
         "@speicherstadt/auth-baseline": "https://github.com/Speicherstadt/bausteine/releases/download/auth-baseline-v0.2.12/auth-baseline.tgz",
         "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",
         "better-auth": "1.7.29",

@@ -1,0 +1,171 @@
+import {
+  createSignatureRequestSchema,
+  declineSchema,
+  nodeIdSchema,
+  type SignatureRequest,
+  type Signing as SigningView,
+  signSchema,
+} from "@schreibzeug/files-api";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { z } from "zod";
+import { fromTrustedOrigin } from "../auth/origin";
+import { findNode } from "../files/repository";
+import { respond, validate } from "../files/routes";
+import { contentDisposition } from "../files/serialize";
+import type { StoreDeps } from "../files/store";
+import { statusOf } from "../result";
+import { type AuthEnv, refuseReadToken } from "../session/context";
+import { declineWithLink, signingContent, signWithLink, startRequest } from "./flow";
+import {
+  cancelRequest,
+  findOwnRequest,
+  findSigning,
+  listRequests,
+  type RequestView,
+  type Signing,
+} from "./requests";
+
+/**
+ * Unterschriften anfordern: Die Routen der Person, der die Datei gehört (hinter `requireUser`), und
+ * die der Personen, die über ihren Link ohne Konto unterschreiben (davor, wie `GET /invites/:token`).
+ */
+
+const idParam = z.object({ id: nodeIdSchema });
+const tokenParam = z.object({ token: z.string().min(1).max(100) });
+
+export const toSignatureRequest = (request: RequestView): SignatureRequest => ({
+  id: request.id,
+  fileId: request.fileId,
+  version: request.version,
+  status: request.shownStatus,
+  createdAt: request.createdAt.toISOString(),
+  expiresAt: request.expiresAt.toISOString(),
+  resultFileId: request.resultFileId,
+  signers: request.signers.map((signer) => ({
+    name: signer.name,
+    email: signer.email,
+    token: signer.token,
+    status: signer.status,
+    signedAt: signer.signedAt?.toISOString() ?? null,
+    fields: signer.fields,
+  })),
+});
+
+const toSigning = ({ node, requesterName, signer, request, fields }: Signing): SigningView => ({
+  fileName: node.name,
+  requesterName,
+  signerName: signer.name,
+  expiresAt: request.expiresAt.toISOString(),
+  fields,
+});
+
+/** Ein PDF als Download, nie im Cache und nie als etwas anderes gelesen (wie GET /files/:id/content). */
+const pdfHeaders = (name: string) => ({
+  "content-type": "application/pdf",
+  "content-disposition": contentDisposition(name),
+  "x-content-type-options": "nosniff",
+  "cache-control": "no-store",
+});
+
+/**
+ * Nur für den Eigentümer der Datei. Die Liste enthält die Links, also nicht für einen Schlüssel, der
+ * nur lesen darf (wie `GET /nodes/:id/invites`).
+ */
+export const signatureRequestRoutes = (deps: StoreDeps) =>
+  new Hono<AuthEnv>()
+    .post(
+      "/files/:id/signature-requests",
+      validate("param", idParam),
+      validate("json", createSignatureRequestSchema),
+      async (c) =>
+        respond(
+          c,
+          await startRequest(deps, c.var.user.id, c.req.valid("param").id, c.req.valid("json"), new Date()),
+          toSignatureRequest,
+          201,
+        ),
+    )
+    .get("/files/:id/signature-requests", refuseReadToken, validate("param", idParam), (c) =>
+      respond(c, listRequests(deps.db, c.var.user.id, c.req.valid("param").id, new Date()), (requests) =>
+        requests.map(toSignatureRequest),
+      ),
+    )
+    .get("/signature-requests/:id/content", validate("param", idParam), async (c) => {
+      const found = findOwnRequest(deps.db, c.var.user.id, c.req.valid("param").id, new Date());
+      if (!found.ok) return c.json({ error: found.error }, statusOf(found.error.kind));
+      const file = findNode(deps.db, c.var.user.id, found.value.fileId);
+      const bytes = await deps.blobs.get(found.value.currentSha256);
+      return c.body(
+        bytes as Uint8Array<ArrayBuffer>,
+        200,
+        pdfHeaders(file.ok ? file.value.node.name : "Datei.pdf"),
+      );
+    })
+    .delete("/signature-requests/:id", validate("param", idParam), (c) =>
+      respond(
+        c,
+        cancelRequest(deps.db, c.var.user.id, c.req.valid("param").id, new Date()),
+        toSignatureRequest,
+      ),
+    );
+
+const notFromHere = {
+  error: { kind: "forbidden" as const, message: "Diese Anfrage kommt nicht von Schreibzeug." },
+};
+
+/** Genug für eine Unterschrift mit vielen Punkten (files-api MAX_POINTS), weit unter dem Rest der API. */
+const SIGN_BODY_BYTES = 1024 * 1024;
+
+/**
+ * Für die Person mit dem Link, ohne Konto und ohne Sitzung: Der Link allein berechtigt, und nur für
+ * ihren Teil dieses Vorgangs. Was etwas ändert, muss von einer Seite dieses Servers kommen (wie
+ * auth/origin.ts für Sitzungen): Eine fremde Seite, die den Link kennt, unterschreibt nicht im Namen
+ * der Person.
+ */
+export const signingRoutes = (deps: StoreDeps & { trustedOrigins: readonly string[] }) => {
+  const limit = bodyLimit({
+    maxSize: SIGN_BODY_BYTES,
+    onError: (c) =>
+      c.json({ error: { kind: "too_large" as const, message: "Die Unterschrift ist zu groß." } }, 413),
+  });
+  return new Hono()
+    .use("/sign/:token/*", async (c, next) => {
+      if (c.req.method === "POST" && !fromTrustedOrigin(c.req.raw, deps.trustedOrigins)) {
+        return c.json(notFromHere, 403);
+      }
+      await next();
+    })
+    .get("/sign/:token", validate("param", tokenParam), (c) =>
+      respond(c, findSigning(deps.db, c.req.valid("param").token, new Date()), toSigning),
+    )
+    .get("/sign/:token/content", validate("param", tokenParam), async (c) => {
+      const found = await signingContent(deps, c.req.valid("param").token, new Date());
+      if (!found.ok) return c.json({ error: found.error }, statusOf(found.error.kind));
+      return c.body(found.value.bytes as Uint8Array<ArrayBuffer>, 200, pdfHeaders(found.value.name));
+    })
+    .post(
+      "/sign/:token/sign",
+      limit,
+      validate("param", tokenParam),
+      validate("json", signSchema),
+      async (c) =>
+        respond(
+          c,
+          await signWithLink(deps, c.req.valid("param").token, c.req.valid("json"), new Date()),
+          (done) => done,
+        ),
+    )
+    .post(
+      "/sign/:token/decline",
+      limit,
+      validate("param", tokenParam),
+      validate("json", declineSchema),
+      (c) =>
+        respond(
+          c,
+          declineWithLink(deps, c.req.valid("param").token, c.req.valid("json"), new Date()),
+          () => ({ declined: true }),
+        ),
+    );
+};

@@ -22,6 +22,7 @@ other requests, and a transaction must not wait (`src/db/database.ts`).
 | `shares` | Who else may open a node, with `edit` or `view`; see [Accounts](accounts.md#sharing). |
 | `invites` | Links that share a node: a random token, the role, when it expires. |
 | `pending_shares` | Shares with an address that has no account yet, taken over at its first sign-in; see [Accounts](accounts.md). |
+| `signature_requests`, `signature_signers`, `signature_fields` | [Signatures from others](pdf.md#signatures-from-others): a request over a frozen version of a PDF (its SHA-256 and the SHA-256 of its signed copy so far, status, deadline, the new file at the end), its people with their link, and their fields as shares of the page |
 | `access_tokens` | Personal access tokens for MCP clients: only their SHA-256, name, scope, expiry, last use; see [the MCP server](mcp.md#access-tokens). |
 
 The bytes live in the blob store (`src/blobs.ts`), under `data/blobs/ab/abcdef…` by their
@@ -63,7 +64,7 @@ everyone who may edit), and every version that was [saved to an archive](#saving
 
 The row of a thinned-out version disappears right away; its bytes stay in the blob store until
 collection (`src/blob-collection.ts`), which runs every six hours and removes the blobs
-that no version and no image refers to and that were stored more than an hour ago. A
+that no version, no image and no signature request refers to and that were stored more than an hour ago. A
 save stores its bytes before it writes their row, and storing bytes that already exist
 renews their time, so collection never takes the blob of a save in progress.
 
@@ -79,7 +80,7 @@ has been taken again.
 ## API { #api }
 
 Everything under `/api`; bodies are JSON unless stated otherwise. Every route except `/health`,
-`/info`, Better Auth's `/auth/*`, `GET /invites/:token` and `DELETE /sessions` (only with a token
+`/info`, Better Auth's `/auth/*`, `GET /invites/:token`, the routes under `/sign/:token` (the link alone, [below](#signing-routes)) and `DELETE /sessions` (only with a token
 from Kontext, [Kontext](kontext.md#tokens-from-kontext)) needs a session or a
 personal access token and acts for its user ([Accounts](accounts.md),
 [MCP server](mcp.md#access-tokens)). Errors are
@@ -142,7 +143,28 @@ More routes, described where they belong:
 | `GET /collab/:fileId` (WebSocket) | The editing session of a file ([Collaboration](collaboration.md)) |
 | `GET /agent/:fileId` (WebSocket) | An open editor that accepts jobs ([MCP server](mcp.md#editing-in-the-open-tab)) |
 | `DELETE /sessions` | Kontext signs someone out everywhere ([Kontext](kontext.md#tokens-from-kontext)) |
+| `POST /files/:id/signature-requests`, `GET /files/:id/signature-requests`, `GET /signature-requests/:id/content`, `DELETE /signature-requests/:id` | Requesting signatures on a PDF, owner only ([below](#signing-routes)) |
+| `GET /sign/:token`, `GET /sign/:token/content`, `POST /sign/:token/sign`, `POST /sign/:token/decline` | Signing with a link, without a session ([below](#signing-routes)) |
 | `/mcp` (outside `/api`) | The MCP endpoint ([MCP server](mcp.md#the-endpoint)) |
+
+### Requesting signatures { #signing-routes }
+
+What they do is described under [Signatures from others](pdf.md#signatures-from-others). Bodies
+and answers are the schemas in `packages/files-api/src/signing.ts`.
+
+| Route | What it does |
+|---|---|
+| `POST /files/:id/signature-requests` | A request (`signers`: 1–10 of `{ name, email, fields }`, 1–20 fields each as `{ page, x, y, width, height }`, shares of the page as shown; `days`: 1, 7 or 30; `version`: the version the person saw). Owner only; `400` for a file that is not a PDF or fields the PDF does not take, `409` if a newer version was saved |
+| `GET /files/:id/signature-requests` | The file's requests, newest first, each person with their link and status. Owner only, not with a token that may only read |
+| `GET /signature-requests/:id/content` | The request's PDF as signed so far. Owner only |
+| `DELETE /signature-requests/:id` | Cancels an open request; an ended one stays as it is. Owner only |
+| `GET /sign/:token` | What the person learns: `fileName`, `requesterName`, `signerName`, `expiresAt`, their `fields`. **No session needed** |
+| `GET /sign/:token/content` | The request's PDF, as a download. **No session needed** |
+| `POST /sign/:token/sign` | `{ strokes }`: at most 200 strokes and 20,000 points; answers `{ completed }`. **No session needed**, but a page of this server |
+| `POST /sign/:token/decline` | `{ reason? }` ends the request. **No session needed**, but a page of this server |
+
+Every route under `/sign/:token` answers `404` with the same message for a link that does not
+hold, whatever the reason.
 
 ## Storage { #storage }
 
