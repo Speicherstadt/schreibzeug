@@ -20,7 +20,9 @@ export const useTableMessages = (shown: readonly FileNode[], body: RefObject<HTM
   useEffect(() => {
     if (!leaving || shown.some((node) => node.id === leaving.id)) return;
     setLeaving(null);
-    if (!leaving.next) return;
+    // Only the focus the removed row took with it; one the user put elsewhere meanwhile stays there.
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (!leaving.next || !lost) return;
     const row = body.current?.querySelector(`tr[data-id="${leaving.next}"]`);
     row?.querySelector<HTMLElement>("a, button")?.focus();
   }, [leaving, shown, body]);
