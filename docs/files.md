@@ -109,6 +109,32 @@ closed, an action of a row succeeds or another folder is opened. With a mouse th
 a touch screen they are always there. The menu of a row near the bottom of the window opens
 upwards.
 
+A right click on a row, or Shift+F10 and the menu key where the focus is in it, opens the same menu
+at that point; Escape closes it and the focus goes back to where it was. The trash has no such
+menu.
+
+### Several at once { #selection }
+
+In a folder, each row has a box in front, named after it, and the head has one for all rows
+(`apps/web/src/files/selection.ts`). A click with Shift selects every row from the box clicked
+before, in the order on the screen; Ctrl+A (Cmd+A) with the focus in the list selects all of them,
+Escape none. The line above the table tells a screen reader how many are selected. While rows are
+selected, a bar above the table shows how many and offers *Move* (the folder picker),
+*Download* and *Move to the trash* for all of them, and *Clear selection*.
+
+There is no route for several nodes: the page sends one request per node, one after the other,
+and the server checks the rights of each as for a single one (`bulk-actions.ts`). What went
+through is said above the table (“2 items moved”); what failed stays there as an alert naming each
+node with the server's reason (a missing right, a name already taken), and those rows stay
+selected for another try. *Download* fetches each file on its own (the browser may ask once whether the page may
+download several files); folders are named in the alert, as there is no archive of several files.
+
+Rows of one's own can also be dragged onto a folder of the list or onto a folder of the path above
+it: a selected row takes the whole selection along, any other goes alone. A folder that does not
+take the rows (not one's own, or one of the dragged rows) shows a red dashed frame and the pointer
+refuses the drop, so nothing is sent. On a touch screen rows are not dragged; a long press on a row
+selects it, as does its box, which is 44 px there.
+
 ## Search { #search }
 
 The field at the top of the file pages (`apps/web/src/files/search-field.tsx`, the key `/` puts
@@ -368,7 +394,10 @@ on Bun (`bun --bun vitest`), which `bun:sqlite` needs. The E2E server starts on 
 what `/storage` counts, `units.test.ts` the settings, names and small helper functions.
 Templates: `apps/web/src/files/templates.test.ts` (which files count, the names) and
 `e2e/templates.spec.ts` (a file from a built-in and from your own template, opened in its
-editor). `e2e/files.spec.ts` goes through the file list the way a person does.
+editor). `e2e/files.spec.ts` goes through the file list the way a person does,
+`e2e/selection.spec.ts` selects several rows (keyboard, Shift, the bar, a failure among several,
+the menu at the pointer, dragging, a phone) and `apps/web/src/files/selection.test.ts` the rules
+behind it.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
 of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit).

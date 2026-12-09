@@ -13,7 +13,7 @@ import { useEmbed } from "../embed/bridge";
 import { FileBadge } from "../files/file-badge";
 import type { FileKind } from "../lib/format";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, ButtonLabel } from "../ui/button";
 import type { MenuItem } from "../ui/menu";
 import { type Menu, MenuBar } from "../ui/menu-bar";
 import { attachRovingToolbars } from "../ui/roving-toolbar";
@@ -58,11 +58,6 @@ export type EditorHeaderProps = {
   /** The editor's toolbar, under the title row. */
   toolbar: ReactNode;
 };
-
-/** A button's word, kept for screen readers on a phone, where the button shows only its icon. */
-export const ButtonLabel = ({ children }: { children: string }) => (
-  <span className="sr-only sm:not-sr-only">{children}</span>
-);
 
 type FileButtonsProps = {
   ready: boolean;

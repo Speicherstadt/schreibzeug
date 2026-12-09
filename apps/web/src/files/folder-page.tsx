@@ -9,6 +9,7 @@ import { refreshFiles, useFileMutation } from "../api/files";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { MenuButton } from "../ui/menu";
+import { DROP_LOOK, useDropTarget } from "./drag-move";
 import { FileBadge } from "./file-badge";
 import { NameDialog } from "./name-dialog";
 import { NEW_FILE_GROUPS, NEW_FILES } from "./new-files";
@@ -16,9 +17,34 @@ import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
 import { TemplateDialog } from "./template-dialog";
-import { useUpload } from "./use-upload";
+import { type UploadState, useUpload } from "./use-upload";
 
 type Creating = "folder" | "template" | BlankFormat | null;
+
+/** A link of the path; in one's own files, dragged rows can be dropped on it (drag-move.tsx). */
+const PathLink = ({
+  folderId,
+  own,
+  className,
+  children,
+}: {
+  folderId: string | null;
+  own: boolean;
+  className: string;
+  children: string;
+}) => {
+  const drop = useDropTarget(folderId, () => own);
+  const look = `${className} rounded-sm ${DROP_LOOK}`;
+  return folderId === null ? (
+    <Link to="/" className={look} {...drop}>
+      {children}
+    </Link>
+  ) : (
+    <Link to="/folders/$folderId" params={{ folderId }} className={look} {...drop}>
+      {children}
+    </Link>
+  );
+};
 
 /** The path from the top: the user's own files, or what was shared with them. */
 const Breadcrumb = ({
@@ -34,12 +60,19 @@ const Breadcrumb = ({
     aria-label={m.folder_page_path()}
     className="flex min-w-0 items-center gap-1 text-sm text-[var(--muted-foreground)]"
   >
-    <Link
-      to={shared ? "/shared" : "/"}
-      className="shrink-0 text-inherit no-underline hover:text-[var(--foreground)]"
-    >
-      {shared ? m.folder_page_shared_with_me() : root}
-    </Link>
+    {shared ? (
+      <Link to="/shared" className="shrink-0 text-inherit no-underline hover:text-[var(--foreground)]">
+        {m.folder_page_shared_with_me()}
+      </Link>
+    ) : (
+      <PathLink
+        folderId={null}
+        own
+        className="shrink-0 text-inherit no-underline hover:text-[var(--foreground)]"
+      >
+        {root}
+      </PathLink>
+    )}
     {path.map((folder, index) => (
       <span key={folder.id} className="flex min-w-0 items-center gap-1">
         <ChevronRight size={14} className="shrink-0" aria-hidden />
@@ -48,13 +81,13 @@ const Breadcrumb = ({
             {folder.name}
           </span>
         ) : (
-          <Link
-            to="/folders/$folderId"
-            params={{ folderId: folder.id }}
+          <PathLink
+            folderId={folder.id}
+            own={!shared}
             className="truncate text-inherit no-underline hover:text-[var(--foreground)]"
           >
             {folder.name}
-          </Link>
+          </PathLink>
         )}
       </span>
     ))}
@@ -76,6 +109,20 @@ const UploadFailures = ({ failures, onDismiss }: { failures: string[]; onDismiss
       {m.common_close()}
     </Button>
   </div>
+);
+
+/** How many uploads are still running, and what the server refused. */
+const UploadStatus = ({ state, onDismiss }: { state: UploadState; onDismiss: () => void }) => (
+  <>
+    {state.running > 0 && (
+      <p role="status" className="m-0 text-sm text-[var(--muted-foreground)]">
+        {state.running === 1
+          ? m.folder_page_uploading_one()
+          : m.folder_page_uploading_other({ count: String(state.running) })}
+      </p>
+    )}
+    {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={onDismiss} />}
+  </>
 );
 
 /** One folder: what is in it, and the ways to add to it (new folder, new document, upload, drop). */
@@ -149,18 +196,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
         )}
       </PageHeader>
 
-      {folderId && listing.data && (
-        <Breadcrumb path={listing.data.path} shared={role !== "owner"} root={rootLabel(info)} />
-      )}
-
-      {state.running > 0 && (
-        <p role="status" className="m-0 text-sm text-[var(--muted-foreground)]">
-          {state.running === 1
-            ? m.folder_page_uploading_one()
-            : m.folder_page_uploading_other({ count: String(state.running) })}
-        </p>
-      )}
-      {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={dismiss} />}
+      <UploadStatus state={state} onDismiss={dismiss} />
 
       {listing.isPending && <PageMessage>{m.folder_page_loading()}</PageMessage>}
       {listing.isError && <PageMessage tone="error">{messageOf(listing.error)}</PageMessage>}
@@ -172,6 +208,12 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
           actions={(node) => <NodeActions node={node} />}
           empty={m.folder_page_empty()}
           list="folder"
+          selectable
+          above={
+            folderId && (
+              <Breadcrumb path={listing.data.path} shared={role !== "owner"} root={rootLabel(info)} />
+            )
+          }
         />
       )}
 

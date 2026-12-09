@@ -30,8 +30,10 @@ limits that are described below.
   the last button used, the arrow keys, Home and End go along the buttons; lists like
   the font keep their own stop and their arrow keys (`src/ui/roving-toolbar.ts`).
 - **The file list** is a table whose column heads are buttons that sort it, with `aria-sort` on
-  the sorted one and the new order read out; a row's actions besides *Share* are in a menu button
-  ([files.md](files.md#file-list)).
+  the sorted one and the new order read out; a row's actions besides *Share* are in a menu button,
+  also opened with Shift+F10 or the menu key in the row. In a folder, each row has a checkbox
+  named after it and the head one for all; how many are selected is read out
+  ([files.md](files.md#selection)).
 - **Menu buttons** follow the [ARIA menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/):
   Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus
   goes back to the button (`src/ui/menu.tsx`).

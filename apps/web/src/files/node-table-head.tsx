@@ -1,7 +1,9 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import type { Ref } from "react";
 import { m } from "../paraglide/messages";
 import { TOUCH_SIZE } from "../ui/button";
 import { MenuButton } from "../ui/menu";
+import { SelectBox } from "./select-box";
 import { ariaSortOf, nextSort, SORT_COLUMNS, type Sort, type SortColumn } from "./sort";
 
 export const COLUMN_LABELS: Record<SortColumn, () => string> = {
@@ -95,10 +97,31 @@ const SortMenu = ({ sort, onSort }: HeadProps) => {
   );
 };
 
-/** The heads of the table: name, last change and size sort the list; the last one holds the actions. */
-export const NodeTableHead = ({ sort, onSort }: HeadProps) => (
+/** The box in the head of a table whose rows can be selected: all, some or none of them. */
+export type HeadSelect = {
+  state: "all" | "some" | "none";
+  onChange: () => void;
+  ref: Ref<HTMLInputElement>;
+};
+
+/**
+ * The heads of the table: the box for all rows where they can be selected; name, last change and
+ * size sort the list; the last one holds the actions.
+ */
+export const NodeTableHead = ({ sort, onSort, select }: HeadProps & { select: HeadSelect | null }) => (
   <thead>
     <tr className="border-b border-[var(--border)] text-left text-xs text-[var(--muted-foreground)]">
+      {select && (
+        <th className="w-10 py-1 pl-1 font-normal max-sm:w-12">
+          <SelectBox
+            ref={select.ref}
+            label={m.selection_all()}
+            checked={select.state === "all"}
+            indeterminate={select.state === "some"}
+            onChange={select.onChange}
+          />
+        </th>
+      )}
       <SortHeader column="name" sort={sort} onSort={onSort} className="pl-1" />
       <SortHeader column="changed" sort={sort} onSort={onSort} className="hidden w-40 sm:table-cell" />
       <SortHeader

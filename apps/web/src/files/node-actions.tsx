@@ -8,14 +8,59 @@ import { useFileMutation } from "../api/files";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
+import { ContextMenu } from "../ui/context-menu";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { MoveDialog } from "./move-dialog";
 import { NameDialog } from "./name-dialog";
+import { useRowMenu } from "./row-menu";
 import { ShareDialog } from "./share-dialog";
 import { useTableNotice } from "./table-notice";
 import { VersionsDialog } from "./versions-dialog";
 
 type ActionDialog = "rename" | "move" | "versions" | "share";
+
+/** The dialogs a row's actions open, as far as the role allows. */
+const NodeDialogs = ({
+  node,
+  dialog,
+  server,
+  onClose,
+}: {
+  node: FileNode;
+  dialog: ActionDialog | null;
+  server: boolean;
+  onClose: () => void;
+}) => {
+  const { commands } = useFiles();
+  const { succeeded } = useTableNotice();
+  const rename = useFileMutation((name: string) => commands.update(node.id, { name }));
+  const move = useFileMutation((parentId: string | null) => commands.update(node.id, { parentId }));
+  const owner = node.role === "owner";
+  const file = node.kind === "file";
+  return (
+    <>
+      <NameDialog
+        open={dialog === "rename"}
+        title={m.common_rename()}
+        label={m.node_actions_new_name()}
+        initialName={node.name}
+        confirm={m.common_rename()}
+        onSubmit={(name) => rename.mutateAsync([name]).then(succeeded)}
+        onClose={onClose}
+      />
+      {owner && (
+        <MoveDialog
+          nodes={[node]}
+          open={dialog === "move"}
+          onClose={onClose}
+          onMove={(parentId) => move.mutateAsync([parentId]).then(succeeded)}
+        />
+      )}
+      {owner && server && <ShareDialog node={node} open={dialog === "share"} onClose={onClose} />}
+      {file && server && <VersionsDialog file={node} open={dialog === "versions"} onClose={onClose} />}
+    </>
+  );
+};
 
 /**
  * What one row offers, as far as the user's role allows: renaming needs "edit"; sharing, moving
@@ -25,7 +70,8 @@ type ActionDialog = "rename" | "move" | "versions" | "share";
  * Anyone who may look downloads and copies a file: the copy goes next to it, or into the user's
  * own files where they may not add (repository.ts copyFile).
  *
- * Sharing stays a button of its own; the rest waits in the menu "…", so a row fits a phone.
+ * Sharing stays a button of its own; the rest waits in the menu "…", so a row fits a phone. The
+ * same entries open at the pointer with a right click on the row, or Shift+F10 (row-menu.ts).
  */
 export const NodeActions = ({ node, renamable = true }: { node: FileNode; renamable?: boolean }) => {
   const { commands, info } = useFiles();
@@ -34,9 +80,9 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
     announce({ look: "error", text: message({ name: node.name, reason: messageOf(error) }) });
   const [dialog, setDialog] = useState<ActionDialog | null>(null);
   const close = () => setDialog(null);
-  const rename = useFileMutation((name: string) => commands.update(node.id, { name }));
   const trash = useFileMutation(() => commands.trash(node.id));
   const copy = useFileMutation(() => commands.copy(node.id));
+  const menuAt = useRowMenu(node.id);
   // Through fetch, not a link: the demo answers in the page (demo/install.ts), only to fetch.
   const download = useMutation({ mutationFn: () => commands.content(node.id) });
   const owner = node.role === "owner";
@@ -101,6 +147,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
     }),
   ];
   const more = m.node_actions_more({ name: node.name });
+  const hasMenu = groups.some((group) => group.length > 0);
   return (
     <>
       {owner && server && (
@@ -113,23 +160,15 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
           <Share2 size={15} />
         </Button>
       )}
-      {groups.some((group) => group.length > 0) && (
+      {hasMenu && (
         <MenuButton label={more} variant="ghost" touch align="right" groups={groups}>
           <Ellipsis size={15} />
         </MenuButton>
       )}
-      <NameDialog
-        open={dialog === "rename"}
-        title={m.common_rename()}
-        label={m.node_actions_new_name()}
-        initialName={node.name}
-        confirm={m.common_rename()}
-        onSubmit={(name) => rename.mutateAsync([name]).then(succeeded)}
-        onClose={close}
-      />
-      {owner && <MoveDialog node={node} open={dialog === "move"} onClose={close} />}
-      {owner && server && <ShareDialog node={node} open={dialog === "share"} onClose={close} />}
-      {file && server && <VersionsDialog file={node} open={dialog === "versions"} onClose={close} />}
+      {hasMenu && menuAt && (
+        <ContextMenu x={menuAt.x} y={menuAt.y} label={more} groups={groups} onClose={menuAt.close} />
+      )}
+      <NodeDialogs node={node} dialog={dialog} server={server} onClose={close} />
     </>
   );
 };

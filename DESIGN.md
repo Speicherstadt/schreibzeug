@@ -42,7 +42,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 - **Geist** (`@fontsource-variable/geist`) für die Oberfläche, **Geist Mono** (`@fontsource-variable/geist-mono`) für
   technische Werte und Code; beide selbst gehostet (OFL).
 - **Icons** ausschließlich aus `lucide-react` (nie Grafiken oder Icons aus ONLYOFFICE/Euro-Office, siehe `AGENTS.md`).
-  Icon-Knöpfe tragen immer `aria-label` (und bei Platzmangel auf dem Handy `sr-only sm:not-sr-only` über `ButtonLabel`).
+  Icon-Knöpfe tragen immer `aria-label` (und bei Platzmangel auf dem Handy `sr-only sm:not-sr-only` über `ButtonLabel`
+  aus `ui/button.tsx`).
 
 ## Aufbau und Bildschirmgrößen
 
@@ -74,7 +75,14 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Fehler darunter als `role="alert"`), Ordner oben. Je Zeile höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere, damit die Zeile auf 360 px passt; unter `sm` sind
   die Knöpfe 44 px groß (`TOUCH_SIZE`). Ausgeblendet bis Hover oder Fokus nur bei `(hover: hover)`, auf
-  Touch-Geräten immer sichtbar.
+  Touch-Geräten immer sichtbar. Rechtsklick und Umschalt+F10 öffnen dasselbe Menü am Zeiger
+  (`ContextMenu`).
+- **Auswahl (`files/selection-bar.tsx`):** in einem Ordner ein Kästchen je Zeile (mit dem Namen als
+  `aria-label`, unter `sm` 44 px) und eines im Kopf; die Zahl der Auswahl sagt die `role="status"`-Zeile.
+  Solange etwas gewählt ist, steht darüber eine Leiste (`role="group"`) mit Zahl und `ghost`-Knöpfen,
+  auf dem Handy nur Icons mit `ButtonLabel`. Ein Ziel beim Ziehen zeigt einen Rahmen in `--docx`,
+  eines, das nicht annimmt, einen gestrichelten roten; auf Touch-Geräten wird nicht gezogen, langes
+  Tippen wählt aus.
 
 ## Barrierefreiheit
 

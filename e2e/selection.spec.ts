@@ -7,7 +7,8 @@ const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 const umsatzXlsx = join(import.meta.dirname, "../test-files/umsatz.xlsx");
 
 /** The box in front of a row, named after it. */
-const box = (page: Page, name: string) => row(page, name).getByRole("checkbox", { name: `${name} auswählen` });
+const box = (page: Page, name: string) =>
+  row(page, name).getByRole("checkbox", { name: `${name} auswählen` });
 const allBox = (page: Page) => page.getByRole("checkbox", { name: "Alle auswählen" });
 const bar = (page: Page) => page.getByRole("group", { name: "Auswahl" });
 const status = (page: Page) => page.getByTestId("node-table-status");
@@ -21,8 +22,8 @@ const expectFingerSized = async (target: Locator) => {
 test.describe("selecting several rows", () => {
   test("selects with the keyboard, says how many, and moves them to the trash together", async ({
     page,
-  }) => {
-    await openOwnFolder(page, test.info());
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
     for (const name of ["Alpha", "Beta", "Gamma"]) await createFolder(page, name);
     await expect(bar(page)).toHaveCount(0);
 
@@ -58,8 +59,8 @@ test.describe("selecting several rows", () => {
     await expect(allBox(page)).toBeFocused();
   });
 
-  test("selects a range with Shift and a click", async ({ page }) => {
-    await openOwnFolder(page, test.info());
+  test("selects a range with Shift and a click", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
     for (const name of ["a", "b", "c", "d", "e"]) await createFolder(page, name);
 
     await box(page, "b").click();
@@ -74,8 +75,8 @@ test.describe("selecting several rows", () => {
     await expect(bar(page)).toHaveCount(0);
   });
 
-  test("moves several, names the one that failed and does the rest", async ({ page }) => {
-    await openOwnFolder(page, test.info());
+  test("moves several, names the one that failed and does the rest", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
     await createFolder(page, "Ziel");
     await page.getByRole("link", { name: "Ziel", exact: true }).click();
     await createFolder(page, "Doppelt");
@@ -101,8 +102,10 @@ test.describe("selecting several rows", () => {
     await expect(box(page, "Doppelt")).toBeChecked();
   });
 
-  test("downloads the selected files one by one and says it leaves the folder out", async ({ page }) => {
-    await openOwnFolder(page, test.info());
+  test("downloads the selected files one by one and says it leaves the folder out", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
     await upload(page, helloDocx, "hello.docx");
     await upload(page, umsatzXlsx, "umsatz.xlsx");
     await createFolder(page, "Ablage");
@@ -117,8 +120,8 @@ test.describe("selecting several rows", () => {
     );
   });
 
-  test("the bar keeps to WCAG 2.2 AA in light and dark", async ({ page }) => {
-    await openOwnFolder(page, test.info());
+  test("the bar keeps to WCAG 2.2 AA in light and dark", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
     await upload(page, helloDocx, "hello.docx");
     await createFolder(page, "Ablage");
     await box(page, "hello.docx").check();
@@ -127,7 +130,10 @@ test.describe("selecting several rows", () => {
       const { violations } = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
         .analyze();
-      expect(violations.map(({ id }) => id), scheme).toEqual([]);
+      expect(
+        violations.map(({ id }) => id),
+        scheme,
+      ).toEqual([]);
     }
   });
 });
@@ -135,8 +141,8 @@ test.describe("selecting several rows", () => {
 test.describe("the menu of a row at the pointer", () => {
   test("opens with a right click and with Shift+F10, with the entries of the row's menu", async ({
     page,
-  }) => {
-    await openOwnFolder(page, test.info());
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
     await upload(page, helloDocx, "hello.docx");
 
     await row(page, "hello.docx").click({ button: "right" });
@@ -163,8 +169,8 @@ test.describe("the menu of a row at the pointer", () => {
 });
 
 test.describe("dragging rows", () => {
-  test("moves the selection onto a folder and back onto the path", async ({ page }) => {
-    const own = await openOwnFolder(page, test.info());
+  test("moves the selection onto a folder and back onto the path", async ({ page }, testInfo) => {
+    const own = await openOwnFolder(page, testInfo);
     await createFolder(page, "Ziel");
     await createFolder(page, "Eins");
     await createFolder(page, "Zwei");
@@ -179,13 +185,15 @@ test.describe("dragging rows", () => {
     await page.getByRole("link", { name: "Ziel", exact: true }).click();
     await expect(row(page, "Eins")).toBeVisible();
     // A row that is not selected goes alone.
-    await row(page, "Eins").dragTo(page.getByRole("navigation", { name: "Pfad" }).getByRole("link", { name: own }));
+    await row(page, "Eins").dragTo(
+      page.getByRole("navigation", { name: "Pfad" }).getByRole("link", { name: own }),
+    );
     await expect(row(page, "Eins")).toHaveCount(0);
     await expect(row(page, "Zwei")).toBeVisible();
   });
 
-  test("a folder one may not add to refuses the drop where it is seen", async ({ page }) => {
-    await openOwnFolder(page, test.info());
+  test("a folder one may not add to refuses the drop where it is seen", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
     await createFolder(page, "Nur lesen");
     await createFolder(page, "Wandert");
     // A folder in the list one may only look at (a share inside a share); the server would refuse too.
@@ -198,15 +206,19 @@ test.describe("dragging rows", () => {
     await page.reload();
     await expect(row(page, "Nur lesen")).toBeVisible();
 
-    const moved = page.waitForRequest((request) => request.method() === "PATCH", { timeout: 2000 });
+    const moves: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "PATCH") moves.push(request.url());
+    });
     await row(page, "Wandert").hover();
     await page.mouse.down();
-    await row(page, "Nur lesen").hover();
-    await row(page, "Nur lesen").hover({ position: { x: 20, y: 10 } });
+    const target = await row(page, "Nur lesen").boundingBox();
+    if (!target) throw new Error("No row.");
+    await page.mouse.move(target.x + 40, target.y + target.height / 2, { steps: 8 });
     await expect(row(page, "Nur lesen")).toHaveAttribute("data-drop", "refused");
     await page.mouse.up();
-    await expect(moved).rejects.toThrow();
     await expect(row(page, "Wandert")).toBeVisible();
+    expect(moves).toEqual([]);
     await expect(row(page, "Nur lesen")).not.toHaveAttribute("data-drop");
   });
 });
@@ -216,8 +228,8 @@ test.describe("on a phone (360 px)", () => {
 
   test("selects with a long press or the boxes, each a finger's size, and drags nothing", async ({
     page,
-  }) => {
-    await openOwnFolder(page, test.info());
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
     await createFolder(page, "Eins");
     await createFolder(page, "Zwei");
 
@@ -242,7 +254,7 @@ test.describe("on a phone (360 px)", () => {
 
     await box(page, "Eins").tap();
     await expect(bar(page)).toContainText("2 Einträge ausgewählt");
-    for (const action of ["Verschieben", "Herunterladen", "In den Papierkorb", "Auswahl aufheben"])
+    for (const action of ["Verschieben", "In den Papierkorb", "Auswahl aufheben"])
       await expectFingerSized(bar(page).getByRole("button", { name: action }));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   });

@@ -20,6 +20,10 @@ const node = (name: string, extra: Partial<FileNode> = {}): FileNode => ({
 const folder = (name: string, extra: Partial<FileNode> = {}) =>
   node(name, { kind: "folder", size: null, ...extra });
 
+/** A refusal of the server, as api/client.ts makes it. */
+const conflict = (message: string) =>
+  Object.assign(new Error(message), { status: 409, error: { kind: "conflict", message } });
+
 const order = ["a", "b", "c", "d", "e"];
 const ids = (selection: ReadonlySet<string>) => [...selection].sort();
 
@@ -70,11 +74,13 @@ describe("eachOf", () => {
     const seen: string[] = [];
     const outcome = await eachOf([node("a"), node("b"), node("c")], async (each) => {
       seen.push(each.id);
-      if (each.id === "b") throw new Error("Name schon vergeben");
+      if (each.id === "b") throw conflict("Name schon vergeben");
     });
     expect(seen).toEqual(["a", "b", "c"]);
     expect(outcome.done.map((each) => each.id)).toEqual(["a", "c"]);
-    expect(outcome.failed).toEqual([{ node: expect.objectContaining({ id: "b" }), reason: "Name schon vergeben" }]);
+    expect(outcome.failed).toEqual([
+      { node: expect.objectContaining({ id: "b" }), reason: "Name schon vergeben" },
+    ]);
   });
 });
 

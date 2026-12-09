@@ -4,32 +4,46 @@ import { ChevronLeft, ChevronRight, Folder } from "lucide-react";
 import { useState } from "react";
 import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
-import { useFileMutation } from "../api/files";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
-import { useTableNotice } from "./table-notice";
 
-export type MoveDialogProps = { node: FileNode; open: boolean; onClose: () => void };
+export type MoveDialogProps = {
+  /** What moves, all from one folder. */
+  nodes: FileNode[];
+  open: boolean;
+  onClose: () => void;
+  /** Moves the nodes into the chosen folder; a failure it throws stays in the dialog. */
+  onMove: (parentId: string | null) => Promise<void>;
+};
 
-/** Picks a target folder by walking the tree from where the node is, then moves it there. */
-export const MoveDialog = ({ node, open, onClose }: MoveDialogProps) => (
-  <Dialog open={open} title={m.move_dialog_title({ name: node.name })} onClose={onClose}>
-    {open && <FolderPicker node={node} onClose={onClose} />}
+/** Picks a target folder by walking the tree from where the nodes are, then moves them there. */
+export const MoveDialog = ({ nodes, open, onClose, onMove }: MoveDialogProps) => (
+  <Dialog
+    open={open}
+    title={
+      nodes.length === 1 && nodes[0]
+        ? m.move_dialog_title({ name: nodes[0].name })
+        : m.move_dialog_title_many({ count: String(nodes.length) })
+    }
+    onClose={onClose}
+  >
+    {open && <FolderPicker nodes={nodes} onClose={onClose} onMove={onMove} />}
   </Dialog>
 );
 
-const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
-  const { queries, commands, info } = useFiles();
-  const { succeeded } = useTableNotice();
-  const [folderId, setFolderId] = useState<string | null>(node.parentId);
+const FolderPicker = ({ nodes, onClose, onMove }: Omit<MoveDialogProps, "open">) => {
+  const { queries, info } = useFiles();
+  const from = nodes[0]?.parentId ?? null;
+  const [folderId, setFolderId] = useState<string | null>(from);
   const listing = useQuery(queries.folder(folderId));
-  const move = useFileMutation((parentId: string | null) => commands.update(node.id, { parentId }));
+  const [moving, setMoving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
   const parentOfShown = listing.data?.folder?.parentId ?? null;
-  // A folder cannot go into itself; it is left out of the choices.
+  // A folder cannot go into itself; the ones that move are left out of the choices.
   const folders = (listing.data?.children ?? []).filter(
-    (child) => child.kind === "folder" && child.id !== node.id,
+    (child) => child.kind === "folder" && !nodes.some((node) => node.id === child.id),
   );
   const here = listing.data?.folder?.name ?? rootLabel(info);
 
@@ -67,9 +81,9 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
           </li>
         ))}
       </ul>
-      {move.isError && (
+      {failure && (
         <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {messageOf(move.error)}
+          {failure}
         </p>
       )}
       <div className="flex justify-end gap-2">
@@ -78,11 +92,16 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         </Button>
         <Button
           variant="primary"
-          disabled={folderId === node.parentId || move.isPending}
+          disabled={folderId === from || moving}
           onClick={async () => {
-            await move.mutateAsync([folderId]);
-            succeeded();
-            onClose();
+            setMoving(true);
+            try {
+              await onMove(folderId);
+              onClose();
+            } catch (error) {
+              setFailure(messageOf(error));
+              setMoving(false);
+            }
           }}
         >
           {m.move_dialog_move_here()}

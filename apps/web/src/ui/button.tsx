@@ -31,3 +31,8 @@ export const buttonClass = (variant: Variant = "outline"): string => `${base} ${
 export const Button = ({ variant = "outline", className = "", type = "button", ...props }: ButtonProps) => (
   <button type={type} className={`${buttonClass(variant)} ${className}`} {...props} />
 );
+
+/** A button's word, kept for screen readers on a phone, where the button shows only its icon. */
+export const ButtonLabel = ({ children }: { children: string }) => (
+  <span className="sr-only sm:not-sr-only">{children}</span>
+);
