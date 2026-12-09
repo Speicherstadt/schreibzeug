@@ -42,34 +42,53 @@ const objectAt = (pdf: Uint8Array, offset: number, context: PDFContext) => {
   return { number: Number(head[1]), generation: Number(head[2]), object };
 };
 
-/** Eine Querverweistabelle ab dem Schlüsselwort xref, und wo ihr Trailer beginnt (7.5.4). */
+/** Leerraum (7.2.2, mit NUL) und Kommentare (7.2.3) ab `at` überspringen, wie ein Lexer. */
+const skipSpace = (text: string, at: number): number => {
+  let i = at;
+  for (;;) {
+    while (i < text.length && " \t\n\r\f\0".includes(text.charAt(i))) i++;
+    if (text.charAt(i) !== "%") return i;
+    while (i < text.length && text.charAt(i) !== "\n" && text.charAt(i) !== "\r") i++;
+  }
+};
+
+/** Das nächste Token ab `at`: eine Folge regulärer Zeichen (7.2.2), vorher Leerraum und Kommentare. */
+const tokenAt = (text: string, at: number) => {
+  const start = skipSpace(text, at);
+  const token = /^[^\s\0()<>[\]{}/%]*/.exec(text.slice(start, start + 64))?.[0] ?? "";
+  return { start, token, end: start + token.length };
+};
+
+const isNumber = (token: string) => /^\d+$/.test(token);
+
+/**
+ * Eine Querverweistabelle ab dem Schlüsselwort xref, und wo ihr Trailer beginnt (7.5.4, 7.5.5). Kopf
+ * jedes Unterabschnitts und das Schlüsselwort trailer liest ein Lexer, also über Kommentare hinweg;
+ * die Einträge selbst haben ein festes Format, alles andere darin wird abgelehnt.
+ */
 const tableEntries = (pdf: Uint8Array, offset: number) => {
   const text = latin1(pdf.subarray(offset));
   const entries: [number, Entry][] = [];
-  const header = /\s*(\d+)\s+(\d+)\s*/y;
   const row = /(\d{10})\s(\d{5})\s([nf])\s{0,2}/y;
   let at = 4;
   for (;;) {
-    header.lastIndex = at;
-    const sub = header.exec(text);
-    if (!sub) break;
-    at = header.lastIndex;
-    for (let index = 0; index < Number(sub[2]); index++) {
+    const first = tokenAt(text, at);
+    if (first.token === "trailer") return { entries, trailerAt: offset + skipSpace(text, first.end) };
+    const count = tokenAt(text, first.end);
+    if (!isNumber(first.token) || !isNumber(count.token)) refuse(MISMATCH);
+    at = skipSpace(text, count.end);
+    for (let index = 0; index < Number(count.token); index++) {
       row.lastIndex = at;
       const entry = row.exec(text);
       if (!entry) refuse(MISMATCH);
       at = row.lastIndex;
       const [offsetOrNext, generation, type] = [Number(entry[1]), Number(entry[2]), entry[3]];
       entries.push([
-        Number(sub[1]) + index,
+        Number(first.token) + index,
         type === "n" ? { kind: "at", offset: offsetOrNext, generation } : { kind: "free" },
       ]);
     }
   }
-  const trailer = text.indexOf("trailer", at);
-  const start = trailer < 0 ? -1 : text.indexOf("<<", trailer);
-  if (start < 0) refuse(MISMATCH);
-  return { entries, trailerAt: offset + start };
 };
 
 /** Wo das Wörterbuch des Trailers der Tabelle bei `offset` beginnt. */
@@ -194,14 +213,25 @@ const resolver = (pdf: Uint8Array, entries: Map<number, Entry>, context: PDFCont
  */
 const checkLinearization = (pdf: Uint8Array, context: PDFContext, start: number, trailer: PDFDict) => {
   const head = latin1(pdf.subarray(0, 2048));
-  const first = /\d+\s+\d+\s+obj\b/.exec(head);
-  if (!first || first.index >= 1024) return;
-  const dict = objectAt(pdf, first.index, context)?.object;
-  if (!(dict instanceof PDFDict) || !dict.has(PDFName.of("Linearized"))) return;
+  // Das erste Objekt so, wie ein Lexer es findet: „n g obj“ hinter Header und Kommentaren.
+  const [number, generation] = [tokenAt(head, 0), tokenAt(head, tokenAt(head, 0).end)];
+  const obj = tokenAt(head, generation.end);
+  const isObject = isNumber(number.token) && isNumber(generation.token) && obj.token === "obj";
+  const parsed =
+    isObject && number.start < 1024
+      ? PDFObjectParser.forBytes(pdf.subarray(obj.end), context).parseObject()
+      : null;
+  const dict = parsed instanceof PDFDict && parsed.has(PDFName.of("Linearized")) ? parsed : null;
+  // Steht /Linearized am Anfang, aber nicht im ersten Objekt, könnte ein anderer Lexer es anders lesen.
+  if (!dict) {
+    if (head.slice(0, 1024).includes("/Linearized")) refuse(MISMATCH);
+    return;
+  }
   if (numberIn(dict, "L") !== pdf.length) return;
-  const endobj = head.indexOf("endobj", first.index);
-  const firstPage =
-    endobj < 0 ? -1 : endobj + "endobj".length + (/^\s*/.exec(head.slice(endobj + 6))?.[0].length ?? 0);
+  // Hinter dem ersten „endobj“ der Datei (so sucht Poppler) und dem des Wörterbuchs, wenn beide gleich sind.
+  const endobj = head.indexOf("endobj", obj.end);
+  if (endobj < 0 || endobj !== head.indexOf("endobj")) refuse(MISMATCH);
+  const firstPage = endobj + "endobj".length + (/^\s*/.exec(head.slice(endobj + 6))?.[0].length ?? 0);
   if (firstPage !== start) refuse(MISMATCH);
   const [main, t] = [numberIn(trailer, "Prev"), numberIn(dict, "T")];
   if (main === undefined || t === undefined || t >= pdf.length) refuse(MISMATCH);

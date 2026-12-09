@@ -76,12 +76,12 @@ const linearisiertMitZweiSichten = (header = "%PDF-1.7\n") => {
  * `t` verschiebt sie für den Angriff. Mit `shadow` hängt ein Update eine zweite Fassung von Seite 4
  * an, dessen /Prev die Tabelle der ersten Seite überspringt, und /L zählt es mit.
  */
-const linearisiert = (t = 0, shadow = false) => {
+const linearisiert = (t = 0, shadow = false, header = "%PDF-1.7\n") => {
   let [length, firstPage, main, hint] = [0, 0, 0, 0];
   let out = "";
   for (let round = 0; round < 6; round++) {
     const offsets: Record<number, number> = {};
-    out = "%PDF-1.7\n";
+    out = header;
     const lin = out.length;
     const tAt = main + "xref\n0 7".length + t;
     out += `7 0 obj\n<< /Linearized 1 /L ${length} /H [${hint} 40] /O 4 /E ${main} /N 1 /T ${tAt} >>\nendobj\n`;
@@ -172,7 +172,7 @@ describe("Angriff über die Tabelle eines linearisierten PDFs", () => {
     const at = out.length;
     out += `xref\n0 6\n0000000000 65535 f \n${offsets.map(row).join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`;
     expect(await sign(ascii(out))).toEqual(REFUSED);
-    expect((await sign(ascii(out.replace("% /Linearized 1\n", "% Kommentar 1234\n")))).ok).toBe(true);
+    expect((await sign(ascii(out.replace("% /Linearized 1\n", "% Kommentar 123\n")))).ok).toBe(true);
   });
 });
 
@@ -226,6 +226,10 @@ describe("ein linearisiertes PDF nach Anhang F.3", () => {
       expect(poppler("pdftotext", pdf)).not.toContain("Preis 900000");
     }
     expect(await sign(pdf)).toEqual(REFUSED);
+  });
+
+  it("lehnt es ab, wenn vor dem Wörterbuch schon ein „endobj“ steht (Poppler sucht das erste)", async () => {
+    expect(await sign(linearisiert(0, false, "%PDF-1.7\n%endobj\n"))).toEqual(REFUSED);
   });
 
   it("lehnt es ab, wenn /T nicht vor den ersten Eintrag der Haupttabelle zeigt", async () => {
