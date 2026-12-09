@@ -94,14 +94,18 @@ order in the browser (`schreibzeug.sort.folder`, `.recent`, `.shared`, `.trash`,
   before folders, the newest first); no column is marked.
 
 On a phone, where the date and the size have no column, a menu next to the heads chooses the column
-and the direction.
+and the direction; its button shows the order (“Size ↓”).
 
 At the end of a row, *Share* is a button of its own for the owner on a server; everything else is in the menu
 “…”, as far as the role allows: *Download* (the newest version in its format) and *Make a copy*
 (`POST /files/:id/copy`, below) for anyone who may look at a file, then *Rename*, *Move*,
 *Versions* and *Move to the trash*. A folder is neither downloaded nor copied. A line above the list
 names the copy, and says when it went into the user's own files because they may not add to the
-folder; a failed copy or download shows there as an alert.
+folder; moving to the trash is confirmed there too, and the focus goes on to the next row. A
+failed copy, download or move to the trash shows there as an alert naming the file, until it is
+closed or the next action succeeds. With a mouse the buttons of a row show on hover and focus; on
+a touch screen they are always there. The menu of a row near the bottom of the window opens
+upwards.
 
 ## Search { #search }
 

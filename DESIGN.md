@@ -73,7 +73,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, für Kopien auch sichtbar;
   Fehler darunter als `role="alert"`), Ordner oben. Je Zeile höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere, damit die Zeile auf 360 px passt; unter `sm` sind
-  die Knöpfe 44 px groß (`TOUCH_SIZE`).
+  die Knöpfe 44 px groß (`TOUCH_SIZE`). Ausgeblendet bis Hover oder Fokus nur bei `(hover: hover)`, auf
+  Touch-Geräten immer sichtbar.
 
 ## Barrierefreiheit
 
