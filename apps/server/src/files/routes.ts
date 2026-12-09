@@ -213,11 +213,7 @@ export const filesRoutes = ({
       .get("/trash", async (c) => c.json(repository.listTrash(db, userOf(c)).map(toFileNode)))
       .get("/recent", async (c) => c.json(repository.listRecent(db, userOf(c)).map(toFileNode)))
       .get("/storage", async (c) =>
-        c.json({
-          usage: usageOf(db, userOf(c)),
-          disk: await disk(),
-          uploadLimit: maxUploadBytes,
-        } satisfies Storage),
+        c.json<Storage>({ usage: usageOf(db, userOf(c)), disk: await disk(), uploadLimit: maxUploadBytes }),
       )
       .get("/search", validate("query", searchQuery), (c) =>
         c.json(repository.searchNodes(db, userOf(c), c.req.valid("query").q).map(toFileNode)),
