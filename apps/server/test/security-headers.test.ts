@@ -1,0 +1,120 @@
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Hono } from "hono";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { API_POLICY, appPolicy, ENGINE_INLINE_SCRIPTS, securityHeaders } from "../src/security-headers";
+import { webRoutes } from "../src/web";
+
+const EMBED_ORIGIN = "https://kontext.example.org";
+const FRAME_PAGES = join(import.meta.dirname, "../../../engine/frame/editor");
+
+let folder: string;
+let site: Hono;
+
+/** Die Direktiven einer Policy nach Namen: "script-src 'self'" → { "script-src": ["'self'"] }. */
+const directives = (policy: string | null): Record<string, string[]> =>
+  Object.fromEntries(
+    (policy ?? "").split(";").map((directive) => {
+      const [name = "", ...values] = directive.trim().split(/\s+/);
+      return [name, values];
+    }),
+  );
+
+/** Die Hashes der Inline-Skripte einer Seite, wie eine Policy sie nennt. */
+const inlineScriptHashes = (html: string): string[] =>
+  [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+    ([, body]) =>
+      `'sha256-${createHash("sha256")
+        .update(body ?? "")
+        .digest("base64")}'`,
+  );
+
+beforeAll(async () => {
+  folder = await mkdtemp(join(tmpdir(), "schreibzeug-headers-"));
+  await mkdir(join(folder, "engine", "0123abcd", "frame", "editor", "word", "main"), { recursive: true });
+  await mkdir(join(folder, "engine", "0123abcd", "frame", "x2t"), { recursive: true });
+  await writeFile(join(folder, "index.html"), "<!doctype html><title>Schreibzeug</title>");
+  await writeFile(
+    join(folder, "engine", "0123abcd", "frame", "editor", "word", "main", "index.html"),
+    "<!doctype html>",
+  );
+  await writeFile(join(folder, "engine", "0123abcd", "frame", "x2t", "worker.js"), "importScripts();");
+  const api = new Hono().basePath("/api").get("/health", (c) => c.json({ ok: true }));
+  // Wie main.ts den Server zusammensetzt.
+  site = new Hono()
+    .use(securityHeaders())
+    .route("/", api)
+    .route("/", webRoutes(folder, { embedOrigin: EMBED_ORIGIN }));
+});
+afterAll(() => rm(folder, { recursive: true, force: true }));
+
+describe("the app's Content-Security-Policy", () => {
+  const pages = {
+    app: "/",
+    "a route of the app": "/edit/8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11",
+    "the page for signing": "/sign/AbCdEf0123456789AbCdEf0123456789",
+    "the engine's frame": "/engine/0123abcd/frame/editor/word/main/index.html",
+    "the converter's worker": "/engine/0123abcd/frame/x2t/worker.js",
+  };
+
+  for (const [name, path] of Object.entries(pages)) {
+    it(`guards ${name}`, async () => {
+      const response = await site.request(path);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-security-policy")).toBe(appPolicy({ embedOrigin: EMBED_ORIGIN }));
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("referrer-policy")).toBe("same-origin");
+    });
+  }
+
+  it("runs scripts only from the server and the engine's own inline scripts, and no plugins", () => {
+    const policy = directives(appPolicy());
+    expect(policy["default-src"]).toEqual(["'self'"]);
+    expect(policy["script-src"]).toEqual(["'self'", "'wasm-unsafe-eval'", ...ENGINE_INLINE_SCRIPTS]);
+    expect(policy["object-src"]).toEqual(["'none'"]);
+    expect(policy["base-uri"]).toEqual(["'self'"]);
+    expect(policy["form-action"]).toEqual(["'self'"]);
+    expect(policy["frame-ancestors"]).toEqual(["'self'"]);
+    expect(directives(appPolicy({ embedOrigin: EMBED_ORIGIN }))["frame-ancestors"]).toEqual([
+      "'self'",
+      EMBED_ORIGIN,
+    ]);
+  });
+
+  it("allows exactly the inline scripts of the engine's frame pages", async () => {
+    const editors = await readdir(FRAME_PAGES, { withFileTypes: true });
+    const pages = editors.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    expect(pages.sort()).toEqual(["cell", "pdf", "slide", "word"]);
+    const hashes = await Promise.all(
+      pages.map(async (editor) =>
+        inlineScriptHashes(await readFile(join(FRAME_PAGES, editor, "main", "index.html"), "utf8")),
+      ),
+    );
+    expect(new Set(hashes.flat())).toEqual(new Set(ENGINE_INLINE_SCRIPTS));
+  });
+
+  it("guards an answer of 304 the same way", async () => {
+    const page = await site.request("/");
+    const again = await site.request("/", { headers: { "if-none-match": page.headers.get("etag") ?? "" } });
+    expect(again.status).toBe(304);
+    expect(again.headers.get("content-security-policy")).toBe(appPolicy({ embedOrigin: EMBED_ORIGIN }));
+  });
+});
+
+describe("the API's headers", () => {
+  for (const path of ["/api/health", "/api/missing"]) {
+    it(`let nothing load, run or frame ${path}`, async () => {
+      const response = await site.request(path);
+      expect(response.headers.get("content-security-policy")).toBe(API_POLICY);
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("referrer-policy")).toBe("same-origin");
+    });
+  }
+
+  it("leaves a WebSocket's upgrade alone", async () => {
+    const upgrade = await site.request("/api/health", { headers: { upgrade: "websocket" } });
+    expect(upgrade.headers.get("content-security-policy")).toBeNull();
+  });
+});
