@@ -548,6 +548,7 @@
   "convert_page_open_as": "Open as .{to}",
   "use_digital_signing_unavailable": "The PDF cannot be signed here.",
   "use_digital_signing_signed_changed": "The signed PDF has been changed since it was opened; only the unchanged state can be signed. Open the signed version again.",
+  "use_digital_signing_linearized": "A PDF reader could read this PDF as optimized for web viewing and show something different after signing than now, so Schreibzeug does not sign it. If it is not signed yet, a small change and saving usually helps; a PDF that is already signed cannot be signed further as it is.",
   "use_digital_signing_save_failed": "The signed PDF could not be saved: {error}",
   "pdf_view_not_pdf": "“{name}” is not a PDF file.",
   "pdf_view_pages_saved": "{pages} saved as “{name}”.",

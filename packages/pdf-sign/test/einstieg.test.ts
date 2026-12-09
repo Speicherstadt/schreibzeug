@@ -16,6 +16,9 @@ const ascii = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
 const latin1 = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
 const formular = new Uint8Array(readFileSync(join(import.meta.dirname, "../../../test-files/formular.pdf")));
 
+/** Die Ablehnung, für die die Oberfläche eine eigene Meldung hat. */
+const LINEARIZED = { ok: false, code: "linearized" };
+
 const REFUSED = {
   ok: false,
   error:
@@ -179,7 +182,7 @@ describe("Angriff über die Tabelle eines linearisierten PDFs", () => {
     }
     const signed = await sign(pdf);
     if (signed.ok && withPoppler) expect(poppler("pdftotext", signed.value)).not.toContain("Preis 900000");
-    expect(signed).toEqual(REFUSED);
+    expect(signed).toMatchObject(LINEARIZED);
   });
 
   // Vierte Runde von sicherheit-pruefen: Ein Lexer überspringt Kommentare (7.2.3), ein Regex auf den
@@ -190,7 +193,7 @@ describe("Angriff über die Tabelle eines linearisierten PDFs", () => {
       expect(poppler("pdftotext", pdf)).toContain("Preis 1000");
       expect(poppler("pdftotext", pdf)).not.toContain("Preis 900000");
     }
-    expect(await sign(pdf)).toEqual(REFUSED);
+    expect(await sign(pdf)).toMatchObject(LINEARIZED);
   });
 
   // Fünfte Runde: Poppler liest „+7“ als Zahl und „#7a“ als „z“ (Lexer.cc), ein Abgleich der
@@ -201,7 +204,7 @@ describe("Angriff über die Tabelle eines linearisierten PDFs", () => {
       (length) => `+7 0 obj\n<< /Lineari#7aed 1 /L ${length} /H [0 0] /O 4 /E 0 /N 1 /T 0 >>\nendobj\n`,
     );
     if (withPoppler) expect(poppler("pdftotext", pdf)).toContain("Preis 1000");
-    expect(await sign(pdf)).toEqual(REFUSED);
+    expect(await sign(pdf)).toMatchObject(LINEARIZED);
   });
 
   it("signiert nicht, wenn die Tabelle in einem String steht und /L hinter Byte 1024", async () => {
@@ -211,7 +214,7 @@ describe("Angriff über die Tabelle eines linearisierten PDFs", () => {
       expect(poppler("pdfinfo", pdf)).toMatch(/Optimized:\s+yes/);
       expect(poppler("pdftotext", pdf)).toContain("Preis 1000");
     }
-    expect(await sign(pdf)).toEqual(REFUSED);
+    expect(await sign(pdf)).toMatchObject(LINEARIZED);
   });
 });
 
@@ -264,15 +267,17 @@ describe("ein linearisiertes PDF nach Anhang F.3", () => {
       expect(poppler("pdftotext", pdf)).toContain("Preis 1000");
       expect(poppler("pdftotext", pdf)).not.toContain("Preis 900000");
     }
-    expect(await sign(pdf)).toEqual(REFUSED);
+    expect(await sign(pdf)).toMatchObject(LINEARIZED);
   });
 
-  it("signiert ein gewöhnliches PDF, in dem die Dateilänge zufällig als Zahl steht", async () => {
-    // Hinter dem ersten endobj folgt das nächste Objekt, kein Querverweisabschnitt.
+  it("lehnt auch ein gewöhnliches PDF ab, in dem die Dateilänge zufällig als Zahl steht", async () => {
+    // Der Preis der Regel: Was hinter dem ersten endobj steht, prüft sie nicht. Mit einer Zahl daneben
+    // wird signiert.
     let [length, out] = [0, ""];
     for (let round = 0; round < 5; round++) {
       const offsets: number[] = [];
-      out = "%PDF-1.7\n";
+      // Ein Kommentar macht die Datei länger: Eine kurze Länge wie 595 stünde schon in der /MediaBox.
+      out = `%PDF-1.7\n%${"-".repeat(500)}\n`;
       for (let n = 1; n <= 5; n++) {
         offsets.push(out.length);
         out += `${n} 0 obj\n${n === 3 ? `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Zahl ${length} >>` : OBJECTS[n]}\nendobj\n`;
@@ -282,7 +287,10 @@ describe("ein linearisiertes PDF nach Anhang F.3", () => {
       length = out.length;
     }
     expect(out).toContain(` ${out.length} `);
-    expect((await sign(ascii(out))).ok).toBe(true);
+    expect(await sign(ascii(out))).toMatchObject(LINEARIZED);
+    const other = out.replace(`/Zahl ${out.length} `, `/Zahl ${"9".repeat(String(out.length).length)} `);
+    expect(other).not.toContain(String(other.length));
+    expect((await sign(ascii(other))).ok).toBe(true);
   });
 
   it("signiert es mit einem Update, nach dem /L nicht mehr stimmt", async () => {

@@ -52,7 +52,7 @@ export const useDigitalSigning = ({ editor, bytes, modified, readOnly, onReplace
         ...(request.reason ? { reason: request.reason } : {}),
         ...(request.location ? { location: request.location } : {}),
       });
-      if (!signed.ok) return signed.error;
+      if (!signed.ok) return signed.code === "linearized" ? m.use_digital_signing_linearized() : signed.error;
       await onReplace(signed.value);
       return null;
     } catch (error) {

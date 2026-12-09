@@ -548,6 +548,7 @@
   "convert_page_open_as": "Als .{to} öffnen",
   "use_digital_signing_unavailable": "Das PDF kann hier nicht signiert werden.",
   "use_digital_signing_signed_changed": "Das signierte PDF wurde seit dem Öffnen geändert; signieren lässt sich nur der unveränderte Stand. Öffne die signierte Version neu.",
+  "use_digital_signing_linearized": "Ein PDF-Programm könnte dieses PDF als für die Web-Anzeige optimiert lesen und nach dem Signieren anders anzeigen als jetzt, deshalb signiert Schreibzeug es nicht. Ist es noch nicht signiert, hilft meist eine kleine Änderung und Speichern; ein schon signiertes PDF lässt sich so nicht weiter signieren.",
   "use_digital_signing_save_failed": "Das signierte PDF konnte nicht gespeichert werden: {error}",
   "pdf_view_not_pdf": "„{name}“ ist keine PDF-Datei.",
   "pdf_view_pages_saved": "{pages} als „{name}“ gespeichert.",

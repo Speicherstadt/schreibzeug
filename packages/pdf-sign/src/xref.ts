@@ -207,8 +207,6 @@ const resolver = (pdf: Uint8Array, entries: Map<number, Entry>, context: PDFCont
 const isPopplerSpace = (byte: number | undefined) =>
   byte === 0 || byte === 9 || byte === 10 || byte === 12 || byte === 13 || byte === 32;
 
-const isInteger = (token: string) => /^[+-]?\d+$/.test(token);
-
 /**
  * Wo Poppler die Querverweise eines linearisierten PDFs liest: hinter dem ersten „endobj“ in den
  * ersten 1024 Bytes, ohne Lexer gesucht, und dem Leerraum danach (poppler-24.02.0 PDFDoc.cc:2023–
@@ -223,28 +221,11 @@ const popplerLinearizedStart = (pdf: Uint8Array): number | null => {
   return at;
 };
 
-/**
- * Ob Poppler bei `at` einen Querverweisabschnitt liest (XRef.cc:510–540): das Token xref oder
- * „n g obj“ mit einem Stream. Im Zweifel ja: Ein Stream gilt als lesbar, wenn er /W hat oder sich
- * nicht lesen lässt.
- */
-const looksLikeCrossReference = (pdf: Uint8Array, at: number, context: PDFContext): boolean => {
-  const text = latin1(pdf.subarray(at, at + 1024));
-  const first = tokenAt(text, 0);
-  if (first.token === "xref") return true;
-  const generation = tokenAt(text, first.end);
-  const obj = tokenAt(text, generation.end);
-  if (!isInteger(first.token) || !isInteger(generation.token) || obj.token !== "obj") return false;
-  try {
-    const object = PDFObjectParser.forBytes(pdf.subarray(at + obj.end), context).parseObject();
-    return object instanceof PDFRawStream && object.dict.has(PDFName.of("W"));
-  } catch {
-    return true;
-  }
-};
-
 /** Ob die Dateilänge als Ziffernfolge in der Datei steht; ohne sie gibt es kein /L gleich der Länge. */
 const containsLength = (pdf: Uint8Array) => latin1(pdf).includes(String(pdf.length));
+
+const LINEARIZED =
+  "Ein PDF-Programm könnte dieses PDF als für die Web-Anzeige optimiert lesen und nach dem Signieren anders anzeigen als jetzt; Schreibzeug signiert es deshalb nicht.";
 
 /**
  * Wo ein Leser die Querverweise sonst betreten könnte, muss er an derselben Stelle ankommen wie über
@@ -254,23 +235,17 @@ const containsLength = (pdf: Uint8Array) => latin1(pdf).includes(String(pdf.leng
  * Das tut es nur, wenn /L als ganze Zahl gleich der Dateilänge ist (Linearization.cc:53 mit
  * Dict::lookupInt, PDFDoc.cc:706); jede solche Zahl enthält die Dateilänge als Ziffernfolge, wie
  * auch immer sie geschrieben ist (Vorzeichen, führende Nullen, Lexer.cc:193–245). Abgelehnt wird
- * deshalb, wenn dort ein Querverweisabschnitt beginnt, startxref nicht dorthin zeigt und die
- * Ziffernfolge irgendwo in der Datei steht. Ein frisch linearisiertes PDF hat dort seinen
- * startxref (F.3.11), ein linearisiertes mit angehängtem Update ein /L, das nicht mehr stimmt.
+ * deshalb, wenn startxref nicht dorthin zeigt und die Ziffernfolge irgendwo in der Datei steht,
+ * ohne zu prüfen, was dort steht: Wie ein Lexer das liest, entscheidet hier nichts. Ein frisch
+ * linearisiertes PDF hat dort seinen startxref (F.3.11), ein linearisiertes mit angehängtem Update
+ * ein /L, das nicht mehr stimmt.
  */
-export const checkEntryPoints = (pdf: Uint8Array, context: PDFContext, start: number): void => {
+export const checkEntryPoints = (pdf: Uint8Array, start: number): void => {
   if (latin1(pdf.subarray(0, 5)) !== "%PDF-") refuse(MISMATCH);
   if (!/startxref\s+\d+\s+%%EOF\s*$/.test(latin1(pdf.subarray(Math.max(0, pdf.length - 1024)))))
     refuse(MISMATCH);
   const linearized = popplerLinearizedStart(pdf);
-  if (
-    linearized !== null &&
-    linearized !== start &&
-    looksLikeCrossReference(pdf, linearized, context) &&
-    containsLength(pdf)
-  ) {
-    refuse(MISMATCH);
-  }
+  if (linearized !== null && linearized !== start && containsLength(pdf)) refuse(LINEARIZED, "linearized");
 };
 
 const bytesOf = (object: PDFObject): Uint8Array => {
