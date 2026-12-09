@@ -203,9 +203,13 @@ const resolver = (pdf: Uint8Array, entries: Map<number, Entry>, context: PDFCont
   };
 };
 
-/** Leerraum für Popplers Lexer (Lexer.cc, specialChars = 1): NUL, Tab, LF, FF, CR, Leerzeichen. */
-const isPopplerSpace = (byte: number | undefined) =>
-  byte === 0 || byte === 9 || byte === 10 || byte === 12 || byte === 13 || byte === 32;
+/**
+ * Leerraum nach ISO 32000-1 7.2.2, Tabelle 1 (NUL, HT, LF, FF, CR, SP), derselbe für Popplers Lexer
+ * (Lexer.cc, specialChars = 1).
+ */
+const SPACE_BYTES = [0x00, 0x09, 0x0a, 0x0c, 0x0d, 0x20];
+const SPACE = SPACE_BYTES.map((byte) => `\\x${byte.toString(16).padStart(2, "0")}`).join("");
+const isPopplerSpace = (byte: number | undefined) => byte !== undefined && SPACE_BYTES.includes(byte);
 
 /**
  * Wo Poppler die Querverweise eines linearisierten PDFs liest: hinter dem ersten „endobj“ in den
@@ -221,8 +225,18 @@ const popplerLinearizedStart = (pdf: Uint8Array): number | null => {
   return at;
 };
 
-/** Ob die Dateilänge als Ziffernfolge in der Datei steht; ohne sie gibt es kein /L gleich der Länge. */
-const containsLength = (pdf: Uint8Array) => latin1(pdf).includes(String(pdf.length));
+/** Trennzeichen (7.2.2, Tabelle 2; Lexer.cc, specialChars = 2). */
+const DELIMITERS = "()<>\\[\\]{}/%";
+
+/**
+ * Ob die Datei die Dateilänge als ganze Zahl trägt, wie Poppler /L liest (poppler-24.02.0): Eine
+ * Zahl beginnt nach Leerraum oder einem Trennzeichen (Lexer::getObj liest eine Folge regulärer
+ * Zeichen als Name oder Kommando), mit „+“ und führenden Nullen; sie endet an der ersten
+ * Nicht-Ziffer, ein Punkt macht sie zum Real (Zahlenzweig von Lexer::getObj). Dict::lookupInt nimmt
+ * nur Int (Dict.cc:222–232, Object.h:318), also kein Real und keinen Überlauf nach Int64.
+ */
+const containsLength = (pdf: Uint8Array) =>
+  new RegExp(`(?<![^${SPACE}${DELIMITERS}])\\+?0*${pdf.length}(?![0-9.])`).test(latin1(pdf));
 
 const LINEARIZED =
   "Ein PDF-Programm könnte dieses PDF als für die Web-Anzeige optimiert lesen und nach dem Signieren anders anzeigen als jetzt; Schreibzeug signiert es deshalb nicht.";
@@ -242,8 +256,8 @@ const LINEARIZED =
  */
 export const checkEntryPoints = (pdf: Uint8Array, start: number): void => {
   if (latin1(pdf.subarray(0, 5)) !== "%PDF-") refuse(MISMATCH);
-  if (!/startxref\s+\d+\s+%%EOF\s*$/.test(latin1(pdf.subarray(Math.max(0, pdf.length - 1024)))))
-    refuse(MISMATCH);
+  const end = new RegExp(`startxref[${SPACE}]+\\d+[${SPACE}]+%%EOF[${SPACE}]*$`);
+  if (!end.test(latin1(pdf.subarray(Math.max(0, pdf.length - 1024))))) refuse(MISMATCH);
   const linearized = popplerLinearizedStart(pdf);
   if (linearized !== null && linearized !== start && containsLength(pdf)) refuse(LINEARIZED, "linearized");
 };
