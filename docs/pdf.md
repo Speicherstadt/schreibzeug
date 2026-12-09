@@ -179,8 +179,9 @@ stays valid.
   (12.5.5) that draws the same paths, so every reader shows the same; flagged Print and Locked
   (Table 165), the name of the person in /T. It is a signature to look at, not a digital signature.
 - It refuses a field outside its page or on a page the PDF does not have, a drawing without points,
-  and a PDF certified with DocMDP P 1 or 2, which permit no new annotation (Table 254), besides what
-  [signing](#digital-signatures) refuses.
+  a PDF certified with DocMDP P 1 or 2, which permit no new annotation (Table 254), and what
+  [signing](#digital-signatures) refuses on opening the PDF (step 2). Unlike signing, it does not
+  check the finished file once more for a linearized reading.
 
 ## Pages between files { #pages-between-files }
 
