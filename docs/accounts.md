@@ -193,9 +193,9 @@ before accounts ([Sign-up](#sign-up)). What that leaves to whoever runs the serv
   no tool for it yet: an account's files, their versions and images, its shares, links,
   tokens and sessions are rows in several tables and blobs in the data folder, and a procedure
   that removes all of it consistently has not been written yet. The same holds for people asked to
-  sign a PDF without an account ([PDFs](pdf.md#signatures-from-others)): their name, address,
-  status and reason for declining stay in `signature_signers`, their signature in the request's
-  PDF, also after the request has ended.
+  sign a PDF without an account ([PDFs](pdf.md#signatures-from-others)): their name, email address,
+  status, times and reason for declining stay in `signature_signers`, their signature in the
+  request's PDF and in the signed file at the end, also after the request has ended.
 
 ## Web app { #web-app }
 
