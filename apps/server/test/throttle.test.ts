@@ -11,4 +11,24 @@ describe("a throttle", () => {
     // Ein neues Fenster beginnt mit der ersten Anfrage nach dem alten.
     expect(throttle("a", 60_000)).toEqual({ allowed: true });
   });
+
+  // Angriff (sicherheit-pruefen zu #168, Befund 1): viele Adressen in einer Minute, alle Fenster
+  // offen. Lief früher jeder Aufruf über die ganze Map, brauchte das rund 24 s.
+  it("takes no quadratic time for many keys in one window", () => {
+    const throttle = createThrottle({ limit: 120, windowMs: 60_000 });
+    const start = performance.now();
+    for (let i = 0; i < 60_000; i++) throttle(`2001:db8::${i.toString(16)}`, 1_000 + i);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("keeps at most so many keys, forgetting the oldest first", () => {
+    const throttle = createThrottle({ limit: 1, windowMs: 60_000, maxKeys: 2 });
+    expect(throttle("a", 0)).toEqual({ allowed: true });
+    expect(throttle("a", 1)).toMatchObject({ allowed: false });
+    throttle("b", 2);
+    throttle("c", 3);
+    // „a“ ist vergessen und beginnt neu; „c“, eben erst gezählt, nicht.
+    expect(throttle("a", 4)).toEqual({ allowed: true });
+    expect(throttle("c", 5)).toMatchObject({ allowed: false });
+  });
 });
