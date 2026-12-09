@@ -10,11 +10,21 @@ export type Throttle = (
 
 /**
  * Höchstens so viele Schlüssel hält eine Drosselung (je Eintrag gut 100 Byte). Darüber vergisst sie
- * den ältesten: Wer so viele Netze hat, kommt um die Grenze je Adresse ohnehin herum, aber nicht an
- * Speicher und Rechenzeit des Servers.
+ * die ältere Hälfte: Wer so viele Netze hat, kommt um die Grenze je Adresse ohnehin herum, aber nicht
+ * an Speicher und Rechenzeit des Servers. Ein vergessener Link bekommt so zehn Versuche mehr für
+ * 50 000 Anfragen anderer Schlüssel; das lohnt nicht (sicherheit-pruefen zu #168, Runde 2).
  */
 const MAX_KEYS = 100_000;
 
+type Window = { start: number; count: number };
+
+/**
+ * Zwei Generationen statt einer Map, die aufgeräumt werden muss: Neue und benutzte Fenster liegen in
+ * `current`. Nach jedem Zeitfenster, und wenn `current` die halbe Obergrenze erreicht, wird sie zu
+ * `previous`, und die alte `previous` fällt weg. Ein Fenster aus `previous` ist nach dem Wechsel
+ * spätestens abgelaufen, wenn es wegfällt. Nichts läuft je über alle Einträge (Befund 1), und nichts
+ * verdrängt einzeln am Anfang einer Map (Befund 3: in Bun lief das über die Lücken gelöschter Einträge).
+ */
 export const createThrottle = ({
   limit,
   windowMs,
@@ -24,27 +34,30 @@ export const createThrottle = ({
   windowMs: number;
   maxKeys?: number;
 }): Throttle => {
-  // In der Reihenfolge, in der die Fenster begannen (ein neues Fenster setzt den Schlüssel neu ein).
-  const windows = new Map<string, { start: number; count: number }>();
-  let pruned = 0;
+  let current = new Map<string, Window>();
+  let previous = new Map<string, Window>();
+  let turned = 0;
+  const turn = (now: number) => {
+    previous = current;
+    current = new Map();
+    turned = now;
+  };
+  const find = (key: string): Window | undefined => {
+    const recent = current.get(key);
+    if (recent) return recent;
+    const older = previous.get(key);
+    if (older) current.set(key, older);
+    return older;
+  };
   return (key, now = Date.now()) => {
-    // Abgelaufene Fenster räumt sie höchstens einmal je Fenster auf, sonst liefe bei vielen offenen
-    // Fenstern jeder Aufruf über alle (sicherheit-pruefen zu #168, Befund 1).
-    if (now - pruned >= windowMs) {
-      for (const [other, window] of windows) if (now - window.start >= windowMs) windows.delete(other);
-      pruned = now;
-    }
-    const window = windows.get(key);
+    if (now - turned >= windowMs) turn(now);
+    let window = find(key);
     if (!window || now - window.start >= windowMs) {
-      windows.delete(key);
-      if (windows.size >= maxKeys) {
-        const oldest = windows.keys().next();
-        if (!oldest.done) windows.delete(oldest.value);
-      }
-      windows.set(key, { start: now, count: 1 });
-      return { allowed: true };
+      window = { start: now, count: 0 };
+      current.set(key, window);
     }
     window.count += 1;
+    if (current.size >= maxKeys / 2) turn(now);
     if (window.count <= limit) return { allowed: true };
     return { allowed: false, retryAfter: Math.ceil((window.start + windowMs - now) / 1000) };
   };
