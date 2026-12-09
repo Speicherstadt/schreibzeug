@@ -1,11 +1,14 @@
+import * as fs from "node:fs/promises";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
 import { createAuth } from "../src/auth/auth";
 import { createBlobStore } from "../src/blobs";
 import { type Connection, connect, migrateDatabase } from "../src/db/database";
+
+vi.mock("node:fs/promises", { spy: true });
 
 describe("GET /api/health", () => {
   let dataDir: string;
@@ -16,6 +19,7 @@ describe("GET /api/health", () => {
     migrateDatabase(connection.db);
   });
   afterEach(async () => {
+    vi.restoreAllMocks();
     connection?.close();
     await rm(dataDir, { recursive: true, force: true });
   });
@@ -63,5 +67,38 @@ describe("GET /api/health", () => {
     const reply = await app.request("/api/health");
     expect(reply.status).toBe(503);
     expect(await reply.json()).toEqual({ ok: false, failed: ["dataDir"] });
+  });
+
+  it.each(["writeFile", "sync"] as const)(
+    "reports dataDir if %s fails after opening the probe file",
+    async (operation) => {
+      const { open } = await vi.importActual<typeof fs>("node:fs/promises");
+      vi.mocked(fs.open).mockImplementationOnce(async (path, flags, mode) => {
+        const file = await open(path, flags, mode);
+        vi.spyOn(file, operation).mockRejectedValueOnce(
+          Object.assign(new Error("No space left on device"), { code: "ENOSPC" }),
+        );
+        return file;
+      });
+
+      const entries = (await readdir(dataDir)).sort();
+      const reply = await appFor(dataDir).request("/api/health");
+
+      expect(reply.status).toBe(503);
+      expect(await reply.json()).toEqual({ ok: false, failed: ["dataDir"] });
+      expect((await readdir(dataDir)).sort()).toEqual(entries);
+    },
+  );
+
+  it("reports both components together when the database and data directory are unavailable", async () => {
+    const blocked = join(dataDir, "not-a-directory");
+    await writeFile(blocked, "");
+    const app = appFor(blocked);
+    connection.close();
+
+    const reply = await app.request("/api/health");
+
+    expect(reply.status).toBe(503);
+    expect(await reply.json()).toEqual({ ok: false, failed: ["database", "dataDir"] });
   });
 });
