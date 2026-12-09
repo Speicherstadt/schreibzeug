@@ -77,6 +77,22 @@ it, while what was already there before stays in the trash. A
 restore fails if the old folder is itself in the trash or the name
 has been taken again.
 
+## Search { #search }
+
+The field at the top of the file pages (`apps/web/src/files/search-field.tsx`, the key `/` puts
+the cursor there) searches by name from the second character on, once typing pauses for a
+quarter of a second, or at once on Enter; a word still being composed with an input method
+(Japanese, Chinese, …) waits until it is confirmed. The term is in the address, `/search?q=…`, so Back and reloading keep it;
+typing on the search page replaces the address rather than adding a step for every pause. The
+hits are shown like the other lists, with where each lies as the second line: from “My files”
+or, for what others shared, from “Shared with me” down to its folder (`path` of
+`GET /search`, `apps/server/src/files/search.ts`, the same path as `GET /nodes` shows).
+A line under the title, which screen readers announce, says how many were found, or that only
+the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed.
+A path too long for the screen is cut at its start, so the folder stays in view.
+Only names are searched, not what is in the files. The local server of the desktop app has
+no search; there the field is left out.
+
 ## API { #api }
 
 Everything under `/api`; bodies are JSON unless stated otherwise. Every route except `/health`,
@@ -109,7 +125,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `POST /nodes/:id/restore` | Bring back from the trash |
 | `GET /trash`, `GET /recent` | What is in the trash; files by last change (both only the user's own) |
 | `GET /storage` | How much space there is, [below](#storage) |
-| `GET /search?q=` | Nodes whose name contains `q`, regardless of upper and lower case: the user's own and what is in or below what is shared with them, files first, at most 50 |
+| `GET /search?q=` | Nodes whose name contains `q`, regardless of upper and lower case: the user's own and what is in or below what is shared with them, files first, at most 51 (one more than the 50 shown says the list was cut); each with `path`, the names of the folders it lies in, [below](#search) |
 | `GET /nodes/:id/shares` | Who the node is shared with (owner only) |
 | `PUT /nodes/:id/shares` | Share with the account behind `email` or change its `role` (`edit`, `view`) |
 | `DELETE /nodes/:id/shares/:userId` | Revoke a share |
@@ -321,6 +337,9 @@ what `/storage` counts, `units.test.ts` the settings, names and small helper fun
 Templates: `apps/web/src/files/templates.test.ts` (which files count, the names) and
 `e2e/templates.spec.ts` (a file from a built-in and from your own template, opened in its
 editor). `e2e/files.spec.ts` goes through the file list the way a person does.
+Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
+`apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
+of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit).
 Opening from a link: `apps/server/test/import.test.ts` against a Bun server on a free
 port as the other app (allowed origins, redirects, limits, expired links, names) and
 `e2e/open.spec.ts` with a fake archive (`e2e/fake-archive.ts`), including signing in

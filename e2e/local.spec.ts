@@ -35,6 +35,8 @@ test.describe("files on this computer", () => {
     await expect(areas.getByRole("link")).toHaveText(["Dokumente", "Zuletzt", "Einstellungen"]);
     await expect(page.getByTestId("user-name")).toBeVisible();
     await expect(page.getByRole("button", { name: "Abmelden" })).toHaveCount(0);
+    // The local server has no search (issue #145): the field is not offered.
+    await expect(page.getByRole("searchbox")).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Pfad" })).toContainText(`Dokumente${name}`);
 
     await page.getByRole("link", { name: "Dokumente", exact: true }).first().click();
