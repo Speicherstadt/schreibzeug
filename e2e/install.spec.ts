@@ -18,8 +18,11 @@ const offered = (page: Page | Frame) =>
 test("a server offers the app to install", async ({ playwright, launchOptions, baseURL }) => {
   // A profile of its own: Chromium offers nothing to install in the incognito windows Playwright
   // otherwise opens (an empty path is a fresh temporary one), and without waiting for the visit's
-  // engagement (seconds on the page, a click) before it would show the offer.
+  // engagement (seconds on the page, a click) before it would show the offer. The full Chromium in
+  // its new headless mode (channel "chromium", in the Playwright image): the headless shell
+  // Playwright starts otherwise never sends beforeinstallprompt.
   const context = await playwright.chromium.launchPersistentContext("", {
+    channel: "chromium",
     ...launchOptions,
     ...(baseURL ? { baseURL } : {}),
     args: [...(launchOptions.args ?? []), "--bypass-app-banner-engagement-checks"],
