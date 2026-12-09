@@ -135,8 +135,21 @@ describe("the API's headers", () => {
     });
   }
 
-  it("leaves a WebSocket's upgrade alone", async () => {
-    const upgrade = await site.request("/api/health", { headers: { upgrade: "websocket" } });
+  // Was zählt, ist die Antwort: Ein Header in der Anfrage nimmt einer gewöhnlichen Antwort nichts.
+  it("guards an answer to a request that only asks for an upgrade", async () => {
+    const answer = await site.request("/api/health", { headers: { upgrade: "websocket" } });
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("content-security-policy")).toBe(API_POLICY);
+    expect(answer.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(answer.headers.get("referrer-policy")).toBe("same-origin");
+  });
+
+  it("leaves a WebSocket's upgrade (101) alone", async () => {
+    const sockets = new Hono()
+      .use(securityHeaders())
+      .get("/api/collab/x", () => new Response(null, { status: 101 }));
+    const upgrade = await sockets.request("/api/collab/x", { headers: { upgrade: "websocket" } });
+    expect(upgrade.status).toBe(101);
     expect(upgrade.headers.get("content-security-policy")).toBeNull();
   });
 });

@@ -87,8 +87,9 @@ export const API_POLICY = "default-src 'none'; frame-ancestors 'none'";
 export const securityHeaders = () =>
   createMiddleware(async (c, next) => {
     await next();
-    // Ein WebSocket hat keine Seite zu schützen; Bun hat die Verbindung übernommen.
-    if (c.req.header("upgrade")?.toLowerCase() === "websocket") return;
+    // Nach der Antwort, nicht nach der Anfrage: Ein übernommener WebSocket (101) hat keine Seite zu
+    // schützen, und `new Response` (c.header auf einer fertigen Antwort) nimmt 101 nicht überall.
+    if (c.res.status === 101) return;
     if (!c.res.headers.has("content-security-policy")) c.header("content-security-policy", API_POLICY);
     c.header("x-content-type-options", "nosniff");
     c.header("referrer-policy", "same-origin");
