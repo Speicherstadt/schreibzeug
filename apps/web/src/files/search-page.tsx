@@ -5,7 +5,17 @@ import { m } from "../paraglide/messages";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
-import { isSearchable, placeOf, renamableHere } from "./search";
+import { isSearchable, placeOf, renamableHere, searchStatus } from "./search";
+
+/**
+ * Where a hit lies. Cut at its start when it is too long, so the folder at its end stays in view:
+ * right to left for the box, the text inside still left to right.
+ */
+const Place = ({ text }: { text: string }) => (
+  <span dir="rtl" className="block truncate text-left" data-testid="search-place">
+    <bdi dir="ltr">{text}</bdi>
+  </span>
+);
 
 /** Files and folders whose name contains `term`, each with the folder it lies in. */
 export const SearchPage = ({ term }: { term: string }) => {
@@ -13,21 +23,36 @@ export const SearchPage = ({ term }: { term: string }) => {
   const trimmed = term.trim();
   const searchable = isSearchable(trimmed);
   const results = useQuery({ ...queries.search(trimmed), enabled: searchable });
+  // While the next search loads, the earlier hits stay, marked as stale (api/files.ts keepPreviousData).
+  const loading = searchable && (results.isPending || results.isPlaceholderData);
   const labels = { own: rootLabel(info), shared: m.shell_shared() };
   const title = searchable ? m.search_page_title({ term: trimmed }) : m.search_page_title_empty();
+  const hits = searchable && !results.isError ? results.data : undefined;
   return (
     <section className="flex flex-col gap-4" aria-label={title}>
       <PageHeader title={title} />
-      {!searchable && <PageMessage>{m.search_page_too_short()}</PageMessage>}
-      {searchable && results.isPending && <PageMessage>{m.search_page_loading()}</PageMessage>}
+      {/* Always there, so a screen reader announces each change (WCAG 4.1.3). */}
+      <p
+        role="status"
+        data-testid="search-status"
+        className="-mt-2 m-0 text-sm text-[var(--muted-foreground)]"
+      >
+        {results.isError ? "" : searchStatus({ searchable, loading, count: hits?.length })}
+      </p>
       {searchable && results.isError && <PageMessage tone="error">{messageOf(results.error)}</PageMessage>}
-      {searchable && results.data && (
-        <NodeTable
-          nodes={results.data}
-          actions={(node) => <NodeActions node={node} renamable={renamableHere(node)} />}
-          detail={(node) => placeOf(node, labels)}
-          empty={m.search_page_empty()}
-        />
+      {hits && hits.length > 0 && (
+        <div
+          data-testid="search-results"
+          aria-busy={loading}
+          className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}
+        >
+          <NodeTable
+            nodes={hits}
+            actions={(node) => <NodeActions node={node} renamable={renamableHere(node)} />}
+            detail={(node) => <Place text={placeOf(node, labels)} />}
+            empty={null}
+          />
+        </div>
       )}
     </section>
   );

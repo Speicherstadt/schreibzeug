@@ -50,6 +50,9 @@ export const nodeSchema = z.object({
 /** A node someone shared with the signed-in user, with who owns it. */
 export const sharedNodeSchema = nodeSchema.extend({ ownerName: z.string() });
 
+/** The most hits `GET /search` answers with; the interface says when it was reached. */
+export const SEARCH_LIMIT = 50;
+
 /**
  * A hit of the search by name, with the names of the folders it lies in, from the top down as the
  * user sees them: from their own files, or from the folder that was shared with them.

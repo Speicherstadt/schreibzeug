@@ -1,4 +1,4 @@
-import type { SearchResult } from "@schreibzeug/files-api";
+import { SEARCH_LIMIT, type SearchResult } from "@schreibzeug/files-api";
 import { sql } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import { nameKey, nodes, shares } from "../db/schema";
@@ -40,7 +40,12 @@ const folderNamesOf = (db: Queryable, user: UserId, found: Accessible): string[]
 };
 
 /** GET /search: the hits for `query`, each with the folders it lies in, at most `limit`. */
-export const searchResults = (db: Queryable, user: UserId, query: string, limit = 50): SearchResult[] =>
+export const searchResults = (
+  db: Queryable,
+  user: UserId,
+  query: string,
+  limit = SEARCH_LIMIT,
+): SearchResult[] =>
   searchNodes(db, user, query, limit).map((found) => ({
     ...toFileNode(found),
     path: folderNamesOf(db, user, found),

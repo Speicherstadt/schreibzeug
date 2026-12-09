@@ -1,4 +1,5 @@
-import type { SearchResult } from "@schreibzeug/files-api";
+import { SEARCH_LIMIT, type SearchResult } from "@schreibzeug/files-api";
+import { m } from "../paraglide/messages";
 
 /** One letter finds nearly everything; the search starts with the second. */
 const MIN_LENGTH = 2;
@@ -27,3 +28,23 @@ export const placeOf = (result: SearchResult, labels: { own: string; shared: str
  */
 export const renamableHere = (result: SearchResult): boolean =>
   result.role === "owner" || result.path.length > 0;
+
+/**
+ * The line under the title, which a screen reader announces: what the search is doing, how many it
+ * found, and whether the server stopped at its limit.
+ */
+export const searchStatus = ({
+  searchable,
+  loading,
+  count,
+}: {
+  searchable: boolean;
+  loading: boolean;
+  count: number | undefined;
+}): string => {
+  if (!searchable) return m.search_page_too_short();
+  if (loading || count === undefined) return m.search_page_loading();
+  if (count === 0) return m.search_page_empty();
+  if (count >= SEARCH_LIMIT) return m.search_page_limit({ count });
+  return count === 1 ? m.search_page_count_one({ count }) : m.search_page_count_other({ count });
+};
