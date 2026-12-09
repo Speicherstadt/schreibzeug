@@ -1,3 +1,4 @@
+import { NODE_KINDS, SHARE_ROLES } from "@schreibzeug/files-api";
 import { sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
@@ -13,9 +14,6 @@ import {
 import { user } from "./auth-schema";
 
 export { account, session, user, verification } from "./auth-schema";
-
-export const NODE_KINDS = ["folder", "file"] as const;
-export const SHARE_ROLES = ["edit", "view"] as const;
 
 /** Times as milliseconds since 1970, set by the server (SQLite has no time type). */
 const timestamp = (name: string) => integer(name, { mode: "timestamp_ms" });

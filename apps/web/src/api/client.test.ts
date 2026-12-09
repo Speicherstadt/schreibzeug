@@ -1,6 +1,6 @@
-import { nodeSchema } from "@schreibzeug/files-api";
+import { folderListingSchema, nodeSchema } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
-import { expectBytes, expectJson, isApiFailure, messageOf } from "./client";
+import { createApiClient, expectBytes, expectJson, isApiFailure, messageOf } from "./client";
 
 const reply = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -44,6 +44,19 @@ describe("expectJson", () => {
       nodeSchema,
     ).catch((caught: unknown) => caught);
     expect(messageOf(error)).toBe("Der Server antwortet nicht wie erwartet (HTTP 502).");
+  });
+
+  it("takes the schema that fits the route's reply, and no other (checked by tsc)", () => {
+    const api = createApiClient("http://localhost");
+    const typed = () => [
+      expectJson(api.nodes[":id"].$get({ param: { id: node.id } }), nodeSchema),
+      expectJson(api.nodes.$get({ query: { parent: "root" } }), folderListingSchema),
+      // @ts-expect-error GET /nodes/:id answers with a node, not a folder's listing
+      expectJson(api.nodes[":id"].$get({ param: { id: node.id } }), folderListingSchema),
+      // @ts-expect-error GET /recent answers with a list of nodes, not one
+      expectJson(api.recent.$get(), nodeSchema),
+    ];
+    expect(typed).toBeTypeOf("function");
   });
 });
 

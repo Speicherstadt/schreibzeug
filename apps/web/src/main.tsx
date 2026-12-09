@@ -6,8 +6,10 @@ import { AccountProvider } from "./account/context";
 import { createAccount } from "./api/account";
 import { createApiClient, isApiFailure } from "./api/client";
 import { createFiles, FilesProvider, fetchServerInfo } from "./api/context";
+import { inDesktopApp } from "./desktop";
 import { EmbedProvider } from "./embed/bridge";
 import { createEmbed } from "./embed/embed";
+import { belongsInstalled, makeInstallable } from "./installable";
 import { getLocale } from "./paraglide/runtime";
 import { createAppRouter } from "./router";
 import "@fontsource-variable/geist";
@@ -30,6 +32,7 @@ const info = await fetchServerInfo(origin);
 const files = createFiles(createApiClient(origin), origin, info, demo ? { mediaUrl: demo.mediaUrl } : {});
 const embed = createEmbed(info.mode === "server" ? info.embedOrigin : undefined);
 const oidc = info.mode === "server" && Boolean(info.oidc);
+if (belongsInstalled({ info, embedded: embed.embedded, desktop: inDesktopApp() })) makeInstallable(document);
 
 /** A request the server refused for want of a session: the session ended, so sign in again. */
 const onRequestError = (error: unknown) => {

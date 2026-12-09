@@ -19,7 +19,9 @@ export const nodeNameSchema = z
 
 export const nodeIdSchema = z.uuid();
 
-export const nodeKindSchema = z.enum(["folder", "file"]);
+/** Also the values the server's database allows (apps/server db/schema.ts). */
+export const NODE_KINDS = ["folder", "file"] as const;
+export const nodeKindSchema = z.enum(NODE_KINDS);
 
 /**
  * What the signed-in user may do with a node: everything as its owner, change it with "edit",
@@ -27,8 +29,9 @@ export const nodeKindSchema = z.enum(["folder", "file"]);
  */
 export const roleSchema = z.enum(["owner", "edit", "view"]);
 
-/** The roles a share gives. */
-export const shareRoleSchema = z.enum(["edit", "view"]);
+/** The roles a share gives; also the values the server's database allows (apps/server db/schema.ts). */
+export const SHARE_ROLES = ["edit", "view"] as const;
+export const shareRoleSchema = z.enum(SHARE_ROLES);
 
 export const nodeSchema = z.object({
   id: nodeIdSchema,

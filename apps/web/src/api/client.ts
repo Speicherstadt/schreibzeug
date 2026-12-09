@@ -1,6 +1,7 @@
 import { type ApiError, apiErrorSchema } from "@schreibzeug/files-api";
 import type { AppType } from "@schreibzeug/server";
 import { hc } from "hono/client";
+import type { SuccessStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
 import { m } from "../paraglide/messages";
 
@@ -34,13 +35,27 @@ const failure = async (reply: Reply): Promise<ApiFailure> => {
 };
 
 /**
- * The body of a successful reply, checked against the shared schema, so server and client that
- * drift apart fail loudly; a failed reply becomes an `ApiFailure`.
+ * What a successful reply carries, as the route types it for `hc`: the bodies of its 2xx answers
+ * (`never` for an untyped Response, whose status is any number).
  */
-export const expectJson = async <S extends z.ZodType>(
-  reply: Promise<Reply>,
-  schema: S,
-): Promise<z.infer<S>> => {
+type SuccessBody<R> = R extends { status: infer U; json: () => Promise<infer T> }
+  ? [Extract<U, SuccessStatusCode>] extends [never]
+    ? never
+    : T
+  : never;
+
+/** `S` only if it can read what the route answers with; otherwise a type error at the call. */
+type FitsReply<R, S extends z.ZodType> = [SuccessBody<R>] extends [z.input<S>] ? S : never;
+
+/**
+ * The body of a successful reply, checked against the shared schema, so server and client that
+ * drift apart fail loudly; a failed reply becomes an `ApiFailure`. A schema that does not fit the
+ * route's reply type is already a type error.
+ */
+export const expectJson = async <R extends Reply, S extends z.ZodType>(
+  reply: Promise<R>,
+  schema: S & FitsReply<R, S>,
+): Promise<z.output<S>> => {
   const response = await reply;
   if (!response.ok) throw await failure(response);
   return schema.parse(await response.json());

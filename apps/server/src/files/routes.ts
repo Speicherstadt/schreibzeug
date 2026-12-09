@@ -4,6 +4,7 @@ import {
   createBlankFileSchema,
   createFolderSchema,
   createInviteSchema,
+  type FolderListing,
   ifMatchOf,
   keepVersionSchema,
   nodeIdSchema,
@@ -12,6 +13,7 @@ import {
   SESSION_GONE,
   SESSION_SAVE_HEADER,
   type SessionSaves,
+  type Storage,
   sessionSaveOf,
   updateNodeSchema,
 } from "@schreibzeug/files-api";
@@ -90,10 +92,13 @@ export const respond = <T, R>(
   result: Result<T>,
   map: (value: T) => R,
   status: 200 | 201 = 200,
-): Responded<R> =>
-  result.ok
-    ? c.json(map(result.value), status)
-    : c.json({ error: result.error }, statusOf(result.error.kind));
+): Responded<R> => (result.ok ? c.json(map(result.value), status) : refuse(c, result.error));
+
+/**
+ * A refusal as `respond` sends it. For a route that ends with another answer: `respond` with a
+ * failure would add a success branch to its type that the route never sends (hc<AppType>).
+ */
+export const refuse = (c: Context, error: ApiError) => c.json({ error }, statusOf(error.kind));
 
 const idParam = z.object({ id: nodeIdSchema });
 const tokenParam = z.object({ token: z.string().min(1).max(100) });
@@ -185,7 +190,7 @@ export const filesRoutes = ({
           folder: found ? toFileNode(found) : null,
           path: path.map(toFileNode),
           children: children.map(toFileNode),
-        });
+        } satisfies FolderListing);
       })
       .get("/nodes/:id", validate("param", idParam), async (c) =>
         respond(c, repository.findNode(db, userOf(c), c.req.valid("param").id), toFileNode),
@@ -208,7 +213,7 @@ export const filesRoutes = ({
       .get("/trash", async (c) => c.json(repository.listTrash(db, userOf(c)).map(toFileNode)))
       .get("/recent", async (c) => c.json(repository.listRecent(db, userOf(c)).map(toFileNode)))
       .get("/storage", async (c) =>
-        c.json({ usage: usageOf(db, userOf(c)), disk: await disk(), uploadLimit: maxUploadBytes }),
+        c.json<Storage>({ usage: usageOf(db, userOf(c)), disk: await disk(), uploadLimit: maxUploadBytes }),
       )
       .get("/search", validate("query", searchQuery), (c) =>
         c.json(repository.searchNodes(db, userOf(c), c.req.valid("query").q).map(toFileNode)),

@@ -3,13 +3,30 @@ name: Desktop app
 # Builds the desktop app (apps/desktop, Tauri) for Windows, macOS and Linux. The app carries the web
 # app (built once, on Linux, where the engine is prepared) and the local server (apps/local),
 # compiled with Bun for each platform by the app's beforeBuildCommand (scripts/sidecar.ts).
+# - Every night on main, and in a pull request that touches the desktop app, the local server or
+#   this workflow: so a failing build shows before the next tag (#158). Nothing is published; the
+#   installers stay workflow artifacts. Main's run also keeps the patched Tauri CLI of the Linux
+#   runner in main's cache, where the release finds it.
 # - Run by hand (Actions → Desktop app → Run workflow): the installers as workflow artifacts.
 # - From release.yml on a version tag: the same, and the artifact "schreibzeug-desktop" with all of
 #   them, which release.yml's release job attaches to the GitHub release.
 # The builds are not signed yet: Windows SmartScreen and macOS Gatekeeper warn on the first start.
 on:
+  schedule:
+    - cron: "41 2 * * *"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "apps/desktop/**"
+      - "apps/local/**"
+      - ".github/workflows/desktop.yml"
   workflow_dispatch:
   workflow_call:
+
+# A new push to a pull request cancels its outdated run, as in ci.yml.
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -19,6 +36,8 @@ env:
 
 jobs:
   engine:
+    # Draft pull requests do not build; "Ready for review" starts the run
+    if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/engine.yml
 
   web:
@@ -74,6 +93,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri
+          # Kept from main's nightly run only: a pull request's or a tag's copy, one per platform,
+          # would push main's caches (Chromium, the patched CLI) out of the repository's 10 GB.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # GTK 4, which the CEF runtime builds against on Linux (Chromium itself is downloaded by the
       # build, about 1 GB, and kept in the Actions cache). Windows and macOS keep the system webview.
       # From the Actions cache: the runners' Ubuntu mirror is at times very slow (firsttris/workflows)
@@ -90,9 +112,9 @@ jobs:
       # The patched Tauri CLI for Linux (apps/desktop/patches/README.md), built once per version
       # and patch set. Remove with the patches (issue #12). The key names the CLI's version, not
       # the hash of package.json, whose version every release raises. A release runs on its tag,
-      # which reads only its own caches and main's, so ci.yml builds and keeps it on main.
+      # which reads only its own caches and main's, so ci.yml and the nightly run keep it on main.
       # The key names the runner image ($ImageOS, e.g. ubuntu24): a CLI built on a newer Ubuntu
-      # needs its newer glibc and does not start here.
+      # needs its newer glibc and does not start here; ci.yml's desktop job runs on the same image.
       - if: matrix.name == 'linux'
         id: tauri-cli
         run: echo "key=patched-tauri-cli-$ImageOS-$(jq -r '.devDependencies["@tauri-apps/cli"]' apps/desktop/package.json)-${{ hashFiles('apps/desktop/patches/*.patch') }}" >> "$GITHUB_OUTPUT"
