@@ -16,6 +16,6 @@ export const versionParamOf = (search: string): number | undefined => {
  */
 export const authorLabel = (author: VersionAuthor | undefined): string | null => {
   if (!author) return null;
-  const name = author.name ?? m.version_author_unknown();
-  return author.token ? m.version_author_token({ name }) : name;
+  const name = author.name ?? m.version_view_author_unknown();
+  return author.token ? m.version_view_author_token({ name }) : name;
 };

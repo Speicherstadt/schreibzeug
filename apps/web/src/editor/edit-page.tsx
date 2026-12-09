@@ -19,8 +19,8 @@ const TextPage = lazy(() => import("./text-page").then(({ TextPage }) => ({ defa
 
 /**
  * Opens a file from the server: a text file in the text editor, which saves it whole, anything
- * else in its editing session, which saves it back as a new version. With `version`, that older
- * version to look at only, outside any session.
+ * else in its editing session, which saves it back as a new version. Mit `version` diese ältere
+ * Version, nur zum Ansehen und ohne Sitzung.
  */
 export const EditPage = ({ fileId, version }: { fileId: string; version?: number | undefined }) => {
   const { queries } = useFiles();

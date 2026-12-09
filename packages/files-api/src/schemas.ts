@@ -256,7 +256,7 @@ export const versionSchema = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   /** Chosen to keep: thinning out the older versions never drops it. */
   kept: z.boolean(),
-  /** Absent for versions saved before authors were recorded, and when the account is gone. */
+  /** Fehlt bei Versionen von vor Migration 0008 und wenn das Konto gelöscht ist. */
   author: versionAuthorSchema.optional(),
   createdAt: z.iso.datetime({ offset: true }),
 });

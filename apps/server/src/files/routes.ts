@@ -67,7 +67,7 @@ export type FilesDeps = {
 const userOf = (c: Context<AuthEnv>) => c.var.user.id;
 
 /** Ob die Anfrage mit einem persönlichen Zugangsschlüssel kam: die Version merkt es sich. */
-const savedVia = (c: Context<AuthEnv>) => ({ viaToken: c.var.via === "token" });
+export const savedVia = (c: Context<AuthEnv>) => ({ viaToken: c.var.via === "token" });
 
 /** Validation failures in the same shape as every other API error. */
 export const validate = <T extends "json" | "query" | "param" | "form", S extends z.ZodType>(

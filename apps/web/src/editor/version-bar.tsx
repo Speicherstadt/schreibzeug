@@ -32,7 +32,7 @@ export const VersionBar = ({ file, number }: { file: FileNode; number: number })
         <span className="font-medium">
           {version
             ? m.version_bar_title({ number: String(number), date: formatDayTime(version.createdAt) })
-            : m.versions_dialog_version({ number: String(number) })}
+            : m.version_bar_version({ number: String(number) })}
         </span>
         {author && <span className="text-[var(--muted-foreground)]"> · {author}</span>}
       </p>

@@ -18,8 +18,8 @@ const MAX_COPY_ATTEMPTS = 20;
 /**
  * A Markdown or plain text file from the server. It has no editing session: the text editor saves
  * the whole file, each save made over the version before it, and a save over a version someone
- * else replaced meanwhile asks what to do (use-text-save.ts). With `version`, that older version
- * to look at only, below the version bar.
+ * else replaced meanwhile asks what to do (use-text-save.ts). Mit `version` diese ältere Version,
+ * nur zum Ansehen, unter der Versionsleiste.
  */
 export const TextPage = ({
   fileId,
@@ -76,7 +76,7 @@ export const TextPage = ({
       file={opened.file}
       name={node.name}
       markdown={kindOf(node) === "md"}
-      // An older version is only looked at: saving it would make it the newest.
+      // Eine ältere Version wird nur angesehen: Speichern machte sie zur neuesten.
       readOnly={node.role === "view" || version !== undefined}
       onStore={store}
       fileActions={page.actions}

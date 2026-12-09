@@ -15,7 +15,7 @@ export type TextFileState =
   | { status: "ready"; file: TextFile };
 
 /**
- * Loads the newest version of a text file, or the older `version` to look at, without an editing
+ * Loads the newest version of a text file (mit `version` diese ältere, zum Ansehen), without an editing
  * session: the text editor saves the whole file, made over the version it opened. `generation`
  * loads it anew, e.g. after a conflict or a restored version.
  */
