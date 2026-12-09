@@ -105,14 +105,17 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
       when the first object has /Linearized and its /L, an integer, equals the file length
       (`Linearization.cc`, `PDFDoc.cc` in poppler 24.02): it then reads the cross-references right
       after the first “endobj” in the first 1024 bytes, found without its lexer. So the PDF is
-      refused if startxref points elsewhere than there and the file length appears anywhere in
-      the file as digits, as every such /L must, however it is written; what stands after that
-      “endobj” and whether there is a /Linearized are not looked at. A freshly linearized PDF has
-      its startxref there (F.3.11) and is signed; one with an update appended has an /L that no
-      longer matches and is signed too. The price: any PDF whose length happens to appear as digits
-      is refused as well, with a message of its own. Measured: 2 of 600 signed variants of the
-      files in `test-files`, 6 of 300 unsigned files made with pdf-lib and 5 of 100 signed variants
-      of a 400-page file, whose font names carry long random numbers.
+      refused if startxref points elsewhere than there and the file carries its length as a whole
+      number the way Poppler reads /L: after white space or a delimiter, with an optional “+” and
+      leading zeros, not followed by a digit or a point (a point makes a real, which
+      `Dict::lookupInt` does not take; a minus in the middle ends the number). What stands after
+      that “endobj” and whether there is a /Linearized are not looked at. A freshly linearized PDF
+      has its startxref there (F.3.11) and is signed; one with an update appended has an /L that no
+      longer matches and is signed too. The price: a PDF whose length happens to stand in it as
+      such a number is refused as well, with a message of its own. An estimate: none of 600 signed
+      variants of the files in `test-files` (each signed with 100 reasons of different length, as
+      written and with object streams), 100 of a 400-page file made with pdf-lib and 300 unsigned
+      files of different size made with pdf-lib was refused on signing again or for the first time.
 
     What this does not cover:
 
