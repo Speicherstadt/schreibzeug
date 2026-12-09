@@ -236,13 +236,6 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
     expectClose(rectOf(annot), A4_RECT);
   });
 
-  it("finds the edges of a drawing with very many points", async () => {
-    // Math.min(...punkte) liefe bei so vielen Argumenten über den Stack.
-    const many = [Array.from({ length: 1_000_000 }, (_, index) => ({ x: index % 1000, y: 0 }))];
-    const [annot] = await inks(await ink(formular, [A4_FIELD], many));
-    expect(annot).toBeDefined();
-  }, 60_000);
-
   it("keeps an earlier digital signature intact", async () => {
     const identity = await readIdentity(makeP12("Anna Berger", "geheim"), "geheim");
     if (!identity.ok) throw new Error(identity.error);

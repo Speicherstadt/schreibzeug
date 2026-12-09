@@ -1,5 +1,5 @@
-import { PDFArray, PDFHexString, PDFName, type PDFPage, type PDFRef, PDFString } from "pdf-lib";
-import { docMdpPermission, indirect } from "./placeholder";
+import { PDFHexString, type PDFPage, type PDFRef, PDFString } from "pdf-lib";
+import { addToAnnots, docMdpPermission } from "./placeholder";
 import { asResult, refuse, type Signed } from "./refusal";
 import { appendUpdate, openForUpdate } from "./update";
 
@@ -58,13 +58,25 @@ const edgesOf = ({
   top: Math.max(y, y + height),
 });
 
+/** Eine Box der Seite; pdf-lib wirft, wenn sie kein Rechteck aus vier Zahlen ist. */
+const boxOf = (read: () => { x: number; y: number; width: number; height: number }): Edges | null => {
+  try {
+    return edgesOf(read());
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Was ein Leser von der Seite zeigt: die CropBox, geschnitten mit der MediaBox (14.11.2); liegt sie
  * ganz außerhalb, die MediaBox, wie Poppler (`Page.cc` `clipBoxes`) und pdf.js (`getBoundingBox`).
  */
 const visibleEdges = (page: PDFPage): Edges => {
-  const media = edgesOf(page.getMediaBox());
-  const crop = edgesOf(page.getCropBox());
+  const media = boxOf(() => page.getMediaBox());
+  if (!media) refuse("Die Seite hat keine lesbare Größe (MediaBox).");
+  // Eine Box aus mehr oder weniger als vier Zahlen lassen Poppler (`Page.cc` `readBox`) und pdf.js
+  // (`isNumberArray(box, 4)`) nicht gelten; dann zeigen sie die MediaBox.
+  const crop = boxOf(() => page.getCropBox()) ?? media;
   const cut = {
     left: Math.max(media.left, crop.left),
     bottom: Math.max(media.bottom, crop.bottom),
@@ -152,10 +164,22 @@ const pathOperators = (paths: Point[][]): string =>
     })
     .join("\n");
 
+/**
+ * Höchstens so viele Felder und Punkte: genug für jeden Vorgang (10 Personen mit je 20 Feldern) und
+ * jede Unterschrift, wenig Arbeit für Striche von außen.
+ */
+export const MAX_INK_FIELDS = 200;
+export const MAX_INK_POINTS = 20_000;
+
+/** Weiter weg liegt kein gezeichneter Punkt; größere Zahlen machen das Einpassen zu NaN (1e308 − −1e308). */
+const MAX_COORDINATE = 1_000_000;
+
 const checkStrokes = (strokes: InkPoint[][]) => {
   const points = strokes.flat();
   if (points.length === 0) refuse("Die Unterschrift ist leer.");
-  if (!points.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y))) {
+  if (points.length > MAX_INK_POINTS) refuse("Die Unterschrift hat zu viele Punkte.");
+  const plausible = (value: number) => Number.isFinite(value) && Math.abs(value) <= MAX_COORDINATE;
+  if (!points.every((point) => plausible(point.x) && plausible(point.y))) {
     refuse("Die Unterschrift enthält ungültige Punkte.");
   }
 };
@@ -189,9 +213,7 @@ const addInk = (page: PDFPage, field: FieldBox, ink: InkSignature): PDFRef[] => 
     AP: { N: appearanceRef },
   });
   const annotationRef = context.register(annotation);
-  const annots = page.node.lookupMaybe(PDFName.of("Annots"), PDFArray);
-  if (annots) annots.push(annotationRef);
-  else page.node.set(PDFName.of("Annots"), context.obj([annotationRef]));
+  addToAnnots(page, annotationRef);
   return [appearanceRef, annotationRef];
 };
 
@@ -207,6 +229,7 @@ export const addInkSignature = (
 
 const addInks = async (pdf: Uint8Array, fields: FieldBox[], ink: InkSignature): Promise<Uint8Array> => {
   if (fields.length === 0) refuse("Es gibt kein Feld für die Unterschrift.");
+  if (fields.length > MAX_INK_FIELDS) refuse("Es sind zu viele Felder.");
   checkStrokes(ink.strokes);
   const opened = await openForUpdate(pdf);
   const permission = docMdpPermission(opened.doc.catalog);
@@ -219,7 +242,7 @@ const addInks = async (pdf: Uint8Array, fields: FieldBox[], ink: InkSignature): 
   const changed = fields.flatMap((field) => {
     const page = Number.isInteger(field.page) ? pages[field.page] : undefined;
     if (!page) refuse("Ein Feld liegt auf einer Seite, die das PDF nicht hat.");
-    return [...addInk(page, field, ink), page.ref, ...indirect(page.node, "Annots")];
+    return [...addInk(page, field, ink), page.ref];
   });
   return appendUpdate(pdf, opened, changed);
 };
