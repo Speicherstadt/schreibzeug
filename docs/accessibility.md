@@ -29,6 +29,10 @@ limits that are described below.
   [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
   the last button used, the arrow keys, Home and End go along the buttons; lists like
   the font keep their own stop and their arrow keys (`src/ui/roving-toolbar.ts`).
+- **The file list** is a table whose column heads are buttons that sort it, with `aria-sort` on
+  the sorted one and the new order read out; the actions of a row are a menu button
+  ([files.md](files.md#file-list)). After a choice in a menu the focus goes back to its button.
+- On a phone, buttons in the file list and the entries of menus are at least 44 px high.
 - Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
 - The engine's input carries the file's name, so a screen reader says which document
   has focus.

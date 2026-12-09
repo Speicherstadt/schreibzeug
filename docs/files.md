@@ -77,6 +77,27 @@ it, while what was already there before stays in the trash. A
 restore fails if the old folder is itself in the trash or the name
 has been taken again.
 
+## The file list { #file-list }
+
+Every list of files (a folder, *Recent*, *Shared with me*, the trash and the search) is the same
+table (`apps/web/src/files/node-table.tsx`). A click or Enter on the head of *Name*, *Modified* or
+*Size* sorts by that column; a second one turns the order round. A new column starts where people
+look first: names A to Z, the newest, the largest. Folders stay on top, and names sort as people
+read them (“Offer 9” before “Offer 10”, upper and lower case together). The head of the sorted
+column carries `aria-sort`, and a screen reader hears the new order. Each list remembers its own
+order in the browser (`schreibzeug.sort.folder`, `.recent`, `.shared`, `.trash`, `.search`), so
+*Recent* sorted by name stays *Recent* everywhere else. Until something is chosen a folder is A to
+Z and *Recent* and the trash are newest first, as the server sends them; *Shared with me* and the
+search keep the server's order (the newest share first; files before folders, the newest first),
+and no column is marked. On a phone, where the date and the size have no column, a menu next to
+the heads chooses the column and the direction.
+
+At the end of a row, *Share* is a button of its own for the owner; everything else is in the menu
+“…”, as far as the role allows: *Download* (the newest version in its format) and *Make a copy*
+(`POST /files/:id/copy`, below) for anyone who may look at a file, then *Rename*, *Move*,
+*Versions* and *Move to the trash*. A folder is neither downloaded nor copied. A screen reader
+hears the copy's name once it exists. On a phone the buttons and the menu's entries are 44 px high.
+
 ## Search { #search }
 
 The field at the top of the file pages (`apps/web/src/files/search-field.tsx`, the key `/` puts
