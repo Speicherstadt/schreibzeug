@@ -9,10 +9,11 @@ describe("a point on the signature pad", () => {
     });
   });
 
-  it("is scaled back when the pad is shown narrower, as on a phone", () => {
-    // 310 px breit statt 440: Der Finger bei 211 px vom linken Rand liegt bei 211 · 440 / 310 ≈ 299,5.
-    const point = padPoint({ x: 231, y: 130 }, { left: 20, top: 50, width: 310, height: 160 });
-    expect(point.x).toBeCloseTo(299.48, 2);
-    expect(point.y).toBe(80);
+  it("is scaled back alike in both directions when the pad is shown smaller, as on a phone", () => {
+    // 310 px breit statt 440, im selben Verhältnis also 112,7 px hoch: Ein Quadrat bleibt ein Quadrat.
+    const box = { left: 20, top: 50, width: 310, height: (310 * 160) / 440 };
+    const corner = padPoint({ x: 20 + 100, y: 50 + 100 }, box);
+    expect(corner.x).toBeCloseTo(141.94, 2);
+    expect(corner.y).toBeCloseTo(141.94, 2);
   });
 });

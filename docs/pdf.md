@@ -243,8 +243,11 @@ in the engine, read-only and without an editing session, as the request holds it
 signatures before. In a request in order, someone whose turn has not come reads how many sign
 before them and to open the link again when the person who asked says it is their turn; until then
 “Sign …” stays off. Otherwise it works once the PDF is open and opens the signature dialog of the
-editor, here without the last signature of this browser, which may be someone else's, and without keeping
-the new one; “Sign and finish” sends the strokes. “Decline …” asks for an optional reason, says
+editor, here without the last signature of this browser, which may be someone else's, and without
+keeping the new one; “Sign and finish” sends the strokes and keeps the dialog with the drawing open
+until the server has them, with the reason if it refuses. On a phone the pad is narrower but keeps
+its proportion, so the signature lands in the PDF as drawn; a page button there scrolls to the PDF.
+“Decline …” asks for an optional reason, says
 that the request then ends for everyone, and stays open with the reason until the server has it.
 Afterwards the page says what happened, with the focus on its heading, and nothing else: the link
 no longer holds, and opening it again says so, as does every link that does not hold, with whom to
@@ -408,9 +411,10 @@ by the keyboard, the links, both signing, the signed PDF as a new file; a turned
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
 the PDF is only shared with. `e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
 (not offered the one kept in the browser, nor keeping its own) and checks the PDF of the request
-and the focus afterwards, declines, opens a link that does not hold, runs axe on the
-page and the decline dialog, light and dark, and checks the room for the PDF on a small phone;
-`apps/web/src/editor/signature-pad.test.ts` the points of a pad shown narrower;
+and the focus and tab title afterwards, keeps the drawing when sending fails, declines, opens a
+link that does not hold, runs axe on the page and the decline dialog, light and dark, and checks on
+a small phone the room for the PDF, the page buttons and a pad in proportion;
+`apps/web/src/editor/signature-pad.test.ts` the points of a pad shown smaller;
 `apps/web/src/editor/signature-fields.test.ts` where a field lands and how it moves; `apps/server/test/signing.test.ts` goes through
 requests and links: who may create, read and
 cancel one (nobody but the owner, no token that may only read the links), what a link shows and

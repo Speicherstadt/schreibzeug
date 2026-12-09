@@ -38,7 +38,8 @@ const GuestPdfFrame = ({ name, bytes, onReady }: Omit<GuestPdfProps, "signerName
       <p
         data-testid="signing-document"
         data-status={status}
-        role={failure ? "alert" : undefined}
+        // Ein Screenreader hört, wenn das PDF offen ist und „Unterschreiben …“ geht.
+        role={failure ? "alert" : "status"}
         className={status === "ready" ? "sr-only" : "m-0 px-4 py-2 text-sm text-[var(--muted-foreground)]"}
       >
         {failure

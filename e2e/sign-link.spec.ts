@@ -127,6 +127,7 @@ test("someone without an account signs the PDF in their fields through their lin
   const heading = guest.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("Unterschrieben");
   await expect(heading).toBeFocused();
+  await expect(guest).toHaveTitle("Unterschrieben");
   // Und die des Gasts bleibt nicht im Browser.
   expect(await guest.evaluate(() => localStorage.getItem("schreibzeug:signature"))).toBe(someoneElse);
 
@@ -233,4 +234,66 @@ test("on a small phone the PDF keeps most of the screen, below what the person r
   await expect(document).toHaveAttribute("data-status", "ready", { timeout: 90_000 });
   const area = await document.locator("..").boundingBox();
   expect(area?.height ?? 0).toBeGreaterThanOrEqual(0.8 * 640);
+  // „Seite 2“ zeigt die Seite: Am Handy liegt das PDF unter dem Text, also dorthin.
+  await guest.getByRole("button", { name: "Seite 2 zeigen" }).click();
+  await expect.poll(() => guest.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+});
+
+test("on a small phone the signature keeps its shape, and the button its label", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const context = await browser.newContext({
+    ...(baseURL ? { baseURL } : {}),
+    locale: "de-DE",
+    viewport: { width: 360, height: 640 },
+  });
+  const guest = await context.newPage();
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+  await expect(guest.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  await guest.getByRole("button", { name: "Unterschreiben …" }).click();
+  // Schmaler gezeigt, aber im Verhältnis 440 : 160, sonst käme ein Kreis als Ellipse ins PDF.
+  const pad = await guest.getByTestId("signature-pad").boundingBox();
+  expect((pad?.width ?? 0) / (pad?.height ?? 1)).toBeCloseTo(440 / 160, 1);
+  expect(pad?.width ?? 0).toBeLessThan(360);
+  const action = guest.getByRole("button", { name: "Unterschreiben und abschließen" });
+  expect(await action.evaluate((button) => button.scrollHeight <= button.clientHeight)).toBe(true);
+});
+
+test("when sending the signature fails, the dialog stays with the drawing and says why", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const guest = await guestPage(browser, baseURL);
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+  await expect(guest.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  let refused = false;
+  await guest.route("**/api/sign/*/sign", async (route) => {
+    if (refused) return route.continue();
+    refused = true;
+    await route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { kind: "internal", message: "Gerade geht es nicht." } }),
+    });
+  });
+  await guest.getByRole("button", { name: "Unterschreiben …" }).click();
+  await drawSignature(guest);
+  const dialog = guest.getByRole("dialog", { name: "Unterschreiben" });
+  const action = dialog.getByRole("button", { name: "Unterschreiben und abschließen" });
+  await action.click();
+  await expect(dialog.getByRole("alert")).toContainText("Gerade geht es nicht.");
+  await expect(action).toBeEnabled();
+  expect(await guest.evaluate(() => Boolean(document.activeElement?.closest("dialog")))).toBe(true);
+  // Noch einmal, mit derselben Zeichnung.
+  await action.click();
+  await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Unterschrieben");
 });

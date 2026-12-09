@@ -40,7 +40,8 @@ const storeSignature = (strokes: Stroke[]): void => {
 
 /**
  * Where the pointer is, in the pad's own pixels: on a narrow screen the pad is shown smaller than it
- * draws (`max-w-full`), so the point is scaled back, or the ink would land beside the finger.
+ * draws (in the same proportion, `aspect-ratio`), so the point is scaled back, or the ink would land
+ * beside the finger.
  */
 export const padPoint = (
   client: { x: number; y: number },
@@ -76,6 +77,13 @@ export type SignatureDialogProps = {
    * signature with one click, and theirs would stay behind.
    */
   remember?: boolean;
+  /**
+   * For an insert that waits on a server (signing through a link): while `pending` the dialog stays
+   * open with the drawing, shows `failure` if it fails, and the caller closes it on success. Without
+   * it, as in the PDF editor, the dialog closes as soon as the strokes are handed over.
+   */
+  pending?: boolean;
+  failure?: string | null;
 };
 
 /**
@@ -94,7 +102,10 @@ const SignaturePad = ({
   intro = m.signature_dialog_intro(),
   action = m.common_insert(),
   remember = true,
+  pending,
+  failure: refused = null,
 }: Omit<SignatureDialogProps, "open">) => {
+  const waits = pending !== undefined;
   const canvas = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Stroke[]>([]);
   const drawing = useRef(false);
@@ -144,11 +155,13 @@ const SignaturePad = ({
   };
 
   const insert = (signature: Stroke[]) => {
+    // Not `disabled` while sending: a disabled button would drop the focus to the page.
+    if (pending) return;
     setFailure(null);
     try {
       onInsert(signature);
       if (remember) storeSignature(signature);
-      onClose();
+      if (!waits) onClose();
     } catch (error) {
       setFailure(
         m.signature_dialog_failed({ error: error instanceof Error ? error.message : String(error) }),
@@ -163,19 +176,27 @@ const SignaturePad = ({
         ref={canvas}
         aria-label={m.signature_dialog_pad()}
         data-testid="signature-pad"
-        style={{ width: WIDTH, height: HEIGHT, touchAction: "none" }}
-        className="max-w-full rounded-md border border-[var(--border)] bg-white"
+        // Narrower on a phone, but in proportion: a circle stays a circle in the PDF.
+        style={{ width: "100%", maxWidth: WIDTH, aspectRatio: `${WIDTH} / ${HEIGHT}`, touchAction: "none" }}
+        className="rounded-md border border-[var(--border)] bg-white"
         onPointerDown={start}
         onPointerMove={move}
         onPointerUp={end}
         onPointerLeave={end}
+        onPointerCancel={end}
       />
-      {failure && (
+      {(failure ?? refused) && (
         <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {failure}
+          {failure ?? refused}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {waits && (
+        <p role="status" className="m-0 text-sm text-[var(--muted-foreground)] empty:hidden">
+          {pending ? m.sign_page_sending() : ""}
+        </p>
+      )}
+      {/* On a phone one under the other, so no label has to break inside its button. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex gap-2">
           <Button variant="ghost" disabled={!drawn} onClick={clear}>
             {m.common_delete()}
@@ -186,11 +207,16 @@ const SignaturePad = ({
             </Button>
           )}
         </div>
-        <div className="ml-auto flex gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
           <Button variant="ghost" onClick={onClose}>
             {m.common_cancel()}
           </Button>
-          <Button variant="primary" disabled={!drawn} onClick={() => insert(strokes.current)}>
+          <Button
+            variant="primary"
+            disabled={!drawn}
+            aria-busy={pending || undefined}
+            onClick={() => insert(strokes.current)}
+          >
             {action}
           </Button>
         </div>
