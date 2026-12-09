@@ -13,16 +13,24 @@ const MESSAGES: Record<string, () => string> = {
   PASSWORD_TOO_LONG: m.account_password_too_long,
   USER_ALREADY_EXISTS: m.account_user_exists,
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: m.account_user_exists,
+  INVALID_PASSWORD: m.account_invalid_current_password,
+  CREDENTIAL_ACCOUNT_NOT_FOUND: m.account_no_password,
 };
+
+/** Better Auth's rate limit answers 429 without a code (api/rate-limiter). */
+const TOO_MANY_REQUESTS = 429;
 
 type AuthError = { code?: string | undefined; message?: string | undefined; status: number };
 
 /**
- * A failed sign-in or sign-up in the interface's language; a 403 carries our own server's message
+ * A failed account request in the interface's language; a 403 carries our own server's message
  * (apps/server src/auth), which passes through as it is.
  */
 export const accountMessage = (error: AuthError): string =>
-  (error.code && MESSAGES[error.code]?.()) || (error.status === 403 && error.message) || m.account_failed();
+  (error.code && MESSAGES[error.code]?.()) ||
+  (error.status === TOO_MANY_REQUESTS && m.account_too_many_attempts()) ||
+  (error.status === 403 && error.message) ||
+  m.account_failed();
 
 /** Thrown for a failed account request, with the message to show. */
 const fail = (error: AuthError): never => {
@@ -48,8 +56,20 @@ export const createAccount = (baseUrl: string) => {
     staleTime: 60_000,
   });
 
+  /** Whether the account has a password of its own, or signs in only through the other service. */
+  const hasPassword = queryOptions({
+    queryKey: ["account", "has-password"] as const,
+    queryFn: async (): Promise<boolean> => {
+      const { data, error } = await client.listAccounts();
+      if (error) throw new Error(accountMessage(error));
+      // Better Auth's provider id for email and password (api/routes/sign-up.mjs).
+      return data.some((linked) => linked.providerId === "credential");
+    },
+  });
+
   return {
     session,
+    hasPassword,
     signIn: async (input: { email: string; password: string }) => {
       const { error } = await client.signIn.email(input);
       if (error) fail(error);
@@ -93,6 +113,14 @@ export const createAccount = (baseUrl: string) => {
         callbackURL: input.callbackURL,
         errorCallbackURL: input.errorCallbackURL,
       });
+      if (error) fail(error);
+    },
+    /**
+     * Changes the signed-in person's password; the server signs out their other devices
+     * (apps/server src/auth/auth.ts) and answers this one with a new session cookie.
+     */
+    changePassword: async (input: { currentPassword: string; newPassword: string }) => {
+      const { error } = await client.changePassword({ ...input, revokeOtherSessions: true });
       if (error) fail(error);
     },
     signOut: async () => {

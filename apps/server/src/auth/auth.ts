@@ -1,7 +1,7 @@
 import { withBaseline } from "@speicherstadt/auth-baseline";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { genericOAuth } from "better-auth/plugins";
 import { and, count, eq } from "drizzle-orm";
 import { decodeJwt } from "jose";
@@ -95,6 +95,20 @@ const linkedSubject = (db: Database, userId: string): string | undefined =>
     .where(and(eq(schema.account.userId, userId), eq(schema.account.providerId, OIDC_PROVIDER)))
     .get()?.subject;
 
+/** Better Auth's route that changes the signed-in person's password (api/routes/update-user.mjs). */
+const CHANGE_PASSWORD_PATH = "/change-password";
+
+/**
+ * A changed password signs out every other device, whatever the request asks: whoever changes it
+ * because someone else knows it must not leave that person signed in. Better Auth then ends all
+ * the person's sessions, so the session hook closes their editors' sockets, and gives this device
+ * a new session (update-user.mjs changePassword, `revokeOtherSessions`).
+ */
+const signOutOthersOnPasswordChange = createAuthMiddleware(async (ctx) => {
+  if (ctx.path !== CHANGE_PASSWORD_PATH) return;
+  return { context: { body: { ...ctx.body, revokeOtherSessions: true } } };
+});
+
 const userCount = (db: Database): number => db.select({ value: count() }).from(schema.user).get()?.value ?? 0;
 
 /**
@@ -127,7 +141,10 @@ export const createAuth = ({
         telemetry: { enabled: false },
         // Cookies of their own name: beside Kontext on one host (localhost in development and tests),
         // Better Auth's default name would make each sign-in replace the other's (cookies know no ports).
-        advanced: { cookiePrefix: "schreibzeug" },
+        // The origin check stays on under NODE_ENV=test as well, so the tests see what production does
+        // (better-auth context/create-context.mjs skipOriginCheck).
+        advanced: { cookiePrefix: "schreibzeug", disableOriginCheck: false },
+        hooks: { before: signOutOthersOnPasswordChange },
         // An account with a password is linked from its own session (login page: signing in with
         // the password after `account_not_linked` links Kontext right after, `linkSocial`).
         account: { accountLinking: { enabled: true, trustedProviders: [OIDC_PROVIDER] } },
