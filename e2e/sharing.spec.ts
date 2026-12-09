@@ -6,6 +6,7 @@ import {
   expectEditorReady,
   openOwnFolder,
   row,
+  rowAction,
   rowMenuButton,
   save,
   signUp,
@@ -106,6 +107,26 @@ test("a folder shared to look at opens read-only for the other person", async ({
   await page.keyboard.press("Control+Home");
   await page.keyboard.type("Anna schreibt. ");
   await expect.poll(() => documentText(ben.page), { timeout: 30_000 }).toContain("Anna schreibt.");
+});
+
+test("a copy of a file shared from the owner's top level says it landed in one's own files", async ({
+  page,
+  browser,
+}, testInfo) => {
+  // Anna's file lies directly in "Meine Dateien" (no parent folder), shared with Ben to look at.
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await upload(page, helloDocx, "hello.docx");
+  const ben = await signUpBen(browser, testInfo);
+  await share(page, "hello.docx", ben.email, "Darf ansehen");
+
+  // Ben copies it from "Für mich freigegeben": the copy goes into his own files, not next to the
+  // original (server repository.ts copyFile), and the list must say so.
+  await ben.page.goto("/shared");
+  await rowAction(ben.page, "hello.docx", "Kopie erstellen");
+  await expect(ben.page.getByTestId("node-table-status")).toHaveText(
+    "„hello (Kopie).docx“ in Meine Dateien angelegt",
+  );
 });
 
 test("someone a folder is shared with to edit changes a document in it", async ({
