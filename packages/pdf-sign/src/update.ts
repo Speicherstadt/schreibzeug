@@ -44,17 +44,27 @@ const dictionaryAt = (pdf: Uint8Array, at: number, context: PDFContext): PDFDict
   return dict;
 };
 
+/** Wo `keyword` ab `from` zuerst steht, oder -1; stückweise, ohne die ganze Datei zu dekodieren. */
+const indexOf = (pdf: Uint8Array, keyword: string, from: number): number => {
+  for (let at = from; at >= 0 && at < pdf.length; at += TAIL_BYTES) {
+    const found = latin1(pdf.subarray(at, at + TAIL_BYTES + keyword.length - 1)).indexOf(keyword);
+    if (found >= 0) return at + found;
+  }
+  return -1;
+};
+
 const previousSection = (pdf: Uint8Array, context: PDFContext): PreviousSection => {
-  const tailStart = Math.max(0, pdf.length - TAIL_BYTES);
-  const tail = latin1(pdf.subarray(tailStart));
+  const tail = latin1(pdf.subarray(Math.max(0, pdf.length - TAIL_BYTES)));
   const offset = Number([...tail.matchAll(/startxref\s+(\d+)/g)].at(-1)?.[1] ?? Number.NaN);
   if (!(offset > 0 && offset < pdf.length)) refuse(UNREADABLE_END);
   const section = latin1(pdf.subarray(offset, offset + TAIL_BYTES));
-  // Eine Tabelle beginnt mit dem Schlüsselwort xref, ihr Trailer steht vor startxref (7.5.4, 7.5.5).
+  // Eine Tabelle beginnt mit dem Schlüsselwort xref, ihr Trailer folgt ihr (7.5.4, 7.5.5). Er steht
+  // nicht immer am Ende: In einem linearisierten PDF zeigt startxref auf die Tabelle der ersten Seite
+  // am Anfang, der Trailer am Ende hat nur /Size (F.3.4, F.3.11).
   if (/^xref\s/.test(section)) {
-    const trailer = tail.lastIndexOf("trailer");
-    const start = trailer < 0 ? -1 : tail.indexOf("<<", trailer);
-    return { offset, stream: false, trailer: dictionaryAt(pdf, start < 0 ? -1 : tailStart + start, context) };
+    const trailer = indexOf(pdf, "trailer", offset);
+    const start = trailer < 0 ? -1 : indexOf(pdf, "<<", trailer);
+    return { offset, stream: false, trailer: dictionaryAt(pdf, start, context) };
   }
   // Ein Querverweis-Stream ist ein Objekt mit /Type /XRef; sein Wörterbuch hält den Trailer (7.5.8.2).
   const head = section.slice(0, Math.max(0, section.indexOf("stream")));
