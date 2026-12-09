@@ -255,6 +255,63 @@ test.describe("files", () => {
     expect(list[0]).toMatchObject({ number: 3, author: { name: "Anna Berger", token: false } });
   });
 
+  test("the version view says where it is, marks the shown version and finds its way out", async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    const fileId = (await row(page, "hello.docx").getByRole("link").getAttribute("href"))?.split("/").at(-1);
+    expect(
+      (await page.request.put(`/api/files/${fileId}/content`, { data: await readFile(helloDocx) })).ok(),
+    ).toBe(true);
+    const bar = page.getByRole("region", { name: "Ältere Version" });
+
+    // A version that does not exist (thinned out, an old link) says so at once, with a way out.
+    await page.goto(`/edit/${fileId}?version=99`);
+    await expect(page.getByText("Diese Version gibt es nicht.")).toBeVisible({ timeout: 3_000 });
+    await expect(bar.getByRole("button", { name: "Wiederherstellen" })).toHaveCount(0);
+    await bar.getByRole("button", { name: "Zur aktuellen Version" }).click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
+    await expectEditorReady(page, errors);
+
+    // The current version is not an older one: its link opens the editor as usual.
+    await page.goto(`/edit/${fileId}?version=2`);
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
+    await expectEditorReady(page, errors);
+    await expect(bar).toHaveCount(0);
+
+    // Opened from the dialog, the focus goes to the bar, which says what restoring does.
+    await page.goto("/");
+    await rowAction(page, "hello.docx", "Versionen");
+    await page.getByRole("link", { name: "Version 1 ansehen" }).press("Enter");
+    await expectEditorReady(page, errors);
+    await expect(bar).toBeFocused();
+    const restore = bar.getByRole("button", { name: "Wiederherstellen" });
+    await expect(restore).toHaveAccessibleDescription(/neue Version/);
+
+    // The dialog marks the version on screen, with the date as the bar writes it.
+    const date = (await bar.textContent())?.match(/vom (.+?) ·/)?.[1] ?? "";
+    expect(date).not.toBe("");
+    const menubar = page.getByRole("menubar");
+    await menubar.getByRole("menuitem", { name: "Datei", exact: true }).click();
+    // A copy would be of the newest version, not of this one: not offered here.
+    await expect(page.getByRole("menuitem", { name: "Kopie erstellen" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Versionen …" }).click();
+    const versions = page.getByRole("list", { name: "Versionen" });
+    await expect(versions.locator('[data-version="1"]')).toContainText("angezeigt");
+    await expect(versions.locator('[data-version="1"]')).toContainText(date);
+    await expect(page.getByRole("link", { name: "Version 1 ansehen" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await page.keyboard.press("Escape");
+
+    await restore.click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
+    await expect(page.getByRole("status").filter({ hasText: "Version 1 wiederhergestellt" })).toBeVisible();
+  });
+
   test("sorts by a column with the mouse and the keyboard, says so and keeps it", async ({
     page,
   }, testInfo) => {
