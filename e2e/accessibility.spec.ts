@@ -1,6 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, createDocument, createFile, expectEditorReady, openOwnFolder } from "./app";
+import {
+  collectErrors,
+  createDocument,
+  createFile,
+  expectEditorReady,
+  openOwnFolder,
+  rowAction,
+} from "./app";
 
 /**
  * WCAG 2.2 AA as far as a machine can check it (axe-core): the file list and every editor, in
@@ -40,6 +47,15 @@ for (const scheme of ["light", "dark"] as const) {
       expect(await violations(page), kind).toEqual([]);
       await page.goto(folder);
     }
+    // The versions dialog and an older version, read-only below its bar.
+    await rowAction(page, "Barrierefrei Dokument.docx", "Versionen");
+    await expect(page.getByRole("list", { name: "Versionen" }).getByRole("listitem")).toHaveCount(1);
+    expect(await violations(page), "versions").toEqual([]);
+    const errors = collectErrors(page);
+    await page.getByRole("link", { name: "Version 1 ansehen" }).click();
+    await expectEditorReady(page, errors);
+    await expect(page.getByRole("region", { name: "Ältere Version" })).toBeVisible();
+    expect(await violations(page), "version").toEqual([]);
     await page.goto("/search?q=Barrierefrei");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Barrierefrei");
     expect(await violations(page), "search").toEqual([]);
