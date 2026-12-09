@@ -313,6 +313,58 @@ test.describe("files", () => {
     await expect(page.getByRole("status").filter({ hasText: "Version 1 wiederhergestellt" })).toBeVisible();
   });
 
+  test("the version view lets a click into the document keep the focus", async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    const fileId = (await row(page, "hello.docx").getByRole("link").getAttribute("href"))?.split("/").at(-1);
+    expect(
+      (await page.request.put(`/api/files/${fileId}/content`, { data: await readFile(helloDocx) })).ok(),
+    ).toBe(true);
+    await page.goto(`/edit/${fileId}?version=1`);
+    await expectEditorReady(page, errors);
+    const bar = page.getByRole("region", { name: "Ältere Version" });
+    await expect(bar).toBeFocused();
+
+    // A click into the document is the first use: the focus stays in its frame, not back on the bar.
+    const engine = page.getByTestId("engine-frame");
+    const box = await engine.boundingBox();
+    if (!box) throw new Error("no engine frame");
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(500);
+    await expect(engine).toBeFocused();
+  });
+
+  test("says a restore from the version bar once, not again after a reload", async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    const fileId = (await row(page, "hello.docx").getByRole("link").getAttribute("href"))?.split("/").at(-1);
+    expect(
+      (await page.request.put(`/api/files/${fileId}/content`, { data: await readFile(helloDocx) })).ok(),
+    ).toBe(true);
+    await page.goto(`/edit/${fileId}?version=1`);
+    await expectEditorReady(page, errors);
+    const bar = page.getByRole("region", { name: "Ältere Version" });
+    await bar.getByRole("button", { name: "Wiederherstellen" }).click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
+    const restored = page.getByRole("status").filter({ hasText: "Version 1 wiederhergestellt" });
+    await expect(restored).toBeVisible();
+    await page.reload();
+    // Watched from the first moment: the announcement goes away by itself after a few seconds.
+    const seen = page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          const check = () => document.body.textContent.includes("Version 1 wiederhergestellt");
+          const observer = new MutationObserver(() => check() && resolve(true));
+          observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+          setTimeout(() => resolve(check()), 4_000);
+        }),
+    );
+    expect(await seen).toBe(false);
+    await expectEditorReady(page, errors);
+  });
+
   test("sorts by a column with the mouse and the keyboard, says so and keeps it", async ({
     page,
   }, testInfo) => {
