@@ -74,7 +74,7 @@ export const openForUpdate = async (pdf: Uint8Array): Promise<OpenedForUpdate> =
   const doc = await PDFDocument.load(pdf, { updateMetadata: false, ignoreEncryption: true });
   if (doc.isEncrypted) refuse("Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.");
   const previous = previousSection(pdf, doc.context);
-  checkEntryPoints(pdf, doc.context, previous.offset, previous.trailer);
+  checkEntryPoints(pdf, doc.context, previous.offset);
   checkAgainstCrossReferences(pdf, doc.context, previous.offset, previous.trailer);
   const size = previous.trailer.lookupMaybe(PDFName.of("Size"), PDFNumber)?.asNumber() ?? 0;
   doc.context.largestObjectNumber = Math.max(doc.context.largestObjectNumber, size - 1);

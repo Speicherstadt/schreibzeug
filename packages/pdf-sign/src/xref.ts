@@ -203,66 +203,72 @@ const resolver = (pdf: Uint8Array, entries: Map<number, Entry>, context: PDFCont
   };
 };
 
+/** Leerraum für Popplers Lexer (Lexer.cc, specialChars = 1): NUL, Tab, LF, FF, CR, Leerzeichen. */
+const isPopplerSpace = (byte: number | undefined) =>
+  byte === 0 || byte === 9 || byte === 10 || byte === 12 || byte === 13 || byte === 32;
+
+const isInteger = (token: string) => /^[+-]?\d+$/.test(token);
+
 /**
- * Linearisiert ist eine Datei, deren erstes Objekt in den ersten 1024 Bytes ein Wörterbuch mit
- * /Linearized und /L gleich der Dateilänge ist (F.3.3, Tabelle F.1: „A mismatch indicates that the
- * file is not linearized“). Ein Leser liest dann die Tabelle direkt dahinter und springt über /T in
- * die Haupttabelle. Beides muss dorthin führen, wohin auch startxref und /Prev führen: startxref auf
- * die Tabelle der ersten Seite (F.3.11), /T auf den ersten Eintrag der Haupttabelle bei /Prev,
- * bei einem Querverweis-Stream auf ihn selbst (Tabelle F.1).
+ * Wo Poppler die Querverweise eines linearisierten PDFs liest: hinter dem ersten „endobj“ in den
+ * ersten 1024 Bytes, ohne Lexer gesucht, und dem Leerraum danach (poppler-24.02.0 PDFDoc.cc:2023–
+ * 2052, linearizationSearchSize 1024). Null ohne „endobj“ dort.
  */
-const checkLinearization = (pdf: Uint8Array, context: PDFContext, start: number, trailer: PDFDict) => {
-  const head = latin1(pdf.subarray(0, 2048));
-  // Das erste Objekt so, wie ein Lexer es findet: „n g obj“ hinter Header und Kommentaren.
-  const [number, generation] = [tokenAt(head, 0), tokenAt(head, tokenAt(head, 0).end)];
-  const obj = tokenAt(head, generation.end);
-  const isObject = isNumber(number.token) && isNumber(generation.token) && obj.token === "obj";
-  const parsed =
-    isObject && number.start < 1024
-      ? PDFObjectParser.forBytes(pdf.subarray(obj.end), context).parseObject()
-      : null;
-  const dict = parsed instanceof PDFDict && parsed.has(PDFName.of("Linearized")) ? parsed : null;
-  // Steht /Linearized am Anfang, aber nicht im ersten Objekt, könnte ein anderer Lexer es anders lesen.
-  if (!dict) {
-    if (head.slice(0, 1024).includes("/Linearized")) refuse(MISMATCH);
-    return;
-  }
-  if (numberIn(dict, "L") !== pdf.length) return;
-  // Hinter dem ersten „endobj“ der Datei (so sucht Poppler) und dem des Wörterbuchs, wenn beide gleich sind.
-  const endobj = head.indexOf("endobj", obj.end);
-  if (endobj < 0 || endobj !== head.indexOf("endobj")) refuse(MISMATCH);
-  const firstPage = endobj + "endobj".length + (/^\s*/.exec(head.slice(endobj + 6))?.[0].length ?? 0);
-  if (firstPage !== start) refuse(MISMATCH);
-  const [main, t] = [numberIn(trailer, "Prev"), numberIn(dict, "T")];
-  if (main === undefined || t === undefined || t >= pdf.length) refuse(MISMATCH);
-  const table = latin1(pdf.subarray(main, main + 4)) === "xref";
-  // Tabelle F.1 nennt den Leerraum vor dem ersten Eintrag; manche Schreiber zeigen auf den Eintrag
-  // selbst. Beides führt zum ersten Eintrag dieser Tabelle, alles andere nicht.
-  const atFirstEntry =
-    /^xref\s+0\s+\d+\s*$/.test(latin1(pdf.subarray(main, t))) &&
-    /^\s*0{10} 65535 f/.test(latin1(pdf.subarray(t, t + 32)));
-  if (table ? !atFirstEntry : t !== main) refuse(MISMATCH);
+const popplerLinearizedStart = (pdf: Uint8Array): number | null => {
+  const head = pdf.subarray(0, 1024);
+  const endobj = latin1(head).indexOf("endobj");
+  if (endobj < 0) return null;
+  let at = endobj + "endobj".length;
+  while (at < head.length && isPopplerSpace(head[at])) at++;
+  return at;
 };
 
 /**
- * Wo ein Leser die Querverweise sonst betreten könnte, muss er an derselben Stelle ankommen wie über
- * das letzte startxref: Der Header steht bei Byte 0 (7.5.2; Acrobat rechnet Offsets sonst ab dem
- * Header), hinter dem letzten %%EOF steht nur Leerraum (7.5.5; Leser suchen startxref am Ende), und
- * ein linearisiertes PDF verweist auf dieselben Tabellen.
+ * Ob Poppler bei `at` einen Querverweisabschnitt liest (XRef.cc:510–540): das Token xref oder
+ * „n g obj“ mit einem Stream. Im Zweifel ja: Ein Stream gilt als lesbar, wenn er /W hat oder sich
+ * nicht lesen lässt.
  */
-export const checkEntryPoints = (
-  pdf: Uint8Array,
-  context: PDFContext,
-  start: number,
-  trailer: PDFDict,
-): void => {
+const looksLikeCrossReference = (pdf: Uint8Array, at: number, context: PDFContext): boolean => {
+  const text = latin1(pdf.subarray(at, at + 1024));
+  const first = tokenAt(text, 0);
+  if (first.token === "xref") return true;
+  const generation = tokenAt(text, first.end);
+  const obj = tokenAt(text, generation.end);
+  if (!isInteger(first.token) || !isInteger(generation.token) || obj.token !== "obj") return false;
+  try {
+    const object = PDFObjectParser.forBytes(pdf.subarray(at + obj.end), context).parseObject();
+    return object instanceof PDFRawStream && object.dict.has(PDFName.of("W"));
+  } catch {
+    return true;
+  }
+};
+
+/** Ob die Dateilänge als Ziffernfolge in der Datei steht; ohne sie gibt es kein /L gleich der Länge. */
+const containsLength = (pdf: Uint8Array) => latin1(pdf).includes(String(pdf.length));
+
+/**
+ * Wo ein Leser die Querverweise sonst betreten könnte, muss er an derselben Stelle ankommen wie über
+ * das letzte startxref. Der Header steht bei Byte 0 (7.5.2; Acrobat rechnet Offsets sonst ab dem
+ * Header), hinter dem letzten %%EOF steht nur Leerraum (7.5.5; Leser suchen startxref am Ende). Und:
+ * Liest Poppler die Datei als linearisiert, nimmt es die Querverweise hinter dem ersten „endobj“.
+ * Das tut es nur, wenn /L als ganze Zahl gleich der Dateilänge ist (Linearization.cc:53 mit
+ * Dict::lookupInt, PDFDoc.cc:706); jede solche Zahl enthält die Dateilänge als Ziffernfolge, wie
+ * auch immer sie geschrieben ist (Vorzeichen, führende Nullen, Lexer.cc:193–245). Abgelehnt wird
+ * deshalb, wenn dort ein Querverweisabschnitt beginnt, startxref nicht dorthin zeigt und die
+ * Ziffernfolge irgendwo in der Datei steht. Ein frisch linearisiertes PDF hat dort seinen
+ * startxref (F.3.11), ein linearisiertes mit angehängtem Update ein /L, das nicht mehr stimmt.
+ */
+export const checkEntryPoints = (pdf: Uint8Array, context: PDFContext, start: number): void => {
   if (latin1(pdf.subarray(0, 5)) !== "%PDF-") refuse(MISMATCH);
   if (!/startxref\s+\d+\s+%%EOF\s*$/.test(latin1(pdf.subarray(Math.max(0, pdf.length - 1024)))))
     refuse(MISMATCH);
-  try {
-    checkLinearization(pdf, context, start, trailer);
-  } catch (error) {
-    if (isRefusal(error)) throw error;
+  const linearized = popplerLinearizedStart(pdf);
+  if (
+    linearized !== null &&
+    linearized !== start &&
+    looksLikeCrossReference(pdf, linearized, context) &&
+    containsLength(pdf)
+  ) {
     refuse(MISMATCH);
   }
 };

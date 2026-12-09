@@ -43,14 +43,18 @@ const table = (offsets: Record<number, number>) =>
  * zweite Tabelle ohne /Prev, mit einer späteren Fassung von Seite 4 → „Preis 900000“; die ist auch
  * die letzte Fassung, die pdf-lib liest.
  */
-const linearisiertMitZweiSichten = (header = "%PDF-1.7\n") => {
+const linearisiertMitZweiSichten = (
+  header = "%PDF-1.7\n",
+  linearization = (length: number) =>
+    `7 0 obj\n<< /Linearized 1 /L ${length} /H [0 0] /O 4 /E 0 /N 1 /T 0 >>\nendobj\n`,
+) => {
   let length = 0;
   let out = "";
   for (let round = 0; round < 5; round++) {
     const offsets: Record<number, number> = {};
     out = header;
     offsets[7] = out.length;
-    out += `7 0 obj\n<< /Linearized 1 /L ${length} /H [0 0] /O 4 /E 0 /N 1 /T 0 >>\nendobj\n`;
+    out += linearization(length);
     const t1 = out.length;
     const placeholder = table({});
     out += `${placeholder}trailer\n<< /Size 8 /Root 1 0 R >>\n`;
@@ -72,18 +76,19 @@ const linearisiertMitZweiSichten = (header = "%PDF-1.7\n") => {
  * Ein linearisiertes PDF nach Anhang F.3: Linearisierungs-Wörterbuch (7), danach die Tabelle der
  * ersten Seite für 7 und den Hinweis-Stream 8 mit /Prev auf die Haupttabelle (F.3.4), die Objekte,
  * am Ende die Haupttabelle für 0 bis 6 mit nur /Size, deren startxref auf die Tabelle der ersten
- * Seite zeigt (F.3.11). /T ist die Stelle vor dem ersten Eintrag der Haupttabelle (Tabelle F.1);
- * `t` verschiebt sie für den Angriff. Mit `shadow` hängt ein Update eine zweite Fassung von Seite 4
- * an, dessen /Prev die Tabelle der ersten Seite überspringt, und /L zählt es mit.
+ * Seite zeigt (F.3.11). /T ist die Stelle vor dem ersten Eintrag der Haupttabelle (Tabelle F.1).
+ * Mit `update` hängt ein Update eine zweite Fassung von Seite 4 an, dessen /Prev die Tabelle der
+ * ersten Seite überspringt; „mitgezählt“ setzt /L auf die Länge mit dem Update (ein Angriff),
+ * „alt“ lässt /L bei der Länge davor (wie nach jedem Update eines linearisierten PDFs).
  */
-const linearisiert = (t = 0, shadow = false, header = "%PDF-1.7\n") => {
+const linearisiert = (update?: "mitgezählt" | "alt") => {
   let [length, firstPage, main, hint] = [0, 0, 0, 0];
   let out = "";
   for (let round = 0; round < 6; round++) {
     const offsets: Record<number, number> = {};
-    out = header;
+    out = "%PDF-1.7\n";
     const lin = out.length;
-    const tAt = main + "xref\n0 7".length + t;
+    const tAt = main + "xref\n0 7".length;
     out += `7 0 obj\n<< /Linearized 1 /L ${length} /H [${hint} 40] /O 4 /E ${main} /N 1 /T ${tAt} >>\nendobj\n`;
     firstPage = out.length;
     out += `xref\n7 2\n${row(lin)}${row(hint)}trailer\n<< /Size 9 /Prev ${main} /Root 1 0 R >>\nstartxref\n0\n%%EOF\n`;
@@ -98,13 +103,41 @@ const linearisiert = (t = 0, shadow = false, header = "%PDF-1.7\n") => {
     main = out.length;
     out += `xref\n0 7\n0000000000 65535 f \n${[1, 2, 3, 4, 5, 6].map((n) => row(offsets[n] ?? 0)).join("")}`;
     out += `trailer\n<< /Size 7 >>\nstartxref\n${firstPage}\n%%EOF\n`;
-    if (shadow) {
+    const before = out.length;
+    if (update) {
       const page4 = out.length;
       out += `4 0 obj\n${page(6)}\nendobj\n`;
       const update = out.length;
       out += `xref\n4 1\n${row(page4)}trailer\n<< /Size 9 /Root 1 0 R /Prev ${main} >>\nstartxref\n${update}\n%%EOF\n`;
     }
-    length = out.length;
+    length = update === "alt" ? before : out.length;
+  }
+  return ascii(out);
+};
+
+/**
+ * Die Tabelle in einem String des Linearisierungs-Wörterbuchs: Poppler sucht das erste „endobj“ ohne
+ * Lexer und findet es im String, /L steht hinter Byte 1024 (Fülltext). Sonst wie oben: Poppler zeigt
+ * „Preis 1000“, startxref führt zu „Preis 900000“.
+ */
+const tabelleImString = () => {
+  let [length, previous] = [0, {} as Record<number, number>];
+  let out = "";
+  for (let round = 0; round < 6; round++) {
+    const offsets: Record<number, number> = {};
+    out = "%PDF-1.7\n";
+    const hidden = `${table(previous)}trailer\n<< /Size 8 /Root 1 0 R >>\n`;
+    offsets[7] = out.length;
+    out += `7 0 obj\n<< /Linearized 1 /X (endobj\n${hidden}) /Pad (${" ".repeat(1200)}) /L ${length} >>\nendobj\n`;
+    for (let n = 1; n <= 6; n++) {
+      offsets[n] = out.length;
+      out += `${n} 0 obj\n${OBJECTS[n]}\nendobj\n`;
+    }
+    const shadow = out.length;
+    out += `4 0 obj\n${page(6)}\nendobj\n`;
+    const xref = out.length;
+    out += `${table({ ...offsets, 4: shadow })}trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    [length, previous] = [out.length, offsets];
   }
   return ascii(out);
 };
@@ -160,19 +193,25 @@ describe("Angriff über die Tabelle eines linearisierten PDFs", () => {
     expect(await sign(pdf)).toEqual(REFUSED);
   });
 
-  it("lehnt ab, wenn /Linearized am Anfang steht, aber nicht im ersten Objekt, das ein Lexer liest", async () => {
-    // Ein gewöhnliches PDF; nur ein Kommentar nennt /Linearized. Ein anderer Lexer könnte es anders
-    // lesen, deshalb lieber ablehnen.
-    let out = "%PDF-1.7\n% /Linearized 1\n";
-    const offsets: number[] = [];
-    for (let n = 1; n <= 5; n++) {
-      offsets.push(out.length);
-      out += `${n} 0 obj\n${OBJECTS[n]}\nendobj\n`;
+  // Fünfte Runde: Poppler liest „+7“ als Zahl und „#7a“ als „z“ (Lexer.cc), ein Abgleich der
+  // Schreibweise nicht. Die Regel hängt an keiner Schreibweise.
+  it("signiert nicht, wenn das Wörterbuch „+7 0 obj“ und „/Lineari#7aed“ schreibt", async () => {
+    const pdf = linearisiertMitZweiSichten(
+      "%PDF-1.7\n",
+      (length) => `+7 0 obj\n<< /Lineari#7aed 1 /L ${length} /H [0 0] /O 4 /E 0 /N 1 /T 0 >>\nendobj\n`,
+    );
+    if (withPoppler) expect(poppler("pdftotext", pdf)).toContain("Preis 1000");
+    expect(await sign(pdf)).toEqual(REFUSED);
+  });
+
+  it("signiert nicht, wenn die Tabelle in einem String steht und /L hinter Byte 1024", async () => {
+    const pdf = tabelleImString();
+    expect(latin1(pdf).indexOf("/L ")).toBeGreaterThan(1024);
+    if (withPoppler) {
+      expect(poppler("pdfinfo", pdf)).toMatch(/Optimized:\s+yes/);
+      expect(poppler("pdftotext", pdf)).toContain("Preis 1000");
     }
-    const at = out.length;
-    out += `xref\n0 6\n0000000000 65535 f \n${offsets.map(row).join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`;
-    expect(await sign(ascii(out))).toEqual(REFUSED);
-    expect((await sign(ascii(out.replace("% /Linearized 1\n", "% Kommentar 123\n")))).ok).toBe(true);
+    expect(await sign(pdf)).toEqual(REFUSED);
   });
 });
 
@@ -220,7 +259,7 @@ describe("ein linearisiertes PDF nach Anhang F.3", () => {
   });
 
   it("lehnt es ab, wenn startxref nicht auf die Tabelle der ersten Seite zeigt", async () => {
-    const pdf = linearisiert(0, true);
+    const pdf = linearisiert("mitgezählt");
     if (withPoppler) {
       expect(poppler("pdftotext", pdf)).toContain("Preis 1000");
       expect(poppler("pdftotext", pdf)).not.toContain("Preis 900000");
@@ -228,12 +267,30 @@ describe("ein linearisiertes PDF nach Anhang F.3", () => {
     expect(await sign(pdf)).toEqual(REFUSED);
   });
 
-  it("lehnt es ab, wenn vor dem Wörterbuch schon ein „endobj“ steht (Poppler sucht das erste)", async () => {
-    expect(await sign(linearisiert(0, false, "%PDF-1.7\n%endobj\n"))).toEqual(REFUSED);
+  it("signiert ein gewöhnliches PDF, in dem die Dateilänge zufällig als Zahl steht", async () => {
+    // Hinter dem ersten endobj folgt das nächste Objekt, kein Querverweisabschnitt.
+    let [length, out] = [0, ""];
+    for (let round = 0; round < 5; round++) {
+      const offsets: number[] = [];
+      out = "%PDF-1.7\n";
+      for (let n = 1; n <= 5; n++) {
+        offsets.push(out.length);
+        out += `${n} 0 obj\n${n === 3 ? `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Zahl ${length} >>` : OBJECTS[n]}\nendobj\n`;
+      }
+      const at = out.length;
+      out += `xref\n0 6\n0000000000 65535 f \n${offsets.map(row).join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`;
+      length = out.length;
+    }
+    expect(out).toContain(` ${out.length} `);
+    expect((await sign(ascii(out))).ok).toBe(true);
   });
 
-  it("lehnt es ab, wenn /T nicht vor den ersten Eintrag der Haupttabelle zeigt", async () => {
-    expect(await sign(linearisiert(-2))).toEqual(REFUSED);
+  it("signiert es mit einem Update, nach dem /L nicht mehr stimmt", async () => {
+    const pdf = linearisiert("alt");
+    const shown = withPoppler ? poppler("pdftotext", pdf) : "";
+    const signed = await sign(pdf);
+    if (!signed.ok) throw new Error(signed.error);
+    if (withPoppler) expect(poppler("pdftotext", signed.value)).toBe(shown);
   });
 });
 
