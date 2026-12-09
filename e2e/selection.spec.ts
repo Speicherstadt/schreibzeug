@@ -1,0 +1,249 @@
+import { join } from "node:path";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { createFolder, openOwnFolder, row, upload } from "./app";
+
+const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
+const umsatzXlsx = join(import.meta.dirname, "../test-files/umsatz.xlsx");
+
+/** The box in front of a row, named after it. */
+const box = (page: Page, name: string) => row(page, name).getByRole("checkbox", { name: `${name} auswählen` });
+const allBox = (page: Page) => page.getByRole("checkbox", { name: "Alle auswählen" });
+const bar = (page: Page) => page.getByRole("group", { name: "Auswahl" });
+const status = (page: Page) => page.getByTestId("node-table-status");
+
+const expectFingerSized = async (target: Locator) => {
+  const size = await target.boundingBox();
+  expect(size?.height).toBeGreaterThanOrEqual(44);
+  expect(size?.width).toBeGreaterThanOrEqual(44);
+};
+
+test.describe("selecting several rows", () => {
+  test("selects with the keyboard, says how many, and moves them to the trash together", async ({
+    page,
+  }) => {
+    await openOwnFolder(page, test.info());
+    for (const name of ["Alpha", "Beta", "Gamma"]) await createFolder(page, name);
+    await expect(bar(page)).toHaveCount(0);
+
+    await box(page, "Alpha").focus();
+    await page.keyboard.press("Space");
+    await expect(box(page, "Alpha")).toBeChecked();
+    await expect(status(page)).toHaveText("1 Eintrag ausgewählt");
+    await expect(bar(page)).toContainText("1 Eintrag ausgewählt");
+    await expect(allBox(page)).toHaveJSProperty("indeterminate", true);
+
+    // Ctrl+A in the list selects every row, Escape none again.
+    await row(page, "Beta").getByRole("link", { name: "Beta" }).focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    for (const name of ["Alpha", "Beta", "Gamma"]) await expect(box(page, name)).toBeChecked();
+    await expect(allBox(page)).toBeChecked();
+    await expect(status(page)).toHaveText("3 Einträge ausgewählt");
+    await page.keyboard.press("Escape");
+    await expect(allBox(page)).not.toBeChecked();
+    await expect(bar(page)).toHaveCount(0);
+
+    await box(page, "Alpha").focus();
+    await page.keyboard.press("Space");
+    await box(page, "Gamma").focus();
+    await page.keyboard.press("Space");
+    await bar(page).getByRole("button", { name: "In den Papierkorb" }).focus();
+    await page.keyboard.press("Enter");
+
+    await expect(row(page, "Alpha")).toHaveCount(0);
+    await expect(row(page, "Gamma")).toHaveCount(0);
+    await expect(row(page, "Beta")).toBeVisible();
+    await expect(status(page)).toHaveText("2 Einträge in den Papierkorb gelegt");
+    // The bar is gone with the selection; the keyboard goes on at the top of the list.
+    await expect(allBox(page)).toBeFocused();
+  });
+
+  test("selects a range with Shift and a click", async ({ page }) => {
+    await openOwnFolder(page, test.info());
+    for (const name of ["a", "b", "c", "d", "e"]) await createFolder(page, name);
+
+    await box(page, "b").click();
+    await box(page, "d").click({ modifiers: ["Shift"] });
+    for (const name of ["b", "c", "d"]) await expect(box(page, name)).toBeChecked();
+    for (const name of ["a", "e"]) await expect(box(page, name)).not.toBeChecked();
+    await expect(status(page)).toHaveText("3 Einträge ausgewählt");
+
+    await allBox(page).click();
+    for (const name of ["a", "b", "c", "d", "e"]) await expect(box(page, name)).toBeChecked();
+    await allBox(page).click();
+    await expect(bar(page)).toHaveCount(0);
+  });
+
+  test("moves several, names the one that failed and does the rest", async ({ page }) => {
+    await openOwnFolder(page, test.info());
+    await createFolder(page, "Ziel");
+    await page.getByRole("link", { name: "Ziel", exact: true }).click();
+    await createFolder(page, "Doppelt");
+    await page.goBack();
+    await createFolder(page, "Doppelt");
+    await createFolder(page, "Neu");
+
+    await box(page, "Doppelt").check();
+    await box(page, "Neu").check();
+    await bar(page).getByRole("button", { name: "Verschieben" }).click();
+    const dialog = page.getByRole("dialog", { name: "2 Einträge verschieben" });
+    await dialog.getByRole("button", { name: "Ordner Ziel öffnen" }).click();
+    await expect(dialog.getByTestId("move-target")).toHaveText("Ziel");
+    await dialog.getByRole("button", { name: "Hierher verschieben" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect(row(page, "Neu")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveText(
+      /Nicht verschoben: „Doppelt“: In diesem Ordner gibt es schon etwas mit diesem Namen\./,
+    );
+    await expect(status(page)).toHaveText("1 Eintrag verschoben");
+    // What failed stays selected, ready for another try.
+    await expect(box(page, "Doppelt")).toBeChecked();
+  });
+
+  test("downloads the selected files one by one and says it leaves the folder out", async ({ page }) => {
+    await openOwnFolder(page, test.info());
+    await upload(page, helloDocx, "hello.docx");
+    await upload(page, umsatzXlsx, "umsatz.xlsx");
+    await createFolder(page, "Ablage");
+
+    const names: string[] = [];
+    page.on("download", (download) => names.push(download.suggestedFilename()));
+    await allBox(page).check();
+    await bar(page).getByRole("button", { name: "Herunterladen" }).click();
+    await expect.poll(() => names.sort()).toEqual(["hello.docx", "umsatz.xlsx"]);
+    await expect(page.getByRole("alert")).toContainText(
+      "Nicht heruntergeladen: „Ablage“: Ordner lassen sich nicht herunterladen.",
+    );
+  });
+
+  test("the bar keeps to WCAG 2.2 AA in light and dark", async ({ page }) => {
+    await openOwnFolder(page, test.info());
+    await upload(page, helloDocx, "hello.docx");
+    await createFolder(page, "Ablage");
+    await box(page, "hello.docx").check();
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(violations.map(({ id }) => id), scheme).toEqual([]);
+    }
+  });
+});
+
+test.describe("the menu of a row at the pointer", () => {
+  test("opens with a right click and with Shift+F10, with the entries of the row's menu", async ({
+    page,
+  }) => {
+    await openOwnFolder(page, test.info());
+    await upload(page, helloDocx, "hello.docx");
+
+    await row(page, "hello.docx").click({ button: "right" });
+    const menu = page.getByRole("menu", { name: "Aktionen für hello.docx" });
+    await expect(menu.getByRole("menuitem")).toHaveText([
+      "Herunterladen",
+      "Kopie erstellen",
+      "Umbenennen",
+      "Verschieben",
+      "Versionen",
+      "In den Papierkorb",
+    ]);
+    await menu.getByRole("menuitem", { name: "Kopie erstellen" }).click();
+    await expect(row(page, "hello (Kopie).docx")).toBeVisible();
+
+    const link = row(page, "hello.docx").getByRole("link", { name: "hello.docx" });
+    await link.focus();
+    await page.keyboard.press("Shift+F10");
+    await expect(menu.getByRole("menuitem", { name: "Herunterladen" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(link).toBeFocused();
+  });
+});
+
+test.describe("dragging rows", () => {
+  test("moves the selection onto a folder and back onto the path", async ({ page }) => {
+    const own = await openOwnFolder(page, test.info());
+    await createFolder(page, "Ziel");
+    await createFolder(page, "Eins");
+    await createFolder(page, "Zwei");
+
+    await box(page, "Eins").check();
+    await box(page, "Zwei").check();
+    await row(page, "Eins").dragTo(row(page, "Ziel"));
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(row(page, "Zwei")).toHaveCount(0);
+    await expect(status(page)).toHaveText("2 Einträge verschoben");
+
+    await page.getByRole("link", { name: "Ziel", exact: true }).click();
+    await expect(row(page, "Eins")).toBeVisible();
+    // A row that is not selected goes alone.
+    await row(page, "Eins").dragTo(page.getByRole("navigation", { name: "Pfad" }).getByRole("link", { name: own }));
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(row(page, "Zwei")).toBeVisible();
+  });
+
+  test("a folder one may not add to refuses the drop where it is seen", async ({ page }) => {
+    await openOwnFolder(page, test.info());
+    await createFolder(page, "Nur lesen");
+    await createFolder(page, "Wandert");
+    // A folder in the list one may only look at (a share inside a share); the server would refuse too.
+    await page.route("**/api/nodes?parent=*", async (route) => {
+      const response = await route.fetch();
+      const listing = await response.json();
+      for (const child of listing.children) if (child.name === "Nur lesen") child.role = "view";
+      await route.fulfill({ response, json: listing });
+    });
+    await page.reload();
+    await expect(row(page, "Nur lesen")).toBeVisible();
+
+    const moved = page.waitForRequest((request) => request.method() === "PATCH", { timeout: 2000 });
+    await row(page, "Wandert").hover();
+    await page.mouse.down();
+    await row(page, "Nur lesen").hover();
+    await row(page, "Nur lesen").hover({ position: { x: 20, y: 10 } });
+    await expect(row(page, "Nur lesen")).toHaveAttribute("data-drop", "refused");
+    await page.mouse.up();
+    await expect(moved).rejects.toThrow();
+    await expect(row(page, "Wandert")).toBeVisible();
+    await expect(row(page, "Nur lesen")).not.toHaveAttribute("data-drop");
+  });
+});
+
+test.describe("on a phone (360 px)", () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+
+  test("selects with a long press or the boxes, each a finger's size, and drags nothing", async ({
+    page,
+  }) => {
+    await openOwnFolder(page, test.info());
+    await createFolder(page, "Eins");
+    await createFolder(page, "Zwei");
+
+    await expectFingerSized(box(page, "Eins").locator(".."));
+    await expectFingerSized(allBox(page).locator(".."));
+    await expect(row(page, "Eins")).not.toHaveAttribute("draggable", "true");
+
+    // A long press on the row selects it instead of opening it or a menu.
+    const name = row(page, "Zwei").getByRole("link", { name: "Zwei" });
+    const at = await name.boundingBox();
+    if (!at) throw new Error("No row.");
+    const point = { x: at.x + 5, y: at.y + at.height / 2 };
+    const touch = (type: string) =>
+      name.dispatchEvent(type, { pointerType: "touch", isPrimary: true, clientX: point.x, clientY: point.y });
+    await touch("pointerdown");
+    await page.waitForTimeout(700);
+    await touch("pointerup");
+    await name.dispatchEvent("click");
+    await expect(box(page, "Zwei")).toBeChecked();
+    await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Zwei");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+
+    await box(page, "Eins").tap();
+    await expect(bar(page)).toContainText("2 Einträge ausgewählt");
+    for (const action of ["Verschieben", "Herunterladen", "In den Papierkorb", "Auswahl aufheben"])
+      await expectFingerSized(bar(page).getByRole("button", { name: action }));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  });
+});
