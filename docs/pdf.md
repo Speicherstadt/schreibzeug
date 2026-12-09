@@ -248,9 +248,8 @@ are (a button per page shows it), and names the level (above) and that it does n
 form the law requires, which only a qualified electronic signature replaces
 ([§ 126a BGB](https://www.gesetze-im-internet.de/bgb/__126a.html)). Beside it, on a phone below it with most of the screen, the PDF opens
 in the engine, read-only and without an editing session, as the request holds it, with the
-signatures before. In a request in order, someone whose turn has not come reads how many sign
-before them and to open the link again when the person who asked says it is their turn; until then
-“Sign …” stays off. Otherwise it works once the PDF is open and opens the signature dialog of the
+signatures before. In a request in order, someone whose turn has not come reads to open the link
+again when the person who asked says it is their turn; until then “Sign …” stays off. Otherwise it works once the PDF is open and opens the signature dialog of the
 editor, here without the last signature of this browser, which may be someone else's, and without
 keeping the new one; “Sign and finish” sends the strokes and keeps the dialog with the drawing open
 until the server has them, with the reason if it refuses. On a phone the pad is narrower but keeps
