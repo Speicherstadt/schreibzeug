@@ -296,22 +296,21 @@ sign, nothing of the editor, on a phone or a tablet as well. The owner hands ove
 person signs, and the owner closes the tab. Back in the editor's tab, the list loads again and shows the new state. The browser stays signed in, and the editor's tab stays
 open behind the new one: someone who switches tabs or types an address reaches whatever the owner
 can. Hand over the device only for signing, and take it back when the page says “Signed”.
-Everything else works as for any request: a name and an address for the person, at least one
-field, and the signed PDF as a new file beside the original.
+Everything else works as for any request.
 
 What the result shows and what it does not:
 
 - The PDF holds the date and time of the signature in /M of the ink annotation (ISO 32000-1,
   12.5.2), not as text on the page.
 - The server keeps the SHA-256 of the frozen PDF and of the signed one, and when each person
-  signed. No view and no route shows the checksums yet, and a reader learns nothing of them.
+  signed. No view shows the checksums yet; the API gives the SHA-256 of each version of a file
+  (`GET /files/:id/versions`), the signed file's among them. A reader learns nothing of them.
 - A reader recognizes a later change only through a digital signature. To get one, open the signed
-  PDF and sign it with “Sign digitally …” and your own certificate ([above](#digital-signatures)).
+  PDF and sign it with “Annotate → Sign digitally…” and your own certificate ([above](#digital-signatures)).
   The server does not sign with a certificate of its own yet (issue #81).
 - The name of the person is the one the owner typed in. Signed on the owner's device, nothing tells
   the owner's hand from the person's: the PDF shows a drawing, not an identity. The level is the
   simple electronic signature named above, not a qualified one.
-- Schreibzeug sends no email. The signed PDF is downloaded or shared like any other file.
 
 ## Pages between files { #pages-between-files }
 
