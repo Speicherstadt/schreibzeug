@@ -10,6 +10,19 @@ export type SortList = "folder" | "recent" | "shared" | "search" | "trash";
 export const SORT_COLUMNS: readonly SortColumn[] = ["name", "changed", "size"];
 const DIRECTIONS: readonly SortDirection[] = ["asc", "desc"];
 
+/**
+ * The order each list comes in from the server, where it is a column's (server repository.ts
+ * `listChildren`, `listRecent`, `listTrash`); the newest share first and the search's files before
+ * folders are none, so no column is marked there.
+ */
+export const SERVER_SORT: Record<SortList, Sort | null> = {
+  folder: { column: "name", direction: "asc" },
+  recent: { column: "changed", direction: "desc" },
+  trash: { column: "changed", direction: "desc" },
+  shared: null,
+  search: null,
+};
+
 /** Where a column starts, as file managers do: A to Z, the newest, the largest. */
 const FIRST_DIRECTION: Record<SortColumn, SortDirection> = { name: "asc", changed: "desc", size: "desc" };
 
@@ -21,7 +34,7 @@ const changedOf = (node: FileNode): number => Date.parse(node.trashedAt ?? node.
 
 /**
  * A copy of `nodes` in the chosen order, folders on top as in a folder's listing (server
- * repository.ts `listFolder`); equal values by name. Without a choice, the order the server sent.
+ * repository.ts `listChildren`); equal values by name. Without a choice, the order the server sent.
  */
 export const sortNodes = <N extends FileNode>(nodes: readonly N[], sort: Sort | null): N[] => {
   if (!sort) return [...nodes];

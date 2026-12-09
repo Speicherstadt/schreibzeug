@@ -7,7 +7,7 @@ import { m } from "../paraglide/messages";
 import { useNotice } from "../ui/use-notice";
 import { FileBadge } from "./file-badge";
 import { COLUMN_LABELS, NodeTableHead } from "./node-table-head";
-import { type Sort, type SortList, sortNodes, sortStorage } from "./sort";
+import { SERVER_SORT, type Sort, type SortList, sortNodes, sortStorage } from "./sort";
 import { TableNotice } from "./table-notice";
 
 export type NodeTableProps<N extends FileNode> = {
@@ -21,13 +21,11 @@ export type NodeTableProps<N extends FileNode> = {
   empty: ReactNode;
   /** Which list it is: each remembers its own order in the browser (sort.ts). */
   list: SortList;
-  /** The order the server sends, where it is one of the columns'; otherwise the list is as it came. */
-  serverSort?: Sort | null;
 };
 
 /** The order chosen for `list`, or the server's, and how to choose another one. */
-const useSort = (list: SortList, serverSort: Sort | null) => {
-  const [sort, setSort] = useState<Sort | null>(() => sortStorage(list).read() ?? serverSort);
+const useSort = (list: SortList) => {
+  const [sort, setSort] = useState<Sort | null>(() => sortStorage(list).read() ?? SERVER_SORT[list]);
   const choose = (next: Sort) => {
     setSort(next);
     sortStorage(list).write(next);
@@ -76,9 +74,8 @@ export const NodeTable = <N extends FileNode>({
   openable = true,
   empty,
   list,
-  serverSort = null,
 }: NodeTableProps<N>) => {
-  const [sort, setSort] = useSort(list, serverSort);
+  const [sort, setSort] = useSort(list);
   const [notice, announce] = useNotice();
   const onSort = (next: Sort) => {
     setSort(next);
