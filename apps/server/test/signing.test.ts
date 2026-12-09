@@ -435,3 +435,30 @@ describe("the end of a request", () => {
     expect(await requestContent(request)).toEqual(before);
   });
 });
+
+describe("how often a link may be used", () => {
+  it("answers 429 after ten attempts to sign with one link in a minute", async () => {
+    const { request } = await newRequest("Oft.pdf");
+    const token = tokenOf(request, 0);
+    for (let attempt = 0; attempt < 10; attempt++) {
+      expect((await sign(token, { origin: SELF }, [])).status).toBe(400);
+    }
+    const throttled = await sign(token, { origin: SELF }, []);
+    expect(throttled.status).toBe(429);
+    expect(await throttled.json()).toMatchObject({ error: { kind: "too_many_requests" } });
+    expect(throttled.headers.get("retry-after")).toMatch(/^\d+$/);
+    // Ein anderer Link desselben Vorgangs zählt für sich.
+    expect((await sign(tokenOf(request, 1), { origin: SELF }, [])).status).toBe(400);
+  });
+
+  it("answers 429 after 120 requests from one address in a minute, links of any kind", async () => {
+    const address = { "x-schreibzeug-client-ip": "203.0.113.7" };
+    for (let attempt = 0; attempt < 120; attempt++) {
+      expect((await call(`/api/sign/geraten-${attempt}`, address)).status).toBe(404);
+    }
+    expect((await call("/api/sign/geraten-121", address)).status).toBe(429);
+    expect((await call("/api/sign/geraten-121", { "x-schreibzeug-client-ip": "203.0.113.8" })).status).toBe(
+      404,
+    );
+  });
+});

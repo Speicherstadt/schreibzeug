@@ -290,6 +290,8 @@ export const apiErrorKindSchema = z.enum([
   "not_a_folder",
   "conflict",
   "too_large",
+  /** Zu viele Anfragen in kurzer Zeit (die Links zum Unterschreiben, 429). */
+  "too_many_requests",
   /** A link to fetch a file from has expired or never held (POST /files/import). */
   "link_expired",
   /** The server a file was to be fetched from or sent to did not answer as it should. */
