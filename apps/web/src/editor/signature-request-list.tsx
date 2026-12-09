@@ -1,6 +1,6 @@
 import type { SignatureRequest, SignatureRequestStatus, SignerStatus } from "@schreibzeug/files-api";
 import { Link } from "@tanstack/react-router";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { CopyButton } from "../files/invite-links";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
@@ -107,7 +107,8 @@ const RequestItem = ({
           onYes={() => onCancel(request)}
         />
       )}
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      {/* Der Reihe nach eine nummerierte Liste: Ein Screenreader sagt dann „1 von 3“ (WCAG 1.3.1). */}
+      <People ordered={request.ordered}>
         {request.signers.map((signer, at) => (
           <SignerItem
             key={signer.token}
@@ -118,7 +119,7 @@ const RequestItem = ({
             onCopied={onCopied}
           />
         ))}
-      </ul>
+      </People>
       {request.resultFileId && (
         <Link
           to="/edit/$fileId"
@@ -205,6 +206,13 @@ const ConfirmCancel = ({
     </div>
   </div>
 );
+
+const People = ({ ordered, children }: { ordered: boolean; children: ReactNode }) =>
+  ordered ? (
+    <ol className="m-0 flex list-none flex-col gap-2 p-0">{children}</ol>
+  ) : (
+    <ul className="m-0 flex list-none flex-col gap-2 p-0">{children}</ul>
+  );
 
 /** Eine Person: Name und Stand in einer Zeile, darunter ihr Link mit dem Knopf zum Kopieren daneben. */
 const SignerItem = ({

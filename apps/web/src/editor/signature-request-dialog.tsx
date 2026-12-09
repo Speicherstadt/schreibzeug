@@ -9,6 +9,9 @@ import { shownPageImage } from "./signature-page-image";
 import { RequestForm, type RequestInput } from "./signature-request-form";
 import { RequestList } from "./signature-request-list";
 
+/** Eine Ansage der Live-Region: der Text und ein Schlüssel, der jede Ansage neu macht. */
+export type Announcement = { text: string; id: number };
+
 /** Was das Formular braucht: die gespeicherte Version, die der Vorgang einfriert, und ihre Seiten. */
 export type Prepared = { version: number; pages: ShownPage[] };
 
@@ -22,7 +25,7 @@ export type RequestDialogProps = {
   creating: boolean;
   failure: string | null;
   /** Was eben geschah (angelegt, abgebrochen), für die Live-Region. */
-  notice: string | null;
+  notice: Announcement | null;
   editor: PdfEditor;
   onStart: () => void;
   onCreate: (input: RequestInput) => void;
@@ -33,8 +36,8 @@ export type RequestDialogProps = {
   onDownload: (request: SignatureRequest) => void;
   downloading: string | null;
   onCopied: (name: string, copied: boolean) => void;
-  /** Eine Ansage für die Live-Region, etwa eine verschobene Person. */
-  onNotice: (text: string) => void;
+  /** Eine Ansage für die Live-Region, etwa eine verschobene Person; null leert sie. */
+  onNotice: (text: string | null) => void;
   onClose: () => void;
 };
 
@@ -58,7 +61,8 @@ export const RequestDialog = (props: RequestDialogProps) => {
             data-testid="signature-request-notice"
             className={props.notice ? "m-0 text-sm font-medium" : "sr-only"}
           >
-            {props.notice ?? ""}
+            {/* Neu eingehängt bei jeder Ansage: so sagt ein Screenreader auch denselben Text noch einmal. */}
+            {props.notice && <span key={props.notice.id}>{props.notice.text}</span>}
           </p>
           {props.prepared ? (
             <NewRequest {...props} prepared={props.prepared} />

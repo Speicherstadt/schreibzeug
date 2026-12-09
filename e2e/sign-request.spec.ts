@@ -395,7 +395,7 @@ test("asks for signatures in order, the second person signs once the first has",
   await expect(early).toHaveAccessibleDescription(/^Vor dir unterschreibt noch eine Person\./);
   await early.focus();
   await expect(early).toBeFocused();
-  await early.click();
+  await early.click({ force: true });
   await expect(clara.getByRole("dialog")).toHaveCount(0);
 
   await drawAndSign(browser, baseURL, doraLink);

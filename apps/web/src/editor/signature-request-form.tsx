@@ -33,8 +33,8 @@ export type RequestFormProps = {
   failure: string | null;
   onSubmit: (input: RequestInput) => void;
   onCancel: () => void;
-  /** Was eben geschah (eine Person verschoben), für die Live-Region des Dialogs. */
-  onNotice: (text: string) => void;
+  /** Was eben geschah (eine Person verschoben), für die Live-Region des Dialogs; null leert sie. */
+  onNotice: (text: string | null) => void;
 };
 
 /**
@@ -56,6 +56,8 @@ export const RequestForm = ({
   const [page, setPage] = useState(0);
   const [days, setDays] = useState<Days>(7);
   const [ordered, setOrdered] = useState(false);
+  // Mit einer Person gibt es keine Reihenfolge; kommt wieder eine dazu, ist der Schalter aus.
+  if (ordered && signers.length < 2) setOrdered(false);
   const [tried, setTried] = useState(false);
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
@@ -98,7 +100,16 @@ export const RequestForm = ({
         onChange={setSigners}
         onNotice={onNotice}
       />
-      {signers.length > 1 && <OrderChoice id={id} ordered={ordered} onOrdered={setOrdered} />}
+      {signers.length > 1 && (
+        <OrderChoice
+          id={id}
+          ordered={ordered}
+          onOrdered={(next) => {
+            setOrdered(next);
+            onNotice(null);
+          }}
+        />
+      )}
       <div className="flex flex-col gap-2">
         <PageNavigation
           id={id}

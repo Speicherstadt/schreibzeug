@@ -34,7 +34,7 @@ type SignerRowsProps = {
   onActive: (index: number) => void;
   onChange: (signers: SignerDraft[]) => void;
   /** Was eben verschoben wurde, für die Live-Region des Dialogs. */
-  onNotice: (text: string) => void;
+  onNotice: (text: string | null) => void;
 };
 
 /** Je Person Name und Adresse; „Felder“ wählt, wessen Felder ein Klick auf die Seite setzt. */
@@ -59,7 +59,8 @@ export const SignerRows = ({
     onChange(moveSigner(signers, at, by));
     if (active === at) onActive(to);
     else if (active === to) onActive(at);
-    onNotice(m.signature_request_form_moved({ name: nameOf(signer, at), number: String(to + 1) }));
+    // Ohne Namen heißt die Person nach ihrer Stelle: also schon nach der neuen.
+    onNotice(m.signature_request_form_moved({ name: nameOf(signer, to), number: String(to + 1) }));
     // Am Rand ist der Pfeil in diese Richtung aus; dann der andere.
     const edge = by < 0 ? to === 0 : to === signers.length - 1;
     const direction = by < 0 !== edge ? "up" : "down";
@@ -85,13 +86,21 @@ export const SignerRows = ({
           onRemove={() => {
             onChange(signers.filter((_, other) => other !== at));
             onActive(0);
+            onNotice(null);
             // Der Knopf ist mit der Person weg: der Fokus auf die vorige.
             focusLater(() => document.getElementById(`${id}-name-${Math.max(0, at - 1)}`));
           }}
         />
       ))}
       {signers.length < MAX_SIGNERS && (
-        <Button variant="ghost" className="self-start" onClick={() => onChange([...signers, emptySigner()])}>
+        <Button
+          variant="ghost"
+          className="self-start"
+          onClick={() => {
+            onChange([...signers, emptySigner()]);
+            onNotice(null);
+          }}
+        >
           <Plus size={15} /> {m.signature_request_form_add_person()}
         </Button>
       )}
@@ -192,8 +201,14 @@ const SignerRow = ({
             </Button>
           </span>
         )}
+        {/* Abgesetzt von „nach unten“: ein Fehltipp entfernte sonst Person und Felder. */}
         {removable && (
-          <Button variant="ghost" aria-label={m.signature_request_form_remove({ number })} onClick={onRemove}>
+          <Button
+            variant="ghost"
+            className="ml-3"
+            aria-label={m.signature_request_form_remove({ number })}
+            onClick={onRemove}
+          >
             <Trash2 size={15} />
           </Button>
         )}
