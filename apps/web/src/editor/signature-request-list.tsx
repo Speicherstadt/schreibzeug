@@ -1,6 +1,6 @@
 import type { SignatureRequest, SignatureRequestStatus, SignerStatus } from "@schreibzeug/files-api";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { CopyButton } from "../files/invite-links";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
@@ -61,6 +61,10 @@ const RequestItem = ({
   const open = request.status === "open";
   const turn = turnOf(request);
   const busy = downloading === request.id;
+  const [confirming, setConfirming] = useState(false);
+  const focusLater = useFocusLater();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const no = useRef<HTMLButtonElement>(null);
   return (
     <li
       data-testid="signature-request"
@@ -79,8 +83,30 @@ const RequestItem = ({
         >
           {busy ? m.signature_request_list_downloading() : m.signature_request_list_download()}
         </Button>
+        {open && !confirming && (
+          <Button
+            ref={trigger}
+            variant="ghost"
+            onClick={() => {
+              setConfirming(true);
+              focusLater(() => no.current);
+            }}
+          >
+            {m.signature_request_list_cancel()}
+          </Button>
+        )}
       </div>
-      {open && <CancelRequest pending={cancelling === request.id} onCancel={() => onCancel(request)} />}
+      {open && confirming && (
+        <ConfirmCancel
+          no={no}
+          pending={cancelling === request.id}
+          onNo={() => {
+            setConfirming(false);
+            focusLater(() => trigger.current);
+          }}
+          onYes={() => onCancel(request)}
+        />
+      )}
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {request.signers.map((signer, at) => (
           <SignerItem
@@ -146,57 +172,39 @@ const RequestState = ({ request }: { request: SignatureRequest }) => {
 };
 
 /**
- * „Vorgang abbrechen …“ und die Rückfrage: mit dem Fokus auf „Nein“, und „Nein“ führt zurück zum
- * Auslöser. „Ja, abbrechen“ ist keine zweite Hauptaktion und nimmt keinen zweiten Klick, solange
- * der Abbruch unterwegs ist.
+ * Die Rückfrage vor dem Abbruch, mit dem Fokus auf „Nein“ (RequestItem). „Ja, abbrechen“ ist keine
+ * zweite Hauptaktion und nimmt keinen zweiten Klick, solange der Abbruch unterwegs ist.
  */
-const CancelRequest = ({ pending, onCancel }: { pending: boolean; onCancel: () => void }) => {
-  const [confirming, setConfirming] = useState(false);
-  const focusLater = useFocusLater();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const no = useRef<HTMLButtonElement>(null);
-  if (!confirming)
-    return (
+const ConfirmCancel = ({
+  no,
+  pending,
+  onNo,
+  onYes,
+}: {
+  no: RefObject<HTMLButtonElement | null>;
+  pending: boolean;
+  onNo: () => void;
+  onYes: () => void;
+}) => (
+  <div className="flex flex-col gap-2 rounded-md bg-[var(--muted)] p-2 text-sm sm:flex-row sm:items-center">
+    <span className="flex-1">{m.signature_request_list_confirm()}</span>
+    <div className="flex justify-end gap-2">
+      <Button ref={no} variant="ghost" onClick={onNo}>
+        {m.signature_request_list_confirm_no()}
+      </Button>
       <Button
-        ref={trigger}
-        variant="ghost"
-        className="self-end"
+        variant="outline"
+        className="text-red-700 dark:text-red-400"
+        aria-disabled={pending || undefined}
         onClick={() => {
-          setConfirming(true);
-          focusLater(() => no.current);
+          if (!pending) onYes();
         }}
       >
-        {m.signature_request_list_cancel()}
+        {m.signature_request_list_confirm_yes()}
       </Button>
-    );
-  return (
-    <div className="flex flex-col gap-2 rounded-md bg-[var(--muted)] p-2 text-sm sm:flex-row sm:items-center">
-      <span className="flex-1">{m.signature_request_list_confirm()}</span>
-      <div className="flex justify-end gap-2">
-        <Button
-          ref={no}
-          variant="ghost"
-          onClick={() => {
-            setConfirming(false);
-            focusLater(() => trigger.current);
-          }}
-        >
-          {m.signature_request_list_confirm_no()}
-        </Button>
-        <Button
-          variant="outline"
-          className="text-red-700 dark:text-red-400"
-          aria-disabled={pending || undefined}
-          onClick={() => {
-            if (!pending) onCancel();
-          }}
-        >
-          {m.signature_request_list_confirm_yes()}
-        </Button>
-      </div>
     </div>
-  );
-};
+  </div>
+);
 
 /** Eine Person: Name und Stand in einer Zeile, darunter ihr Link mit dem Knopf zum Kopieren daneben. */
 const SignerItem = ({
