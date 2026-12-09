@@ -260,9 +260,7 @@ test("says at each person what is missing, and focuses the first gap", async ({ 
   await expect(dialog.getByRole("status")).toHaveText("Vorgang angelegt. Gib die Links unten weiter.");
 });
 
-test("turns a page the way a reader does: what is top left of the page goes top right at 90°", async ({
-  page,
-}, testInfo) => {
+test("turns a page as a reader does, top left goes top right at 90°", async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   // Ein schwarzes Quadrat oben links der ungedrehten Seite (600 × 400); um 90° im Uhrzeigersinn gedreht
   // (Tabelle 30) liegt es oben rechts.

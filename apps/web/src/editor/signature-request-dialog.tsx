@@ -76,9 +76,14 @@ const Requests = ({
   onCancelRequest,
   onDownload,
   onClose,
+  notice,
 }: RequestDialogProps) => (
   <div className="flex flex-col gap-4">
     <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_intro()}</p>
+    {/* Immer da, damit ein Screenreader „angelegt“ und „abgebrochen“ ansagt (WCAG 4.1.3). */}
+    <p role="status" className="m-0 text-sm font-medium empty:hidden">
+      {notice ?? ""}
+    </p>
     {requests === null ? (
       <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_loading()}</p>
     ) : requests.length === 0 ? (
