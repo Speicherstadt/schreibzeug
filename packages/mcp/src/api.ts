@@ -42,8 +42,11 @@ export const bytes = async (reply: Promise<Response>): Promise<Outcome<Uint8Arra
   return success(new Uint8Array(await response.arrayBuffer()));
 };
 
-/** A request with a JSON body. */
-export const withJson = (method: string, body: unknown): RequestInit => ({
+/**
+ * A request with a JSON body of the route's input type from files-api, as in
+ * `withJson<PutShare>("PUT", …)`. Without the type the body is `never`: none goes out unchecked.
+ */
+export const withJson = <Body = never>(method: string, body: NoInfer<Body>): RequestInit => ({
   method,
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body),
