@@ -117,9 +117,12 @@ schreibzeug-data:/data tristanteu/schreibzeug`, then http://localhost:3000.
 
 People can install Schreibzeug from their server like an app, with a window and an icon in
 the dock or start menu of its own, without the [desktop app](desktop.md): in Chrome or Edge with
-“Install Schreibzeug” in the address bar, in Safari on macOS with “File → Add to Dock”, on iPhone
+“Install Schreibzeug” in the address bar, in Safari on macOS with “Share → Add to Dock”
+([Apple](https://support.apple.com/guide/safari/use-web-apps-ibrw9e991864/mac)), on iPhone
 and iPad with “Share → Add to Home Screen”. Firefox can do this only on Windows, from version
-143, by pinning the page to the taskbar.
+143, by pinning the page to the taskbar
+([release notes](https://www.firefox.com/en-US/firefox/143.0/releasenotes/)), not when installed
+from the Microsoft Store.
 
 The server only needs HTTPS (or `localhost`); browsers offer nothing over plain HTTP. The
 installed app is the same web app: it needs the server, works only online and updates with
