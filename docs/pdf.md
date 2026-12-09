@@ -102,7 +102,7 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    the file length appears anywhere in the file as digits, as every such /L must, however it is
    written. A freshly linearized PDF has its startxref there (F.3.11) and is signed; one with an
    update appended has an /L that no longer matches and is signed too, unless its length happens to
-   appear as digits (none of 600 signed variants of the files in `test-files` did). Where it reads the
+   appear as digits. Where it reads the
    structure of a table (subsection headers, the trailer), it skips comments as a reader does
    (7.2.3).
    What this does not cover: a reader that parses broken syntax differently from pdf-lib (both
