@@ -24,6 +24,28 @@ const PDF = "application/pdf";
 const ONLY_PDF = "Unterschriften lassen sich nur für ein PDF anfordern.";
 const CHANGED = "Die Datei wurde inzwischen gespeichert. Fordere die Unterschriften noch einmal an.";
 const NOT_YET = "Vor dir unterschreiben noch andere. Du kannst unterschreiben, sobald du an der Reihe bist.";
+const CHANGED_OUTSIDE =
+  "Die Datei wurde außerhalb des Editors gespeichert, der sie zeigt. Öffne sie neu und fordere die Unterschriften dann an.";
+
+export type RequestDeps = StoreDeps & {
+  /**
+   * Die Version, die die offene Sitzung der Datei hält (collab/hub.ts `storedVersion`); undefined
+   * ohne Sitzung. Der Dialog zeigt die Seiten aus dem Editor, also gilt nur diese Version.
+   */
+  storedVersion?: ((fileId: string) => number | undefined) | undefined;
+};
+
+/** Was gegen den Vorgang über `version` spricht: eine neuere Version, oder der Editor zeigt eine andere. */
+const changedSince = (
+  deps: RequestDeps,
+  node: { version: number | null },
+  fileId: string,
+  version: number,
+) => {
+  if (node.version !== version) return CHANGED;
+  const shown = deps.storedVersion?.(fileId);
+  return shown !== undefined && shown !== version ? CHANGED_OUTSIDE : null;
+};
 
 /** Ein Strich, nur um zu prüfen, ob das PDF Unterschriften in diesen Feldern annimmt. */
 const PROBE = [
@@ -39,16 +61,18 @@ const PROBE = [
  * Vorgang, den niemand abschließen kann.
  */
 export const startRequest = async (
-  { db, blobs }: StoreDeps,
+  deps: RequestDeps,
   owner: UserId,
   fileId: string,
   input: CreateSignatureRequest,
   now: Date,
 ): Promise<Result<RequestView>> => {
+  const { db, blobs } = deps;
   const access = repository.requireFile(db, owner, fileId, "owner");
   if (!access.ok) return access;
   if (access.value.node.mime !== PDF) return fail("invalid", ONLY_PDF);
-  if (access.value.node.version !== input.version) return fail("conflict", CHANGED);
+  const changed = changedSince(deps, access.value.node, fileId, input.version);
+  if (changed) return fail("conflict", changed);
   const found = repository.findVersion(db, owner, fileId, input.version);
   if (!found.ok) return found;
   const { sha256 } = found.value.version;
@@ -61,7 +85,8 @@ export const startRequest = async (
   // Nach dem Warten noch einmal: Inzwischen kann eine neuere Version gespeichert sein.
   const still = repository.requireFile(db, owner, fileId, "owner");
   if (!still.ok) return still;
-  if (still.value.node.version !== input.version) return fail("conflict", CHANGED);
+  const changedMeanwhile = changedSince(deps, still.value.node, fileId, input.version);
+  if (changedMeanwhile) return fail("conflict", changedMeanwhile);
   return ok(
     db.transaction((tx) =>
       createRequest(
