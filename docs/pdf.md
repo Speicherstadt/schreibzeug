@@ -214,6 +214,9 @@ Afterwards the page says what happened, with the focus on its heading, and nothi
 no longer holds, and opening it again says so, as does every link that does not hold, with whom to
 ask for a new one.
 
+![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+
 The drawn signature goes in with `packages/pdf-sign` `addInkSignature`, as an incremental update,
 so the bytes before stay as they are and every earlier digital signature stays valid.
 
