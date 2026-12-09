@@ -29,7 +29,12 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
     mutationFn: (strokes: Stroke[]) => api.sign(token, strokes),
     onSuccess: onSigned,
   });
-  const decline = useMutation({ mutationFn: (reason: string) => api.decline(token, reason) });
+  // An der Mutation, nicht an `mutate`: Schließt die Person den Dialog, während die Ablehnung
+  // unterwegs ist, hängt `reset()` sie ab, doch der Server lehnt trotzdem ab.
+  const decline = useMutation({
+    mutationFn: (reason: string) => api.decline(token, reason),
+    onSuccess: onDeclined,
+  });
   const pages = [...new Set(signing.fields.map((field) => field.page))].sort((a, b) => a - b);
   const busy = sign.isPending || decline.isPending;
 
@@ -97,7 +102,7 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
           decline.reset();
           setDialog(null);
         }}
-        onDecline={(reason) => decline.mutate(reason, { onSuccess: onDeclined })}
+        onDecline={(reason) => decline.mutate(reason)}
       />
     </>
   );
