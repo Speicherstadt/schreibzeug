@@ -2,7 +2,6 @@ import { zValidator } from "@hono/zod-validator";
 import {
   type ApiError,
   apiError,
-  copyMarkOf,
   createBlankFileSchema,
   createFolderSchema,
   createInviteSchema,
@@ -26,7 +25,7 @@ import { z } from "zod";
 import type { BlobStore } from "../blobs";
 import type { Database } from "../db/database";
 import type { Disk } from "../disk";
-import { fail, failWith, ok, type Result, statusOf } from "../result";
+import { fail, failSchema, ok, type Result, statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
 import * as invites from "./invites";
 import { hasMedia, imageTypeOf, mediaNameOf, parseMediaName, recordMedia } from "./media";
@@ -34,6 +33,7 @@ import * as repository from "./repository";
 import { searchResults } from "./search";
 import {
   contentDisposition,
+  copyMarkFor,
   toFileNode,
   toFileVersion,
   toInvitation,
@@ -223,12 +223,7 @@ export const filesRoutes = ({
       .post("/files", limit, validate("form", uploadForm), async (c) => {
         const { parentId, file } = c.req.valid("form");
         const name = nodeNameSchema.safeParse(file.name);
-        if (!name.success)
-          return respond(
-            c,
-            failWith("invalid", { message: name.error.issues[0]?.message ?? "Ungültiger Name." }),
-            toFileNode,
-          );
+        if (!name.success) return respond(c, failSchema(name.error, "Ungültiger Name."), toFileNode);
         const bytes = new Uint8Array(await file.arrayBuffer());
         return respond(c, await createFile(userOf(c), parentId ?? null, name.data, bytes), toFileNode, 201);
       })
@@ -237,12 +232,7 @@ export const filesRoutes = ({
         const blank = BLANK_FILES[format];
         // The name is checked again with its extension: a name of 255 characters must not grow past it.
         const fullName = nodeNameSchema.safeParse(withExtension(name, blank.extension));
-        if (!fullName.success)
-          return respond(
-            c,
-            failWith("invalid", { message: fullName.error.issues[0]?.message ?? "Ungültiger Name." }),
-            toFileNode,
-          );
+        if (!fullName.success) return respond(c, failSchema(fullName.error, "Ungültiger Name."), toFileNode);
         const created = await createFile(userOf(c), parentId, fullName.data, blank.bytes());
         return respond(c, created, toFileNode, 201);
       })
@@ -322,12 +312,7 @@ export const filesRoutes = ({
       .post("/files/:id/copy", validate("param", idParam), (c) =>
         respond(
           c,
-          repository.copyFile(
-            db,
-            userOf(c),
-            c.req.valid("param").id,
-            copyMarkOf(c.req.header("accept-language")),
-          ),
+          repository.copyFile(db, userOf(c), c.req.valid("param").id, copyMarkFor(c)),
           toFileNode,
           201,
         ),

@@ -1,7 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import {
   apiError,
-  copyMarkOf,
   createBlankFileSchema,
   createFolderSchema,
   ifMatchOf,
@@ -19,8 +18,8 @@ import type { Hub, HubDeps } from "@schreibzeug/server/collab/hub";
 import { collabRoutes } from "@schreibzeug/server/collab/routes";
 import type { Disk } from "@schreibzeug/server/disk";
 import { imageTypeOf, mediaNameOf, parseMediaName } from "@schreibzeug/server/files/media";
-import { contentDisposition } from "@schreibzeug/server/files/serialize";
-import { fail, failWith, type Result, statusOf } from "@schreibzeug/server/result";
+import { contentDisposition, copyMarkFor } from "@schreibzeug/server/files/serialize";
+import { fail, failSchema, type Result, statusOf } from "@schreibzeug/server/result";
 import type { AuthEnv } from "@schreibzeug/server/session/context";
 import { type Context, type Handler, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -182,11 +181,7 @@ export const createLocalApp = ({
       .post("/files", limit, validate("form", uploadForm), async (c) => {
         const { parentId, file } = c.req.valid("form");
         const name = nodeNameSchema.safeParse(file.name);
-        if (!name.success)
-          return respond(
-            c,
-            failWith("invalid", { message: name.error.issues[0]?.message ?? "Ungültiger Name." }),
-          );
+        if (!name.success) return respond(c, failSchema(name.error, "Ungültiger Name."));
         const bytes = new Uint8Array(await file.arrayBuffer());
         return respond(c, await folder.createFile(parentId ?? null, name.data, bytes), 201);
       })
@@ -195,11 +190,7 @@ export const createLocalApp = ({
         const blank = BLANK_FILES[format];
         // The name is checked again with its extension: a name of 255 characters must not grow past it.
         const fullName = nodeNameSchema.safeParse(withExtension(name, blank.extension));
-        if (!fullName.success)
-          return respond(
-            c,
-            failWith("invalid", { message: fullName.error.issues[0]?.message ?? "Ungültiger Name." }),
-          );
+        if (!fullName.success) return respond(c, failSchema(fullName.error, "Ungültiger Name."));
         return respond(c, await folder.createFile(parentId, fullName.data, blank.bytes()), 201);
       })
       // The file as it is on disk now, or the version an editing session started at (sessionBases).
@@ -237,11 +228,7 @@ export const createLocalApp = ({
         return respond(c, written);
       })
       .post("/files/:id/copy", validate("param", idParam), async (c) =>
-        respond(
-          c,
-          await folder.copy(c.req.valid("param").id, copyMarkOf(c.req.header("accept-language"))),
-          201,
-        ),
+        respond(c, await folder.copy(c.req.valid("param").id, copyMarkFor(c)), 201),
       )
       .get("/files/:id/versions", validate("param", idParam), (c) => c.json([]))
       .post("/files/:id/media", limit, validate("param", idParam), async (c) => {

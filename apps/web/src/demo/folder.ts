@@ -157,8 +157,7 @@ export const createMemoryFolder = ({
       const folder = update.parentId === undefined ? ok(entry.parentId) : targetFolder(update.parentId);
       if (!folder.ok) return folder;
       const target = folder.value === null ? undefined : entries.get(folder.value);
-      if (target && lineOf(target).some((each) => each.id === entry.id))
-        return fail("invalid", "move_into_itself");
+      if (target && lineOf(target).includes(entry)) return fail("invalid", "move_into_itself");
       const name = update.name ?? entry.name;
       if (!isFree(folder.value, name, entry.id)) return fail("name_taken", "name_taken");
       entry.parentId = folder.value;

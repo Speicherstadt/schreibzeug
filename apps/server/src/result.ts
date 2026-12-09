@@ -20,6 +20,12 @@ export const failWith = <T = never>(
   { message, code }: { message: string; code?: string | undefined },
 ): Result<T> => ({ ok: false, error: code === undefined ? { kind, message } : { kind, code, message } });
 
+/** A value that fails its schema, in the schema's words (`fallback` without any). */
+export const failSchema = <T = never>(
+  { issues }: { issues: readonly { message: string }[] },
+  fallback: string,
+): Result<T> => failWith("invalid", { message: issues[0]?.message ?? fallback });
+
 export const statusOf = (kind: ApiErrorKind) =>
   (
     ({
