@@ -20,6 +20,7 @@ export const RecentPage = () => {
           nodes={recent.data}
           actions={(node) => <NodeActions node={node} />}
           empty={m.recent_page_empty()}
+          list="recent"
         />
       )}
     </section>

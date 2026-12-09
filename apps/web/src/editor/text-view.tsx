@@ -8,6 +8,7 @@ import {
   type TextForm,
 } from "@schreibzeug/text-editor";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { SizeGrid } from "../toolbar/table-menu";
 import { TextToolbar } from "../toolbar/text-toolbar";
@@ -18,7 +19,6 @@ import { EditorHeader } from "./editor-header";
 import { tableColumnHeading } from "./engine-texts";
 import type { FileActions } from "./file-menu";
 import { LinkDialog } from "./link-dialog";
-import { downloadBytes } from "./opened-file";
 import { TEXT_SHORTCUTS, textMenus } from "./text-menus";
 import { useTextEditor } from "./use-text-editor";
 import type { TextFile } from "./use-text-file";

@@ -1,7 +1,36 @@
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { createDocument, createFolder, openOwnFolder, row } from "./app";
+import { createDocument, createFolder, openOwnFolder, row, rowAction, upload } from "./app";
+
+const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 
 test.describe("search", () => {
+  test("sorts the hits by a column and copies one from the list", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await createFolder(page, "Helfer");
+    await page.goto("/search?q=hel");
+    const names = () =>
+      page
+        .getByTestId("node-table")
+        .locator("tbody tr")
+        .evaluateAll((rows) => rows.map((each) => each.getAttribute("data-node")));
+    // The server's order (files first, the newest on top) is no column: no column says it is sorted.
+    const name = page.getByRole("columnheader", { name: "Name" });
+    await expect(row(page, "hello.docx")).toBeVisible();
+    await expect(name).not.toHaveAttribute("aria-sort");
+    await expect.poll(names).toEqual(["hello.docx", "Helfer"]);
+
+    await name.getByRole("button").click();
+    await expect(name).toHaveAttribute("aria-sort", "ascending");
+    await expect.poll(names).toEqual(["Helfer", "hello.docx"]);
+
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(page.getByTestId("node-table-status")).toHaveText("„hello (Kopie).docx“ angelegt");
+    await expect.poll(names).toEqual(["Helfer", "hello (Kopie).docx", "hello.docx"]);
+    await expect(page.getByTestId("search-status")).toHaveText("3 Treffer");
+  });
+
   test("finds a file by part of its name, shows its folder and opens it", async ({ page }, testInfo) => {
     const own = await openOwnFolder(page, testInfo);
     await createFolder(page, "Kunden");
