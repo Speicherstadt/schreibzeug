@@ -198,7 +198,7 @@ there; the pages for it are still being built.
   owner can cancel an open request; a request past its deadline shows as expired. The level is a
   simple electronic signature ([eIDAS](https://eur-lex.europa.eu/eli/reg/2014/910/oj), Art. 3(10)); the server does not yet sign the PDF itself.
   What it proves is limited by who holds the links: the owner gets every link to pass on and could
-  sign with any of them, so the record of who signed when (step 3 of the issue) has to say how a
+  sign with any of them, so the record of who signed when (step 3 in the issue's order) has to say how a
   link was handed on.
 
 The drawn signature goes in with `packages/pdf-sign` `addInkSignature`, as an incremental update,
