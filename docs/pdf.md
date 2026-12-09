@@ -163,9 +163,9 @@ signs or opens a PDF with a signature, not with the app.
 ## Signatures from others { #signatures-from-others }
 
 Someone without an account will sign a PDF through a link of their own ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81));
-the request, the links and the pages for it are still being built. What is there: the server puts
-a drawn signature into the fields meant for that person with `packages/pdf-sign` `addInkSignature`,
-as an incremental update, so the bytes before stay as they are and every earlier digital signature
+the request, the links and the pages for it are still being built. What is there: `addInkSignature`
+in `packages/pdf-sign`, which nothing calls yet, puts a drawn signature into the fields meant for
+that person as an incremental update, so the bytes before stay as they are and every earlier digital signature
 stays valid.
 
 - A field is given as a share of the page as a reader shows it: measured from the top left of the
