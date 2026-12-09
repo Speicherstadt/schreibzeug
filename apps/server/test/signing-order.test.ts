@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type FileNode,
@@ -7,7 +9,11 @@ import {
   signatureRequestSchema,
   signingSchema,
 } from "@schreibzeug/files-api";
+import { sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { connect, migrateDatabase } from "../src/db/database";
+import { signatureRequests } from "../src/db/schema";
 import { findSigning, recordSignature } from "../src/signing/requests";
 import { startServer, type TestServer } from "./harness";
 
@@ -99,6 +105,19 @@ describe("signing in order", () => {
     expect(await last.json()).toEqual({ completed: true });
   });
 
+  // Die eigene Meldung kommt aus der frühen Prüfung in `signWithLink`, vor dem Setzen ins PDF.
+  it("tells a person out of turn to wait until it is their turn", async () => {
+    const request = await newRequest({ ordered: true });
+    const early = await sign(tokenOf(request, 1));
+    expect(early.status).toBe(409);
+    expect(await early.json()).toMatchObject({
+      error: {
+        kind: "conflict",
+        message: "Vor dir unterschreiben noch andere. Du kannst unterschreiben, sobald du an der Reihe bist.",
+      },
+    });
+  });
+
   it("lets anyone decline at any time, which ends the request for all", async () => {
     const request = await newRequest({ ordered: true });
     const declined = await call(
@@ -130,5 +149,44 @@ describe("signing in order", () => {
     );
     expect(recorded).toMatchObject({ ok: false, error: { kind: "conflict" } });
     expect(await waitingFor(tokenOf(request, 2))).toBe(2);
+  });
+});
+
+describe("migration 0007", () => {
+  it("keeps requests made before it unordered: everyone can still sign at once", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "schreibzeug-migration-"));
+    try {
+      const folder = join(dir, "drizzle");
+      await cp(join(import.meta.dirname, "../drizzle"), folder, { recursive: true });
+      const journalPath = join(folder, "meta/_journal.json");
+      const journal = JSON.parse(readFileSync(journalPath, "utf8"));
+      const before = {
+        ...journal,
+        entries: journal.entries.filter((entry: { idx: number }) => entry.idx < 7),
+      };
+      await writeFile(journalPath, JSON.stringify(before));
+      const connection = connect(join(dir, "alt.db"));
+      const { db } = connection;
+      migrate(db, { migrationsFolder: folder });
+      const expires = Date.now() + 7 * 86_400_000;
+      db.run(sql`insert into user (id, name, email, email_verified, created_at, updated_at)
+                 values ('u1', 'Alt', 'alt@example.org', 0, 0, 0)`);
+      db.run(sql`insert into nodes (id, kind, owner_id, parent_id, name, name_key, mime, size, version, created_at, updated_at)
+                 values ('n1', 'file', 'u1', null, 'Alt.pdf', 'alt.pdf', 'application/pdf', 1, 1, 0, 0)`);
+      db.run(sql`insert into signature_requests (id, file_id, created_by, version, base_sha256, current_sha256, created_at, expires_at)
+                 values ('r1', 'n1', 'u1', 1, 'a', 'a', 0, ${expires})`);
+      db.run(sql`insert into signature_signers (id, request_id, position, name, email, token)
+                 values ('s0', 'r1', 0, 'Anna', 'a@example.org', 'alt-0'),
+                        ('s1', 'r1', 1, 'Bernd', 'b@example.org', 'alt-1')`);
+      migrateDatabase(db);
+      expect(db.select({ ordered: signatureRequests.ordered }).from(signatureRequests).all()).toEqual([
+        { ordered: false },
+      ]);
+      const second = findSigning(db, "alt-1", new Date());
+      expect(second.ok && second.value.waitingFor).toBe(0);
+      connection.close();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
