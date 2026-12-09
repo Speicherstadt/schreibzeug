@@ -5,6 +5,7 @@ import {
   PDFHexString,
   PDFName,
   PDFNumber,
+  type PDFPage,
   PDFRef,
   PDFString,
 } from "pdf-lib";
@@ -37,6 +38,16 @@ export type SignatureInfo = {
 const fieldName = (form: PDFDict | undefined) =>
   `Signatur${(form?.lookupMaybe(PDFName.of("Fields"), PDFArray)?.size() ?? 0) + 1}`;
 
+/**
+ * Hängt die Anmerkung an /Annots der Seite, als eigenes, direktes Array aus den alten Einträgen und
+ * ihr. Ein indirektes Array kann auch eine andere Seite nennen (7.3.10); es zu ändern, zeigte die
+ * Anmerkung dort ebenso, an einer Stelle, für die niemand ein Feld gesehen hat.
+ */
+export const addToAnnots = (page: PDFPage, annotation: PDFRef): void => {
+  const old = page.node.lookupMaybe(PDFName.of("Annots"), PDFArray)?.asArray() ?? [];
+  page.node.set(PDFName.of("Annots"), page.doc.context.obj([...old, annotation]));
+};
+
 /** Die Referenz hinter dem Eintrag, falls er eine ist: das Objekt, das nach einer Änderung neu geschrieben wird. */
 const indirect = (dict: PDFDict, key: string): PDFRef[] => {
   const value = dict.get(PDFName.of(key));
@@ -48,7 +59,7 @@ const indirect = (dict: PDFDict, key: string): PDFRef[] => {
  * zeigt auf die Signatur, deren /Reference die Transformation DocMDP mit /P trägt; ohne /P gilt 2.
  * Null, wenn das PDF nicht zertifiziert ist.
  */
-const docMdpPermission = (catalog: PDFCatalog): number | null => {
+export const docMdpPermission = (catalog: PDFCatalog): number | null => {
   const signature = catalog
     .lookupMaybe(PDFName.of("Perms"), PDFDict)
     ?.lookupMaybe(PDFName.of("DocMDP"), PDFDict);
@@ -64,10 +75,14 @@ const docMdpPermission = (catalog: PDFCatalog): number | null => {
 
 /**
  * Das PDF mit einem leeren, unsichtbaren Signaturfeld auf der ersten Seite, als inkrementelles
- * Update angehängt. Ein zertifiziertes PDF mit DocMDP P 1 erlaubt keine Änderung, auch keine
+ * Update angehängt; `complete` füllt die Signatur ein, bevor `appendUpdate` das Ergebnis prüft. Ein zertifiziertes PDF mit DocMDP P 1 erlaubt keine Änderung, auch keine
  * Signatur; P 2 und 3 erlauben Signieren.
  */
-export const addSignaturePlaceholder = async (pdf: Uint8Array, info: SignatureInfo): Promise<Uint8Array> => {
+export const addSignaturePlaceholder = async (
+  pdf: Uint8Array,
+  info: SignatureInfo,
+  complete?: (prepared: Uint8Array) => Uint8Array,
+): Promise<Uint8Array> => {
   const opened = await openForUpdate(pdf);
   const { context, catalog } = opened.doc;
   if (docMdpPermission(catalog) === 1) {
@@ -108,9 +123,7 @@ export const addSignaturePlaceholder = async (pdf: Uint8Array, info: SignatureIn
   });
   const widgetRef = context.register(widget);
 
-  const annots = page.node.lookupMaybe(PDFName.of("Annots"), PDFArray);
-  if (annots) annots.push(widgetRef);
-  else page.node.set(PDFName.of("Annots"), context.obj([widgetRef]));
+  addToAnnots(page, widgetRef);
 
   if (!form) {
     form = context.obj({ Fields: [] });
@@ -131,10 +144,9 @@ export const addSignaturePlaceholder = async (pdf: Uint8Array, info: SignatureIn
     signatureRef,
     widgetRef,
     page.ref,
-    ...indirect(page.node, "Annots"),
     ...(root instanceof PDFRef ? [root] : []),
     ...indirect(catalog, "AcroForm"),
     ...indirect(form, "Fields"),
   ];
-  return appendUpdate(pdf, opened, changed);
+  return appendUpdate(pdf, opened, changed, complete);
 };

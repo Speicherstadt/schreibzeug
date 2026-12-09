@@ -272,9 +272,10 @@ export const checkEntryPoints = (pdf: Uint8Array): void => {
 };
 
 /**
- * Die Regel für linearisiertes Lesen allein. Sie gilt auch für das signierte Ergebnis: Dessen Länge
- * lässt sich vorausberechnen (fester Platz für die Signatur), ein /L kann also erst nach dem
- * Signieren stimmen (achte Runde von sicherheit-pruefen in #166). Die Zahlen der /ByteRange lösen
+ * Die Regel für linearisiertes Lesen allein. Sie gilt auch für das Ergebnis jedes inkrementellen
+ * Updates (update.ts `appendUpdate`): Dessen Länge lässt sich vorausberechnen (fester Platz für die
+ * Signatur, die Striche einer Unterschrift), ein /L kann also erst danach stimmen (achte Runde von
+ * sicherheit-pruefen in #166). Die Zahlen der /ByteRange lösen
  * sie nicht aus, sie sind alle kleiner als die Länge.
  */
 export const checkLinearizedReading = (pdf: Uint8Array): void => {

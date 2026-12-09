@@ -21,6 +21,7 @@ import { refuse } from "./refusal";
 import {
   checkAgainstCrossReferences,
   checkEntryPoints,
+  checkLinearizedReading,
   lastStartxref,
   TAIL_BYTES,
   tableTrailerAt,
@@ -187,8 +188,19 @@ const crossReference = (pdf: Uint8Array, opened: OpenedForUpdate, written: Writt
   return [bytesOf(section), bytesOf(trailer), ascii("\n"), ...startxref];
 };
 
-/** Das PDF mit den Objekten hinter `refs`, geändert oder neu, als inkrementelles Update angehängt. */
-export const appendUpdate = (pdf: Uint8Array, opened: OpenedForUpdate, refs: PDFRef[]): Uint8Array => {
+/**
+ * Das PDF mit den Objekten hinter `refs`, geändert oder neu, als inkrementelles Update angehängt.
+ * `complete` füllt in den fertigen Bytes noch aus, was erst dann feststeht (beim Signieren /ByteRange
+ * und /Contents), ohne die Länge zu ändern. Erst das Ergebnis wird geprüft, hier für jedes Update:
+ * Seine Länge lässt sich vorausberechnen, ein /L kann also erst danach stimmen und Poppler eine
+ * andere Fassung lesen lassen (achte Runde von sicherheit-pruefen in #166).
+ */
+export const appendUpdate = (
+  pdf: Uint8Array,
+  opened: OpenedForUpdate,
+  refs: PDFRef[],
+  complete: (updated: Uint8Array) => Uint8Array = (updated) => updated,
+): Uint8Array => {
   const { context } = opened.doc;
   // Das Update beginnt auf einer eigenen Zeile, nach dem vorigen „%%EOF“ (7.5.5).
   const last = pdf.at(-1);
@@ -205,5 +217,7 @@ export const appendUpdate = (pdf: Uint8Array, opened: OpenedForUpdate, refs: PDF
       offset += bytes.length;
       return { ref, offset: offset - bytes.length };
     });
-  return concat([pdf, ...parts, ...crossReference(pdf, opened, written, offset)]);
+  const finished = complete(concat([pdf, ...parts, ...crossReference(pdf, opened, written, offset)]));
+  checkLinearizedReading(finished);
+  return finished;
 };
