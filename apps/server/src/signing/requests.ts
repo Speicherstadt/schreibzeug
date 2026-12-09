@@ -1,5 +1,5 @@
 import type { SignatureField, SignatureRequestStatus } from "@schreibzeug/files-api";
-import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt, notExists, or } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import {
   type NodeRow,
@@ -225,7 +225,7 @@ const CHANGED = "Der Vorgang hat sich gerade geändert. Bitte versuche es noch e
  * Hält die Unterschrift einer Person fest, wenn der Vorgang noch auf dem Stand ist, auf dem sie
  * gesetzt wurde (`previous`): Zwei Personen zugleich schreiben so nie über die andere hinweg. Was
  * `findSigning` verlangt, gilt hier noch einmal, denn das Setzen ins PDF wartete: offen, nicht
- * abgelaufen, die Datei nicht im Papierkorb. Haben danach alle unterschrieben, ist der Vorgang fertig.
+ * abgelaufen, die Datei nicht im Papierkorb, der Reihe nach niemand mehr davor. Haben danach alle unterschrieben, ist der Vorgang fertig.
  */
 export const recordSignature = (
   db: Queryable,
@@ -247,6 +247,22 @@ export const recordSignature = (
             .select({ id: nodes.id })
             .from(nodes)
             .where(and(eq(nodes.id, signatureRequests.fileId), isNull(nodes.trashedAt))),
+        ),
+        // Der Reihe nach: niemand vor der Person, der noch offen ist (wie `waitingFor`, hier verbindlich).
+        or(
+          eq(signatureRequests.ordered, false),
+          notExists(
+            db
+              .select({ id: signatureSigners.id })
+              .from(signatureSigners)
+              .where(
+                and(
+                  eq(signatureSigners.requestId, signatureRequests.id),
+                  lt(signatureSigners.position, signer.position),
+                  eq(signatureSigners.status, "pending"),
+                ),
+              ),
+          ),
         ),
       ),
     )

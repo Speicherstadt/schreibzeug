@@ -23,7 +23,7 @@ import {
 const PDF = "application/pdf";
 const ONLY_PDF = "Unterschriften lassen sich nur für ein PDF anfordern.";
 const CHANGED = "Die Datei wurde inzwischen gespeichert. Fordere die Unterschriften noch einmal an.";
-const NOT_YET = "Vor dir unterschreiben noch andere. Öffne den Link wieder, wenn du dran bist.";
+const NOT_YET = "Vor dir unterschreiben noch andere. Du kannst unterschreiben, sobald du an der Reihe bist.";
 
 /** Ein Strich, nur um zu prüfen, ob das PDF Unterschriften in diesen Feldern annimmt. */
 const PROBE = [
@@ -126,7 +126,7 @@ export const signWithLink = async (
     const found = findSigning(deps.db, token, now);
     if (!found.ok) return found;
     const signing = found.value;
-    // Wer einmal dran ist, bleibt es: Vor ihm kann niemand mehr von „unterschrieben“ zurück.
+    // Früh und mit eigener Meldung; verbindlich prüft es `recordSignature` in der Transaktion.
     if (signing.waitingFor > 0) return fail("conflict", NOT_YET);
     const previous = signing.request.currentSha256;
     const signed = await addInkSignature(await deps.blobs.get(previous), signing.fields, {

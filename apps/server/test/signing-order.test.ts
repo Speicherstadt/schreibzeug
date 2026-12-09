@@ -8,6 +8,7 @@ import {
   signingSchema,
 } from "@schreibzeug/files-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { findSigning, recordSignature } from "../src/signing/requests";
 import { startServer, type TestServer } from "./harness";
 
 /**
@@ -114,5 +115,20 @@ describe("signing in order", () => {
     expect(request.ordered).toBe(false);
     expect(await waitingFor(tokenOf(request, 2))).toBe(0);
     expect((await sign(tokenOf(request, 2))).status).toBe(200);
+  });
+
+  // Auch wenn ein Weg die Prüfung beim Lesen ausließe: Festgehalten wird nur, wer an der Reihe ist.
+  it("records no signature out of turn, even past the check when reading", async () => {
+    const request = await newRequest({ ordered: true });
+    const found = findSigning(server.db, tokenOf(request, 2), new Date());
+    if (!found.ok) throw new Error("Der Link sollte gelten.");
+    const previous = found.value.request.currentSha256;
+    const recorded = recordSignature(
+      server.db,
+      { signing: { ...found.value, waitingFor: 0 }, previous, next: previous },
+      new Date(),
+    );
+    expect(recorded).toMatchObject({ ok: false, error: { kind: "conflict" } });
+    expect(await waitingFor(tokenOf(request, 2))).toBe(2);
   });
 });
