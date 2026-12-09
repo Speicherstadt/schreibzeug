@@ -59,8 +59,8 @@ test("signs a PDF twice with certificates, shows the signatures checked and warn
   const [check] = checkSignatures(await storedDocx(page, fileId));
   expect(check).toMatchObject({ signer: "Anna Berger", intact: true, coversWholeFile: true });
 
-  // Eine zweite Signatur kommt an die signierte Datei, sobald ihre Version offen ist; die erste
-  // bleibt unversehrt.
+  // Eine zweite Signatur kommt an die signierte Datei; die erste bleibt unversehrt. Erst wenn die
+  // Engine die signierte Fassung geöffnet hat: Ein Menü, das vorher aufgeht, schließt das Neuladen.
   await expectEditorReady(page, errors);
   await signWith(page, second, "geheim", "Angenommen");
   await expect(dialog).toHaveCount(0);
