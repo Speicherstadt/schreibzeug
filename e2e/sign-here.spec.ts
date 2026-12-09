@@ -62,3 +62,33 @@ test("the owner hands over the device, and the person signs on it", async ({ pag
   expect(date?.getTime()).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
   expect(date?.getTime()).toBeLessThanOrEqual(Date.now());
 });
+
+test("in order, only the person whose turn it is can sign on this device", async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
+  await dialog.getByLabel("Name von Person 2").fill("Dora Engel");
+  await dialog.getByLabel("E-Mail-Adresse von Person 2").fill("dora@example.org");
+  await dialog.getByLabel("Felder für Person 2", { exact: true }).check();
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByLabel("Der Reihe nach unterschreiben, Person 1 zuerst").check();
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+
+  await expect(dialog.getByTestId("signature-request")).toHaveCount(1);
+  // Dora wartet: Ihre Seite sagte am Gerät nur, sie solle den Link später wieder öffnen.
+  await expect(dialog.locator("[data-sign-link]")).toHaveCount(2);
+  await expect(dialog.getByRole("link", { name: /an diesem Gerät unterschreiben lassen$/ })).toHaveText([
+    "An diesem Gerät unterschreiben",
+  ]);
+  await expect(
+    dialog.getByRole("link", { name: "Clara Diehl an diesem Gerät unterschreiben lassen" }),
+  ).toBeVisible();
+});
