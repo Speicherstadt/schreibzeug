@@ -389,7 +389,14 @@ test("asks for signatures in order, the second person signs once the first has",
   await expect(clara.getByTestId("signing-waiting")).toHaveText(
     /^Vor dir unterschreibt noch eine Person\. Öffne diesen Link wieder, wenn .+ dir sagt, dass du an der Reihe bist\.$/,
   );
-  await expect(clara.getByRole("button", { name: "Unterschreiben …" })).toBeDisabled();
+  // Gesperrt, aber mit der Tastatur erreichbar und mit dem Grund (WCAG 1.3.1, 3.3.2); ein Klick tut nichts.
+  const early = clara.getByRole("button", { name: "Unterschreiben …" });
+  await expect(early).toHaveAttribute("aria-disabled", "true");
+  await expect(early).toHaveAccessibleDescription(/^Vor dir unterschreibt noch eine Person\./);
+  await early.focus();
+  await expect(early).toBeFocused();
+  await early.click();
+  await expect(clara.getByRole("dialog")).toHaveCount(0);
 
   await drawAndSign(browser, baseURL, doraLink);
   await drawAndSign(browser, baseURL, claraLink);
