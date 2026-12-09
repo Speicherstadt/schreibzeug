@@ -236,6 +236,15 @@ describe("what the update carries over and what it refuses", () => {
     expect((await signPdf(await certified(2), anna, { date: new Date() })).ok).toBe(true);
   });
 
+  it("refuses entries from /Size on, which readers treat differently (Table 15)", async () => {
+    // Objekt 9 steht in der Tabelle, aber /Size 9 sagt, es fehlt; Poppler liest es trotzdem.
+    expect(await signPdf(withTrailer("<< /Size 9 /Root 1 0 R >>"), anna, { date: new Date() })).toEqual({
+      ok: false,
+      error:
+        "Das PDF enthält Objekte, die nicht seinen Querverweisen entsprechen; signiert würde etwas anderes, als ein Leser zeigt. Schreibzeug signiert es deshalb nicht.",
+    });
+  });
+
   it("refuses an encrypted PDF with a message of its own", async () => {
     const encrypted = withTrailer("<< /Size 10 /Root 1 0 R /Encrypt 1 0 R >>");
     expect(await signPdf(encrypted, anna, { date: new Date() })).toEqual({

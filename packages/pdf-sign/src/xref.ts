@@ -9,7 +9,6 @@ import {
   PDFObjectParser,
   PDFRawStream,
   PDFRef,
-  PDFStream,
 } from "pdf-lib";
 import { latin1 } from "./bytes";
 import { isRefusal, refuse } from "./refusal";
@@ -153,19 +152,19 @@ const readEntries = (pdf: Uint8Array, start: number, context: PDFContext) => {
 
 /** Das Objekt, auf das ein Eintrag zeigt; aus einem Objekt-Stream mit /N und /First (7.5.7). */
 const resolver = (pdf: Uint8Array, entries: Map<number, Entry>, context: PDFContext) => {
-  const objectStreams = new Map<number, { data: Uint8Array; first: number; offsets: number[] }>();
+  const objectStreams = new Map<number, { data: Uint8Array; first: number; pairs: number[] }>();
   const objectStream = (number: number) => {
     const cached = objectStreams.get(number);
     if (cached) return cached;
     const entry = entries.get(number);
     const found = entry?.kind === "at" ? objectAt(pdf, entry.offset, context) : null;
-    if (!(found?.object instanceof PDFRawStream) || found.number !== number) refuse(MISMATCH);
-    const data = decodePDFRawStream(found.object).decode();
-    const first = numberIn(found.object.dict, "First") ?? 0;
-    const count = numberIn(found.object.dict, "N") ?? 0;
-    const numbers = latin1(data.subarray(0, first)).trim().split(/\s+/).map(Number);
-    const offsets = Array.from({ length: count }, (_, i) => numbers[2 * i + 1] ?? 0);
-    const parsed = { data, first, offsets };
+    const object = found?.object;
+    if (!(object instanceof PDFRawStream) || found?.number !== number) refuse(MISMATCH);
+    const data = decodePDFRawStream(object).decode();
+    const first = numberIn(object.dict, "First") ?? 0;
+    // Am Anfang N Paare aus Objektnummer und Offset ab /First (7.5.7).
+    const pairs = latin1(data.subarray(0, first)).trim().split(/\s+/).map(Number);
+    const parsed = { data, first, pairs };
     objectStreams.set(number, parsed);
     return parsed;
   };
@@ -177,7 +176,7 @@ const resolver = (pdf: Uint8Array, entries: Map<number, Entry>, context: PDFCont
       return found;
     }
     const stream = objectStream(entry.stream);
-    const at = stream.first + (stream.offsets[entry.index] ?? 0);
+    const at = stream.first + (stream.pairs[2 * entry.index + 1] ?? 0);
     return {
       generation: 0,
       object: PDFObjectParser.forBytes(stream.data.subarray(at), context).parseObject(),
@@ -185,16 +184,31 @@ const resolver = (pdf: Uint8Array, entries: Map<number, Entry>, context: PDFCont
   };
 };
 
-const serialized = (object: PDFObject) => {
+const bytesOf = (object: PDFObject): Uint8Array => {
   const buffer = new Uint8Array(object.sizeInBytes());
   object.copyBytesInto(buffer, 0);
-  return latin1(buffer);
+  return buffer;
+};
+
+/** Ob beide Objekte gleich geschrieben werden, Streams mit ihrem Inhalt. */
+const same = (a: PDFObject, b: PDFObject): boolean => {
+  const [x, y] = [bytesOf(a), bytesOf(b)];
+  return x.length === y.length && x.every((byte, i) => byte === y[i]);
+};
+
+/** Objekt- und Querverweis-Streams: pdf-lib löst sie beim Lesen auf und behält sie nicht. */
+const isStructure = (object: PDFObject) => {
+  const type = object instanceof PDFRawStream ? object.dict.get(PDFName.of("Type")) : undefined;
+  return type === PDFName.of("ObjStm") || type === PDFName.of("XRef");
 };
 
 /**
- * Lehnt ab, wenn pdf-libs Sicht von der eines Lesers abweicht: ein anderer Katalog im Trailer oder
- * ein Objekt (außer Streams, die das Update nie neu schreibt), das anders aussieht als das, auf das
- * die Querverweise zeigen.
+ * Macht pdf-libs Sicht zu der eines Lesers, oder lehnt ab. Die Regel ist geschlossen: Jedes Objekt,
+ * auf das ein Eintrag der Querverweise zeigt, ist in pdf-libs Fassung bytegleich vorhanden, Streams
+ * eingeschlossen; ein Objekt- oder Querverweis-Stream hat bei pdf-lib keine Fassung. Was pdf-lib
+ * darüber hinaus gelesen hat (hinter %%EOF, frei, ohne Eintrag), entfernt sie, denn kein Leser
+ * erreicht es. Abgelehnt wird auch ein Eintrag ab /Size (Tabelle 15: Leser „shall“ ihn
+ * ignorieren, Poppler liest ihn doch), ein anderer Katalog als im Trailer und ein /Encrypt dort.
  */
 export const checkAgainstCrossReferences = (
   pdf: Uint8Array,
@@ -203,16 +217,23 @@ export const checkAgainstCrossReferences = (
   trailer: PDFDict,
 ): void => {
   if (context.trailerInfo.Root !== trailer.get(PDFName.of("Root"))) refuse(MISMATCH);
+  if (trailer.has(PDFName.of("Encrypt")))
+    refuse("Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.");
   try {
     const { entries, size } = readEntries(pdf, start, context);
     const resolve = resolver(pdf, entries, context);
+    const reached = new Set<PDFRef>();
     for (const [number, entry] of entries) {
-      if (number >= size) continue;
       const found = resolve(number, entry);
-      if (!found || found.object instanceof PDFStream) continue;
-      const ours = context.lookup(PDFRef.of(number, found.generation));
-      if (!ours || serialized(ours) !== serialized(found.object)) refuse(MISMATCH);
+      if (!found) continue;
+      if (number >= size) refuse(MISMATCH);
+      const ref = PDFRef.of(number, found.generation);
+      const ours = context.lookup(ref);
+      if (isStructure(found.object) ? ours !== undefined : !ours || !same(ours, found.object))
+        refuse(MISMATCH);
+      reached.add(ref);
     }
+    for (const [ref] of context.enumerateIndirectObjects()) if (!reached.has(ref)) context.delete(ref);
   } catch (error) {
     if (isRefusal(error)) throw error;
     refuse(MISMATCH);
