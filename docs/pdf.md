@@ -184,6 +184,9 @@ page, so a field lands where it was placed. After “Request signatures” the r
 link per person to copy and pass on (Schreibzeug sends no email), its state and each person's, the
 PDF as signed so far to download, “Cancel request”, and once it is done a link to the signed PDF.
 
+![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+
 - **The request** (`apps/server/src/signing/`, tables in [Files](files.md#data)) freezes the saved
   version the owner sees and works on its own copy of it: every signature is appended to that copy,
   and the file itself can go on being edited without touching the request. So nothing can change

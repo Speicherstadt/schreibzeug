@@ -282,6 +282,23 @@ for (const scheme of schemes) {
       await shoot(page, "presentation", scheme);
     });
 
+    test("signature-request", async ({ page }) => {
+      const errors = collectErrors(page);
+      await fixAppTime(page, NOW);
+      await page.goto("/");
+      await page.getByRole("link", { name: FORM, exact: true }).click();
+      await expectEditorReady(page, errors);
+      await page
+        .getByRole("menubar")
+        .getByRole("menuitem", { name: en("pdf_menus_annotate"), exact: true })
+        .click();
+      await page.getByRole("menuitem", { name: en("pdf_menus_request_signatures") }).click();
+      // The request Anna made for Clara (requestSignature above), with its link to pass on.
+      await expect(page.getByTestId("signature-request")).toHaveCount(1);
+      await page.waitForTimeout(1_000);
+      await shoot(page, "signature-request", scheme);
+    });
+
     test("pdf", async ({ page }) => {
       const errors = collectErrors(page);
       await page.goto("/");
