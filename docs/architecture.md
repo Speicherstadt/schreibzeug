@@ -39,7 +39,9 @@ same way.
 
 Hono is a thin layer over `Bun.serve`: routing, middleware, Zod validation and a
 typed client (`hc<AppType>`) that takes its types from the server's routes. This client
-gives the web app the same end-to-end types that server functions would. The relay for
+gives the web app the same end-to-end types that server functions would. Replies are also checked
+at run time against the shared Zod schemas in `packages/files-api`; a schema that does not fit
+what the route answers is already a type error. The relay for
 collaboration runs in the same process on Hono's WebSocket upgrade, so the
 access checks for files and editing sessions are in one place.
 

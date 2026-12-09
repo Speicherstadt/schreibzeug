@@ -1,13 +1,12 @@
-import { type ArchivedDocument, nodeIdSchema } from "@schreibzeug/files-api";
+import { type ApiError, type ArchivedDocument, nodeIdSchema } from "@schreibzeug/files-api";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { ArchiveConfig } from "../config";
-import { fail, type Result } from "../result";
 import type { AuthEnv } from "../session/context";
 import { checkPdf, requireArchive, sendToArchive } from "./archive";
 import * as repository from "./repository";
-import { respond, validate } from "./routes";
+import { refuse, validate } from "./routes";
 import type { StoreDeps } from "./store";
 
 export type ArchiveDeps = StoreDeps & {
@@ -52,19 +51,19 @@ export const archiveRoutes = ({ db, blobs, maxUploadBytes, archive, archiveTimeo
     validate("form", archiveForm),
     async (c) => {
       const configured = requireArchive(archive);
-      if (!configured.ok) return respond(c, configured, () => null);
+      if (!configured.ok) return refuse(c, configured.error);
       const { id } = c.req.valid("param");
       const { pdf, original, version: wanted } = c.req.valid("form");
       const user = c.var.user.id;
       const access = repository.requireFile(db, user, id, "edit");
-      if (!access.ok) return respond(c, access, () => null);
-      if (!pdf && original !== "true") return respond(c, fail("invalid", NOTHING), () => null);
-      if (access.value.node.version !== wanted) return respond(c, fail("conflict", CHANGED), () => null);
+      if (!access.ok) return refuse(c, access.error);
+      if (!pdf && original !== "true") return refuse(c, { kind: "invalid", message: NOTHING });
+      if (access.value.node.version !== wanted) return refuse(c, { kind: "conflict", message: CHANGED });
       const found = repository.findVersion(db, user, id, wanted);
-      if (!found.ok) return respond(c, found, () => null);
+      if (!found.ok) return refuse(c, found.error);
       const { file, version } = found.value;
       const pdfBytes = pdf ? checkPdf(new Uint8Array(await pdf.arrayBuffer())) : null;
-      if (pdfBytes && !pdfBytes.ok) return respond(c, pdfBytes, () => null);
+      if (pdfBytes && !pdfBytes.ok) return refuse(c, pdfBytes.error);
 
       const files = [
         ...(pdfBytes
@@ -99,7 +98,7 @@ export const archiveRoutes = ({ db, blobs, maxUploadBytes, archive, archiveTimeo
           { name: item.name, mime: item.mime, bytes: await item.bytes() },
           options,
         );
-        if (!sent.ok) return respond(c, partly(sent, documents), () => null);
+        if (!sent.ok) return refuse(c, partly(sent.error, documents));
         documents.push({ kind: item.kind, name: item.name, ...sent.value });
         // What the archive holds stays among the versions (thinning.ts).
         if (documents.length === 1 && !version.kept) repository.keepVersion(db, user, id, wanted, true);
@@ -109,7 +108,7 @@ export const archiveRoutes = ({ db, blobs, maxUploadBytes, archive, archiveTimeo
   );
 
 /** A failure after a document already went: the person must know it is in the archive. */
-const partly = <T>(failure: Result<T>, sent: readonly ArchivedDocument[]): Result<T> =>
-  failure.ok || sent.length === 0
-    ? failure
-    : fail(failure.error.kind, `Das PDF liegt im Archiv, das Original nicht: ${failure.error.message}`);
+const partly = (error: ApiError, sent: readonly ArchivedDocument[]): ApiError =>
+  sent.length === 0
+    ? error
+    : { kind: error.kind, message: `Das PDF liegt im Archiv, das Original nicht: ${error.message}` };
