@@ -72,9 +72,9 @@ the [backup](installation.md#backups) checks its blobs.
 
 ### Who saved a version { #version-authors }
 
-Every version records the account that saved, uploaded, copied or restored it (`author_id`), and
-whether that came with a [personal access token](mcp.md) (`via_token`), as from an MCP client,
-rather than from the app. In shared editing that is the person whose editor saved; an edit an MCP
+Every version records the account that saved, created, uploaded, imported, copied or restored it
+(`author_id`), and whether that came with a [personal access token](mcp.md) (`via_token`), as
+from an MCP client, rather than from the app. In shared editing that is the person whose editor saved; an edit an MCP
 client makes in an [open tab](mcp.md#editing-in-the-open-tab) is saved by that tab, so it shows as
 the person. Versions saved before the migration `0008_version_authors` have no author, and a
 deleted account leaves its versions without one.
