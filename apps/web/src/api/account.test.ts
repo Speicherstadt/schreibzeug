@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountMessage } from "./account";
+import { accountMessage, isWrongPassword } from "./account";
 
 describe("accountMessage", () => {
   it("says what went wrong with a password change in the interface's words", () => {
@@ -24,5 +24,14 @@ describe("accountMessage", () => {
     expect(accountMessage({ code: "SOMETHING_NEW", status: 400 })).toBe(
       "Das hat nicht geklappt. Bitte versuche es noch einmal.",
     );
+  });
+});
+
+describe("isWrongPassword", () => {
+  it("tells a wrong current password from other failures of an account request", () => {
+    expect(isWrongPassword(new Error("x", { cause: "INVALID_PASSWORD" }))).toBe(true);
+    expect(isWrongPassword(new Error("x", { cause: "PASSWORD_TOO_SHORT" }))).toBe(false);
+    expect(isWrongPassword(new Error("x"))).toBe(false);
+    expect(isWrongPassword(null)).toBe(false);
   });
 });

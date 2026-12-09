@@ -69,14 +69,28 @@ test("changes the password in the settings and signs out the other devices", asy
   await repeat.fill("ein-ganz-neues-passwort");
   await change.click();
   await expect(section.getByRole("alert")).toHaveText("Das aktuelle Passwort stimmt nicht.");
+  // Die Meldung hängt an ihrem Feld: angesagt mit dem Feld und sichtbar an seinem Rahmen.
+  await expect(current).toBeFocused();
+  await expect(current).toHaveAttribute("aria-invalid", "true");
+  await expect(current).toHaveAccessibleDescription("Das aktuelle Passwort stimmt nicht.");
+  const border = (field: typeof current) => field.evaluate((input) => getComputedStyle(input).borderColor);
+  expect(await border(current)).not.toBe(await border(next));
 
   await current.fill(anna.password);
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  await expect(current).not.toHaveAttribute("aria-invalid", "true");
   await repeat.fill("ein-anderes-passwort");
   await change.click();
   await expect(section.getByRole("alert")).toHaveText("Die beiden neuen Passwörter sind verschieden.");
   await expect(repeat).toBeFocused();
+  await expect(repeat).toHaveAttribute("aria-invalid", "true");
+  await expect(repeat).toHaveAccessibleDescription("Die beiden neuen Passwörter sind verschieden.");
+  expect(await border(repeat)).not.toBe(await border(next));
 
+  // Beim Korrigieren verschwindet die Meldung, nicht erst beim nächsten Absenden.
   await repeat.fill("ein-ganz-neues-passwort");
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  await expect(repeat).not.toHaveAttribute("aria-invalid", "true");
   await change.click();
   await expect(section.getByRole("status")).toHaveText(
     "Passwort geändert. Deine anderen Geräte sind abgemeldet.",
@@ -140,4 +154,32 @@ test("sends a password change once, however often it is submitted while it runs"
     "Passwort geändert. Deine anderen Geräte sind abgemeldet.",
   );
   expect(sent).toBe(1);
+});
+
+test("leaves the focus on the button and no field marked when the server says to wait", async ({
+  page,
+}, testInfo) => {
+  const anna = credentialsFor(testInfo);
+  await signUp(page, anna);
+  await page.goto("/settings");
+  const section = page.getByRole("region", { name: "Passwort" });
+  const current = section.getByLabel("Aktuelles Passwort");
+  await current.fill(anna.password);
+  await section.getByLabel("Neues Passwort", { exact: true }).fill("ein-ganz-neues-passwort");
+  await section.getByLabel("Neues Passwort wiederholen").fill("ein-ganz-neues-passwort");
+  // Better Auths Rate-Limit antwortet 429 ohne Code (api/rate-limiter).
+  await page.route("**/api/auth/change-password", (route) =>
+    route.fulfill({
+      status: 429,
+      contentType: "application/json",
+      body: JSON.stringify({ message: "Too many requests. Please try again later." }),
+    }),
+  );
+  const change = section.getByRole("button", { name: "Passwort ändern" });
+  await change.focus();
+  await page.keyboard.press("Enter");
+  await expect(section.getByRole("alert")).toHaveText("Zu viele Versuche. Bitte warte einen Moment.");
+  // Am aktuellen Passwort liegt es nicht: kein Sprung dorthin, keine Markierung.
+  await expect(change).toBeFocused();
+  await expect(current).not.toHaveAttribute("aria-invalid", "true");
 });
