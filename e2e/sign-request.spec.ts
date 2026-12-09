@@ -260,14 +260,15 @@ test("says at each person what is missing, and focuses the first gap", async ({ 
   await expect(dialog.getByRole("status")).toHaveText("Vorgang angelegt. Gib die Links unten weiter.");
 });
 
-test("turns a page as a reader does, top left goes top right at 90 degrees", async ({ page }, testInfo) => {
-  test.setTimeout(180_000);
-  // Ein schwarzes Quadrat oben links der ungedrehten Seite (600 × 400); um 90° im Uhrzeigersinn gedreht
-  // (Tabelle 30) liegt es oben rechts.
+/**
+ * Ein schwarzes Quadrat oben links der ungedrehten Seite (600 × 400), um `rotation` im Uhrzeigersinn
+ * gedreht (Tabelle 30): welche Ecken des Seitenbilds im Dialog dunkel und welche weiß sind.
+ */
+const cornersOf = async (page: Page, testInfo: import("@playwright/test").TestInfo, rotation: number) => {
   const doc = await PDFDocument.create();
   const turned = doc.addPage([600, 400]);
   turned.drawRectangle({ x: 0, y: 300, width: 100, height: 100 });
-  turned.setRotation(degrees(90));
+  turned.setRotation(degrees(rotation));
   const path = testInfo.outputPath("ecke.pdf");
   const { writeFile } = await import("node:fs/promises");
   await writeFile(path, await doc.save());
@@ -284,13 +285,35 @@ test("turns a page as a reader does, top left goes top right at 90 degrees", asy
     const context = canvas.getContext("2d");
     context?.drawImage(picture, 0, 0);
     const at = (x: number, y: number) =>
-      context?.getImageData(x * canvas.width, y * canvas.height, 1, 1).data[0];
-    return { topLeft: at(0.05, 0.05), topRight: at(0.95, 0.05), bottomLeft: at(0.05, 0.95) };
+      context?.getImageData(x * canvas.width, y * canvas.height, 1, 1).data[0] ?? 255;
+    return {
+      topLeft: at(0.05, 0.05),
+      topRight: at(0.95, 0.05),
+      bottomLeft: at(0.05, 0.95),
+      bottomRight: at(0.95, 0.95),
+    };
   });
-  expect(corners.topRight).toBeLessThan(80);
-  expect(corners.topLeft).toBeGreaterThan(200);
-  expect(corners.bottomLeft).toBeGreaterThan(200);
-});
+  return Object.fromEntries(
+    Object.entries(corners).map(([corner, red]) => [
+      corner,
+      red < 80 ? "dark" : red > 200 ? "white" : "grey",
+    ]),
+  );
+};
+
+for (const [rotation, corner] of [
+  [90, "topRight"],
+  [180, "bottomRight"],
+  [270, "bottomLeft"],
+] as const) {
+  test(`turns a page as a reader does, top left goes ${corner} at ${rotation} degrees`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const white = { topLeft: "white", topRight: "white", bottomLeft: "white", bottomRight: "white" };
+    expect(await cornersOf(page, testInfo, rotation)).toEqual({ ...white, [corner]: "dark" });
+  });
+}
 
 test("offers a page inserted since the PDF was opened as a white page to place fields on", async ({
   page,
