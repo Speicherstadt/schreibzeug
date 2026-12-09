@@ -184,6 +184,59 @@ const resolver = (pdf: Uint8Array, entries: Map<number, Entry>, context: PDFCont
   };
 };
 
+/**
+ * Linearisiert ist eine Datei, deren erstes Objekt in den ersten 1024 Bytes ein Wörterbuch mit
+ * /Linearized und /L gleich der Dateilänge ist (F.3.3, Tabelle F.1: „A mismatch indicates that the
+ * file is not linearized“). Ein Leser liest dann die Tabelle direkt dahinter und springt über /T in
+ * die Haupttabelle. Beides muss dorthin führen, wohin auch startxref und /Prev führen: startxref auf
+ * die Tabelle der ersten Seite (F.3.11), /T auf den ersten Eintrag der Haupttabelle bei /Prev,
+ * bei einem Querverweis-Stream auf ihn selbst (Tabelle F.1).
+ */
+const checkLinearization = (pdf: Uint8Array, context: PDFContext, start: number, trailer: PDFDict) => {
+  const head = latin1(pdf.subarray(0, 2048));
+  const first = /\d+\s+\d+\s+obj\b/.exec(head);
+  if (!first || first.index >= 1024) return;
+  const dict = objectAt(pdf, first.index, context)?.object;
+  if (!(dict instanceof PDFDict) || !dict.has(PDFName.of("Linearized"))) return;
+  if (numberIn(dict, "L") !== pdf.length) return;
+  const endobj = head.indexOf("endobj", first.index);
+  const firstPage =
+    endobj < 0 ? -1 : endobj + "endobj".length + (/^\s*/.exec(head.slice(endobj + 6))?.[0].length ?? 0);
+  if (firstPage !== start) refuse(MISMATCH);
+  const [main, t] = [numberIn(trailer, "Prev"), numberIn(dict, "T")];
+  if (main === undefined || t === undefined || t >= pdf.length) refuse(MISMATCH);
+  const table = latin1(pdf.subarray(main, main + 4)) === "xref";
+  // Tabelle F.1 nennt den Leerraum vor dem ersten Eintrag; manche Schreiber zeigen auf den Eintrag
+  // selbst. Beides führt zum ersten Eintrag dieser Tabelle, alles andere nicht.
+  const atFirstEntry =
+    /^xref\s+0\s+\d+\s*$/.test(latin1(pdf.subarray(main, t))) &&
+    /^\s*0{10} 65535 f/.test(latin1(pdf.subarray(t, t + 32)));
+  if (table ? !atFirstEntry : t !== main) refuse(MISMATCH);
+};
+
+/**
+ * Wo ein Leser die Querverweise sonst betreten könnte, muss er an derselben Stelle ankommen wie über
+ * das letzte startxref: Der Header steht bei Byte 0 (7.5.2; Acrobat rechnet Offsets sonst ab dem
+ * Header), hinter dem letzten %%EOF steht nur Leerraum (7.5.5; Leser suchen startxref am Ende), und
+ * ein linearisiertes PDF verweist auf dieselben Tabellen.
+ */
+export const checkEntryPoints = (
+  pdf: Uint8Array,
+  context: PDFContext,
+  start: number,
+  trailer: PDFDict,
+): void => {
+  if (latin1(pdf.subarray(0, 5)) !== "%PDF-") refuse(MISMATCH);
+  if (!/startxref\s+\d+\s+%%EOF\s*$/.test(latin1(pdf.subarray(Math.max(0, pdf.length - 1024)))))
+    refuse(MISMATCH);
+  try {
+    checkLinearization(pdf, context, start, trailer);
+  } catch (error) {
+    if (isRefusal(error)) throw error;
+    refuse(MISMATCH);
+  }
+};
+
 const bytesOf = (object: PDFObject): Uint8Array => {
   const buffer = new Uint8Array(object.sizeInBytes());
   object.copyBytesInto(buffer, 0);

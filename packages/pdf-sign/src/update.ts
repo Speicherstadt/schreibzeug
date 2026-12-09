@@ -18,7 +18,7 @@ import {
 } from "pdf-lib";
 import { latin1, toBinary } from "./bytes";
 import { refuse } from "./refusal";
-import { checkAgainstCrossReferences, tableTrailerAt } from "./xref";
+import { checkAgainstCrossReferences, checkEntryPoints, tableTrailerAt } from "./xref";
 
 /**
  * Ein inkrementelles Update (ISO 32000-1 7.5.6): Die geänderten und neuen Objekte kommen hinter die
@@ -74,6 +74,7 @@ export const openForUpdate = async (pdf: Uint8Array): Promise<OpenedForUpdate> =
   const doc = await PDFDocument.load(pdf, { updateMetadata: false, ignoreEncryption: true });
   if (doc.isEncrypted) refuse("Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.");
   const previous = previousSection(pdf, doc.context);
+  checkEntryPoints(pdf, doc.context, previous.offset, previous.trailer);
   checkAgainstCrossReferences(pdf, doc.context, previous.offset, previous.trailer);
   const size = previous.trailer.lookupMaybe(PDFName.of("Size"), PDFNumber)?.asNumber() ?? 0;
   doc.context.largestObjectNumber = Math.max(doc.context.largestObjectNumber, size - 1);

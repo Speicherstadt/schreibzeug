@@ -73,9 +73,10 @@ const linearisiertMitZweiSichten = () => {
  * ersten Seite für 7 und den Hinweis-Stream 8 mit /Prev auf die Haupttabelle (F.3.4), die Objekte,
  * am Ende die Haupttabelle für 0 bis 6 mit nur /Size, deren startxref auf die Tabelle der ersten
  * Seite zeigt (F.3.11). /T ist die Stelle vor dem ersten Eintrag der Haupttabelle (Tabelle F.1);
- * `t` verschiebt sie für den Angriff.
+ * `t` verschiebt sie für den Angriff. Mit `shadow` hängt ein Update eine zweite Fassung von Seite 4
+ * an, dessen /Prev die Tabelle der ersten Seite überspringt, und /L zählt es mit.
  */
-const linearisiert = (t = 0) => {
+const linearisiert = (t = 0, shadow = false) => {
   let [length, firstPage, main, hint] = [0, 0, 0, 0];
   let out = "";
   for (let round = 0; round < 6; round++) {
@@ -97,6 +98,12 @@ const linearisiert = (t = 0) => {
     main = out.length;
     out += `xref\n0 7\n0000000000 65535 f \n${[1, 2, 3, 4, 5, 6].map((n) => row(offsets[n] ?? 0)).join("")}`;
     out += `trailer\n<< /Size 7 >>\nstartxref\n${firstPage}\n%%EOF\n`;
+    if (shadow) {
+      const page4 = out.length;
+      out += `4 0 obj\n${page(6)}\nendobj\n`;
+      const update = out.length;
+      out += `xref\n4 1\n${row(page4)}trailer\n<< /Size 9 /Root 1 0 R /Prev ${main} >>\nstartxref\n${update}\n%%EOF\n`;
+    }
     length = out.length;
   }
   return ascii(out);
@@ -156,6 +163,15 @@ describe("ein linearisiertes PDF nach Anhang F.3", () => {
     if (!twice.ok) throw new Error(twice.error);
     expect(checkSignatures(twice.value).map((check) => check.intact)).toEqual([true, true]);
     if (withPoppler) expect(poppler("pdftotext", twice.value)).toContain("Preis 1000");
+  });
+
+  it("lehnt es ab, wenn startxref nicht auf die Tabelle der ersten Seite zeigt", async () => {
+    const pdf = linearisiert(0, true);
+    if (withPoppler) {
+      expect(poppler("pdftotext", pdf)).toContain("Preis 1000");
+      expect(poppler("pdftotext", pdf)).not.toContain("Preis 900000");
+    }
+    expect(await sign(pdf)).toEqual(REFUSED);
   });
 
   it("lehnt es ab, wenn /T nicht vor den ersten Eintrag der Haupttabelle zeigt", async () => {
