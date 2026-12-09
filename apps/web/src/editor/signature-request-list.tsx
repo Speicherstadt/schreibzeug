@@ -233,45 +233,49 @@ const SignerItem = ({
   turn: boolean | null;
   open: boolean;
   onCopied: RequestListProps["onCopied"];
-}) => (
-  <li className="flex flex-col gap-1 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
-    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-      <span className="min-w-0 truncate">
-        {number !== null && `${number}. `}
-        {signer.name} <span className="text-[var(--muted-foreground)]">{signer.email}</span>
+}) => {
+  const pending = open && signer.status === "pending";
+  return (
+    <li className="flex flex-col gap-1 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <span className="min-w-0 truncate">
+          {number !== null && `${number}. `}
+          {signer.name} <span className="text-[var(--muted-foreground)]">{signer.email}</span>
+        </span>
+        {/* „offen“ nur, solange die Person noch unterschreiben kann. */}
+        {(open || signer.status !== "pending") && (
+          <span className={`text-xs ${turn ? "font-medium" : "text-[var(--muted-foreground)]"}`}>
+            {turn === null || signer.status !== "pending"
+              ? SIGNER_STATUS[signer.status]()
+              : turn
+                ? m.signature_request_list_turn()
+                : m.signature_request_list_waiting()}
+          </span>
+        )}
       </span>
-      {/* „offen“ nur, solange die Person noch unterschreiben kann. */}
-      {(open || signer.status !== "pending") && (
-        <span className={`text-xs ${turn ? "font-medium" : "text-[var(--muted-foreground)]"}`}>
-          {turn === null || signer.status !== "pending"
-            ? SIGNER_STATUS[signer.status]()
-            : turn
-              ? m.signature_request_list_turn()
-              : m.signature_request_list_waiting()}
+      <span className="hidden flex-1 sm:block" />
+      {pending && (
+        <span className="flex min-w-0 items-center gap-1">
+          <input
+            readOnly
+            value={signUrl(signer.token)}
+            aria-label={m.signature_request_list_link({ name: signer.name })}
+            data-sign-link={signer.token}
+            className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 font-mono text-xs sm:w-56 sm:flex-none"
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          <CopyButton
+            url={signUrl(signer.token)}
+            label={m.signature_request_list_copy({ name: signer.name })}
+            onCopied={(copied) => onCopied(signer.name, copied)}
+          />
         </span>
       )}
-    </span>
-    <span className="hidden flex-1 sm:block" />
-    {open && signer.status === "pending" && (
-      <span className="flex min-w-0 items-center gap-1">
-        <input
-          readOnly
-          value={signUrl(signer.token)}
-          aria-label={m.signature_request_list_link({ name: signer.name })}
-          data-sign-link={signer.token}
-          className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 font-mono text-xs sm:w-56 sm:flex-none"
-          onFocus={(event) => event.currentTarget.select()}
-        />
-        <CopyButton
-          url={signUrl(signer.token)}
-          label={m.signature_request_list_copy({ name: signer.name })}
-          onCopied={(copied) => onCopied(signer.name, copied)}
-        />
-      </span>
-    )}
-    {open && signer.status === "pending" && <SignHere signer={signer} />}
-  </li>
-);
+      {/* Wer der Reihe nach noch wartet, könnte an diesem Gerät nur lesen, dass er wartet. */}
+      {pending && turn !== false && <SignHere signer={signer} />}
+    </li>
+  );
+};
 
 /**
  * Die Seite des Links in einem neuen Tab, um das Gerät der Person zu geben, die vor Ort unterschreibt
