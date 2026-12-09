@@ -299,8 +299,15 @@ describe("POST /files/:id/archive", () => {
         ? Response.json({ id: "pdf-1" }, { status: 201 })
         : Response.json({ fehler: "nein" }, { status: 401 });
     const file = await upload("Halb.docx");
-    const message = await expectError(await archive(file, { original: true }), 502, "upstream_refused");
-    expect(message).toContain("Das PDF liegt im Archiv");
+    const reply = await archive(file, { original: true });
+    expect(reply.status).toBe(502);
+    const { error } = (await reply.json()) as { error: { message: string } };
+    expect(error).toMatchObject({
+      kind: "upstream_refused",
+      code: "archive_partly",
+      cause: { code: "archive_refused" },
+    });
+    expect(error.message).toContain("Das PDF liegt im Archiv");
     expect(await keptOf(file)).toBe(true);
   });
 

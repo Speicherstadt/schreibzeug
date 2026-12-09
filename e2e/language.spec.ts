@@ -84,6 +84,14 @@ test.describe("language", () => {
     );
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
+    await page.getByRole("button", { name: "Share Old", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Account email").fill("nobody@example.org");
+    await dialog.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("No account with this email address.");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
     await row(page, "hello.docx")
       .getByRole("button", { name: "Actions for hello.docx", exact: true })
       .click();

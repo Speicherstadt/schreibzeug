@@ -71,7 +71,7 @@ describe("expectBytes", () => {
 describe("messageOf", () => {
   afterEach(() => overwriteGetLocale(() => "de"));
 
-  const failed = (error: Record<string, string>) =>
+  const failed = (error: Record<string, unknown>) =>
     expectOk(reply(409, { error })).catch((caught: unknown) => caught);
 
   it("says the server is unreachable when fetch itself failed", () => {
@@ -100,6 +100,19 @@ describe("messageOf", () => {
       message: "Ein Feld liegt auf einer Seite, die das PDF nicht hat.",
     });
     expect(messageOf(error)).toBe("A field is on a page the PDF does not have.");
+  });
+
+  it("says why only the PDF went to the archive, with the reason in the interface's language", async () => {
+    overwriteGetLocale(() => "en");
+    const error = await failed({
+      kind: "upstream_refused",
+      code: "archive_partly",
+      message: "Das PDF liegt im Archiv, das Original nicht: Das Archiv hat …",
+      cause: { code: "archive_refused", message: "Das Archiv hat …" },
+    });
+    expect(messageOf(error)).toBe(
+      "The PDF is in the archive, the original is not: The archive refused this server’s access. The administrator needs to check the key for the archive.",
+    );
   });
 
   it("passes the server's message on for an error without a code, or with one it does not know", async () => {
