@@ -88,7 +88,7 @@ describe("Runde 9: /Size des Updates aus einem Objekt, das keine Tabelle nennt",
       );
     expect(await signPdf(withSize(8_388_609), id.value, { date: new Date() })).toEqual({
       ok: false,
-      error: "Das PDF nennt mehr Objekte, als ein PDF haben kann (/Size); Schreibzeug signiert es nicht.",
+      code: "too_many_objects", error: "Das PDF nennt mehr Objekte, als ein PDF haben kann (/Size); Schreibzeug signiert es nicht.",
     });
     // Knapp darunter: Die neuen Objekte gingen über die Grenze.
     expect((await signPdf(withSize(8_388_607), id.value, { date: new Date() })).ok).toBe(false);

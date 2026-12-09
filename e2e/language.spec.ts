@@ -1,5 +1,8 @@
+import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { credentialsFor, expectEditorReady, openOwnFolder, signUp } from "./app";
+import { credentialsFor, expectEditorReady, openOwnFolder, row, signUp } from "./app";
+
+const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 
 /** A page whose browser asks for English (the other specs run in a German one). */
 const englishPage = async (browser: import("@playwright/test").Browser): Promise<Page> => {
@@ -51,6 +54,39 @@ test.describe("language", () => {
     await expect(
       page.getByRole("menu", { name: "Insert" }).getByRole("menuitem", { name: "Comment" }),
     ).toBeVisible();
+    await page.context().close();
+  });
+
+  test("says the server's errors in English and names a copy in English", async ({ browser }, testInfo) => {
+    const page = await englishPage(browser);
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+
+    await page.getByTestId("upload-input").setInputFiles(helloDocx);
+    await expect(row(page, "hello.docx")).toBeVisible();
+    await page.getByTestId("upload-input").setInputFiles(helloDocx);
+    await expect(page.getByRole("alert")).toContainText(
+      "hello.docx: There is already something with this name in this folder.",
+    );
+
+    for (const name of ["Old", "Taken"]) {
+      await page.getByRole("button", { name: "New folder" }).click();
+      await page.getByLabel("Folder name").fill(name);
+      await page.getByRole("button", { name: "Create", exact: true }).click();
+      await expect(row(page, name)).toBeVisible();
+    }
+    await row(page, "Old").getByRole("button", { name: "Actions for Old", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    await page.getByLabel("New name").fill("Taken");
+    await page.getByRole("button", { name: "Rename", exact: true }).click();
+    await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(
+      "There is already something with this name in this folder.",
+    );
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
+    await row(page, "hello.docx").getByRole("button", { name: "Actions for hello.docx", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Make a copy", exact: true }).click();
+    await expect(row(page, "hello (Copy).docx")).toBeVisible();
     await page.context().close();
   });
 });

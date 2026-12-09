@@ -107,10 +107,11 @@ const archive = (
   return call(on, `/api/files/${file.id}/archive`, cookie, { method: "POST", body: form });
 };
 
-const expectError = async (response: Response, status: number, kind: string) => {
+/** `code`: which of the server's messages (files-api API_MESSAGES), for the app to say in its own words. */
+const expectError = async (response: Response, status: number, kind: string, code?: string) => {
   expect(response.status).toBe(status);
   const body = (await response.json()) as { error: { kind: string; message: string } };
-  expect(body).toMatchObject({ error: { kind } });
+  expect(body).toMatchObject({ error: { kind, ...(code ? { code } : {}) } });
   return body.error.message;
 };
 
@@ -182,11 +183,12 @@ describe("POST /files/:id/archive", () => {
 
   it("refuses nothing to send, and what is no PDF, before it sends anything", async () => {
     const file = await upload("Leer.docx");
-    await expectError(await archive(file, { pdf: null }), 400, "invalid");
+    await expectError(await archive(file, { pdf: null }), 400, "invalid", "archive_nothing_chosen");
     await expectError(
       await archive(file, { pdf: new TextEncoder().encode("<html></html>") }),
       400,
       "invalid",
+      "not_a_pdf",
     );
     expect(received).toEqual([]);
   });
@@ -195,14 +197,19 @@ describe("POST /files/:id/archive", () => {
     const file = await upload("Groß.docx");
     const large = new Uint8Array(MAX_UPLOAD_BYTES + 128 * 1024);
     large.set(PDF);
-    await expectError(await archive(file, { pdf: large }), 413, "too_large");
+    await expectError(await archive(file, { pdf: large }), 413, "too_large", "pdf_too_large");
     expect(received).toEqual([]);
   });
 
   it("answers 404 and sends nothing without an archive set up", async () => {
     const cookie = await unconfigured.signUp("Ohne");
     const file = await upload("Ohne.docx", unconfigured, cookie);
-    await expectError(await archive(file, {}, { on: unconfigured, cookie }), 404, "not_found");
+    await expectError(
+      await archive(file, {}, { on: unconfigured, cookie }),
+      404,
+      "not_found",
+      "archive_not_set_up",
+    );
     expect(received).toEqual([]);
   });
 
@@ -236,7 +243,7 @@ describe("POST /files/:id/archive", () => {
     for (const status of [401, 403]) {
       answer = () => Response.json({ fehler: "Token ungültig" }, { status });
       const file = await upload(`Abgelehnt ${status}.docx`);
-      const message = await expectError(await archive(file), 502, "upstream_refused");
+      const message = await expectError(await archive(file), 502, "upstream_refused", "archive_refused");
       expect(message).toContain("Verwaltung");
       expect(await keptOf(file)).toBe(false);
     }
@@ -244,7 +251,7 @@ describe("POST /files/:id/archive", () => {
 
   it("passes on that the archive found the file too large", async () => {
     answer = () => Response.json({ fehler: "Datei zu groß" }, { status: 413 });
-    await expectError(await archive(await upload("Zu groß.docx")), 413, "too_large");
+    await expectError(await archive(await upload("Zu groß.docx")), 413, "too_large", "archive_too_large");
   });
 
   it("does not follow a redirect, so the token reaches no other host", async () => {

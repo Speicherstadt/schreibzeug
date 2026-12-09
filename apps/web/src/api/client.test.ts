@@ -1,6 +1,7 @@
 import { folderListingSchema, nodeSchema } from "@schreibzeug/files-api";
-import { describe, expect, it } from "vitest";
-import { createApiClient, expectBytes, expectJson, isApiFailure, messageOf } from "./client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { overwriteGetLocale } from "../paraglide/runtime";
+import { createApiClient, expectBytes, expectJson, expectOk, isApiFailure, messageOf } from "./client";
 
 const reply = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -68,7 +69,60 @@ describe("expectBytes", () => {
 });
 
 describe("messageOf", () => {
+  afterEach(() => overwriteGetLocale(() => "de"));
+
+  const failed = (error: Record<string, string>) =>
+    expectOk(reply(409, { error })).catch((caught: unknown) => caught);
+
   it("says the server is unreachable when fetch itself failed", () => {
     expect(messageOf(new TypeError("Failed to fetch"))).toBe("Der Server ist nicht erreichbar.");
+  });
+
+  it("says an error the server names by its code in the interface's language", async () => {
+    overwriteGetLocale(() => "en");
+    const error = await failed({
+      kind: "name_taken",
+      code: "name_taken",
+      message: "In diesem Ordner gibt es schon etwas mit diesem Namen.",
+    });
+    expect(messageOf(error)).toBe("There is already something with this name in this folder.");
+    expect((error as Error).message).toBe("There is already something with this name in this folder.");
+    expect(error).toMatchObject({ error: { message: "In diesem Ordner gibt es schon etwas mit diesem Namen." } });
+  });
+
+  it("says a refusal of the PDF signing in the interface's language too", async () => {
+    overwriteGetLocale(() => "en");
+    const error = await failed({
+      kind: "invalid",
+      code: "page_missing",
+      message: "Ein Feld liegt auf einer Seite, die das PDF nicht hat.",
+    });
+    expect(messageOf(error)).toBe("A field is on a page the PDF does not have.");
+  });
+
+  it("passes the server's message on for an error without a code, or with one it does not know", async () => {
+    overwriteGetLocale(() => "en");
+    expect(messageOf(await failed({ kind: "invalid", message: "Nichts zu ändern." }))).toBe("Nichts zu ändern.");
+    const newer = await failed({ kind: "conflict", code: "from_a_newer_server", message: "Neu." });
+    expect(messageOf(newer)).toBe("Neu.");
+    expect((newer as Error).message).toBe("Neu.");
+  });
+});
+
+describe("createApiClient", () => {
+  afterEach(() => {
+    overwriteGetLocale(() => "de");
+    vi.unstubAllGlobals();
+  });
+
+  it("asks for the interface's language, so the server names a copy in it", async () => {
+    overwriteGetLocale(() => "en");
+    const sent: Request[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(new Request(input, init));
+      return Response.json(node, { status: 201 });
+    });
+    await createApiClient("http://localhost").files[":id"].copy.$post({ param: { id: node.id } });
+    expect(sent[0]?.headers.get("accept-language")).toBe("en");
   });
 });

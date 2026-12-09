@@ -43,12 +43,18 @@ describe("readIdentity", () => {
 
   it("says when the password is wrong", async () => {
     const read = await readIdentity(p12, "falsch");
-    expect(read).toEqual({ ok: false, error: "Das Passwort passt nicht zur Zertifikatsdatei." });
+    expect(read).toEqual({ ok: false, code: "wrong_password", error: "Das Passwort passt nicht zur Zertifikatsdatei." });
   });
 
   it("says when the file is no certificate", async () => {
     const read = await readIdentity(new Uint8Array([1, 2, 3]), "geheim");
-    expect(read.ok).toBe(false);
+    // `detail`: what the certificate library said, for the interface's own sentence around it.
+    expect(read).toMatchObject({
+      ok: false,
+      code: "certificate_unreadable",
+      detail: expect.stringMatching(/\S/),
+      error: expect.stringContaining("Die Zertifikatsdatei lässt sich nicht lesen:"),
+    });
   });
 });
 
