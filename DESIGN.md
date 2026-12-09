@@ -70,8 +70,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
   einer Wahl geht der Fokus zurück auf den `MenuButton`.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
-  (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, für Kopien und Fehler auch
-  sichtbar), Ordner oben. Je Zeile höchstens ein
+  (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, für Kopien auch sichtbar;
+  Fehler darunter als `role="alert"`), Ordner oben. Je Zeile höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere, damit die Zeile auf 360 px passt; unter `sm` sind
   die Knöpfe 44 px groß (`TOUCH_SIZE`).
 
