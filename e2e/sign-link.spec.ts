@@ -153,6 +153,38 @@ test("someone declines, and the request ends for everyone", async ({ page, brows
   await expect(guest.getByRole("alert")).toHaveText(INVALID);
 });
 
+test("closing the dialog while the decline is on its way still says it was declined", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const guest = await guestPage(browser, baseURL);
+  // Die Ablehnung braucht, bis die Person den Dialog schließt; ankommen tut sie trotzdem.
+  let release = () => {};
+  const closed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await guest.route("**/api/sign/*/decline", async (route) => {
+    await closed;
+    await route.continue();
+  });
+  await guest.goto(`/sign/${request.signers[1]?.token}`);
+  await guest.getByRole("button", { name: "Ablehnen …" }).click();
+  const sent = guest.waitForRequest("**/api/sign/*/decline");
+  await guest.getByRole("button", { name: "Ablehnen", exact: true }).click();
+  await sent;
+  await guest.keyboard.press("Escape");
+  const answered = guest.waitForResponse("**/api/sign/*/decline");
+  release();
+  expect((await answered).ok()).toBe(true);
+
+  // Der Server hat abgelehnt; die Seite darf nicht weiter zum Unterschreiben einladen.
+  await expect(guest.getByTestId("signing-done")).toHaveText(
+    "Du hast abgelehnt. Anna Berger sieht das; dieser Link gilt jetzt nicht mehr.",
+  );
+});
+
 test("a link that does not hold says so, without asking anyone to sign in", async ({ browser, baseURL }) => {
   const guest = await guestPage(browser, baseURL);
   await guest.goto("/sign/erfunden");

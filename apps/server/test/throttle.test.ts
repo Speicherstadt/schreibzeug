@@ -21,14 +21,27 @@ describe("a throttle", () => {
     expect(performance.now() - start).toBeLessThan(500);
   });
 
-  it("keeps at most so many keys, forgetting the oldest first", () => {
-    const throttle = createThrottle({ limit: 1, windowMs: 60_000, maxKeys: 2 });
+  it("keeps at most so many keys, forgetting the older half first", () => {
+    const throttle = createThrottle({ limit: 1, windowMs: 60_000, maxKeys: 4 });
     expect(throttle("a", 0)).toEqual({ allowed: true });
     expect(throttle("a", 1)).toMatchObject({ allowed: false });
-    throttle("b", 2);
-    throttle("c", 3);
-    // „a“ ist vergessen und beginnt neu; „c“, eben erst gezählt, nicht.
-    expect(throttle("a", 4)).toEqual({ allowed: true });
-    expect(throttle("c", 5)).toMatchObject({ allowed: false });
+    for (const [key, now] of [
+      ["b", 2],
+      ["c", 3],
+      ["d", 4],
+    ] as const)
+      throttle(key, now);
+    // „a“ und „b“ sind vergessen, „a“ beginnt neu; „c“, eben erst gezählt, nicht.
+    expect(throttle("a", 5)).toEqual({ allowed: true });
+    expect(throttle("c", 6)).toMatchObject({ allowed: false });
+  });
+
+  // Angriff (sicherheit-pruefen zu #168, Befund 3): ständig neue Schlüssel über der Obergrenze. Das
+  // Verdrängen über `keys().next()` lief in Bun über die Lücken gelöschter Einträge (≈ 20 s).
+  it("stays linear when new keys keep coming above the limit", () => {
+    const throttle = createThrottle({ limit: 120, windowMs: 60_000 });
+    const start = performance.now();
+    for (let i = 0; i < 400_000; i++) throttle(`k${i}`, 1_000 + (i % 50_000));
+    expect(performance.now() - start).toBeLessThan(3_000);
   });
 });
