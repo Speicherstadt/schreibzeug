@@ -84,3 +84,9 @@ export const changeField = (
           }),
         },
   );
+
+/**
+ * Wohin „Feld hinzufügen“ das nächste Feld der Person setzt: unten rechts, jedes weitere eine Stufe
+ * darüber, damit zwei Felder nicht deckungsgleich liegen; nach sechs wieder unten.
+ */
+export const addedFieldPoint = (placed: number) => ({ x: 0.75, y: 0.85 - 0.1 * (placed % 6) });

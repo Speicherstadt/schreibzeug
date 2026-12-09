@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 
 type Variant = "primary" | "outline" | "ghost" | "toggle";
 
@@ -17,7 +17,10 @@ const variants: Record<Variant, string> = {
     "aria-pressed:bg-[var(--border)] aria-pressed:text-[var(--foreground)]",
 };
 
-export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant };
+export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: Variant;
+  ref?: Ref<HTMLButtonElement>;
+};
 
 export const Button = ({ variant = "outline", className = "", type = "button", ...props }: ButtonProps) => (
   <button type={type} className={`${base} ${variants[variant]} ${className}`} {...props} />

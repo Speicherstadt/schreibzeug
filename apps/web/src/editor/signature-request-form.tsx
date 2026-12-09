@@ -1,13 +1,15 @@
 import { INVITE_DAYS, MAX_SIGNERS } from "@schreibzeug/files-api";
 import type { ShownPage } from "@schreibzeug/pdf-sign";
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { daysLabel } from "../files/invite-links";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Select } from "../ui/select";
+import { useFocusLater } from "../ui/use-focus-later";
 import { FieldPage } from "./signature-field-page";
 import {
+  addedFieldPoint,
   changeField,
   emptySigner,
   fieldAt,
@@ -57,8 +59,15 @@ export const RequestForm = ({ pages, imageOf, pending, failure, onSubmit, onCanc
   const [days, setDays] = useState<Days>(7);
   const [tried, setTried] = useState(false);
   const id = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const focusLater = useFocusLater();
   const shown = pages[page];
   const problems = signers.map(problemOf);
+  // Das Formular kommt nach „Neuer Vorgang …“: der Fokus auf den ersten Namen, nicht auf die Seite.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Nur beim Öffnen des Formulars.
+  useEffect(() => {
+    document.getElementById(`${id}-name-0`)?.focus();
+  }, []);
 
   const addField = (point: { x: number; y: number }) => {
     if (!shown) return;
@@ -78,7 +87,7 @@ export const RequestForm = ({ pages, imageOf, pending, failure, onSubmit, onCanc
   };
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+    <form ref={form} className="flex flex-col gap-4" onSubmit={submit} noValidate>
       <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_form_intro()}</p>
       <SignerRows
         id={id}
@@ -90,10 +99,15 @@ export const RequestForm = ({ pages, imageOf, pending, failure, onSubmit, onCanc
       />
       <div className="flex flex-col gap-2">
         <PageNavigation
+          id={id}
           page={page}
           pages={pages.length}
           onPage={setPage}
-          onAddField={() => addField({ x: 0.75, y: 0.85 })}
+          onAddField={() =>
+            addField(
+              addedFieldPoint(signers[active]?.fields.filter((field) => field.page === page).length ?? 0),
+            )
+          }
         />
         <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.signature_request_form_place_hint()}</p>
         {shown && (
@@ -107,7 +121,15 @@ export const RequestForm = ({ pages, imageOf, pending, failure, onSubmit, onCanc
             onMove={(placed, dx, dy) =>
               setSigners((all) => changeField(all, placed, (f) => moveField(f, dx, dy)))
             }
-            onRemove={(placed) => setSigners((all) => changeField(all, placed, () => null))}
+            onRemove={(placed) => {
+              setSigners((all) => changeField(all, placed, () => null));
+              // Der Fokus auf das nächste Feld der Seite, sonst auf „Feld hinzufügen“.
+              focusLater(
+                () =>
+                  form.current?.querySelector<HTMLElement>("[data-testid=signature-field]") ??
+                  document.getElementById(`${id}-add-field`),
+              );
+            }}
           />
         )}
       </div>
@@ -134,6 +156,7 @@ type SignerRowsProps = {
 
 /** Je Person Name und Adresse; „Felder“ wählt, wessen Felder ein Klick auf die Seite setzt. */
 const SignerRows = ({ id, signers, problems, active, onActive, onChange }: SignerRowsProps) => {
+  const focusLater = useFocusLater();
   const change = (index: number, value: Partial<SignerDraft>) =>
     onChange(signers.map((signer, at) => (at === index ? { ...signer, ...value } : signer)));
   return (
@@ -154,6 +177,8 @@ const SignerRows = ({ id, signers, problems, active, onActive, onChange }: Signe
           onRemove={() => {
             onChange(signers.filter((_, other) => other !== at));
             onActive(0);
+            // Der Knopf ist mit der Person weg: der Fokus auf die vorige.
+            focusLater(() => document.getElementById(`${id}-name-${Math.max(0, at - 1)}`));
           }}
         />
       ))}
@@ -200,7 +225,13 @@ const SignerRow = ({
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex min-h-9 cursor-pointer items-center gap-2 pr-1 text-sm">
-          <input type="radio" name={`${id}-active`} checked={active} onChange={onActive} />
+          <input
+            type="radio"
+            name={`${id}-active`}
+            checked={active}
+            onChange={onActive}
+            className="accent-[var(--foreground)]"
+          />
           <span>{m.signature_request_form_fields_of({ number })}</span>
         </label>
         <input
@@ -216,6 +247,7 @@ const SignerRow = ({
           id={`${id}-email-${at}`}
           className={inputClass}
           type="email"
+          spellCheck={false}
           value={signer.email}
           placeholder={m.signature_request_form_email()}
           aria-label={m.signature_request_form_email_of({ number })}
@@ -241,14 +273,15 @@ const SignerRow = ({
 };
 
 type PageNavigationProps = {
+  id: string;
   page: number;
   pages: number;
   onPage: (page: number) => void;
   onAddField: () => void;
 };
 
-/** Vor und zurück durch die Seiten, und ein Feld ohne Maus: unten rechts auf der gezeigten Seite. */
-const PageNavigation = ({ page, pages, onPage, onAddField }: PageNavigationProps) => (
+/** Vor und zurück durch die Seiten, und ein Feld ohne Maus: unten rechts, jedes weitere darüber. */
+const PageNavigation = ({ id, page, pages, onPage, onAddField }: PageNavigationProps) => (
   <div className="flex flex-wrap items-center gap-2">
     <Button
       variant="ghost"
@@ -270,7 +303,7 @@ const PageNavigation = ({ page, pages, onPage, onAddField }: PageNavigationProps
       <ChevronRight size={15} />
     </Button>
     <span className="flex-1" />
-    <Button variant="outline" onClick={onAddField}>
+    <Button id={`${id}-add-field`} variant="outline" onClick={onAddField}>
       {m.signature_request_form_add_field()}
     </Button>
   </div>
@@ -284,9 +317,15 @@ type FormFooterProps = {
   onCancel: () => void;
 };
 
-/** Wie lange die Links gelten, Abbrechen und Absenden. */
+/**
+ * Wie lange die Links gelten, Abbrechen und Absenden: am unteren Rand des Dialogs festgehalten, damit
+ * man sie unter einer hohen Seite nicht erst suchen muss.
+ */
 const FormFooter = ({ id, days, onDays, pending, onCancel }: FormFooterProps) => (
-  <div className="flex flex-wrap items-center gap-2">
+  <div
+    data-testid="signature-request-footer"
+    className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--background)] px-5 py-3"
+  >
     <label htmlFor={`${id}-days`} className="text-sm">
       {m.signature_request_form_valid()}
     </label>

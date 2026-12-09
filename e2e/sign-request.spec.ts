@@ -100,7 +100,7 @@ test("the owner requests signatures, passes on the links, and gets the signed PD
   await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
   await dialog.getByLabel("Name von Person 2").fill("Dora Engel");
   await dialog.getByLabel("E-Mail-Adresse von Person 2").fill("dora@example.org");
-  await dialog.getByLabel("Person 2", { exact: true }).check();
+  await dialog.getByLabel("Felder für Person 2", { exact: true }).check();
   await dialog.getByRole("button", { name: "Nächste Seite" }).click();
   await expect(dialog.getByText("Seite 2 von 2")).toBeVisible();
   await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
