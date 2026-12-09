@@ -46,7 +46,8 @@ export const SignPage = ({ token }: { token: string }) => {
   const [done, setDone] = useState<Done | null>(null);
   const [editor, setEditor] = useState<PdfEditor | null>(null);
   const onReady = useCallback((opened: PdfEditor | null) => setEditor(opened), []);
-  useDocumentTitle(m.sign_page_title());
+  // Der Tab sagt, was die Seite sagt: auch „Unterschrieben“ oder „Link nicht gültig“.
+  useDocumentTitle(titleOf(done, signing.error));
 
   if (!signing.data || done)
     return <EndPage done={done} failure={signing.error} pending={signing.isPending} />;
