@@ -64,8 +64,7 @@ refreshes all keys under `files`. The editor page first joins the file's editing
 (`src/editor/use-session-file.ts`) and opens the version the session started from,
 so refreshing the lists after a save doesn't reopen the document. A
 text file has no session: its page loads the latest version and saves the whole file
-over it (`src/editor/text-page.tsx`, [Markdown and text files](text.md#saving)). Every response is
-checked against the schemas in `packages/files-api`.
+over it (`src/editor/text-page.tsx`, [Markdown and text files](text.md#saving)).
 
 In development, `bun run dev` prepares the engine if needed, starts the server and serves
 the app on port 5173, which forwards `/api`, with WebSockets, and `/mcp` to the server
