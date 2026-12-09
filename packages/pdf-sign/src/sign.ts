@@ -6,6 +6,9 @@ import {
   SIGNATURE_BYTES,
   type SignatureInfo,
 } from "./placeholder";
+import { asResult, refuse, type Signed } from "./refusal";
+
+export type { Signed } from "./refusal";
 
 /** The object identifiers in use (RFC 2315, RFC 7292, NIST); node-forge's table types them as optional. */
 export const OID = {
@@ -27,26 +30,6 @@ export type SigningIdentity = {
   chain: forge.pki.Certificate[];
   /** The certificate's common name, else its organisation. */
   name: string;
-};
-
-/** Expected failures are values: a wrong password, a file without a key, a PDF too large. */
-export type Signed<T> = { ok: true; value: T } | { ok: false; error: string };
-
-/** Thrown inside this module only, and turned into a value at its edge (asResult). */
-type Refusal = { refusal: string };
-function refuse(message: string): never {
-  throw { refusal: message } satisfies Refusal;
-}
-const isRefusal = (error: unknown): error is Refusal =>
-  typeof error === "object" && error !== null && "refusal" in error;
-
-const asResult = async <T>(run: () => T | Promise<T>): Promise<Signed<T>> => {
-  try {
-    return { ok: true, value: await run() };
-  } catch (error) {
-    if (isRefusal(error)) return { ok: false, error: error.refusal };
-    throw error;
-  }
 };
 
 const commonName = (certificate: forge.pki.Certificate): string =>
@@ -160,7 +143,6 @@ const sign = async (
   details: Omit<SignatureInfo, "name">,
 ): Promise<Uint8Array> => {
   const prepared = await addSignaturePlaceholder(pdf, { ...details, name: identity.name });
-  if (!prepared) refuse("Das PDF hat kein lesbares Ende (startxref fehlt).");
   const { byteRange, rangeEnd, start, end } = findPlaceholder(prepared);
   const range: ByteRange = [0, start, end, prepared.length - end];
   const signed = prepared.slice();

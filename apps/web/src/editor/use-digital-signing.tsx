@@ -4,12 +4,12 @@ import { m } from "../paraglide/messages";
 import { DigitalSignatureDialog, loadPdfSign, type SigningRequest } from "./digital-signature";
 
 /**
- * Whether the PDF was changed since this version was opened, saved or not: once saved, the bytes
- * as opened are no longer what is stored.
+ * Ob das PDF geändert wurde, seit diese Version geöffnet ist, gespeichert oder nicht: Nach dem
+ * Speichern sind die geöffneten Bytes nicht mehr, was gespeichert ist.
  */
 const useChangedSinceOpen = (bytes: Uint8Array, modified: boolean): boolean => {
   const [changed, setChanged] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new version starts unchanged
+  // biome-ignore lint/correctness/useExhaustiveDependencies: eine neue Version beginnt unverändert
   useEffect(() => setChanged(false), [bytes]);
   useEffect(() => {
     if (modified) setChanged(true);
@@ -19,24 +19,24 @@ const useChangedSinceOpen = (bytes: Uint8Array, modified: boolean): boolean => {
 
 type UseDigitalSigning = {
   editor: PdfEditor | null;
-  /** The PDF as opened. */
+  /** Das PDF, wie es geöffnet wurde. */
   bytes: Uint8Array;
-  /** The PDF has changes that are not saved yet. */
+  /** Das PDF hat Änderungen, die noch nicht gespeichert sind. */
   modified: boolean;
   readOnly: boolean;
-  /** Stores the PDF as the newest version and opens it (the edit page). */
+  /** Speichert das PDF als neueste Version und öffnet sie (die Bearbeiten-Seite). */
   onReplace: ((bytes: Uint8Array) => Promise<void>) | undefined;
 };
 
-/** "Digital signieren …": the dialog and what it does, signing with the person's certificate. */
+/** „Digital signieren …“: der Dialog und was er tut, signieren mit dem Zertifikat der Person. */
 export const useDigitalSigning = ({ editor, bytes, modified, readOnly, onReplace }: UseDigitalSigning) => {
   const [open, setOpen] = useState(false);
   const changedSinceOpen = useChangedSinceOpen(bytes, modified);
 
   /**
-   * Signs what is saved now, stores it as the newest version and opens that. A signed PDF is
-   * signed as opened: saving it through the engine would write it anew and break its signatures,
-   * while signPdf appends the next one as an incremental update.
+   * Signiert den gespeicherten Stand, speichert ihn als neueste Version und öffnet die. Ein
+   * signiertes PDF wird signiert, wie es geöffnet wurde: Über die Engine gespeichert, wäre es neu
+   * geschrieben und seine Signaturen ungültig; signPdf hängt die nächste als inkrementelles Update an.
    */
   const sign = async (request: SigningRequest): Promise<string | null> => {
     if (!editor || !onReplace) return m.use_digital_signing_unavailable();

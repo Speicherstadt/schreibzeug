@@ -7,7 +7,7 @@ import { collectErrors, openDocument, openFileId, openOwnFolder, storedDocx, upl
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
 
-/** Fills in the dialog "Digital signieren" and signs. */
+/** Füllt den Dialog „Digital signieren“ aus und signiert. */
 const signWith = async (page: Page, certificate: string, password: string, reason: string) => {
   const dialog = page.getByRole("dialog", { name: "Digital signieren" });
   if ((await dialog.count()) === 0) {
@@ -51,7 +51,7 @@ test("signs a PDF twice with certificates, shows the signatures checked and warn
   const [check] = checkSignatures(await storedDocx(page, fileId));
   expect(check).toMatchObject({ signer: "Anna Berger", intact: true, coversWholeFile: true });
 
-  // A second signature is appended to the signed file; the first one stays intact.
+  // Eine zweite Signatur kommt an die signierte Datei; die erste bleibt unversehrt.
   await signWith(page, second, "geheim", "Angenommen");
   await expect(dialog).toHaveCount(0);
   await expect(notice).toContainText("Digital signiert von Bernd Krause", { timeout: 60_000 });
@@ -60,7 +60,7 @@ test("signs a PDF twice with certificates, shows the signatures checked and warn
     { signer: "Bernd Krause", intact: true, coversWholeFile: true },
   ]);
 
-  // Changing the signed PDF says what saving it would do, and it is no longer signed as opened.
+  // Eine Änderung am signierten PDF sagt, was das Speichern täte; danach signiert der Dialog nicht mehr.
   await page
     .getByRole("toolbar", { name: "PDF-Werkzeuge" })
     .getByRole("button", { name: "Seite nach rechts drehen" })
