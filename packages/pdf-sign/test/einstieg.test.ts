@@ -84,7 +84,7 @@ const linearisiertMitZweiSichten = (
  * ersten Seite überspringt; „mitgezählt“ setzt /L auf die Länge mit dem Update (ein Angriff),
  * „alt“ lässt /L bei der Länge davor (wie nach jedem Update eines linearisierten PDFs).
  */
-const linearisiert = (update?: "mitgezählt" | "alt") => {
+const linearisiert = (update?: "mitgezählt" | "alt", writeL = (length: number) => String(length)) => {
   let [length, firstPage, main, hint] = [0, 0, 0, 0];
   let out = "";
   for (let round = 0; round < 6; round++) {
@@ -92,7 +92,7 @@ const linearisiert = (update?: "mitgezählt" | "alt") => {
     out = "%PDF-1.7\n";
     const lin = out.length;
     const tAt = main + "xref\n0 7".length;
-    out += `7 0 obj\n<< /Linearized 1 /L ${length} /H [${hint} 40] /O 4 /E ${main} /N 1 /T ${tAt} >>\nendobj\n`;
+    out += `7 0 obj\n<< /Linearized 1 /L ${writeL(length)} /H [${hint} 40] /O 4 /E ${main} /N 1 /T ${tAt} >>\nendobj\n`;
     firstPage = out.length;
     out += `xref\n7 2\n${row(lin)}${row(hint)}trailer\n<< /Size 9 /Prev ${main} /Root 1 0 R >>\nstartxref\n0\n%%EOF\n`;
     for (let n = 1; n <= 5; n++) {
@@ -293,6 +293,43 @@ describe("ein linearisiertes PDF nach Anhang F.3", () => {
     expect((await sign(ascii(other))).ok).toBe(true);
   });
 
+  // Wie Poppler /L liest (poppler-24.02.0): als Int-Token, mit „+“ und führenden Nullen; ein Punkt
+  // macht ein Real, ein Minus in der Mitte beendet die Zahl (Lexer.cc, Zahlenzweig von getObj), und
+  // Dict::lookupInt nimmt nur Int (Dict.cc:222–232, Object.h:318).
+  it("lehnt es ab, wenn /L als „+000…“ geschrieben ist", async () => {
+    const pdf = linearisiert("mitgezählt", (length) => `+000${length}`);
+    if (withPoppler) expect(poppler("pdfinfo", pdf)).toMatch(/Optimized:\s+yes/);
+    expect(await sign(pdf)).toMatchObject(LINEARIZED);
+  });
+
+  it("signiert es, wenn /L ein Real ist oder ein Minus in der Mitte hat: Poppler liest es nicht linearisiert", async () => {
+    for (const writeL of [
+      (n: number) => `${n}.0`,
+      (n: number) => `${String(n).slice(0, 2)}-${String(n).slice(2)}`,
+    ]) {
+      const pdf = linearisiert("mitgezählt", writeL);
+      if (withPoppler) expect(poppler("pdfinfo", pdf)).toMatch(/Optimized:\s+no/);
+      expect((await sign(pdf)).ok).toBe(true);
+    }
+  });
+
+  it("signiert ein PDF, das die Dateilänge nur in einem Namen trägt (kein Int-Token)", async () => {
+    let [length, out] = [0, ""];
+    for (let round = 0; round < 5; round++) {
+      const offsets: number[] = [];
+      out = `%PDF-1.7\n%${"-".repeat(500)}\n`;
+      for (let n = 1; n <= 5; n++) {
+        offsets.push(out.length);
+        out += `${n} 0 obj\n${n === 3 ? `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-${length} >>` : OBJECTS[n]}\nendobj\n`;
+      }
+      const at = out.length;
+      out += `xref\n0 6\n0000000000 65535 f \n${offsets.map(row).join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`;
+      length = out.length;
+    }
+    expect(out).toContain(`Helvetica-${out.length} `);
+    expect((await sign(ascii(out))).ok).toBe(true);
+  });
+
   it("signiert es mit einem Update, nach dem /L nicht mehr stimmt", async () => {
     const pdf = linearisiert("alt");
     const shown = withPoppler ? poppler("pdftotext", pdf) : "";
@@ -311,8 +348,10 @@ describe("Header und Ende", () => {
     expect(await sign(ascii(`  %PDF-1.7\n%${text.slice(12)}`))).toEqual(REFUSED);
   });
 
-  it("lehnt Daten hinter dem letzten %%EOF ab", async () => {
+  it("lehnt Daten hinter dem letzten %%EOF ab, Leerraum nach 7.2.2 nicht", async () => {
     expect(await sign(new Uint8Array([...formular, ...ascii("% danach\n")]))).toEqual(REFUSED);
-    expect((await sign(new Uint8Array([...formular, ...ascii("\n\n")]))).ok).toBe(true);
+    // Kein Leerraum in PDF: NBSP (0xA0) und VT (0x0B); Leerraum: NUL, HT, LF, FF, CR, SP (Tabelle 1).
+    for (const byte of [0xa0, 0x0b]) expect(await sign(new Uint8Array([...formular, byte]))).toEqual(REFUSED);
+    expect((await sign(new Uint8Array([...formular, 0x00, 0x09, 0x0a, 0x0c, 0x0d, 0x20]))).ok).toBe(true);
   });
 });
