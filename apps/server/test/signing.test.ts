@@ -169,19 +169,29 @@ describe("requesting signatures on a PDF", () => {
       ).status,
     ).toBe(401);
 
-    const { request } = await newRequest("Meins.pdf");
-    for (const cookie of [stranger, editor]) {
-      expect((await call(`/api/files/${request.fileId}/signature-requests`, asUser(cookie))).status).toBe(
-        404,
-      );
+    // Der Vorgang auf der freigegebenen Datei: Wer sie bearbeiten oder ansehen darf, bekommt weder die
+    // Liste mit den Links noch das PDF des Vorgangs, noch bricht er ihn ab.
+    const viewer = await server.signUp("Vera");
+    await call(`/api/nodes/${file.id}/shares`, asUser(owner), json("PUT", { email: "vera@example.org", role: "view" }));
+    const created = await requestFor(file);
+    expect(created.status).toBe(201);
+    const request = signatureRequestSchema.parse(await created.json());
+    for (const [cookie, listed] of [
+      [stranger, 404],
+      [editor, 403],
+      [viewer, 403],
+    ] as const) {
+      const list = await call(`/api/files/${file.id}/signature-requests`, asUser(cookie));
+      expect(list.status).toBe(listed);
+      expect(await list.text()).not.toContain(tokenOf(request, 0));
       expect((await call(`/api/signature-requests/${request.id}/content`, asUser(cookie))).status).toBe(404);
       expect(
         (await call(`/api/signature-requests/${request.id}`, asUser(cookie), { method: "DELETE" })).status,
       ).toBe(404);
     }
+    expect((await listOf(file))[0]?.status).toBe("open");
     expect((await call(`/api/signature-requests/${request.id}/content`)).status).toBe(401);
     expect((await listOf(await upload("Leer.pdf"))).length).toBe(0);
-    expect((await listOf({ ...file, id: request.fileId }))[0]?.status).toBe("open");
   });
 
   it("keeps the links from a token that may only read", async () => {
