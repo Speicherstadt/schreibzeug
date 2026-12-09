@@ -6,6 +6,7 @@ import {
   type Signing as SigningView,
   signSchema,
 } from "@schreibzeug/files-api";
+import { rateLimitKey } from "@speicherstadt/auth-security";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -128,8 +129,10 @@ const SIGN_BODY_BYTES = 1024 * 1024;
 /**
  * Wie oft: je Link zehn Versuche zu unterschreiben oder abzulehnen in der Minute (gelingt einer, gilt
  * der Link nicht mehr), je Adresse 120 Anfragen an Links überhaupt, damit niemand in Ruhe rät oder
- * den Server mit Unterschriften beschäftigt. Ohne bekannte Adresse (CLIENT_IP_HEADER fehlt) zählt
- * nur der Link.
+ * den Server mit Unterschriften beschäftigt. Eine IPv6-Adresse zählt mit ihrem Netz (/64,
+ * `rateLimitKey`, wie Better Auth): Daraus kann jeder Anschluss für jede Anfrage eine neue nehmen.
+ * Ohne bekannte Adresse (CLIENT_IP_HEADER fehlt) zählt nur der Link; ein Link, der länger ist, als
+ * Links sein können, zählt nicht und scheitert an `tokenParam`.
  */
 const MINUTE = 60_000;
 export const SIGN_ATTEMPTS_PER_LINK = 10;
@@ -151,7 +154,7 @@ export const signingRoutes = (deps: StoreDeps & { trustedOrigins: readonly strin
   return new Hono()
     .use("/sign/*", async (c, next) => {
       const address = c.req.header(CLIENT_IP_HEADER);
-      const counted = address ? perAddress(address) : { allowed: true as const };
+      const counted = address ? perAddress(rateLimitKey(address) ?? address) : { allowed: true as const };
       if (!counted.allowed) {
         const refused = tooMany(counted.retryAfter);
         return c.json(refused.body, 429, refused.headers);
@@ -159,8 +162,9 @@ export const signingRoutes = (deps: StoreDeps & { trustedOrigins: readonly strin
       await next();
     })
     .use("/sign/:token/*", async (c, next) => {
-      if (c.req.method === "POST") {
-        const counted = perLink(c.req.param("token") ?? "");
+      const token = tokenParam.safeParse({ token: c.req.param("token") });
+      if (c.req.method === "POST" && token.success) {
+        const counted = perLink(token.data.token);
         if (!counted.allowed) {
           const refused = tooMany(counted.retryAfter);
           return c.json(refused.body, 429, refused.headers);
