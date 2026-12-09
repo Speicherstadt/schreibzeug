@@ -1,0 +1,114 @@
+import { expect, test } from "@playwright/test";
+import { createDocument, createFolder, openOwnFolder, row } from "./app";
+
+test.describe("search", () => {
+  test("finds a file by part of its name, shows its folder and opens it", async ({ page }, testInfo) => {
+    const own = await openOwnFolder(page, testInfo);
+    await createFolder(page, "Kunden");
+    await page.getByRole("link", { name: "Kunden", exact: true }).click();
+    await createDocument(page, "Angebot Meyer");
+    await page.getByRole("button", { name: "Zurück" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kunden");
+
+    // "/" reaches the field from anywhere on the page.
+    await page.locator("body").press("/");
+    const field = page.getByRole("searchbox", { name: "Dateien suchen" });
+    await expect(field).toBeFocused();
+    await field.fill("meyer");
+
+    await expect(page).toHaveURL(/\/search\?q=meyer$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Suche nach „meyer“");
+    // Said where a screen reader hears it, in a region that was there before the answer came.
+    const status = page.getByTestId("search-status");
+    await expect(status).toHaveAttribute("role", "status");
+    await expect(status).toHaveText("1 Treffer");
+    const found = row(page, "Angebot Meyer.docx");
+    await expect(found).toContainText(`Meine Dateien / ${own} / Kunden`);
+
+    await page.reload();
+    await expect(field).toHaveValue("meyer");
+    await found.getByRole("link", { name: "Angebot Meyer.docx" }).click();
+    await expect(page).toHaveURL(/\/edit\//);
+    await page.goBack();
+    await expect(field).toHaveValue("meyer");
+    await expect(found).toBeVisible();
+
+    await field.fill("m");
+    await expect(status).toHaveText("Mindestens zwei Zeichen eingeben.");
+    await field.fill("gibt es nicht 4711");
+    await expect(status).toHaveText("Nichts gefunden.");
+
+    // Typing changes the search in place: one step back leads to where the search began.
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kunden");
+    await expect(field).toHaveValue("");
+  });
+
+  test("shows the earlier hits as stale while the next search loads", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Alt 1");
+    await page.goto("/search?q=Alt");
+    const table = page.getByTestId("search-results");
+    await expect(row(page, "Alt 1")).toBeVisible();
+
+    let answer: () => void = () => {};
+    await page.route("**/api/search?q=Alts*", async (route) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      await route.continue();
+    });
+    await page.getByRole("searchbox", { name: "Dateien suchen" }).fill("Alts");
+    await expect(page.getByTestId("search-status")).toHaveText("Sucht …");
+    await expect(table).toHaveAttribute("aria-busy", "true");
+    answer();
+    await expect(page.getByTestId("search-status")).toHaveText("Nichts gefunden.");
+  });
+
+  test("Enter searches at once; an input method searches only what was confirmed", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    const folderUrl = page.url();
+    const field = page.getByRole("searchbox", { name: "Dateien suchen" });
+    await expect(field).toHaveAttribute("enterkeyhint", "search");
+
+    // A word still being composed (Japanese, Chinese, …) is not a search yet.
+    await field.focus();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.imeSetComposition", { text: "めい", selectionStart: 2, selectionEnd: 2 });
+    await page.waitForTimeout(600);
+    expect(page.url()).toBe(folderUrl);
+    await cdp.send("Input.insertText", { text: "めいや" });
+    await expect(page).toHaveURL(/\/search\?q=%E3%82%81%E3%81%84%E3%82%84$/);
+
+    await field.fill("ab");
+    await field.press("Enter");
+    await expect(page).toHaveURL(/\/search\?q=ab$/, { timeout: 200 });
+  });
+
+  test("the slash typed with AltGr reaches the field, with Ctrl+Alt not", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    const field = page.getByRole("searchbox", { name: "Dateien suchen" });
+    // AltGr arrives as Ctrl+Alt on Windows; only the AltGraph state tells it from a shortcut.
+    const slash = (altGraph: boolean) =>
+      page.evaluate((modifierAltGraph) => {
+        const init = { key: "/", ctrlKey: true, altKey: true, bubbles: true, cancelable: true };
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { ...init, modifierAltGraph } as KeyboardEventInit),
+        );
+      }, altGraph);
+    await slash(false);
+    await expect(field).not.toBeFocused();
+    await slash(true);
+    await expect(field).toBeFocused();
+  });
+
+  test("opens a folder it found", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Steuer 2026");
+    await page.goto(`/search?q=${encodeURIComponent("2026")}`);
+    await page.getByRole("link", { name: "Steuer 2026", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Steuer 2026");
+  });
+});

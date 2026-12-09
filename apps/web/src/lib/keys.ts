@@ -15,3 +15,8 @@ const KEY_NAMES: Record<string, () => string> = {
  */
 export const keys = (shortcut: string): string =>
   shortcut.replace(/\b(Ctrl|Shift|Space|Del|Arrow)\b/g, (name) => KEY_NAMES[name]?.() ?? name);
+
+/** A field the keys belong to while someone types there, so page-wide keys leave it alone. */
+export const isTypingTarget = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));

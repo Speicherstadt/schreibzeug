@@ -30,6 +30,7 @@ import { type AuthEnv, refuseReadToken } from "../session/context";
 import * as invites from "./invites";
 import { hasMedia, imageTypeOf, mediaNameOf, parseMediaName, recordMedia } from "./media";
 import * as repository from "./repository";
+import { searchResults } from "./search";
 import {
   contentDisposition,
   toFileNode,
@@ -216,7 +217,7 @@ export const filesRoutes = ({
         c.json<Storage>({ usage: usageOf(db, userOf(c)), disk: await disk(), uploadLimit: maxUploadBytes }),
       )
       .get("/search", validate("query", searchQuery), (c) =>
-        c.json(repository.searchNodes(db, userOf(c), c.req.valid("query").q).map(toFileNode)),
+        c.json(searchResults(db, userOf(c), c.req.valid("query").q)),
       )
       .post("/folders", validate("json", createFolderSchema), async (c) =>
         respond(c, repository.createFolder(db, userOf(c), c.req.valid("json")), toFileNode, 201),

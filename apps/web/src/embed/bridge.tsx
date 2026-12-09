@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useEffect } from "react";
 import { useAccount } from "../account/context";
+import { isTypingTarget } from "../lib/keys";
 import type { Embed } from "./embed";
 import { isAppPath, isKontextShortcut, readMessage } from "./messages";
 
@@ -23,11 +24,6 @@ const applyTheme = (theme: "light" | "dark") => {
   root.dataset.themeSource = "kontext";
   root.dataset.theme = theme;
 };
-
-/** A field the keys belong to, not Kontext. */
-const isEditable = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
 /**
  * The talk with Kontext while embedded: which page is shown, Kontext's theme, its back button and
@@ -69,7 +65,8 @@ export const EmbedBridge = () => {
       }
     };
     const forward = (event: KeyboardEvent) => {
-      if (isEditable(event.target) || !isKontextShortcut(event)) return;
+      // A field the keys belong to, not Kontext.
+      if (isTypingTarget(event.target) || !isKontextShortcut(event)) return;
       embed.post({ source: "schreibzeug", type: "shortcut", key: event.key });
     };
     window.addEventListener("message", receive);

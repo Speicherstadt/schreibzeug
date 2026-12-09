@@ -57,7 +57,7 @@ The words around the text (“selected”, “empty cell”, “slide”) follow
 
 ## How it is checked { #how-it-is-checked }
 
-`e2e/accessibility.spec.ts` checks sign-in, the file list and every editor (document,
+`e2e/accessibility.spec.ts` checks sign-in, the file list, the search and every editor (document,
 spreadsheet, presentation, note) with [axe-core](https://github.com/dequelabs/axe-core) against the
 WCAG 2.2 AA rules, light and dark; a single violation makes it fail. It also goes through the
 menu bar with the keyboard and checks that screen reader support reads out a selection in
