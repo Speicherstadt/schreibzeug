@@ -270,10 +270,12 @@ jobs:
             java -jar mustang.jar --action extract --source "$file" --out "${file%.pdf}.xml"
           done
           # The exit code is the number of invoices KoSIT does not accept (validator v1.5.0,
-          # cmd/Validator.java: ReturnValue.createFailed with the count of failed checks).
+          # cmd/Validator.java: ReturnValue.createFailed with the count of failed checks). No --print:
+          # in 1.5.0 it fails on every report (Printer.writeOut reads the report's CSS braces as
+          # MessageFormat arguments, exit code 254); the table of results is printed without it.
           mkdir -p kosit
           java -jar validator/validationtool-1.5.0-standalone.jar -s configuration/scenarios.xml -r configuration \
-            -o kosit --print $(find einvoices -name '*.zugferd.xml')
+            -o kosit $(find einvoices -name '*.zugferd.xml')
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
