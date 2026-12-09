@@ -33,6 +33,8 @@ export type RequestDialogProps = {
   onDownload: (request: SignatureRequest) => void;
   downloading: string | null;
   onCopied: (name: string, copied: boolean) => void;
+  /** Eine Ansage für die Live-Region, etwa eine verschobene Person. */
+  onNotice: (text: string) => void;
   onClose: () => void;
 };
 
@@ -76,6 +78,7 @@ const NewRequest = ({
   failure,
   onCreate,
   onBack,
+  onNotice,
 }: RequestDialogProps & { prepared: Prepared }) => {
   // Je Seite einmal gemalt, solange der Dialog das Formular zeigt.
   const images = useRef(new Map<number, string | null>());
@@ -93,6 +96,7 @@ const NewRequest = ({
       failure={failure}
       onSubmit={onCreate}
       onCancel={onBack}
+      onNotice={onNotice}
     />
   );
 };

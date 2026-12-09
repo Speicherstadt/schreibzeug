@@ -33,6 +33,8 @@ export type RequestFormProps = {
   failure: string | null;
   onSubmit: (input: RequestInput) => void;
   onCancel: () => void;
+  /** Was eben geschah (eine Person verschoben), für die Live-Region des Dialogs. */
+  onNotice: (text: string) => void;
 };
 
 /**
@@ -40,7 +42,15 @@ export type RequestFormProps = {
  * setzt eins für die gewählte Person), und wie lange die Links gelten. Was fehlt, steht an der
  * Person, und der Fokus geht zur ersten Lücke.
  */
-export const RequestForm = ({ pages, imageOf, pending, failure, onSubmit, onCancel }: RequestFormProps) => {
+export const RequestForm = ({
+  pages,
+  imageOf,
+  pending,
+  failure,
+  onSubmit,
+  onCancel,
+  onNotice,
+}: RequestFormProps) => {
   const [signers, setSigners] = useState<SignerDraft[]>([emptySigner()]);
   const [active, setActive] = useState(0);
   const [page, setPage] = useState(0);
@@ -86,6 +96,7 @@ export const RequestForm = ({ pages, imageOf, pending, failure, onSubmit, onCanc
         ordered={ordered}
         onActive={setActive}
         onChange={setSigners}
+        onNotice={onNotice}
       />
       {signers.length > 1 && <OrderChoice id={id} ordered={ordered} onOrdered={setOrdered} />}
       <div className="flex flex-col gap-2">

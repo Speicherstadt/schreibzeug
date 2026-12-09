@@ -110,6 +110,7 @@ export const useSignatureRequests = ({
         cancelling={cancel.isPending ? (cancel.variables?.id ?? null) : null}
         onDownload={(request) => download.mutate(request)}
         downloading={download.isPending ? (download.variables?.id ?? null) : null}
+        onNotice={setNotice}
         onCopied={(signer, copied) =>
           setNotice(
             copied

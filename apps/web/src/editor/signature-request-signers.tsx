@@ -33,6 +33,8 @@ type SignerRowsProps = {
   ordered: boolean;
   onActive: (index: number) => void;
   onChange: (signers: SignerDraft[]) => void;
+  /** Was eben verschoben wurde, für die Live-Region des Dialogs. */
+  onNotice: (text: string) => void;
 };
 
 /** Je Person Name und Adresse; „Felder“ wählt, wessen Felder ein Klick auf die Seite setzt. */
@@ -44,12 +46,12 @@ export const SignerRows = ({
   ordered,
   onActive,
   onChange,
+  onNotice,
 }: SignerRowsProps) => {
   const focusLater = useFocusLater();
   const change = (index: number, value: Partial<SignerDraft>) =>
     onChange(signers.map((signer, at) => (at === index ? { ...signer, ...value } : signer)));
   // Was eben verschoben wurde: Ansage, und der Fokus wandert mit (sonst schöbe ein zweites Enter zurück).
-  const [moved, setMoved] = useState("");
   const move = (at: number, by: -1 | 1) => {
     const to = at + by;
     const signer = signers[at];
@@ -57,7 +59,7 @@ export const SignerRows = ({
     onChange(moveSigner(signers, at, by));
     if (active === at) onActive(to);
     else if (active === to) onActive(at);
-    setMoved(m.signature_request_form_moved({ name: nameOf(signer, at), number: String(to + 1) }));
+    onNotice(m.signature_request_form_moved({ name: nameOf(signer, at), number: String(to + 1) }));
     // Am Rand ist der Pfeil in diese Richtung aus; dann der andere.
     const edge = by < 0 ? to === 0 : to === signers.length - 1;
     const direction = by < 0 !== edge ? "up" : "down";
@@ -93,9 +95,6 @@ export const SignerRows = ({
           <Plus size={15} /> {m.signature_request_form_add_person()}
         </Button>
       )}
-      <p role="status" className="sr-only">
-        {moved}
-      </p>
     </fieldset>
   );
 };
