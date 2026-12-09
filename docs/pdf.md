@@ -220,7 +220,7 @@ PDF as signed so far to download, “Cancel request”, and once it is done a li
   “<Name> (unterschrieben).pdf” (numbered if the name is taken), in the same transaction as the
   last signature, and the request is completed. The
   owner can cancel an open request; a request past its deadline shows as expired. The level is a
-  simple electronic signature ([eIDAS](https://eur-lex.europa.eu/eli/reg/2014/910/oj), Art. 3(10)); the server does not yet sign the PDF itself.
+  simple electronic signature ([eIDAS](https://eur-lex.europa.eu/eli/reg/2014/910/oj), Art. 3(10)).
   What it proves is limited by who holds the links: the owner gets every link to pass on and could
   sign with any of them, so the record of who signed when (step 3 in the issue's order) has to say how a
   link was handed on.
