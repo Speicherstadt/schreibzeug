@@ -123,8 +123,8 @@ and iPad with “Share → Add to Home Screen”. Firefox can do this only on Wi
 
 The server only needs HTTPS (or `localhost`); browsers offer nothing over plain HTTP. The
 installed app is the same web app: it needs the server, works only online and updates with
-it. There is no service worker, so no answer of the server, no document and no part of the
-engine stays behind in the browser. Inside [Kontext](kontext.md), in the desktop app and on its
+it. There is no service worker, so it keeps nothing more in the browser than a tab does (the
+browser's cache of the engine and the app's scripts, and what the app stores itself). Inside [Kontext](kontext.md), in the desktop app and on its
 local server nothing is offered; there Kontext or the desktop app is the app.
 
 ## Settings { #settings }
