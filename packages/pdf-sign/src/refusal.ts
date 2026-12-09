@@ -8,7 +8,7 @@ export function refuse(message: string): never {
   throw { refusal: message } satisfies Refusal;
 }
 
-const isRefusal = (error: unknown): error is Refusal =>
+export const isRefusal = (error: unknown): error is Refusal =>
   typeof error === "object" && error !== null && "refusal" in error;
 
 export const asResult = async <T>(run: () => T | Promise<T>): Promise<Signed<T>> => {

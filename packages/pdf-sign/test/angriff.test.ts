@@ -16,6 +16,12 @@ import { makeP12 } from "./identity";
 const ascii = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
 const latin1 = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
 
+/** Ein Inhalts-Stream, der den Text zeigt, mit seiner richtigen /Length. */
+const content = (shown: string) => {
+  const operators = `BT /F1 18 Tf 72 760 Td (${shown}) Tj ET`;
+  return `<< /Length ${operators.length} >>\nstream\n${operators}\nendstream`;
+};
+
 /** Ein PDF mit Querverweistabelle; Objekt 6 steht in der Tabelle, aber keine Seite nutzt es. */
 const vertrag = () => {
   const objects = [
@@ -23,8 +29,8 @@ const vertrag = () => {
     "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>",
-    "<< /Length 44 >>\nstream\nBT /F1 18 Tf 72 760 Td (Preis 1000) Tj ET\nendstream",
-    "<< /Length 46 >>\nstream\nBT /F1 18 Tf 72 760 Td (Preis 900000) Tj ET\nendstream",
+    content("Preis 1000"),
+    content("Preis 900000"),
   ];
   let out = "%PDF-1.7\n";
   const offsets: number[] = [];
