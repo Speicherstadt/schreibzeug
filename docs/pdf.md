@@ -452,7 +452,8 @@ the PDF is only shared with. `e2e/sign-here.spec.ts` signs on this device: the p
 in a new tab, without the editor's menus, the signed PDF as a new file with the time of signing in
 /M, the warning above the list, in a request in order the link only for the person whose turn it
 is, the list up to date as soon as the editor's tab is shown again, with what happened in the live
-region and the focus on the request's state, and the link at the right end of the row at 768, 1024
+region and the focus on the request's state, the focus left where it is when someone signs
+elsewhere and nothing of the owner's vanished, and the link at the right end of the row at 768, 1024
 and 1280 px and 44 px high on a phone. `e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
 (not offered the one kept in the browser, nor keeping its own) and checks the PDF of the request
 and the focus and tab title afterwards, keeps the drawing when sending fails, declines, opens a

@@ -172,3 +172,38 @@ test("the link stays at the right end of its person at every width, and is easy 
   const tapped = await here.boundingBox();
   expect(tapped?.height).toBeGreaterThanOrEqual(44);
 });
+
+test("someone signing elsewhere leaves the focus where the owner is", async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
+  await dialog.getByLabel("Name von Person 2").fill("Dora Engel");
+  await dialog.getByLabel("E-Mail-Adresse von Person 2").fill("dora@example.org");
+  await dialog.getByLabel("Felder für Person 2", { exact: true }).check();
+  await dialog.getByRole("button", { name: "Nächste Seite" }).click();
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+
+  // Clara unterschreibt über ihren Link in einem anderen Tab; der Fokus liegt derweil bei Dora.
+  const clara = await dialog.getByRole("textbox", { name: "Link für Clara Diehl" }).inputValue();
+  const signing = await page.context().newPage();
+  await signing.goto(clara);
+  await drawAndFinish(signing);
+  await signing.close();
+  const copyDora = dialog.getByRole("button", { name: "Link für Dora Engel kopieren" });
+  await copyDora.focus();
+  await page.bringToFront();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+
+  // Angesagt wird es; der Fokus springt nur, wenn sein Element verschwand (WCAG 3.2.2), hier nicht.
+  await expect(dialog.getByTestId("signature-request-notice")).toHaveText("Clara Diehl hat unterschrieben.");
+  await expect(copyDora).toBeFocused();
+});
