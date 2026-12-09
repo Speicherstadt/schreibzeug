@@ -209,8 +209,9 @@ The link opens `/sign/<token>` in the web app (`apps/web/src/signing/`), outside
 server sends the page with `Referrer-Policy: same-origin` (`apps/server/src/web.ts`), so the link
 reaches no other site as a referrer. The page
 says who asks to sign which PDF, under which name and until when, on which pages the person's fields
-are (a button per page shows it), and names the level (a simple electronic signature, not the
-written form of § 126a BGB). Beside it, on a phone below it with most of the screen, the PDF opens
+are (a button per page shows it), and names the level (above) and that it does not meet a written
+form the law requires, which only a qualified electronic signature replaces
+([§ 126a BGB](https://www.gesetze-im-internet.de/bgb/__126a.html)). Beside it, on a phone below it with most of the screen, the PDF opens
 in the engine, read-only and without an editing session, as the request holds it, with the
 signatures before. “Sign …” works once the PDF is open and opens the signature dialog of the editor,
 here without the last signature of this browser, which may be someone else's, and without keeping
