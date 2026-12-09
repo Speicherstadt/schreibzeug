@@ -113,7 +113,7 @@ describe("facturXml", () => {
       taxMode: "small-business",
       seller: { ...draft.seller, vatId: undefined },
     });
-    expect(xml).toContain("<ram:SellerTradeParty><ram:ID>201/123/45678</ram:ID>");
+    expect(xml).toMatch(/<ram:SellerTradeParty>\s*<ram:ID>201\/123\/45678<\/ram:ID>/);
     expect(xml).toContain(`<ram:ExemptionReason>${SMALL_BUSINESS_NOTE}</ram:ExemptionReason>`);
     expect(read(xml)).toMatchObject({
       taxes: [{ rate: 0, category: "E", base: 102340, tax: 0 }],

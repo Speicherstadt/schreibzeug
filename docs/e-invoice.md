@@ -33,11 +33,16 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    what an invoice needs under EN 16931 and what is missing, before anything is created. The
    seller's details can be remembered in the browser for the next invoice (localStorage).
 4. `facturXml` writes the invoice as Factur-X / ZUGFeRD 2 in the EN 16931 profile (“COMFORT”):
-   UN/CEFACT CII D16B, the amounts calculated in cents as whole numbers, the VAT once per
+   it translates the draft into the EN 16931 invoice model of `@speicherstadt/einvoice`
+   (`factur-x.ts`), and the package's `ciiXml` writes UN/CEFACT CII D16B from it, as it does for
+   Haben. The amounts are calculated in cents as whole numbers, the VAT once per
    rate from its taxable amount (BR-CO-17). Regular VAT is category S (Z at 0 %);
    a small business is E with the exemption reason that § 19 UStG requires, and its
    tax number becomes the seller's identifier where there is no VAT ID (BR-CO-26). The payment
-   is a SEPA credit transfer (code 58) to the IBAN.
+   is a SEPA credit transfer (code 58) to the IBAN with the invoice number, or the payment
+   reference given, as remittance information; without an IBAN there are no payment
+   instructions and no remittance information. The business process (BT-23) is PEPPOL BIS
+   Billing 3.0.
 5. The document is exported as PDF/A ([PDF/A](pdf.md#pdfa)), and `zugferdPdf` turns it into a
    ZUGFeRD invoice with pdf-lib: `factur-x.xml` attached with `/AFRelationship /Alternative` and
    listed in the catalog's `/AF`, the XMP metadata rewritten to PDF/A-3, with the
@@ -47,9 +52,10 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
 
 Not yet: credit notes and corrections (a negative total is rejected), allowances and
 charges (a line item with a negative price, which BR-27 forbids, is rejected), down payments,
-currencies other than the euro, XRechnung (the CIUS for public-sector buyers, which also needs the
-seller's contact and a Leitweg-ID) and UBL. That is what Haben, the
-accounting app, writes; Schreibzeug turns a document into an invoice.
+currencies other than the euro, XRechnung (the CIUS for public-sector buyers) and UBL.
+`@speicherstadt/einvoice` writes both, but XRechnung also needs the seller's contact (name and
+phone), electronic addresses for seller and buyer and a Leitweg-ID, which the draft doesn't have.
+That is what Haben, the accounting app, writes; Schreibzeug turns a document into an invoice.
 
 ## Checked against the rules { #checked-against-the-rules }
 
@@ -61,12 +67,16 @@ single service date, without a bank account, with a line item at 0 % and a note,
 the E2E test creates, passed without a single failed assertion. In the CI, the
 `einvoice` job runs Mustang's validator (ZUGFeRD/mustangproject, the open-source library for
 ZUGFeRD) on the PDF that `e2e/e-invoice.spec.ts` creates: XML schema and rules, and the
-PDF/A-3 with veraPDF.
+PDF/A-3 with veraPDF. Then the KoSIT validator (itplr-kosit/validator with the XRechnung
+configuration, scenario “EN16931 (CII)”: schema and EN 16931 rules) checks the XML from that PDF,
+as Haben checks its invoices.
 
 ## Tests { #tests }
 
 `packages/einvoice/test`: the totals and their rounding, the XML read back with the reader, the
-checks, reading documents (the filled-in template, a small business's invoice with its bank in
+XML compared with what Schreibzeug wrote itself before it used `@speicherstadt/einvoice`
+(`fixtures/write-cii`; the only differences are BT-23 and no remittance information without an
+IBAN), the checks, reading documents (the filled-in template, a small business's invoice with its bank in
 the footer, a document that isn't an invoice), German
 numbers and dates, and the ZUGFeRD PDF (attachment, `/AF`, XMP, info).
 `packages/ooxml/test/docx-text.test.ts`: paragraphs, tables, nested tables, deleted
