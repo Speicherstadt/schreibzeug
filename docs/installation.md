@@ -87,8 +87,9 @@ docker build -f docker/Dockerfile -t tristanteu/schreibzeug .
 
 The build downloads the pinned Euro-Office release and generates its fonts with a
 tool for Linux x86_64. That build stage always runs on amd64, also when you build the arm64
-image (`--platform linux/arm64`); on an ARM machine Docker runs it under emulation, which needs
-QEMU set up. It works the same with Podman.
+image (`--platform linux/arm64`). So a build for the other platform needs QEMU set up: on an
+amd64 machine for the arm64 image's last stage, on an ARM machine for the build stage. It works
+the same with Podman.
 
 ### Without Compose { #without-compose }
 

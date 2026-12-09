@@ -6,8 +6,9 @@
 # Die Build-Stufe läuft immer auf amd64, auch für das arm64-Image: das Schriften-Werkzeug der Engine
 # (allfontsgen) ist ein Programm für Linux x86_64. Ihr Ergebnis, engine/dist und apps/web/dist, hängt
 # nicht von der Architektur ab (JavaScript, WebAssembly, Schriften und Bilder für den Browser).
-# Feste Plattform statt $BUILDPLATFORM, wie es die Lint-Regel oben will: auf einem ARM-Rechner liefe
-# allfontsgen sonst nicht; so läuft die Stufe dort unter Emulation.
+# Die Lint-Regel FromPlatformFlagConstDisallowed (oben abgeschaltet) verlangt $BUILDPLATFORM; damit
+# liefe allfontsgen auf einem ARM-Rechner nicht. Mit der festen Plattform läuft die Stufe dort unter
+# Emulation.
 FROM --platform=linux/amd64 docker.io/oven/bun:1.4 AS build
 # engine/scripts/prepare.ts unpacks the Document Server package with ar and tar (xz) and the x2t
 # WebAssembly build with unzip; the bun image has none of them.
