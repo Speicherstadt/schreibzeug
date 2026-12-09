@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readIdentity, type SigningIdentity, signPdf } from "../src";
+import { addInkSignature, readIdentity, type SigningIdentity, signPdf } from "../src";
 import { makeP12 } from "./identity";
 
 const latin1 = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
@@ -90,6 +90,28 @@ describe("Runde 8: /L gleich der Länge nach dem Signieren", () => {
     }
     expect(await signPdf(pdf, id.value, { date })).toMatchObject({ ok: false, code: "linearized" });
   }, 120_000);
+
+  it("setzt auch keine gezeichnete Unterschrift so, dass Poppler danach eine andere Tabelle liest", async () => {
+    // Derselbe Aufbau, nur trifft der Angreifer die Länge nach dem Update der Unterschrift in Feldern:
+    // Jedes inkrementelle Update muss sein Ergebnis prüfen, nicht nur das Signieren.
+    const field = [{ page: 0, x: 0.1, y: 0.1, width: 0.3, height: 0.1 }];
+    const strokes = [
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 20 },
+      ],
+    ];
+    const ink = (pdf: Uint8Array) => addInkSignature(pdf, field, { strokes, author: "Clara Diehl", date });
+    let l = 0;
+    for (let round = 0; round < 5; round++) {
+      const inked = await ink(mitL(l));
+      l = inked.ok ? inked.value.length : l;
+    }
+    const pdf = mitL(l);
+    const inked = await ink(pdf);
+    if (inked.ok && withPoppler) expect(text(inked.value)).not.toContain("Preis 900000");
+    expect(inked).toMatchObject({ ok: false, code: "linearized" });
+  });
 
   it("lässt sich von den Zahlen der /ByteRange nicht täuschen: nur ihre Summe ist die Länge", async () => {
     const id = await readIdentity(makeP12("Anna Berger", "geheim"), "geheim");
