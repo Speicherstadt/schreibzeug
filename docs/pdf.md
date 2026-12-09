@@ -113,7 +113,9 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
       `Dict::lookupInt` does not take; a minus in the middle ends the number). What stands after
       that “endobj” and whether there is a /Linearized are not looked at. A freshly linearized PDF
       has its startxref there (F.3.11) and is signed; one with an update appended has an /L that no
-      longer matches and is signed too. The price: a PDF whose length happens to stand in it as
+      longer matches and is signed too. The same check runs on the signed result before it is
+      returned, since its length can be worked out in advance and an /L could match only then; the
+      numbers in /ByteRange do not trigger it, each is smaller than the length. The price: a PDF whose length happens to stand in it as
       such a number is refused as well, with a message of its own. An estimate: none of 600 signed
       variants of the files in `test-files` (each signed with 100 reasons of different length, as
       written and with object streams), 100 of a 400-page file made with pdf-lib and 300 unsigned
