@@ -7,7 +7,6 @@ import {
   type SignatureInfo,
 } from "./placeholder";
 import { asResult, refuse, type Signed } from "./refusal";
-import { checkLinearizedReading } from "./xref";
 
 export type { Signed } from "./refusal";
 
@@ -142,18 +141,21 @@ const sign = async (
   pdf: Uint8Array,
   identity: SigningIdentity,
   details: Omit<SignatureInfo, "name">,
-): Promise<Uint8Array> => {
-  const prepared = await addSignaturePlaceholder(pdf, { ...details, name: identity.name });
+): Promise<Uint8Array> =>
+  addSignaturePlaceholder(pdf, { ...details, name: identity.name }, (prepared) =>
+    fillSignature(prepared, identity, details.date),
+  );
+
+/** Füllt /ByteRange und /Contents aus; die Länge bleibt, geprüft wird das Ergebnis in `appendUpdate`. */
+const fillSignature = (prepared: Uint8Array, identity: SigningIdentity, date: Date): Uint8Array => {
   const { byteRange, rangeEnd, start, end } = findPlaceholder(prepared);
   const range: ByteRange = [0, start, end, prepared.length - end];
   const signed = prepared.slice();
   signed.set(fromBinary(byteRangeText(range, rangeEnd - byteRange)), byteRange);
 
-  const signature = pkcs7(signedBytes(signed, range), identity, details.date);
+  const signature = pkcs7(signedBytes(signed, range), identity, date);
   if (signature.length > SIGNATURE_BYTES) refuse("Die Signatur passt nicht in ihren Platz.");
   const hex = Array.from(signature, (byte) => byte.toString(16).padStart(2, "0")).join("");
   signed.set(fromBinary(hex.padEnd(SIGNATURE_BYTES * 2, "0")), start + 1);
-  // Die fertigen Bytes: Ein /L, das erst jetzt der Länge gleicht, ließe Poppler anders lesen.
-  checkLinearizedReading(signed);
   return signed;
 };
