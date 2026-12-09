@@ -378,7 +378,8 @@ Release** publishes it on Docker Hub and as `ghcr.io/speicherstadt/schreibzeug` 
 `apps/server/drizzle`. After a change to the schema,
 `bun run --filter @schreibzeug/server db:generate` writes the next migration. drizzle-kit 0.31 puts
 the expressions of an SQLite index in quotes like column names; check generated indexes on
-expressions (such as `nodes_name_per_parent` in `0000_init.sql`, corrected by hand).
+expressions (such as `nodes_name_per_parent` in `0000_init.sql`, corrected by hand). It also leaves
+out `ON DELETE` of a column added with a reference (`0008_version_authors.sql`, added by hand).
 
 ## Tests { #tests }
 
