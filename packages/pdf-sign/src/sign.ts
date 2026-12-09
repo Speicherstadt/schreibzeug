@@ -6,6 +6,10 @@ import {
   SIGNATURE_BYTES,
   type SignatureInfo,
 } from "./placeholder";
+import { asResult, refuse, type Signed } from "./refusal";
+import { checkLinearizedReading } from "./xref";
+
+export type { Signed } from "./refusal";
 
 /** The object identifiers in use (RFC 2315, RFC 7292, NIST); node-forge's table types them as optional. */
 export const OID = {
@@ -27,26 +31,6 @@ export type SigningIdentity = {
   chain: forge.pki.Certificate[];
   /** The certificate's common name, else its organisation. */
   name: string;
-};
-
-/** Expected failures are values: a wrong password, a file without a key, a PDF too large. */
-export type Signed<T> = { ok: true; value: T } | { ok: false; error: string };
-
-/** Thrown inside this module only, and turned into a value at its edge (asResult). */
-type Refusal = { refusal: string };
-function refuse(message: string): never {
-  throw { refusal: message } satisfies Refusal;
-}
-const isRefusal = (error: unknown): error is Refusal =>
-  typeof error === "object" && error !== null && "refusal" in error;
-
-const asResult = async <T>(run: () => T | Promise<T>): Promise<Signed<T>> => {
-  try {
-    return { ok: true, value: await run() };
-  } catch (error) {
-    if (isRefusal(error)) return { ok: false, error: error.refusal };
-    throw error;
-  }
 };
 
 const commonName = (certificate: forge.pki.Certificate): string =>
@@ -169,5 +153,7 @@ const sign = async (
   if (signature.length > SIGNATURE_BYTES) refuse("Die Signatur passt nicht in ihren Platz.");
   const hex = Array.from(signature, (byte) => byte.toString(16).padStart(2, "0")).join("");
   signed.set(fromBinary(hex.padEnd(SIGNATURE_BYTES * 2, "0")), start + 1);
+  // Die fertigen Bytes: Ein /L, das erst jetzt der Länge gleicht, ließe Poppler anders lesen.
+  checkLinearizedReading(signed);
   return signed;
 };

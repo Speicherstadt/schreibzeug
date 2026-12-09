@@ -5,12 +5,7 @@ import { m } from "../paraglide/messages";
 import { PdfToolbar } from "../toolbar/pdf-toolbar";
 import { ContextMenu } from "../ui/context-menu";
 import { clipboardHint } from "./common-menus";
-import {
-  DigitalSignatureDialog,
-  loadPdfSign,
-  SignatureNotice,
-  type SigningRequest,
-} from "./digital-signature";
+import { loadPdfSign, SignatureNotice } from "./digital-signature";
 import { DocumentArea } from "./document-area";
 import { EditorHeader } from "./editor-header";
 import { PDF_SHORTCUTS } from "./help-dialogs";
@@ -23,6 +18,7 @@ import { documentStatusOf } from "./save-status";
 import { SignatureDialog } from "./signature-dialog";
 import { useArchive } from "./use-archive";
 import { useCommentsPanel } from "./use-comments-panel";
+import { useDigitalSigning } from "./use-digital-signing";
 import { useDocumentSave } from "./use-document-save";
 import { useEditorChrome } from "./use-editor-chrome";
 import { useEngineEditor } from "./use-engine-editor";
@@ -89,7 +85,13 @@ export const PdfView = ({
   const onSign = signature && !file.readOnly ? () => setSigning(true) : null;
   const appendInput = useRef<HTMLInputElement>(null);
   const checks = useSignatureChecks(file.bytes);
-  const [signingDigitally, setSigningDigitally] = useState(false);
+  const digitalSigning = useDigitalSigning({
+    editor,
+    bytes: file.bytes,
+    modified: state.document.modified,
+    readOnly: file.readOnly,
+    onReplace,
+  });
   const invoice = useEmbeddedInvoice(file.bytes);
   const ocr = useOcr({
     editor,
@@ -98,28 +100,6 @@ export const PdfView = ({
     onReplace,
     signed: checks.length > 0,
   });
-
-  /** Signs what is saved now, stores it as the newest version and opens that (the edit page). */
-  const signDigitally = async (request: SigningRequest): Promise<string | null> => {
-    if (!editor || !onReplace) return m.pdf_view_cannot_sign();
-    if (checks.length > 0) return m.pdf_view_already_signed();
-    const { readIdentity, signPdf } = await loadPdfSign();
-    const identity = await readIdentity(request.certificate, request.password);
-    if (!identity.ok) return identity.error;
-    try {
-      const saved = await editor.save();
-      const signed = await signPdf(saved.bytes, identity.value, {
-        date: new Date(),
-        ...(request.reason ? { reason: request.reason } : {}),
-        ...(request.location ? { location: request.location } : {}),
-      });
-      if (!signed.ok) return signed.error;
-      await onReplace(signed.value);
-      return null;
-    } catch (error) {
-      return m.pdf_view_sign_save_failed({ error: error instanceof Error ? error.message : String(error) });
-    }
-  };
 
   const appendPdf = async (picked: File) => {
     const bytes = new Uint8Array(await picked.arrayBuffer());
@@ -157,7 +137,7 @@ export const PdfView = ({
     onClipboardRefused: (action) => chrome.notify(clipboardHint(action)),
     onAddNote: comments.compose,
     onSign,
-    onSignDigitally: onReplace && !file.readOnly ? () => setSigningDigitally(true) : null,
+    onSignDigitally: digitalSigning.start,
     onAppendPdf: () => appendInput.current?.click(),
     onExtractPages: extractPages,
     onRecognizeText: ocr.start,
@@ -229,11 +209,7 @@ export const PdfView = ({
         }}
       />
       {ocr.dialog}
-      <DigitalSignatureDialog
-        open={signingDigitally}
-        onClose={() => setSigningDigitally(false)}
-        onSign={signDigitally}
-      />
+      {digitalSigning.dialog}
       {signature && (
         <SignatureDialog open={signing} onClose={() => setSigning(false)} onInsert={signature.insert} />
       )}

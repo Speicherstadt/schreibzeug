@@ -77,13 +77,68 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 1. `readIdentity` opens the PKCS#12 file with node-forge (RSA keys; a wrong password
    is reported as such) and takes the certificate that belongs to the key, the others as
    its chain.
-2. `signPdf` saves the PDF once more with pdf-lib, with an invisible signature field and
-   a signature dictionary (`/Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached`, a
-   /Contents of 16 KB of zeros, a /ByteRange of placeholders), then fills in the byte range around
-   /Contents and a detached PKCS#7 signature (RFC 2315, SHA-256, with content type,
-   message digest and signing time as signed attributes) over those bytes
-   (ISO 32000-1 12.8).
-3. The PDF view saves the signed PDF as the newest version and opens it.
+2. `signPdf` appends an invisible signature field and a signature dictionary
+   (`/Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached`, a /Contents of 16 KB of zeros, a
+   /ByteRange of placeholders) to the file as an incremental update (ISO 32000-1 7.5.6,
+   `src/update.ts`): the new and changed objects, a cross-reference section for just them in the
+   kind of the section startxref points to (a table or a cross-reference stream,
+   7.5.8.1) and a trailer with the entries of the previous one, a new /Size, /Prev and a new second
+   half of /ID (14.4); /XRefStm and the entries only a cross-reference stream has are not carried
+   over. New objects are numbered from the previous /Size on, never above it; an update that would
+   go past 8,388,607 indirect objects (Annex C, Table C.1) is refused. The bytes before stay as they
+   are. It then fills in the byte range around /Contents and a
+   detached PKCS#7 signature (RFC 2315, SHA-256, with content type, message digest and signing time
+   as signed attributes) over those bytes (12.8).
+
+    It refuses:
+
+    - an encrypted PDF;
+    - one certified so that no change is permitted (DocMDP with P 1, 12.8.2.2); P 2 and 3 permit
+      signing;
+    - one in which an object its cross-references point to is not, byte for byte, the one pdf-lib
+      read, streams included, or lies at or beyond /Size (`src/xref.ts`). pdf-lib takes the last
+      copy in the file, readers follow the cross-references; otherwise the update could rewrite and
+      sign something no reader showed before. What pdf-lib read beyond that, no reader reaches, so
+      it is dropped. Where it reads the structure of a table (subsection headers, the trailer), it
+      skips comments as a reader does (7.2.3);
+    - for the same reason, one a reader could enter elsewhere than through the last startxref: a
+      header not at byte 0 (7.5.2), anything but white space after the last %%EOF (7.5.5), and a
+      file a reader could read as linearized from somewhere else than startxref. Poppler does that
+      when the first object has /Linearized and its /L, an integer, equals the file length
+      (`Linearization.cc`, `PDFDoc.cc` in poppler 24.02): it then reads the cross-references right
+      after the first “endobj” in the first 1024 bytes, found without its lexer; without one there
+      it starts at byte 0, fails and rebuilds the cross-references from the last copy of each object
+      (`PDFDoc.cc` 2023–2052, `XRef.cc` 285–310). So the PDF is refused if startxref points
+      elsewhere than behind that “endobj”, or there is none, and the file carries its length as a whole
+      number the way Poppler reads /L: after white space or a delimiter, with an optional “+” and
+      leading zeros, not followed by a digit or a point (a point makes a real, which
+      `Dict::lookupInt` does not take; a minus in the middle ends the number). What stands after
+      that “endobj” and whether there is a /Linearized are not looked at. A freshly linearized PDF
+      has its startxref there (F.3.11) and is signed; one with an update appended has an /L that no
+      longer matches and is signed too. The same check runs on the signed result before it is
+      returned, since its length can be worked out in advance and an /L could match only then; the
+      numbers in /ByteRange do not trigger it, each is smaller than the length. The price: a PDF whose length happens to stand in it as
+      such a number is refused as well, with a message of its own. An estimate: none of 600 signed
+      variants of the files in `test-files` (each signed with 100 reasons of different length, as
+      written and with object streams), 100 of a 400-page file made with pdf-lib and 300 unsigned
+      files of different size made with pdf-lib was refused on signing again or for the first time.
+
+    What this does not cover:
+
+    - a reader that parses broken syntax differently from pdf-lib (both views here come from
+      pdf-lib's parser);
+    - a reader older than PDF 1.5 that ignores /XRefStm (7.5.8.4);
+    - a reader's own repair of a file it considers damaged, including Poppler's, which then reads
+      the linearized cross-references for any positive /L (`PDFDoc.cc` 254–259, 706–716);
+    - other readers' rules for linearized files: only Poppler's were rebuilt and tried; Acrobat,
+      pdf.js and the engine were not;
+    - an /L that matches the file length only after a later change by another program: the check
+      looks at the file before and right after signing, not at what comes after.
+
+3. The PDF view saves the signed PDF as the newest version and opens it. An unsigned PDF is
+   signed as the engine saves it; a signed one as it was opened, because the engine would write it
+   anew and break its signatures. If a signed PDF was changed since it was opened, it is not
+   signed again.
 
 `checkSignatures` reads every signature of a PDF: the digest of the byte ranges against the signed
 message digest, the RSA signature over the signed attributes with the certificate the
@@ -96,10 +151,11 @@ bytes of the signature dictionary, never from the gap; the signing time comes fr
 signed attributes. The view shows the result above the pages, with who signed, when and why;
 a self-signed certificate is called that, and the chain of trust of other
 certificates is not checked. As soon as a signed PDF is changed, the view warns that
-saving breaks the signature: the engine rewrites the file. A PDF that is already signed
-is not yet signed a second time; that needs an incremental update, which pdf-lib does not
-write. Poppler's `pdfsig` considers the signatures valid (“Signature is Valid”, “Total document
-signed”).
+saving breaks the signature: the engine rewrites the file. A PDF can be signed several times, one
+person after another; every earlier signature stays valid, and Poppler's `pdfsig` agrees
+(“Signature is Valid”; “Total document signed” for the last one). An earlier signature does not
+cover what came after it, and the view says so: Schreibzeug does not yet check whether the later
+revisions only added signatures.
 
 The signing code (node-forge and pdf-lib, about 700 KB before compression) loads when someone
 signs or opens a PDF with a signature, not with the app.
@@ -224,10 +280,20 @@ form.
 ## Tests { #tests }
 
 `e2e/pdf-sign.spec.ts` signs through the app with a certificate created for the test (first
-with a wrong password), checks the saved file and the warning after a change;
+with a wrong password), then with a second one, checks the saved file, the warning after a change
+and that the changed PDF is not signed again;
 `packages/pdf-sign/test` signs and checks below the app, including a changed byte, bytes appended after
 signing, data hidden in the padding of /Contents, a range reaching past
-the end of the file and thousands of nonsensical /ByteRange entries.
+the end of the file and thousands of nonsensical /ByteRange entries, and signs twice, into a file
+with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
+and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
+PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
+`test/angriff.test.ts`, `test/umgehung.test.ts` and `test/einstieg.test.ts` hide a second copy of
+a page or of /Annots behind %%EOF, in an update its cross-references do not name, behind a stream
+or a cross-reference stream, beyond /Size, or behind the first “endobj” of a file that reads as
+linearized (also written as `+7 0 obj`, `/Lineari#7aed` or `8 0obj`, or hidden in a string), and
+check that it is not signed (`test/linearisiert-stream.test.ts` too); every PDF in `test-files`, a
+linearized PDF built after F.3 and one with an update after it still sign.
 `e2e/pdf-invoice.spec.ts` opens `test-files/rechnung.pdf` (a ZUGFeRD invoice, written by
 `test-files/rechnung.ts`), checks the card and the XML download and that the
 invoice is kept on save; `packages/einvoice/test` reads CII, ZUGFeRD 2 BASIC WL, UBL and a

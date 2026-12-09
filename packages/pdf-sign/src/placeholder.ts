@@ -1,10 +1,22 @@
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString } from "pdf-lib";
+import {
+  PDFArray,
+  type PDFCatalog,
+  PDFDict,
+  PDFHexString,
+  PDFName,
+  PDFNumber,
+  PDFRef,
+  PDFString,
+} from "pdf-lib";
+import { refuse } from "./refusal";
+import { appendUpdate, openForUpdate } from "./update";
 
 /**
- * Room for a signature: a signature field whose value is a signature dictionary with a /Contents
- * of zeros and a /ByteRange of placeholders, the way PDF signing works (ISO 32000-1 12.8.1). The
- * file is written once more by pdf-lib; signing then only fills in these two values, so nothing
- * before or after them changes.
+ * Platz für eine Signatur: ein Signaturfeld, dessen Wert ein Signaturwörterbuch mit einem /Contents
+ * aus Nullen und einer /ByteRange aus Platzhaltern ist, so wie PDF-Signaturen gehen (ISO 32000-1
+ * 12.8.1). Das Feld kommt als inkrementelles Update hinzu (update.ts), eine frühere Signatur behält
+ * ihre Bytes; beim Signieren werden nur diese beiden Werte ausgefüllt, davor und danach ändert sich
+ * nichts.
  */
 
 /** Bytes kept for the PKCS#7 signature: room for the certificate chain of a usual certificate. */
@@ -25,10 +37,44 @@ export type SignatureInfo = {
 const fieldName = (form: PDFDict | undefined) =>
   `Signatur${(form?.lookupMaybe(PDFName.of("Fields"), PDFArray)?.size() ?? 0) + 1}`;
 
-/** The PDF with an empty, invisible signature field on its first page. */
+/** Die Referenz hinter dem Eintrag, falls er eine ist: das Objekt, das nach einer Änderung neu geschrieben wird. */
+const indirect = (dict: PDFDict, key: string): PDFRef[] => {
+  const value = dict.get(PDFName.of(key));
+  return value instanceof PDFRef ? [value] : [];
+};
+
+/**
+ * Die DocMDP-Berechtigung einer Zertifizierung (ISO 32000-1 12.8.2.2, Tabelle 254): /Perms /DocMDP
+ * zeigt auf die Signatur, deren /Reference die Transformation DocMDP mit /P trägt; ohne /P gilt 2.
+ * Null, wenn das PDF nicht zertifiziert ist.
+ */
+const docMdpPermission = (catalog: PDFCatalog): number | null => {
+  const signature = catalog
+    .lookupMaybe(PDFName.of("Perms"), PDFDict)
+    ?.lookupMaybe(PDFName.of("DocMDP"), PDFDict);
+  const references = signature?.lookupMaybe(PDFName.of("Reference"), PDFArray)?.asArray() ?? [];
+  for (const entry of references) {
+    const reference = signature?.context.lookupMaybe(entry, PDFDict);
+    if (reference?.get(PDFName.of("TransformMethod")) !== PDFName.of("DocMDP")) continue;
+    const params = reference.lookupMaybe(PDFName.of("TransformParams"), PDFDict);
+    return params?.lookupMaybe(PDFName.of("P"), PDFNumber)?.asNumber() ?? 2;
+  }
+  return null;
+};
+
+/**
+ * Das PDF mit einem leeren, unsichtbaren Signaturfeld auf der ersten Seite, als inkrementelles
+ * Update angehängt. Ein zertifiziertes PDF mit DocMDP P 1 erlaubt keine Änderung, auch keine
+ * Signatur; P 2 und 3 erlauben Signieren.
+ */
 export const addSignaturePlaceholder = async (pdf: Uint8Array, info: SignatureInfo): Promise<Uint8Array> => {
-  const doc = await PDFDocument.load(pdf, { updateMetadata: false });
-  const { context, catalog } = doc;
+  const opened = await openForUpdate(pdf);
+  const { context, catalog } = opened.doc;
+  if (docMdpPermission(catalog) === 1) {
+    refuse(
+      "Das PDF ist so zertifiziert, dass es nicht mehr geändert werden darf; eine weitere Signatur würde die Zertifizierung ungültig machen.",
+    );
+  }
   const placeholder = PDFName.of(BYTE_RANGE_PLACEHOLDER);
 
   const signature = context.obj({
@@ -47,7 +93,7 @@ export const addSignaturePlaceholder = async (pdf: Uint8Array, info: SignatureIn
   });
   const signatureRef = context.register(signature);
 
-  const page = doc.getPage(0);
+  const page = opened.doc.getPage(0);
   let form = catalog.lookupMaybe(PDFName.of("AcroForm"), PDFDict);
   const widget = context.obj({
     Type: "Annot",
@@ -76,6 +122,19 @@ export const addSignaturePlaceholder = async (pdf: Uint8Array, info: SignatureIn
   // SignaturesExist and AppendOnly: readers keep later changes as incremental updates.
   form.set(PDFName.of("SigFlags"), PDFNumber.of(3));
 
-  // Without object streams, so the signature dictionary stays plain text to fill in.
-  return doc.save({ useObjectStreams: false });
+  // Was sich geändert hat: die neuen Objekte, die Seite (oder ihr Array /Annots), das Formular (oder
+  // der Katalog, der es hält) und sein Array /Fields. Ein unverändertes Objekt noch einmal zu
+  // schreiben schadet nicht. Jedes Objekt wird als Klartext geschrieben, damit sich das
+  // Signaturwörterbuch ausfüllen lässt.
+  const root = context.trailerInfo.Root;
+  const changed = [
+    signatureRef,
+    widgetRef,
+    page.ref,
+    ...indirect(page.node, "Annots"),
+    ...(root instanceof PDFRef ? [root] : []),
+    ...indirect(catalog, "AcroForm"),
+    ...indirect(form, "Fields"),
+  ];
+  return appendUpdate(pdf, opened, changed);
 };
