@@ -87,10 +87,11 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    range around /Contents and a detached PKCS#7 signature (RFC 2315, SHA-256, with content type,
    message digest and signing time as signed attributes) over those bytes (12.8). It refuses an
    encrypted PDF and one certified so that no change is permitted (DocMDP with P 1, 12.8.2.2);
-   P 2 and 3 permit signing. It also refuses a PDF whose objects, as pdf-lib reads them (the last
-   copy in the file), differ from the ones its cross-references point to (`src/xref.ts`): readers
-   follow the cross-references, so the update would otherwise rewrite and sign something no reader
-   showed before.
+   P 2 and 3 permit signing. It also refuses a PDF unless every object its cross-references point
+   to is, byte for byte, the one pdf-lib read (pdf-lib takes the last copy in the file, readers
+   follow the cross-references), streams included, and none of them lies at or beyond /Size
+   (`src/xref.ts`); what pdf-lib read beyond that, no reader reaches, so it is dropped. Otherwise
+   the update could rewrite and sign something no reader showed before.
 3. The PDF view saves the signed PDF as the newest version and opens it. An unsigned PDF is
    signed as the engine saves it; a signed one as it was opened, because the engine would write it
    anew and break its signatures. If a signed PDF was changed since it was opened, it is not
@@ -244,8 +245,9 @@ the end of the file and thousands of nonsensical /ByteRange entries, and signs t
 with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
 and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
-`test/angriff.test.ts` hides a second copy of a page behind %%EOF or in an update its
-cross-references do not name, and checks that it is not signed.
+`test/angriff.test.ts` and `test/umgehung.test.ts` hide a second copy of a page or of /Annots
+behind %%EOF, in an update its cross-references do not name, behind a stream or a cross-reference
+stream, or beyond /Size, and check that it is not signed; every PDF in `test-files` still signs.
 `e2e/pdf-invoice.spec.ts` opens `test-files/rechnung.pdf` (a ZUGFeRD invoice, written by
 `test-files/rechnung.ts`), checks the card and the XML download and that the
 invoice is kept on save; `packages/einvoice/test` reads CII, ZUGFeRD 2 BASIC WL, UBL and a
