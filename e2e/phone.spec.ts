@@ -310,6 +310,10 @@ test.describe("on a small phone (360 px)", () => {
     await expectFingerSized(bar.getByRole("button", { name: "Wiederherstellen" }));
     await expectFingerSized(bar.getByRole("button", { name: "Zur aktuellen Version" }));
     await expectFitsTheScreen(page, 360);
+    // Zu schmal für Text und Knöpfe nebeneinander: die Knöpfe rücken unter den Text, statt ihn zu quetschen.
+    const text = await bar.getByText(/^Version 1 vom /).boundingBox();
+    const restore = await bar.getByRole("button", { name: "Wiederherstellen" }).boundingBox();
+    expect(restore?.y).toBeGreaterThanOrEqual((text?.y ?? Number.POSITIVE_INFINITY) + (text?.height ?? 0));
   });
 
   test("the list sorts and the row's menu opens with a finger, without anything sticking out", async ({
