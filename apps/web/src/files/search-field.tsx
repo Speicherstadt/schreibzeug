@@ -1,22 +1,18 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { isTypingTarget } from "../lib/keys";
 import { m } from "../paraglide/messages";
 import { isSearchable, searchHref, searchTermOf } from "./search";
 
 /** How long typing has to pause before the search runs. */
 const DELAY_MS = 250;
 
-/** Whether a key pressed there is typing, which "/" must not take away. */
-const isTyping = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-
 /** "/" anywhere on the page puts the cursor into the field, as on many sites with a search. */
 const useSlashFocus = (input: React.RefObject<HTMLInputElement | null>) => {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target))
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target))
         return;
       event.preventDefault();
       input.current?.focus();

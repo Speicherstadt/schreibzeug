@@ -5,7 +5,7 @@ import { m } from "../paraglide/messages";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
-import { isSearchable, placeOf } from "./search";
+import { isSearchable, placeOf, renamableHere } from "./search";
 
 /** Files and folders whose name contains `term`, each with the folder it lies in. */
 export const SearchPage = ({ term }: { term: string }) => {
@@ -24,10 +24,7 @@ export const SearchPage = ({ term }: { term: string }) => {
       {searchable && results.data && (
         <NodeTable
           nodes={results.data}
-          // Renaming needs the folder the node lies in; a node shared on its own has none to see.
-          actions={(node) => (
-            <NodeActions node={node} renamable={node.role === "owner" || node.path.length > 0} />
-          )}
+          actions={(node) => <NodeActions node={node} renamable={renamableHere(node)} />}
           detail={(node) => placeOf(node, labels)}
           empty={m.search_page_empty()}
         />

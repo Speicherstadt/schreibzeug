@@ -20,3 +20,10 @@ export const searchTermOf = (searchStr: string): string => new URLSearchParams(s
  */
 export const placeOf = (result: SearchResult, labels: { own: string; shared: string }): string =>
   [result.role === "owner" ? labels.own : labels.shared, ...result.path].join(" / ");
+
+/**
+ * Whether the row offers renaming: that needs the folder the hit lies in (server repository.ts
+ * `updateNode`), which a node shared on its own does not show.
+ */
+export const renamableHere = (result: SearchResult): boolean =>
+  result.role === "owner" || result.path.length > 0;

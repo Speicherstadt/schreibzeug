@@ -1,6 +1,6 @@
 import type { SearchResult } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
-import { isSearchable, placeOf, searchHref, searchTermOf } from "./search";
+import { isSearchable, placeOf, renamableHere, searchHref, searchTermOf } from "./search";
 
 const result = (role: SearchResult["role"], path: string[]): SearchResult => ({
   id: "n1",
@@ -50,5 +50,16 @@ describe("placeOf", () => {
   it("leads from what is shared with the user for someone else's", () => {
     expect(placeOf(result("view", []), labels)).toBe("Mit mir geteilt");
     expect(placeOf(result("edit", ["Meyer"]), labels)).toBe("Mit mir geteilt / Meyer");
+  });
+});
+
+describe("renamableHere", () => {
+  it("offers renaming wherever the user can see the folder the hit lies in", () => {
+    expect(renamableHere(result("owner", []))).toBe(true);
+    expect(renamableHere(result("edit", ["Meyer"]))).toBe(true);
+  });
+
+  it("not for a node shared on its own, whose folder the server keeps from the user", () => {
+    expect(renamableHere(result("edit", []))).toBe(false);
   });
 });
