@@ -5,7 +5,7 @@
     "outDir": "node_modules/.tsc/tools",
     "tsBuildInfoFile": "node_modules/.tsc/tools.tsbuildinfo"
   },
-  "include": ["engine/scripts", "docker", "test-files", "e2e", "vitest.config.ts"],
+  "include": ["engine/scripts", "docker", "test-files", "e2e", ".checks", "vitest.config.ts"],
   "references": [
     { "path": "packages/einvoice" },
     { "path": "packages/pdf-ocr" },
