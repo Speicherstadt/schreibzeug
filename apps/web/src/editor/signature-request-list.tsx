@@ -1,10 +1,11 @@
 import type { SignatureRequest, SignatureRequestStatus, SignerStatus } from "@schreibzeug/files-api";
 import { Link } from "@tanstack/react-router";
+import { TabletSmartphone } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { CopyButton } from "../files/invite-links";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, buttonClass } from "../ui/button";
 import { useFocusLater } from "../ui/use-focus-later";
 import { turnOf } from "./signature-fields";
 
@@ -214,7 +215,10 @@ const People = ({ ordered, children }: { ordered: boolean; children: ReactNode }
     <ul className="m-0 flex list-none flex-col gap-2 p-0">{children}</ul>
   );
 
-/** Eine Person: Name und Stand in einer Zeile, darunter ihr Link mit dem Knopf zum Kopieren daneben. */
+/**
+ * Eine Person: Name und Stand in einer Zeile, darunter ihr Link mit dem Knopf zum Kopieren daneben
+ * und „An diesem Gerät unterschreiben“ (docs/pdf.md, „Signing on this device“).
+ */
 const SignerItem = ({
   signer,
   number,
@@ -265,5 +269,24 @@ const SignerItem = ({
         />
       </span>
     )}
+    {open && signer.status === "pending" && <SignHere signer={signer} />}
   </li>
+);
+
+/**
+ * Die Seite des Links in einem neuen Tab, um das Gerät der Person zu geben, die vor Ort unterschreibt
+ * (issue #106): Sie sieht dort nur das PDF zum Lesen und Unterschreiben, nicht den Editor; wer das
+ * Gerät zurückbekommt, schließt den Tab. Ein Link, kein Knopf: Er führt zu einer Seite.
+ */
+const SignHere = ({ signer }: { signer: SignatureRequest["signers"][number] }) => (
+  <a
+    href={signUrl(signer.token)}
+    target="_blank"
+    rel="noopener"
+    aria-label={m.signature_request_list_here_label({ name: signer.name })}
+    className={`${buttonClass("ghost")} self-start`}
+  >
+    <TabletSmartphone size={15} aria-hidden />
+    {m.signature_request_list_here()}
+  </a>
 );

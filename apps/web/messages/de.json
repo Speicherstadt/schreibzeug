@@ -1089,6 +1089,8 @@
   "signature_request_list_copy_failed": "Kopieren ging nicht. Markiere den Link und kopiere ihn selbst.",
   "signature_request_list_cancel": "Vorgang abbrechen …",
   "signature_request_list_link": "Link für {name}",
+  "signature_request_list_here": "An diesem Gerät unterschreiben",
+  "signature_request_list_here_label": "{name} an diesem Gerät unterschreiben lassen",
   "signature_request_list_result": "Unterschriebenes PDF öffnen",
   "use_signature_requests_no_file": "Die Datei ist noch nicht gespeichert.",
   "use_signature_requests_not_saved": "Die Änderungen ließen sich nicht speichern; ohne gespeicherte Fassung geht kein Vorgang.",

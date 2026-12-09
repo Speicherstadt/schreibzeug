@@ -1089,6 +1089,8 @@
   "signature_request_list_copy_failed": "Copying did not work. Select the link and copy it yourself.",
   "signature_request_list_cancel": "Cancel request…",
   "signature_request_list_link": "Link for {name}",
+  "signature_request_list_here": "Sign on this device",
+  "signature_request_list_here_label": "Have {name} sign on this device",
   "signature_request_list_result": "Open the signed PDF",
   "use_signature_requests_no_file": "The file has not been saved yet.",
   "use_signature_requests_not_saved": "The changes could not be saved; a request needs a saved version.",

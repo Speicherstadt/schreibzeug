@@ -190,7 +190,7 @@ the page, so a field lands where it was placed. The picture shows the page's con
 form fields and annotations, which the engine draws apart; a page inserted in the editor since it
 was opened has no picture yet (it has no `originIndex`) and shows as a white page of its size.
 After “Request signatures” the request is listed with a link per person to copy and pass on
-(Schreibzeug sends no email), its state and each person's (in order: numbered, whose turn it is and
+(Schreibzeug sends no email) or to open on this device ([below](#signing-on-this-device)), its state and each person's (in order: numbered, whose turn it is and
 who waits), the PDF as signed so far to download, “Cancel request” (it asks first), and once it is
 done a link to the signed PDF. With a keyboard the focus stays in the dialog at every step (the
 first name when the form opens, “New request” when it closes, “No” when cancelling asks, the person
@@ -284,6 +284,32 @@ so the bytes before stay as they are and every earlier digital signature stays v
   the origin (beyond that, fitting it in would write NaN), a page without a readable media box,
   a PDF certified with DocMDP P 1 or 2, which permit no new annotation (Table 254), and what
   [signing](#digital-signatures) refuses (step 2), the check of the finished file included.
+
+### Signing on this device { #signing-on-this-device }
+
+Someone who signs on the spot, say a customer signing a delivery note on the owner's tablet, needs
+no link passed on to them ([issue #106](https://github.com/Speicherstadt/schreibzeug/issues/106)).
+In the list of a request, “Sign on this device” beside each person who can still sign opens that
+person's link in a new tab (`SignHere` in `signature-request-list.tsx`). It is the page described
+above: the PDF to read and sign, nothing of the editor, on a phone or a tablet as well. The owner
+hands over the device, the person signs, and the owner closes the tab. Everything else works as for
+any request: a name and an address for the person, at least one field, and the signed PDF as a new
+file beside the original.
+
+What the result shows and what it does not:
+
+- The PDF holds the date and time of the signature in /M of the ink annotation (ISO 32000-1,
+  12.5.2). A reader shows it among the annotation's properties or in the list of comments, not on
+  the page.
+- The server keeps the SHA-256 of the frozen PDF and of the signed one, and when each person
+  signed. Schreibzeug can tell from this what was signed; a reader learns nothing of it.
+- A reader recognizes a later change only through a digital signature. To get one, open the signed
+  PDF and sign it with “Sign digitally …” and your own certificate ([above](#digital-signatures)).
+  The server does not sign with a certificate of its own yet (issue #81).
+- The name of the person is the one the owner typed in. Signed on the owner's device, nothing tells
+  the owner's hand from the person's: the PDF shows a drawing, not an identity. The level is the
+  simple electronic signature named above, not a qualified one.
+- Schreibzeug sends no email. The signed PDF is downloaded or shared like any other file.
 
 ## Pages between files { #pages-between-files }
 
@@ -416,7 +442,9 @@ PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
-the PDF is only shared with. `e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
+the PDF is only shared with. `e2e/sign-here.spec.ts` signs on this device: the page of the link
+in a new tab, without the editor's menus, the signed PDF as a new file with the time of signing in
+/M. `e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
 (not offered the one kept in the browser, nor keeping its own) and checks the PDF of the request
 and the focus and tab title afterwards, keeps the drawing when sending fails, declines, opens a
 link that does not hold, runs axe on the page and the decline dialog, light and dark, and checks on
