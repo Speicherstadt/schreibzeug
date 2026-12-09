@@ -5,6 +5,7 @@ import { CopyButton } from "../files/invite-links";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { turnOf } from "./signature-fields";
 
 /** Wohin der Link führt: die Seite zum Unterschreiben dieser App (router.tsx /sign/$token). */
 export const signUrl = (token: string): string => `${window.location.origin}/sign/${token}`;
@@ -46,6 +47,7 @@ type RequestItemProps = Omit<RequestListProps, "requests"> & { request: Signatur
 const RequestItem = ({ request, onCancel, onDownload }: RequestItemProps) => {
   const [confirming, setConfirming] = useState(false);
   const open = request.status === "open";
+  const turn = turnOf(request);
   return (
     <li
       data-testid="signature-request"
@@ -60,6 +62,7 @@ const RequestItem = ({ request, onCancel, onDownload }: RequestItemProps) => {
             created: formatDay(request.createdAt),
             until: formatDay(request.expiresAt),
           })}
+          {request.ordered && ` · ${m.signature_request_list_ordered()}`}
         </span>
         <span className="flex-1" />
         <Button variant="ghost" onClick={() => onDownload(request)}>
@@ -83,14 +86,20 @@ const RequestItem = ({ request, onCancel, onDownload }: RequestItemProps) => {
         </div>
       )}
       <ul className="m-0 flex list-none flex-col gap-1 p-0">
-        {request.signers.map((signer) => (
+        {request.signers.map((signer, at) => (
           <li key={signer.token} className="flex flex-wrap items-center gap-2 text-sm">
             <span className="min-w-0 truncate">
               {signer.name} <span className="text-[var(--muted-foreground)]">{signer.email}</span>
             </span>
             {/* „offen“ nur, solange die Person noch unterschreiben kann. */}
             {(open || signer.status !== "pending") && (
-              <span className="text-xs text-[var(--muted-foreground)]">{SIGNER_STATUS[signer.status]()}</span>
+              <span className="text-xs text-[var(--muted-foreground)]">
+                {turn === null || signer.status !== "pending"
+                  ? SIGNER_STATUS[signer.status]()
+                  : at === turn
+                    ? m.signature_request_list_turn()
+                    : m.signature_request_list_waiting()}
+              </span>
             )}
             <span className="flex-1" />
             {open && signer.status === "pending" && (

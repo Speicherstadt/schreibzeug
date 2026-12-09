@@ -310,3 +310,58 @@ test("offers a page inserted since the PDF was opened as a white page to place f
   await blank.click();
   await expect(dialog.getByTestId("signature-field")).toHaveCount(1);
 });
+
+test("asks for signatures in order, the second person signs once the first has", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  await openPdf(page, testInfo, formular, "formular.pdf");
+  await openRequests(page);
+  const dialog = page.getByRole("dialog", { name: "Unterschriften anfordern" });
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await clickPage(page, 0.3, 0.6);
+  await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
+  await dialog.getByLabel("Name von Person 2").fill("Dora Engel");
+  await dialog.getByLabel("E-Mail-Adresse von Person 2").fill("dora@example.org");
+  await dialog.getByLabel("Person 2", { exact: true }).check();
+  await clickPage(page, 0.7, 0.85);
+  await dialog.getByLabel("Der Reihe nach unterschreiben, Person 1 zuerst").check();
+  await expect(dialog.getByRole("button", { name: "Person 1 nach oben" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Person 2 nach oben" }).click();
+  // Dora steht jetzt vorn, mit ihrem Feld; die gewählte Person ist mit ihr gewandert.
+  await expect(dialog.getByLabel("Name von Person 1")).toHaveValue("Dora Engel");
+  await expect(dialog.getByLabel("Person 1", { exact: true })).toBeChecked();
+  expect(await violations(page), "form in order").toEqual([]);
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+
+  const request = dialog.getByTestId("signature-request");
+  await expect(request).toContainText("der Reihe nach");
+  await expect(request.getByRole("listitem").filter({ hasText: "Dora Engel" })).toContainText("ist dran");
+  await expect(request.getByRole("listitem").filter({ hasText: "Clara Diehl" })).toContainText("wartet");
+  const [doraLink, claraLink] = await request
+    .locator("[data-sign-link]")
+    .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+  if (!doraLink || !claraLink) throw new Error("Two links expected.");
+
+  const clara = await (
+    await browser.newContext({ ...(baseURL ? { baseURL } : {}), locale: "de-DE" })
+  ).newPage();
+  await clara.goto(claraLink);
+  await expect(clara.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  await expect(clara.getByTestId("signing-waiting")).toHaveText(
+    "Vor dir unterschreibt noch eine Person. Öffne diesen Link wieder, wenn du an der Reihe bist.",
+  );
+  await expect(clara.getByRole("button", { name: "Unterschreiben …" })).toBeDisabled();
+
+  await drawAndSign(browser, baseURL, doraLink);
+  await drawAndSign(browser, baseURL, claraLink);
+  await page.getByRole("button", { name: "Schließen" }).click();
+  await openRequests(page);
+  await expect(request.getByTestId("signature-request-status")).toHaveText("Fertig");
+});

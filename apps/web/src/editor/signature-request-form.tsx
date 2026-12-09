@@ -1,6 +1,6 @@
 import { INVITE_DAYS, MAX_SIGNERS } from "@schreibzeug/files-api";
 import type { ShownPage } from "@schreibzeug/pdf-sign";
-import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { daysLabel } from "../files/invite-links";
 import { m } from "../paraglide/messages";
@@ -12,6 +12,7 @@ import {
   emptySigner,
   fieldAt,
   moveField,
+  moveSigner,
   placedOn,
   problemOf,
   type SignerDraft,
@@ -20,7 +21,7 @@ import {
 
 type Days = (typeof INVITE_DAYS)[number];
 
-export type RequestInput = { signers: SignerDraft[]; days: Days };
+export type RequestInput = { signers: SignerDraft[]; days: Days; ordered: boolean };
 
 export type RequestFormProps = {
   /** Die Seiten, wie ein Leser sie zeigt (pdf-sign `shownPages`). */
@@ -55,6 +56,7 @@ export const RequestForm = ({ pages, imageOf, pending, failure, onSubmit, onCanc
   const [active, setActive] = useState(0);
   const [page, setPage] = useState(0);
   const [days, setDays] = useState<Days>(7);
+  const [ordered, setOrdered] = useState(false);
   const [tried, setTried] = useState(false);
   const id = useId();
   const shown = pages[page];
@@ -71,7 +73,7 @@ export const RequestForm = ({ pages, imageOf, pending, failure, onSubmit, onCanc
     event.preventDefault();
     setTried(true);
     const first = problems.findIndex(Boolean);
-    if (first < 0) return onSubmit({ signers, days });
+    if (first < 0) return onSubmit({ signers, days, ordered: ordered && signers.length > 1 });
     const problem = problems[first];
     if (problem === "fields") setActive(first);
     document.getElementById(`${id}-${problem === "email" ? "email" : "name"}-${first}`)?.focus();
@@ -85,9 +87,11 @@ export const RequestForm = ({ pages, imageOf, pending, failure, onSubmit, onCanc
         signers={signers}
         problems={tried ? problems : signers.map(() => null)}
         active={active}
+        ordered={ordered}
         onActive={setActive}
         onChange={setSigners}
       />
+      {signers.length > 1 && <OrderChoice id={id} ordered={ordered} onOrdered={setOrdered} />}
       <div className="flex flex-col gap-2">
         <PageNavigation
           page={page}
@@ -128,14 +132,22 @@ type SignerRowsProps = {
   /** Was je Person fehlt, sobald einmal abgeschickt wurde. */
   problems: Array<SignerProblem | null>;
   active: number;
+  /** Der Reihe nach: Dann lassen sich die Personen nach oben und unten schieben. */
+  ordered: boolean;
   onActive: (index: number) => void;
   onChange: (signers: SignerDraft[]) => void;
 };
 
 /** Je Person Name und Adresse; „Felder“ wählt, wessen Felder ein Klick auf die Seite setzt. */
-const SignerRows = ({ id, signers, problems, active, onActive, onChange }: SignerRowsProps) => {
+const SignerRows = ({ id, signers, problems, active, ordered, onActive, onChange }: SignerRowsProps) => {
   const change = (index: number, value: Partial<SignerDraft>) =>
     onChange(signers.map((signer, at) => (at === index ? { ...signer, ...value } : signer)));
+  // Die gewählte Person wandert mit.
+  const move = (at: number, by: -1 | 1) => {
+    onChange(moveSigner(signers, at, by));
+    if (active === at) onActive(at + by);
+    else if (active === at + by) onActive(at);
+  };
   return (
     <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
       <legend className="mb-2 text-sm font-medium">{m.signature_request_form_people()}</legend>
@@ -149,6 +161,8 @@ const SignerRows = ({ id, signers, problems, active, onActive, onChange }: Signe
           problem={problems[at] ?? null}
           active={active === at}
           removable={signers.length > 1}
+          movable={ordered ? { up: at > 0, down: at < signers.length - 1 } : null}
+          onMove={(by) => move(at, by)}
           onActive={() => onActive(at)}
           onChange={(value) => change(at, value)}
           onRemove={() => {
@@ -173,6 +187,9 @@ type SignerRowProps = {
   problem: SignerProblem | null;
   active: boolean;
   removable: boolean;
+  /** Wohin die Person sich schieben lässt; null ohne Reihenfolge. */
+  movable: { up: boolean; down: boolean } | null;
+  onMove: (by: -1 | 1) => void;
   onActive: () => void;
   onChange: (value: Partial<SignerDraft>) => void;
   onRemove: () => void;
@@ -186,6 +203,8 @@ const SignerRow = ({
   problem,
   active,
   removable,
+  movable,
+  onMove,
   onActive,
   onChange,
   onRemove,
@@ -225,6 +244,26 @@ const SignerRow = ({
         <span className="text-xs text-[var(--muted-foreground)]">
           {m.signature_request_form_field_count({ count: String(signer.fields.length) })}
         </span>
+        {movable && (
+          <span className="flex">
+            <Button
+              variant="ghost"
+              aria-label={m.signature_request_form_up({ number })}
+              disabled={!movable.up}
+              onClick={() => onMove(-1)}
+            >
+              <ArrowUp size={15} />
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label={m.signature_request_form_down({ number })}
+              disabled={!movable.down}
+              onClick={() => onMove(1)}
+            >
+              <ArrowDown size={15} />
+            </Button>
+          </span>
+        )}
         {removable && (
           <Button variant="ghost" aria-label={m.signature_request_form_remove({ number })} onClick={onRemove}>
             <Trash2 size={15} />
@@ -239,6 +278,32 @@ const SignerRow = ({
     </div>
   );
 };
+
+/** Der Reihe nach unterschreiben: an oder aus, und was das heißt. */
+const OrderChoice = ({
+  id,
+  ordered,
+  onOrdered,
+}: {
+  id: string;
+  ordered: boolean;
+  onOrdered: (ordered: boolean) => void;
+}) => (
+  <div className="flex flex-col gap-1">
+    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        checked={ordered}
+        aria-describedby={`${id}-ordered-hint`}
+        onChange={(event) => onOrdered(event.target.checked)}
+      />
+      {m.signature_request_form_ordered()}
+    </label>
+    <p id={`${id}-ordered-hint`} className="m-0 text-xs text-[var(--muted-foreground)]">
+      {m.signature_request_form_ordered_hint()}
+    </p>
+  </div>
+);
 
 type PageNavigationProps = {
   page: number;

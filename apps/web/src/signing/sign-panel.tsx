@@ -32,6 +32,8 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
   const decline = useMutation({ mutationFn: (reason: string) => api.decline(token, reason) });
   const pages = [...new Set(signing.fields.map((field) => field.page))].sort((a, b) => a - b);
   const busy = sign.isPending || decline.isPending;
+  // Der Reihe nach: Erst wenn alle davor unterschrieben haben (der Server prüft das noch einmal).
+  const waiting = signing.waitingFor > 0;
 
   return (
     <>
@@ -62,8 +64,15 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         </ul>
       </div>
       <div className="flex flex-col gap-2">
+        {waiting && (
+          <p className="m-0 text-sm" data-testid="signing-waiting">
+            {signing.waitingFor === 1
+              ? m.sign_page_waiting_one()
+              : m.sign_page_waiting({ count: String(signing.waitingFor) })}
+          </p>
+        )}
         {/* Erst unterschreiben, wenn das PDF zu sehen ist. */}
-        <Button variant="primary" disabled={busy || !editor} onClick={() => setDialog("sign")}>
+        <Button variant="primary" disabled={busy || !editor || waiting} onClick={() => setDialog("sign")}>
           {m.sign_page_sign()}
         </Button>
         <Button variant="outline" disabled={busy} onClick={() => setDialog("decline")}>
