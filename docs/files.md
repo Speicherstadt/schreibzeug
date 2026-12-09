@@ -101,8 +101,7 @@ At the end of a row, *Share* is a button of its own for the owner; everything el
 (`POST /files/:id/copy`, below) for anyone who may look at a file, then *Rename*, *Move*,
 *Versions* and *Move to the trash*. A folder is neither downloaded nor copied. A line above the list
 names the copy, and says when it went into the user's own files because they may not add to the
-folder; a failed copy or download shows there as an alert. The new order is only read out to a
-screen reader, since the arrow in the head already shows it. On a phone the buttons and the menu's entries are 44 px high.
+folder; a failed copy or download shows there as an alert. On a phone the buttons and the menu's entries are 44 px high.
 
 ## Search { #search }
 
