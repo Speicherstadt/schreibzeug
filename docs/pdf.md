@@ -187,8 +187,8 @@ there; the pages for it are still being built.
   `Sec-Fetch-Site` or `Referer`, as for sessions, [Accounts](accounts.md#server)): another site that knows the link
   cannot sign in the person's name. A link may try to sign or decline ten times a minute, a client
   address make 120 requests to links a minute (the address as for the sign-in's rate limit,
-  [Accounts](accounts.md#sign-up)); beyond that the answer is `429` with `Retry-After`. The body of
-  a signature is at most 1 MB, with at most 200 strokes and 20,000 points.
+  [Accounts](accounts.md#sign-up); counted in the server's memory, `apps/server/src/signing/throttle.ts`); beyond
+  that the answer is `429` with `Retry-After`.
 - **Signing** puts the drawn strokes into every field of the person (below), as an incremental
   update to the request's copy; the link then no longer holds. If two people sign at the same time,
   the second signature is put onto the first one's result (the copy moves on only from the state it
