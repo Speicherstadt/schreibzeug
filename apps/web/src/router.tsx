@@ -20,6 +20,8 @@ import { type Embed, withoutEmbedParam } from "./embed/embed";
 import { FolderPage } from "./files/folder-page";
 import { OpenPage, openParamsOf } from "./files/open-page";
 import { RecentPage } from "./files/recent-page";
+import { searchTermOf } from "./files/search";
+import { SearchPage } from "./files/search-page";
 import { SharedPage } from "./files/shared-page";
 import { TrashPage } from "./files/trash-page";
 import { m } from "./paraglide/messages";
@@ -160,6 +162,15 @@ const folderRoute = createRoute({
 
 const recentRoute = createRoute({ getParentRoute: () => shellRoute, path: "/recent", component: RecentPage });
 
+/** The term is read from the address by hand, as in openRoute: "2024" stays text (files/search.ts). */
+const searchRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/search",
+  component: () => (
+    <SearchPage term={searchTermOf(useLocation({ select: (location) => location.searchStr }))} />
+  ),
+});
+
 const sharedRoute = createRoute({ getParentRoute: () => shellRoute, path: "/shared", component: SharedPage });
 
 const trashRoute = createRoute({ getParentRoute: () => shellRoute, path: "/trash", component: TrashPage });
@@ -194,7 +205,15 @@ const routeTree = rootRoute.addChildren([
   inviteRoute,
   signRoute,
   signedInRoute.addChildren([
-    shellRoute.addChildren([homeRoute, folderRoute, recentRoute, sharedRoute, trashRoute, settingsRoute]),
+    shellRoute.addChildren([
+      homeRoute,
+      folderRoute,
+      recentRoute,
+      searchRoute,
+      sharedRoute,
+      trashRoute,
+      settingsRoute,
+    ]),
     editRoute,
     openRoute,
   ]),
