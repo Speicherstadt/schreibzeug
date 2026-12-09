@@ -115,3 +115,29 @@ test("keeps the focus on the button when the password is changed with the keyboa
   // Ein abgeschalteter Knopf verliert den Fokus an die Seite; die Tastatur finge dann oben wieder an.
   await expect(change).toBeFocused();
 });
+
+test("sends a password change once, however often it is submitted while it runs", async ({
+  page,
+}, testInfo) => {
+  const anna = credentialsFor(testInfo);
+  await signUp(page, anna);
+  await page.goto("/settings");
+  const section = page.getByRole("region", { name: "Passwort" });
+  await section.getByLabel("Aktuelles Passwort").fill(anna.password);
+  await section.getByLabel("Neues Passwort", { exact: true }).fill("ein-ganz-neues-passwort");
+  const repeat = section.getByLabel("Neues Passwort wiederholen");
+  await repeat.fill("ein-ganz-neues-passwort");
+  let sent = 0;
+  await page.route("**/api/auth/change-password", async (route) => {
+    sent += 1;
+    // Langsam wie ein ausgelasteter Server, damit das zweite Absenden in die laufende Änderung fällt.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  await repeat.press("Enter");
+  await repeat.press("Enter");
+  await expect(section.getByRole("status")).toHaveText(
+    "Passwort geändert. Deine anderen Geräte sind abgemeldet.",
+  );
+  expect(sent).toBe(1);
+});

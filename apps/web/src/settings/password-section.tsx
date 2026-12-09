@@ -65,6 +65,8 @@ const ChangeForm = () => {
     setValues((before) => ({ ...before, [key]: event.target.value }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    // Ein zweites Absenden, solange das erste läuft (Enter im Feld, zweiter Klick), zählt nicht.
+    if (change.isPending) return;
     const differ = values.next !== values.repeat;
     setMismatch(differ);
     if (differ) {
@@ -103,11 +105,13 @@ const ChangeForm = () => {
         onChange={set("repeat")}
         aria-invalid={mismatch || undefined}
       />
+      {/* aria-disabled statt disabled: Ein abgeschalteter Knopf verliert den Fokus an die Seite, und die
+          Tastatur finge nach der Änderung oben wieder an. */}
       <Button
         type="submit"
         variant="outline"
-        className={`self-start ${TOUCH_SIZE}`}
-        disabled={change.isPending}
+        className={`self-start ${TOUCH_SIZE} aria-disabled:opacity-40`}
+        aria-disabled={change.isPending || undefined}
       >
         {m.password_section_change()}
       </Button>
