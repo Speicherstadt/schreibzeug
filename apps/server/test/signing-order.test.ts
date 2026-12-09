@@ -51,8 +51,10 @@ const PEOPLE = ["Anna Berger", "Bernd Krause", "Clara Diehl"].map((name, index) 
   fields: [{ ...field, y: 0.5 + index * 0.1 }],
 }));
 
+let files = 0;
 const newRequest = async (body: object): Promise<SignatureRequest> => {
-  const file = await upload("Reihe.pdf");
+  files += 1;
+  const file = await upload(`Reihe ${files}.pdf`);
   const response = await call(
     `/api/files/${file.id}/signature-requests`,
     asUser(owner),

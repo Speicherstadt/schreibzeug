@@ -45,6 +45,8 @@ export const createSignatureRequestSchema = z.object({
   days: createInviteSchema.shape.days,
   /** Die Version, die der Dialog zeigte; ist eine neuere gespeichert, antwortet der Server 409. */
   version: z.number().int().positive(),
+  /** Der Reihe nach unterschreiben, in der Reihenfolge von `signers`. */
+  ordered: z.boolean().default(false),
 });
 
 /** Wie weit ein Vorgang ist; `expired`: noch offen, aber über die Frist. */
@@ -71,6 +73,8 @@ export const signatureRequestSchema = z.object({
   expiresAt: z.iso.datetime({ offset: true }),
   /** Das fertige PDF als neue Datei, sobald alle unterschrieben haben. */
   resultFileId: z.string().nullable(),
+  /** Der Reihe nach, in der Reihenfolge von `signers`. */
+  ordered: z.boolean(),
   signers: z.array(signerSchema),
 });
 
@@ -81,6 +85,8 @@ export const signingSchema = z.object({
   signerName: z.string(),
   expiresAt: z.iso.datetime({ offset: true }),
   fields: z.array(signatureFieldSchema),
+  /** Wie viele vor der Person noch unterschreiben müssen (der Reihe nach); 0: Sie ist dran. Ohne Namen. */
+  waitingFor: z.number().int().min(0),
 });
 
 /** Höchstens so viele Striche und Punkte: eine Unterschrift hat einige Dutzend Striche. */

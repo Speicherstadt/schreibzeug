@@ -45,6 +45,7 @@ export const toSignatureRequest = (request: RequestView): SignatureRequest => ({
   createdAt: request.createdAt.toISOString(),
   expiresAt: request.expiresAt.toISOString(),
   resultFileId: request.resultFileId,
+  ordered: request.ordered,
   signers: request.signers.map((signer) => ({
     name: signer.name,
     email: signer.email,
@@ -55,12 +56,13 @@ export const toSignatureRequest = (request: RequestView): SignatureRequest => ({
   })),
 });
 
-const toSigning = ({ node, requesterName, signer, request, fields }: Signing): SigningView => ({
+const toSigning = ({ node, requesterName, signer, request, fields, waitingFor }: Signing): SigningView => ({
   fileName: node.name,
   requesterName,
   signerName: signer.name,
   expiresAt: request.expiresAt.toISOString(),
   fields,
+  waitingFor,
 });
 
 /** Ein PDF als Download, nie im Cache und nie als etwas anderes gelesen (wie GET /files/:id/content). */

@@ -1,5 +1,5 @@
 import type { SignatureField, SignatureRequestStatus } from "@schreibzeug/files-api";
-import { and, asc, desc, eq, exists, gt, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import {
   type NodeRow,
@@ -95,6 +95,7 @@ export const createRequest = (
     version: number;
     sha256: string;
     days: number;
+    ordered: boolean;
     signers: SignerInput[];
   },
   now: Date,
@@ -109,6 +110,7 @@ export const createRequest = (
       currentSha256: input.sha256,
       createdAt: now,
       expiresAt: new Date(now.getTime() + input.days * DAY),
+      ordered: input.ordered,
     })
     .returning()
     .get();
@@ -170,6 +172,8 @@ export type Signing = {
   node: NodeRow;
   requesterName: string;
   fields: SignatureField[];
+  /** Wie viele vor der Person noch unterschreiben müssen; ohne Reihenfolge immer 0. */
+  waitingFor: number;
 };
 
 /**
@@ -194,8 +198,26 @@ export const findSigning = (db: Queryable, token: string, now: Date): Result<Sig
     )
     .get();
   if (!found) return fail("not_found", LINK_INVALID);
-  return ok({ ...found, fields: fieldsBySigner(db, [found.signer.id]).get(found.signer.id) ?? [] });
+  return ok({
+    ...found,
+    fields: fieldsBySigner(db, [found.signer.id]).get(found.signer.id) ?? [],
+    waitingFor: found.request.ordered ? waitingBefore(db, found.signer) : 0,
+  });
 };
+
+/** Wer vor der Person steht und noch nicht unterschrieben hat (abgelehnt hätte den Vorgang beendet). */
+const waitingBefore = (db: Queryable, signer: SignatureSignerRow) =>
+  db
+    .select({ waiting: count() })
+    .from(signatureSigners)
+    .where(
+      and(
+        eq(signatureSigners.requestId, signer.requestId),
+        lt(signatureSigners.position, signer.position),
+        eq(signatureSigners.status, "pending"),
+      ),
+    )
+    .get()?.waiting ?? 0;
 
 const CHANGED = "Der Vorgang hat sich gerade geändert. Bitte versuche es noch einmal.";
 
