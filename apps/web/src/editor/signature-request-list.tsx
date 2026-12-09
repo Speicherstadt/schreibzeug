@@ -1,6 +1,6 @@
 import type { SignatureRequest, SignatureRequestStatus, SignerStatus } from "@schreibzeug/files-api";
 import { Link } from "@tanstack/react-router";
-import { TabletSmartphone } from "lucide-react";
+import { ExternalLink, TabletSmartphone } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { CopyButton } from "../files/invite-links";
 import { formatDay } from "../lib/format";
@@ -37,16 +37,39 @@ export type RequestListProps = {
 };
 
 /**
+ * Ob die Person an der Stelle `at` jetzt unterschreiben kann, also auch an diesem Gerät: Ihr Link
+ * gilt, und der Reihe nach ist sie an der Reihe. Wer wartet, läse am Gerät nur, dass er wartet.
+ */
+const canSignNow = (request: SignatureRequest, at: number): boolean => {
+  const turn = turnOf(request);
+  return (
+    request.status === "open" && request.signers[at]?.status === "pending" && (turn === null || turn === at)
+  );
+};
+
+/**
  * Die Vorgänge der Datei, neueste zuerst: wie weit jeder ist, je Person ihr Stand und, solange sie
  * unterschreiben kann, ihr Link zum Kopieren und Weitergeben (Schreibzeug verschickt keine Mails).
+ * Kann jemand an diesem Gerät unterschreiben, sagt ein Hinweis davor, was das Weitergeben bedeutet:
+ * Der Editor bleibt im Tab dahinter offen (docs/pdf.md, „Signing on this device“).
  */
-export const RequestList = ({ requests, ...actions }: RequestListProps) => (
-  <ul className="m-0 flex list-none flex-col gap-4 p-0" aria-label={m.signature_request_list_label()}>
-    {requests.map((request) => (
-      <RequestItem key={request.id} request={request} {...actions} />
-    ))}
-  </ul>
-);
+export const RequestList = ({ requests, ...actions }: RequestListProps) => {
+  const here = requests.some((request) => request.signers.some((_, at) => canSignNow(request, at)));
+  return (
+    <>
+      {here && (
+        <p data-testid="sign-here-hint" className="m-0 text-sm text-[var(--muted-foreground)]">
+          {m.signature_request_list_here_hint()}
+        </p>
+      )}
+      <ul className="m-0 flex list-none flex-col gap-4 p-0" aria-label={m.signature_request_list_label()}>
+        {requests.map((request) => (
+          <RequestItem key={request.id} request={request} {...actions} />
+        ))}
+      </ul>
+    </>
+  );
+};
 
 type RequestItemProps = Omit<RequestListProps, "requests"> & { request: SignatureRequest };
 
@@ -117,6 +140,7 @@ const RequestItem = ({
             number={request.ordered ? at + 1 : null}
             turn={turn === null ? null : at === turn}
             open={open}
+            here={canSignNow(request, at)}
             onCopied={onCopied}
           />
         ))}
@@ -135,18 +159,20 @@ const RequestItem = ({
 };
 
 /**
- * Stand und Daten des Vorgangs. Nach dem Abbruch geht der Fokus hierher (`tabIndex -1`): Der Knopf,
- * der ihn hatte, ist dann weg.
+ * Stand und Daten des Vorgangs. Ändert sich der Stand (abgebrochen, jemand hat unterschrieben oder
+ * abgelehnt) und verschwindet dabei der Knopf oder Link, der den Fokus hatte, geht der Fokus hierher
+ * (`tabIndex -1`), nicht auf die Seite (WCAG 2.4.3).
  */
 const RequestState = ({ request }: { request: SignatureRequest }) => {
   const state = useRef<HTMLSpanElement>(null);
-  const wasOpen = useRef(request.status === "open");
+  const settled = request.signers.filter((signer) => signer.status !== "pending").length;
+  const stand = `${request.status}:${settled}`;
+  const before = useRef(stand);
   useEffect(() => {
-    // Der Knopf, der den Fokus hatte, ist mit dem Abbruch verschwunden; dann steht er hier.
     const lost = !document.activeElement || document.activeElement === document.body;
-    if (wasOpen.current && request.status === "cancelled" && lost) state.current?.focus();
-    wasOpen.current = request.status === "open";
-  }, [request.status]);
+    if (before.current !== stand && lost) state.current?.focus();
+    before.current = stand;
+  }, [stand]);
   // Ein Vorgang, der nicht mehr läuft, hat keine Frist mehr, die zählt.
   const dates =
     request.status === "open" || request.status === "expired"
@@ -224,6 +250,7 @@ const SignerItem = ({
   number,
   turn,
   open,
+  here,
   onCopied,
 }: {
   signer: SignatureRequest["signers"][number];
@@ -232,11 +259,13 @@ const SignerItem = ({
   /** Der Reihe nach und offen: ob sie an der Reihe ist; sonst null. */
   turn: boolean | null;
   open: boolean;
+  /** Ob sie jetzt an diesem Gerät unterschreiben kann (`canSignNow`). */
+  here: boolean;
   onCopied: RequestListProps["onCopied"];
 }) => {
   const pending = open && signer.status === "pending";
   return (
-    <li className="flex flex-col gap-1 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+    <li className="flex flex-col gap-1 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1">
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         <span className="min-w-0 truncate">
           {number !== null && `${number}. `}
@@ -253,26 +282,28 @@ const SignerItem = ({
           </span>
         )}
       </span>
-      <span className="hidden flex-1 sm:block" />
+      {/* Link, Kopieren und „Hier unterschreiben lassen“ als eine Gruppe, immer rechts: Bricht die
+          Zeile um, rückt die ganze Gruppe nach unten, nicht nur ein Teil (Tablet-Breite). */}
       {pending && (
-        <span className="flex min-w-0 items-center gap-1">
-          <input
-            readOnly
-            value={signUrl(signer.token)}
-            aria-label={m.signature_request_list_link({ name: signer.name })}
-            data-sign-link={signer.token}
-            className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 font-mono text-xs sm:w-56 sm:flex-none"
-            onFocus={(event) => event.currentTarget.select()}
-          />
-          <CopyButton
-            url={signUrl(signer.token)}
-            label={m.signature_request_list_copy({ name: signer.name })}
-            onCopied={(copied) => onCopied(signer.name, copied)}
-          />
+        <span className="flex min-w-0 flex-col gap-1 sm:ml-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+          <span className="flex min-w-0 items-center gap-1">
+            <input
+              readOnly
+              value={signUrl(signer.token)}
+              aria-label={m.signature_request_list_link({ name: signer.name })}
+              data-sign-link={signer.token}
+              className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 font-mono text-xs sm:w-56 sm:flex-none"
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <CopyButton
+              url={signUrl(signer.token)}
+              label={m.signature_request_list_copy({ name: signer.name })}
+              onCopied={(copied) => onCopied(signer.name, copied)}
+            />
+          </span>
+          {here && <SignHere signer={signer} />}
         </span>
       )}
-      {/* Wer der Reihe nach noch wartet, könnte an diesem Gerät nur lesen, dass er wartet. */}
-      {pending && turn !== false && <SignHere signer={signer} />}
     </li>
   );
 };
@@ -280,17 +311,20 @@ const SignerItem = ({
 /**
  * Die Seite des Links in einem neuen Tab, um das Gerät der Person zu geben, die vor Ort unterschreibt
  * (issue #106): Sie sieht dort nur das PDF zum Lesen und Unterschreiben, nicht den Editor; wer das
- * Gerät zurückbekommt, schließt den Tab. Ein Link, kein Knopf: Er führt zu einer Seite.
+ * Gerät zurückbekommt, schließt den Tab. Ein Link, kein Knopf: Er führt zu einer Seite. Der Name
+ * beginnt mit dem sichtbaren Text (WCAG 2.5.3); Person und neuer Tab kommen für Screenreader dazu,
+ * sehend zeigt das zweite Icon den neuen Tab.
  */
 const SignHere = ({ signer }: { signer: SignatureRequest["signers"][number] }) => (
   <a
     href={signUrl(signer.token)}
     target="_blank"
     rel="noopener"
-    aria-label={m.signature_request_list_here_label({ name: signer.name })}
-    className={`${buttonClass("ghost")} self-start`}
+    className={`${buttonClass("ghost")} self-start max-sm:h-11 sm:self-auto`}
   >
     <TabletSmartphone size={15} aria-hidden />
-    {m.signature_request_list_here()}
+    {m.signature_request_list_here()}{" "}
+    <span className="sr-only">{m.signature_request_list_here_detail({ name: signer.name })}</span>
+    <ExternalLink size={13} aria-hidden />
   </a>
 );

@@ -289,13 +289,18 @@ so the bytes before stay as they are and every earlier digital signature stays v
 
 Someone who signs on the spot, say a customer signing a delivery note on the owner's tablet, needs
 no link passed on to them ([issue #106](https://github.com/Speicherstadt/schreibzeug/issues/106)).
-In the list of a request, “Sign on this device” beside each person who can still sign (in a
+In the list of a request, “Have them sign here” beside each person who can still sign (in a
 request in order, only the person whose turn it is) opens that person's link in a new tab
-(`SignHere` in `signature-request-list.tsx`). It is the page described above: the PDF to read and
-sign, nothing of the editor, on a phone or a tablet as well. The owner hands over the device, the
-person signs, and the owner closes the tab. Back in the editor's tab, the list loads again and shows the new state. The browser stays signed in, and the editor's tab stays
-open behind the new one: someone who switches tabs or types an address reaches whatever the owner
-can. Hand over the device only for signing, and take it back when the page says “Signed”.
+(`SignHere` in `signature-request-list.tsx`); its accessible name adds the person and that a new
+tab opens, an icon shows the latter. It is the page described above: the PDF to read and sign,
+nothing of the editor, on a phone or a tablet as well. The owner hands over the device, the person
+signs, and the owner closes the tab. Back in the editor's tab, the list loads again, the live region
+says who has signed or declined, and the focus that lay on the vanished link goes to the state of
+the request. The browser stays signed in, and the editor's tab stays open behind the new one:
+someone who switches tabs or types an address reaches whatever the owner can. The dialog says so
+above the list as long as someone can sign here: hand over the device only for signing, and close
+the new tab once the page says “Signed”. On a phone the link is 44 px high; from a tablet's width
+on, link, copy button and “Have them sign here” stay together at the right end of the person's row.
 Everything else works as for any request.
 
 What the result shows and what it does not:
@@ -445,8 +450,10 @@ by the keyboard, the links, both signing, the signed PDF as a new file; a turned
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
 the PDF is only shared with. `e2e/sign-here.spec.ts` signs on this device: the page of the link
 in a new tab, without the editor's menus, the signed PDF as a new file with the time of signing in
-/M, in a request in order the link only for the person whose turn it is, and the list
-up to date as soon as the editor's tab is shown again. `e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
+/M, the warning above the list, in a request in order the link only for the person whose turn it
+is, the list up to date as soon as the editor's tab is shown again, with what happened in the live
+region and the focus on the request's state, and the link at the right end of the row at 768, 1024
+and 1280 px and 44 px high on a phone. `e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
 (not offered the one kept in the browser, nor keeping its own) and checks the PDF of the request
 and the focus and tab title afterwards, keeps the drawing when sending fails, declines, opens a
 link that does not hold, runs axe on the page and the decline dialog, light and dark, and checks on

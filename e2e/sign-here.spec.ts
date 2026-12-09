@@ -28,11 +28,13 @@ test("the owner hands over the device, and the person signs on it", async ({ pag
   await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
 
   const here = dialog.getByRole("link", {
-    name: "Hier unterschreiben lassen: Clara Diehl (öffnet einen neuen Tab)",
+    name: "Hier unterschreiben lassen (Clara Diehl, öffnet einen neuen Tab)",
   });
   const link = await dialog.locator("[data-sign-link]").inputValue();
   await expect(here).toHaveAttribute("href", link);
-  await expect(here).toHaveText("Hier unterschreiben lassen");
+  // Sichtbar steht nur der Anfang; Person und neuer Tab sind für Screenreader (sr-only).
+  await expect(here).toHaveText(/^Hier unterschreiben lassen \(Clara Diehl, öffnet einen neuen Tab\)$/);
+  await expect(here.locator(".sr-only")).toHaveText("(Clara Diehl, öffnet einen neuen Tab)");
   // Wer das Gerät weitergibt, liest vorher, dass der Editor dahinter offen bleibt.
   const hint = dialog.getByTestId("sign-here-hint");
   await expect(hint).toContainText("neuen Tab");
@@ -95,10 +97,10 @@ test("in order, only the person whose turn it is can sign on this device", async
   // Dora wartet: Ihre Seite sagte am Gerät nur, sie solle den Link später wieder öffnen.
   await expect(dialog.locator("[data-sign-link]")).toHaveCount(2);
   await expect(dialog.getByRole("link", { name: /^Hier unterschreiben lassen/ })).toHaveText([
-    "Hier unterschreiben lassen",
+    /^Hier unterschreiben lassen \(Clara Diehl, /,
   ]);
   await expect(
-    dialog.getByRole("link", { name: "Hier unterschreiben lassen: Clara Diehl (öffnet einen neuen Tab)" }),
+    dialog.getByRole("link", { name: "Hier unterschreiben lassen (Clara Diehl, öffnet einen neuen Tab)" }),
   ).toBeVisible();
 });
 
@@ -116,7 +118,7 @@ test("back in the editor's tab, the open list shows the signature at once", asyn
   await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
 
   const here = dialog.getByRole("link", {
-    name: "Hier unterschreiben lassen: Clara Diehl (öffnet einen neuen Tab)",
+    name: "Hier unterschreiben lassen (Clara Diehl, öffnet einen neuen Tab)",
   });
   const [signing] = await Promise.all([page.waitForEvent("popup"), here.click()]);
   await drawAndFinish(signing);
