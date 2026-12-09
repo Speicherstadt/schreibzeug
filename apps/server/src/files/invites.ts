@@ -7,10 +7,10 @@ import { fail, ok, type Result } from "../result";
 import { type Accessible, requireRole, roleOf, type UserId } from "./access";
 
 const INVALID = "Diese Einladung gilt nicht mehr.";
-const DAY = 24 * 60 * 60 * 1000;
+export const DAY = 24 * 60 * 60 * 1000;
 
 /** 24 random bytes: a link nobody guesses. */
-const newToken = (): string => randomBytes(24).toString("base64url");
+export const newToken = (): string => randomBytes(24).toString("base64url");
 
 /** The links of a node that still hold; only its owner may ask. */
 export const listInvites = (

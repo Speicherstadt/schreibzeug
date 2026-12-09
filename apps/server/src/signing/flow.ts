@@ -1,8 +1,9 @@
 import type { CreateSignatureRequest, Decline, Sign } from "@schreibzeug/files-api";
 import { addInkSignature } from "@schreibzeug/pdf-sign";
+import type { Queryable } from "../db/database";
 import type { UserId } from "../files/access";
 import * as repository from "../files/repository";
-import { createStoredFile, type StoreDeps } from "../files/store";
+import { createNumberedFile, MAX_NAME_ATTEMPTS, type StoreDeps } from "../files/store";
 import { fail, ok, type Result } from "../result";
 import {
   createRequest,
@@ -77,22 +78,26 @@ export const signedNameOf = (name: string): string => `${name.replace(/\.pdf$/i,
 
 /**
  * Das fertige PDF als neue Datei neben dem Original, mit Nummer, wenn der Name vergeben ist; liegt
- * der Ordner nicht mehr bereit, in den eigenen Dateien.
+ * der Ordner nicht mehr bereit, in den eigenen Dateien. In der Transaktion der letzten Unterschrift:
+ * Ohne die Datei ist auch die Unterschrift nicht festgehalten.
  */
-const storeResult = async (deps: StoreDeps, signing: Signing, bytes: Uint8Array) => {
-  const { request, node } = signing;
-  const input = { name: signedNameOf(node.name), bytes };
-  const beside = await createStoredFile(
-    deps,
+const storeResult = (
+  db: Queryable,
+  { request, node }: Signing,
+  content: { size: number; sha256: string },
+) => {
+  const input = { name: signedNameOf(node.name), ...content };
+  const beside = createNumberedFile(
+    db,
     request.createdBy,
     { ...input, parentId: node.parentId },
-    { renumber: true },
+    MAX_NAME_ATTEMPTS,
   );
   const stored = beside.ok
     ? beside
-    : await createStoredFile(deps, request.createdBy, { ...input, parentId: null }, { renumber: true });
-  if (stored.ok) setResultFile(deps.db, request.id, stored.value.node.id);
-  return stored;
+    : createNumberedFile(db, request.createdBy, { ...input, parentId: null }, MAX_NAME_ATTEMPTS);
+  if (!stored.ok) throw new Error(`Das unterschriebene PDF ließ sich nicht ablegen: ${stored.error.message}`);
+  setResultFile(db, request.id, stored.value.node.id);
 };
 
 /** So oft wird eine Unterschrift neu gesetzt, wenn eine andere Person gerade zugleich unterschrieb. */
@@ -121,8 +126,12 @@ export const signWithLink = async (
     });
     if (!signed.ok) return fail("invalid", signed.error);
     const next = await deps.blobs.put(signed.value);
-    const recorded = deps.db.transaction((tx) => recordSignature(tx, { signing, previous, next }, now));
-    if (recorded.ok && recorded.value.completed) await storeResult(deps, signing, signed.value);
+    const recorded = deps.db.transaction((tx) => {
+      const result = recordSignature(tx, { signing, previous, next }, now);
+      if (result.ok && result.value.completed)
+        storeResult(tx, signing, { size: signed.value.byteLength, sha256: next });
+      return result;
+    });
     if (recorded.ok || attempt >= ATTEMPTS) return recorded;
   }
 };

@@ -172,7 +172,11 @@ describe("requesting signatures on a PDF", () => {
     // Der Vorgang auf der freigegebenen Datei: Wer sie bearbeiten oder ansehen darf, bekommt weder die
     // Liste mit den Links noch das PDF des Vorgangs, noch bricht er ihn ab.
     const viewer = await server.signUp("Vera");
-    await call(`/api/nodes/${file.id}/shares`, asUser(owner), json("PUT", { email: "vera@example.org", role: "view" }));
+    await call(
+      `/api/nodes/${file.id}/shares`,
+      asUser(owner),
+      json("PUT", { email: "vera@example.org", role: "view" }),
+    );
     const created = await requestFor(file);
     expect(created.status).toBe(201);
     const request = signatureRequestSchema.parse(await created.json());

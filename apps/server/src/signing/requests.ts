@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import type { SignatureField, SignatureRequestStatus } from "@schreibzeug/files-api";
 import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Queryable } from "../db/database";
@@ -14,6 +13,7 @@ import {
   user,
 } from "../db/schema";
 import { requireRole, type UserId } from "../files/access";
+import { DAY, newToken } from "../files/invites";
 import { fail, ok, type Result } from "../result";
 
 /**
@@ -24,10 +24,6 @@ import { fail, ok, type Result } from "../result";
 /** Für jeden Link, der nicht (mehr) gilt, dieselbe Antwort: Wer rät, erfährt nichts. */
 export const LINK_INVALID = "Dieser Link zum Unterschreiben gilt nicht (mehr).";
 const NOT_FOUND = "Diesen Vorgang gibt es nicht.";
-const DAY = 24 * 60 * 60 * 1000;
-
-/** 24 Zufallsbytes: ein Link, den niemand errät (wie files/invites.ts). */
-const newToken = (): string => randomBytes(24).toString("base64url");
 
 export type SignerInput = { name: string; email: string; fields: SignatureField[] };
 

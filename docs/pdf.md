@@ -176,7 +176,8 @@ there; the pages for it are still being built.
   whose certification permits no annotation).
 - **The link** is a random 24-byte token per person, shown to the owner with the request to pass
   on. It opens only that person's part: the PDF as the request holds it, their own fields, their
-  name and the requester's; nothing about the other people. It holds while the person has neither
+  name and the requester's; the server says nothing about the other people, though the PDF
+  carries the signatures made before, each with its signer's name. It holds while the person has neither
   signed nor declined, the request is open and not past its deadline, and the file is not in the
   trash; otherwise every route answers the same `404`, so a guessed or old link learns nothing.
   Signing and declining must come from a page of this server (`Origin`, `Sec-Fetch-Site` or
@@ -187,9 +188,13 @@ there; the pages for it are still being built.
   the second signature is put onto the first one's result (the copy moves on only from the state it
   was signed on). Declining ends the whole request: no other link holds.
 - **The end:** once everyone has signed, the signed PDF becomes a new file beside the original,
-  “<Name> (unterschrieben).pdf” (numbered if the name is taken), and the request is completed. The
+  “<Name> (unterschrieben).pdf” (numbered if the name is taken), in the same transaction as the
+  last signature, and the request is completed. The
   owner can cancel an open request; a request past its deadline shows as expired. The level is a
   simple electronic signature (eIDAS, Art. 3(10)); the server does not yet sign the PDF itself.
+  What it proves is limited by who holds the links: the owner gets every link to pass on and could
+  sign with any of them, so the record of who signed when (step 3 of the issue) has to say how a
+  link was handed on.
 
 The drawn signature goes in with `packages/pdf-sign` `addInkSignature`, as an incremental update,
 so the bytes before stay as they are and every earlier digital signature stays valid.

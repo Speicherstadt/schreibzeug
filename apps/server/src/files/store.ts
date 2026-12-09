@@ -1,6 +1,6 @@
 import { numberedName } from "@schreibzeug/files-api";
 import type { BlobStore } from "../blobs";
-import type { Database } from "../db/database";
+import type { Database, Queryable } from "../db/database";
 import type { Result } from "../result";
 import type { Accessible, UserId } from "./access";
 import { mimeOf } from "./mime";
@@ -9,7 +9,7 @@ import * as repository from "./repository";
 export type StoreDeps = { db: Database; blobs: BlobStore };
 
 /** How many numbered names (" (2)", " (3)" …) a new file tries before it gives up. */
-const MAX_NAME_ATTEMPTS = 50;
+export const MAX_NAME_ATTEMPTS = 50;
 
 /**
  * A new file from bytes, as an upload makes it: the type by its name, the bytes in the blob store,
@@ -26,14 +26,32 @@ export const createStoredFile = async (
   const parent = repository.findTargetFolder(db, user, input.parentId);
   if (!parent.ok) return parent;
   const content = { size: input.bytes.byteLength, sha256: await blobs.put(input.bytes) };
-  const attempts = renumber ? MAX_NAME_ATTEMPTS : 1;
+  return createNumberedFile(
+    db,
+    user,
+    { parentId: input.parentId, name: input.name, ...content },
+    renumber ? MAX_NAME_ATTEMPTS : 1,
+  );
+};
+
+/**
+ * A new file over bytes already in the blob store, synchronous, so it can go into a transaction;
+ * with more than one attempt a taken name becomes "Name (2).ext" and so on.
+ */
+export const createNumberedFile = (
+  db: Queryable,
+  user: UserId,
+  input: { parentId: string | null; name: string; size: number; sha256: string },
+  attempts: number,
+): Result<Accessible> => {
   for (let attempt = 1; ; attempt += 1) {
     const name = numberedName(input.name, attempt);
     const created = repository.createFile(db, user, {
       parentId: input.parentId,
       name,
       mime: mimeOf(name),
-      ...content,
+      size: input.size,
+      sha256: input.sha256,
     });
     if (created.ok || created.error.kind !== "name_taken" || attempt >= attempts) return created;
   }

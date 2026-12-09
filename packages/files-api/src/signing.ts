@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createInviteSchema } from "./schemas";
 
 /**
  * Unterschriften anfordern (docs/pdf.md, „Signatures from others“): ein Vorgang über ein PDF, je
@@ -8,9 +9,6 @@ import { z } from "zod";
 /** Höchstens so viele Personen je Vorgang und Felder je Person: genug für Verträge, wenig zu prüfen. */
 export const MAX_SIGNERS = 10;
 export const MAX_FIELDS = 20;
-
-/** Wie lange ein Vorgang gilt, in Tagen: dieselben Fristen wie Einladungslinks. */
-export const SIGNING_DAYS = [1, 7, 30] as const;
 
 const share = z.number().finite().min(0).max(1);
 
@@ -43,7 +41,8 @@ export const createSignatureRequestSchema = z.object({
     .array(signerInputSchema)
     .min(1, "Wer soll unterschreiben?")
     .max(MAX_SIGNERS, `Höchstens ${MAX_SIGNERS} Personen je Vorgang.`),
-  days: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(7),
+  /** Wie lange der Vorgang gilt, in Tagen: dieselben Fristen wie Einladungslinks. */
+  days: createInviteSchema.shape.days,
   /** Die Version, die der Dialog zeigte; ist eine neuere gespeichert, antwortet der Server 409. */
   version: z.number().int().positive(),
 });
