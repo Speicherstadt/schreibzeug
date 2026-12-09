@@ -32,10 +32,14 @@ export const accountMessage = (error: AuthError): string =>
   (error.status === 403 && error.message) ||
   m.account_failed();
 
-/** Thrown for a failed account request, with the message to show. */
+/** Wirft bei einer gescheiterten Konto-Anfrage die Meldung zum Anzeigen, Better Auths Code als `cause`. */
 const fail = (error: AuthError): never => {
-  throw new Error(accountMessage(error));
+  throw new Error(accountMessage(error), { cause: error.code });
 };
+
+/** Ob eine Konto-Anfrage am falschen aktuellen Passwort scheiterte (nicht am Limit oder am Netz). */
+export const isWrongPassword = (error: unknown): boolean =>
+  error instanceof Error && error.cause === "INVALID_PASSWORD";
 
 /**
  * Accounts on the Schreibzeug server: Better Auth's client against its routes under /api/auth

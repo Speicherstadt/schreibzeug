@@ -797,7 +797,7 @@
   "password_section_hint": "Changing it signs out your other devices; this one stays signed in. Access tokens stay valid until you revoke them.",
   "password_section_current": "Current password",
   "password_section_new": "New password",
-  "password_section_new_hint": "At least 12 characters.",
+  "password_section_new_hint": "At least {min} characters.",
   "password_section_repeat": "Repeat new password",
   "password_section_change": "Change password",
   "password_section_mismatch": "The two new passwords differ.",

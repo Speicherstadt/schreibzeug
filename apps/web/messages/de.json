@@ -797,7 +797,7 @@
   "password_section_hint": "Ändern meldet deine anderen Geräte ab; dieses bleibt angemeldet. Zugangsschlüssel gelten weiter, bis du sie widerrufst.",
   "password_section_current": "Aktuelles Passwort",
   "password_section_new": "Neues Passwort",
-  "password_section_new_hint": "Mindestens 12 Zeichen.",
+  "password_section_new_hint": "Mindestens {min} Zeichen.",
   "password_section_repeat": "Neues Passwort wiederholen",
   "password_section_change": "Passwort ändern",
   "password_section_mismatch": "Die beiden neuen Passwörter sind verschieden.",
