@@ -208,11 +208,47 @@ reach the server.
 
 ## Backups { #backups }
 
-Back up the data folder; it contains everything. The database runs in WAL mode, so copy it with
-the server stopped: a copy made while writing can miss what is still in
-`schreibzeug.db-wal`. The image has no `sqlite3`; archive the volume instead with
-a throwaway container, here into the current folder. With Compose the volume is called
-`schreibzeug_schreibzeug-data` (the project name first):
+Back up while the server runs, with the script in the image. It first copies the database
+consistently (SQLite's `VACUUM INTO`, including what is still in `schreibzeug.db-wal`), then exactly
+the blobs that copy refers to, and `auth-secret`. Should collection remove a blob in the meantime
+(its version was thinned out, [Files](files.md#versions)), it copies the database again. It writes
+into the data volume, so the volume needs room for a second copy of the data. Then archive the
+copy with a throwaway container, here into the current folder, and remove it from the volume. With
+Compose the volume is called `schreibzeug_schreibzeug-data` (the project name first):
+
+```bash
+cd /opt/schreibzeug
+docker compose -f deploy/compose.yaml exec schreibzeug bun apps/server/src/backup.ts /data/backup
+docker run --rm -v schreibzeug_schreibzeug-data:/data -v "$PWD":/backup alpine \
+  sh -c "tar -czf /backup/schreibzeug-$(date +%F).tar.gz -C /data/backup . && rm -r /data/backup"
+```
+
+Without Compose:
+
+```bash
+docker exec schreibzeug bun apps/server/src/backup.ts /data/backup
+docker run --rm -v schreibzeug-data:/data -v "$PWD":/backup alpine \
+  sh -c "tar -czf /backup/schreibzeug-$(date +%F).tar.gz -C /data/backup . && rm -r /data/backup"
+```
+
+With a folder mounted from the host (`-v /srv/schreibzeug:/data`), archive the copy on the host
+after the script: `sudo tar -czf schreibzeug-$(date +%F).tar.gz -C /srv/schreibzeug/backup .`,
+then `sudo rm -r /srv/schreibzeug/backup`.
+
+The backup is complete only when the script ends with exit code 0. It never overwrites: if the
+target exists, or none is given, it stops with exit code 2. Exit code 1 means the backup failed,
+and nothing is left under the target. The script works in a folder `.backup.partial-…` next to
+the target and gives it the target's name only when it is complete; if the script is
+interrupted, for instance because the container stops, delete that folder. The archive has the
+layout of the data folder, so [Restore](#restore) unpacks it as it is.
+
+With `SCHREIBZEUG_AUTH_SECRET` instead of `auth-secret`, keep its value with the backup: it signs
+the session cookies, and without it everyone has to sign in again.
+
+### With the server stopped { #with-the-server-stopped }
+
+Without the script, archive the whole volume with the server stopped: a copy of the database
+file made while the server writes can miss what is still in `schreibzeug.db-wal`.
 
 ```bash
 cd /opt/schreibzeug
@@ -223,11 +259,8 @@ docker compose -f deploy/compose.yaml start schreibzeug
 ```
 
 Without Compose, the same with `docker stop schreibzeug`, the volume `schreibzeug-data` and
-`docker start schreibzeug`. A folder mounted from the host (`-v /srv/schreibzeug:/data`)
-works the same way, with the container stopped: `sudo tar -czf schreibzeug-$(date +%F).tar.gz -C /srv/schreibzeug .`
-
-Keep `auth-secret` (or `SCHREIBZEUG_AUTH_SECRET`) with the backup: it signs the
-session cookies, and without it everyone has to sign in again.
+`docker start schreibzeug`. A folder mounted from the host works the same way, with the
+container stopped: `sudo tar -czf schreibzeug-$(date +%F).tar.gz -C /srv/schreibzeug .`
 
 ### Restore { #restore }
 
