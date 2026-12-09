@@ -1,0 +1,144 @@
+import { join } from "node:path";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
+
+/**
+ * Der Dialog „Unterschriften anfordern“ mit der Tastatur (WCAG 2.4.3, 4.1.3): Nach jedem Schritt,
+ * der Knöpfe aus- oder einhängt, steht der Fokus an einer sinnvollen Stelle, nie auf der Seite, und
+ * was geschah, sagt eine Live-Region an, die die ganze Zeit im Dialog steht.
+ */
+
+const formular = join(import.meta.dirname, "../test-files/formular.pdf");
+
+const openRequests = async (page: Page) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Kommentieren", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Unterschriften anfordern …" }).click();
+  const dialog = page.getByRole("dialog", { name: "Unterschriften anfordern" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+};
+
+test("keeps the focus in the dialog at every step, and says what happened", async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const dialog = await openRequests(page);
+  // Von Anfang an da, auch leer: sonst sagt ein Screenreader die erste Meldung nicht an.
+  const status = dialog.locator("[role=status][data-testid=signature-request-notice]");
+  await expect(status).toHaveCount(1);
+  // Und im Zugänglichkeitsbaum, auch leer: `display: none` nähme sie heraus (getByRole sieht sie dann nicht).
+  await expect(dialog.getByRole("status")).toHaveCount(1);
+
+  // „Neuer Vorgang …“: das Formular, der Fokus auf dem ersten Namen.
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByLabel("Name von Person 1")).toBeFocused();
+  await expect(status).toHaveCount(1);
+  await expect(dialog.getByRole("status")).toHaveCount(1);
+
+  await page.keyboard.type("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  // Ein Feld mit Entf entfernt: der Fokus geht zu „Feld hinzufügen“, wenn kein Feld mehr da ist.
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: /^Feld für Clara Diehl auf Seite 1/ }).press("Delete");
+  await expect(dialog.getByTestId("signature-field")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Feld hinzufügen" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+
+  // Eine Person entfernt: der Fokus geht zur vorigen.
+  await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Person 2 entfernen" }).click();
+  await expect(dialog.getByLabel("Name von Person 1")).toBeFocused();
+
+  // Angelegt: zurück in der Liste, auf „Neuer Vorgang …“, und die Region sagt es.
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+  await expect(dialog.getByTestId("signature-request")).toHaveCount(1);
+  await expect(dialog.getByRole("button", { name: "Neuer Vorgang …" })).toBeFocused();
+  await expect(status).toHaveText("Vorgang angelegt. Gib die Links unten weiter.");
+
+  // Abbrechen fragt nach, mit dem Fokus auf „Nein“; „Nein“ führt zurück zum Auslöser.
+  const cancel = dialog.getByRole("button", { name: "Vorgang abbrechen …" });
+  await cancel.click();
+  await expect(dialog.getByRole("button", { name: "Nein" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(cancel).toBeFocused();
+  // „Ja, abbrechen“: der Fokus auf dem neuen Stand des Vorgangs.
+  await cancel.click();
+  await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
+  await expect(dialog.getByTestId("signature-request-status")).toHaveText("Abgebrochen");
+  await expect(dialog.getByTestId("signature-request-status")).toBeFocused();
+  await expect(status).toHaveText("Vorgang abgebrochen; seine Links gelten nicht mehr.");
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+});
+
+const violations = async (page: Page) =>
+  (
+    await new AxeBuilder({ page })
+      .include("dialog")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze()
+  ).violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`);
+
+test("keeps sending in view, names what a copy button copies, and keeps a link with its button", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  // Unter einer hohen Seite: Frist und Absenden bleiben am unteren Rand des Dialogs.
+  await expect(dialog.getByRole("button", { name: "Unterschriften anfordern" })).toBeInViewport();
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  // Zwei Felder nacheinander liegen nicht aufeinander.
+  const [first, second] = await dialog
+    .getByTestId("signature-field")
+    .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().top));
+  expect(Math.abs((first ?? 0) - (second ?? 0))).toBeGreaterThan(10);
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+
+  const status = dialog.getByTestId("signature-request-notice");
+  await dialog.getByRole("button", { name: "Link für Clara Diehl kopieren" }).click();
+  await expect(status).toHaveText("Link für Clara Diehl kopiert.");
+  await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
+  expect(await violations(page), "list with a request and the question").toEqual([]);
+  await dialog.getByRole("button", { name: "Nein" }).click();
+
+  // Am Handy: der Link und sein Knopf in einer Zeile.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const link = await dialog.getByRole("textbox", { name: "Link für Clara Diehl" }).boundingBox();
+  const copy = await dialog.getByRole("button", { name: "Link für Clara Diehl kopieren" }).boundingBox();
+  expect(
+    Math.abs((link?.y ?? 0) + (link?.height ?? 0) / 2 - ((copy?.y ?? 0) + (copy?.height ?? 0) / 2)),
+  ).toBeLessThan(4);
+  expect(await violations(page), "list on a phone").toEqual([]);
+});
+
+test("puts the added field of a second person beside the first person's, not on it", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
+  await dialog.getByLabel("Felder für Person 2", { exact: true }).check();
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  const [first, second] = await dialog
+    .getByTestId("signature-field")
+    .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().top));
+  expect(Math.abs((first ?? 0) - (second ?? 0))).toBeGreaterThan(10);
+});

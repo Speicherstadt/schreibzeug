@@ -11,7 +11,7 @@ import {
   PDFStream,
 } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { addInkSignature, checkSignatures, type FieldBox, readIdentity, signPdf } from "../src";
+import { addInkSignature, checkSignatures, type FieldBox, readIdentity, shownPages, signPdf } from "../src";
 import { makeP12 } from "./identity";
 import { certified, formular, hasPoppler, tempFile } from "./pdfs";
 
@@ -322,6 +322,28 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
       expect(await refusal(await certified(formular, 1), field)).toEqual(notPermitted);
       expect(await refusal(await certified(formular), field)).toEqual(notPermitted);
       expect((await refusal(await certified(formular, 3), field)).ok).toBe(true);
+    });
+  });
+});
+
+describe("the pages as a reader shows them", () => {
+  it("gives each page's size in points and its turn, for placing fields on a picture of it", async () => {
+    // formular.pdf: zwei Seiten A4 hochkant; eine Seite 600 × 400 mit CropBox 50 50 550 350 (500 × 300),
+    // um 90° gedreht: angezeigt 300 breit, 500 hoch.
+    expect(await shownPages(formular)).toEqual({
+      ok: true,
+      value: [
+        { width: 595, height: 842, rotation: 0 },
+        { width: 595, height: 842, rotation: 0 },
+      ],
+    });
+    expect(await shownPages(await rotatedPage(90, [50, 50, 500, 300]))).toEqual({
+      ok: true,
+      value: [{ width: 300, height: 500, rotation: 90 }],
+    });
+    expect(await shownPages(await rotatedPage(-90))).toEqual({
+      ok: true,
+      value: [{ width: 400, height: 600, rotation: 270 }],
     });
   });
 });

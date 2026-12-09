@@ -1,0 +1,159 @@
+import type { PdfEditor } from "@schreibzeug/editor-core";
+import type { SignatureRequest } from "@schreibzeug/files-api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
+import { messageOf } from "../api/client";
+import { useFiles } from "../api/context";
+import { m } from "../paraglide/messages";
+import { loadPdfSign } from "./digital-signature";
+import { downloadBytes, MIME } from "./opened-file";
+import { type Prepared, RequestDialog } from "./signature-request-dialog";
+import type { RequestInput } from "./signature-request-form";
+
+export type SignatureRequestsHandle = {
+  /** „Unterschriften anfordern …“; null, wo es das nicht gibt (lokal, ohne Eigentum, ohne Ansicht). */
+  open: (() => void) | null;
+  dialog: ReactNode;
+};
+
+const requestsKey = (fileId: string) => ["files", "signature-requests", fileId] as const;
+
+/**
+ * Unterschriften für das offene PDF anfordern (docs/pdf.md, „Signatures from others“): nur auf einem
+ * Server und nur für den Eigentümer der Datei, wie Links. Ungespeicherte Änderungen werden vorher
+ * gespeichert; der Vorgang friert die gespeicherte Version ein, deren Seiten der Dialog zeigt.
+ */
+export const useSignatureRequests = ({
+  fileId,
+  name,
+  editor,
+  unsaved,
+  save,
+}: {
+  fileId: string | undefined;
+  name: string;
+  editor: PdfEditor | null;
+  unsaved: boolean;
+  save: () => Promise<boolean>;
+}): SignatureRequestsHandle => {
+  const { info, queries, signatureRequests: api } = useFiles();
+  const queryClient = useQueryClient();
+  const node = useQuery({ ...queries.node(fileId ?? ""), enabled: Boolean(fileId) });
+  const [opened, setOpened] = useState(false);
+  const [prepared, setPrepared] = useState<Prepared | null>(null);
+  // Was eben geschah, für die Live-Region des Dialogs.
+  const [notice, setNotice] = useState<string | null>(null);
+  const owner = info.mode === "server" && node.data?.role === "owner";
+  const requests = useQuery({
+    queryKey: requestsKey(fileId ?? ""),
+    queryFn: () => api.list(fileId ?? ""),
+    enabled: opened && Boolean(fileId),
+  });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKey(fileId ?? "") });
+
+  const prepare = usePrepare({ fileId, unsaved, save, onPrepared: setPrepared });
+  const create = useMutation({
+    mutationFn: (input: RequestInput & { version: number }) => api.create(fileId ?? "", input),
+    onSuccess: async () => {
+      setPrepared(null);
+      setNotice(m.signature_request_dialog_created());
+      await refresh();
+    },
+  });
+  const cancel = useMutation({
+    mutationFn: (request: SignatureRequest) => api.cancel(request.id),
+    onSuccess: async () => {
+      setNotice(m.signature_request_dialog_cancelled());
+      await refresh();
+    },
+  });
+  const download = useMutation({
+    mutationFn: async (request: SignatureRequest) =>
+      downloadBytes(await api.content(request.id), name, MIME.pdf),
+  });
+  // Was vorher scheiterte, soll nach dem nächsten Schritt nicht mehr dastehen.
+  const resetFailures = () => {
+    prepare.reset();
+    create.reset();
+    cancel.reset();
+    download.reset();
+  };
+
+  if (!fileId || !owner || !editor) return { open: null, dialog: null };
+  const failure = prepare.error ?? create.error ?? cancel.error ?? download.error ?? requests.error;
+  return {
+    // Jedes Öffnen fragt neu: Inzwischen kann jemand unterschrieben haben.
+    open: () => {
+      setOpened(true);
+      setNotice(null);
+      resetFailures();
+      void refresh();
+    },
+    dialog: (
+      <RequestDialog
+        open={opened}
+        requests={requests.data ?? null}
+        prepared={prepared}
+        preparing={prepare.isPending}
+        creating={create.isPending}
+        failure={failure ? messageOf(failure) : null}
+        notice={notice}
+        editor={editor}
+        onStart={() => {
+          resetFailures();
+          setNotice(null);
+          prepare.mutate();
+        }}
+        onCreate={(input) => prepared && create.mutate({ ...input, version: prepared.version })}
+        onBack={() => setPrepared(null)}
+        onCancelRequest={(request) => cancel.mutate(request)}
+        cancelling={cancel.isPending ? (cancel.variables?.id ?? null) : null}
+        onDownload={(request) => download.mutate(request)}
+        downloading={download.isPending ? (download.variables?.id ?? null) : null}
+        onCopied={(signer, copied) =>
+          setNotice(
+            copied
+              ? m.signature_request_list_copied({ name: signer })
+              : m.signature_request_list_copy_failed(),
+          )
+        }
+        onClose={() => {
+          setOpened(false);
+          setPrepared(null);
+        }}
+      />
+    ),
+  };
+};
+
+/**
+ * Bereitet einen neuen Vorgang vor: speichert, was noch nicht gespeichert ist, und liest die Seiten der
+ * gespeicherten Version, die der Vorgang einfriert.
+ */
+const usePrepare = ({
+  fileId,
+  unsaved,
+  save,
+  onPrepared,
+}: {
+  fileId: string | undefined;
+  unsaved: boolean;
+  save: () => Promise<boolean>;
+  onPrepared: (prepared: Prepared) => void;
+}) => {
+  const { queries, commands } = useFiles();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<Prepared> => {
+      if (!fileId) throw new Error(m.use_signature_requests_no_file());
+      if (unsaved && !(await save())) throw new Error(m.use_signature_requests_not_saved());
+      const current = await queryClient.fetchQuery({ ...queries.node(fileId), staleTime: 0 });
+      const version = current.version ?? 1;
+      const bytes = await commands.content(fileId, version);
+      const shown = await (await loadPdfSign()).shownPages(bytes);
+      if (!shown.ok) throw new Error(shown.error);
+      return { version, pages: shown.value };
+    },
+    onSuccess: onPrepared,
+  });
+};

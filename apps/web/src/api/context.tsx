@@ -3,7 +3,7 @@ import { createContext, type ReactNode, useContext } from "react";
 import { m } from "../paraglide/messages";
 import type { ApiClient } from "./client";
 import { fileCommands, fileQueries } from "./files";
-import { type SigningApi, signingApi } from "./signing";
+import { type SignatureRequestApi, type SigningApi, signatureRequestApi, signingApi } from "./signing";
 import { type TokenApi, tokenApi } from "./tokens";
 
 export type Files = {
@@ -21,6 +21,8 @@ export type Files = {
   tokens: TokenApi;
   /** Signing a PDF through a link, without an account; only on a server. */
   signing: SigningApi;
+  /** Requesting signatures on a PDF, for its owner; only on a server. */
+  signatureRequests: SignatureRequestApi;
   /** Where an MCP client connects (apps/server src/mcp.ts). */
   mcpUrl: string;
 };
@@ -42,6 +44,7 @@ export const createFiles = (
   info,
   tokens: tokenApi(api),
   signing: signingApi(api),
+  signatureRequests: signatureRequestApi(api),
   mcpUrl: `${baseUrl}/mcp`,
   ...overrides,
 });

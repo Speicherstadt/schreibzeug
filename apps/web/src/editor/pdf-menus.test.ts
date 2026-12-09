@@ -21,33 +21,45 @@ describe("toggleTool", () => {
 });
 
 describe("pdfMenus", () => {
+  const context = () => ({
+    state: { ...initialPdfState, status: "ready" as const },
+    commands: {} as PdfCommands,
+    pages: null,
+    view: null,
+    onClipboardRefused: () => {},
+    onAddNote: () => {},
+    onSign: null,
+    onSignDigitally: null,
+    onRequestSignatures: null,
+    onAppendPdf: () => {},
+    onExtractPages: null,
+    onRecognizeText: null,
+    notify: () => {},
+  });
+
   it("offers pages to append and to save apart, the latter only where a file can be made", () => {
-    const context = {
-      state: { ...initialPdfState, status: "ready" as const },
-      commands: {} as PdfCommands,
-      pages: null,
-      view: null,
-      onClipboardRefused: () => {},
-      onAddNote: () => {},
-      onSign: null,
-      onSignDigitally: null,
-      onAppendPdf: () => {},
-      onExtractPages: null,
-      onRecognizeText: null,
-      notify: () => {},
-    };
-    const pages = pdfMenus(context).find((menu) => menu.label === "Seiten");
+    const pages = pdfMenus(context()).find((menu) => menu.label === "Seiten");
     const items = pages?.groups.flat() ?? [];
     expect(items.find((item) => item.label === "PDF anhängen …")?.disabled).toBe(false);
     expect(items.find((item) => item.label === "Als neues PDF speichern")?.disabled).toBe(true);
     expect(items.find((item) => item.label === "Text erkennen (OCR) …")?.disabled).toBe(true);
     const recognize = () => {};
-    const withOcr = pdfMenus({ ...context, onRecognizeText: recognize }).find(
+    const withOcr = pdfMenus({ ...context(), onRecognizeText: recognize }).find(
       (menu) => menu.label === "Seiten",
     );
     const item = withOcr?.groups.flat().find((entry) => entry.label === "Text erkennen (OCR) …");
     expect(item?.disabled).toBe(false);
-    const comment = pdfMenus(context).find((menu) => menu.label === "Kommentieren");
+    const comment = pdfMenus(context()).find((menu) => menu.label === "Kommentieren");
     expect(comment?.groups.flat().find((item) => item.label === "Unterschreiben …")?.disabled).toBe(true);
+  });
+
+  it("offers to request signatures only where the owner may (onRequestSignatures)", () => {
+    const labels = (onRequestSignatures: (() => void) | null) =>
+      pdfMenus({ ...context(), onRequestSignatures })
+        .find((menu) => menu.label === "Kommentieren")
+        ?.groups.flat()
+        .map((item) => item.label);
+    expect(labels(null)).not.toContain("Unterschriften anfordern …");
+    expect(labels(() => {})).toContain("Unterschriften anfordern …");
   });
 });

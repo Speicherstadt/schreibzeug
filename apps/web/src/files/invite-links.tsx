@@ -13,7 +13,7 @@ import { RoleSelect } from "./role-select";
 
 type Days = (typeof INVITE_DAYS)[number];
 
-const daysLabel = (days: Days): string =>
+export const daysLabel = (days: Days): string =>
   days === 1 ? m.invite_links_days_one() : m.invite_links_days_other({ count: String(days) });
 const ROLE_TEXT: Record<ShareRole, () => string> = {
   edit: m.invite_links_role_edit,
@@ -23,15 +23,32 @@ const ROLE_TEXT: Record<ShareRole, () => string> = {
 /** Where a link leads: the invitation page of this web app (router.tsx /invite/$token). */
 export const inviteUrl = (token: string): string => `${window.location.origin}/invite/${token}`;
 
-/** Copies the link, and says so for a moment. */
-const CopyButton = ({ url }: { url: string }) => {
+/**
+ * Copies the link, and says so for a moment. Without a secure context (plain http) the clipboard
+ * refuses: `onCopied(false)` then, so the caller can say to copy it by hand.
+ */
+export const CopyButton = ({
+  url,
+  label = m.invite_links_copy(),
+  onCopied,
+}: {
+  url: string;
+  label?: string;
+  onCopied?: (copied: boolean) => void;
+}) => {
   const [copied, setCopied] = useState(false);
   return (
     <Button
       variant="ghost"
-      aria-label={m.invite_links_copy()}
+      aria-label={label}
       onClick={async () => {
-        await navigator.clipboard.writeText(url);
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch {
+          onCopied?.(false);
+          return;
+        }
+        onCopied?.(true);
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}

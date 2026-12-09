@@ -32,6 +32,7 @@ Farbwerte in Komponenten. Hell als Standard, Dunkelmodus über `<html data-theme
 | `--pptx` / `--pptx-muted` | Präsentations-Badge (`.pptx`, `.odp`, Orange) |
 | `--pdf` / `--pdf-muted` | PDF-Badge (Rot) |
 | `--md` / `--md-muted`, `--txt` / `--txt-muted` | Markdown- und Text-Badges (Petrol, Stein) |
+| `--paper`, `--paper-ink`, `--paper-muted` | Was auf einem Seitenbild liegt (Felder zum Unterschreiben): Die Seite ist in beiden Themes weiß, diese Werte auch |
 
 Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon und Typbezeichnung als `title`
 (Tooltip), nie Farbe allein.

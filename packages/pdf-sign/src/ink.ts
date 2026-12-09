@@ -1,4 +1,4 @@
-import { PDFHexString, type PDFPage, type PDFRef, PDFString } from "pdf-lib";
+import { PDFDocument, PDFHexString, type PDFPage, type PDFRef, PDFString } from "pdf-lib";
 import { addToAnnots, docMdpPermission } from "./placeholder";
 import { asResult, refuse, type Signed } from "./refusal";
 import { appendUpdate, openForUpdate } from "./update";
@@ -74,6 +74,9 @@ const boxOf = (read: () => { x: number; y: number; width: number; height: number
 const visibleEdges = (page: PDFPage): Edges => {
   const media = boxOf(() => page.getMediaBox());
   if (!media) refuse("Die Seite hat keine lesbare Größe (MediaBox).");
+  // Eine Seite ohne Fläche zeigt kein Leser; Felder darauf hätten keine Maße.
+  if (!(media.right > media.left && media.top > media.bottom))
+    refuse("Die Seite hat keine Fläche (MediaBox).");
   // Eine Box aus mehr oder weniger als vier Zahlen lassen Poppler (`Page.cc` `readBox`) und pdf.js
   // (`isNumberArray(box, 4)`) nicht gelten; dann zeigen sie die MediaBox.
   const crop = boxOf(() => page.getCropBox()) ?? media;
@@ -86,13 +89,22 @@ const visibleEdges = (page: PDFPage): Edges => {
   return cut.right > cut.left && cut.top > cut.bottom ? cut : media;
 };
 
+/** /Rotate in Grad; pdf-lib wirft, wenn es keine Zahl ist (ein Name, ein Text, ein Array). */
+const rotationOf = (page: PDFPage): number => {
+  try {
+    return page.getRotation().angle;
+  } catch {
+    return refuse("Die Drehung der Seite (/Rotate) ist keine Zahl.");
+  }
+};
+
 /**
  * Von der angezeigten Seite (Punkte von oben links) in den Benutzerraum der Seite (Punkte von unten
  * links): /Rotate dreht die Anzeige im Uhrzeigersinn (Tabelle 30), der sichtbare Teil ist ihr Ausschnitt.
  */
 const toUserSpace = (page: PDFPage) => {
   const { left, bottom, right, top } = visibleEdges(page);
-  const rotation = (((page.getRotation().angle % 360) + 360) % 360) as 0 | 90 | 180 | 270;
+  const rotation = (((rotationOf(page) % 360) + 360) % 360) as 0 | 90 | 180 | 270;
   const turned = rotation === 90 || rotation === 270;
   const [width, height] = [right - left, top - bottom];
   const shown = turned ? { width: height, height: width } : { width, height };
@@ -103,8 +115,24 @@ const toUserSpace = (page: PDFPage) => {
     270: ([x, y]: Point): Point => [right - y, top - x],
   }[rotation];
   if (!map) refuse("Die Seite ist um einen Winkel gedreht, den ein PDF nicht kennt.");
-  return { shown, map };
+  return { shown, map, rotation };
 };
+
+/** Eine Seite, wie ein Leser sie zeigt: Breite und Höhe in Punkten, und um wie viel sie gedreht ist. */
+export type ShownPage = { width: number; height: number; rotation: 0 | 90 | 180 | 270 };
+
+/**
+ * Die Seiten, wie ein Leser sie zeigt, nach denselben Regeln wie die Felder (sichtbarer Teil,
+ * /Rotate): So setzt die Oberfläche Felder auf ein Bild der Seite, das zu dem passt, was hier daraus wird.
+ */
+export const shownPages = (pdf: Uint8Array): Promise<Signed<ShownPage[]>> =>
+  asResult(async () => {
+    const doc = await PDFDocument.load(pdf, { ignoreEncryption: true, updateMetadata: false });
+    return doc.getPages().map((page) => {
+      const { shown, rotation } = toUserSpace(page);
+      return { width: round(shown.width), height: round(shown.height), rotation };
+    });
+  });
 
 /** Das Feld in Punkten der angezeigten Seite; ein Feld, das über die Seite hinausreicht, gilt nicht. */
 const shownBox = (field: FieldBox, shown: { width: number; height: number }): Box => {

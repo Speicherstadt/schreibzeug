@@ -26,6 +26,8 @@ export type PdfMenuContext = {
   onSign: (() => void) | null;
   /** Opens the dialog for a digital signature with a certificate; null where the PDF cannot be replaced. */
   onSignDigitally: (() => void) | null;
+  /** Opens "Unterschriften anfordern"; null where only the owner on a server could (signing/). */
+  onRequestSignatures: (() => void) | null;
   /** Asks for a PDF on the computer and appends its pages. */
   onAppendPdf: () => void;
   /** Stores the selected pages as a new PDF beside this one; null where no file can be made. */
@@ -163,6 +165,9 @@ export const pdfMenus = (context: PdfMenuContext): Menu[] => {
             disabled: off || !context.onSignDigitally,
             onSelect: () => context.onSignDigitally?.(),
           },
+          ...(context.onRequestSignatures
+            ? [{ label: m.pdf_menus_request_signatures(), onSelect: context.onRequestSignatures }]
+            : []),
         ],
         ANNOTATION_TOOLS.map(({ tool: entry, label }) => ({
           label,
