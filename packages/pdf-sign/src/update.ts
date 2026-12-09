@@ -46,13 +46,14 @@ const dictionaryAt = (pdf: Uint8Array, at: number, context: PDFContext): PDFDict
 };
 
 const previousSection = (pdf: Uint8Array, context: PDFContext): PreviousSection => {
-  const tailStart = Math.max(0, pdf.length - TAIL_BYTES);
-  const tail = latin1(pdf.subarray(tailStart));
+  const tail = latin1(pdf.subarray(Math.max(0, pdf.length - TAIL_BYTES)));
   const offset = Number([...tail.matchAll(/startxref\s+(\d+)/g)].at(-1)?.[1] ?? Number.NaN);
   if (!(offset > 0 && offset < pdf.length)) refuse(UNREADABLE_END);
   const section = latin1(pdf.subarray(offset, offset + TAIL_BYTES));
-  // Eine Tabelle beginnt mit dem Schlüsselwort xref, ihr Trailer folgt ihr (7.5.4, 7.5.5); nicht
-  // irgendein „trailer“ weiter hinten, etwa einer, der hinter %%EOF angehängt wurde.
+  // Eine Tabelle beginnt mit dem Schlüsselwort xref, ihr Trailer folgt ihr (7.5.4, 7.5.5). Er steht
+  // nicht immer am Ende: In einem linearisierten PDF zeigt startxref auf die Tabelle der ersten Seite
+  // am Anfang, der Trailer am Ende hat nur /Size (F.3.4, F.3.11); und ein „trailer“ hinter %%EOF
+  // gehört zu keinem Abschnitt.
   if (/^xref\s/.test(section)) {
     return { offset, stream: false, trailer: dictionaryAt(pdf, tableTrailerAt(pdf, offset), context) };
   }
