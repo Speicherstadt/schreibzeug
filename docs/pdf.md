@@ -82,8 +82,8 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    /ByteRange of placeholders) to the file as an incremental update (ISO 32000-1 7.5.6,
    `src/update.ts`): the new and changed objects, a cross-reference section for just them in the
    kind of the previous one (a table, or a cross-reference stream if the file uses only those,
-   7.5.8.1) and a trailer with every entry of the previous one, /Prev and a new second half of /ID
-   (14.4). The bytes before stay as they are. It then fills in the byte
+   7.5.8.1) and a trailer with the entries of the previous one, a new /Size, /Prev and a new second
+   half of /ID (14.4); /XRefStm and the entries only a cross-reference stream has are not carried over. The bytes before stay as they are. It then fills in the byte
    range around /Contents and a detached PKCS#7 signature (RFC 2315, SHA-256, with content type,
    message digest and signing time as signed attributes) over those bytes (12.8). It refuses an
    encrypted PDF and one certified so that no change is permitted (DocMDP with P 1, 12.8.2.2);
