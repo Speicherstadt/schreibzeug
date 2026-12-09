@@ -48,6 +48,9 @@ export const useSignatureRequests = ({
     queryKey: requestsKey(fileId ?? ""),
     queryFn: () => api.list(fileId ?? ""),
     enabled: opened && Boolean(fileId),
+    // Zurück aus dem Tab, in dem jemand an diesem Gerät unterschrieben hat (docs/pdf.md, „Signing on
+    // this device“): auch vor Ablauf der staleTime neu laden, sonst steht dort noch „Offen“.
+    refetchOnWindowFocus: "always",
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKey(fileId ?? "") });
 

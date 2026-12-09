@@ -293,7 +293,7 @@ In the list of a request, “Sign on this device” beside each person who can s
 request in order, only the person whose turn it is) opens that person's link in a new tab
 (`SignHere` in `signature-request-list.tsx`). It is the page described above: the PDF to read and
 sign, nothing of the editor, on a phone or a tablet as well. The owner hands over the device, the
-person signs, and the owner closes the tab. The browser stays signed in, and the editor's tab stays
+person signs, and the owner closes the tab. Back in the editor's tab, the list loads again and shows the new state. The browser stays signed in, and the editor's tab stays
 open behind the new one: someone who switches tabs or types an address reaches whatever the owner
 can. Hand over the device only for signing, and take it back when the page says “Signed”.
 Everything else works as for any request: a name and an address for the person, at least one
@@ -446,7 +446,8 @@ by the keyboard, the links, both signing, the signed PDF as a new file; a turned
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
 the PDF is only shared with. `e2e/sign-here.spec.ts` signs on this device: the page of the link
 in a new tab, without the editor's menus, the signed PDF as a new file with the time of signing in
-/M, and in a request in order the link only for the person whose turn it is. `e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
+/M, in a request in order the link only for the person whose turn it is, and the list
+up to date as soon as the editor's tab is shown again. `e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
 (not offered the one kept in the browser, nor keeping its own) and checks the PDF of the request
 and the focus and tab title afterwards, keeps the drawing when sending fails, declines, opens a
 link that does not hold, runs axe on the page and the decline dialog, light and dark, and checks on
