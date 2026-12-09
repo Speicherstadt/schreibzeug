@@ -165,6 +165,25 @@ jobs:
           curl -fsS -o /dev/null http://localhost:3000/
           docker exec schreibzeug test -f /data/schreibzeug.db
           docker exec -i schreibzeug sh -c 'cat > /tmp/check-imports.ts && bun /tmp/check-imports.ts' < docker/check-imports.ts
+      # Backup im laufenden Betrieb wie in docs/installation.md#backups: im gehärteten Container als
+      # uid 1000, ein vorhandenes Ziel bleibt (Exit-Code 2), und ein Server startet auf der Sicherung.
+      - run: |
+          docker exec schreibzeug bun apps/server/src/backup.ts /data/backup
+          code=0; docker exec schreibzeug bun apps/server/src/backup.ts /data/backup || code=$?
+          test "$code" -eq 2
+          docker run --rm -v schreibzeug-data:/data -v "$PWD":/backup alpine \
+            sh -c "umask 077 && tar -czf /backup/schreibzeug.tar.gz -C /data/backup . && rm -r /data/backup"
+          # Das Archiv hält auth-secret und alle Dokumente: nur für seinen Besitzer lesbar.
+          test "$(stat -c %a schreibzeug.tar.gz)" = 600
+          docker volume create schreibzeug-restored
+          docker run --rm -v schreibzeug-restored:/data -v "$PWD":/backup alpine \
+            sh -c 'tar -xzf /backup/schreibzeug.tar.gz -C /data && chown -R 1000:1000 /data'
+          docker run -d --name restored -p 3001:3000 \
+            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            -v schreibzeug-restored:/data schreibzeug
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:3001/api/health && break; sleep 1; done
+          curl -fsS -o /dev/null http://localhost:3001/api/health
+          docker exec restored test -f /data/auth-secret
       - if: always()
         run: docker logs schreibzeug || true
 

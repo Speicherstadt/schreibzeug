@@ -5,7 +5,8 @@ import { media, signatureRequests, versions } from "./db/schema";
 /**
  * How long a blob nobody refers to stays: a save stores the bytes before it writes their row
  * (files/routes.ts), and storing them again renews the time (blobs.ts), so a blob of a save under
- * way is never taken.
+ * way is never taken. Gezählt ab dem letzten Speichern, nicht ab dem Ausdünnen: Der Blob einer
+ * alten Version geht mit der nächsten Sammlung, deshalb prüft das Backup seine Blobs (backup.ts).
  */
 export const BLOB_GRACE_MS = 60 * 60 * 1000;
 
@@ -19,11 +20,9 @@ export const unusedBlobs = (
     .filter(({ sha256, storedAt }) => !used.has(sha256) && now.getTime() - storedAt.getTime() > BLOB_GRACE_MS)
     .map(({ sha256 }) => sha256);
 
-/** Removes the blobs that thinning (files/thinning.ts) left without a version; returns how many. */
-export const collectBlobs = async (db: Queryable, blobs: BlobStore, now: Date): Promise<number> => {
-  const listed = await blobs.list();
-  // Read after the listing: a row written meanwhile is then seen, a blob stored meanwhile is young.
-  const used = new Set(
+/** Die Blobs, auf die die Datenbank zeigt: Versionen, Bilder und Vorgänge zum Unterschreiben. */
+export const usedBlobs = (db: Queryable): Set<string> =>
+  new Set(
     [
       ...db.selectDistinct({ sha256: versions.sha256 }).from(versions).all(),
       ...db.selectDistinct({ sha256: media.sha256 }).from(media).all(),
@@ -32,7 +31,12 @@ export const collectBlobs = async (db: Queryable, blobs: BlobStore, now: Date): 
       ...db.selectDistinct({ sha256: signatureRequests.currentSha256 }).from(signatureRequests).all(),
     ].map((row) => row.sha256),
   );
-  const unused = unusedBlobs(listed, used, now);
+
+/** Removes the blobs that thinning (files/thinning.ts) left without a version; returns how many. */
+export const collectBlobs = async (db: Queryable, blobs: BlobStore, now: Date): Promise<number> => {
+  const listed = await blobs.list();
+  // Read after the listing: a row written meanwhile is then seen, a blob stored meanwhile is young.
+  const unused = unusedBlobs(listed, usedBlobs(db), now);
   for (const sha256 of unused) await blobs.remove(sha256);
   return unused.length;
 };
