@@ -1,5 +1,6 @@
 import type { PdfEditor } from "@schreibzeug/editor-core";
 import { useEffect, useState } from "react";
+import { sayRefusal } from "../api/errors";
 import { m } from "../paraglide/messages";
 import { DigitalSignatureDialog, loadPdfSign, type SigningRequest } from "./digital-signature";
 
@@ -44,7 +45,7 @@ export const useDigitalSigning = ({ editor, bytes, modified, readOnly, onReplace
     const alreadySigned = checkSignatures(bytes).length > 0;
     if (alreadySigned && changedSinceOpen) return m.use_digital_signing_signed_changed();
     const identity = await readIdentity(request.certificate, request.password);
-    if (!identity.ok) return identity.error;
+    if (!identity.ok) return sayRefusal(identity);
     try {
       const pdf = alreadySigned ? bytes : (await editor.save()).bytes;
       const signed = await signPdf(pdf, identity.value, {
@@ -52,7 +53,7 @@ export const useDigitalSigning = ({ editor, bytes, modified, readOnly, onReplace
         ...(request.reason ? { reason: request.reason } : {}),
         ...(request.location ? { location: request.location } : {}),
       });
-      if (!signed.ok) return signed.code === "linearized" ? m.use_digital_signing_linearized() : signed.error;
+      if (!signed.ok) return sayRefusal(signed);
       await onReplace(signed.value);
       return null;
     } catch (error) {

@@ -79,7 +79,8 @@ describe("attacks on a drawn signature in fields", () => {
     ];
     expect(await run(formular, [FIELD], huge)).toEqual({
       ok: false,
-      code: "ink_invalid_points", error: "Die Unterschrift enthält ungültige Punkte.",
+      code: "ink_invalid_points",
+      error: "Die Unterschrift enthält ungültige Punkte.",
     });
     const large = [
       [
@@ -102,11 +103,16 @@ describe("attacks on a drawn signature in fields", () => {
     expect((await run(formular, [FIELD], points(20_000))).ok).toBe(true);
     expect(await run(formular, [FIELD], points(20_001))).toEqual({
       ok: false,
-      code: "ink_too_many_points", error: "Die Unterschrift hat zu viele Punkte.",
+      code: "ink_too_many_points",
+      error: "Die Unterschrift hat zu viele Punkte.",
     });
     const fields = (count: number) => Array.from({ length: count }, () => FIELD);
     expect((await run(formular, fields(200))).ok).toBe(true);
-    expect(await run(formular, fields(201))).toEqual({ ok: false, code: "too_many_fields", error: "Es sind zu viele Felder." });
+    expect(await run(formular, fields(201))).toEqual({
+      ok: false,
+      code: "too_many_fields",
+      error: "Es sind zu viele Felder.",
+    });
   });
 
   it("measures by the media box where the crop box is no rectangle, as readers do", async () => {
@@ -129,7 +135,8 @@ describe("attacks on a drawn signature in fields", () => {
   it("refuses a page whose media box is no rectangle, as a value", async () => {
     expect(await run(await withBox("MediaBox", [0, 0, 600, 400, 0]))).toEqual({
       ok: false,
-      code: "no_media_box", error: "Die Seite hat keine lesbare Größe (MediaBox).",
+      code: "no_media_box",
+      error: "Die Seite hat keine lesbare Größe (MediaBox).",
     });
   });
 });

@@ -87,7 +87,9 @@ describe("messageOf", () => {
     });
     expect(messageOf(error)).toBe("There is already something with this name in this folder.");
     expect((error as Error).message).toBe("There is already something with this name in this folder.");
-    expect(error).toMatchObject({ error: { message: "In diesem Ordner gibt es schon etwas mit diesem Namen." } });
+    expect(error).toMatchObject({
+      error: { message: "In diesem Ordner gibt es schon etwas mit diesem Namen." },
+    });
   });
 
   it("says a refusal of the PDF signing in the interface's language too", async () => {
@@ -102,7 +104,9 @@ describe("messageOf", () => {
 
   it("passes the server's message on for an error without a code, or with one it does not know", async () => {
     overwriteGetLocale(() => "en");
-    expect(messageOf(await failed({ kind: "invalid", message: "Nichts zu ändern." }))).toBe("Nichts zu ändern.");
+    expect(messageOf(await failed({ kind: "invalid", message: "Nichts zu ändern." }))).toBe(
+      "Nichts zu ändern.",
+    );
     const newer = await failed({ kind: "conflict", code: "from_a_newer_server", message: "Neu." });
     expect(messageOf(newer)).toBe("Neu.");
     expect((newer as Error).message).toBe("Neu.");

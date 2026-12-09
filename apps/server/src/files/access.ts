@@ -7,8 +7,6 @@ import { fail, ok, type Result } from "../result";
 /** The signed-in user's id: every call acts for someone. */
 export type UserId = string;
 
-export const NOT_FOUND = "Die Datei oder der Ordner existiert nicht.";
-
 const RANK: Record<Role, number> = { view: 1, edit: 2, owner: 3 };
 
 /** The stronger of two roles. */
@@ -53,12 +51,9 @@ export const roleOf = (db: Queryable, user: UserId, id: string): Accessible | nu
  */
 export const requireRole = (db: Queryable, user: UserId, id: string, needed: Role): Result<Accessible> => {
   const access = roleOf(db, user, id);
-  if (!access) return fail("not_found", NOT_FOUND);
+  if (!access) return fail("not_found", "not_found");
   if (!allows(access.role, needed)) {
-    return fail(
-      "forbidden",
-      needed === "owner" ? "Das darf nur, wem es gehört." : "Du darfst das nur ansehen.",
-    );
+    return fail("forbidden", needed === "owner" ? "owner_only" : "view_only");
   }
   return ok(access);
 };

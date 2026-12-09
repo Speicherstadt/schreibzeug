@@ -7,5 +7,6 @@ export {
   shownPages,
 } from "./ink";
 export { addSignaturePlaceholder, SIGNATURE_BYTES, type SignatureInfo } from "./placeholder";
+export type { RefusalCode } from "./refusal";
 export { readIdentity, type Signed, type SigningIdentity, signPdf } from "./sign";
 export { checkSignatures, MAX_SIGNATURES, type SignatureCheck } from "./verify";

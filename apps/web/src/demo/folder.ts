@@ -1,4 +1,4 @@
-import { CHANGED_SINCE, copyName, type FileNode, type FolderListing } from "@schreibzeug/files-api";
+import { copyName, type FileNode, type FolderListing } from "@schreibzeug/files-api";
 import type { LocalDeps } from "@schreibzeug/local";
 import { mimeOf } from "@schreibzeug/server/files/mime";
 import { fail, ok, type Result } from "@schreibzeug/server/result";
@@ -20,15 +20,6 @@ type Entry = {
   createdAt: string;
   updatedAt: string;
 };
-
-// i18n-ignore: what the API answers, in the server's words (docs/architecture.md#interface-texts)
-const NOT_FOUND = "Diese Datei oder diesen Ordner gibt es nicht.";
-// i18n-ignore: what the API answers, in the server's words
-const NAME_TAKEN = "Hier gibt es schon etwas mit diesem Namen.";
-// i18n-ignore: what the API answers, in the server's words
-const NOT_A_FOLDER = "Das ist kein Ordner.";
-// i18n-ignore: what the API answers, in the server's words
-const INTO_ITSELF = "Ein Ordner kann nicht in sich selbst verschoben werden.";
 
 const MAX_COPY_ATTEMPTS = 50;
 
@@ -88,9 +79,9 @@ export const createMemoryFolder = ({
 
   const findEntry = (id: string, kind?: FileNode["kind"]): Result<Entry> => {
     const entry = entries.get(id);
-    if (!entry) return fail("not_found", NOT_FOUND);
+    if (!entry) return fail("not_found", "not_found");
     if (kind === undefined || entry.kind === kind) return ok(entry);
-    return kind === "folder" ? fail("not_a_folder", NOT_A_FOLDER) : fail("not_found", NOT_FOUND);
+    return kind === "folder" ? fail("not_a_folder", "not_a_folder") : fail("not_found", "not_found");
   };
 
   const withPath = (entry: Entry) => ({ ...toNode(entry), path: pathOf(entry) });
@@ -105,7 +96,7 @@ export const createMemoryFolder = ({
   const add = (parentId: string | null, name: string, bytes: Uint8Array | null): Result<FileNode> => {
     const folder = targetFolder(parentId);
     if (!folder.ok) return folder;
-    if (!isFree(folder.value, name)) return fail("name_taken", NAME_TAKEN);
+    if (!isFree(folder.value, name)) return fail("name_taken", "name_taken");
     const time = now().toISOString();
     const entry: Entry = {
       id: newId(),
@@ -166,9 +157,10 @@ export const createMemoryFolder = ({
       const folder = update.parentId === undefined ? ok(entry.parentId) : targetFolder(update.parentId);
       if (!folder.ok) return folder;
       const target = folder.value === null ? undefined : entries.get(folder.value);
-      if (target && lineOf(target).some((each) => each.id === entry.id)) return fail("invalid", INTO_ITSELF);
+      if (target && lineOf(target).some((each) => each.id === entry.id))
+        return fail("invalid", "move_into_itself");
       const name = update.name ?? entry.name;
-      if (!isFree(folder.value, name, entry.id)) return fail("name_taken", NAME_TAKEN);
+      if (!isFree(folder.value, name, entry.id)) return fail("name_taken", "name_taken");
       entry.parentId = folder.value;
       entry.name = name;
       return ok(toNode(entry));
@@ -194,22 +186,22 @@ export const createMemoryFolder = ({
         if (!found.ok) return found;
         const entry = found.value;
         if (over !== null && (await sha256Of(entry.bytes ?? new Uint8Array())) !== over)
-          return fail("conflict", CHANGED_SINCE);
+          return fail("conflict", "changed_since");
         entry.bytes = bytes;
         entry.version = (entry.version ?? 0) + 1;
         entry.updatedAt = now().toISOString();
         return ok(toNode(entry));
       }),
 
-    copy: async (id) => {
+    copy: async (id, mark) => {
       const found = findEntry(id, "file");
       if (!found.ok) return found;
       const { parentId, name, bytes } = found.value;
       for (let attempt = 1; attempt <= MAX_COPY_ATTEMPTS; attempt++) {
-        const next = copyName(name, attempt);
+        const next = copyName(name, attempt, mark);
         if (isFree(parentId, next)) return add(parentId, next, bytes);
       }
-      return fail("name_taken", NAME_TAKEN);
+      return fail("name_taken", "name_taken");
     },
 
     recent: async (limit = 50) =>

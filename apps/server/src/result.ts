@@ -1,14 +1,24 @@
-import type { ApiError, ApiErrorKind } from "@schreibzeug/files-api";
+import { type ApiError, type ApiErrorCode, type ApiErrorKind, apiError } from "@schreibzeug/files-api";
 
 /** Expected failures are values; only bugs and outages throw. */
 export type Result<T> = { ok: true; value: T } | { ok: false; error: ApiError };
 
 export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 
-export const fail = <T = never>(kind: ApiErrorKind, message: string): Result<T> => ({
+/** A failure with one of the server's messages (files-api API_MESSAGES), which the app says in its language. */
+export const fail = <T = never>(kind: ApiErrorKind, code: ApiErrorCode): Result<T> => ({
   ok: false,
-  error: { kind, message },
+  error: apiError(kind, code),
 });
+
+/**
+ * A failure in words of its own: a refusal of pdf-sign with its code, or what has no code (a
+ * request that does not pass its schema, the answer of an editor's tab), which the app shows as it is.
+ */
+export const failWith = <T = never>(
+  kind: ApiErrorKind,
+  { message, code }: { message: string; code?: string | undefined },
+): Result<T> => ({ ok: false, error: code === undefined ? { kind, message } : { kind, code, message } });
 
 export const statusOf = (kind: ApiErrorKind) =>
   (

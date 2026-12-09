@@ -4,7 +4,7 @@ import type { Queryable } from "../db/database";
 import type { UserId } from "../files/access";
 import * as repository from "../files/repository";
 import { createNumberedFile, MAX_NAME_ATTEMPTS, type StoreDeps } from "../files/store";
-import { fail, ok, type Result } from "../result";
+import { fail, failWith, ok, type Result } from "../result";
 import {
   createRequest,
   findSigning,
@@ -21,11 +21,6 @@ import {
  */
 
 const PDF = "application/pdf";
-const ONLY_PDF = "Unterschriften lassen sich nur für ein PDF anfordern.";
-const CHANGED = "Die Datei wurde inzwischen gespeichert. Fordere die Unterschriften noch einmal an.";
-const NOT_YET = "Vor dir unterschreiben noch andere. Du kannst unterschreiben, sobald du an der Reihe bist.";
-const CHANGED_OUTSIDE =
-  "Die Datei wurde außerhalb des Editors gespeichert, der sie zeigt. Öffne sie neu und fordere die Unterschriften dann an.";
 
 export type RequestDeps = StoreDeps & {
   /**
@@ -42,9 +37,9 @@ const changedSince = (
   fileId: string,
   version: number,
 ) => {
-  if (node.version !== version) return CHANGED;
+  if (node.version !== version) return "signing_file_changed";
   const shown = deps.storedVersion?.(fileId);
-  return shown !== undefined && shown !== version ? CHANGED_OUTSIDE : null;
+  return shown !== undefined && shown !== version ? "signing_changed_outside" : null;
 };
 
 /** Ein Strich, nur um zu prüfen, ob das PDF Unterschriften in diesen Feldern annimmt. */
@@ -70,7 +65,7 @@ export const startRequest = async (
   const { db, blobs } = deps;
   const access = repository.requireFile(db, owner, fileId, "owner");
   if (!access.ok) return access;
-  if (access.value.node.mime !== PDF) return fail("invalid", ONLY_PDF);
+  if (access.value.node.mime !== PDF) return fail("invalid", "signing_only_pdf");
   const changed = changedSince(deps, access.value.node, fileId, input.version);
   if (changed) return fail("conflict", changed);
   const found = repository.findVersion(db, owner, fileId, input.version);
@@ -81,7 +76,7 @@ export const startRequest = async (
     input.signers.flatMap((signer) => signer.fields),
     { strokes: PROBE, author: "", date: now },
   );
-  if (!probe.ok) return fail("invalid", probe.error);
+  if (!probe.ok) return failWith("invalid", { message: probe.error, code: probe.code });
   // Nach dem Warten noch einmal: Inzwischen kann eine neuere Version gespeichert sein.
   const still = repository.requireFile(db, owner, fileId, "owner");
   if (!still.ok) return still;
@@ -152,14 +147,14 @@ export const signWithLink = async (
     if (!found.ok) return found;
     const signing = found.value;
     // Früh und mit eigener Meldung; verbindlich prüft es `recordSignature` in der Transaktion.
-    if (signing.waitingFor > 0) return fail("conflict", NOT_YET);
+    if (signing.waitingFor > 0) return fail("conflict", "signing_not_your_turn");
     const previous = signing.request.currentSha256;
     const signed = await addInkSignature(await deps.blobs.get(previous), signing.fields, {
       strokes,
       author: signing.signer.name,
       date: now,
     });
-    if (!signed.ok) return fail("invalid", signed.error);
+    if (!signed.ok) return failWith("invalid", { message: signed.error, code: signed.code });
     const next = await deps.blobs.put(signed.value);
     const recorded = deps.db.transaction((tx) => {
       const result = recordSignature(tx, { signing, previous, next }, now);

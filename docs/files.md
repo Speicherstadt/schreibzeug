@@ -137,7 +137,13 @@ personal access token and acts for its user ([Accounts](accounts.md),
 `name_taken` and `conflict` (409), `too_large` (413), `internal` (500), from
 `POST /files/import` also `link_expired` (410) and `upstream_failed` (502), from
 `POST /files/:id/archive` also `upstream_failed` and `upstream_refused` (502), and from the routes
-under `/sign/:token` also `too_many_requests` (429, [below](#signing-routes)).
+under `/sign/:token` also `too_many_requests` (429, [below](#signing-routes)). An expected error
+also carries a `code` that names its message (`API_MESSAGES` in `packages/files-api`, or a refusal
+of `packages/pdf-sign`), such as `{ "kind": "name_taken", "code": "name_taken", "message": "In diesem
+Ordner gibt es schon etwas mit diesem Namen." }`: the message is German, and the web app shows its own
+words for the code in the interface's language. An error without a code, such as a request that
+fails its schema, has only the message. A client reads a code it does not know as a string and
+shows the message.
 
 Only the uploads (`POST /files`, `PUT /files/:id/content`, `POST /files/:id/media`, `POST /files/:id/archive`) take bodies up to
 `SCHREIBZEUG_MAX_UPLOAD_MB`. Better Auth's `/auth/*` answers a body over 64 KB with `413`
@@ -176,7 +182,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `GET /files/:id/versions` | All versions, newest first |
 | `POST /files/:id/media` | Store an image inserted into the file while editing (PNG, JPEG, GIF, BMP, by its first bytes); answers with its name, `<sha256>.<ext>`. Needs `edit` |
 | `GET /files/:id/media/:name` | That image, for everyone who may see the file; only images that were inserted into this file, never another blob by its hash; with `X-Content-Type-Options: nosniff` |
-| `POST /files/:id/copy` | A copy of the newest version, named “… (Kopie).docx”, next to the original if the user may add something there, otherwise in their own files |
+| `POST /files/:id/copy` | A copy of the newest version, named “… (Kopie).docx” (“… (Copy).docx” when `Accept-Language` asks for English first, as the web app does in English), next to the original if the user may add something there, otherwise in their own files |
 | `POST /files/:id/versions/:number/restore` | Make an older version the newest again (as a new version; the ones in between stay) |
 | `PATCH /files/:id/versions/:number` | `{ "kept": true }` protects a version from [thinning](#versions), `false` releases it again (edit) |
 | `POST /files/:id/archive` | Sends the newest version as PDF/A and/or the file itself to the archive and keeps it (edit), [below](#saving-to-an-archive) |

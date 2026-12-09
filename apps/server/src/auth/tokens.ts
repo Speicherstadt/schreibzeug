@@ -65,7 +65,7 @@ export const revokeToken = (db: Queryable, userId: string, id: string): Result<n
     .where(and(eq(accessTokens.id, id), eq(accessTokens.userId, userId)))
     .returning({ id: accessTokens.id })
     .get();
-  return removed ? ok(null) : fail("not_found", "Diesen Schlüssel gibt es nicht.");
+  return removed ? ok(null) : fail("not_found", "token_not_found");
 };
 
 /** The user behind a token that holds, noting that it was used; null for anything else. */

@@ -43,7 +43,11 @@ describe("readIdentity", () => {
 
   it("says when the password is wrong", async () => {
     const read = await readIdentity(p12, "falsch");
-    expect(read).toEqual({ ok: false, code: "wrong_password", error: "Das Passwort passt nicht zur Zertifikatsdatei." });
+    expect(read).toEqual({
+      ok: false,
+      code: "wrong_password",
+      error: "Das Passwort passt nicht zur Zertifikatsdatei.",
+    });
   });
 
   it("says when the file is no certificate", async () => {

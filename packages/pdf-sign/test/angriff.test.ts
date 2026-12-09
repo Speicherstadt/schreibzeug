@@ -68,7 +68,7 @@ const text = (pdf: Uint8Array) => {
 const REFUSED = {
   ok: false,
   code: "xref_mismatch",
-    error:
+  error:
     "Das PDF enthält Objekte, die nicht seinen Querverweisen entsprechen; signiert würde etwas anderes, als ein Leser zeigt. Schreibzeug signiert es deshalb nicht.",
 };
 

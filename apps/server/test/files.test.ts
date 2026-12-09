@@ -1,5 +1,5 @@
 import {
-  CHANGED_SINCE,
+  apiError,
   type FileNode,
   folderListingSchema,
   ifMatchHeader,
@@ -346,7 +346,7 @@ describe("a save made over a version", () => {
     await expectNode(await save(note.id, "Anfang und mehr")); // the other window
     const refused = await saveOver(note.id, "Anfang, meins", sha256("Anfang"));
     expect(refused.status).toBe(409);
-    expect(await refused.json()).toEqual({ error: { kind: "conflict", message: CHANGED_SINCE } });
+    expect(await refused.json()).toEqual({ error: apiError("conflict", "changed_since") });
     expect(await (await content(note.id)).text()).toBe("Anfang und mehr");
     const versions = await api.files[":id"].versions.$get({ param: { id: note.id } });
     expect(((await versions.json()) as unknown[]).length).toBe(2);

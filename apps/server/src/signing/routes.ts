@@ -1,4 +1,5 @@
 import {
+  apiError,
   createSignatureRequestSchema,
   declineSchema,
   nodeIdSchema,
@@ -116,7 +117,7 @@ export const signatureRequestRoutes = (deps: RequestDeps) =>
     );
 
 const notFromHere = {
-  error: { kind: "forbidden" as const, message: "Diese Anfrage kommt nicht von Schreibzeug." },
+  error: apiError("forbidden", "foreign_origin"),
 };
 
 /** Genug für eine Unterschrift mit vielen Punkten (files-api MAX_POINTS), weit unter dem Rest der API. */
@@ -141,7 +142,7 @@ export const SIGN_ATTEMPTS_PER_LINK = 10;
 export const REQUESTS_PER_ADDRESS = 120;
 
 const tooMany = (retryAfter: number) => ({
-  body: { error: { kind: "too_many_requests" as const, message: "Zu viele Anfragen. Bitte warte kurz." } },
+  body: { error: apiError("too_many_requests", "too_many_requests") },
   headers: { "retry-after": String(retryAfter) },
 });
 
@@ -150,8 +151,7 @@ export const signingRoutes = (deps: StoreDeps & { trustedOrigins: readonly strin
   const perAddress = createThrottle({ limit: REQUESTS_PER_ADDRESS, windowMs: MINUTE });
   const limit = bodyLimit({
     maxSize: SIGN_BODY_BYTES,
-    onError: (c) =>
-      c.json({ error: { kind: "too_large" as const, message: "Die Unterschrift ist zu groß." } }, 413),
+    onError: (c) => c.json({ error: apiError("too_large", "signature_too_large") }, 413),
   });
   return new Hono()
     .use("/sign/*", async (c, next) => {

@@ -4,16 +4,23 @@ import { hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
 import { m } from "../paraglide/messages";
+import { getLocale } from "../paraglide/runtime";
+import { sayError } from "./errors";
 
 /**
  * The typed client for the Schreibzeug server. Its routes and request bodies come from the server's own
- * types (`AppType`), so a changed route breaks the build here, not at run time.
+ * types (`AppType`), so a changed route breaks the build here, not at run time. It asks for the
+ * interface's language, in which the server names what it makes (a copy: "Report (Copy).docx").
  */
-export const createApiClient = (baseUrl: string) => hc<AppType>(baseUrl).api;
+export const createApiClient = (baseUrl: string) =>
+  hc<AppType>(baseUrl, { headers: () => ({ "accept-language": getLocale() }) }).api;
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
-/** A failed request as an Error, so TanStack Query treats it as one; `error` says what went wrong. */
+/**
+ * A failed request as an Error, so TanStack Query treats it as one; `error` is what the server said,
+ * the Error's message the same in the interface's language.
+ */
 export type ApiFailure = Error & { status: number; error: ApiError };
 
 export const isApiFailure = (value: unknown): value is ApiFailure =>
@@ -31,7 +38,7 @@ const failure = async (reply: Reply): Promise<ApiFailure> => {
   const error: ApiError = parsed.success
     ? parsed.data.error
     : { kind: "internal", message: m.client_unexpected_reply({ status: String(reply.status) }) };
-  return Object.assign(new Error(error.message), { status: reply.status, error });
+  return Object.assign(new Error(sayError(error)), { status: reply.status, error });
 };
 
 /**
@@ -73,6 +80,9 @@ export const expectBytes = async (reply: Promise<Reply>): Promise<Uint8Array> =>
   return new Uint8Array(await response.arrayBuffer());
 };
 
-/** The message to show for anything a request threw; the server's own message passes through as it is. */
+/**
+ * The message to show for anything a request threw: the server's error in the interface's language
+ * (api/errors.ts), its own words where the app has none for it.
+ */
 export const messageOf = (error: unknown): string =>
-  isApiFailure(error) ? error.error.message : m.client_unreachable();
+  isApiFailure(error) ? sayError(error.error) : m.client_unreachable();

@@ -84,7 +84,9 @@ test.describe("language", () => {
     );
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
-    await row(page, "hello.docx").getByRole("button", { name: "Actions for hello.docx", exact: true }).click();
+    await row(page, "hello.docx")
+      .getByRole("button", { name: "Actions for hello.docx", exact: true })
+      .click();
     await page.getByRole("menuitem", { name: "Make a copy", exact: true }).click();
     await expect(row(page, "hello (Copy).docx")).toBeVisible();
     await page.context().close();

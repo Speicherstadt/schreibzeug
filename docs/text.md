@@ -66,7 +66,7 @@ Otherwise it answers 409 with `CHANGED_SINCE`, and the editor stops saving on it
 asks:
 
 - **Load new version** discards this text and opens the latest version;
-- **Save as copy** keeps this text as “… (Kopie).md” next to it and opens that.
+- **Save as copy** keeps this text as “… (Kopie).md” (in English “… (Copy).md”) next to it and opens that.
 
 So two windows on one note never overwrite each other unnoticed. Real-time editing of
 text files by several people, with the others' cursors, would need a relay of its own (Yjs over a
