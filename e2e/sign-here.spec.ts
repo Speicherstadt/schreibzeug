@@ -1,0 +1,64 @@
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
+import { collectErrors, openDocument, openFileId, openOwnFolder, upload } from "./app";
+import { drawAndFinish, openRequests } from "./signing";
+
+/**
+ * Vor Ort unterschreiben (docs/pdf.md, „Signing on this device“, issue #106): Die Person, die
+ * angefordert hat, gibt ihr Gerät weiter; aus der Liste des Vorgangs öffnet sich die Seite des Links
+ * in einem neuen Tab, nur zum Lesen und Unterschreiben, und das fertige PDF liegt danach als neue
+ * Datei neben dem Original.
+ */
+
+const formular = join(import.meta.dirname, "../test-files/formular.pdf");
+
+test("the owner hands over the device, and the person signs on it", async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const fileId = openFileId(page);
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+
+  const here = dialog.getByRole("link", { name: "Clara Diehl an diesem Gerät unterschreiben lassen" });
+  const link = await dialog.locator("[data-sign-link]").inputValue();
+  await expect(here).toHaveAttribute("href", link);
+  const [signing] = await Promise.all([page.waitForEvent("popup"), here.click()]);
+  await expect(signing).toHaveURL(link);
+  // Nur lesen und unterschreiben: keine Menüs und Werkzeuge des Editors.
+  await expect(signing.getByRole("menubar")).toHaveCount(0);
+  const before = Date.now();
+  await drawAndFinish(signing);
+  await signing.close();
+
+  await page.getByRole("button", { name: "Schließen" }).click();
+  await openRequests(page);
+  await expect(dialog.getByTestId("signature-request-status")).toHaveText("Fertig");
+  await expect(dialog.getByRole("link", { name: /an diesem Gerät unterschreiben lassen$/ })).toHaveCount(0);
+  await dialog.getByRole("link", { name: "Unterschriebenes PDF öffnen" }).click();
+  await expect(page).toHaveURL(/\/edit\//);
+  const resultId = openFileId(page);
+  expect(resultId).not.toBe(fileId);
+
+  // Das PDF hält fest, wann unterschrieben wurde: /M der Unterschrift (ISO 32000-1, 12.5.2).
+  const signed = await PDFDocument.load(
+    new Uint8Array(await (await page.request.get(`/api/files/${resultId}/content`)).body()),
+  );
+  const inks = signed
+    .getPages()
+    .flatMap((shown) => shown.node.lookupMaybe(PDFName.of("Annots"), PDFArray)?.asArray() ?? [])
+    .map((ref) => signed.context.lookup(ref, PDFDict))
+    .filter((annot) => annot.get(PDFName.of("Subtype")) === PDFName.of("Ink"));
+  expect(inks).toHaveLength(1);
+  const date = inks[0]?.lookup(PDFName.of("M"), PDFString).decodeDate();
+  // Auf die Sekunde genau, wie ein PDF-Datum sie schreibt.
+  expect(date?.getTime()).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
+  expect(date?.getTime()).toBeLessThanOrEqual(Date.now());
+});
