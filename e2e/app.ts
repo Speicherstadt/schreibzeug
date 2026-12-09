@@ -82,8 +82,21 @@ export const upload = async (page: Page, path: string, name: string) => {
   await expect(row(page, name)).toBeVisible();
 };
 
+/** The menu "…" at the end of a row, with what one may do with that file or folder. */
+export const rowMenuButton = (page: Page, name: string) =>
+  row(page, name).getByRole("button", { name: `Aktionen für ${name}`, exact: true });
+
+/** Opens a row's menu "…" and chooses `action` ("Umbenennen", "Kopie erstellen", …). */
+export const rowAction = async (page: Page, name: string, action: string) => {
+  await rowMenuButton(page, name).click();
+  await page
+    .getByRole("menu", { name: `Aktionen für ${name}`, exact: true })
+    .getByRole("menuitem", { name: action, exact: true })
+    .click();
+};
+
 export const rename = async (page: Page, from: string, to: string) => {
-  await page.getByRole("button", { name: `${from} umbenennen` }).click();
+  await rowAction(page, from, "Umbenennen");
   await fillNameDialog(page, "Neuer Name", to, "Umbenennen");
 };
 

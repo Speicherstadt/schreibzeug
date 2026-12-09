@@ -6,6 +6,7 @@ import {
   expectEditorReady,
   openOwnFolder,
   row,
+  rowMenuButton,
   save,
   signUp,
   storedXml,
@@ -77,7 +78,13 @@ test("a folder shared to look at opens read-only for the other person", async ({
   await ben.page.getByRole("link", { name: folder, exact: true }).click();
   await expect(ben.page.getByRole("navigation", { name: "Pfad" })).toContainText("Für mich freigegeben");
   await expect(ben.page.getByRole("button", { name: "Neu", exact: true })).toHaveCount(0);
-  await expect(ben.page.getByRole("button", { name: "hello.docx umbenennen" })).toHaveCount(0);
+  // Who may only look still downloads and copies (into their own files), but renames nothing.
+  await rowMenuButton(ben.page, "hello.docx").click();
+  const viewMenu = ben.page.getByRole("menu", { name: "Aktionen für hello.docx" });
+  await expect(viewMenu.getByRole("menuitem", { name: "Herunterladen" })).toBeVisible();
+  await expect(viewMenu.getByRole("menuitem", { name: "Kopie erstellen" })).toBeVisible();
+  await expect(viewMenu.getByRole("menuitem", { name: "Umbenennen" })).toHaveCount(0);
+  await ben.page.keyboard.press("Escape");
 
   const errors = collectErrors(ben.page);
   await ben.page.getByRole("link", { name: "hello.docx", exact: true }).click();
@@ -105,8 +112,12 @@ test("someone a folder is shared with to edit changes a document in it", async (
   await ben.page.goto("/shared");
   await ben.page.getByRole("link", { name: folder, exact: true }).click();
   // An editor may rename, but moving, sharing and the trash stay with the owner.
-  await expect(ben.page.getByRole("button", { name: "hello.docx umbenennen" })).toHaveCount(1);
-  await expect(ben.page.getByRole("button", { name: "hello.docx in den Papierkorb" })).toHaveCount(0);
+  await rowMenuButton(ben.page, "hello.docx").click();
+  const editMenu = ben.page.getByRole("menu", { name: "Aktionen für hello.docx" });
+  await expect(editMenu.getByRole("menuitem", { name: "Umbenennen" })).toBeVisible();
+  await expect(editMenu.getByRole("menuitem", { name: "Verschieben" })).toHaveCount(0);
+  await expect(editMenu.getByRole("menuitem", { name: "In den Papierkorb" })).toHaveCount(0);
+  await ben.page.keyboard.press("Escape");
 
   const errors = collectErrors(ben.page);
   await ben.page.getByRole("link", { name: "hello.docx", exact: true }).click();

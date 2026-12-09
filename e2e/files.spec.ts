@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   collectErrors,
   createDocument,
@@ -9,10 +9,20 @@ import {
   openOwnFolder,
   rename,
   row,
+  rowAction,
+  rowMenuButton,
   upload,
 } from "./app";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
+const umsatzXlsx = join(import.meta.dirname, "../test-files/umsatz.xlsx");
+
+/** The names in the table, top to bottom. */
+const rowNames = (page: Page) =>
+  page
+    .getByTestId("node-table")
+    .locator("tbody tr")
+    .evaluateAll((rows) => rows.map((each) => each.getAttribute("data-node")));
 
 test.describe("files", () => {
   test("goes into a folder and back along the path", async ({ page }, testInfo) => {
@@ -74,7 +84,7 @@ test.describe("files", () => {
     const own = await openOwnFolder(page, testInfo);
     await createFolder(page, "Weg damit");
 
-    await page.getByRole("button", { name: "Weg damit in den Papierkorb" }).click();
+    await rowAction(page, "Weg damit", "In den Papierkorb");
     await expect(row(page, "Weg damit")).toHaveCount(0);
 
     await page.getByRole("link", { name: "Papierkorb", exact: true }).click();
@@ -91,7 +101,7 @@ test.describe("files", () => {
     await createFolder(page, "Ziel");
     await createFolder(page, "Wandert");
 
-    await page.getByRole("button", { name: "Wandert verschieben" }).click();
+    await rowAction(page, "Wandert", "Verschieben");
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Ordner Wandert öffnen" })).toHaveCount(0);
     await dialog.getByRole("button", { name: "Ordner Ziel öffnen" }).click();
@@ -114,7 +124,7 @@ test.describe("files", () => {
     expect(saved.ok()).toBe(true);
     await page.reload();
 
-    await page.getByRole("button", { name: "Versionen von hello.docx" }).click();
+    await rowAction(page, "hello.docx", "Versionen");
     const versions = page.getByRole("list", { name: "Versionen" });
     await expect(versions.getByRole("listitem")).toHaveCount(2);
     await expect(versions.locator('[data-version="2"]')).toContainText("aktuell");
@@ -130,8 +140,72 @@ test.describe("files", () => {
 
     const content = await page.request.get(`/api/files/${fileId}/content`);
     expect(new Uint8Array(await content.body())).toEqual(new Uint8Array(await readFile(helloDocx)));
-    await page.getByRole("button", { name: "Versionen von hello.docx" }).click();
+    await rowAction(page, "hello.docx", "Versionen");
     await expect(versions.getByRole("listitem")).toHaveCount(3);
     await expect(versions.locator('[data-version="3"]')).toContainText("aktuell");
+  });
+
+  test("sorts by a column with the mouse and the keyboard, says so and keeps it", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await upload(page, umsatzXlsx, "umsatz.xlsx");
+    await createFolder(page, "Zettel");
+    await createFolder(page, "Akten");
+    const name = page.getByRole("columnheader", { name: "Name" });
+    const size = page.getByRole("columnheader", { name: "Größe" });
+    const status = page.getByTestId("node-table-status");
+    // A folder is listed A to Z, folders on top, as the server sends it.
+    await expect(name).toHaveAttribute("aria-sort", "ascending");
+    await expect.poll(() => rowNames(page)).toEqual(["Akten", "Zettel", "hello.docx", "umsatz.xlsx"]);
+
+    await size.getByRole("button").click();
+    await expect(size).toHaveAttribute("aria-sort", "descending");
+    await expect(name).not.toHaveAttribute("aria-sort");
+    await expect(status).toHaveText("Sortiert nach Größe, absteigend");
+    // umsatz.xlsx has 2.4 KB, hello.docx 1.8 KB.
+    await expect.poll(() => rowNames(page)).toEqual(["Akten", "Zettel", "umsatz.xlsx", "hello.docx"]);
+
+    await name.getByRole("button").focus();
+    await page.keyboard.press("Enter");
+    await expect(name).toHaveAttribute("aria-sort", "ascending");
+    await page.keyboard.press("Space");
+    await expect(name).toHaveAttribute("aria-sort", "descending");
+    await expect(status).toHaveText("Sortiert nach Name, absteigend");
+    await expect.poll(() => rowNames(page)).toEqual(["Zettel", "Akten", "umsatz.xlsx", "hello.docx"]);
+
+    await page.reload();
+    await expect(name).toHaveAttribute("aria-sort", "descending");
+    await expect.poll(() => rowNames(page)).toEqual(["Zettel", "Akten", "umsatz.xlsx", "hello.docx"]);
+    // Nothing was changed by hand after the page loaded: nothing to announce.
+    await expect(status).toHaveText("");
+  });
+
+  test("copies a file and downloads it from its row", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await createFolder(page, "Ablage");
+
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(row(page, "hello (Kopie).docx")).toBeVisible();
+    await expect(page.getByTestId("node-table-status")).toHaveText("„hello (Kopie).docx“ angelegt");
+    // The focus goes back to the button that opened the menu, not to the top of the page.
+    await expect(rowMenuButton(page, "hello.docx")).toBeFocused();
+
+    const download = page.waitForEvent("download");
+    await rowAction(page, "hello (Kopie).docx", "Herunterladen");
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("hello (Kopie).docx");
+    expect(new Uint8Array(await readFile(await file.path()))).toEqual(
+      new Uint8Array(await readFile(helloDocx)),
+    );
+
+    // A folder is neither copied nor downloaded (a ZIP is not part of #148).
+    await rowMenuButton(page, "Ablage").click();
+    const menu = page.getByRole("menu", { name: "Aktionen für Ablage" });
+    await expect(menu.getByRole("menuitem", { name: "Umbenennen" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Herunterladen" })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Kopie erstellen" })).toHaveCount(0);
   });
 });
