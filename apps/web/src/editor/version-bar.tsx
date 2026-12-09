@@ -1,6 +1,6 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { type RefObject, useEffect, useId, useRef } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
@@ -80,20 +80,39 @@ export const VersionBar = ({ file, number }: { file: FileNode; number: number })
 
 /**
  * Fokussiert das Element beim Öffnen. Die Engine nimmt sich den Fokus, sobald sie das Dokument
- * geöffnet hat (ihr Rahmen); bis die Person selbst klickt oder tippt, geht er zurück.
+ * geöffnet hat (ihr Rahmen); bis die Person selbst klickt oder tippt, geht er zurück. Klicks und
+ * Tasten im Rahmen erreichen dieses Fenster nicht: deshalb hört der Hook auch im Rahmen mit, der
+ * den Fokus genommen hat, sonst holte er ihn nach dem ersten Klick ins Dokument zurück.
  */
 const useFocusUntilUsed = (target: RefObject<HTMLElement | null>) =>
   useEffect(() => {
     target.current?.focus();
-    const back = () => setTimeout(() => target.current?.focus());
-    const used = () => {
-      window.removeEventListener("blur", back);
-      removeEventListener("pointerdown", used, true);
-      removeEventListener("keydown", used, true);
+    const windows = new Set<Window>([window]);
+    // Der Rahmen verschiebt den Fokus schon in seinem eigenen pointerdown (editor-core/frame.ts):
+    // der Rückweg ist dann geplant, bevor `used` läuft, und muss nachsehen.
+    let isUsed = false;
+    const listen = (win: Window) => {
+      windows.add(win);
+      win.addEventListener("pointerdown", used, true);
+      win.addEventListener("keydown", used, true);
     };
+    const back = () =>
+      setTimeout(() => {
+        if (isUsed) return;
+        const frame = document.activeElement;
+        if (frame instanceof HTMLIFrameElement && frame.contentWindow) listen(frame.contentWindow);
+        target.current?.focus();
+      });
+    function used() {
+      isUsed = true;
+      window.removeEventListener("blur", back);
+      for (const win of windows) {
+        win.removeEventListener("pointerdown", used, true);
+        win.removeEventListener("keydown", used, true);
+      }
+    }
     window.addEventListener("blur", back);
-    addEventListener("pointerdown", used, true);
-    addEventListener("keydown", used, true);
+    listen(window);
     return used;
   }, [target]);
 
@@ -103,10 +122,16 @@ const useFocusUntilUsed = (target: RefObject<HTMLElement | null>) =>
  */
 export const RestoredNotice = () => {
   const restored = useLocation({ select: (location) => location.state.restoredVersion });
+  const { history } = useRouter();
   const [notice, notify] = useNotice();
   useEffect(() => {
-    if (restored !== undefined) notify(m.version_bar_restored({ number: String(restored) }));
-  }, [restored, notify]);
+    if (restored === undefined) return;
+    notify(m.version_bar_restored({ number: String(restored) }));
+    // Der Eintrag im Verlauf behält seinen Zustand über ein Neuladen: ohne die Nummer kommt die
+    // Ansage danach nicht noch einmal.
+    const { restoredVersion: _, ...rest } = history.location.state;
+    history.replace(history.location.href, rest);
+  }, [restored, notify, history]);
   return (
     <p
       role="status"
