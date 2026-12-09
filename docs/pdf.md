@@ -94,8 +94,9 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    the update could rewrite and sign something no reader showed before. For the same reason it
    refuses a PDF a reader could enter elsewhere than through the last startxref: a header not at
    byte 0 (7.5.2), anything but white space after the last %%EOF (7.5.5), and a file a reader could
-   read as linearized from somewhere else than startxref. Poppler does that when /L, an integer, equals
-   the file length (`Linearization.cc`, `PDFDoc.cc` in poppler 24.02): it then reads the
+   read as linearized from somewhere else than startxref. Poppler does that when the first object
+   has /Linearized and its /L, an integer, equals the file length (`Linearization.cc`, `PDFDoc.cc` in
+   poppler 24.02); the check here ignores the first condition: it then reads the
    cross-references right after the first “endobj” in the first 1024 bytes, found without its lexer.
    So the PDF is refused if a cross-reference section starts there, startxref points elsewhere, and
    the file length appears anywhere in the file as digits, as every such /L must, however it is
