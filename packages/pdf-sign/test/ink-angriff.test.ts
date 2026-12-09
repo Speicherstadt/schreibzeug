@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFNumber } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFNumber, PDFString } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { addInkSignature, type FieldBox, type InkPoint, readIdentity, signPdf } from "../src";
+import { addInkSignature, type FieldBox, type InkPoint, readIdentity, shownPages, signPdf } from "../src";
 import { makeP12 } from "./identity";
 import { formular, hasPoppler, tempFile } from "./pdfs";
 
@@ -131,5 +131,33 @@ describe("attacks on a drawn signature in fields", () => {
       ok: false,
       error: "Die Seite hat keine lesbare Größe (MediaBox).",
     });
+  });
+});
+
+// Hinweise der Sicherheitsprüfung zu #170: Was pdf-lib nicht als Drehung oder Fläche lesen kann,
+// lehnen Dialog (shownPages) und Server (addInkSignature) mit eigener Meldung ab, statt zu werfen.
+describe("a page whose turn or size makes no sense", () => {
+  const pageWith = async (change: (doc: PDFDocument, page: ReturnType<PDFDocument["addPage"]>) => void) => {
+    const doc = await PDFDocument.create();
+    change(doc, doc.addPage([600, 400]));
+    return doc.save({ useObjectStreams: false });
+  };
+  const odd = {
+    "a name for /Rotate": () => PDFName.of("Ninety"),
+    "a string for /Rotate": () => PDFString.of("90"),
+    "an array for /Rotate": (doc: PDFDocument) => doc.context.obj([90]),
+  };
+  for (const [what, value] of Object.entries(odd)) {
+    it(`is refused with ${what}`, async () => {
+      const pdf = await pageWith((doc, page) => page.node.set(PDFName.of("Rotate"), value(doc)));
+      expect(await shownPages(pdf)).toMatchObject({ ok: false, error: expect.stringMatching(/Drehung/) });
+      expect(await run(pdf)).toMatchObject({ ok: false, error: expect.stringMatching(/Drehung/) });
+    });
+  }
+
+  it("is refused when the page has no area (MediaBox 0 0 0 0)", async () => {
+    const pdf = await pageWith((_, page) => page.setMediaBox(0, 0, 0, 0));
+    expect(await shownPages(pdf)).toMatchObject({ ok: false, error: expect.stringMatching(/Fläche/) });
+    expect(await run(pdf)).toMatchObject({ ok: false, error: expect.stringMatching(/Fläche/) });
   });
 });

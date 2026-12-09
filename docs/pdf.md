@@ -196,7 +196,8 @@ PDF as signed so far to download, “Cancel request”, and once it is done a li
   owner creates [links](accounts.md#links)), for up to 10 people with up to 20 fields each, valid for
   1, 7 or 30 days. Before it is created, the server tries a signature in every field of the frozen
   PDF and refuses the request if one would not go in (a field off its page, an encrypted PDF, one
-  whose certification permits no annotation).
+  whose certification permits no annotation, a page without area or whose /Rotate is no number; the
+  dialog refuses the last two already when it reads the pages).
 - **The link** is a random 24-byte token per person, shown to the owner with the request to pass
   on. It opens only that person's part: the PDF as the request holds it, their own fields, their
   name and the requester's; the server says nothing about the other people, though the PDF
