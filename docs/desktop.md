@@ -165,9 +165,9 @@ Linux needs GTK 4.14 or newer (`libgtk-4-dev librsvg2-dev`; Ubuntu 24.04, Debian
 (CEF, about 1 GB) is downloaded by the first build, to `CEF_PATH` if set. The workflow
 **Actions → Desktop app** builds the web app once on Linux and then all three platforms:
 AppImage, .deb and .rpm; .msi and a setup .exe; a .dmg for Intel and Apple Silicon. It runs
-every night on `main`, in every pull request that changes `apps/desktop/`, `apps/local/` or the
-workflow, and by hand, and keeps the installers as artifacts, so a failing build shows before the
-tag; every release (**Actions → Bump version**, see [Development](development.md#releases)) builds
+every night on `main`, in a pull request that changes `apps/desktop/`, `apps/local/` or the
+workflow once it is ready for review, and by hand, and keeps the installers as artifacts, so a
+failing build shows before the tag; every release (**Actions → Bump version**, see [Development](development.md#releases)) builds
 them as well and attaches them to the GitHub release. The
 version comes from `apps/desktop/package.json`, which the bump keeps at the release's version. The
 .rpm is compressed with zstd at level 3 and the setup .exe with zlib (`tauri.conf.json`) instead
