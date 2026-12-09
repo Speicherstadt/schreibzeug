@@ -96,7 +96,7 @@ order in the browser (`schreibzeug.sort.folder`, `.recent`, `.shared`, `.trash`,
 On a phone, where the date and the size have no column, a menu next to the heads chooses the column
 and the direction.
 
-At the end of a row, *Share* is a button of its own for the owner; everything else is in the menu
+At the end of a row, *Share* is a button of its own for the owner on a server; everything else is in the menu
 “…”, as far as the role allows: *Download* (the newest version in its format) and *Make a copy*
 (`POST /files/:id/copy`, below) for anyone who may look at a file, then *Rename*, *Move*,
 *Versions* and *Move to the trash*. A folder is neither downloaded nor copied. A line above the list
