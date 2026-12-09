@@ -84,7 +84,9 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    kind of the section startxref points to (a table or a cross-reference stream,
    7.5.8.1) and a trailer with the entries of the previous one, a new /Size, /Prev and a new second
    half of /ID (14.4); /XRefStm and the entries only a cross-reference stream has are not carried
-   over. The bytes before stay as they are. It then fills in the byte range around /Contents and a
+   over. New objects are numbered from the previous /Size on, never above it; an update that would
+   go past 8,388,607 indirect objects (Annex C, Table C.1) is refused. The bytes before stay as they
+   are. It then fills in the byte range around /Contents and a
    detached PKCS#7 signature (RFC 2315, SHA-256, with content type, message digest and signing time
    as signed attributes) over those bytes (12.8).
 
@@ -129,7 +131,9 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
     - a reader's own repair of a file it considers damaged, including Poppler's, which then reads
       the linearized cross-references for any positive /L (`PDFDoc.cc` 254–259, 706–716);
     - other readers' rules for linearized files: only Poppler's were rebuilt and tried; Acrobat,
-      pdf.js and the engine were not.
+      pdf.js and the engine were not;
+    - an /L that matches the file length only after a later change by another program: the check
+      looks at the file before and right after signing, not at what comes after.
 
 3. The PDF view saves the signed PDF as the newest version and opens it. An unsigned PDF is
    signed as the engine saves it; a signed one as it was opened, because the engine would write it
