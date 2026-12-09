@@ -11,27 +11,38 @@ import { Failure, Loading } from "./page-states";
 import { TextView } from "./text-view";
 import { useEditorPage } from "./use-editor-page";
 import { useTextFile } from "./use-text-file";
+import { VersionBar } from "./version-bar";
 
 const MAX_COPY_ATTEMPTS = 20;
 
 /**
  * A Markdown or plain text file from the server. It has no editing session: the text editor saves
  * the whole file, each save made over the version before it, and a save over a version someone
- * else replaced meanwhile asks what to do (use-text-save.ts).
+ * else replaced meanwhile asks what to do (use-text-save.ts). With `version`, that older version
+ * to look at only, below the version bar.
  */
-export const TextPage = ({ fileId, node }: { fileId: string; node: FileNode }) => {
+export const TextPage = ({
+  fileId,
+  node,
+  version,
+}: {
+  fileId: string;
+  node: FileNode;
+  version?: number | undefined;
+}) => {
   const { commands } = useFiles();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [generation, setGeneration] = useState(0);
   const reload = () => setGeneration((current) => current + 1);
-  const opened = useTextFile(fileId, generation);
+  const opened = useTextFile(fileId, generation, version);
+  const toCurrent = () => void navigate({ to: "/edit/$fileId", params: { fileId }, replace: true });
   const page = useEditorPage({
     name: node.name,
     node,
     parentId: node.parentId,
     owned: node.role === "owner",
-    onRestored: reload,
+    onRestored: version === undefined ? reload : toCurrent,
   });
   const store = useCallback(
     async (bytes: Uint8Array, over: string) => {
@@ -58,22 +69,34 @@ export const TextPage = ({ fileId, node }: { fileId: string; node: FileNode }) =
 
   if (opened.status === "loading") return <Loading />;
   if (opened.status === "error") return <Failure message={opened.message} />;
+  const view = (
+    <TextView
+      // A reloaded or restored version is a new text: the editor starts over with it.
+      key={`${fileId}:${generation}`}
+      file={opened.file}
+      name={node.name}
+      markdown={kindOf(node) === "md"}
+      // An older version is only looked at: saving it would make it the newest.
+      readOnly={node.role === "view" || version !== undefined}
+      onStore={store}
+      fileActions={page.actions}
+      onRename={page.onRename}
+      onReload={reload}
+      onSaveCopy={saveCopy}
+    />
+  );
+  if (version === undefined)
+    return (
+      <>
+        {view}
+        {page.dialogs}
+      </>
+    );
   return (
-    <>
-      <TextView
-        // A reloaded or restored version is a new text: the editor starts over with it.
-        key={`${fileId}:${generation}`}
-        file={opened.file}
-        name={node.name}
-        markdown={kindOf(node) === "md"}
-        readOnly={node.role === "view"}
-        onStore={store}
-        fileActions={page.actions}
-        onRename={page.onRename}
-        onReload={reload}
-        onSaveCopy={saveCopy}
-      />
+    <div className="flex h-full flex-col">
+      <VersionBar file={node} number={version} />
+      <div className="min-h-0 flex-1">{view}</div>
       {page.dialogs}
-    </>
+    </div>
   );
 };

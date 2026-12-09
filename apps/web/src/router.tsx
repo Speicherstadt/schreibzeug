@@ -24,6 +24,7 @@ import { searchTermOf } from "./files/search";
 import { SearchPage } from "./files/search-page";
 import { SharedPage } from "./files/shared-page";
 import { TrashPage } from "./files/trash-page";
+import { versionParamOf } from "./files/version-view";
 import { m } from "./paraglide/messages";
 import { SettingsPage } from "./settings/settings-page";
 import { Shell } from "./shell";
@@ -186,7 +187,8 @@ const editRoute = createRoute({
   path: "/edit/$fileId",
   component: () => {
     const { fileId } = editRoute.useParams();
-    return <EditPage key={fileId} fileId={fileId} />;
+    const version = versionParamOf(useLocation({ select: (location) => location.searchStr }));
+    return <EditPage key={`${fileId}:${version}`} fileId={fileId} version={version} />;
   },
 });
 

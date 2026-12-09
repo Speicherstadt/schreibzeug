@@ -12,6 +12,7 @@ import {
   strongest,
   type UserId,
 } from "./access";
+import { type VersionEntry, withAuthors } from "./version-authors";
 
 const NAME_TAKEN = "In diesem Ordner gibt es schon etwas mit diesem Namen.";
 const NOT_A_FILE = "Das ist ein Ordner, keine Datei.";
@@ -163,10 +164,16 @@ export const createFolder = (db: Queryable, user: UserId, input: { parentId: str
 
 export type StoredContent = { size: number; sha256: string };
 
+/** Mit einem persönlichen Zugangsschlüssel gespeichert (MCP-Client, Skript), nicht in der App. */
+export type SavedVia = { viaToken?: boolean };
+
+/** Wer eine neue Version gespeichert hat, wie die Tabelle `versions` es festhält. */
+const authorOf = (user: UserId, { viaToken = false }: SavedVia) => ({ authorId: user, viaToken });
+
 export const createFile = (
   db: Queryable,
   user: UserId,
-  input: { parentId: string | null; name: string; mime: string } & StoredContent,
+  input: { parentId: string | null; name: string; mime: string } & StoredContent & SavedVia,
 ) =>
   nameTakenOnConflict(() =>
     db.transaction((tx): Result<Accessible> => {
@@ -187,26 +194,30 @@ export const createFile = (
         .returning()
         .get();
       tx.insert(versions)
-        .values({ fileId: file.id, number: 1, size: input.size, sha256: input.sha256 })
+        .values({
+          fileId: file.id,
+          number: 1,
+          size: input.size,
+          sha256: input.sha256,
+          ...authorOf(user, input),
+        })
         .run();
       return ok({ node: file, role: parent.value?.role ?? "owner" });
     }),
   );
 
 /**
- * A new version on top of the newest. SQLite writes one transaction at a time, so concurrent saves
- * of one file get consecutive numbers.
- */
-/**
- * Stores the content as the file's next version. With `over`, only while the newest version's
- * content is that SHA-256: a save made over an older one fails with a conflict instead.
+ * Stores the content as the file's next version, saved by `user`. SQLite writes one transaction at
+ * a time, so concurrent saves of one file get consecutive numbers. With `over`, only while the
+ * newest version's content is that SHA-256: a save made over an older one fails with a conflict
+ * instead.
  */
 export const addVersion = (
   db: Queryable,
   user: UserId,
   id: string,
   content: StoredContent,
-  over: string | null = null,
+  { over = null, ...via }: { over?: string | null } & SavedVia = {},
 ): Result<Accessible> => {
   const access = requireFile(db, user, id, "edit");
   if (!access.ok) return access;
@@ -232,7 +243,7 @@ export const addVersion = (
     }
     const number = (latest?.number ?? 0) + 1;
     tx.insert(versions)
-      .values({ fileId: id, number, ...content })
+      .values({ fileId: id, number, ...content, ...authorOf(user, via) })
       .run();
     const updated = tx
       .update(nodes)
@@ -244,10 +255,11 @@ export const addVersion = (
   });
 };
 
-export const listVersions = (db: Queryable, user: UserId, id: string): Result<VersionRow[]> => {
+export const listVersions = (db: Queryable, user: UserId, id: string): Result<VersionEntry[]> => {
   const file = requireFile(db, user, id, "view");
   if (!file.ok) return file;
-  return ok(db.select().from(versions).where(eq(versions.fileId, id)).orderBy(desc(versions.number)).all());
+  const rows = db.select().from(versions).where(eq(versions.fileId, id)).orderBy(desc(versions.number)).all();
+  return ok(withAuthors(db, user, id, rows));
 };
 
 /** The file and the version to read: the given number, or the newest. */
@@ -296,11 +308,12 @@ export const restoreVersion = (
   user: UserId,
   id: string,
   number: number,
+  via: SavedVia = {},
 ): Result<Accessible> => {
   const found = findVersion(db, user, id, number);
   if (!found.ok) return found;
   const { size, sha256 } = found.value.version;
-  return addVersion(db, user, id, { size, sha256 });
+  return addVersion(db, user, id, { size, sha256 }, via);
 };
 
 /** "Angebot.docx" → "Angebot (Kopie).docx", then "Angebot (Kopie 2).docx" and so on. */
@@ -311,7 +324,7 @@ const MAX_COPY_ATTEMPTS = 50;
  * the original when the user may add there, otherwise into their own files; the copy is theirs
  * or, in a shared folder, the folder owner's like everything created there.
  */
-export const copyFile = (db: Queryable, user: UserId, id: string): Result<Accessible> => {
+export const copyFile = (db: Queryable, user: UserId, id: string, via: SavedVia = {}): Result<Accessible> => {
   const found = findVersion(db, user, id);
   if (!found.ok) return found;
   const { file, version } = found.value;
@@ -325,6 +338,7 @@ export const copyFile = (db: Queryable, user: UserId, id: string): Result<Access
       mime: file.mime ?? "application/octet-stream",
       size: version.size,
       sha256: version.sha256,
+      ...via,
     });
     if (copy.ok || copy.error.kind !== "name_taken") return copy;
   }

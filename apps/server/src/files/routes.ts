@@ -66,6 +66,9 @@ export type FilesDeps = {
 /** Every route acts for the signed-in user (`requireUser` in app.ts). */
 const userOf = (c: Context<AuthEnv>) => c.var.user.id;
 
+/** Ob die Anfrage mit einem persönlichen Zugangsschlüssel kam: die Version merkt es sich. */
+const savedVia = (c: Context<AuthEnv>) => ({ viaToken: c.var.via === "token" });
+
 /** Validation failures in the same shape as every other API error. */
 export const validate = <T extends "json" | "query" | "param" | "form", S extends z.ZodType>(
   target: T,
@@ -169,8 +172,8 @@ export const filesRoutes = ({
 
   const store = async (bytes: Uint8Array) => ({ size: bytes.byteLength, sha256: await blobs.put(bytes) });
 
-  const createFile = (user: string, parentId: string | null, name: string, bytes: Uint8Array) =>
-    createStoredFile({ db, blobs }, user, { parentId, name, bytes });
+  const createFile = (c: Context<AuthEnv>, parentId: string | null, name: string, bytes: Uint8Array) =>
+    createStoredFile({ db, blobs }, userOf(c), { parentId, name, bytes, ...savedVia(c) });
 
   return (
     new Hono<AuthEnv>()
@@ -228,7 +231,7 @@ export const filesRoutes = ({
         if (!name.success)
           return respond(c, fail("invalid", name.error.issues[0]?.message ?? "Ungültiger Name."), toFileNode);
         const bytes = new Uint8Array(await file.arrayBuffer());
-        return respond(c, await createFile(userOf(c), parentId ?? null, name.data, bytes), toFileNode, 201);
+        return respond(c, await createFile(c, parentId ?? null, name.data, bytes), toFileNode, 201);
       })
       .post("/files/blank", validate("json", createBlankFileSchema), async (c) => {
         const { parentId, name, format } = c.req.valid("json");
@@ -241,7 +244,7 @@ export const filesRoutes = ({
             fail("invalid", fullName.error.issues[0]?.message ?? "Ungültiger Name."),
             toFileNode,
           );
-        const created = await createFile(userOf(c), parentId, fullName.data, blank.bytes());
+        const created = await createFile(c, parentId, fullName.data, blank.bytes());
         return respond(c, created, toFileNode, 201);
       })
       .get("/files/:id/content", validate("param", idParam), validate("query", versionQuery), async (c) => {
@@ -280,7 +283,7 @@ export const filesRoutes = ({
           return respond(c, fail("conflict", SESSION_GONE), toFileNode);
         let saved: ReturnType<typeof repository.addVersion>;
         try {
-          saved = repository.addVersion(db, userOf(c), id, content, over);
+          saved = repository.addVersion(db, userOf(c), id, content, { over, ...savedVia(c) });
         } catch (error) {
           if (sessionSave) relay?.abandon(id); // a begun save always ends (hub.ts `begin`)
           throw error;
@@ -319,14 +322,15 @@ export const filesRoutes = ({
         });
       })
       .post("/files/:id/copy", validate("param", idParam), (c) =>
-        respond(c, repository.copyFile(db, userOf(c), c.req.valid("param").id), toFileNode, 201),
+        respond(c, repository.copyFile(db, userOf(c), c.req.valid("param").id, savedVia(c)), toFileNode, 201),
       )
       .post(
         "/files/:id/versions/:number/restore",
         validate("param", z.object({ id: nodeIdSchema, number: z.coerce.number().int().positive() })),
         async (c) => {
           const { id, number } = c.req.valid("param");
-          return respond(c, thinned(repository.restoreVersion(db, userOf(c), id, number)), toFileNode);
+          const restored = repository.restoreVersion(db, userOf(c), id, number, savedVia(c));
+          return respond(c, thinned(restored), toFileNode);
         },
       )
       .patch(

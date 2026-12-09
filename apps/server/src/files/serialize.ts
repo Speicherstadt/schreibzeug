@@ -5,10 +5,11 @@ import type {
   Invite,
   SharedNode,
 } from "@schreibzeug/files-api";
-import type { InviteRow, VersionRow } from "../db/schema";
+import type { InviteRow } from "../db/schema";
 import type { Accessible } from "./access";
 import type { Invitation } from "./invites";
 import type { SharedWithMe } from "./shares";
+import type { VersionEntry } from "./version-authors";
 
 /** Rows as the API sends them: the shapes in @schreibzeug/files-api, dates as ISO strings. */
 export const toFileNode = ({ node: row, role }: Accessible): FileNode => ({
@@ -45,13 +46,14 @@ export const toInvitation = ({ invite, node, ownerName }: Invitation): Invitatio
   expiresAt: invite.expiresAt.toISOString(),
 });
 
-export const toFileVersion = (row: VersionRow): FileVersion => ({
+export const toFileVersion = (row: VersionEntry): FileVersion => ({
   id: row.id,
   fileId: row.fileId,
   number: row.number,
   size: row.size,
   sha256: row.sha256,
   kept: row.kept,
+  ...(row.author ? { author: row.author } : {}),
   createdAt: row.createdAt.toISOString(),
 });
 

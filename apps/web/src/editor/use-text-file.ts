@@ -15,11 +15,11 @@ export type TextFileState =
   | { status: "ready"; file: TextFile };
 
 /**
- * Loads the newest version of a text file, without an editing session: the text editor saves the
- * whole file, made over the version it opened. `generation` loads it anew, e.g. after a conflict
- * or a restored version.
+ * Loads the newest version of a text file, or the older `version` to look at, without an editing
+ * session: the text editor saves the whole file, made over the version it opened. `generation`
+ * loads it anew, e.g. after a conflict or a restored version.
  */
-export const useTextFile = (fileId: string, generation: number): TextFileState => {
+export const useTextFile = (fileId: string, generation: number, version?: number): TextFileState => {
   const { commands } = useFiles();
   const [state, setState] = useState<TextFileState>({ status: "loading" });
 
@@ -28,7 +28,7 @@ export const useTextFile = (fileId: string, generation: number): TextFileState =
     let cancelled = false;
     setState({ status: "loading" });
     const load = async () => {
-      const bytes = await commands.content(fileId);
+      const bytes = await commands.content(fileId, version);
       const file = { ...decodeText(bytes), sha256: await sha256Hex(bytes) };
       if (!cancelled) setState({ status: "ready", file });
     };
@@ -38,7 +38,7 @@ export const useTextFile = (fileId: string, generation: number): TextFileState =
     return () => {
       cancelled = true;
     };
-  }, [fileId, generation]);
+  }, [fileId, generation, version]);
 
   return state;
 };

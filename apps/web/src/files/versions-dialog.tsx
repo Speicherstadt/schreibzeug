@@ -1,13 +1,15 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Pin, PinOff, RotateCcw } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Download, Eye, Pin, PinOff, RotateCcw } from "lucide-react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
 import { formatChanged, formatSize } from "../lib/format";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, buttonClass } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { authorLabel } from "./version-view";
 
 export type VersionsDialogProps = {
   file: FileNode;
@@ -18,14 +20,18 @@ export type VersionsDialogProps = {
 };
 
 /**
- * The saved states of a file, newest first: download any, make an older one the newest again, keep
- * one so that thinning out the older versions never drops it.
+ * The saved states of a file, newest first, each with who saved it: look at any in the editor
+ * without changing anything, download it, make an older one the newest again, keep one so that
+ * thinning out the older versions never drops it.
  */
 export const VersionsDialog = ({ file, open, onClose, onRestored }: VersionsDialogProps) => (
   <Dialog open={open} title={m.versions_dialog_title({ name: file.name })} onClose={onClose}>
     {open && <VersionList file={file} onClose={onClose} {...(onRestored ? { onRestored } : {})} />}
   </Dialog>
 );
+
+/** Ein Link, der wie die Knöpfe daneben aussieht, mit demselben Fokusring. */
+const ICON_LINK = buttonClass("ghost");
 
 const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "open">) => {
   const { queries, commands } = useFiles();
@@ -75,14 +81,26 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                   )}
                 </span>
                 <span className="text-xs text-[var(--muted-foreground)]">
-                  {formatChanged(version.createdAt)} · {formatSize(version.size)}
+                  {[formatChanged(version.createdAt), authorLabel(version.author), formatSize(version.size)]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </span>
+              <Link
+                to="/edit/$fileId"
+                params={{ fileId: file.id }}
+                search={{ version: version.number }}
+                onClick={onClose}
+                aria-label={m.versions_dialog_view({ number: String(version.number) })}
+                className={ICON_LINK}
+              >
+                <Eye size={15} />
+              </Link>
               <a
                 href={commands.contentUrl(file.id, version.number)}
                 download={file.name}
                 aria-label={m.versions_dialog_download({ number: String(version.number) })}
-                className="inline-flex h-8 min-w-8 items-center justify-center rounded-md text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+                className={ICON_LINK}
               >
                 <Download size={15} />
               </a>

@@ -1,48 +1,42 @@
 import type { FileNode, SessionSave } from "@schreibzeug/files-api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ComponentType, lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
-import { type EditorOf, editorOf, isLegacyFile, isTextFile, kindOf } from "../lib/format";
+import { editorOf, isLegacyFile, isTextFile, kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { ConvertPage } from "./convert-page";
+import { VIEWS } from "./editor-views";
 import type { OpenedFile } from "./opened-file";
 import { Failure, Loading } from "./page-states";
-import { PdfView } from "./pdf-view";
-import type { EditorViewProps } from "./props";
-import { SheetView } from "./sheet-view";
-import { SlideView } from "./slide-view";
 import { useEditorPage } from "./use-editor-page";
 import { useSessionFile } from "./use-session-file";
-import { WordView } from "./word-view";
+import { VersionPage } from "./version-page";
 
 /** CodeMirror and its Markdown come with the first text file opened, not with every page. */
 const TextPage = lazy(() => import("./text-page").then(({ TextPage }) => ({ default: TextPage })));
 
-/** The editor view for each editor (lib/format.ts editorOf). */
-const VIEWS: Record<Exclude<EditorOf, "text">, ComponentType<EditorViewProps>> = {
-  word: WordView,
-  sheet: SheetView,
-  slide: SlideView,
-  pdf: PdfView,
-};
-
 /**
  * Opens a file from the server: a text file in the text editor, which saves it whole, anything
- * else in its editing session, which saves it back as a new version.
+ * else in its editing session, which saves it back as a new version. With `version`, that older
+ * version to look at only, outside any session.
  */
-export const EditPage = ({ fileId }: { fileId: string }) => {
+export const EditPage = ({ fileId, version }: { fileId: string; version?: number | undefined }) => {
   const { queries } = useFiles();
   const { data, error } = useQuery(queries.node(fileId));
   // Once known, a failed refresh of the node (lists refresh after every save) keeps the editor open.
   if (!data) return error ? <Failure message={messageOf(error)} /> : <Loading />;
-  return isTextFile(data) ? (
-    <Suspense fallback={<Loading />}>
-      <TextPage fileId={fileId} node={data} />
-    </Suspense>
-  ) : (
+  if (isTextFile(data))
+    return (
+      <Suspense fallback={<Loading />}>
+        <TextPage fileId={fileId} node={data} version={version} />
+      </Suspense>
+    );
+  return version === undefined ? (
     <SessionPage fileId={fileId} node={data} />
+  ) : (
+    <VersionPage fileId={fileId} node={data} version={version} />
   );
 };
 
