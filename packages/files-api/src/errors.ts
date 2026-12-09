@@ -72,6 +72,9 @@ export const API_MESSAGES = {
   signed_out: "Bitte melde dich an.",
   foreign_origin: "Diese Anfrage kommt nicht von Schreibzeug.",
   token_not_found: "Diesen Schlüssel gibt es nicht.",
+  token_invalid: "Der Zugangsschlüssel gilt nicht (mehr).",
+  token_read_only: "Dieser Zugangsschlüssel darf nur lesen.",
+  app_only: "Das geht nur angemeldet in der App, nicht mit einem Zugangsschlüssel.",
   internal: "Interner Fehler.",
 } as const;
 

@@ -1,4 +1,4 @@
-import type { TokenScope } from "@schreibzeug/files-api";
+import { type ApiErrorCode, apiError, type TokenScope } from "@schreibzeug/files-api";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 
@@ -26,9 +26,10 @@ export type AuthEnv = {
   Variables: { user: SessionUser; via?: SignedInBy; token?: TokenAccess; signInSession?: string };
 };
 
-export const refuse = (c: Context, status: 401 | 403, message: string) =>
+/** Who asks may not: 401 for no one signed in, 403 for someone who may not do this. */
+export const refuse = (c: Context, status: 401 | 403, code: ApiErrorCode) =>
   c.json(
-    { error: { kind: status === 401 ? ("unauthorized" as const) : ("forbidden" as const), message } },
+    { error: apiError(status === 401 ? ("unauthorized" as const) : ("forbidden" as const), code) },
     status,
     status === 401 ? { "www-authenticate": 'Bearer realm="schreibzeug"' } : {},
   );
@@ -38,6 +39,6 @@ export const refuse = (c: Context, status: 401 | 403, message: string) =>
  * let another account edit what the token may only look at.
  */
 export const refuseReadToken = createMiddleware<AuthEnv>(async (c, next) => {
-  if (c.var.token?.scope === "read") return refuse(c, 403, "Dieser Zugangsschlüssel darf nur lesen.");
+  if (c.var.token?.scope === "read") return refuse(c, 403, "token_read_only");
   await next();
 });

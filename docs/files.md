@@ -141,8 +141,9 @@ under `/sign/:token` also `too_many_requests` (429, [below](#signing-routes)). A
 also carries a `code` that names its message (`API_MESSAGES` in `packages/files-api`, or a refusal
 of `packages/pdf-sign`), such as `{ "kind": "name_taken", "code": "name_taken", "message": "In diesem
 Ordner gibt es schon etwas mit diesem Namen." }`: the message is German, and the web app shows its own
-words for the code in the interface's language. An error without a code, such as a request that
-fails its schema, has only the message. A client reads a code it does not know as a string and
+words for the code in the interface's language. An error that names another one carries it as
+`cause` (`{ "code", "message" }`, so far only `archive_partly`). An error without a code, such as a
+request that fails its schema, has only the message. A client reads a code it does not know as a string and
 shows the message.
 
 Only the uploads (`POST /files`, `PUT /files/:id/content`, `POST /files/:id/media`, `POST /files/:id/archive`) take bodies up to
@@ -317,8 +318,8 @@ the right “schreiben” (write); one that may only read is rejected.
 | `502 upstream_refused` | The archive answered `401` or `403`: whoever manages the server has to check the key |
 | `502 upstream_failed` | Not reachable, too slow, a redirect, a response without `id`, or another error |
 
-If the PDF went through and the original fails afterwards, the message says that the PDF is in the archive, and
-the version is kept.
+If the PDF went through and the original fails afterwards, the message says that the PDF is in the archive
+(code `archive_partly`, with the original's error as `cause`), and the version is kept.
 
 ## Templates { #templates }
 
