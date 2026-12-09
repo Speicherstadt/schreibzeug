@@ -2,13 +2,17 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PDFDocument, PDFSignature } from "pdf-lib";
+import { PDFDocument, PDFName, PDFNumber, PDFSignature } from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { checkSignatures, readIdentity, type SigningIdentity, signPdf } from "../src";
 import { makeP12 } from "./identity";
 
 const formular = new Uint8Array(readFileSync(join(import.meta.dirname, "../../../test-files/formular.pdf")));
 const latin1 = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
+const fromLatin1 = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0));
+/** formular.pdf mit anderem Trailer; der Trailer steht nach der Tabelle, kein Offset verschiebt sich. */
+const withTrailer = (trailer: string) =>
+  fromLatin1(latin1(formular).replace("<< /Size 10 /Root 1 0 R >>", trailer));
 
 let anna: SigningIdentity;
 let bernd: SigningIdentity;
@@ -30,13 +34,13 @@ const sign = async (pdf: Uint8Array, who: SigningIdentity, reason: string) => {
   return result.value;
 };
 
-/** The same PDF, written by pdf-lib with object streams and a cross-reference stream (ISO 32000-1 7.5.8). */
+/** Dasselbe PDF, von pdf-lib mit Objekt-Streams und Querverweis-Stream geschrieben (ISO 32000-1 7.5.8). */
 const withXrefStream = async (pdf: Uint8Array) =>
   (await PDFDocument.load(pdf)).save({ useObjectStreams: true });
 
 /**
- * Poppler's pdfsig on the file: per signature its validation and whether it covers the whole file.
- * Required in the CI (the unit job installs poppler-utils); without it locally the test is skipped.
+ * Popplers pdfsig über die Datei: je Signatur, ob sie gilt und ob sie die ganze Datei abdeckt. In
+ * der CI Pflicht (der Job unit installiert poppler-utils); lokal ohne pdfsig übersprungen.
  */
 const hasPdfsig = (() => {
   try {
@@ -94,7 +98,7 @@ describe("signing incrementally (ISO 32000-1 7.5.6)", () => {
   });
 
   it("numbers new objects from the previous /Size on, past free entries", async () => {
-    // The same length, so every offset stays: objects 10 to 19 are now free entries (7.5.4).
+    // Gleich lang, also bleibt jeder Offset: die Objekte 10 bis 19 sind jetzt freie Einträge (7.5.4).
     const text = latin1(formular);
     expect(text).toContain("/Size 10 ");
     const widened = Uint8Array.from(text.replace("/Size 10 ", "/Size 20 "), (char) => char.charCodeAt(0));
@@ -107,11 +111,13 @@ describe("signing incrementally (ISO 32000-1 7.5.6)", () => {
 
   it("refuses a PDF without a cross-reference section to append to", async () => {
     const text = latin1(formular);
+    const refused = { ok: false, error: "Das Ende des PDFs (startxref) lässt sich nicht lesen." };
     const cut = formular.subarray(0, text.lastIndexOf("startxref"));
-    expect(await signPdf(cut, anna, { date: new Date() })).toEqual({
-      ok: false,
-      error: "Das PDF hat kein lesbares Ende (startxref fehlt).",
-    });
+    expect(await signPdf(cut, anna, { date: new Date() })).toEqual(refused);
+    // startxref zeigt ein Byte vor "xref": weder Tabelle noch Querverweis-Stream (7.5.4, 7.5.8).
+    const offset = Number(/startxref\s+(\d+)/.exec(text)?.[1]);
+    const astray = fromLatin1(text.replace(`startxref\n${offset}`, `startxref\n${offset - 1}`));
+    expect(await signPdf(astray, anna, { date: new Date() })).toEqual(refused);
   });
 
   it.skipIf(!hasPdfsig && !process.env.CI)("satisfies Poppler's pdfsig, twice signed", async () => {
@@ -125,5 +131,66 @@ describe("signing incrementally (ISO 32000-1 7.5.6)", () => {
       { valid: true, total: false },
       { valid: true, total: true },
     ]);
+  });
+});
+
+describe("what the update carries over and what it refuses", () => {
+  it("keeps every entry of the previous trailer and changes only the second /ID (7.5.6, 14.4)", async () => {
+    const id = "<00112233445566778899AABBCCDDEEFF>";
+    const original = withTrailer(`<< /Size 10 /Root 1 0 R /ID [${id} ${id}] /Schreibzeug (bleibt) >>`);
+    const appended = latin1((await sign(original, anna, "A")).subarray(original.length));
+    const trailer = appended.slice(appended.lastIndexOf("trailer"));
+    expect(trailer).toContain("/Schreibzeug (bleibt)");
+    const [first, second] = [
+      ...(/\/ID\s*\[\s*(<[0-9A-Fa-f]+>)\s*(<[0-9A-Fa-f]+>)/.exec(trailer) ?? []),
+    ].slice(1);
+    expect(first?.toUpperCase()).toBe(id);
+    expect(second?.toUpperCase()).not.toBe(id);
+    expect(trailer.match(/\/Prev\b/g)).toHaveLength(1);
+  });
+
+  it("leaves the entries only a cross-reference stream has to its own section", async () => {
+    const original = await withXrefStream(formular);
+    const appended = latin1((await sign(original, anna, "A")).subarray(original.length));
+    const dictionary = appended.slice(appended.lastIndexOf("/Type /XRef") - 200);
+    expect(dictionary.match(/\/W\b/g)).toHaveLength(1);
+    expect(dictionary.match(/\/Index\b/g)).toHaveLength(1);
+    expect(dictionary).not.toMatch(/\/Filter\b/);
+  });
+
+  /** formular.pdf, zertifiziert mit DocMDP (12.8.2.2), P wie angegeben (ohne P gilt 2). */
+  const certified = async (p?: number) => {
+    const doc = await PDFDocument.load(formular);
+    const params = doc.context.obj({ Type: "TransformParams", V: PDFName.of("1.2") });
+    if (p !== undefined) params.set(PDFName.of("P"), PDFNumber.of(p));
+    const signature = doc.context.register(
+      doc.context.obj({
+        Type: "Sig",
+        Reference: [doc.context.obj({ Type: "SigRef", TransformMethod: "DocMDP", TransformParams: params })],
+      }),
+    );
+    doc.catalog.set(PDFName.of("Perms"), doc.context.obj({ DocMDP: signature }));
+    return doc.save({ useObjectStreams: false });
+  };
+
+  it("refuses a PDF certified so that no change is permitted (DocMDP P 1)", async () => {
+    expect(await signPdf(await certified(1), anna, { date: new Date() })).toEqual({
+      ok: false,
+      error:
+        "Das PDF ist so zertifiziert, dass es nicht mehr geändert werden darf; eine weitere Signatur würde die Zertifizierung ungültig machen.",
+    });
+  });
+
+  it("signs a PDF whose certification permits signing (DocMDP P 2, the default)", async () => {
+    expect((await signPdf(await certified(), anna, { date: new Date() })).ok).toBe(true);
+    expect((await signPdf(await certified(2), anna, { date: new Date() })).ok).toBe(true);
+  });
+
+  it("refuses an encrypted PDF with a message of its own", async () => {
+    const encrypted = withTrailer("<< /Size 10 /Root 1 0 R /Encrypt 1 0 R >>");
+    expect(await signPdf(encrypted, anna, { date: new Date() })).toEqual({
+      ok: false,
+      error: "Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.",
+    });
   });
 });
