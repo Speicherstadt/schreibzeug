@@ -271,6 +271,20 @@ test.describe("files", () => {
     await expect(alert).toBeVisible();
     await alert.getByRole("button", { name: "Schließen" }).click();
     await expect(alert).toHaveCount(0);
+    // Any action that then succeeds clears it (docs/files.md), here a download …
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(alert).toHaveCount(1);
+    const cleared = page.waitForEvent("download");
+    await rowAction(page, "hello.docx", "Herunterladen");
+    await cleared;
+    await expect(alert).toHaveCount(0);
+    // … and so does going into another folder, where the failure is not.
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(alert).toHaveCount(1);
+    await page.getByRole("link", { name: "Ablage", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ablage");
+    await expect(alert).toHaveCount(0);
+    await page.goBack();
     await page.unroute("**/api/files/*/copy");
 
     // The menu with the keyboard (APG menu button): the first entry gets the focus, Escape goes back.
