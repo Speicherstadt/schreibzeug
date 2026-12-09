@@ -173,7 +173,10 @@ Kontext; they follow in further steps of the issue.
 
 “Annotate → Request signatures …” in the PDF editor, offered on a server to the owner of the file
 only (`apps/web/src/editor/use-signature-requests.tsx` and the `signature-*` files beside it), lists the file's requests and starts a new one. Changes not yet saved
-are saved first: the request freezes the saved version, and the dialog shows its pages. For each
+are saved first: the request freezes the saved version, and the dialog shows its pages. If the file
+was saved from outside meanwhile (another program, the API), the editor shows another version than
+the newest: the server then refuses the request (`409`, collab/hub.ts `storedVersion`) and the
+dialog says to open the file again. For each
 person a name and an address; a click on a page places a field for the person chosen on the left,
 with its middle where the click was, about 6 cm wide on A4; a field can be dragged, or moved with
 the arrow keys and removed with Delete, and “Add field” places one without a mouse. The page is the

@@ -107,7 +107,7 @@ export const createApp = ({
         ...(archiveTimeoutMs === undefined ? {} : { archiveTimeoutMs }),
       }),
     )
-    .route("/", signatureRequestRoutes({ ...deps, sessionVersion: collab?.hub.sessionVersion }))
+    .route("/", signatureRequestRoutes({ ...deps, storedVersion: collab?.hub.storedVersion }))
     .route("/", agentRoutes({ db: deps.db, hub: agent }))
     .use("/collab/*", requireSession, bindSignInSession(auth))
     .use("/agent/*", requireSession, bindSignInSession(auth))

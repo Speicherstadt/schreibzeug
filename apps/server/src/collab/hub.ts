@@ -347,18 +347,16 @@ export const createHub = ({
     abandon: (fileId: string) => saveDone(fileId),
 
     /**
-     * The newest version the file's open session knows holds its document (its start or a save of
-     * its own); undefined without an open session. Another version was stored from outside.
+     * The newest version the file's open session knows holds its document (`storedAt`, kept only
+     * while it is open); undefined without one. Another version was stored from outside.
      */
-    sessionVersion: (fileId: string): number | undefined =>
-      sessions.has(fileId) ? storedAt.get(fileId) : undefined,
+    storedVersion: (fileId: string): number | undefined => storedAt.get(fileId),
 
     /** For tests and diagnostics: the session of a file, if one is open. */
     session: (fileId: string): Session | undefined => sessions.get(fileId),
 
     /** Which of the file's sessions in this process is open, if one is: 1 for the first. */
-    generation: (fileId: string): number | undefined =>
-      sessions.has(fileId) ? generations.get(fileId) : undefined,
+    generation: (fileId: string) => (sessions.has(fileId) ? generations.get(fileId) : undefined),
   };
 };
 

@@ -28,10 +28,10 @@ const CHANGED_OUTSIDE =
 
 export type RequestDeps = StoreDeps & {
   /**
-   * Die Version, die die offene Sitzung der Datei hält (collab/hub.ts `sessionVersion`); undefined
+   * Die Version, die die offene Sitzung der Datei hält (collab/hub.ts `storedVersion`); undefined
    * ohne Sitzung. Der Dialog zeigt die Seiten aus dem Editor, also gilt nur diese Version.
    */
-  sessionVersion?: ((fileId: string) => number | undefined) | undefined;
+  storedVersion?: ((fileId: string) => number | undefined) | undefined;
 };
 
 /** Was gegen den Vorgang über `version` spricht: eine neuere Version, oder der Editor zeigt eine andere. */
@@ -42,7 +42,7 @@ const changedSince = (
   version: number,
 ) => {
   if (node.version !== version) return CHANGED;
-  const shown = deps.sessionVersion?.(fileId);
+  const shown = deps.storedVersion?.(fileId);
   return shown !== undefined && shown !== version ? CHANGED_OUTSIDE : null;
 };
 
