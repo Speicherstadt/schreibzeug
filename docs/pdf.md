@@ -171,8 +171,7 @@ there; the pages for it are still being built.
 
 - **The request** (`apps/server/src/signing/`, tables in [Files](files.md#data)) freezes the saved
   version the owner sees and works on its own copy of it: every signature is appended to that copy,
-  and the file itself can go on being edited without touching the request. So nothing can change
-  the document of a request after it was created. Only the owner of the file creates one (as only the
+  and the file itself can go on being edited without touching the request. Only the owner of the file creates one (as only the
   owner creates [links](accounts.md#links)), for up to 10 people with up to 20 fields each, valid for
   1, 7 or 30 days. Before it is created, the server tries a signature in every field of the frozen
   PDF and refuses the request if one would not go in (a field off its page, an encrypted PDF, one
