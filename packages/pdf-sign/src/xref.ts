@@ -245,11 +245,12 @@ const LINEARIZED =
  * Wo ein Leser die Querverweise sonst betreten könnte, muss er an derselben Stelle ankommen wie über
  * das letzte startxref. Der Header steht bei Byte 0 (7.5.2; Acrobat rechnet Offsets sonst ab dem
  * Header), hinter dem letzten %%EOF steht nur Leerraum (7.5.5; Leser suchen startxref am Ende). Und:
- * Liest Poppler die Datei als linearisiert, nimmt es die Querverweise hinter dem ersten „endobj“.
- * Das tut es nur, wenn /L als ganze Zahl gleich der Dateilänge ist (Linearization.cc:53 mit
- * Dict::lookupInt, PDFDoc.cc:706); jede solche Zahl enthält die Dateilänge als Ziffernfolge, wie
- * auch immer sie geschrieben ist (Vorzeichen, führende Nullen, Lexer.cc:193–245). Abgelehnt wird
- * deshalb, wenn startxref nicht dorthin zeigt und die Ziffernfolge irgendwo in der Datei steht,
+ * Liest Poppler die Datei als linearisiert, nimmt es die Querverweise hinter dem ersten „endobj“
+ * in den ersten 1024 Bytes; gibt es dort keines, beginnt es bei 0, scheitert und rekonstruiert, mit
+ * der letzten Fassung jedes Objekts (PDFDoc.cc:2023–2052, XRef.cc:285–310). Linearisiert liest es
+ * nur, wenn /L als ganze Zahl gleich der Dateilänge ist (Linearization.cc:53 mit Dict::lookupInt,
+ * PDFDoc.cc:706); containsLength erkennt jede solche Zahl. Abgelehnt wird deshalb, wenn die Datei
+ * ihre Länge so trägt und startxref nicht hinter das erste „endobj“ zeigt oder es keines gibt,
  * ohne zu prüfen, was dort steht: Wie ein Lexer das liest, entscheidet hier nichts. Ein frisch
  * linearisiertes PDF hat dort seinen startxref (F.3.11), ein linearisiertes mit angehängtem Update
  * ein /L, das nicht mehr stimmt.
@@ -259,7 +260,7 @@ export const checkEntryPoints = (pdf: Uint8Array, start: number): void => {
   const end = new RegExp(`startxref[${SPACE}]+\\d+[${SPACE}]+%%EOF[${SPACE}]*$`);
   if (!end.test(latin1(pdf.subarray(Math.max(0, pdf.length - 1024))))) refuse(MISMATCH);
   const linearized = popplerLinearizedStart(pdf);
-  if (linearized !== null && linearized !== start && containsLength(pdf)) refuse(LINEARIZED, "linearized");
+  if (linearized !== start && containsLength(pdf)) refuse(LINEARIZED, "linearized");
 };
 
 const bytesOf = (object: PDFObject): Uint8Array => {
