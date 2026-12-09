@@ -239,7 +239,7 @@ and that the changed PDF is not signed again;
 signing, data hidden in the padding of /Contents, a range reaching past
 the end of the file and thousands of nonsensical /ByteRange entries, and signs twice, into a file
 with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
-and Poppler's `pdfsig` (installed in the CI; skipped locally without it), and refuses a certified
+and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere.
 `e2e/pdf-invoice.spec.ts` opens `test-files/rechnung.pdf` (a ZUGFeRD invoice, written by
 `test-files/rechnung.ts`), checks the card and the XML download and that the
