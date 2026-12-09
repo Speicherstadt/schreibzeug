@@ -72,6 +72,7 @@ export const startServer = async ({
     auth,
     ...(bearer ? { bearer: bearer(connection.db, sockets.userSignedOut) } : {}),
     db: connection.db,
+    dataDir,
     blobs: createBlobStore(join(dataDir, "blobs")),
     maxUploadBytes: MAX_UPLOAD_BYTES,
     disk: diskSpace(dataDir),

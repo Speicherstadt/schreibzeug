@@ -26,7 +26,7 @@ if (!config.ok) {
 }
 
 const {
-  dataDir,
+  dataDir: configuredDataDir,
   port,
   maxUploadBytes,
   authSecret,
@@ -41,11 +41,12 @@ const {
   importOrigins,
   archive,
 } = config.value;
-// One SQLite file next to the blobs: backing up the data folder backs up everything.
-const { db, close } = connect(join(resolve(dataDir), "schreibzeug.db"));
+const dataDir = resolve(configuredDataDir);
+// SQLite-Datei und Blobs liegen für die Datensicherung im selben Ordner.
+const { db, close } = connect(join(dataDir, "schreibzeug.db"));
 migrateDatabase(db);
 
-const blobs = createBlobStore(join(resolve(dataDir), "blobs"));
+const blobs = createBlobStore(join(dataDir, "blobs"));
 // The bytes of thinned-out versions (files/thinning.ts) go once nothing refers to them any more.
 const BLOB_COLLECTION_MS = 6 * 60 * 60 * 1000;
 const collect = () =>
@@ -67,7 +68,7 @@ const agent = createAgentHub();
 const sockets = openSockets({ db, collab: hub, agent });
 const auth = createAuth({
   db,
-  secret: await loadSecret(authSecret, join(resolve(dataDir), "auth-secret")),
+  secret: await loadSecret(authSecret, join(dataDir, "auth-secret")),
   openSignup,
   trustedOrigins,
   baseUrl: publicUrl,
@@ -80,12 +81,13 @@ const app = createApp({
   auth,
   agent,
   db,
+  dataDir,
   blobs,
   versionPolicy,
   maxUploadBytes,
   importOrigins,
   archive,
-  disk: diskSpace(resolve(dataDir)),
+  disk: diskSpace(dataDir),
   pendingShares: Boolean(oidc),
   collab: { hub, upgradeWebSocket },
   // Behind a proxy that does not pass the Host on, the request's own origin is not the public one.
