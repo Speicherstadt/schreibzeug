@@ -134,6 +134,20 @@ describe("signing incrementally (ISO 32000-1 7.5.6)", () => {
   });
 });
 
+describe("the PDFs in test-files", () => {
+  // Die Prüfung gegen die Querverweise (xref.ts) darf keine gewöhnliche Datei ablehnen: jede, wie
+  // sie ist und mit Objekt-Streams geschrieben, zweimal signiert.
+  for (const name of ["formular.pdf", "anhang.pdf", "rechnung.pdf"]) {
+    it(`signs ${name} twice, as it is and with object streams`, async () => {
+      const original = new Uint8Array(readFileSync(join(import.meta.dirname, "../../../test-files", name)));
+      for (const pdf of [original, await withXrefStream(original)]) {
+        const twice = await sign(await sign(pdf, anna, "A"), bernd, "B");
+        expect(checkSignatures(twice).map((check) => check.intact)).toEqual([true, true]);
+      }
+    });
+  }
+});
+
 describe("what the update carries over and what it refuses", () => {
   it("keeps every entry of the previous trailer and changes only the second /ID (7.5.6, 14.4)", async () => {
     const id = "<00112233445566778899AABBCCDDEEFF>";
