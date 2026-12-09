@@ -9,6 +9,7 @@ import {
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { CLIENT_IP_HEADER } from "../auth/client-ip";
 import { fromTrustedOrigin } from "../auth/origin";
 import { findNode } from "../files/repository";
 import { respond, validate } from "../files/routes";
@@ -25,6 +26,7 @@ import {
   type RequestView,
   type Signing,
 } from "./requests";
+import { createThrottle } from "./throttle";
 
 /**
  * Unterschriften anfordern: Die Routen der Person, der die Datei gehört (hinter `requireUser`), und
@@ -123,13 +125,49 @@ const SIGN_BODY_BYTES = 1024 * 1024;
  * auth/origin.ts für Sitzungen): Eine fremde Seite, die den Link kennt, unterschreibt nicht im Namen
  * der Person.
  */
+/**
+ * Wie oft: je Link zehn Versuche zu unterschreiben oder abzulehnen in der Minute (gelingt einer, gilt
+ * der Link nicht mehr), je Adresse 120 Anfragen an Links überhaupt, damit niemand in Ruhe rät oder
+ * den Server mit Unterschriften beschäftigt. Ohne bekannte Adresse (CLIENT_IP_HEADER fehlt) zählt
+ * nur der Link.
+ */
+const MINUTE = 60_000;
+export const SIGN_ATTEMPTS_PER_LINK = 10;
+export const REQUESTS_PER_ADDRESS = 120;
+
+const tooMany = (retryAfter: number) => ({
+  body: { error: { kind: "too_many_requests" as const, message: "Zu viele Anfragen. Bitte warte kurz." } },
+  headers: { "retry-after": String(retryAfter) },
+});
+
 export const signingRoutes = (deps: StoreDeps & { trustedOrigins: readonly string[] }) => {
+  const perLink = createThrottle({ limit: SIGN_ATTEMPTS_PER_LINK, windowMs: MINUTE });
+  const perAddress = createThrottle({ limit: REQUESTS_PER_ADDRESS, windowMs: MINUTE });
   const limit = bodyLimit({
     maxSize: SIGN_BODY_BYTES,
     onError: (c) =>
       c.json({ error: { kind: "too_large" as const, message: "Die Unterschrift ist zu groß." } }, 413),
   });
   return new Hono()
+    .use("/sign/*", async (c, next) => {
+      const address = c.req.header(CLIENT_IP_HEADER);
+      const counted = address ? perAddress(address) : { allowed: true as const };
+      if (!counted.allowed) {
+        const refused = tooMany(counted.retryAfter);
+        return c.json(refused.body, 429, refused.headers);
+      }
+      await next();
+    })
+    .use("/sign/:token/*", async (c, next) => {
+      if (c.req.method === "POST") {
+        const counted = perLink(c.req.param("token") ?? "");
+        if (!counted.allowed) {
+          const refused = tooMany(counted.retryAfter);
+          return c.json(refused.body, 429, refused.headers);
+        }
+      }
+      await next();
+    })
     .use("/sign/:token/*", async (c, next) => {
       if (c.req.method === "POST" && !fromTrustedOrigin(c.req.raw, deps.trustedOrigins)) {
         return c.json(notFromHere, 403);

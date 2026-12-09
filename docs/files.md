@@ -87,8 +87,9 @@ personal access token and acts for its user ([Accounts](accounts.md),
 `{ "error": { "kind", "message" } }`, where `kind` is one of `not_found` (404), `invalid`
 (400), `unauthorized` (401), `forbidden` (403: the role is not enough), `not_a_folder` (422),
 `name_taken` and `conflict` (409), `too_large` (413), `internal` (500), from
-`POST /files/import` also `link_expired` (410) and `upstream_failed` (502), and from
-`POST /files/:id/archive` also `upstream_failed` and `upstream_refused` (502).
+`POST /files/import` also `link_expired` (410) and `upstream_failed` (502), from
+`POST /files/:id/archive` also `upstream_failed` and `upstream_refused` (502), and from the routes
+under `/sign/:token` also `too_many_requests` (429, [below](#signing-routes)).
 
 Only the uploads (`POST /files`, `PUT /files/:id/content`, `POST /files/:id/media`, `POST /files/:id/archive`) take bodies up to
 `SCHREIBZEUG_MAX_UPLOAD_MB`. Better Auth's `/auth/*` answers a body over 64 KB with `413`
@@ -164,7 +165,9 @@ and answers are the schemas in `packages/files-api/src/signing.ts`.
 | `POST /sign/:token/decline` | `{ reason? }` ends the request. **No session needed**, but a page of this server |
 
 Every route under `/sign/:token` answers `404` with the same message for a link that does not
-hold, whatever the reason.
+hold, whatever the reason, and `429` with `Retry-After` beyond ten attempts to sign or decline per
+link, or 120 requests per client address, in a minute (`src/signing/throttle.ts`, in the server's
+memory).
 
 ## Storage { #storage }
 
