@@ -166,6 +166,8 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
           nodes={listing.data.children}
           actions={(node) => <NodeActions node={node} />}
           empty={m.folder_page_empty()}
+          list="folder"
+          serverSort={{ column: "name", direction: "asc" }}
         />
       )}
 

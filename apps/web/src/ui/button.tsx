@@ -17,6 +17,9 @@ const variants: Record<Variant, string> = {
     "aria-pressed:bg-[var(--border)] aria-pressed:text-[var(--foreground)]",
 };
 
+/** A finger's size on a phone (44 px, WCAG 2.5.5); from `sm` on the variant's own size. */
+export const TOUCH_SIZE = "max-sm:h-11 max-sm:min-w-11";
+
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
   ref?: Ref<HTMLButtonElement>;

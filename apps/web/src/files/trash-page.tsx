@@ -46,6 +46,8 @@ export const TrashPage = () => {
           openable={false}
           actions={(node) => <RestoreButton node={node} />}
           empty={m.trash_page_empty()}
+          list="trash"
+          serverSort={{ column: "changed", direction: "desc" }}
         />
       )}
     </section>
