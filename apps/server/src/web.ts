@@ -99,6 +99,11 @@ export const webRoutes = (folder: string, { embedOrigin, compress = true }: WebO
       etag,
       vary: "accept-encoding",
     };
+    // Auf der Seite zum Unterschreiben (apps/web, Route /sign/$token) ist der Link das Recht selbst:
+    // Er geht als Referer nur an diesen Server, dessen Prüfung der Herkunft ihn als Rückfall liest
+    // (auth/origin.ts). Nicht `no-referrer`: Damit setzt ein Browser nach dem Fetch-Standard
+    // („append a request `Origin` header“) bei POST `Origin: null`.
+    if (c.req.path.startsWith("/sign/")) headers["referrer-policy"] = "same-origin";
     if (matches(c.req.header("if-none-match"), etag)) return new Response(null, { status: 304, headers });
     headers["content-type"] = body.type;
     if (!encoding) return new Response(body, { headers });

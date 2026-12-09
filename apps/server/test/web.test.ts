@@ -46,7 +46,7 @@ describe("the web app beside the API", () => {
   });
 
   // Der Link zum Unterschreiben ist das Recht selbst: Er darf nicht als Referer an eine andere Seite
-  // gehen. Mit `no-referrer` schickte der Browser bei POST an diesen Server auch `Origin: null`.
+  // gehen; an diesen Server schon (src/web.ts sagt, warum nicht `no-referrer`).
   it("keeps the link of the page for signing from other sites, but not from itself", async () => {
     const page = await site.request("/sign/AbCdEf0123456789AbCdEf0123456789");
     expect(await page.text()).toContain("<title>Schreibzeug</title>");
