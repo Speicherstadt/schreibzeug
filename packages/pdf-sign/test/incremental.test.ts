@@ -149,6 +149,42 @@ describe("what the update carries over and what it refuses", () => {
     expect(trailer.match(/\/Prev\b/g)).toHaveLength(1);
   });
 
+  /**
+   * formular.pdf linearisiert aufgebaut wie ISO 32000-1 F.3, Beispiele 3 und 11 (ohne Hinweis-Stream):
+   * startxref zeigt auf die Tabelle der ersten Seite am Anfang, deren Trailer /Root und /ID trägt; der
+   * Trailer der Haupttabelle am Ende hat nur /Size (F.3.11).
+   */
+  const linearized = (id: string) => {
+    const text = latin1(formular);
+    const body = text.slice(text.indexOf("1 0 obj"), text.indexOf("xref"));
+    const pad = (n: number) => String(n).padStart(10, "0");
+    const build = (length: number, firstEntry: number, mainXref: number) => {
+      const head = "%PDF-1.7\n%\xE2\xE3\xCF\xD3\n";
+      const dictionary = `10 0 obj\n<< /Linearized 1 /L ${pad(length)} /H [0 0] /O 4 /E 0 /N 2 /T ${pad(firstEntry)} >>\nendobj\n`;
+      const firstPage = `xref\n10 1\n${pad(head.length)} 00000 n \ntrailer\n<< /Size 11 /Prev ${pad(mainXref)} /Root 1 0 R /ID [${id} ${id}] >>\nstartxref\n0\n%%EOF\n`;
+      const bodyAt = head.length + dictionary.length + firstPage.length;
+      const entries = Array.from(
+        { length: 9 },
+        (_, n) => `${pad(bodyAt + body.indexOf(`${n + 1} 0 obj`))} 00000 n \n`,
+      );
+      const main = `xref\n0 10\n0000000000 65535 f \n${entries.join("")}trailer\n<< /Size 10 >>\nstartxref\n${head.length + dictionary.length}\n%%EOF\n`;
+      return { text: head + dictionary + firstPage + body + main, mainXref: bodyAt + body.length };
+    };
+    const draft = build(0, 0, 0);
+    const final = build(draft.text.length, draft.mainXref + "xref\n0 10\n".length, draft.mainXref);
+    return { pdf: fromLatin1(final.text), firstPageXref: final.text.indexOf("xref") };
+  };
+
+  it("carries over the trailer of the section startxref points to, as in a linearized PDF (7.5.6, F.3.11)", async () => {
+    const id = "<00112233445566778899AABBCCDDEEFF>";
+    const { pdf, firstPageXref } = linearized(id);
+    const appended = latin1((await sign(pdf, anna, "A")).subarray(pdf.length));
+    const trailer = appended.slice(appended.lastIndexOf("trailer"));
+    expect(trailer).toMatch(/\/Root 1 0 R\b/);
+    expect(trailer).toMatch(new RegExp(`/Prev ${firstPageXref}\\b`));
+    expect(/\/ID\s*\[\s*(<[0-9A-Fa-f]+>)/.exec(trailer)?.[1]?.toUpperCase()).toBe(id);
+  });
+
   it("leaves the entries only a cross-reference stream has to its own section", async () => {
     const original = await withXrefStream(formular);
     const appended = latin1((await sign(original, anna, "A")).subarray(original.length));
