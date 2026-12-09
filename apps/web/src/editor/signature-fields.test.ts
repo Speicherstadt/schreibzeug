@@ -6,8 +6,10 @@ import {
   FIELD_WIDTH,
   fieldAt,
   moveField,
+  moveSigner,
   placedOn,
   problemOf,
+  turnOf,
 } from "./signature-fields";
 
 describe("fields on a page", () => {
@@ -59,6 +61,25 @@ describe("the people of a request", () => {
     const moved = changeField(signers, { signer: 1, index: 0 }, (current) => moveField(current, 0.1, 0));
     expect(moved[1]?.fields[0]?.x).toBeCloseTo(0.6, 5);
     expect(changeField(signers, { signer: 0, index: 1 }, () => null)[0]?.fields).toEqual([field]);
+  });
+
+  it("move a person up or down, and stay where they are at either end", () => {
+    const people = ["Anna", "Bernd", "Clara"].map((name) => ({ name, email: "", fields: [] }));
+    expect(moveSigner(people, 2, -1).map((signer) => signer.name)).toEqual(["Anna", "Clara", "Bernd"]);
+    expect(moveSigner(people, 0, 1).map((signer) => signer.name)).toEqual(["Bernd", "Anna", "Clara"]);
+    expect(moveSigner(people, 0, -1)).toBe(people);
+    expect(moveSigner(people, 2, 1)).toBe(people);
+  });
+
+  it("say whose turn it is in an open request in order: the first who has not signed", () => {
+    const signers = [
+      { status: "signed" as const },
+      { status: "pending" as const },
+      { status: "pending" as const },
+    ];
+    expect(turnOf({ status: "open", ordered: true, signers })).toBe(1);
+    expect(turnOf({ status: "open", ordered: false, signers })).toBeNull();
+    expect(turnOf({ status: "expired", ordered: true, signers })).toBeNull();
   });
 
   it("put each added field one step above the last, so two never lie on top of each other", () => {

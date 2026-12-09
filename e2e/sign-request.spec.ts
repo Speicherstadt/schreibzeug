@@ -257,7 +257,9 @@ test("says at each person what is missing, and focuses the first gap", async ({ 
   await expect(dialog.getByText("Person 1: Setze mindestens ein Feld auf eine Seite.")).toBeVisible();
   await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
   await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
-  await expect(dialog.getByRole("status")).toHaveText("Vorgang angelegt. Gib die Links unten weiter.");
+  await expect(dialog.getByTestId("signature-request-notice")).toHaveText(
+    "Vorgang angelegt. Gib die Links unten weiter.",
+  );
 });
 
 /**
@@ -332,6 +334,75 @@ test("offers a page inserted since the PDF was opened as a white page to place f
   await expect(blank).toBeVisible();
   await blank.click();
   await expect(dialog.getByTestId("signature-field")).toHaveCount(1);
+});
+
+test("asks for signatures in order, the second person signs once the first has", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  await openPdf(page, testInfo, formular, "formular.pdf");
+  await openRequests(page);
+  const dialog = page.getByRole("dialog", { name: "Unterschriften anfordern" });
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await clickPage(page, 0.3, 0.6);
+  await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
+  await dialog.getByLabel("Name von Person 2").fill("Dora Engel");
+  await dialog.getByLabel("E-Mail-Adresse von Person 2").fill("dora@example.org");
+  await dialog.getByLabel("Felder für Person 2", { exact: true }).check();
+  await clickPage(page, 0.7, 0.85);
+  await dialog.getByLabel("Der Reihe nach unterschreiben, Person 1 zuerst").check();
+  await expect(dialog.getByRole("button", { name: "Person 1 nach oben" })).toBeDisabled();
+  // Mit der Tastatur: Dora nach vorn; Fokus und gewählte Person wandern mit, ein Screenreader hört es.
+  await dialog.getByRole("button", { name: "Person 2 nach oben" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByLabel("Name von Person 1")).toHaveValue("Dora Engel");
+  await expect(dialog.getByLabel("Felder für Person 1", { exact: true })).toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Person 1 nach unten" })).toBeFocused();
+  await expect(dialog.getByRole("status").filter({ hasText: "Dora" })).toHaveText(
+    "Dora Engel steht jetzt an Stelle 1.",
+  );
+  expect(await violations(page), "form in order").toEqual([]);
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+
+  const request = dialog.getByTestId("signature-request");
+  await expect(request).toContainText("der Reihe nach");
+  await expect(request.getByRole("listitem").filter({ hasText: "Dora Engel" })).toContainText(
+    "ist an der Reihe",
+  );
+  await expect(request.getByRole("listitem").filter({ hasText: "Clara Diehl" })).toContainText("wartet");
+  const [doraLink, claraLink] = await request
+    .locator("[data-sign-link]")
+    .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+  if (!doraLink || !claraLink) throw new Error("Two links expected.");
+
+  const clara = await (
+    await browser.newContext({ ...(baseURL ? { baseURL } : {}), locale: "de-DE" })
+  ).newPage();
+  await clara.goto(claraLink);
+  await expect(clara.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  await expect(clara.getByTestId("signing-waiting")).toHaveText(
+    /^Vor dir unterschreibt noch eine Person\. Öffne diesen Link wieder, wenn .+ dir sagt, dass du an der Reihe bist\.$/,
+  );
+  // Gesperrt, aber mit der Tastatur erreichbar und mit dem Grund (WCAG 1.3.1, 3.3.2); ein Klick tut nichts.
+  const early = clara.getByRole("button", { name: "Unterschreiben …" });
+  await expect(early).toHaveAttribute("aria-disabled", "true");
+  await expect(early).toHaveAccessibleDescription(/^Vor dir unterschreibt noch eine Person\./);
+  await early.focus();
+  await expect(early).toBeFocused();
+  await early.click({ force: true });
+  await expect(clara.getByRole("dialog")).toHaveCount(0);
+
+  await drawAndSign(browser, baseURL, doraLink);
+  await drawAndSign(browser, baseURL, claraLink);
+  await page.getByRole("button", { name: "Schließen" }).click();
+  await openRequests(page);
+  await expect(request.getByTestId("signature-request-status")).toHaveText("Fertig");
 });
 
 test("does not freeze a version saved elsewhere, whose pages the owner does not see", async ({

@@ -1,4 +1,4 @@
-import type { SignatureField } from "@schreibzeug/files-api";
+import type { SignatureField, SignatureRequestStatus, SignerStatus } from "@schreibzeug/files-api";
 
 /**
  * Felder auf einer Seite, wie der Dialog sie setzt: Anteile der angezeigten Seite von oben links
@@ -84,6 +84,32 @@ export const changeField = (
           }),
         },
   );
+
+/** Die Person an `at` eine Stelle nach oben (-1) oder unten (1); am Rand bleibt alles, wie es ist. */
+export const moveSigner = (signers: SignerDraft[], at: number, by: -1 | 1): SignerDraft[] => {
+  const to = at + by;
+  const moving = signers[at];
+  const other = signers[to];
+  if (moving === undefined || other === undefined) return signers;
+  const moved = [...signers];
+  moved[to] = moving;
+  moved[at] = other;
+  return moved;
+};
+
+/**
+ * Wer in einem offenen Vorgang der Reihe nach dran ist: die erste Person, die noch nicht unterschrieben
+ * hat. Ohne Reihenfolge oder wenn der Vorgang nicht mehr offen ist: niemand.
+ */
+export const turnOf = (request: {
+  status: SignatureRequestStatus;
+  ordered: boolean;
+  signers: Array<{ status: SignerStatus }>;
+}): number | null => {
+  if (!request.ordered || request.status !== "open") return null;
+  const at = request.signers.findIndex((signer) => signer.status === "pending");
+  return at < 0 ? null : at;
+};
 
 /**
  * Wohin „Feld hinzufügen“ das nächste Feld setzt, nach `placed` Feldern auf der Seite (aller Personen):
