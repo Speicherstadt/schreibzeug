@@ -3,7 +3,15 @@ import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { checkSignatures } from "@schreibzeug/pdf-sign";
 import { makeP12 } from "@schreibzeug/pdf-sign/testing";
-import { collectErrors, openDocument, openFileId, openOwnFolder, storedDocx, upload } from "./app";
+import {
+  collectErrors,
+  expectEditorReady,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  storedDocx,
+  upload,
+} from "./app";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
 
@@ -51,7 +59,9 @@ test("signs a PDF twice with certificates, shows the signatures checked and warn
   const [check] = checkSignatures(await storedDocx(page, fileId));
   expect(check).toMatchObject({ signer: "Anna Berger", intact: true, coversWholeFile: true });
 
-  // Eine zweite Signatur kommt an die signierte Datei; die erste bleibt unversehrt.
+  // Eine zweite Signatur kommt an die signierte Datei; die erste bleibt unversehrt. Erst wenn die
+  // Engine die signierte Fassung geöffnet hat: Ein Menü, das vorher aufgeht, schließt das Neuladen.
+  await expectEditorReady(page, errors);
   await signWith(page, second, "geheim", "Angenommen");
   await expect(dialog).toHaveCount(0);
   await expect(notice).toContainText("Digital signiert von Bernd Krause", { timeout: 60_000 });
