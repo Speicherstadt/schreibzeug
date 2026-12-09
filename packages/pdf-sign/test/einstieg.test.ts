@@ -1,0 +1,179 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { checkSignatures, readIdentity, type SigningIdentity, signPdf } from "../src";
+import { makeP12 } from "./identity";
+
+/**
+ * Wo ein Leser die Querverweise anders betritt als über das letzte startxref: ein linearisiertes PDF
+ * (ISO 32000-1 Anhang F.3), ein Header nicht am Anfang, Daten hinter dem letzten %%EOF. Der Angriff
+ * stammt aus der dritten Runde von sicherheit-pruefen in #166.
+ */
+
+const ascii = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
+const latin1 = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
+const formular = new Uint8Array(readFileSync(join(import.meta.dirname, "../../../test-files/formular.pdf")));
+
+const REFUSED = {
+  ok: false,
+  error:
+    "Das PDF enthält Objekte, die nicht seinen Querverweisen entsprechen; signiert würde etwas anderes, als ein Leser zeigt. Schreibzeug signiert es deshalb nicht.",
+};
+
+const stream = (data: string) => `<< /Length ${data.length} >>\nstream\n${data}\nendstream`;
+const page = (contents: number) =>
+  `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contents} 0 R >>`;
+const OBJECTS: Record<number, string> = {
+  1: "<< /Type /Catalog /Pages 2 0 R >>",
+  2: "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+  3: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  4: page(5),
+  5: stream("BT /F1 18 Tf 72 760 Td (Preis 1000) Tj ET"),
+  6: stream("BT /F1 18 Tf 72 760 Td (Preis 900000) Tj ET"),
+};
+const row = (offset: number) => `${String(offset).padStart(10, "0")} 00000 n \n`;
+const table = (offsets: Record<number, number>) =>
+  `xref\n0 8\n0000000000 65535 f \n${[1, 2, 3, 4, 5, 6, 7].map((n) => row(offsets[n] ?? 0)).join("")}`;
+
+/**
+ * Sieht linearisiert aus (Linearisierungs-Wörterbuch als erstes Objekt, /L gleich der Länge): Poppler
+ * liest dann die Tabelle direkt danach, mit Seite 4 → „Preis 1000“. startxref am Ende zeigt auf eine
+ * zweite Tabelle ohne /Prev, mit einer späteren Fassung von Seite 4 → „Preis 900000“; die ist auch
+ * die letzte Fassung, die pdf-lib liest.
+ */
+const linearisiertMitZweiSichten = () => {
+  let length = 0;
+  let out = "";
+  for (let round = 0; round < 5; round++) {
+    const offsets: Record<number, number> = {};
+    out = "%PDF-1.7\n";
+    offsets[7] = out.length;
+    out += `7 0 obj\n<< /Linearized 1 /L ${length} /H [0 0] /O 4 /E 0 /N 1 /T 0 >>\nendobj\n`;
+    const t1 = out.length;
+    const placeholder = table({});
+    out += `${placeholder}trailer\n<< /Size 8 /Root 1 0 R >>\n`;
+    for (let n = 1; n <= 6; n++) {
+      offsets[n] = out.length;
+      out += `${n} 0 obj\n${OBJECTS[n]}\nendobj\n`;
+    }
+    const shadow = out.length;
+    out += `4 0 obj\n${page(6)}\nendobj\n`;
+    const t2 = out.length;
+    out += `${table({ ...offsets, 4: shadow })}trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n${t2}\n%%EOF\n`;
+    out = out.slice(0, t1) + table(offsets) + out.slice(t1 + placeholder.length);
+    length = out.length;
+  }
+  return ascii(out);
+};
+
+/**
+ * Ein linearisiertes PDF nach Anhang F.3: Linearisierungs-Wörterbuch (7), danach die Tabelle der
+ * ersten Seite für 7 und den Hinweis-Stream 8 mit /Prev auf die Haupttabelle (F.3.4), die Objekte,
+ * am Ende die Haupttabelle für 0 bis 6 mit nur /Size, deren startxref auf die Tabelle der ersten
+ * Seite zeigt (F.3.11). /T ist die Stelle vor dem ersten Eintrag der Haupttabelle (Tabelle F.1);
+ * `t` verschiebt sie für den Angriff.
+ */
+const linearisiert = (t = 0) => {
+  let [length, firstPage, main, hint] = [0, 0, 0, 0];
+  let out = "";
+  for (let round = 0; round < 6; round++) {
+    const offsets: Record<number, number> = {};
+    out = "%PDF-1.7\n";
+    const lin = out.length;
+    const tAt = main + "xref\n0 7".length + t;
+    out += `7 0 obj\n<< /Linearized 1 /L ${length} /H [${hint} 40] /O 4 /E ${main} /N 1 /T ${tAt} >>\nendobj\n`;
+    firstPage = out.length;
+    out += `xref\n7 2\n${row(lin)}${row(hint)}trailer\n<< /Size 9 /Prev ${main} /Root 1 0 R >>\nstartxref\n0\n%%EOF\n`;
+    for (let n = 1; n <= 5; n++) {
+      offsets[n] = out.length;
+      out += `${n} 0 obj\n${OBJECTS[n]}\nendobj\n`;
+    }
+    offsets[6] = out.length;
+    out += `6 0 obj\nnull\nendobj\n`;
+    hint = out.length;
+    out += `8 0 obj\n${stream("x")}\nendobj\n`;
+    main = out.length;
+    out += `xref\n0 7\n0000000000 65535 f \n${[1, 2, 3, 4, 5, 6].map((n) => row(offsets[n] ?? 0)).join("")}`;
+    out += `trailer\n<< /Size 7 >>\nstartxref\n${firstPage}\n%%EOF\n`;
+    length = out.length;
+  }
+  return ascii(out);
+};
+
+const hasPoppler = (() => {
+  try {
+    execFileSync("pdftotext", ["-v"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+const withPoppler = hasPoppler || Boolean(process.env.CI);
+
+const poppler = (tool: string, pdf: Uint8Array) => {
+  const file = join(mkdtempSync(join(tmpdir(), "einstieg-")), "a.pdf");
+  writeFileSync(file, pdf);
+  return execFileSync(tool, tool === "pdftotext" ? [file, "-"] : [file], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+};
+
+let bernd: SigningIdentity;
+beforeAll(async () => {
+  const read = await readIdentity(makeP12("Bernd Krause", "geheim"), "geheim");
+  if (!read.ok) throw new Error(read.error);
+  bernd = read.value;
+}, 120_000);
+
+const sign = (pdf: Uint8Array) => signPdf(pdf, bernd, { date: new Date("2026-12-08T11:00:00Z") });
+
+describe("Angriff über die Tabelle eines linearisierten PDFs", () => {
+  it("signiert nicht, was startxref zeigt, wenn ein Leser die Tabelle am Anfang liest", async () => {
+    const pdf = linearisiertMitZweiSichten();
+    if (withPoppler) {
+      expect(poppler("pdftotext", pdf)).toContain("Preis 1000");
+      expect(poppler("pdftotext", pdf)).not.toContain("Preis 900000");
+    }
+    const signed = await sign(pdf);
+    if (signed.ok && withPoppler) expect(poppler("pdftotext", signed.value)).not.toContain("Preis 900000");
+    expect(signed).toEqual(REFUSED);
+  });
+});
+
+describe("ein linearisiertes PDF nach Anhang F.3", () => {
+  it("signiert es zweimal, und der Leser zeigt danach dasselbe", async () => {
+    const pdf = linearisiert();
+    if (withPoppler) {
+      expect(poppler("pdfinfo", pdf)).toMatch(/Optimized:\s+yes/);
+      expect(poppler("pdftotext", pdf)).toContain("Preis 1000");
+    }
+    const once = await sign(pdf);
+    if (!once.ok) throw new Error(once.error);
+    const twice = await sign(once.value);
+    if (!twice.ok) throw new Error(twice.error);
+    expect(checkSignatures(twice.value).map((check) => check.intact)).toEqual([true, true]);
+    if (withPoppler) expect(poppler("pdftotext", twice.value)).toContain("Preis 1000");
+  });
+
+  it("lehnt es ab, wenn /T nicht vor den ersten Eintrag der Haupttabelle zeigt", async () => {
+    expect(await sign(linearisiert(-2))).toEqual(REFUSED);
+  });
+});
+
+describe("Header und Ende", () => {
+  it("lehnt einen Header ab, der nicht am Anfang steht (Acrobat rechnet die Offsets dann ab dort)", async () => {
+    // Gleich lang, die Offsets bleiben: Header und Binär-Kommentar (zusammen 15 Bytes) rücken um zwei
+    // Leerzeichen nach hinten, der Kommentar verliert zwei Bytes.
+    const text = latin1(formular);
+    expect(text.slice(0, 10)).toBe("%PDF-1.7\n%");
+    expect(await sign(ascii(`  %PDF-1.7\n%${text.slice(12)}`))).toEqual(REFUSED);
+  });
+
+  it("lehnt Daten hinter dem letzten %%EOF ab", async () => {
+    expect(await sign(new Uint8Array([...formular, ...ascii("% danach\n")]))).toEqual(REFUSED);
+    expect((await sign(new Uint8Array([...formular, ...ascii("\n\n")]))).ok).toBe(true);
+  });
+});
