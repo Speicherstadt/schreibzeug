@@ -163,8 +163,9 @@ signs or opens a PDF with a signature, not with the app.
 ## Signatures from others { #signatures-from-others }
 
 The owner of a PDF asks one or more people to sign it, each through a link of their own, without
-an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). The server side is
-there; the pages for it are still being built.
+an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). The server side and
+the page behind the link are there; the dialog to create a request in the PDF editor is still being
+built.
 
 - **The request** (`apps/server/src/signing/`, tables in [Files](files.md#data)) freezes the saved
   version the owner sees and works on its own copy of it: every signature is appended to that copy,
@@ -195,6 +196,16 @@ there; the pages for it are still being built.
   What it proves is limited by who holds the links: the owner gets every link to pass on and could
   sign with any of them, so the record of who signed when (step 3 of the issue) has to say how a
   link was handed on.
+
+The link opens `/sign/<token>` in the web app (`apps/web/src/signing/`), outside the sign-in: it
+says who asks to sign which PDF and until when, on which pages the person's fields are (a button per
+page shows it), and names the level (a simple electronic signature, not the written form of § 126a
+BGB). Beside it the PDF opens in the engine, read-only and without an editing session, as the
+request holds it, with the signatures before. “Sign …” opens the signature dialog of the editor
+(drawn with the mouse, a pen or a finger, or the last one used in this browser); “Sign and finish”
+sends the strokes. “Decline …” asks for an optional reason and says that the request then ends for
+everyone. Afterwards the page only thanks or confirms: the link no longer holds, and opening it
+again says so, as does every link that does not hold.
 
 The drawn signature goes in with `packages/pdf-sign` `addInkSignature`, as an incremental update,
 so the bytes before stay as they are and every earlier digital signature stays valid.
@@ -341,7 +352,10 @@ the end of the file and thousands of nonsensical /ByteRange entries, and signs t
 with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
 and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
-`apps/server/test/signing.test.ts` goes through requests and links: who may create, read and
+`e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
+and checks the PDF of the request, declines, opens a link that does not hold, and runs axe on the
+page and the decline dialog, light and dark; `apps/server/test/signing.test.ts` goes through
+requests and links: who may create, read and
 cancel one (nobody but the owner, no token that may only read the links), what a link shows and
 what it does not, the signature only in that person's fields, the link that holds no longer after
 signing, declining, the deadline, cancelling and the trash, the frozen copy, two people signing at

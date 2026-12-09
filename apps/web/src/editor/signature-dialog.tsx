@@ -55,19 +55,27 @@ export type SignatureDialogProps = {
   onClose: () => void;
   /** Puts the strokes as ink on the page in view. */
   onInsert: (strokes: Stroke[]) => void;
+  /** What the dialog says above the pad, and on its button; the PDF editor's by default. */
+  intro?: string;
+  action?: string;
 };
 
 /**
  * A signature to put on a PDF: drawn with the mouse, a pen or a finger, or the last one used in
  * this browser. It goes on the page as ink, sharp at any size; it is no digital signature.
  */
-export const SignatureDialog = ({ open, onClose, onInsert }: SignatureDialogProps) => (
+export const SignatureDialog = ({ open, onClose, ...pad }: SignatureDialogProps) => (
   <Dialog open={open} title={m.signature_dialog_title()} wide onClose={onClose}>
-    {open && <SignaturePad onClose={onClose} onInsert={onInsert} />}
+    {open && <SignaturePad onClose={onClose} {...pad} />}
   </Dialog>
 );
 
-const SignaturePad = ({ onClose, onInsert }: Omit<SignatureDialogProps, "open">) => {
+const SignaturePad = ({
+  onClose,
+  onInsert,
+  intro = m.signature_dialog_intro(),
+  action = m.common_insert(),
+}: Omit<SignatureDialogProps, "open">) => {
   const canvas = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Stroke[]>([]);
   const drawing = useRef(false);
@@ -133,7 +141,7 @@ const SignaturePad = ({ onClose, onInsert }: Omit<SignatureDialogProps, "open">)
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_dialog_intro()}</p>
+      <p className="m-0 text-sm text-[var(--muted-foreground)]">{intro}</p>
       <canvas
         ref={canvas}
         aria-label={m.signature_dialog_pad()}
@@ -164,7 +172,7 @@ const SignaturePad = ({ onClose, onInsert }: Omit<SignatureDialogProps, "open">)
           {m.common_cancel()}
         </Button>
         <Button variant="primary" disabled={!drawn} onClick={() => insert(strokes.current)}>
-          {m.common_insert()}
+          {action}
         </Button>
       </div>
     </div>
