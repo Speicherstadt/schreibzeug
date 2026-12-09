@@ -306,7 +306,15 @@ test.describe("files", () => {
       "aria-current",
       "page",
     );
+    // Escape belongs to the dialog only while it is open and holds the focus.
+    await expect(versions).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.querySelector("dialog[open]")?.contains(document.activeElement)),
+      )
+      .toBe(true);
     await page.keyboard.press("Escape");
+    await expect(versions).toBeHidden();
 
     await restore.click();
     await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
