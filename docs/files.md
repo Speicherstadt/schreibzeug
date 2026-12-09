@@ -155,13 +155,13 @@ and answers are the schemas in `packages/files-api/src/signing.ts`.
 
 | Route | What it does |
 |---|---|
-| `POST /files/:id/signature-requests` | A request (`signers`: 1–10 of `{ name, email, fields }`, 1–20 fields each as `{ page, x, y, width, height }`, shares of the page as shown; `days`: 1, 7 or 30; `version`: the version the person saw). Owner only; `400` for a file that is not a PDF or fields the PDF does not take, `409` if a newer version was saved, or if the file's open editing session holds another version than `version` (it was saved from outside the editor the dialog runs in: open the file again) |
-| `GET /files/:id/signature-requests` | The file's requests, newest first, each person with their link and status. Owner only, not with a token that may only read |
+| `POST /files/:id/signature-requests` | A request (`signers`: 1–10 of `{ name, email, fields }`, 1–20 fields each as `{ page, x, y, width, height }`, shares of the page as shown; `days`: 1, 7 or 30; `version`: the version the person saw; `ordered`: sign in the order of `signers`, default `false`). Owner only; `400` for a file that is not a PDF or fields the PDF does not take, `409` if a newer version was saved, or if the file's open editing session holds another version than `version` (it was saved from outside the editor the dialog runs in: open the file again) |
+| `GET /files/:id/signature-requests` | The file's requests, newest first, each with `ordered` and each person with their link and status. Owner only, not with a token that may only read |
 | `GET /signature-requests/:id/content` | The request's PDF as signed so far. Owner only |
 | `DELETE /signature-requests/:id` | Cancels an open request; an ended one stays as it is. Owner only |
-| `GET /sign/:token` | What the person learns: `fileName`, `requesterName`, `signerName`, `expiresAt`, their `fields`. **No session needed** |
+| `GET /sign/:token` | What the person learns: `fileName`, `requesterName`, `signerName`, `expiresAt`, their `fields`, `waitingFor` (how many before them have yet to sign, in a request in order; no names). **No session needed** |
 | `GET /sign/:token/content` | The request's PDF, as a download. **No session needed** |
-| `POST /sign/:token/sign` | `{ strokes }`: at most 1 MB, 200 strokes and 20,000 points; answers `{ completed }`. **No session needed**, but a page of this server or a trusted origin |
+| `POST /sign/:token/sign` | `{ strokes }`: at most 1 MB, 200 strokes and 20,000 points; answers `{ completed }`, `409` while others before the person have yet to sign. **No session needed**, but a page of this server or a trusted origin |
 | `POST /sign/:token/decline` | `{ reason? }` ends the request. **No session needed**, but a page of this server or a trusted origin |
 
 Every route under `/sign/:token` answers `404` with the same message for a link that does not

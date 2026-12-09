@@ -1,0 +1,1 @@
+ALTER TABLE `signature_requests` ADD `ordered` integer DEFAULT false NOT NULL;

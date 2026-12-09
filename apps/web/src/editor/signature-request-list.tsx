@@ -1,11 +1,12 @@
 import type { SignatureRequest, SignatureRequestStatus, SignerStatus } from "@schreibzeug/files-api";
 import { Link } from "@tanstack/react-router";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { CopyButton } from "../files/invite-links";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { useFocusLater } from "../ui/use-focus-later";
+import { turnOf } from "./signature-fields";
 
 /** Wohin der Link führt: die Seite zum Unterschreiben dieser App (router.tsx /sign/$token). */
 export const signUrl = (token: string): string => `${window.location.origin}/sign/${token}`;
@@ -58,6 +59,7 @@ const RequestItem = ({
   onCopied,
 }: RequestItemProps) => {
   const open = request.status === "open";
+  const turn = turnOf(request);
   const busy = downloading === request.id;
   const [confirming, setConfirming] = useState(false);
   const focusLater = useFocusLater();
@@ -105,11 +107,19 @@ const RequestItem = ({
           onYes={() => onCancel(request)}
         />
       )}
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {request.signers.map((signer) => (
-          <SignerItem key={signer.token} signer={signer} open={open} onCopied={onCopied} />
+      {/* Der Reihe nach eine nummerierte Liste: Ein Screenreader sagt dann „1 von 3“ (WCAG 1.3.1). */}
+      <People ordered={request.ordered}>
+        {request.signers.map((signer, at) => (
+          <SignerItem
+            key={signer.token}
+            signer={signer}
+            number={request.ordered ? at + 1 : null}
+            turn={turn === null ? null : at === turn}
+            open={open}
+            onCopied={onCopied}
+          />
         ))}
-      </ul>
+      </People>
       {request.resultFileId && (
         <Link
           to="/edit/$fileId"
@@ -154,7 +164,10 @@ const RequestState = ({ request }: { request: SignatureRequest }) => {
       >
         {REQUEST_STATUS[request.status]()}
       </span>
-      <span className="text-xs text-[var(--muted-foreground)]">{dates}</span>
+      <span className="text-xs text-[var(--muted-foreground)]">
+        {dates}
+        {request.ordered && ` · ${m.signature_request_list_ordered()}`}
+      </span>
     </>
   );
 };
@@ -194,24 +207,44 @@ const ConfirmCancel = ({
   </div>
 );
 
+const People = ({ ordered, children }: { ordered: boolean; children: ReactNode }) =>
+  ordered ? (
+    <ol className="m-0 flex list-none flex-col gap-2 p-0">{children}</ol>
+  ) : (
+    <ul className="m-0 flex list-none flex-col gap-2 p-0">{children}</ul>
+  );
+
 /** Eine Person: Name und Stand in einer Zeile, darunter ihr Link mit dem Knopf zum Kopieren daneben. */
 const SignerItem = ({
   signer,
+  number,
+  turn,
   open,
   onCopied,
 }: {
   signer: SignatureRequest["signers"][number];
+  /** Der Reihe nach: die Stelle der Person; sonst null. */
+  number: number | null;
+  /** Der Reihe nach und offen: ob sie an der Reihe ist; sonst null. */
+  turn: boolean | null;
   open: boolean;
   onCopied: RequestListProps["onCopied"];
 }) => (
   <li className="flex flex-col gap-1 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
       <span className="min-w-0 truncate">
+        {number !== null && `${number}. `}
         {signer.name} <span className="text-[var(--muted-foreground)]">{signer.email}</span>
       </span>
       {/* „offen“ nur, solange die Person noch unterschreiben kann. */}
       {(open || signer.status !== "pending") && (
-        <span className="text-xs text-[var(--muted-foreground)]">{SIGNER_STATUS[signer.status]()}</span>
+        <span className={`text-xs ${turn ? "font-medium" : "text-[var(--muted-foreground)]"}`}>
+          {turn === null || signer.status !== "pending"
+            ? SIGNER_STATUS[signer.status]()
+            : turn
+              ? m.signature_request_list_turn()
+              : m.signature_request_list_waiting()}
+        </span>
       )}
     </span>
     <span className="hidden flex-1 sm:block" />

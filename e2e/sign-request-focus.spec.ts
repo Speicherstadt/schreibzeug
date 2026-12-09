@@ -142,3 +142,50 @@ test("puts the added field of a second person beside the first person's, not on 
     .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().top));
   expect(Math.abs((first ?? 0) - (second ?? 0))).toBeGreaterThan(10);
 });
+
+test("in order, announces where a person went, numbers the list, and forgets the order with one person left", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
+  const order = dialog.getByLabel("Der Reihe nach unterschreiben, Person 1 zuerst");
+  await order.check();
+  // Ohne Namen heißt eine Person nach ihrer Stelle: angesagt wird die neue.
+  await dialog.getByRole("button", { name: "Person 3 nach oben" }).click();
+  const status = dialog.getByTestId("signature-request-notice");
+  await expect(status).toHaveText("Person 2 steht jetzt an Stelle 2.");
+  // Der Papierkorb liegt nicht gleich neben „nach unten“: ein Fehltipp entfernt sonst die Person.
+  const down = await dialog.getByRole("button", { name: "Person 1 nach unten" }).boundingBox();
+  const remove = await dialog.getByRole("button", { name: "Person 1 entfernen" }).boundingBox();
+  expect((remove?.x ?? 0) - ((down?.x ?? 0) + (down?.width ?? 0))).toBeGreaterThanOrEqual(12);
+  // Mit einer Person ist die Reihenfolge weg; kommt eine dazu, ist der Schalter aus.
+  await dialog.getByRole("button", { name: "Person 3 entfernen" }).click();
+  await dialog.getByRole("button", { name: "Person 2 entfernen" }).click();
+  // Die Ansage von eben bleibt nicht stehen.
+  await expect(status).toHaveText("");
+  await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
+  await expect(order).not.toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Person 1 nach unten" })).toHaveCount(0);
+
+  // Angelegt der Reihe nach: eine nummerierte Liste.
+  await order.check();
+  for (const [number, name] of [
+    [1, "Anna Berger"],
+    [2, "Bernd Krause"],
+  ] as const) {
+    await dialog.getByLabel(`Name von Person ${number}`).fill(name);
+    await dialog.getByLabel(`E-Mail-Adresse von Person ${number}`).fill(`person${number}@example.org`);
+    await dialog.getByLabel(`Felder für Person ${number}`, { exact: true }).check();
+    await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  }
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+  const people = dialog.getByTestId("signature-request").locator("ol");
+  await expect(people.getByRole("listitem")).toHaveCount(2);
+});

@@ -1,7 +1,8 @@
 import type { PdfEditor, Stroke } from "@schreibzeug/editor-core";
 import type { Signing } from "@schreibzeug/files-api";
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { Clock } from "lucide-react";
+import { useId, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { SignatureDialog } from "../editor/signature-dialog";
@@ -25,6 +26,7 @@ type SignPanelProps = {
 export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: SignPanelProps) => {
   const { signing: api } = useFiles();
   const [dialog, setDialog] = useState<"sign" | "decline" | null>(null);
+  const hint = useId();
   const sign = useMutation({
     mutationFn: (strokes: Stroke[]) => api.sign(token, strokes),
     onSuccess: onSigned,
@@ -37,6 +39,8 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
   });
   const pages = [...new Set(signing.fields.map((field) => field.page))].sort((a, b) => a - b);
   const busy = sign.isPending || decline.isPending;
+  // Der Reihe nach: Erst wenn alle davor unterschrieben haben (der Server prüft das noch einmal).
+  const waiting = signing.waitingFor > 0;
 
   return (
     <>
@@ -72,8 +76,34 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         </ul>
       </div>
       <div className="flex flex-col gap-2">
-        {/* Erst unterschreiben, wenn das PDF zu sehen ist. */}
-        <Button variant="primary" disabled={busy || !editor} onClick={() => setDialog("sign")}>
+        {waiting && (
+          <p
+            id={`${hint}-waiting`}
+            className="m-0 flex items-start gap-2 rounded-md bg-[var(--muted)] p-3 text-sm font-medium"
+            data-testid="signing-waiting"
+          >
+            <Clock size={16} aria-hidden className="mt-0.5 shrink-0" />
+            <span>
+              {signing.waitingFor === 1
+                ? m.sign_page_waiting_one({ requester: signing.requesterName })
+                : m.sign_page_waiting({
+                    count: String(signing.waitingFor),
+                    requester: signing.requesterName,
+                  })}
+            </span>
+          </p>
+        )}
+        {/* Erst unterschreiben, wenn das PDF zu sehen ist. Wer noch nicht an der Reihe ist, erreicht den
+            Knopf mit der Tastatur und hört den Grund (aria-describedby); er tut dann nichts. */}
+        <Button
+          variant={waiting ? "outline" : "primary"}
+          disabled={busy || !editor}
+          aria-disabled={waiting || undefined}
+          aria-describedby={waiting ? `${hint}-waiting` : undefined}
+          onClick={() => {
+            if (!waiting) setDialog("sign");
+          }}
+        >
           {m.sign_page_sign()}
         </Button>
         <Button variant="outline" disabled={busy} onClick={() => setDialog("decline")}>

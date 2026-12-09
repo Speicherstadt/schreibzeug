@@ -1,13 +1,13 @@
 import type { PdfEditor } from "@schreibzeug/editor-core";
 import type { SignatureRequest } from "@schreibzeug/files-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { loadPdfSign } from "./digital-signature";
 import { downloadBytes, MIME } from "./opened-file";
-import { type Prepared, RequestDialog } from "./signature-request-dialog";
+import { type Announcement, type Prepared, RequestDialog } from "./signature-request-dialog";
 import type { RequestInput } from "./signature-request-form";
 
 export type SignatureRequestsHandle = {
@@ -42,7 +42,7 @@ export const useSignatureRequests = ({
   const [opened, setOpened] = useState(false);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   // Was eben geschah, für die Live-Region des Dialogs.
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useAnnouncement();
   const owner = info.mode === "server" && node.data?.role === "owner";
   const requests = useQuery({
     queryKey: requestsKey(fileId ?? ""),
@@ -110,6 +110,7 @@ export const useSignatureRequests = ({
         cancelling={cancel.isPending ? (cancel.variables?.id ?? null) : null}
         onDownload={(request) => download.mutate(request)}
         downloading={download.isPending ? (download.variables?.id ?? null) : null}
+        onNotice={setNotice}
         onCopied={(signer, copied) =>
           setNotice(
             copied
@@ -156,4 +157,24 @@ const usePrepare = ({
     },
     onSuccess: onPrepared,
   });
+};
+
+/**
+ * Eine Ansage für die Live-Region: Sie läuft nach ein paar Sekunden ab (sonst stünde ein alter Stand
+ * über dem Formular), lässt sich leeren, und jede neue hat einen eigenen Schlüssel, damit derselbe
+ * Text ein zweites Mal angesagt wird.
+ */
+const useAnnouncement = (durationMs = 6000) => {
+  const [notice, setNotice] = useState<Announcement | null>(null);
+  const count = useRef(0);
+  useEffect(() => {
+    if (notice === null) return;
+    const timer = setTimeout(() => setNotice(null), durationMs);
+    return () => clearTimeout(timer);
+  }, [notice, durationMs]);
+  const announce = useCallback((text: string | null) => {
+    count.current += 1;
+    setNotice(text ? { text, id: count.current } : null);
+  }, []);
+  return [notice, announce] as const;
 };

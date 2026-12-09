@@ -248,6 +248,8 @@ export const signatureRequests = sqliteTable(
     baseSha256: text("base_sha256").notNull(),
     currentSha256: text("current_sha256").notNull(),
     status: text("status", { enum: REQUEST_STATUSES }).notNull().default("open"),
+    /** Der Reihe nach: Eine Person unterschreibt erst, wenn alle vor ihr (`position`) unterschrieben haben. */
+    ordered: integer("ordered", { mode: "boolean" }).notNull().default(false),
     /** Das fertige PDF, eine neue Datei neben dem Original. */
     resultFileId: text("result_file_id").references((): AnySQLiteColumn => nodes.id, {
       onDelete: "set null",
