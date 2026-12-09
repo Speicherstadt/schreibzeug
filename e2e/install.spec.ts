@@ -8,32 +8,33 @@ import { E2E_LOCAL_TOKEN, E2E_LOCAL_URL } from "./local";
  * (src/installable.ts).
  */
 
-/** What the page offers for installing: the linked manifest and the registered service workers. */
+/** What the page offers for installing: the linked manifest; and that it registers no service worker. */
 const offered = (page: Page | Frame) =>
   page.evaluate(async () => ({
     manifest: document.querySelector('link[rel="manifest"]')?.getAttribute("href") ?? null,
     workers: (await navigator.serviceWorker.getRegistrations()).length,
   }));
 
-test("a server offers the app to install, with a manifest and a service worker", async ({
-  playwright,
-  launchOptions,
-  baseURL,
-}) => {
+test("a server offers the app to install", async ({ playwright, launchOptions, baseURL }) => {
   // A profile of its own: Chromium offers nothing to install in the incognito windows Playwright
-  // otherwise opens. An empty path is a fresh temporary one.
+  // otherwise opens (an empty path is a fresh temporary one), and without waiting for the visit's
+  // engagement (seconds on the page, a click) before it would show the offer.
   const context = await playwright.chromium.launchPersistentContext("", {
     ...launchOptions,
     ...(baseURL ? { baseURL } : {}),
+    args: [...(launchOptions.args ?? []), "--bypass-app-banner-engagement-checks"],
   });
   try {
     const page = await context.newPage();
+    // The event that comes before Chromium's install icon in the address bar.
+    await page.addInitScript(() => {
+      addEventListener("beforeinstallprompt", () => {
+        (window as { offered?: boolean }).offered = true;
+      });
+    });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Anmelden" })).toBeVisible();
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
-    const worker = await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.scriptURL);
-    expect(worker).toMatch(/\/sw\.js$/);
-
     const manifest = await (await page.request.get("/manifest.webmanifest")).json();
     expect(manifest).toMatchObject({ name: "Schreibzeug", start_url: "/", display: "standalone" });
 
@@ -43,6 +44,9 @@ test("a server offers the app to install, with a manifest and a service worker",
     await expect
       .poll(async () => (await devtools.send("Page.getInstallabilityErrors")).installabilityErrors)
       .toEqual([]);
+    await expect.poll(() => page.evaluate(() => (window as { offered?: boolean }).offered)).toBe(true);
+    // No service worker: nothing of the server's answers stays in the browser.
+    expect(await offered(page)).toEqual({ manifest: "/manifest.webmanifest", workers: 0 });
   } finally {
     await context.close();
   }

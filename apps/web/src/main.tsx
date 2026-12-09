@@ -32,8 +32,7 @@ const info = await fetchServerInfo(origin);
 const files = createFiles(createApiClient(origin), origin, info, demo ? { mediaUrl: demo.mediaUrl } : {});
 const embed = createEmbed(info.mode === "server" ? info.embedOrigin : undefined);
 const oidc = info.mode === "server" && Boolean(info.oidc);
-if (belongsInstalled({ info, embedded: embed.embedded, desktop: inDesktopApp() }))
-  void makeInstallable(document, navigator.serviceWorker);
+if (belongsInstalled({ info, embedded: embed.embedded, desktop: inDesktopApp() })) makeInstallable(document);
 
 /** A request the server refused for want of a session: the session ended, so sign in again. */
 const onRequestError = (error: unknown) => {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { belongsInstalled, makeInstallable } from "./installable";
 
 const server = { mode: "server" } as const;
@@ -22,22 +22,10 @@ describe("makeInstallable", () => {
     for (const link of document.querySelectorAll('link[rel="manifest"]')) link.remove();
   });
 
-  it("links the manifest and registers the service worker", async () => {
-    const register = vi.fn(() => Promise.resolve({} as ServiceWorkerRegistration));
-    await makeInstallable(document, { register });
-    expect(document.querySelector('link[rel="manifest"]')?.getAttribute("href")).toBe(
-      "/manifest.webmanifest",
-    );
-    expect(register).toHaveBeenCalledWith("/sw.js");
-  });
-
-  it("still links the manifest where the browser has no service workers or refuses one", async () => {
-    await makeInstallable(document, undefined);
-    expect(document.querySelectorAll('link[rel="manifest"]')).toHaveLength(1);
-    document.querySelector('link[rel="manifest"]')?.remove();
-
-    const register = vi.fn(() => Promise.reject(new Error("refused")));
-    await expect(makeInstallable(document, { register })).resolves.toBeUndefined();
-    expect(document.querySelectorAll('link[rel="manifest"]')).toHaveLength(1);
+  it("links the manifest once", () => {
+    makeInstallable(document);
+    const links = document.querySelectorAll('link[rel="manifest"]');
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute("href")).toBe("/manifest.webmanifest");
   });
 });
