@@ -95,9 +95,18 @@ test("someone without an account signs the PDF in their fields through their lin
   const request = await requestSignatures(page, testInfo);
   const guest = await guestPage(browser, baseURL);
   const errors = collectErrors(guest);
+  // Am selben Gerät hat schon jemand anderes im Editor unterschrieben (signature-dialog.tsx).
+  const someoneElse = JSON.stringify([
+    [
+      { x: 1, y: 1 },
+      { x: 2, y: 2 },
+    ],
+  ]);
+  await guest.addInitScript((strokes) => localStorage.setItem("schreibzeug:signature", strokes), someoneElse);
   await guest.goto(`/sign/${request.signers[0]?.token}`);
 
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Unterschrift erbeten");
+  await expect(guest.getByText("Du unterschreibst als Clara Diehl.")).toBeVisible();
   await expect(guest.getByTestId("signing-request")).toHaveText(
     "Anna Berger bittet dich, „Vertrag.pdf“ zu unterschreiben.",
   );
@@ -108,17 +117,25 @@ test("someone without an account signs the PDF in their fields through their lin
   expect(errors).toEqual([]);
 
   await guest.getByRole("button", { name: "Unterschreiben …" }).click();
+  // Die Unterschrift einer anderen Person wird nicht angeboten.
+  await expect(guest.getByRole("button", { name: "Letzte Unterschrift" })).toHaveCount(0);
   await drawSignature(guest);
   await guest.getByRole("button", { name: "Unterschreiben und abschließen" }).click();
   await expect(guest.getByTestId("signing-done")).toHaveText(
     "Danke, Clara Diehl. Deine Unterschrift ist im PDF; dieser Link gilt jetzt nicht mehr.",
   );
+  const heading = guest.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("Unterschrieben");
+  await expect(heading).toBeFocused();
+  // Und die des Gasts bleibt nicht im Browser.
+  expect(await guest.evaluate(() => localStorage.getItem("schreibzeug:signature"))).toBe(someoneElse);
 
   const signed = await page.request.get(`/api/signature-requests/${request.id}/content`);
   expect(await inksPerPage(new Uint8Array(await signed.body()))).toEqual([0, 1]);
 
   await guest.reload();
   await expect(guest.getByRole("alert")).toHaveText(INVALID);
+  await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Link nicht gültig");
 });
 
 test("someone declines, and the request ends for everyone", async ({ page, browser, baseURL }, testInfo) => {
@@ -166,3 +183,22 @@ for (const scheme of ["light", "dark"] as const) {
     expect(await check(), "decline").toEqual([]);
   });
 }
+
+test("on a small phone the PDF keeps most of the screen, below what the person reads", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const context = await browser.newContext({
+    ...(baseURL ? { baseURL } : {}),
+    locale: "de-DE",
+    viewport: { width: 360, height: 640 },
+  });
+  const guest = await context.newPage();
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+  const document = guest.getByTestId("signing-document");
+  await expect(document).toHaveAttribute("data-status", "ready", { timeout: 90_000 });
+  const area = await document.locator("..").boundingBox();
+  expect(area?.height ?? 0).toBeGreaterThanOrEqual(0.8 * 640);
+});

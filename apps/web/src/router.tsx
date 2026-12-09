@@ -75,7 +75,10 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   ),
 });
 
-/** Every page but the sign-in needs a session; without one it sends you there and back after. */
+/**
+ * Every page but the sign-in and the two links (invitation, signing) needs a session; without one it
+ * sends you there and back after.
+ */
 const signedInRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "signed-in",

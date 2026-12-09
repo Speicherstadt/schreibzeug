@@ -8,9 +8,9 @@ import { m } from "../paraglide/messages";
 export type GuestPdfProps = {
   name: string;
   bytes: Uint8Array;
-  /** Who looks at it: the engine shows the name, no account stands behind it. */
+  /** Wer es ansieht: Die Engine zeigt den Namen, ein Konto steht nicht dahinter. */
   signerName: string;
-  /** The PDF view, once open: to show a page. */
+  /** Die Ansicht des PDFs, sobald es offen ist: um eine Seite zu zeigen. */
   onReady: (editor: PdfEditor | null) => void;
 };
 
@@ -34,7 +34,7 @@ const GuestPdfFrame = ({ name, bytes, onReady }: Omit<GuestPdfProps, "signerName
   useEffect(() => onReady(editor), [editor, onReady]);
   const status = failure ? "failed" : editor ? "ready" : "loading";
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-[85svh] flex-1 flex-col md:min-h-0">
       <p
         data-testid="signing-document"
         data-status={status}
@@ -42,10 +42,10 @@ const GuestPdfFrame = ({ name, bytes, onReady }: Omit<GuestPdfProps, "signerName
         className={status === "ready" ? "sr-only" : "m-0 px-4 py-2 text-sm text-[var(--muted-foreground)]"}
       >
         {failure
-          ? m.sign_page_document_failed({ error: failure })
+          ? m.guest_pdf_failed({ error: failure })
           : status === "ready"
-            ? m.sign_page_document_ready()
-            : m.sign_page_document_loading()}
+            ? m.guest_pdf_ready()
+            : m.guest_pdf_loading()}
       </p>
       <div ref={container} className="min-h-0 flex-1 bg-[var(--muted)]" />
     </div>

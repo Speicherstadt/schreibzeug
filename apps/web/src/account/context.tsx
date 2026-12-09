@@ -15,7 +15,10 @@ export const useAccount = (): Account => {
   return account;
 };
 
-/** The signed-in person; the pages behind the sign-in check provide them (router.tsx). */
+/**
+ * The signed-in person; the pages behind the sign-in check provide them (router.tsx), the signing
+ * page a stand-in with the name of the person signing (signing/guest-pdf.tsx).
+ */
 export const UserProvider = ({ user, children }: { user: User; children: ReactNode }) => (
   <UserContext.Provider value={user}>{children}</UserContext.Provider>
 );

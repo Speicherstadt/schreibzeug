@@ -38,6 +38,18 @@ const storeSignature = (strokes: Stroke[]): void => {
   }
 };
 
+/**
+ * Where the pointer is, in the pad's own pixels: on a narrow screen the pad is shown smaller than it
+ * draws (`max-w-full`), so the point is scaled back, or the ink would land beside the finger.
+ */
+export const padPoint = (
+  client: { x: number; y: number },
+  box: { left: number; top: number; width: number; height: number },
+) => ({
+  x: ((client.x - box.left) * WIDTH) / box.width,
+  y: ((client.y - box.top) * HEIGHT) / box.height,
+});
+
 /** Draws strokes into the canvas, scaled from the size they were drawn at. */
 const paint = (context: CanvasRenderingContext2D, strokes: Stroke[]) => {
   for (const stroke of strokes) {
@@ -58,6 +70,12 @@ export type SignatureDialogProps = {
   /** What the dialog says above the pad, and on its button; the PDF editor's by default. */
   intro?: string;
   action?: string;
+  /**
+   * Whether the last signature of this browser is offered and the new one kept (the default). Not
+   * for someone signing through a link: on a shared device they would get another person's
+   * signature with one click, and theirs would stay behind.
+   */
+  remember?: boolean;
 };
 
 /**
@@ -75,12 +93,13 @@ const SignaturePad = ({
   onInsert,
   intro = m.signature_dialog_intro(),
   action = m.common_insert(),
+  remember = true,
 }: Omit<SignatureDialogProps, "open">) => {
   const canvas = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Stroke[]>([]);
   const drawing = useRef(false);
   const [drawn, setDrawn] = useState(false);
-  const [stored] = useState(readStoredSignature);
+  const [stored] = useState(() => (remember ? readStoredSignature() : null));
   const [failure, setFailure] = useState<string | null>(null);
 
   const context = () => canvas.current?.getContext("2d") ?? null;
@@ -99,10 +118,8 @@ const SignaturePad = ({
     pen.strokeStyle = INK;
   }, []);
 
-  const point = (event: PointerEvent<HTMLCanvasElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    return { x: event.clientX - box.left, y: event.clientY - box.top };
-  };
+  const point = (event: PointerEvent<HTMLCanvasElement>) =>
+    padPoint({ x: event.clientX, y: event.clientY }, event.currentTarget.getBoundingClientRect());
   const start = (event: PointerEvent<HTMLCanvasElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
     drawing.current = true;
@@ -130,7 +147,7 @@ const SignaturePad = ({
     setFailure(null);
     try {
       onInsert(signature);
-      storeSignature(signature);
+      if (remember) storeSignature(signature);
       onClose();
     } catch (error) {
       setFailure(
@@ -158,22 +175,25 @@ const SignaturePad = ({
           {failure}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" disabled={!drawn} onClick={clear}>
-          {m.common_delete()}
-        </Button>
-        {stored && (
-          <Button variant="outline" onClick={() => insert(stored)}>
-            {m.signature_dialog_last()}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-2">
+          <Button variant="ghost" disabled={!drawn} onClick={clear}>
+            {m.common_delete()}
           </Button>
-        )}
-        <span className="flex-1" />
-        <Button variant="ghost" onClick={onClose}>
-          {m.common_cancel()}
-        </Button>
-        <Button variant="primary" disabled={!drawn} onClick={() => insert(strokes.current)}>
-          {action}
-        </Button>
+          {stored && (
+            <Button variant="outline" onClick={() => insert(stored)}>
+              {m.signature_dialog_last()}
+            </Button>
+          )}
+        </div>
+        <div className="ml-auto flex gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            {m.common_cancel()}
+          </Button>
+          <Button variant="primary" disabled={!drawn} onClick={() => insert(strokes.current)}>
+            {action}
+          </Button>
+        </div>
       </div>
     </div>
   );

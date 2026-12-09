@@ -50,7 +50,8 @@ click selects the field to move it.
 ## Signing { #signing }
 
 “Sign” opens a dialog (`apps/web/src/editor/signature-dialog.tsx`) to draw the
-signature with the mouse, a pen or a finger, or to take the one last used in this
+signature with the mouse, a pen or a finger (on a narrow screen the pad is shown smaller and the
+points are scaled back to it), or to take the one last used in this
 browser (stored as strokes in `localStorage`, only there). The strokes go
 onto the visible page as a freehand annotation, sharp at any size, about 6 cm wide (a tall
 drawing at most about 3 cm high) in the middle of the visible area, and can be
@@ -201,14 +202,17 @@ built.
   link was handed on.
 
 The link opens `/sign/<token>` in the web app (`apps/web/src/signing/`), outside the sign-in: it
-says who asks to sign which PDF and until when, on which pages the person's fields are (a button per
-page shows it), and names the level (a simple electronic signature, not the written form of § 126a
-BGB). Beside it the PDF opens in the engine, read-only and without an editing session, as the
-request holds it, with the signatures before. “Sign …” opens the signature dialog of the editor
-(drawn with the mouse, a pen or a finger, or the last one used in this browser); “Sign and finish”
-sends the strokes. “Decline …” asks for an optional reason and says that the request then ends for
-everyone. Afterwards the page only thanks or confirms: the link no longer holds, and opening it
-again says so, as does every link that does not hold.
+says who asks to sign which PDF, under which name and until when, on which pages the person's fields
+are (a button per page shows it), and names the level (a simple electronic signature, not the
+written form of § 126a BGB). Beside it, on a phone below it with most of the screen, the PDF opens
+in the engine, read-only and without an editing session, as the request holds it, with the
+signatures before. “Sign …” works once the PDF is open and opens the signature dialog of the editor,
+here without the last signature of this browser, which may be someone else's, and without keeping
+the new one; “Sign and finish” sends the strokes. “Decline …” asks for an optional reason, says
+that the request then ends for everyone, and stays open with the reason until the server has it.
+Afterwards the page says what happened, with the focus on its heading, and nothing else: the link
+no longer holds, and opening it again says so, as does every link that does not hold, with whom to
+ask for a new one.
 
 The drawn signature goes in with `packages/pdf-sign` `addInkSignature`, as an incremental update,
 so the bytes before stay as they are and every earlier digital signature stays valid.
@@ -361,8 +365,10 @@ with a cross-reference table and one with a cross-reference stream, checked with
 and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 `e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
-and checks the PDF of the request, declines, opens a link that does not hold, and runs axe on the
-page and the decline dialog, light and dark; `apps/server/test/signing.test.ts` goes through
+(not offered the one kept in the browser, nor keeping its own) and checks the PDF of the request
+and the focus afterwards, declines, opens a link that does not hold, runs axe on the
+page and the decline dialog, light and dark, and checks the room for the PDF on a small phone;
+`apps/web/src/editor/signature-pad.test.ts` the points of a pad shown narrower; `apps/server/test/signing.test.ts` goes through
 requests and links: who may create, read and
 cancel one (nobody but the owner, no token that may only read the links), what a link shows and
 what it does not, the signature only in that person's fields, the link that holds no longer after
