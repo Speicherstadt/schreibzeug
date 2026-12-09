@@ -117,6 +117,20 @@ describe("the app's Content-Security-Policy", () => {
     expect(new Set(hashes.flat())).toEqual(new Set(ENGINE_INLINE_SCRIPTS));
   });
 
+  it("lets the browser ask for a frame page each time, and answers 304 with the current policy", async () => {
+    const path = "/engine/0123abcd/frame/editor/word/main/index.html";
+    const page = await site.request(path);
+    expect(page.headers.get("cache-control")).toBe("no-cache");
+    const etag = page.headers.get("etag") ?? "";
+    expect(etag).not.toBe("");
+    const again = await site.request(path, { headers: { "if-none-match": etag } });
+    expect(again.status).toBe(304);
+    expect(directives(again.headers.get("content-security-policy"))["frame-ancestors"]).toEqual([
+      "'self'",
+      EMBED_ORIGIN,
+    ]);
+  });
+
   it("guards an answer of 304 the same way", async () => {
     const page = await site.request("/");
     const again = await site.request("/", { headers: { "if-none-match": page.headers.get("etag") ?? "" } });

@@ -26,7 +26,10 @@ export const resolveEnginePath = (root: string, requestPath: string): string | n
 
 /**
  * Die Content-Security-Policy, die der Server den Seiten und Workern der Engine schickt
- * (apps/server/src/security-headers.ts), ohne die Seite, die einbettet: Sie gilt nur für die App.
+ * (apps/server/src/security-headers.ts), ohne die Seite, die einbettet (SCHREIBZEUG_EMBED_ORIGIN):
+ * Die steht erst zur Laufzeit fest und betrifft nur die HTML-Seiten der Frames, die der Browser
+ * jedes Mal neu erfragt (apps/server/src/web.ts cacheControlOf). Die id hält die Policy der Worker
+ * und Skripte aktuell, die er ein Jahr behält.
  */
 export const enginePolicies = (): string => [appPolicy(), appPolicy({ builderFrame: true })].join("\n");
 

@@ -61,10 +61,14 @@ this does not happen on every open and does not hold up the first open:
   itself a hash of release, scripts and frame pages, and of the Content-Security-Policy of the
   engine's frames; `apps/web/engine-plugin.ts`), and the app loads it from there
   (`import.meta.env.ENGINE_PATH`, `apps/web/src/editor/engine.ts`). A new engine or a new policy for
-  it gets a new name (a browser keeps the headers with the file), so the server sends the engine and the app's own scripts (`/assets/`,
-  named after their content) with `Cache-Control: immutable` for a year; everything else, above all
-  `index.html`, with `no-cache` and an `ETag`, which the browser checks every time and gets 304 for
-  as long as nothing has changed (`apps/server/src/web.ts`). If you open a document a second time,
+  it gets a new name (a browser keeps the headers with the file), so the server sends the engine's
+  scripts, WebAssembly and fonts and the app's own scripts (`/assets/`, named after their content)
+  with `Cache-Control: immutable` for a year; everything else, above all `index.html` and the
+  engine's frame pages, with `no-cache` and an `ETag`, which the browser checks every time and gets
+  304 for as long as nothing has changed (`apps/server/src/web.ts`). The frame pages are a few KB;
+  they are asked for again because their policy names the site that embeds the app
+  (`SCHREIBZEUG_EMBED_ORIGIN`, checked for every ancestor of a frame), which can change without a
+  new engine. If you open a document a second time,
   nothing of the engine is downloaded. Dev and preview serve the engine under `/engine/`,
   with or without the name.
 - **Compressed.** The server compresses what gets smaller (scripts, JSON, WebAssembly, the engine's

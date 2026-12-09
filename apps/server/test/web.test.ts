@@ -49,6 +49,9 @@ describe("the web app beside the API", () => {
   it("lets browsers keep the app's scripts and the engine for good, and ask again for the rest", async () => {
     expect(cacheControlOf("/assets/index-DQl7xx1G.js")).toBe("public, max-age=31536000, immutable");
     expect(cacheControlOf("/engine/0123abcd/sdkjs/sdk-all.js")).toBe("public, max-age=31536000, immutable");
+    // Die Frame-Seiten tragen frame-ancestors mit SCHREIBZEUG_EMBED_ORIGIN, das sich ohne neue Engine
+    // ändern kann; frame-ancestors prüft jeden Vorfahren (CSP Level 3, 6.4.2), also auch Kontext.
+    expect(cacheControlOf("/engine/0123abcd/frame/editor/word/main/index.html")).toBe("no-cache");
     expect(cacheControlOf("/index.html")).toBe("no-cache");
     const route = await site.request("/edit/8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11");
     expect(route.headers.get("cache-control")).toBe("no-cache");

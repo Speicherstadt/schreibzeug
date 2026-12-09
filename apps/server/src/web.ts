@@ -24,10 +24,14 @@ const fileIn = async (root: string, path: string): Promise<string | null> => {
  * engine (/engine/<id>/, named by the prepared engine, apps/web/engine-plugin.ts) never change
  * under their name, so they are kept for good: opening a document a second time downloads none of
  * its 60 MB again. Everything else, index.html first, is asked for again each time and answered
- * with 304 while it is unchanged.
+ * with 304 while it is unchanged. Auch die HTML-Seiten der Engine (ihre Frames, wenige KB): Ihre
+ * Content-Security-Policy nennt in frame-ancestors die Seite, die einbettet
+ * (SCHREIBZEUG_EMBED_ORIGIN), und die kann sich ohne neue Engine ändern; frame-ancestors prüft jeden
+ * Vorfahren (CSP Level 3, 6.4.2), aus dem Cache bliebe der Editor in Kontext leer. Die 304 bringt
+ * die aktuellen Header mit.
  */
 export const cacheControlOf = (path: string): string =>
-  path.startsWith("/assets/") || path.startsWith("/engine/")
+  path.startsWith("/assets/") || (path.startsWith("/engine/") && !path.endsWith(".html"))
     ? "public, max-age=31536000, immutable"
     : "no-cache";
 
