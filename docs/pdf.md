@@ -104,8 +104,10 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
       file a reader could read as linearized from somewhere else than startxref. Poppler does that
       when the first object has /Linearized and its /L, an integer, equals the file length
       (`Linearization.cc`, `PDFDoc.cc` in poppler 24.02): it then reads the cross-references right
-      after the first “endobj” in the first 1024 bytes, found without its lexer. So the PDF is
-      refused if startxref points elsewhere than there and the file carries its length as a whole
+      after the first “endobj” in the first 1024 bytes, found without its lexer; without one there
+      it starts at byte 0, fails and rebuilds the cross-references from the last copy of each object
+      (`PDFDoc.cc` 2023–2052, `XRef.cc` 285–310). So the PDF is refused if startxref points
+      elsewhere than behind that “endobj”, or there is none, and the file carries its length as a whole
       number the way Poppler reads /L: after white space or a delimiter, with an optional “+” and
       leading zeros, not followed by a digit or a point (a point makes a real, which
       `Dict::lookupInt` does not take; a minus in the middle ends the number). What stands after
