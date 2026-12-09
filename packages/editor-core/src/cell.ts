@@ -196,6 +196,8 @@ const cellBinding: EditorBinding<
     // The tabs and the active cell as the document opens; the events above follow the changes.
     api.asc_registerCallback("asc_onDocumentContentReady", () => {
       refreshSheets();
+      // The engine reports a zoom only when it changes; the bar and the wheel need the start value.
+      dispatch({ type: "zoom", value: Math.round(api.asc_getZoom() * 100) });
       dispatch({
         type: "cell",
         value: readCellFormat(api.asc_getCellInfo(), win.AscCommon, win.Asc.c_oAscMergeOptions),

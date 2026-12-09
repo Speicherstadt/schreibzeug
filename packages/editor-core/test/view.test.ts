@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { clampZoom, createListeners, createViewCommands, toContextMenuRequest } from "../src/view";
+import {
+  clampZoom,
+  createListeners,
+  createViewCommands,
+  shortcutOf,
+  toContextMenuRequest,
+} from "../src/view";
 import { createFakeEngine } from "./fake-engine";
 
 const setup = () => {
@@ -24,6 +30,11 @@ describe("view commands", () => {
     commands.setZoom(3);
     expect(calls.at(-1)).toEqual(["zoom", 25]);
     expect(clampZoom(99.6)).toBe(100);
+  });
+
+  it("takes a number that is none for 100 %", () => {
+    expect(clampZoom(Number.NaN)).toBe(100);
+    expect(clampZoom(Number.POSITIVE_INFINITY)).toBe(100);
   });
 });
 
@@ -50,5 +61,87 @@ describe("createListeners", () => {
     stop();
     listeners.emit(2);
     expect(seen).toEqual([1]);
+  });
+});
+
+describe("shortcutOf", () => {
+  const press = (key: string, extra: Partial<Parameters<typeof shortcutOf>[0]> = {}) =>
+    shortcutOf({ key, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, ...extra });
+
+  it("zooms with Strg +, Strg - and Strg 0, with or without shift for the plus", () => {
+    expect(press("=")).toBe("zoomIn");
+    expect(press("+", { shiftKey: true })).toBe("zoomIn");
+    expect(press("-")).toBe("zoomOut");
+    expect(press("0")).toBe("zoomReset");
+  });
+
+  it("zooms by the character, so the minus of a German layout works, its plus (BracketRight) is the engine's and ß and ´ do not", () => {
+    expect(press("+", { code: "BracketRight" })).toBeNull();
+    expect(press("-", { code: "Slash" })).toBe("zoomOut");
+    expect(press("ß", { code: "Minus" })).toBeNull();
+    expect(press("Dead", { code: "Equal" })).toBeNull();
+    expect(press("=", { code: "Equal" })).toBe("zoomIn");
+  });
+
+  it("zooms by the place of the number pad and the zero", () => {
+    expect(press("x", { code: "NumpadAdd" })).toBe("zoomIn");
+    expect(press("x", { code: "Numpad0" })).toBe("zoomReset");
+    expect(press("=", { code: "Digit0", shiftKey: true })).toBe("zoomReset");
+  });
+
+  it("leaves Strg+Num- to the engine (en dash in documents), by place and by character", () => {
+    expect(press("-", { code: "NumpadSubtract" })).toBeNull();
+    expect(press("x", { code: "NumpadSubtract" })).toBeNull();
+    expect(press("-", { code: "NumpadSubtract", ctrlKey: false, metaKey: true })).toBeNull();
+  });
+
+  it("zooms out with Strg+Num- where the caller says the engine has no key for it", () => {
+    const zoom = (extra: Partial<Parameters<typeof shortcutOf>[0]>) =>
+      shortcutOf(
+        {
+          key: "-",
+          code: "NumpadSubtract",
+          ctrlKey: true,
+          metaKey: false,
+          altKey: false,
+          shiftKey: false,
+          ...extra,
+        },
+        true,
+      );
+    expect(zoom({})).toBe("zoomOut");
+    expect(zoom({ shiftKey: true })).toBe("zoomOut");
+    expect(zoom({ ctrlKey: false })).toBeNull();
+  });
+
+  it("does not take a shifted = or 0 without a known place for a zoom key", () => {
+    expect(press("=", { shiftKey: true })).toBeNull();
+    expect(press("0", { shiftKey: true })).toBeNull();
+  });
+
+  it("takes with Umschalt only the plus and the zero of a German layout, not Strg+Umschalt+0 of a US one", () => {
+    expect(press("+", { code: "Equal", shiftKey: true })).toBe("zoomIn");
+    expect(press("=", { code: "Digit0", shiftKey: true })).toBe("zoomReset");
+    expect(press(")", { code: "Digit0", shiftKey: true })).toBeNull();
+  });
+
+  it("leaves Strg+Umschalt+- to the engine (Word's protected hyphen) on every layout, with Cmd too", () => {
+    for (const extra of [{ ctrlKey: true }, { ctrlKey: false, metaKey: true }]) {
+      expect(press("_", { code: "Minus", shiftKey: true, ...extra })).toBeNull();
+      expect(press("-", { code: "Minus", shiftKey: true, ...extra })).toBeNull();
+      expect(press("_", { code: "Slash", shiftKey: true, ...extra })).toBeNull();
+      expect(press("-", { code: "NumpadSubtract", shiftKey: true, ...extra })).toBeNull();
+    }
+  });
+
+  it("counts Cmd as Strg and leaves the keys alone without it or with Alt", () => {
+    expect(press("0", { ctrlKey: false, metaKey: true })).toBe("zoomReset");
+    expect(press("0", { ctrlKey: false })).toBeNull();
+    expect(press("0", { altKey: true })).toBeNull();
+  });
+
+  it("still finds the other shortcuts and refuses them with shift", () => {
+    expect(press("f")).toBe("find");
+    expect(press("f", { shiftKey: true })).toBeNull();
   });
 });

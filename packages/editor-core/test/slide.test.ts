@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CharacterCommands } from "../src/commands";
 import type { SlideEngineApi } from "../src/engine-types";
-import { createSlideCommands, readListKind } from "../src/slide";
+import { createSlideCommands, readListKind, slideBinding } from "../src/slide";
 import { initialSlideState, reduceSlideState, type SlideEvent, type SlideState } from "../src/slide-state";
 
 const fakeApi = () => {
@@ -125,5 +125,13 @@ describe("slide comments in the state", () => {
       comments: [],
       activeComments: [],
     });
+  });
+});
+
+describe("slide binding", () => {
+  it("keeps a zoom someone set when the window changes size: resize does not fit the page again", () => {
+    const { api, calls } = fakeApi();
+    slideBinding.resize(api);
+    expect(calls).toEqual([["Resize"]]);
   });
 });

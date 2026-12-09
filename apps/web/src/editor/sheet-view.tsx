@@ -160,6 +160,8 @@ export const SheetView = ({
           searchState={state.search}
           searchBar={chrome.searchBar}
           readOnly={file.readOnly}
+          view={editor?.view ?? null}
+          zoom={state.document.zoom}
         />
         {pivot && editor && !file.readOnly && !pivotPanelClosed && (
           <PivotPanel pivot={pivot} pivots={editor.pivots} onClose={() => setPivotPanelClosed(true)} />
