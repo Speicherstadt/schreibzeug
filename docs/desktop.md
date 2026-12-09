@@ -164,9 +164,11 @@ fonts comes later.
 Linux needs GTK 4.14 or newer (`libgtk-4-dev librsvg2-dev`; Ubuntu 24.04, Debian 13); Chromium
 (CEF, about 1 GB) is downloaded by the first build, to `CEF_PATH` if set. The workflow
 **Actions → Desktop app** builds the web app once on Linux and then all three platforms:
-AppImage, .deb and .rpm; .msi and a setup .exe; a .dmg for Intel and Apple Silicon. Started by
-hand, it keeps them as artifacts; every release (**Actions → Bump version**, see
-[Development](development.md#releases)) builds them as well and attaches them to the GitHub release. The
+AppImage, .deb and .rpm; .msi and a setup .exe; a .dmg for Intel and Apple Silicon. It runs
+every night on `main`, in a pull request that changes `apps/desktop/`, `apps/local/` or the
+workflow once it is ready for review, and by hand, and keeps the installers as artifacts, so a
+failing build shows before the tag; every release (**Actions → Bump version**, see [Development](development.md#releases)) builds
+them as well and attaches them to the GitHub release. The
 version comes from `apps/desktop/package.json`, which the bump keeps at the release's version. The
 .rpm is compressed with zstd at level 3 and the setup .exe with zlib (`tauri.conf.json`) instead
 of the bundler's defaults, zstd at level 19 and LZMA, which each took about four minutes,
@@ -181,10 +183,10 @@ CEF 154 no longer ships them, so every Linux package fails. On Linux,
 sources, with `apps/desktop/patches/*.patch` applied (once, into
 `src-tauri/target/patched-cli/`), and the desktop package's scripts use it: `tauri`
 (`cd apps/desktop && bun run tauri …`; the root has no such script), `desktop:dev` and
-`desktop:build` (the CI's `desktop` job builds it on `main`, so a release that runs on its
-tag and reads the cache of `main` finds it there instead of spending four minutes on it;
-both run on Ubuntu 24.04, and the cache key names the runner image, because a CLI built on a
-newer Ubuntu needs a newer glibc);
+`desktop:build` (the CI's `desktop` job and the nightly desktop build keep it in the cache of
+`main`, so a release that runs on its tag and reads that cache finds it there instead of spending
+four minutes on it; all of them run on Ubuntu 24.04, and the cache key names the runner image,
+because a CLI built on a newer Ubuntu needs a newer glibc);
 Windows and macOS use the published CLI. The script stops when a patch no longer applies to a
 new version: then check whether that release fixes the bug, and remove the
 patch as described in `apps/desktop/patches/README.md`.
