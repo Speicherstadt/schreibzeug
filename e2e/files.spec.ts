@@ -210,6 +210,51 @@ test.describe("files", () => {
     await expect(versions.locator('[data-version="3"]')).toContainText("aktuell");
   });
 
+  test("shows who saved a version and opens an older one to look at only", async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    const fileId = (await row(page, "hello.docx").getByRole("link").getAttribute("href"))?.split("/").at(-1);
+    // A second version, saved with the same session as from the editor.
+    const saved = await page.request.put(`/api/files/${fileId}/content`, { data: await readFile(helloDocx) });
+    expect(saved.ok()).toBe(true);
+    await page.reload();
+
+    await rowAction(page, "hello.docx", "Versionen");
+    const versions = page.getByRole("list", { name: "Versionen" });
+    await expect(versions.locator('[data-version="1"]')).toContainText("Anna Berger");
+    await expect(versions.locator('[data-version="2"]')).toContainText("Anna Berger");
+
+    // Looking at an old version joins no editing session and can save nothing.
+    const sockets: string[] = [];
+    page.on("websocket", (socket) => sockets.push(socket.url()));
+    await page.getByRole("link", { name: "Version 1 ansehen" }).click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}\\?version=1$`));
+    await expectEditorReady(page, errors);
+    const bar = page.getByRole("region", { name: "Ältere Version" });
+    await expect(bar).toContainText("Version 1 vom");
+    await expect(bar).toContainText("Anna Berger");
+    await expect(page.getByTestId("editor-status")).toContainText("Nur ansehen");
+    expect(sockets.filter((url) => url.includes("/api/collab/") || url.includes("/api/agent/"))).toEqual([]);
+
+    await bar.getByRole("button", { name: "Zur aktuellen Version" }).click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
+    await expectEditorReady(page, errors);
+    await expect(page.getByRole("region", { name: "Ältere Version" })).toHaveCount(0);
+
+    // Restoring from the view makes it the newest and opens that.
+    await page.goto(`/edit/${fileId}?version=1`);
+    await expectEditorReady(page, errors);
+    await page
+      .getByRole("region", { name: "Ältere Version" })
+      .getByRole("button", { name: "Wiederherstellen" })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
+    await expectEditorReady(page, errors);
+    const list = await (await page.request.get(`/api/files/${fileId}/versions`)).json();
+    expect(list[0]).toMatchObject({ number: 3, author: { name: "Anna Berger", token: false } });
+  });
+
   test("sorts by a column with the mouse and the keyboard, says so and keeps it", async ({
     page,
   }, testInfo) => {
