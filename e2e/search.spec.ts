@@ -87,6 +87,23 @@ test.describe("search", () => {
     await expect(page).toHaveURL(/\/search\?q=ab$/, { timeout: 200 });
   });
 
+  test("the slash typed with AltGr reaches the field, with Ctrl+Alt not", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    const field = page.getByRole("searchbox", { name: "Dateien suchen" });
+    // AltGr arrives as Ctrl+Alt on Windows; only the AltGraph state tells it from a shortcut.
+    const slash = (altGraph: boolean) =>
+      page.evaluate((modifierAltGraph) => {
+        const init = { key: "/", ctrlKey: true, altKey: true, bubbles: true, cancelable: true };
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { ...init, modifierAltGraph } as KeyboardEventInit),
+        );
+      }, altGraph);
+    await slash(false);
+    await expect(field).not.toBeFocused();
+    await slash(true);
+    await expect(field).toBeFocused();
+  });
+
   test("opens a folder it found", async ({ page }, testInfo) => {
     await openOwnFolder(page, testInfo);
     await createFolder(page, "Steuer 2026");

@@ -1,6 +1,7 @@
 import {
   folderListingSchema,
   nodeSchema,
+  SEARCH_LIMIT,
   searchResultSchema,
   sharedNodeSchema,
   shareSchema,
@@ -234,6 +235,16 @@ describe("search", () => {
     expect(await search(owner, "100%")).toEqual(["100% sicher.docx:owner"]);
     expect(await search(owner, "100")).toEqual(["100% sicher.docx:owner"]);
     expect((await call("/api/search?q=%20", owner)).status).toBe(400);
+  });
+
+  it("tells exactly SEARCH_LIMIT hits from more than that", async () => {
+    const { owner } = await people("L");
+    const many = async (prefix: string, count: number) => {
+      for (let index = 0; index < count; index++) await createFolder(owner, `${prefix} ${index}`);
+      return (await search(owner, prefix)).length;
+    };
+    // Exactly as many as the limit: nothing was cut, so the answer must differ from one with more.
+    expect(await many("Genau", SEARCH_LIMIT)).not.toBe(await many("Mehr", SEARCH_LIMIT + 1));
   });
 
   it("names the folders a result lies in, from where the user can see them", async () => {

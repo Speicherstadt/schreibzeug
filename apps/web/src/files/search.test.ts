@@ -75,9 +75,11 @@ describe("searchStatus", () => {
     expect(searchStatus({ searchable: true, loading: false, count: 12 })).toBe("12 Treffer");
   });
 
-  it("says when the server stopped at its limit", () => {
+  it("says when the server stopped at its limit, and only then", () => {
     expect(SEARCH_LIMIT).toBe(50);
-    expect(searchStatus({ searchable: true, loading: false, count: SEARCH_LIMIT })).toBe(
+    expect(searchStatus({ searchable: true, loading: false, count: 50 })).toBe("50 Treffer");
+    // The server sends one more than it shows when there are more (apps/server/src/files/search.ts).
+    expect(searchStatus({ searchable: true, loading: false, count: 51 })).toBe(
       "Nur die ersten 50 Treffer. Ein genauerer Begriff grenzt ein.",
     );
   });
