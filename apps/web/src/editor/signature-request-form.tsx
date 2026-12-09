@@ -105,7 +105,9 @@ export const RequestForm = ({ pages, imageOf, pending, failure, onSubmit, onCanc
           onPage={setPage}
           onAddField={() =>
             addField(
-              addedFieldPoint(signers[active]?.fields.filter((field) => field.page === page).length ?? 0),
+              addedFieldPoint(
+                signers.flatMap((signer) => signer.fields).filter((field) => field.page === page).length,
+              ),
             )
           }
         />
