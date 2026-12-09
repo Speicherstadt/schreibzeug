@@ -331,16 +331,23 @@ test("asks for signatures in order, the second person signs once the first has",
   await clickPage(page, 0.7, 0.85);
   await dialog.getByLabel("Der Reihe nach unterschreiben, Person 1 zuerst").check();
   await expect(dialog.getByRole("button", { name: "Person 1 nach oben" })).toBeDisabled();
-  await dialog.getByRole("button", { name: "Person 2 nach oben" }).click();
-  // Dora steht jetzt vorn, mit ihrem Feld; die gewählte Person ist mit ihr gewandert.
+  // Mit der Tastatur: Dora nach vorn; Fokus und gewählte Person wandern mit, ein Screenreader hört es.
+  await dialog.getByRole("button", { name: "Person 2 nach oben" }).focus();
+  await page.keyboard.press("Enter");
   await expect(dialog.getByLabel("Name von Person 1")).toHaveValue("Dora Engel");
   await expect(dialog.getByLabel("Person 1", { exact: true })).toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Person 1 nach unten" })).toBeFocused();
+  await expect(dialog.getByRole("status").filter({ hasText: "Dora" })).toHaveText(
+    "Dora Engel steht jetzt an Stelle 1.",
+  );
   expect(await violations(page), "form in order").toEqual([]);
   await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
 
   const request = dialog.getByTestId("signature-request");
   await expect(request).toContainText("der Reihe nach");
-  await expect(request.getByRole("listitem").filter({ hasText: "Dora Engel" })).toContainText("ist dran");
+  await expect(request.getByRole("listitem").filter({ hasText: "Dora Engel" })).toContainText(
+    "ist an der Reihe",
+  );
   await expect(request.getByRole("listitem").filter({ hasText: "Clara Diehl" })).toContainText("wartet");
   const [doraLink, claraLink] = await request
     .locator("[data-sign-link]")
@@ -355,7 +362,7 @@ test("asks for signatures in order, the second person signs once the first has",
     timeout: 90_000,
   });
   await expect(clara.getByTestId("signing-waiting")).toHaveText(
-    "Vor dir unterschreibt noch eine Person. Öffne diesen Link wieder, wenn du an der Reihe bist.",
+    /^Vor dir unterschreibt noch eine Person\. Öffne diesen Link wieder, wenn .+ dir sagt, dass du an der Reihe bist\.$/,
   );
   await expect(clara.getByRole("button", { name: "Unterschreiben …" })).toBeDisabled();
 

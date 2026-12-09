@@ -176,19 +176,19 @@ only (`apps/web/src/editor/use-signature-requests.tsx` and the `signature-*` fil
 are saved first: the request freezes the saved version, and the dialog shows its pages. For each
 person a name and an address; a click on a page places a field for the person chosen on the left,
 with its middle where the click was, about 6 cm wide on A4; a field can be dragged, or moved with
-the arrow keys and removed with Delete, and “Add field” places one without a mouse. With two people
-or more, “Sign in order, person 1 first” makes each wait for everyone before them; the arrows beside a
-person move them up or down. The page is the
-engine's picture of it (`PageCommands.render`), which the engine draws unturned
+the arrow keys and removed with Delete, and “Add field” places one without a mouse. With two
+people or more, “Sign in order, person 1 first” makes each wait for everyone before them; the
+arrows beside a person move them up or down, the focus moves along and a screen reader hears where
+they went. Schreibzeug tells no one when it is their turn: the owner passes on the links and tells
+the next person. The page is the engine's picture of it (`PageCommands.render`), which the engine draws unturned
 (pdf/src/file.js `CFile.getPage`; its view turns it, viewer.js `blitPageToCtx`): the dialog turns it
 by /Rotate and measures the fields on what is shown, as `shownPages` in `packages/pdf-sign` reads
 the page, so a field lands where it was placed. The picture shows the page's content without its
 form fields and annotations, which the engine draws apart; a page inserted in the editor since it
 was opened has no picture yet (it has no `originIndex`) and shows as a white page of its size.
-After “Request signatures” the request is listed with a
-link per person to copy and pass on (Schreibzeug sends no email), its state and each person's (in
-order: whose turn it is and who waits), the
-PDF as signed so far to download, “Cancel request”, and once it is done a link to the signed PDF.
+After “Request signatures” the request is listed with a link per person to copy and pass on
+(Schreibzeug sends no email), its state and each person's (in order: numbered, whose turn it is and
+who waits), the PDF as signed so far to download, “Cancel request”, and once it is done a link to the signed PDF.
 
 ![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The dialog “Request signatures” in the PDF editor: a request with its state and the link for the person to copy](screenshots/signature-request-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
@@ -218,9 +218,10 @@ PDF as signed so far to download, “Cancel request”, and once it is done a li
   update to the request's copy; the link then no longer holds. If two people sign at the same time,
   the second signature is put onto the first one's result (the copy moves on only from the state it
   was signed on). Declining ends the whole request: no other link holds. In a request in order
-  (`ordered`), a person signs only once everyone before them has (otherwise `409`); their link works
-  from the start, shows how many are still before them, without names, and lets them decline at any
-  time (`apps/server/test/signing-order.test.ts`).
+  (`ordered`), a person signs only once everyone before them has (otherwise `409`, checked again in
+  the transaction that records the signature); their link works from the start, shows how many are
+  still before them, without names, and lets them decline at any time
+  (`apps/server/test/signing-order.test.ts`).
 - **The end:** once everyone has signed, the signed PDF becomes a new file beside the original,
   “<Name> (unterschrieben).pdf” (numbered if the name is taken), in the same transaction as the
   last signature, and the request is completed. The
@@ -238,8 +239,9 @@ are (a button per page shows it), and names the level (a simple electronic signa
 written form of § 126a BGB). Beside it, on a phone below it with most of the screen, the PDF opens
 in the engine, read-only and without an editing session, as the request holds it, with the
 signatures before. In a request in order, someone whose turn has not come reads how many sign
-before them and that they should open the link again then; “Sign …” stays off. “Sign …” works once the PDF is open and opens the signature dialog of the editor,
-here without the last signature of this browser, which may be someone else's, and without keeping
+before them and to open the link again when the person who asked says it is their turn; until then
+“Sign …” stays off. Otherwise it works once the PDF is open and opens the signature dialog of the
+editor, here without the last signature of this browser, which may be someone else's, and without keeping
 the new one; “Sign and finish” sends the strokes. “Decline …” asks for an optional reason, says
 that the request then ends for everyone, and stays open with the reason until the server has it.
 Afterwards the page says what happened, with the focus on its heading, and nothing else: the link

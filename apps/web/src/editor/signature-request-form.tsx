@@ -1,7 +1,7 @@
 import { INVITE_DAYS, MAX_SIGNERS } from "@schreibzeug/files-api";
 import type { ShownPage } from "@schreibzeug/pdf-sign";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { daysLabel } from "../files/invite-links";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
@@ -142,11 +142,26 @@ type SignerRowsProps = {
 const SignerRows = ({ id, signers, problems, active, ordered, onActive, onChange }: SignerRowsProps) => {
   const change = (index: number, value: Partial<SignerDraft>) =>
     onChange(signers.map((signer, at) => (at === index ? { ...signer, ...value } : signer)));
-  // Die gewählte Person wandert mit.
+  // Was eben verschoben wurde: Ansage, und der Fokus wandert mit (sonst schöbe ein zweites Enter zurück).
+  const [moved, setMoved] = useState("");
+  const focusAfter = useRef<string | null>(null);
+  useEffect(() => {
+    if (!signers || !focusAfter.current) return;
+    document.getElementById(focusAfter.current)?.focus();
+    focusAfter.current = null;
+  }, [signers]);
   const move = (at: number, by: -1 | 1) => {
+    const to = at + by;
+    const signer = signers[at];
+    if (!signer) return;
     onChange(moveSigner(signers, at, by));
-    if (active === at) onActive(at + by);
-    else if (active === at + by) onActive(at);
+    if (active === at) onActive(to);
+    else if (active === to) onActive(at);
+    setMoved(m.signature_request_form_moved({ name: nameOf(signer, at), number: String(to + 1) }));
+    // Am Rand ist der Pfeil in diese Richtung aus; dann der andere.
+    const edge = by < 0 ? to === 0 : to === signers.length - 1;
+    const direction = by < 0 !== edge ? "up" : "down";
+    focusAfter.current = `${id}-${direction}-${to}`;
   };
   return (
     <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
@@ -176,6 +191,9 @@ const SignerRows = ({ id, signers, problems, active, ordered, onActive, onChange
           <Plus size={15} /> {m.signature_request_form_add_person()}
         </Button>
       )}
+      <p role="status" className="sr-only">
+        {moved}
+      </p>
     </fieldset>
   );
 };
@@ -245,8 +263,9 @@ const SignerRow = ({
           {m.signature_request_form_field_count({ count: String(signer.fields.length) })}
         </span>
         {movable && (
-          <span className="flex">
+          <span className="flex gap-1">
             <Button
+              id={`${id}-up-${at}`}
               variant="ghost"
               aria-label={m.signature_request_form_up({ number })}
               disabled={!movable.up}
@@ -255,6 +274,7 @@ const SignerRow = ({
               <ArrowUp size={15} />
             </Button>
             <Button
+              id={`${id}-down-${at}`}
               variant="ghost"
               aria-label={m.signature_request_form_down({ number })}
               disabled={!movable.down}

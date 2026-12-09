@@ -89,11 +89,12 @@ const RequestItem = ({ request, onCancel, onDownload }: RequestItemProps) => {
         {request.signers.map((signer, at) => (
           <li key={signer.token} className="flex flex-wrap items-center gap-2 text-sm">
             <span className="min-w-0 truncate">
+              {request.ordered && `${at + 1}. `}
               {signer.name} <span className="text-[var(--muted-foreground)]">{signer.email}</span>
             </span>
             {/* „offen“ nur, solange die Person noch unterschreiben kann. */}
             {(open || signer.status !== "pending") && (
-              <span className="text-xs text-[var(--muted-foreground)]">
+              <span className={`text-xs ${at === turn ? "font-medium" : "text-[var(--muted-foreground)]"}`}>
                 {turn === null || signer.status !== "pending"
                   ? SIGNER_STATUS[signer.status]()
                   : at === turn

@@ -67,8 +67,8 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         {waiting && (
           <p className="m-0 text-sm" data-testid="signing-waiting">
             {signing.waitingFor === 1
-              ? m.sign_page_waiting_one()
-              : m.sign_page_waiting({ count: String(signing.waitingFor) })}
+              ? m.sign_page_waiting_one({ requester: signing.requesterName })
+              : m.sign_page_waiting({ count: String(signing.waitingFor), requester: signing.requesterName })}
           </p>
         )}
         {/* Erst unterschreiben, wenn das PDF zu sehen ist. */}

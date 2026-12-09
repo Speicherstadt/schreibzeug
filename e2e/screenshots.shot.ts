@@ -108,8 +108,9 @@ const shareWithColleague = async (api: APIRequestContext, newContext: () => Prom
 };
 
 const SIGN_TOKEN = "Qw3rT7yU1iO5pA9sD2fG6hJ0kL4zX8cV";
+const SECOND_TOKEN = "Zx8cV4bN6mQ2wE9rT1yU5iO3pA7sD0fG";
 
-/** Anna asks Clara Diehl to sign the order form, with a link the same every run. */
+/** Anna asks Clara Diehl, then Dora Engel, to sign the order form in turn, with links the same every run. */
 const requestSignature = async (api: APIRequestContext) => {
   const root = (await (await api.get("/api/nodes?parent=root")).json()) as {
     children: { id: string; name: string; version: number | null }[];
@@ -120,11 +121,17 @@ const requestSignature = async (api: APIRequestContext) => {
     data: {
       version: form.version,
       days: 7,
+      ordered: true,
       signers: [
         {
           name: "Clara Diehl",
           email: "clara.diehl@example.org",
           fields: [{ page: 0, x: 0.55, y: 0.8, width: 0.3, height: 0.06 }],
+        },
+        {
+          name: "Dora Engel",
+          email: "dora.engel@example.org",
+          fields: [{ page: 0, x: 0.1, y: 0.8, width: 0.3, height: 0.06 }],
         },
       ],
     },
@@ -132,7 +139,8 @@ const requestSignature = async (api: APIRequestContext) => {
   expect(created.ok()).toBe(true);
   const at = before({ hours: 1 }).getTime();
   runSql([
-    { sql: "update signature_signers set token = ?", params: [SIGN_TOKEN] },
+    { sql: "update signature_signers set token = ? where position = 0", params: [SIGN_TOKEN] },
+    { sql: "update signature_signers set token = ? where position = 1", params: [SECOND_TOKEN] },
     {
       sql: "update signature_requests set created_at = ?, expires_at = ?",
       params: [at, at + 7 * 24 * 60 * 60 * 1000],
@@ -293,7 +301,7 @@ for (const scheme of schemes) {
         .getByRole("menuitem", { name: en("pdf_menus_annotate"), exact: true })
         .click();
       await page.getByRole("menuitem", { name: en("pdf_menus_request_signatures") }).click();
-      // The request Anna made for Clara (requestSignature above), with its link to pass on.
+      // The request Anna made for Clara and Dora in turn (requestSignature above), with the links to pass on.
       await expect(page.getByTestId("signature-request")).toHaveCount(1);
       await page.waitForTimeout(1_000);
       await shoot(page, "signature-request", scheme);
