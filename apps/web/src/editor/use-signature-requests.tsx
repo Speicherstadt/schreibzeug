@@ -36,11 +36,13 @@ export const useSignatureRequests = ({
   unsaved: boolean;
   save: () => Promise<boolean>;
 }): SignatureRequestsHandle => {
-  const { info, queries, commands, signatureRequests: api } = useFiles();
+  const { info, queries, signatureRequests: api } = useFiles();
   const queryClient = useQueryClient();
   const node = useQuery({ ...queries.node(fileId ?? ""), enabled: Boolean(fileId) });
   const [opened, setOpened] = useState(false);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
+  // Was eben geschah, für die Live-Region des Dialogs.
+  const [notice, setNotice] = useState<string | null>(null);
   const owner = info.mode === "server" && node.data?.role === "owner";
   const requests = useQuery({
     queryKey: requestsKey(fileId ?? ""),
@@ -49,29 +51,21 @@ export const useSignatureRequests = ({
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKey(fileId ?? "") });
 
-  const prepare = useMutation({
-    mutationFn: async (): Promise<Prepared> => {
-      if (!fileId) throw new Error(m.use_signature_requests_no_file());
-      if (unsaved && !(await save())) throw new Error(m.use_signature_requests_not_saved());
-      const current = await queryClient.fetchQuery({ ...queries.node(fileId), staleTime: 0 });
-      const version = current.version ?? 1;
-      const bytes = await commands.content(fileId, version);
-      const shown = await (await loadPdfSign()).shownPages(bytes);
-      if (!shown.ok) throw new Error(shown.error);
-      return { version, pages: shown.value };
-    },
-    onSuccess: setPrepared,
-  });
+  const prepare = usePrepare({ fileId, unsaved, save, onPrepared: setPrepared });
   const create = useMutation({
     mutationFn: (input: RequestInput & { version: number }) => api.create(fileId ?? "", input),
     onSuccess: async () => {
       setPrepared(null);
+      setNotice(m.signature_request_dialog_created());
       await refresh();
     },
   });
   const cancel = useMutation({
     mutationFn: (request: SignatureRequest) => api.cancel(request.id),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      setNotice(m.signature_request_dialog_cancelled());
+      await refresh();
+    },
   });
   const download = async (request: SignatureRequest) =>
     downloadBytes(await api.content(request.id), name, MIME.pdf);
@@ -82,6 +76,7 @@ export const useSignatureRequests = ({
     // Jedes Öffnen fragt neu: Inzwischen kann jemand unterschrieben haben.
     open: () => {
       setOpened(true);
+      setNotice(null);
       void refresh();
     },
     dialog: (
@@ -92,9 +87,11 @@ export const useSignatureRequests = ({
         preparing={prepare.isPending}
         creating={create.isPending}
         failure={failure ? messageOf(failure) : null}
+        notice={notice}
         editor={editor}
         onStart={() => {
           create.reset();
+          setNotice(null);
           prepare.mutate();
         }}
         onCreate={(input) => prepared && create.mutate({ ...input, version: prepared.version })}
@@ -108,4 +105,36 @@ export const useSignatureRequests = ({
       />
     ),
   };
+};
+
+/**
+ * Bereitet einen neuen Vorgang vor: speichert, was noch nicht gespeichert ist, und liest die Seiten der
+ * gespeicherten Version, die der Vorgang einfriert.
+ */
+const usePrepare = ({
+  fileId,
+  unsaved,
+  save,
+  onPrepared,
+}: {
+  fileId: string | undefined;
+  unsaved: boolean;
+  save: () => Promise<boolean>;
+  onPrepared: (prepared: Prepared) => void;
+}) => {
+  const { queries, commands } = useFiles();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<Prepared> => {
+      if (!fileId) throw new Error(m.use_signature_requests_no_file());
+      if (unsaved && !(await save())) throw new Error(m.use_signature_requests_not_saved());
+      const current = await queryClient.fetchQuery({ ...queries.node(fileId), staleTime: 0 });
+      const version = current.version ?? 1;
+      const bytes = await commands.content(fileId, version);
+      const shown = await (await loadPdfSign()).shownPages(bytes);
+      if (!shown.ok) throw new Error(shown.error);
+      return { version, pages: shown.value };
+    },
+    onSuccess: onPrepared,
+  });
 };

@@ -6,9 +6,10 @@ const DPI = 96;
 
 /**
  * Ein Bild der Seite, wie ein Leser sie zeigt. Die Engine malt die Seite ungedreht
- * (pdf/src/file.js `CFile.getPage`; die Drehung wendet erst ihre Ansicht an, viewer.js `Rotate`),
+ * (pdf/src/file.js `CFile.getPage`; die Drehung wendet erst ihre Ansicht an, viewer.js `blitPageToCtx`),
  * also wird hier um /Rotate im Uhrzeigersinn gedreht (ISO 32000-1 Tabelle 30), wie pdf-sign die
- * Felder liest (`shownPages`). Null, wenn die Engine die Seite nicht malt.
+ * Felder liest (`shownPages`). Null, wenn die Engine die Seite nicht malt: Eine Seite, die im selben
+ * Lauf eingefügt wurde, hat kein `originIndex` (pdf/src/document.js), `getPage` gibt dann null.
  */
 export const shownPageImage = (pages: PdfEditor["pages"], index: number, shown: ShownPage): string | null => {
   const drawn = pages.render(index, DPI);

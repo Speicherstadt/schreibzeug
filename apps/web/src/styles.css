@@ -29,6 +29,10 @@
   --md-muted: #f0fdfa;
   --txt: #57534e;
   --txt-muted: #f5f5f4;
+  /* Paper: a page of a document is white in both themes, so what is drawn on it keeps to these. */
+  --paper: #ffffff;
+  --paper-ink: #09090b;
+  --paper-muted: #52525b;
 }
 
 :root[data-theme="dark"] {

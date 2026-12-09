@@ -34,3 +34,53 @@ export const moveField = (field: SignatureField, dx: number, dy: number): Signat
   x: round(clamp(field.x + dx, 0, 1 - field.width)),
   y: round(clamp(field.y + dy, 0, 1 - field.height)),
 });
+
+/** Eine Person, wie das Formular sie hält, bevor der Vorgang angelegt ist. */
+export type SignerDraft = { name: string; email: string; fields: SignatureField[] };
+
+export const emptySigner = (): SignerDraft => ({ name: "", email: "", fields: [] });
+
+/** Was einer Person noch fehlt, die erste Lücke zuerst; null, wenn sie vollständig ist. */
+export type SignerProblem = "name" | "email" | "fields";
+
+/** Eine Adresse, wie Formulare sie prüfen; die genaue Prüfung macht der Server (files-api). */
+const looksLikeEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+
+export const problemOf = (signer: SignerDraft): SignerProblem | null => {
+  if (!signer.name.trim()) return "name";
+  if (!looksLikeEmail(signer.email)) return "email";
+  return signer.fields.length === 0 ? "fields" : null;
+};
+
+/** Ein Feld mit Person und Stelle, für die Seite, die gezeigt wird. */
+export type PlacedField = { signer: number; index: number; field: SignatureField; name: string };
+
+export const placedOn = (
+  signers: SignerDraft[],
+  page: number,
+  nameOf: (signer: SignerDraft, index: number) => string,
+): PlacedField[] =>
+  signers.flatMap((signer, at) =>
+    signer.fields.flatMap((field, index) =>
+      field.page === page ? [{ signer: at, index, field, name: nameOf(signer, at) }] : [],
+    ),
+  );
+
+/** Die Personen mit dem Feld geändert oder, bei null, entfernt. */
+export const changeField = (
+  signers: SignerDraft[],
+  placed: Pick<PlacedField, "signer" | "index">,
+  change: (field: SignatureField) => SignatureField | null,
+): SignerDraft[] =>
+  signers.map((signer, at) =>
+    at !== placed.signer
+      ? signer
+      : {
+          ...signer,
+          fields: signer.fields.flatMap((field, index) => {
+            if (index !== placed.index) return [field];
+            const changed = change(field);
+            return changed ? [changed] : [];
+          }),
+        },
+  );

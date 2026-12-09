@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { FIELD_HEIGHT, FIELD_WIDTH, fieldAt, moveField } from "./signature-fields";
+import {
+  changeField,
+  FIELD_HEIGHT,
+  FIELD_WIDTH,
+  fieldAt,
+  moveField,
+  placedOn,
+  problemOf,
+} from "./signature-fields";
 
 describe("fields on a page", () => {
   it("are placed with their middle where the page was clicked", () => {
@@ -25,5 +33,30 @@ describe("fields on a page", () => {
     expect(moveField(field, 0.1, -0.1)).toMatchObject({ x: 0.45, y: 0.365 });
     expect(moveField(field, 5, 5)).toMatchObject({ x: 0.7, y: 0.93 });
     expect(moveField(field, -5, -5)).toMatchObject({ x: 0, y: 0 });
+  });
+});
+
+describe("the people of a request", () => {
+  const field = { page: 0, x: 0.1, y: 0.1, width: 0.3, height: 0.05 };
+  it("say what is missing, the first gap first", () => {
+    expect(problemOf({ name: " ", email: "a@b.de", fields: [field] })).toBe("name");
+    expect(problemOf({ name: "Anna", email: "anna@", fields: [field] })).toBe("email");
+    expect(problemOf({ name: "Anna", email: "anna@example.org", fields: [] })).toBe("fields");
+    expect(problemOf({ name: "Anna", email: "anna@example.org", fields: [field] })).toBeNull();
+  });
+
+  it("show the fields of one page and change or remove one", () => {
+    const signers = [
+      { name: "Anna", email: "", fields: [field, { ...field, page: 1 }] },
+      { name: "", email: "", fields: [{ ...field, x: 0.5 }] },
+    ];
+    const placed = placedOn(signers, 0, (signer, at) => signer.name || `Person ${at + 1}`);
+    expect(placed.map(({ signer, index, name }) => [signer, index, name])).toEqual([
+      [0, 0, "Anna"],
+      [1, 0, "Person 2"],
+    ]);
+    const moved = changeField(signers, { signer: 1, index: 0 }, (current) => moveField(current, 0.1, 0));
+    expect(moved[1]?.fields[0]?.x).toBeCloseTo(0.6, 5);
+    expect(changeField(signers, { signer: 0, index: 1 }, () => null)[0]?.fields).toEqual([field]);
   });
 });

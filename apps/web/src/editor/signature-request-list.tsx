@@ -1,5 +1,6 @@
 import type { SignatureRequest, SignatureRequestStatus, SignerStatus } from "@schreibzeug/files-api";
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { CopyButton } from "../files/invite-links";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
@@ -34,61 +35,89 @@ export type RequestListProps = {
 export const RequestList = ({ requests, onCancel, onDownload }: RequestListProps) => (
   <ul className="m-0 flex list-none flex-col gap-4 p-0" aria-label={m.signature_request_list_label()}>
     {requests.map((request) => (
-      <li
-        key={request.id}
-        data-testid="signature-request"
-        className="flex flex-col gap-2 rounded-md border border-[var(--border)] p-3"
-      >
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium" data-testid="signature-request-status">
-            {REQUEST_STATUS[request.status]()}
-          </span>
-          <span className="text-xs text-[var(--muted-foreground)]">
-            {m.signature_request_list_dates({
-              created: formatDay(request.createdAt),
-              until: formatDay(request.expiresAt),
-            })}
-          </span>
-          <span className="flex-1" />
-          <Button variant="ghost" onClick={() => onDownload(request)}>
-            {m.signature_request_list_download()}
-          </Button>
-          {request.status === "open" && (
-            <Button variant="outline" onClick={() => onCancel(request)}>
-              {m.signature_request_list_cancel()}
-            </Button>
-          )}
-        </div>
-        <ul className="m-0 flex list-none flex-col gap-1 p-0">
-          {request.signers.map((signer) => (
-            <li key={signer.token} className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="min-w-0 truncate">
-                {signer.name} <span className="text-[var(--muted-foreground)]">{signer.email}</span>
-              </span>
-              <span className="text-xs text-[var(--muted-foreground)]">{SIGNER_STATUS[signer.status]()}</span>
-              <span className="flex-1" />
-              {request.status === "open" && signer.status === "pending" && (
-                <>
-                  <input
-                    readOnly
-                    value={signUrl(signer.token)}
-                    aria-label={m.signature_request_list_link({ name: signer.name })}
-                    data-sign-link={signer.token}
-                    className="h-8 w-56 min-w-0 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 font-mono text-xs"
-                    onFocus={(event) => event.currentTarget.select()}
-                  />
-                  <CopyButton url={signUrl(signer.token)} />
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-        {request.resultFileId && (
-          <Link to="/edit/$fileId" params={{ fileId: request.resultFileId }} className="text-sm">
-            {m.signature_request_list_result()}
-          </Link>
-        )}
-      </li>
+      <RequestItem key={request.id} request={request} onCancel={onCancel} onDownload={onDownload} />
     ))}
   </ul>
 );
+
+type RequestItemProps = Omit<RequestListProps, "requests"> & { request: SignatureRequest };
+
+/** Ein Vorgang; Abbrechen fragt erst nach, denn danach gilt keiner seiner Links mehr. */
+const RequestItem = ({ request, onCancel, onDownload }: RequestItemProps) => {
+  const [confirming, setConfirming] = useState(false);
+  const open = request.status === "open";
+  return (
+    <li
+      data-testid="signature-request"
+      className="flex flex-col gap-2 rounded-md border border-[var(--border)] p-3"
+    >
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-medium" data-testid="signature-request-status">
+          {REQUEST_STATUS[request.status]()}
+        </span>
+        <span className="text-xs text-[var(--muted-foreground)]">
+          {m.signature_request_list_dates({
+            created: formatDay(request.createdAt),
+            until: formatDay(request.expiresAt),
+          })}
+        </span>
+        <span className="flex-1" />
+        <Button variant="ghost" onClick={() => onDownload(request)}>
+          {m.signature_request_list_download()}
+        </Button>
+        {open && !confirming && (
+          <Button variant="ghost" onClick={() => setConfirming(true)}>
+            {m.signature_request_list_cancel()}
+          </Button>
+        )}
+      </div>
+      {open && confirming && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md bg-[var(--muted)] p-2 text-sm">
+          <span className="flex-1">{m.signature_request_list_confirm()}</span>
+          <Button variant="ghost" onClick={() => setConfirming(false)}>
+            {m.signature_request_list_confirm_no()}
+          </Button>
+          <Button variant="primary" onClick={() => onCancel(request)}>
+            {m.signature_request_list_confirm_yes()}
+          </Button>
+        </div>
+      )}
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {request.signers.map((signer) => (
+          <li key={signer.token} className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="min-w-0 truncate">
+              {signer.name} <span className="text-[var(--muted-foreground)]">{signer.email}</span>
+            </span>
+            {/* „offen“ nur, solange die Person noch unterschreiben kann. */}
+            {(open || signer.status !== "pending") && (
+              <span className="text-xs text-[var(--muted-foreground)]">{SIGNER_STATUS[signer.status]()}</span>
+            )}
+            <span className="flex-1" />
+            {open && signer.status === "pending" && (
+              <>
+                <input
+                  readOnly
+                  value={signUrl(signer.token)}
+                  aria-label={m.signature_request_list_link({ name: signer.name })}
+                  data-sign-link={signer.token}
+                  className="h-8 w-56 min-w-0 max-w-full rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 font-mono text-xs"
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+                <CopyButton url={signUrl(signer.token)} />
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {request.resultFileId && (
+        <Link
+          to="/edit/$fileId"
+          params={{ fileId: request.resultFileId }}
+          className="self-start text-sm underline underline-offset-2 hover:text-[var(--muted-foreground)]"
+        >
+          {m.signature_request_list_result()}
+        </Link>
+      )}
+    </li>
+  );
+};

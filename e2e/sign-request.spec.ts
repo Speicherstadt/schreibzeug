@@ -100,7 +100,7 @@ test("the owner requests signatures, passes on the links, and gets the signed PD
   await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
   await dialog.getByLabel("Name von Person 2").fill("Dora Engel");
   await dialog.getByLabel("E-Mail-Adresse von Person 2").fill("dora@example.org");
-  await dialog.getByLabel("Felder für Person 2 setzen").check();
+  await dialog.getByLabel("Person 2", { exact: true }).check();
   await dialog.getByRole("button", { name: "Nächste Seite" }).click();
   await expect(dialog.getByText("Seite 2 von 2")).toBeVisible();
   await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
@@ -176,8 +176,14 @@ test("cancelling a request ends its links", async ({ page, browser, baseURL }, t
   await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
   await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
   const link = await dialog.locator("[data-sign-link]").inputValue();
-  await dialog.getByRole("button", { name: "Vorgang abbrechen" }).click();
+  await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
+  // Erst die Nachfrage; „Nein“ lässt den Vorgang, wie er ist.
+  await dialog.getByRole("button", { name: "Nein", exact: true }).click();
+  await expect(dialog.getByTestId("signature-request-status")).toHaveText("Offen");
+  await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
+  await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
   await expect(dialog.getByTestId("signature-request-status")).toHaveText("Abgebrochen");
+  await expect(dialog.getByRole("status")).toHaveText("Vorgang abgebrochen; seine Links gelten nicht mehr.");
   await expect(dialog.locator("[data-sign-link]")).toHaveCount(0);
   const guest = await (
     await browser.newContext({ ...(baseURL ? { baseURL } : {}), locale: "de-DE" })
@@ -202,6 +208,9 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Neuer Vorgang …" }).click();
     await page.getByRole("button", { name: "Feld hinzufügen" }).click();
     expect(await violations(page), "form").toEqual([]);
+    // Auf dem Handy: dieselbe Prüfung, mit Zielgröße der Knöpfe (2.5.8).
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await violations(page), "form on a phone").toEqual([]);
   });
 }
 
@@ -230,4 +239,76 @@ test("someone the PDF is only shared with does not get to request signatures", a
   await editorPage.getByRole("menubar").getByRole("menuitem", { name: "Kommentieren", exact: true }).click();
   await expect(editorPage.getByRole("menuitem", { name: "Digital signieren …" })).toBeVisible();
   await expect(editorPage.getByRole("menuitem", { name: "Unterschriften anfordern …" })).toHaveCount(0);
+});
+
+test("says at each person what is missing, and focuses the first gap", async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
+  await openPdf(page, testInfo, formular, "formular.pdf");
+  await openRequests(page);
+  const dialog = page.getByRole("dialog", { name: "Unterschriften anfordern" });
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@");
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+  await expect(dialog.getByText("Person 1: Die E-Mail-Adresse fehlt oder ist nicht gültig.")).toBeVisible();
+  await expect(dialog.getByLabel("E-Mail-Adresse von Person 1")).toBeFocused();
+  await expect(dialog.getByLabel("E-Mail-Adresse von Person 1")).toHaveAttribute("aria-invalid", "true");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await expect(dialog.getByText("Person 1: Setze mindestens ein Feld auf eine Seite.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Vorgang angelegt. Gib die Links unten weiter.");
+});
+
+test("turns a page the way a reader does: what is top left of the page goes top right at 90°", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  // Ein schwarzes Quadrat oben links der ungedrehten Seite (600 × 400); um 90° im Uhrzeigersinn gedreht
+  // (Tabelle 30) liegt es oben rechts.
+  const doc = await PDFDocument.create();
+  const turned = doc.addPage([600, 400]);
+  turned.drawRectangle({ x: 0, y: 300, width: 100, height: 100 });
+  turned.setRotation(degrees(90));
+  const path = testInfo.outputPath("ecke.pdf");
+  const { writeFile } = await import("node:fs/promises");
+  await writeFile(path, await doc.save());
+  await openPdf(page, testInfo, path, "ecke.pdf");
+  await openRequests(page);
+  await page.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  const image = page.getByTestId("field-page").locator("img");
+  await expect(image).toBeVisible();
+  const corners = await image.evaluate((img) => {
+    const picture = img as HTMLImageElement;
+    const canvas = document.createElement("canvas");
+    canvas.width = picture.naturalWidth;
+    canvas.height = picture.naturalHeight;
+    const context = canvas.getContext("2d");
+    context?.drawImage(picture, 0, 0);
+    const at = (x: number, y: number) =>
+      context?.getImageData(x * canvas.width, y * canvas.height, 1, 1).data[0];
+    return { topLeft: at(0.05, 0.05), topRight: at(0.95, 0.05), bottomLeft: at(0.05, 0.95) };
+  });
+  expect(corners.topRight).toBeLessThan(80);
+  expect(corners.topLeft).toBeGreaterThan(200);
+  expect(corners.bottomLeft).toBeGreaterThan(200);
+});
+
+test("offers a page inserted since the PDF was opened as a white page to place fields on", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await openPdf(page, testInfo, formular, "formular.pdf");
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Seiten", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Leere Seite danach/ }).click();
+  await expect(page.getByTestId("pdf-position")).toHaveText(/von 3/);
+  await openRequests(page);
+  const dialog = page.getByRole("dialog", { name: "Unterschriften anfordern" });
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByRole("button", { name: "Nächste Seite" }).click();
+  await expect(dialog.getByText("Seite 2 von 3")).toBeVisible();
+  const blank = dialog.getByRole("img", { name: /^Seite 2:/ });
+  await expect(blank).toBeVisible();
+  await blank.click();
+  await expect(dialog.getByTestId("signature-field")).toHaveCount(1);
 });

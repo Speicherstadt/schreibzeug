@@ -178,9 +178,12 @@ person a name and an address; a click on a page places a field for the person ch
 with its middle where the click was, about 6 cm wide on A4; a field can be dragged, or moved with
 the arrow keys and removed with Delete, and “Add field” places one without a mouse. The page is the
 engine's picture of it (`PageCommands.render`), which the engine draws unturned
-(pdf/src/file.js `CFile.getPage`; its view turns it, viewer.js `Rotate`): the dialog turns it by
-/Rotate and measures the fields on what is shown, as `shownPages` in `packages/pdf-sign` reads the
-page, so a field lands where it was placed. After “Request signatures” the request is listed with a
+(pdf/src/file.js `CFile.getPage`; its view turns it, viewer.js `blitPageToCtx`): the dialog turns it
+by /Rotate and measures the fields on what is shown, as `shownPages` in `packages/pdf-sign` reads
+the page, so a field lands where it was placed. The picture shows the page's content without its
+form fields and annotations, which the engine draws apart; a page inserted in the editor since it
+was opened has no picture yet (it has no `originIndex`) and shows as a white page of its size.
+After “Request signatures” the request is listed with a
 link per person to copy and pass on (Schreibzeug sends no email), its state and each person's, the
 PDF as signed so far to download, “Cancel request”, and once it is done a link to the signed PDF.
 

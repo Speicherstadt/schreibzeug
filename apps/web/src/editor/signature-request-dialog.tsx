@@ -21,6 +21,8 @@ export type RequestDialogProps = {
   preparing: boolean;
   creating: boolean;
   failure: string | null;
+  /** Was eben geschah (angelegt, abgebrochen), für die Live-Region. */
+  notice: string | null;
   editor: PdfEditor;
   onStart: () => void;
   onCreate: (input: RequestInput) => void;
