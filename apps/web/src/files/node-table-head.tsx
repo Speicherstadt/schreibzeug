@@ -14,7 +14,13 @@ type HeadProps = { sort: Sort | null; onSort: (sort: Sort) => void };
 
 const Arrow = ({ sort, column }: { sort: Sort | null; column: SortColumn }) => {
   if (sort?.column !== column)
-    return <ArrowUpDown size={13} aria-hidden className="opacity-0 group-hover/sort:opacity-60" />;
+    return (
+      <ArrowUpDown
+        size={13}
+        aria-hidden
+        className="opacity-0 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60"
+      />
+    );
   return sort.direction === "asc" ? <ArrowUp size={13} aria-hidden /> : <ArrowDown size={13} aria-hidden />;
 };
 
@@ -34,7 +40,7 @@ const SortHeader = ({
       onClick={() => onSort(nextSort(sort, column))}
       className={`group/sort inline-flex h-8 items-center gap-1 rounded-md px-1 hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--foreground)] ${TOUCH_SIZE} ${
         sort?.column === column ? "text-[var(--foreground)]" : ""
-      } ${column === "size" ? "flex-row-reverse" : ""}`}
+      } ${column === "size" ? "-mr-1 flex-row-reverse" : column === "changed" ? "-ml-1" : ""}`}
     >
       {COLUMN_LABELS[column]()}
       <Arrow sort={sort} column={column} />
@@ -42,15 +48,23 @@ const SortHeader = ({
   </th>
 );
 
+/** "Sortieren: Größe, absteigend", or only "Sortieren" while the list is in the server's order. */
+const sortLabel = (sort: Sort | null): string =>
+  sort
+    ? (sort.direction === "asc" ? m.node_table_sort_asc : m.node_table_sort_desc)({
+        column: COLUMN_LABELS[sort.column](),
+      })
+    : m.node_table_sort();
+
 /**
  * On a phone the date and the size have no column: the order is chosen from a menu, the column
- * first and then the direction.
+ * first and then the direction. The button shows the order, as the hidden heads cannot.
  */
 const SortMenu = ({ sort, onSort }: HeadProps) => {
   const column = sort?.column ?? "name";
   return (
     <MenuButton
-      label={m.node_table_sort()}
+      label={sortLabel(sort)}
       variant="ghost"
       touch
       align="right"
@@ -69,7 +83,14 @@ const SortMenu = ({ sort, onSort }: HeadProps) => {
         })),
       ]}
     >
-      <ArrowUpDown size={15} />
+      {sort ? (
+        <>
+          <span className="text-xs">{COLUMN_LABELS[sort.column]()}</span>
+          {sort.direction === "asc" ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
+        </>
+      ) : (
+        <ArrowUpDown size={15} />
+      )}
     </MenuButton>
   );
 };

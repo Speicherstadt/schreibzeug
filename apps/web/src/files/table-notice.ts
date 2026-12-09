@@ -3,15 +3,22 @@ import { createContext, useContext } from "react";
 /**
  * How a message about the list is given: `said` only to a screen reader (the new order, which the
  * arrows already show), `shown` also on the page (a copy, which may land in another folder),
- * `error` on the page as an alert.
+ * `error` on the page as an alert that stays until it is closed or the next action succeeds.
  */
 export type NoticeLook = "said" | "shown" | "error";
 export type Notice = { text: string; look: NoticeLook };
 
 /**
- * Tells the list's one message line (node-table.tsx) what to say. It stays above the table, so a
- * message is seen and heard even when the row it came from is gone or its buttons are faded out.
+ * What a row tells its table (node-table.tsx): a message for the line above the table, seen and
+ * heard even when the row is gone or its buttons are faded out, and that a node is about to leave
+ * the list, so the focus then goes on to the next row instead of the top of the page (an error
+ * after it keeps the row, and the focus where it is).
  */
-export const TableNotice = createContext<(notice: Notice) => void>(() => {});
+export type TableContext = {
+  announce: (notice: Notice) => void;
+  leaving: (id: string) => void;
+};
+
+export const TableNotice = createContext<TableContext>({ announce: () => {}, leaving: () => {} });
 
 export const useTableNotice = () => useContext(TableNotice);

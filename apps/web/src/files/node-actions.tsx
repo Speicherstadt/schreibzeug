@@ -29,8 +29,9 @@ type ActionDialog = "rename" | "move" | "versions" | "share";
  */
 export const NodeActions = ({ node, renamable = true }: { node: FileNode; renamable?: boolean }) => {
   const { commands, info } = useFiles();
-  const announce = useTableNotice();
-  const failed = (error: unknown) => announce({ look: "error", text: messageOf(error) });
+  const { announce, leaving } = useTableNotice();
+  const failed = (message: (texts: { name: string; reason: string }) => string) => (error: unknown) =>
+    announce({ look: "error", text: message({ name: node.name, reason: messageOf(error) }) });
   const [dialog, setDialog] = useState<ActionDialog | null>(null);
   const close = () => setDialog(null);
   const rename = useFileMutation((name: string) => commands.update(node.id, { name }));
@@ -53,7 +54,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
         onSelect: () =>
           download.mutate(undefined, {
             onSuccess: (bytes) => downloadBytes(bytes, node.name, node.mime ?? "application/octet-stream"),
-            onError: failed,
+            onError: failed(m.node_actions_download_failed),
           }),
       }),
       ...item(file, {
@@ -71,7 +72,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
                     ? m.node_actions_copied({ name: created.name })
                     : m.node_actions_copied_into({ name: created.name, place: rootLabel(info) }),
               }),
-            onError: failed,
+            onError: failed(m.node_actions_copy_failed),
           }),
       }),
     ],
@@ -84,7 +85,16 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
       label: m.node_actions_trash(),
       danger: true,
       disabled: trash.isPending,
-      onSelect: () => trash.mutate([]),
+      onSelect: () => {
+        // Before the request: once the list has refreshed, this row and its callbacks are gone.
+        leaving(node.id);
+        trash
+          .mutateAsync([])
+          .then(
+            () => announce({ look: "shown", text: m.node_actions_trashed({ name: node.name }) }),
+            failed(m.node_actions_trash_failed),
+          );
+      },
     }),
   ];
   const more = m.node_actions_more({ name: node.name });

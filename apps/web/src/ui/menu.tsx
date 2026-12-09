@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, type ButtonProps, TOUCH_SIZE } from "./button";
 import { moveFocus } from "./menu-keys";
 import { popoverPanel, usePopover } from "./use-popover";
@@ -131,9 +131,32 @@ export type MenuButtonProps = Omit<ButtonProps, "onClick" | "children"> & {
   touch?: boolean;
 };
 
+/** Keys that open a menu button's menu at its first entry (WAI-ARIA APG, menu button). */
+const OPENING_KEYS = new Set(["Enter", " ", "ArrowDown"]);
+
 /**
- * A button that opens a menu under it. After a choice the focus goes back to the button, so the
- * keyboard goes on from where it was (a dialog the choice opens hands it back there, too).
+ * Whether the open menu goes up: asked for, or measured after it opened, when it would end below
+ * the window and fits above the button (the last row of a list on a phone).
+ */
+const useUpwards = (open: boolean, up: boolean) => {
+  const panel = useRef<HTMLDivElement>(null);
+  const [flipped, setFlipped] = useState(false);
+  useLayoutEffect(() => {
+    if (!open) {
+      setFlipped(false);
+      return;
+    }
+    const box = panel.current?.getBoundingClientRect();
+    const button = panel.current?.parentElement?.getBoundingClientRect();
+    if (box && button && box.bottom > window.innerHeight && button.top - box.height > 0) setFlipped(true);
+  }, [open]);
+  return { panel, upwards: up || flipped };
+};
+
+/**
+ * A button that opens a menu under it. Opened with Enter, Space or down, the first entry has the
+ * focus; after a choice or Escape the focus goes back to the button, so the keyboard goes on from
+ * where it was (a dialog the choice opens hands it back there, too).
  */
 export const MenuButton = ({
   label,
@@ -145,9 +168,16 @@ export const MenuButton = ({
   className = "",
   ...button
 }: MenuButtonProps) => {
-  const { open, toggle, close, ref } = usePopover();
   const trigger = useRef<HTMLButtonElement>(null);
-  const position = `${align === "right" ? "right-0 left-auto" : ""} ${up ? "top-auto bottom-9" : ""} ${touch && !up ? "max-sm:top-12" : ""}`;
+  const { open, toggle, close, ref } = usePopover(trigger);
+  const [byKeys, setByKeys] = useState(false);
+  const { panel, upwards } = useUpwards(open, up);
+  const vertical = upwards
+    ? `top-auto bottom-9 ${touch ? "max-sm:bottom-12" : ""}`
+    : touch
+      ? "max-sm:top-12"
+      : "";
+  const position = `${align === "right" ? "right-0 left-auto" : ""} ${vertical}`;
   const done = () => {
     close();
     trigger.current?.focus();
@@ -159,15 +189,24 @@ export const MenuButton = ({
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={toggle}
+        onClick={() => {
+          setByKeys(false);
+          toggle();
+        }}
+        onKeyDown={(event) => {
+          if (open || !OPENING_KEYS.has(event.key)) return;
+          event.preventDefault();
+          setByKeys(true);
+          toggle();
+        }}
         className={`${touch ? TOUCH_SIZE : ""} ${className}`}
         {...button}
       >
         {children}
       </Button>
       {open && (
-        <div data-panel className={`${popoverPanel} ${position}`}>
-          <MenuList label={label} groups={groups} onDone={done} />
+        <div ref={panel} data-panel className={`${popoverPanel} ${position}`}>
+          <MenuList label={label} groups={groups} onDone={done} focusFirst={byKeys} />
         </div>
       )}
     </div>

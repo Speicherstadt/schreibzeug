@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * Open state for a small menu next to its button. It closes on a click elsewhere and on Escape. A
  * click into the document lands in the engine's iframe and never reaches this document; the window
- * losing focus stands for it.
+ * losing focus stands for it. With `returnTo`, Escape puts the focus back there (the button that
+ * opened it), as it would otherwise fall to the page when the menu goes.
  */
-export const usePopover = () => {
+export const usePopover = (returnTo?: RefObject<HTMLElement | null>) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -17,7 +18,9 @@ export const usePopover = () => {
       if (!ref.current?.contains(event.target as Node)) close();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      if (event.key !== "Escape") return;
+      if (ref.current?.contains(document.activeElement)) returnTo?.current?.focus();
+      close();
     };
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -27,7 +30,7 @@ export const usePopover = () => {
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("blur", close);
     };
-  }, [open, close]);
+  }, [open, close, returnTo]);
 
   return { open, toggle, close, ref };
 };

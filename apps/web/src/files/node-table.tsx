@@ -1,18 +1,18 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useFiles } from "../api/context";
 import { formatChanged, formatSize, isEditable, kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
-import { useNotice } from "../ui/use-notice";
 import { FileBadge } from "./file-badge";
 import { COLUMN_LABELS, NodeTableHead } from "./node-table-head";
 import { SERVER_SORT, type Sort, type SortList, sortNodes, sortStorage } from "./sort";
-import { type Notice, TableNotice } from "./table-notice";
+import { TableMessages, useTableMessages } from "./table-messages";
+import { TableNotice } from "./table-notice";
 
 export type NodeTableProps<N extends FileNode> = {
   nodes: N[];
-  /** The buttons at the end of a row, shown on hover and focus. */
+  /** The buttons at the end of a row; with a mouse, shown on hover and focus. */
   actions: (node: N) => ReactNode;
   /** A second line under the name, e.g. who shared it. */
   detail?: (node: N) => ReactNode;
@@ -66,7 +66,7 @@ const NodeName = ({ node, openable }: { node: FileNode; openable: boolean }) => 
 /**
  * Folders and files as a table: name, last change, size, and the row's actions. The heads sort it;
  * one live region above it, there before anything changes, says the new order and what a row's
- * action did (table-notice.ts).
+ * action did (table-messages.tsx).
  */
 export const NodeTable = <N extends FileNode>({
   nodes,
@@ -77,32 +77,23 @@ export const NodeTable = <N extends FileNode>({
   list,
 }: NodeTableProps<N>) => {
   const [sort, setSort] = useSort(list);
-  const [notice, announce] = useNotice<Notice>();
+  const body = useRef<HTMLTableSectionElement>(null);
+  const sorted = sortNodes(nodes, sort);
+  const { notice, failure, dismiss, context } = useTableMessages(sorted, body);
   const onSort = (next: Sort) => {
     setSort(next);
-    announce({ text: sortedText(next), look: "said" });
+    context.announce({ text: sortedText(next), look: "said" });
   };
   return (
-    <TableNotice.Provider value={announce}>
-      <p
-        role="status"
-        data-testid="node-table-status"
-        className={notice?.look === "shown" ? "m-0 text-sm text-[var(--muted-foreground)]" : "sr-only"}
-      >
-        {notice && notice.look !== "error" ? notice.text : ""}
-      </p>
-      {notice?.look === "error" && (
-        <p role="alert" className="m-0 text-sm text-red-700 dark:text-red-300">
-          {notice.text}
-        </p>
-      )}
+    <TableNotice.Provider value={context}>
+      <TableMessages notice={notice} failure={failure} onDismiss={dismiss} />
       {nodes.length === 0 ? (
         <div className="py-16 text-center text-sm text-[var(--muted-foreground)]">{empty}</div>
       ) : (
         <table className="w-full table-fixed border-collapse text-sm" data-testid="node-table">
           <NodeTableHead sort={sort} onSort={onSort} />
-          <tbody>
-            {sortNodes(nodes, sort).map((node) => (
+          <tbody ref={body}>
+            {sorted.map((node) => (
               <NodeRow key={node.id} node={node} actions={actions} detail={detail} openable={openable} />
             ))}
           </tbody>
@@ -125,6 +116,7 @@ const NodeRow = <N extends FileNode>({
 }) => (
   <tr
     data-node={node.name}
+    data-id={node.id}
     className="group border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--muted)]/60"
   >
     <td className="py-2 pl-2">
@@ -143,7 +135,7 @@ const NodeRow = <N extends FileNode>({
       {node.kind === "folder" ? "–" : formatSize(node.size)}
     </td>
     <td className="py-2 pr-2">
-      <span className="flex justify-end gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+      <span className="flex justify-end gap-1 opacity-100 transition-opacity [@media(hover:hover)]:sm:opacity-0 [@media(hover:hover)]:sm:group-focus-within:opacity-100 [@media(hover:hover)]:sm:group-hover:opacity-100">
         {actions(node)}
       </span>
     </td>
