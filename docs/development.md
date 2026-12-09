@@ -123,7 +123,14 @@ page:
 
 ## Releases { #releases }
 
-A release is one click: **Actions → Bump version → Run workflow**, with `patch`, `minor`
+First a pull request names the new version: `## Unreleased` in `CHANGELOG.md` becomes
+`## X.Y.Z – <date>` (a version without changes for users says so in one line), and
+`SCHREIBZEUG_VERSION` in `deploy/.env.example` becomes `X.Y.Z`. `bun run lint`
+and the release (`.checks/release-version.ts`, before the Docker image) fail while
+`.env.example` names another version than the newest in the changelog, or when `package.json`
+has a final version without its section; a release candidate needs none.
+
+Then the release is one click: **Actions → Bump version → Run workflow**, with `patch`, `minor`
 or `major` (or a prerelease: `preminor` gives `v0.2.0-rc.1`, `prerelease` the next
 candidate, `patch` then `v0.2.0`). It raises the version in `package.json`,
 `apps/desktop/package.json` and `apps/desktop/src-tauri/Cargo.toml` (with `Cargo.lock`), commits
