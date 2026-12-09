@@ -40,6 +40,9 @@ for (const scheme of ["light", "dark"] as const) {
       expect(await violations(page), kind).toEqual([]);
       await page.goto(folder);
     }
+    await page.goto("/search?q=Barrierefrei");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Barrierefrei");
+    expect(await violations(page), "search").toEqual([]);
   });
 }
 

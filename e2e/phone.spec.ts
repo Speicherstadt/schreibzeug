@@ -24,6 +24,10 @@ test("files and the editor fit a phone's screen", async ({ page }, testInfo) => 
   await page.goto("/");
   await upload(page, helloDocx, "hello.docx");
   await expectFitsTheScreen(page);
+  await page.goto("/search?q=hello");
+  await expect(page.getByRole("searchbox", { name: "Dateien suchen" })).toBeInViewport();
+  await expect(page.getByRole("link", { name: "hello.docx", exact: true })).toBeVisible();
+  await expectFitsTheScreen(page);
 
   await page.getByRole("link", { name: "hello.docx", exact: true }).click();
   await expectEditorReady(page, errors);

@@ -1,4 +1,10 @@
-import { folderListingSchema, nodeSchema, sharedNodeSchema, shareSchema } from "@schreibzeug/files-api";
+import {
+  folderListingSchema,
+  nodeSchema,
+  searchResultSchema,
+  sharedNodeSchema,
+  shareSchema,
+} from "@schreibzeug/files-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { startServer, type TestServer } from "./harness";
@@ -228,5 +234,23 @@ describe("search", () => {
     expect(await search(owner, "100%")).toEqual(["100% sicher.docx:owner"]);
     expect(await search(owner, "100")).toEqual(["100% sicher.docx:owner"]);
     expect((await call("/api/search?q=%20", owner)).status).toBe(400);
+  });
+
+  it("names the folders a result lies in, from where the user can see them", async () => {
+    const { owner, guest, guestEmail } = await people("W");
+    const top = await createFolder(owner, "Kunden");
+    const inner = await createFolder(owner, "Meyer", top.id);
+    await createDocument(owner, "Pfad Angebot", inner.id);
+    await createDocument(owner, "Pfad oben", null);
+    await share(owner, inner.id, guestEmail, "view");
+    const paths = async (cookie: string) =>
+      z
+        .array(searchResultSchema)
+        .parse(await (await call("/api/search?q=pfad", cookie)).json())
+        .map((node) => `${node.name}:${node.path.join("/")}`)
+        .sort();
+
+    expect(await paths(owner)).toEqual(["Pfad Angebot.docx:Kunden/Meyer", "Pfad oben.docx:"]);
+    expect(await paths(guest)).toEqual(["Pfad Angebot.docx:Meyer"]);
   });
 });
