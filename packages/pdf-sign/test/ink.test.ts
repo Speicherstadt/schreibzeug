@@ -117,6 +117,19 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
     expect((await PDFDocument.load(signed)).getForm().getTextField("name")).toBeTruthy();
   });
 
+  it("writes the /Annots array anew when the page refers to it indirectly (7.3.10)", async () => {
+    // formular.pdf mit /Annots als eigenem Objekt: Das Update muss dieses Objekt neu schreiben, sonst
+    // liest jeder Leser das alte Array ohne die Unterschrift.
+    const doc = await PDFDocument.load(formular);
+    const page = doc.getPage(0).node;
+    page.set(PDFName.of("Annots"), doc.context.register(page.lookup(PDFName.of("Annots"), PDFArray)));
+    const pdf = await doc.save({ useObjectStreams: false });
+    const before = (await annotations(pdf, 0)).length;
+    const signed = await ink(pdf, [{ page: 0, x: 0.1, y: 0.1, width: 0.2, height: 0.05 }]);
+    expect(await annotations(signed, 0)).toHaveLength(before + 1);
+    expect(await inks(signed, 0)).toHaveLength(1);
+  });
+
   // Gedrehte Seiten: Der Leser zeigt die Seite im Uhrzeigersinn gedreht (Tabelle 30, /Rotate). Die
   // Erwartungen von Hand: Seite 600 × 400 pt; das Feld oben links, halb so breit und ein Viertel so
   // hoch wie die angezeigte Seite; der Strich waagerecht, wie man ihn auf dem Bildschirm sieht.
@@ -130,6 +143,16 @@ describe("a drawn signature in fields (ISO 32000-1 12.5.6.13, ink annotations)",
     if (!annot) throw new Error("Keine Ink-Anmerkung.");
     expectClose(rectOf(annot), [0, 0, 150, 200]);
     expectClose(inkListOf(annot)[0] ?? [], [75, 0.6, 75, 199.4]);
+  });
+
+  it("reads /Rotate −90 as 270 and 450 as 90, both multiples of 90 (Table 30)", async () => {
+    // Wie Poppler (pdfinfo zeigt bei /Rotate −90 „Page rot: 270“): dieselben Rechtecke wie bei 270° und 90°.
+    const field = [{ page: 0, x: 0, y: 0, width: 0.5, height: 0.25 }];
+    const [minus90] = await inks(await ink(await rotatedPage(-90), field));
+    const [plus450] = await inks(await ink(await rotatedPage(450), field));
+    if (!minus90 || !plus450) throw new Error("Keine Ink-Anmerkung.");
+    expectClose(rectOf(minus90), [450, 200, 600, 400]);
+    expectClose(rectOf(plus450), [0, 0, 150, 200]);
   });
 
   it("places the field on a page turned by 180°", async () => {

@@ -115,8 +115,10 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
       `Dict::lookupInt` does not take; a minus in the middle ends the number). What stands after
       that “endobj” and whether there is a /Linearized are not looked at. A freshly linearized PDF
       has its startxref there (F.3.11) and is signed; one with an update appended has an /L that no
-      longer matches and is signed too. The same check runs on the signed result before it is
-      returned, since its length can be worked out in advance and an /L could match only then; the
+      longer matches and is signed too. The same check runs on the result of every incremental
+      update before it is returned (`appendUpdate`, signing and a
+      [drawn signature in fields](#signatures-from-others) alike), since its length can be worked
+      out in advance and an /L could match only then; the
       numbers in /ByteRange do not trigger it, each is smaller than the length. The price: a PDF whose length happens to stand in it as
       such a number is refused as well, with a message of its own. An estimate: none of 600 signed
       variants of the files in `test-files` (each signed with 100 reasons of different length, as
@@ -210,8 +212,8 @@ so the bytes before stay as they are and every earlier digital signature stays v
   (12.5.5) that draws the same paths, so every reader shows the same; flagged Print and Locked
   (Table 165), the name of the person in /T. It is a signature to look at, not a digital signature.
 - It refuses a field outside its page or on a page the PDF does not have, a drawing without points,
-  and a PDF certified with DocMDP P 1 or 2, which permit no new annotation (Table 254), besides what
-  [signing](#digital-signatures) refuses.
+  a PDF certified with DocMDP P 1 or 2, which permit no new annotation (Table 254), and what
+  [signing](#digital-signatures) refuses (step 2), the check of the finished file included.
 
 ## Pages between files { #pages-between-files }
 
@@ -355,7 +357,8 @@ Poppler's `pdftoppm` draws it where the field is, and what it refuses;
 a page or of /Annots behind %%EOF, in an update its cross-references do not name, behind a stream
 or a cross-reference stream, beyond /Size, or behind the first “endobj” of a file that reads as
 linearized (also written as `+7 0 obj`, `/Lineari#7aed` or `8 0obj`, or hidden in a string), and
-check that it is not signed (`test/linearisiert-stream.test.ts` too); every PDF in `test-files`, a
+check that it is not signed (`test/linearisiert-stream.test.ts` too; `test/linearisiert-danach.test.ts`
+also that no drawn signature goes into fields there); every PDF in `test-files`, a
 linearized PDF built after F.3 and one with an update after it still sign.
 `e2e/pdf-invoice.spec.ts` opens `test-files/rechnung.pdf` (a ZUGFeRD invoice, written by
 `test-files/rechnung.ts`), checks the card and the XML download and that the
