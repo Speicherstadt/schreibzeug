@@ -38,7 +38,7 @@ const fieldName = (form: PDFDict | undefined) =>
   `Signatur${(form?.lookupMaybe(PDFName.of("Fields"), PDFArray)?.size() ?? 0) + 1}`;
 
 /** Die Referenz hinter dem Eintrag, falls er eine ist: das Objekt, das nach einer Änderung neu geschrieben wird. */
-const indirect = (dict: PDFDict, key: string): PDFRef[] => {
+export const indirect = (dict: PDFDict, key: string): PDFRef[] => {
   const value = dict.get(PDFName.of(key));
   return value instanceof PDFRef ? [value] : [];
 };
@@ -48,7 +48,7 @@ const indirect = (dict: PDFDict, key: string): PDFRef[] => {
  * zeigt auf die Signatur, deren /Reference die Transformation DocMDP mit /P trägt; ohne /P gilt 2.
  * Null, wenn das PDF nicht zertifiziert ist.
  */
-const docMdpPermission = (catalog: PDFCatalog): number | null => {
+export const docMdpPermission = (catalog: PDFCatalog): number | null => {
   const signature = catalog
     .lookupMaybe(PDFName.of("Perms"), PDFDict)
     ?.lookupMaybe(PDFName.of("DocMDP"), PDFDict);

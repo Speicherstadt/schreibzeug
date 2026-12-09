@@ -160,6 +160,26 @@ revisions only added signatures.
 The signing code (node-forge and pdf-lib, about 700 KB before compression) loads when someone
 signs or opens a PDF with a signature, not with the app.
 
+## Signatures from others { #signatures-from-others }
+
+Someone without an account will sign a PDF through a link of their own ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81));
+the request, the links and the pages for it are still being built. What is there: the server puts
+a drawn signature into the fields meant for that person with `packages/pdf-sign` `addInkSignature`,
+as an incremental update, so the bytes before stay as they are and every earlier digital signature
+stays valid.
+
+- A field is given as a share of the page as a reader shows it: measured from the top left of the
+  crop box (14.11.2), turned clockwise by the page's /Rotate (Table 30). The function turns it into
+  the page's own coordinates, so a signature drawn left to right lies left to right on screen, on a
+  turned page too.
+- Each field gets an ink annotation (12.5.6.13): the strokes fitted into the field with their
+  proportions and centred in it, in the dialog's blue and 1.2 pt wide, with an appearance stream
+  (12.5.5) that draws the same paths, so every reader shows the same; flagged Print and Locked
+  (Table 165), the name of the person in /T. It is a signature to look at, not a digital signature.
+- It refuses a field outside its page or on a page the PDF does not have, a drawing without points,
+  and a PDF certified with DocMDP P 1 or 2, which permit no new annotation (Table 254), besides what
+  [signing](#digital-signatures) refuses.
+
 ## Pages between files { #pages-between-files }
 
 “Pages → Append PDF…” adds the pages of a PDF from your computer at the end, the way pages pasted
@@ -288,6 +308,9 @@ the end of the file and thousands of nonsensical /ByteRange entries, and signs t
 with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
 and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
+`test/ink.test.ts` puts a drawn signature into fields (positions worked out by hand, on pages turned
+by 0°, 90°, 180° and 270° and with a crop box), checks that an earlier signature stays valid, that
+Poppler's `pdftoppm` draws it where the field is, and what it refuses;
 `test/angriff.test.ts`, `test/umgehung.test.ts` and `test/einstieg.test.ts` hide a second copy of
 a page or of /Annots behind %%EOF, in an update its cross-references do not name, behind a stream
 or a cross-reference stream, beyond /Size, or behind the first “endobj” of a file that reads as

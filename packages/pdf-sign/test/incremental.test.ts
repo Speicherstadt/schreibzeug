@@ -1,13 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PDFDocument, PDFName, PDFNumber, PDFSignature } from "pdf-lib";
+import { PDFDocument, PDFSignature } from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { checkSignatures, readIdentity, type SigningIdentity, signPdf } from "../src";
 import { makeP12 } from "./identity";
+import { certified, formular, hasPoppler, tempFile } from "./pdfs";
 
-const formular = new Uint8Array(readFileSync(join(import.meta.dirname, "../../../test-files/formular.pdf")));
 const latin1 = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes);
 const fromLatin1 = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0));
 /** formular.pdf mit anderem Trailer; der Trailer steht nach der Tabelle, kein Offset verschiebt sich. */
@@ -42,25 +41,15 @@ const withXrefStream = async (pdf: Uint8Array) =>
  * Popplers pdfsig über die Datei: je Signatur, ob sie gilt und ob sie die ganze Datei abdeckt. In
  * der CI Pflicht (der Job unit installiert poppler-utils); lokal ohne pdfsig übersprungen.
  */
-const hasPdfsig = (() => {
-  try {
-    execFileSync("pdfsig", ["-v"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-})();
-const pdfsig = (pdf: Uint8Array) => {
-  const file = join(mkdtempSync(join(tmpdir(), "pdfsig-")), "signiert.pdf");
-  writeFileSync(file, pdf);
-  return execFileSync("pdfsig", [file], { encoding: "utf8" })
+const hasPdfsig = hasPoppler("pdfsig");
+const pdfsig = (pdf: Uint8Array) =>
+  execFileSync("pdfsig", [tempFile(pdf, "signiert.pdf")], { encoding: "utf8" })
     .split(/^Signature #\d+:$/m)
     .slice(1)
     .map((block) => ({
       valid: block.includes("Signature Validation: Signature is Valid."),
       total: /^\s*- Total document signed$/m.test(block),
     }));
-};
 
 describe("signing incrementally (ISO 32000-1 7.5.6)", () => {
   it("leaves the bytes before the signature as they were", async () => {
@@ -208,23 +197,8 @@ describe("what the update carries over and what it refuses", () => {
     expect(dictionary).not.toMatch(/\/Filter\b/);
   });
 
-  /** formular.pdf, zertifiziert mit DocMDP (12.8.2.2), P wie angegeben (ohne P gilt 2). */
-  const certified = async (p?: number) => {
-    const doc = await PDFDocument.load(formular);
-    const params = doc.context.obj({ Type: "TransformParams", V: PDFName.of("1.2") });
-    if (p !== undefined) params.set(PDFName.of("P"), PDFNumber.of(p));
-    const signature = doc.context.register(
-      doc.context.obj({
-        Type: "Sig",
-        Reference: [doc.context.obj({ Type: "SigRef", TransformMethod: "DocMDP", TransformParams: params })],
-      }),
-    );
-    doc.catalog.set(PDFName.of("Perms"), doc.context.obj({ DocMDP: signature }));
-    return doc.save({ useObjectStreams: false });
-  };
-
   it("refuses a PDF certified so that no change is permitted (DocMDP P 1)", async () => {
-    expect(await signPdf(await certified(1), anna, { date: new Date() })).toEqual({
+    expect(await signPdf(await certified(formular, 1), anna, { date: new Date() })).toEqual({
       ok: false,
       error:
         "Das PDF ist so zertifiziert, dass es nicht mehr geändert werden darf; eine weitere Signatur würde die Zertifizierung ungültig machen.",
@@ -232,8 +206,8 @@ describe("what the update carries over and what it refuses", () => {
   });
 
   it("signs a PDF whose certification permits signing (DocMDP P 2, the default)", async () => {
-    expect((await signPdf(await certified(), anna, { date: new Date() })).ok).toBe(true);
-    expect((await signPdf(await certified(2), anna, { date: new Date() })).ok).toBe(true);
+    expect((await signPdf(await certified(formular), anna, { date: new Date() })).ok).toBe(true);
+    expect((await signPdf(await certified(formular, 2), anna, { date: new Date() })).ok).toBe(true);
   });
 
   it("refuses entries from /Size on, which readers treat differently (Table 15)", async () => {
