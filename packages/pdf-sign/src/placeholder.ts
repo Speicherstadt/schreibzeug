@@ -1,10 +1,11 @@
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString } from "pdf-lib";
+import { PDFArray, PDFDict, PDFHexString, PDFName, PDFNumber, PDFRef, PDFString } from "pdf-lib";
+import { appendUpdate, openForUpdate } from "./update";
 
 /**
  * Room for a signature: a signature field whose value is a signature dictionary with a /Contents
  * of zeros and a /ByteRange of placeholders, the way PDF signing works (ISO 32000-1 12.8.1). The
- * file is written once more by pdf-lib; signing then only fills in these two values, so nothing
- * before or after them changes.
+ * field is appended as an incremental update (update.ts), so an earlier signature keeps its bytes;
+ * signing then only fills in these two values, so nothing before or after them changes.
  */
 
 /** Bytes kept for the PKCS#7 signature: room for the certificate chain of a usual certificate. */
@@ -25,10 +26,23 @@ export type SignatureInfo = {
 const fieldName = (form: PDFDict | undefined) =>
   `Signatur${(form?.lookupMaybe(PDFName.of("Fields"), PDFArray)?.size() ?? 0) + 1}`;
 
-/** The PDF with an empty, invisible signature field on its first page. */
-export const addSignaturePlaceholder = async (pdf: Uint8Array, info: SignatureInfo): Promise<Uint8Array> => {
-  const doc = await PDFDocument.load(pdf, { updateMetadata: false });
-  const { context, catalog } = doc;
+/** The reference behind the entry, if the entry is one: the object to write again once it changed. */
+const indirect = (dict: PDFDict, key: string): PDFRef[] => {
+  const value = dict.get(PDFName.of(key));
+  return value instanceof PDFRef ? [value] : [];
+};
+
+/**
+ * The PDF with an empty, invisible signature field on its first page, appended as an incremental
+ * update; null if the file has no cross-reference section to append to.
+ */
+export const addSignaturePlaceholder = async (
+  pdf: Uint8Array,
+  info: SignatureInfo,
+): Promise<Uint8Array | null> => {
+  const opened = await openForUpdate(pdf);
+  if (!opened) return null;
+  const { context, catalog } = opened.doc;
   const placeholder = PDFName.of(BYTE_RANGE_PLACEHOLDER);
 
   const signature = context.obj({
@@ -47,7 +61,7 @@ export const addSignaturePlaceholder = async (pdf: Uint8Array, info: SignatureIn
   });
   const signatureRef = context.register(signature);
 
-  const page = doc.getPage(0);
+  const page = opened.doc.getPage(0);
   let form = catalog.lookupMaybe(PDFName.of("AcroForm"), PDFDict);
   const widget = context.obj({
     Type: "Annot",
@@ -76,6 +90,18 @@ export const addSignaturePlaceholder = async (pdf: Uint8Array, info: SignatureIn
   // SignaturesExist and AppendOnly: readers keep later changes as incremental updates.
   form.set(PDFName.of("SigFlags"), PDFNumber.of(3));
 
-  // Without object streams, so the signature dictionary stays plain text to fill in.
-  return doc.save({ useObjectStreams: false });
+  // What changed: the new objects, the page (or its /Annots array), the form (or the catalog that
+  // holds it) and its /Fields array. Writing an unchanged object again is harmless. Every object is
+  // written as plain text, so the signature dictionary can be filled in.
+  const root = context.trailerInfo.Root;
+  const changed = [
+    signatureRef,
+    widgetRef,
+    page.ref,
+    ...indirect(page.node, "Annots"),
+    ...(root instanceof PDFRef ? [root] : []),
+    ...indirect(catalog, "AcroForm"),
+    ...indirect(form, "Fields"),
+  ];
+  return appendUpdate(pdf, opened, changed);
 };

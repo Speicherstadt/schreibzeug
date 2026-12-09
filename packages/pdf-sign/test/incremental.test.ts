@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFSignature } from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { checkSignatures, readIdentity, type SigningIdentity, signPdf } from "../src";
 import { makeP12 } from "./identity";
@@ -78,9 +78,7 @@ describe("signing incrementally (ISO 32000-1 7.5.6)", () => {
     const twice = await PDFDocument.load(await sign(await sign(formular, anna, "A"), bernd, "B"));
     expect(twice.getPageCount()).toBe(2);
     const fields = twice.getForm().getFields();
-    expect(fields.map((field) => field.constructor.name).filter((type) => type === "PDFSignature")).toHaveLength(
-      2,
-    );
+    expect(fields.filter((field) => field instanceof PDFSignature)).toHaveLength(2);
     expect(twice.getForm().getTextField("name")).toBeTruthy();
   });
 
@@ -93,6 +91,27 @@ describe("signing incrementally (ISO 32000-1 7.5.6)", () => {
     expect(appended).not.toMatch(/\bxref\s|\btrailer\b/);
     expect(checkSignatures(twice).map((check) => check.intact)).toEqual([true, true]);
     expect((await PDFDocument.load(twice)).getPageCount()).toBe(2);
+  });
+
+  it("numbers new objects from the previous /Size on, past free entries", async () => {
+    // The same length, so every offset stays: objects 10 to 19 are now free entries (7.5.4).
+    const text = latin1(formular);
+    expect(text).toContain("/Size 10 ");
+    const widened = Uint8Array.from(text.replace("/Size 10 ", "/Size 20 "), (char) => char.charCodeAt(0));
+    const appended = latin1((await sign(widened, anna, "A")).subarray(widened.length));
+    const numbers = [...appended.matchAll(/^(\d+) 0 obj/gm)].map((match) => Number(match[1]));
+    expect(numbers.filter((number) => number >= 20)).toHaveLength(2);
+    expect(numbers.filter((number) => number >= 10 && number < 20)).toEqual([]);
+    expect(appended).toMatch(/\/Size 22\b/);
+  });
+
+  it("refuses a PDF without a cross-reference section to append to", async () => {
+    const text = latin1(formular);
+    const cut = formular.subarray(0, text.lastIndexOf("startxref"));
+    expect(await signPdf(cut, anna, { date: new Date() })).toEqual({
+      ok: false,
+      error: "Das PDF hat kein lesbares Ende (startxref fehlt).",
+    });
   });
 
   it.skipIf(!hasPdfsig && !process.env.CI)("satisfies Poppler's pdfsig, twice signed", async () => {

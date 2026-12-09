@@ -160,6 +160,7 @@ const sign = async (
   details: Omit<SignatureInfo, "name">,
 ): Promise<Uint8Array> => {
   const prepared = await addSignaturePlaceholder(pdf, { ...details, name: identity.name });
+  if (!prepared) refuse("Das PDF hat kein lesbares Ende (startxref fehlt).");
   const { byteRange, rangeEnd, start, end } = findPlaceholder(prepared);
   const range: ByteRange = [0, start, end, prepared.length - end];
   const signed = prepared.slice();
