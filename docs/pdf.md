@@ -94,8 +94,12 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    the update could rewrite and sign something no reader showed before. For the same reason it
    refuses a PDF a reader could enter elsewhere than through the last startxref: a header not at
    byte 0 (7.5.2), anything but white space after the last %%EOF (7.5.5), and a linearized PDF
-   (its /L equals the file length, Table F.1) whose startxref does not point to the first-page
-   cross-reference section or whose /T does not point to the first entry of the main one (F.3.11).
+   (its first object, found as a reader finds it, skipping comments, is a dictionary with
+   /Linearized and an /L equal to the file length, Table F.1) whose startxref does not point to the
+   first-page cross-reference section or whose /T does not point to the first entry of the main
+   one (F.3.11); /Linearized anywhere else in the first 1024 bytes is refused as well. Where it
+   reads the structure of a table (subsection headers, the trailer), it skips comments as a reader
+   does (7.2.3).
    What this does not cover: a reader that parses broken syntax differently from pdf-lib (both
    views here come from pdf-lib's parser), a reader older than PDF 1.5 that ignores /XRefStm
    (7.5.8.4), and a reader's own repair of a file it considers damaged. The checks were made
