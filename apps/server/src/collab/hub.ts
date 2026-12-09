@@ -346,6 +346,13 @@ export const createHub = ({
     /** A save begun stored nothing (it failed). */
     abandon: (fileId: string) => saveDone(fileId),
 
+    /**
+     * The newest version the file's open session knows holds its document (its start or a save of
+     * its own); undefined without an open session. Another version was stored from outside.
+     */
+    sessionVersion: (fileId: string): number | undefined =>
+      sessions.has(fileId) ? storedAt.get(fileId) : undefined,
+
     /** For tests and diagnostics: the session of a file, if one is open. */
     session: (fileId: string): Session | undefined => sessions.get(fileId),
 

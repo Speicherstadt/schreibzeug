@@ -18,7 +18,7 @@ import { contentDisposition } from "../files/serialize";
 import type { StoreDeps } from "../files/store";
 import { statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
-import { declineWithLink, signingContent, signWithLink, startRequest } from "./flow";
+import { declineWithLink, type RequestDeps, signingContent, signWithLink, startRequest } from "./flow";
 import {
   cancelRequest,
   findOwnRequest,
@@ -75,7 +75,7 @@ const pdfHeaders = (name: string) => ({
  * Nur für den Eigentümer der Datei. Die Liste enthält die Links, also nicht für einen Schlüssel, der
  * nur lesen darf (wie `GET /nodes/:id/invites`).
  */
-export const signatureRequestRoutes = (deps: StoreDeps) =>
+export const signatureRequestRoutes = (deps: RequestDeps) =>
   new Hono<AuthEnv>()
     .post(
       "/files/:id/signature-requests",
