@@ -199,7 +199,8 @@ who waits), the PDF as signed so far to download, “Cancel request”, and once
   owner creates [links](accounts.md#links)), for up to 10 people with up to 20 fields each, valid for
   1, 7 or 30 days. Before it is created, the server tries a signature in every field of the frozen
   PDF and refuses the request if one would not go in (a field off its page, an encrypted PDF, one
-  whose certification permits no annotation).
+  whose certification permits no annotation, a page without area or whose /Rotate is no number; the
+  dialog refuses the last two already when it reads the pages).
 - **The link** is a random 24-byte token per person, shown to the owner with the request to pass
   on. It opens only that person's part: the PDF as the request holds it, their own fields, their
   name and the requester's; the server says nothing about the other people, though the PDF
@@ -227,7 +228,7 @@ who waits), the PDF as signed so far to download, “Cancel request”, and once
   “<Name> (unterschrieben).pdf” (numbered if the name is taken), in the same transaction as the
   last signature, and the request is completed. The
   owner can cancel an open request; a request past its deadline shows as expired. The level is a
-  simple electronic signature ([eIDAS](https://eur-lex.europa.eu/eli/reg/2014/910/oj), Art. 3(10)); the server does not yet sign the PDF itself.
+  simple electronic signature ([eIDAS](https://eur-lex.europa.eu/eli/reg/2014/910/oj), Art. 3(10)).
   What it proves is limited by who holds the links: the owner gets every link to pass on and could
   sign with any of them, so the record of who signed when (step 3 in the issue's order) has to say how a
   link was handed on.
