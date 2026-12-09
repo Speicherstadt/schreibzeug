@@ -39,6 +39,9 @@ bun run build            # the web app
 zensical build --strict  # this documentation (pip install -r requirements-docs.txt)
 ```
 
+One unit test compares the PDF signatures with Poppler's `pdfsig` (Debian and Ubuntu:
+`poppler-utils`); without it, that test is skipped locally, and the CI installs it.
+
 `bun run build` and the E2E tests don't prepare the engine themselves, and the build silently
 leaves it out if `engine/dist` is missing (`apps/web/engine-plugin.ts`): the app then builds but
 opens no document. Without Playwright's own browser download you can use an installed Chromium:

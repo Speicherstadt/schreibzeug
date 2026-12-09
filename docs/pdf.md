@@ -77,13 +77,18 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 1. `readIdentity` opens the PKCS#12 file with node-forge (RSA keys; a wrong password
    is reported as such) and takes the certificate that belongs to the key, the others as
    its chain.
-2. `signPdf` saves the PDF once more with pdf-lib, with an invisible signature field and
-   a signature dictionary (`/Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached`, a
-   /Contents of 16 KB of zeros, a /ByteRange of placeholders), then fills in the byte range around
-   /Contents and a detached PKCS#7 signature (RFC 2315, SHA-256, with content type,
-   message digest and signing time as signed attributes) over those bytes
-   (ISO 32000-1 12.8).
-3. The PDF view saves the signed PDF as the newest version and opens it.
+2. `signPdf` appends an invisible signature field and a signature dictionary
+   (`/Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached`, a /Contents of 16 KB of zeros, a
+   /ByteRange of placeholders) to the file as an incremental update (ISO 32000-1 7.5.6,
+   `src/update.ts`): the new and changed objects, a cross-reference section for just them in the
+   kind of the previous one (a table, or a cross-reference stream if the file uses only those,
+   7.5.8.1) and a trailer with /Prev. The bytes before stay as they are. It then fills in the byte
+   range around /Contents and a detached PKCS#7 signature (RFC 2315, SHA-256, with content type,
+   message digest and signing time as signed attributes) over those bytes (12.8).
+3. The PDF view saves the signed PDF as the newest version and opens it. An unsigned PDF is
+   signed as the engine saves it; a signed one as it was opened, because the engine would write it
+   anew and break its signatures. If a signed PDF was changed since it was opened, it is not
+   signed again.
 
 `checkSignatures` reads every signature of a PDF: the digest of the byte ranges against the signed
 message digest, the RSA signature over the signed attributes with the certificate the
@@ -96,10 +101,11 @@ bytes of the signature dictionary, never from the gap; the signing time comes fr
 signed attributes. The view shows the result above the pages, with who signed, when and why;
 a self-signed certificate is called that, and the chain of trust of other
 certificates is not checked. As soon as a signed PDF is changed, the view warns that
-saving breaks the signature: the engine rewrites the file. A PDF that is already signed
-is not yet signed a second time; that needs an incremental update, which pdf-lib does not
-write. Poppler's `pdfsig` considers the signatures valid (“Signature is Valid”, “Total document
-signed”).
+saving breaks the signature: the engine rewrites the file. A PDF can be signed several times, one
+person after another; every earlier signature stays valid, and Poppler's `pdfsig` agrees
+(“Signature is Valid”; “Total document signed” for the last one). An earlier signature does not
+cover what came after it, and the view says so: Schreibzeug does not yet check whether the later
+revisions only added signatures.
 
 The signing code (node-forge and pdf-lib, about 700 KB before compression) loads when someone
 signs or opens a PDF with a signature, not with the app.
@@ -224,10 +230,13 @@ form.
 ## Tests { #tests }
 
 `e2e/pdf-sign.spec.ts` signs through the app with a certificate created for the test (first
-with a wrong password), checks the saved file and the warning after a change;
+with a wrong password), then with a second one, checks the saved file, the warning after a change
+and that the changed PDF is not signed again;
 `packages/pdf-sign/test` signs and checks below the app, including a changed byte, bytes appended after
 signing, data hidden in the padding of /Contents, a range reaching past
-the end of the file and thousands of nonsensical /ByteRange entries.
+the end of the file and thousands of nonsensical /ByteRange entries, and signs twice, into a file
+with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
+and Poppler's `pdfsig` (installed in the CI; skipped locally without it).
 `e2e/pdf-invoice.spec.ts` opens `test-files/rechnung.pdf` (a ZUGFeRD invoice, written by
 `test-files/rechnung.ts`), checks the card and the XML download and that the
 invoice is kept on save; `packages/einvoice/test` reads CII, ZUGFeRD 2 BASIC WL, UBL and a

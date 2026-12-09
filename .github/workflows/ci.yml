@@ -55,6 +55,10 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
+      # Poppler's pdfsig checks the signatures packages/pdf-sign writes (test/incremental.test.ts)
+      - uses: firsttris/workflows/actions/apt-install@v1
+        with:
+          packages: poppler-utils
       - run: bun run test
 
   # Whether a pull request touches the desktop app. Its job needs GTK from the runners' Ubuntu
