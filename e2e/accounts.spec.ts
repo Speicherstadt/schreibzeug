@@ -95,3 +95,23 @@ test("changes the password in the settings and signs out the other devices", asy
   await signIn(otherDevice, { ...anna, password: "ein-ganz-neues-passwort" });
   await elsewhere.close();
 });
+
+test("keeps the focus on the button when the password is changed with the keyboard", async ({
+  page,
+}, testInfo) => {
+  const anna = credentialsFor(testInfo);
+  await signUp(page, anna);
+  await page.goto("/settings");
+  const section = page.getByRole("region", { name: "Passwort" });
+  await section.getByLabel("Aktuelles Passwort").fill(anna.password);
+  await section.getByLabel("Neues Passwort", { exact: true }).fill("ein-ganz-neues-passwort");
+  await section.getByLabel("Neues Passwort wiederholen").fill("ein-ganz-neues-passwort");
+  const change = section.getByRole("button", { name: "Passwort ändern" });
+  await change.focus();
+  await page.keyboard.press("Enter");
+  await expect(section.getByRole("status")).toHaveText(
+    "Passwort geändert. Deine anderen Geräte sind abgemeldet.",
+  );
+  // Ein abgeschalteter Knopf verliert den Fokus an die Seite; die Tastatur finge dann oben wieder an.
+  await expect(change).toBeFocused();
+});
