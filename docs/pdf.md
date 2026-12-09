@@ -50,7 +50,8 @@ click selects the field to move it.
 ## Signing { #signing }
 
 “Sign” opens a dialog (`apps/web/src/editor/signature-dialog.tsx`) to draw the
-signature with the mouse, a pen or a finger, or to take the one last used in this
+signature with the mouse, a pen or a finger (on a narrow screen the pad is shown smaller and the
+points are scaled back to it), or to take the one last used in this
 browser (stored as strokes in `localStorage`, only there). The strokes go
 onto the visible page as a freehand annotation, sharp at any size, about 6 cm wide (a tall
 drawing at most about 3 cm high) in the middle of the visible area, and can be
@@ -166,8 +167,9 @@ signs or opens a PDF with a signature, not with the app.
 ## Signatures from others { #signatures-from-others }
 
 The owner of a PDF asks one or more people to sign it, each through a link of their own, without
-an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). The server side is
-there; the pages for it are still being built.
+an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). The server side and
+the page behind the link are there; the dialog to create a request in the PDF editor is still being
+built.
 
 - **The request** (`apps/server/src/signing/`, tables in [Files](files.md#data)) freezes the saved
   version the owner sees and works on its own copy of it: every signature is appended to that copy,
@@ -203,6 +205,28 @@ there; the pages for it are still being built.
   What it proves is limited by who holds the links: the owner gets every link to pass on and could
   sign with any of them, so the record of who signed when (step 3 in the issue's order) has to say how a
   link was handed on.
+
+The link opens `/sign/<token>` in the web app (`apps/web/src/signing/`), outside the sign-in; the
+server sends the page with `Referrer-Policy: same-origin` (`apps/server/src/web.ts`), so the link
+reaches no other site as a referrer. The page
+says who asks to sign which PDF, under which name and until when, on which pages the person's fields
+are (a button per page shows it), and names the level (above) and that it does not meet a written
+form the law requires, which only a qualified electronic signature replaces
+([§ 126a BGB](https://www.gesetze-im-internet.de/bgb/__126a.html)). Beside it, on a phone below it with most of the screen, the PDF opens
+in the engine, read-only and without an editing session, as the request holds it, with the
+signatures before. “Sign …” works once the PDF is open and opens the signature dialog of the editor,
+here without the last signature of this browser, which may be someone else's, and without keeping
+the new one; “Sign and finish” sends the strokes and keeps the dialog with the drawing open until
+the server has them, with the reason if it refuses. On a phone the pad is narrower but keeps its
+proportion, so the signature lands in the PDF as drawn; a page button there scrolls to the PDF.
+“Decline …” asks for an optional reason, says
+that the request then ends for everyone, and stays open with the reason until the server has it.
+Afterwards the page says what happened, with the focus on its heading, and nothing else: the link
+no longer holds, and opening it again says so, as does every link that does not hold, with whom to
+ask for a new one.
+
+![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
 
 The drawn signature goes in with `packages/pdf-sign` `addInkSignature`, as an incremental update,
 so the bytes before stay as they are and every earlier digital signature stays valid.
@@ -354,7 +378,13 @@ the end of the file and thousands of nonsensical /ByteRange entries, and signs t
 with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
 and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
-`apps/server/test/signing.test.ts` goes through requests and links: who may create, read and
+`e2e/sign-link.spec.ts` opens a link in a browser without a session, signs with a drawn signature
+(not offered the one kept in the browser, nor keeping its own) and checks the PDF of the request
+and the focus and tab title afterwards, keeps the drawing when sending fails, declines, opens a
+link that does not hold, runs axe on the page and the decline dialog, light and dark, and checks on
+a small phone the room for the PDF, the page buttons and a pad in proportion;
+`apps/web/src/editor/signature-pad.test.ts` the points of a pad shown smaller; `apps/server/test/signing.test.ts` goes through
+requests and links: who may create, read and
 cancel one (nobody but the owner, no token that may only read the links), what a link shows and
 what it does not, the signature only in that person's fields, the link that holds no longer after
 signing, declining, the deadline, cancelling and the trash, the frozen copy, two people signing at

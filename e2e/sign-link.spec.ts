@@ -1,0 +1,334 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import AxeBuilder from "@axe-core/playwright";
+import { type Browser, expect, type Page, test } from "@playwright/test";
+import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
+import { collectErrors, credentialsFor, signUp } from "./app";
+
+/**
+ * Unterschreiben über einen Link, ohne Konto (docs/pdf.md, „Signatures from others“): Die Person,
+ * der das PDF gehört, legt den Vorgang über die API an; die angefragte Person öffnet ihren Link in
+ * einem Browser ohne Sitzung, sieht das PDF und unterschreibt oder lehnt ab.
+ */
+
+const formular = readFileSync(join(import.meta.dirname, "../test-files/formular.pdf"));
+
+type Created = { id: string; signers: Array<{ token: string }> };
+
+const requestSignatures = async (page: Page, testInfo: Parameters<typeof credentialsFor>[0]) => {
+  await signUp(page, credentialsFor(testInfo));
+  const uploaded = await page.request.post("/api/files", {
+    multipart: { file: { name: "Vertrag.pdf", mimeType: "application/pdf", buffer: formular } },
+  });
+  expect(uploaded.ok(), await uploaded.text()).toBe(true);
+  const file = (await uploaded.json()) as { id: string; version: number };
+  const created = await page.request.post(`/api/files/${file.id}/signature-requests`, {
+    data: {
+      version: file.version,
+      days: 7,
+      signers: [
+        {
+          name: "Clara Diehl",
+          email: "clara@example.org",
+          fields: [{ page: 1, x: 0.55, y: 0.8, width: 0.35, height: 0.08 }],
+        },
+        {
+          name: "Dora Engel",
+          email: "dora@example.org",
+          fields: [{ page: 0, x: 0.1, y: 0.8, width: 0.3, height: 0.08 }],
+        },
+      ],
+    },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  return (await created.json()) as Created;
+};
+
+/** Ein Browser ohne Sitzung, wie bei der Person, die den Link bekommt. */
+const guestPage = async (
+  browser: Browser,
+  baseURL: string | undefined,
+  colorScheme: "light" | "dark" = "light",
+) => {
+  const context = await browser.newContext({ ...(baseURL ? { baseURL } : {}), locale: "de-DE", colorScheme });
+  return context.newPage();
+};
+
+const drawSignature = async (page: Page) => {
+  const pad = page.getByTestId("signature-pad");
+  const box = await pad.boundingBox();
+  if (!box) throw new Error("The signature pad is not visible.");
+  await page.mouse.move(box.x + 40, box.y + 110);
+  await page.mouse.down();
+  for (const [x, y] of [
+    [80, 40],
+    [120, 120],
+    [170, 50],
+    [220, 115],
+    [300, 70],
+  ] as const) {
+    await page.mouse.move(box.x + x, box.y + y, { steps: 6 });
+  }
+  await page.mouse.up();
+};
+
+/** Die Ink-Anmerkungen je Seite. */
+const inksPerPage = async (pdf: Uint8Array) => {
+  const doc = await PDFDocument.load(pdf);
+  return doc
+    .getPages()
+    .map(
+      (page) =>
+        (page.node.lookupMaybe(PDFName.of("Annots"), PDFArray)?.asArray() ?? [])
+          .map((ref) => doc.context.lookup(ref, PDFDict))
+          .filter((annot) => annot.get(PDFName.of("Subtype")) === PDFName.of("Ink")).length,
+    );
+};
+
+const INVALID = "Dieser Link zum Unterschreiben gilt nicht (mehr).";
+
+test("someone without an account signs the PDF in their fields through their link", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const guest = await guestPage(browser, baseURL);
+  const errors = collectErrors(guest);
+  // Am selben Gerät hat schon jemand anderes im Editor unterschrieben (signature-dialog.tsx).
+  const someoneElse = JSON.stringify([
+    [
+      { x: 1, y: 1 },
+      { x: 2, y: 2 },
+    ],
+  ]);
+  await guest.addInitScript((strokes) => localStorage.setItem("schreibzeug:signature", strokes), someoneElse);
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+
+  await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Unterschrift erbeten");
+  await expect(guest.getByText("Du unterschreibst als Clara Diehl.")).toBeVisible();
+  await expect(guest.getByTestId("signing-request")).toHaveText(
+    "Anna Berger bittet dich, „Vertrag.pdf“ zu unterschreiben.",
+  );
+  await expect(guest.getByTestId("signing-fields")).toContainText("Seite 2");
+  await expect(guest.getByText("Einfache elektronische Signatur", { exact: false })).toBeVisible();
+  const status = guest.getByTestId("signing-document");
+  await expect(status).toHaveAttribute("data-status", "ready", { timeout: 90_000 });
+  expect(errors).toEqual([]);
+
+  await guest.getByRole("button", { name: "Unterschreiben …" }).click();
+  // Die Unterschrift einer anderen Person wird nicht angeboten.
+  await expect(guest.getByRole("button", { name: "Letzte Unterschrift" })).toHaveCount(0);
+  await drawSignature(guest);
+  await guest.getByRole("button", { name: "Unterschreiben und abschließen" }).click();
+  await expect(guest.getByTestId("signing-done")).toHaveText(
+    "Danke, Clara Diehl. Deine Unterschrift ist im PDF; dieser Link gilt jetzt nicht mehr.",
+  );
+  const heading = guest.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("Unterschrieben");
+  await expect(heading).toBeFocused();
+  await expect(guest).toHaveTitle("Unterschrieben");
+  // Und die des Gasts bleibt nicht im Browser.
+  expect(await guest.evaluate(() => localStorage.getItem("schreibzeug:signature"))).toBe(someoneElse);
+
+  const signed = await page.request.get(`/api/signature-requests/${request.id}/content`);
+  expect(await inksPerPage(new Uint8Array(await signed.body()))).toEqual([0, 1]);
+
+  await guest.reload();
+  await expect(guest.getByRole("alert")).toHaveText(INVALID);
+  await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Link nicht gültig");
+});
+
+test("someone declines, and the request ends for everyone", async ({ page, browser, baseURL }, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const guest = await guestPage(browser, baseURL);
+  await guest.goto(`/sign/${request.signers[1]?.token}`);
+  await guest.getByRole("button", { name: "Ablehnen …" }).click();
+  await guest.getByLabel("Grund (freiwillig)").fill("Der Preis stimmt nicht.");
+  await guest.getByRole("button", { name: "Ablehnen", exact: true }).click();
+  await expect(guest.getByTestId("signing-done")).toHaveText(
+    "Du hast abgelehnt. Anna Berger sieht das; dieser Link gilt jetzt nicht mehr.",
+  );
+
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+  await expect(guest.getByRole("alert")).toHaveText(INVALID);
+});
+
+test("closing the dialog while the decline is on its way still says it was declined", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const guest = await guestPage(browser, baseURL);
+  // Die Ablehnung braucht, bis die Person den Dialog schließt; ankommen tut sie trotzdem.
+  let release = () => {};
+  const closed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await guest.route("**/api/sign/*/decline", async (route) => {
+    await closed;
+    await route.continue();
+  });
+  await guest.goto(`/sign/${request.signers[1]?.token}`);
+  await guest.getByRole("button", { name: "Ablehnen …" }).click();
+  const sent = guest.waitForRequest("**/api/sign/*/decline");
+  await guest.getByRole("button", { name: "Ablehnen", exact: true }).click();
+  await sent;
+  await guest.keyboard.press("Escape");
+  const answered = guest.waitForResponse("**/api/sign/*/decline");
+  release();
+  expect((await answered).ok()).toBe(true);
+
+  // Der Server hat abgelehnt; die Seite darf nicht weiter zum Unterschreiben einladen.
+  await expect(guest.getByTestId("signing-done")).toHaveText(
+    "Du hast abgelehnt. Anna Berger sieht das; dieser Link gilt jetzt nicht mehr.",
+  );
+});
+
+test("a link that does not hold says so, without asking anyone to sign in", async ({ browser, baseURL }) => {
+  const guest = await guestPage(browser, baseURL);
+  await guest.goto("/sign/erfunden");
+  await expect(guest.getByRole("alert")).toHaveText(INVALID);
+  await expect(guest).toHaveURL(/\/sign\/erfunden$/);
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`the page keeps to WCAG 2.2 AA as far as axe checks (${scheme})`, async ({
+    page,
+    browser,
+    baseURL,
+  }, testInfo) => {
+    const request = await requestSignatures(page, testInfo);
+    const guest = await guestPage(browser, baseURL, scheme);
+    await guest.goto(`/sign/${request.signers[0]?.token}`);
+    await expect(guest.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+      timeout: 90_000,
+    });
+    const check = async () =>
+      (
+        await new AxeBuilder({ page: guest })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze()
+      ).violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`);
+    expect(await check(), "page").toEqual([]);
+    await guest.getByRole("button", { name: "Ablehnen …" }).click();
+    expect(await check(), "decline").toEqual([]);
+  });
+}
+
+test("on a small phone the PDF keeps most of the screen, below what the person reads", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const context = await browser.newContext({
+    ...(baseURL ? { baseURL } : {}),
+    locale: "de-DE",
+    viewport: { width: 360, height: 640 },
+  });
+  const guest = await context.newPage();
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+  const document = guest.getByTestId("signing-document");
+  await expect(document).toHaveAttribute("data-status", "ready", { timeout: 90_000 });
+  const area = await document.locator("..").boundingBox();
+  expect(area?.height ?? 0).toBeGreaterThanOrEqual(0.8 * 640);
+  // „Seite 2“ zeigt die Seite: Am Handy liegt das PDF unter dem Text, also dorthin.
+  await guest.getByRole("button", { name: "Seite 2 zeigen" }).click();
+  await expect.poll(() => guest.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+});
+
+test("on a small phone the signature keeps its shape, and the button its label", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const context = await browser.newContext({
+    ...(baseURL ? { baseURL } : {}),
+    locale: "de-DE",
+    viewport: { width: 360, height: 640 },
+  });
+  const guest = await context.newPage();
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+  await expect(guest.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  await guest.getByRole("button", { name: "Unterschreiben …" }).click();
+  // Schmaler gezeigt, aber im Verhältnis 440 : 160, sonst käme ein Kreis als Ellipse ins PDF.
+  const pad = await guest.getByTestId("signature-pad").boundingBox();
+  expect((pad?.width ?? 0) / (pad?.height ?? 1)).toBeCloseTo(440 / 160, 1);
+  expect(pad?.width ?? 0).toBeLessThan(360);
+  const action = guest.getByRole("button", { name: "Unterschreiben und abschließen" });
+  expect(await action.evaluate((button) => button.scrollHeight <= button.clientHeight)).toBe(true);
+});
+
+test("when sending the signature fails, the dialog stays with the drawing and says why", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const guest = await guestPage(browser, baseURL);
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+  await expect(guest.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  let refused = false;
+  await guest.route("**/api/sign/*/sign", async (route) => {
+    if (refused) return route.continue();
+    refused = true;
+    await route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { kind: "internal", message: "Gerade geht es nicht." } }),
+    });
+  });
+  await guest.getByRole("button", { name: "Unterschreiben …" }).click();
+  await drawSignature(guest);
+  const dialog = guest.getByRole("dialog", { name: "Unterschreiben" });
+  const action = dialog.getByRole("button", { name: "Unterschreiben und abschließen" });
+  await action.click();
+  await expect(dialog.getByRole("alert")).toContainText("Gerade geht es nicht.");
+  await expect(action).toBeEnabled();
+  expect(await guest.evaluate(() => Boolean(document.activeElement?.closest("dialog")))).toBe(true);
+  // Noch einmal, mit derselben Zeichnung.
+  await action.click();
+  await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Unterschrieben");
+});
+
+test("while the signature is on its way, a second click does not send it again", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const request = await requestSignatures(page, testInfo);
+  const guest = await guestPage(browser, baseURL);
+  await guest.goto(`/sign/${request.signers[0]?.token}`);
+  await expect(guest.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  let sent = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await guest.route("**/api/sign/*/sign", async (route) => {
+    sent += 1;
+    await held;
+    await route.continue();
+  });
+  await guest.getByRole("button", { name: "Unterschreiben …" }).click();
+  await drawSignature(guest);
+  const action = guest
+    .getByRole("dialog", { name: "Unterschreiben" })
+    .getByRole("button", { name: "Unterschreiben und abschließen" });
+  await action.click();
+  await expect(action).toHaveAttribute("aria-busy", "true");
+  // Der Knopf bleibt bedienbar (der Fokus soll im Dialog bleiben), schickt aber nichts mehr.
+  await action.click();
+  release();
+  await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Unterschrieben");
+  expect(sent).toBe(1);
+});

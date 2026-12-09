@@ -25,6 +25,7 @@ import { TrashPage } from "./files/trash-page";
 import { m } from "./paraglide/messages";
 import { SettingsPage } from "./settings/settings-page";
 import { Shell } from "./shell";
+import { SignPage } from "./signing/sign-page";
 
 /**
  * Routes in code rather than generated from files: a handful of pages, and no generated route
@@ -74,7 +75,10 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   ),
 });
 
-/** Every page but the sign-in needs a session; without one it sends you there and back after. */
+/**
+ * Every page but the sign-in and the two links (invitation, signing) needs a session; without one it
+ * sends you there and back after.
+ */
 const signedInRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "signed-in",
@@ -130,6 +134,13 @@ const inviteRoute = createRoute({
   component: () => <InvitePage token={inviteRoute.useParams().token} />,
 });
 
+/** A link to sign a PDF: for someone without an account, never behind the sign-in (signing/sign-page.tsx). */
+const signRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/sign/$token",
+  component: () => <SignPage token={signRoute.useParams().token} />,
+});
+
 const shellRoute = createRoute({ getParentRoute: () => signedInRoute, id: "shell", component: Shell });
 
 const homeRoute = createRoute({
@@ -181,6 +192,7 @@ const openRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   inviteRoute,
+  signRoute,
   signedInRoute.addChildren([
     shellRoute.addChildren([homeRoute, folderRoute, recentRoute, sharedRoute, trashRoute, settingsRoute]),
     editRoute,

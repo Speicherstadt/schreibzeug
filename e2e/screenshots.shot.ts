@@ -107,6 +107,39 @@ const shareWithColleague = async (api: APIRequestContext, newContext: () => Prom
   ]);
 };
 
+const SIGN_TOKEN = "Qw3rT7yU1iO5pA9sD2fG6hJ0kL4zX8cV";
+
+/** Anna asks Clara Diehl to sign the order form, with a link the same every run. */
+const requestSignature = async (api: APIRequestContext) => {
+  const root = (await (await api.get("/api/nodes?parent=root")).json()) as {
+    children: { id: string; name: string; version: number | null }[];
+  };
+  const form = root.children.find((node) => node.name === FORM);
+  if (!form) throw new Error(`No file ${FORM}.`);
+  const created = await api.post(`/api/files/${form.id}/signature-requests`, {
+    data: {
+      version: form.version,
+      days: 7,
+      signers: [
+        {
+          name: "Clara Diehl",
+          email: "clara.diehl@example.org",
+          fields: [{ page: 0, x: 0.55, y: 0.8, width: 0.3, height: 0.06 }],
+        },
+      ],
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const at = before({ hours: 1 }).getTime();
+  runSql([
+    { sql: "update signature_signers set token = ?", params: [SIGN_TOKEN] },
+    {
+      sql: "update signature_requests set created_at = ?, expires_at = ?",
+      params: [at, at + 7 * 24 * 60 * 60 * 1000],
+    },
+  ]);
+};
+
 test.beforeAll(async ({ playwright }, testInfo) => {
   const { baseURL } = testInfo.project.use;
   const newContext = () => playwright.request.newContext(baseURL ? { baseURL } : {});
@@ -114,6 +147,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
   expect((await api.post("/api/auth/sign-up/email", { data: ACCOUNT })).ok()).toBe(true);
   await seed(api);
   await shareWithColleague(api, newContext);
+  await requestSignature(api);
   await api.dispose();
 });
 
@@ -126,8 +160,8 @@ test.beforeEach(async ({ page }, testInfo) => {
     const json = { ...(await response.json()), disk: { free: 60 * 1024 ** 3, total: 100 * 1024 ** 3 } };
     await route.fulfill({ response, json });
   });
-  // The sign-in and the invitation are what someone without a session sees.
-  if (testInfo.title === "login" || testInfo.title === "invitation") return;
+  // The sign-in, the invitation and the signing page are what someone without a session sees.
+  if (["login", "invitation", "signing"].includes(testInfo.title)) return;
   const { email, password } = ACCOUNT;
   expect((await page.request.post("/api/auth/sign-in/email", { data: { email, password } })).ok()).toBe(true);
 });
@@ -201,6 +235,18 @@ for (const scheme of schemes) {
       await expect(page.getByTestId("invitation")).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await shoot(page, "invitation", scheme);
+    });
+
+    test("signing", async ({ page }) => {
+      // Not page.clock: the engine shows the PDF and stops drawing under a frozen clock.
+      await fixAppTime(page, NOW);
+      await page.goto(`/sign/${SIGN_TOKEN}`);
+      await expect(page.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+        timeout: 90_000,
+      });
+      // As in the editor: the engine draws its pages after "ready".
+      await page.waitForTimeout(2_000);
+      await shoot(page, "signing", scheme);
     });
 
     test("editor", async ({ page }) => {

@@ -200,8 +200,10 @@ before accounts ([Sign-up](#sign-up)). What that leaves to whoever runs the serv
 ## Web app { #web-app }
 
 `src/api/account.ts` wraps Better Auth's client (`better-auth/client`); TanStack Query
-keeps track of who is signed in. Every page except `/login` sits under a route that first reads the
-session and sends everyone without a session to `/login?redirect=…` (`src/router.tsx`). A `401`
+keeps track of who is signed in. Every page except `/login`, `/invite/:token` (a link someone
+shared, [Links](#links)) and `/sign/:token` (a link to sign a PDF,
+[PDFs](pdf.md#signatures-from-others)) sits under a route that first reads the session and sends
+everyone without a session to `/login?redirect=…` (`src/router.tsx`). A `401`
 on a later request does the same. The editor opens documents as the signed-in user;
 the navigation shows the name and the way out.
 

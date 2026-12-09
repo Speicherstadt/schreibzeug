@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useContext } from "react";
 import { m } from "../paraglide/messages";
 import type { ApiClient } from "./client";
 import { fileCommands, fileQueries } from "./files";
+import { type SigningApi, signingApi } from "./signing";
 import { type TokenApi, tokenApi } from "./tokens";
 
 export type Files = {
@@ -18,6 +19,8 @@ export type Files = {
   info: ServerInfo;
   /** Personal access tokens, for MCP clients such as Claude Code; only on a server. */
   tokens: TokenApi;
+  /** Signing a PDF through a link, without an account; only on a server. */
+  signing: SigningApi;
   /** Where an MCP client connects (apps/server src/mcp.ts). */
   mcpUrl: string;
 };
@@ -38,6 +41,7 @@ export const createFiles = (
   mediaUrl: (fileId, name) => `${baseUrl}/api/files/${fileId}/media/${name}`,
   info,
   tokens: tokenApi(api),
+  signing: signingApi(api),
   mcpUrl: `${baseUrl}/mcp`,
   ...overrides,
 });

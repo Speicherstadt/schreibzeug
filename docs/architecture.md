@@ -46,12 +46,13 @@ access checks for files and editing sessions are in one place.
 ## The web app { #the-web-app }
 
 Routes are defined in code (`src/router.tsx`): `/login` signs in or creates an account; every
-other page needs a session ([Accounts](accounts.md)). `/` and `/folders/:id` list a
+other page but the two links below needs a session ([Accounts](accounts.md)). `/` and `/folders/:id` list a
 folder, `/recent`, `/shared` (what others have shared, [Sharing](accounts.md#sharing)) and `/trash`
 the other views, `/settings` the interface language, the storage the files
 take up, and the access tokens for MCP clients ([Files](files.md#storage),
 [MCP server](mcp.md); in local mode only the language), `/invite/:token` a link that someone
-shared (readable before signing in), `/open?url=…&name=…` a file that another app
+shared (readable before signing in), `/sign/:token` a link to sign a PDF, for someone without an
+account ([PDFs](pdf.md#signatures-from-others)), `/open?url=…&name=…` a file that another app
 hands over ([Files](files.md#opening-a-file-from-another-app)), `/edit/:id` opens a file in its editor in the whole
 window (`src/editor/`: the word view for .docx, the sheet view for .xlsx, the slide view for
 .pptx, the PDF view for .pdf, the text view for .md and .txt, which share the header with the

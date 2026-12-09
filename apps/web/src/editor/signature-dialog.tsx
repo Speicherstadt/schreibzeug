@@ -38,6 +38,19 @@ const storeSignature = (strokes: Stroke[]): void => {
   }
 };
 
+/**
+ * Where the pointer is, in the pad's own pixels: on a narrow screen the pad is shown smaller than it
+ * draws (in the same proportion, `aspect-ratio`), so the point is scaled back, or the ink would land
+ * beside the finger.
+ */
+export const padPoint = (
+  client: { x: number; y: number },
+  box: { left: number; top: number; width: number; height: number },
+) => ({
+  x: ((client.x - box.left) * WIDTH) / box.width,
+  y: ((client.y - box.top) * HEIGHT) / box.height,
+});
+
 /** Draws strokes into the canvas, scaled from the size they were drawn at. */
 const paint = (context: CanvasRenderingContext2D, strokes: Stroke[]) => {
   for (const stroke of strokes) {
@@ -55,24 +68,49 @@ export type SignatureDialogProps = {
   onClose: () => void;
   /** Puts the strokes as ink on the page in view. */
   onInsert: (strokes: Stroke[]) => void;
+  /** What the dialog says above the pad, and on its button; the PDF editor's by default. */
+  intro?: string;
+  action?: string;
+  /**
+   * Whether the last signature of this browser is offered and the new one kept (the default). Not
+   * for someone signing through a link: on a shared device they would get another person's
+   * signature with one click, and theirs would stay behind.
+   */
+  remember?: boolean;
+  /**
+   * For an insert that waits on a server (signing through a link): while `pending` the dialog stays
+   * open with the drawing, shows `failure` if it fails, and the caller closes it on success. Without
+   * it, as in the PDF editor, the dialog closes as soon as the strokes are handed over.
+   */
+  pending?: boolean;
+  failure?: string | null;
 };
 
 /**
  * A signature to put on a PDF: drawn with the mouse, a pen or a finger, or the last one used in
  * this browser. It goes on the page as ink, sharp at any size; it is no digital signature.
  */
-export const SignatureDialog = ({ open, onClose, onInsert }: SignatureDialogProps) => (
+export const SignatureDialog = ({ open, onClose, ...pad }: SignatureDialogProps) => (
   <Dialog open={open} title={m.signature_dialog_title()} wide onClose={onClose}>
-    {open && <SignaturePad onClose={onClose} onInsert={onInsert} />}
+    {open && <SignaturePad onClose={onClose} {...pad} />}
   </Dialog>
 );
 
-const SignaturePad = ({ onClose, onInsert }: Omit<SignatureDialogProps, "open">) => {
+const SignaturePad = ({
+  onClose,
+  onInsert,
+  intro = m.signature_dialog_intro(),
+  action = m.common_insert(),
+  remember = true,
+  pending,
+  failure: refused = null,
+}: Omit<SignatureDialogProps, "open">) => {
+  const waits = pending !== undefined;
   const canvas = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Stroke[]>([]);
   const drawing = useRef(false);
   const [drawn, setDrawn] = useState(false);
-  const [stored] = useState(readStoredSignature);
+  const [stored] = useState(() => (remember ? readStoredSignature() : null));
   const [failure, setFailure] = useState<string | null>(null);
 
   const context = () => canvas.current?.getContext("2d") ?? null;
@@ -91,10 +129,8 @@ const SignaturePad = ({ onClose, onInsert }: Omit<SignatureDialogProps, "open">)
     pen.strokeStyle = INK;
   }, []);
 
-  const point = (event: PointerEvent<HTMLCanvasElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    return { x: event.clientX - box.left, y: event.clientY - box.top };
-  };
+  const point = (event: PointerEvent<HTMLCanvasElement>) =>
+    padPoint({ x: event.clientX, y: event.clientY }, event.currentTarget.getBoundingClientRect());
   const start = (event: PointerEvent<HTMLCanvasElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
     drawing.current = true;
@@ -119,11 +155,13 @@ const SignaturePad = ({ onClose, onInsert }: Omit<SignatureDialogProps, "open">)
   };
 
   const insert = (signature: Stroke[]) => {
+    // Not `disabled` while sending: a disabled button would drop the focus to the page.
+    if (pending) return;
     setFailure(null);
     try {
       onInsert(signature);
-      storeSignature(signature);
-      onClose();
+      if (remember) storeSignature(signature);
+      if (!waits) onClose();
     } catch (error) {
       setFailure(
         m.signature_dialog_failed({ error: error instanceof Error ? error.message : String(error) }),
@@ -133,39 +171,55 @@ const SignaturePad = ({ onClose, onInsert }: Omit<SignatureDialogProps, "open">)
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_dialog_intro()}</p>
+      <p className="m-0 text-sm text-[var(--muted-foreground)]">{intro}</p>
       <canvas
         ref={canvas}
         aria-label={m.signature_dialog_pad()}
         data-testid="signature-pad"
-        style={{ width: WIDTH, height: HEIGHT, touchAction: "none" }}
-        className="max-w-full rounded-md border border-[var(--border)] bg-white"
+        // Narrower on a phone, but in proportion: a circle stays a circle in the PDF.
+        style={{ width: "100%", maxWidth: WIDTH, aspectRatio: `${WIDTH} / ${HEIGHT}`, touchAction: "none" }}
+        className="rounded-md border border-[var(--border)] bg-white"
         onPointerDown={start}
         onPointerMove={move}
         onPointerUp={end}
         onPointerLeave={end}
+        onPointerCancel={end}
       />
-      {failure && (
+      {(failure ?? refused) && (
         <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {failure}
+          {failure ?? refused}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" disabled={!drawn} onClick={clear}>
-          {m.common_delete()}
-        </Button>
-        {stored && (
-          <Button variant="outline" onClick={() => insert(stored)}>
-            {m.signature_dialog_last()}
+      {waits && (
+        <p role="status" className="m-0 text-sm text-[var(--muted-foreground)] empty:hidden">
+          {pending ? m.sign_page_sending() : ""}
+        </p>
+      )}
+      {/* On a phone one under the other, so no label has to break inside its button. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex gap-2">
+          <Button variant="ghost" disabled={!drawn} onClick={clear}>
+            {m.common_delete()}
           </Button>
-        )}
-        <span className="flex-1" />
-        <Button variant="ghost" onClick={onClose}>
-          {m.common_cancel()}
-        </Button>
-        <Button variant="primary" disabled={!drawn} onClick={() => insert(strokes.current)}>
-          {m.common_insert()}
-        </Button>
+          {stored && (
+            <Button variant="outline" onClick={() => insert(stored)}>
+              {m.signature_dialog_last()}
+            </Button>
+          )}
+        </div>
+        <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
+          <Button variant="ghost" onClick={onClose}>
+            {m.common_cancel()}
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!drawn}
+            aria-busy={pending || undefined}
+            onClick={() => insert(strokes.current)}
+          >
+            {action}
+          </Button>
+        </div>
       </div>
     </div>
   );
