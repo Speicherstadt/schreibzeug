@@ -29,12 +29,15 @@ test("keeps the focus in the dialog at every step, and says what happened", asyn
   // Von Anfang an da, auch leer: sonst sagt ein Screenreader die erste Meldung nicht an.
   const status = dialog.locator("[role=status][data-testid=signature-request-notice]");
   await expect(status).toHaveCount(1);
+  // Und im Zugänglichkeitsbaum, auch leer: `display: none` nähme sie heraus (getByRole sieht sie dann nicht).
+  await expect(dialog.getByRole("status")).toHaveCount(1);
 
   // „Neuer Vorgang …“: das Formular, der Fokus auf dem ersten Namen.
   await dialog.getByRole("button", { name: "Neuer Vorgang …" }).focus();
   await page.keyboard.press("Enter");
   await expect(dialog.getByLabel("Name von Person 1")).toBeFocused();
   await expect(status).toHaveCount(1);
+  await expect(dialog.getByRole("status")).toHaveCount(1);
 
   await page.keyboard.type("Clara Diehl");
   await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
@@ -118,4 +121,24 @@ test("keeps sending in view, names what a copy button copies, and keeps a link w
     Math.abs((link?.y ?? 0) + (link?.height ?? 0) / 2 - ((copy?.y ?? 0) + (copy?.height ?? 0) / 2)),
   ).toBeLessThan(4);
   expect(await violations(page), "list on a phone").toEqual([]);
+});
+
+test("puts the added field of a second person beside the first person's, not on it", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
+  await dialog.getByLabel("Felder für Person 2", { exact: true }).check();
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  const [first, second] = await dialog
+    .getByTestId("signature-field")
+    .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().top));
+  expect(Math.abs((first ?? 0) - (second ?? 0))).toBeGreaterThan(10);
 });
