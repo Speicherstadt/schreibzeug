@@ -18,7 +18,7 @@ export const useEmbed = (): Embed => {
   return embed;
 };
 
-/** Light or dark as Kontext shows it, from now on instead of the device's setting (index.html). */
+/** Light or dark as Kontext shows it, from now on instead of the device's setting (public/theme.js). */
 const applyTheme = (theme: "light" | "dark") => {
   const root = document.documentElement;
   root.dataset.themeSource = "kontext";
