@@ -254,8 +254,9 @@ and they pass the same check as after a lost connection.
 The log goes when its session ends. With everything saved, only the session IDs stay, so that
 editors can restore into the next session; an ended session older than an hour is dropped on the
 next start. With changes no version holds, everything goes after the hour. The rows belong to
-the file and are deleted with it. A [backup](installation.md#backups) copies the database in one
-transaction and so holds whole messages only.
+the file and are deleted with it, overwritten rather than only freed (SQLite `secure_delete`);
+stopping the server empties the WAL (`src/db/database.ts`). A [backup](installation.md#backups)
+copies the database in one transaction and so holds whole messages only.
 
 Each message with changes costs a transaction. On the test machine that is about 0.2 ms for one
 change and 0.7 ms for twenty, against 0.03 and 0.24 ms in memory only; typing sends about one
