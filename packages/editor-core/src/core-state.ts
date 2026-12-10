@@ -1,3 +1,4 @@
+import type { Participant, ParticipantsEvent } from "./participants";
 import type { ScreenReaderEvent } from "./screen-reader";
 import { initialProgress, isAhead, readProgress, type SessionProgress } from "./session-progress";
 import { initialSpellingState, type SpellingEvent, type SpellingState } from "./spelling";
@@ -33,6 +34,8 @@ export type CoreState = {
   spelling: SpellingState;
   /** Whether the engine reads the document out to a screen reader (screen-reader.ts). */
   screenReader: boolean;
+  /** The others in a shared session (participants.ts); empty when editing alone. */
+  participants: readonly Participant[];
 };
 
 /** What every engine tells, translated (events.ts). */
@@ -50,7 +53,8 @@ export type CoreEvent =
   | { type: "ready" }
   | { type: "error"; message: string }
   | SpellingEvent
-  | ScreenReaderEvent;
+  | ScreenReaderEvent
+  | ParticipantsEvent;
 
 export const initialCoreState: CoreState = {
   status: "loading",
@@ -60,6 +64,7 @@ export const initialCoreState: CoreState = {
   search: { current: -1, total: 0, replaced: null },
   spelling: initialSpellingState,
   screenReader: false,
+  participants: [],
 };
 
 const CORE_TYPES: ReadonlySet<string> = new Set([
@@ -77,6 +82,7 @@ const CORE_TYPES: ReadonlySet<string> = new Set([
   "spellCheck",
   "misspelled",
   "screenReader",
+  "participants",
 ]);
 
 export const isCoreEvent = (event: { type: string }): event is CoreEvent => CORE_TYPES.has(event.type);
@@ -119,6 +125,8 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
       return { ...state, spelling: { ...state.spelling, misspelled: event.value } };
     case "screenReader":
       return state.screenReader === event.value ? state : { ...state, screenReader: event.value };
+    case "participants":
+      return { ...state, participants: event.value };
   }
 };
 

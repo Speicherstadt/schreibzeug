@@ -1,3 +1,4 @@
+import type { Participant } from "@schreibzeug/editor-core";
 import {
   ArrowLeft,
   Download,
@@ -21,6 +22,7 @@ import { useNotice } from "../ui/use-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
 import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
+import { Participants } from "./participants";
 import { type DocumentStatus, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
@@ -53,6 +55,8 @@ export type EditorHeaderProps = {
   screenReader?: ScreenReaderSwitch | null;
   /** A short message for the person, e.g. when the browser refused the clipboard. */
   notice?: string | null;
+  /** Who else has the file open, in a shared session. */
+  participants?: readonly Participant[];
   /** Buttons of this editor before the shared ones (e.g. the comments toggle). */
   actions?: ReactNode;
   /** The editor's toolbar, under the title row. */
@@ -129,6 +133,7 @@ export const EditorHeader = ({
   shortcuts,
   screenReader = null,
   notice,
+  participants = [],
   actions,
   toolbar,
 }: EditorHeaderProps) => {
@@ -176,6 +181,7 @@ export const EditorHeader = ({
           <div className="hidden sm:block">{menuBar}</div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <Participants people={participants} />
           {actions}
           <span className="hidden items-center gap-2 sm:flex">
             <FileButtons ready={ready} file={file} onDownload={onDownload} />

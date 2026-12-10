@@ -126,6 +126,7 @@ export const WordView = ({
         name={name}
         format="docx"
         document={documentStatusOf(state)}
+        participants={state.participants}
         failure={failure}
         saving={saving}
         ready={editor !== null}

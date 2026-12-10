@@ -52,8 +52,8 @@ today's web apps, on their own server.
   .odt – Word, Excel and LibreOffice open them as before. The engine is Euro-Office, the
   open-source fork of ONLYOFFICE; tables, track changes, comments, charts and
   pivot tables arrive intact.
-- **Together in real time**: Several people in the same file, with live comments and the others'
-  names above their cursors, without a document server.
+- **Together in real time**: Several people in the same file, with live comments, the others'
+  names above their cursors and who else is in the file at the top, without a document server.
 - **AI, if you want it**: Claude Code and other assistants find, read and write your
   files with your permissions; changes to an open document need your approval and
   can be undone.

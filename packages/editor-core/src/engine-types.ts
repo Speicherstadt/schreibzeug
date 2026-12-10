@@ -1,9 +1,10 @@
-import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
+import type { CursorLabelArgs, EngineLabelColor, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
 import type { HyperlinkProps, LinkApi, SelectedObject } from "./links";
 import type { EngineHighlight, MarkingApi } from "./marking";
 import type { MobileScrollDelegate, PaintLoop } from "./paint-loop";
+import type { EngineUsers } from "./participants";
 import type { DisplayModes, RevisionTypes } from "./review";
 import type {
   DesignApi,
@@ -72,6 +73,10 @@ export type CommonEventArgs = {
   /** common/apiBase.js sync_StartAction / sync_EndAction: c_oAscAsyncActionType, c_oAscAsyncAction. */
   asc_onStartAction: [type: number, id: number];
   asc_onEndAction: [type: number, id: number];
+  /** common/apiBase.js: the participants after one's own `auth`, and one's own connection id. */
+  asc_onAuthParticipantsChanged: [users: EngineUsers, userId: string];
+  /** common/apiBase.js: the participants after the relay's `connectState`. */
+  asc_onParticipantsChanged: [users: EngineUsers];
 };
 
 /**
@@ -439,6 +444,11 @@ export interface EngineWindow extends Window {
     FOREIGN_CURSOR_LABEL_HIDETIME?: number;
     /** common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts). */
     CollaborativeEditing?: ForeignCursors;
+    /**
+     * common/editorscommon.js: a person's colour by their original id; with isDark true the one their
+     * cursor is drawn in (CollaborativeEditingBase.js Show_ForeignCursorLabel).
+     */
+    getUserColorById(userId: string, userName: null, isDark: true): EngineLabelColor;
     align_Right: number;
     align_Left: number;
     align_Center: number;

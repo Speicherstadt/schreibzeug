@@ -13,12 +13,14 @@ import {
 } from "./converter";
 import { type CoreEvent, type CoreState, isCoreEvent, reduceCore } from "./core-state";
 import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } from "./csv";
+import { colorOf } from "./cursor-labels";
 import type { EngineTexts } from "./engine-texts";
 import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
 import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepFocusOnClick } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
+import { participantEvents } from "./participants";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { createStore, type Store } from "./store";
@@ -456,6 +458,10 @@ export const openDocument = <
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
       const stopProgress = followProgress(options.collaboration?.channel, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
+      // In the colour of each person's cursor: the engine draws it with getUserColorById(useridoriginal,
+      // null, true) (word/api.js onCursor, common/CollaborativeEditingBase.js Show_ForeignCursorLabel).
+      const cursorColor = (id: string) => colorOf(win.AscCommon.getUserColorById(id, null, true));
+      subscribe(base, participantEvents(cursorColor), dispatch);
       subscribe(api, binding.events(win), dispatch);
       keepFocusOnClick(win, () => api.getFocusElement(), options.phone === true);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);

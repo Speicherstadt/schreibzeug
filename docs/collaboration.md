@@ -126,6 +126,24 @@ label (its `Update_ForeignCursorPosition` does not call `Add_ForeignCursorXY`), 
 foreign text cursor only while you are in a text box yourself
 (`common/Drawings/CommonController.js` `drawingsUpdateForeignCursor`).
 
+## Who is in the file { #who-is-in-the-file }
+
+The editor's header shows everyone else who has the file open, as a circle with their initials in
+the color of their cursor and their name as the tooltip. There are four places, two on a phone; with
+one person more, the last place says “+n”. The circles are a button: it opens the list of names,
+which is also what a screen reader reads. Someone who may only view gets an eye and “view only”.
+Two tabs or devices of one account are one person, and your own account is not listed.
+
+The list comes from the engine, which keeps the participants the relay sends with `auth` and
+`connectState` and tells its UI `asc_onAuthParticipantsChanged` (with your own connection) and
+`asc_onParticipantsChanged` (`common/apiBase.js`, `common/docscoapi.js`); web-apps counts a person
+once per account the same way (`common/mobile/lib/store/users.js` `editUsers`). `editor-core`
+turns it into `participants` in the store (`packages/editor-core/src/participants.ts`), with the
+color the engine draws the cursor in (`common/editorscommon.js` `getUserColorById` by the account's
+id); the header draws it (`apps/web/src/editor/participants.tsx`). It shows the same name as the
+label over the cursor: the name of the account, never its email address. Everyone in the session
+already gets the whole participant list from the relay, viewers included.
+
 ## Losing the connection { #losing-the-connection }
 
 The channel reconnects on its own, with a growing pause of up to five seconds. While the
@@ -243,3 +261,6 @@ each other's text; one loses its connection, waits until it comes back, and keep
 editing; a change is saved without anyone pressing “Save”; two people fill
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
+`e2e/participants.spec.ts` opens a file for two accounts: each sees the other in the header, in
+documents, spreadsheets, presentations and PDFs; a viewer appears as one; a second tab of the same
+person adds nobody; and whoever leaves disappears.

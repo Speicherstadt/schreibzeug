@@ -6,13 +6,13 @@ const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 const formularPdf = join(import.meta.dirname, "../test-files/formular.pdf");
 
 /** The button in the editor's head that says who else is in the file. */
-const whoIsIn = (page: Page) => page.getByRole("button", { name: /^Im Dokument:/ });
+const whoIsIn = (page: Page) => page.getByRole("button", { name: /^In der Datei:/ });
 
-/** Opens the list behind the button and gives its entries, as a screen reader reads them. */
-const listedNames = async (page: Page): Promise<string[]> => {
+/** Opens the list behind the button, if it is not open, as a screen reader would find it. */
+const openList = async (page: Page) => {
   const button = whoIsIn(page);
   if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
-  return page.getByRole("list", { name: "Im Dokument" }).getByRole("listitem").allInnerTexts();
+  return page.getByRole("list", { name: "In der Datei" });
 };
 
 /**
@@ -75,12 +75,15 @@ test("each sees the other in the head, once for two tabs, and nobody once they h
     uploadAndOpen(helloDocx, "hello.docx"),
   );
 
-  await expect(whoIsIn(page)).toHaveAccessibleName("Im Dokument: Ben Krämer", { timeout: 30_000 });
-  await expect(whoIsIn(ben)).toHaveAccessibleName("Im Dokument: Anna Berger");
+  await expect(whoIsIn(page)).toHaveAccessibleName("In der Datei: Ben Krämer", { timeout: 30_000 });
+  await expect(whoIsIn(ben)).toHaveAccessibleName("In der Datei: Anna Berger");
   // The circle shows the initials, the name is in the tooltip and in the list.
   await expect(whoIsIn(page)).toContainText("BK");
   await expect(whoIsIn(page).getByTitle("Ben Krämer")).toBeVisible();
-  expect(await listedNames(page)).toEqual(["Ben Krämer"]);
+  await expect(await openList(page)).toMatchAriaSnapshot(`
+    - list "In der Datei":
+      - listitem: Ben Krämer
+  `);
 
   // Ben in a second tab: three connections in Anna's engine, still one person in her head.
   const benAgain = await ben.context().newPage();
@@ -88,8 +91,8 @@ test("each sees the other in the head, once for two tabs, and nobody once they h
   await benAgain.goto(url);
   await expectEditorReady(benAgain, errors);
   await expect.poll(() => engineConnections(page), { timeout: 30_000 }).toBe(3);
-  await expect(page.getByRole("list", { name: "Im Dokument" }).getByRole("listitem")).toHaveCount(1);
-  await expect(whoIsIn(page)).toHaveAccessibleName("Im Dokument: Ben Krämer");
+  await expect((await openList(page)).getByRole("listitem")).toHaveCount(1);
+  await expect(whoIsIn(page)).toHaveAccessibleName("In der Datei: Ben Krämer");
 
   await ben.context().close();
   await expect(whoIsIn(page)).toBeHidden({ timeout: 30_000 });
@@ -104,12 +107,15 @@ test("someone who may only look appears as a viewer", async ({ page, browser }, 
     uploadAndOpen(helloDocx, "hello.docx"),
   );
 
-  await expect(whoIsIn(page)).toHaveAccessibleName("Im Dokument: Ben Krämer (nur ansehen)", {
+  await expect(whoIsIn(page)).toHaveAccessibleName("In der Datei: Ben Krämer (nur ansehen)", {
     timeout: 30_000,
   });
-  expect(await listedNames(page)).toEqual(["Ben Krämer\nnur ansehen"]);
+  await expect(await openList(page)).toMatchAriaSnapshot(`
+    - list "In der Datei":
+      - listitem: Ben Krämer nur ansehen
+  `);
   // The viewer sees who is editing, too.
-  await expect(whoIsIn(ben)).toHaveAccessibleName("Im Dokument: Anna Berger");
+  await expect(whoIsIn(ben)).toHaveAccessibleName("In der Datei: Anna Berger");
 });
 
 for (const kind of ["Tabelle", "Präsentation"] as const) {
@@ -117,8 +123,8 @@ for (const kind of ["Tabelle", "Präsentation"] as const) {
     const { ben } = await openTogether(page, browser, testInfo, "Darf bearbeiten", (page) =>
       createFile(page, kind, "Zusammen"),
     );
-    await expect(whoIsIn(page)).toHaveAccessibleName("Im Dokument: Ben Krämer", { timeout: 30_000 });
-    await expect(whoIsIn(ben)).toHaveAccessibleName("Im Dokument: Anna Berger");
+    await expect(whoIsIn(page)).toHaveAccessibleName("In der Datei: Ben Krämer", { timeout: 30_000 });
+    await expect(whoIsIn(ben)).toHaveAccessibleName("In der Datei: Anna Berger");
   });
 }
 
@@ -130,6 +136,6 @@ test("each sees the other in the head of a PDF", async ({ page, browser }, testI
     "Darf bearbeiten",
     uploadAndOpen(formularPdf, "formular.pdf"),
   );
-  await expect(whoIsIn(page)).toHaveAccessibleName("Im Dokument: Ben Krämer", { timeout: 30_000 });
-  await expect(whoIsIn(ben)).toHaveAccessibleName("Im Dokument: Anna Berger");
+  await expect(whoIsIn(page)).toHaveAccessibleName("In der Datei: Ben Krämer", { timeout: 30_000 });
+  await expect(whoIsIn(ben)).toHaveAccessibleName("In der Datei: Anna Berger");
 });

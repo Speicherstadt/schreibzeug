@@ -132,6 +132,7 @@ export const PdfView = ({
         name={name}
         format="pdf"
         document={documentStatusOf(state)}
+        participants={state.participants}
         failure={failure}
         saving={saving}
         ready={editor !== null}

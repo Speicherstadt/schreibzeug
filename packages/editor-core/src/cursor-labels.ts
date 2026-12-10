@@ -31,7 +31,7 @@ export type CursorLabel = {
 export type CursorLabelListener = (labels: readonly CursorLabel[]) => void;
 
 /** common/editorscommon.js CColor, as the label events carry it. */
-type EngineLabelColor = { get_r(): number; get_g(): number; get_b(): number };
+export type EngineLabelColor = { get_r(): number; get_g(): number; get_b(): number };
 
 export type CursorLabelArgs = {
   asc_onShowForeignCursorLabel: [id: string, x: number, y: number, color: EngineLabelColor];
