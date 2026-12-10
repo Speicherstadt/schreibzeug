@@ -14,11 +14,15 @@ import type { Menu } from "../ui/menu-bar";
 export type FileActions = {
   /** Opens the name dialog for a new file of this format, in a new tab. */
   onNew: (format: BlankFormat) => void;
-  onCopy: () => void;
+  /** Absent where a copy would not be of what is on screen (an older version). */
+  onCopy?: (() => void) | undefined;
   onShare?: (() => void) | undefined;
   onShowVersions?: (() => void) | undefined;
   onClose: () => void;
 };
+
+/** Eine Kopie wäre die der neuesten Version, nicht der angezeigten: in der Versionsansicht keine. */
+export const withoutCopy = (actions: FileActions): FileActions => ({ ...actions, onCopy: undefined });
 
 /**
  * What the open document offers besides the file itself: a PDF to download or print, and a PDF/A
@@ -46,7 +50,7 @@ export const fileMenu = (
       group.map((format) => ({ label: NEW_FILES[format].title, onSelect: () => actions.onNew(format) })),
     ),
     [
-      { label: m.file_menu_make_copy(), onSelect: actions.onCopy },
+      ...(actions.onCopy ? [{ label: m.file_menu_make_copy(), onSelect: actions.onCopy }] : []),
       { label: m.file_menu_download(), onSelect: download, disabled: !ready },
       ...downloads.map((item) => ({ ...item, disabled: item.disabled || !ready })),
       ...(pdf?.download

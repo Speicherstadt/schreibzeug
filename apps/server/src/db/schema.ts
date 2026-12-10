@@ -98,6 +98,13 @@ export const versions = sqliteTable(
     sha256: text("sha256").notNull(),
     /** Chosen to keep: thinning out older versions (files/thinning.ts) never drops it. */
     kept: integer("kept", { mode: "boolean" }).notNull().default(false),
+    /**
+     * Wer gespeichert hat; null bei Versionen vor Migration 0008 und wenn das Konto gelöscht ist.
+     * Beim gemeinsamen Bearbeiten das Konto, dessen Editor gespeichert hat.
+     */
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+    /** Mit einem persönlichen Zugangsschlüssel gespeichert (MCP-Client, Skript), nicht in der App. */
+    viaToken: integer("via_token", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
   },
   (table) => [uniqueIndex("versions_number_per_file").on(table.fileId, table.number)],

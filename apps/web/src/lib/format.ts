@@ -48,6 +48,10 @@ export const formatChanged = (iso: string, now: Date = new Date()): string => {
 /** "31. Okt.", or with the year when it is another one. */
 export const formatDay = (iso: string, now: Date = new Date()): string => day(new Date(iso), now);
 
+/** "3. Dez., 14:05": Tag und Uhrzeit, etwa wann eine Version gespeichert wurde. */
+export const formatDayTime = (iso: string, now: Date = new Date()): string =>
+  `${day(new Date(iso), now)}, ${time(new Date(iso))}`;
+
 /** What a file is, by its extension: the formats Schreibzeug opens, a folder, or anything else. */
 export type FileKind =
   | "docx"

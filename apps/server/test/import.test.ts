@@ -1,7 +1,8 @@
-import { type FileNode, folderListingSchema, nodeSchema } from "@schreibzeug/files-api";
+import { type FileNode, folderListingSchema, nodeSchema, versionSchema } from "@schreibzeug/files-api";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { dispositionName, importName } from "../src/files/import";
 import { MAX_UPLOAD_BYTES, startServer, type TestServer } from "./harness";
+import { tokenFor } from "./mcp-client";
 
 /**
  * Another app's links, served by a Bun server on a free port: a file, links that expired or whose
@@ -218,5 +219,26 @@ describe("importName", () => {
   it("adds the extension of the type to a name without a known one", () => {
     expect(importName("Rechnung", answer)).toBe("Rechnung.pdf");
     expect(importName("Rechnung.docx", answer)).toBe("Rechnung.docx");
+  });
+});
+
+describe("who imported a file", () => {
+  it("records the account and that it came with a personal access token", async () => {
+    const token = await tokenFor(server, cookie, "write");
+    const node = await expectNode(
+      await server.app.request("/api/files/import", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ url: linkTo("note"), name: "Per Token.md" }),
+      }),
+    );
+    const listed = versionSchema
+      .array()
+      .parse(
+        await (await server.app.request(`/api/files/${node.id}/versions`, { headers: { cookie } })).json(),
+      );
+    expect(listed.map(({ number, author }) => [number, author])).toEqual([
+      [1, { name: "Anna", token: true }],
+    ]);
   });
 });

@@ -210,6 +210,169 @@ test.describe("files", () => {
     await expect(versions.locator('[data-version="3"]')).toContainText("aktuell");
   });
 
+  test("shows who saved a version and opens an older one to look at only", async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    const fileId = (await row(page, "hello.docx").getByRole("link").getAttribute("href"))?.split("/").at(-1);
+    // A second version, saved with the same session as from the editor.
+    const saved = await page.request.put(`/api/files/${fileId}/content`, { data: await readFile(helloDocx) });
+    expect(saved.ok()).toBe(true);
+    await page.reload();
+
+    await rowAction(page, "hello.docx", "Versionen");
+    const versions = page.getByRole("list", { name: "Versionen" });
+    await expect(versions.locator('[data-version="1"]')).toContainText("Anna Berger");
+    await expect(versions.locator('[data-version="2"]')).toContainText("Anna Berger");
+
+    // Looking at an old version joins no editing session and can save nothing.
+    const sockets: string[] = [];
+    page.on("websocket", (socket) => sockets.push(socket.url()));
+    await page.getByRole("link", { name: "Version 1 ansehen" }).click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}\\?version=1$`));
+    await expectEditorReady(page, errors);
+    const bar = page.getByRole("region", { name: "Ältere Version" });
+    await expect(bar).toContainText("Version 1 vom");
+    await expect(bar).toContainText("Anna Berger");
+    await expect(page.getByTestId("editor-status")).toContainText("Nur ansehen");
+    expect(sockets.filter((url) => url.includes("/api/collab/") || url.includes("/api/agent/"))).toEqual([]);
+
+    await bar.getByRole("button", { name: "Zur aktuellen Version" }).click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
+    await expectEditorReady(page, errors);
+    await expect(page.getByRole("region", { name: "Ältere Version" })).toHaveCount(0);
+
+    // Restoring from the view makes it the newest and opens that.
+    await page.goto(`/edit/${fileId}?version=1`);
+    await expectEditorReady(page, errors);
+    await page
+      .getByRole("region", { name: "Ältere Version" })
+      .getByRole("button", { name: "Wiederherstellen" })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
+    await expectEditorReady(page, errors);
+    const list = await (await page.request.get(`/api/files/${fileId}/versions`)).json();
+    expect(list[0]).toMatchObject({ number: 3, author: { name: "Anna Berger", token: false } });
+  });
+
+  test("the version view says where it is, marks the shown version and finds its way out", async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    const folder = page.url();
+    await upload(page, helloDocx, "hello.docx");
+    const fileId = (await row(page, "hello.docx").getByRole("link").getAttribute("href"))?.split("/").at(-1);
+    expect(
+      (await page.request.put(`/api/files/${fileId}/content`, { data: await readFile(helloDocx) })).ok(),
+    ).toBe(true);
+    const bar = page.getByRole("region", { name: "Ältere Version" });
+
+    // A version that does not exist (thinned out, an old link) says so at once, with a way out.
+    await page.goto(`/edit/${fileId}?version=99`);
+    await expect(page.getByText("Diese Version gibt es nicht.")).toBeVisible({ timeout: 3_000 });
+    await expect(bar.getByRole("button", { name: "Wiederherstellen" })).toHaveCount(0);
+    await bar.getByRole("button", { name: "Zur aktuellen Version" }).click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
+    await expectEditorReady(page, errors);
+
+    // The current version is not an older one: its link opens the editor as usual.
+    await page.goto(`/edit/${fileId}?version=2`);
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
+    await expectEditorReady(page, errors);
+    await expect(bar).toHaveCount(0);
+
+    // Opened from the dialog, the focus goes to the bar, which says what restoring does.
+    await page.goto(folder);
+    await rowAction(page, "hello.docx", "Versionen");
+    await page.getByRole("link", { name: "Version 1 ansehen" }).press("Enter");
+    await expectEditorReady(page, errors);
+    await expect(bar).toBeFocused();
+    const restore = bar.getByRole("button", { name: "Wiederherstellen" });
+    await expect(restore).toHaveAccessibleDescription(/neue Version/);
+
+    // The dialog marks the version on screen, with the date as the bar writes it.
+    const date = (await bar.textContent())?.match(/vom (.+?) ·/)?.[1] ?? "";
+    expect(date).not.toBe("");
+    const menubar = page.getByRole("menubar");
+    await menubar.getByRole("menuitem", { name: "Datei", exact: true }).click();
+    // A copy would be of the newest version, not of this one: not offered here.
+    await expect(page.getByRole("menuitem", { name: "Kopie erstellen" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Versionen …" }).click();
+    const versions = page.getByRole("list", { name: "Versionen" });
+    await expect(versions.locator('[data-version="1"]')).toContainText("angezeigt");
+    await expect(versions.locator('[data-version="1"]')).toContainText(date);
+    await expect(page.getByRole("link", { name: "Version 1 ansehen" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    // Escape belongs to the dialog only while it is open and holds the focus.
+    await expect(versions).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.querySelector("dialog[open]")?.contains(document.activeElement)),
+      )
+      .toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(versions).toBeHidden();
+
+    await restore.click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
+    await expect(page.getByRole("status").filter({ hasText: "Version 1 wiederhergestellt" })).toBeVisible();
+  });
+
+  test("the version view lets a click into the document keep the focus", async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    const fileId = (await row(page, "hello.docx").getByRole("link").getAttribute("href"))?.split("/").at(-1);
+    expect(
+      (await page.request.put(`/api/files/${fileId}/content`, { data: await readFile(helloDocx) })).ok(),
+    ).toBe(true);
+    await page.goto(`/edit/${fileId}?version=1`);
+    await expectEditorReady(page, errors);
+    const bar = page.getByRole("region", { name: "Ältere Version" });
+    await expect(bar).toBeFocused();
+
+    // A click into the document is the first use: the focus stays in its frame, not back on the bar.
+    const engine = page.getByTestId("engine-frame");
+    const box = await engine.boundingBox();
+    if (!box) throw new Error("no engine frame");
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(500);
+    await expect(engine).toBeFocused();
+  });
+
+  test("says a restore from the version bar once, not again after a reload", async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    const fileId = (await row(page, "hello.docx").getByRole("link").getAttribute("href"))?.split("/").at(-1);
+    expect(
+      (await page.request.put(`/api/files/${fileId}/content`, { data: await readFile(helloDocx) })).ok(),
+    ).toBe(true);
+    await page.goto(`/edit/${fileId}?version=1`);
+    await expectEditorReady(page, errors);
+    const bar = page.getByRole("region", { name: "Ältere Version" });
+    await bar.getByRole("button", { name: "Wiederherstellen" }).click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${fileId}$`));
+    const restored = page.getByRole("status").filter({ hasText: "Version 1 wiederhergestellt" });
+    await expect(restored).toBeVisible();
+    await page.reload();
+    // Watched from the first moment: the announcement goes away by itself after a few seconds.
+    const seen = page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          const check = () => document.body.textContent.includes("Version 1 wiederhergestellt");
+          const observer = new MutationObserver(() => check() && resolve(true));
+          observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+          setTimeout(() => resolve(check()), 4_000);
+        }),
+    );
+    expect(await seen).toBe(false);
+    await expectEditorReady(page, errors);
+  });
+
   test("sorts by a column with the mouse and the keyboard, says so and keeps it", async ({
     page,
   }, testInfo) => {

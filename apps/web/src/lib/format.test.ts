@@ -3,6 +3,7 @@ import {
   editorOf,
   extensionOf,
   formatChanged,
+  formatDayTime,
   formatSize,
   isEditable,
   isLegacyFile,
@@ -39,6 +40,11 @@ describe("formatChanged", () => {
   it("shows the day for older dates, with the year when it is another", () => {
     expect(formatChanged(at(2026, 9, 20, 8, 0), now)).toBe("20. Okt.");
     expect(formatChanged(at(2025, 2, 3, 8, 0), now)).toBe("3. März 2025");
+  });
+
+  it("shows day and time together for a moment such as a saved version", () => {
+    expect(formatDayTime(at(2026, 9, 23, 11, 20), now)).toBe("23. Okt., 11:20");
+    expect(formatDayTime(at(2025, 2, 3, 8, 5), now)).toBe("3. März 2025, 08:05");
   });
 });
 

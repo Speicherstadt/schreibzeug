@@ -17,7 +17,7 @@ other requests, and a transaction must not wait (`src/db/database.ts`).
 | Table | What it contains |
 |---|---|
 | `nodes` | Folders and files in a tree (`parent_id`, `null` is the root of the owner's files, `owner_id`, who they belong to; see [Accounts](accounts.md)). A file has `mime`, `size` and its newest `version`. |
-| `versions` | The saved states of a file, [thinned out with age](#versions): number, size, the SHA-256 of their bytes, and `kept` if someone wanted to keep it. |
+| `versions` | The saved states of a file, [thinned out with age](#versions): number, size, the SHA-256 of their bytes, `kept` if someone wanted to keep it, and who saved it (`author_id`, `via_token`). |
 | `media` | Which image belongs to which file: the file and the SHA-256 of an image that was inserted into it while editing. |
 | `shares` | Who else may open a node, with `edit` or `view`; see [Accounts](accounts.md#sharing). |
 | `invites` | Links that share a node: a random token, the role, when it expires. |
@@ -69,6 +69,36 @@ save stores its bytes before it writes their row, and storing bytes that already
 renews their time, so collection never takes the blob of a save in progress. The hour counts from
 storing, not from thinning: the blob of an old version goes with the next collection, which is why
 the [backup](installation.md#backups) checks its blobs.
+
+### Who saved a version { #version-authors }
+
+Every version records the account that saved, created, uploaded, imported, copied or restored it
+(`author_id`), and whether that came with a [personal access token](mcp.md) (`via_token`), as
+from an MCP client, rather than from the app. In shared editing that is the person whose editor saved; an edit an MCP
+client makes in an [open tab](mcp.md#editing-in-the-open-tab) is saved by that tab, so it shows as
+the person. Versions saved before the migration `0008_version_authors` have no author. The app
+cannot delete accounts ([Accounts](accounts.md#for-administrators)); an account removed from the
+database leaves its versions without one (`ON DELETE SET NULL`).
+
+`GET /files/:id/versions` gives each version `author: { name?, token }`. The name is only there
+for whom the account is visible anyway: the person themselves, and everyone with the file as long
+as that account may still open it (they meet in the editor, the owner sees it under *Share*). Once
+its access is gone, the dialog says “Jemand ohne Zugriff” (someone without access) instead
+(`src/files/version-authors.ts`).
+
+### Looking at a version { #looking-at-a-version }
+
+The versions dialog shows day and time, author and size of each version. *View* opens one read-only in the
+editor at `/edit/:id?version=n`: the page loads that version's bytes
+(`GET /files/:id/content?version=n`, for everyone who may look at the file), joins no editing
+session and takes no jobs from an assistant, so it saves nothing; *Make a copy* is not in its
+*File* menu, since a copy is made of the newest version. A bar above it names the version and
+offers *Restore* (for those who may edit, `POST /files/:id/versions/:number/restore`) and *To
+the current version*; both open the newest version, and after restoring a short notice says which
+version was restored. The bar has the focus when the page opens, so a screen reader starts there. The
+link of the current version opens the editor as usual, and a version that does not exist (thinned
+out, an old link) says so at once, below the same bar. While the view is open, the dialog marks
+that version as shown. There is no comparison of two versions.
 
 ## Trash { #trash }
 
@@ -180,7 +210,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `POST /files/blank` | New file (`parentId`, `name`, `format`: `docx`, `xlsx`, `pptx`, or `md` and `txt`, which are empty) |
 | `GET /files/:id/content[?version=n]` | The bytes of the newest or a specific version, as a download (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`) |
 | `PUT /files/:id/content` | Save: the body becomes a new version; from a shared session with `x-schreibzeug-session-save` (409 if that session no longer exists; the edit role is checked first, so whoever lacks it gets 404/403, whatever state the session is in), see [Collaboration](collaboration.md#saving). With `If-Match: "<sha256>"` only as long as the content of the newest version has this SHA-256, otherwise 409 (the text editor, [Markdown and text files](text.md#saving)); a malformed one gives 400 |
-| `GET /files/:id/versions` | All versions, newest first |
+| `GET /files/:id/versions` | All versions, newest first, each with who saved it ([above](#version-authors)) |
 | `POST /files/:id/media` | Store an image inserted into the file while editing (PNG, JPEG, GIF, BMP, by its first bytes); answers with its name, `<sha256>.<ext>`. Needs `edit` |
 | `GET /files/:id/media/:name` | That image, for everyone who may see the file; only images that were inserted into this file, never another blob by its hash; with `X-Content-Type-Options: nosniff` |
 | `POST /files/:id/copy` | A copy of the newest version, named “… (Kopie).docx” (“… (Copy).docx” when `Accept-Language` asks for English first, as the web app does in English), next to the original if the user may add something there, otherwise in their own files |
@@ -361,7 +391,8 @@ Release** publishes it on Docker Hub and as `ghcr.io/speicherstadt/schreibzeug` 
 `apps/server/drizzle`. After a change to the schema,
 `bun run --filter @schreibzeug/server db:generate` writes the next migration. drizzle-kit 0.31 puts
 the expressions of an SQLite index in quotes like column names; check generated indexes on
-expressions (such as `nodes_name_per_parent` in `0000_init.sql`, corrected by hand).
+expressions (such as `nodes_name_per_parent` in `0000_init.sql`, corrected by hand). It also leaves
+out `ON DELETE` of a column added with a reference (`0008_version_authors.sql`, added by hand).
 
 ## Tests { #tests }
 

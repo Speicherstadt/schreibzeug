@@ -8,6 +8,8 @@ import * as repository from "./repository";
 
 export type StoreDeps = { db: Database; blobs: BlobStore };
 
+const via = ({ viaToken }: repository.SavedVia) => (viaToken ? { viaToken } : {});
+
 /** How many numbered names (" (2)", " (3)" …) a new file tries before it gives up. */
 export const MAX_NAME_ATTEMPTS = 50;
 
@@ -19,7 +21,7 @@ export const MAX_NAME_ATTEMPTS = 50;
 export const createStoredFile = async (
   { db, blobs }: StoreDeps,
   user: UserId,
-  input: { parentId: string | null; name: string; bytes: Uint8Array },
+  input: { parentId: string | null; name: string; bytes: Uint8Array } & repository.SavedVia,
   { renumber = false }: { renumber?: boolean } = {},
 ): Promise<Result<Accessible>> => {
   // Checked before the bytes go into the blob store.
@@ -29,7 +31,7 @@ export const createStoredFile = async (
   return createNumberedFile(
     db,
     user,
-    { parentId: input.parentId, name: input.name, ...content },
+    { parentId: input.parentId, name: input.name, ...content, ...via(input) },
     renumber ? MAX_NAME_ATTEMPTS : 1,
   );
 };
@@ -41,7 +43,7 @@ export const createStoredFile = async (
 export const createNumberedFile = (
   db: Queryable,
   user: UserId,
-  input: { parentId: string | null; name: string; size: number; sha256: string },
+  input: { parentId: string | null; name: string; size: number; sha256: string } & repository.SavedVia,
   attempts: number,
 ): Result<Accessible> => {
   for (let attempt = 1; ; attempt += 1) {
@@ -52,6 +54,7 @@ export const createNumberedFile = (
       mime: mimeOf(name),
       size: input.size,
       sha256: input.sha256,
+      ...via(input),
     });
     if (created.ok || created.error.kind !== "name_taken" || attempt >= attempts) return created;
   }
