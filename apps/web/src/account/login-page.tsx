@@ -1,12 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type InputHTMLAttributes, useState } from "react";
+import { PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
-import { PASSWORD_MAX, PASSWORD_MIN } from "./password-field";
 
 export type Mode = "signIn" | "signUp";
 

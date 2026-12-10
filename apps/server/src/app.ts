@@ -6,7 +6,7 @@ import { type AgentHub, createAgentHub } from "./agent/hub";
 import { agentRoutes, agentSocketRoutes } from "./agent/routes";
 import type { Auth } from "./auth/auth";
 import type { Bearer } from "./auth/bearer";
-import { bearerToken, requireSession, requireUser } from "./auth/middleware";
+import { bearerToken, requireUser } from "./auth/middleware";
 import { requireTrustedOrigin } from "./auth/origin";
 import { tokenRoutes } from "./auth/token-routes";
 import type { Hub } from "./collab/hub";
@@ -17,7 +17,7 @@ import { importRoutes } from "./files/import-routes";
 import { type FilesDeps, filesRoutes, invitationRoutes } from "./files/routes";
 import { failedHealthChecks } from "./health";
 import { authBodyLimit, defaultBodyLimit } from "./limits";
-import type { AuthEnv } from "./session/context";
+import { type AuthEnv, requireSession } from "./session/context";
 import { signatureRequestRoutes, signingRoutes } from "./signing/routes";
 import { bindSignInSession, openSockets } from "./sockets";
 

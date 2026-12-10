@@ -2,10 +2,9 @@ import { type Me, setAccountLockSchema, setAccountRoleSchema } from "@schreibzeu
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
-import { requireSession } from "../auth/middleware";
 import type { Database } from "../db/database";
 import { refuse as refuseError, respond, validate } from "../files/routes";
-import { type AuthEnv, refuse } from "../session/context";
+import { type AuthEnv, refuse, requireSession } from "../session/context";
 import { createResetLink, type StoreVerification } from "./reset-links";
 import { accountRoleOf, listAccounts, setLocked, setRole } from "./status";
 

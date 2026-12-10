@@ -1,7 +1,14 @@
 import { queryOptions } from "@tanstack/react-query";
 import { createAuthClient } from "better-auth/client";
-import { PASSWORD_MIN } from "../account/password-field";
 import { m } from "../paraglide/messages";
+
+/**
+ * Die Grenzen des Servers für ein neues Passwort (@speicherstadt/auth-baseline PASSWORD_MIN,
+ * PASSWORD_MAX), schon im Browser geprüft: Ein zu kurzes kostet so keinen der wenigen Versuche je
+ * zehn Sekunden. Hier einmal für Anmeldung, Einstellungen und die Seite zum Zurücksetzen.
+ */
+export const PASSWORD_MIN = 12;
+export const PASSWORD_MAX = 128;
 
 /** The signed-in person, as the editor and the shell need them. */
 export type User = { id: string; name: string; email: string };
