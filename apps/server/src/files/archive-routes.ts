@@ -1,4 +1,10 @@
-import { type ApiError, type ArchivedDocument, nodeIdSchema } from "@schreibzeug/files-api";
+import {
+  API_MESSAGES,
+  type ApiError,
+  type ArchivedDocument,
+  apiError,
+  nodeIdSchema,
+} from "@schreibzeug/files-api";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -27,9 +33,6 @@ const archiveForm = z.object({
   version: z.coerce.number().int().positive(),
 });
 
-const NOTHING = "Wähle aus, was ins Archiv soll.";
-const CHANGED = "Die Datei wurde inzwischen gespeichert. Lege sie noch einmal ab.";
-
 /** "Angebot.docx" → "Angebot.pdf". */
 export const pdfNameOf = (name: string): string => `${name.replace(/\.[^.]*$/, "")}.pdf`;
 
@@ -45,7 +48,7 @@ export const archiveRoutes = ({ db, blobs, maxUploadBytes, archive, archiveTimeo
     bodyLimit({
       // Room for the multipart around the PDF.
       maxSize: maxUploadBytes + 64 * 1024,
-      onError: (c) => c.json({ error: { kind: "too_large" as const, message: "Das PDF ist zu groß." } }, 413),
+      onError: (c) => c.json({ error: apiError("too_large", "pdf_too_large") }, 413),
     }),
     validate("param", z.object({ id: nodeIdSchema })),
     validate("form", archiveForm),
@@ -57,8 +60,8 @@ export const archiveRoutes = ({ db, blobs, maxUploadBytes, archive, archiveTimeo
       const user = c.var.user.id;
       const access = repository.requireFile(db, user, id, "edit");
       if (!access.ok) return refuse(c, access.error);
-      if (!pdf && original !== "true") return refuse(c, { kind: "invalid", message: NOTHING });
-      if (access.value.node.version !== wanted) return refuse(c, { kind: "conflict", message: CHANGED });
+      if (!pdf && original !== "true") return refuse(c, apiError("invalid", "archive_nothing_chosen"));
+      if (access.value.node.version !== wanted) return refuse(c, apiError("conflict", "archive_changed"));
       const found = repository.findVersion(db, user, id, wanted);
       if (!found.ok) return refuse(c, found.error);
       const { file, version } = found.value;
@@ -111,4 +114,12 @@ export const archiveRoutes = ({ db, blobs, maxUploadBytes, archive, archiveTimeo
 const partly = (error: ApiError, sent: readonly ArchivedDocument[]): ApiError =>
   sent.length === 0
     ? error
-    : { kind: error.kind, message: `Das PDF liegt im Archiv, das Original nicht: ${error.message}` };
+    : {
+        kind: error.kind,
+        code: "archive_partly",
+        message: `${API_MESSAGES.archive_partly} ${error.message}`,
+        cause:
+          error.code === undefined
+            ? { message: error.message }
+            : { code: error.code, message: error.message },
+      };

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AGENT_NOT_OPEN, type AgentCommand, type AgentJob, type AgentReply } from "@schreibzeug/files-api";
 import { SOCKET_CLOSE } from "../collab/limits";
-import { fail, ok, type Result } from "../result";
+import { failWith, ok, type Result } from "../result";
 
 /** Sends one job to one tab. */
 export type SendJob = (job: AgentJob) => void;
@@ -39,7 +39,7 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, now = Date.now } = 
     for (const [id, job] of pending) {
       if (job.tabId !== tabId) continue;
       pending.delete(id);
-      job.finish(fail("conflict", message));
+      job.finish(failWith("conflict", { message }));
     }
   };
 
@@ -87,7 +87,7 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, now = Date.now } = 
       const job = pending.get(reply.id);
       if (!job || job.tabId !== tabId) return;
       pending.delete(reply.id);
-      job.finish(reply.ok ? ok(reply.text) : fail("conflict", reply.text));
+      job.finish(reply.ok ? ok(reply.text) : failWith("conflict", { message: reply.text }));
     },
 
     /** Runs a command in the user's newest tab with the file; without one, says it is not open. */
@@ -96,13 +96,13 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, now = Date.now } = 
         .filter(([, tab]) => tab.userId === userId && tab.fileId === fileId)
         .sort(([, a], [, b]) => b.since - a.since);
       const [chosen] = candidates;
-      if (!chosen) return Promise.resolve(fail("conflict", AGENT_NOT_OPEN));
+      if (!chosen) return Promise.resolve(failWith("conflict", { message: AGENT_NOT_OPEN }));
       const [tabId, tab] = chosen;
       const id = randomUUID();
       return new Promise((resolve) => {
         const timer = setTimeout(() => {
           pending.delete(id);
-          resolve(fail("conflict", "Der Tab hat nicht rechtzeitig geantwortet."));
+          resolve(failWith("conflict", { message: "Der Tab hat nicht rechtzeitig geantwortet." }));
         }, timeoutMs);
         pending.set(id, {
           tabId,

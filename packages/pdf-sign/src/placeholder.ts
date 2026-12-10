@@ -88,6 +88,7 @@ export const addSignaturePlaceholder = async (
   if (docMdpPermission(catalog) === 1) {
     refuse(
       "Das PDF ist so zertifiziert, dass es nicht mehr geändert werden darf; eine weitere Signatur würde die Zertifizierung ungültig machen.",
+      "certified_no_change",
     );
   }
   const placeholder = PDFName.of(BYTE_RANGE_PLACEHOLDER);

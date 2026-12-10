@@ -1,10 +1,12 @@
-import type {
-  FileNode,
-  FileVersion,
-  Invitation as InvitationDto,
-  Invite,
-  SharedNode,
+import {
+  copyMarkOf,
+  type FileNode,
+  type FileVersion,
+  type Invitation as InvitationDto,
+  type Invite,
+  type SharedNode,
 } from "@schreibzeug/files-api";
+import type { Context } from "hono";
 import type { InviteRow, VersionRow } from "../db/schema";
 import type { Accessible } from "./access";
 import type { Invitation } from "./invites";
@@ -60,3 +62,6 @@ export const contentDisposition = (name: string): string => {
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 };
+
+/** The word for a copy in the language the client asks for (files-api copyMarkOf). */
+export const copyMarkFor = (c: Context): string => copyMarkOf(c.req.header("accept-language"));

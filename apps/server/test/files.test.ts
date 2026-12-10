@@ -1,5 +1,5 @@
 import {
-  CHANGED_SINCE,
+  apiError,
   type FileNode,
   folderListingSchema,
   ifMatchHeader,
@@ -37,9 +37,10 @@ const expectNode = async (response: Reply, status = 200): Promise<FileNode> => {
   return nodeSchema.parse(JSON.parse(body));
 };
 
-const expectError = async (response: Reply, status: number, kind: string) => {
+/** `code`: which of the server's messages (files-api API_MESSAGES), for the app to say in its own words. */
+const expectError = async (response: Reply, status: number, kind: string, code?: string) => {
   expect(response.status).toBe(status);
-  expect(await response.json()).toMatchObject({ error: { kind } });
+  expect(await response.json()).toMatchObject({ error: { kind, ...(code ? { code } : {}) } });
 };
 
 const folder = async (name: string, parentId: string | null = null) =>
@@ -202,9 +203,24 @@ describe("files", () => {
     expect((await expectNode(await copy(), 201)).name).toBe("Angebot (Kopie 2).docx");
   });
 
+  it("names the copy in the language the client asks for", async () => {
+    const parent = await folder("Copies");
+    const file = await uploaded("Offer.docx", "x", parent.id);
+    const copy = () =>
+      api.files[":id"].copy.$post({ param: { id: file.id } }, { headers: { "accept-language": "en" } });
+
+    expect((await expectNode(await copy(), 201)).name).toBe("Offer (Copy).docx");
+    expect((await expectNode(await copy(), 201)).name).toBe("Offer (Copy 2).docx");
+  });
+
   it("does not copy a folder", async () => {
     const parent = await folder("Nicht kopierbar");
-    await expectError(await api.files[":id"].copy.$post({ param: { id: parent.id } }), 400, "invalid");
+    await expectError(
+      await api.files[":id"].copy.$post({ param: { id: parent.id } }),
+      400,
+      "invalid",
+      "not_a_file",
+    );
   });
 
   it("stores the same bytes once", async () => {
@@ -330,7 +346,7 @@ describe("a save made over a version", () => {
     await expectNode(await save(note.id, "Anfang und mehr")); // the other window
     const refused = await saveOver(note.id, "Anfang, meins", sha256("Anfang"));
     expect(refused.status).toBe(409);
-    expect(await refused.json()).toEqual({ error: { kind: "conflict", message: CHANGED_SINCE } });
+    expect(await refused.json()).toEqual({ error: apiError("conflict", "changed_since") });
     expect(await (await content(note.id)).text()).toBe("Anfang und mehr");
     const versions = await api.files[":id"].versions.$get({ param: { id: note.id } });
     expect(((await versions.json()) as unknown[]).length).toBe(2);
@@ -374,15 +390,15 @@ describe("rename and move", () => {
   it("does not move a folder into itself or below itself", async () => {
     const outer = await folder("Aussen");
     const inner = await folder("Innen", outer.id);
-    await expectError(await update(outer.id, { parentId: outer.id }), 409, "conflict");
-    await expectError(await update(outer.id, { parentId: inner.id }), 409, "conflict");
+    await expectError(await update(outer.id, { parentId: outer.id }), 409, "conflict", "move_into_itself");
+    await expectError(await update(outer.id, { parentId: inner.id }), 409, "conflict", "move_into_itself");
   });
 
   it("does not move onto a taken name", async () => {
     const target = await folder("Belegt");
     await uploaded("doppelt.docx", "1", target.id);
     const other = await uploaded("doppelt.docx", "2");
-    await expectError(await update(other.id, { parentId: target.id }), 409, "name_taken");
+    await expectError(await update(other.id, { parentId: target.id }), 409, "name_taken", "name_taken");
   });
 
   it("needs something to change", async () => {

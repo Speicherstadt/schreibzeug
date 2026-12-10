@@ -98,11 +98,17 @@ texts that many files share are `common_*`. Keyboard shortcuts are written with 
 and shown in the interface language (`apps/web/src/lib/keys.ts`:
 `keys("Ctrl+Z")` is “Strg+Z” in German). `packages/editor-core` stays without Paraglide: the
 texts the engine draws itself and the screen reader's words come as data from the
-app. Words read from documents stay German, whatever the interface says (an invoice's
-“Rechnungsnummer”), as does what the agent tools say. Not translated yet:
-what the server answers (its error messages), the checks the server shares with the app
-(names in `packages/files-api`, problems in `packages/einvoice` and `packages/pdf-sign`), and the
-names of the built-in templates (`packages/ooxml`), which are German documents.
+app. The server answers in German and names each expected error with a `code`
+(`API_MESSAGES` in `packages/files-api`, the refusals of `packages/pdf-sign`); `apps/web/src/api/errors.ts`
+says every code in the interface's language (`errors_*`), and an error without a code, or with one
+the app does not know, in the server's words. The app sends its language as `Accept-Language`, so
+the server names a copy “(Copy)” in English. Words read from documents stay German, whatever the
+interface says (an invoice's “Rechnungsnummer”), as does what the agent tools say. Not translated
+yet: the checks the server shares with the app (names in `packages/files-api`, which a request that
+fails its schema also answers with, problems in `packages/einvoice`, what `packages/pdf-sign` finds
+when it checks a signature), Better Auth's refusal of a sign-up without an invitation
+(`apps/server/src/auth/auth.ts`), and the names of the built-in templates (`packages/ooxml`), which are
+German documents.
 
 `apps/web/i18n.test.ts` makes sure in `bun run test` that it stays that way, and with it in the CI:
 both languages carry the same messages with the same placeholders, none is empty, every

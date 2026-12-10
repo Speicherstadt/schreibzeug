@@ -181,9 +181,6 @@ export type SessionSaves = {
   abandon: (fileId: string) => void;
 };
 
-/** The answer to a save from a session that is gone: its copy must not become the newest version. */
-export const SESSION_GONE = "Die gemeinsame Sitzung ist vorbei. Öffne das Dokument neu.";
-
 /** The header's value for a save. */
 export const sessionSaveHeader = ({ baseVersion, index, key }: SessionSave): string =>
   key === undefined ? `${baseVersion}:${index}` : `${baseVersion}:${index}:${key}`;
@@ -210,10 +207,6 @@ export const ifMatchOf = (header: string | undefined): string | null | undefined
   return /^"([0-9a-f]{64})"$/.exec(header.trim())?.[1];
 };
 
-/** The answer to a save made over a version that is no longer the newest. */
-export const CHANGED_SINCE =
-  "Die Datei wurde inzwischen gespeichert. Lade die neue Fassung oder speichere eine Kopie.";
-
 /** How long a name may be (nodeNameSchema). */
 const MAX_NAME_LENGTH = 255;
 
@@ -232,9 +225,12 @@ const withMark = (name: string, mark: string): string => {
   return `${kept}${mark}${extension}`;
 };
 
-/** The name of the n-th copy of a file next to the original: "Bericht (Kopie 2).docx". */
-export const copyName = (name: string, attempt: number): string =>
-  withMark(name, ` (Kopie${attempt > 1 ? ` ${attempt}` : ""})`);
+/**
+ * The name of the n-th copy of a file next to the original: "Bericht (Kopie 2).docx", or with the
+ * word `mark` for a copy in another language (copyMarkOf).
+ */
+export const copyName = (name: string, attempt: number, mark = "Kopie"): string =>
+  withMark(name, ` (${mark}${attempt > 1 ? ` ${attempt}` : ""})`);
 
 /** The name to try the n-th time when it is taken: "Bericht.docx", then "Bericht (2).docx". */
 export const numberedName = (name: string, attempt: number): string =>
@@ -326,8 +322,15 @@ export const apiErrorKindSchema = z.enum([
   "internal",
 ]);
 
+/**
+ * `code` names the message (errors.ts API_MESSAGES, or a refusal of pdf-sign), so a client can say it in
+ * its own words; a string, so a client reads a code from a newer server too and shows `message`.
+ */
+const saidSchema = z.object({ code: z.string().optional(), message: z.string() });
+
 export const apiErrorSchema = z.object({
-  error: z.object({ kind: apiErrorKindSchema, message: z.string() }),
+  /** `cause`: what an error stands on that names another (archive_partly). */
+  error: saidSchema.extend({ kind: apiErrorKindSchema, cause: saidSchema.optional() }),
 });
 
 export type FileNode = z.infer<typeof nodeSchema>;

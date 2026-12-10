@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  CHANGED_SINCE,
+  apiError,
   type FileNode,
   folderListingSchema,
   ifMatchHeader,
@@ -170,7 +170,7 @@ describe("the local files API", () => {
     await writeFile(join(local.root, "Liste.md"), "- von außen\n");
     const refused = await saveOver("- eins\n- zwei\n- drei\n", "- eins\n- zwei\n");
     expect(refused.status).toBe(409);
-    expect(await refused.json()).toEqual({ error: { kind: "conflict", message: CHANGED_SINCE } });
+    expect(await refused.json()).toEqual({ error: apiError("conflict", "changed_since") });
     expect(await readFile(join(local.root, "Liste.md"), "utf8")).toBe("- von außen\n");
 
     const both = await Promise.all([saveOver("a", "- von außen\n"), saveOver("b", "- von außen\n")]);

@@ -1,3 +1,4 @@
+import { apiError } from "@schreibzeug/files-api";
 import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 
@@ -16,8 +17,7 @@ export const DEFAULT_BODY_BYTES = 16 * 1024 * 1024;
 const tooLarge = (maxSize: number) =>
   bodyLimit({
     maxSize,
-    onError: (c) =>
-      c.json({ error: { kind: "too_large" as const, message: "Die Anfrage ist zu groß." } }, 413),
+    onError: (c) => c.json({ error: apiError("too_large", "request_too_large") }, 413),
   });
 
 export const authBodyLimit = tooLarge(AUTH_BODY_BYTES);

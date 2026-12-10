@@ -77,14 +77,16 @@ describe("personal access tokens", () => {
     expect((await server.app.request("/api/nodes", withToken(token))).status).toBe(200);
     const write = await newFolder(withToken(token));
     expect(write.status).toBe(403);
-    expect(await write.json()).toMatchObject({ error: { kind: "forbidden" } });
+    expect(await write.json()).toMatchObject({ error: { kind: "forbidden", code: "token_read_only" } });
   });
 
   it("stop working when revoked or expired, and a wrong one is refused", async () => {
     const { token, id } = await makeToken(anna, { name: "Bald weg", scope: "write" });
     const revoke = await server.app.request(`/api/tokens/${id}`, withCookie(anna, { method: "DELETE" }));
     expect(revoke.status).toBe(200);
-    expect((await server.app.request("/api/nodes", withToken(token))).status).toBe(401);
+    const revoked = await server.app.request("/api/nodes", withToken(token));
+    expect(revoked.status).toBe(401);
+    expect(await revoked.json()).toMatchObject({ error: { kind: "unauthorized", code: "token_invalid" } });
 
     const annaId = server.db.select({ id: user.id }).from(user).where(eq(user.name, "Anna")).get()?.id ?? "";
     const old = createToken(
@@ -106,7 +108,9 @@ describe("personal access tokens", () => {
 
   it("cannot manage tokens or join a live session", async () => {
     const { token } = await makeToken(anna, { name: "Kein Verwalter", scope: "write" });
-    expect((await server.app.request("/api/tokens", withToken(token))).status).toBe(403);
+    const manage = await server.app.request("/api/tokens", withToken(token));
+    expect(manage.status).toBe(403);
+    expect(await manage.json()).toMatchObject({ error: { kind: "forbidden", code: "app_only" } });
     expect(
       (
         await server.app.request(

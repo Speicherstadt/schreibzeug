@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  API_MESSAGES,
+  apiError,
+  apiErrorSchema,
+  copyMarkOf,
   copyName,
   nodeNameSchema,
   numberedName,
@@ -55,6 +59,41 @@ describe("copyName", () => {
     expect(nodeNameSchema.safeParse(name).success).toBe(true);
     expect(copyName(`a.${"x".repeat(253)}`, 1)).toBe(`a.${"x".repeat(245)} (Kopie)`);
     expect(copyName(`${"😀".repeat(125)}x.docx`, 1)).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it("takes the word for the copy it is given", () => {
+    expect(copyName("Report.docx", 1, "Copy")).toBe("Report (Copy).docx");
+    expect(copyName("Report.docx", 3, "Copy")).toBe("Report (Copy 3).docx");
+  });
+});
+
+describe("copyMarkOf", () => {
+  it("names a copy in English for a client that asks for English, otherwise in German", () => {
+    expect(copyMarkOf("en")).toBe("Copy");
+    expect(copyMarkOf("en-US,en;q=0.9")).toBe("Copy");
+    expect(copyMarkOf("de-DE,en;q=0.5")).toBe("Kopie");
+    expect(copyMarkOf("fr")).toBe("Kopie");
+    expect(copyMarkOf(undefined)).toBe("Kopie");
+  });
+});
+
+describe("apiError", () => {
+  it("carries the code and the server's words for it", () => {
+    expect(apiError("name_taken", "name_taken")).toEqual({
+      kind: "name_taken",
+      code: "name_taken",
+      message: API_MESSAGES.name_taken,
+    });
+  });
+
+  it("has words for every code", () => {
+    for (const message of Object.values(API_MESSAGES)) expect(message.trim()).not.toBe("");
+  });
+
+  it("reads an error with a code the client does not know yet, and one without a code", () => {
+    const newer = { error: { kind: "invalid", code: "from_a_newer_server", message: "Neu." } };
+    expect(apiErrorSchema.parse(newer)).toEqual(newer);
+    expect(apiErrorSchema.parse({ error: { kind: "invalid", message: "Alt." } }).error.code).toBeUndefined();
   });
 });
 

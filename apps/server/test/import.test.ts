@@ -180,7 +180,9 @@ describe("POST /files/import", () => {
   });
 
   it("needs a session or a token that may write", async () => {
-    await expectError(await importFile({ url: linkTo("note") }, server, ""), 401, "unauthorized");
+    const signedOut = await importFile({ url: linkTo("note") }, server, "");
+    expect(signedOut.status).toBe(401);
+    expect(await signedOut.json()).toMatchObject({ error: { kind: "unauthorized", code: "signed_out" } });
     expect(hits).toEqual([]);
   });
 });

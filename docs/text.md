@@ -62,11 +62,11 @@ save). Every save happens **over the version it came from**: it sends
 the server only saves it as long as that is still the latest version
 (`apps/server/src/files/repository.ts` `addVersion`, checked in the same transaction; on the
 desktop, the bytes on disk, so a write by another program counts too).
-Otherwise it answers 409 with `CHANGED_SINCE`, and the editor stops saving on its own and
+Otherwise it answers 409 with the code `changed_since`, and the editor stops saving on its own and
 asks:
 
 - **Load new version** discards this text and opens the latest version;
-- **Save as copy** keeps this text as “… (Kopie).md” next to it and opens that.
+- **Save as copy** keeps this text as “… (Kopie).md” (in English “… (Copy).md”) next to it and opens that.
 
 So two windows on one note never overwrite each other unnoticed. Real-time editing of
 text files by several people, with the others' cursors, would need a relay of its own (Yjs over a
