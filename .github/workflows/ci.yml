@@ -265,7 +265,9 @@ jobs:
           retention-days: 7
 
   # The e-invoice the E2E tests made, checked by Mustang (ZUGFeRD/mustangproject): the Factur-X XML
-  # against its schema and the EN 16931 rules, the PDF against PDF/A-3 (veraPDF). See docs/e-invoice.md.
+  # against its schema and the EN 16931 rules, the PDF against PDF/A-3 (veraPDF). Its XML is then
+  # checked by the KoSIT validator (scenario "EN16931 (CII)" of the XRechnung configuration), as
+  # the acceptance criteria of #112 ask. See docs/e-invoice.md.
   einvoice:
     needs: e2e
     runs-on: ubuntu-latest
@@ -281,6 +283,16 @@ jobs:
           distribution: temurin
           java-version: "25"
       - run: curl -fsSL -o mustang.jar https://repo1.maven.org/maven2/org/mustangproject/Mustang-CLI/2.26.0/Mustang-CLI-2.26.0.jar
+      - name: KoSIT validator
+        run: |
+          curl -fsSL -o validator.zip https://github.com/itplr-kosit/validator/releases/download/v1.5.0/validator-1.5.0-distribution.zip
+          curl -fsSL -o configuration.zip https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/release-2025-07-10/validator-configuration-xrechnung_3.0.2_2025-07-10.zip
+          sha256sum -c <<'EOF'
+          ac78fb3e89d6daa81770049b004bd1408cad81100b885dd1d8da2cd169bd679f  validator.zip
+          9dd3dc77919eaae5a7265f475179ae5dec889c221585def0b918e716426bc396  configuration.zip
+          EOF
+          unzip -q validator.zip -d validator
+          unzip -q configuration.zip -d configuration
       - name: Validate
         run: |
           files=$(find einvoices -name '*.zugferd.pdf')
@@ -288,4 +300,19 @@ jobs:
           for file in $files; do
             java -jar mustang.jar --action validate --source "$file" --no-notices | tee result.xml
             grep -q '<summary status="valid"/>' result.xml
+            java -jar mustang.jar --action extract --source "$file" --out "${file%.pdf}.xml"
           done
+          # The exit code is the number of invoices KoSIT does not accept (validator v1.5.0,
+          # cmd/Validator.java: ReturnValue.createFailed with the count of failed checks). No --print:
+          # in 1.5.0 it fails on every report (Printer.writeOut reads the report's CSS braces as
+          # MessageFormat arguments, exit code 254); the table of results is printed without it.
+          mkdir -p kosit
+          java -jar validator/validationtool-1.5.0-standalone.jar -s configuration/scenarios.xml -r configuration \
+            -o kosit $(find einvoices -name '*.zugferd.xml')
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kosit-reports
+          path: kosit
+          if-no-files-found: ignore
+          retention-days: 7

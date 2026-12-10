@@ -30,7 +30,7 @@ export {
   UNITS,
   type UnitCode,
 } from "./draft";
+export { amount, facturXml, quantity } from "./factur-x";
 export { type DocumentPrefill, type DocumentText, draftFromDocument, type TextBlock } from "./from-document";
 export { addDays, parseDate, parseMoney, parseQuantity, parseRate } from "./german";
-export { amount, EN16931_GUIDELINE, facturXml, quantity } from "./write-cii";
 export { FACTURX_FILENAME, zugferdPdf, zugferdXmp } from "./zugferd-pdf";
