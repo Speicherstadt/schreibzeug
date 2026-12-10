@@ -224,3 +224,62 @@ describe("geerbte Kennungen nach einem Neustart", () => {
     expect(last(back.messages, "error")).toMatchObject({ code: 4004 });
   });
 });
+
+describe("was eine Engine nach einem Neustart noch einmal sendet", () => {
+  it("ersetzt mit deleteIndex, was sie vor dem Neustart ohne Antwort geschickt hatte", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a1", "a2"]));
+    // Vor dem Neustart mitgeschrieben, aber unbestätigt: Die Engine schickt es ab Index 1 noch einmal.
+    s.restart();
+    const back = await s.comeBack(file, ANNA, anna.id);
+    s.hub.message(back.id, { ...change(["a2", "a3"]), deleteIndex: 1 });
+    expect(last(back.messages, "drop")).toBeUndefined();
+    const expected = ['"a1"', '"a2"', '"a3"'];
+    expect(s.hub.session(file)?.changes.map(({ change }) => change)).toEqual(expected);
+
+    s.restart();
+    expect(s.hub.session(file)?.changes.map(({ change }) => change)).toEqual(expected);
+  });
+});
+
+describe("wessen Kopie nach einem Neustart ganz ist", () => {
+  it("lässt nicht zurück, wer vor der letzten Änderung ging", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    const ben = await s.join(file, BEN);
+    s.hub.message(anna.id, change(["a1"]));
+    s.hub.close(anna.id);
+    s.hub.message(ben.id, change(["b1"]));
+    s.hub.begin(file, { baseVersion: 5, index: 2, key: ben.key });
+    s.hub.stored(file, 6, { baseVersion: 5, index: 2, key: ben.key });
+
+    // Beim Start endet die Sitzung; Annas Kopie hat b1 nicht, Bens schon.
+    s.restart();
+    s.setAccess(() => ({ version: 6, role: "edit" }));
+    const annaBack = await s.comeBack(file, ANNA, anna.id);
+    expect(last(annaBack.messages, "error")).toMatchObject({ code: 4004 });
+    const benBack = await s.comeBack(file, BEN, ben.id);
+    expect(last(benBack.messages, "auth")).toMatchObject({ result: 1, indexUser: 2 });
+  });
+});
+
+describe("eine Version von außen nach einem Neustart", () => {
+  it("ersetzt das mitgeschriebene Protokoll der wartenden Sitzung durch das der neuen", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a1"]));
+
+    // Nach dem Neustart wird Version 6 von außen gespeichert (ein Upload): Sie gewinnt.
+    s.restart();
+    s.setAccess(() => ({ version: 6, role: "edit" }));
+    const ben = await s.join(file, BEN);
+    expect(ben.messages[0]).toMatchObject({ baseVersion: 6 });
+    s.hub.message(ben.id, change(["b1"]));
+    expect(last(ben.messages, "drop")).toBeUndefined();
+
+    s.restart();
+    expect(s.hub.session(file)?.baseVersion).toBe(6);
+    expect(s.hub.session(file)?.changes.map(({ change }) => change)).toEqual(['"b1"']);
+  });
+});
