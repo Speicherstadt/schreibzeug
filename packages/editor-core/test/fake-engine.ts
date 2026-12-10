@@ -444,6 +444,11 @@ export const createFakeEngine = (): FakeEngine => {
     },
     AscCommon: {
       offlineMode: "_offline_",
+      // common/editorscommon.js getUserColorById: the colour of a person's cursor, by their id.
+      getUserColorById: (id: string) =>
+        id === "ben"
+          ? { get_r: () => 0, get_g: () => 0x30, get_b: () => 0x3f }
+          : { get_r: () => 0, get_g: () => 0, get_b: () => 0 },
       align_Right: 0,
       align_Left: 1,
       align_Center: 2,

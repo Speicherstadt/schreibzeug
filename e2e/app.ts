@@ -1,4 +1,4 @@
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { documentXml } from "./docx";
 
@@ -52,6 +52,35 @@ export const signUp = async (page: Page, credentials: Credentials) => {
 export const signIn = async (page: Page, { email, password }: Credentials) => {
   const response = await page.request.post("/api/auth/sign-in/email", { data: { email, password } });
   expect(response.ok(), await response.text()).toBe(true);
+};
+
+/** A second person, in a browser of their own, with an account of their own. */
+export const signUpBen = async (
+  browser: Browser,
+  testInfo: TestInfo,
+): Promise<{ page: Page; email: string }> => {
+  const own = credentialsFor(testInfo);
+  const email = own.email.replace("@", "-ben@");
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await signUp(page, { name: "Ben Krämer", email, password: own.password });
+  return { page, email };
+};
+
+/** Shares the row's folder or file through its dialog. */
+export const share = async (
+  page: Page,
+  name: string,
+  email: string,
+  role: "Darf bearbeiten" | "Darf ansehen",
+) => {
+  await page.getByRole("button", { name: `${name} teilen` }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("E-Mail des Kontos").fill(email);
+  await dialog.getByLabel("Recht", { exact: true }).selectOption({ label: role });
+  await dialog.getByRole("button", { name: "Teilen", exact: true }).click();
+  await expect(dialog.locator(`[data-share="${email}"]`)).toContainText("Ben Krämer");
+  await dialog.getByRole("button", { name: "Fertig" }).click();
 };
 
 /**

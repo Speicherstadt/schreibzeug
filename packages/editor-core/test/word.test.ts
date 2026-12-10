@@ -439,6 +439,28 @@ describe("openWordDocument", () => {
     expect(editor.store.get().document.modified).toBe(false);
   });
 
+  it("tells who else is in the document, in their cursor's colour", async () => {
+    const { engine, editor } = await openReady();
+    const user = (idOriginal: string, name: string, view: boolean) => ({
+      asc_getIdOriginal: () => idOriginal,
+      asc_getUserName: () => name,
+      asc_getView: () => view,
+    });
+    // common/apiBase.js: the participants from the relay's auth, with one's own id (docscoapi.js _onAuth).
+    engine
+      .api()
+      .emit(
+        "asc_onAuthParticipantsChanged",
+        { anna1: user("anna", "Anna Berger", false), ben2: user("ben", "Ben Krämer", true) },
+        "anna1",
+      );
+    expect(editor.store.get().participants).toEqual([
+      { id: "ben", name: "Ben Krämer", color: "#00303f", viewer: true },
+    ]);
+    engine.api().emit("asc_onParticipantsChanged", { anna1: user("anna", "Anna Berger", false) });
+    expect(editor.store.get().participants).toEqual([]);
+  });
+
   it("reads the list at the cursor when the selection moves", async () => {
     const { engine, editor } = await openReady();
     engine.api().numbering = 5;

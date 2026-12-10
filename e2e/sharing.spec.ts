@@ -9,7 +9,9 @@ import {
   rowAction,
   rowMenuButton,
   save,
+  share,
   signUp,
+  signUpBen,
   storedXml,
   upload,
 } from "./app";
@@ -30,27 +32,6 @@ const documentText = async (page: Page): Promise<string> => {
     ).editor;
     return engine?.WordControl.m_oLogicDocument.GetText() ?? "";
   });
-};
-
-/** A second person, in a browser of their own, with an account of their own. */
-const signUpBen = async (browser: Browser, testInfo: TestInfo): Promise<{ page: Page; email: string }> => {
-  const own = credentialsFor(testInfo);
-  const email = own.email.replace("@", "-ben@");
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const page = await context.newPage();
-  await signUp(page, { name: "Ben Krämer", email, password: own.password });
-  return { page, email };
-};
-
-/** Shares the row's folder or file through its dialog. */
-const share = async (page: Page, name: string, email: string, role: "Darf bearbeiten" | "Darf ansehen") => {
-  await page.getByRole("button", { name: `${name} teilen` }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("E-Mail des Kontos").fill(email);
-  await dialog.getByLabel("Recht", { exact: true }).selectOption({ label: role });
-  await dialog.getByRole("button", { name: "Teilen", exact: true }).click();
-  await expect(dialog.locator(`[data-share="${email}"]`)).toContainText("Ben Krämer");
-  await dialog.getByRole("button", { name: "Fertig" }).click();
 };
 
 /** Annas test folder, with hello.docx in it, shared with Ben. */
