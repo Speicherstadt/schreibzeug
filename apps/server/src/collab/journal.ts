@@ -151,14 +151,17 @@ const newIds = (before: readonly Issued[], after: readonly Issued[]): Issued[] =
   return after.filter((entry) => !known.has(entry));
 };
 
-/** Hängt Kennungen hinten an; eine schon vergebene rückt ans Ende (session.ts `issue`). */
-const writeIds = (db: Queryable, fileId: string, ids: readonly Issued[]) => {
+/**
+ * Hängt Kennungen hinten an; eine schon vergebene rückt ans Ende (session.ts `issue`). `leftAt`
+ * leer: Die Verbindung besteht.
+ */
+const writeIds = (db: Queryable, fileId: string, ids: readonly Issued[], leftAt: number | null = null) => {
   for (const { sessionId, account, indexUser } of ids) {
     db.delete(collabSessionIds)
       .where(and(eq(collabSessionIds.fileId, fileId), eq(collabSessionIds.sessionId, sessionId)))
       .run();
     const seq = sql`(select coalesce(max(${collabSessionIds.seq}), 0) + 1 from ${collabSessionIds} where ${collabSessionIds.fileId} = ${fileId})`;
-    db.insert(collabSessionIds).values({ fileId, sessionId, account, indexUser, seq }).run();
+    db.insert(collabSessionIds).values({ fileId, sessionId, account, indexUser, seq, leftAt }).run();
   }
 };
 
@@ -273,7 +276,9 @@ export const createJournal = (db: Database, log: JournalLog = console.error): Jo
         db.transaction((tx) => {
           tx.delete(collabSessions).where(eq(collabSessions.fileId, session.fileId)).run();
           tx.insert(collabSessions).values(row).run();
-          writeIds(tx, session.fileId, session.issued);
+          // Geerbte Kennungen (hub.ts `sessionAfter`) sind nicht verbunden: Ihre Kopie ist die
+          // Version, an der die Sitzung beginnt, ganz nur, solange keine Änderung dazukommt.
+          writeIds(tx, session.fileId, session.issued, 0);
           written.set(session.fileId, row);
         }),
       );
