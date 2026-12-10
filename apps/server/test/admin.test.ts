@@ -6,11 +6,11 @@ import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { setLocked as lockAs, setRole as setRoleAs } from "../src/accounts/status";
+import { setLocked as lockAs, makeFirstAdmin, setRole as setRoleAs } from "../src/accounts/status";
 import { createBearer } from "../src/auth/bearer";
 import { SOCKET_CLOSE } from "../src/collab/limits";
 import { connect, migrateDatabase } from "../src/db/database";
-import { account, accountStatus, session, verification } from "../src/db/schema";
+import { account, accountStatus, session, user, verification } from "../src/db/schema";
 import { startServer, type TestServer } from "./harness";
 
 /**
@@ -130,6 +130,43 @@ describe("the first account", () => {
     expect(await roleOf(ada)).toBe("admin");
     const { cookie } = await person("Bert");
     expect(await roleOf(cookie)).toBe("user");
+  });
+
+  // Better Auth stempelt `created_at` auf die Millisekunde; das zweite Konto derselben Millisekunde
+  // mit der kleineren Id ist dann das „älteste“, obwohl das erste schon Admin ist.
+  it("stays the only admin when a second account is created in the same millisecond", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "schreibzeug-first-admin-"));
+    try {
+      const connection = connect(join(dir, "neu.db"));
+      const { db } = connection;
+      migrateDatabase(db);
+      const at = new Date(1_000);
+      const create = (id: string) => {
+        db.insert(user)
+          .values({
+            id,
+            name: id,
+            email: `${id}@example.org`,
+            emailVerified: false,
+            createdAt: at,
+            updatedAt: at,
+          })
+          .run();
+        makeFirstAdmin(db, id);
+      };
+      create("zuerst");
+      create("aaa-danach");
+      expect(
+        db
+          .select({ id: accountStatus.userId })
+          .from(accountStatus)
+          .where(eq(accountStatus.role, "admin"))
+          .all(),
+      ).toEqual([{ id: "zuerst" }]);
+      connection.close();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 
