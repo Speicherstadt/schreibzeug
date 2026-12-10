@@ -43,6 +43,11 @@ export type Session = {
   fileId: string;
   /** The file version every participant opens; the changes apply on top of it. */
   baseVersion: number;
+  /**
+   * Tells this session from another one at the same version (after a restart, say): editors save
+   * with it (files-api SESSION_SAVE_HEADER), and only their saves count as the session's own.
+   */
+  key: string;
   changes: StoredChange[];
   locks: Locks;
   /** Which editor the session's document is in (locks.ts EDITOR_TYPE), from the first `auth`. */
@@ -65,9 +70,10 @@ export type Step = { session: Session; out: Outgoing[] };
 /** What a connection sent: sdkjs messages are objects with a `type`. */
 export type Incoming = { type: string; [key: string]: unknown };
 
-export const createSession = (fileId: string, baseVersion: number): Session => ({
+export const createSession = (fileId: string, baseVersion: number, key: string): Session => ({
   fileId,
   baseVersion,
+  key,
   changes: [],
   locks: {},
   editorType: EDITOR_TYPE.document,

@@ -51,6 +51,25 @@ or Kontext signs the person out everywhere, the relay and the job socket close t
 shares, to the trash or a move checks every open socket against the file again
 ([Collaboration](collaboration.md#messages)).
 
+## Changing the password { #changing-the-password }
+
+Everyone with a password changes it in the settings, under “Password”: the current one, then the
+new one twice. The page uses Better Auth's `POST /api/auth/change-password`; only the signed-in
+person's own password changes, with a session cookie only (neither a personal access token nor a
+token from Kontext will do), and the current password must be right. Guessing is limited like
+signing in: three tries in ten seconds per client. The new password follows the
+same rules as at sign-up (12 to 128 characters).
+
+A changed password signs out every other device, whatever the request asks: the server sets
+`revokeOtherSessions` itself (`src/auth/auth.ts`), because whoever changes it because someone else
+knows it must not leave that person signed in. Better Auth ends all the person's sessions, which
+closes the sockets of their open editors (code 4401, [Server](#server)), and gives the device that
+changed it a new session. Personal access tokens stay valid; they are listed beside it and revoked
+there ([the MCP server](mcp.md#access-tokens)).
+
+An account that signs in only through Kontext has no password here; the settings say so and that
+it is changed there.
+
 ## Sharing { #sharing }
 
 The owner shares a folder or a file with the account behind an email address, as
@@ -156,8 +175,9 @@ Schreibzeug has no administrator: no admin UI and no account with rights over th
 others. The first account is an account like any other; it only takes over the files from the time
 before accounts ([Sign-up](#sign-up)). What that leaves to whoever runs the server:
 
-- **No “forgot password”**: the sign-in page has no password reset, the server
-  sends no email, and the app has no page to change a password. Anyone who has forgotten
+- **No “forgot password”**: the sign-in page has no password reset and the server
+  sends no email. Whoever knows their password changes it in the settings
+  ([Changing the password](#changing-the-password)); anyone who has forgotten
   theirs needs the operator, who can set a new one in the container. The script hashes it
   the way Better Auth does (`better-auth/crypto` `hashPassword`) and writes it into the row
   of the `account` table for the address with the provider `credential` (`src/db/auth-schema.ts`); Better
@@ -210,11 +230,15 @@ the navigation shows the name and the way out.
 ## Tests { #tests }
 
 `apps/server/test/accounts.test.ts`: no session, no API; each person sees only their files;
-closed sign-up and the takeover of old files; the secret file. The server tests
+closed sign-up and the takeover of old files; the secret file. `apps/server/test/password.test.ts`
+changes a password and tries to get around it: without or with a wrong current password, for
+someone else, without a session or with a token, from another origin, by guessing; and that the
+other devices are signed out and their editors closed. The server tests keep Better Auth's origin
+check on, as in production (it is off under `NODE_ENV=test` otherwise). The server tests
 register an account in their harness. In the E2E run (`SCHREIBZEUG_OPEN_SIGNUP=true`)
 each test registers its own account through the API (`e2e/app.ts`); `e2e/accounts.spec.ts` goes through the
-form, signs out and back in, and checks that someone else's folder is not
-found. `apps/server/test/shares.test.ts` covers the roles, shares on folders, the
+form, signs out and back in, checks that someone else's folder is not
+found, and changes the password in the settings while a second device is signed out. `apps/server/test/shares.test.ts` covers the roles, shares on folders, the
 revoking of a share, the trash and the marking of an unconfirmed address;
 `apps/server/test/edge.test.ts` the size limits for bodies, the address the sign-in rate limit
 counts, and the origin check for cookie requests and WebSocket upgrades;

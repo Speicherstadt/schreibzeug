@@ -2,6 +2,7 @@ import { mkdir, stat } from "node:fs/promises";
 import { createBlobStore } from "@schreibzeug/server/blobs";
 import { createHub } from "@schreibzeug/server/collab/hub";
 import { diskSpace } from "@schreibzeug/server/disk";
+import { securityHeaders } from "@schreibzeug/server/security-headers";
 import { webRoutes } from "@schreibzeug/server/web";
 import { Hono } from "hono";
 import { createBunWebSocket } from "hono/bun";
@@ -43,7 +44,10 @@ const app = createLocalApp({
   disk: diskSpace(root),
   collab: { hub, upgradeWebSocket },
 });
-const site = new Hono().route("/", app).route("/", localMcpRoutes({ api: app, token }));
+const site = new Hono()
+  .use(securityHeaders())
+  .route("/", app)
+  .route("/", localMcpRoutes({ api: app, token }));
 // The bytes stay on this computer: compressing them would only cost time.
 if (webDir) site.route("/", webRoutes(webDir, { compress: false }));
 const server = Bun.serve({

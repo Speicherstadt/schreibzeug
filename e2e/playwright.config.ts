@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 import { E2E_ARCHIVE_PORT } from "./archive";
+import { CSP_REPORTS } from "./csp-reports";
 import { E2E_DEMO_URL, E2E_DEMO_WEB_PORT } from "./demo";
-import { E2E_EMBEDDED_PORT, E2E_EMBEDDED_WEB_PORT, E2E_KONTEXT_PORT } from "./kontext";
+import { E2E_EMBEDDED_PORT, E2E_EMBEDDED_WEB_PORT, E2E_KONTEXT_PORT, E2E_KONTEXT_URL } from "./kontext";
 import { E2E_LOCAL_PORT as localPort, E2E_LOCAL_WEB_PORT as localWebPort } from "./local";
 
 /** Ports of their own, so a development server that is already running does not get in the way. */
@@ -13,6 +14,8 @@ export default defineConfig({
   timeout: 120_000,
   expect: { timeout: 15_000 },
   fullyParallel: true,
+  // Der Lauf schlägt fehl, wenn die Content-Security-Policy etwas verweigert hat (csp-reports.ts).
+  globalSetup: "./csp-reports.ts",
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
@@ -70,7 +73,7 @@ export default defineConfig({
       command: `bunx vite --port ${webPort} --strictPort --bypass-lock`,
       cwd: "../apps/web",
       url: `http://localhost:${webPort}`,
-      env: { SCHREIBZEUG_API_URL: `http://localhost:${serverPort}` },
+      env: { SCHREIBZEUG_API_URL: `http://localhost:${serverPort}`, SCHREIBZEUG_CSP_REPORTS: CSP_REPORTS },
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },
@@ -87,7 +90,7 @@ export default defineConfig({
       command: `bunx vite --port ${localWebPort} --strictPort --bypass-lock`,
       cwd: "../apps/web",
       url: `http://localhost:${localWebPort}`,
-      env: { SCHREIBZEUG_API_URL: `http://localhost:${localPort}` },
+      env: { SCHREIBZEUG_API_URL: `http://localhost:${localPort}`, SCHREIBZEUG_CSP_REPORTS: CSP_REPORTS },
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },
@@ -121,7 +124,12 @@ export default defineConfig({
       command: `bunx vite --port ${E2E_EMBEDDED_WEB_PORT} --strictPort --bypass-lock`,
       cwd: "../apps/web",
       url: `http://localhost:${E2E_EMBEDDED_WEB_PORT}`,
-      env: { SCHREIBZEUG_API_URL: `http://localhost:${E2E_EMBEDDED_PORT}` },
+      env: {
+        SCHREIBZEUG_API_URL: `http://localhost:${E2E_EMBEDDED_PORT}`,
+        // Kontext zeigt diese App in seinem Frame, wie es der Server erlaubt (kontext-server.ts).
+        SCHREIBZEUG_EMBED_ORIGIN: E2E_KONTEXT_URL,
+        SCHREIBZEUG_CSP_REPORTS: CSP_REPORTS,
+      },
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },
@@ -130,6 +138,7 @@ export default defineConfig({
       command: `bunx vite --mode demo --port ${E2E_DEMO_WEB_PORT} --strictPort --bypass-lock`,
       cwd: "../apps/web",
       url: E2E_DEMO_URL,
+      env: { SCHREIBZEUG_CSP_REPORTS: CSP_REPORTS },
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },

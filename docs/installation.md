@@ -47,8 +47,9 @@ Schreibzeug along as its “Documents”, signed in through Kontext.
 
 ### The image { #the-image }
 
-The image `tristanteu/schreibzeug` (Docker Hub, also `ghcr.io/speicherstadt/schreibzeug`) is published for amd64 with
-every release (`.github/workflows/release.yml`, from `docker/Dockerfile`).
+The image `tristanteu/schreibzeug` (Docker Hub, also `ghcr.io/speicherstadt/schreibzeug`) is published for amd64 and
+arm64 (an ARM server, a Raspberry Pi with a 64-bit system) with every release
+(`.github/workflows/release.yml`, from `docker/Dockerfile`); Docker picks the right one.
 Releases from before the move to the Speicherstadt organization stay under
 `ghcr.io/firsttris/schreibzeug`, which gets no new versions; switch to Docker Hub or the new name.
 Every release appears under three tags (`firsttris/workflows` `docker-release.yml`): its
@@ -71,11 +72,30 @@ container's file system is read-only except for `/data` and `/tmp`
 (`--read-only --tmpfs /tmp`), the process has no capabilities (`--cap-drop ALL`) and cannot
 gain new privileges (`--security-opt no-new-privileges:true`); with Podman Quadlet
 `ReadOnly=true`, `DropCapability=ALL` and `NoNewPrivileges=true`. The image contains only the
-packages the server loads at runtime, no build tools; CI starts it hardened like this and
-checks that every import of the server resolves (`docker/check-imports.ts`).
+packages the server loads at runtime, no build tools; CI starts it hardened like this, for
+amd64 and arm64, and checks that every import of the server resolves (`docker/check-imports.ts`).
 The image runs on [Wolfi](https://github.com/wolfi-dev/os) instead of
 Debian: current system packages and few known vulnerabilities; the user `bun` keeps uid 1000,
 so existing volumes stay readable.
+
+The server sends its own security headers with every answer, whatever proxy is in front
+(`apps/server/src/security-headers.ts`):
+
+- `Content-Security-Policy` for the app, the engine's frames and its workers: scripts only from
+  the server itself (`script-src 'self'`), no plugins (`object-src 'none'`), no `<base>` or form to
+  another site, framed only by itself and `SCHREIBZEUG_EMBED_ORIGIN`. A script a document smuggled
+  into the page does not run. What it allows beyond that, each for a reason named in the code:
+  `'wasm-unsafe-eval'` (the engine and the converter are WebAssembly; it compiles WebAssembly, not
+  strings as JavaScript), the three inline scripts of the engine's frame pages by their hash,
+  inline styles (sdkjs writes `style` attributes), `data:` and `blob:` pictures, `blob:` requests
+  (a document's pictures) and a `blob:` frame (the PDF that is printed). No `'unsafe-inline'` for
+  scripts. `'unsafe-eval'` only on the pages of the text, spreadsheet and presentation editors in
+  the engine's frame: a job an assistant gives the open document ([MCP](mcp.md)) is a builder script
+  that sdkjs runs from a string; the app page, the PDF editor and the workers don't get it. The API
+  gets `default-src 'none'; frame-ancestors 'none'`.
+- `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`.
+
+A proxy in front passes them on ([Behind a reverse proxy](#behind-a-reverse-proxy)).
 
 To build the image yourself from the repository:
 
@@ -85,8 +105,9 @@ docker build -f docker/Dockerfile -t tristanteu/schreibzeug .
 ```
 
 The build downloads the pinned Euro-Office release and generates its fonts with a
-tool for Linux x86_64, so it needs an amd64 machine (or emulation). It works the same
-with Podman.
+tool for Linux x86_64, so that build stage always runs on amd64, also for the arm64 image
+(`--platform linux/arm64`). On an ARM machine every build needs QEMU for it; on an amd64
+machine only the arm64 image does, for its last stage. It works the same with Podman.
 
 ### Without Compose { #without-compose }
 
@@ -195,6 +216,11 @@ proxies (`apps/server/src/auth/client-ip.ts`). If the setting is missing behind 
 every client counts as the proxy, and they all share those few attempts. If there is a proxy in front,
 publish the port only for it (`-p 127.0.0.1:3000:3000`), so nobody reaches the server
 around it.
+
+The server sets `Content-Security-Policy`, `X-Content-Type-Options` and `Referrer-Policy` itself
+([Hardening](#hardening)); the proxy passes them on and adds `Strict-Transport-Security`, as
+`deploy/Caddyfile` does. A proxy that replaces them with its own weakens the policy or breaks
+the app (a `frame-ancestors` without Kontext, a `Referrer-Policy: no-referrer` on the page for signing).
 
 The server compresses the app and the editing engine itself (Brotli or gzip) and tells
 browsers to keep the engine for good

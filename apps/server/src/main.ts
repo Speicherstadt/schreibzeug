@@ -16,6 +16,7 @@ import { connect, migrateDatabase } from "./db/database";
 import { diskSpace } from "./disk";
 import { roleOf } from "./files/access";
 import { mcpRoutes } from "./mcp";
+import { securityHeaders } from "./security-headers";
 import { openSockets } from "./sockets";
 import { webRoutes } from "./web";
 
@@ -110,7 +111,10 @@ const app = createApp({
   },
 });
 // The API and the MCP endpoint first; the web app, when there is one to serve, gets every other path.
-const site = new Hono().route("/", app).route("/", mcpRoutes({ db, api: app, publicUrl }));
+const site = new Hono()
+  .use(securityHeaders())
+  .route("/", app)
+  .route("/", mcpRoutes({ db, api: app, publicUrl }));
 if (webDir) site.route("/", webRoutes(webDir, { embedOrigin }));
 const markClient = createClientAddressMarker(trustedProxies);
 // Bun's own limit is 128 MB; uploads are bounded by the API's body limit instead.

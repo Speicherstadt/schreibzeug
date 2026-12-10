@@ -1,6 +1,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, createDocument, createFile, expectEditorReady, openOwnFolder } from "./app";
+import {
+  collectErrors,
+  createDocument,
+  createFile,
+  credentialsFor,
+  expectEditorReady,
+  openOwnFolder,
+  signUp,
+} from "./app";
 
 /**
  * WCAG 2.2 AA as far as a machine can check it (axe-core): the file list and every editor, in
@@ -59,6 +67,18 @@ for (const scheme of ["light", "dark"] as const) {
       return color;
     }, placeholder[1] ?? "");
     expect(placeholder[0]).toBe(muted);
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`the settings keep to WCAG 2.2 AA as far as axe checks (${scheme})`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/settings");
+    await expect(
+      page.getByRole("region", { name: "Passwort" }).getByLabel("Aktuelles Passwort"),
+    ).toBeVisible();
+    expect(await violations(page), "settings").toEqual([]);
   });
 }
 

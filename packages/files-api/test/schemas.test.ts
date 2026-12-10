@@ -7,6 +7,8 @@ import {
   copyName,
   nodeNameSchema,
   numberedName,
+  sessionSaveHeader,
+  sessionSaveOf,
   updateNodeSchema,
 } from "../src";
 
@@ -107,4 +109,25 @@ describe("numberedName", () => {
     expect(name).toBe(`${"a".repeat(246)} (2).docx`);
     expect(nodeNameSchema.safeParse(name).success).toBe(true);
   });
+});
+
+describe("the header of a save from a shared session", () => {
+  const key = "1f0c3b8e-7d2a-4c55-9e61-2b7d4a9c0e13";
+
+  it("names the session by its version and key, and how much of its log the save holds", () => {
+    expect(sessionSaveHeader({ baseVersion: 5, index: 40, key })).toBe(`5:40:${key}`);
+    expect(sessionSaveOf(`5:40:${key}`)).toEqual({ baseVersion: 5, index: 40, key });
+  });
+
+  it("reads the header of an editor from before sessions had a key", () => {
+    expect(sessionSaveOf("5:40")).toEqual({ baseVersion: 5, index: 40 });
+    expect(sessionSaveHeader({ baseVersion: 5, index: 40 })).toBe("5:40");
+  });
+
+  it.each([undefined, "", "5", "5:", "a:1", "5:40:", "5:40:KEY", `5:40:${key}:x`, `5:40:${"a".repeat(65)}`])(
+    "takes %j for a save from outside a session",
+    (header) => {
+      expect(sessionSaveOf(header)).toBeNull();
+    },
+  );
 });

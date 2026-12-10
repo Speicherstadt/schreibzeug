@@ -26,6 +26,8 @@ export type ChannelListener = {
 export type CollabChannel = {
   /** The file version the session started from: open this one, then the changes follow. */
   baseVersion: number;
+  /** The relay's key of the session: a save sends it along (files-api SESSION_SAVE_HEADER). */
+  key: string;
   send: (json: string) => void;
   /**
    * The engine's listener: gets sdkjs's messages only, not ours (`schreibzeug:…`). Messages that came
@@ -55,10 +57,15 @@ const isOwnMessage = (json: string): boolean => messageType(json)?.startsWith("s
 /** Waits between reconnects, growing to a few seconds. */
 export const reconnectDelay = (attempt: number): number => Math.min(500 * 2 ** attempt, 5_000);
 
-const sessionVersion = (json: string): number | null => {
+type SessionStart = { baseVersion: number; key: string };
+
+/** The relay's `schreibzeug:session` message, or null for anything else. */
+const sessionStart = (json: string): SessionStart | null => {
   try {
-    const value = JSON.parse(json) as { type?: unknown; baseVersion?: unknown };
-    return value.type === SESSION && typeof value.baseVersion === "number" ? value.baseVersion : null;
+    const value = JSON.parse(json) as { type?: unknown; baseVersion?: unknown; key?: unknown };
+    return value.type === SESSION && typeof value.baseVersion === "number" && typeof value.key === "string"
+      ? { baseVersion: value.baseVersion, key: value.key }
+      : null;
   } catch {
     return null;
   }
@@ -98,8 +105,9 @@ export const joinSession = (
       if (!isOwnMessage(json)) listener?.message(json);
     };
 
-    const channel = (version: number): CollabChannel => ({
+    const channel = ({ baseVersion: version, key }: SessionStart): CollabChannel => ({
       baseVersion: version,
+      key,
       send: (json) => socket.send(json),
       listen: (next) => {
         listener = next;
@@ -123,14 +131,14 @@ export const joinSession = (
       socket = createSocket(url);
       socket.onmessage = ({ data }) => {
         if (typeof data !== "string") return;
-        const version = sessionVersion(data);
-        if (version !== null) {
+        const start = sessionStart(data);
+        if (start !== null) {
           attempt = 0;
           open = true;
           if (baseVersion === null) {
-            baseVersion = version;
-            resolve(channel(version));
-          } else if (version !== baseVersion) {
+            baseVersion = start.baseVersion;
+            resolve(channel(start));
+          } else if (start.baseVersion !== baseVersion) {
             listener?.restarted();
           } else {
             listener?.open();

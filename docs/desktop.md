@@ -52,6 +52,13 @@ Schreibzeug window (Tauri) ┤
   The folder is stored in `settings.json` in the app's config folder (`settings.rs`);
   without an entry it is the system's Documents folder (the Windows Known Folder, `~/Documents`
   on macOS, the XDG one on Linux), called “Dokumente” (Documents) in the app.
+- **Content-Security-Policy**: the pages of a server and of the local server get the server's
+  ([Hardening](installation.md#hardening)): both serve the app with `webRoutes`, which sets it,
+  and add the other headers with `securityHeaders` (`apps/server/src/security-headers.ts`), so the
+  app and the engine run under the same rules as in a browser. A server of an older version sends
+  only `frame-ancestors`. The start page keeps none (`"csp": null` in `tauri.conf.json`): it is the app's own
+  page, shows no document and checks any address that is typed in, so a policy for it would have to
+  allow requests to every server.
 - **Native calls only from the start page**: its three commands (`open_local`, `local_folder`,
   `choose_folder`) belong to the app itself; the pages of a server or of the local server
   get none (`capabilities/default.json` grants only the core defaults, and only to the app's own

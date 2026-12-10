@@ -45,10 +45,12 @@ frame, only when `SCHREIBZEUG_EMBED_ORIGIN` is set, and remembers it for the fra
 
 - the shell shows no name, no account field and no sign-out (Kontext has those); file pages
   and the editor fill the frame; the editor has **Open in new tab**;
-- light or dark follows Kontext (`data-theme` on `<html>`; without Kontext, `index.html` sets it
+- light or dark follows Kontext (`data-theme` on `<html>`; without Kontext, `public/theme.js` sets it
   from the device);
-- the server allows embedding in a frame only to itself and this origin:
-  `Content-Security-Policy: frame-ancestors 'self' <SCHREIBZEUG_EMBED_ORIGIN>` (`apps/server/src/web.ts`).
+- the server allows embedding in a frame only to itself and this origin: its
+  `Content-Security-Policy` ends in `frame-ancestors 'self' <SCHREIBZEUG_EMBED_ORIGIN>`
+  (`apps/server/src/security-headers.ts`, [Hardening](installation.md#hardening)); the development
+  server takes the same setting from its own `SCHREIBZEUG_EMBED_ORIGIN` (`apps/web/csp-plugin.ts`).
 
 ### Messages { #messages }
 
@@ -141,7 +143,7 @@ for a token without `email_verified` and can be withdrawn.
 never for a password account under someone else's address or for a second subject,
 a new account, the files from the time before accounts, ending a person's sessions,
 `email_verified`, rejected audience, issuer, subject, other clients (`azp`, `client_id`),
-missing expiry, age and garbage data; `apps/server/test/web.test.ts`: `frame-ancestors`;
+missing expiry, age and garbage data; `apps/server/test/security-headers.test.ts`: `frame-ancestors`;
 `apps/web/src/embed/messages.test.ts`: checks of origin and window, when the app counts as
 embedded, paths and keys. `e2e/kontext.spec.ts` runs against a stand-in for Kontext
 (`e2e/fake-kontext.ts`: discovery, authorize with PKCE and `prompt=none`, token, userinfo,
