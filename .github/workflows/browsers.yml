@@ -76,10 +76,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ matrix.browser }}
-          # Die Traces landen in test-results im Arbeitsverzeichnis (wie die E-Rechnungen in ci.yml),
-          # der HTML-Bericht je nach Auflösung im Wurzelverzeichnis oder neben der Konfiguration
+          # Playwright legt Traces und HTML-Bericht neben die nächste package.json, also ins
+          # Wurzelverzeichnis, nicht nach e2e/ (playwright lib/common/index.js outputDir,
+          # lib/util.js resolveReporterOutputPath)
           path: |
             test-results
             playwright-report
-            e2e/playwright-report
           retention-days: 7
