@@ -32,11 +32,19 @@ export const hasPassword = (db: Queryable, userId: string): boolean =>
   );
 
 /**
- * Macht das Konto zum Admin, wenn es das älteste ist: auf einem neuen Server das erste. Dieselbe
- * Reihenfolge wie Migration 0009 für Server, die schon Konten haben. Nach dem Anlegen aufgerufen;
- * legen zwei zugleich an, gewinnt dasselbe Konto, wer auch zuerst fragt.
+ * Macht das Konto zum Admin, wenn es das älteste ist und es noch keinen Admin gibt: auf einem neuen
+ * Server das erste. Dieselbe Reihenfolge wie Migration 0009 für Server, die schon Konten haben. Nach
+ * dem Anlegen aufgerufen; legen zwei zugleich an, gewinnt dasselbe Konto, wer auch zuerst fragt. Ohne
+ * die Frage nach einem Admin würde ein Konto derselben Millisekunde mit kleinerer Id ein zweiter.
  */
 export const makeFirstAdmin = (db: Queryable, userId: string): void => {
+  const anyAdmin = db
+    .select({ id: accountStatus.userId })
+    .from(accountStatus)
+    .where(eq(accountStatus.role, "admin"))
+    .limit(1)
+    .get();
+  if (anyAdmin) return;
   const oldest = db
     .select({ id: user.id })
     .from(user)
