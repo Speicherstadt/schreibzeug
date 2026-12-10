@@ -1,11 +1,12 @@
 name: Browsers
 
-# The main flows in Firefox and WebKit (#159): open, type, save and open again in every editor, two
-# people on one file, the file pages (otherBrowserSpecs in e2e/playwright.config.ts). Chromium runs
-# every spec in each pull request (ci.yml); these two run every night on main, so a pull request's
-# CI stays as fast as it is. Comparing pictures (fidelity, screenshots) stays with Chromium.
-# - Every night on main, and in a pull request that changes this workflow.
-# - By hand: Actions → Browsers → Run workflow.
+# Die Hauptabläufe in Firefox und WebKit (#159): öffnen, tippen, speichern und wieder öffnen in jedem
+# Editor, zwei Personen in einer Datei, die Dateiseiten (otherBrowserSpecs in e2e/playwright.config.ts).
+# Chromium läuft mit allen Specs in jedem Pull Request (ci.yml); diese zwei laufen jede Nacht auf main,
+# damit die CI eines Pull Requests so schnell bleibt. Bildvergleiche (fidelity, screenshots) bleiben bei
+# Chromium.
+# - Jede Nacht auf main und in einem Pull Request, der diesen Workflow ändert.
+# - Von Hand: Actions → Browsers → Run workflow.
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -15,7 +16,7 @@ on:
       - ".github/workflows/browsers.yml"
   workflow_dispatch:
 
-# A new push to a pull request cancels its outdated run, as in ci.yml.
+# Ein neuer Push in einen Pull Request bricht dessen veralteten Lauf ab, wie in ci.yml.
 concurrency:
   group: browsers-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -28,12 +29,12 @@ env:
 
 jobs:
   engine:
-    # Draft pull requests do not build; "Ready for review" starts the run
+    # Entwürfe bauen nicht; „Ready for review“ startet den Lauf
     if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/engine.yml
 
   playwright-image:
-    # Draft pull requests do not build; "Ready for review" starts the run
+    # Entwürfe bauen nicht; „Ready for review“ startet den Lauf
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -46,7 +47,7 @@ jobs:
         with:
           lockfile: bun.lock
 
-  # One runner per browser, as the e2e job of ci.yml: the Playwright image has every browser.
+  # Ein Runner je Browser, wie der Job e2e in ci.yml: Das Playwright-Image hat alle Browser.
   e2e:
     needs: [engine, playwright-image]
     runs-on: ubuntu-latest
@@ -65,7 +66,7 @@ jobs:
           path: engine/dist
           key: ${{ needs.engine.outputs.key }}
           fail-on-cache-miss: true
-      # The Playwright image has Node but no unzip, which setup-bun needs (ci.yml)
+      # Das Playwright-Image hat Node, aber kein unzip, das setup-bun braucht (ci.yml)
       - run: npm install --global "bun@$BUN_VERSION"
       - run: bun install --frozen-lockfile
       - run: bunx playwright test -c e2e/playwright.config.ts --project=${{ matrix.browser }}
@@ -75,7 +76,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ matrix.browser }}
-          # The traces land in test-results next to where Playwright runs (as the e-invoices of ci.yml)
+          # Die Traces landen in test-results im Arbeitsverzeichnis (wie die E-Rechnungen in ci.yml),
+          # der HTML-Bericht je nach Auflösung im Wurzelverzeichnis oder neben der Konfiguration
           path: |
             test-results
             playwright-report

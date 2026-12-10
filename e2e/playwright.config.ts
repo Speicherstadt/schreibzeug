@@ -10,8 +10,8 @@ const webPort = 5174;
 const serverPort = 3100;
 
 /**
- * Chromium, or one already on the machine instead of Playwright's own download, e.g. in a sandbox
- * without access to the browser CDN: PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome bun run test:e2e
+ * Chromium, oder ein schon installiertes statt Playwrights eigenem Download, etwa in einer Sandbox
+ * ohne Zugang zum Browser-CDN: PLAYWRIGHT_CHROMIUM_PATH=/pfad/zu/chrome bun run test:e2e
  */
 const chrome = {
   ...devices["Desktop Chrome"],
@@ -21,8 +21,8 @@ const chrome = {
 };
 
 /**
- * The main flows, also in Firefox and WebKit: open, type, save and open again in every editor,
- * two people on one file, the file pages. Comparing pictures stays with Chromium.
+ * Die Hauptabläufe, auch in Firefox und WebKit: öffnen, tippen, speichern und wieder öffnen in
+ * jedem Editor, zwei Personen in einer Datei, die Dateiseiten. Bildvergleiche bleiben bei Chromium.
  */
 const otherBrowserSpecs = [
   "word-roundtrip.spec.ts",
@@ -57,15 +57,16 @@ export default defineConfig({
       testMatch: "**/*.spec.ts",
       use: { ...chrome, viewport: { width: 1280, height: 900 } },
     },
-    // Every night on main, the specs of the main flows in the other engines (browsers.yml, #159).
+    // Jede Nacht auf main: die Specs der Hauptabläufe in den anderen Engines (browsers.yml, #159).
     {
       name: "firefox",
       testMatch: otherBrowserSpecs,
       use: { ...devices["Desktop Firefox"], viewport: { width: 1280, height: 900 } },
     },
     {
-      // WebKit without the macOS user agent of devices["Desktop Safari"]: the engine would take it
-      // for a Mac and expect Cmd where the specs press Control.
+      // WebKit ohne den macOS-User-Agent von devices["Desktop Safari"]: Die Engine hielte den Browser
+      // für einen Mac (sdkjs common/browser.js, isMacOs aus dem User-Agent) und erwartete Cmd, wo die
+      // Specs Strg drücken.
       name: "webkit",
       testMatch: otherBrowserSpecs,
       use: { browserName: "webkit", viewport: { width: 1280, height: 900 } },
