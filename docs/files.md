@@ -7,8 +7,9 @@ blobs; both live in the data folder, so whoever copies that folder backs up ever
 SQLite instead of PostgreSQL: one process and one folder to run, nothing else to install,
 the same database the desktop app can use locally, and the same choice as
 firsttris/sekretaer, which Schreibzeug is meant to join. While several people are editing,
-their changes go through the relay in memory; the database sees a save every few
-seconds, which one writer at a time handles easily. `bun:sqlite` is synchronous, so the
+their changes go through the relay, which writes each message of changes to the database as
+well ([Collaboration](collaboration.md#restarting-the-server)): about one a second per person and a
+save every few seconds, which one writer at a time handles easily. `bun:sqlite` is synchronous, so the
 repository functions are too: a function that does not wait (`await`) is not interleaved with
 other requests, and a transaction must not wait (`src/db/database.ts`).
 
