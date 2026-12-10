@@ -353,7 +353,9 @@ export const createHub = ({
     begin: (fileId: string, save: SessionSave): boolean => {
       const session = sessions.get(fileId);
       // Old for sure: another session is open, or the one it comes from ended with its log stored.
-      // Without either (the server restarted), the editor's copy may be the only one of its changes.
+      // Ohne beides (die Sitzung endete vor mehr als einer Stunde und der Server startete neu, oder
+      // die lokale App ohne Journal startete neu) kann die Kopie des Editors die einzige seiner
+      // Änderungen sein.
       const old = session
         ? session.baseVersion !== save.baseVersion
         : ended.get(fileId)?.baseVersion === save.baseVersion;
