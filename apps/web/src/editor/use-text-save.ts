@@ -1,4 +1,3 @@
-import { CHANGED_SINCE } from "@schreibzeug/files-api";
 import {
   ENCODING_LABEL,
   encodeText,
@@ -85,7 +84,7 @@ export const useTextSave = ({
       editor.markSaved(text);
     } catch (error) {
       const changedSince =
-        isApiFailure(error) && error.status === 409 && error.error.message === CHANGED_SINCE;
+        isApiFailure(error) && error.status === 409 && error.error.code === "changed_since";
       setFailure(
         m.use_text_save_not_saved({
           reason: changedSince ? m.use_text_save_changed_since() : messageOf(error),

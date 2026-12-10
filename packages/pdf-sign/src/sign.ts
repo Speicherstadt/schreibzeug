@@ -52,11 +52,10 @@ const identityOf = (p12: Uint8Array, password: string): SigningIdentity => {
     store = forge.pkcs12.pkcs12FromAsn1(forge.asn1.fromDer(toBinary(p12)), password);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    refuse(
-      /mac|password|decrypt/i.test(message)
-        ? "Das Passwort passt nicht zur Zertifikatsdatei."
-        : `Die Zertifikatsdatei lässt sich nicht lesen: ${message}`,
-    );
+    if (/mac|password|decrypt/i.test(message)) {
+      refuse("Das Passwort passt nicht zur Zertifikatsdatei.", "wrong_password");
+    }
+    refuse(`Die Zertifikatsdatei lässt sich nicht lesen: ${message}`, "certificate_unreadable", message);
   }
   const bags = (type: string): forge.pkcs12.Bag[] => store.getBags({ bagType: type })[type] ?? [];
   const keys = [...bags(OID.shroudedKeyBag), ...bags(OID.keyBag)]
@@ -66,9 +65,9 @@ const identityOf = (p12: Uint8Array, password: string): SigningIdentity => {
     .map((bag) => bag.cert)
     .filter((cert): cert is forge.pki.Certificate => Boolean(cert));
   const key = keys[0];
-  if (!key) refuse("Die Zertifikatsdatei enthält keinen RSA-Schlüssel.");
+  if (!key) refuse("Die Zertifikatsdatei enthält keinen RSA-Schlüssel.", "no_rsa_key");
   const certificate = certificates.find((cert: forge.pki.Certificate) => sameKey(key, cert));
-  if (!certificate) refuse("Die Zertifikatsdatei enthält kein Zertifikat zum Schlüssel.");
+  if (!certificate) refuse("Die Zertifikatsdatei enthält kein Zertifikat zum Schlüssel.", "no_certificate");
   return {
     key,
     certificate,
@@ -87,14 +86,14 @@ export const findPlaceholder = (pdf: Uint8Array) => {
   const star = `/\\${BYTE_RANGE_PLACEHOLDER.split("").join("\\")}`;
   const pattern = new RegExp(`/ByteRange\\s*\\[\\s*0\\s+${star}\\s+${star}\\s+${star}\\s*\\]`, "g");
   const found = [...text.matchAll(pattern)].at(-1);
-  if (found?.index === undefined) refuse("Das PDF hat keinen Platz für eine Signatur.");
+  if (found?.index === undefined) refuse("Das PDF hat keinen Platz für eine Signatur.", "no_placeholder");
   const byteRange = found.index;
   const rangeEnd = byteRange + found[0].length;
   const contents = text.indexOf("/Contents <", byteRange);
   const start = text.indexOf("<", contents);
   const end = text.indexOf(">", start) + 1;
   if (contents < 0 || end - start - 2 !== SIGNATURE_BYTES * 2) {
-    refuse("Der Platz für die Signatur ist beschädigt.");
+    refuse("Der Platz für die Signatur ist beschädigt.", "placeholder_damaged");
   }
   return { byteRange, rangeEnd, start, end };
 };
@@ -102,7 +101,8 @@ export const findPlaceholder = (pdf: Uint8Array) => {
 /** "/ByteRange [0 10 20 30]" padded with spaces to the placeholder's length. */
 export const byteRangeText = (range: ByteRange, length: number): string => {
   const text = `/ByteRange [${range.join(" ")}]`;
-  if (text.length > length) refuse("Das PDF ist zu groß für den Platz der Signatur.");
+  if (text.length > length)
+    refuse("Das PDF ist zu groß für den Platz der Signatur.", "too_large_for_placeholder");
   return text.padEnd(length, " ");
 };
 
@@ -154,7 +154,8 @@ const fillSignature = (prepared: Uint8Array, identity: SigningIdentity, date: Da
   signed.set(fromBinary(byteRangeText(range, rangeEnd - byteRange)), byteRange);
 
   const signature = pkcs7(signedBytes(signed, range), identity, date);
-  if (signature.length > SIGNATURE_BYTES) refuse("Die Signatur passt nicht in ihren Platz.");
+  if (signature.length > SIGNATURE_BYTES)
+    refuse("Die Signatur passt nicht in ihren Platz.", "signature_does_not_fit");
   const hex = Array.from(signature, (byte) => byte.toString(16).padStart(2, "0")).join("");
   signed.set(fromBinary(hex.padEnd(SIGNATURE_BYTES * 2, "0")), start + 1);
   return signed;

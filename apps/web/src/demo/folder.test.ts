@@ -78,8 +78,8 @@ describe("the demo's folder in memory", () => {
   it("copies next to the original under a free name", async () => {
     const folder = createMemoryFolder();
     const offer = value(await folder.createFile(null, "Angebot.docx", bytes("x")));
-    expect(value(await folder.copy(offer.id)).name).toBe("Angebot (Kopie).docx");
-    expect(value(await folder.copy(offer.id)).name).toBe("Angebot (Kopie 2).docx");
+    expect(value(await folder.copy(offer.id, "Kopie")).name).toBe("Angebot (Kopie).docx");
+    expect(value(await folder.copy(offer.id, "Kopie")).name).toBe("Angebot (Kopie 2).docx");
   });
 
   it("deletes a folder with everything in it", async () => {

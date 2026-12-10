@@ -24,7 +24,8 @@ const stored = (change: string): StoredChange => ({
 
 /** A session Anna joined whose log already holds `changes`. */
 const withLog = (changes: StoredChange[]): Session =>
-  receive({ ...createSession(FILE, 1), changes, savedIndex: changes.length }, "a", auth("anna"), NOW).session;
+  receive({ ...createSession(FILE, 1, "key-1"), changes, savedIndex: changes.length }, "a", auth("anna"), NOW)
+    .session;
 
 describe("the ceiling of a session's log", () => {
   const drop = { type: "drop", code: ENGINE_CLOSE.drop, description: LOG_FULL };

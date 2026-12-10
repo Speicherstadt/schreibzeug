@@ -13,6 +13,7 @@
     "./collab/hub": "./src/collab/hub.ts",
     "./collab/routes": "./src/collab/routes.ts",
     "./web": "./src/web.ts",
+    "./security-headers": "./src/security-headers.ts",
     "./files/media": "./src/files/media.ts",
     "./files/mime": "./src/files/mime.ts",
     "./files/serialize": "./src/files/serialize.ts",

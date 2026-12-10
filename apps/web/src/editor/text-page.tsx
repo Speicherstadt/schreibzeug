@@ -58,7 +58,7 @@ export const TextPage = ({
     const type = kindOf(node) === "md" ? "text/markdown" : "text/plain";
     for (let attempt = 1; attempt <= MAX_COPY_ATTEMPTS; attempt++) {
       const created = await page
-        .createFile(copyName(node.name, attempt), bytes, type)
+        .createFile(copyName(node.name, attempt, m.text_page_copy_mark()), bytes, type)
         .catch((error: unknown) => {
           if (isApiFailure(error) && error.error.kind === "name_taken") return null;
           throw error;

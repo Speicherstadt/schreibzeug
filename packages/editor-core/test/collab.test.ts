@@ -38,7 +38,7 @@ const manualTimers = () => {
   };
 };
 
-const session = (baseVersion: number) => ({ type: "schreibzeug:session", baseVersion });
+const session = (baseVersion: number, key = "key-1") => ({ type: "schreibzeug:session", baseVersion, key });
 
 const recorder = () => {
   const events: string[] = [];
@@ -60,13 +60,14 @@ describe("reconnectDelay", () => {
 });
 
 describe("joinSession", () => {
-  it("resolves with the version the relay names, and keeps what comes before a listener", async () => {
+  it("resolves with the version and key the relay names, and keeps what comes before a listener", async () => {
     const sockets = fakeSockets();
     const joining = joinSession("ws://x/api/collab/1", { createSocket: sockets.create });
     sockets.receive(session(3));
     sockets.receive({ type: "license" });
     const channel = await joining;
     expect(channel.baseVersion).toBe(3);
+    expect(channel.key).toBe("key-1");
 
     const { events, listener } = recorder();
     channel.listen(listener);

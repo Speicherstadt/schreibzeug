@@ -6,7 +6,6 @@ import { type InviteRow, invites, type NodeRow, nodes, shares, user } from "../d
 import { fail, ok, type Result } from "../result";
 import { type Accessible, requireRole, roleOf, type UserId } from "./access";
 
-const INVALID = "Diese Einladung gilt nicht mehr.";
 export const DAY = 24 * 60 * 60 * 1000;
 
 /** 24 random bytes: a link nobody guesses. */
@@ -75,7 +74,7 @@ export const findInvitation = (db: Queryable, token: string, now = new Date()): 
     .innerJoin(user, eq(user.id, nodes.ownerId))
     .where(and(eq(invites.token, token), gt(invites.expiresAt, now), isNull(nodes.trashedAt)))
     .get();
-  return found ? ok(found) : fail("not_found", INVALID);
+  return found ? ok(found) : fail("not_found", "invite_invalid");
 };
 
 /**
@@ -105,5 +104,5 @@ export const acceptInvite = (
       .run();
   }
   const access = roleOf(db, me, node.id);
-  return access ? ok(access) : fail("not_found", INVALID);
+  return access ? ok(access) : fail("not_found", "invite_invalid");
 };

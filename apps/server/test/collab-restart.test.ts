@@ -54,7 +54,7 @@ describe("a save after a server restart", () => {
       const put = await server.app.request(`/api/files/${file.id}/content`, {
         method: "PUT",
         body: bytesOf("v1+c1"),
-        headers: { cookie: anna, [SESSION_SAVE_HEADER]: "1:1" },
+        headers: { cookie: anna, [SESSION_SAVE_HEADER]: "1:1:3b1d6f0a-5c2e-4f7a-9d81-0e6a2c4b7f95" },
       });
       expect(put.status).toBe(200);
       const content = await server.app.request(`/api/files/${file.id}/content`, {

@@ -1,3 +1,4 @@
+import { apiError } from "@schreibzeug/files-api";
 import { createMiddleware } from "hono/factory";
 import type { AgentHub } from "./agent/hub";
 import type { Auth } from "./auth/auth";
@@ -46,7 +47,7 @@ export const bindSignInSession = (auth: Auth) =>
   createMiddleware<AuthEnv>(async (c, next) => {
     const found = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!found) {
-      return c.json({ error: { kind: "unauthorized" as const, message: "Bitte melde dich an." } }, 401);
+      return c.json({ error: apiError("unauthorized", "signed_out") }, 401);
     }
     c.set("signInSession", found.session.id);
     await next();

@@ -1,11 +1,11 @@
 import { zValidator } from "@hono/zod-validator";
 import {
+  apiError,
   createBlankFileSchema,
   createFolderSchema,
   ifMatchOf,
   nodeIdSchema,
   nodeNameSchema,
-  SESSION_GONE,
   SESSION_SAVE_HEADER,
   type ServerInfo,
   type Storage,
@@ -18,8 +18,8 @@ import type { Hub, HubDeps } from "@schreibzeug/server/collab/hub";
 import { collabRoutes } from "@schreibzeug/server/collab/routes";
 import type { Disk } from "@schreibzeug/server/disk";
 import { imageTypeOf, mediaNameOf, parseMediaName } from "@schreibzeug/server/files/media";
-import { contentDisposition } from "@schreibzeug/server/files/serialize";
-import { fail, type Result, statusOf } from "@schreibzeug/server/result";
+import { contentDisposition, copyMarkFor } from "@schreibzeug/server/files/serialize";
+import { fail, failSchema, type Result, statusOf } from "@schreibzeug/server/result";
 import type { AuthEnv } from "@schreibzeug/server/session/context";
 import { type Context, type Handler, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -100,10 +100,6 @@ const BLANK_FILES = {
 const withExtension = (name: string, extension: string) =>
   name.toLowerCase().endsWith(extension) ? name : `${name}${extension}`;
 
-const NO_SUCH_VERSION = "Diese Version der Datei gibt es auf diesem Computer nicht mehr.";
-const BAD_IF_MATCH = "If-Match nennt keine Version (erwartet: SHA-256 in Anführungszeichen).";
-const UNAVAILABLE = "Das gibt es nur auf einem Schreibzeug-Server, nicht für Dateien auf diesem Computer.";
-
 /**
  * The part of the server's API (apps/server src/files/routes.ts) the app needs for files on this
  * computer, in the same shapes. What only makes sense with accounts (sharing, links, versions to go
@@ -129,7 +125,7 @@ export const createLocalApp = ({
   });
   const limit = bodyLimit({
     maxSize: maxUploadBytes,
-    onError: (c) => c.json({ error: { kind: "too_large" as const, message: "Die Datei ist zu groß." } }, 413),
+    onError: (c) => c.json({ error: apiError("too_large", "file_too_large") }, 413),
   });
   const sessionUser = { ...user, email: "" };
   const asUser = createMiddleware<AuthEnv>(async (c, next) => {
@@ -185,8 +181,7 @@ export const createLocalApp = ({
       .post("/files", limit, validate("form", uploadForm), async (c) => {
         const { parentId, file } = c.req.valid("form");
         const name = nodeNameSchema.safeParse(file.name);
-        if (!name.success)
-          return respond(c, fail("invalid", name.error.issues[0]?.message ?? "Ungültiger Name."));
+        if (!name.success) return respond(c, failSchema(name.error, "Ungültiger Name."));
         const bytes = new Uint8Array(await file.arrayBuffer());
         return respond(c, await folder.createFile(parentId ?? null, name.data, bytes), 201);
       })
@@ -195,8 +190,7 @@ export const createLocalApp = ({
         const blank = BLANK_FILES[format];
         // The name is checked again with its extension: a name of 255 characters must not grow past it.
         const fullName = nodeNameSchema.safeParse(withExtension(name, blank.extension));
-        if (!fullName.success)
-          return respond(c, fail("invalid", fullName.error.issues[0]?.message ?? "Ungültiger Name."));
+        if (!fullName.success) return respond(c, failSchema(fullName.error, "Ungültiger Name."));
         return respond(c, await folder.createFile(parentId, fullName.data, blank.bytes()), 201);
       })
       // The file as it is on disk now, or the version an editing session started at (sessionBases).
@@ -206,7 +200,7 @@ export const createLocalApp = ({
         if (!read.ok) return respond(c, read);
         const { node } = read.value;
         const bytes = sessionBases.bytesOf(id, c.req.valid("query").version, node.version, read.value.bytes);
-        if (!bytes) return respond(c, fail("not_found", NO_SUCH_VERSION));
+        if (!bytes) return respond(c, fail("not_found", "version_gone_here"));
         return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
           "content-type": node.mime ?? "application/octet-stream",
           "content-disposition": contentDisposition(node.name),
@@ -218,11 +212,11 @@ export const createLocalApp = ({
         const bytes = new Uint8Array(await c.req.arrayBuffer());
         const { id } = c.req.valid("param");
         const over = ifMatchOf(c.req.header("if-match"));
-        if (over === undefined) return respond(c, fail("invalid", BAD_IF_MATCH));
+        if (over === undefined) return respond(c, fail("invalid", "bad_if_match"));
         const sessionSave = sessionSaveOf(c.req.header(SESSION_SAVE_HEADER));
         const relay = sessionSave ? collab?.hub : undefined;
         if (sessionSave && relay && !relay.begin(id, sessionSave))
-          return respond(c, fail("conflict", SESSION_GONE));
+          return respond(c, fail("conflict", "session_gone"));
         // Until the save is stored or abandoned, its session does not end (hub.ts `begin`).
         const written = await folder.write(id, bytes, over).catch((error: unknown) => {
           if (sessionSave) relay?.abandon(id);
@@ -234,7 +228,7 @@ export const createLocalApp = ({
         return respond(c, written);
       })
       .post("/files/:id/copy", validate("param", idParam), async (c) =>
-        respond(c, await folder.copy(c.req.valid("param").id), 201),
+        respond(c, await folder.copy(c.req.valid("param").id, copyMarkFor(c)), 201),
       )
       .get("/files/:id/versions", validate("param", idParam), (c) => c.json([]))
       .post("/files/:id/media", limit, validate("param", idParam), async (c) => {
@@ -242,23 +236,23 @@ export const createLocalApp = ({
         if (!file.ok) return respond(c, file);
         const bytes = new Uint8Array(await c.req.arrayBuffer());
         const type = imageTypeOf(bytes);
-        if (!type) return respond(c, fail("invalid", "Das ist kein Bild im Format PNG, JPEG, GIF oder BMP."));
+        if (!type) return respond(c, fail("invalid", "not_an_image"));
         return c.json({ name: mediaNameOf(await media.put(bytes), type) }, 201);
       })
       .get("/files/:id/media/:name", validate("param", mediaParam), async (c) => {
         const parsed = parseMediaName(c.req.valid("param").name);
         const bytes = parsed && (await media.get(parsed.sha256).catch(() => null));
-        if (!parsed || !bytes) return respond(c, fail("not_found", "Dieses Bild gibt es nicht."));
+        if (!parsed || !bytes) return respond(c, fail("not_found", "image_not_found"));
         return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
           "content-type": parsed.type.mime,
           "cache-control": "private, max-age=31536000, immutable",
         });
       })
       .route("/", collab ? collabRoutes(collab) : new Hono<AuthEnv>())
-      .all("*", (c) => respond(c, fail("not_found", UNAVAILABLE)))
+      .all("*", (c) => respond(c, fail("not_found", "server_only")))
       .onError((error, c) => {
         log("[local]", error);
-        return c.json({ error: { kind: "internal" as const, message: "Interner Fehler." } }, 500);
+        return c.json({ error: apiError("internal", "internal") }, 500);
       })
   );
 };

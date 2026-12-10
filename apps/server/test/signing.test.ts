@@ -234,7 +234,7 @@ describe("requesting signatures on a PDF", () => {
     });
     expect(offPage.status).toBe(400);
     expect(await offPage.json()).toMatchObject({
-      error: { message: "Ein Feld liegt auf einer Seite, die das PDF nicht hat." },
+      error: { code: "page_missing", message: "Ein Feld liegt auf einer Seite, die das PDF nicht hat." },
     });
 
     const tooMany = Array.from({ length: 11 }, (_, index) => ({
@@ -293,7 +293,11 @@ describe("signing with a link, without an account", () => {
     ]) {
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual({
-        error: { kind: "not_found", message: "Dieser Link zum Unterschreiben gilt nicht (mehr)." },
+        error: {
+          kind: "not_found",
+          code: "signing_link_invalid",
+          message: "Dieser Link zum Unterschreiben gilt nicht (mehr).",
+        },
       });
     }
     expect((await call(`/api/sign/${tokenOf(request, 0)}`)).status).toBe(200);

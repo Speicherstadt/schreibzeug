@@ -9,23 +9,16 @@ export const ARCHIVE_TIMEOUT_MS = 60_000;
 /** An archive's answer is a document's details, never more than this. */
 const MAX_ANSWER_BYTES = 1024 * 1024;
 
-const NOT_SET_UP = "Ablegen im Archiv ist auf diesem Server nicht eingerichtet.";
-const UNREACHABLE = "Das Archiv ist nicht erreichbar oder antwortet nicht wie erwartet.";
-const REFUSED =
-  "Das Archiv hat den Zugang dieses Servers abgelehnt. Die Verwaltung muss den Schlüssel für das Archiv prüfen.";
-const TOO_LARGE_THERE = "Die Datei ist dem Archiv zu groß.";
-const NOT_A_PDF = "Das ist kein PDF.";
-
 /** The archive's settings, or why saving to it is not offered. */
 export const requireArchive = (archive: ArchiveConfig | undefined): Result<ArchiveConfig> =>
-  archive ? ok(archive) : fail("not_found", NOT_SET_UP);
+  archive ? ok(archive) : fail("not_found", "archive_not_set_up");
 
 /** A PDF as far as can be told cheaply: it starts as one (ISO 32000-1 7.5.2, `%PDF-`). */
 export const isPdf = (bytes: Uint8Array): boolean =>
   bytes.byteLength > 5 && new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-";
 
 export const checkPdf = (bytes: Uint8Array): Result<Uint8Array> =>
-  isPdf(bytes) ? ok(bytes) : fail("invalid", NOT_A_PDF);
+  isPdf(bytes) ? ok(bytes) : fail("invalid", "not_a_pdf");
 
 /** The archive's page of a document: `<archive>/dokumente/<id>`. */
 export const documentPage = (archiveUrl: string, id: string): string =>
@@ -48,7 +41,7 @@ const answerOf = async (response: Response): Promise<Result<{ id: string }>> => 
     json = null;
   }
   const parsed = answerSchema.safeParse(json);
-  return parsed.success ? ok({ id: parsed.data.id }) : fail("upstream_failed", UNREACHABLE);
+  return parsed.success ? ok({ id: parsed.data.id }) : fail("upstream_failed", "archive_unreachable");
 };
 
 /**
@@ -75,9 +68,10 @@ export const sendToArchive = async (
     if (!response.ok) {
       await response.body?.cancel();
       log(`The archive answered ${response.status} to a new document.`);
-      if (response.status === 401 || response.status === 403) return fail("upstream_refused", REFUSED);
-      if (response.status === 413) return fail("too_large", TOO_LARGE_THERE);
-      return fail("upstream_failed", UNREACHABLE);
+      if (response.status === 401 || response.status === 403)
+        return fail("upstream_refused", "archive_refused");
+      if (response.status === 413) return fail("too_large", "archive_too_large");
+      return fail("upstream_failed", "archive_unreachable");
     }
     const answer = await answerOf(response);
     if (!answer.ok) {
@@ -88,6 +82,6 @@ export const sendToArchive = async (
   } catch (error) {
     // Refused connection, unknown host, TLS, the timeout. The error names the address, not the token.
     log(`The archive could not be reached: ${error instanceof Error ? error.name : "error"}.`);
-    return fail("upstream_failed", UNREACHABLE);
+    return fail("upstream_failed", "archive_unreachable");
   }
 };

@@ -78,6 +78,8 @@ Briefly per area; the details are on the linked page of the [documentation](http
 
 Also: the interface in [German or English](https://schreibzeug.app/architecture.html#interface-texts),
 as the browser asks or as chosen in the settings;
+[changing your password](https://schreibzeug.app/accounts.html#changing-the-password) in the settings, which signs out
+your other devices;
 [accessibility](https://schreibzeug.app/accessibility.html): menus and toolbars by keyboard,
 screen reader support in documents, spreadsheets and presentations (only when switched on, Ctrl+Alt+Z),
 automatically checked against WCAG 2.2 AA.
@@ -110,7 +112,7 @@ automatically checked against WCAG 2.2 AA.
 
 ## Quick start
 
-Schreibzeug runs as two containers: the app (`tristanteu/schreibzeug`, amd64) with an SQLite database and a
+Schreibzeug runs as two containers: the app (`tristanteu/schreibzeug`, amd64 and arm64) with an SQLite database and a
 data folder, and Caddy for HTTPS. You need a Linux server or VPS with Docker or Podman; a home server works
 too. With no server at all, there is the desktop app for Windows, macOS and Linux.
 

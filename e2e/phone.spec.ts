@@ -109,6 +109,19 @@ const downloadPdf = async (page: Page): Promise<string> => {
   return pdf.replace(/\/(CreationDate|ModDate) *\([^)]*\)|\/ID *\[[^\]]*\]|<xmp:\w+Date>[^<]*/g, "");
 };
 
+test("the password fields and their button take a finger", async ({ page }, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/settings");
+  const section = page.getByRole("region", { name: "Passwort" });
+  for (const label of ["Aktuelles Passwort", "Neues Passwort", "Neues Passwort wiederholen"]) {
+    expect((await section.getByLabel(label, { exact: true }).boundingBox())?.height).toBeGreaterThanOrEqual(
+      44,
+    );
+  }
+  await expectFingerSized(section.getByRole("button", { name: "Passwort ändern" }));
+  await expectFitsTheScreen(page);
+});
+
 test("a text document opens in the mobile view and its PDF keeps the pages", async ({ page }, testInfo) => {
   const errors = collectErrors(page);
   await signUp(page, credentialsFor(testInfo));

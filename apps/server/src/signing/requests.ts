@@ -21,10 +21,6 @@ import { fail, ok, type Result } from "../result";
  * Alles hier ist synchron (bun:sqlite, db/database.ts); Blobs und PDF liegen in flow.ts.
  */
 
-/** Für jeden Link, der nicht (mehr) gilt, dieselbe Antwort: Wer rät, erfährt nichts. */
-export const LINK_INVALID = "Dieser Link zum Unterschreiben gilt nicht (mehr).";
-const NOT_FOUND = "Diesen Vorgang gibt es nicht.";
-
 export type SignerInput = { name: string; email: string; fields: SignatureField[] };
 
 export type SignerView = SignatureSignerRow & { fields: SignatureField[] };
@@ -148,9 +144,9 @@ export const listRequests = (
 /** Ein Vorgang für den Eigentümer seiner Datei; für alle anderen gibt es ihn nicht. */
 export const findOwnRequest = (db: Queryable, owner: UserId, id: string, now: Date): Result<RequestView> => {
   const request = db.select().from(signatureRequests).where(eq(signatureRequests.id, id)).get();
-  if (!request) return fail("not_found", NOT_FOUND);
+  if (!request) return fail("not_found", "signing_request_not_found");
   const access = requireRole(db, owner, request.fileId, "owner");
-  if (!access.ok) return fail("not_found", NOT_FOUND);
+  if (!access.ok) return fail("not_found", "signing_request_not_found");
   return ok(viewsOf(db, [request], now)[0] as RequestView);
 };
 
@@ -197,7 +193,8 @@ export const findSigning = (db: Queryable, token: string, now: Date): Result<Sig
       ),
     )
     .get();
-  if (!found) return fail("not_found", LINK_INVALID);
+  // Für jeden Link, der nicht (mehr) gilt, dieselbe Antwort: Wer rät, erfährt nichts.
+  if (!found) return fail("not_found", "signing_link_invalid");
   return ok({
     ...found,
     fields: fieldsBySigner(db, [found.signer.id]).get(found.signer.id) ?? [],
@@ -218,8 +215,6 @@ const waitingBefore = (db: Queryable, signer: SignatureSignerRow) =>
       ),
     )
     .get()?.waiting ?? 0;
-
-const CHANGED = "Der Vorgang hat sich gerade geändert. Bitte versuche es noch einmal.";
 
 /**
  * Hält die Unterschrift einer Person fest, wenn der Vorgang noch auf dem Stand ist, auf dem sie
@@ -268,7 +263,7 @@ export const recordSignature = (
     )
     .returning({ id: signatureRequests.id })
     .all();
-  if (moved.length !== 1) return fail("conflict", CHANGED);
+  if (moved.length !== 1) return fail("conflict", "signing_changed_meanwhile");
   const signed = db
     .update(signatureSigners)
     .set({ status: "signed", signedAt: now })

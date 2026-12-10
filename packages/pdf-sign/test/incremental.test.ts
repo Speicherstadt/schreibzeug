@@ -100,7 +100,11 @@ describe("signing incrementally (ISO 32000-1 7.5.6)", () => {
 
   it("refuses a PDF without a cross-reference section to append to", async () => {
     const text = latin1(formular);
-    const refused = { ok: false, error: "Das Ende des PDFs (startxref) lässt sich nicht lesen." };
+    const refused = {
+      ok: false,
+      code: "unreadable_end",
+      error: "Das Ende des PDFs (startxref) lässt sich nicht lesen.",
+    };
     const cut = formular.subarray(0, text.lastIndexOf("startxref"));
     expect(await signPdf(cut, anna, { date: new Date() })).toEqual(refused);
     // startxref zeigt ein Byte vor "xref": weder Tabelle noch Querverweis-Stream (7.5.4, 7.5.8).
@@ -200,6 +204,7 @@ describe("what the update carries over and what it refuses", () => {
   it("refuses a PDF certified so that no change is permitted (DocMDP P 1)", async () => {
     expect(await signPdf(await certified(formular, 1), anna, { date: new Date() })).toEqual({
       ok: false,
+      code: "certified_no_change",
       error:
         "Das PDF ist so zertifiziert, dass es nicht mehr geändert werden darf; eine weitere Signatur würde die Zertifizierung ungültig machen.",
     });
@@ -214,6 +219,7 @@ describe("what the update carries over and what it refuses", () => {
     // Objekt 9 steht in der Tabelle, aber /Size 9 sagt, es fehlt; Poppler liest es trotzdem.
     expect(await signPdf(withTrailer("<< /Size 9 /Root 1 0 R >>"), anna, { date: new Date() })).toEqual({
       ok: false,
+      code: "xref_mismatch",
       error:
         "Das PDF enthält Objekte, die nicht seinen Querverweisen entsprechen; signiert würde etwas anderes, als ein Leser zeigt. Schreibzeug signiert es deshalb nicht.",
     });
@@ -223,6 +229,7 @@ describe("what the update carries over and what it refuses", () => {
     const encrypted = withTrailer("<< /Size 10 /Root 1 0 R /Encrypt 1 0 R >>");
     expect(await signPdf(encrypted, anna, { date: new Date() })).toEqual({
       ok: false,
+      code: "encrypted",
       error: "Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.",
     });
   });

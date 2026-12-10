@@ -155,13 +155,18 @@ export const createAccessTokenSchema = z.object({
 export const createdAccessTokenSchema = accessTokenSchema.extend({ token: z.string() });
 
 /**
- * Sent with a save from a shared session as `<base version>:<n>`: the session it comes from (the
- * version that session started at) and how many changes of its log the stored file holds, so the
- * relay knows the version is that session's own (apps/server collab/hub.ts `stored`).
+ * Sent with a save from a shared session as `<base version>:<n>:<key>`: the session it comes from
+ * (the version that session started at and the key the relay gave it) and how many changes of its
+ * log the stored file holds, so the relay knows the version is that session's own (apps/server
+ * collab/hub.ts `stored`).
  */
 export const SESSION_SAVE_HEADER = "x-schreibzeug-session-save";
 
-export type SessionSave = { baseVersion: number; index: number };
+/**
+ * `key` is missing only from an editor loaded before sessions had one (`<base version>:<n>`): the
+ * relay then knows the session by its version alone, as that editor expects.
+ */
+export type SessionSave = { baseVersion: number; index: number; key?: string };
 
 /** What a server asks of its relay for a save from a shared session (apps/server collab/hub.ts). */
 export type SessionSaves = {
@@ -176,16 +181,16 @@ export type SessionSaves = {
   abandon: (fileId: string) => void;
 };
 
-/** The answer to a save from a session that is gone: its copy must not become the newest version. */
-export const SESSION_GONE = "Die gemeinsame Sitzung ist vorbei. Öffne das Dokument neu.";
-
 /** The header's value for a save. */
-export const sessionSaveHeader = ({ baseVersion, index }: SessionSave): string => `${baseVersion}:${index}`;
+export const sessionSaveHeader = ({ baseVersion, index, key }: SessionSave): string =>
+  key === undefined ? `${baseVersion}:${index}` : `${baseVersion}:${index}:${key}`;
 
 /** What a save says it holds, or null for a save from outside a session. */
 export const sessionSaveOf = (header: string | undefined): SessionSave | null => {
-  const match = /^(\d{1,9}):(\d{1,9})$/.exec(header ?? "");
-  return match ? { baseVersion: Number(match[1]), index: Number(match[2]) } : null;
+  const match = /^(\d{1,9}):(\d{1,9})(?::([0-9a-f-]{1,64}))?$/.exec(header ?? "");
+  if (!match) return null;
+  const save = { baseVersion: Number(match[1]), index: Number(match[2]) };
+  return match[3] === undefined ? save : { ...save, key: match[3] };
 };
 
 /**
@@ -201,10 +206,6 @@ export const ifMatchOf = (header: string | undefined): string | null | undefined
   if (header === undefined) return null;
   return /^"([0-9a-f]{64})"$/.exec(header.trim())?.[1];
 };
-
-/** The answer to a save made over a version that is no longer the newest. */
-export const CHANGED_SINCE =
-  "Die Datei wurde inzwischen gespeichert. Lade die neue Fassung oder speichere eine Kopie.";
 
 /** How long a name may be (nodeNameSchema). */
 const MAX_NAME_LENGTH = 255;
@@ -224,9 +225,12 @@ const withMark = (name: string, mark: string): string => {
   return `${kept}${mark}${extension}`;
 };
 
-/** The name of the n-th copy of a file next to the original: "Bericht (Kopie 2).docx". */
-export const copyName = (name: string, attempt: number): string =>
-  withMark(name, ` (Kopie${attempt > 1 ? ` ${attempt}` : ""})`);
+/**
+ * The name of the n-th copy of a file next to the original: "Bericht (Kopie 2).docx", or with the
+ * word `mark` for a copy in another language (copyMarkOf).
+ */
+export const copyName = (name: string, attempt: number, mark = "Kopie"): string =>
+  withMark(name, ` (${mark}${attempt > 1 ? ` ${attempt}` : ""})`);
 
 /** The name to try the n-th time when it is taken: "Bericht.docx", then "Bericht (2).docx". */
 export const numberedName = (name: string, attempt: number): string =>
@@ -330,8 +334,15 @@ export const apiErrorKindSchema = z.enum([
   "internal",
 ]);
 
+/**
+ * `code` names the message (errors.ts API_MESSAGES, or a refusal of pdf-sign), so a client can say it in
+ * its own words; a string, so a client reads a code from a newer server too and shows `message`.
+ */
+const saidSchema = z.object({ code: z.string().optional(), message: z.string() });
+
 export const apiErrorSchema = z.object({
-  error: z.object({ kind: apiErrorKindSchema, message: z.string() }),
+  /** `cause`: what an error stands on that names another (archive_partly). */
+  error: saidSchema.extend({ kind: apiErrorKindSchema, cause: saidSchema.optional() }),
 });
 
 export type FileNode = z.infer<typeof nodeSchema>;

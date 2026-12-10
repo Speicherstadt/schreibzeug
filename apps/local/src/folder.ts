@@ -1,7 +1,7 @@
 import type { Stats } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
-import { CHANGED_SINCE, copyName, type FileNode, type FolderListing } from "@schreibzeug/files-api";
+import { copyName, type FileNode, type FolderListing } from "@schreibzeug/files-api";
 import { sha256Of } from "@schreibzeug/server/blobs";
 import { mimeOf } from "@schreibzeug/server/files/mime";
 import { fail, ok, type Result } from "@schreibzeug/server/result";
@@ -23,14 +23,9 @@ const MAX_COPY_ATTEMPTS = 50;
 const MAX_DEPTH = 6;
 const MAX_WALKED = 5000;
 
-const NOT_FOUND = "Diese Datei oder diesen Ordner gibt es nicht.";
-const NAME_TAKEN = "Hier gibt es schon etwas mit diesem Namen.";
-const NAME_HIDDEN =
-  "Namen, die mit „.“ oder „~$“ beginnen, und Systemnamen wie desktop.ini sind nicht möglich.";
-
 /** A name the file list would leave out is refused before anything happens on disk. */
 const visibleName = (name: string): Result<string> =>
-  isVisible(name) ? ok(name) : fail("invalid", NAME_HIDDEN);
+  isVisible(name) ? ok(name) : fail("invalid", "name_hidden");
 
 const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
@@ -110,7 +105,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
     const stats = path && isVisible(nameOf(path)) ? await statOf(path) : null;
     return stats && (stats.isFile() || stats.isDirectory())
       ? ok(toNode(path, stats))
-      : fail("not_found", NOT_FOUND);
+      : fail("not_found", "not_found");
   };
 
   const visibleChildren = async (folder: string): Promise<string[]> => {
@@ -135,16 +130,16 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
 
   const find = async (id: string): Promise<Result<FileNode & { path: string }>> => {
     const path = await pathOf(id);
-    const node = path ? await nodeAt(path) : fail<FileNode>("not_found", NOT_FOUND);
-    return node.ok && path ? ok({ ...node.value, path }) : fail("not_found", NOT_FOUND);
+    const node = path ? await nodeAt(path) : fail<FileNode>("not_found", "not_found");
+    return node.ok && path ? ok({ ...node.value, path }) : fail("not_found", "not_found");
   };
 
   const findKind = async (id: string, kind: FileNode["kind"]) => {
     const found = await find(id);
     if (!found.ok || found.value.kind === kind) return found;
     return kind === "folder"
-      ? fail<typeof found.value>("not_a_folder", "Das ist kein Ordner.")
-      : fail<typeof found.value>("not_found", NOT_FOUND);
+      ? fail<typeof found.value>("not_a_folder", "not_a_folder")
+      : fail<typeof found.value>("not_found", "not_found");
   };
 
   /** The folder something goes into: the root for null. */
@@ -187,7 +182,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
     if (!folder.ok) return folder;
     const path = childPath(folder.value, name);
     const target = absolute(path);
-    if (!target || !(await isFree(path))) return fail<FileNode>("name_taken", NAME_TAKEN);
+    if (!target || !(await isFree(path))) return fail<FileNode>("name_taken", "name_taken");
     await writeWhole(target, bytes);
     return nodeAt(path);
   };
@@ -212,7 +207,7 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       if (!folder.ok) return folder;
       const path = childPath(folder.value, name);
       const target = absolute(path);
-      if (!target || !(await isFree(path))) return fail("name_taken", NAME_TAKEN);
+      if (!target || !(await isFree(path))) return fail("name_taken", "name_taken");
       await mkdir(target);
       return nodeAt(path);
     },
@@ -231,11 +226,11 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       const folder = update.parentId === undefined ? ok(parentOf(path)) : await targetFolder(update.parentId);
       if (!folder.ok) return folder;
       if (found.value.kind === "folder" && (folder.value === path || folder.value.startsWith(`${path}/`)))
-        return fail("invalid", "Ein Ordner kann nicht in sich selbst verschoben werden.");
+        return fail("invalid", "move_into_itself");
       const next = childPath(folder.value, update.name ?? nameOf(path));
       if (next === path) return nodeAt(path);
       const [from, to, self] = [absolute(path), absolute(next), await statOf(path)];
-      if (!from || !to || !self || !(await isFree(next, self))) return fail("name_taken", NAME_TAKEN);
+      if (!from || !to || !self || !(await isFree(next, self))) return fail("name_taken", "name_taken");
       await rename(from, to);
       ids.moved(path, next);
       return nodeAt(next);
@@ -246,14 +241,14 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       if (!found.ok) return found;
       const { path, ...node } = found.value;
       const target = absolute(path);
-      const moved = target ? await trash(target) : fail<null>("not_found", NOT_FOUND);
+      const moved = target ? await trash(target) : fail<null>("not_found", "not_found");
       return moved.ok ? ok({ ...node, trashedAt: new Date().toISOString() }) : moved;
     },
 
     read: async (id: string): Promise<Result<{ node: FileNode; bytes: Uint8Array }>> => {
       const found = await findKind(id, "file");
       const target = found.ok ? absolute(found.value.path) : null;
-      if (!found.ok || !target) return found.ok ? fail("not_found", NOT_FOUND) : found;
+      if (!found.ok || !target) return found.ok ? fail("not_found", "not_found") : found;
       const { path: _, ...node } = found.value;
       return ok({ node, bytes: new Uint8Array(await readFile(target)) });
     },
@@ -267,27 +262,28 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
       inTurn(id, async () => {
         const found = await findKind(id, "file");
         const target = found.ok ? absolute(found.value.path) : null;
-        if (!found.ok || !target) return found.ok ? fail("not_found", NOT_FOUND) : found;
+        if (!found.ok || !target) return found.ok ? fail("not_found", "not_found") : found;
         if (over !== null && sha256Of(await readFile(target)) !== over)
-          return fail("conflict", CHANGED_SINCE);
+          return fail("conflict", "changed_since");
         await writeWhole(target, bytes);
         versions.set(id, versionOf(id) + 1);
         return nodeAt(found.value.path);
       }),
 
-    copy: async (id: string): Promise<Result<FileNode>> => {
+    /** A copy next to the file, named with `mark` (files-api copyMarkOf). */
+    copy: async (id: string, mark: string): Promise<Result<FileNode>> => {
       const found = await findKind(id, "file");
       if (!found.ok) return found;
       const { path, name } = found.value;
       for (let attempt = 1; attempt <= MAX_COPY_ATTEMPTS; attempt++) {
-        const next = childPath(parentOf(path), copyName(name, attempt));
+        const next = childPath(parentOf(path), copyName(name, attempt, mark));
         const [from, to] = [absolute(path), absolute(next)];
         if (from && to && (await isFree(next))) {
           await copyFile(from, to);
           return nodeAt(next);
         }
       }
-      return fail("name_taken", NAME_TAKEN);
+      return fail("name_taken", "name_taken");
     },
 
     /** The files changed last, anywhere under the root (bounded, so a huge folder stays quick). */

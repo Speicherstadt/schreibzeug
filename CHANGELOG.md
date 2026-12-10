@@ -5,6 +5,11 @@ What changed for people who use or run Schreibzeug, newest first. Images:
 installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases). How to update:
 [installation](https://schreibzeug.app/installation.html#updates).
 
+## Unreleased
+
+- **Image for arm64**: `tristanteu/schreibzeug` runs on ARM servers and on a Raspberry Pi with a
+  64-bit system, without emulation. Docker picks the right one; nothing to change.
+
 ## 0.1.32 – 2026-12-07
 
 - **Sign-in**: new passwords need at least 12 characters (before: 8). The limit on sign-in and

@@ -4,10 +4,12 @@ import {
   collectErrors,
   createDocument,
   createFile,
+  credentialsFor,
   expectEditorReady,
   openOwnFolder,
   row,
   rowAction,
+  signUp,
 } from "./app";
 
 /**
@@ -83,6 +85,18 @@ for (const scheme of ["light", "dark"] as const) {
       return color;
     }, placeholder[1] ?? "");
     expect(placeholder[0]).toBe(muted);
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`the settings keep to WCAG 2.2 AA as far as axe checks (${scheme})`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/settings");
+    await expect(
+      page.getByRole("region", { name: "Passwort" }).getByLabel("Aktuelles Passwort"),
+    ).toBeVisible();
+    expect(await violations(page), "settings").toEqual([]);
   });
 }
 

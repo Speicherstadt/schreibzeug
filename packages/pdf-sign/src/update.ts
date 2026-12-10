@@ -45,13 +45,13 @@ const UNREADABLE_END = "Das Ende des PDFs (startxref) lässt sich nicht lesen.";
 const dictionaryAt = (pdf: Uint8Array, at: number, context: PDFContext): PDFDict => {
   const parsed = at < 0 ? null : PDFObjectParser.forBytes(pdf.subarray(at), context).parseObject();
   const dict = parsed instanceof PDFStream ? parsed.dict : parsed;
-  if (!(dict instanceof PDFDict)) refuse(UNREADABLE_END);
+  if (!(dict instanceof PDFDict)) refuse(UNREADABLE_END, "unreadable_end");
   return dict;
 };
 
 const previousSection = (pdf: Uint8Array, context: PDFContext): PreviousSection => {
   const offset = lastStartxref(pdf);
-  if (!(offset > 0 && offset < pdf.length)) refuse(UNREADABLE_END);
+  if (!(offset > 0 && offset < pdf.length)) refuse(UNREADABLE_END, "unreadable_end");
   const section = latin1(pdf.subarray(offset, offset + TAIL_BYTES));
   // Eine Tabelle beginnt mit dem Schlüsselwort xref, ihr Trailer folgt ihr (7.5.4, 7.5.5). Er steht
   // nicht immer am Ende: In einem linearisierten PDF zeigt startxref auf die Tabelle der ersten Seite
@@ -62,7 +62,8 @@ const previousSection = (pdf: Uint8Array, context: PDFContext): PreviousSection 
   }
   // Ein Querverweis-Stream ist ein Objekt mit /Type /XRef; sein Wörterbuch hält den Trailer (7.5.8.2).
   const head = section.slice(0, Math.max(0, section.indexOf("stream")));
-  if (!/^\d+\s+\d+\s+obj\b/.test(section) || !/\/Type\s*\/XRef\b/.test(head)) refuse(UNREADABLE_END);
+  if (!/^\d+\s+\d+\s+obj\b/.test(section) || !/\/Type\s*\/XRef\b/.test(head))
+    refuse(UNREADABLE_END, "unreadable_end");
   return { offset, stream: true, trailer: dictionaryAt(pdf, offset + section.indexOf("<<"), context) };
 };
 
@@ -74,7 +75,10 @@ const MAX_SIZE = 8_388_608;
 
 const checkSize = (size: number) => {
   if (size > MAX_SIZE)
-    refuse("Das PDF nennt mehr Objekte, als ein PDF haben kann (/Size); Schreibzeug signiert es nicht.");
+    refuse(
+      "Das PDF nennt mehr Objekte, als ein PDF haben kann (/Size); Schreibzeug signiert es nicht.",
+      "too_many_objects",
+    );
 };
 
 /**
@@ -86,7 +90,7 @@ export const openForUpdate = async (pdf: Uint8Array): Promise<OpenedForUpdate> =
   // Geladen wird auch ein verschlüsseltes PDF, damit es eine eigene Meldung bekommt: pdf-lib kann es
   // weder entschlüsseln noch verschlüsselt schreiben.
   const doc = await PDFDocument.load(pdf, { updateMetadata: false, ignoreEncryption: true });
-  if (doc.isEncrypted) refuse("Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.");
+  if (doc.isEncrypted) refuse("Das PDF ist verschlüsselt; Schreibzeug kann es nicht signieren.", "encrypted");
   const previous = previousSection(pdf, doc.context);
   checkEntryPoints(pdf);
   checkAgainstCrossReferences(pdf, doc.context, previous.offset, previous.trailer);

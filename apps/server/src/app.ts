@@ -1,4 +1,4 @@
-import type { ServerInfo } from "@schreibzeug/files-api";
+import { apiError, type ServerInfo } from "@schreibzeug/files-api";
 import { Hono } from "hono";
 import type { UpgradeWebSocket } from "hono/ws";
 import { type AgentHub, createAgentHub } from "./agent/hub";
@@ -87,7 +87,7 @@ export const createApp = ({
       const token = bearerToken(c.req.raw.headers);
       const result = bearer && token ? await bearer.endSessions(token) : "refused";
       return result === "refused"
-        ? c.json({ error: { kind: "unauthorized" as const, message: "Bitte melde dich an." } }, 401)
+        ? c.json({ error: apiError("unauthorized", "signed_out") }, 401)
         : c.body(null, 204);
     })
     .use(requireUser(auth, deps.db, bearer))
@@ -120,7 +120,7 @@ export const createApp = ({
     )
     .onError((error, c) => {
       log("[api]", error);
-      return c.json({ error: { kind: "internal" as const, message: "Interner Fehler." } }, 500);
+      return c.json({ error: apiError("internal", "internal") }, 500);
     });
 };
 

@@ -31,6 +31,11 @@ test("signs in with Kontext instead of a password", async ({ page }, testInfo) =
   await page.getByRole("button", { name: "Bei Kontext anmelden" }).click();
   await expect(page.getByRole("heading", { name: "Meine Dateien" })).toBeVisible();
   await expect(page.getByTestId("user-name")).toHaveText(kontextNameOf(email));
+  // No password of its own: the settings say where it is changed instead of asking for one.
+  await page.goto(`${E2E_EMBEDDED_URL}/settings`);
+  const password = page.getByRole("region", { name: "Passwort" });
+  await expect(password).toContainText("Du meldest dich über Kontext an");
+  await expect(password.getByLabel("Aktuelles Passwort")).toHaveCount(0);
 });
 
 test("connects an account with a password to Kontext after signing in with the password", async ({

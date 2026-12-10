@@ -19,7 +19,7 @@ MCP client (Claude Code) ──HTTP /mcp────────▶└─ MCP to
 | `packages/text-editor` | The editor for Markdown and plain text files on CodeMirror 6, without a UI framework: reads and writes a file's own encoding and line endings, the live preview, the toolbar's Markdown commands, the split view's preview. See [Markdown and text files](text.md). |
 | `packages/mcp` | The MCP server's tools for Claude Code and other clients: finding, reading, managing and creating files, each through the files API with the caller's token. See [the MCP server](mcp.md). |
 | `packages/files-api` | The contract between server and clients: Zod schemas for names, nodes, versions and errors. |
-| `packages/einvoice` | E-invoices: finds and reads the invoice XML that a ZUGFeRD or Factur-X PDF carries (CII and UBL, via `@speicherstadt/einvoice`), and writes one: reads an invoice from a document's text, writes Factur-X XML (EN 16931) and turns the PDF/A into a ZUGFeRD PDF/A-3. See [E-invoices](e-invoice.md). |
+| `packages/einvoice` | E-invoices: finds and reads the invoice XML that a ZUGFeRD or Factur-X PDF carries (CII and UBL, via `@speicherstadt/einvoice`), and writes one: reads an invoice from a document's text, writes Factur-X XML (EN 16931, also via `@speicherstadt/einvoice`) and turns the PDF/A into a ZUGFeRD PDF/A-3. See [E-invoices](e-invoice.md). |
 | `packages/pdf-ocr` | Searchable scans: finds the pages of a PDF without text and lays recognized text invisibly over them. See [PDFs](pdf.md#text-recognition). |
 | `packages/pdf-sign` | Digital signatures in PDFs: signs with a PKCS#12 certificate (PKCS#7, detached), checks the signatures a PDF contains, and puts a drawn signature into fields. See [PDFs](pdf.md#digital-signatures). |
 | `packages/ooxml` | Builds minimal Office Open XML packages (.docx, .xlsx, .pptx): empty files for the server, test files for the tests; reads the text of a .docx (for [e-invoices](e-invoice.md) and the [MCP server](mcp.md)), the sheets of an .xlsx and the slides of a .pptx. |
@@ -73,7 +73,9 @@ server on an empty database (`e2e/server.ts`, port 3100) and the app on port 517
 the desktop app's local server with its own app (`e2e/local-server.ts`), a stand-in
 for Kontext with a server that signs in through it (`e2e/fake-kontext.ts`,
 `e2e/kontext-server.ts`), and a stand-in for an archive that hands over files by link and
-accepts filed documents (`e2e/fake-archive.ts`; `e2e/playwright.config.ts`). Without Playwright's own
+accepts filed documents (`e2e/fake-archive.ts`; `e2e/playwright.config.ts`). The dev server sends
+the server's Content-Security-Policy ([Hardening](installation.md#hardening), `apps/web/csp-plugin.ts`),
+and the E2E run fails on anything it refuses (`e2e/csp-reports.ts`). Without Playwright's own
 browser download you can use an installed Chromium:
 `PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome bun run test:e2e`.
 
@@ -96,11 +98,17 @@ texts that many files share are `common_*`. Keyboard shortcuts are written with 
 and shown in the interface language (`apps/web/src/lib/keys.ts`:
 `keys("Ctrl+Z")` is “Strg+Z” in German). `packages/editor-core` stays without Paraglide: the
 texts the engine draws itself and the screen reader's words come as data from the
-app. Words read from documents stay German, whatever the interface says (an invoice's
-“Rechnungsnummer”), as does what the agent tools say. Not translated yet:
-what the server answers (its error messages), the checks the server shares with the app
-(names in `packages/files-api`, problems in `packages/einvoice` and `packages/pdf-sign`), and the
-names of the built-in templates (`packages/ooxml`), which are German documents.
+app. The server answers in German and names each expected error with a `code`
+(`API_MESSAGES` in `packages/files-api`, the refusals of `packages/pdf-sign`); `apps/web/src/api/errors.ts`
+says every code in the interface's language (`errors_*`), and an error without a code, or with one
+the app does not know, in the server's words. The app sends its language as `Accept-Language`, so
+the server names a copy “(Copy)” in English. Words read from documents stay German, whatever the
+interface says (an invoice's “Rechnungsnummer”), as does what the agent tools say. Not translated
+yet: the checks the server shares with the app (names in `packages/files-api`, which a request that
+fails its schema also answers with, problems in `packages/einvoice`, what `packages/pdf-sign` finds
+when it checks a signature), Better Auth's refusal of a sign-up without an invitation
+(`apps/server/src/auth/auth.ts`), and the names of the built-in templates (`packages/ooxml`), which are
+German documents.
 
 `apps/web/i18n.test.ts` makes sure in `bun run test` that it stays that way, and with it in the CI:
 both languages carry the same messages with the same placeholders, none is empty, every
