@@ -5,7 +5,7 @@ import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, TOUCH_SIZE } from "../ui/button";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
 
@@ -21,6 +21,7 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
       )}
       <Button
         variant="ghost"
+        className={TOUCH_SIZE}
         aria-label={m.trash_page_restore({ name: node.name })}
         disabled={restore.isPending}
         onClick={() => restore.mutate([])}
@@ -46,6 +47,7 @@ export const TrashPage = () => {
           openable={false}
           actions={(node) => <RestoreButton node={node} />}
           empty={m.trash_page_empty()}
+          list="trash"
         />
       )}
     </section>

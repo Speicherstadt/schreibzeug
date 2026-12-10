@@ -20,7 +20,7 @@
     "i18n": "bun run --filter @schreibzeug/web i18n",
     "i18n:check": "bun run i18n && bun --bun vitest run --project web apps/web/i18n.test.ts",
     "typecheck": "bun run i18n && tsc -b",
-    "lint": "biome check . && checks",
+    "lint": "biome check . && checks && bun .checks/release-version.ts",
     "format": "biome check --write .",
     "test": "bun run i18n && bun --bun vitest run",
     "test:watch": "bun --bun vitest",

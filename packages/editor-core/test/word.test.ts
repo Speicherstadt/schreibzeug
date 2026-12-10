@@ -63,6 +63,7 @@ const testChannel = () => {
     },
     channel: {
       baseVersion: 1,
+      key: "key-1",
       send: (json: string) => {
         sent.push(json);
       },
@@ -110,7 +111,7 @@ describe("openWordDocument in a shared session", () => {
     expect(hasUnsavedChanges(editor.store.get())).toBe(true);
 
     const saved = await editor.save();
-    expect(saved).toMatchObject({ seen: 3, session: { baseVersion: 1, index: 3 } });
+    expect(saved).toMatchObject({ seen: 3, session: { baseVersion: 1, index: 3, key: "key-1" } });
     relay.relay({ type: "saveChanges", changes: [], syncChangesIndex: 4 });
     const sent = relay.sent.length;
     editor.markSaved(saved);

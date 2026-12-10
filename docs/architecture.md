@@ -73,7 +73,9 @@ server on an empty database (`e2e/server.ts`, port 3100) and the app on port 517
 the desktop app's local server with its own app (`e2e/local-server.ts`), a stand-in
 for Kontext with a server that signs in through it (`e2e/fake-kontext.ts`,
 `e2e/kontext-server.ts`), and a stand-in for an archive that hands over files by link and
-accepts filed documents (`e2e/fake-archive.ts`; `e2e/playwright.config.ts`). Without Playwright's own
+accepts filed documents (`e2e/fake-archive.ts`; `e2e/playwright.config.ts`). The dev server sends
+the server's Content-Security-Policy ([Hardening](installation.md#hardening), `apps/web/csp-plugin.ts`),
+and the E2E run fails on anything it refuses (`e2e/csp-reports.ts`). Without Playwright's own
 browser download you can use an installed Chromium:
 `PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome bun run test:e2e`.
 

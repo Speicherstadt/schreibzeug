@@ -123,7 +123,14 @@ page:
 
 ## Releases { #releases }
 
-A release is one click: **Actions → Bump version → Run workflow**, with `patch`, `minor`
+First a pull request names the new version: `## Unreleased` in `CHANGELOG.md` becomes
+`## X.Y.Z – <date>` (a version without changes for users says so in one line), and
+`SCHREIBZEUG_VERSION` in `deploy/.env.example` becomes `X.Y.Z`. `bun run lint`
+and the release (`.checks/release-version.ts`, before the Docker image) fail while
+`.env.example` names another version than the newest in the changelog, or when `package.json`
+has a final version without its section; a release candidate needs none.
+
+Then the release is one click: **Actions → Bump version → Run workflow**, with `patch`, `minor`
 or `major` (or a prerelease: `preminor` gives `v0.2.0-rc.1`, `prerelease` the next
 candidate, `patch` then `v0.2.0`). It raises the version in `package.json`,
 `apps/desktop/package.json` and `apps/desktop/src-tauri/Cargo.toml` (with `Cargo.lock`), commits
@@ -140,7 +147,7 @@ come from [firsttris/workflows](https://github.com/firsttris/workflows) (`bump-v
 | Workflow | What it does |
 |---|---|
 | `bump.yml` | **Actions → Bump version**: the next version, its tag and the release on it |
-| `release.yml` | On a tag `vX.Y.Z`: the checks (unless `main` has run them), the desktop app, the Docker image (`docker/Dockerfile`, amd64) and the GitHub release |
+| `release.yml` | On a tag `vX.Y.Z`: the checks (unless `main` has run them), the desktop app, the Docker image (`docker/Dockerfile`, amd64 and arm64) and the GitHub release |
 | `desktop.yml` | **Actions → Desktop app** builds the desktop app for Windows, macOS and Linux, unsigned for now; also every night on `main` and in pull requests (see [Checks](#checks)), and in every release (the only run that publishes them) |
 | `screenshots.yml` | **Actions → Update screenshots** takes the images for the README and the documentation as well as the references for format fidelity |
 | `engine-pin.yml` | On a Renovate branch that moves the engine or the converter forward: sets `asset` and `sha256` of the new release in `engine/engine.json` and starts the CI on that commit |

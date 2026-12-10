@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
-import { Button, type ButtonProps } from "./button";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Button, type ButtonProps, TOUCH_SIZE } from "./button";
 import { moveFocus } from "./menu-keys";
 import { popoverPanel, usePopover } from "./use-popover";
 
@@ -17,7 +17,7 @@ export type MenuItem = {
 };
 
 const itemClass = (danger: boolean | undefined) =>
-  `flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)] disabled:pointer-events-none disabled:opacity-40 ${danger ? "text-red-600 dark:text-red-400" : ""}`;
+  `flex h-11 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 ${danger ? "text-red-600 dark:text-red-400" : ""}`;
 
 /** One entry: an action, or a setting with a check mark when `checked` is given. */
 const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone: () => void }) => {
@@ -127,27 +127,86 @@ export type MenuButtonProps = Omit<ButtonProps, "onClick" | "children"> & {
   align?: "left" | "right";
   /** Opens upwards, for buttons at the bottom of the window. */
   up?: boolean;
+  /** A finger's size on a phone (`TOUCH_SIZE`), with the menu under the taller button. */
+  touch?: boolean;
 };
 
-/** A button that opens a menu under it. */
+/** Keys that open a menu button's menu at its first entry (WAI-ARIA APG, menu button). */
+const OPENING_KEYS = new Set(["Enter", " ", "ArrowDown"]);
+
+/**
+ * Whether the open menu goes up: asked for, or measured after it opened, when it would end below
+ * the window and fits above the button (the last row of a list on a phone).
+ */
+const useUpwards = (open: boolean, up: boolean) => {
+  const panel = useRef<HTMLDivElement>(null);
+  const [flipped, setFlipped] = useState(false);
+  useLayoutEffect(() => {
+    if (!open) {
+      setFlipped(false);
+      return;
+    }
+    const box = panel.current?.getBoundingClientRect();
+    const button = panel.current?.parentElement?.getBoundingClientRect();
+    if (box && button && box.bottom > window.innerHeight && button.top - box.height > 0) setFlipped(true);
+  }, [open]);
+  return { panel, upwards: up || flipped };
+};
+
+/**
+ * A button that opens a menu under it. Opened with Enter, Space or down, the first entry has the
+ * focus; after a choice or Escape the focus goes back to the button, so the keyboard goes on from
+ * where it was (a dialog the choice opens hands it back there, too).
+ */
 export const MenuButton = ({
   label,
   children,
   groups,
   align = "left",
   up = false,
+  touch = false,
+  className = "",
   ...button
 }: MenuButtonProps) => {
-  const { open, toggle, close, ref } = usePopover();
-  const position = `${align === "right" ? "right-0 left-auto" : ""} ${up ? "top-auto bottom-9" : ""}`;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const { open, toggle, close, ref } = usePopover(trigger);
+  const [byKeys, setByKeys] = useState(false);
+  const { panel, upwards } = useUpwards(open, up);
+  const vertical = upwards
+    ? `top-auto bottom-9 ${touch ? "max-sm:bottom-12" : ""}`
+    : touch
+      ? "max-sm:top-12"
+      : "";
+  const position = `${align === "right" ? "right-0 left-auto" : ""} ${vertical}`;
+  const done = () => {
+    close();
+    trigger.current?.focus();
+  };
   return (
     <div ref={ref} className="relative">
-      <Button aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={toggle} {...button}>
+      <Button
+        ref={trigger}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => {
+          setByKeys(false);
+          toggle();
+        }}
+        onKeyDown={(event) => {
+          if (open || !OPENING_KEYS.has(event.key)) return;
+          event.preventDefault();
+          setByKeys(true);
+          toggle();
+        }}
+        className={`${touch ? TOUCH_SIZE : ""} ${className}`}
+        {...button}
+      >
         {children}
       </Button>
       {open && (
-        <div data-panel className={`${popoverPanel} ${position}`}>
-          <MenuList label={label} groups={groups} onDone={close} />
+        <div ref={panel} data-panel className={`${popoverPanel} ${position}`}>
+          <MenuList label={label} groups={groups} onDone={done} focusFirst={byKeys} />
         </div>
       )}
     </div>

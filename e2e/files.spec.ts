@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   collectErrors,
   createDocument,
@@ -9,10 +9,32 @@ import {
   openOwnFolder,
   rename,
   row,
+  rowAction,
+  rowMenuButton,
   upload,
 } from "./app";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
+const umsatzXlsx = join(import.meta.dirname, "../test-files/umsatz.xlsx");
+
+/**
+ * Readable for someone who looks, not only there: wider than a word (not `sr-only`) and not faded
+ * out with the row's buttons. Playwright's `toBeVisible` counts both as visible.
+ */
+const readable = (target: Locator) =>
+  target.evaluate((element) => {
+    let opacity = 1;
+    for (let each: Element | null = element; each; each = each.parentElement)
+      opacity *= Number(getComputedStyle(each).opacity);
+    return element.getBoundingClientRect().width > 60 && opacity > 0.9;
+  });
+
+/** The names in the table, top to bottom. */
+const rowNames = (page: Page) =>
+  page
+    .getByTestId("node-table")
+    .locator("tbody tr")
+    .evaluateAll((rows) => rows.map((each) => each.getAttribute("data-node")));
 
 test.describe("files", () => {
   test("goes into a folder and back along the path", async ({ page }, testInfo) => {
@@ -74,8 +96,12 @@ test.describe("files", () => {
     const own = await openOwnFolder(page, testInfo);
     await createFolder(page, "Weg damit");
 
-    await page.getByRole("button", { name: "Weg damit in den Papierkorb" }).click();
+    await createFolder(page, "Bleibt");
+    await rowAction(page, "Weg damit", "In den Papierkorb");
     await expect(row(page, "Weg damit")).toHaveCount(0);
+    // Said and seen; the keyboard goes on in the list, not at the top of the page.
+    await expect(page.getByTestId("node-table-status")).toHaveText("„Weg damit“ in den Papierkorb gelegt");
+    await expect(row(page, "Bleibt").getByRole("link", { name: "Bleibt" })).toBeFocused();
 
     await page.getByRole("link", { name: "Papierkorb", exact: true }).click();
     await page.getByRole("button", { name: "Weg damit wiederherstellen" }).click();
@@ -86,12 +112,35 @@ test.describe("files", () => {
     await expect(row(page, "Weg damit")).toBeVisible();
   });
 
+  test("a slow move to the trash leaves the focus where the user went", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Weg damit");
+    await createFolder(page, "Bleibt");
+
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/nodes/*/trash", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await rowAction(page, "Weg damit", "In den Papierkorb");
+    // While the server takes its time, the user goes on to the search.
+    const search = page.getByRole("searchbox");
+    await search.focus();
+    release();
+    await expect(row(page, "Weg damit")).toHaveCount(0);
+    await expect(page.getByTestId("node-table-status")).toHaveText("„Weg damit“ in den Papierkorb gelegt");
+    await expect(search).toBeFocused();
+  });
+
   test("moves a folder into another one through the folder picker", async ({ page }, testInfo) => {
     await openOwnFolder(page, testInfo);
     await createFolder(page, "Ziel");
     await createFolder(page, "Wandert");
 
-    await page.getByRole("button", { name: "Wandert verschieben" }).click();
+    await rowAction(page, "Wandert", "Verschieben");
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Ordner Wandert öffnen" })).toHaveCount(0);
     await dialog.getByRole("button", { name: "Ordner Ziel öffnen" }).click();
@@ -101,6 +150,32 @@ test.describe("files", () => {
     await expect(row(page, "Wandert")).toHaveCount(0);
     await page.getByRole("link", { name: "Ziel", exact: true }).click();
     await expect(row(page, "Wandert")).toBeVisible();
+  });
+
+  test("a renaming or a move that goes through clears the failure above the table", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await createFolder(page, "Ziel");
+    await page.route("**/api/files/*/copy", (route) => route.fulfill({ status: 500, body: "kaputt" }));
+    const alert = page.getByRole("alert");
+
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(alert).toHaveCount(1);
+    await rename(page, "hello.docx", "umbenannt.docx");
+    await expect(row(page, "umbenannt.docx")).toBeVisible();
+    await expect(alert).toHaveCount(0);
+
+    await rowAction(page, "umbenannt.docx", "Kopie erstellen");
+    await expect(alert).toHaveCount(1);
+    await rowAction(page, "umbenannt.docx", "Verschieben");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Ordner Ziel öffnen" }).click();
+    await expect(dialog.getByTestId("move-target")).toHaveText("Ziel");
+    await dialog.getByRole("button", { name: "Hierher verschieben" }).click();
+    await expect(row(page, "umbenannt.docx")).toHaveCount(0);
+    await expect(alert).toHaveCount(0);
   });
 
   test("lists the versions of a file and restores an older one", async ({ page }, testInfo) => {
@@ -114,7 +189,7 @@ test.describe("files", () => {
     expect(saved.ok()).toBe(true);
     await page.reload();
 
-    await page.getByRole("button", { name: "Versionen von hello.docx" }).click();
+    await rowAction(page, "hello.docx", "Versionen");
     const versions = page.getByRole("list", { name: "Versionen" });
     await expect(versions.getByRole("listitem")).toHaveCount(2);
     await expect(versions.locator('[data-version="2"]')).toContainText("aktuell");
@@ -130,8 +205,130 @@ test.describe("files", () => {
 
     const content = await page.request.get(`/api/files/${fileId}/content`);
     expect(new Uint8Array(await content.body())).toEqual(new Uint8Array(await readFile(helloDocx)));
-    await page.getByRole("button", { name: "Versionen von hello.docx" }).click();
+    await rowAction(page, "hello.docx", "Versionen");
     await expect(versions.getByRole("listitem")).toHaveCount(3);
     await expect(versions.locator('[data-version="3"]')).toContainText("aktuell");
+  });
+
+  test("sorts by a column with the mouse and the keyboard, says so and keeps it", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await upload(page, umsatzXlsx, "umsatz.xlsx");
+    await createFolder(page, "Zettel");
+    await createFolder(page, "Akten");
+    const name = page.getByRole("columnheader", { name: "Name" });
+    const size = page.getByRole("columnheader", { name: "Größe" });
+    const status = page.getByTestId("node-table-status");
+    // A folder is listed A to Z, folders on top, as the server sends it.
+    await expect(name).toHaveAttribute("aria-sort", "ascending");
+    await expect.poll(() => rowNames(page)).toEqual(["Akten", "Zettel", "hello.docx", "umsatz.xlsx"]);
+
+    await size.getByRole("button").click();
+    await expect(size).toHaveAttribute("aria-sort", "descending");
+    await expect(name).not.toHaveAttribute("aria-sort");
+    await expect(status).toHaveText("Sortiert nach Größe, absteigend");
+    // umsatz.xlsx has 2.4 KB, hello.docx 1.8 KB.
+    await expect.poll(() => rowNames(page)).toEqual(["Akten", "Zettel", "umsatz.xlsx", "hello.docx"]);
+
+    await name.getByRole("button").focus();
+    await page.keyboard.press("Enter");
+    await expect(name).toHaveAttribute("aria-sort", "ascending");
+    await page.keyboard.press("Space");
+    await expect(name).toHaveAttribute("aria-sort", "descending");
+    await expect(status).toHaveText("Sortiert nach Name, absteigend");
+    await expect.poll(() => rowNames(page)).toEqual(["Zettel", "Akten", "umsatz.xlsx", "hello.docx"]);
+
+    await page.reload();
+    await expect(name).toHaveAttribute("aria-sort", "descending");
+    await expect.poll(() => rowNames(page)).toEqual(["Zettel", "Akten", "umsatz.xlsx", "hello.docx"]);
+    // Nothing was changed by hand after the page loaded: nothing to announce.
+    await expect(status).toHaveText("");
+  });
+
+  test("copies a file and downloads it from its row", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await createFolder(page, "Ablage");
+
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(row(page, "hello (Kopie).docx")).toBeVisible();
+    // Seen as well as heard: a copy that lands elsewhere would not show in this list.
+    const status = page.getByTestId("node-table-status");
+    await expect(status).toHaveText("„hello (Kopie).docx“ angelegt");
+    expect(await readable(status)).toBe(true);
+    // The focus goes back to the button that opened the menu, not to the top of the page.
+    await expect(rowMenuButton(page, "hello.docx")).toBeFocused();
+
+    const download = page.waitForEvent("download");
+    await rowAction(page, "hello (Kopie).docx", "Herunterladen");
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("hello (Kopie).docx");
+    expect(new Uint8Array(await readFile(await file.path()))).toEqual(
+      new Uint8Array(await readFile(helloDocx)),
+    );
+
+    // The newest version, not the first one.
+    const fileId = (await row(page, "hello.docx").getByRole("link").getAttribute("href"))?.split("/").at(-1);
+    const saved = await page.request.put(`/api/files/${fileId}/content`, {
+      data: Buffer.from("zweite Fassung"),
+    });
+    expect(saved.ok()).toBe(true);
+    const newest = page.waitForEvent("download");
+    await rowAction(page, "hello.docx", "Herunterladen");
+    expect(await readFile(await (await newest).path(), "utf8")).toBe("zweite Fassung");
+
+    // A copy that fails says why, where it is seen, not only on hover.
+    await page.route("**/api/files/*/copy", (route) => route.fulfill({ status: 500, body: "kaputt" }));
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText(
+      "Kopie von „hello.docx“ fehlgeschlagen: Der Server antwortet nicht wie erwartet (HTTP 500).",
+    );
+    await page.mouse.move(0, 0);
+    await page.locator("body").click({ position: { x: 5, y: 5 } });
+    expect(await readable(alert)).toBe(true);
+    // The same failure again is a new alert, heard again; it stays until it is closed.
+    await alert.evaluate((element) => element.setAttribute("data-heard", ""));
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(page.locator('[role="alert"]:not([data-heard])')).toHaveCount(1);
+    await page.waitForTimeout(6500);
+    await expect(alert).toBeVisible();
+    await alert.getByRole("button", { name: "Schließen" }).click();
+    await expect(alert).toHaveCount(0);
+    // Any action that then succeeds clears it (docs/files.md), here a download …
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(alert).toHaveCount(1);
+    const cleared = page.waitForEvent("download");
+    await rowAction(page, "hello.docx", "Herunterladen");
+    await cleared;
+    await expect(alert).toHaveCount(0);
+    // … and so does going into another folder, where the failure is not.
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(alert).toHaveCount(1);
+    await page.getByRole("link", { name: "Ablage", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ablage");
+    await expect(alert).toHaveCount(0);
+    await page.goBack();
+    await page.unroute("**/api/files/*/copy");
+
+    // The menu with the keyboard (APG menu button): the first entry gets the focus, Escape goes back.
+    await rowMenuButton(page, "hello.docx").focus();
+    await page.keyboard.press("Enter");
+    const rowMenu = page.getByRole("menu", { name: "Aktionen für hello.docx" });
+    await expect(rowMenu.getByRole("menuitem", { name: "Herunterladen" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(rowMenu.getByRole("menuitem", { name: "Kopie erstellen" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(rowMenu).toHaveCount(0);
+    await expect(rowMenuButton(page, "hello.docx")).toBeFocused();
+
+    // A folder is neither copied nor downloaded (a ZIP is not part of #148).
+    await rowMenuButton(page, "Ablage").click();
+    const menu = page.getByRole("menu", { name: "Aktionen für Ablage" });
+    await expect(menu.getByRole("menuitem", { name: "Umbenennen" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Herunterladen" })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Kopie erstellen" })).toHaveCount(0);
   });
 });

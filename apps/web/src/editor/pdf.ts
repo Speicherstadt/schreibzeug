@@ -1,5 +1,5 @@
+import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
-import { downloadBytes } from "./opened-file";
 import { printPages, printsPdfInFrame, renderPdfPages } from "./print-pages";
 
 /** "Angebot.docx" → "Angebot.pdf". */

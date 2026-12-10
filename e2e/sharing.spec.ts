@@ -6,6 +6,8 @@ import {
   expectEditorReady,
   openOwnFolder,
   row,
+  rowAction,
+  rowMenuButton,
   save,
   signUp,
   storedXml,
@@ -77,7 +79,18 @@ test("a folder shared to look at opens read-only for the other person", async ({
   await ben.page.getByRole("link", { name: folder, exact: true }).click();
   await expect(ben.page.getByRole("navigation", { name: "Pfad" })).toContainText("Für mich freigegeben");
   await expect(ben.page.getByRole("button", { name: "Neu", exact: true })).toHaveCount(0);
-  await expect(ben.page.getByRole("button", { name: "hello.docx umbenennen" })).toHaveCount(0);
+  // Who may only look still downloads and copies (into their own files), but renames nothing.
+  await rowMenuButton(ben.page, "hello.docx").click();
+  const viewMenu = ben.page.getByRole("menu", { name: "Aktionen für hello.docx" });
+  await expect(viewMenu.getByRole("menuitem", { name: "Herunterladen" })).toBeVisible();
+  await expect(viewMenu.getByRole("menuitem", { name: "Kopie erstellen" })).toBeVisible();
+  await expect(viewMenu.getByRole("menuitem", { name: "Umbenennen" })).toHaveCount(0);
+  // The copy goes into Ben's own files, not into Anna's folder: the list says where.
+  await viewMenu.getByRole("menuitem", { name: "Kopie erstellen" }).click();
+  await expect(ben.page.getByTestId("node-table-status")).toHaveText(
+    "„hello (Kopie).docx“ in Meine Dateien angelegt",
+  );
+  await expect(row(ben.page, "hello (Kopie).docx")).toHaveCount(0);
 
   const errors = collectErrors(ben.page);
   await ben.page.getByRole("link", { name: "hello.docx", exact: true }).click();
@@ -96,6 +109,26 @@ test("a folder shared to look at opens read-only for the other person", async ({
   await expect.poll(() => documentText(ben.page), { timeout: 30_000 }).toContain("Anna schreibt.");
 });
 
+test("a copy of a file shared from the owner's top level says it landed in one's own files", async ({
+  page,
+  browser,
+}, testInfo) => {
+  // Anna's file lies directly in "Meine Dateien" (no parent folder), shared with Ben to look at.
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await upload(page, helloDocx, "hello.docx");
+  const ben = await signUpBen(browser, testInfo);
+  await share(page, "hello.docx", ben.email, "Darf ansehen");
+
+  // Ben copies it from "Für mich freigegeben": the copy goes into his own files, not next to the
+  // original (server repository.ts copyFile), and the list must say so.
+  await ben.page.goto("/shared");
+  await rowAction(ben.page, "hello.docx", "Kopie erstellen");
+  await expect(ben.page.getByTestId("node-table-status")).toHaveText(
+    "„hello (Kopie).docx“ in Meine Dateien angelegt",
+  );
+});
+
 test("someone a folder is shared with to edit changes a document in it", async ({
   page,
   browser,
@@ -105,8 +138,12 @@ test("someone a folder is shared with to edit changes a document in it", async (
   await ben.page.goto("/shared");
   await ben.page.getByRole("link", { name: folder, exact: true }).click();
   // An editor may rename, but moving, sharing and the trash stay with the owner.
-  await expect(ben.page.getByRole("button", { name: "hello.docx umbenennen" })).toHaveCount(1);
-  await expect(ben.page.getByRole("button", { name: "hello.docx in den Papierkorb" })).toHaveCount(0);
+  await rowMenuButton(ben.page, "hello.docx").click();
+  const editMenu = ben.page.getByRole("menu", { name: "Aktionen für hello.docx" });
+  await expect(editMenu.getByRole("menuitem", { name: "Umbenennen" })).toBeVisible();
+  await expect(editMenu.getByRole("menuitem", { name: "Verschieben" })).toHaveCount(0);
+  await expect(editMenu.getByRole("menuitem", { name: "In den Papierkorb" })).toHaveCount(0);
+  await ben.page.keyboard.press("Escape");
 
   const errors = collectErrors(ben.page);
   await ben.page.getByRole("link", { name: "hello.docx", exact: true }).click();

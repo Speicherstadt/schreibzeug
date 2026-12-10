@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { appPolicy } from "@schreibzeug/server/security-headers";
 import { describe, expect, it } from "vitest";
-import { engineId, resolveEnginePath, underBase, withoutEngineId } from "./engine-plugin";
+import { engineId, enginePolicies, resolveEnginePath, underBase, withoutEngineId } from "./engine-plugin";
 
 const root = "/srv/engine";
 
@@ -29,7 +30,23 @@ describe("engineId", () => {
     try {
       expect(engineId(dist)).toBe("dev");
       writeFileSync(join(dist, ".version"), "1d401c83dd0cd4c66bbf2884d8d6f516");
-      expect(engineId(dist)).toBe("1d401c83dd0c");
+      expect(engineId(dist)).toMatch(/^[0-9a-f]{12}$/);
+      writeFileSync(join(dist, ".version"), "77777777777777777777777777777777");
+      expect(engineId(dist)).not.toBe(engineId(dist, "same stamp, other headers"));
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
+  });
+
+  // Browser behalten jede Datei unter /engine/<id>/ samt Headern ein Jahr (apps/server src/web.ts
+  // cacheControlOf): Eine Frame-Seite aus dem Cache bringt ihre alte Policy mit. Ändert sich die
+  // Policy der Frames, braucht die Engine einen neuen Namen.
+  it("names the engine anew when the policy of its frames changes", () => {
+    const dist = mkdtempSync(join(tmpdir(), "schreibzeug-engine-"));
+    try {
+      writeFileSync(join(dist, ".version"), "1d401c83dd0cd4c66bbf2884d8d6f516");
+      expect(engineId(dist, "frame-ancestors 'self'")).not.toBe(engineId(dist, appPolicy()));
+      expect(engineId(dist)).toBe(engineId(dist, enginePolicies()));
     } finally {
       rmSync(dist, { recursive: true, force: true });
     }

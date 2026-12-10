@@ -57,13 +57,18 @@ The engine is big: for a text document the browser loads about 68 MB (x2t.wasm 3
 this does not happen on every open and does not hold up the first open:
 
 - **Kept for good.** The build puts the engine into a folder named after the prepared engine,
-  `/engine/<id>/` (the start of the stamp that `engine:prepare` writes to `engine/dist/.version`,
-  a hash of release, scripts and frame pages; `apps/web/engine-plugin.ts`), and the app loads
-  it from there (`import.meta.env.ENGINE_PATH`, `apps/web/src/editor/engine.ts`). A new engine gets
-  a new name, so the server sends the engine and the app's own scripts (`/assets/`,
-  named after their content) with `Cache-Control: immutable` for a year; everything else, above all
-  `index.html`, with `no-cache` and an `ETag`, which the browser checks every time and gets 304 for
-  as long as nothing has changed (`apps/server/src/web.ts`). If you open a document a second time,
+  `/engine/<id>/` (a hash of the stamp that `engine:prepare` writes to `engine/dist/.version`,
+  itself a hash of release, scripts and frame pages, and of the Content-Security-Policy of the
+  engine's frames; `apps/web/engine-plugin.ts`), and the app loads it from there
+  (`import.meta.env.ENGINE_PATH`, `apps/web/src/editor/engine.ts`). A new engine or a new policy for
+  it gets a new name (a browser keeps the headers with the file), so the server sends the engine's
+  scripts, WebAssembly and fonts and the app's own scripts (`/assets/`, named after their content)
+  with `Cache-Control: immutable` for a year; everything else, above all `index.html` and the
+  engine's frame pages, with `no-cache` and an `ETag`, which the browser checks every time and gets
+  304 for as long as nothing has changed (`apps/server/src/web.ts`). The frame pages are a few KB;
+  they are asked for again because their policy names the site that embeds the app
+  (`SCHREIBZEUG_EMBED_ORIGIN`, checked for every ancestor of a frame), which can change without a
+  new engine. If you open a document a second time,
   nothing of the engine is downloaded. Dev and preview serve the engine under `/engine/`,
   with or without the name.
 - **Compressed.** The server compresses what gets smaller (scripts, JSON, WebAssembly, the engine's
@@ -126,6 +131,13 @@ so `src/document-scripts.ts` switches all of this off:
 `sdk-all.js` cannot be left out of `engine/dist` for this: every editor loads it. Instead
 `engine/scripts/prepare.ts` (`checkScriptHooks`) counts, in the built bundles, the places these
 switches rely on, and aborts if an engine update moves one of them.
+
+A second layer is the server's Content-Security-Policy ([Hardening](installation.md#hardening),
+`apps/server/src/security-headers.ts`): the frame runs scripts only from the server and the three
+inline scripts of its pages, by their hash, so a script a document puts into the page as markup
+does not run. It still allows `eval` in the text, spreadsheet and presentation editors' pages,
+because an assistant's job runs as a builder script from a string (`src/agent.ts`); the switches
+above are what keeps a document's own code from reaching it.
 
 ## Why a converter { #why-a-converter }
 

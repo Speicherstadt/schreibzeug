@@ -72,12 +72,14 @@ Briefly per area; the details are on the linked page of the [documentation](http
 | 📄 [PDFs](https://schreibzeug.app/pdf.html) | **Fill in and sign forms**, by hand or **digitally** with your certificate, also one person after another (not qualified), **request signatures** from people without an account through links of their own or **on your own device**, notes and highlighting, **redaction**, insert and remove pages, **text recognition (OCR)** for scans |
 | 🧾 [E-invoices](https://schreibzeug.app/e-invoice.html) | **ZUGFeRD invoices** straight from an invoice document; e-invoices in PDFs are read and displayed |
 | 🗒️ [Markdown & text](https://schreibzeug.app/text.html) (.md, .txt) | A **live view** in which the text stays Markdown, or source and preview side by side; character encoding and line endings stay byte for byte |
-| 📁 [Files & teamwork](https://schreibzeug.app/files.html) | Folders, uploads, **search by name**, recently opened files and trash, **versions** to restore, **sharing** with accounts or by link, **together in real time** with cursors, opening a copy of a file that **another app** hands over by link, **saving to an archive** as PDF/A |
+| 📁 [Files & teamwork](https://schreibzeug.app/files.html) | Folders, uploads, sorting, copying and downloading from the list, **search by name**, recently opened files and trash, **versions** to restore, **sharing** with accounts or by link, **together in real time** with cursors, opening a copy of a file that **another app** hands over by link, **saving to an archive** as PDF/A |
 | 🤖 [AI & Kontext](https://schreibzeug.app/mcp.html) | **MCP server** for Claude Code and other MCP clients, with your permissions and asking first before it changes an open document; **sign-in through [Kontext](https://github.com/Speicherstadt/kontext)** and Schreibzeug as its documents module |
 | 🖥️ [Desktop app](https://schreibzeug.app/desktop.html) | **Windows, macOS and Linux** (Tauri): the files in your Documents folder with no server at all, opened by double-clicking an Office file, or a window onto a Schreibzeug server (not signed yet) |
 
 Also: the interface in [German or English](https://schreibzeug.app/architecture.html#interface-texts),
 as the browser asks or as chosen in the settings;
+[changing your password](https://schreibzeug.app/accounts.html#changing-the-password) in the settings, which signs out
+your other devices;
 [accessibility](https://schreibzeug.app/accessibility.html): menus and toolbars by keyboard,
 screen reader support in documents, spreadsheets and presentations (only when switched on, Ctrl+Alt+Z),
 automatically checked against WCAG 2.2 AA.
@@ -110,7 +112,7 @@ automatically checked against WCAG 2.2 AA.
 
 ## Quick start
 
-Schreibzeug runs as two containers: the app (`tristanteu/schreibzeug`, amd64) with an SQLite database and a
+Schreibzeug runs as two containers: the app (`tristanteu/schreibzeug`, amd64 and arm64) with an SQLite database and a
 data folder, and Caddy for HTTPS. You need a Linux server or VPS with Docker or Podman; a home server works
 too. With no server at all, there is the desktop app for Windows, macOS and Linux.
 

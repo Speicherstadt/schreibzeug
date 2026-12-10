@@ -61,7 +61,7 @@ describe("the local relay", () => {
 
     const first: Record<string, unknown>[] = [];
     const a = (await hub.open(id, { id: "local", name: "T" }, (m) => first.push(m))) as string;
-    expect(first[0]).toEqual({ type: "schreibzeug:session", baseVersion: 1 });
+    expect(first[0]).toEqual({ type: "schreibzeug:session", baseVersion: 1, key: expect.any(String) });
     const original = await content(1); // the window loads the version it opens
     hub.message(a, { type: "auth", user: { id: "local" } });
     hub.message(a, {
@@ -84,7 +84,7 @@ describe("the local relay", () => {
     const second: Record<string, unknown>[] = [];
     const b = (await hub.open(id, { id: "local", name: "T" }, (m) => second.push(m))) as string;
     hub.message(b, { type: "auth", user: { id: "local" } });
-    expect(second[0]).toEqual({ type: "schreibzeug:session", baseVersion: 1 });
+    expect(second[0]).toEqual({ type: "schreibzeug:session", baseVersion: 1, key: expect.any(String) });
     expect(second.find((m) => m.type === "authChanges")?.changes).toHaveLength(3);
     expect(await content(1)).toEqual(original);
     expect((await content()).bytes).toEqual(new Uint8Array([1, 2, 3, 4]));

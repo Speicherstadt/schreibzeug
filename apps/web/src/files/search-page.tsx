@@ -54,6 +54,7 @@ export const SearchPage = ({ term }: { term: string }) => {
             actions={(node) => <NodeActions node={node} renamable={renamableHere(node)} />}
             detail={(node) => <Place text={placeOf(node, labels)} />}
             empty={null}
+            list="search"
           />
         </div>
       )}

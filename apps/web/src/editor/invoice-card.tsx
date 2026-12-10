@@ -1,10 +1,10 @@
 import type { EmbeddedInvoice } from "@schreibzeug/einvoice";
 import { ChevronDown, ChevronUp, Download, ReceiptText } from "lucide-react";
 import { useEffect, useState } from "react";
+import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { invoiceFacts, invoiceTitle, lineText, loadEinvoice, syntaxLabel } from "./invoice";
-import { downloadBytes } from "./opened-file";
 
 /** The e-invoice the opened PDF carries, read once it is open; null for a PDF without one. */
 export const useEmbeddedInvoice = (bytes: Uint8Array): EmbeddedInvoice | null => {

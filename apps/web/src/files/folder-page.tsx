@@ -61,6 +61,23 @@ const Breadcrumb = ({
   </nav>
 );
 
+/** The uploads the server refused, each with why, until they are dismissed. */
+const UploadFailures = ({ failures, onDismiss }: { failures: string[]; onDismiss: () => void }) => (
+  <div
+    role="alert"
+    className="flex items-start justify-between gap-3 rounded-md border border-red-300 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:text-red-300"
+  >
+    <ul className="m-0 list-none p-0">
+      {failures.map((failure) => (
+        <li key={failure}>{failure}</li>
+      ))}
+    </ul>
+    <Button variant="ghost" onClick={onDismiss}>
+      {m.common_close()}
+    </Button>
+  </div>
+);
+
 /** One folder: what is in it, and the ways to add to it (new folder, new document, upload, drop). */
 export const FolderPage = ({ folderId }: { folderId: string | null }) => {
   const { queries, commands, info } = useFiles();
@@ -143,29 +160,18 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
             : m.folder_page_uploading_other({ count: String(state.running) })}
         </p>
       )}
-      {state.failures.length > 0 && (
-        <div
-          role="alert"
-          className="flex items-start justify-between gap-3 rounded-md border border-red-300 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:text-red-300"
-        >
-          <ul className="m-0 list-none p-0">
-            {state.failures.map((failure) => (
-              <li key={failure}>{failure}</li>
-            ))}
-          </ul>
-          <Button variant="ghost" onClick={dismiss}>
-            {m.common_close()}
-          </Button>
-        </div>
-      )}
+      {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={dismiss} />}
 
       {listing.isPending && <PageMessage>{m.folder_page_loading()}</PageMessage>}
       {listing.isError && <PageMessage tone="error">{messageOf(listing.error)}</PageMessage>}
       {listing.data && (
         <NodeTable
+          // A folder of its own: a failure from the last one does not follow into it.
+          key={folderId ?? ""}
           nodes={listing.data.children}
           actions={(node) => <NodeActions node={node} />}
           empty={m.folder_page_empty()}
+          list="folder"
         />
       )}
 

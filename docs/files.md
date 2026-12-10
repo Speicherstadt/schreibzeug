@@ -66,7 +66,9 @@ The row of a thinned-out version disappears right away; its bytes stay in the bl
 collection (`src/blob-collection.ts`), which runs every six hours and removes the blobs
 that no version, no image and no signature request refers to and that were stored more than an hour ago. A
 save stores its bytes before it writes their row, and storing bytes that already exist
-renews their time, so collection never takes the blob of a save in progress.
+renews their time, so collection never takes the blob of a save in progress. The hour counts from
+storing, not from thinning: the blob of an old version goes with the next collection, which is why
+the [backup](installation.md#backups) checks its blobs.
 
 ## Trash { #trash }
 
@@ -76,6 +78,36 @@ single column. The trash lists the roots; restoring one brings back what went in
 it, while what was already there before stays in the trash. A
 restore fails if the old folder is itself in the trash or the name
 has been taken again.
+
+## The file list { #file-list }
+
+Every list of files (a folder, *Recent*, *Shared with me*, the trash and the search) is the same
+table (`apps/web/src/files/node-table.tsx`). A click or Enter on the head of *Name*, *Modified* or
+*Size* sorts by that column; a second one turns the order round. A new column starts where people
+look first: names A to Z, the newest, the largest. Folders stay on top, and names sort as people
+read them (“Offer 9” before “Offer 10”, upper and lower case together). The head of the sorted
+column carries `aria-sort`, and a screen reader hears the new order. Each list remembers its own
+order in the browser (`schreibzeug.sort.folder`, `.recent`, `.shared`, `.trash`, `.search`), so
+*Recent* sorted by name stays *Recent* everywhere else. Until something is chosen:
+
+- a folder is A to Z, as the server sends it;
+- *Recent* and the trash are newest first;
+- *Shared with me* keeps the server's order (the newest share first) and the search too (files
+  before folders, the newest first); no column is marked.
+
+On a phone, where the date and the size have no column, a menu next to the heads chooses the column
+and the direction; its button shows the order (“Size ↓”).
+
+At the end of a row, *Share* is a button of its own for the owner on a server; everything else is in the menu
+“…”, as far as the role allows: *Download* (the newest version in its format) and *Make a copy*
+(`POST /files/:id/copy`, below) for anyone who may look at a file, then *Rename*, *Move*,
+*Versions* and *Move to the trash*. A folder is neither downloaded nor copied. A line above the list
+names the copy, and says when it went into the user's own files because they may not add to the
+folder; moving to the trash is confirmed there too, and the focus goes on to the next row. A
+failed copy, download or move to the trash shows there as an alert naming the file, until it is
+closed, an action of a row succeeds or another folder is opened. With a mouse the buttons of a row show on hover and focus; on
+a touch screen they are always there. The menu of a row near the bottom of the window opens
+upwards.
 
 ## Search { #search }
 

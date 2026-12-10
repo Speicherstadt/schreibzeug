@@ -1,7 +1,7 @@
 import { withBaseline } from "@speicherstadt/auth-baseline";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { genericOAuth } from "better-auth/plugins";
 import { and, count, eq } from "drizzle-orm";
 import { decodeJwt } from "jose";
@@ -95,6 +95,20 @@ const linkedSubject = (db: Database, userId: string): string | undefined =>
     .where(and(eq(schema.account.userId, userId), eq(schema.account.providerId, OIDC_PROVIDER)))
     .get()?.subject;
 
+/** Better Auths Route, die das Passwort der angemeldeten Person ändert (api/routes/update-user.mjs). */
+const CHANGE_PASSWORD_PATH = "/change-password";
+
+/**
+ * Ein neues Passwort meldet alle anderen Geräte ab, egal was die Anfrage verlangt: Wer es ändert,
+ * weil jemand anderes es kennt, darf diese Person nicht angemeldet lassen. Better Auth beendet dann
+ * alle Sitzungen der Person, der Sitzungs-Hook schließt die Sockets ihrer Editoren, und dieses Gerät
+ * bekommt eine neue Sitzung (update-user.mjs changePassword, `revokeOtherSessions`).
+ */
+const signOutOthersOnPasswordChange = createAuthMiddleware(async (ctx) => {
+  if (ctx.path !== CHANGE_PASSWORD_PATH) return;
+  return { context: { body: { ...ctx.body, revokeOtherSessions: true } } };
+});
+
 const userCount = (db: Database): number => db.select({ value: count() }).from(schema.user).get()?.value ?? 0;
 
 /**
@@ -127,7 +141,10 @@ export const createAuth = ({
         telemetry: { enabled: false },
         // Cookies of their own name: beside Kontext on one host (localhost in development and tests),
         // Better Auth's default name would make each sign-in replace the other's (cookies know no ports).
-        advanced: { cookiePrefix: "schreibzeug" },
+        // Die Origin-Prüfung bleibt auch unter NODE_ENV=test an, damit die Tests sehen, was in Produktion
+        // gilt (better-auth context/create-context.mjs skipOriginCheck).
+        advanced: { cookiePrefix: "schreibzeug", disableOriginCheck: false },
+        hooks: { before: signOutOthersOnPasswordChange },
         // An account with a password is linked from its own session (login page: signing in with
         // the password after `account_not_linked` links Kontext right after, `linkSocial`).
         account: { accountLinking: { enabled: true, trustedProviders: [OIDC_PROVIDER] } },

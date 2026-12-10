@@ -38,10 +38,3 @@ export const savedFormatOf = (name: string, editorFormat: DocumentFormat): Saved
 
 export const fileNameFor = (name: string, format: SavedFormat): string =>
   new RegExp(`\\.${format}$`, "i").test(name) ? name : `${name.replace(/\.[^.]*$/, "")}.${format}`;
-
-export const downloadBytes = (bytes: Uint8Array, name: string, mime: string): void => {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
-  const link = Object.assign(document.createElement("a"), { href: url, download: name });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-};

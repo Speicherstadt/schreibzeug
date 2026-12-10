@@ -4,9 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
+import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { loadPdfSign } from "./digital-signature";
-import { downloadBytes, MIME } from "./opened-file";
+import { MIME } from "./opened-file";
 import { type Announcement, type Prepared, RequestDialog } from "./signature-request-dialog";
 import type { RequestInput } from "./signature-request-form";
 

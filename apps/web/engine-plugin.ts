@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
+import { appPolicy } from "@schreibzeug/server/security-headers";
 import type { Plugin } from "vite";
 
 const contentTypes: Record<string, string> = {
@@ -23,12 +25,30 @@ export const resolveEnginePath = (root: string, requestPath: string): string | n
 };
 
 /**
- * The name of the prepared engine: the start of the stamp engine:prepare writes (engine/scripts/
- * prepare.ts, a hash of the release, the scripts and the frame pages), "dev" before it ran.
+ * Die Content-Security-Policy, die der Server den Seiten und Workern der Engine schickt
+ * (apps/server/src/security-headers.ts), ohne die Seite, die einbettet (SCHREIBZEUG_EMBED_ORIGIN):
+ * Die steht erst zur Laufzeit fest und betrifft nur die HTML-Seiten der Frames, die der Browser
+ * jedes Mal neu erfragt (apps/server/src/web.ts cacheControlOf). Die id hält die Policy der Worker
+ * und Skripte aktuell, die er ein Jahr behält.
  */
-export const engineId = (engineDist: string): string => {
+export const enginePolicies = (): string => [appPolicy(), appPolicy({ builderFrame: true })].join("\n");
+
+/**
+ * Der Name der vorbereiteten Engine: ein Hash aus dem Stempel von engine:prepare (engine/scripts/
+ * prepare.ts: Release, Skripte, Frame-Seiten) und der Policy ihrer Frames, "dev" vor dem ersten
+ * Lauf. Mit der Policy, weil Browser jede Datei unter /engine/<id>/ samt Headern für immer behalten
+ * (apps/server/src/web.ts cacheControlOf): Eine neue Policy kommt nur unter einem neuen Namen an,
+ * sonst liefe die Frame-Seite aus dem Cache unter der alten.
+ */
+export const engineId = (engineDist: string, policies = enginePolicies()): string => {
   const stamp = join(engineDist, ".version");
-  return existsSync(stamp) ? readFileSync(stamp, "utf8").trim().slice(0, 12) : "dev";
+  if (!existsSync(stamp)) return "dev";
+  return createHash("sha256")
+    .update(readFileSync(stamp, "utf8").trim())
+    .update("\n")
+    .update(policies)
+    .digest("hex")
+    .slice(0, 12);
 };
 
 /** A request path without the engine's name in front, which dev and preview take with or without. */

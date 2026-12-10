@@ -47,8 +47,9 @@ Schreibzeug along as its “Documents”, signed in through Kontext.
 
 ### The image { #the-image }
 
-The image `tristanteu/schreibzeug` (Docker Hub, also `ghcr.io/speicherstadt/schreibzeug`) is published for amd64 with
-every release (`.github/workflows/release.yml`, from `docker/Dockerfile`).
+The image `tristanteu/schreibzeug` (Docker Hub, also `ghcr.io/speicherstadt/schreibzeug`) is published for amd64 and
+arm64 (an ARM server, a Raspberry Pi with a 64-bit system) with every release
+(`.github/workflows/release.yml`, from `docker/Dockerfile`); Docker picks the right one.
 Releases from before the move to the Speicherstadt organization stay under
 `ghcr.io/firsttris/schreibzeug`, which gets no new versions; switch to Docker Hub or the new name.
 Every release appears under three tags (`firsttris/workflows` `docker-release.yml`): its
@@ -71,11 +72,30 @@ container's file system is read-only except for `/data` and `/tmp`
 (`--read-only --tmpfs /tmp`), the process has no capabilities (`--cap-drop ALL`) and cannot
 gain new privileges (`--security-opt no-new-privileges:true`); with Podman Quadlet
 `ReadOnly=true`, `DropCapability=ALL` and `NoNewPrivileges=true`. The image contains only the
-packages the server loads at runtime, no build tools; CI starts it hardened like this and
-checks that every import of the server resolves (`docker/check-imports.ts`).
+packages the server loads at runtime, no build tools; CI starts it hardened like this, for
+amd64 and arm64, and checks that every import of the server resolves (`docker/check-imports.ts`).
 The image runs on [Wolfi](https://github.com/wolfi-dev/os) instead of
 Debian: current system packages and few known vulnerabilities; the user `bun` keeps uid 1000,
 so existing volumes stay readable.
+
+The server sends its own security headers with every answer, whatever proxy is in front
+(`apps/server/src/security-headers.ts`):
+
+- `Content-Security-Policy` for the app, the engine's frames and its workers: scripts only from
+  the server itself (`script-src 'self'`), no plugins (`object-src 'none'`), no `<base>` or form to
+  another site, framed only by itself and `SCHREIBZEUG_EMBED_ORIGIN`. A script a document smuggled
+  into the page does not run. What it allows beyond that, each for a reason named in the code:
+  `'wasm-unsafe-eval'` (the engine and the converter are WebAssembly; it compiles WebAssembly, not
+  strings as JavaScript), the three inline scripts of the engine's frame pages by their hash,
+  inline styles (sdkjs writes `style` attributes), `data:` and `blob:` pictures, `blob:` requests
+  (a document's pictures) and a `blob:` frame (the PDF that is printed). No `'unsafe-inline'` for
+  scripts. `'unsafe-eval'` only on the pages of the text, spreadsheet and presentation editors in
+  the engine's frame: a job an assistant gives the open document ([MCP](mcp.md)) is a builder script
+  that sdkjs runs from a string; the app page, the PDF editor and the workers don't get it. The API
+  gets `default-src 'none'; frame-ancestors 'none'`.
+- `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`.
+
+A proxy in front passes them on ([Behind a reverse proxy](#behind-a-reverse-proxy)).
 
 To build the image yourself from the repository:
 
@@ -85,8 +105,9 @@ docker build -f docker/Dockerfile -t tristanteu/schreibzeug .
 ```
 
 The build downloads the pinned Euro-Office release and generates its fonts with a
-tool for Linux x86_64, so it needs an amd64 machine (or emulation). It works the same
-with Podman.
+tool for Linux x86_64, so that build stage always runs on amd64, also for the arm64 image
+(`--platform linux/arm64`). On an ARM machine every build needs QEMU for it; on an amd64
+machine only the arm64 image does, for its last stage. It works the same with Podman.
 
 ### Without Compose { #without-compose }
 
@@ -196,6 +217,11 @@ every client counts as the proxy, and they all share those few attempts. If ther
 publish the port only for it (`-p 127.0.0.1:3000:3000`), so nobody reaches the server
 around it.
 
+The server sets `Content-Security-Policy`, `X-Content-Type-Options` and `Referrer-Policy` itself
+([Hardening](#hardening)); the proxy passes them on and adds `Strict-Transport-Security`, as
+`deploy/Caddyfile` does. A proxy that replaces them with its own weakens the policy or breaks
+the app (a `frame-ancestors` without Kontext, a `Referrer-Policy: no-referrer` on the page for signing).
+
 The server compresses the app and the editing engine itself (Brotli or gzip) and tells
 browsers to keep the engine for good
 ([opening fast](engine.md#opening-fast-on-a-phone-too)); the proxy needs no compression of its own
@@ -208,26 +234,60 @@ reach the server.
 
 ## Backups { #backups }
 
-Back up the data folder; it contains everything. The database runs in WAL mode, so copy it with
-the server stopped: a copy made while writing can miss what is still in
-`schreibzeug.db-wal`. The image has no `sqlite3`; archive the volume instead with
-a throwaway container, here into the current folder. With Compose the volume is called
-`schreibzeug_schreibzeug-data` (the project name first):
+Back up while the server runs, with the script in the image. It first copies the database
+consistently (SQLite's `VACUUM INTO`, including what is still in `schreibzeug.db-wal`), then exactly
+the blobs that copy refers to, and `auth-secret`. Should collection remove a blob in the meantime
+(its version was thinned out, [Files](files.md#versions)), it copies the database again. It writes
+into the data volume, so the volume needs room for a second copy of the data. Then archive the
+copy with a throwaway container, here into the current folder, and remove it from the volume. With
+Compose the volume is called `schreibzeug_schreibzeug-data` (the project name first):
+
+```bash
+cd /opt/schreibzeug
+docker compose -f deploy/compose.yaml exec schreibzeug bun apps/server/src/backup.ts /data/backup
+docker run --rm -v schreibzeug_schreibzeug-data:/data -v "$PWD":/backup alpine \
+  sh -c "umask 077 && tar -czf /backup/schreibzeug-$(date +%F).tar.gz -C /data/backup . && rm -r /data/backup"
+```
+
+Without Compose:
+
+```bash
+docker exec schreibzeug bun apps/server/src/backup.ts /data/backup
+docker run --rm -v schreibzeug-data:/data -v "$PWD":/backup alpine \
+  sh -c "umask 077 && tar -czf /backup/schreibzeug-$(date +%F).tar.gz -C /data/backup . && rm -r /data/backup"
+```
+
+With a folder mounted from the host (`-v /srv/schreibzeug:/data`), archive the copy on the host
+after the script: `sudo sh -c 'umask 077 && tar -czf schreibzeug-$(date +%F).tar.gz -C /srv/schreibzeug/backup .'`,
+then `sudo rm -r /srv/schreibzeug/backup`.
+
+`umask 077` makes the archive readable only by its owner: it holds every document and
+`auth-secret`. The backup is complete only when the script ends with exit code 0. It never
+overwrites: if the target exists, or none is given, it stops with exit code 2. Exit code 1
+means the backup failed, and nothing is left under the target. The script works in a folder
+`.backup.partial-…` next to the target and gives it the target's name only when it is complete;
+if the script is interrupted, for instance because the container stops, delete that folder. The archive has the
+layout of the data folder, so [Restore](#restore) unpacks it as it is.
+
+With `SCHREIBZEUG_AUTH_SECRET` instead of `auth-secret`, keep its value with the backup: it signs
+the session cookies, and without it everyone has to sign in again.
+
+### With the server stopped { #with-the-server-stopped }
+
+Without the script, archive the whole volume with the server stopped: a copy of the database
+file made while the server writes can miss what is still in `schreibzeug.db-wal`.
 
 ```bash
 cd /opt/schreibzeug
 docker compose -f deploy/compose.yaml stop schreibzeug
 docker run --rm -v schreibzeug_schreibzeug-data:/data:ro -v "$PWD":/backup alpine \
-  tar -czf /backup/schreibzeug-$(date +%F).tar.gz -C /data .
+  sh -c "umask 077 && tar -czf /backup/schreibzeug-$(date +%F).tar.gz -C /data ."
 docker compose -f deploy/compose.yaml start schreibzeug
 ```
 
 Without Compose, the same with `docker stop schreibzeug`, the volume `schreibzeug-data` and
-`docker start schreibzeug`. A folder mounted from the host (`-v /srv/schreibzeug:/data`)
-works the same way, with the container stopped: `sudo tar -czf schreibzeug-$(date +%F).tar.gz -C /srv/schreibzeug .`
-
-Keep `auth-secret` (or `SCHREIBZEUG_AUTH_SECRET`) with the backup: it signs the
-session cookies, and without it everyone has to sign in again.
+`docker start schreibzeug`. A folder mounted from the host works the same way, with the
+container stopped: `sudo sh -c 'umask 077 && tar -czf schreibzeug-$(date +%F).tar.gz -C /srv/schreibzeug .'`
 
 ### Restore { #restore }
 

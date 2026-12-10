@@ -3,7 +3,16 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { unzipSync } from "fflate";
-import { collectErrors, createDocument, createFile, expectEditorReady, rename, row, save } from "./app";
+import {
+  collectErrors,
+  createDocument,
+  createFile,
+  expectEditorReady,
+  rename,
+  row,
+  rowMenuButton,
+  save,
+} from "./app";
 import { E2E_LOCAL_ROOT, E2E_LOCAL_TOKEN, E2E_LOCAL_URL } from "./local";
 
 test.use({ baseURL: E2E_LOCAL_URL });
@@ -43,7 +52,12 @@ test.describe("files on this computer", () => {
     const file = row(page, `${name}.txt`);
     await expect(file).toBeVisible();
     await expect(file.getByRole("button", { name: `${name}.txt teilen` })).toHaveCount(0);
-    await expect(file.getByRole("button", { name: `Versionen von ${name}.txt` })).toHaveCount(0);
+    // On this computer: downloaded and copied, but no versions to go back to.
+    await rowMenuButton(page, `${name}.txt`).click();
+    const menu = page.getByRole("menu", { name: `Aktionen für ${name}.txt` });
+    await expect(menu.getByRole("menuitem", { name: "Kopie erstellen" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Herunterladen" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Versionen" })).toHaveCount(0);
   });
 
   test("writes a note into the folder on disk, and asks when another program changed it", async ({

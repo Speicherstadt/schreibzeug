@@ -27,6 +27,7 @@ export const SharedPage = () => {
           actions={(node) => <NodeActions node={node} renamable={false} />}
           detail={(node) => DETAIL[node.role]({ owner: node.ownerName })}
           empty={m.shared_page_empty()}
+          list="shared"
         />
       )}
     </section>

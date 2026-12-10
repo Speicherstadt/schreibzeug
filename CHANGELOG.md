@@ -7,9 +7,68 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Image for arm64**: `tristanteu/schreibzeug` runs on ARM servers and on a Raspberry Pi with a
+  64-bit system, without emulation. Docker picks the right one; nothing to change.
+
+## 0.1.32 – 2026-12-07
+
+- **Sign-in**: new passwords need at least 12 characters (before: 8). The limit on sign-in and
+  sign-up tries is always on. A sign-in through OpenID Connect no longer links an existing account
+  by its e-mail address alone, and the provider's tokens are no longer stored in the database.
+- The MCP endpoint refuses requests from a foreign origin.
+
+**Upgrading:** the 12 characters apply to passwords set from now on. With OpenID Connect
+(Kontext), a person whose account has a password and is not linked yet signs in with the password
+once; the sign-in page then links it.
+
+## 0.1.31 – 2026-12-04
+
 - **Documentation in English only**: [schreibzeug.app](https://schreibzeug.app/) and the README are
   English only; the German pages are gone. Links to the former German pages under `/de/` lead to the
   same page. The app itself stays in German and English.
+- Dependency updates, among them a security fix in node-forge (1.4.4).
+
+## 0.1.30 – 2026-11-27
+
+- The navigation shows the version that runs, small beside "Schreibzeug". Drop-down lists have the
+  same arrow everywhere, with room to the edge.
+
+## 0.1.29 – 2026-11-24
+
+- Desktop app: it registers as an editor for Office, OpenDocument, PDF, Markdown and text files and
+  opens the file the system hands to it.
+
+## 0.1.28 – 2026-11-24
+
+- On a phone every editor runs in the engine's mobile mode: the keyboard opens after a tap and
+  stays closed while scrolling, and touch targets, zoom and cell editing fit a finger. Tablets and
+  computers stay as before.
+
+## 0.1.27 – 2026-11-23
+
+- iPhone and iPad: the keyboard opens after a tap into the text.
+
+## 0.1.26 – 2026-11-23
+
+- Shared text documents: each person's name over their cursor.
+- Touch screens: smoother scrolling, pages drawn while they glide after a flick, and text in the
+  mobile view at a readable size.
+
+## 0.1.25 – 2026-11-20
+
+No change for users: dependency updates.
+
+## 0.1.24 – 2026-11-19
+
+- **Documentation in German only**: [schreibzeug.app](https://schreibzeug.app/) and the README are
+  German only; the English pages are gone. The app itself stays in German and English. (English
+  again since 0.1.31.)
+
+## 0.1.23 – 2026-11-19
+
+Image only: the Linux installers failed to build, so there are no desktop installers and no GitHub
+release. It brings the changes of 0.1.22:
+
 - **Saving to an archive**: with the new settings `SCHREIBZEUG_ARCHIVE_URL` and
   `SCHREIBZEUG_ARCHIVE_TOKEN` (and optionally `SCHREIBZEUG_ARCHIVE_NAME`), "Datei → Im Archiv
   ablegen …" sends the saved version of a document as PDF/A, and on request the Office file too, to
@@ -21,6 +80,24 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   the link into your files and opens it in its editor, after signing in if needed. Only links on the
   origins in the new setting `SCHREIBZEUG_IMPORT_ORIGINS` are fetched; without it nothing changes
   ([files](https://schreibzeug.app/files.html#opening-a-file-from-another-app)).
+- The engine is Euro-Office 9.3.8.
+- The project moved to the Speicherstadt organization; the documentation is at
+  [schreibzeug.app](https://schreibzeug.app/).
+
+**Upgrading:** on GitHub's registry the image is now `ghcr.io/speicherstadt/schreibzeug`; older
+versions stay at `ghcr.io/firsttris/schreibzeug`, which gets no new ones. Docker Hub
+(`tristanteu/schreibzeug`) stays the same.
+
+## 0.1.22 – 2026-11-18
+
+Tagged only; the image job was refused before it started, so no image or release was published.
+Its changes came out with 0.1.23.
+
+## 0.1.21 – 2026-11-11
+
+Image only: the Linux desktop build was cancelled, so there are no desktop installers and no
+GitHub release.
+
 - **Container hardening**: `deploy/compose.yaml` and the `docker run` examples start the server
   read-only except `/data` and `/tmp`, without capabilities and with `no-new-privileges`. The image
   leaves out the peer dependencies and with them the build tools (vite, vitest, drizzle-kit,
@@ -29,10 +106,63 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   ([installation](https://schreibzeug.app/installation.html#hardening)).
 - **Image on Wolfi** instead of Debian, as Kontext: current system packages and few known
   vulnerabilities. The user `bun` keeps uid 1000; nothing to do on update.
+- Security fixes in node-forge (1.4.3) and fast-xml-parser (5.12.0).
+
+## 0.1.20 – 2026-11-10
+
+Image only: the Linux installers failed to build, so there are no desktop installers and no GitHub
+release.
+
+- The documentation in German too, in the browser's language on a first visit.
+- The converter is x2t 9.3.2+4; Caddy in `deploy/compose.yaml` is 2.11.9.
+
+## 0.1.19 – 2026-11-04
+
+No change for users: dependency updates.
+
+## 0.1.18 – 2026-11-01
+
+No change for users: dependency updates.
+
+## 0.1.17 – 2026-11-01
+
+- The engine is Euro-Office 9.3.7-1, the converter x2t 9.3.2+3; Caddy in `deploy/compose.yaml` is
+  2.11.7.
+
+## 0.1.16 – 2026-10-31
+
+- Documents open faster, on a phone too: the engine loads while the file is converted, and the
+  file list fetches it in advance.
+- Printing works in Safari and in Chrome on Android: where the browser cannot print a PDF from the
+  page, Schreibzeug prints the pages as pictures.
+
+## 0.1.15 – 2026-10-30
+
+No change for users: the README.
+
+## 0.1.14 – 2026-10-30
+
+No change for users: wording in the README and the documentation.
+
+## 0.1.13 – 2026-10-30
+
+- On a phone a PDF's pages take the width of the screen, without the page thumbnails beside them.
+- A demo of the app without a server, in the browser.
+
+## 0.1.12 – 2026-10-29
+
+- **The interface in German and English**: the language chosen under *Einstellungen → Sprache*,
+  else the browser's, else German.
+
+## 0.1.11 – 2026-10-28
+
 - **Keyboard**: F6 and Umschalt+F6 lead out of the document to the menu bar and the toolbar and
   back, as in Word and LibreOffice (Tab stays a tab in the document); each toolbar is one stop for
   Tab, with the arrow keys along its buttons
   ([accessibility](https://schreibzeug.app/accessibility.html)).
+
+## 0.1.10 – 2026-10-28
+
 - **Screen reader support**: *Hilfe → Unterstützung für Screenreader*, or Strg+Alt+Z in the
   document, lets the engine read out the text the cursor passes, a selection, a cell with its
   address, a slide's number and a picture's alternative text, in German. Off unless switched on,
@@ -45,6 +175,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   up -d`, as with Kontext
   ([installation](https://schreibzeug.app/installation.html#with-docker-compose)).
   A server started with `docker run` keeps working as before.
+
+## 0.1.9 – 2026-10-28
+
 - **Versions are thinned out with age**: every version of the last day stays, then the newest per
   hour up to 30 days, per day up to a year, per week after that. "Version behalten" in the
   versions dialog keeps a version for good, and the newest always stays

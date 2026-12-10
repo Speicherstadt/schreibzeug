@@ -1,5 +1,6 @@
 import { hasUnsavedChanges, initialEditorState, openWordDocument } from "@schreibzeug/editor-core";
 import { useRef, useState } from "react";
+import { downloadBytes } from "../lib/download";
 import { frameToWindow } from "../lib/frame-to-window";
 import { m } from "../paraglide/messages";
 import { SizeGrid } from "../toolbar/table-menu";
@@ -14,7 +15,7 @@ import { screenReaderSwitch } from "./file-menu";
 import { WORD_SHORTCUTS } from "./help-dialogs";
 import { LinkDialog } from "./link-dialog";
 import { MailMergeBar } from "./mail-merge-bar";
-import { downloadBytes, fileNameFor, MIME, savedFormatOf } from "./opened-file";
+import { fileNameFor, MIME, savedFormatOf } from "./opened-file";
 import type { EditorViewProps } from "./props";
 import { RecipientsDialog } from "./recipients-dialog";
 import { RevisionBalloon } from "./revision-balloon";

@@ -1,7 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, credentialsFor, expectEditorReady, row, signUp, upload } from "./app";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  collectErrors,
+  credentialsFor,
+  expectEditorReady,
+  row,
+  rowAction,
+  rowMenuButton,
+  signUp,
+  upload,
+} from "./app";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 
@@ -13,10 +22,15 @@ test.use({ viewport: { width: PHONE_WIDTH, height: 800 }, isMobile: true, hasTou
  * The page is as wide as the screen: nothing to scroll sideways, nothing cut off at the edge. Not
  * against `innerWidth`: on a phone the layout viewport grows with a page that is too wide.
  */
-const expectFitsTheScreen = async (page: Page) =>
-  expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
-    .toBeLessThanOrEqual(PHONE_WIDTH);
+const expectFitsTheScreen = async (page: Page, width = PHONE_WIDTH) =>
+  expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+/** A finger's height and width (WCAG 2.5.5, Apple's 44 pt). */
+const expectFingerSized = async (target: Locator) => {
+  const box = await target.boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+  expect(box?.width).toBeGreaterThanOrEqual(44);
+};
 
 test("files and the editor fit a phone's screen", async ({ page }, testInfo) => {
   const errors = collectErrors(page);
@@ -94,6 +108,19 @@ const downloadPdf = async (page: Page): Promise<string> => {
   const pdf = (await readFile((await (await download).path()) as string)).toString("latin1");
   return pdf.replace(/\/(CreationDate|ModDate) *\([^)]*\)|\/ID *\[[^\]]*\]|<xmp:\w+Date>[^<]*/g, "");
 };
+
+test("the password fields and their button take a finger", async ({ page }, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/settings");
+  const section = page.getByRole("region", { name: "Passwort" });
+  for (const label of ["Aktuelles Passwort", "Neues Passwort", "Neues Passwort wiederholen"]) {
+    expect((await section.getByLabel(label, { exact: true }).boundingBox())?.height).toBeGreaterThanOrEqual(
+      44,
+    );
+  }
+  await expectFingerSized(section.getByRole("button", { name: "Passwort ändern" }));
+  await expectFitsTheScreen(page);
+});
 
 test("a text document opens in the mobile view and its PDF keeps the pages", async ({ page }, testInfo) => {
   const errors = collectErrors(page);
@@ -272,6 +299,90 @@ test("a PDF gives its pages the width of the screen, without the page thumbnails
   }));
   expect(layout).toEqual({ pages: 0, thumbnails: 0 });
   expect(errors).toEqual([]);
+});
+
+test.describe("on a small phone (360 px)", () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test("the list sorts and the row's menu opens with a finger, without anything sticking out", async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    await upload(page, helloDocx, "hello.docx");
+    await page.getByRole("button", { name: "Neuer Ordner" }).click();
+    await page.getByLabel("Name des Ordners").fill("Ein Ordner mit einem sehr langen Namen Kunde Meyer");
+    await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+    await expect(row(page, "Ein Ordner mit einem sehr langen Namen Kunde Meyer")).toBeVisible();
+    await expectFitsTheScreen(page, 360);
+
+    // The columns for the date and the size are hidden; their order is chosen from a menu.
+    const sort = page.getByRole("button", { name: /^Sortieren/ });
+    await expect(sort).toHaveAccessibleName("Sortieren: Name, aufsteigend");
+    await expectFingerSized(sort);
+    await expectFingerSized(
+      page.getByRole("columnheader", { name: "Name", exact: true }).getByRole("button"),
+    );
+    await sort.click();
+    const sortMenu = page.getByRole("menu", { name: /^Sortieren/ });
+    await expect(sortMenu.getByRole("menuitemcheckbox", { name: "Name" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expectFingerSized(sortMenu.getByRole("menuitemcheckbox", { name: "Geändert" }));
+    await sortMenu.getByRole("menuitemcheckbox", { name: "Geändert" }).click();
+    await expect(page.getByRole("columnheader", { name: "Name", exact: true })).not.toHaveAttribute(
+      "aria-sort",
+    );
+    await expect(page.getByTestId("node-table-status")).toHaveText("Sortiert nach Geändert, absteigend");
+    // Without the columns, the button itself says how the list is sorted.
+    await expect(sort).toHaveText("Geändert");
+    await expect(sort).toHaveAccessibleName("Sortieren: Geändert, absteigend");
+
+    const more = rowMenuButton(page, "hello.docx");
+    await expect(more).toBeVisible();
+    await expectFingerSized(more);
+    await more.click();
+    const menu = page.getByRole("menu", { name: "Aktionen für hello.docx" });
+    const box = await menu.boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= 360).toBe(true);
+    await expectFingerSized(menu.getByRole("menuitem", { name: "Herunterladen" }));
+    await page.keyboard.press("Escape");
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(row(page, "hello (Kopie).docx")).toBeVisible();
+    await expectFitsTheScreen(page, 360);
+
+    // The menu of the last row opens upwards when there is no room below it.
+    const last = page.getByTestId("node-table").locator("tbody tr").last();
+    await last.getByRole("button", { name: /^Aktionen für/ }).click();
+    const lastMenu = page.getByRole("menu", { name: /^Aktionen für/ });
+    const lastBox = await lastMenu.boundingBox();
+    expect(lastBox && lastBox.y >= 0 && lastBox.y + lastBox.height <= 740).toBe(true);
+    await page.keyboard.press("Escape");
+
+    // The trash is the same table: its button, too, is a finger's size.
+    await rowAction(page, "hello (Kopie).docx", "In den Papierkorb");
+    await page.goto("/trash");
+    await expectFingerSized(page.getByRole("button", { name: "hello (Kopie).docx wiederherstellen" }));
+    await expectFitsTheScreen(page, 360);
+  });
+});
+
+test.describe("on a tablet without a mouse (820 px)", () => {
+  test.use({ viewport: { width: 820, height: 1180 } });
+
+  test("the row's buttons are there to see, with nothing to hover over", async ({ page }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    await upload(page, helloDocx, "hello.docx");
+    const opacity = await rowMenuButton(page, "hello.docx").evaluate((element) => {
+      let value = 1;
+      for (let each: Element | null = element; each; each = each.parentElement)
+        value *= Number(getComputedStyle(each).opacity);
+      return value;
+    });
+    expect(opacity).toBe(1);
+  });
 });
 
 test("the menus stay on a phone's screen", async ({ page }, testInfo) => {
