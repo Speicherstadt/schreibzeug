@@ -61,6 +61,8 @@ test("an admin locks and unlocks an account and passes on the role", async ({ pa
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: "Abbrechen" }).click();
   await expect(confirm).toBeHidden();
+  // Der Fokus kommt zurück an das Menü der Zeile, die Tastatur geht dort weiter.
+  await expect(row.getByRole("button", { name: /^Aktionen für/ })).toBeFocused();
   await expect(row).not.toContainText("Gesperrt");
   await choose(page, benEmail, "Sperren");
   await confirm.getByRole("button", { name: "Sperren" }).click();
@@ -150,6 +152,8 @@ test("a link to reset the password works once", async ({ page, browser }, testIn
   await expect(link).toHaveValue(url);
   await page.getByRole("button", { name: "Link schließen" }).click();
   await expect(link).toHaveCount(0);
+  // Der Fokus fällt nicht an die Seite, sondern zurück an das Menü der Zeile.
+  await expect(accountRow(page, claraEmail).getByRole("button", { name: /^Aktionen für/ })).toBeFocused();
 
   const fresh = await browser.newContext();
   const visitor = await fresh.newPage();
