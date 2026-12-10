@@ -64,6 +64,13 @@
       "when": 1796849095464,
       "tag": "0008_version_authors",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796897277422,
+      "tag": "0009_account_status",
+      "breakpoints": true
     }
   ]
 }

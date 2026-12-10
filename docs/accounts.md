@@ -169,16 +169,51 @@ someone new does not pass on the previous person's files. From then on the
 account is found by Kontext's `sub`, so a changed address keeps it. The variables
 are in [Schreibzeug in Kontext](kontext.md#settings).
 
+## Managing accounts { #managing-accounts }
+
+An account is either an admin or not. The first account of a server is admin; on a server that
+already had accounts, migration 0009 makes the oldest one admin. Admins pass the role on and take
+it away again, but there is always one admin who is not locked: the server refuses to take the role
+from the last one (`last_admin`), and an admin cannot lock their own account (`lock_self`).
+
+Admins see “Accounts” in the settings: every account with name, address, role, whether it is
+locked, its last sign-in and the room its files take (all versions and the trash, as in
+“Storage”). In the menu of each row:
+
+- **Lock** and **Unlock**. A locked account is out on every way in: Better Auth creates no session
+  for it (`databaseHooks.session.create.before` in `src/auth/auth.ts`, the sign-in page says
+  “This account is locked”), its sessions end and their editors close, and `requireUser` refuses its
+  personal access tokens and Kontext's tokens for it with `403 account_locked`
+  (`src/auth/middleware.ts`). What it shared stays usable for the others, its signature requests stay
+  open, and its tokens work again once it is unlocked.
+- **Make admin** and **Remove admin role**.
+- **Link to reset the password**, only for an account with a password: one that signs in only
+  through Kontext changes it there. The admin passes the link on themselves (the server sends no
+  email). It opens `/reset/<token>` in the app, works once and for 24 hours, ends the links made
+  for the account before it, and signs the account out everywhere. It is Better Auth's
+  `POST /api/auth/reset-password` with a token the server keeps only as a SHA-256 hash
+  (`verification.storeIdentifier`, `src/accounts/reset-links.ts`).
+
+The routes are `/api/admin/accounts` (`src/accounts/routes.ts`): only for admins (`403 admin_only`)
+and only with a session in the app, never with a personal access token or a token from Kontext
+(`403 app_only`). `GET /api/me` tells the app the signed-in person's role. Role, lock and last
+sign-in live in the table `account_status` (`src/db/schema.ts`), beside Better Auth's own tables;
+without a row an account is an ordinary one.
+
+Some of this follows assumptions the maintainer still confirms (#153): the oldest account as
+admin, 24 hours for a link and that it signs out everywhere, a locked account's shares and signature
+requests staying as they are, the link only for accounts with a password, and the page staying
+the same with Kontext as sign-in. Those that need code are in `src/accounts/policy.ts`.
+
 ## For administrators { #for-administrators }
 
-Schreibzeug has no administrator: no admin UI and no account with rights over the
-others. The first account is an account like any other; it only takes over the files from the time
-before accounts ([Sign-up](#sign-up)). What that leaves to whoever runs the server:
+What is left to whoever runs the server:
 
 - **No “forgot password”**: the sign-in page has no password reset and the server
   sends no email. Whoever knows their password changes it in the settings
-  ([Changing the password](#changing-the-password)); anyone who has forgotten
-  theirs needs the operator, who can set a new one in the container. The script hashes it
+  ([Changing the password](#changing-the-password)); for anyone who has forgotten
+  theirs an admin makes a link ([Managing accounts](#managing-accounts)). If the only admin has
+  forgotten theirs, the operator sets a new one in the container. The script hashes it
   the way Better Auth does (`better-auth/crypto` `hashPassword`) and writes it into the row
   of the `account` table for the address with the provider `credential` (`src/db/auth-schema.ts`); Better
   Auth stores addresses in lowercase:
@@ -221,7 +256,8 @@ before accounts ([Sign-up](#sign-up)). What that leaves to whoever runs the serv
 
 `src/api/account.ts` wraps Better Auth's client (`better-auth/client`); TanStack Query
 keeps track of who is signed in. Every page except `/login`, `/invite/:token` (a link someone
-shared, [Links](#links)) and `/sign/:token` (a link to sign a PDF,
+shared, [Links](#links)), `/reset/:token` (a link to reset a password,
+[Managing accounts](#managing-accounts)) and `/sign/:token` (a link to sign a PDF,
 [PDFs](pdf.md#signatures-from-others)) sits under a route that first reads the session and sends
 everyone without a session to `/login?redirect=…` (`src/router.tsx`). A `401`
 on a later request does the same. The editor opens documents as the signed-in user;
@@ -234,7 +270,13 @@ closed sign-up and the takeover of old files; the secret file. `apps/server/test
 changes a password and tries to get around it: without or with a wrong current password, for
 someone else, without a session or with a token, from another origin, by guessing; and that the
 other devices are signed out and their editors closed. The server tests keep Better Auth's origin
-check on, as in production (it is off under `NODE_ENV=test` otherwise). The server tests
+check on, as in production (it is off under `NODE_ENV=test` or with `TEST` set otherwise).
+`apps/server/test/admin.test.ts` covers managing accounts and the attacks on it: someone who is
+not admin on every admin route, an admin with a personal access token or a token from Kontext, a
+locked account with its session, a new sign-in, a personal access token, a token from Kontext and
+an open editor, the last admin giving up the role, a reset link used twice or too late, and
+migration 0009; `e2e/admin.spec.ts` locks, unlocks, passes on the role and resets a password
+through a link in the app. The server tests
 register an account in their harness. In the E2E run (`SCHREIBZEUG_OPEN_SIGNUP=true`)
 each test registers its own account through the API (`e2e/app.ts`); `e2e/accounts.spec.ts` goes through the
 form, signs out and back in, checks that someone else's folder is not

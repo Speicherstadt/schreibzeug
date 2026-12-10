@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { createAuthClient } from "better-auth/client";
+import { PASSWORD_MIN } from "../account/password-field";
 import { m } from "../paraglide/messages";
 
 /** The signed-in person, as the editor and the shell need them. */
@@ -9,12 +10,16 @@ export type User = { id: string; name: string; email: string };
 const MESSAGES: Record<string, () => string> = {
   INVALID_EMAIL_OR_PASSWORD: m.account_invalid_credentials,
   INVALID_EMAIL: m.account_invalid_email,
-  PASSWORD_TOO_SHORT: m.account_password_too_short,
+  PASSWORD_TOO_SHORT: () => m.account_password_too_short({ min: String(PASSWORD_MIN) }),
   PASSWORD_TOO_LONG: m.account_password_too_long,
   USER_ALREADY_EXISTS: m.account_user_exists,
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: m.account_user_exists,
   INVALID_PASSWORD: m.account_invalid_current_password,
   CREDENTIAL_ACCOUNT_NOT_FOUND: m.account_no_password,
+  // apps/server src/auth/auth.ts: eine Anmeldung eines gesperrten Kontos
+  ACCOUNT_LOCKED: m.errors_account_locked,
+  // Better Auths Antwort auf einen Link zum Zurücksetzen, der nicht (mehr) gilt (api/routes/password.mjs)
+  INVALID_TOKEN: m.account_reset_link_invalid,
 };
 
 /** Better Auths Rate-Limit antwortet 429 ohne Code (api/rate-limiter). */
@@ -125,6 +130,14 @@ export const createAccount = (baseUrl: string) => {
      */
     changePassword: async (input: { currentPassword: string; newPassword: string }) => {
       const { error } = await client.changePassword(input);
+      if (error) fail(error);
+    },
+    /**
+     * Setzt ein neues Passwort mit einem Link, den ein Admin erzeugt hat (apps/server
+     * src/accounts/reset-links.ts); der Link gilt einmal, danach ist das Konto überall abgemeldet.
+     */
+    resetPassword: async (input: { token: string; newPassword: string }) => {
+      const { error } = await client.resetPassword(input);
       if (error) fail(error);
     },
     signOut: async () => {

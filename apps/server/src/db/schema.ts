@@ -1,4 +1,4 @@
-import { NODE_KINDS, SHARE_ROLES } from "@schreibzeug/files-api";
+import { ACCOUNT_ROLES, NODE_KINDS, SHARE_ROLES } from "@schreibzeug/files-api";
 import { sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
@@ -319,3 +319,22 @@ export const signatureFields = sqliteTable(
 export type SignatureRequestRow = typeof signatureRequests.$inferSelect;
 export type SignatureSignerRow = typeof signatureSigners.$inferSelect;
 export type SignatureFieldRow = typeof signatureFields.$inferSelect;
+
+/**
+ * Was Schreibzeug über ein Konto weiß, das Better Auth nicht kennt: seine Rolle, ob es gesperrt ist,
+ * und wann es sich zuletzt angemeldet hat. Eine eigene Tabelle, damit Better Auths `user` so bleibt,
+ * wie sein Generator sie schreibt (auth-schema.ts). Fehlt die Zeile, ist das Konto ein gewöhnliches,
+ * nicht gesperrtes, das sich noch nicht angemeldet hat (src/accounts/status.ts).
+ */
+export const accountStatus = sqliteTable(
+  "account_status",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ACCOUNT_ROLES }).notNull().default("user"),
+    lockedAt: timestamp("locked_at"),
+    lastSignInAt: timestamp("last_sign_in_at"),
+  },
+  (table) => [check("account_status_role", sql`${table.role} in ('admin', 'user')`)],
+);

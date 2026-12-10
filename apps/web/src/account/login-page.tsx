@@ -6,6 +6,7 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
+import { PASSWORD_MAX, PASSWORD_MIN } from "./password-field";
 
 export type Mode = "signIn" | "signUp";
 
@@ -154,7 +155,8 @@ export const LoginPage = ({
             label={m.login_page_password()}
             name="password"
             type="password"
-            minLength={signingUp ? 12 : undefined}
+            minLength={signingUp ? PASSWORD_MIN : undefined}
+            maxLength={signingUp ? PASSWORD_MAX : undefined}
             autoComplete={signingUp ? "new-password" : "current-password"}
           />
           {error && (
