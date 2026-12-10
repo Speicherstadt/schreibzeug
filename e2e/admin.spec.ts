@@ -55,7 +55,15 @@ test("an admin locks and unlocks an account and passes on the role", async ({ pa
   await expect(row).toContainText("Zuletzt angemeldet");
   expect(await violations(page), "settings of an admin").toEqual([]);
 
+  // Sperren fragt erst nach; „Abbrechen“ lässt alles, wie es war.
   await choose(page, benEmail, "Sperren");
+  const confirm = page.getByRole("dialog", { name: "Ben Kurz sperren?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(row).not.toContainText("Gesperrt");
+  await choose(page, benEmail, "Sperren");
+  await confirm.getByRole("button", { name: "Sperren" }).click();
   await expect(row).toContainText("Gesperrt");
   await expect(page.getByRole("status").filter({ hasText: "Ben Kurz ist gesperrt" })).toBeVisible();
   // Ben ist überall abgemeldet und kommt nicht wieder herein.
@@ -74,17 +82,48 @@ test("an admin locks and unlocks an account and passes on the role", async ({ pa
   // Zurück, wohin Ben wollte.
   await expect(ben.page.getByRole("heading", { level: 1 })).toHaveText("Zuletzt");
 
-  // Die eigene Zeile bietet kein Sperren an.
+  // Die eigene Zeile bietet weder Sperren noch einen Link an; als letzter Admin gibt es die Rolle
+  // nicht ab. In der E2E-Datenbank gibt es viele Admins: Die Liste zeigt hier nur diesen einen.
+  await page.route("**/api/admin/accounts", async (route) => {
+    const reply = await route.fetch();
+    const list = (await reply.json()) as Array<{ email: string; role: string }>;
+    await route.fulfill({
+      response: reply,
+      json: list.map((entry) => ({ ...entry, role: entry.email === admin.email ? "admin" : "user" })),
+    });
+  });
+  await page.reload();
   await accountRow(page, admin.email)
     .getByRole("button", { name: /^Aktionen für/ })
     .click();
   await expect(page.getByRole("menuitem", { name: "Sperren" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Link zum Zurücksetzen" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Admin-Rolle entziehen" })).toBeDisabled();
   await page.keyboard.press("Escape");
+  await page.unroute("**/api/admin/accounts");
+  await page.reload();
 
+  // Solange eine Änderung läuft, gibt es keine zweite.
+  await page.route("**/api/admin/accounts/*/role", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.continue();
+  });
   await choose(page, benEmail, "Zum Admin machen");
+  await accountRow(page, benEmail)
+    .getByRole("button", { name: /^Aktionen für/ })
+    .click();
+  await expect(page.getByRole("menuitem", { name: "Sperren" })).toBeDisabled();
+  await page.keyboard.press("Escape");
   await expect(row).toContainText("Admin");
+  await page.unroute("**/api/admin/accounts/*/role");
   await ben.page.goto("/settings");
   await expect(ben.page.getByRole("region", { name: "Konten" })).toBeVisible();
+
+  // Die eigene Rolle abzugeben fragt erst nach; danach sind die Konten weg.
+  await choose(page, admin.email, "Admin-Rolle entziehen");
+  const giveUp = page.getByRole("dialog", { name: "Admin-Rolle abgeben?" });
+  await giveUp.getByRole("button", { name: "Abgeben" }).click();
+  await expect(page.getByRole("region", { name: "Konten" })).toHaveCount(0);
   await ben.context.close();
 });
 
@@ -100,20 +139,39 @@ test("a link to reset the password works once", async ({ page, browser }, testIn
   await choose(page, claraEmail, "Link zum Zurücksetzen");
   const link = page.getByRole("textbox", { name: "Link zum Zurücksetzen" });
   await expect(link).toHaveValue(/\/reset\/[\w-]{43}$/);
+  // Angesagt und mit dem Fokus im Feld, zum Kopieren.
+  await expect(page.getByRole("status").filter({ hasText: "Link für Clara Lang erstellt." })).toBeVisible();
+  await expect(link).toBeFocused();
   await expect(page.getByRole("region", { name: "Konten" })).toContainText("gilt einmal");
   const url = await link.inputValue();
+  // Er bleibt, bis er geschlossen wird, auch über die nächste Änderung hinweg.
+  await choose(page, claraEmail, "Zum Admin machen");
+  await expect(accountRow(page, claraEmail)).toContainText("Admin");
+  await expect(link).toHaveValue(url);
+  await page.getByRole("button", { name: "Link schließen" }).click();
+  await expect(link).toHaveCount(0);
 
   const fresh = await browser.newContext();
   const visitor = await fresh.newPage();
   await visitor.goto(url);
   await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Neues Passwort");
   expect(await violations(visitor), "reset page").toEqual([]);
+  // Zu kurz: am Feld gesagt, nicht in der Sprache des Browsers.
+  const fresh1 = visitor.getByLabel("Neues Passwort", { exact: true });
+  await fresh1.fill("kurz");
+  await visitor.getByLabel("Neues Passwort wiederholen").fill("kurz");
+  await visitor.getByRole("button", { name: "Passwort festlegen" }).click();
+  await expect(visitor.getByRole("alert")).toHaveText("Das Passwort braucht mindestens 12 Zeichen.");
+  await expect(fresh1).toBeFocused();
+  await expect(fresh1).toHaveAttribute("aria-invalid", "true");
   await visitor.getByLabel("Neues Passwort", { exact: true }).fill("ein-ganz-neues-passwort");
   await visitor.getByLabel("Neues Passwort wiederholen").fill("ein-ganz-neues-passwort");
   await visitor.getByRole("button", { name: "Passwort festlegen" }).click();
-  await expect(visitor.getByRole("status")).toHaveText(
-    "Passwort festgelegt. Melde dich jetzt mit dem neuen an.",
-  );
+  const done = visitor.getByRole("status");
+  await expect(done).toHaveText("Passwort festgelegt. Melde dich jetzt mit dem neuen an.");
+  // Der Fokus fällt nicht an die Seite, und der Hinweis von vorher ist weg.
+  await expect(done).toBeFocused();
+  await expect(visitor.getByText("Lege ein neues Passwort")).toHaveCount(0);
   await signIn(visitor, { name: "Clara Lang", email: claraEmail, password: "ein-ganz-neues-passwort" });
 
   // Ein zweites Mal gilt er nicht.
@@ -125,6 +183,9 @@ test("a link to reset the password works once", async ({ page, browser }, testIn
   await expect(again.getByRole("alert")).toHaveText(
     "Dieser Link gilt nicht (mehr). Bitte frag nach einem neuen.",
   );
+  // Keine Sackgasse: von hier zur Anmeldung.
+  await again.getByRole("link", { name: "Zur Anmeldung" }).click();
+  await expect(again).toHaveURL(/\/login/);
   await fresh.close();
 });
 
