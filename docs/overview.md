@@ -23,8 +23,8 @@ Schreibzeug runs in current desktop versions of these browsers:
 | Safari | WebKit | every night in Playwright's WebKit on Linux, the same main flows |
 
 The desktop app uses the system's engine: WebView2 (Chromium) on Windows, WebKit on macOS, its
-own Chromium on Linux ([Desktop app](desktop.md)). What fails in a browser is an issue of its own;
-the nightly runs are listed under [Checks](development.md#checks).
+own Chromium on Linux ([Desktop app](desktop.md)). The nightly runs are listed under
+[Checks](development.md#checks).
 
 ## Start here { #start-here }
 
