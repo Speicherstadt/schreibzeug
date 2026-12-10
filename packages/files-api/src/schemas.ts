@@ -155,13 +155,18 @@ export const createAccessTokenSchema = z.object({
 export const createdAccessTokenSchema = accessTokenSchema.extend({ token: z.string() });
 
 /**
- * Sent with a save from a shared session as `<base version>:<n>`: the session it comes from (the
- * version that session started at) and how many changes of its log the stored file holds, so the
- * relay knows the version is that session's own (apps/server collab/hub.ts `stored`).
+ * Sent with a save from a shared session as `<base version>:<n>:<key>`: the session it comes from
+ * (the version that session started at and the key the relay gave it) and how many changes of its
+ * log the stored file holds, so the relay knows the version is that session's own (apps/server
+ * collab/hub.ts `stored`).
  */
 export const SESSION_SAVE_HEADER = "x-schreibzeug-session-save";
 
-export type SessionSave = { baseVersion: number; index: number };
+/**
+ * `key` is missing only from an editor loaded before sessions had one (`<base version>:<n>`): the
+ * relay then knows the session by its version alone, as that editor expects.
+ */
+export type SessionSave = { baseVersion: number; index: number; key?: string };
 
 /** What a server asks of its relay for a save from a shared session (apps/server collab/hub.ts). */
 export type SessionSaves = {
@@ -180,12 +185,15 @@ export type SessionSaves = {
 export const SESSION_GONE = "Die gemeinsame Sitzung ist vorbei. Öffne das Dokument neu.";
 
 /** The header's value for a save. */
-export const sessionSaveHeader = ({ baseVersion, index }: SessionSave): string => `${baseVersion}:${index}`;
+export const sessionSaveHeader = ({ baseVersion, index, key }: SessionSave): string =>
+  key === undefined ? `${baseVersion}:${index}` : `${baseVersion}:${index}:${key}`;
 
 /** What a save says it holds, or null for a save from outside a session. */
 export const sessionSaveOf = (header: string | undefined): SessionSave | null => {
-  const match = /^(\d{1,9}):(\d{1,9})$/.exec(header ?? "");
-  return match ? { baseVersion: Number(match[1]), index: Number(match[2]) } : null;
+  const match = /^(\d{1,9}):(\d{1,9})(?::([0-9a-f-]{1,64}))?$/.exec(header ?? "");
+  if (!match) return null;
+  const save = { baseVersion: Number(match[1]), index: Number(match[2]) };
+  return match[3] === undefined ? save : { ...save, key: match[3] };
 };
 
 /**
