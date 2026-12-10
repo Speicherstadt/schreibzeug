@@ -30,8 +30,8 @@ const readable = (target: Locator) =>
   });
 
 /**
- * Whether the focus stays inside the open dialog for a whole second, checked on every frame: a
- * single look can land before something behind the dialog takes the focus (#211).
+ * Ob der Fokus eine ganze Sekunde im offenen Dialog bleibt, in jedem Bild geprüft: ein einzelner
+ * Blick kann zu früh kommen, bevor etwas hinter dem Dialog den Fokus nimmt (#211).
  */
 const focusStaysInDialog = (page: Page) =>
   page.evaluate(
