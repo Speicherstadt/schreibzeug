@@ -121,13 +121,14 @@ export const AccountsSection = () => {
   const headingId = useId();
   const list = useQuery(accounts.list());
   const [said, setSaid] = useState("");
-  const [link, setLink] = useState<{ name: string; link: ResetLink } | null>(null);
+  const section = useRef<HTMLElement>(null);
+  const [link, setLink] = useState<{ name: string; email: string; link: ResetLink } | null>(null);
   const [asking, setAsking] = useState<Chosen | null>(null);
   const run = useMutation({
     mutationFn: async ({ entry, action }: Chosen) => {
       if (action.kind === "lock") return accounts.setLocked(entry.id, action.locked);
       if (action.kind === "role") return accounts.setRole(entry.id, action.admin ? "admin" : "user");
-      setLink({ name: entry.name, link: await accounts.resetLink(entry.id) });
+      setLink({ name: entry.name, email: entry.email, link: await accounts.resetLink(entry.id) });
     },
     onMutate: () => setSaid(""),
     onSuccess: (_value, chosen) => setSaid(doneText(chosen)),
@@ -136,11 +137,18 @@ export const AccountsSection = () => {
       void queryClient.invalidateQueries({ queryKey: accountKeys.me });
     },
   });
+  /** Der Fokus geht zurück an das Menü der Zeile, aus dem der Link kam, nicht an die Seite. */
+  const closeLink = (email: string) => {
+    section.current
+      ?.querySelector<HTMLElement>(`li[data-account="${CSS.escape(email)}"] [aria-haspopup="menu"]`)
+      ?.focus();
+    setLink(null);
+  };
   const act = (chosen: Chosen) =>
     confirmationOf(chosen, chosen.entry.id === me.id) ? setAsking(chosen) : run.mutate(chosen);
   const admins = activeAdmins(list.data ?? []);
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section ref={section} aria-labelledby={headingId} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <h2 id={headingId} className="m-0 text-base font-semibold">
           {m.accounts_section_title()}
@@ -160,7 +168,7 @@ export const AccountsSection = () => {
           {messageOf(list.error)}
         </p>
       )}
-      {link && <LinkBox name={link.name} link={link.link} onClose={() => setLink(null)} />}
+      {link && <LinkBox name={link.name} link={link.link} onClose={() => closeLink(link.email)} />}
       {list.isPending && (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_loading()}</p>
       )}
