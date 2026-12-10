@@ -1,88 +1,114 @@
 import type { ManagedAccount, ResetLink } from "@schreibzeug/files-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ellipsis } from "lucide-react";
-import { useState } from "react";
+import { X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useUser } from "../account/context";
 import { accountKeys } from "../api/accounts";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
-import { formatDay, formatDayTime, formatSize } from "../lib/format";
+import { formatDayTime } from "../lib/format";
 import { m } from "../paraglide/messages";
+import { Button, TOUCH_SIZE } from "../ui/button";
 import { CopyLine } from "../ui/copy-line";
-import { MenuButton, type MenuItem } from "../ui/menu";
+import { Dialog } from "../ui/dialog";
+import { type AccountAction, AccountRow } from "./account-row";
 
-/** Was der Admin an einem Konto tut; die Antwort sagt die Statuszeile über der Liste. */
-type Action = { kind: "lock"; locked: boolean } | { kind: "role"; admin: boolean } | { kind: "reset" };
+type Chosen = { entry: ManagedAccount; action: AccountAction };
 
-const doneText = (action: Action, name: string): string => {
+const doneText = ({ entry: { name }, action }: Chosen): string => {
   if (action.kind === "lock")
     return action.locked
       ? m.accounts_section_locked_done({ name })
       : m.accounts_section_unlocked_done({ name });
   if (action.kind === "role")
     return action.admin ? m.accounts_section_admin_done({ name }) : m.accounts_section_user_done({ name });
-  return "";
+  return m.accounts_section_reset_done({ name });
 };
 
-const summaryOf = (entry: ManagedAccount): string =>
-  [
-    entry.role === "admin" ? m.accounts_section_admin() : null,
-    entry.locked ? m.accounts_section_locked() : null,
-    entry.lastSignInAt
-      ? m.accounts_section_last_sign_in({ date: formatDay(entry.lastSignInAt) })
-      : m.accounts_section_never(),
-    m.accounts_section_used({ size: formatSize(entry.usedBytes) }),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+/**
+ * Was erst gefragt wird: Sperren (die Person ist sofort überall abgemeldet) und die eigene
+ * Admin-Rolle abgeben (danach sind diese Konten nicht mehr zu sehen).
+ */
+const confirmationOf = ({ entry, action }: Chosen, self: boolean) => {
+  if (action.kind === "lock" && action.locked)
+    return {
+      title: m.accounts_section_confirm_lock_title({ name: entry.name }),
+      text: m.accounts_section_confirm_lock_text({ name: entry.name }),
+      confirm: m.accounts_section_lock(),
+    };
+  if (action.kind === "role" && !action.admin && self)
+    return {
+      title: m.accounts_section_confirm_give_up_title(),
+      text: m.accounts_section_confirm_give_up_text(),
+      confirm: m.accounts_section_confirm_give_up(),
+    };
+  return null;
+};
 
-/** Die Wahl im Menü einer Zeile: Sperren gibt es für das eigene Konto nicht, der Server lehnt es ab. */
-const menuOf = (entry: ManagedAccount, self: boolean, act: (action: Action) => void): MenuItem[][] => [
-  [
-    entry.role === "admin"
-      ? { label: m.accounts_section_remove_admin(), onSelect: () => act({ kind: "role", admin: false }) }
-      : { label: m.accounts_section_make_admin(), onSelect: () => act({ kind: "role", admin: true }) },
-    ...(entry.canReset
-      ? [{ label: m.accounts_section_reset_link(), onSelect: () => act({ kind: "reset" }) }]
-      : []),
-  ],
-  self
-    ? []
-    : [
-        entry.locked
-          ? { label: m.accounts_section_unlock(), onSelect: () => act({ kind: "lock", locked: false }) }
-          : {
-              label: m.accounts_section_lock(),
-              danger: true,
-              onSelect: () => act({ kind: "lock", locked: true }),
-            },
-      ],
-];
-
-const AccountRow = ({ entry, act }: { entry: ManagedAccount; act: (action: Action) => void }) => {
-  const self = useUser().id === entry.id;
+const ConfirmDialog = ({
+  chosen,
+  self,
+  onCancel,
+  onConfirm,
+}: {
+  chosen: Chosen | null;
+  self: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) => {
+  const asked = chosen && confirmationOf(chosen, self);
   return (
-    <li data-account={entry.email} className="flex items-center gap-2 border-b border-[var(--border)] py-2">
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-medium">
-          {entry.name}{" "}
-          {self && <span className="text-[var(--muted-foreground)]">{m.accounts_section_you()}</span>}
-        </span>
-        <span className="truncate text-xs text-[var(--muted-foreground)]">{entry.email}</span>
-        <span className="text-xs text-[var(--muted-foreground)]">{summaryOf(entry)}</span>
-      </span>
-      <MenuButton
-        label={m.accounts_section_more({ name: entry.name })}
-        variant="ghost"
-        touch
-        align="right"
-        groups={menuOf(entry, self, act)}
-      >
-        <Ellipsis size={15} />
-      </MenuButton>
-    </li>
+    <Dialog open={Boolean(asked)} title={asked?.title ?? ""} onClose={onCancel}>
+      {asked && (
+        <>
+          <p className="m-0 text-sm text-[var(--muted-foreground)]">{asked.text}</p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" className={TOUCH_SIZE} onClick={onCancel}>
+              {m.common_cancel()}
+            </Button>
+            <Button variant="primary" className={TOUCH_SIZE} onClick={onConfirm}>
+              {asked.confirm}
+            </Button>
+          </div>
+        </>
+      )}
+    </Dialog>
   );
 };
+
+/** Der Link, bis er geschlossen wird; beim Erscheinen mit dem Fokus im Feld, zum Kopieren. */
+const LinkBox = ({ name, link, onClose }: { name: string; link: ResetLink; onClose: () => void }) => {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (link.token) field.current?.focus();
+  }, [link.token]);
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-[var(--border)] bg-[var(--muted)]/40 p-3">
+      <div className="flex items-start gap-2">
+        <p className="m-0 flex-1 text-sm">
+          {m.accounts_section_reset_created({ name, date: formatDayTime(link.expiresAt) })}
+        </p>
+        <Button
+          variant="ghost"
+          className="max-sm:h-11 max-sm:min-w-11"
+          aria-label={m.accounts_section_close_link()}
+          onClick={onClose}
+        >
+          <X size={15} />
+        </Button>
+      </div>
+      <CopyLine
+        inputRef={field}
+        label={m.accounts_section_reset_link()}
+        value={`${window.location.origin}/reset/${link.token}`}
+      />
+    </div>
+  );
+};
+
+/** Admins ohne Sperre: Der letzte von ihnen behält die Rolle (apps/server src/accounts/status.ts). */
+const activeAdmins = (list: ManagedAccount[]): number =>
+  list.filter((entry) => entry.role === "admin" && !entry.locked).length;
 
 /**
  * Die Konten des Servers, nur für Admins (#153): sperren und entsperren, die Admin-Rolle weitergeben,
@@ -90,30 +116,35 @@ const AccountRow = ({ entry, act }: { entry: ManagedAccount; act: (action: Actio
  */
 export const AccountsSection = () => {
   const { accounts } = useFiles();
+  const me = useUser();
   const queryClient = useQueryClient();
+  const headingId = useId();
   const list = useQuery(accounts.list());
   const [said, setSaid] = useState("");
   const [link, setLink] = useState<{ name: string; link: ResetLink } | null>(null);
+  const [asking, setAsking] = useState<Chosen | null>(null);
   const run = useMutation({
-    mutationFn: async ({ entry, action }: { entry: ManagedAccount; action: Action }) => {
+    mutationFn: async ({ entry, action }: Chosen) => {
       if (action.kind === "lock") return accounts.setLocked(entry.id, action.locked);
       if (action.kind === "role") return accounts.setRole(entry.id, action.admin ? "admin" : "user");
       setLink({ name: entry.name, link: await accounts.resetLink(entry.id) });
     },
-    onMutate: () => {
-      setSaid("");
-      setLink(null);
-    },
-    onSuccess: (_value, { entry, action }) => setSaid(doneText(action, entry.name)),
+    onMutate: () => setSaid(""),
+    onSuccess: (_value, chosen) => setSaid(doneText(chosen)),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: accountKeys.all });
       void queryClient.invalidateQueries({ queryKey: accountKeys.me });
     },
   });
+  const act = (chosen: Chosen) =>
+    confirmationOf(chosen, chosen.entry.id === me.id) ? setAsking(chosen) : run.mutate(chosen);
+  const admins = activeAdmins(list.data ?? []);
   return (
-    <section aria-label={m.accounts_section_title()} className="flex flex-col gap-3">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 className="m-0 text-base font-semibold">{m.accounts_section_title()}</h2>
+        <h2 id={headingId} className="m-0 text-base font-semibold">
+          {m.accounts_section_title()}
+        </h2>
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_hint()}</p>
       </div>
       <p role="status" className="m-0 text-sm">
@@ -129,24 +160,35 @@ export const AccountsSection = () => {
           {messageOf(list.error)}
         </p>
       )}
-      {link && (
-        <div className="flex flex-col gap-2 rounded-md border border-[var(--border)] bg-[var(--muted)]/40 p-3">
-          <p className="m-0 text-sm">
-            {m.accounts_section_reset_created({ name: link.name, date: formatDayTime(link.link.expiresAt) })}
-          </p>
-          <CopyLine
-            label={m.accounts_section_reset_link()}
-            value={`${window.location.origin}/reset/${link.link.token}`}
-          />
-        </div>
+      {link && <LinkBox name={link.name} link={link.link} onClose={() => setLink(null)} />}
+      {list.isPending && (
+        <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_loading()}</p>
       )}
       {list.data && (
         <ul className="m-0 flex list-none flex-col p-0">
-          {list.data.map((entry) => (
-            <AccountRow key={entry.id} entry={entry} act={(action) => run.mutate({ entry, action })} />
-          ))}
+          {list.data.map((entry) => {
+            const self = entry.id === me.id;
+            const lastAdmin = entry.role === "admin" && !entry.locked && admins <= 1;
+            return (
+              <AccountRow
+                key={entry.id}
+                entry={entry}
+                state={{ self, lastAdmin, busy: run.isPending }}
+                act={(action) => act({ entry, action })}
+              />
+            );
+          })}
         </ul>
       )}
+      <ConfirmDialog
+        chosen={asking}
+        self={asking?.entry.id === me.id}
+        onCancel={() => setAsking(null)}
+        onConfirm={() => {
+          if (asking) run.mutate(asking);
+          setAsking(null);
+        }}
+      />
     </section>
   );
 };

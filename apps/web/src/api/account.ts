@@ -46,6 +46,10 @@ const fail = (error: AuthError): never => {
 export const isWrongPassword = (error: unknown): boolean =>
   error instanceof Error && error.cause === "INVALID_PASSWORD";
 
+/** Ob ein Link zum Zurücksetzen nicht (mehr) gilt: benutzt, abgelaufen oder nie ausgegeben. */
+export const isInvalidResetLink = (error: unknown): boolean =>
+  error instanceof Error && error.cause === "INVALID_TOKEN";
+
 /**
  * Accounts on the Schreibzeug server: Better Auth's client against its routes under /api/auth
  * (apps/server src/auth). The session lives in a cookie; TanStack Query keeps who is signed in.

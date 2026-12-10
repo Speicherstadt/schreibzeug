@@ -1,80 +1,105 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { isInvalidResetLink } from "../api/account";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
 import { PASSWORD_MAX, PASSWORD_MIN, PasswordField } from "./password-field";
 
+const ToLogin = () => (
+  <Link to="/login" className={`${buttonClass("primary")} self-start no-underline max-sm:h-11`}>
+    {m.reset_page_to_login()}
+  </Link>
+);
+
+/** Was am Formular nicht stimmt, bevor es zum Server geht, und an welchem Feld. */
+type Problem = { field: "next" | "repeat"; text: string } | null;
+
+const problemOf = (next: string, repeat: string): Problem => {
+  if (next.length < PASSWORD_MIN)
+    return { field: "next", text: m.account_password_too_short({ min: String(PASSWORD_MIN) }) };
+  if (next !== repeat) return { field: "repeat", text: m.password_section_mismatch() };
+  return null;
+};
+
+/** Danach: die Bestätigung mit dem Fokus, damit ein Screenreader sie sagt, und der Weg zur Anmeldung. */
+const Done = () => {
+  const status = useRef<HTMLParagraphElement>(null);
+  useEffect(() => status.current?.focus(), []);
+  return (
+    <div className="flex flex-col gap-3">
+      <p ref={status} role="status" tabIndex={-1} className="m-0 text-sm outline-none">
+        {m.reset_page_done()}
+      </p>
+      <ToLogin />
+    </div>
+  );
+};
+
 /**
  * Die Seite, die ein Link zum Zurücksetzen öffnet (#153): Ein Admin hat ihn erzeugt und selbst
  * weitergegeben. Ohne Anmeldung; der Link gilt einmal, danach ist das Konto überall abgemeldet
- * (apps/server src/accounts/reset-links.ts).
+ * (apps/server src/accounts/reset-links.ts). Die Länge prüft die Seite selbst (`noValidate`), damit
+ * die Meldung in der Sprache der Oberfläche am Feld steht und nicht in der des Browsers.
  */
 export const ResetPage = ({ token }: { token: string }) => {
   const account = useAccount();
   const errorId = useId();
+  const nextRef = useRef<HTMLInputElement>(null);
   const repeatRef = useRef<HTMLInputElement>(null);
-  const [next, setNext] = useState("");
-  const [repeat, setRepeat] = useState("");
-  const [mismatch, setMismatch] = useState(false);
-  const reset = useMutation({ mutationFn: () => account.resetPassword({ token, newPassword: next }) });
+  const [values, setValues] = useState({ next: "", repeat: "" });
+  const [problem, setProblem] = useState<Problem>(null);
+  const reset = useMutation({ mutationFn: () => account.resetPassword({ token, newPassword: values.next }) });
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (reset.isPending) return;
-    const differ = next !== repeat;
-    setMismatch(differ);
-    if (differ) {
-      repeatRef.current?.focus();
+    const found = problemOf(values.next, values.repeat);
+    setProblem(found);
+    if (found) {
+      (found.field === "next" ? nextRef : repeatRef).current?.focus();
       return;
     }
     reset.mutate();
   };
-  const error = mismatch ? m.password_section_mismatch() : reset.isError ? reset.error.message : null;
+  const edit = (key: "next" | "repeat") => (event: { target: { value: string } }) => {
+    setValues((before) => ({ ...before, [key]: event.target.value }));
+    setProblem(null);
+  };
+  const error = problem?.text ?? (reset.isError ? reset.error.message : null);
   return (
     <main className="flex min-h-full items-center justify-center p-4">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <Brand />
         <div className="flex flex-col gap-1">
           <h1 className="m-0 text-xl font-semibold">{m.reset_page_title()}</h1>
-          <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.reset_page_hint()}</p>
+          {!reset.isSuccess && (
+            <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.reset_page_hint()}</p>
+          )}
         </div>
         {reset.isSuccess ? (
-          <div className="flex flex-col gap-3">
-            <p role="status" className="m-0 text-sm">
-              {m.reset_page_done()}
-            </p>
-            <Link to="/login" className={`${buttonClass("primary")} self-start no-underline`}>
-              {m.reset_page_to_login()}
-            </Link>
-          </div>
+          <Done />
         ) : (
-          <form onSubmit={submit} className="flex flex-col gap-3">
+          <form noValidate onSubmit={submit} className="flex flex-col gap-3">
             <PasswordField
+              ref={nextRef}
               label={m.password_section_new()}
               hint={m.password_section_new_hint({ min: String(PASSWORD_MIN) })}
               autoComplete="new-password"
-              minLength={PASSWORD_MIN}
               maxLength={PASSWORD_MAX}
-              value={next}
-              onChange={(event) => {
-                setNext(event.target.value);
-                setMismatch(false);
-              }}
+              value={values.next}
+              onChange={edit("next")}
+              errorId={problem?.field === "next" ? errorId : undefined}
             />
             <PasswordField
               ref={repeatRef}
               label={m.password_section_repeat()}
               autoComplete="new-password"
-              minLength={PASSWORD_MIN}
               maxLength={PASSWORD_MAX}
-              value={repeat}
-              onChange={(event) => {
-                setRepeat(event.target.value);
-                setMismatch(false);
-              }}
-              errorId={mismatch ? errorId : undefined}
+              value={values.repeat}
+              onChange={edit("repeat")}
+              errorId={problem?.field === "repeat" ? errorId : undefined}
             />
             <Button
               type="submit"
@@ -82,13 +107,14 @@ export const ResetPage = ({ token }: { token: string }) => {
               className="self-start max-sm:h-11"
               aria-disabled={reset.isPending || undefined}
             >
-              {m.reset_page_submit()}
+              {reset.isPending ? m.reset_page_submitting() : m.reset_page_submit()}
             </Button>
             {error && (
               <p id={errorId} role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
                 {error}
               </p>
             )}
+            {isInvalidResetLink(reset.error) && <ToLogin />}
           </form>
         )}
       </div>
