@@ -198,3 +198,29 @@ describe("die Obergrenze des Protokolls nach einem Neustart", () => {
     expect(s.hub.session(file)?.changes.at(0)?.time).toBe(NOW);
   }, 60_000);
 });
+
+describe("geerbte Kennungen nach einem Neustart", () => {
+  it("lässt eine Kennung aus der vorigen Sitzung nicht in eine Version zurück, die ihre Kopie nicht hält", async () => {
+    const file = s.addFile();
+    // Sitzung 1: Anna tippt, ihr Editor speichert Version 6, dann bricht ihre Verbindung ab.
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a1"]));
+    s.hub.begin(file, { baseVersion: 5, index: 1, key: anna.key });
+    s.hub.stored(file, 6, { baseVersion: 5, index: 1, key: anna.key });
+    s.hub.close(anna.id);
+
+    // Sitzung 2 an Version 6 erbt Annas Kennung; Ben tippt b1 und speichert Version 7.
+    s.setAccess(() => ({ version: 6, role: "edit" }));
+    const ben = await s.join(file, BEN);
+    s.hub.message(ben.id, change(["b1"]));
+    s.hub.begin(file, { baseVersion: 6, index: 1, key: ben.key });
+    s.hub.stored(file, 7, { baseVersion: 6, index: 1, key: ben.key });
+
+    // Der Server startet neu. Annas Kopie ist Version 6 ohne b1: Sie darf nicht in Version 7 zurück.
+    s.restart();
+    s.setAccess(() => ({ version: 7, role: "edit" }));
+    const back = await s.comeBack(file, ANNA, anna.id);
+    expect(last(back.messages, "auth")).toBeUndefined();
+    expect(last(back.messages, "error")).toMatchObject({ code: 4004 });
+  });
+});
