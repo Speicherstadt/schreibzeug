@@ -1,11 +1,12 @@
 import type { SessionSave } from "@schreibzeug/files-api";
+import { CHANGING, withUser } from "./incoming";
+import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
 import {
   createSession,
   disconnect,
   hasUnsavedChanges,
   type Incoming,
-  type Issued,
   licenseMessage,
   markSaved,
   type Outgoing,
@@ -36,6 +37,8 @@ export type HubDeps = {
   idleMs?: number;
   /** Runs `run` after `ms`; returns what cancels it. */
   setTimer?: (run: () => void, ms: number) => () => void;
+  /** Wo das Protokoll mitgeschrieben wird (journal.ts); ohne lebt es nur im Speicher. */
+  journal?: Journal;
 };
 
 /**
@@ -57,31 +60,6 @@ export type Close = (code: number, reason: string) => void;
 
 type Connection = { fileId: string; user: HubUser; viewer: boolean; send: Send; close: Close };
 
-/**
- * sdkjs announces its user in `auth` (docscoapi.js getAuthCommand). The relay replaces id and name
- * with the signed-in user's, so nobody can edit under someone else's name, and sets the mode from
- * the user's role, so someone who may only look joins as a viewer whatever the client says.
- */
-const withUser = (data: Incoming, connection: Connection): Incoming =>
-  data.type === "auth"
-    ? {
-        ...data,
-        user: {
-          ...(data.user as object | undefined),
-          id: connection.user.id,
-          username: connection.user.name,
-        },
-        ...(connection.viewer ? { mode: "view" } : {}),
-      }
-    : data;
-
-/**
- * What a viewer may not send. DocsCoServer refuses getLock, saveChanges and isSaveLock from a
- * viewer and drops the connection (DocsCoServer.js, "access deny"); a viewer's engine sends none of
- * them, so the relay just ignores them, with the messages that would end a save or mark one.
- */
-const CHANGING = new Set(["getLock", "saveChanges", "isSaveLock", "unSaveLock", "unLockDocument"]);
-
 /** How many session ids of an ended session stay valid for a restore: the latest connections. */
 const ENDED_IDS_KEPT = 50;
 
@@ -92,8 +70,8 @@ const ENDED_IDS_KEPT = 50;
 const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
   session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
 
-/** A file's last session that ended with everything stored (`ended` in createHub). */
-type Ended = { ids: Issued[]; version: number; baseVersion: number; key: string };
+/** Warum eine Engine gehen muss, deren Änderung nicht mitgeschrieben werden konnte (journal.ts). */
+export const NOT_RECORDED = "The change could not be stored on the server. Download the document.";
 
 /**
  * A new session at `version`, with `key` unless it continues the last one: one at the version the
@@ -121,6 +99,7 @@ export const createHub = ({
   now = Date.now,
   idleMs = IDLE_SESSION_MS,
   setTimer = unrefTimer,
+  journal = NO_JOURNAL,
 }: HubDeps) => {
   const sessions = new Map<string, Session>();
   const connections = new Map<string, Connection>();
@@ -161,6 +140,13 @@ export const createHub = ({
     const session = sessions.get(fileId);
     if (!session) return;
     const result = step(session);
+    // Erst mitschreiben, dann annehmen: Eine Änderung, die nicht in der Datenbank steht, bekommt
+    // niemand, und die Engine geht, wie bei vollem Protokoll, mit ihrer Kopie zum Herunterladen.
+    const recorded = journal.record(session, result.session, storedAt.get(fileId) ?? session.baseVersion);
+    if (!recorded && result.session.changes !== session.changes) {
+      connections.get(from)?.send(dropMessage(ENGINE_CLOSE.drop, NOT_RECORDED));
+      return;
+    }
     sessions.set(fileId, result.session);
     deliver(fileId, from, result.out);
   };
@@ -180,11 +166,18 @@ export const createHub = ({
     idleTimers.delete(fileId);
   };
 
-  const forget = (fileId: string) => {
+  /** Die Sitzung ist zu Ende; das mitgeschriebene Protokoll räumt der Aufrufer weg. */
+  const clear = (fileId: string) => {
     sessions.delete(fileId);
     storedAt.delete(fileId);
     leftSinceChange.delete(fileId);
     stopIdle(fileId);
+  };
+
+  /** Die Sitzung endet mit Änderungen, die keine Version hält: Sie sind verloren. */
+  const forget = (fileId: string) => {
+    clear(fileId);
+    journal.forget(fileId);
   };
 
   /**
@@ -222,13 +215,15 @@ export const createHub = ({
       session.changes.length === 0
         ? session.issued
         : session.issued.filter(({ sessionId }) => left.includes(sessionId));
-    ended.set(fileId, {
+    const last: Ended = {
       ids: whole.slice(-ENDED_IDS_KEPT),
       version: storedAt.get(fileId) ?? session.baseVersion,
       baseVersion: session.baseVersion,
       key: session.key,
-    });
-    forget(fileId);
+    };
+    ended.set(fileId, last);
+    clear(fileId);
+    journal.end(fileId, last, now());
   };
 
   const startSession = (fileId: string, version: number): Session => {
@@ -237,7 +232,9 @@ export const createHub = ({
     generations.set(fileId, (generations.get(fileId) ?? 0) + 1);
     storedAt.set(fileId, version);
     leftSinceChange.set(fileId, []);
-    return sessionAfter(fileId, version, last, crypto.randomUUID());
+    const session = sessionAfter(fileId, version, last, crypto.randomUUID());
+    journal.start(session, version);
+    return session;
   };
 
   /** A connection is gone: its locks are freed, and the session may end. */
@@ -247,6 +244,7 @@ export const createHub = ({
     apply(connection.fileId, connectionId, (session) => disconnect(session, connectionId, now()));
     connections.delete(connectionId);
     leftSinceChange.get(connection.fileId)?.push(connectionId);
+    journal.left(connection.fileId, connectionId, sessions.get(connection.fileId)?.changes.length ?? 0);
     settle(connection.fileId);
   };
 
@@ -269,6 +267,18 @@ export const createHub = ({
       if (which(connection)) eject(id, ENGINE_CLOSE.sessionAbsolute, SOCKET_CLOSE.signedOut, "Signed out");
     }
   };
+
+  // Nach einem Neustart: Was offen war, kommt zurück, mit allen Verbindungen gegangen. Eine Sitzung,
+  // deren Protokoll eine Version ganz hält, endet gleich; die anderen warten auf ihre Editoren.
+  const loaded = journal.load(now(), idleMs);
+  for (const { fileId, ...last } of loaded.ended) ended.set(fileId, last);
+  for (const { session, storedAt: version, whole } of loaded.open) {
+    sessions.set(session.fileId, session);
+    storedAt.set(session.fileId, version);
+    leftSinceChange.set(session.fileId, whole);
+    generations.set(session.fileId, 1);
+    settle(session.fileId);
+  }
 
   return {
     /**
