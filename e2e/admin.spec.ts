@@ -128,6 +128,15 @@ test("a link to reset the password works once", async ({ page, browser }, testIn
   await fresh.close();
 });
 
+test("a locked account that signs in through Kontext is told so", async ({ page }) => {
+  // Better Auth leitet nach einer Anmeldung über Kontext mit dem Code des Fehlers hierher zurück
+  // (api/routes/callback.mjs redirectOnError); die Sperre wirft ACCOUNT_LOCKED (apps/server auth.ts).
+  await page.goto("/login?error=ACCOUNT_LOCKED");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Dieses Konto ist gesperrt. Wende dich an die Verwaltung des Servers.",
+  );
+});
+
 test("someone who is not admin sees no accounts", async ({ page }, testInfo) => {
   await signUp(page, credentialsFor(testInfo));
   await page.goto("/settings");

@@ -6,6 +6,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { setLocked as lockAs, setRole as setRoleAs } from "../src/accounts/status";
 import { createBearer } from "../src/auth/bearer";
 import { SOCKET_CLOSE } from "../src/collab/limits";
 import { connect, migrateDatabase } from "../src/db/database";
@@ -211,7 +212,7 @@ describe("the list of accounts", () => {
       email: lena.email,
       role: "user",
       locked: false,
-      hasPassword: true,
+      canReset: true,
     });
     expect(entry?.usedBytes).toBe(new TextEncoder().encode("zwölf Zeichen").length);
     expect(entry?.lastSignInAt).not.toBeNull();
@@ -355,6 +356,18 @@ describe("the link to reset a password", () => {
     expect((await signIn(rita.email, "noch-ein-passwort")).status).toBe(401);
   });
 
+  it("cannot be redeemed with what the database keeps: someone who reads it resets nothing", async () => {
+    const sina = await person("Sina");
+    resetLinkSchema.parse(await (await resetLink(sina.id)).json());
+    const [stored] = server.db.select().from(verification).where(eq(verification.value, sina.id)).all();
+    const kept = stored?.identifier ?? "";
+    for (const guess of [kept, kept.slice(kept.indexOf(":") + 1), kept.split(":").at(-1) ?? ""]) {
+      const reply = await resetPassword(guess, "ein-neues-passwort");
+      expect(reply.status).toBe(400);
+    }
+    expect((await signIn(sina.email)).status).toBe(200);
+  });
+
   it("is void once it has run out", async () => {
     const paul = await person("Paul");
     const link = resetLinkSchema.parse(await (await resetLink(paul.id)).json());
@@ -387,6 +400,23 @@ describe("the link to reset a password", () => {
     expect(reply.status).toBe(409);
     expect(await errorCode(reply)).toBe("no_password");
     expect(server.db.select().from(verification).where(eq(verification.value, kai.id)).all()).toEqual([]);
+  });
+});
+
+describe("an admin who was locked or lost the role meanwhile", () => {
+  // Zwei Admins, die sich zugleich gegenseitig sperren: Die zweite Änderung kommt von jemandem, der
+  // zwischen der Prüfung der Rolle (requireAdmin) und der Transaktion gesperrt wurde.
+  it("changes nothing more, so one admin who is not locked always stays", async () => {
+    const one = await person("Eins");
+    const two = await person("Zwei");
+    expect((await setRole(one.id, "admin")).status).toBe(200);
+    expect((await setRole(two.id, "admin")).status).toBe(200);
+    expect(lockAs(server.db, one.id, two.id, true).ok).toBe(true);
+    const late = lockAs(server.db, two.id, one.id, true);
+    expect(late.ok || late.error.code).toBe("admin_only");
+    const lateRole = setRoleAs(server.db, two.id, one.id, "user");
+    expect(lateRole.ok || lateRole.error.code).toBe("admin_only");
+    expect((await call("/api/nodes?parent=root", { cookie: one.cookie })).status).toBe(200);
   });
 });
 
