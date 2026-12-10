@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nodes } from "../src/db/schema";
@@ -6,6 +7,11 @@ import { ANNA, BEN, change, type Journaled, last, startJournaled, TABLES } from 
 /** Angriffe auf das mitgeschriebene Protokoll: Jeder Test schlägt fehl, wenn die Lücke da ist. */
 
 let s: Journaled;
+
+/** Ob `text` noch irgendwo in den Dateien der Datenbank steht, auch in freien Seiten. */
+const onDisk = (text: string) =>
+  [s.path, `${s.path}-wal`].some((path) => existsSync(path) && readFileSync(path).includes(text));
+
 beforeEach(async () => {
   s = await startJournaled();
 });
@@ -79,5 +85,28 @@ describe("das mitgeschriebene Protokoll gegen Angriffe", () => {
 
     s.restart();
     expect(s.hub.session(file)).toBeUndefined();
+  });
+
+  // Eine Sicherung bei gestopptem Server kopiert die Datei, wie sie ist, mit freien Seiten.
+  it("lässt verworfene Änderungen nach der Stunde nicht in der Datenbankdatei liegen", async () => {
+    const file = s.addFile();
+    const ben = await s.join(file, BEN);
+    s.hub.message(ben.id, change(["verworfen-7f3a"]));
+    s.hub.close(ben.id);
+    s.fire();
+    for (const table of TABLES) expect(s.rows(table, file)).toBe(0);
+
+    s.restart();
+    expect(onDisk("verworfen-7f3a")).toBe(false);
+  });
+
+  it("lässt das Protokoll einer endgültig gelöschten Datei nicht in der Datenbankdatei liegen", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["geloescht-9c1e"]));
+    s.db.delete(nodes).where(eq(nodes.id, file)).run();
+
+    s.restart();
+    expect(onDisk("geloescht-9c1e")).toBe(false);
   });
 });
