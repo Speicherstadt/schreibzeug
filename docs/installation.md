@@ -47,8 +47,9 @@ Schreibzeug along as its “Documents”, signed in through Kontext.
 
 ### The image { #the-image }
 
-The image `tristanteu/schreibzeug` (Docker Hub, also `ghcr.io/speicherstadt/schreibzeug`) is published for amd64 with
-every release (`.github/workflows/release.yml`, from `docker/Dockerfile`).
+The image `tristanteu/schreibzeug` (Docker Hub, also `ghcr.io/speicherstadt/schreibzeug`) is published for amd64 and
+arm64 (an ARM server, a Raspberry Pi with a 64-bit system) with every release
+(`.github/workflows/release.yml`, from `docker/Dockerfile`); Docker picks the right one.
 Releases from before the move to the Speicherstadt organization stay under
 `ghcr.io/firsttris/schreibzeug`, which gets no new versions; switch to Docker Hub or the new name.
 Every release appears under three tags (`firsttris/workflows` `docker-release.yml`): its
@@ -71,8 +72,8 @@ container's file system is read-only except for `/data` and `/tmp`
 (`--read-only --tmpfs /tmp`), the process has no capabilities (`--cap-drop ALL`) and cannot
 gain new privileges (`--security-opt no-new-privileges:true`); with Podman Quadlet
 `ReadOnly=true`, `DropCapability=ALL` and `NoNewPrivileges=true`. The image contains only the
-packages the server loads at runtime, no build tools; CI starts it hardened like this and
-checks that every import of the server resolves (`docker/check-imports.ts`).
+packages the server loads at runtime, no build tools; CI starts it hardened like this, for
+amd64 and arm64, and checks that every import of the server resolves (`docker/check-imports.ts`).
 The image runs on [Wolfi](https://github.com/wolfi-dev/os) instead of
 Debian: current system packages and few known vulnerabilities; the user `bun` keeps uid 1000,
 so existing volumes stay readable.
@@ -85,8 +86,9 @@ docker build -f docker/Dockerfile -t tristanteu/schreibzeug .
 ```
 
 The build downloads the pinned Euro-Office release and generates its fonts with a
-tool for Linux x86_64, so it needs an amd64 machine (or emulation). It works the same
-with Podman.
+tool for Linux x86_64, so that build stage always runs on amd64, also for the arm64 image
+(`--platform linux/arm64`). On an ARM machine every build needs QEMU for it; on an amd64
+machine only the arm64 image does, for its last stage. It works the same with Podman.
 
 ### Without Compose { #without-compose }
 

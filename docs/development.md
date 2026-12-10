@@ -147,7 +147,7 @@ come from [firsttris/workflows](https://github.com/firsttris/workflows) (`bump-v
 | Workflow | What it does |
 |---|---|
 | `bump.yml` | **Actions → Bump version**: the next version, its tag and the release on it |
-| `release.yml` | On a tag `vX.Y.Z`: the checks (unless `main` has run them), the desktop app, the Docker image (`docker/Dockerfile`, amd64) and the GitHub release |
+| `release.yml` | On a tag `vX.Y.Z`: the checks (unless `main` has run them), the desktop app, the Docker image (`docker/Dockerfile`, amd64 and arm64) and the GitHub release |
 | `desktop.yml` | **Actions → Desktop app** builds the desktop app for Windows, macOS and Linux, unsigned for now; also every night on `main` and in pull requests (see [Checks](#checks)), and in every release (the only run that publishes them) |
 | `screenshots.yml` | **Actions → Update screenshots** takes the images for the README and the documentation as well as the references for format fidelity |
 | `engine-pin.yml` | On a Renovate branch that moves the engine or the converter forward: sets `asset` and `sha256` of the new release in `engine/engine.json` and starts the CI on that commit |
