@@ -1,12 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { isInvalidResetLink } from "../api/account";
+import { isInvalidResetLink, PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
-import { PASSWORD_MAX, PASSWORD_MIN, PasswordField } from "./password-field";
+import { PasswordField } from "./password-field";
 
 const ToLogin = () => (
   <Link to="/login" className={`${buttonClass("primary")} self-start no-underline max-sm:h-11`}>
