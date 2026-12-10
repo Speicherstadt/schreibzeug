@@ -29,6 +29,24 @@ const readable = (target: Locator) =>
     return element.getBoundingClientRect().width > 60 && opacity > 0.9;
   });
 
+/**
+ * Whether the focus stays inside the open dialog for a whole second, checked on every frame: a
+ * single look can land before something behind the dialog takes the focus (#211).
+ */
+const focusStaysInDialog = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const end = performance.now() + 1_000;
+        const check = () => {
+          if (!document.querySelector("dialog[open]")?.contains(document.activeElement)) resolve(false);
+          else if (performance.now() > end) resolve(true);
+          else requestAnimationFrame(check);
+        };
+        check();
+      }),
+  );
+
 /** The names in the table, top to bottom. */
 const rowNames = (page: Page) =>
   page
@@ -313,6 +331,7 @@ test.describe("files", () => {
         page.evaluate(() => document.querySelector("dialog[open]")?.contains(document.activeElement)),
       )
       .toBe(true);
+    expect(await focusStaysInDialog(page)).toBe(true);
     await page.keyboard.press("Escape");
     await expect(versions).toBeHidden();
 
