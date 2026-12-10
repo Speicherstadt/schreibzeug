@@ -126,6 +126,7 @@ const loginRoute = createRoute({
         invite={invite}
         mode={mode}
         linkProvider={error === "account_not_linked"}
+        locked={error === "ACCOUNT_LOCKED"}
       />
     );
   },

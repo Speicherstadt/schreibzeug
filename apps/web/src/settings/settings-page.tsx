@@ -17,7 +17,7 @@ const AdminSections = () => {
 
 /**
  * Die Einstellungen der Person: die Sprache, und auf einem Schreibzeug-Server der Platz ihrer
- * Dateien, das Passwort die Zugangsschlüssel und, für Admins, die Konten.
+ * Dateien, das Passwort, die Zugangsschlüssel und, für Admins, die Konten.
  */
 export const SettingsPage = () => {
   const { info } = useFiles();

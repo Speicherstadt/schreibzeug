@@ -21,6 +21,11 @@ export type LoginPageProps = {
    * with the password connects the provider to it right after.
    */
   linkProvider?: boolean | undefined;
+  /**
+   * Die Anmeldung über den Anbieter scheiterte an der Sperre des Kontos: Better Auth kommt mit
+   * `error=ACCOUNT_LOCKED` zurück (api/routes/callback.mjs, apps/server src/auth/auth.ts).
+   */
+  locked?: boolean | undefined;
 };
 
 const Field = ({ label, ...input }: { label: string } & InputHTMLAttributes<HTMLInputElement>) => (
@@ -81,6 +86,7 @@ export const LoginPage = ({
   invite,
   mode: initialMode = "signIn",
   linkProvider = false,
+  locked = false,
 }: LoginPageProps) => {
   const account = useAccount();
   const { info } = useFiles();
@@ -88,7 +94,7 @@ export const LoginPage = ({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(locked ? m.errors_account_locked() : null);
   const [busy, setBusy] = useState(false);
   const connect = Boolean(provider && linkProvider) && mode === "signIn";
 

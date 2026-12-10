@@ -3,12 +3,13 @@ import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import type { Database, Queryable } from "../db/database";
 import { account, accountStatus, nodes, user, versions } from "../db/schema";
 import { fail, ok, type Result } from "../result";
+import { ACCOUNT_POLICY } from "./policy";
 
 /** Better Auths Provider-ID für E-Mail und Passwort (api/routes/sign-up.mjs). */
 const CREDENTIAL = "credential";
 
 /** Die Rolle eines Kontos; ohne Zeile in `account_status` ein gewöhnliches. */
-export const roleOf = (db: Queryable, userId: string): AccountRole =>
+export const accountRoleOf = (db: Queryable, userId: string): AccountRole =>
   db.select({ role: accountStatus.role }).from(accountStatus).where(eq(accountStatus.userId, userId)).get()
     ?.role ?? "user";
 
@@ -71,11 +72,22 @@ export const accountExists = (db: Queryable, userId: string): boolean =>
   Boolean(db.select({ id: user.id }).from(user).where(eq(user.id, userId)).get());
 
 /**
+ * Ob die handelnde Person noch Admin ohne Sperre ist, in derselben Transaktion wie die Änderung:
+ * `requireAdmin` prüfte vor dem Lesen der Anfrage, und zwei Admins könnten sich sonst zugleich
+ * gegenseitig sperren, bis keiner mehr übrig ist.
+ */
+const stillAdmin = (db: Queryable, actor: string): boolean => {
+  const status = statusOf(db, actor);
+  return status?.role === "admin" && !status.lockedAt;
+};
+
+/**
  * Gibt die Admin-Rolle weiter oder nimmt sie. Der letzte Admin, der nicht gesperrt ist, behält sie:
  * sonst könnte niemand mehr Konten verwalten. Prüfen und Ändern in einer Transaktion.
  */
-export const setRole = (db: Database, target: string, role: AccountRole): Result<null> =>
+export const setRole = (db: Database, actor: string, target: string, role: AccountRole): Result<null> =>
   db.transaction((tx) => {
+    if (!stillAdmin(tx, actor)) return fail("forbidden", "admin_only");
     if (!accountExists(tx, target)) return fail("not_found", "account_not_found");
     const before = statusOf(tx, target);
     const activeAdmin = before?.role === "admin" && !before.lockedAt;
@@ -88,11 +100,12 @@ export const setRole = (db: Database, target: string, role: AccountRole): Result
   });
 
 /**
- * Sperrt ein Konto oder gibt es frei. Sich selbst sperrt ein Admin nicht: So bleibt auch immer ein
- * Admin, der nicht gesperrt ist, denn sperren kann nur einer, und der ist es nicht selbst.
+ * Sperrt ein Konto oder gibt es frei. Sich selbst sperrt ein Admin nicht; da nur ein Admin ohne
+ * Sperre sperren kann (`stillAdmin`), bleibt so immer einer übrig.
  */
 export const setLocked = (db: Database, actor: string, target: string, locked: boolean, now = new Date()) =>
   db.transaction((tx): Result<null> => {
+    if (!stillAdmin(tx, actor)) return fail("forbidden", "admin_only");
     if (!accountExists(tx, target)) return fail("not_found", "account_not_found");
     if (locked && target === actor) return fail("conflict", "lock_self");
     const lockedAt = locked ? now : null;
@@ -135,5 +148,5 @@ export const listAccounts = (db: Queryable): ManagedAccount[] =>
       locked: row.locked_at !== null,
       lastSignInAt: row.last_sign_in_at === null ? null : new Date(row.last_sign_in_at).toISOString(),
       usedBytes: row.used,
-      hasPassword: row.has_password === 1,
+      canReset: !ACCOUNT_POLICY.resetLinkNeedsPassword || row.has_password === 1,
     }));

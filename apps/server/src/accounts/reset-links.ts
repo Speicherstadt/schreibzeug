@@ -14,12 +14,20 @@ import { accountExists, hasPassword } from "./status";
 export const RESET_PREFIX = "reset-password:";
 
 /**
+ * Das Präfix der gespeicherten Kennung. Es darf nicht mit `reset-password:` beginnen: Findet Better
+ * Auth den Hash nicht, sucht es auch unter der Kennung, wie sie kam (db/internal-adapter.mjs
+ * findVerificationValue, consumeVerificationValue). Mit demselben Präfix wäre der gespeicherte Wert
+ * selbst ein gültiges Token.
+ */
+const STORED_PREFIX = "reset-password-sha256:";
+
+/**
  * Wie Better Auth die Kennung speichert (`verification.storeIdentifier`, auth.ts): als SHA-256 des
  * Tokens, damit niemand mit Lesezugriff auf die Datenbank Passwörter zurücksetzen kann. Das Präfix
  * bleibt lesbar, damit ein neuer Link die älteren desselben Kontos findet.
  */
 export const hashResetIdentifier = async (identifier: string): Promise<string> =>
-  RESET_PREFIX + createHash("sha256").update(identifier).digest("hex");
+  STORED_PREFIX + createHash("sha256").update(identifier).digest("hex");
 
 /** Legt Better Auth eine Kennung an (internalAdapter.createVerificationValue, mit storeIdentifier). */
 export type StoreVerification = (entry: {
@@ -42,7 +50,7 @@ export const createResetLink = async (
   if (ACCOUNT_POLICY.resetLinkNeedsPassword && !hasPassword(db, userId))
     return fail("conflict", "no_password");
   db.delete(verification)
-    .where(and(like(verification.identifier, `${RESET_PREFIX}%`), eq(verification.value, userId)))
+    .where(and(like(verification.identifier, `${STORED_PREFIX}%`), eq(verification.value, userId)))
     .run();
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(now.getTime() + ACCOUNT_POLICY.resetLinkHours * 3_600_000);

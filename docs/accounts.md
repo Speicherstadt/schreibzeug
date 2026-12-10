@@ -202,8 +202,10 @@ without a row an account is an ordinary one.
 
 Some of this follows assumptions the maintainer still confirms (#153): the oldest account as
 admin, 24 hours for a link and that it signs out everywhere, a locked account's shares and signature
-requests staying as they are, the link only for accounts with a password, and the page staying
-the same with Kontext as sign-in. Those that need code are in `src/accounts/policy.ts`.
+requests and personal access tokens staying as they are, the link only for accounts with a
+password, and the page staying the same with Kontext as sign-in. `src/accounts/policy.ts` lists
+them all; the oldest account as admin lives in `makeFirstAdmin` (`src/accounts/status.ts`) and in
+migration 0009, the others that need code are settings in that file.
 
 ## For administrators { #for-administrators }
 
@@ -239,6 +241,22 @@ What is left to whoever runs the server:
   terminal and so stays out of the shell history. Signed-in devices stay
   signed in. An account that signs in only through Kontext has no password; the script says so
   and changes nothing.
+- **Another admin**: if the only admin is gone or locked out, the operator makes another
+  account admin in the container:
+
+  ```bash
+  docker exec -w /app/apps/server -e EMAIL=anna@example.org schreibzeug bun -e '
+  import { Database } from "bun:sqlite";
+  const db = new Database("/data/schreibzeug.db");
+  db.exec("PRAGMA busy_timeout = 5000");
+  const { changes } = db
+    .query("INSERT INTO account_status (user_id, role) SELECT id, ? FROM user WHERE email = lower(?) ON CONFLICT (user_id) DO UPDATE SET role = excluded.role, locked_at = NULL")
+    .run("admin", process.env.EMAIL);
+  console.log(changes === 1 ? "Admin now." : "No account under this address.");
+  '
+  ```
+
+  It also unlocks the account.
 - **No deleting accounts**: neither the person nor the operator can delete an account in the
   app.
 - **Files are not deleted for good**: the trash is never emptied, so a file in the

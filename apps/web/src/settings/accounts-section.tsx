@@ -42,7 +42,7 @@ const menuOf = (entry: ManagedAccount, self: boolean, act: (action: Action) => v
     entry.role === "admin"
       ? { label: m.accounts_section_remove_admin(), onSelect: () => act({ kind: "role", admin: false }) }
       : { label: m.accounts_section_make_admin(), onSelect: () => act({ kind: "role", admin: true }) },
-    ...(entry.hasPassword
+    ...(entry.canReset
       ? [{ label: m.accounts_section_reset_link(), onSelect: () => act({ kind: "reset" }) }]
       : []),
   ],

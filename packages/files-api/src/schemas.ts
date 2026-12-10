@@ -157,8 +157,8 @@ export const managedAccountSchema = z.object({
   lastSignInAt: z.iso.datetime({ offset: true }).nullable(),
   /** Was die eigenen Dateien belegen, alle Versionen und der Papierkorb eingeschlossen. */
   usedBytes: z.number().int().nonnegative(),
-  /** Ob das Konto ein Passwort hat; nur dann gibt es einen Link zum Zurücksetzen. */
-  hasPassword: z.boolean(),
+  /** Ob es für das Konto einen Link zum Zurücksetzen gibt (apps/server src/accounts/policy.ts). */
+  canReset: z.boolean(),
 });
 
 export const setAccountRoleSchema = z.object({ role: accountRoleSchema });

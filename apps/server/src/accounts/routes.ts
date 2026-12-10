@@ -7,7 +7,7 @@ import type { Database } from "../db/database";
 import { refuse as refuseError, respond, validate } from "../files/routes";
 import { type AuthEnv, refuse } from "../session/context";
 import { createResetLink, type StoreVerification } from "./reset-links";
-import { listAccounts, roleOf, setLocked, setRole } from "./status";
+import { accountRoleOf, listAccounts, setLocked, setRole } from "./status";
 
 export type AccountDeps = {
   db: Database;
@@ -23,7 +23,7 @@ const accountParam = z.object({ id: z.string().min(1).max(64) });
 /** Nur für Admins; davor `requireSession`, so dass ein Zugangsschlüssel nie Konten verwaltet. */
 const requireAdmin = (db: Database) =>
   createMiddleware<AuthEnv>(async (c, next) => {
-    if (roleOf(db, c.var.user.id) !== "admin") return refuse(c, 403, "admin_only");
+    if (accountRoleOf(db, c.var.user.id) !== "admin") return refuse(c, 403, "admin_only");
     await next();
   });
 
@@ -33,14 +33,15 @@ const requireAdmin = (db: Database) =>
  */
 export const accountRoutes = ({ db, storeVerification, signOutEverywhere }: AccountDeps) =>
   new Hono<AuthEnv>()
-    .get("/me", (c) => c.json<Me>({ ...c.var.user, role: roleOf(db, c.var.user.id) }))
+    .get("/me", (c) => c.json<Me>({ ...c.var.user, role: accountRoleOf(db, c.var.user.id) }))
     .use("/admin/*", requireSession, requireAdmin(db))
     .get("/admin/accounts", (c) => c.json(listAccounts(db)))
     .put(
       "/admin/accounts/:id/role",
       validate("param", accountParam),
       validate("json", setAccountRoleSchema),
-      (c) => respond(c, setRole(db, c.req.valid("param").id, c.req.valid("json").role), () => null),
+      (c) =>
+        respond(c, setRole(db, c.var.user.id, c.req.valid("param").id, c.req.valid("json").role), () => null),
     )
     .put(
       "/admin/accounts/:id/lock",
