@@ -65,6 +65,13 @@ The server in the image runs as the unprivileged user `bun` (uid 1000) and write
 for open documents live in the server's memory ([Collaboration](collaboration.md#saving)),
 so a second instance on the same data would not see the editors of the first.
 
+### Health check { #health-check }
+
+`GET /api/health` checks that the database can be read and that the server can write to its
+configured data folder. It returns HTTP 200 when both checks pass or HTTP 503 with the names of
+the failed components. The image uses this endpoint to report container health. Docker Compose
+inherits that check from the image.
+
 ### Hardening { #hardening }
 
 `deploy/compose.yaml` starts the server hardened, and so do the `docker run` examples below: the

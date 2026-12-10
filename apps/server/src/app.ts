@@ -14,6 +14,7 @@ import type { ArchiveConfig } from "./config";
 import { archiveRoutes } from "./files/archive-routes";
 import { importRoutes } from "./files/import-routes";
 import { type FilesDeps, filesRoutes, invitationRoutes } from "./files/routes";
+import { failedHealthChecks } from "./health";
 import { authBodyLimit, defaultBodyLimit } from "./limits";
 import type { AuthEnv } from "./session/context";
 import { signatureRequestRoutes, signingRoutes } from "./signing/routes";
@@ -21,6 +22,7 @@ import { bindSignInSession, openSockets } from "./sockets";
 
 export type AppDeps = FilesDeps & {
   auth: Auth;
+  dataDir: string;
   /** What the web app needs to know before signing in (sign-in through Kontext, the frame). */
   info?: ServerInfo;
   /** Requests from Kontext on someone's behalf (auth/bearer.ts); absent: sessions only. */
@@ -63,6 +65,7 @@ export const createApp = ({
   log = console.error,
   collab,
   auth,
+  dataDir,
   info = { mode: "server" },
   bearer,
   agent = createAgentHub(),
@@ -73,11 +76,14 @@ export const createApp = ({
   archiveTimeoutMs,
   ...deps
 }: AppDeps) => {
-  // A socket is checked when it opens; after a change to who may open what, the open ones again.
+  // Sockets werden beim Öffnen und bei Änderungen ihrer Zugriffsrechte geprüft.
   const sockets = openSockets({ db: deps.db, ...(collab ? { collab: collab.hub } : {}), agent, log });
   return new Hono<AuthEnv>()
     .basePath("/api")
-    .get("/health", (c) => c.json({ ok: true }))
+    .get("/health", async (c) => {
+      const failed = await failedHealthChecks(deps.db, dataDir);
+      return failed.length ? c.json({ ok: false, failed }, 503) : c.json({ ok: true });
+    })
     .get("/info", (c) => c.json(withArchive(info, archive)))
     .on(["GET", "POST"], "/auth/*", authBodyLimit, (c) => auth.handler(c.req.raw))
     .use(defaultBodyLimit)

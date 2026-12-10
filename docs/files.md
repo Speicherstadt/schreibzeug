@@ -217,7 +217,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `POST /files/:id/versions/:number/restore` | Make an older version the newest again (as a new version; the ones in between stay) |
 | `PATCH /files/:id/versions/:number` | `{ "kept": true }` protects a version from [thinning](#versions), `false` releases it again (edit) |
 | `POST /files/:id/archive` | Sends the newest version as PDF/A and/or the file itself to the archive and keeps it (edit), [below](#saving-to-an-archive) |
-| `GET /health` | `{ "ok": true }` |
+| `GET /health` | `{ "ok": true }` on HTTP 200. On the hosted server, HTTP 503 returns `{ "ok": false, "failed": [...] }` with one or both component names (`database`, `dataDir`). See [Health check](installation.md#health-check). |
 | `GET /info` | `{ "mode": "server" }`, with `oidc: { name }` if a sign-in provider is set up, `embedOrigin` if a website may show the app in a frame ([Kontext](kontext.md)), and `archive: { name? }` if documents can be [saved to an archive](#saving-to-an-archive); the local server of the desktop app answers `{ "mode": "local", "rootName" }` ([Desktop app](desktop.md#files-on-this-computer)). **No session needed** |
 
 More routes, described where they belong:

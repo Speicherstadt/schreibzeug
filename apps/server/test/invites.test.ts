@@ -127,6 +127,7 @@ describe("sign-up with a link", () => {
       const app = createApp({
         auth: closed,
         db: fresh.db,
+        dataDir: fresh.dataDir,
         blobs: createBlobStore(fresh.dataDir),
         maxUploadBytes: 1024,
         disk: async () => null,
