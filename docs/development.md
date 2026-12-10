@@ -52,8 +52,11 @@ of the desktop app and a validation of the e-invoices against EN 16931 and PDF/A
 requests and changes only to Markdown or `docs/` don't start it; “Ready for review” does. The Rust
 checks only run in a pull request if it changes `apps/desktop/` or `ci.yml` (they need GTK from the
 runners' Ubuntu mirror, which sometimes takes ten minutes); on `main` and before a release, always.
-The installers themselves are built by `desktop.yml` every night on `main` and in a pull request
-that changes `apps/desktop/`, `apps/local/` or that workflow, so a failing build on Windows, macOS
+The specs of the main flows also run in Firefox and WebKit, every night on `main`
+(`browsers.yml`, [its latest runs](https://github.com/Speicherstadt/schreibzeug/actions/workflows/browsers.yml?query=branch%3Amain));
+a failure there becomes an issue of its own. Comparing pictures (format fidelity, screenshots)
+stays with Chromium. The installers themselves are built by `desktop.yml` every night on `main`
+and in a pull request that changes `apps/desktop/`, `apps/local/` or that workflow, so a failing build on Windows, macOS
 or Linux shows before the tag; before a release, its last run on `main` should be green.
 
 `checks` ([firsttris/workflows](https://github.com/firsttris/workflows#checks), configured in `checks.json`)
@@ -78,6 +81,7 @@ All scripts of the root `package.json`:
 | `format` | Biome with `--write`: fixes the formatting and whatever else it can |
 | `test`, `test:watch` | Vitest once, with the check that every interface text exists in German and English; Vitest watching the files |
 | `test:e2e` | Playwright, the projects `chromium` (the specs) and `fidelity`; a spec path after it runs only that spec |
+| `test:browsers` | Playwright, the projects `firefox` and `webkit`: the specs of the main flows in those browsers (`otherBrowserSpecs` in `e2e/playwright.config.ts`); `bunx playwright install firefox webkit` once |
 | `test:fidelity`, `fidelity:update` | Only the format fidelity project; the same, with new reference images |
 | `screenshots` | The images in `docs/screenshots` (`e2e/screenshots.shot.ts`) |
 | `test-files` | Rewrites the test documents in `test-files/` (`test-files/make.ts`) |
@@ -149,6 +153,7 @@ come from [firsttris/workflows](https://github.com/firsttris/workflows) (`bump-v
 | `bump.yml` | **Actions → Bump version**: the next version, its tag and the release on it |
 | `release.yml` | On a tag `vX.Y.Z`: the checks (unless `main` has run them), the desktop app, the Docker image (`docker/Dockerfile`, amd64 and arm64) and the GitHub release |
 | `desktop.yml` | **Actions → Desktop app** builds the desktop app for Windows, macOS and Linux, unsigned for now; also every night on `main` and in pull requests (see [Checks](#checks)), and in every release (the only run that publishes them) |
+| `browsers.yml` | **Actions → Browsers** runs the specs of the main flows in Firefox and WebKit; every night on `main` and in a pull request that changes the workflow (see [Checks](#checks)) |
 | `screenshots.yml` | **Actions → Update screenshots** takes the images for the README and the documentation as well as the references for format fidelity |
 | `engine-pin.yml` | On a Renovate branch that moves the engine or the converter forward: sets `asset` and `sha256` of the new release in `engine/engine.json` and starts the CI on that commit |
 | `docs.yml` | Publishes this documentation and the [demo](#the-demo) on every push to `main` to GitHub Pages (a pull request that changes `docs/` only builds the documentation): in English, one file per page (`docs/x.md`). Former addresses under `/de/` redirect to the same page (`redirect_maps` in `mkdocs.yml`). The home page is the tour in pictures, `overview.md` the overview. It is built with [Zensical](https://zensical.org/), the successor of MkDocs Material. The `privacy` plugin downloads fonts and other external files at build time, so the site loads nothing from Google Fonts or a CDN; the footer links the Impressum (legal notice) and privacy policy (`copyright` in `mkdocs.yml`) |
