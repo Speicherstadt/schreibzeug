@@ -3,9 +3,13 @@ import { PageHeader } from "../files/page";
 import { m } from "../paraglide/messages";
 import { AccessTokens } from "./access-tokens";
 import { LanguageSection } from "./language-section";
+import { PasswordSection } from "./password-section";
 import { StorageSection } from "./storage-section";
 
-/** The person's settings: the language, and on a Schreibzeug server the room their files take and the access tokens. */
+/**
+ * Die Einstellungen der Person: die Sprache, und auf einem Schreibzeug-Server der Platz ihrer
+ * Dateien, das Passwort und die Zugangsschlüssel.
+ */
 export const SettingsPage = () => {
   const { info } = useFiles();
   return (
@@ -15,6 +19,7 @@ export const SettingsPage = () => {
       {info.mode === "server" && (
         <>
           <StorageSection />
+          <PasswordSection />
           <AccessTokens />
         </>
       )}
