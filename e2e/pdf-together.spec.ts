@@ -63,8 +63,7 @@ const fieldState = async (page: Page, name: string) => {
  * (word/Editor/CollaborativeEditing.js OnEnd_CheckLock, das pdf/src/CollaborativeEditing.js erbt;
  * docs/pdf.md „Together“); deshalb wartet die nächste Taste, bis die letzte im Feld steht und die
  * Antwort da ist. Es fragt oft nach statt zunehmend seltener, damit die Tasten so schnell folgen,
- * wie das Relay es zulässt: Die App speichert etwa drei Sekunden nach der ersten Taste von selbst,
- * und dieses Speichern beendet die Bearbeitung des Felds (#199).
+ * wie das Relay es zulässt.
  */
 const typeIntoField = async (page: Page, name: string, text: string) => {
   for (const [index, key] of [...text].entries()) {

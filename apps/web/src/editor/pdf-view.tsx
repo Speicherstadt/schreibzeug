@@ -66,7 +66,7 @@ export const PdfView = ({
     openPdfDocument,
     initialPdfState,
   );
-  const saving = useDocumentSave(editor, state, onSave, file.readOnly);
+  const saving = useDocumentSave(editor, state, onSave, file.readOnly, editor?.fillingInForm);
   const archive = useArchive({
     fileId,
     name,
