@@ -33,7 +33,8 @@ export const last = (messages: Message[], type: string) => messages.filter((m) =
 /** Die Tabellen des Protokolls (Migration 0009). */
 export const TABLES = ["collab_sessions", "collab_session_ids", "collab_changes"] as const;
 
-export const startJournaled = async () => {
+/** `loadBudget`: wie viele Bytes Protokoll der Hub beim Start höchstens lädt (limits.ts LOAD_BUDGET_BYTES). */
+export const startJournaled = async ({ loadBudget }: { loadBudget?: number } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), "schreibzeug-journal-"));
   const path = join(dir, "schreibzeug.db");
   let connection = connect(path);
@@ -56,7 +57,7 @@ export const startJournaled = async () => {
           timer.cancelled = true;
         };
       },
-      journal: createJournal(connection.db, (...args) => logged.push(args)),
+      journal: createJournal(connection.db, (...args) => logged.push(args), loadBudget),
     });
   let hub = makeHub();
 

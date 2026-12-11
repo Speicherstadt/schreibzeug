@@ -1,0 +1,87 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { LOAD_BUDGET_BYTES, LOG_LIMITS } from "../src/collab/limits";
+import { ANNA, change, type Journaled, last, startJournaled, TABLES } from "./journal-harness";
+
+/**
+ * Beim Start lädt der Hub höchstens LOAD_BUDGET_BYTES an Protokollen, die zuletzt geänderten
+ * Sitzungen zuerst; der Rest bleibt in der Datenbank, bis seine Wartezeit abläuft.
+ */
+
+const KIB = 1024;
+let s: Journaled;
+afterEach(() => s.stop());
+
+/** Eine Sitzung mit einer ungespeicherten Änderung von `bytes` Zeichen, eine Minute nach der vorigen. */
+const sessionWith = async (bytes: number) => {
+  const file = s.addFile(`datei-${crypto.randomUUID()}.docx`);
+  const anna = await s.join(file, ANNA);
+  s.advance(60_000);
+  // Als JSON gespeichert: zwei Anführungszeichen mehr.
+  s.hub.message(anna.id, change(["x".repeat(bytes - 2)]));
+  return { file, anna };
+};
+
+const loadedBytes = (files: string[]) =>
+  files
+    .flatMap((file) => s.hub.session(file)?.changes ?? [])
+    .reduce((sum, { change: text }) => sum + text.length, 0);
+
+describe("das Laden beim Start", () => {
+  it("bleibt im Budget und lädt die zuletzt geänderten Sitzungen zuerst", async () => {
+    s = await startJournaled({ loadBudget: 250 * KIB });
+    const oldest = await sessionWith(100 * KIB);
+    const middle = await sessionWith(100 * KIB);
+    const newest = await sessionWith(100 * KIB);
+
+    s.restart();
+    expect(s.hub.session(newest.file)).toBeDefined();
+    expect(s.hub.session(middle.file)).toBeDefined();
+    expect(s.hub.session(oldest.file)).toBeUndefined();
+    expect(loadedBytes([oldest.file, middle.file, newest.file])).toBeLessThanOrEqual(250 * KIB);
+    // Nicht geladen heißt nicht gelöscht: Die Zeilen bleiben bis zum Ende der Wartezeit.
+    expect(s.rows("collab_changes", oldest.file)).toBe(1);
+  });
+
+  it("stellt geladene Sitzungen wieder her und antwortet nicht geladenen mit 4004", async () => {
+    s = await startJournaled({ loadBudget: 150 * KIB });
+    const older = await sessionWith(100 * KIB);
+    const newer = await sessionWith(100 * KIB);
+
+    s.restart();
+    const loaded = await s.comeBack(newer.file, ANNA, newer.anna.id);
+    expect(last(loaded.messages, "auth")).toMatchObject({ result: 1 });
+    const skipped = await s.comeBack(older.file, ANNA, older.anna.id);
+    expect(last(skipped.messages, "error")).toMatchObject({ code: 4004 });
+    // Die neue Sitzung der Datei ersetzt das alte Protokoll.
+    expect(s.rows("collab_changes", older.file)).toBe(0);
+  });
+
+  it("räumt nicht geladene Sitzungen nach der Wartezeit weg", async () => {
+    s = await startJournaled({ loadBudget: 150 * KIB });
+    const older = await sessionWith(100 * KIB);
+    const newer = await sessionWith(100 * KIB);
+
+    s.restart();
+    s.fire();
+    for (const table of TABLES) {
+      expect(s.rows(table, older.file)).toBe(0);
+      expect(s.rows(table, newer.file)).toBe(0);
+    }
+  });
+
+  it("gelingt mit vielen und mit übergroßen Protokollen", async () => {
+    s = await startJournaled({ loadBudget: 64 * KIB });
+    const files = [];
+    for (let i = 0; i < 40; i++) files.push((await sessionWith(10 * KIB)).file);
+    const huge = await sessionWith(200 * KIB);
+
+    s.restart();
+    expect(s.hub.session(huge.file)).toBeUndefined();
+    expect(files.filter((file) => s.hub.session(file)).length).toBe(6);
+    expect(loadedBytes([...files, huge.file])).toBeLessThanOrEqual(64 * KIB);
+  });
+
+  it("lädt mit dem eingestellten Budget jedes einzelne Protokoll bis zu seiner Obergrenze", () => {
+    expect(LOAD_BUDGET_BYTES).toBeGreaterThanOrEqual(LOG_LIMITS.bytes);
+  });
+});
