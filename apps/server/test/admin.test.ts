@@ -457,21 +457,31 @@ describe("an admin who was locked or lost the role meanwhile", () => {
   });
 });
 
-describe("migration 0009", () => {
-  it("makes the oldest account admin and keeps the last sign-in its sessions show", async () => {
+describe("migration 0010", () => {
+  /** Die Migrationen bis `before` (ohne sie), wie sie eine Installation schon angewandt hat. */
+  const databaseUpTo = async (dir: string, before: number) => {
+    const folder = join(dir, "drizzle");
+    await cp(join(import.meta.dirname, "../drizzle"), folder, { recursive: true });
+    const journalPath = join(folder, "meta/_journal.json");
+    const journal = JSON.parse(await readFile(journalPath, "utf8"));
+    await writeFile(
+      journalPath,
+      JSON.stringify({ ...journal, entries: journal.entries.filter((e: { idx: number }) => e.idx < before) }),
+    );
+    const connection = connect(join(dir, "alt.db"));
+    migrate(connection.db, { migrationsFolder: folder });
+    return connection;
+  };
+  const tables = (db: ReturnType<typeof connect>["db"]) =>
+    db.all<{ name: string }>(sql`select name from sqlite_master where type = 'table'`).map((row) => row.name);
+
+  it("reaches a database on the state before it (0009_collab_journal applied) at its next start", async () => {
     const dir = await mkdtemp(join(tmpdir(), "schreibzeug-migration-"));
     try {
-      const folder = join(dir, "drizzle");
-      await cp(join(import.meta.dirname, "../drizzle"), folder, { recursive: true });
-      const journalPath = join(folder, "meta/_journal.json");
-      const journal = JSON.parse(await readFile(journalPath, "utf8"));
-      await writeFile(
-        journalPath,
-        JSON.stringify({ ...journal, entries: journal.entries.filter((e: { idx: number }) => e.idx < 9) }),
-      );
-      const connection = connect(join(dir, "alt.db"));
+      const connection = await databaseUpTo(dir, 10);
       const { db } = connection;
-      migrate(db, { migrationsFolder: folder });
+      expect(tables(db)).toContain("collab_sessions");
+      expect(tables(db)).not.toContain("account_status");
       // In der Reihenfolge des Anlegens nicht die älteste zuerst.
       db.run(sql`insert into user (id, name, email, email_verified, created_at, updated_at) values
                  ('jung', 'Jung', 'jung@example.org', 0, 3000, 3000),
@@ -484,6 +494,27 @@ describe("migration 0009", () => {
       const rows = db.select().from(accountStatus).all();
       expect(rows.filter((row) => row.role === "admin").map((row) => row.userId)).toEqual(["alt"]);
       expect(rows.find((row) => row.userId === "jung")?.lastSignInAt?.getTime()).toBe(7000);
+      connection.close();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("runs with all the others on a new database, each once", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "schreibzeug-migration-"));
+    try {
+      const connection = connect(join(dir, "neu.db"));
+      const { db } = connection;
+      migrateDatabase(db);
+      migrateDatabase(db);
+      const journal = JSON.parse(
+        await readFile(join(import.meta.dirname, "../drizzle/meta/_journal.json"), "utf8"),
+      ) as { entries: unknown[] };
+      const applied = db.all<{ n: number }>(sql`select count(*) as n from __drizzle_migrations`)[0]?.n;
+      expect(applied).toBe(journal.entries.length);
+      expect(tables(db)).toEqual(expect.arrayContaining(["account_status", "collab_sessions"]));
+      // Ohne Konten macht sie niemanden zum Admin; das erste Konto wird es bei der Anmeldung.
+      expect(db.select().from(accountStatus).all()).toEqual([]);
       connection.close();
     } finally {
       await rm(dir, { recursive: true, force: true });
