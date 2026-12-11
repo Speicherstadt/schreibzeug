@@ -51,6 +51,33 @@ const imageUrls = async (page: Page): Promise<string[]> => {
 };
 
 /**
+ * Das Textfeld, das in der Folie einer Seite bearbeitet wird: sein Text und der markierte Teil, ohne
+ * Zeilenende; null, solange kein Textfeld bearbeitet wird (slide/Editor/Format/Presentation.js
+ * GetCurrentController, word/Editor/DocumentContent.js GetSelectedText, DocumentContentBase.js
+ * GetText); nur für Tests.
+ */
+const textBoxState = async (page: Page): Promise<{ text: string; selected: string } | null> => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame.evaluate(() => {
+    type Content = { GetText(pr: object): string; GetSelectedText(clear: boolean, pr: object): string };
+    const engine = (
+      window as unknown as {
+        editor?: {
+          WordControl: {
+            m_oLogicDocument: { GetCurrentController(): { getTargetDocContent(): Content | null } | null };
+          };
+        };
+      }
+    ).editor;
+    const content = engine?.WordControl.m_oLogicDocument.GetCurrentController()?.getTargetDocContent();
+    if (!content) return null;
+    const line = (value: string) => value.replace(/\r?\n$/, "");
+    return { text: line(content.GetText({})), selected: line(content.GetSelectedText(false, {})) };
+  });
+};
+
+/**
  * Types at the start of the document. The page comes to the front first: of two windows only the
  * front one gets keys into the engine.
  */
@@ -257,15 +284,29 @@ test("two people edit different parts of one slide", async ({ page, browser }, t
   const fileId = url.split("/").at(-1) as string;
   const ben = await openAs(browser, url, testInfo);
 
-  /** Clicks into a text box of the slide shown (at a share of its height) and replaces its text. */
+  /**
+   * Klickt in ein Textfeld der gezeigten Folie (bei einem Anteil ihrer Höhe) und ersetzt seine eine
+   * Zeile. Jeder Schritt wartet auf die Engine: Feld in Bearbeitung, Zeile markiert, Text drin.
+   * Pos1 und Umschalt+Ende markieren die Zeile; Strg+A tut in einer Folie nichts, weil die Tabelle
+   * der Tastenkürzel der Engine dort leer ist (#200).
+   */
   const replaceText = async (who: Page, heightShare: number, text: string) => {
     await who.bringToFront();
     const frame = who.getByTestId("engine-frame");
     const box = await frame.boundingBox();
     if (!box) throw new Error("The engine frame is not visible.");
     await frame.click({ position: { x: 260 + (box.width - 260) / 2, y: box.height * heightShare } });
-    await who.keyboard.press("Control+A");
+    await expect.poll(() => textBoxState(who)).not.toBeNull();
+    await who.keyboard.press("Home");
+    await who.keyboard.press("Shift+End");
+    await expect
+      .poll(async () => {
+        const state = await textBoxState(who);
+        return state !== null && state.selected !== "" && state.selected === state.text;
+      })
+      .toBe(true);
     await who.keyboard.type(text);
+    await expect.poll(() => textBoxState(who)).toEqual({ text, selected: "" });
   };
 
   await replaceText(page, 0.4, "Annas Titel");
@@ -276,7 +317,7 @@ test("two people edit different parts of one slide", async ({ page, browser }, t
       timeout: 45_000,
       intervals: [1_000],
     })
-    .toMatch(/Annas Titel[\s\S]*Bens Untertitel/);
+    .toMatch(/<a:t>Annas Titel<\/a:t>[\s\S]*<a:t>Bens Untertitel<\/a:t>/);
   expect([...errors, ...ben.errors].filter((line) => line.includes("[engine]"))).toEqual([]);
 });
 
