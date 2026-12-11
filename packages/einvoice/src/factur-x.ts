@@ -17,16 +17,13 @@ import {
   totalsOf,
 } from "./draft";
 import type { BasisPoints, Cents, Millis } from "./types";
-import { xmlChars } from "./xml-text";
+import { xmlText as text } from "./xml-text";
 
 /*
  * Factur-X / ZUGFeRD 2 im Profil EN 16931 ("COMFORT"): der Entwurf übersetzt in das EN-16931-Modell
  * von @speicherstadt/einvoice (Namen nach UBL, EN 16931-3-2, Beträge als fertige Dezimalzahlen),
  * das Paket schreibt daraus das CII (UN/CEFACT D16B) in der Reihenfolge seines Schemas.
  */
-
-/** Ohne Zeichen, die XML 1.0 nicht kennt, ohne Leerraum an den Enden; was leer ist, lässt das Paket weg. */
-const text = (value: string | undefined): string => xmlChars(value ?? "").trim();
 
 const compact = (value: string): string => value.replace(/\s+/g, "").toUpperCase();
 

@@ -183,6 +183,45 @@ describe("draftProblems", () => {
     expect(draftProblems({ ...draft, issueDate: "2028-02-29" })).toEqual([]);
   });
 
+  it("asks for the country prefix of a VAT ID, of seller and buyer (BR-CO-09)", () => {
+    const draft = sampleDraft();
+    expect(
+      draftProblems({
+        ...draft,
+        seller: { ...draft.seller, vatId: "123456789" },
+        buyer: { ...draft.buyer, vatId: "1 23456789" },
+      }),
+    ).toEqual([
+      "USt-IdNr. des Rechnungsstellers beginnt nicht mit dem Länderkürzel (z. B. DE123456789).",
+      "USt-IdNr. des Empfängers beginnt nicht mit dem Länderkürzel (z. B. DE123456789).",
+    ]);
+    // Written without spaces and in capitals; Greece's VAT IDs begin with EL.
+    for (const vatId of ["DE 123 456 789", "de123456789", "EL123456789"]) {
+      expect(draftProblems({ ...draft, buyer: { ...draft.buyer, vatId } })).toEqual([]);
+    }
+  });
+
+  it("counts a field as empty when it is only characters XML 1.0 has not (BR-06)", () => {
+    const draft = sampleDraft();
+    expect(
+      draftProblems({
+        ...draft,
+        number: "\u0001",
+        seller: { ...draft.seller, name: "\u0001\u0002", vatId: "\u000B", taxNumber: "\uFFFF" },
+        buyer: { ...draft.buyer, street: "\u0008" },
+        lines: draft.lines.map((line, index) =>
+          index === 0 ? { ...line, description: "\u0001 \u0002" } : line,
+        ),
+      }),
+    ).toEqual([
+      "Die Rechnungsnummer fehlt.",
+      "Name des Rechnungsstellers fehlt.",
+      "Der Rechnungssteller braucht eine USt-IdNr. oder eine Steuernummer.",
+      "Anschrift des Empfängers ist unvollständig (Straße, PLZ, Ort).",
+      "Position 1 hat keine Beschreibung.",
+    ]);
+  });
+
   it("refuses a negative unit price, which EN 16931 forbids (BR-27)", () => {
     const draft = sampleDraft();
     const discount = {
