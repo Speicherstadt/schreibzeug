@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type InputHTMLAttributes, useState } from "react";
+import { PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
@@ -20,6 +21,11 @@ export type LoginPageProps = {
    * with the password connects the provider to it right after.
    */
   linkProvider?: boolean | undefined;
+  /**
+   * Die Anmeldung über den Anbieter scheiterte an der Sperre des Kontos: Better Auth kommt mit
+   * `error=ACCOUNT_LOCKED` zurück (api/routes/callback.mjs, apps/server src/auth/auth.ts).
+   */
+  locked?: boolean | undefined;
 };
 
 const Field = ({ label, ...input }: { label: string } & InputHTMLAttributes<HTMLInputElement>) => (
@@ -80,6 +86,7 @@ export const LoginPage = ({
   invite,
   mode: initialMode = "signIn",
   linkProvider = false,
+  locked = false,
 }: LoginPageProps) => {
   const account = useAccount();
   const { info } = useFiles();
@@ -87,7 +94,7 @@ export const LoginPage = ({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(locked ? m.errors_account_locked() : null);
   const [busy, setBusy] = useState(false);
   const connect = Boolean(provider && linkProvider) && mode === "signIn";
 
@@ -154,7 +161,8 @@ export const LoginPage = ({
             label={m.login_page_password()}
             name="password"
             type="password"
-            minLength={signingUp ? 12 : undefined}
+            minLength={signingUp ? PASSWORD_MIN : undefined}
+            maxLength={signingUp ? PASSWORD_MAX : undefined}
             autoComplete={signingUp ? "new-password" : "current-password"}
           />
           {error && (

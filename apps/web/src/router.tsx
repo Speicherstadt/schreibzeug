@@ -13,6 +13,7 @@ import { z } from "zod";
 import { UserProvider } from "./account/context";
 import { InvitePage } from "./account/invite-page";
 import { LoginPage } from "./account/login-page";
+import { ResetPage } from "./account/reset-page";
 import type { Account } from "./api/account";
 import { EditPage } from "./editor/edit-page";
 import { EmbedBridge } from "./embed/bridge";
@@ -125,6 +126,7 @@ const loginRoute = createRoute({
         invite={invite}
         mode={mode}
         linkProvider={error === "account_not_linked"}
+        locked={error === "ACCOUNT_LOCKED"}
       />
     );
   },
@@ -135,6 +137,13 @@ const inviteRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/invite/$token",
   component: () => <InvitePage token={inviteRoute.useParams().token} />,
+});
+
+/** Ein Link zum Zurücksetzen des Passworts, den ein Admin weitergab: ohne Anmeldung (account/reset-page.tsx). */
+const resetRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/reset/$token",
+  component: () => <ResetPage token={resetRoute.useParams().token} />,
 });
 
 /** A link to sign a PDF: for someone without an account, never behind the sign-in (signing/sign-page.tsx). */
@@ -205,6 +214,7 @@ const openRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   inviteRoute,
+  resetRoute,
   signRoute,
   signedInRoute.addChildren([
     shellRoute.addChildren([

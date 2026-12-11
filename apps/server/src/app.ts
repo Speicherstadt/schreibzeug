@@ -1,11 +1,12 @@
 import { apiError, type ServerInfo } from "@schreibzeug/files-api";
 import { Hono } from "hono";
 import type { UpgradeWebSocket } from "hono/ws";
+import { accountRoutes } from "./accounts/routes";
 import { type AgentHub, createAgentHub } from "./agent/hub";
 import { agentRoutes, agentSocketRoutes } from "./agent/routes";
 import type { Auth } from "./auth/auth";
 import type { Bearer } from "./auth/bearer";
-import { bearerToken, requireSession, requireUser } from "./auth/middleware";
+import { bearerToken, requireUser } from "./auth/middleware";
 import { requireTrustedOrigin } from "./auth/origin";
 import { tokenRoutes } from "./auth/token-routes";
 import type { Hub } from "./collab/hub";
@@ -16,7 +17,7 @@ import { importRoutes } from "./files/import-routes";
 import { type FilesDeps, filesRoutes, invitationRoutes } from "./files/routes";
 import { failedHealthChecks } from "./health";
 import { authBodyLimit, defaultBodyLimit } from "./limits";
-import type { AuthEnv } from "./session/context";
+import { type AuthEnv, requireSession } from "./session/context";
 import { signatureRequestRoutes, signingRoutes } from "./signing/routes";
 import { bindSignInSession, openSockets } from "./sockets";
 
@@ -99,6 +100,20 @@ export const createApp = ({
     .use(requireUser(auth, deps.db, bearer))
     .use(requireTrustedOrigin(trustedOrigins))
     .route("/", tokenRoutes(deps))
+    .route(
+      "/",
+      accountRoutes({
+        db: deps.db,
+        storeVerification: async (entry) =>
+          (await auth.$context).internalAdapter.createVerificationValue(entry),
+        // Better Auth löscht jede Sitzung einzeln und ruft dabei den Hook, der ihre Sockets schließt
+        // (auth.ts); die übrigen Sockets der Person schließt userSignedOut.
+        signOutEverywhere: async (userId) => {
+          await (await auth.$context).internalAdapter.deleteUserSessions(userId);
+          sockets.userSignedOut(userId);
+        },
+      }),
+    )
     .route("/", filesRoutes({ ...deps, relay: collab?.hub, onAccessChange: sockets.accessChanged }))
     .route(
       "/",

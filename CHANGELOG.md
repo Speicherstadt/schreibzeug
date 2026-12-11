@@ -11,8 +11,16 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   database as they come. After a restart, open editors reconnect and go on instead of reopening
   the document, and changes no saved version holds yet are not lost. The database gets three
   tables on the first start (migration 0009); nothing to do.
+- **Accounts**: everyone with a password changes it in the settings; that signs out their other
+  devices, personal access tokens stay valid. The first account of a server is admin: admins see
+  “Accounts” in the settings, lock and unlock accounts (a locked account is out everywhere, also
+  with an access token or through Kontext), pass on the admin role and make a link to reset
+  someone's password, which they pass on themselves; it works once and for 24 hours.
 - **Image for arm64**: `tristanteu/schreibzeug` runs on ARM servers and on a Raspberry Pi with a
   64-bit system, without emulation. Docker picks the right one; nothing to change.
+
+**Upgrading:** the update makes the oldest account of the server admin. To have someone else as
+admin, that admin passes the role on in the settings.
 
 ## 0.1.32 – 2026-12-07
 

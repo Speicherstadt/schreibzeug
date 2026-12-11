@@ -5,7 +5,7 @@ import {
   type TokenScope,
 } from "@schreibzeug/files-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, X } from "lucide-react";
+import { KeyRound, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
@@ -13,6 +13,7 @@ import { claudeCommand, tokenKeys } from "../api/tokens";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { CopyLine } from "../ui/copy-line";
 import { Select } from "../ui/select";
 
 type Days = (typeof TOKEN_DAYS)[number] | null;
@@ -25,38 +26,6 @@ const DAYS_TEXT = (days: Days) =>
   days === null ? m.access_tokens_unlimited() : m.access_tokens_days({ count: String(days) });
 const inputClass =
   "h-9 min-w-0 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 text-sm outline-none focus:border-[var(--foreground)]";
-
-/** Copies a text, and says so for a moment. */
-const CopyButton = ({ text, label }: { text: string; label: string }) => {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Button
-      variant="ghost"
-      aria-label={label}
-      onClick={async () => {
-        await navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
-    >
-      {copied ? <Check size={15} /> : <Copy size={15} />}
-    </Button>
-  );
-};
-
-/** A line to copy: the token, or the command that connects Claude Code. */
-const CopyLine = ({ label, value }: { label: string; value: string }) => (
-  <div className="flex items-center gap-2">
-    <input
-      readOnly
-      aria-label={label}
-      value={value}
-      onFocus={(event) => event.currentTarget.select()}
-      className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 font-mono text-xs outline-none"
-    />
-    <CopyButton text={value} label={m.access_tokens_copy({ label })} />
-  </div>
-);
 
 /** The token just made: shown this once, with the command to connect Claude Code. */
 const NewToken = ({ created, onClose }: { created: CreatedAccessToken; onClose: () => void }) => {

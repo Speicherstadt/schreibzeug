@@ -1,56 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type FormEvent, type InputHTMLAttributes, type Ref, useId, useRef, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { useAccount } from "../account/context";
-import { isWrongPassword } from "../api/account";
+import { PasswordField } from "../account/password-field";
+import { isWrongPassword, PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
-
-/**
- * Die Grenzen des Servers (@speicherstadt/auth-baseline PASSWORD_MIN, PASSWORD_MAX), schon im Browser
- * geprüft: Ein zu kurzes Passwort kostet so keinen der wenigen Versuche je zehn Sekunden.
- */
-const PASSWORD_MIN = 12;
-const PASSWORD_MAX = 128;
-
-const inputClass =
-  "h-9 max-sm:h-11 min-w-0 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-red-500";
-
-type FieldProps = {
-  label: string;
-  hint?: string;
-  /** Die Fehlermeldung, die zu diesem Feld gehört: Das Feld ist dann ungültig und verweist auf sie. */
-  errorId?: string | undefined;
-  ref?: Ref<HTMLInputElement>;
-} & InputHTMLAttributes<HTMLInputElement>;
-
-const Field = ({ label, hint, errorId, ref, ...input }: FieldProps) => {
-  const id = useId();
-  const describedBy = [hint ? `${id}-hint` : null, errorId ?? null].filter(Boolean).join(" ");
-  // Der Hinweis steht außerhalb des Labels: Ein Screenreader liest ihn nach dem Namen, nicht als Teil davon.
-  return (
-    <div className="flex flex-col gap-1 text-sm">
-      <label htmlFor={id} className="font-medium">
-        {label}
-      </label>
-      <input
-        ref={ref}
-        id={id}
-        type="password"
-        required
-        className={inputClass}
-        aria-invalid={errorId ? true : undefined}
-        aria-describedby={describedBy || undefined}
-        {...input}
-      />
-      {hint && (
-        <span id={`${id}-hint`} className="text-xs text-[var(--muted-foreground)]">
-          {hint}
-        </span>
-      )}
-    </div>
-  );
-};
 
 /** Was die Person eingibt; das neue Passwort zweimal, damit ein Tippfehler sie nicht aussperrt. */
 const EMPTY = { current: "", next: "", repeat: "" };
@@ -93,7 +48,7 @@ const ChangeForm = () => {
   const error = mismatch ? m.password_section_mismatch() : change.isError ? change.error.message : null;
   return (
     <form onSubmit={submit} className="flex max-w-sm flex-col gap-3">
-      <Field
+      <PasswordField
         ref={currentRef}
         label={m.password_section_current()}
         autoComplete="current-password"
@@ -101,7 +56,7 @@ const ChangeForm = () => {
         value={values.current}
         onChange={set("current")}
       />
-      <Field
+      <PasswordField
         label={m.password_section_new()}
         hint={m.password_section_new_hint({ min: String(PASSWORD_MIN) })}
         autoComplete="new-password"
@@ -110,7 +65,7 @@ const ChangeForm = () => {
         value={values.next}
         onChange={set("next")}
       />
-      <Field
+      <PasswordField
         ref={repeatRef}
         label={m.password_section_repeat()}
         autoComplete="new-password"

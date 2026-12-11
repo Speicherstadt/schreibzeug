@@ -24,10 +24,10 @@ docker compose -f deploy/compose.yaml up -d schreibzeug   # only Schreibzeug, on
 ```
 
 Create the first account before the server can be reached from outside: on a closed server
-only the first account can be created freely, by whoever comes first. It is an account
-like any other: it takes over the files from the time before accounts, if there are any, and
-has no rights over the others; there is no administrator
-([Accounts for administrators](accounts.md#for-administrators)). After that, new accounts come through
+only the first account can be created freely, by whoever comes first. It becomes the admin:
+it takes over the files from the time before accounts, if there are any, and manages the
+others (locks them, passes on the admin role, makes links to reset a password;
+[Managing accounts](accounts.md#managing-accounts)). After that, new accounts come through
 links: every link that someone creates to share a file or folder opens sign-up for the
 person who follows it. With `SCHREIBZEUG_OPEN_SIGNUP=true`, anyone who can reach the server may
 sign up ([Accounts](accounts.md#sign-up)). If the port is on
