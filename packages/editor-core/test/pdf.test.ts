@@ -3,6 +3,7 @@ import type { OpenOptions } from "../src/document";
 import {
   createPageCommands,
   createPdfCommands,
+  isFillingInForm,
   preloadTypingFonts,
   rgbOf,
   savePdf,
@@ -306,5 +307,18 @@ describe("pages between files", () => {
     expect(pages.render(0, 144)).toBe(canvas);
     expect(asked).toEqual([[0, 1190, 1684, true, 0xffffff]]);
     expect(pages.render(1, 144)).toBeNull();
+  });
+});
+
+describe("isFillingInForm", () => {
+  const withForm = (activeForm: unknown) => fakeApi({ getPDFDoc: { activeForm } }).api;
+
+  it("is true while a form field is being filled in", () => {
+    expect(isFillingInForm(withForm({ IsInForm: () => true }))).toBe(true);
+  });
+
+  it("is false for a field that is only selected, and without a field", () => {
+    expect(isFillingInForm(withForm({ IsInForm: () => false }))).toBe(false);
+    expect(isFillingInForm(withForm(null))).toBe(false);
   });
 });

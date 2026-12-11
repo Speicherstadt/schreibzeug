@@ -21,7 +21,9 @@ editing page picks the PDF view (`apps/web/src/editor/pdf-view.tsx`).
 bytes; there is no conversion. On save it asks the editor for its changes
 since opening and has x2t write them into this file (`savePdf`); so every save is
 a whole PDF and a new version on the server, as with Office files. A PDF without
-changes is saved as it is. “File → Download” downloads this PDF;
+changes is saved as it is. Saving leaves the form field being filled in (`CHtmlPage.Save` →
+`BlurActiveObject`), so the editor does not save on its own while someone types into a field
+(`isFillingInForm`); it saves once the field is left. “File → Download” downloads this PDF;
 “Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
 

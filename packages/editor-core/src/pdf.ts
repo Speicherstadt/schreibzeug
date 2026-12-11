@@ -218,6 +218,15 @@ export const savePdf = async (
 };
 
 /**
+ * Ob gerade ein Formularfeld ausgefüllt wird. Speichern beendet das: `Save` des Renderers verlässt
+ * zuerst das Feld (pdf/src/viewer.js CHtmlPage.Save → pdf/src/document.js BlurActiveObject), und
+ * die Tasten danach gehen ins Leere. Tippen ins Feld ändert auch nichts, worauf das Autosave
+ * wartet: Der Wert bleibt im Feld, bis es verlassen wird.
+ */
+export const isFillingInForm = (api: PdfEngineApi): boolean =>
+  api.getPDFDoc().activeForm?.IsInForm() === true;
+
+/**
  * The characters people type into forms and notes: printable ASCII, German letters and the usual
  * punctuation. The PDF editor finds a font for every new character and loads it while typing; until
  * it is there, a form field takes no keys (pdf/src/document.js getTextController → checkFieldFont
@@ -293,6 +302,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),
   saveFile: savePdf,
+  busy: isFillingInForm,
   // The PDF with the changes made, drawn anew by x2t as PDF/A with the fonts the engine drew it with.
   pdfA: async (api, options, fonts, media) => {
     if (!options.writePdfA) throw new Error("A PDF/A needs writePdfA.");

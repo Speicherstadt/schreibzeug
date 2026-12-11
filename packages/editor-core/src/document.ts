@@ -97,6 +97,8 @@ export type OpenedDocument<S extends CoreState> = {
   save: () => Promise<SavedDocument>;
   /** The copy from `save` is stored: "modified" turns false until the next change. */
   markSaved: (saved: SavedDocument) => void;
+  /** Ob Speichern jetzt das Tippen abschneiden würde; das Autosave wartet dann (use-document-save.ts). */
+  busy: () => boolean;
   resize: () => void;
   close: () => void;
   /**
@@ -219,6 +221,8 @@ export type EditorBinding<
    * into the original (pdf.ts). Without it the binary goes back through x2t.
    */
   saveFile?: (api: Api, options: OpenOptions, media: () => Promise<MediaFiles>) => Promise<Uint8Array>;
+  /** Ob Speichern jetzt das Tippen abschneiden würde (ein PDF-Formularfeld, pdf.ts isFillingInForm). */
+  busy?: (api: Api) => boolean;
   /** The file as PDF/A with these fonts, where it is a PDF itself (pdf.ts). */
   pdfA?: (api: Api, options: OpenOptions, fonts: FontFile[], media: MediaFiles) => Promise<Uint8Array>;
 };
@@ -494,6 +498,7 @@ export const openDocument = <
         },
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
         markSaved: () => binding.markUnchanged(api),
+        busy: () => binding.busy?.(api) ?? false,
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.

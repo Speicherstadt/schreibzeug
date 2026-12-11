@@ -73,9 +73,16 @@ export const useDocumentSave = <S extends CoreState>(
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new change starts the wait again
   useEffect(() => {
     if (!ready || saving || wait === null) return;
-    const timer = setTimeout(() => void save(), wait);
+    let timer: ReturnType<typeof setTimeout>;
+    // Würde Speichern das Tippen abschneiden (ein PDF-Formularfeld wird ausgefüllt, pdf.ts
+    // isFillingInForm), wartet es eine weitere Runde; ist das Feld verlassen, wird gespeichert.
+    const saveWhenFree = () => {
+      if (editor?.busy()) timer = setTimeout(saveWhenFree, wait);
+      else void save();
+    };
+    timer = setTimeout(saveWhenFree, wait);
     return () => clearTimeout(timer);
-  }, [ready, saving, wait, save, state.session.seen]);
+  }, [ready, saving, wait, save, editor, state.session.seen]);
 
   return { save, saving, failure };
 };

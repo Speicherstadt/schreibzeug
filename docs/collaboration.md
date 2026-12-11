@@ -230,6 +230,8 @@ it saves.
 
 When the log is ahead, the author of the newest change saves three seconds later, everyone
 else after fifteen, in case that person has left. Every new change restarts the wait.
+While someone fills in a PDF form field, the save waits until the field is left: saving ends the
+field, and the keys after it would be lost ([PDF](pdf.md)).
 A save requested while one is running follows it. Every save is
 a version, so a session leaves several versions behind.
 
