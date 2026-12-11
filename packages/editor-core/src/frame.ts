@@ -68,7 +68,15 @@ export const keepFocusOnClick = (
   };
   win.addEventListener("pointerdown", refocus, true);
   // Only for the main button: a right click opens the app's context menu, which keeps the focus.
-  win.addEventListener("pointerup", (event: PointerEvent) => event.button === 0 && refocus(event), true);
+  // Beim Loslassen nur, wenn der Frame den Fokus noch hat: Hat die Seite ihn seit dem Drücken
+  // genommen, etwa der Dialog „Filter“, den der Filterknopf schon beim Drücken öffnet
+  // (cell/view/EventsController.js _onMouseDown → autoFiltersClick → asc_onSetAFDialog), bleibt er
+  // dort (#214).
+  win.addEventListener(
+    "pointerup",
+    (event: PointerEvent) => event.button === 0 && win.document.hasFocus() && refocus(event),
+    true,
+  );
 };
 
 /**
