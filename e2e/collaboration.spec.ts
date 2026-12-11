@@ -53,8 +53,8 @@ const imageUrls = async (page: Page): Promise<string[]> => {
 /**
  * Das Textfeld, das in der Folie einer Seite bearbeitet wird: sein Text und der markierte Teil, ohne
  * Zeilenende; null, solange kein Textfeld bearbeitet wird (slide/Editor/Format/Presentation.js
- * GetCurrentController, word/Editor/DocumentContent.js GetSelectedText, DocumentContentBase.js
- * GetText); nur für Tests.
+ * GetCurrentController, common/Drawings/CommonController.js getTargetDocContent,
+ * word/Editor/DocumentContent.js GetSelectedText, DocumentContentBase.js GetText); nur für Tests.
  */
 const textBoxState = async (page: Page): Promise<{ text: string; selected: string } | null> => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();

@@ -432,9 +432,7 @@ checks the lock without the fast-mode exception the text editor uses
 (`CPDFDoc.Document_Is_SelectionLocked` → `CollaborativeEditing.Get_GlobalLock`), and keys that come while a
 request is under way get lost (word/Editor/CollaborativeEditing.js `OnEnd_CheckLock` holds the
 global lock until the answer). A key is lost whenever the answer takes longer than the gap to the
-next key: over a slow connection, and on a busy computer even with the server next door. The
-end-to-end test therefore types into a shared form one key after the other and waits for the
-answer before the next.
+next key: over a slow connection, and on a busy computer even with the server next door.
 
 ## Tests { #tests }
 

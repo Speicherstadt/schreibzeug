@@ -34,7 +34,8 @@ const fieldPoint = async (page: Page, x: number, y: number) => {
 
 /**
  * Der bisher getippte Text eines Formularfelds und ob die Engine auf eine Sperre vom Relay wartet
- * (pdf/src/forms/text.js GetValue, common/CollaborativeEditingBase.js Get_GlobalLock); nur für Tests.
+ * (pdf/api.js getPDFDoc, pdf/src/document.js GetField, pdf/src/forms/text.js GetValue,
+ * common/CollaborativeEditingBase.js Get_GlobalLock); nur für Tests.
  */
 const fieldState = async (page: Page, name: string) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
@@ -59,17 +60,17 @@ const fieldState = async (page: Page, name: string) => {
 /**
  * Tippt Taste für Taste in das Formularfeld mit dem Fokus. Gemeinsam bearbeitet holt jede Taste die
  * Sperre des Felds vom Relay, und die Engine verwirft jede Taste, die vor der Antwort kommt
- * (word/Editor/CollaborativeEditing.js OnEnd_CheckLock, docs/pdf.md „Together“); deshalb wartet die
- * nächste Taste, bis die letzte im Feld steht und die Antwort da ist. Es fragt oft nach statt
- * zunehmend seltener, damit die Tasten so schnell folgen, wie das Relay es zulässt: Die App speichert
- * etwa drei Sekunden nach der ersten Taste von selbst, und dieses Speichern beendet die Bearbeitung
- * des Felds (#199).
+ * (word/Editor/CollaborativeEditing.js OnEnd_CheckLock, das pdf/src/CollaborativeEditing.js erbt;
+ * docs/pdf.md „Together“); deshalb wartet die nächste Taste, bis die letzte im Feld steht und die
+ * Antwort da ist. Es fragt oft nach statt zunehmend seltener, damit die Tasten so schnell folgen,
+ * wie das Relay es zulässt: Die App speichert etwa drei Sekunden nach der ersten Taste von selbst,
+ * und dieses Speichern beendet die Bearbeitung des Felds (#199).
  */
 const typeIntoField = async (page: Page, name: string, text: string) => {
   for (const [index, key] of [...text].entries()) {
     await page.keyboard.type(key);
     await expect
-      .poll(() => fieldState(page, name), { timeout: 15_000, intervals: [20] })
+      .poll(() => fieldState(page, name), { intervals: [20] })
       .toEqual({ text: text.slice(0, index + 1), waiting: false });
   }
 };
