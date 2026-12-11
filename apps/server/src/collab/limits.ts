@@ -19,13 +19,17 @@ export const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 export const LOG_LIMITS = { changes: 100_000, bytes: 64 * 1024 * 1024 } as const;
 
 /**
- * Wie viele Bytes an Protokollen der Hub beim Start höchstens lädt (journal.ts), gezählt wie
- * LOG_LIMITS: vier Protokolle an ihrer Obergrenze, also 256 MiB. Ein Tag Tippen sind einige MiB, so
- * passen viele gewöhnliche Sitzungen hinein und jedes einzelne Protokoll bis zur Obergrenze; zugleich
+ * Wie viel Protokoll der Hub beim Start höchstens lädt (journal.ts): vier Protokolle an ihrer
+ * Obergrenze, also 400 000 Änderungen und 256 MiB. Die Bytes zählt SQLite in UTF-8, nie weniger als
+ * LOG_LIMITS in UTF-16 und höchstens dreimal so viel; so passt jedes einzelne Protokoll bis zur
+ * Obergrenze hinein. Die Zahl zählt mit, weil jede Änderung ein Objekt im Speicher ist, auch eine
+ * ohne Text. Ein Tag Tippen sind einige MiB, so passen viele gewöhnliche Sitzungen hinein; zugleich
  * bleibt der Start auch auf einem kleinen Server (das Image läuft auf einem Raspberry Pi) im Speicher.
  * Ein Start darf an der Menge der Protokolle nie scheitern.
  */
-export const LOAD_BUDGET_BYTES = 4 * LOG_LIMITS.bytes;
+export const LOAD_BUDGET = { changes: 4 * LOG_LIMITS.changes, bytes: 4 * LOG_LIMITS.bytes } as const;
+
+export type LoadBudget = { changes: number; bytes: number };
 
 /** How many bytes the changes of a log hold. */
 export const bytesOf = (changes: ReadonlyArray<{ change: string }>): number =>

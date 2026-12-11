@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHub, type FileAccess, type HubUser } from "../src/collab/hub";
 import { createJournal } from "../src/collab/journal";
+import { LOAD_BUDGET } from "../src/collab/limits";
 import { connect, migrateDatabase } from "../src/db/database";
 import { nameKey, nodes } from "../src/db/schema";
 
@@ -33,7 +34,7 @@ export const last = (messages: Message[], type: string) => messages.filter((m) =
 /** Die Tabellen des Protokolls (Migration 0009). */
 export const TABLES = ["collab_sessions", "collab_session_ids", "collab_changes"] as const;
 
-/** `loadBudget`: wie viele Bytes Protokoll der Hub beim Start höchstens lädt (limits.ts LOAD_BUDGET_BYTES). */
+/** `loadBudget`: wie viele Bytes Protokoll der Hub beim Start höchstens lädt (limits.ts LOAD_BUDGET). */
 export const startJournaled = async ({ loadBudget }: { loadBudget?: number } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), "schreibzeug-journal-"));
   const path = join(dir, "schreibzeug.db");
@@ -57,7 +58,10 @@ export const startJournaled = async ({ loadBudget }: { loadBudget?: number } = {
           timer.cancelled = true;
         };
       },
-      journal: createJournal(connection.db, (...args) => logged.push(args), loadBudget),
+      journal: createJournal(connection.db, (...args) => logged.push(args), {
+        ...LOAD_BUDGET,
+        bytes: loadBudget ?? LOAD_BUDGET.bytes,
+      }),
     });
   let hub = makeHub();
 

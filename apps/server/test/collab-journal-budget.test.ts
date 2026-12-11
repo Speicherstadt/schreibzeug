@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { LOAD_BUDGET_BYTES, LOG_LIMITS } from "../src/collab/limits";
+import { LOAD_BUDGET, LOG_LIMITS } from "../src/collab/limits";
 import { ANNA, change, type Journaled, last, startJournaled, TABLES } from "./journal-harness";
 
 /**
- * Beim Start lädt der Hub höchstens LOAD_BUDGET_BYTES an Protokollen, die zuletzt geänderten
+ * Beim Start lädt der Hub höchstens LOAD_BUDGET an Protokollen, die zuletzt geänderten
  * Sitzungen zuerst; der Rest bleibt in der Datenbank, bis seine Wartezeit abläuft.
  */
 
@@ -82,7 +82,9 @@ describe("das Laden beim Start", () => {
   });
 
   it("lädt mit dem eingestellten Budget jedes einzelne Protokoll bis zu seiner Obergrenze", () => {
-    expect(LOAD_BUDGET_BYTES).toBeGreaterThanOrEqual(LOG_LIMITS.bytes);
+    // In UTF-8 ist ein UTF-16-Zeichen höchstens drei Bytes.
+    expect(LOAD_BUDGET.bytes).toBeGreaterThanOrEqual(3 * LOG_LIMITS.bytes);
+    expect(LOAD_BUDGET.changes).toBeGreaterThanOrEqual(LOG_LIMITS.changes);
   });
 });
 
@@ -96,7 +98,7 @@ describe("Angriffe auf das Budget", () => {
     return file;
   };
 
-  it("zählt Zeichen außerhalb der BMP wie LOG_LIMITS, nicht halb", async () => {
+  it("zählt Zeichen außerhalb der BMP nicht weniger als LOG_LIMITS", async () => {
     s = await startJournaled({ loadBudget: 150 * KIB });
     // Ein Emoji ist in JavaScript zwei Zeichen (UTF-16), für SQLite `length()` eines.
     const emoji = "\u{1F600}".repeat((100 * KIB - 2) / 2);

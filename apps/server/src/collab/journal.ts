@@ -7,7 +7,7 @@
  *
  * Beim Start lädt der Hub die offenen Sitzungen wieder; niemand ist verbunden, also endet eine,
  * deren Protokoll eine gespeicherte Version ganz hält, gleich (hub.ts `settle`), und übrig bleibt
- * nur, was Editoren zum Wiederherstellen brauchen. Geladen wird höchstens LOAD_BUDGET_BYTES, die
+ * nur, was Editoren zum Wiederherstellen brauchen. Geladen wird höchstens LOAD_BUDGET, die
  * zuletzt geänderten Sitzungen zuerst; die übrigen bleiben in der Datenbank, bis ihre Wartezeit
  * abläuft, und ihre Editoren öffnen das Dokument neu. Sperren schreibt der Hub nicht mit: Wer
  * zurückkommt, meldet seine Blöcke im `auth` wieder an (session.ts `restore`).
@@ -15,7 +15,7 @@
 import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Database, Queryable } from "../db/database";
 import { collabChanges, collabSessionIds, collabSessions } from "../db/schema";
-import { LOAD_BUDGET_BYTES } from "./limits";
+import { LOAD_BUDGET, type LoadBudget } from "./limits";
 import { createSession, type Issued, type Session, type StoredChange } from "./session";
 
 /** Die letzte Sitzung einer Datei, die mit ganz gespeichertem Protokoll endete (hub.ts `ended`). */
@@ -154,15 +154,17 @@ const loadEnded = (db: Queryable, rows: SessionRow[], now: number, maxAge: numbe
   });
 
 /**
- * Je Datei mit Protokoll seine Größe, in Zeichen wie LOG_LIMITS, und die Zeit seiner letzten
- * Änderung, ohne die Änderungen selbst zu laden.
+ * Je Datei mit Protokoll seine Größe und die Zeit seiner letzten Änderung, ohne die Änderungen selbst
+ * zu laden. Bytes in UTF-8: `length()` eines Texts zählt Zeichen, ein Emoji also einmal, LOG_LIMITS
+ * (JavaScript) zweimal; UTF-8 zählt nie weniger.
  */
 const sizesOf = (db: Queryable) =>
   new Map(
     db
       .select({
         fileId: collabChanges.fileId,
-        bytes: sql<number>`sum(length(${collabChanges.change}))`,
+        changes: sql<number>`count(*)`,
+        bytes: sql<number>`sum(length(cast(${collabChanges.change} as blob)))`,
         latest: sql<number>`max(${collabChanges.time})`,
       })
       .from(collabChanges)
@@ -175,27 +177,28 @@ const sizesOf = (db: Queryable) =>
  * Die offenen Sitzungen, die zuletzt geänderten zuerst, solange sie ins Budget passen; eine, die
  * nicht mehr passt, wird übersprungen, damit ein übergroßes Protokoll die anderen nicht aufhält.
  */
-const loadOpen = (db: Queryable, rows: SessionRow[], budget: number) => {
+const loadOpen = (db: Queryable, rows: SessionRow[], budget: LoadBudget) => {
   const sizes = sizesOf(db);
   const candidates = rows
     .filter((row) => row.endedAt === null)
-    .map((row) => ({ row, bytes: 0, latest: 0, ...sizes.get(row.fileId) }))
+    .map((row) => ({ row, changes: 0, bytes: 0, latest: 0, ...sizes.get(row.fileId) }))
     .sort((a, b) => b.latest - a.latest || a.row.fileId.localeCompare(b.row.fileId));
   const open: Restored[] = [];
   const unloaded: Unloaded[] = [];
-  let used = 0;
-  for (const { row, bytes } of candidates) {
-    if (used + bytes > budget) {
+  const used = { changes: 0, bytes: 0 };
+  for (const { row, changes, bytes } of candidates) {
+    if (used.changes + changes > budget.changes || used.bytes + bytes > budget.bytes) {
       unloaded.push({ fileId: row.fileId, key: row.key });
       continue;
     }
-    used += bytes;
+    used.changes += changes;
+    used.bytes += bytes;
     open.push(restoredOf(db, row));
   }
   return { open, unloaded };
 };
 
-const loadAll = (db: Queryable, now: number, maxAge: number, budget: number): Loaded => {
+const loadAll = (db: Queryable, now: number, maxAge: number, budget: LoadBudget): Loaded => {
   const rows = db.select().from(collabSessions).all();
   return { ...loadOpen(db, rows, budget), ended: loadEnded(db, rows, now, maxAge) };
 };
@@ -300,7 +303,7 @@ export type JournalLog = (message: string, error: unknown) => void;
 export const createJournal = (
   db: Database,
   log: JournalLog = console.error,
-  loadBudget = LOAD_BUDGET_BYTES,
+  loadBudget: LoadBudget = LOAD_BUDGET,
 ): Journal => {
   const writes = prepareWrites(db);
   /** Je Datei die zuletzt geschriebene Zeile der Sitzung: Nur was sich ändert, wird geschrieben. */

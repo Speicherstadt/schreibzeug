@@ -251,10 +251,11 @@ gets 409.
 Locks are not written down: a returning engine announces the blocks it still holds in its `auth`,
 and they pass the same check as after a lost connection.
 
-The start stays within a memory budget (`LOAD_BUDGET_BYTES` in `src/collab/limits.ts`, four logs
-at their upper limit, 256 MiB): the hub loads the most recently changed sessions first, skips one
-that no longer fits, and leaves the rest in the database until their hour is up; their editors get
-4004 and reopen the document, as before this log existed.
+The start stays within a memory budget (`LOAD_BUDGET` in `src/collab/limits.ts`, four logs at
+their upper limit: 400,000 changes and 256 MiB, the bytes counted in UTF-8, never less than the
+log's limit counts): the hub loads the most recently changed sessions first, skips one that no
+longer fits, and leaves the rest in the database until their hour is up; their editors get 4004
+and reopen the document, as before this log existed.
 
 The log goes when its session ends. With everything saved, only the session IDs stay, so that
 editors can restore into the next session; an ended session older than an hour is dropped on the
