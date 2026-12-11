@@ -80,6 +80,30 @@ export const keepFocusOnClick = (
 };
 
 /**
+ * Lässt den Fokus dort, wohin er geht, wenn der Frame ihn von der Seite bekommt. Firefox meldet
+ * dann zuerst einen Fokus auf dem Dokument des Frames selbst; Chromium und WebKit melden ihn, wie
+ * der HTML-Standard (focus update steps), nur am Fenster. sdkjs hält das Dokument für ein Element
+ * ohne Eingabe und holt den Fokus auf sein eigenes Eingabefeld, in Firefox per setTimeout, also
+ * nach dem Element, das ihn eigentlich bekam, etwa dem Namensfeld der Tabelle
+ * (common/text_input2.js, InitBrowserInputContext, AscBrowser.isMozilla; #210). Der Fokus auf
+ * dem Dokument kommt deshalb nicht bis zu sdkjs; der auf einem Element im Frame schon.
+ */
+export const keepFocusOnFrameFocus = (win: Pick<Window, "addEventListener"> & { document: object }): void =>
+  win.addEventListener(
+    "focus",
+    (event) => {
+      if (event.target === win.document) event.stopImmediatePropagation();
+    },
+    true,
+  );
+
+/** Beides für den Frame eines Editors: der Fokus bei einem Klick und beim Wechsel in den Frame. */
+export const keepEngineFocus = (win: FocusableWindow, input: () => HTMLElement, leaveTouch = false): void => {
+  keepFocusOnClick(win, input, leaveTouch);
+  keepFocusOnFrameFocus(win);
+};
+
+/**
  * Loads the engine in a same-origin iframe. The iframe keeps the engine's globals (Asc, AscCommon,
  * AscFonts, …) out of the app and gives every open document its own engine instance.
  */
