@@ -230,7 +230,7 @@ export const savePdf = async (
 export const isFillingInForm = (win: PdfWindow, api: PdfEngineApi): boolean => {
   const form = api.getPDFDoc().activeForm;
   const typing = [win.AscPDF.FIELD_TYPES.text, win.AscPDF.FIELD_TYPES.combobox];
-  return form !== null && form.IsInForm() && typing.includes(form.GetType());
+  return form?.IsInForm() === true && typing.includes(form.GetType());
 };
 
 /**
