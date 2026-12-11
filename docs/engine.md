@@ -641,11 +641,13 @@ main button is released: a click into the presentation's notes leaves the focus 
 afterwards. A right-click is left alone there, because then the app's context menu has the focus.
 
 The other way round, when the focus moves from the app into an element of the frame (the
-spreadsheet's name box after a menu command), the browser first reports a `focus` on the frame's
-document itself. The engine's handler takes that for an element without input and focuses its own
-input; in Firefox (`AscBrowser.isMozilla`) only after a `setTimeout`, that is after the element that
-got the focus, so what was typed there went into the cell. `keepFocusOnFrameFocus` (`src/frame.ts`)
-keeps that `focus` on the document from reaching the engine; a `focus` on an element still does.
+spreadsheet's name box after a menu command), Firefox first reports a `focus` on the frame's
+document itself; Chromium and WebKit report it on the frame's window only, as the HTML standard's
+focus update steps say. The engine's handler on the document takes the document for an element
+without input and focuses its own input, in Firefox (`AscBrowser.isMozilla`) after a `setTimeout`,
+that is after the element that got the focus, so what was typed there went into the cell.
+`keepFocusOnFrameFocus` (`src/frame.ts`) keeps that `focus` on the document from reaching the
+engine; a `focus` on an element still does.
 
 The way back out is F6: in the document, Tab belongs to the engine (a tab, the next cell, the
 next form field), and Escape and Shift+Tab stay there too. `shortcutOf` (`src/view.ts`)
