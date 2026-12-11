@@ -7,6 +7,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Shared editing survives a server restart**: the changes of an open session are written to the
+  database as they come. After a restart, open editors reconnect and go on instead of reopening
+  the document, and changes no saved version holds yet are not lost. The database gets three
+  tables on the first start (migration 0009); nothing to do.
 - **Image for arm64**: `tristanteu/schreibzeug` runs on ARM servers and on a Raspberry Pi with a
   64-bit system, without emulation. Docker picks the right one; nothing to change.
 

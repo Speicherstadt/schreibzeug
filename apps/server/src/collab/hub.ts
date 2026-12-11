@@ -1,11 +1,12 @@
 import type { SessionSave } from "@schreibzeug/files-api";
+import { CHANGING, withUser } from "./incoming";
+import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
+import { accepts, endedOf, isOld, restoreLoaded, startAfter } from "./restart";
 import {
-  createSession,
   disconnect,
   hasUnsavedChanges,
   type Incoming,
-  type Issued,
   licenseMessage,
   markSaved,
   type Outgoing,
@@ -36,6 +37,8 @@ export type HubDeps = {
   idleMs?: number;
   /** Runs `run` after `ms`; returns what cancels it. */
   setTimer?: (run: () => void, ms: number) => () => void;
+  /** Wo das Protokoll mitgeschrieben wird (journal.ts); ohne lebt es nur im Speicher. */
+  journal?: Journal;
 };
 
 /**
@@ -58,55 +61,14 @@ export type Close = (code: number, reason: string) => void;
 type Connection = { fileId: string; user: HubUser; viewer: boolean; send: Send; close: Close };
 
 /**
- * sdkjs announces its user in `auth` (docscoapi.js getAuthCommand). The relay replaces id and name
- * with the signed-in user's, so nobody can edit under someone else's name, and sets the mode from
- * the user's role, so someone who may only look joins as a viewer whatever the client says.
- */
-const withUser = (data: Incoming, connection: Connection): Incoming =>
-  data.type === "auth"
-    ? {
-        ...data,
-        user: {
-          ...(data.user as object | undefined),
-          id: connection.user.id,
-          username: connection.user.name,
-        },
-        ...(connection.viewer ? { mode: "view" } : {}),
-      }
-    : data;
-
-/**
- * What a viewer may not send. DocsCoServer refuses getLock, saveChanges and isSaveLock from a
- * viewer and drops the connection (DocsCoServer.js, "access deny"); a viewer's engine sends none of
- * them, so the relay just ignores them, with the messages that would end a save or mark one.
- */
-const CHANGING = new Set(["getLock", "saveChanges", "isSaveLock", "unSaveLock", "unLockDocument"]);
-
-/** How many session ids of an ended session stay valid for a restore: the latest connections. */
-const ENDED_IDS_KEPT = 50;
-
-/**
  * Whether a save comes from this session: by its version and its key, or by its version alone from
  * an editor loaded before sessions had a key (files-api SessionSave).
  */
 const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
   session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
 
-/** A file's last session that ended with everything stored (`ended` in createHub). */
-type Ended = { ids: Issued[]; version: number; baseVersion: number; key: string };
-
-/**
- * A new session at `version`, with `key` unless it continues the last one: one at the version the
- * last session stored is where that one's editors restore into, so it takes over their ids and the
- * key they save with.
- */
-const sessionAfter = (fileId: string, version: number, last: Ended | undefined, key: string): Session => {
-  const continued = last?.version === version ? last : undefined;
-  const issued = continued?.ids ?? [];
-  // A restore hands back the index an inherited id had; new joiners must start past all of them.
-  const nextIndexUser = Math.max(1, ...issued.map(({ indexUser }) => indexUser + 1));
-  return { ...createSession(fileId, version, continued?.key ?? key), issued, nextIndexUser };
-};
+/** Warum eine Engine gehen muss, deren Änderung nicht mitgeschrieben werden konnte (journal.ts). */
+export const NOT_RECORDED = "The change could not be stored on the server. Download the document.";
 
 /**
  * Holds the sessions of all open files and delivers what session.ts decides. A session starts
@@ -121,6 +83,7 @@ export const createHub = ({
   now = Date.now,
   idleMs = IDLE_SESSION_MS,
   setTimer = unrefTimer,
+  journal = NO_JOURNAL,
 }: HubDeps) => {
   const sessions = new Map<string, Session>();
   const connections = new Map<string, Connection>();
@@ -161,6 +124,11 @@ export const createHub = ({
     const session = sessions.get(fileId);
     if (!session) return;
     const result = step(session);
+    // Nicht mitgeschrieben: Die Engine geht, wie bei vollem Protokoll, mit ihrer Kopie zum Herunterladen.
+    if (!accepts(journal, session, result.session, storedAt.get(fileId) ?? session.baseVersion)) {
+      connections.get(from)?.send(dropMessage(ENGINE_CLOSE.drop, NOT_RECORDED));
+      return;
+    }
     sessions.set(fileId, result.session);
     deliver(fileId, from, result.out);
   };
@@ -180,11 +148,17 @@ export const createHub = ({
     idleTimers.delete(fileId);
   };
 
-  const forget = (fileId: string) => {
+  /**
+   * Die Sitzung ist zu Ende: mit `last`, weil eine Version ihr ganzes Protokoll hält, das dann aus
+   * dem Journal geht; ohne, mit Änderungen, die keine Version hält und die verloren sind.
+   */
+  const end = (fileId: string, last?: Ended) => {
     sessions.delete(fileId);
     storedAt.delete(fileId);
     leftSinceChange.delete(fileId);
     stopIdle(fileId);
+    if (last) journal.end(fileId, last, now());
+    else journal.forget(fileId);
   };
 
   /**
@@ -198,7 +172,7 @@ export const createHub = ({
       const session = sessions.get(fileId);
       if (!session || membersOf(fileId).length > 0) return;
       if (saving.has(fileId)) waitIdle(fileId);
-      else if (hasUnsavedChanges(session)) forget(fileId);
+      else if (hasUnsavedChanges(session)) end(fileId);
       else settle(fileId);
     };
     idleTimers.set(fileId, setTimer(expire, idleMs));
@@ -216,19 +190,10 @@ export const createHub = ({
       waitIdle(fileId);
       return;
     }
-    // Without a change everyone's copy is the version; with one, only those there to the end.
-    const left = leftSinceChange.get(fileId) ?? [];
-    const whole =
-      session.changes.length === 0
-        ? session.issued
-        : session.issued.filter(({ sessionId }) => left.includes(sessionId));
-    ended.set(fileId, {
-      ids: whole.slice(-ENDED_IDS_KEPT),
-      version: storedAt.get(fileId) ?? session.baseVersion,
-      baseVersion: session.baseVersion,
-      key: session.key,
-    });
-    forget(fileId);
+    const version = storedAt.get(fileId) ?? session.baseVersion;
+    const last = endedOf(session, leftSinceChange.get(fileId) ?? [], version);
+    ended.set(fileId, last);
+    end(fileId, last);
   };
 
   const startSession = (fileId: string, version: number): Session => {
@@ -237,7 +202,7 @@ export const createHub = ({
     generations.set(fileId, (generations.get(fileId) ?? 0) + 1);
     storedAt.set(fileId, version);
     leftSinceChange.set(fileId, []);
-    return sessionAfter(fileId, version, last, crypto.randomUUID());
+    return startAfter(journal, fileId, version, last);
   };
 
   /** A connection is gone: its locks are freed, and the session may end. */
@@ -247,6 +212,7 @@ export const createHub = ({
     apply(connection.fileId, connectionId, (session) => disconnect(session, connectionId, now()));
     connections.delete(connectionId);
     leftSinceChange.get(connection.fileId)?.push(connectionId);
+    journal.left(connection.fileId, connectionId, sessions.get(connection.fileId)?.changes.length ?? 0);
     settle(connection.fileId);
   };
 
@@ -269,6 +235,12 @@ export const createHub = ({
       if (which(connection)) eject(id, ENGINE_CLOSE.sessionAbsolute, SOCKET_CLOSE.signedOut, "Signed out");
     }
   };
+
+  // Nach einem Neustart; was nicht ins Budget passte, bleibt bis zum Ende seiner Wartezeit.
+  const loaded = journal.load(now(), idleMs);
+  for (const fileId of restoreLoaded(loaded, { sessions, storedAt, leftSinceChange, ended, generations }))
+    settle(fileId);
+  for (const unloaded of loaded.unloaded) setTimer(() => journal.discard(unloaded), idleMs);
 
   return {
     /**
@@ -341,13 +313,7 @@ export const createHub = ({
      * to be old. Until it is stored or abandoned, the file's session does not end.
      */
     begin: (fileId: string, save: SessionSave): boolean => {
-      const session = sessions.get(fileId);
-      // Old for sure: another session is open, or the one it comes from ended with its log stored.
-      // Without either (the server restarted), the editor's copy may be the only one of its changes.
-      const old = session
-        ? session.baseVersion !== save.baseVersion
-        : ended.get(fileId)?.baseVersion === save.baseVersion;
-      if (old) return false;
+      if (isOld(sessions.get(fileId), ended.get(fileId), save)) return false;
       saving.set(fileId, (saving.get(fileId) ?? 0) + 1);
       return true;
     },

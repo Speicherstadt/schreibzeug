@@ -10,6 +10,7 @@ import { loadSecret } from "./auth/secret";
 import { collectBlobs } from "./blob-collection";
 import { createBlobStore } from "./blobs";
 import { createHub } from "./collab/hub";
+import { createJournal } from "./collab/journal";
 import { MAX_MESSAGE_BYTES } from "./collab/limits";
 import { readConfig } from "./config";
 import { connect, migrateDatabase } from "./db/database";
@@ -56,7 +57,9 @@ const collect = () =>
   );
 setInterval(collect, BLOB_COLLECTION_MS).unref();
 
+// Das Protokoll offener Sitzungen steht in der Datenbank und übersteht einen Neustart (collab/journal.ts).
 const hub = createHub({
+  journal: createJournal(db),
   access: async (fileId, userId) => {
     const found = roleOf(db, userId, fileId);
     return found?.node.kind === "file" && found.node.version !== null

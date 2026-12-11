@@ -319,3 +319,63 @@ export const signatureFields = sqliteTable(
 export type SignatureRequestRow = typeof signatureRequests.$inferSelect;
 export type SignatureSignerRow = typeof signatureSigners.$inferSelect;
 export type SignatureFieldRow = typeof signatureFields.$inferSelect;
+
+/**
+ * Die Sitzung des gemeinsamen Bearbeitens je Datei, mitgeschrieben, damit sie einen Neustart des
+ * Servers übersteht (collab/journal.ts): offen, oder zuletzt mit ganz gespeichertem Protokoll
+ * beendet (`ended_at`), damit Editoren sich in die nächste wiederherstellen können. Sperren und
+ * Teilnehmende stehen nicht darin: Nach einem Neustart ist niemand verbunden, und wer zurückkommt,
+ * meldet seine Sperren wieder an.
+ */
+export const collabSessions = sqliteTable("collab_sessions", {
+  fileId: text("file_id")
+    .primaryKey()
+    .references(() => nodes.id, { onDelete: "cascade" }),
+  /** Die Version, die alle öffnen; das Protokoll gilt auf ihr. */
+  baseVersion: integer("base_version").notNull(),
+  key: text("key").notNull(),
+  /** Die neueste Version, von der die Sitzung weiß, dass sie ihr Dokument hält (hub.ts `storedAt`). */
+  storedVersion: integer("stored_version").notNull(),
+  savedIndex: integer("saved_index").notNull(),
+  nextIndexUser: integer("next_index_user").notNull(),
+  editorType: integer("editor_type").notNull(),
+  endedAt: timestamp("ended_at"),
+});
+
+/** Die Sitzungskennungen, die eine Sitzung vergeben hat (session.ts `Issued`), in ihrer Reihenfolge. */
+export const collabSessionIds = sqliteTable(
+  "collab_session_ids",
+  {
+    fileId: text("file_id")
+      .notNull()
+      .references(() => collabSessions.fileId, { onDelete: "cascade" }),
+    sessionId: text("session_id").notNull(),
+    account: text("account").notNull(),
+    indexUser: integer("index_user").notNull(),
+    seq: integer("seq").notNull(),
+    /**
+     * Wie lang das Protokoll war, als die Verbindung ging; leer, solange sie besteht. Bei einem
+     * Neustart gehen alle: Ganz ist die Kopie derer, die noch da waren oder nach der letzten
+     * Änderung gingen.
+     */
+    leftAt: integer("left_at"),
+  },
+  (table) => [primaryKey({ columns: [table.fileId, table.sessionId] })],
+);
+
+/** Das Protokoll einer offenen Sitzung, Änderung für Änderung (session.ts `StoredChange`). */
+export const collabChanges = sqliteTable(
+  "collab_changes",
+  {
+    fileId: text("file_id")
+      .notNull()
+      .references(() => collabSessions.fileId, { onDelete: "cascade" }),
+    idx: integer("idx").notNull(),
+    change: text("change").notNull(),
+    /** Millisekunden, wie sdkjs sie vergleicht (`lastOtherSaveTime`). */
+    time: integer("time").notNull(),
+    user: text("user").notNull(),
+    userOriginal: text("user_original").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.fileId, table.idx] })],
+);
