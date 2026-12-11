@@ -92,7 +92,7 @@ export interface PdfDocument {
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
    */
-  activeForm: { IsInForm(): boolean } | null;
+  activeForm: { IsInForm(): boolean; GetType(): number } | null;
   AddAnnotByProps(props: Record<string, unknown>): PdfAnnotation;
   GetPagesCount(): number;
   /**
@@ -192,6 +192,8 @@ export interface PdfWindow extends EngineWindow {
     >;
     /** pdf/src/defines.js */
     BORDER_TYPES: { solid: number };
+    /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
+    FIELD_TYPES: { text: number; combobox: number };
     FREE_TEXT_INTENT_TYPE: { freeText: number };
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };

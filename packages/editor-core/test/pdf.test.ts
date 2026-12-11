@@ -311,14 +311,20 @@ describe("pages between files", () => {
 });
 
 describe("isFillingInForm", () => {
+  const FIELD_TYPES = { checkbox: 29, text: 30, combobox: 31 };
+  const win = { AscPDF: { FIELD_TYPES } } as unknown as PdfWindow;
   const withForm = (activeForm: unknown) => fakeApi({ getPDFDoc: { activeForm } }).api;
+  const field = (type: number, inForm: boolean) => ({ GetType: () => type, IsInForm: () => inForm });
 
-  it("is true while a form field is being filled in", () => {
-    expect(isFillingInForm(withForm({ IsInForm: () => true }))).toBe(true);
+  it("is true while a text field or combo box is being filled in", () => {
+    expect(isFillingInForm(win, withForm(field(FIELD_TYPES.text, true)))).toBe(true);
+    expect(isFillingInForm(win, withForm(field(FIELD_TYPES.combobox, true)))).toBe(true);
   });
 
-  it("is false for a field that is only selected, and without a field", () => {
-    expect(isFillingInForm(withForm({ IsInForm: () => false }))).toBe(false);
-    expect(isFillingInForm(withForm(null))).toBe(false);
+  it("is false for a field only selected, a check box clicked and without a field", () => {
+    expect(isFillingInForm(win, withForm(field(FIELD_TYPES.text, false)))).toBe(false);
+    // Ein Kästchen ist beim Klick schon übernommen (pdf/src/document.js OnMouseUpField).
+    expect(isFillingInForm(win, withForm(field(FIELD_TYPES.checkbox, true)))).toBe(false);
+    expect(isFillingInForm(win, withForm(null))).toBe(false);
   });
 });

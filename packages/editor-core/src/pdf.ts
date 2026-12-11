@@ -92,6 +92,8 @@ export type PdfEditor = OpenedDocument<PdfState> & {
   comments: CommentCommands;
   /** A right click on a page ("body") or in the page thumbnails ("thumbnails"). */
   onContextMenu: (listener: ContextMenuListener) => () => void;
+  /** Ob gerade in ein Formularfeld getippt wird; das Autosave wartet dann (isFillingInForm). */
+  fillingInForm: () => boolean;
 };
 
 /** The annotation type of a marker or shape tool (pdf/src/defines.js ANNOTATIONS_TYPES). */
@@ -218,13 +220,18 @@ export const savePdf = async (
 };
 
 /**
- * Ob gerade ein Formularfeld ausgefüllt wird. Speichern beendet das: `Save` des Renderers verlässt
- * zuerst das Feld (pdf/src/viewer.js CHtmlPage.Save → pdf/src/document.js BlurActiveObject), und
- * die Tasten danach gehen ins Leere. Tippen ins Feld ändert auch nichts, worauf das Autosave
- * wartet: Der Wert bleibt im Feld, bis es verlassen wird.
+ * Ob gerade ein Text- oder Kombifeld ausgefüllt wird. Speichern beendet das: `Save` des Renderers
+ * verlässt zuerst das Feld (pdf/src/viewer.js CHtmlPage.Save → pdf/src/document.js
+ * BlurActiveObject), und die Tasten danach gehen ins Leere. Tippen ins Feld ändert auch nichts,
+ * worauf das Autosave wartet: Der Wert bleibt im Feld, bis es verlassen wird. Kästchen, Knöpfe und
+ * Listen sind beim Klick schon übernommen (pdf/src/document.js OnMouseUpField), bei ihnen schneidet
+ * Speichern nichts ab.
  */
-export const isFillingInForm = (api: PdfEngineApi): boolean =>
-  api.getPDFDoc().activeForm?.IsInForm() === true;
+export const isFillingInForm = (win: PdfWindow, api: PdfEngineApi): boolean => {
+  const form = api.getPDFDoc().activeForm;
+  const typing = [win.AscPDF.FIELD_TYPES.text, win.AscPDF.FIELD_TYPES.combobox];
+  return form !== null && form.IsInForm() && typing.includes(form.GetType());
+};
 
 /**
  * The characters people type into forms and notes: printable ASCII, German letters and the usual
@@ -242,7 +249,10 @@ export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
   api.getPDFDoc().checkFonts([], () => {});
 };
 
-type PdfParts = Pick<PdfEditor, "commands" | "signature" | "pages" | "view" | "comments" | "onContextMenu">;
+type PdfParts = Pick<
+  PdfEditor,
+  "commands" | "signature" | "pages" | "view" | "comments" | "onContextMenu" | "fillingInForm"
+>;
 
 /**
  * The PDF editor (pdf/api.js) on top of the shared opening flow (document.ts). It reads the PDF
@@ -277,6 +287,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     },
     pages: createPageCommands(win, api),
     view: createViewCommands(api),
+    fillingInForm: () => isFillingInForm(win, api),
     comments: createCommentCommands(
       api,
       () => store.get().comments,
@@ -302,7 +313,6 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),
   saveFile: savePdf,
-  busy: isFillingInForm,
   // The PDF with the changes made, drawn anew by x2t as PDF/A with the fonts the engine drew it with.
   pdfA: async (api, options, fonts, media) => {
     if (!options.writePdfA) throw new Error("A PDF/A needs writePdfA.");
