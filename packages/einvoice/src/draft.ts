@@ -1,5 +1,6 @@
 import { parseDate } from "./german";
 import type { BasisPoints, Cents, Millis } from "./types";
+import { compact, xmlText } from "./xml-text";
 
 /*
  * An invoice to write as an e-invoice: what the person states, from which the amounts follow.
@@ -133,7 +134,15 @@ export const isIban = (value: string): boolean => {
   return rest === 1;
 };
 
-const filled = (value: string | undefined) => value !== undefined && value.trim() !== "";
+/** Gefüllt, wie der Writer es sieht: ein Wert nur aus Zeichen, die XML 1.0 nicht kennt, fällt weg (BR-06). */
+const filled = (value: string | undefined) => xmlText(value) !== "";
+
+/**
+ * BR-CO-09: Eine USt-IdNr. (BT-31, BT-48) beginnt mit dem Code ihres Landes nach ISO 3166-1 alpha-2,
+ * für Griechenland EL; die Codeliste der Regel führt dazu „1A“. Geprüft wird die Form, wie der Writer
+ * die Kennung schreibt; die Codeliste selbst und die Prüfziffer prüft der Validator.
+ */
+const hasCountryPrefix = (vatId: string | undefined) => /^(?:[A-Z]{2}|1A)/.test(compact(xmlText(vatId)));
 
 const partyProblems = (party: DraftParty, who: string): string[] => [
   ...(filled(party.name) ? [] : [`Name ${who} fehlt.`]),
@@ -141,6 +150,9 @@ const partyProblems = (party: DraftParty, who: string): string[] => [
     ? []
     : [`Anschrift ${who} ist unvollständig (Straße, PLZ, Ort).`]),
   ...(/^[A-Z]{2}$/.test(party.country) ? [] : [`Land ${who} fehlt (zwei Buchstaben, z. B. DE).`]),
+  ...(!filled(party.vatId) || hasCountryPrefix(party.vatId)
+    ? []
+    : [`USt-IdNr. ${who} beginnt nicht mit dem Länderkürzel (z. B. DE123456789).`]),
 ];
 
 /**
