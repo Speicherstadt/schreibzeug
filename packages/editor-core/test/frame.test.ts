@@ -74,6 +74,13 @@ describe("keepFocusOnClick", () => {
     expect(frame.focusCalls()).toBe(1);
   });
 
+  it("lässt beim Loslassen den Fokus bei der Seite, die ihn seit dem Drücken genommen hat", () => {
+    // Ein Klick auf den Filterknopf öffnet beim Drücken den Dialog der Seite, der den Fokus nimmt (#214).
+    const frame = fakeFrame(false, "body");
+    frame.release();
+    expect(frame.focusCalls()).toBe(0);
+  });
+
   it("leaves a finger to the engine in its mobile mode, which opens the keyboard itself", () => {
     const frame = fakeFrame(false, "body", true);
     frame.press("touch");
