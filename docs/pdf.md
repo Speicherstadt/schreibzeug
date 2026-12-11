@@ -432,11 +432,10 @@ markups, form values and page operations of one person appear for the others.
 
 Typing into a form field fetches the field's lock from the relay for every key: the PDF editor
 checks the lock without the fast-mode exception the text editor uses
-(`CPDFDoc.Document_Is_
-SelectionLocked` → `CollaborativeEditing.Get_GlobalLock`), and keys that come while a
-request is under way get lost. At a human pace on a nearby server this does not
-happen; over a slow connection, someone who types very fast can lose a character in a shared
-form.
+(`CPDFDoc.Document_Is_SelectionLocked` → `CollaborativeEditing.Get_GlobalLock`), and keys that come while a
+request is under way get lost (word/Editor/CollaborativeEditing.js `OnEnd_CheckLock` holds the
+global lock until the answer). A key is lost whenever the answer takes longer than the gap to the
+next key: over a slow connection, and on a busy computer even with the server next door.
 
 ## Tests { #tests }
 
