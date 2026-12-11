@@ -16,7 +16,7 @@ import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } fr
 import type { EngineTexts } from "./engine-texts";
 import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
 import { coreEvents, type Translators } from "./events";
-import { type EditorKind, keepFocusOnClick } from "./frame";
+import { type EditorKind, keepFocusOnClick, keepFocusOnFrameFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
@@ -458,6 +458,7 @@ export const openDocument = <
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
       subscribe(api, binding.events(win), dispatch);
       keepFocusOnClick(win, () => api.getFocusElement(), options.phone === true);
+      keepFocusOnFrameFocus(win);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
       const shortcuts = createListeners<AppShortcut>();
       const onKey = (event: KeyboardEvent) => {

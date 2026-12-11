@@ -72,6 +72,23 @@ export const keepFocusOnClick = (
 };
 
 /**
+ * Lässt den Fokus dort, wohin er geht, wenn der Frame ihn von der Seite bekommt. Der Browser
+ * meldet dann zuerst einen Fokus auf dem Dokument des Frames selbst. sdkjs hält das für ein
+ * Element ohne Eingabe und holt den Fokus auf sein eigenes Eingabefeld, in Firefox erst per
+ * setTimeout, also nach dem Element, das ihn eigentlich bekam, etwa dem Namensfeld der Tabelle
+ * (common/text_input2.js, InitBrowserInputContext, AscBrowser.isMozilla; #210). Der Fokus auf
+ * dem Dokument kommt deshalb nicht bis zu sdkjs; der auf einem Element im Frame schon.
+ */
+export const keepFocusOnFrameFocus = (win: Pick<Window, "addEventListener" | "document">): void =>
+  win.addEventListener(
+    "focus",
+    (event) => {
+      if (event.target === win.document) event.stopImmediatePropagation();
+    },
+    true,
+  );
+
+/**
  * Loads the engine in a same-origin iframe. The iframe keeps the engine's globals (Asc, AscCommon,
  * AscFonts, …) out of the app and gives every open document its own engine instance.
  */

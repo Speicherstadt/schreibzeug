@@ -1,5 +1,6 @@
+import { Window as HappyWindow } from "happy-dom";
 import { describe, expect, it } from "vitest";
-import { framePath, keepFocusOnClick, mountEngineFrame } from "../src/frame";
+import { framePath, keepFocusOnClick, keepFocusOnFrameFocus, mountEngineFrame } from "../src/frame";
 import { createStore } from "../src/store";
 
 describe("framePath", () => {
@@ -87,6 +88,38 @@ describe("keepFocusOnClick", () => {
     frame.press();
     frame.release();
     expect(frame.focusCalls()).toBe(0);
+  });
+});
+
+describe("keepFocusOnFrameFocus", () => {
+  /**
+   * Ein eigenes Fenster wie das des Frames; `seen` hört wie sdkjs am Dokument mit (common/text_input2.js,
+   * InitBrowserInputContext), in der Capture-Phase.
+   */
+  const frame = () => {
+    const win = new HappyWindow() as unknown as Window;
+    const input = win.document.createElement("input");
+    win.document.body.append(input);
+    const seen: string[] = [];
+    win.document.addEventListener(
+      "focus",
+      (event) => seen.push(event.target === win.document ? "document" : (event.target as Element).tagName),
+      true,
+    );
+    keepFocusOnFrameFocus(win);
+    return { win, input, seen };
+  };
+
+  it("lässt den Fokus auf dem Dokument des Frames nicht bis zu sdkjs durch", () => {
+    const { win, seen } = frame();
+    win.document.dispatchEvent(new FocusEvent("focus"));
+    expect(seen).toEqual([]);
+  });
+
+  it("lässt den Fokus auf einem Element im Frame durch", () => {
+    const { input, seen } = frame();
+    input.dispatchEvent(new FocusEvent("focus"));
+    expect(seen).toEqual(["INPUT"]);
   });
 });
 
