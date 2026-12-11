@@ -1,6 +1,7 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { editorOf, isLegacyFile, kindOf } from "../lib/format";
@@ -68,15 +69,21 @@ const VersionView = ({
   actions: FileActions;
   page: ReturnType<typeof useEditorPage>;
 }) => {
-  if (content.isPending) return <Loading />;
+  // Dasselbe Objekt über jedes Rendern: ein neues öffnete das Dokument neu (use-engine-editor.ts),
+  // etwa sobald ein Dialog aufgeht, und die Engine nähme ihm dabei den Fokus (#211).
+  const file = useMemo(
+    () => content.data && { name: node.name, bytes: content.data, readOnly: true },
+    [node.name, content.data],
+  );
   if (content.isError) return <Failure message={messageOf(content.error)} />;
+  if (!file) return <Loading />;
   const editor = editorOf(kindOf(node));
   if (!editor || editor === "text" || isLegacyFile(node))
     return <Failure message={m.edit_page_unsupported()} />;
   const View = VIEWS[editor];
   return (
     <View
-      file={{ name: node.name, bytes: content.data, readOnly: true }}
+      file={file}
       name={node.name}
       onSave={saveNothing}
       fileActions={actions}

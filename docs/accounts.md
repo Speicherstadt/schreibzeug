@@ -172,7 +172,7 @@ are in [Schreibzeug in Kontext](kontext.md#settings).
 ## Managing accounts { #managing-accounts }
 
 An account is either an admin or not. The first account of a server is admin; on a server that
-already had accounts, migration 0009 makes the oldest one admin. Admins pass the role on and take
+already had accounts, migration 0010 makes the oldest one admin. Admins pass the role on and take
 it away again, but there is always one admin who is not locked: the server refuses to take the role
 from the last one (`last_admin`), and an admin cannot lock their own account (`lock_self`).
 
@@ -205,7 +205,7 @@ admin, 24 hours for a link and that it signs out everywhere, a locked account's 
 requests and personal access tokens staying as they are, the link only for accounts with a
 password, and the page staying the same with Kontext as sign-in. `src/accounts/policy.ts` lists
 them all; the oldest account as admin lives in `makeFirstAdmin` (`src/accounts/status.ts`) and in
-migration 0009, the others that need code are settings in that file.
+migration 0010, the others that need code are settings in that file.
 
 ## For administrators { #for-administrators }
 
@@ -293,7 +293,7 @@ check on, as in production (it is off under `NODE_ENV=test` or with `TEST` set o
 not admin on every admin route, an admin with a personal access token or a token from Kontext, a
 locked account with its session, a new sign-in, a personal access token, a token from Kontext and
 an open editor, the last admin giving up the role, a reset link used twice or too late, and
-migration 0009; `e2e/admin.spec.ts` locks, unlocks, passes on the role and resets a password
+migration 0010; `e2e/admin.spec.ts` locks, unlocks, passes on the role and resets a password
 through a link in the app. The server tests
 register an account in their harness. In the E2E run (`SCHREIBZEUG_OPEN_SIGNUP=true`)
 each test registers its own account through the API (`e2e/app.ts`); `e2e/accounts.spec.ts` goes through the

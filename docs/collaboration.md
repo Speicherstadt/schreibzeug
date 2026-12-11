@@ -95,7 +95,8 @@ revoked session, a password change that signs out the other devices, or when Kon
 person out everywhere ([Accounts](accounts.md)), the engine gets `drop` with `sessionAbsolute`,
 and the socket closes with 4401.
 
-The hub (`hub.ts`) keeps one session per file in memory and delivers the answers; `routes.ts`
+The hub (`hub.ts`) keeps one session per file in memory, writes its log to the database
+([Restarting the server](#restarting-the-server)) and delivers the answers; `routes.ts`
 does the WebSocket upgrade with Hono on Bun. Malformed messages close the socket with code
 4400, an unknown file with 4404, lost access with 4403, an ended sign-in with 4401
 (`src/collab/limits.ts` `SOCKET_CLOSE`).
@@ -134,8 +135,8 @@ connection is gone, the engine starts its `Disconnect` action and accepts no edi
 lost” until the action ends. The engine comes back with its old session ID. The relay
 restores the session if it issued that ID or the file's previous session,
 which ended with everything saved at the version the new session opens, and the client was there up to
-its last change (a session that started fresh after a server restart
-lacks the changes the engine's copy may have, so the engine has to reopen the
+its last change (a session that started fresh because the previous one waited an hour with
+nobody in it lacks the changes the engine's copy may have, so the engine has to reopen the
 document), if nobody else has changed the document in the meantime (the last change by someone
 else is the one the client saw last, `lastOtherSaveTime`) and the blocks the
 engine still holds pass the same check as with a `getLock`: a text lock that someone
@@ -157,7 +158,8 @@ the same IDs.
 
 ## Saving { #saving }
 
-The session lives only in the server's memory. It ends when the last person leaves, once a
+The session lives in the server's memory, and its log in the database as well
+([Restarting the server](#restarting-the-server)). It ends when the last person leaves, once a
 saved version holds its whole log; until then it stays, so that someone whose
 connection dropped before their editor saved can restore it, and whoever opens the file
 next opens the session's version, plays the log and saves it. A
@@ -169,11 +171,11 @@ file route announces a save before it stores anything (`hub.ts` `begin`), and th
 last person to leave ends the session only if a saved version holds the whole
 log and no save is running: one that arrives later is the newest version
 and can contain less. A session whose log a late save completed
-stays until the next person or a restore. A server restart loses
-whatever no saved version holds. That is why the editor saves on its own.
+stays until the next person or a restore. A server restart keeps the session; an hour with
+nobody in it does not. That is why the editor saves on its own.
 
 A session with nobody in it waits an hour (`IDLE_SESSION_MS` in `hub.ts`); then it
-ends, and changes no saved version holds are gone, as after a restart. A
+ends, and changes no saved version holds are gone, from memory and from the database. A
 client that lost its connection gives up long before. The log has an upper limit too
 (`src/collab/limits.ts`): 100,000 changes or 64 MiB. A change beyond that is
 not accepted; the relay sends the engine `drop` (sdkjs `c_oCloseCode.drop`), which disconnects
@@ -189,16 +191,16 @@ saves everyone's changes. The saving editor sends the header
 with that key, and holds the first `n` changes of its log. The file route tells the relay
 (`hub.ts` `stored`), even if the editor's connection has dropped in the meantime.
 
-- The key is random for each session, so two sessions at the same version (one from before a
-  server restart or an hour idle, one after) are told apart. A session an editor can restore into,
+- The key is random for each session, so two sessions at the same version (one from before an
+  hour idle, one after) are told apart. A session an editor can restore into,
   at the version the previous one stored, keeps that one's key.
 - Only a save from the open session itself marks its changes as saved; a version saved without
   the header, or from another session, is from outside.
 - A save whose copy is known to be old is rejected with 409 before it stores anything, since as
   the newest version it would lose changes: one from a session at another version than the file's
   currently open one, or from a session that ended with its log saved. After a server restart the
-  relay knows neither of them, and the save is stored: the editor's copy may be the only one of
-  its changes.
+  relay knows both from the database (an ended session if it ended at most an hour before). A save
+  from a session it no longer knows is stored: the editor's copy may be the only one of its changes.
 - An editor loaded before sessions had a key sends `b:n`; the relay knows its session by the
   version alone.
 
@@ -231,12 +233,54 @@ else after fifteen, in case that person has left. Every new change restarts the 
 A save requested while one is running follows it. Every save is
 a version, so a session leaves several versions behind.
 
+## Restarting the server { #restarting-the-server }
+
+The relay writes every change to a session's log into the database before it takes it, in one
+transaction per message (`src/collab/journal.ts`; tables `collab_sessions`, `collab_session_ids`
+and `collab_changes`). DocsCoServer keeps its log in a database as well
+(`DocsCoServer.js` `saveChanges`). A message is in the database whole or not at all, and nobody
+gets a change the database lacks. If the write fails (a full disk, say), the change is not taken:
+the engine gets `drop`, as with a full log, and keeps its copy to download; the others go on.
+
+On start, the hub loads the sessions that were open, as if everyone had left at that moment: a
+session whose log a saved version holds ends at once, the others wait an hour for their editors
+(`IDLE_SESSION_MS`). An engine comes back with its session ID and restores its session as in
+[Losing the connection](#losing-the-connection); whoever opens the file gets the whole log in
+`authChanges`; a save from the session counts as its own, one from a session at an older version
+gets 409.
+Locks are not written down: a returning engine announces the blocks it still holds in its `auth`,
+and they pass the same check as after a lost connection.
+
+The start stays within a memory budget (`LOAD_BUDGET` in `src/collab/limits.ts`, four logs at
+their upper limit: 400,000 changes and 256 MiB, the bytes counted in UTF-8, never less than the
+log's limit counts): the hub loads the most recently changed sessions first, skips one that no
+longer fits, and leaves the rest in the database until their hour is up; their editors get 4004
+and reopen the document, as before this log existed.
+
+The log goes when its session ends. With everything saved, only the session IDs stay, so that
+editors can restore into the next session; an ended session older than an hour is dropped on the
+next start. The rows belong to the file and are deleted with it, overwritten rather than only
+freed (SQLite `secure_delete`); stopping the server empties the WAL (`src/db/database.ts`). A
+[backup](installation.md#backups) copies the database in one transaction and so holds whole
+messages only.
+
+Each message with changes costs a transaction. On the test machine that is about 0.2 ms for one
+change and 0.7 ms for twenty, against 0.03 and 0.24 ms in memory only; typing sends about one
+message a second per person. Loading a full log (100,000 changes, 57 MiB) at the start takes
+about 0.2 seconds. The local server of the desktop app (`apps/local`) has no database and keeps its
+sessions in memory only.
+
 ## Tests { #tests }
 
 `apps/server/test/collab.test.ts` covers the session functions and the hub, `locks.test.ts` the
 locks, `collab-limits.test.ts` the log's upper limit and the end of idle sessions,
 `collab-revocation.test.ts` the closing of sockets when access or the sign-in ends,
 `collab-session-key.test.ts` the key that tells a session's saves from another's,
+`collab-journal.test.ts` the log across a restart (restore, two tabs, cleaning up, the upper
+limit), `collab-journal-absturz.test.ts` a failed write, a hard stop while writing and a backup
+while writing, `collab-journal-angriff.test.ts` attacks on the written log,
+`collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
+restart,
 `packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps

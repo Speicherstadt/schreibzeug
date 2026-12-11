@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "45c75ef5-b5e1-4148-8cc9-3a6fb7fa3c13",
+  "id": "19acf9f7-edd5-4308-b221-c9a7297f31bd",
   "prevId": "a12c3687-ddf7-4d7f-bfc8-ea95631ce46b",
   "tables": {
     "access_tokens": {
@@ -213,33 +213,113 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "account_status": {
-      "name": "account_status",
+    "collab_changes": {
+      "name": "collab_changes",
       "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "role": {
-          "name": "role",
+        "file_id": {
+          "name": "file_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false,
-          "default": "'user'"
+          "autoincrement": false
         },
-        "locked_at": {
-          "name": "locked_at",
+        "idx": {
+          "name": "idx",
           "type": "integer",
           "primaryKey": false,
-          "notNull": false,
+          "notNull": true,
           "autoincrement": false
         },
-        "last_sign_in_at": {
-          "name": "last_sign_in_at",
+        "change": {
+          "name": "change",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "time": {
+          "name": "time",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user": {
+          "name": "user",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_original": {
+          "name": "user_original",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "collab_changes_file_id_collab_sessions_file_id_fk": {
+          "name": "collab_changes_file_id_collab_sessions_file_id_fk",
+          "tableFrom": "collab_changes",
+          "tableTo": "collab_sessions",
+          "columnsFrom": ["file_id"],
+          "columnsTo": ["file_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "collab_changes_file_id_idx_pk": {
+          "columns": ["file_id", "idx"],
+          "name": "collab_changes_file_id_idx_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "collab_session_ids": {
+      "name": "collab_session_ids",
+      "columns": {
+        "file_id": {
+          "name": "file_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account": {
+          "name": "account",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "index_user": {
+          "name": "index_user",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seq": {
+          "name": "seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "left_at": {
+          "name": "left_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -248,11 +328,92 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "account_status_user_id_user_id_fk": {
-          "name": "account_status_user_id_user_id_fk",
-          "tableFrom": "account_status",
-          "tableTo": "user",
-          "columnsFrom": ["user_id"],
+        "collab_session_ids_file_id_collab_sessions_file_id_fk": {
+          "name": "collab_session_ids_file_id_collab_sessions_file_id_fk",
+          "tableFrom": "collab_session_ids",
+          "tableTo": "collab_sessions",
+          "columnsFrom": ["file_id"],
+          "columnsTo": ["file_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "collab_session_ids_file_id_session_id_pk": {
+          "columns": ["file_id", "session_id"],
+          "name": "collab_session_ids_file_id_session_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "collab_sessions": {
+      "name": "collab_sessions",
+      "columns": {
+        "file_id": {
+          "name": "file_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "base_version": {
+          "name": "base_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "stored_version": {
+          "name": "stored_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "saved_index": {
+          "name": "saved_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "next_index_user": {
+          "name": "next_index_user",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "editor_type": {
+          "name": "editor_type",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "collab_sessions_file_id_nodes_id_fk": {
+          "name": "collab_sessions_file_id_nodes_id_fk",
+          "tableFrom": "collab_sessions",
+          "tableTo": "nodes",
+          "columnsFrom": ["file_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -260,12 +421,7 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "account_status_role": {
-          "name": "account_status_role",
-          "value": "\"account_status\".\"role\" in ('admin', 'user')"
-        }
-      }
+      "checkConstraints": {}
     },
     "invites": {
       "name": "invites",

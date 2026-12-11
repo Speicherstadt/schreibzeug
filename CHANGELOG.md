@@ -7,6 +7,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **Shared editing survives a server restart**: the changes of an open session are written to the
+  database as they come. After a restart, open editors reconnect and go on instead of reopening
+  the document, and changes no saved version holds yet are not lost. The database gets three
+  tables on the first start (migration 0009); nothing to do.
 - **Accounts**: everyone with a password changes it in the settings; that signs out their other
   devices, personal access tokens stay valid. The first account of a server is admin: admins see
   “Accounts” in the settings, lock and unlock accounts (a locked account is out everywhere, also
