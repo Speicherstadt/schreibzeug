@@ -17,15 +17,13 @@ import {
   totalsOf,
 } from "./draft";
 import type { BasisPoints, Cents, Millis } from "./types";
-import { xmlText as text } from "./xml-text";
+import { compact, xmlText as text } from "./xml-text";
 
 /*
  * Factur-X / ZUGFeRD 2 im Profil EN 16931 ("COMFORT"): der Entwurf übersetzt in das EN-16931-Modell
  * von @speicherstadt/einvoice (Namen nach UBL, EN 16931-3-2, Beträge als fertige Dezimalzahlen),
  * das Paket schreibt daraus das CII (UN/CEFACT D16B) in der Reihenfolge seines Schemas.
  */
-
-const compact = (value: string): string => value.replace(/\s+/g, "").toUpperCase();
 
 /** 123456 → "1234.56". */
 export const amount = (cents: Cents): string => {

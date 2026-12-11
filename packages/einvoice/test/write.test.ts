@@ -195,8 +195,9 @@ describe("draftProblems", () => {
       "USt-IdNr. des Rechnungsstellers beginnt nicht mit dem Länderkürzel (z. B. DE123456789).",
       "USt-IdNr. des Empfängers beginnt nicht mit dem Länderkürzel (z. B. DE123456789).",
     ]);
-    // Written without spaces and in capitals; Greece's VAT IDs begin with EL.
-    for (const vatId of ["DE 123 456 789", "de123456789", "EL123456789"]) {
+    // So geschrieben, wie der Writer sie ausgibt: ohne Leerraum, in Großbuchstaben. Griechenland: EL;
+    // „1A“ steht in der Codeliste von BR-CO-09.
+    for (const vatId of ["DE 123 456 789", "de123456789", "EL123456789", "1A12345678"]) {
       expect(draftProblems({ ...draft, buyer: { ...draft.buyer, vatId } })).toEqual([]);
     }
   });

@@ -1,6 +1,6 @@
 import { parseDate } from "./german";
 import type { BasisPoints, Cents, Millis } from "./types";
-import { xmlText } from "./xml-text";
+import { compact, xmlText } from "./xml-text";
 
 /*
  * An invoice to write as an e-invoice: what the person states, from which the amounts follow.
@@ -134,16 +134,15 @@ export const isIban = (value: string): boolean => {
   return rest === 1;
 };
 
-/** Filled as the writer sees it: a value of only characters XML 1.0 has not is left out (BR-06). */
+/** Gefüllt, wie der Writer es sieht: ein Wert nur aus Zeichen, die XML 1.0 nicht kennt, fällt weg (BR-06). */
 const filled = (value: string | undefined) => xmlText(value) !== "";
 
 /**
- * BR-CO-09: a VAT ID (BT-31, BT-48) begins with its country's ISO 3166-1 alpha-2 code, or EL for
- * Greece. Checked as the writer puts it, without spaces and in capitals; the code list and the
- * check digits are left to the validator.
+ * BR-CO-09: Eine USt-IdNr. (BT-31, BT-48) beginnt mit dem Code ihres Landes nach ISO 3166-1 alpha-2,
+ * für Griechenland EL; die Codeliste der Regel führt dazu „1A“. Geprüft wird die Form, wie der Writer
+ * die Kennung schreibt; die Codeliste selbst und die Prüfziffer prüft der Validator.
  */
-const hasCountryPrefix = (vatId: string | undefined) =>
-  /^[A-Z]{2}/.test(xmlText(vatId).replace(/\s+/g, "").toUpperCase());
+const hasCountryPrefix = (vatId: string | undefined) => /^(?:[A-Z]{2}|1A)/.test(compact(xmlText(vatId)));
 
 const partyProblems = (party: DraftParty, who: string): string[] => [
   ...(filled(party.name) ? [] : [`Name ${who} fehlt.`]),
