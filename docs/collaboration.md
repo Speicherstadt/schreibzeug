@@ -251,6 +251,11 @@ gets 409.
 Locks are not written down: a returning engine announces the blocks it still holds in its `auth`,
 and they pass the same check as after a lost connection.
 
+The start stays within a memory budget (`LOAD_BUDGET_BYTES` in `src/collab/limits.ts`, four logs
+at their upper limit, 256 MiB): the hub loads the most recently changed sessions first, skips one
+that no longer fits, and leaves the rest in the database until their hour is up; their editors get
+4004 and reopen the document, as before this log existed.
+
 The log goes when its session ends. With everything saved, only the session IDs stay, so that
 editors can restore into the next session; an ended session older than an hour is dropped on the
 next start. The rows belong to the file and are deleted with it, overwritten rather than only
@@ -272,8 +277,9 @@ locks, `collab-limits.test.ts` the log's upper limit and the end of idle session
 `collab-session-key.test.ts` the key that tells a session's saves from another's,
 `collab-journal.test.ts` the log across a restart (restore, two tabs, cleaning up, the upper
 limit), `collab-journal-absturz.test.ts` a failed write, a hard stop while writing and a backup
-while writing, `collab-journal-angriff.test.ts` attacks on the written log, `collab-restart.test.ts`
-saves after a restart,
+while writing, `collab-journal-angriff.test.ts` attacks on the written log,
+`collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
+restart,
 `packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps

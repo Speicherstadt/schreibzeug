@@ -7,12 +7,15 @@
  *
  * Beim Start lädt der Hub die offenen Sitzungen wieder; niemand ist verbunden, also endet eine,
  * deren Protokoll eine gespeicherte Version ganz hält, gleich (hub.ts `settle`), und übrig bleibt
- * nur, was Editoren zum Wiederherstellen brauchen. Sperren schreibt der Hub nicht mit: Wer
+ * nur, was Editoren zum Wiederherstellen brauchen. Geladen wird höchstens LOAD_BUDGET_BYTES, die
+ * zuletzt geänderten Sitzungen zuerst; die übrigen bleiben in der Datenbank, bis ihre Wartezeit
+ * abläuft, und ihre Editoren öffnen das Dokument neu. Sperren schreibt der Hub nicht mit: Wer
  * zurückkommt, meldet seine Blöcke im `auth` wieder an (session.ts `restore`).
  */
-import { and, asc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Database, Queryable } from "../db/database";
 import { collabChanges, collabSessionIds, collabSessions } from "../db/schema";
+import { LOAD_BUDGET_BYTES } from "./limits";
 import { createSession, type Issued, type Session, type StoredChange } from "./session";
 
 /** Die letzte Sitzung einer Datei, die mit ganz gespeichertem Protokoll endete (hub.ts `ended`). */
@@ -21,11 +24,19 @@ export type Ended = { ids: Issued[]; version: number; baseVersion: number; key: 
 /** Eine beim Start geladene offene Sitzung; `whole`: die Kennungen, deren Kopie das ganze Protokoll hat. */
 export type Restored = { session: Session; storedAt: number; whole: string[] };
 
-export type Loaded = { open: Restored[]; ended: Array<Ended & { fileId: string }> };
+/** Eine offene Sitzung, die beim Start nicht mehr ins Budget passte. */
+export type Unloaded = { fileId: string; key: string };
+
+export type Loaded = { open: Restored[]; ended: Array<Ended & { fileId: string }>; unloaded: Unloaded[] };
 
 export type Journal = {
-  /** Was beim letzten Lauf offen war; beendete Sitzungen älter als `maxAge` fallen weg. */
+  /**
+   * Was beim letzten Lauf offen war, offene Sitzungen bis zum Budget; beendete Sitzungen älter als
+   * `maxAge` fallen weg.
+   */
   load: (now: number, maxAge: number) => Loaded;
+  /** Löscht eine nicht geladene Sitzung, wenn zur Datei nicht inzwischen eine neue begann. */
+  discard: (unloaded: Unloaded) => void;
   /** Eine neue Sitzung ersetzt, was zur Datei mitgeschrieben war. */
   start: (session: Session, storedAt: number) => void;
   /** Schreibt, was sich von `before` zu `after` geändert hat; false: nichts geschrieben. */
@@ -40,7 +51,8 @@ export type Journal = {
 
 /** Für einen Hub ohne Datenbank (die lokale App, die meisten Tests): Sitzungen leben nur im Speicher. */
 export const NO_JOURNAL: Journal = {
-  load: () => ({ open: [], ended: [] }),
+  load: () => ({ open: [], ended: [], unloaded: [] }),
+  discard: () => {},
   start: () => {},
   record: () => true,
   left: () => {},
@@ -105,7 +117,9 @@ const changesOf = (db: Queryable, fileId: string): StoredChange[] =>
       useridoriginal: userOriginal,
     }));
 
-const restoredOf = (db: Queryable, row: typeof collabSessions.$inferSelect): Restored => {
+type SessionRow = typeof collabSessions.$inferSelect;
+
+const restoredOf = (db: Queryable, row: SessionRow): Restored => {
   const changes = changesOf(db, row.fileId);
   const ids = idsOf(db, row.fileId);
   const issued = issuedOf(ids);
@@ -126,23 +140,64 @@ const restoredOf = (db: Queryable, row: typeof collabSessions.$inferSelect): Res
   return { session, storedAt: row.storedVersion, whole };
 };
 
-const loadAll = (db: Queryable, now: number, maxAge: number): Loaded => {
-  const loaded: Loaded = { open: [], ended: [] };
-  for (const row of db.select().from(collabSessions).all()) {
-    if (row.endedAt === null) loaded.open.push(restoredOf(db, row));
+/** Die beendeten Sitzungen; eine, die länger als `maxAge` zurückliegt, wird gelöscht. */
+const loadEnded = (db: Queryable, rows: SessionRow[], now: number, maxAge: number): Loaded["ended"] =>
+  rows.flatMap((row) => {
+    if (row.endedAt === null) return [];
     // Ein Editor gibt das Wiederverbinden nach wenigen Minuten auf (editor-core collab.ts).
-    else if (now - row.endedAt.getTime() > maxAge)
+    if (now - row.endedAt.getTime() > maxAge) {
       db.delete(collabSessions).where(eq(collabSessions.fileId, row.fileId)).run();
-    else
-      loaded.ended.push({
-        fileId: row.fileId,
-        ids: issuedOf(idsOf(db, row.fileId)),
-        version: row.storedVersion,
-        baseVersion: row.baseVersion,
-        key: row.key,
-      });
+      return [];
+    }
+    const { fileId, storedVersion: version, baseVersion, key } = row;
+    return [{ fileId, ids: issuedOf(idsOf(db, fileId)), version, baseVersion, key }];
+  });
+
+/**
+ * Je Datei mit Protokoll seine Größe, in Zeichen wie LOG_LIMITS, und die Zeit seiner letzten
+ * Änderung, ohne die Änderungen selbst zu laden.
+ */
+const sizesOf = (db: Queryable) =>
+  new Map(
+    db
+      .select({
+        fileId: collabChanges.fileId,
+        bytes: sql<number>`sum(length(${collabChanges.change}))`,
+        latest: sql<number>`max(${collabChanges.time})`,
+      })
+      .from(collabChanges)
+      .groupBy(collabChanges.fileId)
+      .all()
+      .map((size) => [size.fileId, size]),
+  );
+
+/**
+ * Die offenen Sitzungen, die zuletzt geänderten zuerst, solange sie ins Budget passen; eine, die
+ * nicht mehr passt, wird übersprungen, damit ein übergroßes Protokoll die anderen nicht aufhält.
+ */
+const loadOpen = (db: Queryable, rows: SessionRow[], budget: number) => {
+  const sizes = sizesOf(db);
+  const candidates = rows
+    .filter((row) => row.endedAt === null)
+    .map((row) => ({ row, bytes: 0, latest: 0, ...sizes.get(row.fileId) }))
+    .sort((a, b) => b.latest - a.latest || a.row.fileId.localeCompare(b.row.fileId));
+  const open: Restored[] = [];
+  const unloaded: Unloaded[] = [];
+  let used = 0;
+  for (const { row, bytes } of candidates) {
+    if (used + bytes > budget) {
+      unloaded.push({ fileId: row.fileId, key: row.key });
+      continue;
+    }
+    used += bytes;
+    open.push(restoredOf(db, row));
   }
-  return loaded;
+  return { open, unloaded };
+};
+
+const loadAll = (db: Queryable, now: number, maxAge: number, budget: number): Loaded => {
+  const rows = db.select().from(collabSessions).all();
+  return { ...loadOpen(db, rows, budget), ended: loadEnded(db, rows, now, maxAge) };
 };
 
 /** Die Kennungen, die `after` neu vergeben hat (session.ts `issue` baut die Liste aus der alten). */
@@ -242,7 +297,11 @@ const writeEnd = (db: Queryable, fileId: string, ended: Ended, now: number) => {
 
 export type JournalLog = (message: string, error: unknown) => void;
 
-export const createJournal = (db: Database, log: JournalLog = console.error): Journal => {
+export const createJournal = (
+  db: Database,
+  log: JournalLog = console.error,
+  loadBudget = LOAD_BUDGET_BYTES,
+): Journal => {
   const writes = prepareWrites(db);
   /** Je Datei die zuletzt geschriebene Zeile der Sitzung: Nur was sich ändert, wird geschrieben. */
   const written = new Map<string, Row>();
@@ -261,12 +320,27 @@ export const createJournal = (db: Database, log: JournalLog = console.error): Jo
   return {
     load: (now, maxAge) => {
       // Ein Fehler darf den Start nicht verhindern: Dann beginnt jede Sitzung neu, wie bisher.
-      let loaded: Loaded = { open: [], ended: [] };
+      let loaded: Loaded = NO_JOURNAL.load(now, maxAge);
       attempt("loading", () => {
-        loaded = loadAll(db, now, maxAge);
+        loaded = loadAll(db, now, maxAge, loadBudget);
       });
       for (const { session, storedAt } of loaded.open) written.set(session.fileId, rowOf(session, storedAt));
       return loaded;
+    },
+
+    discard: ({ fileId, key }) => {
+      attempt("discarding a session not loaded", () =>
+        db
+          .delete(collabSessions)
+          .where(
+            and(
+              eq(collabSessions.fileId, fileId),
+              eq(collabSessions.key, key),
+              isNull(collabSessions.endedAt),
+            ),
+          )
+          .run(),
+      );
     },
 
     start: (session, storedAt) => {
