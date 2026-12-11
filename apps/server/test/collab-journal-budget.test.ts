@@ -85,3 +85,39 @@ describe("das Laden beim Start", () => {
     expect(LOAD_BUDGET_BYTES).toBeGreaterThanOrEqual(LOG_LIMITS.bytes);
   });
 });
+
+describe("Angriffe auf das Budget", () => {
+  /** Eine Sitzung mit einer ungespeicherten Änderung aus `text`, eine Minute nach der vorigen. */
+  const sessionOf = async (changes: string[]) => {
+    const file = s.addFile(`datei-${crypto.randomUUID()}.docx`);
+    const anna = await s.join(file, ANNA);
+    s.advance(60_000);
+    s.hub.message(anna.id, change(changes));
+    return file;
+  };
+
+  it("zählt Zeichen außerhalb der BMP wie LOG_LIMITS, nicht halb", async () => {
+    s = await startJournaled({ loadBudget: 150 * KIB });
+    // Ein Emoji ist in JavaScript zwei Zeichen (UTF-16), für SQLite `length()` eines.
+    const emoji = "\u{1F600}".repeat((100 * KIB - 2) / 2);
+    const older = await sessionOf([emoji]);
+    const newer = await sessionOf([emoji]);
+
+    s.restart();
+    expect(loadedBytes([older, newer])).toBeLessThanOrEqual(150 * KIB);
+  });
+
+  it("lädt nicht beliebig viele Änderungen, nur weil jede klein ist", async () => {
+    s = await startJournaled();
+    // Jede Änderung ist ein Objekt im Speicher; gezählt würde nur ihr Text, ein Zeichen.
+    const files = [];
+    for (let i = 0; i < 5; i++)
+      files.push(await sessionOf(Array.from({ length: LOG_LIMITS.changes }, () => "")));
+    for (const file of files) expect(s.rows("collab_changes", file)).toBe(LOG_LIMITS.changes);
+
+    s.restart();
+    const loaded = files.flatMap((file) => s.hub.session(file)?.changes ?? []).length;
+    // Wie bei den Bytes: vier Protokolle an ihrer Obergrenze.
+    expect(loaded).toBeLessThanOrEqual(4 * LOG_LIMITS.changes);
+  });
+});
