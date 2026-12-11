@@ -59,7 +59,8 @@ or Linux shows before the tag; before a release, its last run on `main` should b
 `checks` ([firsttris/workflows](https://github.com/firsttris/workflows#checks), configured in `checks.json`)
 fails on a source file over 400 lines that is not listed in `.checks/large-files.txt`; these
 older files are split in a separate change. It also fails on a cycle of imports
-between modules (the folders under `packages/` and `apps/*/src/`). Biome points out functions over 80 lines, and
+between modules (the folders under `packages/` and `apps/*/src/`) and on a `let` outside tests that is not
+listed in `.checks/let.txt`. Biome points out functions over 80 lines, and
 in a pull request the “PR-Regeln” workflow names a function that is new or has grown past that, plus code
 without docs and a fix without a test ([Contributing](mitwirken.md#automatische-pruefungen)).
 

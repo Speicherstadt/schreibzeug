@@ -98,7 +98,10 @@ daran ändert; vor dem Merge ein unabhängiges Review durch einen eigenen Agente
 - Clean Code, funktional: klare Namen, kleine Funktionen, die eine Sache tun, Abhängigkeiten werden übergeben, keine
   Doppelungen, kein toter Code, Kommentare sagen warum. SOLID und Entwurfsmuster als Funktionen, Daten und Closures,
   nie als Klassen oder Vererbung. Reine Funktionen, Seiteneffekte am Rand, Fehler als Werte. Eine Datei über ~400
-  Zeilen und eine Funktion über ~80 werden geteilt; ein Refactor ändert kein Verhalten.
+  Zeilen und eine Funktion über ~80 werden geteilt; ein Refactor ändert kein Verhalten. Kein `let` im
+  Produktionscode (Tests ausgenommen): zuerst eine Funktion extrahieren, die den Wert zurückgibt, sonst `const` mit
+  Ausdrücken, map/filter/reduce oder Array.from; Mutation über Umwege, etwa ein leeres `{} as …`, das später
+  `Object.assign` oder Zuweisungen füllen, ersetzt `const` nicht (`checks let`, alte Stellen in `.checks/let.txt`).
 - **Dateien bleiben Dateien:** gespeichert wird immer im Originalformat (.docx, .xlsx, .pptx), kein eigenes Format.
 - **Lizenz:** das ganze Repository steht unter AGPL-3.0-only, weil die Oberfläche `sdkjs` einbindet; der Dialog „Über“
   verlinkt den laufenden Quellcode.
