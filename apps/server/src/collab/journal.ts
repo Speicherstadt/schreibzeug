@@ -154,9 +154,8 @@ const loadEnded = (db: Queryable, rows: SessionRow[], now: number, maxAge: numbe
   });
 
 /**
- * Je Datei mit Protokoll seine Größe und die Zeit seiner letzten Änderung, ohne die Änderungen selbst
- * zu laden. Bytes in UTF-8: `length()` eines Texts zählt Zeichen, ein Emoji also einmal, LOG_LIMITS
- * (JavaScript) zweimal; UTF-8 zählt nie weniger.
+ * Je Datei mit Protokoll seine Größe und die Zeit seiner letzten Änderung, ohne die Änderungen zu
+ * laden. Bytes in UTF-8, nie weniger als LOG_LIMITS: `length()` zählt ein Emoji einmal, UTF-16 zweimal.
  */
 const sizesOf = (db: Queryable) =>
   new Map(
