@@ -233,9 +233,14 @@ test.describe("menus of the spreadsheet", () => {
     await filter.click();
     await expect(filter).toHaveAttribute("aria-pressed", "true");
 
-    // The button sits at the right edge of the header cell A1.
-    await page.getByTestId("engine-frame").click({ position: { x: FILTER_BUTTON_X, y: FILTER_BUTTON_Y } });
+    // Der Knopf sitzt am rechten Rand der Kopfzelle A1. Die Engine zeichnet ihn erst etwas nach dem
+    // Einschalten; ein früherer Klick trifft nur die Zelle (WebKit in der CI, #159). Dass Firefox
+    // den Dialog auch nach dem Zeichnen nicht öffnet, ist #214.
     const dialog = page.getByRole("dialog", { name: "Filter" });
+    await expect(async () => {
+      await page.getByTestId("engine-frame").click({ position: { x: FILTER_BUTTON_X, y: FILTER_BUTTON_Y } });
+      await expect(dialog).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     await expect(dialog.getByRole("checkbox", { name: "Barcode-Scanner" })).toBeChecked();
     await dialog.getByRole("checkbox", { name: "Barcode-Scanner" }).uncheck();
     await dialog.getByRole("button", { name: "OK" }).click();

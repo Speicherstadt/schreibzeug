@@ -1,0 +1,85 @@
+name: Browsers
+
+# Die Hauptabläufe in Firefox und WebKit (#159): öffnen, tippen, speichern und wieder öffnen in jedem
+# Editor, zwei Personen in einer Datei, die Dateiseiten (otherBrowserSpecs in e2e/playwright.config.ts).
+# Chromium läuft mit allen Specs in jedem Pull Request (ci.yml); diese zwei laufen jede Nacht auf main,
+# damit die CI eines Pull Requests so schnell bleibt. Bildvergleiche (fidelity, screenshots) bleiben bei
+# Chromium.
+# - Jede Nacht auf main und in einem Pull Request, der diesen Workflow ändert.
+# - Von Hand: Actions → Browsers → Run workflow.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/browsers.yml"
+  workflow_dispatch:
+
+# Ein neuer Push in einen Pull Request bricht dessen veralteten Lauf ab, wie in ci.yml.
+concurrency:
+  group: browsers-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: 1.4.5
+
+jobs:
+  engine:
+    # Entwürfe bauen nicht; „Ready for review“ startet den Lauf
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/engine.yml
+
+  playwright-image:
+    # Entwürfe bauen nicht; „Ready for review“ startet den Lauf
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: image
+        uses: firsttris/workflows/actions/playwright-image@v1
+        with:
+          lockfile: bun.lock
+
+  # Ein Runner je Browser, wie der Job e2e in ci.yml: Das Playwright-Image hat alle Browser.
+  e2e:
+    needs: [engine, playwright-image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    container:
+      image: ${{ needs.playwright-image.outputs.image }}
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
+        with:
+          path: engine/dist
+          key: ${{ needs.engine.outputs.key }}
+          fail-on-cache-miss: true
+      # Das Playwright-Image hat Node, aber kein unzip, das setup-bun braucht (ci.yml)
+      - run: npm install --global "bun@$BUN_VERSION"
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright test -c e2e/playwright.config.ts --project=${{ matrix.browser }}
+        env:
+          HOME: /root
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          # Playwright legt Traces und HTML-Bericht neben die nächste package.json, also ins
+          # Wurzelverzeichnis, nicht nach e2e/ (playwright lib/common/index.js outputDir,
+          # lib/util.js resolveReporterOutputPath)
+          path: |
+            test-results
+            playwright-report
+          retention-days: 7

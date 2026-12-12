@@ -12,6 +12,20 @@ browser, without a server ([how](development.md#the-demo)).
 
 ![The Schreibzeug editor with a Word document open, the toolbar above the page](screenshots/editor-light.png)
 
+## Browsers { #browsers }
+
+Schreibzeug runs in current desktop versions of these browsers:
+
+| Browser | Engine | Tested |
+|---|---|---|
+| Chrome, Edge and other Chromium browsers | Chromium | every change, all end-to-end tests |
+| Firefox | Gecko | every night, the main flows: open, type, save and open again in every editor, two people on one file, the file pages |
+| Safari | WebKit | every night in Playwright's WebKit on Linux, the same main flows |
+
+The desktop app uses the system's engine: WebView2 (Chromium) on Windows, WebKit on macOS, its
+own Chromium on Linux ([Desktop app](desktop.md)). The nightly runs are listed under
+[Checks](development.md#checks).
+
 ## Start here { #start-here }
 
 | | |
