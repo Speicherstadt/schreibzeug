@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
 import { unzipSync } from "fflate";
 import {
+  chooseImage,
   collectErrors,
   createFile,
   credentialsFor,
@@ -334,9 +335,7 @@ test("an image one person puts in is saved by the other", async ({ page, browser
   // Ben puts the image in; it reaches Anna by name, and the relay tells her engine where it is.
   const logo = solidPng(80, 40, [20, 90, 200]);
   await typeAtStart(ben.page, "Logo: ");
-  const chooser = ben.page.waitForEvent("filechooser");
-  await ben.page.getByRole("button", { name: "Bild einfügen" }).click();
-  await (await chooser).setFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(logo) });
+  await chooseImage(ben.page, () => ben.page.getByRole("button", { name: "Bild einfügen" }).click(), logo);
   await expect.poll(() => imageUrls(page), { timeout: 30_000 }).toHaveLength(1);
 
   await expect

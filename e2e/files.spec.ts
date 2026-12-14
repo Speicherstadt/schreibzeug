@@ -5,6 +5,7 @@ import {
   collectErrors,
   createDocument,
   createFolder,
+  downloadWithName,
   expectEditorReady,
   openOwnFolder,
   rename,
@@ -443,10 +444,10 @@ test.describe("files", () => {
     // The focus goes back to the button that opened the menu, not to the top of the page.
     await expect(rowMenuButton(page, "hello.docx")).toBeFocused();
 
-    const download = page.waitForEvent("download");
-    await rowAction(page, "hello (Kopie).docx", "Herunterladen");
-    const file = await download;
-    expect(file.suggestedFilename()).toBe("hello (Kopie).docx");
+    const { file, name } = await downloadWithName(page, () =>
+      rowAction(page, "hello (Kopie).docx", "Herunterladen"),
+    );
+    expect(name).toBe("hello (Kopie).docx");
     expect(new Uint8Array(await readFile(await file.path()))).toEqual(
       new Uint8Array(await readFile(helloDocx)),
     );

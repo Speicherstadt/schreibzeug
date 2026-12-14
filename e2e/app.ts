@@ -1,4 +1,4 @@
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { type Download, expect, type Page, type TestInfo } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { documentXml } from "./docx";
 
@@ -154,13 +154,86 @@ export const save = async (page: Page) => {
 export const storedXml = async (page: Page, fileId: string): Promise<string> =>
   documentXml(await storedDocx(page, fileId));
 
+const browserOf = (page: Page) => page.context().browser()?.browserType().name();
+
+/**
+ * Gibt dem Dateidialog, den `open` öffnet, ein PNG als logo.png. In Firefox ohne Playwrights
+ * Dateidialog: Der meldet dort erst `cancel` und setzt die Dateien danach
+ * (juggler/content/TargetRegistry.js), und `pickFile` nimmt `cancel` zu Recht als Abbruch (#159).
+ * Der Test fängt deshalb nur dort den Klick auf das Datei-Feld ab und setzt die Datei direkt.
+ */
+export const chooseImage = async (page: Page, open: () => Promise<void>, png: Uint8Array) => {
+  const file = { name: "logo.png", mimeType: "image/png", buffer: Buffer.from(png) };
+  if (browserOf(page) !== "firefox") {
+    const chooser = page.waitForEvent("filechooser");
+    await open();
+    await (await chooser).setFiles(file);
+    return;
+  }
+  await page.evaluate(() => {
+    const pending = window as unknown as { fileInput?: HTMLInputElement | undefined };
+    const click = HTMLInputElement.prototype.click;
+    pending.fileInput = undefined;
+    HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
+      if (this.type !== "file") return click.call(this);
+      HTMLInputElement.prototype.click = click;
+      pending.fileInput = this;
+    };
+  });
+  await open();
+  const input = (
+    await page.waitForFunction(
+      () => (window as unknown as { fileInput?: HTMLInputElement | undefined }).fileInput,
+    )
+  ).asElement();
+  if (!input) throw new Error("No file input was clicked.");
+  await input.setInputFiles(file);
+};
+
 /** Einfügen → Bild … in the menu bar, with the image given to the browser's file dialog. */
 export const insertImageFromMenu = async (page: Page, png: Uint8Array) => {
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
-  await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Bild …" }).click();
-  await (await chooser).setFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(png) });
+  await chooseImage(
+    page,
+    async () => {
+      await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+      await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Bild …" }).click();
+    },
+    png,
+  );
   await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+};
+
+/**
+ * Der Download, den `start` auslöst, mit dem Namen, den die Seite ihm gibt. Playwrights WebKit unter
+ * Linux macht in `suggestedFilename()` aus Leerzeichen `_`, auch ohne Schreibzeug (#159); dort zählt
+ * das `download`-Attribut des angeklickten Links.
+ */
+export const downloadWithName = async (
+  page: Page,
+  start: () => Promise<void>,
+): Promise<{ file: Download; name: string }> => {
+  const webkit = browserOf(page) === "webkit";
+  if (webkit) {
+    await page.evaluate(() => {
+      const clicked = window as unknown as { downloadName?: string | undefined };
+      const click = HTMLAnchorElement.prototype.click;
+      clicked.downloadName = undefined;
+      HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+        HTMLAnchorElement.prototype.click = click;
+        clicked.downloadName = this.download;
+        click.call(this);
+      };
+    });
+  }
+  const download = page.waitForEvent("download");
+  await start();
+  const file = await download;
+  const name = webkit
+    ? await page.evaluate(
+        () => (window as unknown as { downloadName?: string | undefined }).downloadName ?? "",
+      )
+    : file.suggestedFilename();
+  return { file, name };
 };
 
 /** The images in the stored Office file (word/media, xl/media, ppt/media). */
