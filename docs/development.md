@@ -55,7 +55,7 @@ runners' Ubuntu mirror, which sometimes takes ten minutes); on `main` and before
 The specs of the main flows also run in Firefox and WebKit, every night on `main`
 (`browsers.yml`, [its latest runs](https://github.com/Speicherstadt/schreibzeug/actions/workflows/browsers.yml?query=branch%3Amain));
 a failure there becomes an issue of its own, and the test is marked with
-`test.fail(browserName === "firefox", "#<issue>")` until it is fixed, so a fix shows as a failure too. Comparing pictures (format fidelity, screenshots)
+`test.fail(browserName === "<browser>", "#<issue>")` until it is fixed, so a fix shows as a failure too. Comparing pictures (format fidelity, screenshots)
 stays with Chromium. The installers themselves are built by `desktop.yml` every night on `main`
 and in a pull request that changes `apps/desktop/`, `apps/local/` or that workflow, so a failing build on Windows, macOS
 or Linux shows before the tag; before a release, its last run on `main` should be green.
