@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
+import { createBunWebSocket } from "@hono/bun";
 import { Hono } from "hono";
-import { createBunWebSocket } from "hono/bun";
 import { createAgentHub } from "./agent/hub";
 import { createApp } from "./app";
 import { createAuth, OIDC_PROVIDER } from "./auth/auth";

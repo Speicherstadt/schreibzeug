@@ -34,6 +34,7 @@
       "name": "@schreibzeug/local",
       "version": "0.0.0",
       "dependencies": {
+        "@hono/bun": "1.0.1",
         "@hono/zod-validator": "0.9.1",
         "@schreibzeug/files-api": "workspace:*",
         "@schreibzeug/mcp": "workspace:*",
@@ -50,6 +51,7 @@
       "name": "@schreibzeug/server",
       "version": "0.0.0",
       "dependencies": {
+        "@hono/bun": "1.0.1",
         "@hono/zod-validator": "0.9.1",
         "@schreibzeug/files-api": "workspace:*",
         "@schreibzeug/mcp": "workspace:*",
@@ -363,6 +365,8 @@
     "@fontsource-variable/geist": ["@fontsource-variable/geist@5.3.0", "", {}, "sha512-j0m+vLQuG5XAYoHtGCVu0spvlGreR3EzpECUVzkFmI1mTVnAO38l/NEPDCFgZ177JxzYJCLSmTQibIiYPilGrA=="],
 
     "@fontsource-variable/geist-mono": ["@fontsource-variable/geist-mono@5.3.0", "", {}, "sha512-vBbuwDEo9AkrqADMXOrlAR3DFcJi4/JxeuU43FoiQERnNwsfXNnvxvReZG02cQKmyk4DZkZdBZX3oTDvy2zBAw=="],
+
+    "@hono/bun": ["@hono/bun@1.0.1", "", { "peerDependencies": { "hono": ">=4.13.9 || ^5.0.0-0" } }, "sha512-74m9j/JY6sPhjOnZZSSPFDRWWRVqO8jI7cDTrcjXP+qnlCMOu0BCLnjq31LrKsWGWW7SsRWDzqrf9vDfnwtStA=="],
 
     "@hono/zod-validator": ["@hono/zod-validator@0.9.1", "", { "peerDependencies": { "hono": ">=4.11.2", "zod": "^3.25.0 || ^4.0.0" } }, "sha512-iiv6w0qrIc0arfvCtUqBWsvl4fXjzaTcQcCJTTtCnkawF9HHGE+KjEl0ox3gQJ6rKZEgE3mLExlQCF72M+mNuw=="],
 

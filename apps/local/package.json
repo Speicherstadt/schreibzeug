@@ -13,6 +13,7 @@
     "start": "bun src/main.ts"
   },
   "dependencies": {
+    "@hono/bun": "1.0.1",
     "@hono/zod-validator": "0.9.1",
     "@schreibzeug/files-api": "workspace:*",
     "@schreibzeug/mcp": "workspace:*",

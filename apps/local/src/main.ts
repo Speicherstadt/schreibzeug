@@ -1,11 +1,11 @@
 import { mkdir, stat } from "node:fs/promises";
+import { createBunWebSocket } from "@hono/bun";
 import { createBlobStore } from "@schreibzeug/server/blobs";
 import { createHub } from "@schreibzeug/server/collab/hub";
 import { diskSpace } from "@schreibzeug/server/disk";
 import { securityHeaders } from "@schreibzeug/server/security-headers";
 import { webRoutes } from "@schreibzeug/server/web";
 import { Hono } from "hono";
-import { createBunWebSocket } from "hono/bun";
 import { createLocalApp, ownerAccess } from "./app";
 import { readConfig } from "./config";
 import { createFolder } from "./folder";
