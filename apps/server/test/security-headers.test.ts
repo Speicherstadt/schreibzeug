@@ -159,7 +159,7 @@ describe("the API's headers", () => {
     expect(answer.headers.get("referrer-policy")).toBe("same-origin");
   });
 
-  // Wie main.ts: hono/bun übernimmt die Verbindung in server.upgrade und gibt eine Platzhalter-
+  // Wie main.ts: @hono/bun übernimmt die Verbindung in server.upgrade und gibt eine Platzhalter-
   // Antwort zurück, die Bun verwirft; die Header darauf stören den Socket nicht.
   it("lets a WebSocket through, as Bun upgrades it", async () => {
     const { upgradeWebSocket, websocket } = createBunWebSocket();

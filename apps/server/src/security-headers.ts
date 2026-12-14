@@ -87,7 +87,7 @@ export const API_POLICY = "default-src 'none'; frame-ancestors 'none'";
 export const securityHeaders = () =>
   createMiddleware(async (c, next) => {
     await next();
-    // Auch nach einem WebSocket-Upgrade: hono/bun antwortet dann mit einer Platzhalter-Antwort (200),
+    // Auch nach einem WebSocket-Upgrade: @hono/bun antwortet dann mit einer Platzhalter-Antwort (200),
     // die Bun verwirft (test/security-headers.test.ts).
     if (!c.res.headers.has("content-security-policy")) c.header("content-security-policy", API_POLICY);
     c.header("x-content-type-options", "nosniff");
