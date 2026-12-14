@@ -40,6 +40,15 @@
   ],
   packageRules: [
     {
+      // CI's desktop job stays on the Ubuntu of the Linux packages in desktop.yml (24.04, a matrix
+      // value Renovate does not see): the Tauri CLI it builds and caches is the one the release
+      // uses, and a CLI built on a newer Ubuntu needs a newer glibc. Both move together, by hand.
+      matchFileNames: [".github/workflows/ci.yml"],
+      matchDatasources: ["github-runners"],
+      matchPackageNames: ["ubuntu"],
+      enabled: false,
+    },
+    {
       // Schreibzeug's own image moves with its releases (release.yml)
       matchPackageNames: ["docker.io/tristanteu/**"],
       enabled: false,
