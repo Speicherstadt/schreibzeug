@@ -199,8 +199,7 @@ test.describe("menus of the spreadsheet", () => {
     await expect(menu).toHaveCount(0);
   });
 
-  test("sorts the rows, freezes the first row and keeps both", async ({ page, browserName }, testInfo) => {
-    test.fail(browserName === "firefox", "#210");
+  test("sorts the rows, freezes the first row and keeps both", async ({ page }, testInfo) => {
     const fileId = await openPreise(page, testInfo);
     // One column of a table: its rows come along (the whole region, the total too), as Excel's
     // question would by default.
@@ -227,8 +226,7 @@ test.describe("menus of the spreadsheet", () => {
     expect(order.every((index) => index >= 0)).toBe(true);
   });
 
-  test("filters a column by its values and keeps the filter", async ({ page, browserName }, testInfo) => {
-    test.fail(browserName === "firefox", "#214");
+  test("filters a column by its values and keeps the filter", async ({ page }, testInfo) => {
     const fileId = await openPreise(page, testInfo);
     await goTo(page, "A1");
     const filter = page.getByRole("button", { name: "Filter", exact: true });
@@ -283,9 +281,7 @@ test.describe("menus of the spreadsheet", () => {
 
   test("gives the selection a dropdown list and a colour scale, kept in the .xlsx", async ({
     page,
-    browserName,
   }, testInfo) => {
-    test.fail(browserName === "firefox", "#210");
     const fileId = await openPreise(page, testInfo);
     await goTo(page, "E2:E4");
     await pick(page, "Daten", "Dropdown-Liste …");
