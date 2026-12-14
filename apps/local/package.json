@@ -18,7 +18,7 @@
     "@schreibzeug/mcp": "workspace:*",
     "@schreibzeug/ooxml": "workspace:*",
     "@schreibzeug/server": "workspace:*",
-    "hono": "4.13.23",
+    "hono": "5.0.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
