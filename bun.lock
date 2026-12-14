@@ -34,12 +34,13 @@
       "name": "@schreibzeug/local",
       "version": "0.0.0",
       "dependencies": {
+        "@hono/bun": "1.0.1",
         "@hono/zod-validator": "0.9.1",
         "@schreibzeug/files-api": "workspace:*",
         "@schreibzeug/mcp": "workspace:*",
         "@schreibzeug/ooxml": "workspace:*",
         "@schreibzeug/server": "workspace:*",
-        "hono": "4.13.23",
+        "hono": "5.0.1",
         "zod": "4.6.7",
       },
       "devDependencies": {
@@ -50,6 +51,7 @@
       "name": "@schreibzeug/server",
       "version": "0.0.0",
       "dependencies": {
+        "@hono/bun": "1.0.1",
         "@hono/zod-validator": "0.9.1",
         "@schreibzeug/files-api": "workspace:*",
         "@schreibzeug/mcp": "workspace:*",
@@ -59,7 +61,7 @@
         "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",
         "better-auth": "1.7.29",
         "drizzle-orm": "0.45.4",
-        "hono": "4.13.23",
+        "hono": "5.0.1",
         "jose": "6.2.18",
         "zod": "4.6.7",
       },
@@ -87,7 +89,7 @@
         "@tesseract.js-data/deu": "1.0.0",
         "@tesseract.js-data/eng": "1.0.0",
         "better-auth": "1.7.29",
-        "hono": "4.13.23",
+        "hono": "5.0.1",
         "lucide-react": "1.84.0",
         "pdfjs-dist": "6.5.438",
         "react": "19.3.1",
@@ -143,7 +145,7 @@
         "@schreibzeug/ooxml": "workspace:*",
         "@schreibzeug/pdf-sign": "workspace:*",
         "@schreibzeug/text-editor": "workspace:*",
-        "@speicherstadt/mcp": "https://github.com/Speicherstadt/bausteine/releases/download/mcp-v0.1.15/mcp.tgz",
+        "@speicherstadt/mcp": "https://github.com/Speicherstadt/bausteine/releases/download/mcp-v0.1.30/mcp.tgz",
         "pdfjs-dist": "6.5.438",
         "zod": "4.6.7",
       },
@@ -358,11 +360,13 @@
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.25.12", "", { "os": "win32", "cpu": "x64" }, "sha512-alJC0uCZpTFrSL0CCDjcgleBXPnCrEAhTBILpeAp7M/OFgoqtAetfBzX0xM00MUsVVPpVjlPuMbREqnZCXaTnA=="],
 
-    "@firsttris/checks": ["@firsttris/checks@github:firsttris/workflows#d9787e3", { "dependencies": { "oxc-parser": "^0.156.0" }, "bin": { "checks": "checks/cli.ts" } }, "firsttris-workflows-d9787e3", "sha512-EmgfuXXMz38JgRXx7SL3jrhD82kdzV3gSGjMeyxGZVUtYljrK/77pAXMtS1x9mQpaefVgkRdzQi77YHpr8NfEQ=="],
+    "@firsttris/checks": ["@firsttris/checks@github:firsttris/workflows#4d00e48", { "dependencies": { "oxc-parser": "^0.156.0" }, "bin": { "checks": "checks/cli.ts" } }, "firsttris-workflows-4d00e48", "sha512-OYUIYsO45Axs/XiEwxT9DzpYZxz/8fOixQrAeew1KgBgyo5TBw/rI2MH8lADHWrhREnGH1KD8ySLUBhb1ftukg=="],
 
     "@fontsource-variable/geist": ["@fontsource-variable/geist@5.3.0", "", {}, "sha512-j0m+vLQuG5XAYoHtGCVu0spvlGreR3EzpECUVzkFmI1mTVnAO38l/NEPDCFgZ177JxzYJCLSmTQibIiYPilGrA=="],
 
     "@fontsource-variable/geist-mono": ["@fontsource-variable/geist-mono@5.3.0", "", {}, "sha512-vBbuwDEo9AkrqADMXOrlAR3DFcJi4/JxeuU43FoiQERnNwsfXNnvxvReZG02cQKmyk4DZkZdBZX3oTDvy2zBAw=="],
+
+    "@hono/bun": ["@hono/bun@1.0.1", "", { "peerDependencies": { "hono": ">=4.13.9 || ^5.0.0-0" } }, "sha512-74m9j/JY6sPhjOnZZSSPFDRWWRVqO8jI7cDTrcjXP+qnlCMOu0BCLnjq31LrKsWGWW7SsRWDzqrf9vDfnwtStA=="],
 
     "@hono/zod-validator": ["@hono/zod-validator@0.9.1", "", { "peerDependencies": { "hono": ">=4.11.2", "zod": "^3.25.0 || ^4.0.0" } }, "sha512-iiv6w0qrIc0arfvCtUqBWsvl4fXjzaTcQcCJTTtCnkawF9HHGE+KjEl0ox3gQJ6rKZEgE3mLExlQCF72M+mNuw=="],
 
@@ -592,7 +596,7 @@
 
     "@speicherstadt/einvoice": ["@speicherstadt/einvoice@https://github.com/Speicherstadt/bausteine/releases/download/einvoice-v0.3.19/einvoice.tgz", { "dependencies": { "fast-xml-parser": "^5.11.2", "pdf-lib": "^1.17.1" } }, "sha512-vHDsFh6TOGuNXm6waoGVUeNOl28lOVsI+xmS7seEG582dM6QsP4AA8wBhYPdjXPnptt/7PYMekumzN8BIYoNXA=="],
 
-    "@speicherstadt/mcp": ["@speicherstadt/mcp@https://github.com/Speicherstadt/bausteine/releases/download/mcp-v0.1.15/mcp.tgz", { "dependencies": { "@modelcontextprotocol/server": "2.4.0" } }, "sha512-a79qlYejM64fRc0ByNfMtgr/Qa2F8f8awjn6mUCGnQDcs0SUwh0Ri8p3w0X90ygx32iYXoicYCZgxA49TqHskg=="],
+    "@speicherstadt/mcp": ["@speicherstadt/mcp@https://github.com/Speicherstadt/bausteine/releases/download/mcp-v0.1.30/mcp.tgz", { "dependencies": { "@modelcontextprotocol/server": "2.4.0" } }, "sha512-YiuOWxURaSyOnIE/zXIC2R/pAvzLoDMtmG9U4ke5XgQYE+wPfjWqQmtMdUMSRwTSDrxDNp0Q2zC/4pH2USIVkA=="],
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
@@ -820,7 +824,7 @@
 
     "happy-dom": ["happy-dom@21.0.4", "", { "dependencies": { "@types/node": ">=20.0.0", "@types/whatwg-mimetype": "^3.0.2", "@types/ws": "^8.18.1", "buffer-image-size": "^0.6.4", "entities": "^7.0.1", "whatwg-mimetype": "^3.0.0", "ws": "^8.21.0" } }, "sha512-tFm+GaLBgo6o0awHnvHaNoraVo27qJ+2tZEtZ+cIa08hXbeitrxAJajLI05hsUy/2/YTKcUjQYzHe5mCcraLBw=="],
 
-    "hono": ["hono@4.13.23", "", {}, "sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg=="],
+    "hono": ["hono@5.0.1", "", {}, "sha512-siurwv4W+0FS3eK2HSrvq01HB3HPC4dQCKtjiKVArZfCFgZldKjAqjrSJwjGTFY3oDjOrholT29hcV/VzMiiWw=="],
 
     "idb-keyval": ["idb-keyval@6.3.0", "", {}, "sha512-um+2dgAWmYsu615EXpWVwSmapJhON0G43t3Ka/EVaohzPQXSMqKEqeDK/oIW3Ow+BXaF2PvSc+oBTFp793A5Ow=="],
 

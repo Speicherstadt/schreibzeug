@@ -121,6 +121,28 @@ test("fills in a form field and keeps the PDF a form", async ({ page }, testInfo
   expect(engineErrors(errors)).toEqual([]);
 });
 
+test("keeps every key typed into a form field while the app saves on its own", async ({ page }, testInfo) => {
+  const { errors, fileId } = await openFormular(page, testInfo);
+  const text = "Anna Berger, Musterstrasse 12, 20457 Hamburg";
+
+  const field = await onPage(page, 240, 716);
+  await page.mouse.click(field.x, field.y);
+  // In menschlichem Tempo, 44 Tasten zu 150 ms: rund doppelt so lange, wie die App nach einer
+  // Änderung wartet, bevor sie von selbst speichert (AUTOSAVE_DELAY.author, 3 s,
+  // packages/editor-core/src/session-progress.ts). Das darf das Feld nicht beenden.
+  await page.keyboard.type(text, { delay: 150 });
+  await page.mouse.click(field.x, field.y + 200);
+
+  // Ohne „Speichern“: Ist das Feld verlassen, speichert die App den ganzen Text von selbst.
+  await expect
+    .poll(async () => (await storedPdf(page, fileId)).getForm().getTextField("name").getText(), {
+      timeout: 30_000,
+      intervals: [1_000],
+    })
+    .toBe(text);
+  expect(engineErrors(errors)).toEqual([]);
+});
+
 test("removes a page, but never the last one", async ({ page }, testInfo) => {
   const { errors, fileId } = await openFormular(page, testInfo);
 

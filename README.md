@@ -79,7 +79,8 @@ Briefly per area; the details are on the linked page of the [documentation](http
 Also: the interface in [German or English](https://schreibzeug.app/architecture.html#interface-texts),
 as the browser asks or as chosen in the settings;
 [changing your password](https://schreibzeug.app/accounts.html#changing-the-password) in the settings, which signs out
-your other devices;
+your other devices; [managing accounts](https://schreibzeug.app/accounts.html#managing-accounts) for admins: lock,
+pass on the admin role, a link to reset a password;
 [accessibility](https://schreibzeug.app/accessibility.html): menus and toolbars by keyboard,
 screen reader support in documents, spreadsheets and presentations (only when switched on, Ctrl+Alt+Z),
 automatically checked against WCAG 2.2 AA.

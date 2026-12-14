@@ -639,6 +639,18 @@ input (`api.getFocusElement()`, `common/apiBase.js`); the engine's own `focus` h
 its key events back on (`keepFocusOnClick` in `src/frame.ts`). It checks once more when the
 main button is released: a click into the presentation's notes leaves the focus on the page's body
 afterwards. A right-click is left alone there, because then the app's context menu has the focus.
+On release it only does so while the frame still has the focus: the filter button in a table's
+header cell opens the app's filter dialog as it is pressed, and that dialog keeps the focus it took.
+
+The other way round, when the focus moves from the app into an element of the frame (the
+spreadsheet's name box after a menu command), Firefox first reports a `focus` on the frame's
+document itself; Chromium and WebKit report it on the frame's window only, as the HTML standard's
+[focus update steps](https://html.spec.whatwg.org/multipage/interaction.html#focus-update-steps)
+say. The engine's handler on the document takes the document for an element without input and
+focuses its own input, in Firefox (`AscBrowser.isMozilla`) after a `setTimeout`, that is after the
+element that got the focus, so what was typed there went into the cell.
+`keepFocusOnFrameFocus` (`src/frame.ts`) keeps that `focus` on the document from reaching the
+engine; a `focus` on an element still does.
 
 The way back out is F6: in the document, Tab belongs to the engine (a tab, the next cell, the
 next form field), and Escape and Shift+Tab stay there too. `shortcutOf` (`src/view.ts`)

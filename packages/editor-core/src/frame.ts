@@ -68,7 +68,39 @@ export const keepFocusOnClick = (
   };
   win.addEventListener("pointerdown", refocus, true);
   // Only for the main button: a right click opens the app's context menu, which keeps the focus.
-  win.addEventListener("pointerup", (event: PointerEvent) => event.button === 0 && refocus(event), true);
+  // Beim Loslassen nur, wenn der Frame den Fokus noch hat: Hat die Seite ihn seit dem Drücken
+  // genommen, etwa der Dialog „Filter“, den der Filterknopf schon beim Drücken öffnet
+  // (cell/view/EventsController.js _onMouseDown → autoFiltersClick → asc_onSetAFDialog), bleibt er
+  // dort (#214).
+  win.addEventListener(
+    "pointerup",
+    (event: PointerEvent) => event.button === 0 && win.document.hasFocus() && refocus(event),
+    true,
+  );
+};
+
+/**
+ * Lässt den Fokus dort, wohin er geht, wenn der Frame ihn von der Seite bekommt. Firefox meldet
+ * dann zuerst einen Fokus auf dem Dokument des Frames selbst; Chromium und WebKit melden ihn, wie
+ * der HTML-Standard (focus update steps), nur am Fenster. sdkjs hält das Dokument für ein Element
+ * ohne Eingabe und holt den Fokus auf sein eigenes Eingabefeld, in Firefox per setTimeout, also
+ * nach dem Element, das ihn eigentlich bekam, etwa dem Namensfeld der Tabelle
+ * (common/text_input2.js, InitBrowserInputContext, AscBrowser.isMozilla; #210). Der Fokus auf
+ * dem Dokument kommt deshalb nicht bis zu sdkjs; der auf einem Element im Frame schon.
+ */
+export const keepFocusOnFrameFocus = (win: Pick<Window, "addEventListener"> & { document: object }): void =>
+  win.addEventListener(
+    "focus",
+    (event) => {
+      if (event.target === win.document) event.stopImmediatePropagation();
+    },
+    true,
+  );
+
+/** Beides für den Frame eines Editors: der Fokus bei einem Klick und beim Wechsel in den Frame. */
+export const keepEngineFocus = (win: FocusableWindow, input: () => HTMLElement, leaveTouch = false): void => {
+  keepFocusOnClick(win, input, leaveTouch);
+  keepFocusOnFrameFocus(win);
 };
 
 /**

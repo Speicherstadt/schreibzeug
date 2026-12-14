@@ -57,7 +57,7 @@ The “PR-Regeln” workflow from the Werkbank checks every pull request, drafts
 | Function over the limit new or grown, old large file grows noticeably, docs page too long | Notice |
 | Sensitive paths (`heikel`): merge only after the maintainer's “OK” | Notice |
 | Pull request from outside: bring a self-review and an independent review | Notice |
-| At most 400 lines per file (except the old ones in `.checks/large-files.txt`), no import cycles, every interface text in both languages | `bun run lint` and `bun run i18n:check` in the CI: error |
+| At most 400 lines per file (except the old ones in `.checks/large-files.txt`), no import cycles, no new `let` outside tests, every interface text in both languages | `bun run lint` and `bun run i18n:check` in the CI: error |
 
 Before the push, `bun <werkbank>/werkzeug/pr-regeln/pruefen.ts --titel "…" --beschreibung <file>` reports the same in under a second (skill `beitrag`).
 

@@ -1,6 +1,7 @@
 import { type ServerInfo, serverInfoSchema } from "@schreibzeug/files-api";
 import { createContext, type ReactNode, useContext } from "react";
 import { m } from "../paraglide/messages";
+import { type AccountsApi, accountsApi } from "./accounts";
 import type { ApiClient } from "./client";
 import { fileCommands, fileQueries } from "./files";
 import { type SignatureRequestApi, type SigningApi, signatureRequestApi, signingApi } from "./signing";
@@ -19,6 +20,8 @@ export type Files = {
   info: ServerInfo;
   /** Personal access tokens, for MCP clients such as Claude Code; only on a server. */
   tokens: TokenApi;
+  /** Die eigene Rolle und, für Admins, die Konten des Servers; nur auf einem Server. */
+  accounts: AccountsApi;
   /** Signing a PDF through a link, without an account; only on a server. */
   signing: SigningApi;
   /** Requesting signatures on a PDF, for its owner; only on a server. */
@@ -43,6 +46,7 @@ export const createFiles = (
   mediaUrl: (fileId, name) => `${baseUrl}/api/files/${fileId}/media/${name}`,
   info,
   tokens: tokenApi(api),
+  accounts: accountsApi(api),
   signing: signingApi(api),
   signatureRequests: signatureRequestApi(api),
   mcpUrl: `${baseUrl}/mcp`,

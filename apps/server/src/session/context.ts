@@ -42,3 +42,14 @@ export const refuseReadToken = createMiddleware<AuthEnv>(async (c, next) => {
   if (c.var.token?.scope === "read") return refuse(c, 403, "token_read_only");
   await next();
 });
+
+/**
+ * For what only the person themselves may do, in the app with a session: managing tokens, joining
+ * a live session, taking jobs for an open document. Neither a personal access token nor a token
+ * the sign-in provider sends on someone's behalf will do: else a five-minute token from Kontext
+ * could make a lasting one.
+ */
+export const requireSession = createMiddleware<AuthEnv>(async (c, next) => {
+  if (c.var.via !== "session") return refuse(c, 403, "app_only");
+  await next();
+});

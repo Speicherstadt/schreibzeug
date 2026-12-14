@@ -26,6 +26,8 @@ export const useDocumentSave = <S extends CoreState>(
   state: S,
   store: (bytes: Uint8Array, session?: SavedDocument["session"]) => Promise<unknown>,
   readOnly = false,
+  /** Ob Speichern jetzt das Tippen abschneiden würde (PDF: `fillingInForm`). */
+  busy?: () => boolean,
 ): DocumentSave & {
   /** Resolves with whether the document was stored; a failure shows as `failure`. */
   save: () => Promise<boolean>;
@@ -73,9 +75,16 @@ export const useDocumentSave = <S extends CoreState>(
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new change starts the wait again
   useEffect(() => {
     if (!ready || saving || wait === null) return;
-    const timer = setTimeout(() => void save(), wait);
+    let timer: ReturnType<typeof setTimeout>;
+    // Würde Speichern das Tippen abschneiden (ein PDF-Formularfeld wird ausgefüllt, editor-core
+    // pdf.ts isFillingInForm), wartet es eine weitere Runde; ist das Feld verlassen, wird gespeichert.
+    const saveWhenFree = () => {
+      if (busy?.()) timer = setTimeout(saveWhenFree, wait);
+      else void save();
+    };
+    timer = setTimeout(saveWhenFree, wait);
     return () => clearTimeout(timer);
-  }, [ready, saving, wait, save, state.session.seen]);
+  }, [ready, saving, wait, save, busy, state.session.seen]);
 
   return { save, saving, failure };
 };

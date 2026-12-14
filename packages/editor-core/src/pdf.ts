@@ -92,6 +92,8 @@ export type PdfEditor = OpenedDocument<PdfState> & {
   comments: CommentCommands;
   /** A right click on a page ("body") or in the page thumbnails ("thumbnails"). */
   onContextMenu: (listener: ContextMenuListener) => () => void;
+  /** Ob gerade in ein Formularfeld getippt wird; das Autosave wartet dann (isFillingInForm). */
+  fillingInForm: () => boolean;
 };
 
 /** The annotation type of a marker or shape tool (pdf/src/defines.js ANNOTATIONS_TYPES). */
@@ -218,6 +220,20 @@ export const savePdf = async (
 };
 
 /**
+ * Ob gerade ein Text- oder Kombifeld ausgefüllt wird. Speichern beendet das: `Save` des Renderers
+ * verlässt zuerst das Feld (pdf/src/viewer.js CHtmlPage.Save → pdf/src/document.js
+ * BlurActiveObject), und die Tasten danach gehen ins Leere. Tippen ins Feld ändert auch nichts,
+ * worauf das Autosave wartet: Der Wert bleibt im Feld, bis es verlassen wird. Kästchen, Knöpfe und
+ * Listen sind beim Klick schon übernommen (pdf/src/document.js OnMouseUpField), bei ihnen schneidet
+ * Speichern nichts ab.
+ */
+export const isFillingInForm = (win: PdfWindow, api: PdfEngineApi): boolean => {
+  const form = api.getPDFDoc().activeForm;
+  const typing = [win.AscPDF.FIELD_TYPES.text, win.AscPDF.FIELD_TYPES.combobox];
+  return form?.IsInForm() === true && typing.includes(form.GetType());
+};
+
+/**
  * The characters people type into forms and notes: printable ASCII, German letters and the usual
  * punctuation. The PDF editor finds a font for every new character and loads it while typing; until
  * it is there, a form field takes no keys (pdf/src/document.js getTextController → checkFieldFont
@@ -233,7 +249,10 @@ export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
   api.getPDFDoc().checkFonts([], () => {});
 };
 
-type PdfParts = Pick<PdfEditor, "commands" | "signature" | "pages" | "view" | "comments" | "onContextMenu">;
+type PdfParts = Pick<
+  PdfEditor,
+  "commands" | "signature" | "pages" | "view" | "comments" | "onContextMenu" | "fillingInForm"
+>;
 
 /**
  * The PDF editor (pdf/api.js) on top of the shared opening flow (document.ts). It reads the PDF
@@ -268,6 +287,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     },
     pages: createPageCommands(win, api),
     view: createViewCommands(api),
+    fillingInForm: () => isFillingInForm(win, api),
     comments: createCommentCommands(
       api,
       () => store.get().comments,

@@ -26,6 +26,7 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@hono/bun": "1.0.1",
     "@hono/zod-validator": "0.9.1",
     "@schreibzeug/files-api": "workspace:*",
     "@schreibzeug/mcp": "workspace:*",
@@ -35,7 +36,7 @@
     "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",
     "better-auth": "1.7.29",
     "drizzle-orm": "0.45.4",
-    "hono": "4.13.23",
+    "hono": "5.0.1",
     "jose": "6.2.18",
     "zod": "4.6.7"
   },

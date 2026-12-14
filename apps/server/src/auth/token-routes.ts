@@ -3,8 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { Database } from "../db/database";
 import { refuse, validate } from "../files/routes";
-import type { AuthEnv } from "../session/context";
-import { requireSession } from "./middleware";
+import { type AuthEnv, requireSession } from "../session/context";
 import { createToken, listTokens, revokeToken, toAccessToken } from "./tokens";
 
 /**

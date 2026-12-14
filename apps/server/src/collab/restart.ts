@@ -1,0 +1,91 @@
+/**
+ * Was der Hub über das Ende und den Beginn einer Sitzung entscheidet, mit dem Journal (journal.ts),
+ * damit eine Sitzung einen Neustart des Servers übersteht: welche Schritte er annimmt, wie eine
+ * Sitzung endet und weitergeht, und was er beim Start aus dem Journal wieder aufnimmt.
+ */
+import type { SessionSave } from "@schreibzeug/files-api";
+import type { Ended, Journal, Loaded } from "./journal";
+import { createSession, type Session } from "./session";
+
+/** How many session ids of an ended session stay valid for a restore: the latest connections. */
+const ENDED_IDS_KEPT = 50;
+
+/**
+ * Ob der Hub einen Schritt annehmen darf. Erst mitschreiben, dann annehmen: Eine Änderung am
+ * Protokoll, die nicht in der Datenbank steht, bekommt niemand (journal.ts); was das Protokoll nicht
+ * ändert, nimmt er auch an, wenn das Schreiben scheitert.
+ */
+export const accepts = (journal: Journal, before: Session, after: Session, storedVersion: number): boolean =>
+  journal.record(before, after, storedVersion) || after.changes === before.changes;
+
+/**
+ * Wie eine Sitzung mit ganz gespeichertem Protokoll endet: mit den Kennungen, deren Kopie die
+ * gespeicherte `version` ist. Ohne Änderung ist das jede, mit einer nur, wer bis zum Ende da war
+ * (`left`: wer nach der letzten Änderung ging).
+ */
+export const endedOf = (session: Session, left: readonly string[], version: number): Ended => {
+  const whole =
+    session.changes.length === 0
+      ? session.issued
+      : session.issued.filter(({ sessionId }) => left.includes(sessionId));
+  return { ids: whole.slice(-ENDED_IDS_KEPT), version, baseVersion: session.baseVersion, key: session.key };
+};
+
+/** Was der Hub über seine Sitzungen weiß und ein Neustart aus dem Journal füllt (`restoreLoaded`). */
+export type HubState = {
+  sessions: Map<string, Session>;
+  storedAt: Map<string, number>;
+  leftSinceChange: Map<string, string[]>;
+  ended: Map<string, Ended>;
+  generations: Map<string, number>;
+};
+
+/**
+ * Nach einem Neustart: Was offen war, kommt zurück, als wären alle gerade gegangen; gibt die Dateien
+ * der offenen Sitzungen zurück, für `settle`. Eine Sitzung, deren Protokoll eine Version ganz hält,
+ * endet dort gleich; die anderen warten auf ihre Editoren.
+ */
+export const restoreLoaded = (loaded: Loaded, state: HubState): string[] => {
+  for (const { fileId, ...last } of loaded.ended) state.ended.set(fileId, last);
+  for (const { session, storedAt, whole } of loaded.open) {
+    state.sessions.set(session.fileId, session);
+    state.storedAt.set(session.fileId, storedAt);
+    state.leftSinceChange.set(session.fileId, whole);
+    state.generations.set(session.fileId, 1);
+  }
+  return loaded.open.map(({ session }) => session.fileId);
+};
+
+/**
+ * A new session at `version`, with `key` unless it continues the last one: one at the version the
+ * last session stored is where that one's editors restore into, so it takes over their ids and the
+ * key they save with.
+ */
+const sessionAfter = (fileId: string, version: number, last: Ended | undefined, key: string): Session => {
+  const continued = last?.version === version ? last : undefined;
+  const issued = continued?.ids ?? [];
+  // A restore hands back the index an inherited id had; new joiners must start past all of them.
+  const nextIndexUser = Math.max(1, ...issued.map(({ indexUser }) => indexUser + 1));
+  return { ...createSession(fileId, version, continued?.key ?? key), issued, nextIndexUser };
+};
+
+/** Beginnt eine Sitzung (`sessionAfter`) und schreibt sie mit; was zur Datei im Journal stand, geht. */
+export const startAfter = (
+  journal: Journal,
+  fileId: string,
+  version: number,
+  last: Ended | undefined,
+): Session => {
+  const session = sessionAfter(fileId, version, last, crypto.randomUUID());
+  journal.start(session, version);
+  return session;
+};
+
+/**
+ * Ob die Kopie eines Speicherns sicher alt ist: Eine Sitzung an einer anderen Version ist offen, oder
+ * die, aus der sie kommt, endete mit gespeichertem Protokoll (`last`). Ohne beides (die Sitzung
+ * endete vor mehr als einer Stunde und der Server startete neu, oder die lokale App ohne Journal
+ * startete neu) kann die Kopie des Editors die einzige seiner Änderungen sein.
+ */
+export const isOld = (open: Session | undefined, last: Ended | undefined, save: SessionSave): boolean =>
+  open ? open.baseVersion !== save.baseVersion : last?.baseVersion === save.baseVersion;

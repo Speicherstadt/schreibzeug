@@ -2,6 +2,14 @@ import { queryOptions } from "@tanstack/react-query";
 import { createAuthClient } from "better-auth/client";
 import { m } from "../paraglide/messages";
 
+/**
+ * Die Grenzen des Servers für ein neues Passwort (@speicherstadt/auth-baseline PASSWORD_MIN,
+ * PASSWORD_MAX), schon im Browser geprüft: Ein zu kurzes kostet so keinen der wenigen Versuche je
+ * zehn Sekunden. Hier einmal für Anmeldung, Einstellungen und die Seite zum Zurücksetzen.
+ */
+export const PASSWORD_MIN = 12;
+export const PASSWORD_MAX = 128;
+
 /** The signed-in person, as the editor and the shell need them. */
 export type User = { id: string; name: string; email: string };
 
@@ -9,12 +17,16 @@ export type User = { id: string; name: string; email: string };
 const MESSAGES: Record<string, () => string> = {
   INVALID_EMAIL_OR_PASSWORD: m.account_invalid_credentials,
   INVALID_EMAIL: m.account_invalid_email,
-  PASSWORD_TOO_SHORT: m.account_password_too_short,
+  PASSWORD_TOO_SHORT: () => m.account_password_too_short({ min: String(PASSWORD_MIN) }),
   PASSWORD_TOO_LONG: m.account_password_too_long,
   USER_ALREADY_EXISTS: m.account_user_exists,
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: m.account_user_exists,
   INVALID_PASSWORD: m.account_invalid_current_password,
   CREDENTIAL_ACCOUNT_NOT_FOUND: m.account_no_password,
+  // apps/server src/auth/auth.ts: eine Anmeldung eines gesperrten Kontos
+  ACCOUNT_LOCKED: m.errors_account_locked,
+  // Better Auths Antwort auf einen Link zum Zurücksetzen, der nicht (mehr) gilt (api/routes/password.mjs)
+  INVALID_TOKEN: m.account_reset_link_invalid,
 };
 
 /** Better Auths Rate-Limit antwortet 429 ohne Code (api/rate-limiter). */
@@ -40,6 +52,10 @@ const fail = (error: AuthError): never => {
 /** Ob eine Konto-Anfrage am falschen aktuellen Passwort scheiterte (nicht am Limit oder am Netz). */
 export const isWrongPassword = (error: unknown): boolean =>
   error instanceof Error && error.cause === "INVALID_PASSWORD";
+
+/** Ob ein Link zum Zurücksetzen nicht (mehr) gilt: benutzt, abgelaufen oder nie ausgegeben. */
+export const isInvalidResetLink = (error: unknown): boolean =>
+  error instanceof Error && error.cause === "INVALID_TOKEN";
 
 /**
  * Accounts on the Schreibzeug server: Better Auth's client against its routes under /api/auth
@@ -125,6 +141,14 @@ export const createAccount = (baseUrl: string) => {
      */
     changePassword: async (input: { currentPassword: string; newPassword: string }) => {
       const { error } = await client.changePassword(input);
+      if (error) fail(error);
+    },
+    /**
+     * Setzt ein neues Passwort mit einem Link, den ein Admin erzeugt hat (apps/server
+     * src/accounts/reset-links.ts); der Link gilt einmal, danach ist das Konto überall abgemeldet.
+     */
+    resetPassword: async (input: { token: string; newPassword: string }) => {
+      const { error } = await client.resetPassword(input);
       if (error) fail(error);
     },
     signOut: async () => {

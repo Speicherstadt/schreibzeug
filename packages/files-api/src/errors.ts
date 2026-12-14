@@ -75,6 +75,13 @@ export const API_MESSAGES = {
   token_invalid: "Der Zugangsschlüssel gilt nicht (mehr).",
   token_read_only: "Dieser Zugangsschlüssel darf nur lesen.",
   app_only: "Das geht nur angemeldet in der App, nicht mit einem Zugangsschlüssel.",
+  account_locked: "Dieses Konto ist gesperrt. Wende dich an die Verwaltung des Servers.",
+  // Managing accounts (admins)
+  admin_only: "Das dürfen nur Admins.",
+  account_not_found: "Dieses Konto gibt es nicht.",
+  lock_self: "Dein eigenes Konto kannst du nicht sperren.",
+  last_admin: "Es muss einen Admin geben, der nicht gesperrt ist. Gib die Rolle zuerst weiter.",
+  no_password: "Dieses Konto hat kein Passwort; es meldet sich über einen anderen Dienst an.",
   internal: "Interner Fehler.",
 } as const;
 
