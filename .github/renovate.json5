@@ -33,7 +33,7 @@
       // Mustang-CLI, which checks the e-invoices of the E2E tests (ci.yml, job einvoice)
       customType: "regex",
       managerFilePatterns: ["/^\\.github/workflows/ci\\.yml$/"],
-      matchStrings: ["Mustang-CLI/(?<currentValue>[^/]+)/Mustang-CLI-"],
+      matchStrings: ["MUSTANG_VERSION: (?<currentValue>\\S+)"],
       depNameTemplate: "org.mustangproject:Mustang-CLI",
       datasourceTemplate: "maven",
     },
