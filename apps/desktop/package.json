@@ -14,8 +14,8 @@
     "sidecar": "bun scripts/sidecar.ts"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "3.0.0-alpha.6",
+    "@tauri-apps/cli": "3.0.0-alpha.7",
     "vite": "8.4.0",
-    "@tauri-apps/api": "3.0.0-alpha.3"
+    "@tauri-apps/api": "3.0.0-alpha.4"
   }
 }
