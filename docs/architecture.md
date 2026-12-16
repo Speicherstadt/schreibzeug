@@ -123,8 +123,11 @@ German texts (`apps/web/vitest.setup.ts`), the E2E specs run in a German browser
 ## Screenshots { #screenshots }
 
 `docs/screenshots` contains the images for the README and the documentation, light and dark. They
-are taken by `e2e/screenshots.shot.ts` (`bun run screenshots`), in the CI by hand with
-**Actions → Update screenshots**, which commits the changed images. The run fills the server
+are taken by `e2e/screenshots.shot.ts` (`bun run screenshots`), in the CI by
+**Update screenshots**, which commits the changed images. It runs after each successful release if
+something that shapes the look (`apps/web`, `packages`, `engine`, `test-files`, the screenshot and
+fidelity specs) changed since the last images, and by hand with **Actions → Update screenshots**
+in between. The run fills the server
 with the same folders, the letter from `test-files/angebot.docx` and the form from
 `test-files/formular.pdf`, fixes their dates in the database and the browser's clock, and ships
 Geist as the interface font, so an unchanged page gives an unchanged image.
@@ -140,6 +143,6 @@ shapes, bullets, themes, table styles, groups and SmartArt
 screen with its reference image in `test-files/fidelity/screenshots`; then it saves the file
 unchanged, opens the saved version and compares again, so a round trip through the
 engine and x2t must not change how a document looks. The references are taken in the CI
-with **Actions → Update screenshots** (`bun run fidelity:update`); the CI checks them on
+by **Update screenshots** (`bun run fidelity:update`); the CI checks them on
 every push as part of `bun run test:e2e`, which runs them in three shards at the same time. An
 engine update only passes if they stay the same.

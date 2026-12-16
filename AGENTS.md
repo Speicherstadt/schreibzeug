@@ -71,8 +71,8 @@ Mitziehen, was die Änderung berührt, im selben Pull Request, und nur das:
   fehlschlagenden Test;
 - die Seiten in `docs/`, die es beschreiben (Englisch, eine `x.md` je Seite);
 - das README (nur Englisch), wenn eine Funktion, die Nutzer sehen, dazukommt, sich ändert oder wegfällt;
-- nach einer Änderung am Aussehen die Screenshots: **Actions → Update screenshots → Run workflow**, dann die neuen
-  Bilder ansehen.
+- nach einer Änderung am Aussehen die Screenshots: Sie laufen nach dem nächsten Release von selbst; wer sie
+  früher braucht: **Actions → Update screenshots → Run workflow**, dann die neuen Bilder ansehen.
 
 Dazu: jede berührte Datei sauberer hinterlassen und unter „Aufgeräumt“ nennen; Issues mit `Umgesetzt #…` oder
 `Refs #…`, nie `Closes`/`Fixes`; Prüfungen grün vor jedem Push (Skill `checks`), übersprungene nennen, danach die CI

@@ -9,6 +9,10 @@ name: Docs
 on:
   push:
     branches: [main]
+  # Der Commit mit neuen Screenshots kommt vom GITHUB_TOKEN und startet kein on: push
+  workflow_run:
+    workflows: [Update screenshots]
+    types: [completed]
   pull_request:
     paths:
       - "docs/**"
@@ -33,13 +37,21 @@ env:
 jobs:
   # The demo carries the engine (sdkjs, fonts, x2t), restored from the cache CI fills.
   engine:
-    if: github.event_name != 'pull_request'
+    # Nach den Screenshots nur, wenn der Lauf durchging und nicht von einem Pull Request kam
+    # (workflow_run geht nach dem Namen, den auch ein Workflow aus einem Fork tragen kann)
+    if: >-
+      github.event_name != 'pull_request' && (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.event != 'pull_request_target'))
     uses: ./.github/workflows/engine.yml
 
   build:
     needs: engine
-    # On a pull request the engine is skipped, and only the docs are built.
-    if: ${{ !cancelled() && needs.engine.result != 'failure' }}
+    # Im Pull Request ist die Engine übersprungen, dann nur die Doku. Sonst heißt eine übersprungene
+    # Engine: ein Lauf der Screenshots, nach dem nichts gebaut wird.
+    if: >-
+      ${{ !cancelled() && needs.engine.result != 'failure' &&
+      (github.event_name == 'pull_request' || needs.engine.result != 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -1,12 +1,18 @@
 name: Update screenshots
 
-# Started by hand after a change to the look: Actions → Update screenshots → Run workflow.
-# Takes the pictures in docs/screenshots and the format-fidelity references with the real engine
-# and a seeded server, in the official Playwright image (same browser and fonts every run), and
-# commits the ones that changed.
-# It follows firsttris/workflows screenshots.yml, plus the engine cache that one has no input for.
+# Nimmt die Bilder in docs/screenshots und die Referenzen der Formattreue mit der echten Engine und
+# einem befüllten Server im offiziellen Playwright-Image auf (gleicher Browser, gleiche Schriften bei
+# jedem Lauf) und committet die geänderten. Läuft nach jedem erfolgreichen Release von selbst, dann
+# aber nur, wenn sich seit den letzten Bildern etwas am Aussehen geändert hat (Job due); von Hand
+# (Actions → Update screenshots → Run workflow) immer. Gepusht wird mit dem GITHUB_TOKEN, das kein
+# on: push startet; deshalb baut docs.yml nach diesem Workflow die Seite neu.
+# Folgt screenshots.yml aus firsttris/workflows, dazu der Cache der Engine, für den es dort keine
+# Eingabe gibt.
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
 
 permissions:
   contents: read
@@ -15,10 +21,58 @@ env:
   BUN_VERSION: 1.4.5
 
 jobs:
+  # Sind Bilder fällig? Von Hand immer. Nach einem Release nur, wenn es durchging, nicht aus einem
+  # Pull Request kam (workflow_run geht nach dem Namen, den auch ein Workflow aus einem Fork tragen
+  # kann) und sich seit den letzten Bildern etwas geändert hat, das das Aussehen bestimmt. Gleiche
+  # Regel wie der Job due in screenshots.yml von firsttris/workflows (only-if-changed).
+  due:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.due.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'workflow_run'
+        with:
+          # Die Historie ohne Dateiinhalte, um den letzten Commit an den Bildern zu finden
+          fetch-depth: 0
+          filter: blob:none
+      - id: due
+        env:
+          EVENT: ${{ github.event_name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          TRIGGER: ${{ github.event.workflow_run.event }}
+        run: |
+          set -euo pipefail
+          due() { echo "run=$1" >> "$GITHUB_OUTPUT"; echo "$2" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          if [[ "$EVENT" != workflow_run ]]; then due true "Von Hand gestartet: Bilder."; exit 0; fi
+          if [[ "$CONCLUSION" != success ]]; then due false "Das Release endete mit $CONCLUSION: keine Bilder."; exit 0; fi
+          if [[ "$TRIGGER" == pull_request || "$TRIGGER" == pull_request_target ]]; then
+            due false "Der Lauf kam aus einem Pull Request: keine Bilder."; exit 0
+          fi
+          # Nur docs/screenshots: Die Referenzen der Formattreue ändern sich auch in Pull Requests
+          # (die CI vergleicht sie), ein solcher Commit sagt nichts über die Bilder der Doku
+          pictures=(docs/screenshots)
+          # Was das Aussehen bestimmt: die Web-App mit Texten und statischen Dateien, die Pakete, die sie
+          # einbindet, die Engine, die Testdateien und die Specs der Bilder; nicht Server und Desktop-App
+          look=(apps/web packages engine test-files
+            'e2e/*.shot.ts' 'e2e/*.fidelity.ts' e2e/fidelity.css e2e/playwright.config.ts)
+          last=$(git log -1 --format=%H -- "${pictures[@]}")
+          if [[ -z "$last" ]]; then due true "Noch keine Bilder: Bilder."; exit 0; fi
+          if git diff --quiet "$last" HEAD -- "${look[@]}"; then
+            due false "Am Aussehen hat sich seit ${last:0:7} nichts geändert: keine Bilder."
+          else
+            due true "Das Aussehen hat sich seit ${last:0:7} geändert: Bilder."
+          fi
+
   engine:
+    needs: due
+    if: needs.due.outputs.run == 'true'
     uses: ./.github/workflows/engine.yml
 
   playwright-image:
+    needs: due
+    if: needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
