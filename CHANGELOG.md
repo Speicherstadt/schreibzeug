@@ -5,7 +5,7 @@ What changed for people who use or run Schreibzeug, newest first. Images:
 installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases). How to update:
 [installation](https://schreibzeug.app/installation.html#updates).
 
-## 0.1.34 – 2026-12-16
+## 0.1.35 – 2026-12-16
 
 - **Shared editing survives a server restart**: the changes of an open session are written to the
   database as they come. After a restart, open editors reconnect and go on instead of reopening
