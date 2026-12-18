@@ -59,8 +59,9 @@ Schreibzeug window (Tauri) ┤
   only `frame-ancestors`. The start page keeps none (`"csp": null` in `tauri.conf.json`): it is the app's own
   page, shows no document and checks any address that is typed in, so a policy for it would have to
   allow requests to every server.
-- **Language**: the app speaks German when the system's language is German and English otherwise,
-  like the web app with the browser's. The start page picks it from `navigator.languages`, which
+- **Language**: the app speaks German when the system's language is German and English otherwise.
+  The web app inside it picks German or English from the same languages, but falls back to German
+  (Paraglide's `baseLocale`) when the system lists neither, e.g. French. The start page picks it from `navigator.languages`, which
   the webview fills from the system (Chromium on Linux from `LANG` and the like, so `LANG=C.UTF-8`
   is English), and holds both texts (`src/texts.ts`; `index.html` itself is English). It tells the
   app with `set_locale`, so the folder dialog, the errors the start page shows, the name of the

@@ -1,7 +1,8 @@
 /**
  * The start page's texts in German and English. The page speaks German when the system's language
- * is German and English otherwise; the web app (apps/web, Paraglide) follows the same browser
- * languages. index.html carries the English texts, so the page reads right before the script runs.
+ * is German and English otherwise. The web app (apps/web, Paraglide) takes German or English from
+ * the same browser languages too, but falls back to German (its baseLocale) when neither is listed.
+ * index.html carries the English texts, so the page reads right before the script runs.
  */
 
 export type Locale = "de" | "en";
