@@ -55,8 +55,31 @@
   <url type="homepage">https://schreibzeug.app/</url>
   <url type="bugtracker">https://github.com/Speicherstadt/schreibzeug/issues</url>
   <url type="vcs-browser">https://github.com/Speicherstadt/schreibzeug</url>
+  <keywords>
+    <keyword>office suite</keyword>
+    <keyword>Word</keyword>
+    <keyword>Excel</keyword>
+    <keyword>PowerPoint</keyword>
+    <keyword>docx</keyword>
+    <keyword>xlsx</keyword>
+    <keyword>pptx</keyword>
+    <keyword>PDF</keyword>
+    <keyword>PDF editor</keyword>
+    <keyword>spreadsheet</keyword>
+    <keyword>presentation</keyword>
+    <keyword>collaborative editing</keyword>
+    <keyword>Google Docs alternative</keyword>
+    <keyword>Microsoft Office alternative</keyword>
+    <keyword>ONLYOFFICE alternative</keyword>
+    <keyword>ZUGFeRD</keyword>
+    <keyword>e-invoice</keyword>
+    <keyword>Markdown</keyword>
+  </keywords>
   <categories>
     <category>Office</category>
+    <category>WordProcessor</category>
+    <category>Spreadsheet</category>
+    <category>Presentation</category>
   </categories>
   <provides>
     <binary>schreibzeug-desktop</binary>
