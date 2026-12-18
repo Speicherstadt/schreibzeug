@@ -22,8 +22,8 @@ Schreibzeug window (Tauri) ┤
 ## How it fits together { #how-it-fits-together }
 
 - **The start page** (`apps/desktop/index.html`, `src/main.ts`, `src/servers.ts`, `src/start.ts`)
-  is the app's own page. “Öffnen” (Open) starts the local server and opens the folder; “Ordner
-  ändern …” (Change folder) picks another one. For a server it completes what is typed
+  is the app's own page. “Open” starts the local server and opens the folder; “Change folder…”
+  picks another one. For a server it completes what is typed
   (`schreibzeug.example.org` gets `https://`, `localhost:3000` or an address on the local network
   `http://`), checks that something answers at `/api/health`, and keeps the last five servers in
   its own storage. The next launch goes back to where the app last was: to the folder
@@ -51,7 +51,7 @@ Schreibzeug window (Tauri) ┤
   running. A new folder restarts it and closes the windows that showed the old one.
   The folder is stored in `settings.json` in the app's config folder (`settings.rs`);
   without an entry it is the system's Documents folder (the Windows Known Folder, `~/Documents`
-  on macOS, the XDG one on Linux), called “Dokumente” (Documents) in the app.
+  on macOS, the XDG one on Linux), called “Documents” or “Dokumente” in the app.
 - **Content-Security-Policy**: the pages of a server and of the local server get the server's
   ([Hardening](installation.md#hardening)): both serve the app with `webRoutes`, which sets it,
   and add the other headers with `securityHeaders` (`apps/server/src/security-headers.ts`), so the
@@ -59,8 +59,15 @@ Schreibzeug window (Tauri) ┤
   only `frame-ancestors`. The start page keeps none (`"csp": null` in `tauri.conf.json`): it is the app's own
   page, shows no document and checks any address that is typed in, so a policy for it would have to
   allow requests to every server.
-- **Native calls only from the start page**: its three commands (`open_local`, `local_folder`,
-  `choose_folder`) belong to the app itself; the pages of a server or of the local server
+- **Language**: the app speaks German when the system's language is German and English otherwise,
+  like the web app with the browser's. The start page picks it from `navigator.languages`, which
+  the webview fills from the system (Chromium on Linux from `LANG` and the like, so `LANG=C.UTF-8`
+  is English), and holds both texts (`src/texts.ts`; `index.html` itself is English). It tells the
+  app with `set_locale`, so the folder dialog, the errors the start page shows, the name of the
+  Documents folder and the macOS menu bar follow it (`src-tauri/src/texts.rs`); until then they are
+  English.
+- **Native calls only from the start page**: its commands (`open_local`, `local_folder`,
+  `choose_folder`, `set_locale`, `take_opened`) belong to the app itself; the pages of a server or of the local server
   get none (`capabilities/default.json` grants only the core defaults, and only to the app's own
   window content).
 
@@ -85,7 +92,7 @@ app looks in both places (`local.rs`).
 files API a single person needs (the same routes and shapes as `apps/server`, from
 `@schreibzeug/files-api`), over a folder on the computer, by default the system's Documents
 folder. The web app is the same; it asks `/api/info` what kind of server it is talking to,
-names the top level after the folder (“Dokumente”) for `local`, and leaves out what only makes sense with
+names the top level after the folder (“Documents”) for `local`, and leaves out what only makes sense with
 accounts.
 
 - **Files are the files**: a folder in the app is a folder on the disk, a file
@@ -215,7 +222,7 @@ Security” → “Open Anyway”. Linux packages need no signature.
 `gate.test.ts` the check of host, origin and key, `mcp.test.ts` the MCP endpoint,
 `units.test.ts` the settings and the IDs. `e2e/local.spec.ts` opens the app on the local
 server and works with files in its folder; `apps/desktop/src/*.test.ts` covers the start
-page.
+page and its texts in both languages, `cargo test` in `apps/desktop/src-tauri` the app's own.
 
 ## Opening a file { #opening-a-file }
 

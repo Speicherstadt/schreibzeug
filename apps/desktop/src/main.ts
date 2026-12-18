@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { readRecent, remember, serverUrl } from "./servers";
 import { LOCAL, placeToOpen } from "./start";
+import { applyTexts, localeOf, TEXTS } from "./texts";
 
 /** Where the page keeps the servers; the app's own origin, so it survives the window going elsewhere. */
 const STORAGE_KEY = "schreibzeug.servers";
@@ -28,6 +29,18 @@ const load = (): string[] => readRecent(read(STORAGE_KEY));
 /** The app's own commands (src-tauri/src/lib.rs); absent when the page runs in a plain browser. */
 const inApp = "__TAURI_INTERNALS__" in window;
 
+const locale = localeOf(navigator.languages);
+const texts = TEXTS[locale];
+document.documentElement.lang = locale;
+applyTexts(document, texts);
+/**
+ * The app's own texts (the folder dialog, its errors, the macOS menu) follow the page's language;
+ * everything that may show one of them waits for this.
+ */
+const localeTold: Promise<unknown> = inApp
+  ? invoke("set_locale", { locale }).catch(() => undefined)
+  : Promise.resolve();
+
 /**
  * Whether a server answers at all. The server allows no other origin to read its answers, so this
  * only tells whether one came; the window then opens the server's own page.
@@ -50,7 +63,7 @@ const showError = (message: string | null) => {
 const connect = async (url: string) => {
   showError(null);
   if (!(await reachable(url))) {
-    showError(`Unter ${url} antwortet kein Server.`);
+    showError(texts.noServer(url));
     return;
   }
   write(STORAGE_KEY, JSON.stringify(remember(load(), url)));
@@ -62,17 +75,18 @@ const connect = async (url: string) => {
 const openLocal = async () => {
   showError(null);
   try {
+    await localeTold;
     const url = await invoke<string>("open_local");
     write(LAST_KEY, LOCAL);
     window.location.assign(url);
   } catch (error) {
-    showError(`Die Dateien auf diesem Computer lassen sich nicht öffnen: ${String(error)}`);
+    showError(texts.localFailed(String(error)));
   }
 };
 
 const showFolder = async () => {
   const folder = element("folder");
-  if (folder) folder.textContent = await invoke<string>("local_folder").catch(() => "Dokumente");
+  if (folder) folder.textContent = await invoke<string>("local_folder").catch(() => texts.documents);
 };
 
 const showRecent = (servers: string[]) => {
@@ -93,7 +107,7 @@ form?.addEventListener("submit", (event) => {
   const typed = new FormData(form).get("server");
   const url = serverUrl(typeof typed === "string" ? typed : "");
   if (url) void connect(url);
-  else showError("Das ist keine Web-Adresse.");
+  else showError(texts.notAnAddress);
 });
 
 if (inApp) {
@@ -102,9 +116,11 @@ if (inApp) {
   void showFolder();
   element("open-local")?.addEventListener("click", () => void openLocal());
   element("change-folder")?.addEventListener("click", () => {
-    void invoke<string | null>("choose_folder").then((folder) => {
-      if (folder) void showFolder();
-    });
+    void localeTold
+      .then(() => invoke<string | null>("choose_folder"))
+      .then((folder) => {
+        if (folder) void showFolder();
+      });
   });
 }
 
@@ -120,8 +136,10 @@ const continueWhereItWas = () => {
   if (place?.kind === "server") void connect(place.url);
 };
 if (inApp) {
-  invoke<string | null>("take_opened").then(
-    (url) => (url ? window.location.assign(url) : continueWhereItWas()),
-    (error) => showError(String(error)),
-  );
+  localeTold
+    .then(() => invoke<string | null>("take_opened"))
+    .then(
+      (url) => (url ? window.location.assign(url) : continueWhereItWas()),
+      (error) => showError(String(error)),
+    );
 } else continueWhereItWas();

@@ -11,7 +11,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::{downloads, on_menu, CHOOSE_FOLDER, CHOOSE_SERVER, MAIN_WINDOW, WORK_LOCALLY};
 
-/// Where the web app sends the window for a command of the app ("Ordner wählen …"): never a real
+/// Where the web app sends the window for a command of the app ("Choose folder…"): never a real
 /// page (.invalid is reserved), caught before it loads. A plain navigation needs no native calls,
 /// which the server's pages do not get.
 const ACTION_HOST: &str = "desktop.schreibzeug.invalid";

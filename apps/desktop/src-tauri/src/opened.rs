@@ -53,16 +53,6 @@ pub fn editor_path(name: &str) -> String {
     format!("/edit/{}", file_id(name))
 }
 
-/// What the person sees when the file's folder cannot be read; macOS keeps mail attachments in a
-/// folder only Mail may read, which fails with "Operation not permitted".
-pub fn unreadable_folder(folder: &Path, error: &std::io::Error) -> String {
-    format!(
-        "Der Ordner {} lässt sich nicht lesen ({error}). Speichere die Datei an einem anderen Ort, \
-         zum Beispiel in Dokumente, und öffne sie von dort.",
-        folder.display()
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,12 +99,5 @@ mod tests {
         ];
         let files: Vec<PathBuf> = files_of(&urls).collect();
         assert_eq!(files, [PathBuf::from("/Users/a/Bericht neu.docx")]);
-    }
-
-    #[test]
-    fn explains_an_unreadable_folder() {
-        let error = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
-        let message = unreadable_folder(Path::new("/x/Mail"), &error);
-        assert!(message.starts_with("Der Ordner /x/Mail lässt sich nicht lesen"));
     }
 }

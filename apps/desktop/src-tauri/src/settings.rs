@@ -36,11 +36,11 @@ pub fn folder_to_show(settings: &Settings, documents: &Path) -> PathBuf {
         .unwrap_or_else(|| documents.to_path_buf())
 }
 
-/// What the app calls the folder: "Dokumente" for the documents folder, which Windows and macOS
-/// show under that name while it is called "Documents" on disk; else its own name.
-pub fn folder_name(folder: &Path, documents: &Path) -> String {
+/// What the app calls the folder: `documents_name` for the documents folder, which Windows and
+/// macOS show in the system's language; else its own name.
+pub fn folder_name(folder: &Path, documents: &Path, documents_name: &str) -> String {
     if folder == documents {
-        return "Dokumente".into();
+        return documents_name.into();
     }
     folder
         .file_name()
@@ -87,11 +87,12 @@ mod tests {
     }
 
     #[test]
-    fn names_the_documents_folder_in_german() {
+    fn names_the_documents_folder_in_the_app_language() {
         let documents = Path::new("/home/a/Documents");
-        assert_eq!(folder_name(documents, documents), "Dokumente");
+        assert_eq!(folder_name(documents, documents, "Dokumente"), "Dokumente");
+        assert_eq!(folder_name(documents, documents, "Documents"), "Documents");
         assert_eq!(
-            folder_name(Path::new("/home/a/Projekte"), documents),
+            folder_name(Path::new("/home/a/Projekte"), documents, "Dokumente"),
             "Projekte"
         );
     }

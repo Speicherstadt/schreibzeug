@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -11,21 +11,24 @@
       <h1>Schreibzeug</h1>
       <p id="error" role="alert" hidden></p>
       <section id="local" aria-labelledby="local-title" hidden>
-        <h2 id="local-title">Auf diesem Computer</h2>
-        <p>Die Dateien im Ordner <strong id="folder"></strong>, ohne Server.</p>
+        <h2 id="local-title" data-text="localTitle">On this computer</h2>
+        <p>
+          <span data-text="folderBefore">The files in the folder</span> <strong id="folder"></strong
+          ><span data-text="folderAfter">, without a server.</span>
+        </p>
         <div class="row">
-          <button id="open-local" type="button">Öffnen</button>
-          <button id="change-folder" type="button" class="secondary">Ordner ändern …</button>
+          <button id="open-local" type="button" data-text="openLocal">Open</button>
+          <button id="change-folder" type="button" class="secondary" data-text="changeFolder">Change folder…</button>
         </div>
       </section>
       <section aria-labelledby="server-title">
-        <h2 id="server-title">Mit einem Schreibzeug-Server</h2>
+        <h2 id="server-title" data-text="serverTitle">With a Schreibzeug server</h2>
         <form id="connect">
-          <label for="server">Adresse des Servers</label>
+          <label for="server" data-text="serverLabel">Server address</label>
           <input id="server" name="server" placeholder="https://schreibzeug.example.org" autocomplete="url" required />
-          <button type="submit">Verbinden</button>
+          <button type="submit" data-text="connect">Connect</button>
         </form>
-        <ul id="recent" aria-label="Zuletzt verbunden"></ul>
+        <ul id="recent" aria-label="Recently connected" data-label="recent"></ul>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>
