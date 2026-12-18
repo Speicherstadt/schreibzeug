@@ -43,12 +43,12 @@
       <image>https://raw.githubusercontent.com/Speicherstadt/schreibzeug/main/docs/screenshots/presentation-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>Comments and track changes</caption>
+      <caption>Comments next to the document, with replies</caption>
       <image>https://raw.githubusercontent.com/Speicherstadt/schreibzeug/main/docs/screenshots/comments-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>Filling in and signing a PDF</caption>
-      <image>https://raw.githubusercontent.com/Speicherstadt/schreibzeug/main/docs/screenshots/signing-light.png</image>
+      <caption>A PDF: fill in a form, sign, redact</caption>
+      <image>https://raw.githubusercontent.com/Speicherstadt/schreibzeug/main/docs/screenshots/pdf-light.png</image>
     </screenshot>
   </screenshots>
   <launchable type="desktop-id">Schreibzeug.desktop</launchable>
