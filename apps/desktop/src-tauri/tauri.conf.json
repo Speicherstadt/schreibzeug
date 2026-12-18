@@ -149,6 +149,9 @@
       "../../web/dist/": "web/"
     },
     "linux": {
+      "appimage": {
+        "files": { "/usr/share/metainfo/Schreibzeug.appdata.xml": "linux/Schreibzeug.appdata.xml" }
+      },
       "deb": {
         "desktopTemplate": "linux/schreibzeug.desktop"
       },

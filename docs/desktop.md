@@ -181,6 +181,11 @@ version comes from `apps/desktop/package.json`, which the bump keeps at the rele
 of the bundler's defaults, zstd at level 19 and LZMA, which each took about four minutes,
 for a slightly larger file.
 
+The AppImage carries `src-tauri/linux/Schreibzeug.appdata.xml` as
+`usr/share/metainfo/Schreibzeug.appdata.xml` (`bundle.linux.appimage.files`; the name follows the
+desktop entry). The AppImage catalog ([appimage.github.io](https://appimage.github.io/)) takes its
+description, screenshots and links from there, so update it along with the README's features.
+
 ### Patched Tauri CLI { #patched-tauri-cli }
 
 Temporary, until Tauri fixes it ([#12](https://github.com/Speicherstadt/schreibzeug/issues/12)): the
