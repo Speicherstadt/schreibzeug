@@ -150,7 +150,10 @@
     },
     "linux": {
       "appimage": {
-        "files": { "/usr/share/metainfo/Schreibzeug.appdata.xml": "linux/Schreibzeug.appdata.xml" }
+        "files": {
+          "/usr/share/metainfo/Schreibzeug.appdata.xml": "linux/Schreibzeug.appdata.xml",
+          "/usr/share/icons/hicolor/256x256/apps/schreibzeug-desktop.png": "icons/128x128@2x.png"
+        }
       },
       "deb": {
         "desktopTemplate": "linux/schreibzeug.desktop"

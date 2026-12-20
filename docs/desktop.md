@@ -193,6 +193,11 @@ The AppImage carries `src-tauri/linux/Schreibzeug.appdata.xml` as
 `usr/share/metainfo/Schreibzeug.appdata.xml` (`bundle.linux.appimage.files`; the name follows the
 desktop entry). The AppImage catalog ([appimage.github.io](https://appimage.github.io/)) takes its
 description, screenshots and links from there, so update it along with the README's features.
+The catalog takes the icon named by the desktop entry's `Icon=` (`schreibzeug-desktop`) from a
+size folder under `usr/share/icons`, which the bundler leaves out of the AppImage, so
+`bundle.linux.appimage.files` adds `icons/128x128@2x.png` (256 × 256) as
+`usr/share/icons/hicolor/256x256/apps/schreibzeug-desktop.png`. Without it the catalog falls back
+to `.DirIcon` and shows no icon, because a file whose name starts with a dot is not served.
 
 ### Patched Tauri CLI { #patched-tauri-cli }
 
