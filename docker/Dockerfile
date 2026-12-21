@@ -32,7 +32,7 @@ RUN bun install --frozen-lockfile && bun run build
 # system packages and few known vulnerabilities. Wolfi is rolling; the digest keeps the build
 # reproducible and Renovate raises it (group "Wolfi"). Nothing but Bun runs here, and Bun needs only
 # glibc (its NEEDED entries: libc, ld-linux, libpthread, libdl, libm), which wolfi-base has.
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:bfabb3bc945076de490603cd5bd0592c5cc1ae32b5f98450816754a08bd0ab3b
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5
 # The same Bun as in the build stage (glibc build); Renovate raises oven/bun at both places.
 COPY --from=docker.io/oven/bun:1.4-slim /usr/local/bin/bun /usr/local/bin/bun
 # The user "bun" with UID 1000 as in oven/bun's image, so existing volumes stay readable.
