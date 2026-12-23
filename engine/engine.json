@@ -1,7 +1,7 @@
 {
   "$comment": "The editing engine and its converter. A change here is its own commit and must keep the format-fidelity screenshots unchanged.",
   "source": "https://github.com/Euro-Office/DocumentServer",
-  "version": "v9.3.9",
+  "version": "v9.3.10",
   "asset": "euro-office-documentserver_9.3.9-0_amd64.deb",
   "sha256": "5a1287dde9aa82a271df22405de175ace6dff0ac16d24dd25d0ef0208b2c63aa",
   "editors": ["word", "cell", "slide", "pdf"],
