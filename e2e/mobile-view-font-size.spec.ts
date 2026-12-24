@@ -1,7 +1,17 @@
 import { writeFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
-import { collectErrors, expectEditorReady, openFileId, openOwnFolder, save, storedXml, upload } from "./app";
+import {
+  collectErrors,
+  expectEditorReady,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedDocx,
+  storedXml,
+  upload,
+} from "./app";
+import { partXml } from "./docx";
 
 /**
  * Die Mobilansicht setzt den Text größer, das Dokument bleibt, wie es ist (word-mobile-view.ts). Was die
@@ -12,6 +22,12 @@ const PHONE = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch:
 const size = (page: Page) => page.getByTestId("font-size");
 const larger = (page: Page) => page.getByRole("button", { name: "Schrift vergrößern" });
 const smaller = (page: Page) => page.getByRole("button", { name: "Schrift verkleinern" });
+
+const tapText = (page: Page) =>
+  page
+    .locator("iframe")
+    .first()
+    .click({ position: { x: 100, y: 60 } });
 
 /** Alle Schriftgrade der gespeicherten Datei in Punkt. */
 const storedSizes = async (page: Page) => {
@@ -38,10 +54,7 @@ for (const deviceScaleFactor of [1, 2, 3])
       await expect(size(page)).toHaveText("11");
       expect(await size(page).evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
 
-      await page
-        .locator("iframe")
-        .first()
-        .click({ position: { x: 100, y: 60 } });
+      await tapText(page);
       await page.keyboard.press("Control+a");
       await larger(page).click();
       await expect(size(page)).toHaveText("12");
@@ -134,6 +147,14 @@ test.describe("in a text box on a phone", () => {
     await smaller(page).click();
     await expect(size(page)).toHaveText("24");
     expect(await storedSizes(page)).toEqual([24]);
+
+    // Auf gedrehter Seite passt die Zeichnung anders auf den Schirm; ihr Text behält erst einmal seine Größe.
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Layout", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Querformat" }).click();
+    await tap(48);
+    await larger(page).click();
+    await expect(size(page)).toHaveText("25");
+    expect(await storedSizes(page)).toContain(25);
   });
 });
 
@@ -145,10 +166,7 @@ test.describe("what is changed on a phone is stored as from the pages", () => {
     await openOwnFolder(page, testInfo);
     await openHello(page, errors);
     await page.getByRole("button", { name: "Werkzeuge" }).click();
-    await page
-      .locator("iframe")
-      .first()
-      .click({ position: { x: 100, y: 60 } });
+    await tapText(page);
     await page.keyboard.press("Control+a");
   });
 
@@ -161,7 +179,7 @@ test.describe("what is changed on a phone is stored as from the pages", () => {
 
   test("an indent, by 12.5 mm a step", async ({ page }) => {
     const step = async (entry: string) => {
-      await page.getByRole("button", { name: "Zeilenabstand und Einzug" }).click();
+      await page.getByRole("menubar").getByRole("menuitem", { name: "Format", exact: true }).click();
       await page.getByRole("menuitem", { name: entry, exact: true }).click();
     };
     for (let times = 0; times < 3; times += 1) await step("Einzug vergrößern");
@@ -173,16 +191,38 @@ test.describe("what is changed on a phone is stored as from the pages", () => {
   test("the font size with Ctrl+] and Ctrl+[", async ({ page }) => {
     await page.keyboard.press("Control+BracketRight");
     await expect(size(page)).toHaveText("12");
-    expect(await stored(page, /<w:sz w:val="(\d+)"/g)).toContain(24);
     await page.keyboard.press("Control+BracketLeft");
     await expect(size(page)).toHaveText("11");
+    await page.keyboard.press("Control+BracketRight");
+    await expect(size(page)).toHaveText("12");
+    expect(await stored(page, /<w:sz w:val="(\d+)"/g)).toContain(24);
+  });
+
+  test("the font size of a list's number", async ({ page }) => {
+    await page.getByRole("button", { name: "Nummerierung", exact: true }).click();
+    // Der Tipp auf die Ziffer markiert die Nummerierung; ihre Größe meldet die Engine auch hier ohne Maßstab.
+    await page
+      .locator("iframe")
+      .first()
+      .click({ position: { x: 24, y: 28 } });
+    await expect(size(page)).toHaveText("11");
+    await larger(page).click();
+    await expect(size(page)).toHaveText("12");
+    await save(page);
+    const numbering = partXml(await storedDocx(page, openFileId(page)), "word/numbering.xml");
+    expect([...numbering.matchAll(/<w:sz w:val="(\d+)"/g)].map(([, half]) => half)).toContain("24");
   });
 
   test("the indent that stays when Backspace ends a list", async ({ page }) => {
-    await page.getByRole("button", { name: "Nummerierung", exact: true }).click();
+    const numbering = page.getByRole("button", { name: "Nummerierung", exact: true });
+    await numbering.click();
+    await expect(numbering).toHaveAttribute("aria-pressed", "true");
+    // Am Handy holt erst ein Tipp in den Text die Tasten zurück.
+    await tapText(page);
     await page.keyboard.press("Control+Home");
     await page.keyboard.press("Backspace");
-    expect(await stored(page, INDENT)).toEqual([709]);
+    await expect(numbering).toHaveAttribute("aria-pressed", "false");
+    expect(await stored(page, INDENT)).toEqual([720]);
   });
 
   test("a new table, as wide as the text", async ({ page }) => {
