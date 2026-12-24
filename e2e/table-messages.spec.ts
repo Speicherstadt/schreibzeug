@@ -20,16 +20,17 @@ const openTrash = async (page: Page, testInfo: TestInfo, names: string[]) => {
 const restore = (page: Page, name: string) => page.getByRole("button", { name: `${name} wiederherstellen` });
 
 /** Hält die Antwort auf das Wiederherstellen zurück, bis das Ergebnis aufgerufen wird; sie kommt vom Server oder scheitert. */
-const holdRestore = async (page: Page, id: string | undefined, answer: "server" | "fails") => {
+const holdRestore = async (page: Page, id: string | undefined, answer: "server" | "fails" | "proxy404") => {
   let release = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
   await page.route(`**/api/nodes/${id}/restore`, async (route) => {
     await released;
-    await (answer === "server"
-      ? route.continue()
-      : route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }));
+    if (answer === "server") return route.continue();
+    // Ein 404 ohne unseren Fehler im Inhalt sagt nichts über den Eintrag.
+    if (answer === "proxy404") return route.fulfill({ status: 404, contentType: "text/plain", body: "404" });
+    return route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } });
   });
   return release;
 };
@@ -145,23 +146,24 @@ test.describe("messages of a file list", () => {
     });
   });
 
-  test("a row that failed and goes later does not pull the focus into the list", async ({
-    page,
-  }, testInfo) => {
-    await page.clock.install();
-    const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
-    (await holdRestore(page, ids.Eins, "fails"))();
-    await restore(page, "Eins").click();
-    await page.getByRole("alert").getByRole("button", { name: "Schließen" }).click();
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
-    // Zurück im Fenster lädt die Liste neu.
-    await page.clock.fastForward(120_000);
-    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-    await expect(row(page, "Eins")).toHaveCount(0);
-    await page.waitForTimeout(300);
-    await expect(restore(page, "Zwei")).not.toBeFocused();
-  });
+  for (const answer of ["fails", "proxy404"] as const)
+    test(`a row that failed and goes later does not pull the focus into the list (${answer})`, async ({
+      page,
+    }, testInfo) => {
+      await page.clock.install();
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+      (await holdRestore(page, ids.Eins, answer))();
+      await restore(page, "Eins").click();
+      await page.getByRole("alert").getByRole("button", { name: "Schließen" }).click();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
+      // Zurück im Fenster lädt die Liste neu.
+      await page.clock.fastForward(120_000);
+      await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+      await expect(row(page, "Eins")).toHaveCount(0);
+      await page.waitForTimeout(300);
+      await expect(restore(page, "Zwei")).not.toBeFocused();
+    });
 
   test("when two rows leave in one refresh, the focus goes on from the last one used", async ({
     page,
