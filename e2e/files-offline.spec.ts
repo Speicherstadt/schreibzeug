@@ -230,3 +230,13 @@ test("with the server gone but the network up, a failure does not wait for the l
   await press(page, "Umbenennen");
   await expect(page.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 3_000 });
 });
+
+test("a folder opened without a network waits and loads once it is back", async ({ page }, testInfo) => {
+  await openFiles(page, testInfo);
+  await goOffline(page);
+  await page.getByRole("link", { name: "Ablage", exact: true }).click();
+  // Länger als die drei Versuche, nach denen eine Abfrage sonst aufgibt (1 + 2 + 4 s).
+  await page.waitForTimeout(9_000);
+  await goOnline(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ablage", { timeout: 5_000 });
+});
