@@ -1,0 +1,77 @@
+import { join } from "node:path";
+import { expect, type Page, test } from "@playwright/test";
+import { collectErrors, createFolder, openDocument, openOwnFolder, row, rowAction, upload } from "./app";
+import { violations } from "./axe";
+
+/** Was ein Screenreader von Dateiseiten und Menüs erfährt (#190; WCAG 4.1.2, 4.1.3). */
+
+const testFile = (name: string) => join(import.meta.dirname, "../test-files", name);
+
+/**
+ * Merkt sich ab jetzt jeden Text der Zeile, die gerade im DOM steht. Käme eine Region erst mit ihrem
+ * Text, stünde hier nichts: So hört es auch ein Screenreader.
+ */
+const listen = (page: Page) =>
+  page.evaluate(() => {
+    const line = document.querySelector('main [data-testid="page-status"][role="status"]');
+    const heard: string[] = [];
+    Object.assign(window, { heard });
+    if (!line) return;
+    new MutationObserver(() => line.textContent && heard.push(line.textContent)).observe(line, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+const heard = (page: Page) => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+
+const EMPTY = "Dieser Ordner ist leer. Ziehe Dateien hierher oder lege ein Dokument an.";
+
+test("loading, an empty folder and an upload are said in a line that is already there", async ({
+  page,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFolder(page, "Leer");
+  await createFolder(page, "Auch leer");
+  // Langsam genug, dass die Seite „Lädt …“ zeigt.
+  await page.route("**/api/nodes**", async (route) => {
+    await new Promise((done) => setTimeout(done, 400));
+    await route.continue();
+  });
+  await listen(page);
+  await page.getByRole("link", { name: "Leer", exact: true }).click();
+  await expect(page.getByTestId("node-table-empty")).toBeVisible();
+  await expect.poll(() => heard(page)).toEqual(["Lädt …", EMPTY]);
+
+  await listen(page);
+  await page.getByTestId("upload-input").setInputFiles([testFile("hello.docx"), testFile("preise.xlsx")]);
+  await expect(row(page, "preise.xlsx")).toBeVisible();
+  expect(await heard(page)).toEqual(["2 Dateien werden hochgeladen …", "Eine Datei wird hochgeladen …"]);
+});
+
+test("a folder that gets empty here is said once, by the focus", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, testFile("hello.docx"), "hello.docx");
+  await listen(page);
+  await rowAction(page, "hello.docx", "In den Papierkorb");
+  await expect(page.getByTestId("node-table-empty")).toBeFocused();
+  expect(await heard(page)).toEqual([]);
+});
+
+test("a menu says which of its entries are a choice", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, testFile("formular.pdf"), "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Ansicht", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Ansicht" });
+  const tool = menu.getByRole("group", { name: "Werkzeug" });
+  await expect(tool.getByRole("menuitemradio", { name: "Auswählen", checked: true })).toBeVisible();
+  await expect(tool.getByRole("menuitemradio", { checked: false })).toHaveCount(1);
+  await expect(menu.getByRole("group", { name: "Zoom" }).getByRole("menuitemradio")).toHaveCount(6);
+  await expect(menu.getByRole("menuitemcheckbox")).toHaveCount(0);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    expect(await violations(page, "header")).toEqual([]);
+  }
+});

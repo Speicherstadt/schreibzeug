@@ -7,6 +7,7 @@ import {
   createFile,
   expectEditorReady,
   insertImageFromMenu,
+  menuEntry,
   openDocument,
   openFileId,
   openOwnFolder,
@@ -103,12 +104,7 @@ test.describe("menus of the presentation", () => {
 
   const pick = async (page: Page, menu: string, entry: string) => {
     await page.getByRole("menubar").getByRole("menuitem", { name: menu, exact: true }).click();
-    const list = page.getByRole("menu", { name: menu });
-    await list
-      .getByRole("menuitem", { name: entry })
-      .or(list.getByRole("menuitemcheckbox", { name: entry }))
-      .first()
-      .click();
+    await menuEntry(page.getByRole("menu", { name: menu }), entry).click();
   };
 
   test("adds and duplicates slides from the slide menu", async ({ page }, testInfo) => {

@@ -126,7 +126,7 @@ test.describe("messages of a file list", () => {
     // Wie aus einem anderen Tab.
     expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
     await restore(page, "Eins").click();
-    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByTestId("node-table-empty")).toContainText("Der Papierkorb ist leer.");
     await expect(page.getByRole("alert")).toContainText("„Eins“ nicht wiederhergestellt");
   });
 
@@ -229,7 +229,7 @@ test.describe("messages of a file list", () => {
     await restore(page, "Eins").click();
     await page.getByRole("button", { name: "Papierkorb leeren" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Papierkorb leeren" }).click();
-    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByTestId("node-table-empty")).toContainText("Der Papierkorb ist leer.");
     release();
     await expect(page.getByRole("alert")).toContainText("„Eins“ nicht wiederhergestellt");
   });
@@ -251,7 +251,7 @@ test.describe("messages of a file list", () => {
     const alert = page.getByRole("alert");
     await expect(alert).toContainText("„Eins“ nicht wiederhergestellt");
     empty();
-    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByTestId("node-table-empty")).toContainText("Der Papierkorb ist leer.");
     await expect(page.getByTestId("node-table-status")).toHaveText("Papierkorb geleert");
     await expect(alert).toContainText("„Eins“ nicht wiederhergestellt");
   });
@@ -404,7 +404,7 @@ test.describe("messages of a file list", () => {
       const ids = await openTrash(page, testInfo, ["Eins"]);
       expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
       await restore(page, "Eins").click();
-      await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+      await expect(page.getByTestId("node-table-empty")).toContainText("Der Papierkorb ist leer.");
       await close(page).press("Enter");
       await expect(page.getByTestId("node-table-empty")).toBeFocused();
     });

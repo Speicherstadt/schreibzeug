@@ -488,12 +488,12 @@ test.describe("on a small phone (360 px)", () => {
     );
     await sort.click();
     const sortMenu = page.getByRole("menu", { name: /^Sortieren/ });
-    await expect(sortMenu.getByRole("menuitemcheckbox", { name: "Name" })).toHaveAttribute(
+    await expect(sortMenu.getByRole("menuitemradio", { name: "Name" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
-    await expectFingerSized(sortMenu.getByRole("menuitemcheckbox", { name: "Geändert" }));
-    await sortMenu.getByRole("menuitemcheckbox", { name: "Geändert" }).click();
+    await expectFingerSized(sortMenu.getByRole("menuitemradio", { name: "Geändert" }));
+    await sortMenu.getByRole("menuitemradio", { name: "Geändert" }).click();
     await expect(page.getByRole("columnheader", { name: "Name", exact: true })).not.toHaveAttribute(
       "aria-sort",
     );
