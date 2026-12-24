@@ -40,6 +40,24 @@ const OUTCOME_OPEN =
   "Ob er den Auftrag ausgeführt hat, ist offen: Sieh im Dokument nach, bei einem PDF im Ordner daneben, bevor du ihn wiederholst.";
 
 /**
+ * Nimmt einen Auftrag zurück, wenn die Frist um ist oder der Assistent nicht mehr wartet (`signal`).
+ * Nur der Tab weiß, ob er schon begonnen hat; sagt er es auch in der Nachfrist nicht, bleibt es offen.
+ * Gibt zurück, was beides beendet.
+ */
+const takeBack = (
+  { timeoutMs, graceMs, signal }: { timeoutMs: number; graceMs: number; signal: AbortSignal | undefined },
+  withdraw: () => void,
+  giveUp: () => void,
+): (() => void) => {
+  const timers = [setTimeout(withdraw, timeoutMs), setTimeout(giveUp, timeoutMs + graceMs)];
+  signal?.addEventListener("abort", withdraw);
+  return () => {
+    for (const timer of timers) clearTimeout(timer);
+    signal?.removeEventListener("abort", withdraw);
+  };
+};
+
+/**
  * Aufträge für offene Editoren (Plan „MCP-Server“, Phase 4): Jeder Tab, der ein Dokument zum
  * Bearbeiten offen hat, meldet sich hier. Ein Auftrag geht an den Tab dieser Person mit dieser Datei,
  * der zuletzt dazukam; den sieht sie am ehesten. Er antwortet mit einem Text oder warum es nicht ging.
@@ -51,9 +69,8 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, graceMs = GRACE_MS,
   const pending = new Map<string, Pending>();
 
   const finishAll = (tabId: string, message: string) => {
-    for (const [id, job] of pending) {
+    for (const job of pending.values()) {
       if (job.tabId !== tabId) continue;
-      pending.delete(id);
       job.finish(failWith("conflict", { message }));
     }
   };
@@ -101,7 +118,6 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, graceMs = GRACE_MS,
     reply: (tabId: string, reply: AgentReply) => {
       const job = pending.get(reply.id);
       if (!job || job.tabId !== tabId) return;
-      pending.delete(reply.id);
       job.finish(reply.ok ? ok(reply.text) : failWith("conflict", { message: reply.text }));
     },
 
@@ -123,26 +139,22 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, graceMs = GRACE_MS,
       const [tabId, tab] = chosen;
       const id = randomUUID();
       return new Promise((resolve) => {
-        const giveUp = () => {
-          pending.delete(id);
-          resolve(
-            failWith("conflict", { message: `Der Tab hat nicht rechtzeitig geantwortet. ${OUTCOME_OPEN}` }),
-          );
-        };
-        // Nur der Tab weiß, ob er schon begonnen hat; solange er das nicht sagt, bleibt es offen.
         const withdraw = () => tab.send({ type: "withdraw", id });
-        const timers = [setTimeout(withdraw, timeoutMs), setTimeout(giveUp, timeoutMs + graceMs)];
+        const clear = takeBack({ timeoutMs, graceMs, signal }, withdraw, () => {
+          const message = `Der Tab hat nicht rechtzeitig geantwortet. ${OUTCOME_OPEN}`;
+          pending.get(id)?.finish(failWith("conflict", { message }));
+        });
         pending.set(id, {
           tabId,
           finish: (result) => {
-            for (const timer of timers) clearTimeout(timer);
-            signal?.removeEventListener("abort", withdraw);
+            pending.delete(id);
+            clear();
             resolve(result);
           },
         });
         tab.send({ type: "job", id, command });
+        // War er schon vorher weg, meldet das Signal nichts mehr.
         if (signal?.aborted) withdraw();
-        else signal?.addEventListener("abort", withdraw);
       });
     },
   };

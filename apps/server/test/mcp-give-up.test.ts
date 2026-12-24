@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { type AgentRequest, nodeSchema } from "@schreibzeug/files-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createCalls } from "../src/mcp-calls";
 import { startServer, type TestServer } from "./harness";
 import { tokenFor } from "./mcp-client";
 
@@ -70,18 +72,66 @@ describe("a client that gives up", () => {
     tab.close();
   });
 
-  it.each(["auto", "legacy"] as const)("does not touch what another client asked for (%s)", async (mode) => {
-    const first = await clientWith(mode, await tokenFor(server, cookie, "write"));
-    const second = await clientWith(mode, await tokenFor(server, cookie, "write"));
-    const [mine, other] = [await document(`Meins ${mode}`), await document(`Anderes ${mode}`)];
-    const tabs = [waitingTab(mine.id), waitingTab(other.id)] as const;
-    // Beide Clients zählen von vorn, ihre Aufrufe haben dieselbe Nummer.
-    const waiting = insert(second, other.id, 5_000);
-    await expect(insert(first, mine.id, 200)).rejects.toThrow("timed out");
+  // Beide Clients zählen von vorn, ihre Aufrufe haben dieselbe Nummer.
+  const twoClients = async (mode: "auto" | "legacy", isSameToken: boolean) => {
+    const token = await tokenFor(server, cookie, "write");
+    const first = await clientWith(mode, token);
+    const second = await clientWith(mode, isSameToken ? token : await tokenFor(server, cookie, "write"));
+    const names = [`Erstes ${randomUUID()}`, `Zweites ${randomUUID()}`] as const;
+    const files = [await document(names[0]), await document(names[1])] as const;
+    const tabs = files.map(({ id }) => waitingTab(id));
+    const [giving, waiting] = [insert(first, files[0].id, 200), insert(second, files[1].id, 5_000)];
+    await expect(giving).rejects.toThrow("timed out");
     await pause(100);
-    expect(tabs.map(({ got }) => got)).toEqual([["job", "withdraw"], ["job"]]);
+    const got = tabs.map((tab) => [...tab.got]);
     for (const tab of tabs) tab.close();
     await waiting;
+    return got;
+  };
+
+  it.each(["auto", "legacy"] as const)(
+    "does not touch the job of another access token (%s)",
+    async (mode) => {
+      expect(await twoClients(mode, false)).toEqual([["job", "withdraw"], ["job"]]);
+    },
+  );
+
+  it("takes back every job with that number of an older client's access token, its own for sure", async () => {
+    expect(await twoClients("legacy", true)).toEqual([
+      ["job", "withdraw"],
+      ["job", "withdraw"],
+    ]);
+    expect(await twoClients("auto", true)).toEqual([["job", "withdraw"], ["job"]]);
+  });
+
+  it("understands a call without content-length and a cancellation in a batch", async () => {
+    const token = await tokenFor(server, cookie, "write");
+    const file = await document("Gestückelt");
+    const tab = waitingTab(file.id);
+    const post = (body: string | ReadableStream) =>
+      fetch(`http://localhost:${http.port}/mcp`, {
+        method: "POST",
+        headers: {
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+          "mcp-protocol-version": "2025-03-26",
+        },
+        body,
+      });
+    const call = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 5,
+      method: "tools/call",
+      params: { name: "insert_content", arguments: { id: file.id, markdown: "x" } },
+    });
+    const reply = post(new Blob([call]).stream());
+    await expect.poll(() => tab.got).toEqual(["job"]);
+    const cancelled = { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 5 } };
+    await post(JSON.stringify([cancelled]));
+    await expect.poll(() => tab.got, { timeout: 500 }).toEqual(["job", "withdraw"]);
+    tab.close();
+    await reply;
   });
 
   it("sends nothing more once the tab has answered", async () => {
@@ -127,5 +177,14 @@ describe("a client that gives up", () => {
     await pause(200);
     expect(tab.got).toEqual(["job"]);
     tab.close();
+  });
+});
+
+describe("the calls someone still waits for", () => {
+  it("are forgotten once they are answered or fail", async () => {
+    const calls = createCalls();
+    await calls.track("a", 1, async () => expect(calls.count()).toBe(1));
+    await calls.track("a", 1, () => Promise.reject(new Error("kaputt"))).catch(() => {});
+    expect(calls.count()).toBe(0);
   });
 });

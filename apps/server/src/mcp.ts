@@ -3,7 +3,7 @@ import { type Context, Hono } from "hono";
 import { bearerToken } from "./auth/middleware";
 import { verifyToken } from "./auth/tokens";
 import type { Database } from "./db/database";
-import { createCalls, messageOf } from "./mcp-calls";
+import { createCalls } from "./mcp-calls";
 
 /** What the MCP endpoint calls: the API app (app.ts), as the interface would. */
 type ApiApp = { request: (path: string, init?: RequestInit) => Response | Promise<Response> };
@@ -41,24 +41,20 @@ export const mcpRoutes = ({ db, api, publicUrl }: McpDeps) => {
     if (!bearer) return unauthorized(c, "Bitte verbinde dich mit einem Zugangsschlüssel (Einstellungen).");
     const access = verifyToken(db, bearer);
     if (!access) return unauthorized(c, "Der Zugangsschlüssel gilt nicht (mehr).");
-    const answer = (signal?: AbortSignal) =>
-      handleMcpRequest(c.req.raw, {
-        api: async (path, init = {}) => {
-          const headers = new Headers(init.headers);
-          headers.set("authorization", `Bearer ${bearer}`);
-          return api.request(path, { ...init, headers });
-        },
-        origin: (publicUrl ?? originOf(c)).replace(/\/$/, ""),
-        // Never trust unvalidated X-Forwarded-Host/Proto for Origin validation.
-        allowedOrigins: [publicUrl ? new URL(publicUrl).origin : new URL(c.req.url).origin],
-        canWrite: access.scope === "write",
-        signal,
-      });
-    const message = await messageOf(c.req.raw);
-    const cancelled = message?.params?.requestId;
-    if (message?.method === "notifications/cancelled" && cancelled !== undefined)
-      calls.cancel(access.tokenId, cancelled);
-    if (message?.method !== "tools/call" || message.id === undefined) return answer();
-    return calls.track(access.tokenId, message.id, answer);
+    return handleMcpRequest(c.req.raw, {
+      api: async (path, init = {}) => {
+        const headers = new Headers(init.headers);
+        headers.set("authorization", `Bearer ${bearer}`);
+        return api.request(path, { ...init, headers });
+      },
+      origin: (publicUrl ?? originOf(c)).replace(/\/$/, ""),
+      // Never trust unvalidated X-Forwarded-Host/Proto for Origin validation.
+      allowedOrigins: [publicUrl ? new URL(publicUrl).origin : new URL(c.req.url).origin],
+      canWrite: access.scope === "write",
+      calls: {
+        cancel: (id) => calls.cancel(access.tokenId, id),
+        track: (id, run) => calls.track(access.tokenId, id, run),
+      },
+    });
   });
 };
