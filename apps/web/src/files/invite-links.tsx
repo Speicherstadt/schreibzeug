@@ -11,6 +11,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
+import { useOneAtATime } from "../ui/use-one-at-a-time";
 import { RoleSelect } from "./role-select";
 
 type Days = (typeof INVITE_DAYS)[number];
@@ -51,6 +52,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
     onSuccess: refresh,
     onError: () => void refresh(),
   });
+  const once = useOneAtATime();
   // Nur eine Aktion zugleich, sonst ginge der Fehler der ersten verloren.
   const busy = create.isPending || remove.isPending;
   const failure = create.error ?? remove.error ?? (links.data ? null : links.error);
@@ -80,7 +82,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
           disabled={busy}
           onClick={() => {
             remove.reset();
-            create.mutate({ role, days });
+            once(() => create.mutateAsync({ role, days }));
           }}
         >
           <Link2 size={15} />

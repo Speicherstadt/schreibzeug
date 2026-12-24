@@ -11,6 +11,7 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { CopyLine } from "../ui/copy-line";
+import { Failure } from "../ui/failure";
 import { type AccountAction, AccountRow } from "./account-row";
 
 type Chosen = { entry: ManagedAccount; action: AccountAction };
@@ -127,11 +128,7 @@ export const AccountsSection = () => {
       <p role="status" className="m-0 text-sm">
         {said}
       </p>
-      {run.isError && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {messageOf(run.error)}
-        </p>
-      )}
+      {run.isError && <Failure>{messageOf(run.error)}</Failure>}
       {list.isError && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(list.error)}

@@ -15,8 +15,10 @@ import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { CopyLine } from "../ui/copy-line";
+import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
+import { useOneAtATime } from "../ui/use-one-at-a-time";
 
 type Days = (typeof TOKEN_DAYS)[number] | null;
 
@@ -64,9 +66,10 @@ const CreateForm = ({ onCreated }: { onCreated: (created: CreatedAccessToken) =>
       void queryClient.invalidateQueries({ queryKey: tokenKeys.all });
     },
   });
+  const once = useOneAtATime();
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    create.mutate({ name, scope, days });
+    once(() => create.mutateAsync({ name, scope, days }));
   };
   return (
     <form onSubmit={submit} className="flex flex-col gap-2">
@@ -106,11 +109,7 @@ const CreateForm = ({ onCreated }: { onCreated: (created: CreatedAccessToken) =>
           {m.access_tokens_create()}
         </Button>
       </div>
-      {create.isError && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {messageOf(create.error)}
-        </p>
-      )}
+      {create.isError && <Failure>{messageOf(create.error)}</Failure>}
     </form>
   );
 };
@@ -156,9 +155,9 @@ const TokenRow = ({ token }: { token: AccessToken }) => {
         <X size={15} />
       </Button>
       {revoke.isError && (
-        <p role="alert" className="m-0 w-full text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
+        <Failure className="w-full [overflow-wrap:anywhere]">
           {m.access_tokens_revoke_failed({ name, reason: messageOf(revoke.error) })}
-        </p>
+        </Failure>
       )}
     </li>
   );
