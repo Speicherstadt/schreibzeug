@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { createFolder, credentialsFor, row, rowAction, signUp, upload } from "./app";
+import { createFolder, credentialsFor, goOffline, goOnline, row, rowAction, signUp, upload } from "./app";
 
 /**
  * Ohne Netz sagt die Dateiverwaltung gleich, dass der Server nicht erreichbar ist, und nichts geht später
@@ -32,18 +32,6 @@ const openTrash = async (page: Page, id: string) => {
   expect((await page.request.post(`/api/nodes/${id}/trash`)).ok()).toBe(true);
   await page.goto("/trash");
   await expect(row(page, "hello.docx")).toBeVisible();
-};
-
-const goOffline = async (page: Page) => {
-  // Braucht einen Rechner mit Netz: Ist Chromium schon vorher offline, kommt kein `offline`.
-  expect(await page.evaluate(() => navigator.onLine)).toBe(true);
-  await page.context().setOffline(true);
-  await page.waitForFunction(() => !navigator.onLine);
-};
-
-const goOnline = async (page: Page) => {
-  await page.context().setOffline(false);
-  await page.waitForFunction(() => navigator.onLine);
 };
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
