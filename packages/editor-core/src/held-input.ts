@@ -19,7 +19,7 @@
  */
 
 import type { SearchApi } from "./engine-types";
-import { type Clipboard, clipboardKey, copyOf, isPaste, lastCopy, mayWriteClipboard } from "./held-clipboard";
+import { isCopy, isCutOrPaste } from "./held-clipboard";
 import { holdCommands, type MovingApi } from "./held-commands";
 import { holdPresses } from "./held-presses";
 import { followRelayLock, type GlobalLock, type RelayApi } from "./relay-lock";
@@ -59,7 +59,6 @@ type Api = HeldInputApi &
   RelayApi & {
     getFocusElement(): HTMLElement;
     Copy(): boolean | undefined;
-    Cut(): boolean | undefined;
     asc_registerCallback(name: "asc_onStartAction" | "asc_onEndAction", callback: () => void): void;
   };
 
@@ -68,7 +67,6 @@ type InputWindow = Pick<Window, "addEventListener" | "document" | "navigator" | 
     AscCommon: {
       g_inputContext?: TextInput | null;
       CollaborativeEditing?: GlobalLock;
-      g_clipboardBase?: Clipboard;
     };
   };
 
@@ -80,8 +78,7 @@ type Held =
   | ({ type: "text"; key?: KeyboardEvent; fontsAsked?: boolean } & Written)
   /** Ein Wort, das schon vor der Sperre angefangen war und in ihr fertig wurde; `value` steht dann im Feld. */
   | { type: "composed"; value: string; fontsAsked?: boolean }
-  | { type: "paste"; data: DataTransfer }
-  | { type: "copy" | "cut" }
+  | { type: "copy" }
   /** Ein Befehl oder Klick, der die Auswahl versetzt. */
   | { type: "command"; run: () => void };
 
@@ -179,18 +176,8 @@ const asksForFonts = (win: InputWindow, held: { fontsAsked?: boolean }, codes: n
 
 const codesOf = (text: string) => [...text].map((char) => char.codePointAt(0) as number);
 
-/**
- * Kopiert oder schneidet aus. Was danach eingefügt werden soll, hat der Browser schon vorher aus der
- * Zwischenablage gelesen, also mit dem alten Inhalt.
- */
-const copyFor = (win: InputWindow, rest: Held[], run: () => void): void => {
-  run();
-  const copied = lastCopy(win.AscCommon.g_clipboardBase);
-  if (copied) for (const held of rest) if (held.type === "paste") held.data = copied;
-};
-
 /** Gibt eine Eingabe an die Engine, wie es der Browser täte; false, wenn sie dafür erst etwas lädt. */
-const replay = (win: InputWindow, api: Api, input: TextInput, held: Held, rest: Held[]): boolean => {
+const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boolean => {
   const field = api.getFocusElement();
   const press = (event: KeyboardEvent) => {
     const isOpen = field.dispatchEvent(again("keydown", event));
@@ -214,16 +201,8 @@ const replay = (win: InputWindow, api: Api, input: TextInput, held: Held, rest: 
       if (asksForFonts(win, held, codesOf(held.value))) return false;
       input.onInput(inputEvent("compositionend"));
       return true;
-    case "paste":
-      field.dispatchEvent(
-        new ClipboardEvent("paste", { clipboardData: held.data, bubbles: true, cancelable: true }),
-      );
-      return true;
     case "copy":
-      copyFor(win, rest, () => api.Copy());
-      return true;
-    case "cut":
-      if (mayWriteClipboard(win)) copyFor(win, rest, () => api.Cut());
+      api.Copy();
       return true;
     case "command":
       held.run();
@@ -250,7 +229,7 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
         while (queue.length > 0 && !isBlocked()) {
           // Vorher heraus: Wirft die Engine, käme dieselbe Eingabe sonst immer wieder.
           const held = queue.shift() as Held;
-          if (!replay(win, api, input, held, queue)) queue.unshift(held);
+          if (!replay(win, api, input, held)) queue.unshift(held);
         }
       });
     } catch (error) {
@@ -332,14 +311,12 @@ export const holdInput = (win: InputWindow, api: Api): void => {
   intercept(
     "keydown",
     (event) => {
-      if (isComposingKey(event) || isPaste(event)) return;
-      const clipboard = clipboardKey(event);
-      queue.push(clipboard ? { type: clipboard } : { type: "key", event });
-      if (!mayWrite(event)) event.preventDefault();
+      if (isComposingKey(event)) return;
+      if (!mayWrite(event) || isCutOrPaste(event)) event.preventDefault();
+      if (!isCutOrPaste(event)) queue.push(isCopy(event) ? { type: "copy" } : { type: "key", event });
     },
     // Kopieren ändert nichts, und auf das Relay wartend kopiert die Engine schon.
-    (event) =>
-      isModifier(event) || (clipboardKey(event) === "copy" && !queue.hasWaiting() && !api.isLongAction()),
+    (event) => isModifier(event) || (isCopy(event) && !queue.hasWaiting() && !api.isLongAction()),
   );
   // Ohne die Engine schreibt der Browser den Text; sie selbst verhinderte es in `keypress`.
   intercept("keypress", () => {});
@@ -353,9 +330,10 @@ export const holdInput = (win: InputWindow, api: Api): void => {
   intercept("input", (_event, input) => {
     if (!state.composing) queue.write(takeText(input, api.getFocusElement(), known(input)));
   });
-  intercept("paste", (event) => {
-    if (event.clipboardData) queue.push({ type: "paste", data: copyOf(event.clipboardData) });
-    event.preventDefault();
-  });
+  // Beides gilt nur im Augenblick der Taste: Später lehnte der Browser das Ausschneiden ab, und ein
+  // Einfügen danach brächte den alten Inhalt der Zwischenablage ins Dokument. Es fällt aus wie bei der
+  // Engine (common/clipboard_base.js _private_onpaste), und das sieht die Person sofort.
+  intercept("cut", (event) => event.preventDefault());
+  intercept("paste", (event) => event.preventDefault());
   holdPresses(win, queue.hasWaiting, runLater);
 };
