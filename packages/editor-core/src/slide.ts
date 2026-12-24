@@ -177,12 +177,16 @@ const slideBinding: EditorBinding<
         ),
         (shown) => dispatch({ type: "notes", value: shown }),
       ),
-      comments: createCommentCommands(
-        api,
-        () => store.get().comments,
-        options.user,
-        () => new win.Asc.asc_CCommentData(null),
-      ),
+      comments: {
+        ...createCommentCommands(
+          api,
+          () => store.get().comments,
+          options.user,
+          () => new win.Asc.asc_CCommentData(null),
+        ),
+        // asc_selectComment tut hier nichts (slide/Editor/Format/Presentation.js SelectComment).
+        select: (id) => api.asc_showComment(id),
+      },
       view: createViewCommands(api),
       search: createSearchCommands(
         api,

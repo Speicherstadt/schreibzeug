@@ -285,7 +285,7 @@ in milliseconds and writes both.
 | add (to the selection) | `asc_addComment(data)` | `asc_onAddComment(id, data)` |
 | reply, resolve | `asc_changeComment(id, data)` with the whole comment and all replies | `asc_onChangeCommentData` |
 | delete | `asc_removeComment(id)` | `asc_onRemoveComment` |
-| go to | `asc_selectComment(id)` | – |
+| go to | `asc_selectComment(id)`; in a presentation `asc_showComment(id)` | – (in a presentation `asc_onShowComment`) |
 | – | `asc_showComments(false)` on content ready marks commented text | `asc_onShowComment(ids)`, `asc_onHideComment` |
 
 `asc_onChangeCommentData` only updates a comment that is in the list. A PDF needs a closer look
@@ -299,8 +299,8 @@ On opening, the engine reports every comment in the file with `asc_onAddComment`
 the name of the account that wrote it.
 
 The presentation engine speaks the same calls and events (`slide/api.js`, `asc_CCommentDataSlide`,
-exported as `Asc.asc_CCommentData`); a new comment belongs to the current slide, and
-`asc_showComments()` on content ready shows the comment markers on the slides.
+exported as `Asc.asc_CCommentData`), but its `asc_selectComment` does nothing; `asc_showComment` goes to the
+comment's slide. A new comment belongs to the current slide, and `asc_showComments()` on content ready shows the comment markers on the slides.
 
 The spreadsheet engine has the same comment fields (`cell/model/CellComment.js`
 `asc_CCommentData`), but puts a new comment on the whole workbook as long as its

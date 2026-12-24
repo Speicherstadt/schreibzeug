@@ -868,6 +868,8 @@ export interface SlideEngineApi
     SlideShowApi,
     DesignApi,
     CommentApi {
+  /** Zeigt die Folie des Kommentars und öffnet ihn (slide/Editor/Format/Presentation.js ShowComment). */
+  asc_showComment(id: string): void;
   SetFontRenderingMode(mode: number): void;
   /** Holds back drawing while the document opens (web-apps presentationeditor/mobile Main.jsx). */
   SetDrawingFreeze(freeze: boolean): void;

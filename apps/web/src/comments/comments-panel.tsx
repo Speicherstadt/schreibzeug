@@ -71,15 +71,28 @@ const Entry = ({ entry }: { entry: CommentEntry }) => (
   </div>
 );
 
+/** What a new comment is on (CommentsPanelProps.target). */
+export type CommentTarget = "selection" | "slide" | "cell" | "page";
+
+/** Der Weg zur Stelle, wenn der Kommentar kein Zitat hat: auf Folien und im PDF nie. */
+const GO_TO_LABELS: Record<CommentTarget, () => string> = {
+  selection: m.comments_panel_go_to_place,
+  slide: m.comments_panel_go_to_slide,
+  cell: m.comments_panel_go_to_cell,
+  page: m.comments_panel_go_to_page,
+};
+
 const CommentCard = ({
   comment,
   active,
   commands,
+  target,
   readOnly,
 }: {
   comment: Comment;
   active: boolean;
   commands: CommentCommands;
+  target: CommentTarget;
   readOnly: boolean;
 }) => (
   <article
@@ -88,15 +101,13 @@ const CommentCard = ({
     data-resolved={comment.resolved}
     className={`flex flex-col gap-3 rounded-lg border p-3 ${active ? "border-[var(--docx)] shadow-sm" : "border-[var(--border)]"}`}
   >
-    {comment.quote && (
-      <button
-        type="button"
-        onClick={() => commands.select(comment.id)}
-        className="truncate border-l-2 border-[var(--docx)] pl-2 text-left text-xs text-[var(--muted-foreground)] italic hover:text-[var(--foreground)]"
-      >
-        {comment.quote}
-      </button>
-    )}
+    <button
+      type="button"
+      onClick={() => commands.select(comment.id)}
+      className={`min-h-6 truncate border-l-2 border-[var(--docx)] pl-2 text-left text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] ${comment.quote ? "italic" : ""}`}
+    >
+      {comment.quote ?? GO_TO_LABELS[target]()}
+    </button>
     {comment.resolved && (
       <p className="m-0 flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
         <Check size={14} aria-hidden />
@@ -138,9 +149,6 @@ const CommentCard = ({
     )}
   </article>
 );
-
-/** What a new comment is on (CommentsPanelProps.target). */
-export type CommentTarget = "selection" | "slide" | "cell" | "page";
 
 const COMPOSE_LABELS: Record<CommentTarget, () => string> = {
   selection: m.comments_panel_on_selection,
@@ -219,6 +227,7 @@ export const CommentsPanel = ({
             comment={comment}
             active={active.includes(comment.id)}
             commands={commands}
+            target={target}
             readOnly={readOnly}
           />
         ))}
