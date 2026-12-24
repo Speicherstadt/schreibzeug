@@ -33,7 +33,7 @@ const run = (
     ({ session, log }, [connection, data], index) => {
       const step =
         data.type === STORED
-          ? markSaved(session, Number(data.index))
+          ? markSaved(session, { index: Number(data.index) })
           : receive(session, connection, data as { type: string }, NOW + index * 1000);
       return { session: step.session, log: [...log, { connection, out: step.out }] };
     },
@@ -110,8 +110,10 @@ describe("collaboration session", () => {
       stored(3),
       stored(1), // a slower save, stored after the first one: the newest version lacks c2 and c3
     ]);
-    expect(log[3]?.out).toEqual([{ to: "all", message: { type: "schreibzeug:saved", index: 3 } }]);
-    expect(log[4]?.out[0]?.message).toEqual({ type: "schreibzeug:saved", index: 1 });
+    expect(log[3]?.out).toEqual([
+      { to: "all", message: { type: "schreibzeug:saved", index: 3, length: 3, cuts: 0 } },
+    ]);
+    expect(log[4]?.out[0]?.message).toMatchObject({ type: "schreibzeug:saved", index: 1 });
     expect(session.savedIndex).toBe(1);
     // An index past the log counts as the whole log.
     expect(run([["a", auth("anna")], change("a", ["c1"]), stored(99)]).session.savedIndex).toBe(1);
@@ -129,7 +131,12 @@ describe("collaboration session", () => {
 
   it("tells someone joining later how much is stored", () => {
     const { log } = run([["a", auth("anna")], change("a", ["c1"]), stored(1), ["b", auth("ben")]]);
-    expect(log[3]?.out.at(-1)?.message).toEqual({ type: "schreibzeug:saved", index: 1 });
+    expect(log[3]?.out.at(-1)?.message).toEqual({
+      type: "schreibzeug:saved",
+      index: 1,
+      length: 1,
+      cuts: 0,
+    });
   });
 
   it("forgets a save for changes that are sent again", () => {
@@ -148,7 +155,8 @@ describe("collaboration session", () => {
         },
       ],
     ]);
-    expect(session.savedIndex).toBe(1);
+    // The stored version holds the first c2, which is no longer in the log (OUTDATED).
+    expect(session.savedIndex).toBe(-1);
   });
 
   it("tells the others what an undo took back before it sends the new changes", () => {
@@ -191,6 +199,7 @@ describe("collaboration session", () => {
     ]);
     expect(log[3]?.out).toMatchObject([
       { to: "others", message: { type: "saveChanges", changes: [], changesIndex: 1, endSaveChanges: true } },
+      { to: "all", message: { type: "schreibzeug:saved", index: 0, length: 1, cuts: 1 } },
     ]);
   });
 
@@ -691,6 +700,8 @@ describe("collaboration hub", () => {
     expect(b.messages.filter((m) => m.type === "schreibzeug:saved").at(-1)).toEqual({
       type: "schreibzeug:saved",
       index: 0,
+      length: 0,
+      cuts: 0,
     });
   });
 
