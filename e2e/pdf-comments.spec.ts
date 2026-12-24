@@ -11,6 +11,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
+import { pagePoint } from "./pdf-page";
 
 /**
  * Kommentare in einem PDF, während jemand in ein Feld schreibt (#343). Solange es offen ist, führt die
@@ -42,12 +43,10 @@ const fieldState = async (page: Page) => {
   });
 };
 
-/** Klickt auf einen Punkt der ersten Seite, in PDF-Punkten von links unten (pdf.spec.ts onPage). */
+/** Klickt auf einen Punkt der ersten Seite (pdf-page.ts). */
 const clickPage = async (page: Page, x: number, y: number) => {
-  const box = await page.getByTestId("engine-frame").boundingBox();
-  if (!box) throw new Error("The engine frame is not visible.");
-  const scale = (box.width - 180 - 40 - 14) / 595;
-  await page.mouse.click(box.x + 200 + x * scale, box.y + 20 + (842 - y) * scale);
+  const point = await pagePoint(page, x, y);
+  await page.mouse.click(point.x, point.y);
 };
 
 /** Klickt, bis das Feld offen ist: Einen Klick, während sie zeichnet, kann die Engine verlieren (#291). */
