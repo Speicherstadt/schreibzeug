@@ -368,7 +368,7 @@ describe("openWordDocument", () => {
     const engine = createFakeEngine();
     Object.assign(engine.window, {
       location: { href: "https://office.example.org/engine/frame/editor/word/main/index.html" },
-      fetch: async () => ({ arrayBuffer: async () => new Uint8Array(40).buffer }),
+      fetch: async () => new Response(new Uint8Array(40)),
     });
     const rendered: Array<{ commands: number[]; fonts: string[] }> = [];
     const opening = openWordDocument(
@@ -435,6 +435,27 @@ describe("openWordDocument", () => {
 
     await editor.save();
     expect(converter.conversions.at(-1)?.media).toEqual({ "image1.png": logo, "abc.png": photo });
+  });
+
+  it("does not hand the converter what the server answered instead of an image", async () => {
+    const { engine, editor, converter } = await openReady();
+    const before = converter.conversions.length;
+    Object.assign(engine.window, { fetch: async () => new Response("{}", { status: 503 }) });
+    await expect(editor.save()).rejects.toThrow("503");
+    expect(converter.conversions).toHaveLength(before);
+  });
+
+  it("says in the words of the app why an image did not load", async () => {
+    const engine = createFakeEngine();
+    const expectReply = async (reply: { ok: boolean }) => {
+      if (!reply.ok) throw new Error("Dieses Bild gibt es nicht.");
+    };
+    const opening = openWordDocument(engine.window, optionsWith(fakeConverter().convert, { expectReply }));
+    await flush();
+    engine.api().emit("asc_onDocumentContentReady");
+    const editor = await opening;
+    Object.assign(engine.window, { fetch: async () => new Response("{}", { status: 404 }) });
+    await expect(editor.save()).rejects.toThrow("Dieses Bild gibt es nicht.");
   });
 
   it("is ready once the content is shown", async () => {

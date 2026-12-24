@@ -423,9 +423,7 @@ export const createFakeEngine = (): FakeEngine => {
     Blob: function FakeBlob(parts: Uint8Array[]) {
       return { bytes: parts[0] };
     },
-    fetch: async (url: string) => ({
-      arrayBuffer: async () => (blobs.get(url) ?? new Uint8Array(40)).slice().buffer,
-    }),
+    fetch: async (url: string) => new Response((blobs.get(url) ?? new Uint8Array(40)).slice()),
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),
