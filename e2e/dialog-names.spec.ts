@@ -2,12 +2,14 @@ import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
 import {
   collectErrors,
+  credentialsFor,
   expectEditorReady,
   openDocument,
   openFileId,
   openOwnFolder,
   row,
   rowAction,
+  signUp,
   upload,
 } from "./app";
 import { E2E_ARCHIVE_NAME } from "./archive";
@@ -128,5 +130,28 @@ test("on a phone the buttons in the list of versions are a finger's size", async
     const box = await control.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
     expect(box?.width).toBeGreaterThanOrEqual(44);
+    // Auch am Rand zu treffen: Was die Liste abschneidet, zählt `boundingBox` mit.
+    const hit = await control.evaluate((element) => {
+      const { left, right, top, height } = element.getBoundingClientRect();
+      return [left + 2, right - 2].map((x) =>
+        element.contains(document.elementFromPoint(x, top + height / 2)),
+      );
+    });
+    expect(hit).toEqual([true, true]);
   }
+});
+
+test("a long name of an author does not make the list of versions scroll sideways", async ({
+  page,
+}, testInfo) => {
+  await signUp(page, {
+    ...credentialsFor(testInfo),
+    name: "Donaudampfschifffahrtsgesellschaftskapitaensanwaerterin",
+  });
+  await page.goto("/");
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await rowAction(page, "hello.docx", "Versionen");
+  await expect(page.locator('[data-version="1"]')).toBeVisible();
+  expect(await overflow(page.getByRole("dialog"))).toBe(0);
 });
