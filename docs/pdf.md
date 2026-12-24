@@ -258,7 +258,10 @@ signatures before. In a request in order, someone whose turn has not come reads 
 again when the person who asked says it is their turn; until then “Sign …” stays off. Otherwise it works once the PDF is open and opens the signature dialog of the
 editor, here without the last signature of this browser, which may be someone else's, and without
 keeping the new one; “Sign and finish” sends the strokes and keeps the dialog with the drawing open
-until the server has them, with the reason if it refuses. On a phone the pad is narrower but keeps
+until the server has them, with the reason if it refuses; while they are on their way it cannot be
+closed, since the server sets the signature all the same. After 30 seconds without an answer it can,
+and says that reloading the page shows whether it was signed; until the answer comes the page sends no
+second one, and a refusal that comes late is shown on the page. On a phone the pad is narrower but keeps
 its proportion, so the signature lands in the PDF as drawn; a page button there scrolls to the PDF.
 “Decline …” asks for an optional reason, says
 that the request then ends for everyone, and stays open with the reason until the server has it.
@@ -453,7 +456,11 @@ PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
-the PDF is only shared with. `e2e/sign-here.spec.ts` signs on this device: the page of the link
+the PDF is only shared with. `e2e/sign-failure.spec.ts` has the server refuse: when requesting
+signatures, the reason and the button in view on a phone, a tablet and a desktop, the focus kept; when
+signing, both in view at 200 % zoom, no way to close the dialog while the signature is on its way, and
+what happens without a network. `e2e/sign-sending.spec.ts` looks at the time in between: a double
+click sends once, the footer covers nothing the keyboard reaches, and no answer at all. `e2e/sign-here.spec.ts` signs on this device: the page of the link
 in a new tab, without the editor's menus, the signed PDF as a new file with the time of signing in
 /M, the warning above the list, in a request in order the link only for the person whose turn it
 is, the list up to date as soon as the editor's tab is shown again, with what happened in the live
