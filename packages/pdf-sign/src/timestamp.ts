@@ -99,7 +99,7 @@ const imprintWithoutParameters = (algorithm: Asn1, hash: Asn1): Asn1 =>
 /**
  * Prüft die Antwort (TimeStampResp, 2.4.2), wie es die anfragende Seite muss (2.2): Status, was
  * gestempelt ist, die Nonce, die Signatur des Dienstes und ob sein Zertifikat das ist, das er signiert
- * nennt; nennt er es nur mit SHA-1 (ESSCertID, vor RFC 5816), bleibt das offen. Nicht geprüft wird, ob man dem Zertifikat
+ * nennt; nennt er es mit einem anderen Hash als SHA-256 (SHA-1 vor RFC 5816, SHA-384 oder SHA-512), bleibt das offen. Nicht geprüft wird, ob man dem Zertifikat
  * trauen kann; das entscheidet, wer das PDF liest. Gibt das TimeStampToken als DER.
  */
 export const readTimestampReply = (

@@ -376,8 +376,9 @@ describe("the server's log", () => {
       log,
     });
     const refused = await signature.sign(formular, { reason: "", date: new Date() });
-    expect(refused).toMatchObject({ ok: false, error: { code: "signature_does_not_fit" } });
-    expect(logged.at(-1)).toContain("signature_does_not_fit");
+    // Wer unterschreibt, hört dasselbe wie bei jedem Zeitstempel, der nicht kam; das Protokoll weiß mehr.
+    expect(refused).toMatchObject({ ok: false, error: { kind: "upstream_failed", code: "no_timestamp" } });
+    expect(logged.at(-1)).toContain("does not fit");
   });
 
   it("tells a refused connection from an unknown name, without the address", async () => {

@@ -10,6 +10,7 @@ import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { DeclineDialog } from "./decline-dialog";
+import { sayToSigner } from "./guest-failure";
 
 export const alertClass = "m-0 text-sm text-red-600 dark:text-red-400";
 
@@ -132,7 +133,7 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         action={m.sign_page_sign_and_finish()}
         remember={false}
         pending={sign.isPending}
-        failure={sign.error ? messageOf(sign.error) : null}
+        failure={sign.error ? sayToSigner(sign.error) : null}
       />
       <DeclineDialog
         open={dialog === "decline"}

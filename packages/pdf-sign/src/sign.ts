@@ -1,5 +1,5 @@
 import { type ByteRange, fromBinary, latin1, signedBytes } from "./bytes";
-import { signCms, type Timestamp } from "./cms";
+import { refuseTimestamp, signCms, type Timestamp } from "./cms";
 import type { SigningIdentity } from "./identity";
 import {
   addSignaturePlaceholder,
@@ -70,6 +70,8 @@ const fillSignature = async (
   signed.set(fromBinary(byteRangeText(range, rangeEnd - byteRange)), byteRange);
 
   const signature = await signCms(signedBytes(signed, range), identity, timestamp);
+  // Ohne Zeitstempel passt dieselbe Signatur, sonst hätte schon das Zertifikat keinen Platz.
+  if (signature.length > SIGNATURE_BYTES && timestamp) refuseTimestamp("the signature with it does not fit");
   if (signature.length > SIGNATURE_BYTES)
     refuse("Die Signatur passt nicht in ihren Platz.", "signature_does_not_fit");
   const hex = Array.from(signature, (byte) => byte.toString(16).padStart(2, "0")).join("");

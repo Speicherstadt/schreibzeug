@@ -74,14 +74,18 @@ const issuerAndSerial = (certificate: Asn1): Asn1 => {
   return sequence(fields[serial + 2] as Asn1, fields[serial] as Asn1);
 };
 
+/** `detail`: warum, wenn der Dienst ein Token gab, das sich nicht verwenden lässt. */
+export const refuseTimestamp = (detail?: string): never =>
+  refuse(
+    "Der Zeitstempeldienst antwortet gerade nicht wie erwartet. Bitte versuche es später noch einmal.",
+    "no_timestamp",
+    detail,
+  );
+
 const timestampAttributes = async (signature: string, timestamp: Timestamp | undefined): Promise<Asn1[]> => {
   if (!timestamp) return [];
   const token = await timestamp(fromBinary(signature));
-  if (!token)
-    refuse(
-      "Der Zeitstempeldienst antwortet gerade nicht wie erwartet. Gespeichert wurde nichts. Bitte versuche es später noch einmal.",
-      "no_timestamp",
-    );
+  if (!token) return refuseTimestamp();
   const parsed = forge.asn1.fromDer(toBinary(token));
   // [1] unsignedAttrs (RFC 5652, 5.3): Der Zeitstempel gilt dem Wert der Signatur, er kommt nach ihr.
   return [taggedSetOf(1, [attribute(OID.signatureTimeStampToken, parsed)])];

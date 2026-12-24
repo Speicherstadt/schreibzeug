@@ -46,8 +46,9 @@ export const createServerSignature = ({ identity, timestamp, log }: ServerSignat
     const signed = await signPdf(pdf, identity, details);
     if (signed.ok) return signed;
     const noTimestamp = signed.code === "no_timestamp";
-    // Warum es keinen Zeitstempel gab, steht schon im Protokoll (timestamp.ts).
-    if (!noTimestamp) log(`[signing] Not signed: ${signed.code}`);
+    // Warum der Dienst keinen Zeitstempel gab, steht schon im Protokoll (timestamp.ts).
+    if (!noTimestamp || signed.detail)
+      log(`[signing] Not signed: ${[signed.code, signed.detail].filter(Boolean).join(", ")}`);
     return failWith(noTimestamp ? "upstream_failed" : "invalid", {
       message: signed.error,
       code: signed.code,

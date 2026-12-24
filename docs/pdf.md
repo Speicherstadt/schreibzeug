@@ -316,7 +316,7 @@ prove who the person was, and the certificate is the server's, not theirs.
 - **A timestamp** (RFC 3161) goes in only with `SCHREIBZEUG_TSA_URL`. Without it, the time in the
   signature is the server's own clock. The server checks what the service must have stamped, the
   nonce, the service's signature (RSA with PKCS#1 v1.5, or ECDSA) and its certificate against the one it
-  names (2.2; not one named only by SHA-1); whether that can be trusted is up to whoever reads the PDF. If
+  names (2.2; compared only if it is named by its SHA-256); whether that can be trusted is up to whoever reads the PDF. If
   several people sign at the same moment, a signature set again on the other's result asks for a
   further stamp.
 - **If the server cannot sign**, because its certificate has expired or the timestamp service does
