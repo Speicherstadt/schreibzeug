@@ -17,7 +17,7 @@ export type MenuItem = {
 };
 
 const itemClass = (danger: boolean | undefined) =>
-  `flex h-11 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 ${danger ? "text-[var(--danger)]" : ""}`;
+  `flex min-h-11 items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-[var(--muted)] disabled:pointer-events-none disabled:opacity-40 sm:min-h-8 ${danger ? "text-[var(--danger)]" : ""}`;
 
 /** One entry: an action, or a setting with a check mark when `checked` is given. */
 const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone: () => void }) => {
@@ -33,7 +33,7 @@ const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone:
           {checked ? <Check size={14} /> : icon}
         </span>
       )}
-      <span className="flex-1">{label}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{label}</span>
       {shortcut && <span className="pl-6 text-xs text-[var(--muted-foreground)]">{shortcut}</span>}
     </>
   );
@@ -54,6 +54,9 @@ const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone:
     </button>
   );
 };
+
+/** Wide enough to read, never wider than the panel around it (`popoverPanel`: its margins, padding and border). */
+const LIST_WIDTH = "min-w-[min(13rem,calc(100vw-2rem-2px))]";
 
 const SIDEWAYS: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
 
@@ -90,7 +93,7 @@ export const MenuList = ({
       ref={ref}
       role="menu"
       aria-label={label}
-      className="flex min-w-52 flex-col"
+      className={`flex ${LIST_WIDTH} flex-col`}
       onKeyDown={(event) => {
         const step = SIDEWAYS[event.key];
         if (onSideways && step) {
@@ -138,7 +141,7 @@ const OPENING_KEYS = new Set(["Enter", " ", "ArrowDown"]);
 
 /**
  * Whether the open menu goes up: asked for, or measured after it opened, when it would end below
- * the window and fits above the button (the last row of a list on a phone).
+ * the window and fits above the button (the last row of a list on a phone). Sideways, `keepInWindow` places it.
  */
 const useUpwards = (open: boolean, up: boolean) => {
   const panel = useRef<HTMLDivElement>(null);

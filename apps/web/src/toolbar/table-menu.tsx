@@ -17,7 +17,7 @@ export const SizeGrid = ({ onPick }: { onPick: (size: Size) => void }) => {
     <div className="flex flex-col gap-2">
       <div
         className="grid gap-0.5"
-        style={{ gridTemplateColumns: `repeat(${GRID.columns}, 1.25rem)` }}
+        style={{ gridTemplateColumns: `repeat(${GRID.columns}, minmax(0, 1.25rem))` }}
         onPointerLeave={() => setHover({ columns: 1, rows: 1 })}
       >
         {Array.from({ length: GRID.rows }, (_, row) =>
@@ -32,7 +32,7 @@ export const SizeGrid = ({ onPick }: { onPick: (size: Size) => void }) => {
                 onPointerEnter={() => setHover(size)}
                 onFocus={() => setHover(size)}
                 onClick={() => onPick(size)}
-                className={`size-5 rounded-sm border ${inside ? "border-[var(--docx)] bg-[var(--docx-muted)]" : "border-[var(--border)] bg-[var(--background)]"}`}
+                className={`h-5 w-full rounded-sm border ${inside ? "border-[var(--docx)] bg-[var(--docx-muted)]" : "border-[var(--border)] bg-[var(--background)]"}`}
               />
             );
           }),

@@ -93,12 +93,12 @@ export const ColorPicker = ({ color, disabled, onPick, target = "text" }: ColorP
         />
       </Button>
       {open && (
-        <fieldset ref={keepInWindow} data-panel className={popoverPanel}>
+        <fieldset ref={keepInWindow} data-panel className={`${popoverPanel} min-w-0`}>
           <legend className="sr-only">{palette}</legend>
           <button
             type="button"
             onClick={() => pick(null)}
-            className="flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)]"
+            className="flex min-h-8 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)]"
           >
             <span
               className={`size-4 rounded-sm border border-[var(--border)] ${target === "text" ? "bg-[var(--foreground)] forced-colors:bg-[CanvasText]" : ""}`}
@@ -106,7 +106,8 @@ export const ColorPicker = ({ color, disabled, onPick, target = "text" }: ColorP
             {none}
             {color === null && <Check size={14} className="ml-auto" aria-hidden />}
           </button>
-          <div className="grid grid-cols-10 gap-1">
+          {/* Ten in a row (10 × 1.5rem, 9 × 0.25rem between), fewer where large type leaves no room. */}
+          <div className="flex w-[17.25rem] max-w-full flex-wrap gap-1">
             {colors.map(({ value, name }) => (
               <button
                 key={value}

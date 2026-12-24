@@ -41,23 +41,24 @@ export const usePopover = (returnTo?: RefObject<HTMLElement | null>) => {
 /** Space kept between an open menu and the window's edge. */
 const EDGE = 8;
 
-/** How far a panel moves left so it ends inside the window (a menu far right on a phone). */
+/** How far a panel moves so it lies inside the window: left (below 0) for a menu far right on a phone, or right. */
 export const shiftIntoView = (left: number, width: number, windowWidth: number): number =>
-  Math.min(0, Math.max(EDGE - left, windowWidth - EDGE - (left + width)));
+  Math.max(EDGE - left, Math.min(0, windowWidth - EDGE - (left + width)));
 
 /**
- * As the `ref` of a panel with `popoverPanel`: moves it left where it would run past the window's edge, and
- * again when the window changes (a phone turned with the menu open).
+ * As the `ref` of a panel with `popoverPanel` (`MenuButton` calls it in an effect of its own): moves it sideways
+ * where it would run past the window's edge, and again when the window changes (a phone turned with the menu open).
  */
 export const keepInWindow = (panel: HTMLElement | null) => {
   if (!panel) return;
   const place = () => {
-    panel.style.marginLeft = "";
+    panel.style.marginInline = "";
     const { left, width } = panel.getBoundingClientRect();
     // The page's own width: on a phone the window grows with a menu that sticks out.
     const shift = shiftIntoView(left, width, document.documentElement.clientWidth);
     // A margin, no `transform`: with that, a phone keeps the page as wide as the menu reached before.
-    if (shift < 0) panel.style.marginLeft = `${shift}px`;
+    // Both sides: the left one moves a panel at `left-0`, the right one a panel at `right-0`.
+    if (shift !== 0) panel.style.marginInline = `${shift}px ${-shift}px`;
   };
   place();
   window.addEventListener("resize", place);
