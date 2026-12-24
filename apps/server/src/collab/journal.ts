@@ -15,6 +15,7 @@ import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Database, Queryable } from "../db/database";
 import { collabChanges, collabSessionIds, collabSessions } from "../db/schema";
 import { LOAD_BUDGET, type LoadBudget } from "./limits";
+import { chooseToLoad } from "./load-choice";
 import { createSession, type Issued, type Session, type StoredChange } from "./session";
 
 /** Die letzte Sitzung einer Datei, die mit ganz gespeichertem Protokoll endete (hub.ts `ended`). */
@@ -152,55 +153,16 @@ const loadEnded = (db: Queryable, rows: SessionRow[], now: number, maxAge: numbe
     return [{ fileId, ids: issuedOf(idsOf(db, fileId)), version, baseVersion, key }];
   });
 
-/**
- * Je Datei mit Protokoll seine Größe und die Zeit seiner letzten Änderung, ohne die Änderungen zu
- * laden. Bytes in UTF-8, nie weniger als LOG_LIMITS: `length()` zählt ein Emoji einmal, UTF-16 zweimal.
- */
-const sizesOf = (db: Queryable) =>
-  new Map(
-    db
-      .select({
-        fileId: collabChanges.fileId,
-        changes: sql<number>`count(*)`,
-        bytes: sql<number>`sum(length(cast(${collabChanges.change} as blob)))`,
-        latest: sql<number>`max(${collabChanges.time})`,
-      })
-      .from(collabChanges)
-      .groupBy(collabChanges.fileId)
-      .all()
-      .map((size) => [size.fileId, size]),
-  );
-
-/**
- * Die offenen Sitzungen, die mit Ungespeichertem zuerst, darin die zuletzt geänderten, solange sie
- * ins Budget passen; eine, die nicht mehr passt, wird übersprungen, damit ein übergroßes Protokoll
- * die anderen nicht aufhält.
- */
 const loadOpen = (db: Queryable, rows: SessionRow[], budget: LoadBudget) => {
-  const sizes = sizesOf(db);
-  const candidates = rows
-    .filter((row) => row.endedAt === null)
-    .map((row) => ({ row, changes: 0, bytes: 0, latest: 0, ...sizes.get(row.fileId) }))
-    .map((size) => ({ ...size, unsaved: size.changes > size.row.savedIndex }))
-    .sort(
-      (a, b) =>
-        Number(b.unsaved) - Number(a.unsaved) ||
-        b.latest - a.latest ||
-        a.row.fileId.localeCompare(b.row.fileId),
-    );
-  const open: Restored[] = [];
-  const unloaded: Unloaded[] = [];
-  const used = { changes: 0, bytes: 0 };
-  for (const { row, changes, bytes } of candidates) {
-    if (used.changes + changes > budget.changes || used.bytes + bytes > budget.bytes) {
-      unloaded.push({ fileId: row.fileId, key: row.key });
-      continue;
-    }
-    used.changes += changes;
-    used.bytes += bytes;
-    open.push(restoredOf(db, row));
-  }
-  return { open, unloaded };
+  const { load, skip } = chooseToLoad(
+    db,
+    rows.filter((row) => row.endedAt === null),
+    budget,
+  );
+  return {
+    open: load.map((row) => restoredOf(db, row)),
+    unloaded: skip.map(({ fileId, key }): Unloaded => ({ fileId, key })),
+  };
 };
 
 const loadAll = (db: Queryable, now: number, maxAge: number, budget: LoadBudget): Loaded => {
