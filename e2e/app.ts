@@ -266,3 +266,15 @@ export const denyClipboard = (page: Page) =>
       value: () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError")),
     });
   });
+
+export const goOffline = async (page: Page) => {
+  // Braucht einen Rechner mit Netz: Ist Chromium schon vorher offline, kommt kein `offline`.
+  expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+  await page.context().setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+};
+
+export const goOnline = async (page: Page) => {
+  await page.context().setOffline(false);
+  await page.waitForFunction(() => navigator.onLine);
+};
