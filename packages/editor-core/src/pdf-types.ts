@@ -121,8 +121,6 @@ export interface PdfRenderer {
 }
 
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi {
-  /** common/apiBase.js: die Aktion zu einem Tastendruck, 0 für keine. */
-  getShortcut(event: unknown): number;
   getPDFDoc(): PdfDocument;
   getDocumentRenderer(): PdfRenderer;
   getCountPages(): number;

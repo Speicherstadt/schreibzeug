@@ -288,6 +288,10 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_resetAllShortcutTypes(): void;
   /** common/apiBase.js: nimmt Kürzel nach Tasten (hier nie) oder nach Aktionen heraus (shortcuts.ts). */
   asc_removeShortcuts(keys: null, actions: number[]): void;
+  /** common/apiBase.js: die Aktion zu einem Tastendruck, 0 für keine. */
+  getShortcut(event: unknown): number;
+  /** common/apiBase.js: false beim Ansehen, auch wenn die Engine selbst darauf umgestellt hat. */
+  canEdit(): boolean;
   /**
    * common/apiBase.js: inserts images by URL at the cursor. URLs already in DocumentUrls go
    * straight to the editor's `_addImageUrl`; others would be sent to the Document Server first.

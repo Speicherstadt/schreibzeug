@@ -242,6 +242,8 @@ export const createFakeEngine = (): FakeEngine => {
         asc_AddPageCount: record(calls, "asc_AddPageCount"),
         asc_resetAllShortcutTypes: record(calls, "asc_resetAllShortcutTypes"),
         asc_removeShortcuts: record(calls, "asc_removeShortcuts"),
+        getShortcut: () => 0,
+        canEdit: () => true,
         SetMarkerFormat: record(calls, "SetMarkerFormat"),
         SetPaintFormat: record(calls, "SetPaintFormat"),
         get_TextProps: () => ({ get_TextPr: () => ({ get_HighLight: () => ({ r: 255, g: 255, b: 0 }) }) }),

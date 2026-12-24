@@ -39,7 +39,7 @@ import type { CellEngineApi, CellEventArgs, CellWindow, EngineWindow } from "./e
 import { uniqueSorted } from "./events";
 import { mobileConfig } from "./paint-loop";
 import type { SearchCommands } from "./search";
-import { removeCellShortcuts } from "./shortcuts";
+import { restCellShortcuts } from "./shortcuts";
 import {
   type ContextMenuListener,
   type ContextMenuRequest,
@@ -246,8 +246,8 @@ const cellBinding: EditorBinding<
     };
   },
   // web-apps shows the active sheet and resizes once the document is ready (Main.jsx onDocumentContentReady).
-  contentReady: (api, win, { readOnly }) => {
-    removeCellShortcuts(api, win.Asc, readOnly);
+  contentReady: (api, win) => {
+    restCellShortcuts(api, win.Asc);
     api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
     // The red corner of commented cells, as web-apps shows them (common/mobile Comments.jsx).
     api.asc_showComments(false);

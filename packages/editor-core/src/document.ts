@@ -188,7 +188,6 @@ const csvOf = <Api>(api: Api, sheetText: ((api: Api) => string[][]) | undefined,
 /** Wie das Dokument geöffnet wurde, für das, was ein Editor beim Anzeigen einstellt. */
 const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
   shared: Boolean(collaboration),
-  readOnly: mode === "view",
   spellCheck: spellCheck !== false && mode !== "view",
   phone: phone === true,
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CellWindow, SlideWindow } from "../src/engine-types";
 import type { PdfWindow } from "../src/pdf-types";
-import { removeCellShortcuts, removePdfShortcuts, removeSlideShortcuts } from "../src/shortcuts";
+import { removePdfShortcuts, restCellShortcuts, restSlideShortcuts } from "../src/shortcuts";
 
 /** Tastentabelle wie in common/apiBase.js: `getShortcut` gibt zu einer Taste die Aktion, sonst 0. */
 const shortcutTable = (keys: Record<string, number>) => {
@@ -14,20 +14,23 @@ const shortcutTable = (keys: Record<string, number>) => {
   };
 };
 
+/** Eine Tabelle, deren Engine Änderungen annimmt oder, auch erst später, nur zeigt. */
+const editorTable = (keys: Record<string, number>) => {
+  const mode = { editable: true };
+  return { mode, api: { ...shortcutTable(keys), canEdit: () => mode.editable } };
+};
+
 describe("shortcuts of a presentation", () => {
   const Asc = { c_oAscPresentationShortcutType: { EuroSign: 114, CenterPara: 113 } } as SlideWindow["Asc"];
   const keys = { "Strg+B": 82, "Strg+E": 113, "Strg+Alt+E": 114 };
 
-  it("are all there for someone who edits", () => {
-    const api = shortcutTable(keys);
-    removeSlideShortcuts(api, Asc, false);
-    expect(Object.keys(keys).map(api.getShortcut)).toEqual([82, 113, 114]);
-  });
-
-  it("lose the two that write without asking when it is only shown", () => {
-    const api = shortcutTable(keys);
-    removeSlideShortcuts(api, Asc, true);
-    expect(Object.keys(keys).map(api.getShortcut)).toEqual([82, 0, 0]);
+  it("lose the two that write without asking as long as it is only shown", () => {
+    const { api, mode } = editorTable(keys);
+    restSlideShortcuts(api, Asc);
+    const actions = () => Object.keys(keys).map((key) => api.getShortcut(key));
+    expect(actions()).toEqual([82, 113, 114]);
+    mode.editable = false;
+    expect(actions()).toEqual([82, 0, 0]);
   });
 });
 
@@ -37,16 +40,13 @@ describe("shortcuts of a spreadsheet", () => {
   } as CellWindow["Asc"];
   const keys = { "Strg+B": 20, F9: 137, "Umschalt+F9": 138 };
 
-  it("are all there for someone who edits", () => {
-    const api = shortcutTable(keys);
-    removeCellShortcuts(api, Asc, false);
-    expect(Object.keys(keys).map(api.getShortcut)).toEqual([20, 137, 138]);
-  });
-
-  it("do not recalculate a sheet that is only shown", () => {
-    const api = shortcutTable(keys);
-    removeCellShortcuts(api, Asc, true);
-    expect(Object.keys(keys).map(api.getShortcut)).toEqual([20, 0, 0]);
+  it("do not recalculate as long as it is only shown", () => {
+    const { api, mode } = editorTable(keys);
+    restCellShortcuts(api, Asc);
+    const actions = () => Object.keys(keys).map((key) => api.getShortcut(key));
+    expect(actions()).toEqual([20, 137, 138]);
+    mode.editable = false;
+    expect(actions()).toEqual([20, 0, 0]);
   });
 });
 
