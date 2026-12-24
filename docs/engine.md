@@ -955,7 +955,11 @@ full screen and starts the presentation as soon as it has the size of the screen
 ends the presentation (`EndDemonstration`), and the end of the presentation (`asc_onEndDemonstration`)
 leaves full screen. A start while a presentation runs or is starting starts nothing
 (`apps/web/src/editor/use-slide-show.ts`), because the engine listens for its keys once more with every
-start; a running presentation gets the focus back. If you may only view, you can present too.
+start; a running presentation gets the focus back. A key still held from the start, such as Enter on
+“Present”, does nothing until it is released, or its repeats would run through the slides. Without slides
+“Present” is disabled: the engine would return without reporting an end. A tap or click on a slide gives the
+focus to the frame's window, not to the engine's input, which would open the keyboard on a touch screen
+(`src/frame.ts`). If you may only view, you can present too.
 
 ## PDFs { #pdfs }
 

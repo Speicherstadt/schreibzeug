@@ -8,6 +8,25 @@ const nextLayout = () =>
   new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
 /**
+ * Verschluckt die Wiederholungen der Taste, die beim Start schon gedrückt war: Enter hieße in der
+ * Vorführung „nächste Folie“ und liefe bis ans Ende durch (#395). Loslassen oder eine neue Taste beendet es.
+ */
+const ignoreHeldKey = (win: Window) => {
+  const held = new AbortController();
+  const options = { capture: true, signal: held.signal };
+  win.addEventListener(
+    "keydown",
+    (event) => {
+      if (!event.repeat) return held.abort();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    options,
+  );
+  win.addEventListener("keyup", () => held.abort(), options);
+};
+
+/**
  * The slide show full screen: the engine's frame goes full screen first and the show starts once
  * it has the screen's size, as web-apps starts it after the window resized (controller/Viewport.js
  * onPreviewStart). Leaving full screen (Escape in the browser) ends the show, and the end of the
@@ -17,11 +36,14 @@ const nextLayout = () =>
  * click each key went two slides on (#337). Without full screen the button stays in reach and takes
  * the focus; the running show gets it back, through the frame's window as at the start, since the engine's
  * input would open the keyboard on a touch screen.
+ * Ohne Folien gibt es nichts zu starten (null): Die Engine kehrte zurück, ohne das Ende zu melden, und
+ * die leere Fläche bliebe über dem Editor.
  */
 export const useSlideShow = (
   editor: ShowSource | null,
   container: RefObject<HTMLDivElement | null>,
   running: boolean,
+  hasSlides: boolean,
 ) => {
   const starting = useRef(false);
 
@@ -39,7 +61,7 @@ export const useSlideShow = (
     if (!running && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   }, [running]);
 
-  if (!editor) return null;
+  if (!editor || !hasSlides) return null;
   return async (from: "current" | "beginning") => {
     if (starting.current) return;
     const frame = container.current?.querySelector("iframe");
@@ -50,6 +72,7 @@ export const useSlideShow = (
       await frame?.requestFullscreen?.().catch(() => {});
       await nextLayout();
       editor.resize();
+      if (frame?.contentWindow) ignoreHeldKey(frame.contentWindow);
       editor.slideShow.start(from);
     } finally {
       starting.current = false;

@@ -10,7 +10,7 @@ let root: Root;
 let present: ((from: "current" | "beginning") => Promise<void>) | null;
 
 const Show = ({ editor, running }: { editor: Parameters<typeof useSlideShow>[0]; running: boolean }) => {
-  present = useSlideShow(editor, { current: host }, running);
+  present = useSlideShow(editor, { current: host }, running, true);
   return null;
 };
 const editorWith = (start: () => void) => {

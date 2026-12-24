@@ -61,7 +61,7 @@ export const SlideView = ({
     name,
   });
   const chrome = useEditorChrome(editor, container, name, file.readOnly, () => void saving.save());
-  const present = useSlideShow(editor, container, state.show.running);
+  const present = useSlideShow(editor, container, state.show.running, state.document.pages > 0);
   const comments = useCommentsPanel(editor, state, file.readOnly, "slide");
 
   const download = async () => {
