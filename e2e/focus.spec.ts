@@ -11,6 +11,7 @@ import {
   storedXml,
   upload,
 } from "./app";
+import { callTool, writeToken } from "./mcp";
 import { goTo } from "./sheet";
 
 /**
@@ -171,6 +172,35 @@ test("the search bar returns to the document when someone went there in between"
   await expect(engineInput(page)).toBeFocused();
   await searchBar(page).getByRole("button", { name: "Suche schließen" }).click();
   await expectTypingInDocument(page, fileId);
+});
+
+test("typing stays out of the document while another dialog is still open over it", async ({
+  page,
+}, testInfo) => {
+  const fileId = await openHello(page, testInfo);
+  const token = await writeToken(page.request);
+  await pickFromMenu(page, "Datei", "Versionen …");
+  const versions = page.getByRole("dialog", { name: "Versionen von hello.docx" });
+  // Der Knopf ist deaktiviert, solange der Server antwortet: Der Fokus fällt dabei auf die Seite.
+  await versions.getByRole("button", { name: /behalten/i }).click();
+  await expect(versions.locator('button[aria-pressed="true"]')).toBeEnabled();
+  // Der Assistent fragt über dem offenen Dialog nach (use-agent.tsx).
+  const job = callTool(page.request, token, "replace_text", { id: fileId, search: "Hallo", replace: "X" });
+  await page.getByRole("button", { name: "Ablehnen" }).click();
+  await job;
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(versions).toBeVisible();
+  // Die Engine nähme Tasten auch hinter einem modalen Dialog an.
+  await page.keyboard.type("XYZ");
+  await expect(engineInput(page)).not.toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(engineInput(page)).toBeFocused();
+  await page.keyboard.type("danach");
+  await save(page);
+  const xml = await storedXml(page, fileId);
+  expect(xml).toContain("danach");
+  expect(xml).not.toContain("XYZ");
 });
 
 test.describe("in a narrow window", () => {

@@ -91,6 +91,43 @@ test("shows itself in Kontext's frame, signed in without a question", async ({ p
   await expect(frame.getByRole("heading", { name: "Anmelden" })).toBeVisible();
 });
 
+test("a dialog that closes by itself leaves the focus in Kontext's page", async ({ page }, testInfo) => {
+  await signInAtKontext(page, emailFor(testInfo.title));
+  await page.goto(`${E2E_KONTEXT_URL}/host`);
+  await page.evaluate(() => {
+    const field = document.createElement("input");
+    field.setAttribute("aria-label", "Suche in Kontext");
+    document.body.prepend(field);
+  });
+  const field = page.getByLabel("Suche in Kontext");
+  const frame = page.frameLocator("iframe[title=Dokumente]");
+  await frame.getByRole("button", { name: "Neu", exact: true }).click();
+  await frame.getByRole("menuitem", { name: "Dokument", exact: true }).click();
+  await frame.getByLabel("Name des Dokuments").fill("Brief");
+  await frame.getByRole("button", { name: "Anlegen und öffnen", exact: true }).click();
+  await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+
+  // Der Dialog geht erst zu, wenn der Server geantwortet hat; so lange ist die Person schon woanders.
+  let answer = () => {};
+  const inKontext = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(/\/api\/files/, async (route) => {
+    if (route.request().method() === "POST") await inKontext;
+    await route.continue();
+  });
+  await frame.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+  await frame.getByRole("menuitem", { name: "Neues Dokument", exact: true }).click();
+  await frame.getByRole("button", { name: "Anlegen und öffnen", exact: true }).click();
+  await field.click();
+  answer();
+  await expect(frame.getByRole("dialog")).toHaveCount(0);
+  await page.keyboard.type("Rechnung");
+  await expect(field).toHaveValue("Rechnung");
+});
+
 test("shows the sign-in page in the frame when nobody is signed in at Kontext", async ({ page }) => {
   await page.goto(`${E2E_KONTEXT_URL}/host`);
   const frame = page.frameLocator("iframe[title=Dokumente]");
