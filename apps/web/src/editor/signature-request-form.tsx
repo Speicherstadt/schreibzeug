@@ -1,7 +1,15 @@
 import { INVITE_DAYS } from "@schreibzeug/files-api";
 import type { ShownPage } from "@schreibzeug/pdf-sign";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type FormEvent,
+  type SetStateAction,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { daysLabel } from "../files/invite-links";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
@@ -53,16 +61,12 @@ export const RequestForm = ({
 }: RequestFormProps) => {
   const [signers, setSigners] = useState<SignerDraft[]>([emptySigner()]);
   const [active, setActive] = useState(0);
-  const [page, setPage] = useState(0);
   const [days, setDays] = useState<Days>(7);
   const [ordered, setOrdered] = useState(false);
   // Mit einer Person gibt es keine Reihenfolge; kommt wieder eine dazu, ist der Schalter aus.
   if (ordered && signers.length < 2) setOrdered(false);
   const [tried, setTried] = useState(false);
   const id = useId();
-  const form = useRef<HTMLFormElement>(null);
-  const focusLater = useFocusLater();
-  const shown = pages[page];
   const problems = signers.map(problemOf);
   // Das Formular kommt nach „Neuer Vorgang …“: der Fokus auf den ersten Namen, nicht auf die Seite.
   // biome-ignore lint/correctness/useExhaustiveDependencies: Nur beim Öffnen des Formulars.
@@ -70,13 +74,6 @@ export const RequestForm = ({
     document.getElementById(`${id}-name-0`)?.focus();
   }, []);
 
-  const addField = (point: { x: number; y: number }) => {
-    if (!shown) return;
-    const field = fieldAt(page, point, shown.width / shown.height);
-    setSigners((all) =>
-      all.map((signer, at) => (at === active ? { ...signer, fields: [...signer.fields, field] } : signer)),
-    );
-  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (pending) return;
@@ -89,7 +86,7 @@ export const RequestForm = ({
   };
 
   return (
-    <form ref={form} className="flex flex-col gap-4" onSubmit={submit} noValidate>
+    <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
       <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_form_intro()}</p>
       <SignerRows
         id={id}
@@ -111,44 +108,14 @@ export const RequestForm = ({
           }}
         />
       )}
-      <div className="flex flex-col gap-2">
-        <PageNavigation
-          id={id}
-          page={page}
-          pages={pages.length}
-          onPage={setPage}
-          onAddField={() =>
-            addField(
-              addedFieldPoint(
-                signers.flatMap((signer) => signer.fields).filter((field) => field.page === page).length,
-              ),
-            )
-          }
-        />
-        <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.signature_request_form_place_hint()}</p>
-        {shown && (
-          <FieldPage
-            image={imageOf(page)}
-            aspect={shown.width / shown.height}
-            page={page}
-            fields={placedOn(signers, page, nameOf)}
-            active={active}
-            onAdd={addField}
-            onMove={(placed, dx, dy) =>
-              setSigners((all) => changeField(all, placed, (f) => moveField(f, dx, dy)))
-            }
-            onRemove={(placed) => {
-              setSigners((all) => changeField(all, placed, () => null));
-              // Der Fokus auf das nächste Feld der Seite, sonst auf „Feld hinzufügen“.
-              focusLater(
-                () =>
-                  form.current?.querySelector<HTMLElement>("[data-testid=signature-field]") ??
-                  document.getElementById(`${id}-add-field`),
-              );
-            }}
-          />
-        )}
-      </div>
+      <FieldPlacing
+        id={id}
+        pages={pages}
+        imageOf={imageOf}
+        signers={signers}
+        active={active}
+        onSigners={setSigners}
+      />
       <FormFooter
         id={id}
         days={days}
@@ -159,6 +126,69 @@ export const RequestForm = ({
       />
       <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.sign_page_level()}</p>
     </form>
+  );
+};
+
+type FieldPlacingProps = Pick<RequestFormProps, "pages" | "imageOf"> & {
+  id: string;
+  signers: SignerDraft[];
+  /** Für wen ein Klick auf die Seite ein Feld setzt. */
+  active: number;
+  onSigners: Dispatch<SetStateAction<SignerDraft[]>>;
+};
+
+/** Eine Seite des PDFs mit den Feldern aller Personen: setzen, ziehen, entfernen und weiterblättern. */
+const FieldPlacing = ({ id, pages, imageOf, signers, active, onSigners }: FieldPlacingProps) => {
+  const [page, setPage] = useState(0);
+  const place = useRef<HTMLDivElement>(null);
+  const focusLater = useFocusLater();
+  const shown = pages[page];
+  const addField = (point: { x: number; y: number }) => {
+    if (!shown) return;
+    const field = fieldAt(page, point, shown.width / shown.height);
+    onSigners((all) =>
+      all.map((signer, at) => (at === active ? { ...signer, fields: [...signer.fields, field] } : signer)),
+    );
+  };
+  return (
+    <div ref={place} className="flex flex-col gap-2">
+      <PageNavigation
+        id={id}
+        page={page}
+        pages={pages.length}
+        onPage={setPage}
+        onAddField={() =>
+          addField(
+            addedFieldPoint(
+              signers.flatMap((signer) => signer.fields).filter((field) => field.page === page).length,
+            ),
+          )
+        }
+      />
+      <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.signature_request_form_place_hint()}</p>
+      {shown && (
+        <FieldPage
+          image={imageOf(page)}
+          aspect={shown.width / shown.height}
+          page={page}
+          fields={placedOn(signers, page, nameOf)}
+          active={active}
+          onAdd={addField}
+          onMove={(placed, dx, dy) =>
+            onSigners((all) => changeField(all, placed, (f) => moveField(f, dx, dy)))
+          }
+          onRemove={(placed) => {
+            onSigners((all) => changeField(all, placed, () => null));
+            // Der Fokus auf das nächste Feld der Seite, sonst auf „Feld hinzufügen“.
+            focusLater(
+              () =>
+                place.current?.querySelector<HTMLElement>("[data-testid=signature-field]") ??
+                document.getElementById(`${id}-add-field`),
+            );
+          }}
+        />
+      )}
+    </div>
   );
 };
 
