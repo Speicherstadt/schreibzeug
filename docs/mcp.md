@@ -213,14 +213,17 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   bar says “Claude may edit this document.” with “Pause”; while paused, the tab rejects every
   job until “Allow again”. Reading the outline needs no approval. A question nobody answers
   closes when the last job waiting for it is taken back or the tab loses its connection, so a late “Allow”
-  does not carry out what the assistant heard failed. The next job the tab gets asks again.
+  does not carry out a job the hub has taken back. The tab keeps the two minutes itself as well, in case
+  the network is gone and no message arrives. The next job asks again; a tab that has lost its connection
+  gets none until it is connected again. If the MCP client gives up before the hub does (the TypeScript
+  SDK waits 60 seconds by default), the hub does not learn of it: an “Allow” within the two minutes still
+  carries the job out.
 - **After a break** the tab connects again on its own, after 0.5 s, then waiting twice as long each
   time, up to 30 s. Approval and “Pause” stay as they were. It does not come back when the server sent it away
   (4401 signed out, 4403 access lost, 4404 unknown file). A tab that comes back counts as the one that
   joined last. Someone who signed out during the break gets a refusal, so the tab tries on every 30 s. If
   someone else has signed in to the browser since, the server closes with 4401: approval counts only for the
-  person who gave it. The
-  channel for editing together gives up after three tries ([Losing the
+  person who gave it. The channel for editing together gives up after three tries ([Losing the
   connection](collaboration.md#losing-the-connection)): after a longer break the assistant can read the outline but
   change nothing until the page is reloaded, and the error says so.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
@@ -295,7 +298,7 @@ job and its answer, a refusal, only the newest tab of the same person, a tab tha
 answer, a job taken back when its time is up, the outline for a read-only token.
 `packages/editor-core/test/agent.test.ts` covers the scripts' input and responses.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
-without one, the order of the jobs, and jobs taken back before and after they begin.
+without one, the order of the jobs, declining, and jobs taken back before and after they begin.
 `e2e/mcp-edit.spec.ts` runs it with the engine: a document open in two tabs, the
 outline, replace after approval, insert, the first tab gets both through the relay,
 undo takes the insert back, “Pause”, and the answer as soon as no tab is open any more;
