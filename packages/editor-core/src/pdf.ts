@@ -14,6 +14,7 @@ import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
+import { reportOpenNotes } from "./pdf-notes";
 import { keepDeferredClicks } from "./pdf-paint";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
@@ -303,9 +304,10 @@ type PdfParts = Pick<
 const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState, PdfEvent, PdfParts> = {
   format: EDITOR_FORMAT.pdf,
   createApi: (win, options) =>
-    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () =>
-      silencePdfScripts(win),
-    ),
+    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
+      silencePdfScripts(win);
+      reportOpenNotes(win);
+    }),
   initialState: initialPdfState,
   reduce: reducePdfState,
   events: (_win, api) => ({
