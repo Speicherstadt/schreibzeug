@@ -221,28 +221,31 @@ requests, and asks what should happen to the files:
   next [collection](files.md#versions). Open signature requests are cancelled (their links stop
   working), completed ones go too, and so do the signed PDFs, which are files of the account. What
   others created or saved in the account's folders belongs to the account ([Sharing](#sharing)) and
-  goes with it; the dialog says in how many files others have saved. Open editors on the files close.
-  If the account has more or fewer files than the dialog said by the time the admin confirms, nothing
-  is deleted, and the dialog counts again. Without files there is nothing to choose; empty folders go
-  with the account.
+  goes with it; the dialog says in how many files others have saved, as far as the versions still there
+  name them ([who saved a version](files.md#version-authors)). Editing sessions on the files end at once,
+  for everyone, and what no version holds yet is lost. If one of the dialog's numbers (files, those
+  others saved in, signature requests, open ones) has changed by the time the admin confirms, nothing is
+  deleted, and the dialog counts again; a new version the account saves itself changes none of them.
+  Without files there is nothing to choose; empty folders go with the account.
 
 Either way the account's sessions, password, link to Kontext, personal access tokens and reset links,
-its role, and what others shared with it are gone, and its open editors close. In other people's
-files, the versions it saved stay and say “Deleted account”
+its role, and what others shared with it are gone, and its open editors close. The versions it saved in
+files that stay, transferred or other people's, say “Deleted account”
 ([who saved a version](files.md#version-authors)). It happens in one transaction
 (`src/accounts/delete.ts`): if a step fails, nothing has changed. There is no way back but a
 [backup](installation.md#backups), and backups made before still hold everything.
 
 Deleting does not keep the person out. Whoever signs in through Kontext again, or for whom Kontext
 sends a token, gets a new account: empty, not admin, and with none of the old shares, only what is shared
-with their address from then on or was still waiting for it. To keep someone out, lock the account or
-end their access at Kontext.
+with their address from then on or was still waiting for it. Where [sign-up](#sign-up) is open, a new
+account with a password is possible too. To keep someone out, lock the account or end their access at
+Kontext.
 
 The routes are `GET /api/admin/accounts/:id/contents` (the numbers) and
 `POST /api/admin/accounts/:id/delete` with `{ "files": { "action": "transfer", "to": "<account id>" } }`
-or `{ "files": { "action": "delete", "seen": <the numbers> } }`. They refuse the last admin
+or `{ "files": { "action": "delete", "seen": <the numbers> } }`. The second refuses the last admin
 (`last_admin`), a new owner who is missing, locked or the account itself (`transfer_target`), and
-numbers that no longer match (`account_changed`).
+numbers that no longer match (`account_changed`), each with `409`.
 
 ## For administrators { #for-administrators }
 
@@ -295,16 +298,17 @@ What is left to whoever runs the server:
 
   It also unlocks the account.
 - **Erasing a person's data** (GDPR (DSGVO) Art. 17): an admin
-  [deletes the account](#deleting-an-account), and everyone deletes their own files for good
-  [from the trash](files.md#trash). A file the account had open keeps the account's random id, without
-  name or address, in its [editing session](collaboration.md#restarting-the-server) until someone
-  changes and saves the file in a later one, or the server starts more than an hour after the last one
-  ended. Left to the operator are backups made before, what the person wrote
-  into other people's documents, shares still waiting for their address, and people asked to sign a PDF
-  without an account ([PDFs](pdf.md#signatures-from-others)): their name, email address, status, times
-  and reason for declining stay in `signature_signers`, their signature in the request's PDF, also
-  after the request has ended, until the file it was made for is deleted for good; the signed file at
-  the end is a file of its own and stays.
+  [deletes the account](#deleting-an-account) with its files, and everyone deletes their own files for
+  good [from the trash](files.md#trash). Transferring erases less: the files stay, in a folder with the
+  person's name. A file the account had open keeps the account's random id, without name or address, in
+  its [editing session](collaboration.md#restarting-the-server) until someone changes and saves the file
+  in a later one, or the server starts more than an hour after the last one ended. Left to the operator are
+  backups made before, what the person wrote into other people's documents, shares still waiting for
+  their address, and whoever others asked to sign a PDF, with or without an account
+  ([PDFs](pdf.md#signatures-from-others)): their name, email address, status, times and reason for
+  declining stay in `signature_signers`, their signature in the request's PDF, also after the request has
+  ended, until the file it was made for is deleted for good; the signed file at the end is a file of its
+  own and stays.
 
 ## Web app { #web-app }
 

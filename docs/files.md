@@ -78,8 +78,8 @@ Every version records the account that saved, created, uploaded, imported, copie
 from an MCP client, rather than from the app. In shared editing that is the person whose editor saved; an edit an MCP
 client makes in an [open tab](mcp.md#editing-in-the-open-tab) is saved by that tab, so it shows as
 the person. Versions saved before the migration `0008_version_authors` have no author. When an account
-is [deleted](accounts.md#deleting-an-account), its versions in other files stay without `author_id`,
-and `author_deleted` says why.
+is [deleted](accounts.md#deleting-an-account), its versions in files that stay, transferred or other
+people's, lose their `author_id`, and `author_deleted` says why.
 
 `GET /files/:id/versions` gives each version `author: { name?, deleted?, token }`. The name is only there
 for whom the account is visible anyway: the person themselves, and everyone with the file as long

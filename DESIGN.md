@@ -82,7 +82,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   zu ihr. Ein Knopf, der sendet, wird dort `aria-disabled` (`aria-disabled:opacity-40`), nicht `disabled`, damit der
   Fokus bleibt.
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“;
-  gibt es vorher etwas zu wählen, steht es darin, das Umkehrbare zuerst und vorgewählt (Konto löschen,
+  gibt es vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und vorgewählt (Konto löschen,
   `settings/delete-account-dialog.tsx`).
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
