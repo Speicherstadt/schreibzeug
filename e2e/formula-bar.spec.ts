@@ -1,4 +1,4 @@
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
 import { xlsx } from "@schreibzeug/ooxml";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
@@ -390,6 +390,24 @@ test("after a menu closed with Escape the typing goes on in the formula bar", as
   await expect.poll(() => focused(page)).toBeTruthy();
   await typeLine(page, " Welt");
   expect(await storedCells(page)).toEqual({ E14: "Hallo Welt" });
+});
+
+test("the focus ring leaves the bar once the typing goes on in the sheet", async ({ page }, testInfo) => {
+  await openSheet(page, testInfo);
+  const expectRing = async (field: Locator, style: "solid" | "none") =>
+    expect(field).toHaveCSS("outline-style", style);
+  for (const field of [nameBox(page), formulaBar(page)]) {
+    await field.click();
+    await expectRing(field, "solid");
+    await clickCell(page, "E14");
+    await expectRing(field, "none");
+    await typeLine(page, "Hallo");
+    await expectRing(field, "none");
+  }
+  await formulaBar(page).click();
+  await typeLine(page, "Zwei");
+  await expectRing(formulaBar(page), "none");
+  expect(await storedCells(page)).toEqual({ E14: "Hallo", E15: "Zwei" });
 });
 
 test("two people use the formula bar of one spreadsheet, and each entry stays", async ({
