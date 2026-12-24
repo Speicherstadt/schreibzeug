@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { doubleClickWhileBusy, openForm, openRequests, openSignDialog, openSignPage } from "./signing";
 
 /**
@@ -141,4 +141,88 @@ test("what the server itself refuses is no lost answer, whatever its status", as
   );
   await finish.click();
   await expect(dialog.getByRole("alert")).toHaveText("Interner Fehler.");
+});
+
+/** Der Server ist weg, ohne dass der Browser es merkt (kein `offline`); gibt zurück, womit er wiederkommt. */
+const loseServer = async (page: Page) => {
+  await page.route("**/signature-requests**", (route) => route.abort("connectionrefused"));
+  await page.route("**/api/signature-requests/**", (route) => route.abort("connectionrefused"));
+  return () => page.unrouteAll();
+};
+
+/** So lange versucht die Liste nach einem Fehler, neu zu laden, bevor auch sie scheitert (TanStack Query: drei weitere Versuche, 7 s). */
+const LIST_GIVES_UP_MS = 12_000;
+
+test("a list that could not load after a failure leaves no message on the next form", async ({
+  page,
+}, testInfo) => {
+  const { dialog, submit } = await openForm(page, testInfo);
+  await submit.click();
+  await expect(dialog.getByTestId("signature-request")).toHaveCount(1);
+  const back = await loseServer(page);
+  await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
+  await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  await page.waitForTimeout(LIST_GIVES_UP_MS);
+  await back();
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await expect(dialog.getByLabel("Name von Person 1")).toBeVisible();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+});
+
+test("a second try that fails says so again, although the list could not load either", async ({
+  page,
+}, testInfo) => {
+  const { dialog, submit } = await openForm(page, testInfo);
+  await submit.click();
+  await expect(dialog.getByTestId("signature-request")).toHaveCount(1);
+  await loseServer(page);
+  await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
+  await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toHaveText("Der Server ist nicht erreichbar.");
+  await page.waitForTimeout(LIST_GIVES_UP_MS);
+  // Nur eine neu eingehängte Meldung sagt ein Screenreader noch einmal an (WCAG 4.1.3).
+  await alert.evaluate((element) => element.setAttribute("data-before", ""));
+  await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
+  await expect(dialog.locator("[role=alert]:not([data-before])")).toHaveText(
+    "Der Server ist nicht erreichbar.",
+  );
+});
+
+test("a download under way keeps its label when a request is ended", async ({ page }, testInfo) => {
+  const { dialog, submit } = await openForm(page, testInfo);
+  await submit.click();
+  await expect(dialog.getByTestId("signature-request")).toHaveCount(1);
+  const held = Promise.withResolvers<void>();
+  await page.route("**/api/signature-requests/*/content", async (route) => {
+    await held.promise;
+    await route.continue();
+  });
+  const idle = dialog.getByRole("button", { name: "Bisherigen Stand herunterladen" });
+  await idle.click();
+  await expect(idle).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
+  await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
+  await expect(dialog.getByTestId("signature-request-status")).toHaveText("Abgebrochen");
+  await expect(idle).toHaveCount(0);
+  held.resolve();
+  await expect(idle).toBeVisible();
+});
+
+test("without an answer to a decline, closed on its way, the page says where one stands", async ({
+  page,
+}, testInfo) => {
+  await openSignPage(page, testInfo);
+  await page.route("**/api/sign/*/decline", () => {});
+  await page.clock.install();
+  await page.getByRole("button", { name: "Ablehnen …" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ablehnen" });
+  await dialog.getByRole("button", { name: "Ablehnen", exact: true }).click();
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.clock.fastForward(31_000);
+  await expect(page.getByRole("status").filter({ hasText: "Noch keine Antwort." })).toHaveText(
+    "Noch keine Antwort. Ob abgelehnt wurde, zeigt sich nach dem Neuladen der Seite: Wenn ja, gilt der Link nicht mehr.",
+  );
 });
