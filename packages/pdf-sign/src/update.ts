@@ -199,12 +199,12 @@ const crossReference = (pdf: Uint8Array, opened: OpenedForUpdate, written: Writt
  * Seine Länge lässt sich vorausberechnen, ein /L kann also erst danach stimmen und Poppler eine
  * andere Fassung lesen lassen (achte Runde von sicherheit-pruefen in #166).
  */
-export const appendUpdate = (
+export const appendUpdate = async (
   pdf: Uint8Array,
   opened: OpenedForUpdate,
   refs: PDFRef[],
-  complete: (updated: Uint8Array) => Uint8Array = (updated) => updated,
-): Uint8Array => {
+  complete: (updated: Uint8Array) => Uint8Array | Promise<Uint8Array> = (updated) => updated,
+): Promise<Uint8Array> => {
   const { context } = opened.doc;
   // Das Update beginnt auf einer eigenen Zeile, nach dem vorigen „%%EOF“ (7.5.5).
   const last = pdf.at(-1);
@@ -221,7 +221,7 @@ export const appendUpdate = (
       offset += bytes.length;
       return { ref, offset: offset - bytes.length };
     });
-  const finished = complete(concat([pdf, ...parts, ...crossReference(pdf, opened, written, offset)]));
+  const finished = await complete(concat([pdf, ...parts, ...crossReference(pdf, opened, written, offset)]));
   checkLinearizedReading(finished);
   return finished;
 };

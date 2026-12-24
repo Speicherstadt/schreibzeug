@@ -21,6 +21,8 @@ export type RefusalCode =
   | "placeholder_damaged"
   | "too_large_for_placeholder"
   | "signature_does_not_fit"
+  // Der Zeitstempel (RFC 3161)
+  | "no_timestamp"
   // Seiten und Felder einer gezeichneten Unterschrift
   | "no_media_box"
   | "empty_media_box"

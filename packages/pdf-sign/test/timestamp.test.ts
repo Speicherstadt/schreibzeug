@@ -1,0 +1,115 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { checkSignatures, readIdentity, type SigningIdentity, signPdf } from "../src";
+import { readTimestampReply, timestampQuery } from "../src/timestamp";
+import { makeP12 } from "./identity";
+import { makeTsa, openssl, type TestTsa } from "./openssl";
+import { formular, hasPoppler, tempFile } from "./pdfs";
+
+/**
+ * Zeitstempel nach RFC 3161, von OpenSSL ausgestellt (`openssl ts`): Anfrage und Antwort sind so
+ * nicht nur von pdf-sign selbst gelesen. Geprüft wird, was die anfragende Seite prüfen muss (2.2).
+ */
+
+const signature = Uint8Array.from({ length: 256 }, (_, i) => i);
+let rsa: TestTsa;
+let ec: TestTsa;
+let anna: SigningIdentity;
+
+beforeAll(async () => {
+  rsa = makeTsa("rsa");
+  ec = makeTsa("ec");
+  const read = await readIdentity(makeP12("Anna Berger", "geheim"), "geheim");
+  if (!read.ok) throw new Error(read.error);
+  anna = read.value;
+}, 60_000);
+
+describe("a timestamp (RFC 3161)", () => {
+  it("asks for the SHA-256 of the signature, with a nonce and the certificate", () => {
+    const { der, nonce } = timestampQuery(signature);
+    writeFileSync(join(rsa.dir, "asked.tsq"), der);
+    const shown = openssl(rsa.dir, "ts", "-query", "-in", "asked.tsq", "-text");
+    expect(shown).toContain("Hash Algorithm: sha256");
+    expect(shown).toContain("Certificate required: yes");
+    expect(shown).toMatch(new RegExp(`Nonce: 0x0*${nonce.replace(/^0+/, "")}`, "i"));
+    expect(timestampQuery(signature).nonce).not.toBe(nonce);
+  });
+
+  it("takes the token of a service with an RSA or an EC key, and OpenSSL verifies the token", () => {
+    for (const tsa of [rsa, ec]) {
+      const query = timestampQuery(signature);
+      const token = readTimestampReply(tsa.reply(query.der), signature, query.nonce);
+      if (!token.ok) throw new Error(token.reason);
+      writeFileSync(join(tsa.dir, "token.der"), token.value);
+      writeFileSync(join(tsa.dir, "signature"), signature);
+      expect(
+        openssl(
+          tsa.dir,
+          ...["ts", "-verify", "-data", "signature", "-in", "token.der", "-token_in", "-CAfile", "tsa.pem"],
+        ),
+      ).toContain("Verification: OK");
+    }
+  });
+
+  it("rejects a token for something else, for another request, a changed one and a refusal", () => {
+    const query = timestampQuery(signature);
+    const reply = rsa.reply(query.der);
+    const reasonOf = (...args: Parameters<typeof readTimestampReply>) => {
+      const read = readTimestampReply(...args);
+      return read.ok ? null : read.reason;
+    };
+    expect(reasonOf(reply, signature, query.nonce)).toBeNull();
+    expect(reasonOf(reply, signature.slice(1), query.nonce)).toBe("imprint");
+    expect(reasonOf(reply, signature, timestampQuery(signature).nonce)).toBe("nonce");
+    // Die Zeit im TSTInfo geändert: der Hash im signierten Attribut passt nicht mehr.
+    const text = Buffer.from(reply).toString("latin1");
+    const time = /20\d{12}Z/.exec(text);
+    if (!time) throw new Error("Keine Zeit in der Antwort.");
+    const later = Buffer.from(reply);
+    later.write("2099", time.index, "latin1");
+    expect(reasonOf(new Uint8Array(later), signature, query.nonce)).toBe("signature");
+    // Das letzte Byte gehört zur Signatur des Dienstes.
+    const broken = reply.slice();
+    broken[broken.length - 1] = (broken.at(-1) ?? 0) ^ 1;
+    expect(reasonOf(broken, signature, query.nonce)).toBe("signature");
+    // PKIStatus 2, rejection, ohne Token (2.4.2).
+    expect(reasonOf(Uint8Array.from([0x30, 5, 0x30, 3, 2, 1, 2]), signature, query.nonce)).toBe("status 2");
+    expect(reasonOf(new TextEncoder().encode("<html>"), signature, query.nonce)).toBe("unreadable");
+    expect(reasonOf(new Uint8Array(), signature, query.nonce)).toBe("unreadable");
+  });
+
+  it("goes into the signature of a PDF, which stays valid and is then no larger than its place", async () => {
+    const asked: Uint8Array[] = [];
+    const signed = await signPdf(formular, anna, {
+      date: new Date("2026-12-24T10:15:00Z"),
+      timestamp: async (value) => {
+        asked.push(value);
+        const query = timestampQuery(value);
+        const token = readTimestampReply(rsa.reply(query.der), value, query.nonce);
+        return token.ok ? token.value : null;
+      },
+    });
+    if (!signed.ok) throw new Error(signed.error);
+    // Der Wert der RSA-Signatur, ohne Tag und Länge (ETSI EN 319 122-1, 5.3).
+    expect(asked.map((value) => value.length)).toEqual([256]);
+    expect(checkSignatures(signed.value)).toMatchObject([{ intact: true, coversWholeFile: true }]);
+    const text = new TextDecoder("latin1").decode(signed.value);
+    const [, start = 0, end = 0] = (/\/ByteRange \[0 (\d+) (\d+) \d+\]/.exec(text) ?? []).map(Number);
+    writeFileSync(join(rsa.dir, "cms.der"), Buffer.from(text.slice(start + 1, end - 1), "hex"));
+    expect(openssl(rsa.dir, "asn1parse", "-inform", "DER", "-in", "cms.der")).toContain(
+      ":id-smime-aa-timeStampToken",
+    );
+    if (hasPoppler("pdfsig") || process.env.CI) {
+      const { execFileSync } = await import("node:child_process");
+      expect(execFileSync("pdfsig", [tempFile(signed.value, "zeit.pdf")], { encoding: "utf8" })).toContain(
+        "Signature Validation: Signature is Valid.",
+      );
+    }
+  });
+
+  it("does not sign without the timestamp it was asked to add", async () => {
+    const refused = await signPdf(formular, anna, { date: new Date(), timestamp: async () => null });
+    expect(refused).toMatchObject({ ok: false, code: "no_timestamp" });
+  });
+});

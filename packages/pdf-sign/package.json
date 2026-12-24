@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
-  "description": "Digital signatures in PDFs: sign with a PKCS#12 certificate (PKCS#7, detached) and check the signatures a PDF holds.",
+  "description": "Digital signatures in PDFs: sign with a PKCS#12 certificate (PAdES, with a timestamp on request) and check the signatures a PDF holds.",
   "exports": {
     ".": "./src/index.ts",
-    "./testing": "./test/identity.ts"
+    "./timestamp": "./src/timestamp.ts",
+    "./testing": "./test/identity.ts",
+    "./testing/openssl": "./test/openssl.ts"
   },
   "dependencies": {
     "node-forge": "1.4.4",
