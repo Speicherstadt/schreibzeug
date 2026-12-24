@@ -49,7 +49,7 @@ export const SearchPage = ({ term }: { term: string }) => {
         <div
           data-testid="search-results"
           aria-busy={loading}
-          className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}
+          className={`flex flex-col gap-4 transition-opacity ${loading ? "opacity-60" : ""}`}
         >
           <NodeTable
             nodes={hits}

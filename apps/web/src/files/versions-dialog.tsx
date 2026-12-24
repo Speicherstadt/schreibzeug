@@ -65,7 +65,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
             <li
               key={version.id}
               data-version={version.number}
-              className="flex items-center gap-3 border-b border-[var(--border)] py-2 last:border-b-0"
+              className="flex items-center gap-3 border-b border-[var(--border)] py-2 last:border-b-0 max-sm:flex-wrap"
             >
               <VersionSummary version={version} current={current} shown={version.number === shown} />
               <VersionLinks
@@ -142,7 +142,8 @@ const VersionSummary = ({
   current: boolean;
   shown: boolean;
 }) => (
-  <span className="flex min-w-0 flex-1 flex-col">
+  // Auf dem Handy eine Zeile für sich, die Knöpfe darunter.
+  <span className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
     <span className="text-sm font-medium">
       {m.versions_dialog_version({ number: String(version.number) })}
       {[

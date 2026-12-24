@@ -67,7 +67,8 @@ export const Dialog = ({
       className={`m-auto ${widths[large ? "large" : wide ? "wide" : "normal"]} rounded-xl border border-[var(--border)] bg-[var(--background)] p-0 text-[var(--foreground)] shadow-xl backdrop:bg-black/40`}
     >
       {open && (
-        <div className="flex flex-col gap-4 p-5">
+        // Lange Dateinamen ohne Leerstelle brechen um, in Titel und Text (#388).
+        <div className="flex flex-col gap-4 p-5 break-words">
           <h2 className="m-0 text-base font-semibold">{title}</h2>
           {children}
         </div>
