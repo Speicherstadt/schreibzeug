@@ -10,6 +10,7 @@ import { KeyRound, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
+import { mayHaveWorked, sentOnline } from "../api/lost";
 import { claudeCommand, tokenKeys } from "../api/tokens";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
@@ -134,6 +135,7 @@ const TokenRow = ({ token }: { token: AccessToken }) => {
   const refresh = () => queryClient.invalidateQueries({ queryKey: tokenKeys.all });
   const revoke = useMutation({
     mutationFn: () => tokens.revoke(token.id),
+    onMutate: sentOnline,
     // Bis die Liste neu ist, bleibt der Knopf gesperrt: Ein zweites Widerrufen schlüge fehl, obwohl es gelang.
     onSuccess: refresh,
     // Hier nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Liste.
@@ -157,7 +159,9 @@ const TokenRow = ({ token }: { token: AccessToken }) => {
       </Button>
       {revoke.isError && (
         <Failure className="w-full [overflow-wrap:anywhere]">
-          {m.access_tokens_revoke_failed({ name, reason: messageOf(revoke.error) })}
+          {mayHaveWorked(revoke)
+            ? m.access_tokens_revoke_unsure({ name })
+            : m.access_tokens_revoke_failed({ name, reason: messageOf(revoke.error) })}
         </Failure>
       )}
     </li>

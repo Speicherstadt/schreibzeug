@@ -7,6 +7,7 @@ import { useSignOut } from "../account/use-sign-out";
 import { accountKeys } from "../api/accounts";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
+import { mayHaveWorked, sentOnline } from "../api/lost";
 import { formatDayTime } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
@@ -111,11 +112,13 @@ const AccountList = ({
   list,
   me,
   busy,
+  failureOf,
   act,
 }: {
   list: ManagedAccount[];
   me: string;
   busy: boolean;
+  failureOf: (entry: ManagedAccount) => string | null;
   act: (entry: ManagedAccount, action: AccountAction) => void;
 }) => (
   <ul className="m-0 flex list-none flex-col p-0">
@@ -125,7 +128,7 @@ const AccountList = ({
         <AccountRow
           key={entry.id}
           entry={entry}
-          state={{ self: entry.id === me, lastAdmin, busy }}
+          state={{ self: entry.id === me, lastAdmin, busy, failure: failureOf(entry) }}
           act={(action) => act(entry, action)}
         />
       );
@@ -160,7 +163,10 @@ export const AccountsSection = () => {
       if (action.kind === "role") return accounts.setRole(entry.id, action.admin ? "admin" : "user");
       setLink({ name: entry.name, email: entry.email, link: await accounts.resetLink(entry.id) });
     },
-    onMutate: () => setSaid(""),
+    onMutate: () => {
+      setSaid("");
+      return sentOnline();
+    },
     onSuccess: (_value, chosen) => setSaid(doneText(chosen)),
     onSettled: refresh,
   });
@@ -182,6 +188,7 @@ export const AccountsSection = () => {
   const act = (entry: ManagedAccount, action: AccountAction) => {
     if (action.kind === "delete") {
       remove.forget();
+      run.reset();
       setSaid("");
       return setDeleting(planFor(entry));
     }
@@ -206,12 +213,6 @@ export const AccountsSection = () => {
       <p role="status" className="m-0 break-words text-sm">
         {said}
       </p>
-      {/* Klebt oben, damit in einer langen Liste auch die Zeile, um die es geht, im Bild bleibt. */}
-      {run.isError && (
-        <Failure className="sticky top-0 z-10 bg-[var(--background)] py-1 [overflow-wrap:anywhere]">
-          {m.accounts_section_failed({ name: run.variables.entry.name, reason: messageOf(run.error) })}
-        </Failure>
-      )}
       {/* Nicht `Failure`: Das Laden hat niemand ausgelöst, die Seite soll dafür nicht springen. */}
       {list.isError && !list.data && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
@@ -226,7 +227,18 @@ export const AccountsSection = () => {
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_loading()}</p>
       )}
       {list.data && (
-        <AccountList list={list.data} me={me.id} busy={run.isPending || remove.isPending} act={act} />
+        <AccountList
+          list={list.data}
+          me={me.id}
+          busy={run.isPending || remove.isPending}
+          failureOf={({ id, name }) => {
+            if (!run.isError || run.variables.entry.id !== id) return null;
+            return mayHaveWorked(run)
+              ? m.accounts_section_unsure({ name })
+              : m.accounts_section_failed({ name, reason: messageOf(run.error) });
+          }}
+          act={act}
+        />
       )}
       <ConfirmDialog
         asked={asking && confirmationOf(asking, asking.entry.id === me.id)}

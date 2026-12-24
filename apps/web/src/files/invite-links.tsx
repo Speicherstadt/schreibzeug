@@ -5,6 +5,7 @@ import { useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { fileKeys } from "../api/files";
+import { mayHaveWorked, sentOnline } from "../api/lost";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
@@ -51,13 +52,13 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
   });
   const remove = useMutation({
     mutationFn: (token: string) => commands.removeInvite(node.id, token),
+    onMutate: sentOnline,
     onSuccess: refresh,
     onError: () => void refresh(),
   });
   const once = useOneAtATime();
   // Nur eine Aktion zugleich, sonst ginge der Fehler der ersten verloren.
   const busy = create.isPending || remove.isPending;
-  const failure = create.error ?? (links.data ? null : links.error);
 
   return (
     <section
@@ -91,9 +92,11 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
           {m.invite_links_create()}
         </Button>
       </div>
-      {failure && (
+      {create.isError && <Failure>{messageOf(create.error)}</Failure>}
+      {/* Nicht `Failure`: Das Laden hat niemand ausgelöst, der Dialog soll dafür nicht springen. */}
+      {links.isError && !links.data && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {messageOf(failure)}
+          {messageOf(links.error)}
         </p>
       )}
       <StaleList query={links} />
@@ -135,7 +138,9 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
               <span className="w-full text-xs text-[var(--muted-foreground)]">{summaryOf(link)}</span>
               {remove.isError && remove.variables === link.token && (
                 <Failure className="w-full">
-                  {m.invite_links_delete_failed({ reason: messageOf(remove.error) })}
+                  {mayHaveWorked(remove)
+                    ? m.invite_links_delete_unsure()
+                    : m.invite_links_delete_failed({ reason: messageOf(remove.error) })}
                 </Failure>
               )}
             </li>

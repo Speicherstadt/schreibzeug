@@ -61,7 +61,10 @@ const show = async () => {
     shares: (id: string) => queryOptions({ queryKey: fileKeys.shares(id), queryFn: shares }),
     invites: (id: string) => queryOptions({ queryKey: fileKeys.invites(id), queryFn: invites }),
   };
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // Wie in main.tsx: Ohne Netz scheitert eine Änderung gleich, eine Abfrage wartet.
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { networkMode: "always" } },
+  });
   const node = { id: "n", name: "hello.docx", kind: "file" } as unknown as Parameters<
     typeof ShareDialog
   >[0]["node"];

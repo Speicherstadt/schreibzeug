@@ -3,8 +3,8 @@ import { X } from "lucide-react";
 import { initialsOf } from "../account/initials";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
+import { mayHaveWorked } from "../api/lost";
 import { m } from "../paraglide/messages";
-import { isLost } from "../signing/lost-answer";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { Failure } from "../ui/failure";
 import { RoleSelect } from "./role-select";
@@ -26,15 +26,18 @@ export const ShareRow = ({ node, entry }: { node: FileNode; entry: Share }) => {
   const { name } = entry;
   const change = useShareMutation(node.id, (role: ShareRole) => commands.share(node.id, entry.email, role));
   const remove = useShareMutation(node.id, () => commands.unshare(node.id, entry.userId));
-  // Kam keine Antwort, kann das neue Recht schon gelten; „nicht geändert“ wäre dann falsch.
   const changeFailure = (error: Error) =>
-    change.context && isLost(error)
+    mayHaveWorked(change)
       ? m.share_dialog_change_unsure({ name })
       : m.share_dialog_change_failed({ name, reason: messageOf(error) });
+  const removeFailure = (error: Error) =>
+    mayHaveWorked(remove)
+      ? m.share_dialog_remove_unsure({ name })
+      : m.share_dialog_remove_failed({ name, reason: messageOf(error) });
   const failure = change.isError
     ? changeFailure(change.error)
     : remove.isError
-      ? m.share_dialog_remove_failed({ name, reason: messageOf(remove.error) })
+      ? removeFailure(remove.error)
       : null;
   return (
     <li

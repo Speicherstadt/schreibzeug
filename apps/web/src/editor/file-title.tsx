@@ -38,8 +38,8 @@ export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitle
     const before = shown.current;
     shown.current = base;
     setDraft((typed) => (typed === before || typed.trim() === base ? base : typed));
-    // Den Namen im Feld gibt es jetzt: Es ging nur die Antwort verloren.
-    if (draft.trim() === base) onError(null);
+    // Im Feld steht jetzt der gespeicherte Name: Es ging nur die Antwort verloren, oder das Feld rückte nach.
+    if (draft === before || draft.trim() === base) onError(null);
   }, [base]);
   // Nur der letzte Versuch meldet sich: Ein früherer, der später scheitert, sagt nichts über den Namen im Feld.
   const attempt = useRef(0);
