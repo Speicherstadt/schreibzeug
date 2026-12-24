@@ -141,6 +141,57 @@ describe("openWordDocument in a shared session", () => {
     expect(hasUnsavedChanges(editor.store.get())).toBe(false);
   });
 
+  /*
+   * Gespeichert wird auch, was die Engine noch nicht gesendet hat (sie wartet nach dem Tippen eine
+   * Sekunde, word/api.js _autoSaveInner). Nimmt sie es vorher zurück, sendet sie nichts mehr: Vom
+   * Relay kommt kein Hinweis, dass die Version nicht mehr passt.
+   */
+  describe("with a change stored before the engine sent it", () => {
+    /** Tippen und Rückgängig, wie die Engine es meldet (word/api.js CheckChangedDocument). */
+    const setUnsent = (
+      api: ReturnType<Awaited<ReturnType<typeof openShared>>["engine"]["api"]>,
+      unsent: boolean,
+    ) => {
+      api.unsent = unsent;
+      api.modified = unsent;
+      api.emit("asc_onDocumentModifiedChanged");
+    };
+    const typedAndCopied = async () => {
+      const { engine, relay, editor } = await openShared();
+      const api = engine.api();
+      setUnsent(api, true);
+      const unsaved = () => hasUnsavedChanges(editor.store.get());
+      return { api, relay, editor, unsaved, copy: await editor.save() };
+    };
+
+    it("has the undo to save, once", async () => {
+      const { api, editor, unsaved, copy } = await typedAndCopied();
+      editor.markSaved(copy);
+      expect(unsaved()).toBe(false);
+      setUnsent(api, false);
+      expect(unsaved()).toBe(true);
+      editor.markSaved(await editor.save());
+      expect(unsaved()).toBe(false);
+    });
+
+    it("has it to save also when the undo came while the copy was on its way", async () => {
+      const { api, editor, unsaved, copy } = await typedAndCopied();
+      setUnsent(api, false);
+      editor.markSaved(copy);
+      expect(unsaved()).toBe(true);
+    });
+
+    it("leaves it to the log once the engine has sent the change", async () => {
+      const { api, relay, editor, unsaved, copy } = await typedAndCopied();
+      editor.markSaved(copy);
+      relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+      setUnsent(api, false);
+      expect(editor.store.get().document.modified).toBe(false);
+      relay.relay({ type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 });
+      expect(unsaved()).toBe(false);
+    });
+  });
+
   it("turns on fast co-editing once the document is shown, as web-apps does", async () => {
     const { engine } = await openShared();
     expect(engine.api().calls).toEqual(

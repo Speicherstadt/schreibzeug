@@ -299,6 +299,12 @@ An editor loaded before the relay counted cuts sends no `cuts` and skips a messa
 count by their length, and until it is reloaded, it may save again and again after an undo, or in a
 spreadsheet not at all.
 
+The engine sends about a second after the last key (`word/api.js` `_autoSaveInner`), but a save takes
+the copy as it is. If someone types, saves and undoes within that second, the engine sends nothing and
+the relay never hears of it, while the newest version still holds the text. So a copy notes where the
+log stood if it was ahead of it (`unsentAt` in `session-progress.ts`); if the engine then has nothing
+to send and the log has not moved, the document counts as changed and is saved again.
+
 ## Restarting the server { #restarting-the-server }
 
 The relay writes every change to a session's log into the database before it takes it, in one
@@ -350,8 +356,8 @@ while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 restart,
 `packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as
-much typed again, with a redo, while a save is running and with two people, and compares the copies
-when someone joins right after an undo.
+much typed again, with a redo, before the engine has sent the change, while a save is running and
+with two people, and compares the copies when someone joins right after an undo.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
 editing; a change is saved without anyone pressing “Save”; two people fill
