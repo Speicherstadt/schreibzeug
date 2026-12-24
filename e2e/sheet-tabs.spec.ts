@@ -3,6 +3,7 @@ import { expect, type Locator, test } from "@playwright/test";
 import {
   collectErrors,
   expectEditorReady,
+  openAs,
   openDocument,
   openFileId,
   openOwnFolder,
@@ -87,4 +88,31 @@ test("a tab wider than the row shows the beginning of its name", async ({ page }
   const left = async (locator: Locator) => (await locator.boundingBox())?.x ?? Number.NaN;
   const row = page.getByRole("tablist", { name: "Blätter" });
   await expect.poll(async () => Math.abs((await left(tab)) - (await left(row)))).toBeLessThan(2);
+});
+
+test("the tab of the sheet shown stays in view when another person renames a sheet before it", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
+  await openDocument(page, "preise.xlsx", collectErrors(page));
+  const tabs = page.getByRole("tab");
+  for (const count of [3, 4, 5, 6]) {
+    await page.getByRole("button", { name: "Blatt hinzufügen" }).click();
+    await expect(tabs).toHaveCount(count);
+  }
+  const other = await openAs(browser, page.url(), testInfo);
+  const theirs = other.page.getByRole("tab");
+  await expect(theirs).toHaveCount(6);
+  await tabs.last().click();
+  await expect(tabs.last()).toBeInViewport({ ratio: 0.95 });
+
+  await theirs.first().click();
+  await theirs.first().dblclick();
+  await other.page.getByRole("textbox", { name: "Name des Blatts" }).fill("Ein recht langer Name");
+  await other.page.keyboard.press("Enter");
+  await expect(tabs.first()).toHaveText("Ein recht langer Name");
+  await expect(tabs.last()).toBeInViewport({ ratio: 0.95 });
+  await other.page.context().close();
 });

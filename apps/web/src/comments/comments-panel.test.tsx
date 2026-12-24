@@ -91,4 +91,39 @@ describe("CommentsPanel", () => {
     button?.click();
     expect(commands.select).toHaveBeenCalledWith("k7");
   });
+
+  it("still leads to the place after the engine failed, but takes no change", async () => {
+    const author = { authorId: "a", author: "Anna", time: 1 };
+    const comment = {
+      ...author,
+      id: "k7",
+      guid: "",
+      text: "Hier",
+      quote: null,
+      resolved: false,
+      replies: [],
+    };
+    await act(async () =>
+      root.render(
+        <CommentsPanel
+          comments={[comment]}
+          active={[]}
+          commands={commands}
+          readOnly={false}
+          locked
+          composing={false}
+          request={0}
+          target="slide"
+          onComposed={() => {}}
+          onClose={() => {}}
+        />,
+      ),
+    );
+    const [place, ...others] = host.querySelectorAll<HTMLButtonElement>("article button");
+    commands.select.mockClear();
+    place?.click();
+    expect(commands.select).toHaveBeenCalledWith("k7");
+    expect(others.map((button) => button.disabled)).toEqual([true, true, true]);
+    expect(host.querySelector("textarea")?.readOnly).toBe(true);
+  });
 });
