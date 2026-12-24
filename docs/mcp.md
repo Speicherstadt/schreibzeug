@@ -213,7 +213,7 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   bar says “Claude may edit this document.” with “Pause”; while paused, the tab rejects every
   job until “Allow again”. Reading the outline needs no approval. A question nobody answers
   closes when the last job waiting for it is taken back or the tab loses its connection, so a late “Allow”
-  does not carry out what the assistant heard failed; the next job asks again.
+  does not carry out what the assistant heard failed. The next job the tab gets asks again.
 - **After a break** the tab connects again on its own, after 0.5 s, then waiting twice as long each
   time, up to 30 s. Approval and “Pause” stay as they were. It does not come back when the server sent it away
   (4401 signed out, 4403 access lost, 4404 unknown file). A tab that comes back counts as the one that
@@ -283,15 +283,18 @@ cannot be asked. `mcp.test.ts` checks the annotations of `share` and `create_lin
 the engine and finds its heading style and its table again.
 `apps/server/test/mcp-edit.test.ts` stands in for the tab at the hub: the link when nothing is open, the
 job and its answer, a refusal, only the newest tab of the same person, a tab that does not
-answer, the outline for a read-only token.
+answer, a job taken back when its time is up, the outline for a read-only token.
 `packages/editor-core/test/agent.test.ts` covers the scripts' input and responses.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
-without one.
+without one, the order of the jobs, and jobs taken back before and after they begin.
 `e2e/mcp-edit.spec.ts` runs it with the engine: a document open in two tabs, the
 outline, replace after approval, insert, the first tab gets both through the relay,
 undo takes the insert back, “Pause”, and the answer as soon as no tab is open any more;
 also cells that are set in an open spreadsheet and read back as numbers and as the result of a formula,
 and the error when the server refuses to store the change.
+`e2e/mcp-answers.spec.ts` checks that the answer is what the document holds: jobs that wait for the same
+approval, a place someone has locked, no connection, nothing to replace, a job taken back or a
+tab disconnected before the approval, and a tab that comes back after a break.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
 the token.
