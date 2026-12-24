@@ -39,6 +39,7 @@ const emptyPlace = ({
     },
     DrawingObjects: {
       getMajorParaDrawing: () => ({
+        GetParagraph: () => null,
         SelectAsText: () => {
           selected.as = "text";
         },
