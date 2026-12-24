@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -121,10 +121,11 @@ const signerOf = (request: SignatureRequest, index: number) =>
     .where(eq(signatureSigners.token, request.signers[index]?.token ?? ""))
     .get();
 
+/** Was pdfsig sagt; bei einer ungültigen Signatur endet es ab Poppler 26 mit Exit-Code 1, vorher mit 0. */
 const pdfsig = (pdf: Uint8Array) => {
   const file = join(mkdtempSync(join(tmpdir(), "schreibzeug-pdfsig-")), "a.pdf");
   writeFileSync(file, pdf);
-  return execFileSync("pdfsig", [file], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  return spawnSync("pdfsig", [file], { encoding: "utf8" }).stdout;
 };
 const hasPdfsig = (() => {
   try {
