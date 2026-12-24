@@ -322,7 +322,8 @@ engine itself puts a new comment on the whole document where no text is beside t
 picture or text box; `src/comment-place.ts` lets it set the place there. Empty headers, footers and notes keep
 the whole document: Word ignores comment marks in them
 ([MS-OI29500, 2.1.315](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/64b95366-980f-4c75-9519-b745345ded9a)),
-and LibreOffice 24.2 does not open such a file.
+and LibreOffice 24.2 does not open such a file. The same goes for an empty content control and for a picture
+in one, which LibreOffice 24.2 does not open with comment marks either.
 
 `asc_onChangeCommentData` only updates a comment that is in the list. A PDF needs a closer look
 (`src/pdf-comments.ts`): when a note is undone, the engine reports it as removed
