@@ -172,8 +172,9 @@ changes as seen. That editor therefore saves nothing any more. The others go on 
 The relay still counts the person as taking part until they reload or leave, so a cell range or a
 slide object their engine had locked stays locked for the others until then.
 What the relay already had is in the log, so it is there again after “Reload”, and the editor opened
-then saves it. If nobody else is in the session and the person leaves instead, the log waits an hour
-([Saving](#saving)). What had not reached the relay is only in the copy the person can download.
+then saves it. If the person leaves instead and nobody who may edit is in the session, nobody saves
+it: once the last viewer has left too, the log waits an hour ([Saving](#saving)), in the desktop app
+only as long as the app runs. What had not reached the relay is only in the copy the person can download.
 
 ## Saving { #saving }
 
