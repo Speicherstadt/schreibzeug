@@ -103,6 +103,12 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
   box?.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || !box.value.trim()) return;
     event.preventDefault();
+    // Während eine Zelle bearbeitet wird, springt die Engine nicht (cell/api.js asc_findCell). Nimmt sie eine
+    // falsche Formel nicht an, geht es in der Leiste weiter.
+    if (api.asc_closeCellEditor() === false) {
+      win.document.getElementById(FORMULA_INPUT_ID)?.focus();
+      return;
+    }
     api.asc_findCell(box.value.trim());
     // Back to the grid, so typing goes into the cell that was jumped to.
     api.getFocusElement().focus();

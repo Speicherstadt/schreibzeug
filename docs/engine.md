@@ -719,12 +719,14 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
 - **Formula bar.** The engine types into an input field it finds by ID in its own document
   (`config["id-input"]`, `document.getElementById`), so the formula bar belongs to the
   frame page (`engine/frame/editor/cell/main/index.html`), with the name box next to it. The name box shows
-  `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`.
-- **Focus after the formula bar.** Once a cell is no longer edited in the bar (`asc_onEditCell` with `editEnd` or
-  `editInCell`), or the sheet is clicked while the name box has the focus, the focus goes to the engine's input
-  (`src/cell-focus.ts`). The engine tries to do so itself, but focuses `#editor_sdk`, which takes no focus
-  (`cell/view/WorkbookView.js` `_setEditorFocus`). Left in the bar, the next entry would be lost: editing starts
-  there only with a `focus` event. On a phone the field just loses the focus, so that the on-screen keyboard closes.
+  `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`,
+  after `asc_closeCellEditor`, because the engine does not jump while a cell is edited.
+- **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
+  focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
+  that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula
+  bar has the focus. Left in the bar, the next entry would be lost: editing starts there only with a `focus` event.
+  The engine also remembers the bar's focus (`input.isFocused`) and forgets it only after editing, so it is reset on
+  `blur`. On a phone the field just loses the focus, so that the on-screen keyboard closes.
 - **German regional format.** `asc_setLocale(0x0407)` before loading: decimal comma, `;` between
   function arguments. Function names stay English (`SUM`), because without a translation file the engine
   has no German names.

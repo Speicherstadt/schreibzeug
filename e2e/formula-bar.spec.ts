@@ -258,6 +258,24 @@ for (const { way, leave } of [
   });
 }
 
+test("a formula that does not hold stays in the formula bar when the name box is used", async ({
+  page,
+}, testInfo) => {
+  await openSheet(page, testInfo);
+  await clickCell(page, "E14");
+  await formulaBar(page).click();
+  await page.keyboard.type("=1+)");
+  await nameBox(page).click();
+  await nameBox(page).fill("H19");
+  await page.keyboard.press("Enter");
+  expect(await focused(page)).toBe("ce-cell-content");
+  await expect(formulaBar(page)).toHaveValue("=1+)");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Backspace");
+  await typeLine(page, "2");
+  await expectCells(page, { E14: "=1+2", H19: "" });
+});
+
 test("two people use the formula bar of one spreadsheet, and each entry stays", async ({
   page,
   browser,
@@ -270,17 +288,31 @@ test("two people use the formula bar of one spreadsheet, and each entry stays", 
   await ben.goto(page.url());
   await expectEditorReady(ben, errors);
   // Zu zweit wartet die Engine vor dem Übernehmen auf die Sperre der Zelle.
-  for (const [who, cell, name] of [
-    [page, "E14", "Anna"],
-    [ben, "H19", "Ben"],
+  for (const [who, cell, name, below] of [
+    [page, "E14", "Anna", "E20"],
+    [ben, "H19", "Ben", "H25"],
   ] as const) {
     await who.bringToFront();
     await clickCell(who, cell);
     await formulaBar(who).click();
     await typeLine(who, `${name} 1`);
     await typeLine(who, `${name} 2`);
+    // Auch aus einer offenen Bearbeitung über den Zellbezug.
+    await formulaBar(who).click();
+    await who.keyboard.type(`${name} 3`);
+    await goTo(who, below);
+    await typeLine(who, `${name} 4`);
   }
-  const cells = { E14: "Anna 1", E15: "Anna 2", H19: "Ben 1", H20: "Ben 2" };
+  const cells = {
+    E14: "Anna 1",
+    E15: "Anna 2",
+    E16: "Anna 3",
+    E20: "Anna 4",
+    H19: "Ben 1",
+    H20: "Ben 2",
+    H21: "Ben 3",
+    H25: "Ben 4",
+  };
   for (const who of [page, ben]) {
     await who.bringToFront();
     await expect(async () => expectCells(who, cells, 1_000)).toPass({ timeout: 45_000 });
