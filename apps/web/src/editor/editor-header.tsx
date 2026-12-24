@@ -16,6 +16,7 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import type { MenuItem } from "../ui/menu";
 import { type Menu, MenuBar } from "../ui/menu-bar";
+import { useToolbarFocus } from "../ui/return-focus";
 import { attachRovingToolbars } from "../ui/roving-toolbar";
 import { useNotice } from "../ui/use-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
@@ -138,6 +139,7 @@ export const EditorHeader = ({
   const [toolsOpen, setToolsOpen] = useState(false);
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
+  const toolbarFocus = useToolbarFocus();
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const menuBar = (
     <MenuBar
@@ -153,6 +155,7 @@ export const EditorHeader = ({
   return (
     <header
       ref={header}
+      {...toolbarFocus}
       className="flex flex-col gap-2 border-b border-[var(--border)] px-2 pt-1.5 pb-1.5 sm:px-4 sm:pt-2 sm:pb-2"
     >
       <div className="flex items-center gap-x-2 sm:flex-wrap sm:gap-x-3 sm:gap-y-2">

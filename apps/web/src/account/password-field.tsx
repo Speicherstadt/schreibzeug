@@ -1,7 +1,7 @@
 import { type InputHTMLAttributes, type Ref, useId } from "react";
 
 const inputClass =
-  "h-9 max-sm:h-11 min-w-0 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-red-500";
+  "h-9 max-sm:h-11 min-w-0 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-[var(--danger)]";
 
 export type PasswordFieldProps = {
   label: string;
