@@ -103,7 +103,13 @@ export interface PdfDocument {
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
-  mouseDownAnnot: { IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  mouseDownAnnot: {
+    IsFreeText(): boolean;
+    IsInTextBox?(): boolean;
+    GetContents(): string | undefined;
+  } | null;
+  /** Meldet die Kommentare einer Anmerkung mit asc_onAddComment (pdf/src/document.js). */
+  CheckComment(annotation: object): void;
   /** Verlässt das Formular- oder Textfeld und übernimmt, was darin steht. */
   BlurActiveObject(): void;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */

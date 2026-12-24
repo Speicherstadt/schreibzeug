@@ -12,7 +12,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
-import { pdfCommentEvents } from "./pdf-comments";
+import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { reportOpenNotes } from "./pdf-notes";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
@@ -313,7 +313,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     ),
     typing: () => isTyping(win, api),
     comments: createCommentCommands(
-      api,
+      pdfCommentApi(api),
       () => store.get().comments,
       options.user,
       () => new win.Asc.asc_CCommentDataWord(null),
