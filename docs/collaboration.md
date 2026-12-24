@@ -266,8 +266,9 @@ the engine's messages do not always give it (`unLockDocument`, an answer lost wi
 
 `cuts` is not in the database; after a restart it starts at 0 and the editors take it over when they
 come back. A save whose copy was made before the restart and arrives after it can be misjudged.
-An editor loaded before this sends no `cuts` and skips a message with -1: its saves count
-by their length, and it behaves as before until it is reloaded.
+An editor loaded before the relay counted cuts sends no `cuts` and skips a message with -1: its saves
+count by their length, and until it is reloaded, it may save again and again after an undo, or in a
+spreadsheet not at all.
 
 One case is open: whoever joins in the second between an undo and the engine sending it gets the log
 with the change in it and keeps it in their copy, because the relay does not make them wait
