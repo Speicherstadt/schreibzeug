@@ -377,6 +377,33 @@ const insertImage = (
       }
     : null;
 
+/**
+ * Bilder aus eingefügtem Inhalt (pasted-images.ts): `start` übernimmt sie, sobald das Dokument zu sehen
+ * ist. Wer nur ansieht, hat keinen Speicher dafür; sein Bild ginge sonst erst zum Server und käme abgelehnt zurück.
+ */
+const followPastedImages = (
+  win: EngineWindow,
+  api: EngineApiBase<CommonEventArgs>,
+  { mode, images }: Pick<OpenOptions, "mode" | "images">,
+  spreadsheet: boolean,
+  store: Pick<Store<CoreState>, "get" | "subscribe">,
+  dispatch: (event: CoreEvent) => void,
+) => {
+  const missing = createListeners<MissingImage[]>();
+  const pasting = trackPasting({ win, api }, (value) => dispatch({ type: "pasting", value }));
+  const start = () =>
+    takePastedImages({
+      win,
+      api,
+      images: mode === "view" ? undefined : images,
+      spreadsheet,
+      onMissing: missing.emit,
+      connection: (limitMs) => waitFor(store, (state) => state.document.connected, limitMs),
+      pasting,
+    });
+  return { pasting, onMissing: missing.add, start };
+};
+
 /** How much of the log a save holds, and in a shared session of which one (SavedDocument). */
 const heldBy = (
   channel: CollabChannel | undefined,
@@ -505,8 +532,8 @@ export const openDocument = <
       keepEngineFocus(win, () => api.getFocusElement(), options.phone === true);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
       const shortcuts = followShortcuts(win);
-      const missingImages = createListeners<MissingImage[]>();
-      const pasting = trackPasting({ win, api: base }, (value) => dispatch({ type: "pasting", value }));
+      const isSheet = binding.format === EDITOR_FORMAT.cell;
+      const pasted = followPastedImages(win, base, options, isSheet, store, dispatch);
       // The event carries no value in word and slide; web-apps reads the flag on it.
       const readModified = () => {
         const undoneUnsent = holdsUnsent(store.get().session) && !api._haveChanges();
@@ -536,13 +563,13 @@ export const openDocument = <
         },
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,
-        onImagesMissing: missingImages.add,
+        onImagesMissing: pasted.onMissing,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
         exportPdf:
           saveFile && file.format === "pdf"
             ? fileExport(api, options, win, documentMedia, saveFile, binding.pdfA)
             : pdfExport(win, api, binding.printCommands, options.renderPdf, snapshot),
-        insertImage: insertImage(urls, options.images, pasting),
+        insertImage: insertImage(urls, options.images, pasted.pasting),
         runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
         focus: () => api.getFocusElement().focus(),
@@ -561,15 +588,7 @@ export const openDocument = <
       });
       base.asc_registerCallback("asc_onDocumentContentReady", () => {
         if (options.collaboration) startCoEditing(base);
-        takePastedImages({
-          win,
-          api: base,
-          images: options.mode === "view" ? undefined : options.images,
-          spreadsheet: binding.format === EDITOR_FORMAT.cell,
-          onMissing: missingImages.emit,
-          connection: (limitMs) => waitFor(store, (state) => state.document.connected, limitMs),
-          pasting,
-        });
+        pasted.start();
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).
         queueMicrotask(() => labelEngineInput(api.getFocusElement(), options.title));
