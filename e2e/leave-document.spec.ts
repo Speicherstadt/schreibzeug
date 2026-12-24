@@ -31,7 +31,7 @@ const open = async (page: Page, testInfo: TestInfo, name: string) => {
   await openOwnFolder(page, testInfo);
   await upload(page, join(import.meta.dirname, "../test-files", name), name);
   await openDocument(page, name, errors);
-  await expectEditorReady(page, errors);
+  return errors;
 };
 
 /** Ob das Element den Fokus hat und man es sieht: ein Umriss, der gezeichnet wird. */
@@ -51,9 +51,12 @@ const expectRing = async (target: Locator) => {
 
 for (const name of FILES)
   test(`in a narrow window F6 leads out of ${name} and back`, async ({ page }, testInfo) => {
-    await open(page, testInfo, name);
+    const errors = await open(page, testInfo, name);
     for (const width of [320, 639]) {
       await page.setViewportSize({ width, height: 640 });
+      // Schmal geöffnet, wie am Handy.
+      await page.reload();
+      await expectEditorReady(page, errors);
       await frame(page).click({ position: { x: 100, y: 120 } });
       await expect(engineInput(page)).toBeFocused();
       for (const key of ["F6", "Shift+F6"]) {
@@ -63,6 +66,14 @@ for (const name of FILES)
         await expect(engineInput(page)).toBeFocused();
       }
     }
+    // Ab 640 px stehen Menüs und Werkzeugleiste da, und F6 geht hindurch.
+    await page.setViewportSize({ width: 640, height: 640 });
+    await page.keyboard.press("F6");
+    await expectRing(menuTitle(page, "Datei"));
+    await page.keyboard.press("F6");
+    await expectRing(page.getByRole("toolbar").first().locator("button:focus"));
+    await page.keyboard.press("F6");
+    await expect(engineInput(page)).toBeFocused();
   });
 
 test("at 320 px a menu and saving work with the keyboard alone, and typing goes on at the cursor", async ({
