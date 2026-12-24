@@ -12,8 +12,16 @@ const NOT_ANSWERED =
   "Die Person hat dem Bearbeiten noch nicht zugestimmt; nichts geändert. Frag sie, bevor du es noch einmal versuchst.";
 // i18n-ignore: Antwort an den Assistenten
 const NO_TURN = "Der Auftrag kam nicht rechtzeitig an die Reihe; nichts geändert.";
+/** So lange wartet der Assistent auf ein Ergebnis; das SDK gibt nach 60 s selbst auf, ohne es zu erfahren. */
+const ANSWER_MS = 30_000;
+const STILL_RUNNING =
+  // i18n-ignore: Antwort an den Assistenten
+  "Der Auftrag ist noch nicht fertig und läuft weiter, sein Ergebnis ist offen: Sieh im Dokument nach, bei einem PDF im Ordner daneben, bevor du ihn wiederholst.";
 
 const refused = (text: string): AgentOutcome => ({ ok: false, text });
+
+const stillRunningAfter = (ms: number): Promise<AgentOutcome> =>
+  new Promise((resolve) => setTimeout(() => resolve(refused(STILL_RUNNING)), ms));
 
 type AgentJobs = {
   url: string;
@@ -60,7 +68,20 @@ export const takeJobs = ({ url, consent, decisions, answered, inTurn, execute }:
     inTurn(async () => {
       if (!notBegun.delete(id)) return;
       const mayRun = !needsConsent || (consent() === "allowed" && decisions() === decision);
-      reply(id, mayRun ? await execute(command) : refused(consent() === "declined" ? DECLINED : STOPPED));
+      if (!mayRun) {
+        reply(id, refused(consent() === "declined" ? DECLINED : STOPPED));
+        return;
+      }
+      // Zuerst der Auftrag, dann die Uhr: Rechnet die Engine am Stück, steht hier alles still, und danach
+      // zählt ihr Ergebnis, nicht die Zeit, die inzwischen vergangen ist.
+      const done = execute(command);
+      const overdue = stillRunningAfter(AGENT_JOB_TIMEOUT_MS);
+      // Ein großes PDF braucht auch ohne Fehler länger, da gilt nur die Frist des Servers.
+      const late = command.type === "exportPdf" ? overdue : stillRunningAfter(ANSWER_MS);
+      reply(id, await Promise.race([done, late]));
+      // Der nächste beginnt erst, wenn dieser fertig ist: Die Engine kann einen Auftrag verwerfen, der
+      // währenddessen kommt. Antwortet sie nie, geht es nach der Frist weiter.
+      await Promise.race([done, overdue]);
     });
   };
   // Ohne Verbindung hört der Assistent, dass der Tab weg ist; was noch wartet, liefe ohne sein Wissen.

@@ -250,6 +250,50 @@ describe("a job that changes nothing", () => {
   });
 });
 
+describe("a job that takes long", () => {
+  const seconds = (count: number) => act(async () => void (await vi.advanceTimersByTimeAsync(count * 1_000)));
+  /** Zwei Aufträge, der erste beginnt; `finish` lässt den, der gerade läuft, fertig werden. */
+  const twoJobs = async () => {
+    vi.useFakeTimers();
+    const replaced: string[] = [];
+    const saves: (() => void)[] = [];
+    await open({
+      matches: 1,
+      modified: false,
+      save: () => new Promise((resolve) => saves.push(() => resolve(true))),
+      onReplace: (text) => void replaced.push(text),
+    });
+    await send("1", "Eins");
+    await click("Erlauben");
+    await send("2", "Zwei");
+    return { replaced, finish: () => act(async () => saves.shift()?.()) };
+  };
+
+  it("is called open, not failed, and the next one waits until it is done", async () => {
+    const { replaced, finish } = await twoJobs();
+    await seconds(29);
+    expect(TestSocket.current.replies).toEqual([]);
+    await seconds(2);
+    expect(TestSocket.current.replies).toMatchObject([
+      { id: "1", ok: false, text: expect.stringMatching(/noch nicht fertig.*offen: Sieh im Dokument nach/) },
+    ]);
+    await seconds(30);
+    expect(replaced).toEqual(["Eins"]);
+    await finish();
+    expect(replaced).toEqual(["Eins", "Zwei"]);
+    await finish();
+    expect(TestSocket.current.replies.slice(1)).toMatchObject([{ id: "2", ok: true }]);
+  });
+
+  it("does not hold up the next ones for good when it never ends", async () => {
+    const { replaced } = await twoJobs();
+    await seconds(119);
+    expect(replaced).toEqual(["Eins"]);
+    await seconds(2);
+    expect(replaced).toEqual(["Eins", "Zwei"]);
+  });
+});
+
 describe("a job whose time is up", () => {
   const withdraw = (id: string) => act(async () => receive({ type: "withdraw", id }));
   const isAsking = () => document.querySelector("dialog")?.open ?? false;

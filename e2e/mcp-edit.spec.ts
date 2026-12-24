@@ -185,3 +185,39 @@ test("an MCP client learns that its change is not stored", async ({ page }, test
     .poll(async () => paragraphTexts(await storedXml(page, fileId))[0], { timeout: 30_000 })
     .toBe("Hallo Claude");
 });
+
+test("a job the engine computes for longer than 30 s is answered with what it did", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await page.getByRole("link", { name: "hello.docx", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const id = openFileId(page);
+  const token = await writeToken(page.request);
+  // Nur das erste Skript rechnet 35 s, bevor es etwas ändert.
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  await frame?.evaluate(() => {
+    type Editor = { callCommand: (script: string, ...rest: unknown[]) => unknown };
+    const { editor } = (window as unknown as { Asc: { editor: Editor } }).Asc;
+    const callCommand = editor.callCommand.bind(editor);
+    const wait = "(function () {\nvar end = Date.now() + 35000; while (Date.now() < end) {}\n";
+    editor.callCommand = (script, ...rest) => {
+      editor.callCommand = callCommand;
+      return callCommand(script.replace("(function () {\n", wait), ...rest);
+    };
+  });
+  const inserting = callTool(page.request, token, "insert_content", {
+    id,
+    markdown: "Von Claude",
+    position: "end",
+  });
+  await page.getByRole("button", { name: "Erlauben" }).click();
+  const answer = await inserting;
+  expect(answer.isError, answer.content[0]?.text).toBeFalsy();
+  const outline = await callTool(page.request, token, "outline", { id });
+  expect(outline.content[0]?.text).toContain("Von Claude");
+  const paragraphs = paragraphTexts(await storedXml(page, id));
+  expect(paragraphs.filter((text) => text === "Von Claude")).toHaveLength(1);
+});
