@@ -22,7 +22,7 @@ const refuse = (route: Route) =>
     body: JSON.stringify({ error: { kind: "internal", message: REASON } }),
   });
 
-/** Ob man das Element sieht, ohne zu scrollen: Was in seiner Mitte und an den Ecken liegt, ist es selbst. */
+/** Ob man das Element sieht, ohne zu scrollen: Was in seiner Mitte und an zwei Ecken liegt, ist es selbst. */
 const isInView = (element: Locator) =>
   element.evaluate((node) => {
     const { left, top, right, bottom } = node.getBoundingClientRect();
@@ -36,6 +36,8 @@ const isInView = (element: Locator) =>
       return hit !== null && node.contains(hit);
     });
   });
+
+const opacityOf = (element: Locator) => element.evaluate((node) => Number(getComputedStyle(node).opacity));
 
 for (const viewport of [
   { width: 375, height: 667 },
@@ -74,6 +76,9 @@ for (const viewport of [
     await expect(submit).toHaveAttribute("aria-disabled", "true");
     // `force`: Playwright wartete sonst, bis der Knopf nicht mehr `aria-disabled` ist.
     await submit.click({ force: true });
+    // Dass gesendet wird, sieht man am blassen Knopf und hört man.
+    await expect.poll(() => opacityOf(submit)).toBeLessThan(0.5);
+    await expect(dialog.getByRole("status").filter({ hasText: "Wird gesendet …" })).toHaveCount(1);
     await expect(submit).toBeFocused();
     release();
 
@@ -166,6 +171,65 @@ test("while the signature is on its way, nothing closes the dialog, and the draw
   await page.unroute("**/api/sign/*/sign");
   await finish.click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Unterschrieben");
+});
+
+test("without a network the dialog says so and is free again, and nothing is sent later", async ({
+  page,
+  context,
+}, testInfo) => {
+  const { dialog, finish } = await openSignDialog(page, testInfo);
+  await context.setOffline(true);
+  await finish.click();
+  await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toHaveCount(0);
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") sent.push(request.url());
+  });
+  await context.setOffline(false);
+  await page.waitForTimeout(1_000);
+  expect(sent.filter((url) => url.endsWith("/sign"))).toEqual([]);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Unterschrift erbeten");
+});
+
+test("in a browser that closes the dialog all the same, the failure is there on opening it again", async ({
+  page,
+}, testInfo) => {
+  const { dialog, finish } = await openSignDialog(page, testInfo);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/sign/*/sign", async (route) => {
+    await held;
+    await refuse(route);
+  });
+  await finish.click();
+  await expect(finish).toHaveAttribute("aria-busy", "true");
+  // Wie Chrome vor 134: Es kennt `closedby` nicht, und das zweite Escape übergeht `cancel`.
+  await dialog.evaluate((element) => element.removeAttribute("closedby"));
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  const open = page.getByRole("button", { name: "Unterschreiben …" });
+  await expect(open).toBeDisabled();
+  release();
+  await expect(open).toBeEnabled();
+  await open.click();
+  await expect(dialog.getByRole("alert")).toHaveText(REASON);
+});
+
+test("on a very low screen the buttons do not cover the pad", async ({ page }, testInfo) => {
+  const { dialog, finish } = await openSignDialog(page, testInfo);
+  await page.route("**/api/sign/*/sign", refuse);
+  await finish.click();
+  await expect(dialog.getByRole("alert")).toHaveText(REASON);
+  // 1280 × 1024 bei 400 % (WCAG 1.4.10).
+  await page.setViewportSize({ width: 320, height: 256 });
+  const pad = dialog.getByTestId("signature-pad");
+  await pad.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  expect(await isInView(pad)).toBe(true);
 });
 
 test("once it failed, the dialog closes again as before", async ({ page }, testInfo) => {
