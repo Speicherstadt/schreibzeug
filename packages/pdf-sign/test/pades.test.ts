@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import forge from "node-forge";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { checkSignatures, readIdentity, type SigningIdentity, signPdf } from "../src";
 import { makeP12 } from "./identity";
 import { openssl, tempDir } from "./openssl";
@@ -24,6 +24,10 @@ beforeAll(async () => {
   anna = read.value;
   mallory = certificateFor("Mallory", anna.certificate.publicKey as forge.pki.rsa.PublicKey);
 }, 60_000);
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const certificateFor = (name: string, publicKey: forge.pki.rsa.PublicKey) => {
   const issuer = forge.pki.rsa.generateKeyPair({ bits: 2048 });
@@ -112,10 +116,24 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
     expect(checkSignatures(pdf)[0]).toMatchObject({ signer: "Anna Berger", intact: true });
   });
 
+  it("holds without WebCrypto too, as in a browser without HTTPS", async () => {
+    vi.stubGlobal("crypto", undefined);
+    const pdf = await sign(anna);
+    vi.unstubAllGlobals();
+    verifyWithOpenssl(pdf);
+  });
+
   it("is read back with its claimed time from /M", async () => {
     expect(checkSignatures(await sign(anna))).toMatchObject([
       { signer: "Anna Berger", signedAt: date, intact: true, coversWholeFile: true, problem: null },
     ]);
+  });
+
+  it("gives no time when /M names a day that does not exist (ISO 32000-1, 7.9.4: months 01 to 12)", async () => {
+    // Gleich lang; ein ungültiges Date ließe Ansicht und MCP beim Formatieren werfen.
+    const text = latin1(await sign(anna)).replace("(D:20261224101500Z)", "(D:20261324101500Z)");
+    const [check] = checkSignatures(Uint8Array.from(text, (char) => char.charCodeAt(0)));
+    expect(check).toMatchObject({ signer: "Anna Berger", signedAt: null });
   });
 
   it("still reads the signatures from before, adbe.pkcs7.detached with signing-time, here from OpenSSL", async () => {
@@ -129,13 +147,6 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
     writeFileSync(join(dir, "anna.key"), forge.pki.privateKeyToPem(anna.key));
     const before = Math.floor(Date.now() / 1000) * 1000;
     openssl(
-  it("gives no time when /M names a day that does not exist (ISO 32000-1, 7.9.4: months 01 to 12)", async () => {
-    // Gleich lang; ein ungültiges Date ließe Ansicht und MCP beim Formatieren werfen.
-    const text = latin1(await sign(anna)).replace("(D:20261224101500Z)", "(D:20261324101500Z)");
-    const [check] = checkSignatures(Uint8Array.from(text, (char) => char.charCodeAt(0)));
-    expect(check).toMatchObject({ signer: "Anna Berger", signedAt: null });
-  });
-
       dir,
       ...["cms", "-sign", "-binary", "-md", "sha256", "-in", "data", "-outform", "DER", "-out", "sig.der"],
       ...["-signer", "anna.pem", "-inkey", "anna.key"],

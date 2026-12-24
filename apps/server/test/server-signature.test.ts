@@ -253,6 +253,20 @@ describe("a certificate that is not valid now", () => {
     expect((await sign(request, 0)).status).toBe(200);
   });
 
+  it("does not sign with one that is not valid yet either", async () => {
+    const early = createServerSignature({
+      identity: await identityFrom("Zu früh", {
+        notBefore: new Date(Date.now() + day),
+        notAfter: new Date(Date.now() + 2 * day),
+      }),
+      log,
+    });
+    expect(await early.sign(formular, { reason: "", date: new Date() })).toMatchObject({
+      ok: false,
+      error: { code: "signing_certificate_expired" },
+    });
+  });
+
   it("lets no request begin that no one could complete", async () => {
     const file = await upload("Ohne Zertifikat.pdf");
     await withSignature(await expired(), async () => {

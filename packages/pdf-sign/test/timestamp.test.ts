@@ -52,6 +52,28 @@ describe("a timestamp (RFC 3161)", () => {
     }
   });
 
+  it("takes a token that was granted with modifications (RFC 3161, 2.4.2: PKIStatus 1)", () => {
+    const query = timestampQuery(signature);
+    const reply = rsa.reply(query.der);
+    // TimeStampResp 30 82 LL LL, PKIStatusInfo 30 03, status 02 01 00; der Status ist nicht signiert.
+    expect([...reply.subarray(4, 9)]).toEqual([0x30, 3, 2, 1, 0]);
+    reply[8] = 1;
+    expect(readTimestampReply(reply, signature, query.nonce).ok).toBe(true);
+  });
+
+  it("takes a token whose hash algorithm carries NULL as parameters (RFC 5754, 2: MUST accept)", () => {
+    const query = timestampQuery(signature);
+    // OpenSSL übernimmt den Algorithmus aus der Anfrage: Mit NULL gefragt, steht NULL im Token.
+    const oid = "0609608648016503040201";
+    const asked = Buffer.from(query.der).toString("hex");
+    const [, version = "", rest = ""] = new RegExp(`^30..(020101)302f300b${oid}(.*)$`).exec(asked) ?? [];
+    const body = `${version}3031300d${oid}0500${rest}`;
+    const length = (body.length / 2).toString(16).padStart(2, "0");
+    const reply = rsa.reply(new Uint8Array(Buffer.from(`30${length}${body}`, "hex")));
+    expect(Buffer.from(reply).toString("hex")).toContain(`300d${oid}05000420`);
+    expect(readTimestampReply(reply, signature, query.nonce).ok).toBe(true);
+  });
+
   it("rejects a token for something else, for another request, a changed one and a refusal", () => {
     const query = timestampQuery(signature);
     const reply = rsa.reply(query.der);
