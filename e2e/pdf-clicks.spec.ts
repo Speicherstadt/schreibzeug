@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
-import { PDFDocument } from "pdf-lib";
+import { expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
+import { PDFDocument, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
   credentialsFor,
@@ -11,6 +11,7 @@ import {
   signIn,
   upload,
 } from "./app";
+import { pagePoint } from "./pdf-page";
 
 /**
  * Klicks in ein PDF, die warten müssen (packages/editor-core/src/pdf-paint.ts): bis die Engine
@@ -20,11 +21,13 @@ import {
 /** Die Mitten zweier Kästchen auf der ersten Seite, in PDF-Punkten von links unten. */
 const BOXES = { a: [400, 640], b: [400, 540] } as const;
 const NAME_FIELD = [240, 716] as const;
+const EMPTY = [500, 790] as const;
 
 type Pdf = {
   activeForm: { GetFullName(): string } | null;
-  widgets: Array<{ GetFullName(): string; IsChecked?(): boolean }>;
-  Viewer: { paint(before: null, after: () => void): void };
+  widgets: Array<{ GetFullName(): string; IsChecked?(): boolean; GetValue(): string }>;
+  Viewer: { paint(before: null, after: () => void): void; canInteract(): boolean };
+  fontLoader: { isFontLoadInProgress(): boolean };
   CollaborativeEditing: { Get_GlobalLock(): boolean; Is_SingleUser(): boolean };
 };
 type PdfFrame = { Asc: { editor: { getPDFDoc(): Pdf } } };
@@ -76,12 +79,20 @@ const paintTwice = async (page: Page) =>
       }),
   );
 
-/** Wo ein Punkt der ersten Seite im Fenster ist (pdf.spec.ts onPage). */
+/** Wo ein Punkt der ersten Seite im Fenster ist, wie page.mouse ihn nimmt. */
 const onPage = async (page: Page, [x, y]: readonly [number, number]) => {
-  const box = await page.getByTestId("engine-frame").boundingBox();
-  if (!box) throw new Error("The engine frame is not visible.");
-  const scale = (box.width - 180 - 40 - 14) / 595;
-  return [box.x + 200 + x * scale, box.y + 20 + (842 - y) * scale] as const;
+  const point = await pagePoint(page, x, y);
+  return [point.x, point.y] as const;
+};
+
+/** Lädt ein PDF hoch und öffnet es. */
+const openPdf = async (page: Page, testInfo: TestInfo, pdf: Uint8Array) => {
+  const path = testInfo.outputPath("formular.pdf");
+  await writeFile(path, pdf);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, path, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
 };
 
 const openBoxes = async (page: Page, testInfo: TestInfo) => {
@@ -91,12 +102,7 @@ const openBoxes = async (page: Page, testInfo: TestInfo) => {
       .getForm()
       .createCheckBox(name)
       .addToPage(pdf.getPage(0), { x: x - 15, y: y - 15, width: 30, height: 30 });
-  const path = testInfo.outputPath("formular.pdf");
-  await writeFile(path, await pdf.save());
-  const errors = collectErrors(page);
-  await openOwnFolder(page, testInfo);
-  await upload(page, path, "formular.pdf");
-  await openDocument(page, "formular.pdf", errors);
+  await openPdf(page, testInfo, await pdf.save());
 };
 
 test("what waits for the drawing is kept when the next drawing is already due", async ({
@@ -107,12 +113,14 @@ test("what waits for the drawing is kept when the next drawing is already due", 
   expect(await paintTwice(page)).toBe(true);
 });
 
-/** Klickt in Kästchen a, während die Engine zu zweit auf eine Antwort des Relays wartet. */
-const tickWhileWaiting = async (page: Page, browser: Browser, testInfo: TestInfo) => {
-  // Eine langsame Leitung: Jede Antwort des Relays kommt später.
+test("a click while the relay has not answered a lock hits nothing, also not where the mouse went", async ({
+  page,
+  browser,
+}, testInfo) => {
+  // Eine langsame Leitung: Jede Antwort des Relays kommt später, lange nach dem nächsten Zeichnen.
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
     const server = socket.connectToServer();
-    server.onMessage((message) => void setTimeout(() => socket.send(message), 400));
+    server.onMessage((message) => void setTimeout(() => socket.send(message), 1_000));
   });
   await openBoxes(page, testInfo);
   // Erst zu zweit fragt die Engine nach Sperren.
@@ -130,25 +138,73 @@ const tickWhileWaiting = async (page: Page, browser: Browser, testInfo: TestInfo
   await page.keyboard.type("A");
   await expect.poll(() => isLocked(page), { intervals: [10] }).toBe(true);
   await page.mouse.click(...(await onPage(page, BOXES.a)));
-  return context;
-};
-
-test("a click that waits for the relay ticks the box it hit", async ({ page, browser }, testInfo) => {
-  const context = await tickWhileWaiting(page, browser, testInfo);
   await page.mouse.move(...(await onPage(page, BOXES.b)));
-  await expect.poll(() => ticked(page)).toEqual(["a"]);
+  await expect.poll(() => isLocked(page)).toBe(false);
+  expect(await paintTwice(page)).toBe(true);
+  expect(await ticked(page)).toEqual([]);
+  // Danach zählt ein Klick wieder. „name“ zu verlassen holt selbst eine Sperre, deshalb zuerst daneben.
+  await page.mouse.click(...(await onPage(page, EMPTY)));
+  await expect.poll(() => isLocked(page)).toBe(false);
+  await page.mouse.click(...(await onPage(page, BOXES.b)));
+  await expect.poll(() => ticked(page)).toEqual(["b"]);
   await context.close();
 });
 
-test("a click that waits for the relay ticks the box it hit after the page scrolled", async ({
+const CITY = "Anna Berger aus Hamburg";
+
+/** Ein leeres Feld „name“ und „ort“ mit Text in Calibri, dessen Schrift erst beim Klick lädt. */
+const formInCalibri = async () => {
+  const pdf = await PDFDocument.create();
+  const sheet = pdf.addPage([595, 842]);
+  const form = pdf.getForm();
+  form.createTextField("name").addToPage(sheet, { x: 70, y: 700, width: 400, height: 30 });
+  const city = form.createTextField("ort");
+  city.setText(CITY);
+  city.addToPage(sheet, { x: 70, y: 640, width: 400, height: 30 });
+  await pdf.flush();
+  form.updateFieldAppearances();
+  const calibri = { Type: "Font", Subtype: "TrueType", BaseFont: "Calibri", Encoding: "WinAnsiEncoding" };
+  const fonts = {
+    Calibri: pdf.context.register(pdf.context.obj(calibri)),
+    Helvetica: form.getDefaultFont().ref,
+  };
+  form.acroForm.dict.set(PDFName.of("DR"), pdf.context.obj({ Font: fonts }));
+  for (const { dict } of [city.acroField, ...city.acroField.getWidgets()])
+    dict.set(PDFName.of("DA"), PDFString.of("/Calibri 18 Tf 0 g"));
+  return pdf.save({ updateFieldAppearances: false });
+};
+
+/** Was im Feld „ort“ steht, ob noch eine Schrift lädt und ob die Engine Klicks annimmt (pdf/src/viewer.js). */
+const cityField = async (page: Page) =>
+  (await engineFrame(page)).evaluate(() => {
+    const pdf = (window as unknown as PdfFrame).Asc.editor.getPDFDoc();
+    return {
+      text: pdf.widgets.find((widget) => widget.GetFullName() === "ort")?.GetValue(),
+      isLoading: pdf.fontLoader.isFontLoadInProgress(),
+      isReady: pdf.Viewer.canInteract(),
+    };
+  });
+
+test("a click into a field whose font still loads puts the cursor where it was made", async ({
   page,
-  browser,
 }, testInfo) => {
-  const context = await tickWhileWaiting(page, browser, testInfo);
-  // Vier Schritte zu 45 px: Danach liegt Kästchen b dort, wo a war.
-  for (let step = 0; step < 4; step++) await page.mouse.wheel(0, 45);
-  await expect.poll(() => ticked(page)).toEqual(["a"]);
-  await context.close();
+  await openPdf(page, testInfo, await formInCalibri());
+  await page.mouse.click(...(await onPage(page, [200, 715])));
+  await expect.poll(() => openField(page)).toBe("name");
+  await page.keyboard.type("A");
+  await expect.poll(async () => (await cityField(page)).isReady).toBe(true);
+  await page.route(/\/fonts\//, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.continue();
+  });
+  // Das Verlassen von „name“ zeichnet, während die Schrift von „ort“ lädt; die Maus geht weiter.
+  await page.mouse.click(...(await onPage(page, [73, 655])));
+  expect((await cityField(page)).isLoading).toBe(true);
+  await page.mouse.move(...(await onPage(page, [440, 655])));
+  await expect.poll(() => openField(page)).toBe("ort");
+  await expect.poll(async () => (await cityField(page)).isReady).toBe(true);
+  await page.keyboard.type("X");
+  await expect.poll(async () => (await cityField(page)).text).toBe(`X${CITY}`);
 });
 
 test("a click without a connection is not made up for later, somewhere else", async ({ page }, testInfo) => {
