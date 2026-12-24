@@ -314,6 +314,20 @@ describe("eine verlassene Sitzung ohne Neustart", () => {
     expect(s.hub.begin(file, { ...save, index: 0 })).toBe(false);
   });
 
+  it("nimmt es auch an, wenn nur noch jemand zum Ansehen da ist: Der speichert nichts nach", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    const ben = await s.join(file, BEN);
+    s.setAccess((_, user) => ({ version: 5, role: user === CARLA.id ? "view" : "edit" }));
+    await s.join(file, CARLA);
+    s.hub.message(anna.id, change(["a1"]));
+    const save = { baseVersion: 5, index: 1, key: anna.key, member: anna.id };
+    s.hub.message(ben.id, change(["b1"]));
+    s.hub.close(anna.id);
+    s.hub.close(ben.id);
+    expect(s.hub.begin(file, save)).toBe(true);
+  });
+
   it("nimmt ein Speichern an, während dessen die Verbindung kurz weg war und wiederkam", async () => {
     const file = s.addFile();
     const anna = await s.join(file, ANNA);
