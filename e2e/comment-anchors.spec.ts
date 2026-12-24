@@ -15,6 +15,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
+import { engineFrame } from "./engine-failure";
 import { solidPng } from "./png";
 
 /**
@@ -112,6 +113,34 @@ const toStart = async (page: Page) => {
   await page.bringToFront();
   await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
   await page.keyboard.press("Control+Home");
+};
+
+/** Klickt auf die n-te Zeichnung (word/Drawing/DrawingDocument.js ConvertCoordsToCursorWR); nur für Tests. */
+const clickDrawing = async (page: Page, index = 0) => {
+  await page.bringToFront();
+  const position = await (await engineFrame(page)).evaluate((nth) => {
+    type Transform = Record<"TransformPointX" | "TransformPointY", (x: number, y: number) => number>;
+    type Shape = { transform: Transform; extX: number; extY: number };
+    type Drawing = { GraphicObj: Shape };
+    type Logic = {
+      GetAllDrawingObjects(): Drawing[];
+      DrawingDocument: {
+        ConvertCoordsToCursorWR(x: number, y: number, page: number): { X: number; Y: number };
+      };
+    };
+    const { editor } = window as unknown as { editor: { WordControl: { m_oLogicDocument: Logic } } };
+    const logic = editor.WordControl.m_oLogicDocument;
+    const { transform, extX, extY } = (logic.GetAllDrawingObjects()[nth] as Drawing).GraphicObj;
+    // Millimeter; ein neues Textfeld reicht unter den Fensterrand.
+    const [x, y] = [Math.min(extX / 2, 8), Math.min(extY / 2, 8)];
+    const at = logic.DrawingDocument.ConvertCoordsToCursorWR(
+      transform.TransformPointX(x, y),
+      transform.TransformPointY(x, y),
+      0,
+    );
+    return { x: at.X, y: at.Y };
+  }, index);
+  await page.getByTestId("engine-frame").click({ position });
 };
 
 /** Kommentiert über das Menü, wo der Cursor steht. */
@@ -237,4 +266,22 @@ test("someone else's comment in an empty paragraph keeps its place when answered
   await cards(page).getByRole("button", { name: "Als erledigt markieren" }).click();
   await save(page);
   expect(await storedComments(page, fileId)).toEqual({ placed: [true, true], onDocument: 0 });
+});
+
+test("a comment on a picture in a text box does not land elsewhere in the text", async ({
+  page,
+}, testInfo) => {
+  const fileId = await openEmpty(page, testInfo);
+  await pick(page, "Einfügen", "Textfeld");
+  await insertImageFromMenu(page, solidPng(40, 20, [200, 30, 30]));
+  await toStart(page);
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Ganz woanders");
+  await clickDrawing(page, 1);
+  await comment(page, "Zum Bild");
+  await save(page);
+  const xml = strFromU8(unzipSync(await storedDocx(page, fileId))["word/document.xml"] as Uint8Array);
+  const commented = xml.match(/<w:commentRangeStart [\s\S]*<w:commentRangeEnd /)?.[0] ?? "keine Marken";
+  expect(commented).toContain("<w:drawing>");
 });
