@@ -1,12 +1,14 @@
-import type { SearchCommands, SearchQuery, SearchState } from "@schreibzeug/editor-core";
+import type { FindCommands, SearchCommands, SearchQuery, SearchState } from "@schreibzeug/editor-core";
 import { CaseSensitive, ChevronDown, ChevronUp, WholeWord, X } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 import type { SearchMode } from "./use-search-bar";
 
 export type SearchBarProps = {
-  search: SearchCommands | null;
+  /** A PDF offers finding only (`canReplace` is false then). */
+  search: SearchCommands | FindCommands | null;
   state: SearchState;
   /** "replace" shows the second row; someone who may only look gets "find" only. */
   mode: SearchMode;
@@ -16,9 +18,6 @@ export type SearchBarProps = {
   onModeChange: (mode: SearchMode) => void;
   onClose: () => void;
 };
-
-const inputClass =
-  "h-8 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 text-sm outline-none focus:border-[var(--foreground)]";
 
 /** "2 von 5", "Keine Treffer", or how many were replaced. */
 const resultText = ({ current, total, replaced }: SearchState, text: string): string => {
@@ -92,7 +91,7 @@ export const SearchBar = ({
   // search that is still waiting runs first.
   const searched = () => {
     if (cancelSearch()) search?.find(query, true);
-    return search;
+    return search && "replace" in search ? search : null;
   };
   const replace = () => searched()?.replace(query, replacement);
   const replaceAll = () => searched()?.replaceAll(query, replacement);
@@ -105,7 +104,7 @@ export const SearchBar = ({
       className="absolute top-3 right-4 z-10 flex w-[min(26rem,calc(100%-2rem))] flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 shadow-lg"
     >
       <div className="flex items-center gap-1">
-        <input
+        <Input
           ref={input}
           aria-label={m.common_find()}
           placeholder={m.common_find()}
@@ -114,7 +113,8 @@ export const SearchBar = ({
           onKeyDown={(event) => {
             if (event.key === "Enter") go(!event.shiftKey);
           }}
-          className={inputClass}
+          height="sm"
+          className="flex-1"
         />
         <span
           data-testid="search-result"
@@ -167,7 +167,7 @@ export const SearchBar = ({
       </div>
       {canReplace && mode === "replace" && (
         <div className="flex items-center gap-1">
-          <input
+          <Input
             aria-label={m.search_bar_replace_with()}
             placeholder={m.search_bar_replace_with()}
             value={replacement}
@@ -175,7 +175,8 @@ export const SearchBar = ({
             onKeyDown={(event) => {
               if (event.key === "Enter") replace();
             }}
-            className={inputClass}
+            height="sm"
+            className="flex-1"
           />
           <Button variant="outline" disabled={!query.text} onClick={replace}>
             {m.common_replace()}

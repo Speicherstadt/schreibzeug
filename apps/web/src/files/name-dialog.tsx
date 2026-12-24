@@ -4,6 +4,7 @@ import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
 
 export type NameDialogProps = {
   open: boolean;
@@ -61,7 +62,7 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialog
     >
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{label}</span>
-        <input
+        <Input
           onFocus={(event) => {
             const input = event.currentTarget;
             requestAnimationFrame(() => selectBaseName(input));
@@ -75,7 +76,6 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialog
           }}
           aria-invalid={error !== null}
           aria-describedby={error ? "name-error" : undefined}
-          className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-[var(--danger)]"
         />
       </label>
       {error && (
