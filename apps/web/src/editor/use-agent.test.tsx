@@ -86,17 +86,16 @@ const open = (document: OpenDocument) =>
     ),
   );
 
-/** Der Assistent will „Alt“ durch diesen Text ersetzen. */
-const send = (id: string, replace: string) =>
-  act(async () => {
-    const command = { type: "replaceText", search: "Alt", replace, matchCase: true };
-    void TestSocket.current.onmessage?.({ data: JSON.stringify({ type: "job", id, command }) });
-  });
+const receive = (request: object) => void TestSocket.current.onmessage?.({ data: JSON.stringify(request) });
 
-const click = (label: string) =>
-  act(async () =>
-    [...document.querySelectorAll("button")].find(({ textContent }) => textContent === label)?.click(),
-  );
+/** Der Assistent will „Alt“ durch diesen Text ersetzen. */
+const replaceWith = (replace: string) => ({ type: "replaceText", search: "Alt", replace, matchCase: true });
+const send = (id: string, replace: string) =>
+  act(async () => receive({ type: "job", id, command: replaceWith(replace) }));
+
+const buttonFor = (label: string) =>
+  [...document.querySelectorAll("button")].find(({ textContent }) => textContent === label);
+const click = (label: string) => act(async () => buttonFor(label)?.click());
 
 /** Was der Assistent auf „Suchen und Ersetzen“ hört, nachdem die Person es erlaubt hat. */
 const replyTo = async (document: OpenDocument) => {
@@ -197,10 +196,7 @@ describe("a job that changes nothing", () => {
 });
 
 describe("a job whose time is up", () => {
-  const withdraw = (id: string) =>
-    act(async () => {
-      void TestSocket.current.onmessage?.({ data: JSON.stringify({ type: "withdraw", id }) });
-    });
+  const withdraw = (id: string) => act(async () => receive({ type: "withdraw", id }));
   const isAsking = () => document.querySelector("dialog")?.open ?? false;
   const opened = async (save = async () => true) => {
     const replaced: string[] = [];
@@ -265,6 +261,25 @@ describe("a job whose time is up", () => {
     expect(replaced).toEqual(["Zwei"]);
     vi.restoreAllMocks();
   });
+
+  // Der Klick kommt vor dem Zeichnen: Zu sehen ist noch die Rückfrage, die gerade zurückgenommen wurde.
+  for (const label of ["Erlauben", "Ablehnen"])
+    it(`does not take a late click on „${label}“ for the answer to the next question`, async () => {
+      const replaced = await opened();
+      await send("1", "Eins");
+      const late = buttonFor(label);
+      await act(async () => {
+        receive({ type: "withdraw", id: "1" });
+        late?.click();
+        receive({ type: "job", id: "2", command: replaceWith("Zwei") });
+        late?.click();
+      });
+      expect(isAsking()).toBe(true);
+      expect(replaced).toEqual([]);
+      expect(TestSocket.current.replies).toMatchObject([{ id: "1", ok: false }]);
+      await click("Erlauben");
+      expect(replaced).toEqual(["Zwei"]);
+    });
 
   it("is not done once the document is closed, even with a late consent", async () => {
     const replaced = await opened();
