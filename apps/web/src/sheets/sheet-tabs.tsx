@@ -11,7 +11,7 @@ export type SheetTabsProps = {
   sheets: SheetTab[];
   active: number;
   commands: SheetCommands | null;
-  /** Nur ansehen: Blätter wechseln, sonst nichts. */
+  /** Nur ansehen, oder die Engine ist ausgefallen: Blätter wechseln, sonst nichts. */
   readOnly: boolean;
 };
 
@@ -68,7 +68,7 @@ export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps
               label: m.common_delete(),
               danger: true,
               onSelect: () => {
-                if (commands && !commands.remove()) setProblem(m.sheet_tabs_last_sheet());
+                if (!locked && !commands.remove()) setProblem(m.sheet_tabs_last_sheet());
               },
             },
           ],
@@ -77,7 +77,7 @@ export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps
         <EllipsisVertical size={16} />
       </MenuButton>
       <RenameDialog
-        open={renaming}
+        open={renaming && !locked}
         name={sheets[active]?.name ?? ""}
         onRename={(name) => commands?.rename(name) ?? false}
         onClose={() => setRenaming(false)}
