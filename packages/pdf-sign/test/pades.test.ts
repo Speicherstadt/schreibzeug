@@ -129,6 +129,13 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
     writeFileSync(join(dir, "anna.key"), forge.pki.privateKeyToPem(anna.key));
     const before = Math.floor(Date.now() / 1000) * 1000;
     openssl(
+  it("gives no time when /M names a day that does not exist (ISO 32000-1, 7.9.4: months 01 to 12)", async () => {
+    // Gleich lang; ein ungültiges Date ließe Ansicht und MCP beim Formatieren werfen.
+    const text = latin1(await sign(anna)).replace("(D:20261224101500Z)", "(D:20261324101500Z)");
+    const [check] = checkSignatures(Uint8Array.from(text, (char) => char.charCodeAt(0)));
+    expect(check).toMatchObject({ signer: "Anna Berger", signedAt: null });
+  });
+
       dir,
       ...["cms", "-sign", "-binary", "-md", "sha256", "-in", "data", "-outform", "DER", "-out", "sig.der"],
       ...["-signer", "anna.pem", "-inkey", "anna.key"],
