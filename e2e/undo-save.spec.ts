@@ -237,13 +237,15 @@ test("Zu zweit, eine macht rückgängig, der andere tippt", async ({ page, brows
   const { errors, fileId, has } = await typed(word, page, testInfo);
   const ben = await openAs(browser, page.url(), testInfo);
   await page.bringToFront();
-  await word.type(page, "Anna ");
-  await expectStored(page, () => has("Anna"));
+  // Eine Taste: Zu zweit ist jedes Senden ein eigener Schritt für „Rückgängig“ (sdkjs
+  // common/collaborativeHistory.js AddOwnChanges), und mehrere verteilten sich auf zwei.
+  await word.type(page, "Q");
+  await expectStored(page, () => has("Q"));
 
   await button(page, "Rückgängig");
   await ben.page.bringToFront();
   await word.type(ben.page, "Ben ");
-  await expectStored(page, async () => (await has("Ben")) && !(await has("Anna")));
+  await expectStored(page, async () => (await has("Ben")) && !(await has("Q")));
   await expect(ben.page.getByTestId("editor-status")).toHaveText("Gespeichert");
   await expectQuiet(page, fileId);
   await expect(ben.page.getByTestId("editor-status")).toHaveText("Gespeichert");
