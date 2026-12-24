@@ -86,8 +86,8 @@ surface they appear on, light and dark, the desktop app's start page included, a
 `red-*` or `amber-*` class in the components.
 
 `e2e/field-errors.spec.ts` checks in three dialogs that an invalid field is described by its message, so
-that it is read out again on coming back to the field, and that the main button has a visible edge in
-forced colours (the contrast mode of the system).
+that it is read out again on coming back to the field, and that main buttons and the current place in the
+navigation have a visible edge in forced colours (the contrast mode of the system).
 
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
