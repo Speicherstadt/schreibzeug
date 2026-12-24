@@ -143,8 +143,19 @@ describe("undoBehindField", () => {
       { needsCommit: true, shown: "" },
       { needsCommit: true, shown: undefined, value: "Kiel" },
       { needsCommit: false, shown: "1.234,00", value: "1234" },
+      // So liest die Engine Umbrüche und Tabulatoren aus dem Feld (word/Editor/Paragraph.js GetText).
+      { needsCommit: true, shown: "Zeile 1\rZeile 2", value: "Zeile 1\nZeile 2" },
+      { needsCommit: true, shown: "Zeile 1\r\rZeile 2", value: "Zeile 1\r\nZeile 2" },
+      { needsCommit: true, shown: "Ort Datum", value: "Ort\tDatum" },
     ])
       expect(undoIn("form", situation)).toEqual(["commit false", "leave", "undo"]);
+  });
+
+  it("goes on after a click on a button, which has no value", () => {
+    const { doc, steps } = engineIn("form", { writesInto: "document" });
+    Object.assign(doc.activeForm as object, { GetValue: undefined });
+    doc.DoUndo();
+    expect(steps.at(-1)).toBe("undo in document");
   });
 
   it("takes back a deletion the relay refused, not what was typed", () => {
