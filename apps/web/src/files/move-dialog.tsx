@@ -79,11 +79,16 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         <Button
           variant="primary"
           disabled={folderId === node.parentId || move.isPending}
-          onClick={async () => {
-            await move.mutateAsync([folderId]);
-            succeeded();
-            onClose();
-          }}
+          onClick={() =>
+            move.mutateAsync([folderId]).then(
+              () => {
+                succeeded();
+                onClose();
+              },
+              // Steht als `move.error` über den Knöpfen.
+              () => {},
+            )
+          }
         >
           {m.move_dialog_move_here()}
         </Button>
