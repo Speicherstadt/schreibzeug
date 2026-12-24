@@ -131,6 +131,29 @@ test("a failure still shows when the dialog was closed before the answer", async
   await expect(accountRow(page, benEmail)).toBeVisible();
 });
 
+test("a double click deletes once and reports no error", async ({ page, browser }, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  const answers: number[] = [];
+  page.on("response", (reply) => {
+    if (/\/api\/admin\/accounts\/[^/]+\/delete$/.test(reply.url())) answers.push(reply.status());
+  });
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
+  await dialog.getByRole("button", { name: "Alles löschen" }).dblclick();
+  await expect(accountRow(page, benEmail)).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  // Ein zweiter Aufruf fände das Konto nicht mehr und meldete das als Fehler, obwohl es gelöscht ist.
+  await expect.soft(accountsSection(page).getByRole("alert")).toHaveCount(0);
+  expect(answers).toEqual([200]);
+});
+
 test("an admin deletes their own account and lands on the sign-in page", async ({ page }, testInfo) => {
   const admin = credentialsFor(testInfo);
   await signUp(page, admin);
