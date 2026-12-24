@@ -1144,7 +1144,7 @@
   "sign_page_signed_title": "Signed",
   "sign_page_declined_title": "Declined",
   "sign_page_invalid_title": "Link not valid",
-  "sign_page_invalid_hint": "Ask the person who asked you to sign for a new link.",
+  "sign_page_invalid_hint": "If you have already signed or declined, there is nothing more to do. Otherwise ask the person who asked you to sign for a new link.",
   "sign_page_signed_next": "{requester} gets the signed PDF once everyone has signed.",
   "sign_page_signing_as": "You sign as {name}.",
   "pdf_menus_request_signatures": "Request signatures…",
