@@ -4,6 +4,8 @@
   --foreground: #09090b;
   --muted: #71717a;
   --border: #e4e4e7;
+  /* Wie in apps/web/src/styles.css; apps/web/theme.test.ts hält beide gleich. */
+  --danger: #b91c1c;
   font-family: system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -12,6 +14,7 @@
     --foreground: #fafafa;
     --muted: #a1a1aa;
     --border: #27272a;
+    --danger: #f87171;
   }
 }
 body {
@@ -67,7 +70,7 @@ button {
   cursor: pointer;
 }
 #error {
-  color: #dc2626;
+  color: var(--danger);
 }
 #recent {
   list-style: none;
