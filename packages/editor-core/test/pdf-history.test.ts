@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commentsOfDocument, undoBehindField } from "../src/pdf-history";
+import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "../src/pdf-history";
 import { fakeCommentData } from "./fake-engine";
 
 const DOCUMENT = { of: "document" };
@@ -96,5 +96,23 @@ describe("undoBehindField", () => {
       { alone: true },
     ])
       expect(undoIn("form", situation)).toEqual(["undo"]);
+  });
+});
+
+describe("recordOnlyOwnSteps", () => {
+  it("keeps the changes of others out of the field's history while it applies them", () => {
+    const steps: string[] = [];
+    const doc = {
+      LocalHistory: { TurnOff: () => steps.push("off"), TurnOn: () => steps.push("on") },
+      CollaborativeEditing: {
+        Apply_Changes: (done: () => void) => {
+          done();
+          throw new Error("engine");
+        },
+      },
+    };
+    recordOnlyOwnSteps(doc as never);
+    expect(() => doc.CollaborativeEditing.Apply_Changes(() => steps.push("applied"))).toThrow("engine");
+    expect(steps).toEqual(["off", "applied", "on"]);
   });
 });

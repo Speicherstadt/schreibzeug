@@ -214,3 +214,24 @@ test("undo takes back the value of a field that is open again, and the field goe
   expect(form.getTextField("name").getText()).toBe("Berta");
   expect(engineErrors()).toEqual([]);
 });
+
+test("undoing what was typed into the open field leaves the reply someone else wrote meanwhile", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, engineErrors, fileId } = await openTogether(page, browser, testInfo);
+  await addNote(page, "Stimmt der Ort?");
+  await expect(count(ben)).toHaveText("1");
+  await openNameField(page);
+  await typeIntoName(page, "", "A");
+  await card(ben).getByRole("textbox").fill("Ja, stimmt");
+  await cardAction(ben, "Antworten").click();
+  await expect(card(page)).toContainText("Ja, stimmt");
+
+  await history(page, "Rückgängig").click();
+  await expect.poll(async () => (await fieldState(page)).name).toBe("");
+  await expect(card(page)).toContainText("Ja, stimmt");
+  await save(page);
+  expect(await storedNotes(page, fileId)).toContain("Ja, stimmt");
+  expect(engineErrors()).toEqual([]);
+});
