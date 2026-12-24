@@ -139,8 +139,8 @@ In the editor, the relay takes the role for each connection from the database. A
 `mode: "view"`, whatever the client says, and the relay discards whatever would change the document
 (`getLock`, `saveChanges`, `isSaveLock`, the save messages; DocsCoServer rejects the first
 three from viewers as well). The web app opens the file read-only
-(`put_Mode("view")`, `asc_setViewMode`), without toolbar and saving; with fast
-co-editing the engine is then a live viewer and shows the others' changes
+(`put_Mode("view")`, `asc_setViewMode`, for a PDF also `asc_setPdfViewer`), without toolbar and
+saving; with fast co-editing the engine is then a live viewer and shows the others' changes
 as they come.
 
 ## Sign-up { #sign-up }

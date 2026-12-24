@@ -514,10 +514,14 @@ export const openDocument = <
       };
 
       base.asc_registerCallback("asc_onGetEditorPermissions", () => {
-        // web-apps applyMode (documenteditor/mobile Main.jsx): a viewer's engine refuses every
-        // change. Shared, it still follows the others' changes: in view mode with fast co-editing
-        // the engine is a live viewer (common/apiBase.js isLiveViewer).
-        if (options.mode === "view") base.asc_setViewMode(true);
+        // web-apps applyMode (documenteditor/mobile Main.jsx): Im Ansichtsmodus lehnt die Engine jede
+        // Änderung ab. Geteilt liest sie trotzdem mit (common/apiBase.js isLiveViewer), im PDF nur mit
+        // einem eigenen Schalter (pdf/api.js isLiveViewer), den web-apps davor setzt (pdfeditor/main
+        // Main.js). In den anderen Editoren bewirkt er nichts.
+        if (options.mode === "view") {
+          base.asc_setPdfViewer(true);
+          base.asc_setViewMode(true);
+        }
         api.asc_LoadDocument();
       });
       base.asc_registerCallback("asc_onDocumentContentReady", () => {

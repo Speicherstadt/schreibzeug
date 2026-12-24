@@ -204,6 +204,9 @@ describe("openWordDocument", () => {
     const names = engine.api().calls.map(([name]) => name);
     expect(names.indexOf("asc_setViewMode")).toBeGreaterThan(-1);
     expect(names.indexOf("asc_setViewMode")).toBeLessThan(names.indexOf("asc_LoadDocument"));
+    // Ein PDF verfolgt die Änderungen anderer nur mit diesem Schalter (pdf/api.js isLiveViewer).
+    expect(engine.api().calls).toContainEqual(["asc_setPdfViewer", true]);
+    expect(names.indexOf("asc_setPdfViewer")).toBeLessThan(names.indexOf("asc_setViewMode"));
   });
 
   it("follows the web-apps sequence: doc info, permissions, load", async () => {
