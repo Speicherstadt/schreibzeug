@@ -78,3 +78,15 @@ it("leaves the focus alone while no show has run", async () => {
   await act(async () => root.render(<Show editor={editor} running={false} />));
   expect(editor.focus).not.toHaveBeenCalled();
 });
+
+it("lets the first new key after the show through", async () => {
+  const frame = host.appendChild(document.createElement("iframe"));
+  const win = new EventTarget();
+  Object.defineProperty(frame, "contentWindow", { value: win });
+  const editor = editorWith(() => {});
+  await act(async () => root.render(<Show editor={editor} running />));
+  frame.focus();
+  await act(async () => root.render(<Show editor={editor} running={false} />));
+  const press = (type: string) => win.dispatchEvent(new KeyboardEvent(type, { key: "x", cancelable: true }));
+  expect([press("keydown"), press("keypress")]).toEqual([true, true]);
+});
