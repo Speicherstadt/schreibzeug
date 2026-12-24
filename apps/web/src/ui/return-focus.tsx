@@ -1,0 +1,63 @@
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
+
+type FocusDocument = () => void;
+
+const DocumentFocus = createContext<RefObject<FocusDocument | null> | null>(null);
+
+/** Hält fest, wie das offene Dokument den Fokus bekommt; ohne offenes Dokument nichts. */
+export const DocumentFocusProvider = ({ children }: { children: ReactNode }) => {
+  const focusDocument = useRef<FocusDocument | null>(null);
+  return <DocumentFocus value={focusDocument}>{children}</DocumentFocus>;
+};
+
+/** Der Editor meldet, wie sein Dokument den Fokus bekommt, solange er offen ist. */
+export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
+  const current = useContext(DocumentFocus);
+  useEffect(() => {
+    if (!current) return;
+    current.current = focusDocument;
+    return () => {
+      current.current = null;
+    };
+  }, [current, focusDocument]);
+};
+
+const hasLostFocus = () => document.activeElement === null || document.activeElement === document.body;
+
+/**
+ * Gibt den Fokus zurück, wenn etwas über dem Dokument zugeht (Dialog, Suchleiste), damit das Tippen
+ * nicht auf der Seite landet (WCAG 2.4.3): an das Element, das ihn vorher hatte, etwa den Knopf in
+ * der Werkzeugleiste, sonst ins Dokument. Das Dokument liegt in einem Frame; dorthin gibt der
+ * Browser ihn nach einem <dialog> nicht zurück, und ein Menüeintrag ist dann schon weg.
+ * Wer den Fokus inzwischen hat, behält ihn, und ohne offenes Dokument bleibt es beim Browser.
+ */
+export const useReturnFocus = (open: boolean) => {
+  const focusDocument = useContext(DocumentFocus);
+  const before = useRef<Element | null>(null);
+
+  // Vor jedem useEffect: Dort nimmt sich, was aufgeht, den Fokus.
+  useLayoutEffect(() => {
+    if (open) before.current = document.activeElement;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    return () => {
+      const previous = before.current;
+      // Erst wenn der Dialog wirklich zu ist: Davor nimmt die Seite dahinter keinen Fokus an.
+      queueMicrotask(() => {
+        if (!focusDocument?.current || !hasLostFocus()) return;
+        if (previous instanceof HTMLElement && !(previous instanceof HTMLIFrameElement)) previous.focus();
+        if (hasLostFocus()) focusDocument.current();
+      });
+    };
+  }, [open, focusDocument]);
+};

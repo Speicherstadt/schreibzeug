@@ -5,7 +5,9 @@ import {
   type TextViewMode,
 } from "@schreibzeug/text-editor";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { useDocumentFocus } from "../ui/return-focus";
 import { textEditorTexts } from "./engine-texts";
+import { isPhone } from "./use-mobile-view";
 
 const INITIAL_STATE: TextEditorState = {
   modified: false,
@@ -63,6 +65,7 @@ export const useTextEditor = (
   }, []);
 
   useEffect(() => editor?.setMode(mode), [editor, mode]);
+  useDocumentFocus(editor && !isPhone() ? editor.focus : null);
 
   return { editor, state, text: current.text, revision: current.revision };
 };

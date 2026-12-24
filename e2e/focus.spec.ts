@@ -46,8 +46,12 @@ const pickFromMenu = async (page: Page, menu: string, entry: string) => {
 const searchBar = (page: Page) => page.getByRole("search", { name: "Suchen und ersetzen" });
 const linkDialog = (page: Page) => page.getByRole("dialog", { name: "Link einfügen" });
 
-/** Tippt ohne Klick weiter und sucht den Text in der gespeicherten Datei. */
+/**
+ * Tippt ohne Klick weiter und sucht den Text in der gespeicherten Datei. Ein <dialog> meldet `close`
+ * erst nach dem Schließen; Playwright tippte sonst schneller als jede Person in diese Lücke.
+ */
 const expectTypingInDocument = async (page: Page, fileId: string) => {
+  await expect(engineInput(page)).toBeFocused();
   await page.keyboard.type("XYZ");
   await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
   await save(page);
@@ -130,6 +134,7 @@ test.describe("typing goes on in the document", () => {
     await expect(linkDialog(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(linkDialog(page)).toHaveCount(0);
+    await expect(text).toBeFocused();
     await page.keyboard.type("XYZ");
     await expect(text).toContainText("XYZ");
     const fileId = openFileId(page);

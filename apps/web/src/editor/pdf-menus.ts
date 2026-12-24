@@ -22,6 +22,8 @@ export type PdfMenuContext = {
   onClipboardRefused: (action: ClipboardAction) => void;
   /** Opens the comments with the field for a new note on the page in view. */
   onAddNote: () => void;
+  /** Puts a text box on the page in view and lets the person type into it. */
+  onAddTextBox: () => void;
   /** Opens the signature dialog; null where no picture can be put on the page. */
   onSign: (() => void) | null;
   /** Opens the dialog for a digital signature with a certificate; null where the PDF cannot be replaced. */
@@ -158,7 +160,7 @@ export const pdfMenus = (context: PdfMenuContext): Menu[] => {
       groups: [
         [
           { label: m.pdf_menus_note(), disabled: off, onSelect: context.onAddNote },
-          { label: m.pdf_menus_text_box(), disabled: off, onSelect: run((c) => c.addTextBox()) },
+          { label: m.pdf_menus_text_box(), disabled: off, onSelect: context.onAddTextBox },
           { label: m.pdf_menus_sign(), disabled: off || !context.onSign, onSelect: () => context.onSign?.() },
           {
             label: m.pdf_menus_sign_digitally(),
