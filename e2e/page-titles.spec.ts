@@ -35,6 +35,9 @@ test("every file page names itself in the tab", async ({ page }, testInfo) => {
   await expect(page).toHaveTitle("Suche nach „hello“ – Schreibzeug");
   await page.goto("/gibt-es-nicht");
   await expect(page).toHaveTitle("Seite nicht gefunden – Schreibzeug");
+  await page.goto("/edit/00000000-0000-4000-8000-000000000000");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page).toHaveTitle("Datei öffnen – Schreibzeug");
 });
 
 test("an editor has the file's name, also after renaming, an older version its number", async ({
