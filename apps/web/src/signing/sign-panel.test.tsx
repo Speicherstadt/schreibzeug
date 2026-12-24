@@ -55,11 +55,11 @@ const openButton = () =>
 
 const openDialog = () => act(async () => openButton()?.click());
 
-/** Die Person schickt ihre Unterschrift ab und schließt den Dialog; `refuse` ist die späte Antwort. */
-const closeWhileSending = async () => {
-  const sending = Promise.withResolvers<never>();
-  api.sign.mockReturnValue(sending.promise);
-  await act(async () =>
+const refusal = (code: string) =>
+  Object.assign(new Error(), { status: 500, error: { kind: "internal", code, message: "" } });
+
+const showPanel = () =>
+  act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
         <SignPanel
@@ -72,16 +72,18 @@ const closeWhileSending = async () => {
       </QueryClientProvider>,
     ),
   );
+
+/** Die Person schickt ihre Unterschrift ab und schließt den Dialog; `refuse` ist die späte Antwort. */
+const closeWhileSending = async () => {
+  const sending = Promise.withResolvers<never>();
+  api.sign.mockReturnValue(sending.promise);
+  await showPanel();
   await openDialog();
   await click("[data-testid=send]");
   await settled(() => expect(openButton()?.getAttribute("aria-disabled")).toBe("true"));
   await click("[data-testid=cancel]");
   const refuse = async (code: string) => {
-    await act(async () => {
-      sending.reject(
-        Object.assign(new Error(), { status: 500, error: { kind: "internal", code, message: "" } }),
-      );
-    });
+    await act(async () => sending.reject(refusal(code)));
     await settled(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
   };
   return { refuse };
@@ -114,5 +116,25 @@ it("stays shut while the signature is on its way, so that no second one is sent,
   await refuse("no_timestamp");
   expect(host.querySelector('[role="alert"]')?.textContent).toBe(
     "Das Unterschreiben hat gerade nicht geklappt. Bitte versuche es gleich noch einmal.",
+  );
+});
+
+it("says in the dialog that a lost answer leaves it open, and then what the server's refusal means for the signer", async () => {
+  await showPanel();
+  await openDialog();
+  const failure = () => host.querySelector("[data-testid=failure]")?.textContent;
+  api.sign.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await click("[data-testid=send]");
+  await settled(() =>
+    expect(failure()).toBe(
+      "Der Server ist nicht erreichbar. Ob unterschrieben wurde, zeigt sich nach dem Neuladen der Seite: Wenn ja, gilt der Link nicht mehr.",
+    ),
+  );
+  api.sign.mockRejectedValueOnce(refusal("signing_certificate_expired"));
+  await click("[data-testid=send]");
+  await settled(() =>
+    expect(failure()).toBe(
+      "Unterschreiben geht gerade nicht. Das liegt nicht an dir. Bitte sag der Person Bescheid, die dich darum gebeten hat. Deine Zeichnung bleibt, solange dieses Fenster offen ist; dein Link gilt weiter.",
+    ),
   );
 });
