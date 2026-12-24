@@ -450,6 +450,8 @@ export const openDocument = <
       const api = binding.createApi(win, options);
       const urls = win.AscCommon.g_oDocumentUrls;
       const mediaUrls = createMediaUrls(urls);
+      // Wer geht, solange das Dokument noch lädt, nimmt den Rahmen weg, ohne `close` aufzurufen.
+      win.addEventListener("pagehide", mediaUrls.release);
       // The document with the images it holds: those it came with and those added since, by
       // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
       const documentMedia = () => collectMedia(urls, fetchBytes(win));
@@ -521,7 +523,13 @@ export const openDocument = <
       });
       base.asc_registerCallback("asc_onDocumentContentReady", () => {
         if (options.collaboration) startCoEditing(base);
-        takePastedImages({ win, api: base, images: options.images, onMissing: missingImages.emit });
+        takePastedImages({
+          win,
+          api: base,
+          images: options.images,
+          spreadsheet: binding.format === EDITOR_FORMAT.cell,
+          onMissing: missingImages.emit,
+        });
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).
         queueMicrotask(() => labelEngineInput(api.getFocusElement(), options.title));
@@ -546,6 +554,8 @@ export const openDocument = <
       // later loadDocument → asc_setDocInfo).
       converted
         .then(({ bytes: binary, media }) => {
+          // Der Rahmen kann schon weg sein; dann gäbe niemand die Bilder wieder frei.
+          if (win.closed) return;
           mediaUrls.provide(media);
           providePlaceholder(win);
           const url = connectEngine(win, base, binary, options.collaboration);

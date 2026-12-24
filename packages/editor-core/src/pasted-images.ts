@@ -35,7 +35,7 @@ const STORED_IMAGE = /\/api\/files\/[^/]+\/media\/[^/]+$/;
  * Editor hält es selbst bereit (`providePlaceholder`): Es muss auch da sein, wenn der Speicher ausfällt.
  */
 const PLACEHOLDER =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAkAQMAAAD1iytJAAAABlBMVEX09PWhoap+zQLBAAAAdklEQVR42k3PwQnDMAyF4d8E3BxScDfJSO4mgkDoOBkh2SSbtJL8DtXlA2NJT3yzuPF6cARPPsGLPXizBRdmUArWoTorLM4MzanQnQlOBysEvSbrkswtqT0p9o8e9UUNah/DNFqLtFYhFGkEVFyF1yk6TGeOo3/JFCnp0rsn+AAAAABJRU5ErkJggg==";
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAkAQMAAAD1iytJAAAABlBMVEX09PVxcXr0ryA6AAAAdklEQVR42k3PwQnDMAyF4d8E3BxScDfJSO4mgkDoOBkh2SSbtJL8DtXlA2NJT3yzuPF6cARPPsGLPXizBRdmUArWoTorLM4MzanQnQlOBysEvSbrkswtqT0p9o8e9UUNah/DNFqLtFYhFGkEVFyF1yk6TGeOo3/JFCnp0rsn+AAAAABJRU5ErkJggg==";
 const PLACEHOLDER_NAME = "missing-picture.png";
 
 /** Eine Zeitgrenze für alles, was ein Einfügen liest und speichert. */
@@ -82,13 +82,39 @@ const readImage = async (win: EngineWindow, url: string): Promise<Uint8Array> =>
   return new Uint8Array(await reply.arrayBuffer());
 };
 
+/**
+ * Ob der Browser das Bild lesen kann. Der Server sieht nur die ersten Bytes an, und an einem Bild, das
+ * x2t nicht erkennt, bricht das Speichern der ganzen Datei ab.
+ */
+const isReadable = (win: EngineWindow, bytes: Uint8Array): Promise<boolean> =>
+  win.createImageBitmap(new win.Blob([bytes as BlobPart])).then(
+    (bitmap) => {
+      bitmap.close();
+      return true;
+    },
+    () => false,
+  );
+
 const readFile = async (file: File): Promise<Uint8Array> => new Uint8Array(await file.arrayBuffer());
+
+/**
+ * Sucht in einem Dokument mit fremdem HTML. Ein `<img name="querySelectorAll">` darin verdeckt die
+ * Methode des Dokuments, deshalb kommt sie vom Prototyp.
+ */
+const find = <T extends Element>(root: Document | null | undefined, selector: string): T[] =>
+  root ? [...Document.prototype.querySelectorAll.call(root, selector)].map((element) => element as T) : [];
 
 /** Wo die Engine gerade HTML aus der Zwischenablage liest (common/clipboard_base.js `CommonIframe_PasteStart`). */
 const clipboardHtml = ({ document }: EngineWindow) =>
-  document.querySelector<HTMLIFrameElement>("#asc_pasteFrame")?.contentDocument;
+  find<HTMLIFrameElement>(document, "#asc_pasteFrame")[0]?.contentDocument;
 /** Wo sie hineingezogenes HTML liest (common/apiBase_plugins.js `_pluginMethod_PasteHtml`). */
-const droppedHtml = ({ document }: EngineWindow) => document.querySelector("#pmpastehtml");
+const DROPPED = "#pmpastehtml";
+
+/** Die Bilder in dem HTML, das die Engine gerade einfügt. */
+const pastedElements = (win: EngineWindow): HTMLImageElement[] => [
+  ...find<HTMLImageElement>(clipboardHtml(win), "img"),
+  ...find<HTMLImageElement>(win.document, `${DROPPED} img`),
+];
 
 /**
  * Die Bilddatei, die neben dem HTML in der Zwischenablage liegt: „Bild kopieren“ im Browser legt beides
@@ -98,37 +124,64 @@ const droppedHtml = ({ document }: EngineWindow) => document.querySelector("#pmp
  */
 const copiedFile = (win: EngineWindow, asked: string[]): File | null => {
   const files = win.AscCommon.g_specialPasteHelper?.specialPasteData.images ?? [];
-  const text = clipboardHtml(win)?.body?.textContent?.trim();
-  if (asked.length !== 1 || files.length !== 1 || text !== "" || droppedHtml(win)) return null;
+  const text = find(clipboardHtml(win), "body")[0]?.textContent?.trim();
+  if (asked.length !== 1 || files.length !== 1 || text !== "" || find(win.document, DROPPED)[0]) return null;
   return files[0] ?? null;
 };
 
 /**
- * Nimmt ein fehlendes Bild aus dem HTML, das die Engine gerade einfügt. Die Tabelle behielte es sonst
- * unter der fremden Adresse, egal was die Antwort sagt (cell/view/WorksheetView.js `_doPaste`).
+ * Nimmt ein fehlendes Bild aus dem HTML, das die Engine gerade einfügt; sonst stünde dort, wo die
+ * Meldung sagt, dass es wegfiel, der Platzhalter.
  */
 const removeFromHtml = (win: EngineWindow, url: string): void => {
-  const images = [clipboardHtml(win), droppedHtml(win)].flatMap((root) => [
-    ...(root?.querySelectorAll("img") ?? []),
-  ]);
-  for (const image of images) if (image.src === url || image.getAttribute("src") === url) image.remove();
+  for (const image of pastedElements(win))
+    if (image.src === url || image.getAttribute("src") === url) image.remove();
+};
+
+/**
+ * Setzt in der Tabelle den Ort des gespeicherten Bildes an die Stelle seiner alten Adresse. Sie legt das
+ * Bild erst mit der Adresse aus dem HTML an und ersetzt sie danach (cell/view/WorksheetView.js
+ * `_doPaste`): Alle in der Sitzung und das Protokoll des Servers bekämen die fremde Adresse oder das
+ * ganze eingebettete Bild. `asked` ist die Liste der Engine, in der sie die Antwort wiederfindet
+ * (cell/model/clipboard.js `_getImageFromHtml`). Text und Präsentation ersetzen die Adresse vorher und
+ * suchen das Bild über sie. Der Anhang unterscheidet den Ort von einem Bild, das schon im Dokument ist;
+ * das fragte die Engine nicht noch einmal ab (common/wordcopypaste.js `GetObjectsForImageDownload`).
+ */
+const renameSources = (win: EngineWindow, asked: string[], places: Array<string | null>): void => {
+  const elements = pastedElements(win);
+  for (const [index, place] of places.entries()) {
+    const element = elements.find((image) => image.src === asked[index]);
+    if (!place || !element) continue;
+    const source = `${place}#pasted-${index}`;
+    element.src = source;
+    asked[index] = source;
+  }
+};
+
+/** Der Platzhalter als Antwort an die Engine. */
+const placeholderOf = ({ AscCommon }: EngineWindow): PastedImage => {
+  const path = `media/${PLACEHOLDER_NAME}`;
+  return { url: AscCommon.g_oDocumentUrls.getUrls()[path] ?? "", path };
 };
 
 export type ImageIntake = {
   win: EngineWindow;
   api: EngineApiBase<CommonEventArgs>;
   images: ImageStore | undefined;
+  /** Ob es die Tabelle ist, siehe `renameSources`. */
+  spreadsheet: boolean;
   onMissing: (missing: MissingImage[]) => void;
 };
 
 /** Liest und speichert die Bilder eines Einfügens; was fehlt, geht an `onMissing`. */
-const createIntake = ({ win, images, onMissing }: ImageIntake) => {
+const createIntake = ({ win, images, spreadsheet, onMissing }: ImageIntake) => {
   const urls = win.AscCommon.g_oDocumentUrls;
   const { inTime, end } = startDeadline();
 
   const store = async (bytes: Uint8Array): Promise<Outcome> => {
     if (!images) return { missing: { reason: "readOnly" } };
     try {
+      if (!(await inTime(isReadable(win, bytes)))) return { missing: { reason: "unsupported" } };
       const { name, url } = await inTime(images.upload(bytes));
       // Gleich lädt die Engine das Bild von dort und sperrt sich dabei wieder, ohne Zeitgrenze (word/api.js
       // `pre_Paste`). Einmal hier geladen, kommt es dann aus dem Cache des Browsers.
@@ -161,10 +214,14 @@ const createIntake = ({ win, images, onMissing }: ImageIntake) => {
       end();
       for (const [index, url] of asked.entries())
         if (!("image" in (outcomes[index] as Outcome))) removeFromHtml(win, url);
+      if (spreadsheet)
+        renameSources(
+          win,
+          asked,
+          outcomes.map((outcome) => ("image" in outcome ? outcome.image.url : null)),
+        );
       report(outcomes);
-      const path = `media/${PLACEHOLDER_NAME}`;
-      const placeholder = { url: urls.getUrls()[path] ?? "", path };
-      return outcomes.map((outcome) => ("image" in outcome ? outcome.image : placeholder));
+      return outcomes.map((outcome) => ("image" in outcome ? outcome.image : placeholderOf(win)));
     },
     fromFiles: async (files: File[]): Promise<string[]> => {
       const outcomes = await Promise.all(files.map((file) => read(readFile(file))));
@@ -177,7 +234,7 @@ const createIntake = ({ win, images, onMissing }: ImageIntake) => {
 
 /**
  * Übernimmt die Bilder, sobald das Dokument zu sehen ist. Früher ginge es nicht: Bis dahin lädt
- * sdk-all.js und setzt die eigenen Funktionen der Engine (common/editorscommon.js `loadSdk`). Ist das
+ * sdk-all.js und setzt das `sendImgUrls` der Engine (common/editorscommon.js `loadSdk`). Ist das
  * Dokument inzwischen geschlossen, wartet niemand mehr auf die Antwort.
  */
 export const takePastedImages = (intake: ImageIntake): void => {
@@ -188,7 +245,12 @@ export const takePastedImages = (intake: ImageIntake): void => {
   win.AscCommon.sendImgUrls = (_api, asked, callback) => {
     api.sync_StartAction(...lock);
     void createIntake(intake)
-      .fromUrls([...asked])
+      .fromUrls(asked)
+      // Was auch schiefgeht, die Sperre endet.
+      .catch((error: unknown) => {
+        onMissing([{ reason: "failed", error }]);
+        return asked.map(() => placeholderOf(win));
+      })
       .then((answers) => {
         if (win.closed) return;
         api.sync_EndAction(...lock);

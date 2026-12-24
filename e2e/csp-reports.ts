@@ -25,7 +25,11 @@ export const refusals = (lines: string): string[] => [
       .split("\n")
       .filter((line) => line.trim())
       .map((line) => (JSON.parse(line) as Report)["csp-report"] ?? {})
-      .filter((report) => !String(report["blocked-uri"]).endsWith(FOREIGN_PICTURE))
+      .filter(
+        (report) =>
+          report["effective-directive"] !== "img-src" ||
+          !String(report["blocked-uri"]).endsWith(FOREIGN_PICTURE),
+      )
       .map((report) => {
         const at = report["source-file"] ? ` at ${report["source-file"]}:${report["line-number"]}` : "";
         return `${report["effective-directive"]} refused ${report["blocked-uri"]}${at} on ${report["document-uri"]}`;
