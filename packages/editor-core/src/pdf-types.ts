@@ -75,6 +75,8 @@ export interface PdfAnnotationInfo {
   RefTo?: number | undefined;
   /** `TEXT_ANNOT_STATE_MODEL` */
   StateModel?: number;
+  /** Was die Engine beim Speichern zu ihren eigenen Anmerkungen ablegt (`OMetadata`), als JSON. */
+  meta?: string | undefined;
 }
 
 /** Millisekunden seit 1970, auch als Text, oder ein Datum, wie es in der Datei steht („D:2026…“). */

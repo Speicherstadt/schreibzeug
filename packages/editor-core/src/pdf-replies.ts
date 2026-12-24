@@ -40,6 +40,20 @@ const threadsOf = (infos: PdfAnnotationInfo[], isReview: (info: PdfAnnotationInf
 };
 
 /**
+ * Lässt weg, was die Engine zu einer Anmerkung abgelegt hat, wenn es kein JSON mehr ist: Sie liest es
+ * ungeprüft (pdf/src/document.js ReadAnnotFromJSON) und bräche das Einlesen aller weiteren ab.
+ */
+const withReadableMeta = (info: PdfAnnotationInfo): PdfAnnotationInfo => {
+  if (info.meta == null) return info;
+  try {
+    JSON.parse(info.meta);
+    return info;
+  } catch {
+    return { ...info, meta: undefined };
+  }
+};
+
+/**
  * Hängt jede Antwort an die oberste Anmerkung ihres Gesprächs und stellt sie hinter alle Anmerkungen; die
  * Engine sucht nur dort und nur unter denen davor (pdf/src/document.js private_AddAnnotsByInfo). In der
  * Datei bleibt der Bezug, wie er ist, solange niemand das Gespräch ändert.
@@ -50,7 +64,8 @@ const findAnswered = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   const { Text } = AscPDF.ANNOTATIONS_TYPES;
   const { Review } = AscPDF.TEXT_ANNOT_STATE_MODEL;
   const isReview = (info: PdfAnnotationInfo) => info.type === Text && info.StateModel === Review;
-  pdf.private_AddAnnotsByInfo = function (infos, firstPage) {
+  pdf.private_AddAnnotsByInfo = function (fromFile, firstPage) {
+    const infos = fromFile.map(withReadableMeta);
     const topOf = threadsOf(infos, isReview);
     const isReply = (info: PdfAnnotationInfo) =>
       info.type === Text && !isReview(info) && topOf.get(info) !== info;
