@@ -164,14 +164,15 @@ test("with the keyboard, the focus goes back to the button", async ({ page }, te
   await open(page, testInfo, "hello.docx");
   await page.keyboard.press("F6");
   await expect(menuTitle(page, "Datei")).toBeFocused();
-  // Rechts durch die offenen Menüs: zurück geht es auf das, aus dem gewählt wurde.
+  // Rechts durch die offenen Menüs: nach der Wahl geht es ins Dokument.
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menu")).toHaveCount(0);
-  await expect(menuTitle(page, "Ansicht")).toBeFocused();
+  await expect(engineInput(page)).toBeFocused();
 
+  await page.keyboard.press("F6");
   await page.keyboard.press("F6");
   const color = tool(page, "Schriftfarbe");
   for (let i = 0; i < 20 && !(await color.evaluate((button) => button === document.activeElement)); i++)
@@ -196,7 +197,10 @@ const pickWithKeys = async (page: Page, menu: string, entry: RegExp) => {
   await page.keyboard.press("F6");
   await goTo(menuTitle(page, menu), "ArrowRight");
   await page.keyboard.press("ArrowDown");
-  await goTo(page.getByRole("menu", { name: menu }).getByRole("menuitem", { name: entry }), "ArrowDown");
+  await goTo(
+    page.getByRole("menu", { name: menu }).locator("[role^=menuitem]").filter({ hasText: entry }),
+    "ArrowDown",
+  );
   await page.keyboard.press("Enter");
 };
 
@@ -210,12 +214,12 @@ test.describe("an entry of the menu bar chosen with the keyboard", () => {
     expect(partXml(await storedDocx(page, fileId), "word/footnotes.xml")).toContain("Quelle");
   });
 
-  test("gets the focus back after the dialog it opened", async ({ page }, testInfo) => {
+  test("leads into the document after the dialog it opened", async ({ page }, testInfo) => {
     await open(page, testInfo, "hello.docx");
     await pickWithKeys(page, "Einfügen", /^Link/);
     await expect(page.getByRole("dialog").getByLabel("Adresse")).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(menuTitle(page, "Einfügen")).toBeFocused();
+    await expect(engineInput(page)).toBeFocused();
   });
 });
 
@@ -375,3 +379,82 @@ for (const { where, key, text } of [
     expect(xml).toContain(text);
     expect(xml).toContain("Schreibzeug");
   });
+
+test("typing goes on in the document after an entry of the menu bar chosen with the keyboard", async ({
+  page,
+}, testInfo) => {
+  const fileId = await open(page, testInfo, "hello.docx");
+  await pickWithKeys(page, "Einfügen", /^Seitenumbruch/);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await page.keyboard.type("Das ist ein neuer Absatz");
+  await save(page);
+  const xml = await storedXml(page, fileId);
+  // Das Leerzeichen öffnete sonst das Menü und wählte darin den ersten Eintrag.
+  expect(xml).not.toContain("<w:tbl>");
+  expect(xml).toContain("Das ist ein neuer Absatz");
+});
+
+test("with the mouse, a menu left with the keyboard before leads into the document, too", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo, "hello.docx");
+  await menuTitle(page, "Format").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(menuTitle(page, "Format")).toBeFocused();
+  await menuTitle(page, "Format").click();
+  await page.getByRole("menuitemcheckbox", { name: /^Kursiv/ }).click();
+  await expect(engineInput(page)).toBeFocused();
+});
+
+test("with the mouse, a palette used with the keyboard before leads into the document, too", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo, "hello.docx");
+  const color = tool(page, "Schriftfarbe");
+  await color.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(color).toBeFocused();
+  await color.click();
+  await page
+    .getByRole("group", { name: "Schriftfarben" })
+    .getByRole("button", { name: "Rot", exact: true })
+    .click();
+  await expect(engineInput(page)).toBeFocused();
+});
+
+test.describe("on a tablet with a keyboard", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+
+  test("an entry of the menu bar leaves the focus on its title, not in the document", async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo, "hello.docx");
+    await pickWithKeys(page, "Format", /^Fett/);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(menuTitle(page, "Format")).toBeFocused();
+  });
+});
+
+test("resolving, answering and deleting a comment with the mouse lead back into the text", async ({
+  page,
+}, testInfo) => {
+  const fileId = await open(page, testInfo, "hello.docx");
+  const panel = page.getByRole("complementary");
+  await tool(page, "Kommentar hinzufügen").click();
+  await panel.getByRole("textbox").fill("Bitte prüfen");
+  await page.keyboard.press("Control+Enter");
+  await panel.getByRole("textbox").fill("Mache ich");
+  await panel.getByRole("button", { name: "Antworten" }).click();
+  await expect(panel.getByText("Mache ich")).toBeVisible();
+  await expect(engineInput(page)).toBeFocused();
+  await panel.getByRole("button", { name: "Als erledigt markieren" }).click();
+  await expect(engineInput(page)).toBeFocused();
+  await page.keyboard.type("Ein zwei");
+  // Auf dem Knopf öffnete die Leertaste den Kommentar wieder.
+  await expect(panel.getByRole("article")).toHaveAttribute("data-resolved", "true");
+  await panel.getByRole("button", { name: "Kommentar löschen" }).click();
+  await expect(panel.getByRole("article")).toHaveCount(0);
+  await expectTypingInDocument(page, fileId, " drei");
+});
