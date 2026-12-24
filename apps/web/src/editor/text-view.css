@@ -146,6 +146,11 @@
   background: currentColor;
   vertical-align: middle;
 }
+@media (forced-colors: active) {
+  .cm-md-bullet {
+    background: CanvasText;
+  }
+}
 .cm-md-task {
   width: 1em;
   height: 1em;
@@ -193,8 +198,8 @@
 }
 /* Mit erzwungenen Farben (Kontrastmodus) bleiben nur Systemfarben stehen: Fläche und Schrift je aus einem Paar. */
 @media (forced-colors: active) {
+  /* Ohne forced-color-adjust: none, sonst sieht man nicht, was man in einem Treffer markiert. */
   .text-editor :is(.cm-searchMatch, .cm-selectionMatch) {
-    forced-color-adjust: none;
     background: Mark;
     color: MarkText;
   }

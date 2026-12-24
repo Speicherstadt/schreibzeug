@@ -8,6 +8,10 @@ import { popoverPanel, usePopover } from "../ui/use-popover";
 
 const GRID = { columns: 8, rows: 6 };
 
+/** In forced colours the browser's focus ring has the colour of the filled cell; there it lies inside, in the text's. */
+const CHOSEN =
+  "border-[var(--docx)] bg-[var(--docx-muted)] forced-colors:border-[Highlight] forced-colors:bg-[Highlight] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:-outline-offset-4 forced-colors:focus-visible:outline-[HighlightText]";
+
 type Size = { columns: number; rows: number };
 
 /** Word's way to insert a table: point at the size in a grid, click. */
@@ -32,7 +36,7 @@ export const SizeGrid = ({ onPick }: { onPick: (size: Size) => void }) => {
                 onPointerEnter={() => setHover(size)}
                 onFocus={() => setHover(size)}
                 onClick={() => onPick(size)}
-                className={`size-5 rounded-sm border ${inside ? "border-[var(--docx)] bg-[var(--docx-muted)] forced-colors:border-[Highlight] forced-colors:bg-[Highlight]" : "border-[var(--border)] bg-[var(--background)]"}`}
+                className={`size-5 rounded-sm border ${inside ? CHOSEN : "border-[var(--border)] bg-[var(--background)]"}`}
               />
             );
           }),
