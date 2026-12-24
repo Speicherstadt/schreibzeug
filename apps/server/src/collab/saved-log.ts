@@ -13,15 +13,21 @@ export type SavedLog = {
   savedIndex: number;
   /**
    * Wie oft das Protokoll gekürzt wurde: Eine Kopie von vorher enthält Gestrichenes, was ihre Länge
-   * nicht verrät, sobald Neues an der Stelle steht. Nicht im Journal: Nach einem Neustart übernehmen
-   * die Editoren den neuen Stand, wenn sie zurückkommen.
+   * nicht verrät, sobald Neues an der Stelle steht. Eine Sitzung, die eine andere fortsetzt, zählt
+   * weiter (restart.ts `sessionAfter`). Nicht im Journal: Nach einem Neustart übernehmen die Editoren
+   * den neuen Stand, wenn sie zurückkommen.
    */
   cuts: number;
 };
 
-/** Der `savedIndex` nach dem Speichern einer Kopie (files-api SESSION_SAVE_HEADER). */
-export const savedIndexOf = (log: SavedLog, { index, cuts = 0 }: Pick<SessionSave, "index" | "cuts">) =>
-  cuts === log.cuts ? Math.min(index, log.changes.length) : OUTDATED;
+/**
+ * Der `savedIndex` nach dem Speichern einer Kopie (files-api `SessionSave`). Ein Editor von vor dem
+ * Zählen nennt keine Kürzungen: Dann zählt die Länge, wie er es erwartet.
+ */
+export const savedIndexOf = (
+  log: SavedLog,
+  { index, cuts = log.cuts }: Pick<SessionSave, "index" | "cuts">,
+) => (cuts === log.cuts ? Math.min(index, log.changes.length) : OUTDATED);
 
 /**
  * Das Protokoll ohne seine Änderungen ab `deleteIndex`. Engines nehmen damit zurück, was sie schon
@@ -39,11 +45,12 @@ export const cutLog = <Log extends SavedLog>(log: Log, deleteIndex: unknown): Lo
     : log;
 
 /**
- * Unsere Nachricht an alle, wie viel gespeichert ist. Nach dem ersten Kürzen auch mit der Länge, die
- * die Nachrichten von sdkjs nicht immer sagen (session.ts `unlockDocument`, ein Verbindungsabbruch).
+ * Unsere Nachricht an alle, wie viel gespeichert ist, mit der Länge, die die Nachrichten von sdkjs
+ * nicht immer sagen (session.ts `unlockDocument`, ein Verbindungsabbruch).
  */
 export const savedMessage = ({ savedIndex, changes, cuts }: SavedLog): CollabMessage => ({
   type: "schreibzeug:saved",
   index: savedIndex,
-  ...(cuts > 0 ? { length: changes.length, cuts } : {}),
+  length: changes.length,
+  cuts,
 });

@@ -656,7 +656,7 @@ describe("collaboration hub", () => {
     expect(b.messages.filter((m) => m.type === "schreibzeug:saved").at(-1)).toEqual({
       type: "schreibzeug:saved",
       index: 0,
-      length: 1,
+      length: 0,
       cuts: 0,
     });
   });

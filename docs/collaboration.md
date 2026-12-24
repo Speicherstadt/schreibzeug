@@ -195,8 +195,8 @@ Saving works as without collaboration: the editor converts its copy to .docx and
 saves it as a new version. All copies have the same content, so one person's save
 saves everyone's changes. The saving editor sends the header
 `x-schreibzeug-session-save: b:n:key` with the upload: its copy comes from the session that started at version `b`
-with that key, and holds the first `n` changes of its log. Once the log was cut, `:cuts` follows
-([Undo after a save](#undo-after-a-save)). The file route tells the relay
+with that key, and holds the first `n` changes of its log. A second header, `x-schreibzeug-session-cuts`,
+says how often the log had been cut ([Undo after a save](#undo-after-a-save)). The file route tells the relay
 (`hub.ts` `stored`), even if the editor's connection has dropped in the meantime.
 
 - The key is random for each session, so two sessions at the same version (one from before an
@@ -215,7 +215,7 @@ with that key, and holds the first `n` changes of its log. Once the log was cut,
 Versions are numbered as they are saved, so the index of the
 newest is what is saved, even if it is lower than that of an earlier one (a
 slower save that began before a faster one). The relay sends
-`{"type":"schreibzeug:saved","index":n}` with it to everyone (and to everyone who joins later), so
+`{"type":"schreibzeug:saved","index":n,…}` with it to everyone (and to everyone who joins later), so
 every editor knows whether the session is ahead of the saved file.
 
 Each editor counts the log from the relay's messages
@@ -250,7 +250,8 @@ As long as someone edits alone, an undo makes the log shorter: the engine sends 
 the relay cuts the changes it had already taken (`word/Editor/CollaborativeEditing.js`
 `Send_Changes`, `cell/api.js` `_onSaveChanges`; with several people the engine sends the reverse as
 new changes instead). If the newest version holds one of the changes cut, it no longer matches the
-log, even an empty one. The relay then counts nothing as saved and tells everyone right away:
+log, even an empty one. The relay then counts nothing as saved and tells everyone right away, with
+the log's length and how often it was cut, which every `schreibzeug:saved` carries:
 
 `{"type":"schreibzeug:saved","index":-1,"length":n,"cuts":c}`
 
@@ -264,8 +265,12 @@ what was undone, so its index is -1 too, and the next save follows. `length` is 
 engine's messages do not always give it (`unLockDocument`, an answer lost with the connection).
 
 `cuts` is not in the database; after a restart it starts at 0 and the editors take it over when they
-come back. An editor loaded before this skips a message with -1 and goes on as before until it is
-reloaded.
+come back. An editor loaded before this sends no `cuts` and skips a message with -1: its saves count
+by their length, and it behaves as before until it is reloaded.
+
+One case is open: whoever joins in the second between an undo and the engine sending it gets the log
+with the change in it and keeps it in their copy, because the relay does not make them wait
+(DocsCoServer does, `waitAuth`). Their next save brings the undone change back.
 
 ## Restarting the server { #restarting-the-server }
 
