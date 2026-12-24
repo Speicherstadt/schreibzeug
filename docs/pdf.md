@@ -267,12 +267,13 @@ if the server refuses that try, its reason is shown instead. On a phone the pad 
 its proportion, so the signature lands in the PDF as drawn; a page button there scrolls to the PDF.
 “Decline …” asks for an optional reason, says
 that the request then ends for everyone, and stays open with the reason until the server has it; closed
-before that, the page says that the refusal is on its way and whether it failed.
+before that, the page says that it is being sent, after 30 seconds without an answer that reloading shows
+whether it was declined, and then what the dialog would have said if it fails or the answer is lost.
 Afterwards the page says what happened, with the focus on its heading, and nothing else: the link
 no longer holds, and opening it again says so, as does every link that does not hold, with whom to
 ask for a new one. Without a network both dialogs say at once that the server cannot be reached, and nothing is sent
-later on its own; the same goes for the owner's dialog (requesting, cancelling, downloading),
-which loads its list again after a failure, since the server may have done it all the same.
+later on its own; the same goes for the owner's dialog (requesting, cancelling, downloading).
+If requesting or cancelling fails, it loads its list again, since the server may have done it all the same.
 
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
