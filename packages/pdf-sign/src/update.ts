@@ -16,7 +16,7 @@ import {
   PDFTrailer,
   PDFTrailerDict,
 } from "pdf-lib";
-import { latin1, toBinary } from "./bytes";
+import { latin1 } from "./bytes";
 import { refuse } from "./refusal";
 import {
   checkAgainstCrossReferences,
@@ -139,10 +139,13 @@ const NOT_CARRIED = new Set(
 
 /**
  * Der zweite Teil von /ID „shall be a changing identifier based on the file's contents at the time
- * it was last updated“, der erste bleibt (14.4): MD5 über die Datei und die Zeit, wie 14.4 vorschlägt.
+ * it was last updated“, der erste bleibt (14.4): MD5 über Zeit, Größe und den vorigen Teil, denn 14.4
+ * nennt Zeit und Größe; über den ganzen Inhalt dauerte es bei großen Dateien Sekunden.
  */
 const updatedId = (pdf: Uint8Array, id: PDFArray) => {
-  const digest = forge.md.md5.create().update(toBinary(pdf)).update(new Date().toISOString());
+  const digest = forge.md.md5
+    .create()
+    .update(`${new Date().toISOString()} ${pdf.length} ${id.get(-1 + id.size())}`);
   return [id.get(0), PDFHexString.of(digest.digest().toHex())];
 };
 

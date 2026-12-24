@@ -1,0 +1,191 @@
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { makeP12 } from "@schreibzeug/pdf-sign/testing";
+import { openssl } from "@schreibzeug/pdf-sign/testing/openssl";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { backup } from "../src/backup";
+import { readConfig } from "../src/config";
+import { connect, migrateDatabase } from "../src/db/database";
+import { loadSigningIdentity, SIGNING_FILE } from "../src/signing/identity";
+
+/**
+ * Womit der Server signiert: die PKCS#12-Datei aus der Konfiguration, sonst ein selbst signiertes
+ * Zertifikat im Datenordner, das er beim ersten Start anlegt, wie `auth-secret`.
+ */
+
+const NOW = new Date("2026-12-24T10:00:00Z");
+const PASSWORD = "sehr-geheimes-passwort";
+
+let dir: string;
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "schreibzeug-signing-"));
+});
+afterEach(() => rm(dir, { recursive: true, force: true }));
+
+const configured = async (p12: Uint8Array, password = PASSWORD) => {
+  const path = join(dir, "firma.p12");
+  await writeFile(path, p12);
+  return { p12: path, password };
+};
+
+const load = async (signing?: { p12: string; password: string }) => loadSigningIdentity(signing, dir, NOW);
+const errorOf = async (signing?: { p12: string; password: string }) => {
+  const loaded = await load(signing);
+  return loaded.ok ? "" : loaded.error;
+};
+
+describe("the certificate the server signs with", () => {
+  it("is made once, kept in the data folder and readable by the server only", async () => {
+    const first = await load();
+    if (!first.ok) throw new Error(first.error);
+    expect(first.value.name).toBe("Schreibzeug");
+    const file = join(dir, SIGNING_FILE);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    const bytes = await readFile(file);
+
+    const second = await load();
+    expect(second.ok && second.value.certificate.serialNumber).toBe(first.value.certificate.serialNumber);
+    expect(await readFile(file)).toEqual(bytes);
+  });
+
+  it("is one OpenSSL reads: 3072 bits, only for signing, without an end (RFC 5280, 4.1.2.5)", async () => {
+    await load();
+    openssl(dir, "pkcs12", "-in", SIGNING_FILE, "-passin", "pass:", "-nokeys", "-out", "made.pem");
+    const shown = openssl(dir, "x509", "-in", "made.pem", "-noout", "-text");
+    expect(shown).toContain("Public-Key: (3072 bit)");
+    expect(shown).toContain("Not Before: Dec 24 10:00:00 2026 GMT");
+    expect(shown).toContain("Not After : Dec 31 23:59:59 9999 GMT");
+    expect(shown).toContain("Digital Signature, Non Repudiation");
+    expect(shown).toContain("CA:FALSE");
+    expect(openssl(dir, "verify", "-CAfile", "made.pem", "made.pem")).toContain("OK");
+  });
+
+  it("is the configured one, and then none is made", async () => {
+    const loaded = await load(await configured(makeP12("Beispiel GmbH", PASSWORD)));
+    expect(loaded.ok && loaded.value.name).toBe("Beispiel GmbH");
+    expect(await stat(join(dir, SIGNING_FILE)).catch(() => null)).toBeNull();
+  });
+
+  it("may come from OpenSSL, with its chain", async () => {
+    const root = ["-subj", "/CN=Wurzel", "-keyout", "root.key", "-out", "root.pem"];
+    openssl(dir, "req", "-x509", "-newkey", "rsa:2048", "-nodes", ...root);
+    openssl(
+      dir,
+      ...["req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=Firma", "-keyout", "f.key", "-out", "f.csr"],
+    );
+    openssl(
+      dir,
+      ...["x509", "-req", "-in", "f.csr", "-CA", "root.pem", "-CAkey", "root.key", "-CAcreateserial"],
+      ...["-out", "f.pem"],
+    );
+    openssl(
+      dir,
+      ...["pkcs12", "-export", "-in", "f.pem", "-inkey", "f.key", "-certfile", "root.pem"],
+      ...["-passout", `pass:${PASSWORD}`, "-out", "f.p12"],
+    );
+    const loaded = await load({ p12: join(dir, "f.p12"), password: PASSWORD });
+    if (!loaded.ok) throw new Error(loaded.error);
+    expect(loaded.value.name).toBe("Firma");
+    expect(loaded.value.chain).toHaveLength(1);
+  });
+
+  it("says what is wrong with the configured one, without its password, and makes no other", async () => {
+    const wrong = await errorOf(await configured(makeP12("Beispiel GmbH", "ein anderes")));
+    expect(wrong).toContain("SCHREIBZEUG_SIGNING_PASSWORD");
+    expect(wrong).not.toContain(PASSWORD);
+    expect(await errorOf({ p12: join(dir, "fehlt.p12"), password: PASSWORD })).toContain("ENOENT");
+    const garbage = await errorOf(await configured(new TextEncoder().encode("kein Zertifikat")));
+    expect(garbage).toContain("SCHREIBZEUG_SIGNING_P12");
+    expect(garbage).not.toContain(PASSWORD);
+    expect(await stat(join(dir, SIGNING_FILE)).catch(() => null)).toBeNull();
+  });
+
+  it("does not replace a damaged one in the data folder in silence", async () => {
+    await writeFile(join(dir, SIGNING_FILE), "halb geschrieben");
+    expect(await errorOf()).toContain(SIGNING_FILE);
+    expect(await readFile(join(dir, SIGNING_FILE), "utf8")).toBe("halb geschrieben");
+  });
+
+  it("goes into the backup with its mode, like the secret of the sessions", async () => {
+    const { db, close } = connect(join(dir, "schreibzeug.db"));
+    migrateDatabase(db);
+    close();
+    await load();
+    const target = join(dir, "sicherung");
+    expect(await backup({ dataDir: dir, target })).toMatchObject({ ok: true });
+    expect(await readFile(join(target, SIGNING_FILE))).toEqual(await readFile(join(dir, SIGNING_FILE)));
+    expect((await stat(join(target, SIGNING_FILE))).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe("the settings for signing", () => {
+  it("reads the certificate, its password and the timestamp service; empty means unset", () => {
+    expect(
+      readConfig({
+        SCHREIBZEUG_SIGNING_P12: "/run/secrets/firma.p12",
+        SCHREIBZEUG_SIGNING_PASSWORD: PASSWORD,
+        SCHREIBZEUG_TSA_URL: "http://timestamp.example.org/tsr?x=1",
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        signing: { p12: "/run/secrets/firma.p12", password: PASSWORD },
+        tsaUrl: "http://timestamp.example.org/tsr?x=1",
+      },
+    });
+    expect(
+      readConfig({ SCHREIBZEUG_SIGNING_P12: "", SCHREIBZEUG_SIGNING_PASSWORD: "", SCHREIBZEUG_TSA_URL: "" }),
+    ).toMatchObject({ ok: true, value: { signing: undefined, tsaUrl: undefined } });
+    // Eine Datei ohne Passwort gibt es; ein Passwort ohne Datei ist halb eingerichtet.
+    expect(readConfig({ SCHREIBZEUG_SIGNING_P12: "firma.p12" })).toMatchObject({
+      ok: true,
+      value: { signing: { p12: "firma.p12", password: "" } },
+    });
+  });
+
+  it("refuses a password without a file and an address fetch would refuse, never naming the value", () => {
+    const half = readConfig({ SCHREIBZEUG_SIGNING_PASSWORD: PASSWORD });
+    expect(half.ok ? "" : half.error).toContain("SCHREIBZEUG_SIGNING_P12");
+    expect(half.ok ? "" : half.error).not.toContain(PASSWORD);
+    for (const wrong of [
+      "timestamp.example.org",
+      "ftp://tsa.example.org",
+      "https://ich:geheim@tsa.example.org",
+    ]) {
+      const config = readConfig({ SCHREIBZEUG_TSA_URL: wrong });
+      expect(config.ok ? "" : config.error).toContain("SCHREIBZEUG_TSA_URL");
+      expect(config.ok ? "" : config.error).not.toContain("geheim");
+    }
+  });
+});
+
+describe("starting the server", () => {
+  const start = async (env: Record<string, string>) => {
+    const child = Bun.spawn([process.execPath, resolve(import.meta.dirname, "../src/main.ts")], {
+      env: { ...process.env, NODE_ENV: "test", SCHREIBZEUG_DATA_DIR: dir, ...env },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const timer = setTimeout(() => child.kill(), 10_000);
+    const [code, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    clearTimeout(timer);
+    return { code, output: stdout + stderr };
+  };
+
+  it("stops with a certificate it cannot open, before anyone could sign, and keeps the password", async () => {
+    const { p12 } = await configured(makeP12("Beispiel GmbH", "ein anderes"));
+    const { code, output } = await start({
+      PORT: "39871",
+      SCHREIBZEUG_SIGNING_P12: p12,
+      SCHREIBZEUG_SIGNING_PASSWORD: PASSWORD,
+    });
+    expect(code).toBe(1);
+    expect(output).toContain("SCHREIBZEUG_SIGNING_PASSWORD");
+    expect(output).not.toContain(PASSWORD);
+  }, 20_000);
+});

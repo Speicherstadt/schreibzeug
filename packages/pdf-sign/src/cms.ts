@@ -45,6 +45,15 @@ export type Timestamp = (signature: Uint8Array) => Promise<Uint8Array | null>;
 
 const sha256 = (binary: string): forge.md.MessageDigest => forge.md.sha256.create().update(binary);
 
+/**
+ * SHA-256 über das ganze PDF: mit WebCrypto, wo es das gibt, denn node-forge rechnet in JavaScript und
+ * hielte den Server bei 50 MB sekundenlang an. Im Browser fehlt es ohne HTTPS (secure context).
+ */
+const digestOf = async (data: Uint8Array): Promise<string> =>
+  globalThis.crypto?.subtle
+    ? toBinary(new Uint8Array(await crypto.subtle.digest("SHA-256", data as Uint8Array<ArrayBuffer>)))
+    : sha256(toBinary(data)).digest().getBytes();
+
 const attribute = (type: string, value: Asn1): Asn1 => sequence(objectId(type), setOf([value]));
 
 /** SHA-256 ohne Parameter (RFC 5754, 2: „MUST generate … with absent parameters“). */
@@ -70,7 +79,7 @@ const timestampAttributes = async (signature: string, timestamp: Timestamp | und
   const token = await timestamp(fromBinary(signature));
   if (!token)
     refuse(
-      "Der Zeitstempeldienst antwortet nicht wie erwartet; ohne Zeitstempel wird nicht signiert.",
+      "Der Zeitstempeldienst antwortet gerade nicht wie erwartet. Gespeichert wurde nichts. Bitte versuche es später noch einmal.",
       "no_timestamp",
     );
   const parsed = forge.asn1.fromDer(toBinary(token));
@@ -88,7 +97,7 @@ export const signCms = async (
   // Kein signing-time: PAdES verbietet es, die Zeit steht in /M (Tabelle 1).
   const attributes = [
     attribute(OID.contentType, objectId(OID.data)),
-    attribute(OID.messageDigest, octets(sha256(toBinary(data)).digest().getBytes())),
+    attribute(OID.messageDigest, octets(await digestOf(data))),
     attribute(OID.signingCertificateV2, signingCertificate(certificate)),
   ];
   // Signiert wird das SET OF, nicht das Tag [0], das im SignerInfo steht (RFC 5652, 5.4).

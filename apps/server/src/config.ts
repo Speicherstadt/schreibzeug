@@ -81,6 +81,22 @@ const archiveName = z.preprocess(
   z.string().trim().min(1).max(60, "SCHREIBZEUG_ARCHIVE_NAME takes at most 60 characters.").optional(),
 );
 
+/** fetch refuses an address with a name and password in it; a key in the path or query is fine. */
+const isFetchable = (value: string) => {
+  const url = URL.parse(value);
+  return url !== null && /^https?:$/.test(url.protocol) && !url.username && !url.password;
+};
+
+const tsaUrl = z.preprocess(
+  unsetIfEmpty,
+  z
+    .string()
+    .refine(isFetchable, {
+      message: "SCHREIBZEUG_TSA_URL takes an http(s) address, without a name and password in it.",
+    })
+    .optional(),
+);
+
 const configSchema = z.object({
   SCHREIBZEUG_DATA_DIR: z.string().min(1).default("data"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -104,6 +120,9 @@ const configSchema = z.object({
   SCHREIBZEUG_ARCHIVE_URL: archiveUrl,
   SCHREIBZEUG_ARCHIVE_TOKEN: archiveToken,
   SCHREIBZEUG_ARCHIVE_NAME: archiveName,
+  SCHREIBZEUG_SIGNING_P12: z.preprocess(unsetIfEmpty, z.string().optional()),
+  SCHREIBZEUG_SIGNING_PASSWORD: z.preprocess(unsetIfEmpty, z.string().optional()),
+  SCHREIBZEUG_TSA_URL: tsaUrl,
 });
 
 /** Signing in through another service (OpenID Connect), e.g. Kontext. */
@@ -124,6 +143,14 @@ export type ArchiveConfig = {
   token: string;
   /** What the interface calls it; absent: "Archiv". */
   name: string | undefined;
+};
+
+/** The certificate the server signs with after each person's signature (signing/identity.ts). */
+export type SigningConfig = {
+  /** The path of a PKCS#12 file. */
+  p12: string;
+  /** Its password, a secret; empty when the file has none. */
+  password: string;
 };
 
 export type Config = {
@@ -151,6 +178,10 @@ export type Config = {
   importOrigins: string[];
   /** Absent: saving to an archive is not offered. */
   archive: ArchiveConfig | undefined;
+  /** Absent: main.ts keeps a self-signed certificate in the data folder. */
+  signing: SigningConfig | undefined;
+  /** The timestamp service (RFC 3161) asked for each of the server's signatures; absent: no timestamps. */
+  tsaUrl: string | undefined;
 };
 
 type ParsedConfig = z.infer<typeof configSchema>;
@@ -188,6 +219,12 @@ export const readConfig = (env: Record<string, string | undefined>) => {
       error: "Saving to an archive needs both SCHREIBZEUG_ARCHIVE_URL and SCHREIBZEUG_ARCHIVE_TOKEN.",
     };
   }
+  if (value.SCHREIBZEUG_SIGNING_PASSWORD && !value.SCHREIBZEUG_SIGNING_P12) {
+    return {
+      ok: false as const,
+      error: "SCHREIBZEUG_SIGNING_PASSWORD needs SCHREIBZEUG_SIGNING_P12, the file it opens.",
+    };
+  }
   const config: Config = {
     dataDir: value.SCHREIBZEUG_DATA_DIR,
     port: value.PORT,
@@ -210,6 +247,10 @@ export const readConfig = (env: Record<string, string | undefined>) => {
             name: value.SCHREIBZEUG_ARCHIVE_NAME,
           }
         : undefined,
+    signing: value.SCHREIBZEUG_SIGNING_P12
+      ? { p12: value.SCHREIBZEUG_SIGNING_P12, password: value.SCHREIBZEUG_SIGNING_PASSWORD ?? "" }
+      : undefined,
+    tsaUrl: value.SCHREIBZEUG_TSA_URL,
   };
   return { ok: true as const, value: config };
 };
