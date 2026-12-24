@@ -3,7 +3,7 @@ import type { Signing } from "@schreibzeug/files-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { messageOf } from "../api/client";
+import { isApiFailure, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { SignatureDialog } from "../editor/signature-dialog";
 import { formatDay } from "../lib/format";
@@ -23,19 +23,26 @@ type SignPanelProps = {
 /** So lange wartet der Dialog gesperrt auf die Antwort; danach sagt er, woran man ist, und gibt frei. */
 const ANSWER_WITHIN_MS = 30_000;
 
-/** Ob etwas schon länger unterwegs ist, als man gesperrt warten soll. */
-const useOverdue = (pending: boolean): boolean => {
-  const [overdue, setOverdue] = useState(false);
+/**
+ * Ob das, was seit `submittedAt` unterwegs ist, länger braucht, als man gesperrt warten soll. Das gilt auch
+ * noch, wenn es danach scheitert, bis zum nächsten Versuch.
+ */
+const useOverdue = ({ isPending, submittedAt }: { isPending: boolean; submittedAt: number }): boolean => {
+  const [late, setLate] = useState<number | null>(null);
   useEffect(() => {
-    if (!pending) return;
-    const timer = setTimeout(() => setOverdue(true), ANSWER_WITHIN_MS);
-    return () => {
-      clearTimeout(timer);
-      setOverdue(false);
-    };
-  }, [pending]);
-  return overdue;
+    if (!isPending) return;
+    const timer = setTimeout(() => setLate(submittedAt), ANSWER_WITHIN_MS);
+    return () => clearTimeout(timer);
+  }, [isPending, submittedAt]);
+  return late === submittedAt;
 };
+
+/**
+ * Reißt die Verbindung erst nach der Frist ab, kann die Unterschrift gesetzt sein: Der Hinweis darauf darf
+ * dann nicht verschwinden.
+ */
+const failureOf = (error: Error, late: boolean): string =>
+  late && !isApiFailure(error) ? m.sign_page_connection_lost() : messageOf(error);
 
 /** Das Unterschreiben: `start` sendet nur einmal, solange keine Antwort da ist. */
 const useSign = (token: string, onSigned: () => void) => {
@@ -50,12 +57,12 @@ const useSign = (token: string, onSigned: () => void) => {
     // würde von selbst, sobald das Netz wieder da ist (TanStack Query, Network Mode).
     networkMode: "always",
   });
-  const overdue = useOverdue(sign.isPending);
+  const late = useOverdue(sign);
   const start = (strokes: Stroke[]) => {
     // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für den zweiten Klick zu spät.
     if (!queryClient.isMutating({ mutationKey })) sign.mutate(strokes);
   };
-  return { sign, overdue, start };
+  return { sign, overdue: late && sign.isPending, failure: sign.error && failureOf(sign.error, late), start };
 };
 
 /**
@@ -81,8 +88,7 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
   const { signing: api } = useFiles();
   const [dialog, setDialog] = useState<"sign" | "decline" | null>(null);
   const hint = useId();
-  const { sign, overdue, start } = useSign(token, onSigned);
-  const failure = sign.error ? messageOf(sign.error) : null;
+  const { sign, overdue, failure, start } = useSign(token, onSigned);
   // An der Mutation, nicht an `mutate`: Schließt die Person den Dialog, während die Ablehnung
   // unterwegs ist, hängt `reset()` sie ab, doch der Server lehnt trotzdem ab.
   const decline = useMutation({
