@@ -288,6 +288,13 @@ describe("draftProblems", () => {
     ]);
   });
 
+  it("marks only the start when one day of service, given once, is no date", () => {
+    // Das Formular übernimmt „Leistung vom“, wenn „Leistung bis“ leer ist: Das leere Feld ist nicht falsch.
+    expect(draftProblems({ ...sampleDraft(), serviceFrom: "20266-10-01", serviceTo: "20266-10-01" })).toEqual(
+      [{ text: "Der Leistungszeitraum ist kein Datum.", fields: ["serviceFrom"] }],
+    );
+  });
+
   it("says once that the service period is no date, for both of its ends", () => {
     expect(draftProblems({ ...sampleDraft(), serviceFrom: "gestern", serviceTo: "morgen" })).toEqual([
       { text: "Der Leistungszeitraum ist kein Datum.", fields: ["serviceFrom", "serviceTo"] },
