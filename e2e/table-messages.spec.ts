@@ -323,7 +323,10 @@ test.describe("messages of a file list", () => {
       const dialog = page.getByRole("dialog");
       const target = into ? `Ordner ${into} öffnen` : "Eine Ebene höher";
       await dialog.getByRole("button", { name: target, exact: true }).press("Enter");
-      await dialog.getByRole("button", { name: "Hierher verschieben" }).press("Enter");
+      // `press` wartet nicht, bis der Zielordner geladen und der Knopf frei ist.
+      const confirm = dialog.getByRole("button", { name: "Hierher verschieben" });
+      await expect(confirm).toBeEnabled();
+      await confirm.press("Enter");
     };
 
     test("says where it went and keeps the focus at the list", async ({ page }, testInfo) => {
@@ -358,6 +361,29 @@ test.describe("messages of a file list", () => {
       await move(page, "Eins", "Ablage");
       await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Gestört.");
       await expect(page.getByTestId("node-table-status")).toHaveText("");
+    });
+
+    test("moves only once the folder is there, so the message names the right one", async ({
+      page,
+    }, testInfo) => {
+      const ids = await openFolder(page, testInfo, ["Ablage", "Eins"]);
+      let answer = () => {};
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      await page.route(`**/api/nodes?*${ids.Ablage}*`, async (route) => {
+        await answered;
+        await route.continue();
+      });
+      await rowAction(page, "Eins", "Verschieben");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Ordner Ablage öffnen" }).click();
+      const confirm = dialog.getByRole("button", { name: "Hierher verschieben" });
+      await expect(dialog.getByText("Lädt …")).toBeVisible();
+      await expect(confirm).toBeDisabled();
+      answer();
+      await confirm.click();
+      await expect(page.getByTestId("node-table-status")).toHaveText("„Eins“ nach „Ablage“ verschoben");
     });
 
     test("long names stay inside the page on a phone", async ({ page }, testInfo) => {

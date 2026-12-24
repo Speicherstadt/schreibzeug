@@ -26,7 +26,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
   const listing = useQuery(queries.folder(folderId));
   const move = useFileMutation(async (parentId: string | null) => {
     const moved = await commands.update(node.id, { parentId });
-    // Erst wenn es gelang, aber bevor die Liste neu lädt. In Suche und „Zuletzt“ bleibt die Zeile stehen.
+    // Erst wenn es gelang, aber bevor die Liste neu lädt. In Suche und „Zuletzt“ bleibt die Zeile in der Liste.
     if (table.list === "folder") table.leaving(node.id);
     return moved;
   });
@@ -83,7 +83,8 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         </Button>
         <Button
           variant="primary"
-          disabled={folderId === node.parentId || move.isPending}
+          // Ohne geladenen Ordner stünde hier und in der Bestätigung „Meine Dateien“ statt seines Namens.
+          disabled={!listing.data || folderId === node.parentId || move.isPending}
           onClick={() =>
             move.mutateAsync([folderId]).then(
               () => {
