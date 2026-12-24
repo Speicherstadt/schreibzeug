@@ -205,6 +205,37 @@ test.describe("messages of a file list", () => {
     await expect(restore(page, "Drei")).toBeFocused();
   });
 
+  test("the focus goes to an entry that came meanwhile when the last known one leaves", async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.request.post("/api/folders", { data: { parentId: null, name: "Eins" } });
+    await page.goto("/");
+    await expect(row(page, "Eins")).toBeVisible();
+    // Wie aus einem anderen Tab: Die Liste kennt „Zwei“ erst, wenn sie nach der Aktion neu lädt.
+    expect((await page.request.post("/api/folders", { data: { parentId: null, name: "Zwei" } })).ok()).toBe(
+      true,
+    );
+    await rowAction(page, "Eins", "In den Papierkorb");
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(row(page, "Zwei").getByRole("link", { name: "Zwei" })).toBeFocused();
+  });
+
+  test("leaves the focus alone when the last entry goes and the person is elsewhere", async ({
+    page,
+  }, testInfo) => {
+    const ids = await openTrash(page, testInfo, ["Eins"]);
+    const release = await holdRestore(page, ids.Eins, "server");
+    await restore(page, "Eins").press("Enter");
+    const field = page.getByRole("searchbox", { name: "Dateien suchen" });
+    await field.focus();
+    release();
+    await expect(page.getByTestId("node-table-empty")).toBeVisible();
+    // Der Fokus ginge erst kurz nach der Zeile weg: abwarten, dann muss er noch im Feld sein.
+    await page.waitForTimeout(300);
+    await expect(field).toBeFocused();
+  });
+
   test("a long name without spaces stays inside the message on a phone", async ({ page }, testInfo) => {
     const name = "Jahresabschluss_2026_Entwurf_final_ueberarbeitet_Steuerberatung.docx";
     const ids = await openTrash(page, testInfo, [name]);
