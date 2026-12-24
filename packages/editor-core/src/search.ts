@@ -1,7 +1,4 @@
-import type { CoreEvent, CoreState } from "./core-state";
-import type { EngineApiBase, SearchApi, SearchSettings } from "./engine-types";
-import { valueIfGranted } from "./lock-answer";
-import type { Store } from "./store";
+import type { SearchApi, SearchSettings } from "./engine-types";
 
 /** What to look for. */
 export type SearchQuery = { text: string; matchCase: boolean; wholeWords: boolean };
@@ -17,17 +14,6 @@ export type SearchCommands = {
   end: () => void;
 };
 
-/** Find and replace in text, which also tells what came of it (agent.ts). */
-export type TextSearchCommands = Omit<SearchCommands, "replaceAll"> & {
-  /** Resolves with how many were replaced, once that holds: fewer than found where others hold a lock. */
-  replaceAll: (query: SearchQuery, replacement: string) => Promise<number>;
-  /** The first sign in the text that can only be searched for ("^#" is any digit); null if there is none. */
-  notReplaceable: (replacement: string) => string | null;
-};
-
-export const isTextSearch = (search: SearchCommands): search is TextSearchCommands =>
-  "notReplaceable" in search;
-
 /**
  * word/api.js and slide/api.js `asc_findText`, `asc_replaceText`, `asc_endFindText` with a
  * common/api/searchSettings.js `CSearchSettings`, filled as web-apps does
@@ -35,16 +21,13 @@ export const isTextSearch = (search: SearchCommands): search is TextSearchComman
  * The settings are made in the engine's frame (`newSettings`), so they belong to its realm.
  *
  * The engine tells the selected match with asc_onSetSearchCurrent, but says nothing when there is
- * none; `noMatches` reports that, and that the search has ended. How many it replaced it tells with
- * asc_onReplaceAll, before asc_replaceText returns, so it is in the store then.
+ * none; `noMatches` reports that, and that the search has ended.
  */
 export const createSearchCommands = (
-  api: SearchApi & Pick<EngineApiBase<never>, "CoAuthoringApi">,
+  api: SearchApi,
   newSettings: () => SearchSettings,
-  store: Pick<Store<CoreState>, "get">,
-  dispatch: (event: CoreEvent) => void,
-): TextSearchCommands => {
-  const noMatches = () => dispatch({ type: "searchCurrent", current: -1, total: 0 });
+  noMatches: () => void,
+): SearchCommands => {
   const settingsFor = ({ text, matchCase, wholeWords }: SearchQuery) => {
     const settings = newSettings();
     settings.put_Text(text);
@@ -60,15 +43,9 @@ export const createSearchCommands = (
     },
     replace: (query, replacement) =>
       query.text ? api.asc_replaceText(settingsFor(query), replacement, false) !== false : false,
-    replaceAll: async (query, replacement) => {
-      if (!query.text) return 0;
-      const replaced = await valueIfGranted(api, () => {
-        const isRefused = api.asc_replaceText(settingsFor(query), replacement, true) === false;
-        return isRefused ? 0 : store.get().search.replaced;
-      });
-      return replaced ?? 0;
+    replaceAll: (query, replacement) => {
+      if (query.text) api.asc_replaceText(settingsFor(query), replacement, true);
     },
-    notReplaceable: (replacement) => api.asc_GetErrorForReplaceString?.(replacement) ?? null,
     end: () => {
       api.asc_endFindText();
       noMatches();

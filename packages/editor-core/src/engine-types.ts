@@ -118,8 +118,6 @@ export interface SearchApi {
   asc_findText(settings: SearchSettings, isNext: boolean): number;
   /** Replaces the current match, or all; false when there was nothing to replace. */
   asc_replaceText(settings: SearchSettings, replaceWith: string, isReplaceAll: boolean): boolean | undefined;
-  /** word/api.js: das erste Suchzeichen im Text, das sich nur suchen, nicht einsetzen lässt („^#“). */
-  asc_GetErrorForReplaceString?(replaceWith: string): string | null;
   asc_endFindText(): void;
 }
 
@@ -328,6 +326,8 @@ export interface WordEngineApi
     LinkApi,
     MarkingApi,
     CommentApi {
+  /** word/api.js: das erste Suchzeichen im Text, das sich nur suchen, nicht einsetzen lässt; sonst null. */
+  asc_GetErrorForReplaceString(replacement: string): string | null;
   /** word/api.js: the paragraph and character properties at the cursor. */
   get_TextProps(): { get_TextPr(): { get_HighLight(): EngineHighlight } | null };
   SetFontRenderingMode(mode: number): void;
@@ -343,6 +343,8 @@ export interface WordEngineApi
     m_oLogicDocument: MailMergeDocument & {
       /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
       RecalculateAllAtOnce(isFromStart: boolean): void;
+      SearchEngine: { Replace(...args: unknown[]): boolean };
+      CollaborativeEditing: { Get_GlobalLock(): boolean };
     };
     /** word/Drawing/HtmlPage.js: whether the mobile view shows (word-mobile-view.ts). */
     IsReaderMode(): boolean;

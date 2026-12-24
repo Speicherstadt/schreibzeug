@@ -26,6 +26,8 @@ const fakeApi = (reader = false) => {
           RecalculateAllAtOnce: () => calls.push("lay out"),
           Get_MailMergedDocument: () => null,
           FieldsManager: { GetAllFieldsByType: () => [] },
+          SearchEngine: { Replace: () => true },
+          CollaborativeEditing: { Get_GlobalLock: () => false },
         },
       },
     },
