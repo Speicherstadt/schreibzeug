@@ -93,9 +93,9 @@ every open connection (`hub.ts` `revalidate`, via `src/sockets.ts`). Anyone who 
 lost the file, and an editor who may now only view it, is sent out, the way
 DocsCoServer drops a connection whose rights have changed: the engine gets `drop`
 with the sdkjs code `accessDeny` and stops reconnecting, the connection leaves the
-session right away, and the socket closes with 4403. The status line says that editing has ended;
-opened again, the document comes as the role now allows. The job socket of the
-[MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
+session right away, and the socket closes with 4403. The status line says that editing has ended
+([Losing the connection](#losing-the-connection)); opened again, the document comes as the role now
+allows. The job socket of the [MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
 
 A connection also ends with the sign-in session it was opened with: on sign-out, a
 revoked session, a password change that signs out the other devices, or when Kontext signs the
@@ -153,8 +153,10 @@ DocsCoServer.js `auth` with `getLock(…, true)`). Otherwise it answers with err
 document has to be reopened. If the relay has started a new session at a different version,
 the channel tells the engine that the reconnection failed. In both cases, and whenever the relay
 sends an engine away with `drop`, the engine stays in view mode for good
-(`common/apiBase.js` `setViewModeDisconnect`), and the status line says that editing has ended and
-the page has to be reloaded. A session
+(`common/apiBase.js` `setViewModeDisconnect`). Once nothing is left to save, the status line says that
+editing has ended and the page has to be reloaded; until then, or if the save is refused, it shows the
+unsaved changes or why they were not saved. An engine refused with 4004 leaves its socket open, but the
+relay sends it no more changes: its editor would count them as part of its copy when it saves. A session
 that takes over the IDs of the previous one also starts its user index after their indexes,
 so whoever joins fresh never gets an index a restored engine is still using
 (sdkjs builds its object IDs from it, `common/editorscommon.js` `CIdCounter`).
@@ -208,7 +210,8 @@ with that key, and holds the first `n` changes of its log. The file route tells 
   the header, or from another session, is from outside.
 - A save whose copy is known to be old is rejected with 409 before it stores anything, since as
   the newest version it would lose changes: one from a session at another version than the file's
-  currently open one, or from a session that ended with its log saved. After a server restart the
+  currently open one, from a session that ended with its log saved, or from one with its log saved
+  that still waits for its editors [after a restart](#restarting-the-server). After a server restart the
   relay knows both from the database (an ended session if it ended at most an hour before). A save
   from a session it no longer knows is stored: the editor's copy may be the only one of its changes.
 - An editor loaded before sessions had a key sends `b:n`; the relay knows its session by the
@@ -258,21 +261,25 @@ the engine gets `drop`, as with a full log, and keeps its copy to download; the 
 On start, the hub loads the sessions that were open, as if everyone had left at that moment, and
 each waits up to an hour for its editors (`IDLE_SESSION_MS`), also one whose log a saved version
 holds: if it ended at once, the next one would start at the newer version, and the open editors
-would have to reopen the document. While such a saved session waits and nobody has come back to it,
-a save from it gets 409: the copy may lack a change, or hold text that was never sent.
+would have to reopen the document. The hour starts anew with every restart. Until someone who may edit
+is in the session, it does not end when a viewer leaves, and once a saved version holds its log, a
+save from it gets 409: the copy may lack a change, or hold text that was never sent. From then on it
+is a session like any other, and ends when the last person leaves with everything saved; whoever comes
+back after that has to reopen the document.
 
 An engine comes back with its session ID and restores its session as in
 [Losing the connection](#losing-the-connection); whoever opens the file gets the whole log in
-`authChanges`; a save from the session counts as its own, one from a session at an older version
-gets 409.
+`authChanges`; apart from that 409, a save from the session counts as its own, and one from a session
+at an older version gets 409.
 Locks are not written down: a returning engine announces the blocks it still holds in its `auth`,
 and they pass the same check as after a lost connection.
 
 The start stays within a memory budget (`LOAD_BUDGET` in `src/collab/limits.ts`, four logs at
 their upper limit: 400,000 changes and 256 MiB, the bytes counted in UTF-8, never less than the
 log's limit counts): the hub loads the sessions with unsaved changes first,
-the most recently changed ones before the others, skips one that no longer fits, and leaves the rest in the database until their hour is up; their editors get 4004
-and reopen the document, as before this log existed.
+the most recently changed ones before the others, skips one that no longer fits, and leaves the rest
+in the database until their hour is up or someone opens the file; their editors cannot restore and
+reopen the document, as before this log existed.
 
 The log goes when its session ends. With everything saved, only the session IDs stay, so that
 editors can restore into the next session; an ended session older than an hour is dropped on the
