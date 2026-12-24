@@ -1138,7 +1138,7 @@
   "sign_page_signed_title": "Unterschrieben",
   "sign_page_declined_title": "Abgelehnt",
   "sign_page_invalid_title": "Link nicht gültig",
-  "sign_page_invalid_hint": "Bitte die Person, die dich um die Unterschrift gebeten hat, um einen neuen Link.",
+  "sign_page_invalid_hint": "Hast du schon unterschrieben oder abgelehnt, ist nichts weiter zu tun. Sonst bitte die Person, die dich um die Unterschrift gebeten hat, um einen neuen Link.",
   "sign_page_signed_next": "{requester} bekommt das unterschriebene PDF, sobald alle unterschrieben haben.",
   "sign_page_signing_as": "Du unterschreibst als {name}.",
   "pdf_menus_request_signatures": "Unterschriften anfordern …",
