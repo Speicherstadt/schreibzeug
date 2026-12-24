@@ -51,6 +51,9 @@ click selects the field to move it.
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
 
+The engine starts with the hand (`pdf/src/viewer.js` `onDocumentReady`), the toolbar with “select”; so
+`contentReady` sets “select” when a PDF opens, also when it is only shown and has no toolbar.
+
 ## Signing { #signing }
 
 “Sign” opens a dialog (`apps/web/src/editor/signature-dialog.tsx`) to draw the
