@@ -149,8 +149,10 @@ const consequenceOf = (email: string, self: boolean, provider: string | undefine
 const DELETE_KEY = ["admin", "account-delete"];
 
 /** Ohne Antwort kann es doch geschehen sein: Die Meldung lässt das offen und sagt, woran man es sieht. */
-const failureOf = (error: Error, name: string | undefined): string =>
-  isApiFailure(error) ? messageOf(error) : m.delete_account_dialog_no_answer({ name: name ?? "" });
+const failureOf = (error: Error, entry: ManagedAccount): string =>
+  isApiFailure(error)
+    ? messageOf(error)
+    : m.delete_account_dialog_no_answer({ name: entry.name, email: entry.email });
 
 /**
  * Löscht ein Konto. Der Aufruf gehört der Seite, nicht dem Dialog: Wer ihn vor der Antwort schließt,
@@ -187,7 +189,7 @@ export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => Promise<v
   const forget = () => {
     if (!isRunning()) reset();
   };
-  const failure = error ? failureOf(error, variables?.entry.name) : undefined;
+  const failure = error && variables ? failureOf(error, variables.entry) : undefined;
   return { start, forget, failure, isPending };
 };
 

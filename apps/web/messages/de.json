@@ -876,7 +876,7 @@
   "delete_account_dialog_delete_hint": "Sofort und ohne Papierkorb, mit allen Versionen, Freigaben und Links. Offene Unterschriften-Vorgänge werden abgebrochen, abgeschlossene mit gelöscht.",
   "delete_account_dialog_delete_others": "In {count} der Dateien haben auch andere gespeichert; auch für sie sind diese Dateien dann weg.",
   "delete_account_dialog_pending": "Das Konto wird gelöscht …",
-  "delete_account_dialog_no_answer": "Keine Antwort vom Server. Ob das Konto von {name} gelöscht ist, zeigt sich nach dem Neuladen der Seite.",
+  "delete_account_dialog_no_answer": "Keine Antwort vom Server. Ob das Konto von {name} ({email}) gelöscht ist, zeigt sich nach dem Neuladen der Seite.",
   "delete_account_dialog_confirm": "Konto löschen",
   "delete_account_dialog_confirm_delete": "Alles löschen",
   "delete_account_dialog_confirm_transfer": "Übertragen und löschen",

@@ -876,7 +876,7 @@
   "delete_account_dialog_delete_hint": "At once, without the trash, with all versions, shares and links. Open signature requests are cancelled, completed ones deleted too.",
   "delete_account_dialog_delete_others": "Others have saved in {count} of the files too; these files are then gone for them as well.",
   "delete_account_dialog_pending": "The account is being deleted …",
-  "delete_account_dialog_no_answer": "No answer from the server. Reload the page to see whether {name}’s account is deleted.",
+  "delete_account_dialog_no_answer": "No answer from the server. Reload the page to see whether the account of {name} ({email}) is deleted.",
   "delete_account_dialog_confirm": "Delete account",
   "delete_account_dialog_confirm_delete": "Delete everything",
   "delete_account_dialog_confirm_transfer": "Transfer and delete",
