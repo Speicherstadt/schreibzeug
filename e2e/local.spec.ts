@@ -7,9 +7,11 @@ import {
   collectErrors,
   createDocument,
   createFile,
+  createFolder,
   expectEditorReady,
   rename,
   row,
+  rowAction,
   rowMenuButton,
   save,
 } from "./app";
@@ -31,6 +33,29 @@ test.describe("files on this computer", () => {
   test("refuses the app to anyone without the desktop app's key", async ({ page }) => {
     const response = await page.request.get("/api/nodes");
     expect(response.status()).toBe(401);
+  });
+
+  test("needs no network: a new folder is in the list at once", async ({ page }, testInfo) => {
+    // Je Versuch ein eigener Ordner: Beim zweiten gäbe es „Neu hier“ schon.
+    await openOwnFolder(page, `${folderName(testInfo.title)} ${testInfo.retry}`);
+    // Der Rechner ist ohne Netz, die Dateien liegen auf ihm; `setOffline` sperrte auch localhost.
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await createFolder(page, "Neu hier");
+    await rename(page, "Neu hier", "Umbenannt");
+    await expect(row(page, "Umbenannt")).toBeVisible();
+    await expect(row(page, "Neu hier")).toHaveCount(0);
+  });
+
+  test("needs no network to download a file", async ({ page }, testInfo) => {
+    const name = folderName(testInfo.title);
+    await mkdir(join(E2E_LOCAL_ROOT, name), { recursive: true });
+    await writeFile(join(E2E_LOCAL_ROOT, name, "Notiz.txt"), "x");
+    await openOwnFolder(page, name);
+    await expect(row(page, "Notiz.txt")).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    const download = page.waitForEvent("download", { timeout: 5_000 });
+    await rowAction(page, "Notiz.txt", "Herunterladen");
+    expect((await download).suggestedFilename()).toBe("Notiz.txt");
   });
 
   test("shows the folder as Dokumente, without sharing, versions or a trash of its own", async ({
