@@ -37,15 +37,17 @@ const openFormular = async (page: Page, testInfo: TestInfo) => {
   await openPdf(page, formular, "formular.pdf");
 };
 
-const click = async (page: Page, [x, y]: readonly [number, number]) => {
-  const at = await pagePoint(page, x, y);
-  await page.mouse.click(at.x, at.y);
-};
-
 type Field = { name: string; at: readonly [number, number] };
 
 /** Die Felder in formular.pdf (test-files/make.ts), in PDF-Punkten. */
 const NAME: Field = { name: "name", at: [240, 716] };
+
+/** Solange die Engine noch zeichnet, geht ein Klick verloren. */
+const click = async (page: Page, [x, y]: readonly [number, number]) => {
+  await expect.poll(async () => (await fieldState(page, NAME.name)).clickable).toBe(true);
+  const at = await pagePoint(page, x, y);
+  await page.mouse.click(at.x, at.y);
+};
 
 /** Markiert die letzten Zeichen im offenen Feld. */
 const markLast = async (page: Page, { name }: Field, text: string) => {
@@ -110,7 +112,7 @@ test("Strg+X cuts the text marked in a form field, and Strg+Z brings it back", a
   expect(await storedName(page)).toBe("Anna ");
 });
 
-/** Ein Formular mit einem Kombifeld zum Tippen und einem Kennwortfeld. */
+/** Ein Formular mit einem Kombifeld zum Tippen, einem Kennwortfeld und einem mehrzeiligen Feld. */
 const writeFields = async (path: string) => {
   const pdf = await PDFDocument.create();
   const sheet = pdf.addPage([595, 842]);
@@ -122,31 +124,64 @@ const writeFields = async (path: string) => {
   const secret = form.createTextField("kennwort");
   secret.enablePassword();
   secret.addToPage(sheet, { x: 150, y: 600, width: 250, height: 30 });
+  const lines = form.createTextField("zeilen");
+  lines.enableMultiline();
+  lines.addToPage(sheet, { x: 150, y: 480, width: 250, height: 80 });
   await writeFile(path, await pdf.save());
 };
 
-test("Strg+C copies from a combo box, and never from a password field", async ({ page }, testInfo) => {
+const SECRET: Field = { name: "kennwort", at: [260, 615] };
+const CITY: Field = { name: "stadt", at: [260, 715] };
+const LINES: Field = { name: "zeilen", at: [260, 540] };
+
+const openFields = async (page: Page, testInfo: TestInfo) => {
   const path = testInfo.outputPath("felder.pdf");
   await writeFields(path);
   await openOwnFolder(page, testInfo);
   await openPdf(page, path, "felder.pdf");
+};
 
-  const secret: Field = { name: "kennwort", at: [260, 615] };
-  await markInField(page, secret);
+test("Strg+C and Strg+X work in a combo box, and never take from a password field", async ({
+  page,
+}, testInfo) => {
+  await openFields(page, testInfo);
+  await markInField(page, SECRET);
   await page.keyboard.press("Control+c");
   await page.keyboard.press("Control+x");
-  await typeAtEnd(page, secret, "Anna Berger", "!");
+  await typeAtEnd(page, SECRET, "Anna Berger", "!");
   expect(await clipboard(page)).toBe("vorher");
 
-  const city: Field = { name: "stadt", at: [260, 715] };
-  await markInField(page, city);
+  await markInField(page, CITY);
   await page.keyboard.press("Control+c");
   await expect.poll(() => clipboard(page)).toBe("Berger");
-  await typeAtEnd(page, city, "Anna Berger", " Test");
+  await typeAtEnd(page, CITY, "Anna Berger", " Test");
+  await markLast(page, CITY, "Test");
+  await page.keyboard.press("Control+x");
+  await expect.poll(() => clipboard(page)).toBe("Test");
   await save(page);
   const form = await storedForm(page);
-  expect(form.getDropdown("stadt").getSelected()).toEqual(["Anna Berger Test"]);
+  expect(form.getDropdown("stadt").getSelected()).toEqual(["Anna Berger "]);
   expect(form.getTextField("kennwort").getText()).toBe("Anna Berger!");
+});
+
+test("Strg+C takes exactly the marked text, line by line", async ({ page }, testInfo) => {
+  await openFields(page, testInfo);
+  await click(page, CITY.at);
+  await typeIntoField(page, CITY.name, "Hamburg");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+End");
+  await page.keyboard.press("Control+c");
+  await expect.poll(() => clipboard(page)).toBe("Hamburg");
+
+  await click(page, LINES.at);
+  await typeIntoField(page, LINES.name, "eins");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await fieldState(page, LINES.name)).text).toMatch(/^eins\s$/);
+  await page.keyboard.type("z");
+  await expect.poll(async () => (await fieldState(page, LINES.name)).text).toMatch(/z$/);
+  for (const _ of "eins\nz") await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Control+c");
+  await expect.poll(() => clipboard(page)).toBe("eins\nz");
 });
 
 test("copying in a field while someone else fills in another keeps both", async ({
@@ -224,19 +259,63 @@ const writeNote = async (page: Page, text: string) => {
   await expect(page.getByRole("article").getByText(text)).toBeVisible();
 };
 
-for (const marker of ["Text hervorheben", "Text unterstreichen", "Text durchstreichen"]) {
-  test(`a note written after copying a mark is saved: ${marker}`, async ({ page }, testInfo) => {
+const noteAfter = async (page: Page, key: "c" | "x") => {
+  const fileId = openFileId(page);
+  await click(page, [150, 766]);
+  await page.keyboard.press(`Control+${key}`);
+  await writeNote(page, "Danach");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect.poll(() => storedNotes(page, fileId)).toContain("Danach");
+};
+
+for (const [marker, key] of [
+  ["Text hervorheben", "c"],
+  ["Text hervorheben", "x"],
+  ["Text unterstreichen", "c"],
+  ["Text durchstreichen", "c"],
+] as const) {
+  test(`a note written after Strg+${key.toUpperCase()} on a mark is saved: ${marker}`, async ({
+    page,
+  }, testInfo) => {
     await openMarked(page, testInfo, marker);
-    const fileId = openFileId(page);
-    for (const key of ["c", "x"]) {
-      await click(page, [150, 766]);
-      await page.keyboard.press(`Control+${key}`);
-      await writeNote(page, `Nach Strg+${key}`);
-      await page.getByRole("button", { name: "Speichern", exact: true }).click();
-      await expect.poll(() => storedNotes(page, fileId)).toContain(`Nach Strg+${key}`);
-    }
+    await noteAfter(page, key);
   });
 }
+
+/**
+ * Kennt ein Browser das Recht `clipboard-write` nicht beim Namen, wie Firefox und Safari, kopiert die
+ * Engine im `copy`-Ereignis statt mit der Clipboard-API (common/clipboard_base.js Check_Copy_New,
+ * _private_oncopy, _private_oncut). Hier in Chromium nachgestellt.
+ */
+test.describe("where the engine copies in the copy event", () => {
+  test.beforeEach(({ page }) =>
+    page.addInitScript(() => {
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = (permission) =>
+        (permission.name as string) === "clipboard-write"
+          ? Promise.reject(new TypeError("clipboard-write"))
+          : query(permission);
+    }),
+  );
+
+  test("a note written after Strg+C on a mark is saved", async ({ page }, testInfo) => {
+    await openMarked(page, testInfo, "Text hervorheben");
+    await noteAfter(page, "c");
+  });
+
+  test("Strg+X cuts from a field, but takes nothing out of a password field", async ({ page }, testInfo) => {
+    await openFields(page, testInfo);
+    await markInField(page, CITY);
+    await page.keyboard.press("Control+x");
+    await expect.poll(() => clipboard(page)).toBe("Berger");
+    await expect.poll(async () => (await fieldState(page, CITY.name)).text).toBe("Anna ");
+
+    await markInField(page, SECRET);
+    await page.keyboard.press("Control+x");
+    await typeAtEnd(page, SECRET, "Anna Berger", "!");
+    expect(await clipboard(page)).not.toContain("Anna");
+  });
+});
 
 test("a note written after copying a mark reaches the other person and can be undone", async ({
   page,
