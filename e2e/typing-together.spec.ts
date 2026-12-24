@@ -17,7 +17,7 @@ const vortrag = join(import.meta.dirname, "../test-files/vortrag.pptx");
 
 /*
  * Übernimmt die Engine Änderungen der anderen Person, verwirft sie Eingaben, bis die Schriften dazu
- * geladen sind (docs/collaboration.md, „Typing while changes arrive“). Die Tests halten diese
+ * geladen sind (docs/collaboration.md, „Typing while the engine is busy“). Die Tests halten diese
  * Schriftdateien an und geben sie selbst frei: Was dazwischen getippt wird, fällt sicher hinein.
  */
 
@@ -120,19 +120,55 @@ test("keys pressed while the other person's changes arrive come after them, in o
     .toMatch(/<w:b\/>(?:(?!<\/w:r>).)*<w:t[^>]*>EghfHallo/s);
 });
 
-test("keys pressed right after Enter wait for the relay's lock", async ({ page, browser }, testInfo) => {
-  // Eine langsame Verbindung: Was das Relay Anna antwortet, kommt eine halbe Sekunde später.
-  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+/** Eine langsame Verbindung: Was das Relay dieser Seite antwortet, kommt eine halbe Sekunde später. */
+const slowRelay = (page: Page) =>
+  page.routeWebSocket(/\/api\/collab\//, (socket) => {
     const server = socket.connectToServer();
     server.onMessage((message) => setTimeout(() => socket.send(message), 500));
   });
+
+test("keys pressed right after Enter wait for the relay's lock", async ({ page, browser }, testInfo) => {
+  await slowRelay(page);
   const { ben } = await openTogether(page, browser, testInfo);
-  await page.keyboard.type("ab");
+  // Im Tempo einer Person: Manche Taste fällt in die Sperre, manche dazwischen, manche ins Nachreichen.
+  for (const line of ["abcd", "efgh", "ijkl"]) {
+    await page.keyboard.type(line, { delay: 90 });
+    await page.keyboard.press("Enter");
+  }
+  await page.keyboard.type("mn");
+  await expectText(page, ben, ["abcd", "efgh", "ijkl", "mnHallo Schreibzeug"]);
+});
+
+test("a click waits for what was typed before it, and copying takes its turn", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await slowRelay(page);
+  const { ben } = await openTogether(page, browser, testInfo);
   await page.keyboard.press("Enter");
   await page.keyboard.type("cd");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Control+c");
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 420 } });
+  await expectText(page, ben, ["", "cdHallo Schreibzeug"]);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("d");
+});
+
+test("nothing waits in a view that takes no text", async ({ page, browser }, testInfo) => {
+  const { ben } = await openTogether(page, browser, testInfo);
+  const display = async (name: RegExp) => {
+    await page.getByRole("menuitem", { name: "Überprüfen", exact: true }).click();
+    await page.getByRole("menu", { name: "Überprüfen" }).getByRole("menuitemcheckbox", { name }).click();
+    await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  };
+  await display(/Endgültig$/);
+  await page.keyboard.type("ab");
   await page.keyboard.press("Enter");
-  await page.keyboard.type("ef");
-  await expectText(page, ben, ["ab", "cd", "efHallo Schreibzeug"]);
+  await display(/Mit Markierungen$/);
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.type("c");
+  await expectText(page, ben, ["cHallo Schreibzeug"]);
 });
 
 test("text without keys, input methods and pasting wait as well", async ({ page, browser }, testInfo) => {
@@ -178,7 +214,10 @@ test("a word still being composed when the changes are in is finished as usual",
 test("what is typed into another field meanwhile stays there", async ({ page, browser }, testInfo) => {
   const { ben } = await openTogether(page, browser, testInfo);
   const release = await blockEngine(page, ben);
-  await page.keyboard.type("ab");
+  // Nach Leerzeichen und Enter holt sich die Engine sonst den Fokus.
+  await page.keyboard.type("Ab ");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("cd");
   await page.keyboard.press("Control+f");
   const search = page
     .getByRole("searchbox")
@@ -187,7 +226,8 @@ test("what is typed into another field meanwhile stays there", async ({ page, br
   await expect(search).toBeFocused();
   await page.keyboard.type("xyz");
   release();
-  await expectText(page, ben, ["abHallo Schreibzeug"]);
+  await expectText(page, ben, ["Ab", "cdHallo Schreibzeug"]);
+  await expect(search).toBeFocused();
   await expect(search).toHaveValue("xyz");
 });
 

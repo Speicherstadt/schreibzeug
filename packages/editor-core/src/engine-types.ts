@@ -1,5 +1,6 @@
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
+import type { GlobalLock, HeldInputApi, HeldInputFonts, TextInput } from "./held-input";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
 import type { HyperlinkProps, LinkApi, SelectedObject } from "./links";
 import type { EngineHighlight, MarkingApi } from "./marking";
@@ -254,7 +255,7 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_setDocInfo(info: EngineDocInfo): void;
   asc_getEditorPermissions(): void;
   /** common/docscoapi.js CDocsCoApi: the participants the relay announced. */
-  CoAuthoringApi: { getParticipantName(id: string): string };
+  CoAuthoringApi: { getParticipantName(id: string): string; askLock(...args: unknown[]): void };
   asc_LoadDocument(): void;
   asc_openDocumentFromBytes(data: Uint8Array): void;
   /** apiBase.js: called by onEndLoadDocInfo in offline mode to open the local file. */
@@ -276,12 +277,6 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
    * editor exists, it is kept for when it does.
    */
   setSpeechEnabled(isEnabled: boolean): void;
-  /** common/apiBase.js: whether an action runs that blocks the engine's input (held-input.ts). */
-  isLongAction(): boolean;
-  /** common/apiBase.js: whether the connection to the relay is lost (its Disconnect action). */
-  isActionWithRestriction(): boolean;
-  /** Whether the document is only shown, as set with asc_setViewMode. */
-  isViewMode: boolean;
   /** Whether there are changes not yet saved or, in co-editing, not yet sent. */
   isDocumentModified(): boolean;
   /** Send changes as they happen, instead of when the user saves. */
@@ -322,6 +317,7 @@ export interface CharacterApi {
 /** word/api.js `asc_docs_api` (with common/apiBase.js `baseEditorsApi`) */
 export interface WordEngineApi
   extends EngineApiBase<WordEventArgs>,
+    HeldInputApi,
     SpellingApi,
     CharacterApi,
     ViewApi,
@@ -423,26 +419,6 @@ export interface FontLoader {
   fontFiles: Array<{ Id: string; Status: number }>;
 }
 
-/** common/CollaborativeEditingBase.js: nothing may be edited while it is set (held-input.ts). */
-export interface GlobalLock {
-  Get_GlobalLock(): boolean;
-  Set_GlobalLock(isLocked: boolean): void;
-}
-
-/** common/text_input2.js: the engine's hidden input and what it knows of its text (held-input.ts). */
-export interface TextInput {
-  /** The text in the input that the engine has taken. */
-  Text: string;
-  IsComposition: boolean;
-  getAreaValue(): string;
-  setAreaValue(value: string): void;
-  /** Writes text into the input and takes it, as if it had been typed. */
-  addText(text: string): void;
-  /** Presses Backspace this many times. */
-  removeText(length: number): void;
-  onInput(event: Pick<Event, "type" | "preventDefault" | "stopPropagation">): void;
-}
-
 /** The window of an engine frame after sdkjs has loaded (engine/frame/editor/<kind>/main). */
 export interface EngineWindow extends Window {
   /** The socket.io client sdkjs connects with, if set (common/editorscommon.js getSocketIO). */
@@ -465,6 +441,7 @@ export interface EngineWindow extends Window {
     FOREIGN_CURSOR_LABEL_HIDETIME?: number;
     /** common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts). */
     CollaborativeEditing?: ForeignCursors & GlobalLock;
+    g_inputContext?: TextInput | null;
     align_Right: number;
     align_Left: number;
     align_Center: number;
@@ -483,13 +460,11 @@ export interface EngineWindow extends Window {
      * while it runs, also after Strg+Alt+Z, which the engine handles itself.
      */
     EditorActionSpeaker?: { isLanched: boolean };
-    /** There once the engine has made its input, right after the content is ready. */
-    g_inputContext?: TextInput | null;
   };
 }
 
 /** The text editor's frame (engine/frame/editor/word/main). */
-export interface WordWindow extends EngineWindow {
+export interface WordWindow extends EngineWindow, HeldInputFonts {
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => WordEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
@@ -885,6 +860,7 @@ export type SlideEventArgs = TextEventArgs & {
 /** slide/api.js `asc_docs_api` (with common/apiBase.js `baseEditorsApi`). */
 export interface SlideEngineApi
   extends EngineApiBase<SlideEventArgs>,
+    HeldInputApi,
     SpellingApi,
     CharacterApi,
     ViewApi,
@@ -925,7 +901,7 @@ export interface SlideEngineApi
 }
 
 /** The presentation editor's frame (engine/frame/editor/slide/main). */
-export interface SlideWindow extends EngineWindow {
+export interface SlideWindow extends EngineWindow, HeldInputFonts {
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => SlideEngineApi;
     /** slide/apiDefines.js: in the slide, or in the slide list. */

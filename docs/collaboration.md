@@ -178,8 +178,14 @@ and drops what is typed then:
 `packages/editor-core/src/held-input.ts` holds the input back at the engine's hidden input and hands it
 over afterwards in the same order: keys as keys, text as text, a paste with its data. The browser still
 decides which text a key writes, so keyboard layouts, input methods and on-screen keyboards work as
-before. Nothing is held once the engine only shows the document or while the connection is lost. Copy
-and cut (Ctrl+C, Ctrl+X) are not made up for: a browser fills the clipboard only while the key is pressed.
+before. While input is held, a click in the document is ignored, as the engine does while it applies
+changes; otherwise the text would end up at another place. If the person has gone on to another field,
+the focus stays there.
+
+Only a lock asked for at the relay counts. The engine sets the same lock in “Final”, “Original” and the
+preview of a mail merge until the person leaves them, and nothing is held there. When the connection is
+lost or the engine only shows the document, what waited is dropped. Copy and cut take their turn, too,
+but a browser allows them only shortly after the key; if it refuses, nothing is copied or cut.
 
 ## Saving { #saving }
 
