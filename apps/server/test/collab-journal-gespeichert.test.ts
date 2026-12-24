@@ -69,6 +69,23 @@ describe("eine ganz gespeicherte Sitzung nach einem Neustart (#288)", () => {
     expect(last(benBack.messages, "auth")).toMatchObject({ result: 1, indexUser: 2 });
   });
 
+  it("nimmt kein Speichern an, solange niemand zurück ist: Die Kopie kann alt sein oder mehr halten", async () => {
+    const { file, anna, save } = await savedSession();
+    s.restart();
+    // Eine Kopie ohne b1 verdrängte es als neueste Version; eine ganze kann Text halten, der nie
+    // gesendet wurde und den das nächste Speichern aus der Sitzung überschriebe.
+    expect(s.hub.begin(file, { ...save, index: 1 })).toBe(false);
+    expect(s.hub.begin(file, save)).toBe(false);
+    // Auch nicht von einem Editor, der verbunden, aber mit 4004 abgewiesen ist.
+    const refused = await s.comeBack(file, ANNA, anna.id, { lastOtherSaveTime: -1 });
+    expect(last(refused.messages, "error")).toMatchObject({ code: 4004 });
+    expect(s.hub.begin(file, { ...save, index: 1 })).toBe(false);
+
+    const back = await s.comeBack(file, ANNA, anna.id);
+    s.hub.message(back.id, change(["a2"]));
+    expect(s.hub.begin(file, { ...save, index: 3 })).toBe(true);
+  });
+
   it("weicht einer Version, die inzwischen von außen kam", async () => {
     const { file } = await savedSession();
     s.restart();

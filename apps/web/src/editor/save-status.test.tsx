@@ -42,6 +42,11 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     expect(host.querySelector(".sr-only")).toBeNull();
   });
 
+  it("rät erst zum Neuladen, wenn nichts mehr zu speichern ist", async () => {
+    await show({ ...ended, document: { ...ended.document, modified: true } });
+    expect(host.textContent).toBe("Nicht gespeicherte Änderungen");
+  });
+
   it("nennt zuerst, warum etwas nicht gespeichert ist", async () => {
     await show(ended, "Nicht gespeichert: voll");
     expect(host.textContent).toBe("Nicht gespeichert: voll");
