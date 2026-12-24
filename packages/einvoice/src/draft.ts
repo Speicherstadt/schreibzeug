@@ -187,10 +187,11 @@ const partyProblems = (party: DraftParty, at: "seller" | "buyer", who: string): 
   ];
 };
 
-const dateProblems = ({ issueDate, dueDate, serviceFrom, serviceTo }: InvoiceDraft): DraftProblem[] => {
-  const service = Object.entries({ serviceFrom, serviceTo })
-    .filter(([, date]) => date !== undefined && !isDate(date))
-    .map(([field]) => field as "serviceFrom" | "serviceTo");
+const dateProblems = (draft: InvoiceDraft): DraftProblem[] => {
+  const { issueDate, dueDate, serviceFrom, serviceTo } = draft;
+  const service = (["serviceFrom", "serviceTo"] as const).filter(
+    (field) => draft[field] !== undefined && !isDate(draft[field]),
+  );
   return [
     ...when(!isDate(issueDate), "Das Rechnungsdatum fehlt.", "issueDate"),
     ...when(dueDate !== undefined && !isDate(dueDate), "Das Fälligkeitsdatum ist kein Datum.", "dueDate"),
