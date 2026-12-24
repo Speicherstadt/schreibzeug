@@ -46,8 +46,8 @@ const engineHasKeys = async (page: Page) =>
   (await engineFrame(page)).evaluate(() => document.hasFocus() && document.activeElement?.id === "area_id");
 
 /**
- * Bis das Relay die Sperre eines Felds bestätigt, verwirft die Engine den nächsten Tipp
- * (common/CollaborativeEditingBase.js Get_GlobalLock); nur für Tests.
+ * Bis das Relay die Sperre eines Felds bestätigt, stellt die Engine den nächsten Tipp zurück
+ * (common/CollaborativeEditingBase.js Get_GlobalLock); nur für Tests, die gleich danach tippen.
  */
 const lockAnswered = async (page: Page) => {
   const frame = await engineFrame(page);
@@ -61,6 +61,25 @@ const lockAnswered = async (page: Page) => {
     )
     .toBe(false);
 };
+
+/** Das Formularfeld, in das gerade geschrieben wird (pdf/src/document.js activeForm); nur für Tests. */
+const openField = async (page: Page) =>
+  (await engineFrame(page)).evaluate(() => {
+    type Pdf = { activeForm: { GetFullName(): string } | null };
+    const { editor } = (window as unknown as { Asc: { editor: { getPDFDoc(): Pdf } } }).Asc;
+    return editor.getPDFDoc().activeForm?.GetFullName();
+  });
+
+/** Ob ein Kästchen im Editor angekreuzt ist (pdf/src/forms/base/basecheckbox.js); nur für Tests. */
+const isTicked = async (page: Page, name: string) =>
+  (await engineFrame(page)).evaluate((fieldName) => {
+    type Widget = { GetFullName(): string; IsChecked(): boolean };
+    const { editor } = (window as unknown as { Asc: { editor: { getPDFDoc(): { widgets: Widget[] } } } }).Asc;
+    return editor
+      .getPDFDoc()
+      .widgets.find((widget) => widget.GetFullName() === fieldName)
+      ?.IsChecked();
+  }, name);
 
 /** Wie weit die Seiten gescrollt sind, in Pixeln (pdf/src/viewer.js); nur für Tests. */
 const scrolledBy = async (page: Page): Promise<number> =>
@@ -223,6 +242,8 @@ for (const [name, device] of [
       await tap(page, NAME_FIELD);
       await compose(page, "Anna");
       await tap(page, CITY_FIELD);
+      // Die Engine zeichnet erst das übernommene Wort, dann wechselt sie das Feld (pdf-paint.ts).
+      await expect.poll(() => openField(page)).toBe("ort");
       await compose(page, "Kiel");
       await tap(page, EMPTY);
       await save(page);
@@ -264,7 +285,9 @@ for (const [name, device] of [
       expect(await engineHasKeys(page)).toBe(true);
       await tap(page, CHECK_BOX);
       expect(await engineHasKeys(page)).toBe(false);
+      await expect.poll(() => isTicked(page, "agreed")).toBe(false);
       await tap(page, CHECK_BOX);
+      await expect.poll(() => isTicked(page, "agreed")).toBe(true);
       await save(page);
       expect((await storedPdf(page, fileId)).getForm().getCheckBox("agreed").isChecked()).toBe(true);
 
