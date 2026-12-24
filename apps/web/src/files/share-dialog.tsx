@@ -6,6 +6,7 @@ import { initialsOf } from "../account/initials";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { fileKeys } from "../api/files";
+import { fieldProps, type InputError, refusedInput, sendingFailed } from "../api/input-error";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -45,7 +46,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
   const shares = useQuery(queries.shares(node.id));
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<ShareRole>("edit");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<InputError | null>(null);
   const share = useShareMutation(node.id, (address: string, given: ShareRole) =>
     commands.share(node.id, address, given),
   );
@@ -53,12 +54,13 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
 
   const submit = async () => {
     const parsed = putShareSchema.safeParse({ email, role });
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? m.share_dialog_invalid());
+    if (!parsed.success)
+      return setError(refusedInput(parsed.error.issues[0]?.message ?? m.share_dialog_invalid()));
     try {
       await share.mutateAsync([parsed.data.email, parsed.data.role]);
       setEmail("");
     } catch (failure) {
-      setError(messageOf(failure));
+      setError(sendingFailed(failure));
     }
   };
 
@@ -84,8 +86,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
               setEmail(event.target.value);
               setError(null);
             }}
-            aria-invalid={error !== null}
-            aria-describedby={error ? "share-error" : undefined}
+            {...fieldProps(error, "share-error")}
           />
         </label>
         <div className="flex gap-2">
@@ -101,7 +102,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
         </div>
         {error && (
           <p id="share-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
-            {error}
+            {error.message}
           </p>
         )}
       </form>
