@@ -1,0 +1,158 @@
+import { join } from "node:path";
+import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
+import {
+  collectErrors,
+  expectEditorReady,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  storedXml,
+  upload,
+} from "./app";
+import { paragraphTexts } from "./docx";
+
+/**
+ * Mit der Tastatur aus dem Dokument und zurück, dort wo es eng ist: im schmalen Fenster, wie es am Handy
+ * oder bei 400 % Zoom entsteht (WCAG 2.1.2, #324), und nach der Maus, wo der Fokusring fehlte (2.4.7,
+ * #326). Den Weg am breiten Bildschirm prüft accessibility.spec.ts.
+ */
+
+const FILES = ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"];
+
+const frame = (page: Page) => page.getByTestId("engine-frame");
+const engineInput = (page: Page) => page.frameLocator('[data-testid="engine-frame"]').locator("#area_id");
+const menuTitle = (page: Page, name: string) =>
+  page.getByRole("menubar").getByRole("menuitem", { name, exact: true });
+const tools = (page: Page) => page.getByRole("button", { name: "Werkzeuge", exact: true });
+const contextMenu = (page: Page) => page.getByRole("menu", { name: "Kontextmenü" });
+
+const open = async (page: Page, testInfo: TestInfo, name: string) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files", name), name);
+  await openDocument(page, name, errors);
+  await expectEditorReady(page, errors);
+};
+
+/** Ob das Element den Fokus hat und man es sieht: ein Umriss, der gezeichnet wird. */
+const hasRing = (target: Locator) =>
+  target.evaluate((element) => {
+    const { outlineStyle, outlineWidth } = getComputedStyle(element);
+    return (
+      element.matches(":focus-visible") && outlineStyle !== "none" && Number.parseFloat(outlineWidth) > 0
+    );
+  });
+
+const expectRing = async (target: Locator) => {
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport({ ratio: 1 });
+  expect(await hasRing(target)).toBe(true);
+};
+
+for (const name of FILES)
+  test(`in a narrow window F6 leads out of ${name} and back`, async ({ page }, testInfo) => {
+    await open(page, testInfo, name);
+    for (const width of [320, 639]) {
+      await page.setViewportSize({ width, height: 640 });
+      await frame(page).click({ position: { x: 100, y: 120 } });
+      await expect(engineInput(page)).toBeFocused();
+      for (const key of ["F6", "Shift+F6"]) {
+        await page.keyboard.press(key);
+        await expectRing(tools(page));
+        await page.keyboard.press(key);
+        await expect(engineInput(page)).toBeFocused();
+      }
+    }
+  });
+
+test("at 320 px a menu and saving work with the keyboard alone, and typing goes on at the cursor", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo, "hello.docx");
+  const fileId = openFileId(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await frame(page).click({ position: { x: 100, y: 120 } });
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.type("Eins");
+
+  await page.keyboard.press("F6");
+  await expect(tools(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("F6");
+  await expectRing(menuTitle(page, "Datei"));
+  for (
+    let i = 0;
+    i < 10 && !(await menuTitle(page, "Format").evaluate((title) => title === document.activeElement));
+    i++
+  )
+    await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitemcheckbox", { name: /^Fett/ })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menuTitle(page, "Format")).toBeFocused();
+
+  // Mit offenen Werkzeugen wie am breiten Bildschirm: Menüs, Werkzeugleiste, Dokument.
+  await page.keyboard.press("F6");
+  await expect(page.getByRole("toolbar").first().locator("button:focus")).toHaveCount(1);
+  await page.keyboard.press("F6");
+  await expect(engineInput(page)).toBeFocused();
+  await page.keyboard.type("Zwei ");
+
+  await page.keyboard.press("F6");
+  const saveButton = page.getByRole("button", { name: "Speichern", exact: true });
+  for (let i = 0; i < 10 && !(await saveButton.evaluate((button) => button === document.activeElement)); i++)
+    await page.keyboard.press("Shift+Tab");
+  await expect(saveButton).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
+  const xml = await storedXml(page, fileId);
+  expect(paragraphTexts(xml).join("|")).toContain("EinsZwei ");
+  expect(xml).toMatch(/<w:b\/>.*Zwei /s);
+});
+
+for (const name of FILES)
+  test(`after a click on the toolbar, F6 shows where the focus is in ${name}`, async ({ page }, testInfo) => {
+    await open(page, testInfo, name);
+    const toolbar = page.getByRole("toolbar").first();
+    // Ohne Folgen für das Dokument: der erste Knopf, der einen Zustand zeigt („Fett“, „Auswählen“).
+    const button = toolbar.locator("button[aria-pressed]:not(:disabled)").first();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      for (const { key, target } of [
+        { key: "F6", target: menuTitle(page, "Datei") },
+        { key: "Shift+F6", target: toolbar.locator("button:focus") },
+      ]) {
+        await button.click();
+        await frame(page).click({ position: { x: 640, y: 210 } });
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press(key);
+        await expectRing(target);
+      }
+    }
+    // Mit der Maus bleibt es ohne Ring.
+    await menuTitle(page, "Datei").click();
+    await expect(page.getByRole("menu", { name: "Datei" })).toBeVisible();
+    expect(await hasRing(menuTitle(page, "Datei"))).toBe(false);
+  });
+
+for (const { name, key } of [
+  { name: "hello.docx", key: "Shift+F10" },
+  { name: "vortrag.pptx", key: "Shift+F10" },
+  // Umschalt+F10 öffnet in der Tabelle nichts, die Menütaste schon (sdkjs cell/view/EventsController.js, 93).
+  { name: "preise.xlsx", key: "ContextMenu" },
+])
+  test(`the context menu of ${name} shows the focus when a key opened it, not after a right click`, async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo, name);
+    const first = contextMenu(page).getByRole("menuitem").first();
+    await frame(page).click({ position: { x: 640, y: 210 } });
+    await page.keyboard.press(key);
+    await expectRing(first);
+    await page.keyboard.press("Escape");
+    await expect(contextMenu(page)).toHaveCount(0);
+
+    await frame(page).click({ position: { x: 500, y: 210 }, button: "right" });
+    await expect(first).toBeFocused();
+    expect(await hasRing(first)).toBe(false);
+  });
