@@ -13,6 +13,7 @@ import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
+import { reportOpenNotes } from "./pdf-notes";
 import { readForeignReplies } from "./pdf-replies";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
@@ -30,6 +31,7 @@ import {
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { createPdfFindCommands, type FindCommands } from "./search";
+import { removePdfShortcuts } from "./shortcuts";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
 
 /** The colours a tool starts with; web-apps lets them be changed the same way. */
@@ -270,6 +272,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
       silencePdfScripts(win);
       readForeignReplies(win);
+      reportOpenNotes(win);
     }),
   initialState: initialPdfState,
   reduce: reducePdfState,
@@ -318,6 +321,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   // the width.
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
+    removePdfShortcuts(api, win.Asc);
     preloadTypingFonts(win, api);
     api.asc_showComments();
     api.Resize();
@@ -325,6 +329,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   },
   resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),
+  endInput: (api) => api.getPDFDoc().BlurActiveObject(),
   saveFile: savePdf,
   // The PDF with the changes made, drawn anew by x2t as PDF/A with the fonts the engine drew it with.
   pdfA: async (api, options, fonts, media) => {
