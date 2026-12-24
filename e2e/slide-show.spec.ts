@@ -37,6 +37,12 @@ const withoutSlides = (pptx: Uint8Array): Uint8Array => {
   return zipSync(files);
 };
 
+/** Ein Browser, der kein Vollbild gibt: Die Vorführung füllt dann die Fläche des Editors. */
+const refuseFullScreen = (page: Page) =>
+  page.addInitScript(() => {
+    Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("Fullscreen refused."));
+  });
+
 /** Hält eine Taste wie auf einer richtigen Tastatur: gedrückt, vier Wiederholungen, los. */
 const hold = async (page: Page, key: string) => {
   for (const _ of Array(5)) {
@@ -57,10 +63,7 @@ for (const { way, key, isRefused } of [
     page,
   }, testInfo) => {
     const errors = collectErrors(page);
-    if (isRefused)
-      await page.addInitScript(() => {
-        Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("Fullscreen refused."));
-      });
+    if (isRefused) await refuseFullScreen(page);
     await openOwnFolder(page, testInfo);
     await upload(page, vortrag, "vortrag.pptx");
     await openDocument(page, "vortrag.pptx", errors);
@@ -78,6 +81,24 @@ for (const { way, key, isRefused } of [
     await expect.poll(() => shownSlide(page)).toBe(2);
     expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
   });
+
+test("Enter held on the button of a running show stays on its slide", async ({ page }, testInfo) => {
+  // Ohne Vollbild bleibt der Knopf neben der Vorführung in Reichweite.
+  await refuseFullScreen(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, vortrag, "vortrag.pptx");
+  await openDocument(page, "vortrag.pptx", collectErrors(page));
+  const button = page.getByRole("button", { name: "Präsentieren" });
+  await button.click();
+  await expect.poll(() => shownSlide(page)).toBe(0);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => shownSlide(page)).toBe(1);
+  await button.focus();
+  await hold(page, "Enter");
+  expect(await shownSlide(page)).toBe(1);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => shownSlide(page)).toBe(2);
+});
 
 test("a presentation without slides has nothing to present and stays usable", async ({ page }, testInfo) => {
   const errors = collectErrors(page);

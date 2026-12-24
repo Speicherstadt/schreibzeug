@@ -90,3 +90,15 @@ it("lets the first new key after the show through", async () => {
   const press = (type: string) => win.dispatchEvent(new KeyboardEvent(type, { key: "x", cancelable: true }));
   expect([press("keydown"), press("keypress")]).toEqual([true, true]);
 });
+
+it("ignores the held key that gives a running show the focus back, until the next press", async () => {
+  const frame = host.appendChild(document.createElement("iframe"));
+  const win = Object.assign(new EventTarget(), { focus: vi.fn() });
+  Object.defineProperty(frame, "contentWindow", { value: win });
+  await act(async () => root.render(<Show editor={editorWith(() => {})} running />));
+  await present?.("current");
+  expect(win.focus).toHaveBeenCalledOnce();
+  const press = (repeat: boolean) =>
+    win.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat, cancelable: true }));
+  expect([press(true), press(true), press(false)]).toEqual([false, false, true]);
+});
