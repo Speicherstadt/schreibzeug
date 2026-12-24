@@ -1,6 +1,7 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { credentialsFor, row, signUp } from "./app";
 import { violations } from "./axe";
+import { runSql } from "./database";
 import { accountMenu, accountRow, accountsSection, choose, makeAdmin } from "./managed-accounts";
 
 /**
@@ -24,6 +25,24 @@ const otherPerson = async (browser: Browser, email: string, name: string, files:
 
 const askToDelete = (page: Page, email: string) => choose(page, email, "Konto löschen …");
 
+test("the dialog says which of two accounts with the same name it deletes", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  const twin = await otherPerson(browser, `zwei-${admin.email}`, "Ben Kurz", []);
+  await twin.context.close();
+
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  await expect(page.getByRole("dialog")).toContainText(benEmail);
+});
+
 test("an admin deletes an account and transfers its files", async ({ page, browser }, testInfo) => {
   const admin = credentialsFor(testInfo);
   await signUp(page, admin);
@@ -35,8 +54,8 @@ test("an admin deletes an account and transfers its files", async ({ page, brows
   await askToDelete(page, benEmail);
   const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
   await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
-  await expect(dialog.getByRole("status")).toContainText("Dateien: 2");
-  await expect(dialog.getByRole("status")).toContainText("Unterschriften-Vorgänge: 0");
+  await expect(dialog.getByRole("status").first()).toContainText("Dateien: 2");
+  await expect(dialog.getByRole("status").first()).toContainText("Unterschriften-Vorgänge: 0");
   expect(await violations(page), "dialog to delete an account").toEqual([]);
 
   // Übertragen steht zuerst und ist vorgewählt; an wen, muss der Admin sagen.
@@ -71,6 +90,36 @@ test("an admin deletes an account and transfers its files", async ({ page, brows
   await ben.context.close();
 });
 
+test("while it deletes, the dialog says so and does not offer to cancel", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  const answered = Promise.withResolvers<void>();
+  await page.route("**/api/admin/accounts/*/delete", async (route) => {
+    await answered.promise;
+    await route.continue();
+  });
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
+  await dialog.getByRole("button", { name: "Alles löschen" }).click();
+  await expect(dialog.getByRole("status").filter({ hasText: "Das Konto wird gelöscht …" })).toBeVisible();
+  // Aufhalten lässt es sich nicht mehr: Der Knopf schließt nur noch.
+  await expect(dialog.getByRole("button", { name: "Abbrechen" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Schließen" }).click();
+  await expect(dialog).toBeHidden();
+  answered.resolve();
+  await expect(accountRow(page, benEmail)).toHaveCount(0);
+  await expect(accountsSection(page).getByRole("alert")).toHaveCount(0);
+});
+
 test("deleting the files too counts them again when there are more by then", async ({
   page,
   browser,
@@ -85,7 +134,7 @@ test("deleting the files too counts them again when there are more by then", asy
   await askToDelete(page, benEmail);
   const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
   await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
-  await expect(dialog.getByRole("status")).toContainText("Dateien: 1");
+  await expect(dialog.getByRole("status").first()).toContainText("Dateien: 1");
   const more = await ben.page.request.post("/api/files", {
     multipart: { file: { name: "Zwei.txt", mimeType: "text/plain", buffer: Buffer.from("zwei") } },
   });
@@ -95,13 +144,44 @@ test("deleting the files too counts them again when there are more by then", asy
   await confirm.focus();
   await page.keyboard.press("Enter");
   await expect(dialog.getByRole("alert")).toContainText("Das Konto hat inzwischen andere Dateien");
-  await expect(dialog.getByRole("status")).toContainText("Dateien: 2");
+  await expect(dialog.getByRole("status").first()).toContainText("Dateien: 2");
   // Wer mit der Tastatur bestätigt hat, steht weiter auf dem Knopf.
   await expect(confirm).toBeFocused();
   await expect(confirm).toBeEnabled();
   await page.keyboard.press("Enter");
   await expect(accountRow(page, benEmail)).toHaveCount(0);
   await ben.context.close();
+});
+
+test("whoever went on elsewhere keeps the focus when the account is gone", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  const answered = Promise.withResolvers<void>();
+  await page.route("**/api/admin/accounts/*/delete", async (route) => {
+    await answered.promise;
+    await route.continue();
+  });
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
+  await dialog.getByRole("button", { name: "Alles löschen" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  const search = page.getByRole("searchbox");
+  await search.click();
+  await page.keyboard.type("Rech");
+  answered.resolve();
+  await expect(accountRow(page, benEmail)).toHaveCount(0);
+  await page.keyboard.type("nung");
+  await expect(search).toHaveValue("Rechnung");
 });
 
 test("a failure still shows when the dialog was closed before the answer", async ({
@@ -154,6 +234,30 @@ test("a double click deletes once and reports no error", async ({ page, browser 
   expect(answers).toEqual([200]);
 });
 
+test("a failure read in the dialog does not come back on the page after cancelling", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  await page.route("**/api/admin/accounts/*/delete", (route) =>
+    route.fulfill({ status: 500, json: { error: { kind: "internal", message: "kaputt" } } }),
+  );
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
+  await dialog.getByRole("button", { name: "Alles löschen" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("kaputt");
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(accountMenu(page, benEmail)).toBeFocused();
+  await expect(accountsSection(page).getByRole("alert")).toHaveCount(0);
+});
+
 test("an admin deletes their own account and lands on the sign-in page", async ({ page }, testInfo) => {
   const admin = credentialsFor(testInfo);
   await signUp(page, admin);
@@ -163,7 +267,7 @@ test("an admin deletes their own account and lands on the sign-in page", async (
   const dialog = page.getByRole("dialog", { name: `Konto von ${admin.name} löschen?` });
   await expect(dialog).toContainText("Das ist dein eigenes Konto");
   // Ohne Dateien gibt es nichts zu wählen.
-  await expect(dialog.getByRole("status")).toContainText("Dateien: 0");
+  await expect(dialog.getByRole("status").first()).toContainText("Dateien: 0");
   await expect(dialog.getByRole("radio")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Konto löschen" }).click();
   await expect(page).toHaveURL(/\/login/);
@@ -171,6 +275,39 @@ test("an admin deletes their own account and lands on the sign-in page", async (
   await page.getByLabel("Passwort").fill(admin.password);
   await page.getByRole("button", { name: "Anmelden", exact: true }).click();
   await expect(page.getByRole("alert")).toBeVisible();
+});
+
+test("a new owner who was locked meanwhile is no longer offered, and nobody else shows as chosen", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  const caraEmail = `cara-${admin.email}`;
+  const cara = await otherPerson(browser, caraEmail, "Cara Lang", []);
+  await cara.context.close();
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  const recipient = dialog.getByRole("combobox", { name: "Neuer Eigentümer der Dateien" });
+  await recipient.selectOption({ label: `Cara Lang (${caraEmail})` });
+  runSql([
+    {
+      sql: `insert into account_status (user_id, locked_at) select id, 1 from user where email = ?
+            on conflict (user_id) do update set locked_at = 1`,
+      params: [caraEmail],
+    },
+  ]);
+  const confirm = dialog.getByRole("button", { name: "Übertragen und löschen" });
+  await confirm.click();
+  await expect(dialog.getByRole("alert")).toContainText("An dieses Konto lassen sich die Dateien nicht");
+  await expect(dialog.getByRole("option", { name: caraEmail })).toHaveCount(0);
+  await expect(recipient).toHaveValue("");
+  await expect(confirm).toBeDisabled();
 });
 
 test.describe("on a phone", () => {
@@ -198,4 +335,18 @@ test.describe("on a phone", () => {
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
     }
   });
+});
+
+test("deleting for good says that versions, shares and links go too", async ({ page, browser }, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  await expect(page.getByRole("radio", { name: "Endgültig löschen" })).toHaveAccessibleDescription(
+    /Versionen, Freigaben und Links/,
+  );
 });
