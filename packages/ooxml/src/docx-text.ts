@@ -106,6 +106,8 @@ const fieldCodes = () => {
   const open: boolean[] = [];
   return {
     inside: () => open.at(-1) === true,
+    /** Ob eine Stelle zu einem Feld im Code eines anderen gehört, etwa zum Betrag, mit dem eine Formel rechnet. */
+    nested: () => open.at(-1) === true && open.at(-2) === true,
     forget: () => open.splice(0),
     follow: (tag: string) => {
       const type = /\sw:fldCharType="(\w+)"/.exec(tag)?.[1];
@@ -150,7 +152,8 @@ export const blocksOf = (part: string, headings: Map<string, number> = new Map()
     const at = match.index ?? 0;
     const character = tag === "sym" ? symbolText(whole) : CHARACTERS[tag ?? ""];
     if (tag === "t") {
-      if (closing && textFrom >= 0 && paragraph !== null) paragraph += unescapeXml(xml.slice(textFrom, at));
+      if (closing && textFrom >= 0 && paragraph !== null && !fields.nested())
+        paragraph += unescapeXml(xml.slice(textFrom, at));
       textFrom = closing || selfClosing ? -1 : at + whole.length;
     } else if (tag === "pStyle" && paragraph !== null) style = valAttribute(whole);
     else if (tag === "ilvl" && paragraph !== null) listLevel = Number(valAttribute(whole) ?? 0);
