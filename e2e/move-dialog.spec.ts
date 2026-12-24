@@ -336,3 +336,73 @@ test("a new folder closes its dialog at once, even if the list cannot be loaded 
   await press(page, "Anlegen");
   await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 2_000 });
 });
+
+test("opened from the search, every level up is a step, although no folder loads any more", async ({
+  page,
+}, testInfo) => {
+  await openDialog(page, testInfo);
+  await press(page, "Ordner Ablage öffnen");
+  await press(page, "Ordner Belege öffnen");
+  await expect(here(page)).toBeEnabled();
+  await here(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goto("/search?q=hello");
+  await rowAction(page, "hello.docx", "Verschieben");
+  await expect(target(page)).toHaveText("Belege");
+  await page.route(LISTINGS, () => {});
+  await press(page, "Eine Ebene höher");
+  await expect(target(page)).toHaveText("Ablage");
+  await press(page, "Eine Ebene höher");
+  await expect(target(page)).not.toHaveText(/Ablage|Meine Dateien|Dieser Ordner/);
+  await press(page, "Eine Ebene höher");
+  await expect(target(page)).toHaveText("Meine Dateien");
+});
+
+test("renaming again right away keeps what is typed when the new list comes", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await rowAction(page, "hello.docx", "Umbenennen");
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(LISTINGS, async (route) => {
+    await answered;
+    await route.continue();
+  });
+  const name = page.getByLabel("Neuer Name");
+  await name.fill("erst.docx");
+  await press(page, "Umbenennen");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await rowAction(page, "hello.docx", "Umbenennen");
+  await name.fill("dann");
+  answer();
+  await expect(page.locator('tr[data-node="erst.docx"]')).toHaveCount(1);
+  await expect(name).toHaveValue("dann");
+});
+
+test("restoring a version that ends after its dialog was closed leaves another dialog alone", async ({
+  page,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  const id = await row(page, "hello.docx").getAttribute("data-id");
+  const saved = await page.request.put(`/api/files/${id}/content`, { data: Buffer.from("neu") });
+  expect(saved.ok()).toBe(true);
+  await page.reload();
+  const held: Route[] = [];
+  await page.route("**/restore", (route) => {
+    held.push(route);
+  });
+  await rowAction(page, "hello.docx", "Versionen");
+  await press(page, "Version 1 wiederherstellen");
+  await expect.poll(() => held.length).toBe(1);
+  await page.keyboard.press("Escape");
+  await rowAction(page, "hello.docx", "Umbenennen");
+  await page.getByLabel("Neuer Name").fill("halb getippt");
+  const restored = page.waitForResponse("**/restore");
+  await held[0]?.continue();
+  await restored;
+  await page.waitForTimeout(1_000);
+  await expect(page.getByLabel("Neuer Name")).toHaveValue("halb getippt");
+});
