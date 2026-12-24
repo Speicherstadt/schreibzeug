@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, createFile, expectEditorReady, openOwnFolder } from "./app";
+import { collectErrors, createFile, credentialsFor, expectEditorReady, openOwnFolder, signUp } from "./app";
 
 /** Am Handy steht mancher Knopf weit rechts; sein Menü muss trotzdem ganz zu sehen sein (#394). */
 
@@ -80,4 +80,66 @@ test("turning the phone keeps an open menu in the window", async ({ page }, test
     }
     await page.keyboard.press("Escape");
   }
+});
+
+/** Was in einem offenen Menü rechts übersteht, und welche Knöpfe darin einander verdecken. */
+const spillOf = (panel: Element) => {
+  const box = panel.getBoundingClientRect();
+  const buttons = [...panel.querySelectorAll("button")].map((button) => ({
+    name: button.getAttribute("aria-label") ?? button.textContent,
+    box: button.getBoundingClientRect(),
+    cut: button.scrollWidth > button.clientWidth || button.scrollHeight > button.clientHeight,
+  }));
+  return {
+    outside: buttons.filter((each) => each.box.right > box.right || each.cut).map(({ name }) => name),
+    covered: buttons
+      .filter((each, index) => {
+        const next = buttons[index + 1]?.box;
+        return next && next.top < each.box.bottom && next.left < each.box.right - 0.5;
+      })
+      .map(({ name }) => name),
+  };
+};
+
+for (const kind of ["Dokument", "Tabelle", "Präsentation"] as const)
+  test(`with type twice as large the entries stay in their menu (${kind})`, async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await createFile(page, kind, "Neu");
+    await expectEditorReady(page, errors);
+    await page.getByRole("button", { name: "Werkzeuge", exact: true }).click();
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    const buttons = page.locator(
+      ":is([role=menubar], [role=toolbar]):visible button[aria-haspopup]:visible:enabled",
+    );
+    // Bei dieser Schrift ist die Werkzeugleiste selbst schon etwas breiter; ein Menü darf nichts hinzufügen.
+    const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+    const closed = await pageWidth();
+    for (const button of await buttons.all()) {
+      const label = (await button.getAttribute("aria-label")) ?? (await button.textContent());
+      await button.click();
+      const panel = button.locator("xpath=following-sibling::*[1]");
+      expect.soft(await panel.evaluate(spillOf), `${label}`).toEqual({ outside: [], covered: [] });
+      expect.soft(await pageWidth(), `${label}`).toBe(closed);
+      await page.keyboard.press("Escape");
+      await expect(button).toHaveAttribute("aria-expanded", "false");
+    }
+  });
+
+test.describe("in English", () => {
+  test.use({ locale: "en-US" });
+
+  test("a menu lined up with its button's right edge does not run past the left one", async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    await page.setViewportSize({ width: 320, height: 667 });
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    const box = await page.getByRole("menu", { name: "New", exact: true }).boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(8);
+  });
 });
