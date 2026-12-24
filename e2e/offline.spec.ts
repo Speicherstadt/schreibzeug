@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type Route, type TestInfo, test } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -164,6 +164,11 @@ const CASES: Case[] = [
       const confirm = page.getByRole("dialog").getByRole("button", { name: "Sperren" });
       if (await confirm.count()) await confirm.click();
     },
+  },
+  {
+    what: "making someone an admin",
+    prepare: openAccounts,
+    act: (page, { ben }) => accountMenu(page, ben, "Zum Admin machen"),
   },
   {
     what: "making a link to reset a password",
@@ -473,6 +478,68 @@ test("a new name in the title that is not stored stays there with the reason, un
   await expect(title).toHaveValue("Angebot 2026");
   await page.getByRole("button", { name: "Zurück" }).click();
   await expect(row(page, "Angebot 2026.docx")).toBeVisible();
+});
+
+/** Öffnet „hello.docx“ und hält jede Anfrage zum Umbenennen an, bis der Test sie beantwortet. */
+const holdRenames = async (page: Page, testInfo: TestInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  const held: Route[] = [];
+  await page.route("**/api/nodes/*", (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    held.push(route);
+  });
+  const title = page.getByLabel("Dateiname");
+  const send = async (name: string) => {
+    const before = held.length;
+    await title.fill(name);
+    await title.press("Enter");
+    await expect.poll(() => held.length).toBe(before + 1);
+  };
+  return { held, title, send, alert: page.locator("header").getByRole("alert") };
+};
+
+const renamed = (page: Page) =>
+  page.waitForResponse((response) => response.request().method() === "PATCH" && response.ok());
+
+test("an earlier rename that fails late does not touch the name stored since", async ({ page }, testInfo) => {
+  const { held, title, send, alert } = await holdRenames(page, testInfo);
+  await send("Erster");
+  await send("Zweiter");
+  const stored = renamed(page);
+  await held[1]?.continue();
+  await stored;
+  await page.waitForTimeout(500);
+  await held[0]?.abort("connectionrefused");
+  await page.waitForTimeout(500);
+  await expect.soft(title).toHaveValue("Zweiter");
+  await expect(alert).toHaveCount(0);
+});
+
+test("a rename that fails while the next name is typed leaves the typing alone", async ({
+  page,
+}, testInfo) => {
+  const { held, title, send, alert } = await holdRenames(page, testInfo);
+  await send("Erster");
+  await title.fill("Zweiter, noch nicht fert");
+  await held[0]?.abort("connectionrefused");
+  await expect(alert).toHaveText(`Nicht umbenannt: ${UNREACHABLE}`);
+  await expect(title).toHaveValue("Zweiter, noch nicht fert");
+});
+
+test("a rename that works while the next name is typed leaves the typing alone", async ({
+  page,
+}, testInfo) => {
+  const { held, title, send } = await holdRenames(page, testInfo);
+  await send("Erster");
+  await title.fill("Zweiter, noch nicht fert");
+  const stored = renamed(page);
+  await held[0]?.continue();
+  await stored;
+  await page.waitForTimeout(1_000);
+  await expect(title).toHaveValue("Zweiter, noch nicht fert");
 });
 
 const openVersions = async (page: Page, testInfo: TestInfo) => {
