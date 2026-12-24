@@ -2,6 +2,7 @@ import { type CoreState, initialCoreState } from "@schreibzeug/editor-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UserProvider } from "../account/context";
 import { type Files, FilesProvider } from "../api/context";
 import { type AgentDeps, useAgent } from "./use-agent";
 
@@ -83,9 +84,11 @@ const Open = ({ matches, modified, connected, save = async () => false, onReplac
 const open = (document: OpenDocument) =>
   act(async () =>
     root.render(
-      <FilesProvider files={files}>
-        <Open {...document} />
-      </FilesProvider>,
+      <UserProvider user={{ id: "anna", name: "Anna", email: "anna@example.org" }}>
+        <FilesProvider files={files}>
+          <Open {...document} />
+        </FilesProvider>
+      </UserProvider>,
     ),
   );
 

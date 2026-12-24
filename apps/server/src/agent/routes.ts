@@ -82,9 +82,16 @@ export const agentSocketRoutes = ({
       const fileId = c.req.param("fileId") ?? "";
       const userId = c.var.user.id;
       const session = c.var.signInSession;
+      // Der Tab verbindet sich mit dem Cookie, das der Browser gerade hat; die Zustimmung darin gab die
+      // Person, die das Dokument öffnete.
+      const openedBy = c.req.query("user");
       let tabId: string | null = null;
       return {
         onOpen: (_event, ws) => {
+          if (openedBy !== undefined && openedBy !== userId) {
+            ws.close(SOCKET_CLOSE.signedOut, "Someone else is signed in");
+            return;
+          }
           const valid = nodeIdSchema.safeParse(fileId).success;
           if (!valid || !requireFile(db, userId, fileId, "edit").ok) {
             ws.close(SOCKET_CLOSE.notFound, "Unknown file");

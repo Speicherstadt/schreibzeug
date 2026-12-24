@@ -11,6 +11,7 @@ import {
 import type { AgentCommand as AgentJobCommand } from "@schreibzeug/files-api";
 import { Bot } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useUser } from "../account/context";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
@@ -63,6 +64,8 @@ const notStored = ({ text }: AgentOutcome): AgentOutcome => ({
  */
 export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreateFile, name }: AgentDeps) => {
   const { agentUrl, info } = useFiles();
+  // Wer das Dokument geöffnet hat: Nur für diese Person gilt, was sie dem Assistenten hier erlaubt.
+  const { current: person } = useRef(useUser().id);
   const { consent, consentRef, question, decide, dismiss, answered } = useAgentConsent();
   const [working, setWorking] = useState(false);
   /** Endet mit dem letzten Auftrag: Während einer läuft oder speichert, nimmt die Engine keinen an. */
@@ -111,7 +114,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
   useEffect(() => {
     if (!ready || !fileId) return;
     return takeJobs({
-      url: agentUrl(fileId),
+      url: agentUrl(fileId, person),
       consent: () => consentRef.current,
       answered,
       inTurn: (run) => {
@@ -128,7 +131,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
         }
       },
     });
-  }, [ready, fileId, agentUrl, answered, consentRef]);
+  }, [ready, fileId, person, agentUrl, answered, consentRef]);
 
   const bar =
     consent === "allowed" || consent === "stopped" ? (

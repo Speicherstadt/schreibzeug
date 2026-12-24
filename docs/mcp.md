@@ -217,7 +217,9 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
 - **After a break** the tab connects again on its own, after 0.5 s, then waiting twice as long each
   time, up to 30 s. Approval and “Pause” stay as they were. It does not come back when the server sent it away
   (4401 signed out, 4403 access lost, 4404 unknown file). A tab that comes back counts as the one that
-  joined last. Someone who signed out during the break gets a refusal, so the tab tries on every 30 s. The
+  joined last. Someone who signed out during the break gets a refusal, so the tab tries on every 30 s. If
+  someone else has signed in to the browser since, the server closes with 4401: approval counts only for the
+  person who gave it. The
   channel for editing together gives up after three tries ([Losing the
   connection](collaboration.md#losing-the-connection)): after a longer break the assistant can read the outline but
   change nothing until the page is reloaded, and the error says so.
@@ -298,6 +300,7 @@ and the error when the server refuses to store the change.
 `e2e/mcp-answers.spec.ts` checks that the answer is what the document holds: jobs that wait for the same
 approval, a place someone has locked, no connection, nothing to replace, a job taken back or a
 tab disconnected before the approval, and a tab that comes back after a break.
+`e2e/mcp-other-person.spec.ts` checks that a tab does not come back for someone else who has signed in.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
 the token.
