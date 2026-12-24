@@ -1,6 +1,6 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
-import { type CommentCommands, createCommentCommands } from "./comments";
+import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
   type CursorLabelListener,
   cursorLabelSource,
@@ -32,6 +32,7 @@ import {
   useDedicatedSpellWorker,
 } from "./spelling";
 import {
+  type Comment,
   type EditorEvent,
   type EditorState,
   initialEditorState,
@@ -115,6 +116,26 @@ export const spellingFor = (
   dispatch({ type: "spellCheck", value: options.spellCheck !== false && options.mode !== "view" });
   return connectSpelling(api, onFocusObject, win.Asc.c_oAscTypeSelectElement.SpellCheck, dispatch);
 };
+
+/**
+ * Kommentare wie überall, nur hebt ein neuer die Markierung auf: Die Engine lässt die kommentierte
+ * Stelle markiert und markiert ohne Auswahl selbst das Wort am Cursor (word/Editor/Document.js
+ * AddComment → SelectCurrentWord). Wer weitertippt, ersetzte sie samt Kommentar (#306).
+ */
+const createWordComments = (
+  win: WordWindow,
+  api: WordEngineApi,
+  getComments: () => Comment[],
+  user: CommentAuthor,
+): CommentCommands =>
+  createCommentCommands(
+    api,
+    getComments,
+    user,
+    () => new win.Asc.asc_CCommentDataWord(null),
+    Date.now,
+    () => api.asc_RemoveSelection(),
+  );
 
 /** The text editor (word/api.js) on top of the shared opening flow (document.ts). */
 const wordBinding: EditorBinding<
@@ -260,12 +281,7 @@ const wordBinding: EditorBinding<
         createTextCommands(api, store.get, win.AscCommon, createEngineColor(win.Asc.asc_CColor)),
         refreshList,
       ),
-      comments: createCommentCommands(
-        api,
-        () => store.get().comments,
-        options.user,
-        () => new win.Asc.asc_CCommentDataWord(null),
-      ),
+      comments: createWordComments(win, api, () => store.get().comments, options.user),
     };
   },
   contentReady: (api, win, { shared, spellCheck }) => {

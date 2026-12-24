@@ -280,7 +280,7 @@ in milliseconds and writes both.
 
 | Command | Call in the engine | Event back |
 |---|---|---|
-| add (to the selection) | `asc_addComment(data)` | `asc_onAddComment(id, data)` |
+| add (to the selection) | `asc_addComment(data)`, then in a text document `asc_RemoveSelection()`: the engine leaves the commented text selected, and typing on would replace it together with the comment | `asc_onAddComment(id, data)` |
 | reply, resolve | `asc_changeComment(id, data)` with the whole comment and all replies | `asc_onChangeCommentData` |
 | delete | `asc_removeComment(id)` | `asc_onRemoveComment` |
 | go to | `asc_selectComment(id)` | – |
@@ -662,10 +662,10 @@ intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web 
 to the toolbar or back into the document (`focus()`, again the engine's input;
 `src/editor/regions.ts`).
 
-When the search bar, a dialog, a menu, a toolbar's panel or the comments close, the focus goes back to
-where it was: to the element in the frame that had it (the engine's input, or the sheet's name box, where
-a reference would otherwise overwrite the selected cell), to a button used with the keyboard, otherwise
-into the document through the same `focus()`. A button clicked with the mouse (not `:focus-visible`) does
+When the search bar, a dialog, a menu, a toolbar's panel, the field for a new comment or the comments
+close, the focus goes back to where it was: to the element in the frame that had it (the engine's input,
+or the sheet's name box, where a reference would otherwise overwrite the selected cell), to a button used
+with the keyboard, otherwise into the document through the same `focus()`. A button clicked with the mouse (not `:focus-visible`) does
 not get it back: the space bar would press it again instead of typing. web-apps, too, returns to the
 document after a dialog (`documenteditor/main` `Main.js`, `onEditComplete`). The browser does none of this
 for a `<dialog>` opened from the frame, and a menu entry is gone by then. `useReturnFocus`

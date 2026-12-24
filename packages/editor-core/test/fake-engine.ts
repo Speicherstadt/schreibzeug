@@ -299,6 +299,7 @@ export const createFakeEngine = (): FakeEngine => {
         put_TextPrFontName: record(calls, "put_TextPrFontName"),
         put_TextColor: record(calls, "put_TextColor"),
         put_Style: record(calls, "put_Style"),
+        asc_RemoveSelection: record(calls, "asc_RemoveSelection"),
         put_ListTypeCustom: (preset) => {
           calls.push(["put_ListTypeCustom", preset]);
           const { Type: type } = JSON.parse(preset) as { Type: string };
