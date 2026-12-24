@@ -10,7 +10,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
-import type { FittingZoom } from "./pdf-zoom";
+import type { FittingZoom, ResizeApi } from "./pdf-zoom";
 
 /**
  * The part of the PDF editor's API that Schreibzeug uses, typed by hand like engine-types.ts. The
@@ -133,6 +133,7 @@ export interface PdfRenderer extends FittingZoom {
 }
 
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi, FindApi {
+  WordControl: ResizeApi["WordControl"];
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;
   /** common/apiBase.js: marks all matches, or takes the marks away. */
