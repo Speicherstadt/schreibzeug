@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type InputHTMLAttributes, useState } from "react";
+import { useState } from "react";
 import { PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { Input, type InputProps } from "../ui/input";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
 
@@ -28,14 +29,10 @@ export type LoginPageProps = {
   locked?: boolean | undefined;
 };
 
-const Field = ({ label, ...input }: { label: string } & InputHTMLAttributes<HTMLInputElement>) => (
+const Field = ({ label, ...input }: { label: string } & InputProps) => (
   <label className="flex flex-col gap-1.5 text-sm">
     <span className="font-medium">{label}</span>
-    <input
-      required
-      className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)]"
-      {...input}
-    />
+    <Input required {...input} />
   </label>
 );
 

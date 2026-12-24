@@ -38,8 +38,11 @@ export type AgentCommand =
       values: (string | number | boolean | null)[][];
     };
 
-/** What a job answers: a text for the assistant, or why it did not run. */
-export type AgentOutcome = { ok: true; text: string } | { ok: false; text: string };
+/**
+ * Was ein Auftrag antwortet: ein Text für den Assistenten, oder warum er nicht lief. `unchanged`: Er
+ * lief, änderte aber nichts am Dokument.
+ */
+export type AgentOutcome = { ok: true; text: string; unchanged?: true } | { ok: false; text: string };
 
 const done = (text: string): AgentOutcome => ({ ok: true, text });
 const refused = (text: string): AgentOutcome => ({ ok: false, text });
@@ -149,7 +152,7 @@ const replaceAll = async (
   if (count > 0) search.replaceAll(query, replace);
   search.end();
   return count === 0
-    ? done(`„${text}“ kommt im Dokument nicht vor; nichts ersetzt.`)
+    ? { ok: true, unchanged: true, text: `„${text}“ kommt im Dokument nicht vor; nichts ersetzt.` }
     : done(`${count}-mal ersetzt.`);
 };
 
