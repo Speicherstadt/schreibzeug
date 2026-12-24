@@ -326,3 +326,11 @@ test.describe("on a tablet", () => {
     await expect(engineInput(page)).toBeFocused();
   });
 });
+
+test("Escape closes the search bar from its buttons, too", async ({ page }, testInfo) => {
+  await openHello(page, testInfo);
+  await page.keyboard.press("Control+h");
+  await searchBar(page).getByRole("button", { name: "Groß-/Kleinschreibung beachten" }).press("Escape");
+  await expect(searchBar(page)).toHaveCount(0);
+  await expect(engineInput(page)).toBeFocused();
+});
