@@ -79,6 +79,8 @@ const MESSAGES: Record<ApiErrorCode | RefusalCode, (said: Said) => string> = {
   account_not_found: () => m.errors_account_not_found(),
   lock_self: () => m.errors_lock_self(),
   last_admin: () => m.errors_last_admin(),
+  transfer_target: () => m.errors_transfer_target(),
+  account_changed: () => m.errors_account_changed(),
   no_password: () => m.errors_no_password(),
   internal: () => m.errors_internal(),
   xref_mismatch: () => m.errors_xref_mismatch(),

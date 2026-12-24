@@ -9,18 +9,30 @@
 export const SESSION_SAVE_HEADER = "x-schreibzeug-session-save";
 
 /**
- * Daneben, wer speichert: die Kennung, die das Relay dem Editor bei seinem letzten Beitritt gab
- * (`auth`). Daran erkennt es, ob der Editor noch teilnimmt, und nach einem Neustart eine Kopie von
- * vorher. Ein eigener Kopf, weil ein älterer Server ihn übergeht, einen längeren SESSION_SAVE_HEADER
- * aber für keinen hielte.
+ * Daneben, wie oft ein Rückgängig das Protokoll schon gekürzt hatte, als die Kopie entstand: `<n>`
+ * allein zählt vielleicht Änderungen, die nicht mehr darin stehen. Ein eigener Kopf, weil ein älterer
+ * Server ihn übergeht, einen längeren SESSION_SAVE_HEADER aber für keinen hielte.
+ */
+const SESSION_CUTS_HEADER = "x-schreibzeug-session-cuts";
+
+/**
+ * Und wer speichert: die Kennung, die das Relay dem Editor bei seinem letzten Beitritt gab (`auth`).
+ * Daran erkennt es, ob der Editor noch teilnimmt, und nach einem Neustart eine Kopie von vorher.
  */
 const SESSION_MEMBER_HEADER = "x-schreibzeug-session-member";
 
 /**
  * `key` is missing only from an editor loaded before sessions had one (`<base version>:<n>`): the
- * relay then knows the session by its version alone, as that editor expects.
+ * relay then knows the session by its version alone, as that editor expects. `cuts` is missing from
+ * one loaded before the relay counted them.
  */
-export type SessionSave = { baseVersion: number; index: number; key?: string; member?: string | undefined };
+export type SessionSave = {
+  baseVersion: number;
+  index: number;
+  key?: string;
+  cuts?: number;
+  member?: string | undefined;
+};
 
 /** What a server asks of its relay for a save from a shared session (apps/server collab/hub.ts). */
 export type SessionSaves = {
@@ -42,21 +54,29 @@ export const sessionSaveHeader = ({ baseVersion, index, key }: SessionSave): str
 /** Die Köpfe, mit denen ein Editor aus einer Sitzung speichert. */
 export const sessionSaveHeaders = (save: SessionSave): Record<string, string> => ({
   [SESSION_SAVE_HEADER]: sessionSaveHeader(save),
+  ...(save.cuts === undefined ? {} : { [SESSION_CUTS_HEADER]: String(save.cuts) }),
   ...(save.member ? { [SESSION_MEMBER_HEADER]: save.member } : {}),
 });
 
 /** Dasselbe, wie der Server es aus einer Anfrage liest (`sessionSaveOf`). */
 export const readSessionSave = (header: (name: string) => string | undefined): SessionSave | null =>
-  sessionSaveOf(header(SESSION_SAVE_HEADER), header(SESSION_MEMBER_HEADER));
+  sessionSaveOf(header(SESSION_SAVE_HEADER), {
+    cuts: header(SESSION_CUTS_HEADER),
+    member: header(SESSION_MEMBER_HEADER),
+  });
 
 /** What a save says it holds, or null for a save from outside a session. */
-export const sessionSaveOf = (header: string | undefined, member?: string): SessionSave | null => {
+export const sessionSaveOf = (
+  header: string | undefined,
+  { cuts, member }: { cuts?: string | undefined; member?: string | undefined } = {},
+): SessionSave | null => {
   const match = /^(\d{1,9}):(\d{1,9})(?::([0-9a-f-]{1,64}))?$/.exec(header ?? "");
   if (!match) return null;
-  const save = { baseVersion: Number(match[1]), index: Number(match[2]) };
   return {
-    ...save,
+    baseVersion: Number(match[1]),
+    index: Number(match[2]),
     ...(match[3] === undefined ? {} : { key: match[3] }),
+    ...(cuts !== undefined && /^\d{1,9}$/.test(cuts) ? { cuts: Number(cuts) } : {}),
     ...(member && /^[0-9a-f-]{1,64}$/.test(member) ? { member } : {}),
   };
 };

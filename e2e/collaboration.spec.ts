@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
 import { unzipSync } from "fflate";
 import {
   chooseImage,
@@ -8,6 +8,7 @@ import {
   createFile,
   credentialsFor,
   expectEditorReady,
+  openAs,
   openOwnFolder,
   save,
   signIn,
@@ -19,24 +20,6 @@ import { paragraphTexts, partXml } from "./docx";
 import { solidPng } from "./png";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
-
-/**
- * A second editor: a browser context of its own, signed in and opening the same file by its
- * address: the same account on another device (sharing.spec.ts has two accounts).
- */
-const openAs = async (
-  browser: Browser,
-  url: string,
-  testInfo: TestInfo,
-): Promise<{ page: Page; errors: string[] }> => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const page = await context.newPage();
-  await signIn(page, credentialsFor(testInfo));
-  const errors = collectErrors(page);
-  await page.goto(url);
-  await expectEditorReady(page, errors);
-  return { page, errors };
-};
 
 /** The images in a page's engine (word/Editor/DocumentContentBase.js Get_AllImageUrls); tests only. */
 const imageUrls = async (page: Page): Promise<string[]> => {
@@ -324,8 +307,6 @@ test("two people edit different parts of one slide", async ({ page, browser }, t
   /**
    * Klickt in ein Textfeld der gezeigten Folie (bei einem Anteil ihrer Höhe) und ersetzt seine eine
    * Zeile. Jeder Schritt wartet auf die Engine: Feld in Bearbeitung, Zeile markiert, Text drin.
-   * Pos1 und Umschalt+Ende markieren die Zeile; Strg+A tut in einer Folie nichts, weil die Tabelle
-   * der Tastenkürzel der Engine dort leer ist (#200).
    */
   const replaceText = async (who: Page, heightShare: number, text: string) => {
     await who.bringToFront();
@@ -334,8 +315,7 @@ test("two people edit different parts of one slide", async ({ page, browser }, t
     if (!box) throw new Error("The engine frame is not visible.");
     await frame.click({ position: { x: 260 + (box.width - 260) / 2, y: box.height * heightShare } });
     await expect.poll(() => textBoxState(who)).not.toBeNull();
-    await who.keyboard.press("Home");
-    await who.keyboard.press("Shift+End");
+    await who.keyboard.press("Control+A");
     await expect
       .poll(async () => {
         const state = await textBoxState(who);

@@ -1,5 +1,12 @@
 import type { ScreenReaderEvent } from "./screen-reader";
-import { initialProgress, isAhead, readProgress, type SessionProgress } from "./session-progress";
+import {
+  initialProgress,
+  isAhead,
+  type OwnSave,
+  ownSaveStored,
+  readProgress,
+  type SessionProgress,
+} from "./session-progress";
 import { initialSpellingState, type SpellingEvent, type SpellingState } from "./spelling";
 
 /** What every open document has, whatever the editor. */
@@ -21,6 +28,12 @@ export type DocumentState = {
    * ihre Aktion „Disconnect“, deshalb sagt `connected` das nicht.
    */
   ended: boolean;
+  /**
+   * True from the first error the engine did not catch until the file is opened again (events.ts
+   * EDITING_ERROR): it takes no edits, and its copy no longer follows the others, so nothing from it
+   * may become a version. `save` still makes a copy to download.
+   */
+  failed: boolean;
 };
 
 export type EditorStatus = "loading" | "ready" | "error";
@@ -52,8 +65,11 @@ export type CoreEvent =
   | { type: "replaced"; count: number }
   | { type: "connected"; value: boolean }
   | { type: "ended" }
+  | { type: "failed" }
   /** A message from the collaboration relay, as JSON text. */
   | { type: "message"; json: string }
+  /** A save of this copy, with the first `seen` changes of the session's log, is stored. */
+  | ({ type: "stored" } & OwnSave)
   | { type: "ready" }
   | { type: "error"; message: string }
   | SpellingEvent
@@ -70,6 +86,7 @@ export const initialCoreState: CoreState = {
     zoom: null,
     connected: true,
     ended: false,
+    failed: false,
   },
   session: initialProgress,
   search: { current: -1, total: 0, replaced: null },
@@ -87,7 +104,9 @@ const CORE_TYPES: ReadonlySet<string> = new Set([
   "replaced",
   "connected",
   "ended",
+  "failed",
   "message",
+  "stored",
   "ready",
   "error",
   "spellCheck",
@@ -123,8 +142,14 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
       return withDocument(state, { connected: event.value });
     case "ended":
       return withDocument(state, { ended: true });
+    case "failed":
+      return withDocument(state, { failed: true });
     case "message": {
       const session = readProgress(state.session, event.json);
+      return session === state.session ? state : { ...state, session };
+    }
+    case "stored": {
+      const session = ownSaveStored(state.session, event);
       return session === state.session ? state : { ...state, session };
     }
     case "ready":

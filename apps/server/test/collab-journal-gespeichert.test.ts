@@ -314,6 +314,20 @@ describe("eine verlassene Sitzung ohne Neustart", () => {
     expect(s.hub.begin(file, { ...save, index: 0 })).toBe(false);
   });
 
+  it("nimmt es auch an, wenn nur noch jemand zum Ansehen da ist: Der speichert nichts nach", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    const ben = await s.join(file, BEN);
+    s.setAccess((_, user) => ({ version: 5, role: user === CARLA.id ? "view" : "edit" }));
+    await s.join(file, CARLA);
+    s.hub.message(anna.id, change(["a1"]));
+    const save = { baseVersion: 5, index: 1, key: anna.key, member: anna.id };
+    s.hub.message(ben.id, change(["b1"]));
+    s.hub.close(anna.id);
+    s.hub.close(ben.id);
+    expect(s.hub.begin(file, save)).toBe(true);
+  });
+
   it("nimmt ein Speichern an, während dessen die Verbindung kurz weg war und wiederkam", async () => {
     const file = s.addFile();
     const anna = await s.join(file, ANNA);
@@ -367,5 +381,25 @@ describe("eine verlassene Sitzung ohne Neustart", () => {
     expect(s.hub.begin(file, save)).toBe(true);
     s.hub.stored(file, 6, save);
     expect(s.hub.begin(file, save)).toBe(true);
+  });
+
+  it("nimmt von einem getrennten Editor keine Kopie von vor einem Rückgängig an, so lang das Protokoll auch ist", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    const ben = await s.join(file, BEN);
+    s.hub.message(ben.id, change(["b1"]));
+    s.hub.close(anna.id);
+    // Ben nimmt b1 zurück und schreibt b2: wieder eine Änderung, aber eine andere als in Annas Kopie.
+    s.hub.message(ben.id, { ...change(["b2"]), deleteIndex: 0 });
+    const old = { baseVersion: 5, index: 1, key: anna.key, member: anna.id, cuts: 0 };
+    expect(s.hub.begin(file, old)).toBe(false);
+    // Auch nicht, wenn Ben gespeichert hat und nur noch jemand zum Ansehen da ist: b2 ginge verloren.
+    s.setAccess((_, user) => ({ version: 5, role: user === CARLA.id ? "view" : "edit" }));
+    await s.join(file, CARLA);
+    const save = { baseVersion: 5, index: 1, key: ben.key, member: ben.id, cuts: 1 };
+    expect(s.hub.begin(file, save)).toBe(true);
+    s.hub.stored(file, 6, save);
+    s.hub.close(ben.id);
+    expect(s.hub.begin(file, old)).toBe(false);
   });
 });

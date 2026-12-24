@@ -28,7 +28,8 @@ export const endedOf = (session: Session, left: readonly string[], version: numb
     session.changes.length === 0
       ? session.issued
       : session.issued.filter(({ sessionId }) => left.includes(sessionId));
-  return { ids: whole.slice(-ENDED_IDS_KEPT), version, baseVersion: session.baseVersion, key: session.key };
+  const { baseVersion, key, cuts } = session;
+  return { ids: whole.slice(-ENDED_IDS_KEPT), version, baseVersion, key, cuts };
 };
 
 /** Was der Hub über seine Sitzungen weiß und ein Neustart aus dem Journal füllt (`restoreLoaded`). */
@@ -66,15 +67,16 @@ export const restoreLoaded = (
 
 /**
  * A new session at `version`, with `key` unless it continues the last one: one at the version the
- * last session stored is where that one's editors restore into, so it takes over their ids and the
- * key they save with.
+ * last session stored is where that one's editors restore into, so it takes over their ids, the key
+ * they save with and the count of cuts, which tells a copy from before one that is still under way.
  */
 const sessionAfter = (fileId: string, version: number, last: Ended | undefined, key: string): Session => {
   const continued = last?.version === version ? last : undefined;
   const issued = continued?.ids ?? [];
   // A restore hands back the index an inherited id had; new joiners must start past all of them.
   const nextIndexUser = Math.max(1, ...issued.map(({ indexUser }) => indexUser + 1));
-  return { ...createSession(fileId, version, continued?.key ?? key), issued, nextIndexUser };
+  const session = createSession(fileId, version, continued?.key ?? key);
+  return { ...session, cuts: continued?.cuts ?? 0, issued, nextIndexUser };
 };
 
 /** Beginnt eine Sitzung (`sessionAfter`) und schreibt sie mit; was zur Datei im Journal stand, geht. */
@@ -104,12 +106,14 @@ const indexOf = ({ issued }: Session, member: string): number | undefined =>
  * und kommt niemand, ist die Kopie die einzige, die bleibt. Der Index aus einer Sitzung mit einem
  * anderen Schlüssel sagt über dieses Protokoll nichts.
  */
-const isLeftBehind = (session: Session, { member, index, key }: SessionSave): boolean => {
+const isLeftBehind = (session: Session, { member, index, key, cuts }: SessionSave): boolean => {
   const { participants, changes, savedIndex } = session;
   if (member === undefined || (key !== undefined && key !== session.key)) return false;
   const indexUser = indexOf(session, member);
   if (participants.some((participant) => participant.indexUser === indexUser)) return false;
-  return index < (participants.some(({ view }) => !view) ? changes.length : savedIndex);
+  const needed = participants.some(({ view }) => !view) ? changes.length : savedIndex;
+  // Seit der Kopie ist das Protokoll gekürzt (saved-log.ts `cuts`): Ihre Länge sagt nicht, was ihr fehlt.
+  return cuts !== undefined && cuts !== session.cuts ? needed > 0 : index < needed;
 };
 
 /** Ob der Editor eines Speicherns seit dem Neustart in die Sitzung (zurück)gekommen ist. */
