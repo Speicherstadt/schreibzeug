@@ -29,6 +29,8 @@ export const startLossyProxy = async (target: string, path: string) => {
     forwarded.on("error", () => res.destroy());
     req.pipe(forwarded);
   });
+  // Node schlösse eine ungenutzte Verbindung nach fünf Sekunden, und Chromium wiederholte dann nichts.
+  server.keepAliveTimeout = 0;
   await new Promise<void>((done) => server.listen(0, "localhost", done));
   const { port } = server.address() as AddressInfo;
   const stop = () => {
