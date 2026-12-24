@@ -6,7 +6,7 @@ const VAT = "(?<!\\p{L})(?:Umsatzsteuer|USt|MwSt|Mehrwertsteuer)(?!\\.?-?\\s?Id)
 const NUMBER = "(?<![\\d,]|\\d\\.)\\d{1,2}(?:[.,]\\d{1,2})?";
 /** Ein Satz bis 99,99 mit seinem Prozentzeichen, nie ab der Mitte einer Zahl ("7.0 %" ist nicht 0 %). */
 const PERCENT = `${NUMBER}\\s*%`;
-const JOINT = `(?:${PERCENT}\\s*[/,\\n]|${NUMBER}\\s*%?\\s*(?:und|oder|sowie|bzw\\.?))\\s*`;
+const JOINT = `(?:${PERCENT}\\s*[/,+&\\n]|${NUMBER}\\s*(?:%\\s*)?(?:/|und|oder|sowie|bzw\\.?))\\s*`;
 /** "7 %", "7 % und 19 %", "7 bzw. 19 %"; begrenzt, sonst wächst die Laufzeit bei langen Reihen quadratisch. */
 const PERCENTS = `(?:${JOINT}){0,3}${PERCENT}`;
 /**
@@ -20,9 +20,11 @@ const REDUCED = "(?:ermäßigt(?:e[rn]?)?\\s+)?";
 const RATE_AFTER = `${VAT}(?:-?Satz|-Betrag)?[\\s:(·]*${REDUCED}(?:(?:in\\s+Höhe\\s+)?von\\s+|derzeit\\s+)?${PERCENTS}${notVat("%")}`;
 /** "Rabatt 10 %" vor der Zahl; in "2 % Skonto, 7 % USt" gehört der Nachlass zu der davor. */
 const DISCOUNT_BEFORE =
-  "(?=\\d)(?<!(?<!%\\s{0,3}[\\p{L}-]{0,20})(?:rabatt|skonto|nachlass|anzahlung|abschlag)[\\s:(]{0,3})";
+  "(?=\\d)(?<!(?<!%\\s{0,3}[\\p{L}-]{0,20})(?:rabatt|skonto|nachlass|anzahlung|abschlag)[^\\S\\n]{0,2}[:(]?[^\\S\\n]{0,2})";
+/** In einer neuen Zeile oder Klammer steht die Umsatzsteuer mit ihrem eigenen Satz: "Provision 15 % (USt 19 %)". */
+const OWN_RATE = `\\s*[\\n(]\\s*${VAT}[^\\S\\n:]*:?[^\\S\\n]*${PERCENT}`;
 /** "7 % USt", "7 % gesetzl. USt", nicht "Rabatt 10 % (USt 19 %)". */
-const RATE_BEFORE = `${DISCOUNT_BEFORE}${PERCENTS}[\\s(]*${REDUCED}(?:gesetzl(?:\\.|iche[rn]?)\\s*)?${VAT}`;
+const RATE_BEFORE = `${DISCOUNT_BEFORE}${PERCENTS}(?!${OWN_RATE})[\\s(]*${REDUCED}(?:gesetzl(?:\\.|iche[rn]?)\\s*)?${VAT}`;
 const TAX_RATE = new RegExp(`${RATE_AFTER}|${RATE_BEFORE}`, "giu");
 /** Der höchste Satz in der EU (Ungarn); mehr ist eine Zahlungsbedingung ("zzgl. MwSt. 50 % im Voraus"). */
 const HIGHEST_RATE = 2700;
