@@ -21,7 +21,7 @@ const paintOf = (element: Locator) =>
     const { backgroundColor, color, outlineStyle, outlineWidth } = getComputedStyle(node);
     return {
       // Eine durchsichtige Fläche zeigt den Hintergrund.
-      surface: /, 0\)$/.test(backgroundColor) ? canvas : backgroundColor,
+      surface: /^rgba.*, 0\)$/.test(backgroundColor) ? canvas : backgroundColor,
       color,
       outline: outlineStyle === "none" ? "" : outlineWidth,
     };
@@ -132,7 +132,8 @@ test("the comment at the cursor can be told", async ({ page }, testInfo) => {
   await page.getByRole("textbox", { name: "Kommentar zur Auswahl" }).fill("Bitte prüfen");
   await page.getByRole("button", { name: "Kommentieren", exact: true }).click();
   const card = page.getByRole("article", { name: "Kommentar von Anna Berger" });
-  await card.getByRole("button", { name: "Hallo Schreibzeug" }).click();
+  // Ein Klick in die erste Zeile des kommentierten Texts.
+  await page.getByTestId("engine-frame").click({ position: { x: 240, y: 160 } });
   await expect(card).toHaveAttribute("data-active", "true");
   expect((await paintOf(card)).outline).toBe("");
   await page.emulateMedia({ forcedColors: "active" });
@@ -173,7 +174,11 @@ test("the main buttons of the desktop app's start page have an edge", async ({ p
   const edge = () =>
     connect.evaluate((node) => {
       const { borderTopWidth, borderTopColor, backgroundColor } = getComputedStyle(node);
-      return borderTopWidth !== "0px" && borderTopColor !== backgroundColor && !/, 0\)$/.test(borderTopColor);
+      return (
+        borderTopWidth !== "0px" &&
+        borderTopColor !== backgroundColor &&
+        !/^rgba.*, 0\)$/.test(borderTopColor)
+      );
     });
   const size = await connect.boundingBox();
   expect(size?.height).toBe(36);

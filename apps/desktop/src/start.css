@@ -63,7 +63,8 @@ input {
   padding: 0 0.75rem;
 }
 button {
-  border: 0;
+  /* Mit erzwungenen Farben (Kontrastmodus) sichtbar; dort fällt die Fläche weg (wie apps/web/src/ui/button.tsx). */
+  border: 1px solid transparent;
   background: var(--foreground);
   color: var(--background);
   font-weight: 500;

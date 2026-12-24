@@ -59,6 +59,9 @@ const TARGETS = {
   },
 } as const;
 
+/** Hier ist die Farbe der Inhalt: Sie bleibt auch mit erzwungenen Farben, und ein Rand grenzt sie ab. */
+const KEEPS_COLOR = "forced-color-adjust-none";
+
 /**
  * A colour button: the icon with a bar in the current colour, opening Word's palette and the
  * colour-less choice ("Automatisch" for text, "Keine Füllung" for a fill).
@@ -85,7 +88,7 @@ export const ColorPicker = ({ color, disabled, onPick, target = "text" }: ColorP
         <Icon size={16} />
         <span
           aria-hidden
-          className="-mt-0.5 h-1 w-4 rounded-sm"
+          className={`-mt-0.5 h-1 w-4 rounded-sm ${KEEPS_COLOR} forced-colors:outline-1 forced-colors:outline-[CanvasText]`}
           style={{ background: color ?? (target === "text" ? "var(--foreground)" : "transparent") }}
         />
       </Button>
@@ -98,7 +101,7 @@ export const ColorPicker = ({ color, disabled, onPick, target = "text" }: ColorP
             className="flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)]"
           >
             <span
-              className={`size-4 rounded-sm border border-[var(--border)] ${target === "text" ? "bg-[var(--foreground)]" : ""}`}
+              className={`size-4 rounded-sm border border-[var(--border)] ${target === "text" ? "bg-[var(--foreground)] forced-colors:bg-[CanvasText]" : ""}`}
             />
             {none}
             {color === null && <Check size={14} className="ml-auto" aria-hidden />}
@@ -113,7 +116,7 @@ export const ColorPicker = ({ color, disabled, onPick, target = "text" }: ColorP
                 title={name}
                 onClick={() => pick(value)}
                 style={{ background: value }}
-                className="size-6 rounded-sm outline-offset-1 hover:scale-110 aria-pressed:outline-2 aria-pressed:outline-[var(--foreground)]"
+                className={`size-6 rounded-sm outline-offset-1 hover:scale-110 aria-pressed:outline-2 aria-pressed:outline-[var(--foreground)] ${KEEPS_COLOR} forced-colors:border forced-colors:border-[CanvasText]`}
               />
             ))}
           </div>
