@@ -993,8 +993,8 @@ Two things in `src/pdf-keyboard.ts` apply to PDFs on every touch device, not onl
 while it draws or waits for a lock from the relay (`pdf/src/viewer.js` `canInteract`), but dropped it if
 the next drawing was already due (`afterPaintCallbacks`), for example when changing to the next field
 right after a word was taken over. When its turn comes, it hits the place on the page where it was made,
-not where the mouse is by then, even if the page was scrolled or zoomed in between. Without a connection
-it is dropped, as the engine does. `e2e/pdf-clicks.spec.ts` checks this in the running engine and fails if
+not where the mouse is by then, even if the page was scrolled or zoomed in between; once that page is out
+of view, it hits nothing. Without a connection it is dropped, as the engine does. `e2e/pdf-clicks.spec.ts` checks this in the running engine and fails if
 an engine update moves the replaced functions.
 
 `e2e/pdf-engine.spec.ts` checks this contract below the app: it opens `test-files/formular.pdf` in
