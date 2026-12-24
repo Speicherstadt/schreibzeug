@@ -946,13 +946,16 @@ a theme with Office's standard colors and Calibri, 16:9.
 the slides full screen, the way web-apps' preview does (`controller/Viewport.js`
 `onPreviewStart`, mobile `controller/Preview.jsx`). The engine draws the presentation into an element
 of its own page, `#presentation-preview` (`CDemonstrationManager.Start` in
-`slide/Drawing/Transitions.js`), and handles the arrow keys, space bar, clicks and Escape there itself,
-but only while nothing in its page holds the keys (`wrapKeyboard`); so `src/slide-show.ts`
-gives the focus to the frame's window and takes it from the engine's input first. The app puts the frame into
+`slide/Drawing/Transitions.js`), and handles clicks, the arrow keys, space bar and Escape there itself.
+The keys reach it while the frame has the focus and, inside it, either no element (`wrapKeyboard`) or the
+engine's own input (`onKeyDown` in `slide/Drawing/HtmlPage.js`) holds it; so `src/slide-show.ts` gives the
+focus to the frame's window and takes it from any element there. The app puts the frame into
 full screen and starts the presentation as soon as it has the size of the screen
 (`StartDemonstrationFromBeginning`, `StartDemonstrationFromCurrentSlide`). Leaving full screen
 ends the presentation (`EndDemonstration`), and the end of the presentation (`asc_onEndDemonstration`)
-leaves full screen. If you may only view, you can present too.
+leaves full screen. A start while a presentation runs or is starting starts nothing
+(`apps/web/src/editor/use-slide-show.ts`), because the engine listens for its keys once more with every
+start; a running presentation gets the focus back. If you may only view, you can present too.
 
 ## PDFs { #pdfs }
 

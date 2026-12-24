@@ -1,6 +1,6 @@
 import { initialPdfState, type PdfCommands } from "@schreibzeug/editor-core";
 import { describe, expect, it } from "vitest";
-import { pagesLabel, pdfMenus, toggleTool } from "./pdf-menus";
+import { type PdfMenuContext, pagesLabel, pdfMenus, toggleTool } from "./pdf-menus";
 
 describe("pagesLabel", () => {
   it("counts pages from 1 and joins runs", () => {
@@ -27,6 +27,7 @@ describe("pdfMenus", () => {
     pages: null,
     view: null,
     onClipboardRefused: () => {},
+    onFind: () => {},
     onAddNote: () => {},
     onAddTextBox: () => {},
     onSign: null,
@@ -52,6 +53,27 @@ describe("pdfMenus", () => {
     expect(item?.disabled).toBe(false);
     const comment = pdfMenus(context()).find((menu) => menu.label === "Kommentieren");
     expect(comment?.groups.flat().find((item) => item.label === "Unterschreiben …")?.disabled).toBe(true);
+  });
+
+  it("offers finding under Bearbeiten, without replacing", () => {
+    const opened: string[] = [];
+    const items =
+      pdfMenus({ ...context(), onFind: () => opened.push("find") })
+        .find((menu) => menu.label === "Bearbeiten")
+        ?.groups.flat() ?? [];
+    items.find((item) => item.label === "Suchen")?.onSelect?.();
+    expect(opened).toEqual(["find"]);
+    expect(items.map((item) => item.label)).not.toContain("Suchen und ersetzen");
+  });
+
+  it("offers finding only once the PDF is open", () => {
+    const find = (changes: Partial<PdfMenuContext>) =>
+      pdfMenus({ ...context(), ...changes })
+        .flatMap((menu) => menu.groups.flat())
+        .find((item) => item.label === "Suchen");
+    expect(find({})?.disabled).toBe(false);
+    expect(find({ commands: null })?.disabled).toBe(true);
+    expect(find({ state: { ...initialPdfState, status: "loading" } })?.disabled).toBe(true);
   });
 
   it("offers to request signatures only where the owner may (onRequestSignatures)", () => {
