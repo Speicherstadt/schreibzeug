@@ -152,7 +152,7 @@ this way or by being restored, the focus goes on to the next row.
 
 A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
 alert naming the entry, which stays in view while the list scrolls. It goes when it is closed, an
-action of a row started after it succeeds, the trash is emptied or another folder is opened.
+action of a row that was started after the failure succeeds, the trash is emptied or another folder is opened.
 
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.
