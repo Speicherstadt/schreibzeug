@@ -80,6 +80,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - **`Button` (`ui/button.tsx`):** Varianten `primary`, `outline`, `ghost`, `toggle` (`aria-pressed`), sichtbarer
   Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`. `primary` hat dazu einen durchsichtigen Rand für
   erzwungene Farben („Barrierefreiheit“).
+  Wo schon ein Umriss oder eine dunkle Fläche das Gewählte zeigt (Ansicht einer Notiz, Farbfeld), steht der Ring
+  innen, auf einer Farbe hell und dunkel zugleich.
 - **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
   Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
   und in der E-Rechnung, beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) bleiben 32 px
@@ -135,8 +137,6 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   und die übrigen Vorkommen eines markierten Worts Fläche und Schrift aus einem Paar statt eines Rands: `Mark` und
   `MarkText`, der aktuelle Treffer `Highlight` und `HighlightText`. Der gewählte Bereich einer Tabellengröße ist mit
   `Highlight` gefüllt, der Fokusring darin steht in `HighlightText`.
-- Wo schon ein Umriss oder eine dunkle Fläche das Gewählte zeigt (Ansicht einer Notiz, Farbfeld), steht der Fokusring
-  innen, auf einer Farbe hell und dunkel zugleich.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
 - Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der
