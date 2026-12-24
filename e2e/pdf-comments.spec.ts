@@ -43,9 +43,14 @@ const fieldState = async (page: Page) => {
   });
 };
 
-/** Klickt auf einen Punkt der ersten Seite (pdf-page.ts). */
+/**
+ * Klickt auf einen Punkt der ersten Seite (pdf-page.ts), die Maus kommt von daneben: Zwei Klicks an
+ * derselben Stelle binnen 500 ms sind für die Engine sonst ein Doppelklick (common/Drawings/WorkEvents.js).
+ * Der markiert das ganze Feld, und die nächste Taste ersetzt, was darin steht.
+ */
 const clickPage = async (page: Page, x: number, y: number) => {
   const point = await pagePoint(page, x, y);
+  await page.mouse.move(point.x, point.y + 20);
   await page.mouse.click(point.x, point.y);
 };
 
