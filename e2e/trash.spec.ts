@@ -59,7 +59,8 @@ test.describe("trash", () => {
 
     await alert.getByRole("button", { name: "Schließen" }).press("Enter");
     await expect(alert).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Eins wiederherstellen" })).toBeFocused();
+    // Nicht auf eine Zeile: Dort stellte das nächste Enter einen Eintrag wieder her, um den es nicht ging.
+    await expect(page.getByRole("region", { name: "Papierkorb" })).toBeFocused();
 
     await page.getByRole("button", { name: "Papierkorb leeren" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Papierkorb leeren" }).click();
