@@ -270,7 +270,9 @@ the engine gets `drop`, as with a full log, and keeps its copy to download; the 
 On start, the hub loads the sessions that were open, as if everyone had left at that moment, and
 each waits up to an hour for its editors (`IDLE_SESSION_MS`), also one whose log a saved version
 holds: if it ended at once, the next one would start at the newer version, and the open editors
-would have to reopen the document. The hour starts anew with every restart. Until someone who may edit
+would have to reopen the document. Only one with everything saved whose starting version has been
+[thinned out](files.md#versions) ends at once: whoever opens the file would load that version and get
+a 404 for as long as the session waits. The hour starts anew with every restart. Until someone who may edit
 is in the session, it does not end when a viewer leaves, and once a saved version holds its log, a
 save from it gets 409: the copy may lack a change, or hold text that was never sent. If a saved version
 held the log at the restart already, a save gets 409 for good unless its editor has joined since: the
@@ -314,6 +316,7 @@ locks, `collab-limits.test.ts` the log's upper limit and the end of idle session
 `collab-session-key.test.ts` the key that tells a session's saves from another's,
 `collab-journal.test.ts` the log across a restart (restore, two tabs, cleaning up, the upper
 limit), `collab-journal-gespeichert.test.ts` the same for a session with everything saved,
+`collab-journal-ausgeduennt.test.ts` the same once its starting version has been thinned out,
 `collab-journal-absturz.test.ts` a failed write, a hard stop while writing and a backup
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a

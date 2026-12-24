@@ -38,6 +38,8 @@ export type HubDeps = {
   idleMs?: number;
   /** Runs `run` after `ms`; returns what cancels it. */
   setTimer?: (run: () => void, ms: number) => () => void;
+  /** Ob es eine Version der Datei noch gibt (files/thinning.ts `hasVersion`); ohne gibt es jede. */
+  hasVersion?: (fileId: string, version: number) => boolean;
   /** Wo das Protokoll mitgeschrieben wird (journal.ts); ohne lebt es nur im Speicher. */
   journal?: Journal;
 };
@@ -118,6 +120,7 @@ export const createHub = ({
   now = Date.now,
   idleMs = IDLE_SESSION_MS,
   setTimer = unrefTimer,
+  hasVersion = () => true,
   journal = NO_JOURNAL,
 }: HubDeps) => {
   const sessions = new Map<string, Session>();
@@ -278,7 +281,12 @@ export const createHub = ({
   // (editor-core collab.ts `restarted`). Was nicht ins Budget passte, bleibt bis zum Ende seiner Wartezeit.
   const loaded = journal.load(now(), idleMs);
   const state = { sessions, storedAt, leftSinceChange, ended, generations, awaiting };
-  for (const fileId of restoreLoaded(loaded, state)) waitIdle(fileId);
+  // Nur eine ganz gespeicherte, deren Basisversion ausgedünnt ist, endet gleich: Wer die Datei öffnet,
+  // lädt diese Version (docs/collaboration.md) und bekäme 404, solange sie wartet.
+  for (const fileId of restoreLoaded(loaded, state)) {
+    if (!hasVersion(fileId, (sessions.get(fileId) as Session).baseVersion)) awaiting.delete(fileId);
+    settle(fileId);
+  }
   for (const unloaded of loaded.unloaded) setTimer(() => journal.discard(unloaded), idleMs);
 
   return {
