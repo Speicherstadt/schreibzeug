@@ -281,8 +281,10 @@ set this state; that the relay sends an engine away for good is a case of its ow
   newest version it would take that away from them ([Collaboration](collaboration.md#when-an-engine-fails)).
 - A notice (`apps/web/src/editor/engine-failed-notice.tsx`) takes the toolbar's place, for people who
   only view the file too. “Reload” opens the file again without loading the page; “Download copy”
-  gives what this editor holds. web-apps gives the same advice (`documenteditor/main` `Main.js`,
-  `EditingError`).
+  gives what this editor holds, with what was still being typed into a cell or a field of a PDF: the
+  engine tells the error just before it goes to view mode, and `editor-core` ends that input then
+  (`endInput` in `src/document.ts`). Later the engine would drop it. web-apps advises downloading a
+  copy too, and locks editing (`documenteditor/main` `Main.js`, `EditingError`).
 - The warning before closing the tab stays while something is not saved.
 
 ## Builder scripts { #builder-scripts }
