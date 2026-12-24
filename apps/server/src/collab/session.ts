@@ -318,6 +318,27 @@ const parseChanges = (changes: unknown): unknown[] => {
 };
 
 /**
+ * Sagt den anderen, dass Änderungen vom Ende des Protokolls weg sind (ein Rückgängig), bevor neue
+ * folgen. Die Engine eines Betrachters nimmt so viele zurück, wie sie mehr hat als `changesIndex`,
+ * und zwar nach dem Anhängen der Änderungen derselben Nachricht (sdkjs common/docscoapi.js
+ * `_updateChanges`, common/CollaborativeEditingBase.js `UndoGlobal`): Käme beides zusammen, wie bei
+ * DocsCoServer `saveChanges`, verwürfe sie die neuen und behielte die alten. Wer bearbeitet, übergeht es.
+ */
+const takenBack = (before: number, after: number): Outgoing[] =>
+  after < before
+    ? [
+        others({
+          type: "saveChanges",
+          changes: [],
+          changesIndex: after,
+          syncChangesIndex: after,
+          endSaveChanges: true,
+          locks: [],
+        }),
+      ]
+    : [];
+
+/**
  * Changes from one client go to the end of the log and to everyone else (DocsCoServer
  * `saveChanges`). A save may come in parts; only the last (`endSaveChanges`) releases locks and
  * answers with `unSaveLock`, which tells the client its changes have their place in the log.
@@ -347,11 +368,13 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
   // Changes sent again replace the old ones; a save holding the old ones no longer counts for them.
   const savedIndex = Math.min(session.savedIndex, kept.length);
   const changesIndex = deleteIndex === -1 && data.startSaveChanges ? startIndex : -1;
+  const cut = takenBack(session.changes.length, startIndex);
 
   if (!data.endSaveChanges) {
     return {
       session: { ...session, changes, savedIndex },
       out: [
+        ...cut,
         others({
           type: "saveChanges",
           changes: added,
@@ -371,6 +394,7 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
   return {
     session: { ...session, changes, locks, savedIndex },
     out: [
+      ...cut,
       others({
         type: "saveChanges",
         changes: added,
@@ -406,7 +430,7 @@ export const unlockDocument = (session: Session, connectionId: string, data: Inc
   const { locks, released } = data.releaseLocks
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
-  const out: Outgoing[] = [];
+  const out: Outgoing[] = takenBack(session.changes.length, changes.length);
   if (released.length) {
     out.push(
       self({ type: "releaseLock", locks: released }),

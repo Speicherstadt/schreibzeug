@@ -95,6 +95,9 @@ navigation have a visible edge in forced colours (the contrast mode of the syste
 surface under the dark ink, that matches in a note, what is selected in them and the bullets of a list
 are visible, and that the size chosen for a new table can be told from the rest, as can the focus in it.
 
+`e2e/dialog-failures.spec.ts` checks the dialogs for names and for sharing when the server fails: the message is
+there, and again after a second try, but the field is marked as invalid only when what was typed is the reason.
+
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
 
