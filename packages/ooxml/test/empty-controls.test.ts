@@ -4,6 +4,8 @@ import { fillControlsBeforeComments } from "../src/empty-controls";
 const paragraph = (inner = "") => `<w:p><w:pPr><w:rPr></w:rPr></w:pPr>${inner}</w:p>`;
 const control = (inner: string) =>
   `<w:sdt><w:sdtPr><w:id w:val="78"/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+const typed = (type: string, inner = paragraph()) =>
+  `<w:sdt><w:sdtPr><w:id w:val="79"/>${type}</w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
 const filled = (inner = "") =>
   `<w:sdt><w:sdtPr><w:id w:val="78"/><w:showingPlcHdr/></w:sdtPr><w:sdtContent>${paragraph(`<w:r><w:t xml:space="preserve">${"\u00a0".repeat(4)}</w:t></w:r>${inner}`)}</w:sdtContent></w:sdt>`;
 const HIDDEN = '<w:r><w:rPr><w:vanish/></w:rPr><w:t xml:space="preserve"> </w:t></w:r>';
@@ -48,6 +50,29 @@ describe("fillControlsBeforeComments", () => {
     const after = paragraph(START + END);
     expect(fillControlsBeforeComments(control(EMPTY) + after)).toBe(control(filled()) + after);
   });
+
+  // Gemessen: Damit öffnet LibreOffice die Datei auch leer. Ihr Wert bleibt, wie er ist.
+  it.each([
+    "<w:date></w:date>",
+    "<w:dropDownList></w:dropDownList>",
+    "<w:comboBox></w:comboBox>",
+    "<w:picture/>",
+    "<w:docPartObj></w:docPartObj>",
+  ])("leaves a control with %s alone, and one before or in it", (type) => {
+    const after = paragraph(START + END);
+    for (const xml of [typed(type) + after, EMPTY + typed(type) + after, typed(type, EMPTY) + after])
+      expect(fillControlsBeforeComments(xml)).toBe(xml);
+    expect(fillControlsBeforeComments(typed(type) + EMPTY + after)).toBe(typed(type) + filled() + after);
+  });
+
+  it.each(['<w:lock w:val="sdtContentLocked"/>', '<w:dataBinding w:xpath="/a"/>'])(
+    "marks a control with %s as empty instead of giving it a value",
+    (property) => {
+      const xml = fillControlsBeforeComments(typed(property) + paragraph(START + END));
+      expect(xml).toContain(`${property}<w:showingPlcHdr/></w:sdtPr>`);
+      expect(fillControlsBeforeComments(xml)).toBe(xml);
+    },
+  );
 
   it.each([
     ["no comment", EMPTY + paragraph(TEXT)],
