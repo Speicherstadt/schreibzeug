@@ -207,8 +207,8 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   user and a file goes to that user's tab that joined last, and waits
   up to two minutes for its answer. Then the hub takes the job back (`withdraw`): a tab that has not
   begun it drops it and answers that nothing was changed, one that has gets five more seconds.
-  The hub also takes the job back when the client stops waiting, which the SDK's client does after 60 s by default:
-  from protocol 2026-07-28 it drops the request, before that it sends `notifications/cancelled`, which
+  The hub also takes a job that changes something back when the client stops waiting, which the SDK's
+  client does after 60 s by default: from protocol 2026-07-28 it drops the request, before that it sends `notifications/cancelled`, which
   `apps/server src/mcp-calls.ts` matches to the call by the access token and the request's number. A lost
   connection alone cancels nothing before 2026-07-28, as the specification says.
   Without a tab the answer is
