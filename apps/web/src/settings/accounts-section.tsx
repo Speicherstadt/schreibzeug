@@ -93,8 +93,15 @@ const useFocusKept = (section: RefObject<HTMLElement | null>) => {
     if (last.current?.isConnected === false && document.activeElement === document.body)
       section.current?.focus();
   });
-  return (event: FocusEvent) => {
-    last.current = event.target;
+  return {
+    onFocus: (event: FocusEvent) => {
+      last.current = event.target;
+    },
+    // Ein Klick auf eine freie Stelle der Seite ist auch „anderswo“. Was React aushängt, meldet kein `blur`,
+    // und beim Wechsel des Fensters bleibt das Element das aktive.
+    onBlur: (event: FocusEvent) => {
+      if (document.activeElement !== event.target) last.current = null;
+    },
   };
 };
 
@@ -147,7 +154,7 @@ export const AccountsSection = () => {
   const [asking, setAsking] = useState<Chosen | null>(null);
   const [deleting, setDeleting] = useState<DeletePlan | null>(null);
   const signOut = useSignOut();
-  const keepFocus = useFocusKept(section);
+  const focusKept = useFocusKept(section);
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: accountKeys.all });
     void queryClient.invalidateQueries({ queryKey: accountKeys.me });
@@ -190,7 +197,7 @@ export const AccountsSection = () => {
     <section
       ref={section}
       tabIndex={-1}
-      onFocus={keepFocus}
+      {...focusKept}
       aria-labelledby={headingId}
       className="flex flex-col gap-3 outline-none"
     >
