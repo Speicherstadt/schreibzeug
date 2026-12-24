@@ -10,7 +10,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
-import { type TableContext, useTableNotice } from "./table-notice";
+import { rowFailure, type TableContext, useTableNotice } from "./table-notice";
 
 const RestoreButton = ({ node }: { node: FileNode }) => {
   const { commands } = useFiles();
@@ -22,12 +22,7 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
     table.leaving(node.id);
     restore.mutateAsync([]).then(
       () => table.announce({ look: "shown", text: m.trash_page_restored({ name: node.name }) }),
-      (error) =>
-        table.announce({
-          look: "error",
-          stays: node.id,
-          text: m.trash_page_restore_failed({ name: node.name, reason: messageOf(error) }),
-        }),
+      (error) => table.announce(rowFailure(error, node, m.trash_page_restore_failed)),
     );
   };
   return (
@@ -109,12 +104,7 @@ export const TrashPage = () => {
     table.leaving(node.id);
     deleteOne.mutateAsync([node.id]).then(
       () => table.announce({ look: "shown", text: m.trash_page_deleted({ name: node.name }) }),
-      (error) =>
-        table.announce({
-          look: "error",
-          stays: node.id,
-          text: m.trash_page_delete_failed({ name: node.name, reason: messageOf(error) }),
-        }),
+      (error) => table.announce(rowFailure(error, node, m.trash_page_delete_failed)),
     );
   };
 

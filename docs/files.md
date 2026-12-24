@@ -159,6 +159,13 @@ was about, or else on the first one, or on the note of an empty list; after a
 failed *Empty trash*, on the trash page as a whole. A failed move says so in its dialog, unless the entry is
 gone by then: the dialog goes with its row.
 
+When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring
+(a version too) in the list fail at once and say so; an open dialog keeps what was typed or chosen, and
+nothing is sent later on its own (`networkMode` of `useFileMutation` in `apps/web/src/api/files.ts`; an
+upload does not go through TanStack Query, `use-upload.ts`).
+Downloading, sharing and keeping a version do not: while the browser is offline they wait without a
+message and go out once the network is back. On this computer and in the demo the list needs no network.
+
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.
 
@@ -437,6 +444,8 @@ The trash: `apps/server/test/trash.test.ts` (deleting for good: who may, what go
 very deep folders, the time limit) and `e2e/trash.spec.ts` (the question, the focus, emptying, a
 restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus: with
 a long list, with several requests at once, after a failure is closed and after a move.
+`e2e/files-offline.spec.ts` takes the network away before each action: the message, and nothing sent once
+it is back.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
 of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit, the

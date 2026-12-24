@@ -1,4 +1,5 @@
 import { createContext, type RefObject, useContext } from "react";
+import { isApiFailure, messageOf } from "../api/client";
 import type { SortList } from "./sort";
 
 /**
@@ -17,6 +18,20 @@ export type Notice = {
   stays?: string;
   back?: RefObject<HTMLElement | null>;
 };
+
+/**
+ * Der Fehler einer Zeile. Sie bleibt, außer den Eintrag gibt es hier nicht mehr (`not_found`, etwa in einem anderen
+ * Tab gelöscht): Dann geht sie mit der neuen Liste, und der Fokus soll zur nächsten.
+ */
+export const rowFailure = (
+  error: unknown,
+  { id, name }: { id: string; name: string },
+  say: (texts: { name: string; reason: string }) => string,
+): Notice => ({
+  look: "error",
+  text: say({ name, reason: messageOf(error) }),
+  ...(isApiFailure(error) && error.error.kind === "not_found" ? {} : { stays: id }),
+});
 
 /**
  * What a row tells its table (node-table.tsx): a message for the line above the table, seen and
