@@ -31,8 +31,16 @@ export const clipboardItems = (
     },
   }));
 
+/** On its own in a PDF, which offers no replacing. */
+export const findItem = (onFind: () => void, disabled: boolean): MenuItem => ({
+  label: m.common_find(),
+  shortcut: keys("Ctrl+F"),
+  disabled,
+  onSelect: onFind,
+});
+
 export const searchItems = (onFind: (mode: "find" | "replace") => void, disabled: boolean): MenuItem[] => [
-  { label: m.common_find(), shortcut: keys("Ctrl+F"), disabled, onSelect: () => onFind("find") },
+  findItem(() => onFind("find"), disabled),
   {
     label: m.common_menus_find_replace(),
     shortcut: keys("Ctrl+H"),
