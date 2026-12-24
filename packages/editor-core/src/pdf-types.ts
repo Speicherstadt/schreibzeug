@@ -121,6 +121,10 @@ export interface PdfDocument {
 export interface PdfRenderer {
   /** The changes since the file was opened, as x2t reads them ("%PDF" + changes), or null. */
   Save(): Uint8Array | null;
+  /** What waits until the text of all pages is read (findText, unshowTextMessage); null when nothing does. */
+  fullTextMessageCallback: (() => void) | null;
+  /** The selected match, marked on its page (drawCurrentSearchHighlight). */
+  CurrentSearchNavi: object | null;
 }
 
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi, FindApi {

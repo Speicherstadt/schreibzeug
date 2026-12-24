@@ -1,4 +1,5 @@
 import type { FindApi, SearchApi, SearchSettings } from "./engine-types";
+import type { PdfRenderer } from "./pdf-types";
 
 /** What to look for. */
 export type SearchQuery = { text: string; matchCase: boolean; wholeWords: boolean };
@@ -76,6 +77,7 @@ export const createSearchCommands = (
 type PdfFindApi = FindApi & {
   asc_SelectSearchElement(id: number): void;
   asc_selectSearchingResults(show: boolean): void;
+  getDocumentRenderer(): Pick<PdfRenderer, "fullTextMessageCallback" | "CurrentSearchNavi">;
 };
 
 /**
@@ -83,8 +85,11 @@ type PdfFindApi = FindApi & {
  * The first search starts at the page in view. With every match on a page before it, the engine
  * counts them but selects none and does not say so (pdf/src/document.js GetSearchElementId gives an
  * id past the last match); the search then goes on from the first one. While the engine still reads
- * the text of a long PDF, it answers 0 and reports the match once it is done (pdf/src/viewer.js
- * findText). The matches, the selected one too, are marked only when asked to
+ * the text of a long PDF, it answers 0 and leaves a callback for when it is done (pdf/src/viewer.js
+ * findText). Ours takes its place, so that this late search also goes on from the first match, and
+ * `end` drops it, or the page would jump to a match after the bar has closed. The engine keeps the
+ * mark of the last selected match when the next search finds nothing (pdf/src/pdfSearch.js Select),
+ * so it is dropped before each search. The matches, the selected one too, are marked only when asked to
  * (`asc_selectSearchingResults`; pdf/src/viewer.js drawSearchHighlights, drawCurrentSearchHighlight).
  */
 export const createPdfFindCommands = (
@@ -94,15 +99,21 @@ export const createPdfFindCommands = (
   hasMatch: () => boolean,
 ): FindCommands => {
   const { find, end } = createFindCommands(api, newSettings, noMatches);
+  const findInPdf = (query: SearchQuery, forward: boolean): number => {
+    const renderer = api.getDocumentRenderer();
+    noMatches();
+    renderer.CurrentSearchNavi = null;
+    api.asc_selectSearchingResults(true);
+    const total = find(query, forward);
+    if (total > 0 && !hasMatch()) api.asc_SelectSearchElement(0);
+    if (renderer.fullTextMessageCallback)
+      renderer.fullTextMessageCallback = () => void findInPdf(query, forward);
+    return total;
+  };
   return {
-    find: (query, forward) => {
-      noMatches();
-      api.asc_selectSearchingResults(true);
-      const total = find(query, forward);
-      if (total > 0 && !hasMatch()) api.asc_SelectSearchElement(0);
-      return total;
-    },
+    find: findInPdf,
     end: () => {
+      api.getDocumentRenderer().fullTextMessageCallback = null;
       api.asc_selectSearchingResults(false);
       end();
     },
