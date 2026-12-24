@@ -464,6 +464,7 @@
   "e_invoice_dialog_lines": "Positionen",
   "e_invoice_dialog_totals": "Summen",
   "e_invoice_dialog_net": "Netto",
+  "e_invoice_dialog_no_amount": "noch offen",
   "e_invoice_dialog_gross": "Rechnungsbetrag",
   "e_invoice_dialog_total_differs": "Im Dokument steht ein Rechnungsbetrag von {stated}; die Positionen ergeben {computed}. Bitte prüfen: Die E-Rechnung enthält die Positionen, wie sie hier stehen.",
   "e_invoice_dialog_creating": "Wird erstellt …",

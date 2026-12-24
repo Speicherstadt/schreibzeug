@@ -464,6 +464,7 @@
   "e_invoice_dialog_lines": "Items",
   "e_invoice_dialog_totals": "Totals",
   "e_invoice_dialog_net": "Net",
+  "e_invoice_dialog_no_amount": "not known yet",
   "e_invoice_dialog_gross": "Invoice total",
   "e_invoice_dialog_total_differs": "The document states an invoice total of {stated}; the items add up to {computed}. Please check: the e-invoice contains the items as they are here.",
   "e_invoice_dialog_creating": "Creating…",

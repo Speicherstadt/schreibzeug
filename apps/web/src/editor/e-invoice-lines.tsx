@@ -6,6 +6,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import type { LineForm } from "./e-invoice";
+import { Amount } from "./e-invoice-parts";
 import { useFieldProblems } from "./e-invoice-problems";
 
 /** Eine Auswahlliste rollt Chromium bei Tastaturfokus nicht von selbst ins Bild. */
@@ -122,7 +123,9 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                       />
                     </td>
                   )}
-                  <td className={`${cell} pt-2 text-right tabular-nums`}>{totals[index]}</td>
+                  <td className={`${cell} pt-2 text-right tabular-nums`}>
+                    <Amount text={totals[index] ?? ""} />
+                  </td>
                   <td className={cell}>
                     <Button
                       variant="ghost"
