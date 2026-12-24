@@ -163,7 +163,6 @@ export const WordView = ({
           search={editor?.search ?? null}
           searchState={state.search}
           searchBar={chrome.searchBar}
-          readOnly={file.readOnly}
           cursorLabels={cursorLabels}
         />
         {comments.panel}
