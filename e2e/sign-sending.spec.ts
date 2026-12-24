@@ -299,6 +299,8 @@ for (const { what, lose } of [
   { what: "a connection lost", lose: (route: Route) => route.abort("connectionreset") },
   // Ein Proxy, dem der Server zu lange braucht, antwortet mit einer eigenen Seite.
   { what: "a proxy's timeout", lose: (route: Route) => route.fulfill({ status: 504, body: "<h1>504</h1>" }) },
+  // Reißt ihm die Verbindung zum Server ab, ebenso.
+  { what: "a proxy's error", lose: (route: Route) => route.fulfill({ status: 502, body: "<h1>502</h1>" }) },
 ])
   test(`${what} after the wait does not hide that the signature may have been set`, async ({
     page,
