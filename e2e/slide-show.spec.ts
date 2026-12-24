@@ -9,6 +9,9 @@ import { shownSlide } from "./slide-show";
 
 const vortrag = join(import.meta.dirname, "../test-files/vortrag.pptx");
 
+/** Das Eingabefeld der Engine: Von dort gehen die Tasten ins Dokument. */
+const input = (page: Page) => page.frameLocator('[data-testid="engine-frame"]').locator("#area_id");
+
 /** Dieselbe Präsentation ohne ihre Folien. */
 const withoutSlides = (pptx: Uint8Array): Uint8Array => {
   const files = unzipSync(new Uint8Array(pptx));
@@ -85,6 +88,28 @@ test("a presentation without slides has nothing to present and stays usable", as
   await expect.poll(() => shownSlide(page)).toBe(0);
 });
 
+for (const way of ["clicks", "keys"])
+  test(`after a show gone through with ${way}, the keys work in the editor again`, async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, vortrag, "vortrag.pptx");
+    await openDocument(page, "vortrag.pptx", collectErrors(page));
+    await page.getByRole("button", { name: "Präsentieren" }).click();
+    // Nach den drei Folien kommt die schwarze Seite, danach ist Schluss.
+    for (const slide of [0, 1, 2, 3]) {
+      await expect.poll(() => shownSlide(page)).toBe(slide);
+      if (way === "clicks") await page.mouse.click(500, 450);
+      else await page.keyboard.press("Enter");
+    }
+    await expect.poll(() => shownSlide(page)).toBeNull();
+    const position = page.getByTestId("slide-position");
+    await expect(position).toHaveText("Folie 3 von 3");
+    await expect(input(page)).toBeFocused();
+    await page.keyboard.press("PageUp");
+    await expect(position).toHaveText("Folie 2 von 3");
+  });
+
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true });
 
@@ -97,8 +122,11 @@ test.describe("on a touch screen", () => {
     await page.touchscreen.tap(500, 450);
     await expect.poll(() => shownSlide(page)).toBe(1);
     // Das Eingabefeld der Engine öffnete die Bildschirmtastatur.
-    await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).not.toBeFocused();
+    await expect(input(page)).not.toBeFocused();
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => shownSlide(page)).toBe(2);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => shownSlide(page)).toBeNull();
+    await expect(input(page)).not.toBeFocused();
   });
 });
