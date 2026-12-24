@@ -28,6 +28,7 @@ describe("pdfMenus", () => {
     view: null,
     onClipboardRefused: () => {},
     onAddNote: () => {},
+    onAddTextBox: () => {},
     onSign: null,
     onSignDigitally: null,
     onRequestSignatures: null,

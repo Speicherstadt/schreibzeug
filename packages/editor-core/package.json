@@ -8,6 +8,9 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "dependencies": {
+    "@schreibzeug/files-api": "workspace:*"
+  },
   "devDependencies": {
     "happy-dom": "21.0.4"
   }

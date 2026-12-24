@@ -137,6 +137,37 @@ describe("joinSession", () => {
     expect(events.at(-1)).toBe("restarted");
   });
 
+  // During an update an editor and the relay can be of different versions (docs/collaboration.md).
+  it("goes on with a session when one of our own messages does not fit, and keeps it from the engine", async () => {
+    const sockets = fakeSockets();
+    const timers = manualTimers();
+    const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
+    sockets.receive({ ...session(3), region: "eu" });
+    const channel = await joining;
+    expect(channel).toMatchObject({ baseVersion: 3, key: "key-1" });
+    const observed: string[] = [];
+    channel.observe((json) => observed.push(json));
+    const { events, listener } = recorder();
+    channel.listen(listener);
+
+    const unfit = [
+      { type: "schreibzeug:later", index: 1 },
+      { type: "schreibzeug:saved", index: "2" },
+      { type: "schreibzeug:session", baseVersion: 4 },
+    ];
+    for (const message of unfit) sockets.receive(message);
+    sockets.receive({ type: "cursor" });
+    expect(observed).toEqual([...unfit, { type: "cursor" }].map((message) => JSON.stringify(message)));
+    expect(events).toEqual(["open", 'message {"type":"cursor"}']);
+    expect(sockets.last().closed).toBe(false);
+
+    // Verbindet sich der Kanal neu, zählt die nächste passende Nachricht.
+    sockets.drop();
+    timers.runAll();
+    sockets.receive({ ...session(3), region: "eu" });
+    expect(events.slice(2)).toEqual(["lost", "open"]);
+  });
+
   it("fails when the relay cannot be reached", async () => {
     const sockets = fakeSockets();
     const timers = manualTimers();
