@@ -131,6 +131,30 @@ describe("Rückgängig nach dem Speichern", () => {
     expect(saved(anna)).toMatchObject({ index: 3 });
   });
 
+  it("gibt einer Seite, die noch lädt, nichts, was vor ihrem `auth` rückgängig gemacht wurde", async () => {
+    // Die Verbindung steht, sobald die Seite aufgeht, das `auth` folgt nach dem Laden der Engine. Bis
+    // dahin legt sie `saveChanges` beiseite und wendet nach dem `auth` an, was über das Protokoll
+    // hinausgeht (common/docscoapi.js _updateAuthChanges), also genau das Gestrichene.
+    const anna = await s.join(file, ANNA);
+    const ben = await s.open(file, BEN);
+    const heard = ben.messages.length;
+    s.hub.message(anna.id, change(["a1", "a2"]));
+    s.hub.message(anna.id, undoTo(0));
+    expect(ben.messages.slice(heard).filter(({ type }) => type === "saveChanges")).toEqual([]);
+    s.hub.message(ben.id, { type: "auth", user: { id: "ben" } });
+    expect(last(ben.messages, "authChanges")).toMatchObject({ changes: [] });
+    expect(saved(ben)).toEqual({ type: SAVED, index: 0, length: 0, cuts: 1 });
+  });
+
+  it("sagt einer Kopie außerhalb der Sitzung nicht, wie lang das Protokoll ist: sie hat es nicht", async () => {
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a1"]));
+    // Ben kommt nach einem Abbruch zurück; Annas Speichern landet, bevor er sich angemeldet hat.
+    const ben = await s.open(file, BEN);
+    store(6, copyOf(anna, 1));
+    expect(saved(ben)).toEqual({ type: SAVED, index: 1 });
+  });
+
   it("bleibt über einen Neustart des Servers ungespeichert", async () => {
     const anna = await typedAndSaved(["a1", "a2"]);
     s.hub.message(anna.id, undoTo(0));

@@ -101,6 +101,11 @@ describe("a log that gets shorter", () => {
     expect(isAhead(read([{ type: "schreibzeug:saved", index: 0, length: 0, cuts: 1 }], back))).toBe(false);
   });
 
+  it("keeps what it knows of the log when the relay names only the index, outside the session", () => {
+    const start = read([{ type: "schreibzeug:saved", index: 2, length: 4, cuts: 1 }], typedAndSaved);
+    expect(read([{ type: "schreibzeug:saved", index: 5 }], start)).toMatchObject({ seen: 4, cuts: 1 });
+  });
+
   it("follows a shorter log also for others and for a whole log sent anew", () => {
     const { seen } = typedAndSaved;
     expect(seen).toBe(4);
