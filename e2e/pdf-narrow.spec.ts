@@ -41,7 +41,8 @@ test("a PDF beside the comments survives a narrow window and is as before in a w
   const wide = await pageSize(page);
   for (const width of [400, 375, 360, 340, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.waitForTimeout(300);
+    // Erst wenn die Engine auf die Breite reagiert hat, sagt die Größe etwas.
+    await expect.poll(async () => (await pageSize(page))[0]).toBeLessThan(100);
     expect(Math.min(...(await pageSize(page)))).toBeGreaterThan(0);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -68,6 +69,7 @@ test.describe("on a phone", () => {
       await page.setViewportSize({ width, height });
       await page.waitForTimeout(300);
       await expect(panel(page)).toBeVisible();
+      expect(Math.min(...(await pageSize(page)))).toBeGreaterThan(0);
     }
     await panel(page).getByRole("button", { name: "Kommentare schließen" }).tap();
     await expect(panel(page)).toHaveCount(0);
