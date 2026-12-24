@@ -152,8 +152,8 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 message digest, the RSA signature over the signed attributes with the certificate the
 signature carries, and whether the ranges reach the end of the file. It reads a /ByteRange
 only the way signing programs write it (from the start of the file, ordered, within the file,
-a gap of at most 128 KB of hex), checks at most 32 signatures and calls a signature
-invalid if the gap is anything other than a hex string with only zeros after the
+a gap of at most 128 KB of hex, in the same object as the /ByteRange), checks at most 32
+signatures and calls a signature invalid if the gap is anything other than a hex string with only zeros after the
 DER signature: nothing unsigned can ride along. /Reason and /Location are read from the signed
 bytes of the signature dictionary, never from the gap; the signing time comes from the
 signed attributes. The view shows the result above the pages, with who signed, when and why;

@@ -17,7 +17,7 @@ limits that are described below.
 
 - Every button without text has a name (“Bold”, “Comments”), icons next to text are hidden from
   screen readers, and messages like “Saved” or an error are read out
-  (`role="status"`, `role="alert"`). The page is marked up as German.
+  (`role="status"`, `role="alert"`). The page is marked up in the language of its texts.
 - **Menu bar** following the [ARIA menu bar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/):
   left and right go along the menus (and switch an open one), Enter, Space or down
   open a menu at its first item, up and down go through it, Home and End to the first
@@ -33,6 +33,12 @@ limits that are described below.
   group of `menuitemradio`; switches like bold are `menuitemcheckbox` (`src/ui/menu-choice.ts`).
 - **File pages** say that they load, that a folder is empty and what is uploading in one `role="status"` line of the
   frame, which stays when the page changes (`src/files/page-status.tsx`); the search has a line of its own.
+- **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
+  up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
+  the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
+  [ARIA dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) suggests. Two more dialogs have
+  such a description: declining to sign, where the focus starts in the field for the reason, and the one for a
+  text file that was changed meanwhile, where it starts on “Save as copy”, which keeps the text.
 - **Toolbars** are one Tab stop each, as the
   [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
   the last button used, the arrow keys, Home and End go along the buttons; lists like
@@ -105,6 +111,9 @@ are visible, and that the size chosen for a new table can be told from the rest,
 
 `e2e/dialog-failures.spec.ts` checks the dialogs for names and for sharing when the server fails: the message is
 there, and again after a second try, but the field is marked as invalid only when what was typed is the reason.
+
+`e2e/trash.spec.ts`, `e2e/admin.spec.ts` and `e2e/account-delete.spec.ts` check the description and the focus of
+the questions, `e2e/sign-link.spec.ts` and `e2e/text.spec.ts` those of the two other dialogs.
 
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.

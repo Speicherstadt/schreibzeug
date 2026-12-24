@@ -76,6 +76,15 @@ export const openOwnFolder = async (page: Page, testInfo: TestInfo): Promise<str
   return name;
 };
 
+/**
+ * Eine Rückfrage, wie ein Screenreader sie beim Öffnen vorliest (#354): Die Folgen sind die Beschreibung
+ * des Dialogs, und der Fokus steht auf „Abbrechen“.
+ */
+export const expectQuestion = async (dialog: Locator, consequences: string) => {
+  await expect(dialog).toHaveAccessibleDescription(consequences);
+  await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+};
+
 export const createFolder = async (page: Page, name: string) => {
   await page.getByRole("button", { name: "Neuer Ordner" }).click();
   await fillNameDialog(page, "Name des Ordners", name, "Anlegen");
