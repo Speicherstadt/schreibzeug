@@ -18,7 +18,7 @@ import {
 import { violations } from "./axe";
 import { documentXml, paragraphTexts, partXml } from "./docx";
 import { callTool, writeToken } from "./mcp";
-import { goTo } from "./sheet";
+import { formulaBar, goTo } from "./sheet";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
@@ -195,6 +195,51 @@ test("a PDF says that its engine failed and opens again", async ({ page }, testI
   expect((await PDFDocument.load(copy.bytes)).getPageCount()).toBe(3);
   await reload(page, errors);
   await expect(page.getByRole("toolbar").first()).toBeVisible();
+});
+
+/**
+ * Was beim Ausfall noch in einer offenen Zelle oder einem Formularfeld steht, hat das Relay nicht:
+ * Nur die Kopie rettet es. Vorher klickt die Person noch woanders hin, was die Eingabe in der
+ * ausgefallenen Engine sonst verwirft.
+ */
+test("the copy of a spreadsheet has the cell that was still being typed", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Tabelle", "Kasse");
+  await expectEditorReady(page, errors);
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await goTo(page, "B3");
+  await page.keyboard.type("Noch offen");
+  await expect(formulaBar(page)).toHaveValue("Noch offen");
+  await failEngine(page);
+  await expectFailed(page);
+  await page.getByTestId("engine-frame").click({ position: { x: 500, y: 400 } });
+  const copy = await downloadCopy(page);
+  expect(partXml(copy.bytes, "xl/sharedStrings.xml")).toContain("Noch offen");
+  await ben.close();
+});
+
+test("the copy of a PDF has the form field that was still being typed", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  // Das Feld „Name“ auf der ersten Seite, die auf die Breite rechts der Seitenleiste passt.
+  const box = await page.getByTestId("engine-frame").boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  const scale = (box.width - 180 - 40 - 14) / 595;
+  await page.mouse.click(box.x + 200 + 240 * scale, box.y + 20 + (842 - 716) * scale);
+  await page.keyboard.type("Anna Berger", { delay: 80 });
+  await failEngine(page);
+  await expectFailed(page);
+  await page.mouse.click(box.x + 200 + 240 * scale, box.y + 20 + (842 - 516) * scale);
+  const copy = await downloadCopy(page);
+  const form = (await PDFDocument.load(copy.bytes)).getForm();
+  expect(form.getTextField("name").getText()).toBe("Anna Berger");
 });
 
 test("the notice works with the keyboard, on a phone and in the dark", async ({ page }, testInfo) => {
