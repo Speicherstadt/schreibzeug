@@ -17,7 +17,7 @@ limits that are described below.
 
 - Every button without text has a name (“Bold”, “Comments”), icons next to text are hidden from
   screen readers, and messages like “Saved” or an error are read out
-  (`role="status"`, `role="alert"`). The page is marked up as German.
+  (`role="status"`, `role="alert"`). The page is marked up in the language of its texts.
 - **Menu bar** following the [ARIA menu bar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/):
   left and right go along the menus (and switch an open one), Enter, Space or down
   open a menu at its first item, up and down go through it, Home and End to the first
