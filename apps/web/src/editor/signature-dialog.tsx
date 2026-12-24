@@ -186,8 +186,9 @@ const SignaturePad = ({
         onPointerLeave={end}
         onPointerCancel={end}
       />
-      {/* Unten festgehalten: Bei 200 % Zoom sind Meldung und Knöpfe sonst nicht zugleich zu sehen. */}
-      <div className="sticky bottom-0 -mx-5 -mb-5 flex flex-col gap-3 bg-[var(--background)] px-5 pt-2 pb-5">
+      {/* Unten festgehalten: Bei 200 % Zoom sind Meldung und Knöpfe sonst nicht zugleich zu sehen. Auf noch
+          niedrigeren Bildschirmen nicht, dort bliebe vom Feld nichts übrig. */}
+      <div className="bottom-0 -mx-5 -mb-5 flex flex-col gap-3 bg-[var(--background)] px-5 pt-2 pb-5 [@media(min-height:23rem)]:sticky">
         {(failure ?? refused) && (
           <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
             {failure ?? refused}
@@ -201,7 +202,15 @@ const SignaturePad = ({
         {/* On a phone one under the other, so no label has to break inside its button. */}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="flex gap-2">
-            <Button variant="ghost" disabled={!drawn} onClick={clear}>
+            <Button
+              variant="ghost"
+              disabled={!drawn}
+              aria-disabled={pending || undefined}
+              className="aria-disabled:opacity-40"
+              onClick={() => {
+                if (!pending) clear();
+              }}
+            >
               {m.common_delete()}
             </Button>
             {stored && (
@@ -214,6 +223,7 @@ const SignaturePad = ({
             <Button
               variant="ghost"
               aria-disabled={pending || undefined}
+              className="aria-disabled:opacity-40"
               onClick={() => {
                 if (!pending) onClose();
               }}

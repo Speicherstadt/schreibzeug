@@ -11,8 +11,6 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { DeclineDialog } from "./decline-dialog";
 
-export const alertClass = "m-0 text-sm text-red-600 dark:text-red-400";
-
 type SignPanelProps = {
   token: string;
   signing: Signing;
@@ -30,6 +28,9 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
   const sign = useMutation({
     mutationFn: (strokes: Stroke[]) => api.sign(token, strokes),
     onSuccess: onSigned,
+    // Ohne Netz gleich scheitern: Sonst wartet die Mutation, der Dialog bleibt gesperrt, und unterschrieben
+    // würde von selbst, sobald das Netz wieder da ist (TanStack Query, Network Mode).
+    networkMode: "always",
   });
   // An der Mutation, nicht an `mutate`: Schließt die Person den Dialog, während die Ablehnung
   // unterwegs ist, hängt `reset()` sie ab, doch der Server lehnt trotzdem ab.
@@ -114,8 +115,9 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
       <SignatureDialog
         open={dialog === "sign"}
         onClose={() => {
-          // Ein alter Fehler soll beim nächsten Öffnen nicht mehr dastehen.
-          sign.reset();
+          // Ein alter Fehler soll beim nächsten Öffnen nicht mehr dastehen; was unterwegs ist, bleibt: Chrome
+          // vor 134 schließt den Dialog trotz `locked`, dann steht die Antwort beim nächsten Öffnen darin.
+          if (!sign.isPending) sign.reset();
           setDialog(null);
         }}
         onInsert={(strokes) => sign.mutate(strokes)}

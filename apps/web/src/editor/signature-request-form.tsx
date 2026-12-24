@@ -246,7 +246,7 @@ type FormFooterProps = {
 const FormFooter = ({ id, days, onDays, pending, failure, onCancel }: FormFooterProps) => (
   <div
     data-testid="signature-request-footer"
-    className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--background)] px-5 py-3"
+    className="bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--background)] px-5 py-3 [@media(min-height:23rem)]:sticky"
   >
     {failure && (
       <p role="alert" className="m-0 w-full text-sm text-red-600 dark:text-red-400">
@@ -268,7 +268,12 @@ const FormFooter = ({ id, days, onDays, pending, failure, onCancel }: FormFooter
       {m.common_cancel()}
     </Button>
     {/* Nicht `disabled` beim Senden: sonst fiele der Fokus auf die Seite. */}
-    <Button type="submit" variant="primary" aria-disabled={pending || undefined}>
+    <Button
+      type="submit"
+      variant="primary"
+      aria-disabled={pending || undefined}
+      className="aria-disabled:opacity-40"
+    >
       {m.signature_request_form_submit()}
     </Button>
   </div>
