@@ -29,11 +29,14 @@ the click and does not hold the save back. “File → Download” downloads thi
 “Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
 
-In a PDF from another program, a note or reply may lack its text or its date, or part of the date, and a reply
-may answer another reply; all of this is allowed. The engine stopped reading the notes at the first gap,
-and it left out replies to replies and deleted them from the file on the next save. `src/pdf-replies.ts` puts
-the replies in order and leaves gaps empty (`pdf/src/document.js` `private_AddAnnotsByInfo`,
-`ReadAnnotReplyJSON`); `e2e/pdf-foreign-replies.spec.ts` checks it.
+In a PDF from another program, a note or reply may lack its text, its date or the end of the date
+(ISO 32000-1, Tables 164 and 170, 7.9.4), and a reply may answer another reply (`IRT`, Table 170). The
+engine alone stops reading at a reply without a date down to the second and at an answered annotation
+without a text; it skips a reply to a reply, or one that stands before what it answers, and the next save
+deletes it from the file. `src/pdf-replies.ts` attaches every reply to the top annotation of its thread,
+takes a missing text as empty, completes a partial date with the defaults of 7.9.4 and leaves a missing
+one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
+`Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
 ## Annotating, not designing { #commenting-not-designing }
 
