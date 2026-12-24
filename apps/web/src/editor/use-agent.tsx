@@ -39,6 +39,17 @@ export type AgentDeps = {
 
 const baseName = (name: string) => (name.lastIndexOf(".") > 0 ? name.slice(0, name.lastIndexOf(".")) : name);
 
+/** Warum der Assistent nichts ändern darf. */
+const notAllowed = (consent: Consent): AgentOutcome => ({
+  ok: false,
+  text:
+    // i18n-ignore: replies to the agent (data, see below)
+    consent === "stopped"
+      ? "Die Person hat Claude in diesem Dokument angehalten."
+      : // i18n-ignore: a reply to the agent (data, see below)
+        "Die Person hat das Bearbeiten durch Claude in diesem Dokument abgelehnt.",
+});
+
 /**
  * Was der Auftrag ergab, wenn das Speichern danach scheiterte: Der Assistent soll es wissen und den
  * Auftrag nicht wiederholen. Der Editor speichert von selbst, sobald es geht (use-document-save.ts).
@@ -61,7 +72,9 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
   const [consent, setConsent] = useState<Consent>("unasked");
   const [working, setWorking] = useState(false);
   const consentRef = useRef<Consent>("unasked");
-  const waiting = useRef<((allowed: boolean) => void)[]>([]);
+  const waiting = useRef<(() => void)[]>([]);
+  /** Endet mit dem letzten Auftrag: Während einer läuft oder speichert, nimmt die Engine keinen an. */
+  const lastJob = useRef<Promise<void>>(Promise.resolve());
   const ready =
     editor !== null &&
     state.status === "ready" &&
@@ -73,17 +86,14 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
     consentRef.current = next;
     setConsent(next);
     if (next === "allowed" || next === "declined") {
-      for (const answer of waiting.current.splice(0)) answer(next === "allowed");
+      for (const goOn of waiting.current.splice(0)) goOn();
     }
   }, []);
 
-  /** Whether a job may run: asks the first time, waits for the answer. */
-  const allowed = useCallback(async (): Promise<boolean> => {
-    const now = consentRef.current;
-    if (now === "allowed") return true;
-    if (now === "stopped" || now === "declined") return false;
-    if (now === "unasked") decide("asking");
-    return new Promise((resolve) => waiting.current.push(resolve));
+  /** Asks the person the first time and waits for the answer, which is then in `consentRef`. */
+  const answered = useCallback(async (): Promise<void> => {
+    if (consentRef.current === "unasked") decide("asking");
+    if (consentRef.current === "asking") await new Promise<void>((resolve) => waiting.current.push(resolve));
   }, [decide]);
 
   const execute = useCallback(
@@ -104,10 +114,11 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
         kind,
         command as AgentCommand,
       );
-      // A change is stored right away, so it is a version of its own the person can go back to.
-      if (!outcome.ok || command.type === "outline" || (await save())) return outcome;
+      if (!outcome.ok || command.type === "outline") return outcome;
       // Änderte der Auftrag nichts und ist auch sonst nichts offen, fehlt auf dem Server nichts.
-      return outcome.unchanged && !hasUnsavedChanges(editor.store.get()) ? outcome : notStored(outcome);
+      if (outcome.unchanged && !hasUnsavedChanges(editor.store.get())) return outcome;
+      // A change is stored right away, so it is a version of its own the person can go back to.
+      return (await save()) ? outcome : notStored(outcome);
     },
     [editor, kind, name, onCreateFile, save],
   );
@@ -116,6 +127,19 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
   const executeRef = useRef(execute);
   executeRef.current = execute;
 
+  const perform = useCallback(async (command: AgentJobCommand): Promise<AgentOutcome> => {
+    // Reading the outline changes nothing; it needs no consent.
+    if (command.type !== "outline" && consentRef.current !== "allowed") return notAllowed(consentRef.current);
+    setWorking(true);
+    try {
+      return await executeRef.current(command);
+    } catch (error) {
+      return { ok: false, text: error instanceof Error ? error.message : String(error) };
+    } finally {
+      setWorking(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!ready || !fileId) return;
     const socket = new WebSocket(agentUrl(fileId));
@@ -123,33 +147,14 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
       const parsed = agentJobSchema.safeParse(JSON.parse(String(event.data)));
       if (!parsed.success) return;
       const { id, command } = parsed.data;
-      const reply = (outcome: AgentOutcome) =>
-        socket.readyState === WebSocket.OPEN &&
-        socket.send(JSON.stringify({ type: "result", id, ok: outcome.ok, text: outcome.text }));
-      // Reading the outline changes nothing; it needs no consent.
-      if (command.type !== "outline" && !(await allowed())) {
-        reply({
-          ok: false,
-          text:
-            // i18n-ignore: replies to the agent (data, see above)
-            consentRef.current === "stopped"
-              ? "Die Person hat Claude in diesem Dokument angehalten."
-              : // i18n-ignore: a reply to the agent (data, see above)
-                "Die Person hat das Bearbeiten durch Claude in diesem Dokument abgelehnt.",
-        });
-        return;
-      }
-      setWorking(true);
-      try {
-        reply(await executeRef.current(command));
-      } catch (error) {
-        reply({ ok: false, text: error instanceof Error ? error.message : String(error) });
-      } finally {
-        setWorking(false);
-      }
+      if (command.type !== "outline") await answered();
+      const job = lastJob.current.then(() => perform(command));
+      lastJob.current = job.then(() => {});
+      const { ok, text } = await job;
+      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "result", id, ok, text }));
     };
     return () => socket.close();
-  }, [ready, fileId, agentUrl, allowed]);
+  }, [ready, fileId, agentUrl, answered, perform]);
 
   const bar =
     consent === "allowed" || consent === "stopped" ? (

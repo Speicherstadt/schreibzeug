@@ -184,11 +184,7 @@ const slideBinding: EditorBinding<
         () => new win.Asc.asc_CCommentData(null),
       ),
       view: createViewCommands(api),
-      search: createSearchCommands(
-        api,
-        () => new win.AscCommon.CSearchSettings(),
-        () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),
-      ),
+      search: createSearchCommands(api, () => new win.AscCommon.CSearchSettings(), store, dispatch),
       onContextMenu: contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
         thumbnails: win.Asc.c_oAscContextMenuTypes.Thumbnails,
       }),

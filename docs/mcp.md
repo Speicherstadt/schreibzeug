@@ -183,7 +183,9 @@ document open. The person sees the change and can undo it, and whoever is editin
 gets it through the relay; it is saved right away as a new version. If saving fails, the tool
 returns an error that says what the job did and that open changes are in the document but not stored
 yet: the job must not be repeated, the editor saves them itself as soon as it can. A job
-that changed nothing in a document without open changes keeps its normal answer. If the tab loses
+that changed nothing in a document without open changes keeps its normal answer and stores no version.
+If the engine did not carry the job out, the tool returns an error that says nothing was
+changed: the engine is busy or offline, or someone else has the place locked. If the tab loses
 its connection before it answers, the error only says that the tab was closed or did not answer in
 time; the change may be in the document all the same.
 
@@ -208,21 +210,30 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   to edit this document”: Allow, Decline), once per document and tab. After that a
   bar says “Claude may edit this document.” with “Pause”; while paused, the tab rejects every
   job until “Allow again”. Reading the outline needs no approval.
+- **One after the other**: the tab runs the jobs in the order they came, each with its save, because
+  the engine takes no job while it works on another or saves. Jobs that wait for the same approval
+  run once it is given; after “Pause” those still waiting are rejected.
 - **The engine** (`packages/editor-core src/agent.ts`): jobs are scripts against the
   engine's builder API (`Api.GetDocument()`, `Api.GetSheet()`, `Api.GetPresentation()`),
   run through its plugin command (`common/apiBase.js callCommand` → `common/plugins.js
   callCommandInternal`), which wraps them in an action (`canRunBuilderScript`: `StartAction`,
   `CheckActionLock`; `_onEndBuilderScript`: `Recalculate`, `FinalizeAction`). A job is one
   step in the history. Its input goes in as a JSON literal; it returns plain data,
-  which becomes the response.
+  which becomes the response. A script that throws is caught inside, so the engine still finishes the
+  action. In a shared session the engine changes first and asks the relay for the locks then; if the relay
+  refuses, the engine takes the change back. The job waits for that answer (`lock-answer.ts`) and
+  only then says what it did.
 - **Replace** uses the search bar's `asc_replaceText`, not the builder's `SearchAndReplace`. In
   a shared session `ReplaceSearchElement` asks the relay for its locks and holds the
   global lock until the answer comes; a builder action around it would see that lock and
-  undo itself (`private_CheckActionLock`, `StartSelectionLockCheck`).
+  undo itself (`private_CheckActionLock`, `StartSelectionLockCheck`). The response counts what was
+  replaced (`asc_onReplaceAll`), not what was found: matches someone else has locked stay. A
+  new text with a sign that can only be searched for, such as `^#` for any digit, is an
+  error, because the engine refuses it.
 - **Cells**: `ApiRange.SetValue` writes every value as text that the sheet reads in its language
   (`checkFormat`, `Range.setValue`); so numbers go in with the document's decimal separator
   (`AscCommon.g_oDefaultCultureInfo`), true and false as `=TRUE()` and
-  `=FALSE()`.
+  `=FALSE()`. A range outside the sheet (beyond `XFD1048576`) is an error.
 - **Insert** gets paragraphs, not Markdown: `packages/mcp` turns the Markdown into paragraphs with
   `markdownParagraphs` (`packages/ooxml`), so the connection to the engine needs no
   parser. Headings get Word's style “Heading n”, list items their own

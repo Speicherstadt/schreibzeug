@@ -265,7 +265,7 @@ export const createFakeEngine = (): FakeEngine => {
         },
         asc_endFindText: record(calls, "asc_endFindText"),
         // common/docscoapi.js getParticipantName, from the relay's participant list.
-        CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : "") },
+        CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
         WordControl: {
           m_oDrawingDocument: {
             ToRendererPart: (noBase64, isPrint) => {

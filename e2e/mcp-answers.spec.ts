@@ -1,0 +1,174 @@
+import { join } from "node:path";
+import { expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
+import {
+  collectErrors,
+  credentialsFor,
+  expectEditorReady,
+  openFileId,
+  openOwnFolder,
+  signIn,
+  storedXml,
+  upload,
+} from "./app";
+import { paragraphTexts } from "./docx";
+import { callTool, writeToken } from "./mcp";
+
+/*
+ * Was ein Werkzeug antwortet, steht so im Dokument (#333): Kommt eine Änderung nicht zustande, sagt
+ * die Antwort es, und eine Datei bekommt nur dann eine neue Version, wenn sich etwas geändert hat.
+ */
+
+const HELLO = ["Hallo Schreibzeug", "Zweiter Absatz mit kursivem Text."];
+
+const openForAgent = async (page: Page, testInfo: TestInfo, name: string) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files", name), name);
+  await page.getByRole("link", { name, exact: true }).click();
+  await expectEditorReady(page, errors);
+  const id = openFileId(page);
+  const token = await writeToken(page.request);
+  return {
+    id,
+    call: async (tool: string, args: Record<string, unknown>) => {
+      const { content, isError = false } = await callTool(page.request, token, tool, { id, ...args });
+      return { text: content[0]?.text ?? "", isError };
+    },
+    paragraphs: async () => paragraphTexts(await storedXml(page, id)),
+    versions: async () => {
+      const reply = await page.request.get(`/api/files/${id}/versions`);
+      return ((await reply.json()) as unknown[]).length;
+    },
+  };
+};
+
+const allow = (page: Page) => page.getByRole("button", { name: "Erlauben" }).click();
+
+test("jobs that wait for the same consent are all done", async ({ page }, testInfo) => {
+  const { call, paragraphs } = await openForAgent(page, testInfo, "hello.docx");
+  const texts = ["Eins", "Zwei", "Drei"];
+  // Alle drei sind im Tab, bevor die Person antwortet.
+  const answers = texts.map((markdown) => call("insert_content", { markdown, position: "end" }));
+  await expect(page.getByRole("button", { name: "Erlauben" })).toBeVisible();
+  await page.waitForTimeout(1_000);
+  await allow(page);
+  const places = (await Promise.all(answers)).map(({ text }) => text).sort();
+  expect(places).toEqual([3, 4, 5].map((at) => `1 Absätze eingefügt, ab Element ${at}.`));
+  const stored = await paragraphs();
+  expect(stored.slice(0, 2)).toEqual(HELLO);
+  expect(stored.slice(2).sort()).toEqual([...texts].sort());
+});
+
+test("cells outside the sheet are an error, and the next job goes on", async ({ page }, testInfo) => {
+  const { call, versions } = await openForAgent(page, testInfo, "preise.xlsx");
+  const set = (range: string, values: unknown[][] = [["Rabatt"]]) =>
+    call("set_cells", { sheet: "Notizen", range, values });
+  const first = set("ZZZ1");
+  await allow(page);
+  for (const answer of [await first, await set("A0"), await set("A9999999"), await set("XFD1", [[1, 2]])]) {
+    expect(answer.isError, answer.text).toBe(true);
+    expect(answer.text).toContain("XFD1048576");
+  }
+  expect(await versions()).toBe(1);
+  expect(await set("A3")).toEqual({ text: "A3:A3 auf Blatt „Notizen“ gesetzt.", isError: false });
+  expect(await versions()).toBe(2);
+});
+
+test("a replacement that changes nothing says so and stores no version", async ({ page }, testInfo) => {
+  const { call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
+  const replace = (search: string, text: string) => call("replace_text", { search, replace: text });
+  const missing = replace("Gibt es nicht", "x");
+  await allow(page);
+  expect(await missing).toEqual({
+    text: "„Gibt es nicht“ kommt im Dokument nicht vor; nichts ersetzt.",
+    isError: false,
+  });
+  const refused = await replace("Schreibzeug", "a^#b");
+  expect(refused.isError, refused.text).toBe(true);
+  expect(refused.text).toContain("„^#“");
+  expect(await versions()).toBe(1);
+  expect(await paragraphs()).toEqual(HELLO);
+});
+
+test("without the connection to the others a job says that it changed nothing", async ({
+  page,
+}, testInfo) => {
+  const links: WebSocketRoute[] = [];
+  let isDown = false;
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    if (isDown) return void socket.close();
+    socket.connectToServer();
+    links.push(socket);
+  });
+  const { call } = await openForAgent(page, testInfo, "hello.docx");
+  const first = call("replace_text", { search: "Gibt es nicht", replace: "x" });
+  await allow(page);
+  await first;
+
+  isDown = true;
+  await links.at(-1)?.close();
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-connected", "false");
+  for (const answer of [
+    await call("replace_text", { search: "Schreibzeug", replace: "Claude" }),
+    await call("insert_content", { markdown: "Neu", position: "end" }),
+  ]) {
+    expect(answer.isError, answer.text).toBe(true);
+    expect(answer.text).toContain("nichts geändert");
+    expect(answer.text).not.toContain("gespeichert");
+  }
+});
+
+/** Nachrichten des Relays kommen als Text. */
+const isLock = (message: string | Buffer) => String(message).includes('"getLock"');
+
+for (const knows of [true, false])
+  test(`a paragraph someone else has locked stays, ${knows ? "known" : "not yet known"} to the tab`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    // Annas Tab erfährt von Bens Sperre nichts, bis sie selbst eine anfragt.
+    let hidesLocks = false;
+    await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        if (!(hidesLocks && isLock(message))) socket.send(message);
+      });
+    });
+    const { call, paragraphs } = await openForAgent(page, testInfo, "hello.docx");
+
+    // Bens Änderungen und Freigaben kommen beim Relay nicht an, seine Sperren schon.
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    let holdsBack = false;
+    await context.routeWebSocket(/\/api\/collab\//, (socket) => {
+      const server = socket.connectToServer();
+      socket.onMessage((message) => {
+        if (!holdsBack || isLock(message)) server.send(message);
+      });
+    });
+    const ben = await context.newPage();
+    await signIn(ben, credentialsFor(testInfo));
+    await ben.goto(page.url());
+    await expectEditorReady(ben, collectErrors(ben));
+    // Aufträge gehen an den Tab, der zuletzt dazukam: Anna lädt neu.
+    await page.reload();
+    await expectEditorReady(page, collectErrors(page));
+
+    hidesLocks = !knows;
+    await ben.bringToFront();
+    await ben.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+    await ben.keyboard.press("Control+Home");
+    holdsBack = true;
+    await ben.keyboard.press("Enter");
+    await ben.waitForTimeout(1_000);
+    hidesLocks = false;
+
+    await page.bringToFront();
+    const answering = call("replace_text", { search: "Schreibzeug", replace: "Claude" });
+    await allow(page);
+    const answer = await answering;
+    expect(answer.isError, answer.text).toBe(true);
+    expect(answer.text).toContain("nichts geändert");
+    expect((await call("outline", {})).text).toContain("Hallo Schreibzeug");
+    expect(await paragraphs()).toEqual(HELLO);
+    await context.close();
+  });

@@ -34,12 +34,29 @@ const stateWith = (modified: boolean): CoreState => ({
   document: { ...initialCoreState.document, modified },
 });
 
-/** Ein offenes Dokument mit so vielen Treffern, dessen Speichern scheitert. */
-const Unsaveable = ({ matches, modified }: { matches: number; modified: boolean }) => {
+type OpenDocument = {
+  matches: number;
+  modified: boolean;
+  save?: () => Promise<boolean>;
+  /** Hört, welchen neuen Text die Engine einsetzen soll. */
+  onReplace?: (replacement: string) => void;
+};
+
+/** Ein offenes Dokument mit so vielen Treffern; ohne `save` scheitert das Speichern. */
+const Open = ({ matches, modified, save = async () => false, onReplace }: OpenDocument) => {
   const state = stateWith(modified);
   const editor = {
     store: { get: () => state },
-    search: { find: () => matches, replace: () => false, replaceAll: () => {}, end: () => {} },
+    search: {
+      find: () => matches,
+      replace: () => false,
+      replaceAll: async (_query: unknown, replacement: string) => {
+        onReplace?.(replacement);
+        return matches;
+      },
+      notReplaceable: () => null,
+      end: () => {},
+    },
   } as unknown as AgentDeps["editor"];
   const { bar, dialog } = useAgent({
     fileId: "datei",
@@ -47,7 +64,7 @@ const Unsaveable = ({ matches, modified }: { matches: number; modified: boolean 
     kind: "word",
     state,
     readOnly: false,
-    save: async () => false,
+    save,
     name: "hello.docx",
   });
   return (
@@ -58,23 +75,32 @@ const Unsaveable = ({ matches, modified }: { matches: number; modified: boolean 
   );
 };
 
-/** Was der Assistent auf „Suchen und Ersetzen“ hört, nachdem die Person es erlaubt hat. */
-const replyTo = async (document: { matches: number; modified: boolean }) => {
-  await act(async () =>
+const open = (document: OpenDocument) =>
+  act(async () =>
     root.render(
       <FilesProvider files={files}>
-        <Unsaveable {...document} />
+        <Open {...document} />
       </FilesProvider>,
     ),
   );
-  const command = { type: "replaceText", search: "Alt", replace: "Neu", matchCase: true };
-  await act(async () => {
-    void TestSocket.current.onmessage?.({ data: JSON.stringify({ type: "job", id: "1", command }) });
+
+/** Der Assistent will „Alt“ durch diesen Text ersetzen. */
+const send = (id: string, replace: string) =>
+  act(async () => {
+    const command = { type: "replaceText", search: "Alt", replace, matchCase: true };
+    void TestSocket.current.onmessage?.({ data: JSON.stringify({ type: "job", id, command }) });
   });
-  const allow = [...window.document.querySelectorAll("button")].find(
-    ({ textContent }) => textContent === "Erlauben",
+
+const click = (label: string) =>
+  act(async () =>
+    [...document.querySelectorAll("button")].find(({ textContent }) => textContent === label)?.click(),
   );
-  await act(async () => allow?.click());
+
+/** Was der Assistent auf „Suchen und Ersetzen“ hört, nachdem die Person es erlaubt hat. */
+const replyTo = async (document: OpenDocument) => {
+  await open(document);
+  await send("1", "Neu");
+  await click("Erlauben");
   return TestSocket.current.replies[0];
 };
 
@@ -112,5 +138,58 @@ describe("a job whose save fails", () => {
       ok: false,
       text: expect.stringMatching(/^1-mal ersetzt\. Das Speichern ist aber gescheitert/),
     });
+  });
+});
+
+describe("jobs that come together", () => {
+  /** Ein Speichern, das erst endet, wenn der Test es sagt. */
+  const slowSave = () => {
+    const finish: (() => void)[] = [];
+    const save = () => new Promise<boolean>((resolve) => finish.push(() => resolve(true)));
+    return { save, finishNext: () => act(async () => finish.shift()?.()) };
+  };
+
+  it("run one after the other in the order they came, each saved before the next", async () => {
+    const replaced: string[] = [];
+    const { save, finishNext } = slowSave();
+    await open({ matches: 1, modified: false, save, onReplace: (text) => replaced.push(text) });
+    for (const text of ["Eins", "Zwei", "Drei"]) await send(text, text);
+    await click("Erlauben");
+    expect(replaced).toEqual(["Eins"]);
+    await finishNext();
+    expect(replaced).toEqual(["Eins", "Zwei"]);
+    await finishNext();
+    await finishNext();
+    expect(replaced).toEqual(["Eins", "Zwei", "Drei"]);
+    expect(TestSocket.current.replies).toMatchObject(
+      ["Eins", "Zwei", "Drei"].map((id) => ({ id, ok: true, text: "1-mal ersetzt." })),
+    );
+  });
+
+  it("do not run any more once the person has stopped the assistant", async () => {
+    const replaced: string[] = [];
+    const { save, finishNext } = slowSave();
+    await open({ matches: 1, modified: false, save, onReplace: (text) => replaced.push(text) });
+    await send("1", "Eins");
+    await send("2", "Zwei");
+    await click("Erlauben");
+    await click("Anhalten");
+    await finishNext();
+    expect(replaced).toEqual(["Eins"]);
+    expect(TestSocket.current.replies[1]).toMatchObject({
+      ok: false,
+      text: expect.stringContaining("angehalten"),
+    });
+  });
+});
+
+describe("a job that changes nothing", () => {
+  it("stores no version, unless earlier changes are open", async () => {
+    const save = vi.fn(async () => true);
+    await replyTo({ matches: 0, modified: false, save });
+    expect(save).not.toHaveBeenCalled();
+    await open({ matches: 0, modified: true, save });
+    await send("2", "Neu");
+    expect(save).toHaveBeenCalledOnce();
   });
 });

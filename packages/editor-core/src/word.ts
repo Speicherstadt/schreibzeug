@@ -225,11 +225,7 @@ const wordBinding: EditorBinding<
         width: win.innerWidth,
         pixelRatio: win.devicePixelRatio,
       })),
-      search: createSearchCommands(
-        api,
-        () => new win.AscCommon.CSearchSettings(),
-        () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),
-      ),
+      search: createSearchCommands(api, () => new win.AscCommon.CSearchSettings(), store, dispatch),
       onContextMenu,
       onCursorLabels: cursorLabelSource(api, () => win.document.getElementById(ENGINE_VIEW_ID)),
       links: createLinkCommands(

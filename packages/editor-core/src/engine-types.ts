@@ -118,6 +118,8 @@ export interface SearchApi {
   asc_findText(settings: SearchSettings, isNext: boolean): number;
   /** Replaces the current match, or all; false when there was nothing to replace. */
   asc_replaceText(settings: SearchSettings, replaceWith: string, isReplaceAll: boolean): boolean | undefined;
+  /** word/api.js: das erste Suchzeichen im Text, das sich nur suchen, nicht einsetzen lässt („^#“). */
+  asc_GetErrorForReplaceString?(replaceWith: string): string | null;
   asc_endFindText(): void;
 }
 
@@ -254,7 +256,7 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_setDocInfo(info: EngineDocInfo): void;
   asc_getEditorPermissions(): void;
   /** common/docscoapi.js CDocsCoApi: the participants the relay announced. */
-  CoAuthoringApi: { getParticipantName(id: string): string };
+  CoAuthoringApi: { getParticipantName(id: string): string; askLock(...args: unknown[]): void };
   asc_LoadDocument(): void;
   asc_openDocumentFromBytes(data: Uint8Array): void;
   /** apiBase.js: called by onEndLoadDocInfo in offline mode to open the local file. */

@@ -8,12 +8,13 @@ import { createFakeEngine } from "./fake-engine";
 const setup = () => {
   const engine = createFakeEngine();
   const api = new engine.window.Asc.asc_docs_api({});
-  const reports: string[] = [];
+  const reports: unknown[] = [];
   return {
     search: createSearchCommands(
       api,
       () => new engine.window.AscCommon.CSearchSettings(),
-      () => reports.push("none"),
+      { get: () => ({ ...initialCoreState, search: { current: -1, total: 0, replaced: 2 } }) },
+      (event) => reports.push(event),
     ),
     calls: engine.api().calls,
     reports,
@@ -40,14 +41,14 @@ describe("search commands", () => {
     expect(search.find({ ...query, text: "" }, true)).toBe(0);
     expect(search.replace({ ...query, text: "" }, "x")).toBe(false);
     expect(calls.some(([name]) => name === "asc_findText" || name === "asc_replaceText")).toBe(false);
-    expect(reports).toEqual(["none"]);
+    expect(reports).toEqual([{ type: "searchCurrent", current: -1, total: 0 }]);
   });
 
-  it("replaces one or all", () => {
+  it("replaces one or all", async () => {
     const { search, calls } = setup();
     expect(search.replace(query, "Ordner")).toBe(true);
     expect(calls.at(-1)?.slice(2)).toEqual(["Ordner", false]);
-    search.replaceAll(query, "Ordner");
+    expect(await search.replaceAll(query, "Ordner")).toBe(2);
     expect(calls.at(-1)?.slice(2)).toEqual(["Ordner", true]);
     search.end();
     expect(calls.at(-1)).toEqual(["asc_endFindText"]);
