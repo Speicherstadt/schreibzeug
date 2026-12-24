@@ -110,6 +110,28 @@ for (const way of ["clicks", "keys"])
     await expect(position).toHaveText("Folie 2 von 3");
   });
 
+test("Enter held past the end of the show adds no slides", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, vortrag, "vortrag.pptx");
+  await openDocument(page, "vortrag.pptx", collectErrors(page));
+  // In der Folienleiste legt Enter eine Folie an.
+  await page.getByTestId("engine-frame").click({ position: { x: 100, y: 150 } });
+  await page.getByRole("button", { name: "Präsentieren" }).click();
+  for (const slide of [0, 1, 2]) {
+    await expect.poll(() => shownSlide(page)).toBe(slide);
+    await page.keyboard.press("Enter");
+  }
+  await expect.poll(() => shownSlide(page)).toBe(3);
+
+  await page.keyboard.down("Enter");
+  await expect(input(page)).toBeFocused();
+  await hold(page, "Enter");
+  const position = page.getByTestId("slide-position");
+  await expect(position).toHaveText("Folie 3 von 3");
+  await page.keyboard.press("Enter");
+  await expect(position).toHaveText("Folie 4 von 4");
+});
+
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true });
 
