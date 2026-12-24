@@ -219,3 +219,14 @@ test("the chosen folder stays, and once the network is back the file goes there"
   await page.getByRole("link", { name: "Ablage", exact: true }).click();
   await expect(row(page, "hello.docx")).toBeVisible();
 });
+
+test("with the server gone but the network up, a failure does not wait for the lists", async ({
+  page,
+}, testInfo) => {
+  await openFiles(page, testInfo);
+  await rowAction(page, "hello.docx", "Umbenennen");
+  await page.getByLabel("Neuer Name").fill("anders.docx");
+  await page.route("**/api/**", (route) => route.abort("connectionrefused"));
+  await press(page, "Umbenennen");
+  await expect(page.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 3_000 });
+});
