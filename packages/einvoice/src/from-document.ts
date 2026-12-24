@@ -185,14 +185,15 @@ type Columns = {
 const TAX_RATE_COLUMN = /(?<!\p{L})(?:ust|mwst|(?:umsatz|mehrwert)?steuer)/iu;
 /** "USt %" oder "USt-Satz"; unter "USt 19 %", "Umsatzsteuer" und "Stundensatz zzgl. USt" stehen Beträge. */
 const isRateLabel = (label: string): boolean =>
-  /%|^satz|(?:ust|mwst|steuer)\.?[-\s]?satz/i.test(label) && !/\d/.test(label);
+  /%|^satz|(?:ust|mwst|steuer)\P{L}*(?:prozent)?satz/iu.test(label) && !/\d/.test(label);
 
 /** Which columns of a table's header hold what, for a table of invoice lines. */
 const columnsOf = (header: string[]): Columns | undefined => {
   const find = (pattern: RegExp) => header.findIndex((cell) => pattern.test(cell));
   const description = find(/beschreibung|leistung|bezeichnung|artikel|tätigkeit|text/i);
   const price = header.findIndex(
-    (cell) => /preis/i.test(cell) || (/satz/i.test(cell) && !TAX_RATE_COLUMN.test(cell)),
+    (cell) =>
+      /preis/i.test(cell) || (/satz/i.test(cell) && !/steuer/i.test(cell) && !TAX_RATE_COLUMN.test(cell)),
   );
   // The price column first: "Stundensatz" names hours too, but is the price of one.
   const quantity = header.findIndex(

@@ -86,7 +86,7 @@ describe("the VAT rate in the text", () => {
   });
 
   it.each(["bei Lieferung", "im Voraus", "nach Auftragserteilung"])(
-    "is never higher than any VAT rate in the EU: 50 %% %s",
+    "is never higher than any VAT rate in the EU: 50 percent %j",
     (term) => {
       expect(rateWith(`Alle Preise zzgl. MwSt. 50 % ${term}`)).toBeUndefined();
       expect(rateWith("Umsatzsteuer 19 %", `Alle Preise zzgl. MwSt. 50 % ${term}`)).toBe(1900);
@@ -130,6 +130,7 @@ describe("the VAT rate in the text", () => {
   it("is looked for in a long list of percentages without growing slow", () => {
     const start = performance.now();
     rateWith("7 % und ".repeat(40_000));
+    rateWith("Rabatt 7 % ".repeat(20_000));
     expect(performance.now() - start).toBeLessThan(2_000);
   });
 });
