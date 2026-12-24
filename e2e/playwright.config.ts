@@ -27,12 +27,12 @@ const chrome = {
 const otherBrowserSpecs = [
   "word-roundtrip.spec.ts",
   "spreadsheet.spec.ts",
-  "clipboard-menu.spec.ts",
   "presentation.spec.ts",
   "pdf.spec.ts",
   "text.spec.ts",
   "collaboration.spec.ts",
   "files.spec.ts",
+  "clipboard-menu.spec.ts",
 ];
 
 export default defineConfig({
