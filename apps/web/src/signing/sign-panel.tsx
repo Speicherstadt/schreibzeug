@@ -128,7 +128,7 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
           setDialog(null);
         }}
         onInsert={(strokes) => sign.mutate(strokes)}
-        intro={m.sign_page_pad_intro()}
+        intro={{ draw: m.sign_page_pad_intro(), type: m.sign_page_type_intro() }}
         action={m.sign_page_sign_and_finish()}
         remember={false}
         pending={sign.isPending}

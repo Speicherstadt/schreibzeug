@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { padPoint } from "./signature-dialog";
+import { padPoint } from "./drawing-pad";
 
 describe("a point on the signature pad", () => {
   it("is where the pointer is, in the pad's own 440 × 160 pixels", () => {

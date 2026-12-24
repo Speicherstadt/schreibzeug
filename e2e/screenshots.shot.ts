@@ -265,6 +265,8 @@ for (const scheme of schemes) {
       });
       await page.waitForTimeout(2_000);
       await page.getByRole("button", { name: "Sign…" }).click();
+      await page.getByText("Type", { exact: true }).click();
+      await page.getByLabel("Name", { exact: true }).fill("Clara Diehl");
       await shoot(page, "signature-dialog", scheme);
     });
 

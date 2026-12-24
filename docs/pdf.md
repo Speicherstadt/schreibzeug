@@ -54,7 +54,7 @@ click selects the field to move it.
 
 “Sign” opens a dialog (`apps/web/src/editor/signature-dialog.tsx`) to draw the
 signature with the mouse, a pen or a finger (on a narrow screen the pad is shown smaller and the
-points are scaled back to it), or to take the one last used in this
+points are scaled back to it), to [type it](#typing-a-signature), or to take the one last used in this
 browser (stored as strokes in `localStorage`, only there). The strokes go
 onto the visible page as a freehand annotation, sharp at any size, about 6 cm wide (a tall
 drawing at most about 3 cm high) in the middle of the visible area, and can be
@@ -67,9 +67,30 @@ digital signature with a certificate.
 An image of a signature would be an image stamp, but this engine cannot create one:
 `CPDFDoc.AddStampAnnot` reads the stamp appearance, which an image stamp lacks, and throws an
 error, and with that worked around, the WebAssembly build of x2t hangs while writing the stamp.
-So the dialog offers only drawing. On save it still hands x2t the
+So the dialog offers only strokes. On save it still hands x2t the
 document's images in “media/” next to the changes file, for changes that refer
 to images.
+
+### Typing a signature { #typing-a-signature }
+
+“Type” in the same dialog, in the editor and behind a [link to sign](#signatures-from-others), turns
+a typed name into script, shown in a preview (`apps/web/src/signature/`). The name becomes strokes, as if
+drawn, and goes into the PDF the same way, so the PDF needs no font. Nothing in the PDF says that it was typed.
+
+![The dialog to sign: “Type” chosen, a name typed and its preview in script](screenshots/signature-dialog-light.png#only-light){ width="1280" height="800" loading="lazy" }
+![The dialog to sign: “Type” chosen, a name typed and its preview in script](screenshots/signature-dialog-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
+
+The script is “Script Simplex” of the
+[Hershey Fonts](https://github.com/kamalmostafa/hershey-fonts), which consist of single strokes. Anyone may
+use and pass them on for any purpose if the acknowledgements go with the data; they stand at the top of
+`script-simplex.jhf` and so are part of the built app. The font has only the letters of ASCII. Accents
+are set from strokes of our own, and letters such as ß, ł, ø, æ or þ are drawn or put together, so
+the European languages in Latin script are covered (`glyphs.ts`). A name with any other character,
+say Cyrillic or Chinese, cannot be typed: the dialog names the characters, leaves the preview empty and
+points to drawing, instead of leaving a gap.
+
+Enter in the name field does not finish, because signing through a link cannot be undone. A
+drawing is still there after a look at “Type”.
 
 ## Digital signatures { #digital-signatures }
 
@@ -463,7 +484,10 @@ and 1280 px and 44 px high on a phone. `e2e/sign-link.spec.ts` opens a link in a
 and the focus and tab title afterwards, keeps the drawing when sending fails, declines, opens a
 link that does not hold, runs axe on the page and the decline dialog, light and dark, and checks on
 a small phone the room for the PDF, the page buttons and a pad in proportion;
-`apps/web/src/editor/signature-pad.test.ts` the points of a pad shown smaller;
+`apps/web/src/signature/drawing-pad.test.ts` the points of a pad shown smaller;
+`apps/web/src/signature/typed-signature.test.ts` the strokes of a typed name, the letters of 21
+languages and the characters it refuses, `e2e/sign-typed.spec.ts` typing with the keyboard alone, on a
+phone, with axe, and in the editor;
 `apps/web/src/editor/signature-fields.test.ts` where a field lands and how it moves; `apps/server/test/signing.test.ts` goes through
 requests and links: who may create, read and
 cancel one (nobody but the owner, no token that may only read the links), what a link shows and
