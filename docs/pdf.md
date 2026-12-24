@@ -320,7 +320,7 @@ prove who the person was, and the certificate is the server's, not theirs.
   several people sign at the same moment, a signature set again on the other's result asks for a
   further stamp.
 - **If the server cannot sign**, because its certificate has expired or the timestamp service does
-  not answer within 10 seconds or not as it must, nothing is recorded: the person reads why, the
+  not answer within 10 seconds or not as it must, nothing is recorded: the person reads what to do, the
   dialog keeps the drawing, and the link still holds for another try. A PDF without the signature,
   or without the timestamp the operator asked for, never leaves as signed. A new request is
   refused too while the certificate is not valid; the timestamp service is not asked then, because
