@@ -276,6 +276,12 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
    * editor exists, it is kept for when it does.
    */
   setSpeechEnabled(isEnabled: boolean): void;
+  /** common/apiBase.js: whether an action runs that blocks the engine's input (held-input.ts). */
+  isLongAction(): boolean;
+  /** common/apiBase.js: whether the connection to the relay is lost (its Disconnect action). */
+  isActionWithRestriction(): boolean;
+  /** Whether the document is only shown, as set with asc_setViewMode. */
+  isViewMode: boolean;
   /** Whether there are changes not yet saved or, in co-editing, not yet sent. */
   isDocumentModified(): boolean;
   /** Send changes as they happen, instead of when the user saves. */
@@ -417,6 +423,26 @@ export interface FontLoader {
   fontFiles: Array<{ Id: string; Status: number }>;
 }
 
+/** common/CollaborativeEditingBase.js: nothing may be edited while it is set (held-input.ts). */
+export interface GlobalLock {
+  Get_GlobalLock(): boolean;
+  Set_GlobalLock(isLocked: boolean): void;
+}
+
+/** common/text_input2.js: the engine's hidden input and what it knows of its text (held-input.ts). */
+export interface TextInput {
+  /** The text in the input that the engine has taken. */
+  Text: string;
+  IsComposition: boolean;
+  getAreaValue(): string;
+  setAreaValue(value: string): void;
+  /** Writes text into the input and takes it, as if it had been typed. */
+  addText(text: string): void;
+  /** Presses Backspace this many times. */
+  removeText(length: number): void;
+  onInput(event: Pick<Event, "type" | "preventDefault" | "stopPropagation">): void;
+}
+
 /** The window of an engine frame after sdkjs has loaded (engine/frame/editor/<kind>/main). */
 export interface EngineWindow extends Window {
   /** The socket.io client sdkjs connects with, if set (common/editorscommon.js getSocketIO). */
@@ -438,7 +464,7 @@ export interface EngineWindow extends Window {
     /** common/CollaborativeEditingBase.js: how long the name over another's cursor stays (cursor-labels.ts). */
     FOREIGN_CURSOR_LABEL_HIDETIME?: number;
     /** common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts). */
-    CollaborativeEditing?: ForeignCursors;
+    CollaborativeEditing?: ForeignCursors & GlobalLock;
     align_Right: number;
     align_Left: number;
     align_Center: number;
@@ -457,6 +483,8 @@ export interface EngineWindow extends Window {
      * while it runs, also after Strg+Alt+Z, which the engine handles itself.
      */
     EditorActionSpeaker?: { isLanched: boolean };
+    /** There once the engine has made its input, right after the content is ready. */
+    g_inputContext?: TextInput | null;
   };
 }
 

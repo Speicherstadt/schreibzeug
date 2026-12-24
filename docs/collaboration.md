@@ -163,6 +163,24 @@ index. The engine prefixes every object it creates with its index
 (`common/editorscommon.js` `CIdCounter`), so two people with one index would create objects with
 the same IDs.
 
+## Typing while the engine is busy { #typing-while-the-engine-is-busy }
+
+In a shared text document or presentation the engine takes no input for a moment, again and again,
+and drops what is typed then:
+
+- **While it applies the others' changes**, until the fonts and images they need are loaded
+  (`common/CollaborativeEditingBase.js` `Apply_Changes`; `common/text_input2.js` `onKeyDown`). That is a
+  few milliseconds, but the first time it loads four font files of 18 MB in total, and again whenever
+  someone picks a font not loaded yet.
+- **While it waits for a lock from the relay**, for example after Enter or “Bold”
+  (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`), for as long as the answer takes.
+
+`packages/editor-core/src/held-input.ts` holds the input back at the engine's hidden input and hands it
+over afterwards in the same order: keys as keys, text as text, a paste with its data. The browser still
+decides which text a key writes, so keyboard layouts, input methods and on-screen keyboards work as
+before. Nothing is held once the engine only shows the document or while the connection is lost. Copy
+and cut (Ctrl+C, Ctrl+X) are not made up for: a browser fills the clipboard only while the key is pressed.
+
 ## Saving { #saving }
 
 The session lives in the server's memory, and its log in the database as well
@@ -297,3 +315,5 @@ each other's text; one loses its connection, waits until it comes back, and keep
 editing; a change is saved without anyone pressing “Save”; two people fill
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
+`e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
+an input method, a paste, another field, and an engine that fails.

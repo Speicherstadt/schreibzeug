@@ -192,6 +192,9 @@ export const createFakeEngine = (): FakeEngine => {
         },
         asc_openDocumentFromBytes: record(calls, "asc_openDocumentFromBytes"),
         _openChartOrLocalDocument: record(calls, "_openChartOrLocalDocument"),
+        isLongAction: () => false,
+        isActionWithRestriction: () => false,
+        isViewMode: false,
         asc_nativeGetFile: () => {
           calls.push(["asc_nativeGetFile"]);
           return api.nativeFile;
