@@ -6,6 +6,9 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/input";
 
+/** Holt eine neue Meldung ins Bild, etwa bei 200 % Zoom; eine feste Funktion, sonst liefe sie bei jedem Rendern. */
+const bringIntoView = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
+
 /** A text field with a send button; Ctrl/⌘+Enter sends, as in most comment boxes. */
 const Composer = ({
   label,
@@ -31,6 +34,8 @@ const Composer = ({
   // biome-ignore lint/correctness/useExhaustiveDependencies: focus whenever the field is asked for again
   useEffect(() => {
     if (autoFocus) field.current?.focus();
+    // Ein neuer Aufruf kann eine andere Stelle meinen, für die die Meldung nicht gilt.
+    setRefusals(0);
   }, [autoFocus, request]);
   const send = () => {
     if (locked || !text.trim()) return;
@@ -58,12 +63,12 @@ const Composer = ({
           setRefusals(0);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
+          if (!event.repeat && event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
         }}
         className="resize-none"
       />
       {refusals > 0 && !locked && (
-        <p key={refusals} role="alert" className="m-0 text-sm text-[var(--danger)]">
+        <p key={refusals} ref={bringIntoView} role="alert" className="m-0 text-sm text-[var(--danger)]">
           {m.comments_panel_refused()}
         </p>
       )}

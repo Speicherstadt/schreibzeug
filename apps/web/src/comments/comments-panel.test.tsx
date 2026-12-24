@@ -123,7 +123,9 @@ describe("CommentsPanel", () => {
     await type(field, "Bitte prüfen");
     for (const repeat of [false, true, true])
       await act(async () =>
-        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, repeat, bubbles: true })),
+        field.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, repeat, bubbles: true }),
+        ),
       );
     expect(commands.add).toHaveBeenCalledOnce();
   });
