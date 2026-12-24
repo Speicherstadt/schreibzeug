@@ -12,7 +12,11 @@ const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
  */
 const AS_DISPLAYED = ":has(dialog:modal) { opacity: 1 !important; transition: none !important; }";
 
-/** Laufende Übergänge und Animationen; endlose (der Kreisel beim Laden) zählen nicht. */
+/**
+ * Laufende Übergänge und Animationen: Auch außerhalb von Dialogen misst axe sonst einen Zwischenstand,
+ * etwa Suchtreffer, die nach dem Laden aufblenden (files/search-page.tsx). Endlose (der Kreisel beim
+ * Laden) zählen nicht.
+ */
 const runningAnimations = (page: Page) =>
   page.evaluate(
     () =>
