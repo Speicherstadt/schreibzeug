@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import type {
   EngineColor,
   EngineColorConstructor,
@@ -370,6 +371,8 @@ export const createFakeEngine = (): FakeEngine => {
         },
         Undo: record(calls, "Undo"),
         Redo: record(calls, "Redo"),
+        sync_StartAction: record(calls, "sync_StartAction"),
+        sync_EndAction: record(calls, "sync_EndAction"),
         asc_CloseFile: record(calls, "asc_CloseFile"),
       };
       current = api;
@@ -394,6 +397,13 @@ export const createFakeEngine = (): FakeEngine => {
       );
     };
 
+  // The app's blob URLs, which happy-dom cannot fetch.
+  const appBlobs = new Map<string, Blob>();
+  vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+    const url = `blob:app/${appBlobs.size}`;
+    appBlobs.set(url, blob as Blob);
+    return url;
+  });
   // The frame's blob URLs and the engine's map of image paths to URLs (common/editorscommon.js).
   const blobs = new Map<string, Uint8Array>();
   const documentUrls: Record<string, string> = {};
@@ -410,9 +420,10 @@ export const createFakeEngine = (): FakeEngine => {
     Blob: function FakeBlob(parts: Uint8Array[]) {
       return { bytes: parts[0] };
     },
-    fetch: async (url: string) => ({
-      arrayBuffer: async () => (blobs.get(url) ?? new Uint8Array(40)).slice().buffer,
-    }),
+    fetch: async (url: string) =>
+      appBlobs.get(url) ?? {
+        arrayBuffer: async () => (blobs.get(url) ?? new Uint8Array(40)).slice().buffer,
+      },
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),
@@ -438,7 +449,8 @@ export const createFakeEngine = (): FakeEngine => {
       },
       c_oAscSectionBreakType: { NextPage: 0, OddPage: 1, EvenPage: 2, Continuous: 3, Column: 4 },
       c_oAscTabLeader: { Dot: 0, None: 4 },
-      c_oAscAsyncAction: { Disconnect: 20 },
+      c_oAscAsyncAction: { Disconnect: 20, LoadImage: 7 },
+      c_oAscAsyncActionType: { BlockInteraction: 1 },
       c_oAscCollaborativeMarksShowType: { All: 0, LastChanges: 1, None: 2 },
       c_oAscFileType: { DOCX: 0x41, XLSX: 0x101, PPTX: 0x81 },
     },

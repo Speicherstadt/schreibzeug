@@ -988,6 +988,8 @@
   "use_document_save_not_saved": "Nicht gespeichert: {reason}",
   "use_file_actions_create_open": "Anlegen und öffnen",
   "use_insert_image_failed": "Das Bild konnte nicht eingefügt werden: {reason}",
+  "use_missing_images_foreign": "Bilder von fremden Adressen wurden nicht übernommen. Kopiere das Bild einzeln oder nimm „Einfügen → Bild …“.",
+  "use_missing_images_unreadable": "Das Bild ließ sich im anderen Dokument nicht mehr lesen. Öffne es und kopiere noch einmal.",
   "use_links_not_here": "Hier kann kein Link eingefügt werden.",
   "use_mail_merge_saved_one": "{count} Brief als „{name}“ gespeichert.",
   "use_mail_merge_saved_other": "{count} Briefe als „{name}“ gespeichert.",

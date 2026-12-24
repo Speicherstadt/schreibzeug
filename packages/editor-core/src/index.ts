@@ -111,6 +111,7 @@ export {
 export type { Link, LinkCommands, LinkDraft } from "./links";
 export { HIGHLIGHT_COLORS, type HighlightColor, type MarkingCommands } from "./marking";
 export type { ImageStore } from "./media";
+export type { MissingImage } from "./pasted-images";
 export {
   DEFAULT_TOOL_COLORS,
   openPdfDocument,

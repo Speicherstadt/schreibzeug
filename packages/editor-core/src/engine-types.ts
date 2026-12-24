@@ -295,6 +295,9 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
    * straight to the editor's `_addImageUrl`; others would be sent to the Document Server first.
    */
   AddImageUrl(urls: string[]): void;
+  /** common/apiBase.js: with BlockInteraction the engine takes no input until the action ends. */
+  sync_StartAction(type: number, id: number): void;
+  sync_EndAction(type: number, id: number): void;
   asc_CloseFile?(): void;
 }
 
@@ -407,6 +410,9 @@ export interface WordEngineApi
   SetUnchangedDocument(): void;
 }
 
+/** common/wordcopypaste.js `sendImgUrls`: where a pasted picture is now and its path in the file. */
+export type PastedImage = { url: string; path: string };
+
 /** common/editorscommon.js `DocumentUrls` */
 export interface DocumentUrls {
   getUrls(): Record<string, string>;
@@ -434,7 +440,8 @@ export interface EngineWindow extends Window {
     asc_CUserInfo: new () => EngineUserInfo;
     asc_CColor: EngineColorConstructor;
     /** common/commonDefines.js */
-    c_oAscAsyncAction: { Disconnect: number };
+    c_oAscAsyncAction: { Disconnect: number; LoadImage: number };
+    c_oAscAsyncActionType: { BlockInteraction: number };
   };
   AscCommon: {
     /** common/commonDefines.js `offlineMode`: a document URL that switches off the server connection. */
@@ -456,6 +463,10 @@ export interface EngineWindow extends Window {
     spellcheckGetLanguages?: () => SpellLanguages;
     /** common/editorscommon.js: the URLs of the document's images by their path ("media/…"). */
     g_oDocumentUrls: DocumentUrls;
+    /** common/wordcopypaste.js: stores pasted pictures; one answer per URL (pasted-images.ts). */
+    sendImgUrls?: (api: unknown, urls: string[], callback: (images: PastedImage[]) => void) => void;
+    /** common/editorscommon.js: stores dropped files; the last argument is the callback. */
+    UploadImageFiles?: (files: ArrayLike<File> & Iterable<File>, ...rest: unknown[]) => void;
     /**
      * common/workerspeech.js: what reads the editor out to a screen reader; `isLanched` (sic)
      * while it runs, also after Strg+Alt+Z, which the engine handles itself.

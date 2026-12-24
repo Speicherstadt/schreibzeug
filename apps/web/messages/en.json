@@ -988,6 +988,8 @@
   "use_document_save_not_saved": "Not saved: {reason}",
   "use_file_actions_create_open": "Create and open",
   "use_insert_image_failed": "Couldn't insert the image: {reason}",
+  "use_missing_images_foreign": "Images from other addresses were left out. Copy the image itself or use “Insert → Image…”.",
+  "use_missing_images_unreadable": "The image could no longer be read from the other document. Open it and copy again.",
   "use_links_not_here": "A link can't be inserted here.",
   "use_mail_merge_saved_one": "{count} letter saved as “{name}”.",
   "use_mail_merge_saved_other": "{count} letters saved as “{name}”.",

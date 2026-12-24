@@ -12,12 +12,13 @@ import { useDocumentFocus } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
 import { moveRegion } from "./regions";
 import { useInsertImage } from "./use-insert-image";
+import { type PasteSource, useMissingImages } from "./use-missing-images";
 import { usePdf } from "./use-pdf";
 import { useSearchBar } from "./use-search-bar";
 import { useShortcuts } from "./use-shortcuts";
 
 /** What an open editor offers that the parts around it use. */
-export type ChromeSource = {
+export type ChromeSource = PasteSource & {
   exportPdf: (() => Promise<Uint8Array>) | null;
   onShortcut: (listener: (shortcut: AppShortcut) => void) => () => void;
   onContextMenu: (listener: ContextMenuListener) => () => void;
@@ -47,6 +48,7 @@ export const useEditorChrome = (
   const searchBar = useSearchBar(!readOnly && editor !== null && "replace" in editor.search);
   const pdf = usePdf(editor, name, notify);
   const insertImage = useInsertImage(editor, readOnly, notify);
+  useMissingImages(editor, notify);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; area: ContextMenuArea } | null>(null);
 
   useDocumentFocus(editor?.focus ?? null);

@@ -4,19 +4,34 @@ import type { DocumentUrls } from "./engine-types";
 /** common/editorscommon.js DocumentUrls.mediaPrefix */
 const MEDIA_PREFIX = "media/";
 
+/** The blob URLs of the last closed document that had images. */
+const lastClosed: string[] = [];
+
 /**
- * Hands the images of a document to the engine: as blob URLs made in its frame, under the path the
- * document refers to them by ("media/image1.png"). The engine draws an image from the URL it finds
- * there (DocumentUrls.getImageUrl); the Document Server fills the same map from the `open` answer
+ * Hands the images of a document to the engine: as blob URLs, under the path the document refers to
+ * them by ("media/image1.png"). The engine draws an image from the URL it finds there
+ * (DocumentUrls.getImageUrl); the Document Server fills the same map from the `open` answer
  * (common/apiBase.js), which a session started without one keeps, since `init` only adds.
+ *
+ * The URLs belong to the app's window, not to the frame's, and `release` keeps them until the next
+ * document with images closes: copied content refers to its images by these URLs, and someone who
+ * copies, closes the document and opens another one can still paste them (pasted-images.ts).
  */
-export const provideMedia = (
-  urls: DocumentUrls,
-  media: MediaFiles,
-  toUrl: (bytes: Uint8Array) => string,
-): void => {
-  const entries = Object.entries(media).map(([name, bytes]) => [`${MEDIA_PREFIX}${name}`, toUrl(bytes)]);
-  if (entries.length > 0) urls.addUrls(Object.fromEntries(entries));
+export const createMediaUrls = (urls: DocumentUrls) => {
+  const own: string[] = [];
+  return {
+    provide: (media: MediaFiles): void => {
+      for (const [name, bytes] of Object.entries(media)) {
+        const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
+        own.push(url);
+        addImage(urls, name, url);
+      }
+    },
+    release: (): void => {
+      if (own.length === 0) return;
+      for (const url of lastClosed.splice(0, lastClosed.length, ...own)) URL.revokeObjectURL(url);
+    },
+  };
 };
 
 /**

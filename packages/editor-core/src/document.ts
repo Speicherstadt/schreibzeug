@@ -18,11 +18,12 @@ import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from 
 import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
-import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
+import { addImage, collectMedia, createMediaUrls, type ImageStore } from "./media";
+import { type MissingImage, takePastedImages } from "./pasted-images";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { createStore, type Store } from "./store";
-import { type AppShortcut, createListeners, shortcutOf } from "./view";
+import { type AppShortcut, createListeners, followShortcuts } from "./view";
 
 export type DocumentUser = { id: string; name: string };
 
@@ -116,6 +117,8 @@ export type OpenedDocument<S extends CoreState> = {
   onShortcut: (listener: (shortcut: AppShortcut) => void) => () => void;
   /** Puts an image (PNG, JPEG, GIF, BMP) in at the cursor; null without an image store. */
   insertImage: ((bytes: Uint8Array) => Promise<void>) | null;
+  /** Tells which images of pasted or dropped content did not get into the document (pasted-images.ts). */
+  onImagesMissing: (listener: (missing: MissingImage[]) => void) => () => void;
   /**
    * Runs a script against the engine's builder API as one step of the history (agent.ts), and
    * resolves with what it returned; for jobs an assistant gives the open document.
@@ -446,6 +449,7 @@ export const openDocument = <
     const start = (converted: Promise<Converted>) => {
       const api = binding.createApi(win, options);
       const urls = win.AscCommon.g_oDocumentUrls;
+      const mediaUrls = createMediaUrls(urls);
       // The document with the images it holds: those it came with and those added since, by
       // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
       const documentMedia = () => collectMedia(urls, fetchBytes(win));
@@ -459,15 +463,8 @@ export const openDocument = <
       subscribe(api, binding.events(win), dispatch);
       keepEngineFocus(win, () => api.getFocusElement(), options.phone === true);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
-      const shortcuts = createListeners<AppShortcut>();
-      const onKey = (event: KeyboardEvent) => {
-        const shortcut = shortcutOf(event);
-        if (!shortcut) return;
-        event.preventDefault();
-        event.stopPropagation();
-        shortcuts.emit(shortcut);
-      };
-      win.addEventListener("keydown", onKey, true);
+      const shortcuts = followShortcuts(win);
+      const missingImages = createListeners<MissingImage[]>();
       // The event carries no value in word and slide; web-apps reads the flag on it.
       base.asc_registerCallback("asc_onDocumentModifiedChanged", () =>
         dispatch({ type: "modified", value: api.isDocumentModified() }),
@@ -496,6 +493,7 @@ export const openDocument = <
         markSaved: () => binding.markUnchanged(api),
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,
+        onImagesMissing: missingImages.add,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
         exportPdf:
           saveFile && file.format === "pdf"
@@ -506,7 +504,8 @@ export const openDocument = <
         setScreenReader: screenReader.set,
         focus: () => api.getFocusElement().focus(),
         close: () => {
-          win.removeEventListener("keydown", onKey, true);
+          shortcuts.stop();
+          mediaUrls.release();
           screenReader.stop();
           stopProgress();
           api.asc_CloseFile?.();
@@ -522,6 +521,7 @@ export const openDocument = <
       });
       base.asc_registerCallback("asc_onDocumentContentReady", () => {
         if (options.collaboration) startCoEditing(base);
+        takePastedImages({ win, api: base, images: options.images, onMissing: missingImages.emit });
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).
         queueMicrotask(() => labelEngineInput(api.getFocusElement(), options.title));
@@ -546,7 +546,7 @@ export const openDocument = <
       // later loadDocument → asc_setDocInfo).
       converted
         .then(({ bytes: binary, media }) => {
-          provideMedia(urls, media, (image) => win.URL.createObjectURL(new win.Blob([image as BlobPart])));
+          mediaUrls.provide(media);
           const url = connectEngine(win, base, binary, options.collaboration);
           api.asc_setDocInfo(createDocInfo(win, options, binding.format, url));
           api.asc_getEditorPermissions();

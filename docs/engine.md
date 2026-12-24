@@ -633,7 +633,7 @@ x2t writes them to `media/` next to the output, and when saving or printing it r
 (`engine/frame/x2t/worker.js`; CryptPad does the same in `www/common/outer/x2t.js`). The engine itself
 never sees files; it looks up every image by its name in `AscCommon.g_oDocumentUrls`
 (`common/editorscommon.js` `DocumentUrls`), which the Document Server fills with download links.
-`src/media.ts` fills it with blob URLs created in the frame (`provideMedia`) after the converter
+`src/media.ts` fills it with blob URLs (`createMediaUrls`) after the converter
 has answered, and when saving or printing turns every `media/` entry back into bytes
 (`collectMedia`), including images added while editing.
 
@@ -644,6 +644,27 @@ then `AddImageUrl([url])` (`common/apiBase.js`) finds the URL there and passes i
 Document Server (`UploadImageFiles`). Saving maps the URL back to the name
 (`Shapes/SerializeWriter.js` `getImageLocal`), so that the image lands in the file's `media/`. How the others
 in a session get it is described under [Collaboration](collaboration.md#saving).
+
+### Pasted and dropped images { #pasted-images }
+
+When pasted content has images, the engine locks itself, sends their addresses to the Document Server and
+waits for the answer, without a time limit (`common/wordcopypaste.js` `sendImgUrls`). A dropped file it
+uploads there itself (`common/editorscommon.js` `UploadImageFiles`). `src/pasted-images.ts` replaces both
+functions as soon as the document is shown; before that, `sdk-all.js` would set them again. The browser reads
+each image and stores it the way “Insert → Image…” does:
+
+- **Embedded images** (`data:`), such as a screenshot, and dropped files are stored. The server takes PNG,
+  JPEG, GIF and BMP; an SVG is refused, as from the menu.
+- **Images of another Schreibzeug document** are read from this server or from the blob URL of the document
+  they came from. That URL still works after the document was closed, until the next document with
+  images closes. If an image is gone, a grey box takes its place, because x2t would otherwise
+  write a reference to a file that does not exist.
+- **Images from any other address** are left out. The server never gets the address, so nobody can make it fetch
+  one, and the [Content-Security-Policy](installation.md#hardening) keeps the browser from loading it.
+
+A paste may take 30 seconds; then the lock ends with what has been stored. The text always
+arrives, and the editor says which images are missing and why (`onImagesMissing`,
+`apps/web/src/editor/use-missing-images.ts`). `e2e/pasted-pictures.spec.ts` covers this in all three editors.
 
 ## Keyboard focus { #keyboard-focus }
 
@@ -999,6 +1020,7 @@ E2E specs run the real engine in Chromium:
 |---|---|
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
+| `e2e/pasted-pictures.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
