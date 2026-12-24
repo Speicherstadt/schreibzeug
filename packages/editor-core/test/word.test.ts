@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Convert } from "../src/converter";
+import type { Convert, MediaFiles } from "../src/converter";
 import { hasUnsavedChanges } from "../src/core-state";
 import { convertForEngine } from "../src/document";
-import { openWordDocument } from "../src/word";
+import { openWordDocument, type WordEditor } from "../src/word";
 import { createFakeEngine } from "./fake-engine";
 
 const docx = new Uint8Array([80, 75, 3, 4, 1, 2, 3]);
@@ -437,26 +437,57 @@ describe("openWordDocument", () => {
     expect(converter.conversions.at(-1)?.media).toEqual({ "image1.png": logo, "abc.png": photo });
   });
 
-  it("does not hand the converter what the server answered instead of an image", async () => {
-    const { engine, editor, converter } = await openReady();
-    const before = converter.conversions.length;
-    Object.assign(engine.window, { fetch: async () => new Response("{}", { status: 503 }) });
-    await expect(editor.save()).rejects.toThrow("503");
-    expect(converter.conversions).toHaveLength(before);
-  });
-
-  it("says in the words of the app why an image did not load", async () => {
+  /** An open document whose images the server refuses from now on, and a converter that cannot do without them. */
+  const openRefused = async (needsImages: boolean) => {
     const engine = createFakeEngine();
-    const expectReply = async (reply: { ok: boolean }) => {
-      if (!reply.ok) throw new Error("Dieses Bild gibt es nicht.");
+    const converter = fakeConverter();
+    const given: unknown[] = [];
+    const answer = <T>(media: MediaFiles | undefined, result: T): T => {
+      given.push(media);
+      if (needsImages) throw new Error("x2t aborted");
+      return result;
     };
-    const opening = openWordDocument(engine.window, optionsWith(fakeConverter().convert, { expectReply }));
+    const options = optionsWith(
+      async (bytes, from, to, media) =>
+        to === "bin" ? converter.convert(bytes, from, to, media) : answer(media, { bytes, media: {} }),
+      {
+        renderPdf: async (_document, _commands, _fonts, media) => answer(media, new Uint8Array([37, 80])),
+        expectReply: async (reply) => {
+          if (!reply.ok) throw new Error("Dieses Bild gibt es nicht.");
+        },
+      },
+    );
+    Object.assign(engine.window, { location: { href: "https://office.example.org/engine/index.html" } });
+    const opening = openWordDocument(engine.window, options);
     await flush();
     engine.api().emit("asc_onDocumentContentReady");
     const editor = await opening;
-    Object.assign(engine.window, { fetch: async () => new Response("{}", { status: 404 }) });
-    await expect(editor.save()).rejects.toThrow("Dieses Bild gibt es nicht.");
+    Object.assign(engine.window, {
+      fetch: async (url: string) =>
+        url.startsWith("blob:") ? new Response("{}", { status: 404 }) : new Response(new Uint8Array(40)),
+    });
+    return { editor, given };
+  };
+  const ways = [
+    ["save", (editor: WordEditor) => editor.save()],
+    ["PDF", (editor: WordEditor) => editor.exportPdf?.()],
+    ["PDF/A", (editor: WordEditor) => editor.exportPdf?.(true)],
+  ] as const;
+
+  it.each(ways)("says for a %s in the words of the app why an image did not load", async (_way, run) => {
+    const { editor, given } = await openRefused(true);
+    await expect(run(editor)).rejects.toThrow("Dieses Bild gibt es nicht.");
+    // Empty, not the answer's text, and not left out: x2t would drop a missing image without a word.
+    expect(given).toEqual([{ "image1.png": new Uint8Array(0) }]);
   });
+
+  it.each(ways)(
+    "does a %s although an image the document no longer needs did not load",
+    async (_way, run) => {
+      const { editor } = await openRefused(false);
+      await expect(run(editor)).resolves.toBeDefined();
+    },
+  );
 
   it("is ready once the content is shown", async () => {
     const { editor } = await openReady();

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import {
@@ -13,8 +14,9 @@ import {
 import { solidPng } from "./png";
 
 /**
- * Lädt ein Bild des Dokuments beim Speichern nicht, bekommt der Konverter die Antwort des Servers nicht als Bild
- * (#462, packages/editor-core/src/media.ts): Es wird nichts gespeichert, und der Grund steht da.
+ * Lädt ein Bild des Dokuments beim Speichern nicht (#462, packages/editor-core/src/media.ts), wird nichts gespeichert,
+ * und der Grund steht da. Ein Bild, das wieder entfernt wurde, hält das Speichern nicht auf: Die Engine behält seinen
+ * Namen, das Dokument braucht es nicht mehr.
  */
 
 for (const file of ["hello.docx", "preise.xlsx", "vortrag.pptx"])
@@ -48,4 +50,29 @@ for (const file of ["hello.docx", "preise.xlsx", "vortrag.pptx"])
     expect(stored).toEqual([]);
     await save(page);
     expect(await storedMedia(page, openFileId(page))).toContainEqual(image);
+  });
+
+for (const file of ["hello.docx", "preise.xlsx", "vortrag.pptx"])
+  test(`a removed image in ${file} that no longer loads does not keep it from being saved`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, join(import.meta.dirname, "../test-files", file), file);
+    await openDocument(page, file, errors);
+    const removed = solidPng(120, 60, [200, 30, 40]);
+    await insertImageFromMenu(page, removed);
+    await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+    const kept = solidPng(90, 90, [30, 40, 200]);
+    await insertImageFromMenu(page, kept);
+    let refused = 0;
+    await page.route(new RegExp(`/media/${createHash("sha256").update(removed).digest("hex")}`), (route) => {
+      refused++;
+      return route.fulfill({ status: 404, body: "{}" });
+    });
+    await save(page);
+    expect(refused).toBeGreaterThan(0);
+    const media = await storedMedia(page, openFileId(page));
+    expect(media).toContainEqual(kept);
+    expect(media).not.toContainEqual(removed);
   });
