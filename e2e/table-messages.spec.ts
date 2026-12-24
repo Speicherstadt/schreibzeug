@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { credentialsFor, row, rowAction, signUp } from "./app";
+import { credentialsFor, rename, row, rowAction, signUp } from "./app";
 
 /** Legt Ordner über die API in den Papierkorb (der letzte steht oben), öffnet ihn und gibt die Ids zurück. */
 const openTrash = async (page: Page, testInfo: TestInfo, names: string[]) => {
@@ -384,6 +384,33 @@ test.describe("messages of a file list", () => {
       answer();
       await confirm.click();
       await expect(page.getByTestId("node-table-status")).toHaveText("„Eins“ nach „Ablage“ verschoben");
+    });
+
+    test("names the folder as it is called now, not as it was when last opened", async ({
+      page,
+    }, testInfo) => {
+      const ids = await openFolder(page, testInfo, ["Ablage", "Eins"]);
+      await page.getByRole("link", { name: "Ablage", exact: true }).click();
+      await expect(page.getByTestId("node-table-empty")).toBeVisible();
+      await page.goBack();
+      await rename(page, "Ablage", "Archiv");
+      await expect(row(page, "Archiv")).toBeVisible();
+      let answer = () => {};
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      await page.route(`**/api/nodes?*${ids.Ablage}*`, async (route) => {
+        await answered;
+        await route.continue();
+      });
+      await rowAction(page, "Eins", "Verschieben");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Ordner Archiv öffnen" }).click();
+      const confirm = dialog.getByRole("button", { name: "Hierher verschieben" });
+      await expect(confirm).toBeDisabled();
+      answer();
+      await confirm.click();
+      await expect(page.getByTestId("node-table-status")).toHaveText("„Eins“ nach „Archiv“ verschoben");
     });
 
     test("long names stay inside the page on a phone", async ({ page }, testInfo) => {
