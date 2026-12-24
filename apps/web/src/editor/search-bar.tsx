@@ -1,4 +1,4 @@
-import type { SearchCommands, SearchQuery, SearchState } from "@schreibzeug/editor-core";
+import type { FindCommands, SearchCommands, SearchQuery, SearchState } from "@schreibzeug/editor-core";
 import { CaseSensitive, ChevronDown, ChevronUp, WholeWord, X } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
@@ -7,7 +7,8 @@ import { Input } from "../ui/input";
 import type { SearchMode } from "./use-search-bar";
 
 export type SearchBarProps = {
-  search: SearchCommands | null;
+  /** A PDF offers finding only (`canReplace` is false then). */
+  search: SearchCommands | FindCommands | null;
   state: SearchState;
   /** "replace" shows the second row; someone who may only look gets "find" only. */
   mode: SearchMode;
@@ -90,7 +91,7 @@ export const SearchBar = ({
   // search that is still waiting runs first.
   const searched = () => {
     if (cancelSearch()) search?.find(query, true);
-    return search;
+    return search && "replace" in search ? search : null;
   };
   const replace = () => searched()?.replace(query, replacement);
   const replaceAll = () => searched()?.replaceAll(query, replacement);
