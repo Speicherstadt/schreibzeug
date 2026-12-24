@@ -197,6 +197,28 @@ describe("jobs that come together", () => {
       text: expect.stringContaining("angehalten"),
     });
   });
+
+  it.each([
+    ["came before the person stopped the assistant", ["Zwei", "Anhalten"]],
+    ["came while the assistant was stopped", ["Anhalten", "Zwei"]],
+  ])("do not run after “Allow again” when they %s", async (_, steps) => {
+    const replaced: string[] = [];
+    const { save, finishNext } = slowSave();
+    await open({ matches: 1, modified: false, save, onReplace: (text) => replaced.push(text) });
+    await send("Eins", "Eins");
+    await click("Erlauben");
+    for (const step of steps) await (step === "Anhalten" ? click(step) : send(step, step));
+    await click("Wieder zulassen");
+    await finishNext();
+    expect(replaced).toEqual(["Eins"]);
+    expect(TestSocket.current.replies[1]).toMatchObject({
+      id: "Zwei",
+      ok: false,
+      text: expect.stringContaining("angehalten"),
+    });
+    await send("Drei", "Drei");
+    expect(replaced).toEqual(["Eins", "Drei"]);
+  });
 });
 
 describe("a job that changes nothing", () => {
