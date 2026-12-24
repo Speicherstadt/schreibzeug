@@ -312,6 +312,8 @@ export const createFakeEngine = (): FakeEngine => {
         put_TextPrItalic: record(calls, "put_TextPrItalic"),
         put_TextPrUnderline: record(calls, "put_TextPrUnderline"),
         put_TextPrFontSize: record(calls, "put_TextPrFontSize"),
+        FontSizeIn: record(calls, "FontSizeIn"),
+        FontSizeOut: record(calls, "FontSizeOut"),
         put_PrAlign: record(calls, "put_PrAlign"),
         put_TextPrStrikeout: record(calls, "put_TextPrStrikeout"),
         put_TextPrFontName: record(calls, "put_TextPrFontName"),
