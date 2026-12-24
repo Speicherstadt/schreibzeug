@@ -25,6 +25,17 @@ const otherPerson = async (browser: Browser, email: string, name: string, files:
 
 const askToDelete = (page: Page, email: string) => choose(page, email, "Konto löschen …");
 
+/** Löscht ein Konto ohne Dateien am Dialog vorbei, wie ein anderer Admin, während er hier offen ist. */
+const deleteElsewhere = async (page: Page, email: string) => {
+  const list: Array<{ id: string; email: string }> = await (
+    await page.request.get("/api/admin/accounts")
+  ).json();
+  const url = `/api/admin/accounts/${list.find((entry) => entry.email === email)?.id}`;
+  const seen = await (await page.request.get(`${url}/contents`)).json();
+  const reply = await page.request.post(`${url}/delete`, { data: { files: { action: "delete", seen } } });
+  expect(reply.ok(), await reply.text()).toBe(true);
+};
+
 test("the dialog says which of two accounts with the same name it deletes", async ({
   page,
   browser,
@@ -258,10 +269,18 @@ test("a failure read in the dialog does not come back on the page after cancelli
   await expect(accountsSection(page).getByRole("alert")).toHaveCount(0);
 });
 
-test("an admin deletes their own account and lands on the sign-in page", async ({ page }, testInfo) => {
+test("an admin deletes their own account and lands on the sign-in page", async ({
+  page,
+  browser,
+}, testInfo) => {
   const admin = credentialsFor(testInfo);
   await signUp(page, admin);
   makeAdmin(admin.email);
+  // Der letzte Admin ließe sich nicht löschen, auch wenn dieser Test allein läuft.
+  const otherEmail = `ben-${admin.email}`;
+  const other = await otherPerson(browser, otherEmail, "Ben Kurz", []);
+  await other.context.close();
+  makeAdmin(otherEmail);
   await page.goto("/settings");
   await askToDelete(page, admin.email);
   const dialog = page.getByRole("dialog", { name: `Konto von ${admin.name} löschen?` });
@@ -349,4 +368,149 @@ test("deleting for good says that versions, shares and links go too", async ({ p
   await expect(page.getByRole("radio", { name: "Endgültig löschen" })).toHaveAccessibleDescription(
     /Versionen, Freigaben und Links/,
   );
+});
+
+test("the focus stays with the accounts when another admin has deleted the account meanwhile", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", []);
+  await ben.context.close();
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  await expect(dialog.getByRole("status").first()).toContainText("Dateien: 0");
+  await deleteElsewhere(page, benEmail);
+  await dialog.getByRole("button", { name: "Konto löschen" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Dieses Konto gibt es nicht.");
+  await expect(accountRow(page, benEmail)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(accountsSection(page)).toBeFocused();
+});
+
+test("the focus stays with the accounts when that comes out only after closing the dialog", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", []);
+  await ben.context.close();
+  const answered = Promise.withResolvers<void>();
+  await page.route("**/api/admin/accounts/*/delete", async (route) => {
+    await answered.promise;
+    await route.continue();
+  });
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  await expect(dialog.getByRole("status").first()).toContainText("Dateien: 0");
+  await deleteElsewhere(page, benEmail);
+  await dialog.getByRole("button", { name: "Konto löschen" }).click();
+  await page.keyboard.press("Escape");
+  await expect(accountMenu(page, benEmail)).toBeFocused();
+  answered.resolve();
+  await expect(accountRow(page, benEmail)).toHaveCount(0);
+  await expect(accountsSection(page)).toBeFocused();
+});
+
+test("a refusal shows at once, not only after the files are counted again", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  await page.route("**/api/admin/accounts/*/delete", (route) =>
+    route.fulfill({ status: 500, json: { error: { kind: "internal", message: "kaputt" } } }),
+  );
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
+  const counted = Promise.withResolvers<void>();
+  await page.route("**/api/admin/accounts/*/contents", async (route) => {
+    await counted.promise;
+    await route.continue();
+  });
+  const confirm = dialog.getByRole("button", { name: "Alles löschen" });
+  await confirm.click();
+  await expect(dialog.getByRole("alert")).toHaveText("kaputt");
+  await expect(dialog.getByText("Das Konto wird gelöscht …")).toHaveCount(0);
+  // Bestätigen geht erst wieder mit den neuen Zahlen.
+  await expect(confirm).toBeDisabled();
+  counted.resolve();
+  await expect(confirm).toBeEnabled();
+});
+
+test("the own account counts as being deleted until the sign-in page is there", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  // Der letzte Admin ließe sich nicht löschen, auch wenn dieser Test allein läuft.
+  const otherEmail = `ben-${admin.email}`;
+  const other = await otherPerson(browser, otherEmail, "Ben Kurz", []);
+  await other.context.close();
+  makeAdmin(otherEmail);
+  const signingOut = Promise.withResolvers<void>();
+  const answered = Promise.withResolvers<void>();
+  await page.route("**/api/auth/sign-out", async (route) => {
+    signingOut.resolve();
+    await answered.promise;
+    await route.continue();
+  });
+  await page.goto("/settings");
+  await askToDelete(page, admin.email);
+  const dialog = page.getByRole("dialog", { name: `Konto von ${admin.name} löschen?` });
+  const confirm = dialog.getByRole("button", { name: "Konto löschen" });
+  await confirm.click();
+  await signingOut.promise;
+  // Das Konto ist schon weg: Es gibt nichts mehr abzubrechen und nichts noch einmal zu löschen.
+  await expect(dialog.getByRole("button", { name: "Abbrechen" })).toHaveCount(0);
+  await expect(confirm).toBeDisabled();
+  answered.resolve();
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test("whoever comes back to the page meanwhile sees that an account is still being deleted", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  const answered = Promise.withResolvers<void>();
+  await page.route("**/api/admin/accounts/*/delete", async (route) => {
+    await answered.promise;
+    await route.continue();
+  });
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
+  await dialog.getByRole("button", { name: "Alles löschen" }).click();
+  await dialog.getByRole("button", { name: "Schließen" }).click();
+  await page.getByRole("link", { name: "Zuletzt" }).first().click();
+  await expect(accountsSection(page)).toHaveCount(0);
+  await page.goBack();
+  await accountMenu(page, benEmail).click();
+  await expect(page.getByRole("menuitem", { name: "Konto löschen …" })).toBeDisabled();
+  answered.resolve();
+  await expect(accountRow(page, benEmail)).toHaveCount(0);
 });
