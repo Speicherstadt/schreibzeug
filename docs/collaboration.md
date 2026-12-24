@@ -255,8 +255,7 @@ the log's length and how often it was cut, which every `schreibzeug:saved` carri
 
 `{"type":"schreibzeug:saved","index":-1,"length":n,"cuts":c}`
 
-The author's editor saves three seconds later, as after any change, and the session stays until a
-version holds what is left.
+The session stays until a version holds what is left.
 
 The length alone would not show this: typing right after the undo puts new changes into the same
 message, and the log may be as long as before. For the same reason a save names the number of cuts
