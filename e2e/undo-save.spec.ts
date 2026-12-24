@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
@@ -260,8 +260,14 @@ for (const editor of [word, sheet]) {
  * Öffnet das Dokument in einem zweiten Editor, dessen Engine sich genau dann anmeldet, wenn auf der
  * ersten Seite gerade `Rückgängig` geklickt ist: Deren Engine sendet das erst später.
  */
-const joinRightAfterUndo = async (page: Page, browser: Browser, testInfo: TestInfo) => {
+const joinRightAfterUndo = async (
+  page: Page,
+  browser: Browser,
+  testInfo: TestInfo,
+  afterUndo: (joined: () => Promise<void>) => Promise<void> = (joined) => joined(),
+) => {
   const undone = Promise.withResolvers<void>();
+  const joined = Promise.withResolvers<void>();
   const joining = Promise.withResolvers<void>();
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.routeWebSocket(/\/api\/collab\//, (socket) => {
@@ -270,6 +276,7 @@ const joinRightAfterUndo = async (page: Page, browser: Browser, testInfo: TestIn
       if ((JSON.parse(String(message)) as { type: string }).type === "auth") {
         joining.resolve();
         await undone.promise;
+        joined.resolve();
       }
       server.send(message);
     });
@@ -280,7 +287,10 @@ const joinRightAfterUndo = async (page: Page, browser: Browser, testInfo: TestIn
   await second.goto(page.url());
   await joining.promise;
   await button(page, "Rückgängig");
-  undone.resolve();
+  await afterUndo(() => {
+    undone.resolve();
+    return joined.promise;
+  });
   await expectEditorReady(second, errors);
   return { page: second, errors };
 };
@@ -309,6 +319,39 @@ for (const editor of [word, sheet, slides, pdf]) {
   });
 }
 
+test("Wer nach dem Rückgängig kurz die Verbindung verliert, nimmt es trotzdem zurück, bevor jemand dazukommt", async ({
+  page,
+  browser,
+}, testInfo) => {
+  // Ihre Leitung reißt ab, bevor die Engine das Rückgängig sendet, und der Server merkt es nicht: Er
+  // lässt Ben auf sie warten. Zurück ist sie mit einer neuen Verbindung.
+  let line: WebSocketRoute | undefined;
+  let down = false;
+  let back = 0;
+  await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+    if (down) return void socket.close();
+    const server = socket.connectToServer();
+    line = socket;
+    let cut = false;
+    socket.onMessage((message) => (cut ? undefined : server.send(message)));
+    socket.onClose(() => {
+      cut = true;
+    });
+  });
+  const { fileId } = await typedAndStored(word, page, testInfo);
+  const ben = await joinRightAfterUndo(page, browser, testInfo, async (joined) => {
+    down = true;
+    await line?.close();
+    await joined();
+    down = false;
+    back = Date.now();
+  });
+  // Ohne ihre neue Verbindung wartete er die ganze Frist ab (joining.ts JOIN_WAIT_MS, 20 s).
+  expect(Date.now() - back).toBeLessThan(15_000);
+  for (const copy of await copiesOf([page, ben.page], () => word.stored(page, fileId)))
+    expect(copy).not.toContain("Weg");
+});
+
 for (const editor of [word, sheet, pdf]) {
   test(`${editor.name}, Rückgängig nach einem schnellen Speichern wird gespeichert, auch wenn jemand dazukommt`, async ({
     page,
@@ -331,8 +374,7 @@ for (const editor of [word, sheet]) {
     page,
     browser,
   }, testInfo) => {
-    // Die letzte Änderung ist von Ben: Dann lässt das Relay niemanden warten (joining.ts waitsFor),
-    // weil Annas Engine nichts aus dem Protokoll zurücknimmt, auch wenn sie wieder allein ist.
+    // Die letzte Änderung ist von Ben, und Anna bearbeitet wieder allein.
     const { errors, fileId, has } = await typedAndStored(editor, page, testInfo);
     const ben = await openAs(browser, page.url(), testInfo);
     await page.bringToFront();
