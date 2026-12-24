@@ -201,7 +201,7 @@ test("two people commenting in the same empty paragraph at once both keep their 
   expect(await storedComments(page, fileId)).toEqual({ placed: [true, true], onDocument: 0 });
 });
 
-// Marken dort übergeht Word, und LibreOffice 24.2 öffnet die Datei mit ihnen nicht.
+// Marken dort übergeht Word (MS-OI29500 2.1.315).
 test("a comment in an empty header stays with the whole document, also when answered and resolved", async ({
   page,
 }, testInfo) => {

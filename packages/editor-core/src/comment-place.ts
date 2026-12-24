@@ -41,8 +41,7 @@ const answering = <T>(place: CanAddComment, answer: boolean, run: () => T): T =>
  * Nummern einer Liste und nur Ansehen entscheidet weiter die Engine. Beim ganzen Dokument bleibt es in
  * Inhaltssteuerelementen: Gesperrte nehmen keinen Kommentar an, und LibreOffice 24.2 öffnet eine Datei
  * nicht, in der eins nur Marken oder ein kommentiertes Bild enthält. Ebenso in leeren Kopfzeilen,
- * Fußzeilen und Notizen: Word übergeht Marken dort (MS-OI29500 2.1.315), und LibreOffice 24.2 öffnet die
- * Datei mit ihnen gar nicht.
+ * Fußzeilen und Notizen: Word übergeht Marken dort (MS-OI29500 2.1.315).
  */
 export const addAtPlace = (document: CommentDocument, add: () => string | null): string | null => {
   if (document.CanAddComment() || isInContentControl(document)) return add();
