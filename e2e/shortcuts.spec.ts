@@ -199,8 +199,23 @@ test.describe("spreadsheet", () => {
 });
 
 test.describe("PDF", () => {
+  /**
+   * Wartet, bis das PDF Klicks annimmt: Solange ein Neuzeichnen ansteht oder das Relay eine Sperre noch
+   * nicht bestätigt hat, verwirft die Engine sie (pdf/src/viewer.js canInteract); nur für Tests.
+   */
+  const waitUntilClickable = async (page: Page) => {
+    const frame = await engineFrame(page);
+    const canInteract = () =>
+      frame.evaluate(() => {
+        type Api = { getDocumentRenderer(): { canInteract(): boolean } };
+        return (window as unknown as { Asc: { editor: Api } }).Asc.editor.getDocumentRenderer().canInteract();
+      });
+    await expect.poll(canInteract).toBe(true);
+  };
+
   /** Ein Punkt der ersten Seite in PDF-Punkten (pdf.spec.ts onPage). */
   const clickPage = async (page: Page, x: number, y: number) => {
+    await waitUntilClickable(page);
     const box = await frameBox(page);
     const scale = (box.width - 180 - 40 - 14) / 595;
     await page.mouse.click(box.x + 200 + x * scale, box.y + 20 + (842 - y) * scale);
@@ -228,8 +243,7 @@ test.describe("PDF", () => {
 
   /**
    * Klickt, bis das Feld ausgefüllt wird (null: bis keins mehr ausgefüllt wird und das Relay geantwortet
-   * hat). Solange die Engine zeichnet oder auf eine Sperre wartet, verwirft sie Klicks
-   * (pdf/src/viewer.js canInteract).
+   * hat). Zwischen dem Warten in clickPage und dem Klick kann noch ein Neuzeichnen beginnen.
    */
   const clickUntilFilling = async (page: Page, name: string | null, x: number, y: number) =>
     expect(async () => {
