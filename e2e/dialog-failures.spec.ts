@@ -156,6 +156,10 @@ const expectBlamed = async ({ dialog, field, send }: Asked, typed: string, says:
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(field).toHaveAccessibleDescription(says);
   await expect(field).toHaveValue(typed);
+  await field.press("End");
+  await field.press("x");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(field).toHaveAttribute("aria-invalid", "false");
 };
 
 test("a name that is taken or not allowed, and an unknown address, stay with their field", async ({
