@@ -147,8 +147,8 @@ People can install Schreibzeug from their server like an app, with a window and 
 the dock or start menu of its own, without the [desktop app](desktop.md): in Chrome or Edge with
 “Install Schreibzeug” in the address bar, in Safari on macOS with “Share → Add to Dock”
 ([Apple](https://support.apple.com/guide/safari/use-web-apps-ibrw9e991864/mac)), on iPhone
-and iPad with “Share → Add to Home Screen”. Firefox can do this only on Windows, from version
-143, by pinning the page to the taskbar
+and iPad with “Share → Add to Home Screen”. In Safari the app gets the Schreibzeug icon. Firefox
+can do this only on Windows, from version 143, by pinning the page to the taskbar
 ([release notes](https://www.firefox.com/en-US/firefox/143.0/releasenotes/)), not when installed
 from the Microsoft Store.
 
