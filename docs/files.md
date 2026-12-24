@@ -149,7 +149,7 @@ for good*. A folder is neither downloaded nor copied. A line above the list
 names the copy, and says when it went into the user's own files because they may not add to the
 folder; moving to the trash and deleting for good are confirmed there too. When a row leaves the list
 this way or by being restored, the focus goes on to the next row, or after the last one to the note that
-the list is empty.
+stands in place of the empty list.
 
 A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
 alert naming the entry, which stays in view while the list scrolls. It goes when it is closed, an
@@ -170,6 +170,7 @@ or, for what others shared, from “Shared with me” down to its folder (`path`
 `GET /search`, `apps/server/src/files/search.ts`, the same path as `GET /nodes` shows).
 A line under the title, which screen readers announce, says how many were found, or that only
 the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed.
+Without a hit, a note in place of the list says that no name contains the term.
 A path too long for the screen is cut at its start, so the folder stays in view.
 Only names are searched, not what is in the files. The local server of the desktop app has
 no search; there the field is left out.
@@ -433,7 +434,8 @@ restore that fails). `e2e/table-messages.spec.ts` checks the messages above a li
 a long list and several requests at once.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
-of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit).
+of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit, the
+focus after the last one).
 Opening from a link: `apps/server/test/import.test.ts` against a Bun server on a free
 port as the other app (allowed origins, redirects, limits, expired links, names) and
 `e2e/open.spec.ts` with a fake archive (`e2e/fake-archive.ts`), including signing in
