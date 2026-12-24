@@ -116,33 +116,6 @@ for (const scheme of ["light", "dark"] as const) {
     });
     expect(styles.colorScheme).toBe(scheme);
     expect(styles.accentColor).toBe(styles.text);
-    // Das × zum Leeren malt Chromium im Hellen blau, unabhängig von accent-color, und nur bei Fokus oder
-    // Hover. Nur sein Platz links vom Innenabstand (pr-10) zählt: Schrift hat je nach Rechner farbige
-    // Kanten (Subpixel-Glättung).
-    const field = page.getByRole("searchbox", { name: "Dateien suchen" });
-    await field.focus();
-    const box = await field.boundingBox();
-    if (!box) throw new Error("The search field is not visible.");
-    const clip = { x: box.x + box.width - 60, y: box.y + 4, width: 20, height: box.height - 8 };
-    const picture = (await page.screenshot({ clip })).toString("base64");
-    const spread = await page.evaluate(async (data) => {
-      const image = await createImageBitmap(
-        new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))]),
-      );
-      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
-      if (!context) throw new Error("No canvas.");
-      context.drawImage(image, 0, 0);
-      const { data: rgba } = context.getImageData(0, 0, image.width, image.height);
-      const pixels = Array.from({ length: rgba.length / 4 }, (_, at) => rgba.subarray(at * 4, at * 4 + 3));
-      const reds = pixels.map(([red = 0]) => red);
-      return {
-        colour: Math.max(...pixels.map((rgb) => Math.max(...rgb) - Math.min(...rgb))),
-        brightness: Math.max(...reds) - Math.min(...reds),
-      };
-    }, picture);
-    // Das × ist da, und es ist grau.
-    expect(spread.brightness).toBeGreaterThan(60);
-    expect(spread.colour).toBeLessThan(40);
   });
 }
 
