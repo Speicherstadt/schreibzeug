@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openPdfContextMenu } from "../src/pdf-context-menu";
+import { leaveThumbnailsWithTab, openPdfContextMenu } from "../src/pdf-context-menu";
 
 const COMMON = 0;
 const THUMBNAILS = 1;
@@ -8,10 +8,13 @@ type Situation = {
   field?: { rect: number[]; page: number };
   marked?: Array<{ page: number; quads: number[][] }>;
   thumbnails?: object;
+  place?: (x: number, y: number, page: number) => { X: number; Y: number };
 };
 
+const below = (x: number, y: number, page: number) => ({ X: x, Y: y + page * 1000 });
+
 /** Eine Ansicht von 1000 × 600 neben der Vorschau; ein Punkt der Seite n liegt n × 1000 weiter unten. */
-const menuIn = ({ field, marked = [], thumbnails }: Situation) => {
+const menuIn = ({ field, marked = [], thumbnails, place = below }: Situation) => {
   const menus: unknown[] = [];
   const places: Record<string, object> = {
     editor_sdk: { left: 180, top: 10, width: 1000, height: 600 },
@@ -21,9 +24,7 @@ const menuIn = ({ field, marked = [], thumbnails }: Situation) => {
     document: { getElementById: (id: string) => ({ getBoundingClientRect: () => places[id] }) },
     Asc: { c_oAscPdfContextMenuTypes: { Common: COMMON, Thumbnails: THUMBNAILS } },
     AscCommon: { AscBrowser: { retinaPixelRatio: 2 } },
-    AscPDF: {
-      GetGlobalCoordsByPageCoords: (x: number, y: number, page: number) => ({ X: x, Y: y + page * 1000 }),
-    },
+    AscPDF: { GetGlobalCoordsByPageCoords: place },
   };
   const api = {
     getPDFDoc: () => ({
@@ -50,6 +51,14 @@ describe("openPdfContextMenu", () => {
     ]);
   });
 
+  it("opens it below the field on a turned page as well", () => {
+    // Um 90° gedreht: Was auf der Seite nach unten geht, geht im Fenster nach links.
+    const turned = (x: number, y: number) => ({ X: 500 - y, Y: x });
+    expect(menuIn({ field: { rect: [100, 50, 300, 70], page: 0 }, place: turned })).toEqual([
+      { Type: COMMON, X_abs: 430, Y_abs: 300 },
+    ]);
+  });
+
   it("opens it at the end of the marked text", () => {
     const line = (y: number) => [10, y, 90, y, 10, y + 12, 90, y + 12];
     expect(menuIn({ marked: [{ page: 0, quads: [line(100), line(120)] }] })).toEqual([
@@ -70,5 +79,32 @@ describe("openPdfContextMenu", () => {
       getDrawingPage: (page: number) => ({ pageRect: { x: 40, y: page * 200 } }),
     };
     expect(menuIn({ thumbnails })).toEqual([{ Type: THUMBNAILS, X_abs: 20 - 180 + 20, Y_abs: 150 + 20 }]);
+  });
+});
+
+describe("leaveThumbnailsWithTab", () => {
+  /** Ob die Vorschau nach der Taste noch gilt, bei diesen Feldern im PDF. */
+  const after = (init: Partial<KeyboardEvent>, hidden: boolean[]) => {
+    const thumbnails = { isInFocus: true };
+    const widgets = hidden.map((value) => ({ IsHidden: () => value }));
+    const api = { getPDFDoc: () => ({ widgets, Viewer: { thumbnails } }) };
+    const win = {
+      addEventListener: (_type: string, listener: (event: KeyboardEvent) => void) =>
+        listener(init as KeyboardEvent),
+    };
+    leaveThumbnailsWithTab(win as never, api as never);
+    return thumbnails.isInFocus;
+  };
+
+  it("leaves them for a field, forwards and backwards", () => {
+    expect(after({ key: "Tab" }, [true, false])).toBe(false);
+    expect(after({ key: "Tab", shiftKey: true }, [false])).toBe(false);
+  });
+
+  it("stays when there is no field to go to, or with another key", () => {
+    expect(after({ key: "Tab" }, [])).toBe(true);
+    expect(after({ key: "Tab" }, [true])).toBe(true);
+    expect(after({ key: "Tab", ctrlKey: true }, [false])).toBe(true);
+    expect(after({ key: "Delete" }, [false])).toBe(true);
   });
 });

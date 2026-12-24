@@ -116,6 +116,8 @@ export interface PdfThumbnails {
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
+  /** Alle Formularfelder, durch die Tab führt; versteckte überspringt die Engine. */
+  widgets: Array<{ IsHidden(): boolean }>;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
@@ -241,8 +243,6 @@ export interface PdfWindow extends EngineWindow {
   /** common/editorscommon.js CreateGUID: the name of a new annotation. */
   AscCommon: EngineWindow["AscCommon"] & {
     CreateGUID(): string;
-    /** common/browser.js: Gerätepixel je CSS-Pixel. */
-    AscBrowser: { retinaPixelRatio: number };
   };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;

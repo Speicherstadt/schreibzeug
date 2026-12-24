@@ -31,14 +31,41 @@ const workedAt = (win: PdfWindow, api: PdfEngineApi): Point | null => {
   const { activeForm, mouseDownAnnot, Viewer } = api.getPDFDoc();
   const active = activeForm ?? mouseDownAnnot;
   if (active) {
-    const [left, , , bottom] = active.GetRect();
-    return onPage(left, bottom, active.GetPage());
+    // Auf einer gedrehten Seite ist unten eine andere Ecke, daher alle vier.
+    const [left, top, right, bottom] = active.GetRect();
+    const page = active.GetPage();
+    const corners = [left, right].flatMap((x) => [onPage(x, top, page), onPage(x, bottom, page)]);
+    return { x: Math.min(...corners.map(({ x }) => x)), y: Math.max(...corners.map(({ y }) => y)) };
   }
   const marked = Viewer.file.isSelectionUse() ? Viewer.file.getSelectionQuads().at(-1) : undefined;
   const last = marked?.quads.at(-1);
   // Je Zeile acht Zahlen: oben links, oben rechts, unten links, unten rechts (pdf/src/file.js).
   return marked && last ? onPage(last[6], last[7], marked.page) : null;
 };
+
+/**
+ * Sagt der Engine, dass wieder auf den Seiten gearbeitet wird. Selbst merkt sie das nur bei einem Klick
+ * dorthin (pdf/src/viewer.js onMouseDown); bis dahin gälten Entf und das Kontextmenü der ganzen Seite, die
+ * in der Vorschau gewählt ist.
+ */
+export const leaveThumbnails = (api: PdfEngineApi): void => {
+  const { thumbnails } = api.getPDFDoc().Viewer;
+  if (thumbnails) thumbnails.isInFocus = false;
+};
+
+/**
+ * Tab führt aus der Vorschau in ein Formularfeld (pdf/src/document.js SelectNextForm). Das gilt schon mit der
+ * Taste: Aktiv wird das Feld erst, wenn seine Schrift geladen ist.
+ */
+export const leaveThumbnailsWithTab = (win: Pick<Window, "addEventListener">, api: PdfEngineApi): void =>
+  win.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Tab" || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (api.getPDFDoc().widgets.some((field) => !field.IsHidden())) leaveThumbnails(api);
+    },
+    true,
+  );
 
 /**
  * Öffnet das Kontextmenü mit der Tastatur. Die Engine kennt im PDF nur den Rechtsklick

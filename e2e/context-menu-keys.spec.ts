@@ -203,46 +203,39 @@ for (const deviceScaleFactor of [1, 2])
     });
   });
 
-test("opens it in a PDF at the text box or field in use, also after a click on a thumbnail", async ({
-  page,
-}, testInfo) => {
-  const engineErrors = await open(page, testInfo, "formular.pdf");
-  const pageItem = contextMenu(page).getByRole("menuitem", { name: "Nach rechts drehen" });
-  const expectPageMenu = async (shown: boolean) => {
-    await page.keyboard.press("Shift+F10");
-    await expect(contextMenu(page)).toBeVisible();
-    const box = await contextMenu(page).boundingBox();
+for (const { way, enter } of [
+  { way: "Tab into a field", enter: (page: Page) => page.keyboard.press("Tab") },
+  {
+    way: "a new text box",
+    enter: (page: Page) =>
+      page
+        .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+        .getByRole("button", { name: "Textfeld", exact: true })
+        .click(),
+  },
+])
+  test(`works on the page again after ${way}, not on the page chosen in the thumbnails`, async ({
+    page,
+  }, testInfo) => {
+    const engineErrors = await open(page, testInfo, "formular.pdf");
     const view = await frame(page).boundingBox();
-    if (!box || !view) throw new Error("The context menu is not visible.");
-    expect(box.x < view.x + THUMBNAILS).toBe(shown);
-    await expect(pageItem).toHaveCount(shown ? 1 : 0);
-    await page.keyboard.press("Escape");
-    await expect(engineInput(page)).toBeFocused();
-  };
-  const clickThumbnail = async () => {
+    if (!view) throw new Error("The engine frame is not visible.");
     await frame(page).click({ position: { x: 90, y: 100 } });
     await expect(engineInput(page)).toBeFocused();
-  };
+    expect((await menuPlace(page, "Shift+F10")).x).toBeLessThan(view.x + THUMBNAILS);
 
-  await clickThumbnail();
-  await expectPageMenu(true);
-  await page.keyboard.press("Tab");
-  await expectPageMenu(false);
+    await enter(page);
+    await expect(engineInput(page)).toBeFocused();
+    await page.keyboard.type("Hallo");
+    expect((await menuPlace(page, "Shift+F10")).x).toBeGreaterThan(view.x + THUMBNAILS);
 
-  await clickThumbnail();
-  await page
-    .getByRole("toolbar", { name: "PDF-Werkzeuge" })
-    .getByRole("button", { name: "Textfeld", exact: true })
-    .click();
-  await page.keyboard.type("Hallo");
-  await expectPageMenu(false);
-  // Aus demselben Grund löschte Entf hier die ganze Seite statt eines Zeichens.
-  await page.keyboard.press("Home");
-  await page.keyboard.press("Delete");
-  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
-  await expect(page.getByTestId("pdf-position")).toHaveText("Seite 1 von 2");
-  expect(engineErrors()).toEqual([]);
-});
+    // Aus demselben Grund löschte Entf hier die ganze Seite statt eines Zeichens.
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Delete");
+    await save(page);
+    await expect(page.getByTestId("pdf-position")).toHaveText("Seite 1 von 2");
+    expect(engineErrors()).toEqual([]);
+  });
 
 /** Eine kleine Änderung je Editor, damit es eine Version davor gibt. */
 const CHANGES: Array<{ name: string; change: (page: Page) => Promise<unknown> }> = [

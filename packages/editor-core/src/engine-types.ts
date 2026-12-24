@@ -471,6 +471,8 @@ export interface EngineWindow extends Window {
      * while it runs, also after Strg+Alt+Z, which the engine handles itself.
      */
     EditorActionSpeaker?: { isLanched: boolean };
+    /** common/browser.js: Gerätepixel je CSS-Pixel. */
+    AscBrowser: { retinaPixelRatio: number };
   };
 }
 
@@ -623,7 +625,10 @@ export interface EngineAutoFilterValue {
   asc_setVisible(visible: boolean): void;
 }
 
-/** common/commonDefines.js `asc_CRect`: ein Rechteck im Gitter, in CSS-Pixeln. */
+/** Was `asc_onContextMenu` der Tabelle mitgibt: das Mausereignis, oder ein Tastenereignis ohne Punkt. */
+export type CellContextMenuEvent = { clientX?: number; clientY?: number } | undefined;
+
+/** common/commonDefines.js `asc_CRect`: ein Rechteck im Gitter. */
 export interface EngineCellRect {
   asc_getX(): number;
   asc_getY(): number;
@@ -667,7 +672,7 @@ export type CellEventArgs = CommonEventArgs & {
   /** cell/view/WorkbookView.js: the zoom as a factor, 1 for 100 %. */
   asc_onZoomChanged: [zoom: number];
   /** A right click in the grid, with the mouse event (cell/view/WorkbookView.js onContextMenu). */
-  asc_onContextMenu: [event: { clientX: number; clientY: number } | undefined, type?: number];
+  asc_onContextMenu: [event: CellContextMenuEvent, type?: number];
   /** common/apiBase.js sync_setSearchCurrent, called by WorkbookView.js. */
   asc_onSetSearchCurrent: [current: number, total: number];
   /** How many cells were found and replaced (WorkbookView.js replaceCellText). */
@@ -747,7 +752,7 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   asc_Paste(): boolean | undefined;
   /** The zoom as a factor, 1 for 100 %. */
   asc_getZoom(): number;
-  /** Die aktive Zelle, oder ein gewähltes Objekt als Punkt, ab der Ecke des Gitters. */
+  /** Die aktive Zelle in CSS-Pixeln, oder ein gewähltes Objekt als Punkt in Gerätepixeln, ab der Ecke des Gitters. */
   asc_getActiveCellCoord(): EngineCellRect;
   asc_setZoom(zoom: number): void;
   /** The number of matches; selects the next (or previous) one. */

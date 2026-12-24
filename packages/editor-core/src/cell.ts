@@ -205,17 +205,22 @@ const cellBinding: EditorBinding<
       });
     });
     const gridCorner = () =>
-      win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? { left: 0, top: 0 };
+      win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? {
+        left: 0,
+        top: 0,
+        width: 0,
+        height: 0,
+      };
     const filter = createListeners<FilterRequest>();
     api.asc_registerCallback("asc_onSetAFDialog", (config) => {
       filter.emit(toFilterRequest(config, api, win.Asc, gridCorner()));
     });
     const contextMenu = createListeners<ContextMenuRequest>();
+    const menuAtCell = () => cellContextMenuAt(api, gridCorner(), win.AscCommon.AscBrowser.retinaPixelRatio);
     api.asc_registerCallback("asc_onContextMenu", (event) => {
-      const request = toCellContextMenuRequest(event);
-      if (request) contextMenu.emit(request);
+      if (event) contextMenu.emit(toCellContextMenuRequest(event) ?? menuAtCell());
     });
-    onContextMenuKey(win, () => contextMenu.emit(cellContextMenuAt(api, gridCorner())));
+    onContextMenuKey(win, () => contextMenu.emit(menuAtCell()), [NAME_BOX_ID, FORMULA_INPUT_ID]);
     return {
       view: createCellViewCommands(api),
       search: createCellSearchCommands(api, win, () =>

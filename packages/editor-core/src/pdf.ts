@@ -13,7 +13,7 @@ import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
-import { openPdfContextMenu } from "./pdf-context-menu";
+import { leaveThumbnails, leaveThumbnailsWithTab, openPdfContextMenu } from "./pdf-context-menu";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -164,7 +164,10 @@ export const createPdfCommands = (
     startTool(win, api, tool, color);
     dispatch({ type: "tool", value: tool });
   },
-  addTextBox: () => api.AddFreeTextAnnot(win.AscPDF.FREE_TEXT_INTENT_TYPE.freeText),
+  addTextBox: () => {
+    leaveThumbnails(api);
+    api.AddFreeTextAnnot(win.AscPDF.FREE_TEXT_INTENT_TYPE.freeText);
+  },
   applyRedactions: () => api.ApplyRedact(),
   hasRedactions: () => api.HasRedact(),
   undo: () => api.Undo(),
@@ -336,6 +339,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
     onContextMenuKey(win, () => openPdfContextMenu(win, api));
+    leaveThumbnailsWithTab(win, api);
     preloadTypingFonts(win, api);
     api.asc_showComments();
     api.Resize();

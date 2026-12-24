@@ -452,6 +452,7 @@ export const createFakeEngine = (): FakeEngine => {
     },
     AscCommon: {
       offlineMode: "_offline_",
+      AscBrowser: { retinaPixelRatio: 1 },
       align_Right: 0,
       align_Left: 1,
       align_Center: 2,
