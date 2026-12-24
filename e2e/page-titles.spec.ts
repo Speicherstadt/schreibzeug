@@ -1,0 +1,88 @@
+import { join } from "node:path";
+import { expect, type Page, test } from "@playwright/test";
+import {
+  collectErrors,
+  credentialsFor,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  signUp,
+  upload,
+} from "./app";
+
+/** Der Titel des Tabs sagt, wo man ist (WCAG 2.4.2, #190). Die Gastseite prüft sign-link.spec.ts. */
+
+const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
+
+const area = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name, exact: true }).click();
+
+test("every file page names itself in the tab", async ({ page }, testInfo) => {
+  const folder = await openOwnFolder(page, testInfo);
+  await expect(page).toHaveTitle(`${folder} – Schreibzeug`);
+  for (const { link, title } of [
+    { link: "Meine Dateien", title: "Meine Dateien" },
+    { link: "Zuletzt", title: "Zuletzt" },
+    { link: "Für mich freigegeben", title: "Für mich freigegeben" },
+    { link: "Papierkorb", title: "Papierkorb" },
+    { link: "Einstellungen", title: "Einstellungen" },
+  ]) {
+    await area(page, link);
+    await expect(page).toHaveTitle(`${title} – Schreibzeug`);
+  }
+  await page.goto("/search?q=hello");
+  await expect(page).toHaveTitle("Suche nach „hello“ – Schreibzeug");
+  await page.goto("/gibt-es-nicht");
+  await expect(page).toHaveTitle("Seite nicht gefunden – Schreibzeug");
+});
+
+test("an editor has the file's name, also after renaming, an older version its number", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  const folder = await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  await expect(page).toHaveTitle("hello.docx – Schreibzeug");
+
+  const name = page.getByRole("textbox", { name: "Dateiname" });
+  await name.fill("Brief");
+  await name.press("Enter");
+  await expect(page).toHaveTitle("Brief.docx – Schreibzeug");
+
+  const fileId = openFileId(page);
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await page.keyboard.type("Neu ");
+  await save(page);
+  await page.goto(`/edit/${fileId}?version=1`);
+  await expect(page).toHaveTitle("Brief.docx, Version 1 – Schreibzeug");
+  await page.goto(`/edit/${fileId}`);
+  await expect(page).toHaveTitle("Brief.docx – Schreibzeug");
+
+  // „Zurück“ zur Dateiliste nimmt den Dateinamen wieder weg.
+  await page.getByRole("button", { name: "Zurück", exact: true }).click();
+  await expect(page).toHaveTitle(`${folder} – Schreibzeug`);
+});
+
+test("the pages without a session have titles, also in English", async ({ page, browser }, testInfo) => {
+  await page.goto("/login");
+  await expect(page).toHaveTitle("Anmelden – Schreibzeug");
+  await page.goto("/login?mode=signUp");
+  await expect(page).toHaveTitle("Konto anlegen – Schreibzeug");
+  await page.goto("/invite/gibt-es-nicht");
+  await expect(page).toHaveTitle("Einladung – Schreibzeug");
+  await page.goto("/reset/gibt-es-nicht");
+  await expect(page).toHaveTitle("Neues Passwort – Schreibzeug");
+
+  const context = await browser.newContext({ locale: "en-US" });
+  const english = await context.newPage();
+  await english.goto("/login");
+  await expect(english).toHaveTitle("Sign in – Schreibzeug");
+  await signUp(english, credentialsFor(testInfo));
+  await english.goto("/settings");
+  await expect(english).toHaveTitle("Settings – Schreibzeug");
+  await english.goto("/open");
+  await expect(english).toHaveTitle("Open file – Schreibzeug");
+  await context.close();
+});
