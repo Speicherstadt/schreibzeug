@@ -76,28 +76,61 @@ test("an invalid name for a file from a template is described by its message", a
   await expectDescribed(dialog, field, "Der Name enthält ein unzulässiges Zeichen.");
 });
 
-for (const scheme of ["light", "dark"] as const)
-  test(`the main button of a dialog has an edge in forced colours, and its size without (${scheme})`, async ({
+/** Wie ein Knopf oder Link dasteht: ob man seinen Rand sieht, wie weit die Schrift davon weg ist, wie hoch er ist. */
+const lookOf = (element: Locator) =>
+  element.evaluate((node) => {
+    const { borderLeftWidth, borderLeftColor, paddingLeft, backgroundColor } = getComputedStyle(node);
+    const edge = Number.parseFloat(borderLeftWidth);
+    return {
+      // Durchsichtig oder in der Farbe der Fläche sieht man den Rand nicht.
+      edgeSeen: edge > 0 && borderLeftColor !== "rgba(0, 0, 0, 0)" && borderLeftColor !== backgroundColor,
+      inset: edge + Number.parseFloat(paddingLeft),
+      height: node.getBoundingClientRect().height,
+    };
+  });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the main button of a dialog has an edge in forced colours, and its size without (${colorScheme})`, async ({
     page,
   }, testInfo) => {
-    await page.emulateMedia({ colorScheme: scheme });
+    await page.emulateMedia({ colorScheme });
     await signUp(page, credentialsFor(testInfo));
     await page.goto("/");
     await page.getByRole("button", { name: "Neuer Ordner" }).click();
     const button = page.getByRole("dialog").getByRole("button", { name: "Anlegen" });
-    const look = () =>
-      button.evaluate((node) => {
-        const { borderLeftWidth, borderLeftColor, paddingLeft, backgroundColor } = getComputedStyle(node);
-        const edge = Number.parseFloat(borderLeftWidth);
-        return {
-          // Durchsichtig oder in der Farbe der Fläche sieht man den Rand nicht.
-          edgeSeen: edge > 0 && borderLeftColor !== "rgba(0, 0, 0, 0)" && borderLeftColor !== backgroundColor,
-          // Vom Rand des Knopfs bis zur Schrift.
-          inset: edge + Number.parseFloat(paddingLeft),
-          height: node.getBoundingClientRect().height,
-        };
-      });
-    expect(await look()).toEqual({ edgeSeen: false, inset: 16, height: 36 });
-    await page.emulateMedia({ colorScheme: scheme, forcedColors: "active" });
-    await expect.poll(look).toEqual({ edgeSeen: true, inset: 16, height: 36 });
+    expect(await lookOf(button)).toEqual({ edgeSeen: false, inset: 16, height: 36 });
+    await page.emulateMedia({ colorScheme, forcedColors: "active" });
+    await expect.poll(() => lookOf(button)).toEqual({ edgeSeen: true, inset: 16, height: 36 });
   });
+
+  test(`the current place in the navigation can be told in forced colours (${colorScheme})`, async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ colorScheme });
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/recent");
+    const current = page.getByRole("navigation").getByRole("link", { name: "Zuletzt" });
+    const other = page.getByRole("navigation").getByRole("link", { name: "Papierkorb" });
+    expect(await lookOf(current)).toEqual({ edgeSeen: false, inset: 10, height: 36 });
+    await page.emulateMedia({ colorScheme, forcedColors: "active" });
+    await expect.poll(() => lookOf(current)).toEqual({ edgeSeen: true, inset: 10, height: 36 });
+    expect(await lookOf(other)).toEqual({ edgeSeen: false, inset: 10, height: 36 });
+  });
+}
+
+test("the main link of an invitation has an edge in forced colours, and its size without", async ({
+  page,
+}, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  const folder = await page.request.post("/api/folders", { data: { parentId: null, name: "Projekt" } });
+  const { id } = (await folder.json()) as { id: string };
+  const invite = await page.request.post(`/api/nodes/${id}/invites`, { data: { role: "view", days: 7 } });
+  expect(invite.ok(), await invite.text()).toBe(true);
+  const { token } = (await invite.json()) as { token: string };
+  await page.context().clearCookies();
+  await page.goto(`/invite/${token}`);
+  const link = page.getByRole("link", { name: "Konto anlegen" });
+  expect(await lookOf(link)).toEqual({ edgeSeen: false, inset: 16, height: 36 });
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect.poll(() => lookOf(link)).toEqual({ edgeSeen: true, inset: 16, height: 36 });
+});
