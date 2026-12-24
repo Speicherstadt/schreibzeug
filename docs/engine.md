@@ -720,6 +720,11 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   (`config["id-input"]`, `document.getElementById`), so the formula bar belongs to the
   frame page (`engine/frame/editor/cell/main/index.html`), with the name box next to it. The name box shows
   `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`.
+- **Focus after the formula bar.** Once a cell is no longer edited in the bar (`asc_onEditCell` with `editEnd` or
+  `editInCell`), or the sheet is clicked while the name box has the focus, the focus goes to the engine's input
+  (`src/cell-focus.ts`). The engine tries to do so itself, but focuses `#editor_sdk`, which takes no focus
+  (`cell/view/WorkbookView.js` `_setEditorFocus`). Left in the bar, the next entry would be lost: editing starts
+  there only with a `focus` event. On a phone the field just loses the focus, so that the on-screen keyboard closes.
 - **German regional format.** `asc_setLocale(0x0407)` before loading: decimal comma, `;` between
   function arguments. Function names stay English (`SUM`), because without a translation file the engine
   has no German names.
