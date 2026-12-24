@@ -303,7 +303,9 @@ The engine sends about a second after the last key (`word/api.js` `_autoSaveInne
 the copy as it is. If someone types, saves and undoes within that second, the engine sends nothing and
 the relay never hears of it, while the newest version still holds the text. So a copy notes where the
 log stood if it was ahead of it (`unsentAt` in `session-progress.ts`); if the engine then has nothing
-to send and the log has not moved, the document counts as changed and is saved again.
+to send and the log has not moved, the document counts as changed and is saved again. The same goes
+if the engine has sent the text meanwhile and then cuts it again: the log is back where the copy
+noted it, only with one more cut.
 
 ## Restarting the server { #restarting-the-server }
 

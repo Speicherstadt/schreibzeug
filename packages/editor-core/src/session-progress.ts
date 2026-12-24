@@ -102,8 +102,17 @@ export const readProgress = (progress: SessionProgress, json: string): SessionPr
   }
 };
 
-/** Whether the session holds changes no stored version has. */
-export const isAhead = (progress: SessionProgress): boolean => progress.seen > progress.saved;
+/**
+ * Whether the version stored from here holds changes that the engine sent only after it and an undo has
+ * cut from the log since. The relay counts for a version what it had got by then, so its count fits
+ * again; only this editor knows better. Once stored anew, `unsentAt` is gone.
+ */
+const holdsCut = ({ seen, cuts, unsentAt }: SessionProgress): boolean =>
+  unsentAt?.seen === seen && unsentAt.cuts !== cuts;
+
+/** Whether the session holds changes no stored version has, or lacks some the newest one has. */
+export const isAhead = (progress: SessionProgress): boolean =>
+  progress.seen > progress.saved || holdsCut(progress);
 
 /**
  * Whether the log has not moved since a version was stored from here with changes it does not have.
