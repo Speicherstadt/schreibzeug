@@ -900,6 +900,7 @@
   "editor_header_menu": "Menu",
   "editor_header_tools": "Tools",
   "file_title_label": "File name",
+  "file_title_failed": "Not renamed: {reason}",
   "link_dialog_edit_title": "Edit link",
   "link_dialog_insert_title": "Insert link",
   "link_dialog_address": "Address",

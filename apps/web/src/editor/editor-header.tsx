@@ -18,7 +18,6 @@ import type { MenuItem } from "../ui/menu";
 import { type Menu, MenuBar } from "../ui/menu-bar";
 import { useToolbarFocus } from "../ui/return-focus";
 import { attachRovingToolbars } from "../ui/roving-toolbar";
-import { useNotice } from "../ui/use-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
 import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
@@ -134,7 +133,8 @@ export const EditorHeader = ({
   toolbar,
 }: EditorHeaderProps) => {
   const [dialog, setDialog] = useState<"shortcuts" | "about" | null>(null);
-  const [renameError, setRenameError] = useNotice();
+  // Bleibt anders als ein Hinweis stehen, solange der Name im Feld nicht gespeichert ist: Sonst sähe er so aus.
+  const [renameError, setRenameError] = useState<string | null>(null);
   const message = notice ?? renameError;
   const [toolsOpen, setToolsOpen] = useState(false);
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).

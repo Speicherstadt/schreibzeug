@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import { FOCUS_RING } from "../ui/focus-ring";
 
@@ -12,29 +13,34 @@ export type FileTitleProps = {
   name: string;
   /** Stores a new name; absent when the user may not rename. Rejects with the reason. */
   onRename?: ((name: string) => Promise<unknown>) | undefined;
-  onError: (message: string) => void;
+  /** Why the name in the field is not stored; null once it is, or the field shows the stored one again. */
+  onError: (message: string | null) => void;
 };
 
 /**
  * The file's name at the top, editable in place as in Google Docs: Enter or leaving the field
- * renames, Escape goes back. The extension stays as it is.
+ * renames, Escape goes back. A name that could not be stored stays in the field, to try again. The
+ * extension stays as it is.
  */
 export const FileTitle = ({ name, onRename, onError }: FileTitleProps) => {
   const [base, extension] = splitExtension(name);
   const [draft, setDraft] = useState(base);
-  useEffect(() => setDraft(base), [base]);
+  useEffect(() => {
+    setDraft(base);
+    onError(null);
+  }, [base, onError]);
 
   if (!onRename) {
     return <h1 className="m-0 truncate text-[15px] font-semibold">{base}</h1>;
   }
   const commit = async () => {
     const next = draft.trim();
+    onError(null);
     if (!next || next === base) return setDraft(base);
     try {
       await onRename(`${next}${extension}`);
     } catch (error) {
-      setDraft(base);
-      onError(error instanceof Error ? error.message : String(error));
+      onError(m.file_title_failed({ reason: messageOf(error) }));
     }
   };
   return (
