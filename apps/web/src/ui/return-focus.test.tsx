@@ -143,6 +143,35 @@ describe("useReturnFocus", () => {
     expect(focusDocument).not.toHaveBeenCalled();
   });
 
+  it("leaves a loaded document alone behind another dialog", async () => {
+    const focusDocument = vi.fn();
+    await show(false, null);
+    closeDialog();
+    vi.spyOn(document, "querySelector").mockReturnValue(document.createElement("dialog"));
+    await show(false, focusDocument);
+    expect(focusDocument).not.toHaveBeenCalled();
+  });
+
+  it("leaves a loaded document alone while the person is on the host page", async () => {
+    const focusDocument = vi.fn();
+    vi.spyOn(window, "parent", "get").mockReturnValue({} as Window & typeof globalThis);
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    await show(false, null);
+    closeDialog();
+    await show(false, focusDocument);
+    expect(focusDocument).not.toHaveBeenCalled();
+  });
+
+  it("forgets the closed dialog once the document was loaded", async () => {
+    const focusDocument = vi.fn();
+    await show(false, null);
+    closeDialog();
+    await show(false, focusDocument);
+    await show(false, null);
+    await show(false, focusDocument);
+    expect(focusDocument).toHaveBeenCalledTimes(1);
+  });
+
   it("forgets the button once someone went into the document while the search bar stayed open", async () => {
     const focusDocument = vi.fn();
     const frame = document.createElement("iframe");
