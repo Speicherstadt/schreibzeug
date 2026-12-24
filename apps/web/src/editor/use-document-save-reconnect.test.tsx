@@ -43,6 +43,16 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
     expect(saving.failure).toBeNull();
   });
 
+  it("nennt einen Fehler der Engine beim Namen, nicht als fehlendes Netz", async () => {
+    const save = vi.spyOn(editor, "save").mockRejectedValue(new TypeError("Cannot read properties of null"));
+    await show(true);
+    await act(async () => {
+      await saving.save();
+    });
+    expect(saving.failure).toBe("Nicht gespeichert: Cannot read properties of null");
+    save.mockRestore();
+  });
+
   it("behält einen Fehler, solange die Verbindung steht", async () => {
     store.mockRejectedValue(new Error("voll"));
     await show(true);
@@ -101,14 +111,18 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
     }
   });
 
-  it("rät zu einer Kopie, wenn der Server wegbleibt: Neu geladen ist der Rest weg", async () => {
+  // Ohne Antwort, und mit einer vom Proxy, während der Server neu startet.
+  it.each([
+    [new TypeError("Failed to fetch"), "Der Server ist nicht erreichbar."],
+    [new Error("HTTP 502"), "HTTP 502"],
+  ])("rät zu einer Kopie, wenn der Rest nicht ankommt: Neu geladen ist er weg (%s)", async (error, reason) => {
     engine.ended = true;
     try {
-      store.mockRejectedValue(new TypeError("Failed to fetch"));
+      store.mockRejectedValue(error);
       await show(true, false);
       await act(async () => vi.advanceTimersByTimeAsync(1));
       expect(saving.failure).toBe(
-        "Nicht gespeichert: keine Verbindung. Lade eine Kopie herunter, dann die Seite neu.",
+        `Nicht gespeichert. Lade eine Kopie herunter, dann die Seite neu. Grund: ${reason}`,
       );
     } finally {
       engine.ended = false;

@@ -228,6 +228,18 @@ describe("joinSession", () => {
     }
   });
 
+  it("opens nothing any more once closed, also when a retry was already due", async () => {
+    const sockets = fakeSockets();
+    const timers = manualTimers();
+    const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
+    sockets.receive(session(1));
+    const channel = await joining;
+    sockets.drop();
+    channel.close();
+    timers.runAll();
+    expect(sockets.opened).toHaveLength(1);
+  });
+
   it("fails when the relay cannot be reached", async () => {
     const sockets = fakeSockets();
     const timers = manualTimers();
