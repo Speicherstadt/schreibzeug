@@ -28,6 +28,10 @@ limits that are described below.
 - **After the search bar, a dialog, a menu or a toolbar button** the focus is back in the document, so
   typing goes on there; what was used with the keyboard keeps the focus or gets it back. On a touch screen
   the document only gets it after Escape, because the on-screen keyboard would open.
+- **A question before something with consequences**, such as emptying the trash or locking an account, has
+  those consequences as the dialog's description, so a screen reader can read them out when it opens, with the
+  focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as in the
+  [ARIA alert dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/).
 - **Toolbars** are one Tab stop each, as the
   [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
   the last button used, the arrow keys, Home and End go along the buttons; lists like
@@ -89,7 +93,8 @@ errors and of the address field's border and placeholder. It allows no Tailwind
 
 `e2e/field-errors.spec.ts` checks in three dialogs that an invalid field is described by its message, so
 that it is read out again on coming back to the field, and that main buttons and the current place in the
-navigation have a visible edge in forced colours (the contrast mode of the system).
+navigation have a visible edge in forced colours (the contrast mode of the system). `e2e/trash.spec.ts`,
+`e2e/admin.spec.ts` and `e2e/account-delete.spec.ts` check the description and the focus of the questions.
 
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
