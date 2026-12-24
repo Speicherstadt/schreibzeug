@@ -20,6 +20,42 @@ describe("der Hub vor dem Ende des Servers", () => {
     expect(ben.messages.at(-1)).toEqual(CLOSING);
   });
 
+  it("wartet auf die Antwort jedes Editors, höchstens eine Sekunde, und auf seinen offenen Text", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    const ben = await s.join(file, BEN);
+    s.hub.announceClosing();
+    expect(s.hub.awaitsSave()).toBe(true);
+
+    // Anna tippt noch: Ihre Engine hat nichts gesendet, das Protokoll ist leer.
+    s.hub.answerClosing(anna.id, { type: "schreibzeug:closing", pending: true });
+    s.hub.answerClosing(ben.id, { type: "schreibzeug:closing", pending: false });
+    s.advance(2_000);
+    expect(s.hub.awaitsSave()).toBe(true);
+    s.hub.answerClosing(anna.id, { type: "schreibzeug:closing", pending: false });
+    expect(s.hub.awaitsSave()).toBe(false);
+  });
+
+  it("wartet auf einen Tab ohne Antwort, der die Nachricht nicht kennt, nur wegen des Protokolls", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    s.hub.announceClosing();
+    s.advance(1_001);
+    expect(s.hub.awaitsSave()).toBe(false);
+    s.hub.message(anna.id, change(["a1"]));
+    expect(s.hub.awaitsSave()).toBe(true);
+  });
+
+  it("sagt es jedem einmal, auch wer sich erst danach verbindet", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    s.hub.announceClosing();
+    const ben = await s.join(file, BEN);
+    s.hub.announceClosing();
+    for (const { messages } of [anna, ben])
+      expect(messages.filter(({ type }) => type === CLOSING.type)).toHaveLength(1);
+  });
+
   it("wartet, solange jemand mit Schreibrecht Ungespeichertes in der Sitzung hat", async () => {
     const file = s.addFile();
     const anna = await s.join(file, ANNA);

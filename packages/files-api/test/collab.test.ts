@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { collabMessageSchema } from "../src/index";
+import { closingAnswerSchema, collabMessageSchema } from "../src/index";
 
 const read = (value: unknown) => collabMessageSchema.safeParse(value).data;
 
 // Die beiden Nachrichten, wie docs/collaboration.md sie nennt („Joining a session“, „Saving“).
+describe("closingAnswerSchema", () => {
+  it("reads whether the editor has something left to save, and nothing else", () => {
+    const answer = { type: "schreibzeug:closing", pending: true };
+    expect(closingAnswerSchema.safeParse({ ...answer, later: 1 }).data).toEqual(answer);
+    expect(closingAnswerSchema.safeParse({ type: "schreibzeug:closing" }).success).toBe(false);
+    expect(closingAnswerSchema.safeParse({ type: "saveChanges", pending: true }).success).toBe(false);
+  });
+});
+
 describe("collabMessageSchema", () => {
   it("reads the start of a session and the index of a save", () => {
     const session = { type: "schreibzeug:session", baseVersion: 3, key: "key-1" };

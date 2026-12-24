@@ -64,6 +64,7 @@ const testChannel = () => {
     channel: {
       baseVersion: 1,
       key: "key-1",
+      answerClosing: () => {},
       send: (json: string) => {
         sent.push(json);
       },

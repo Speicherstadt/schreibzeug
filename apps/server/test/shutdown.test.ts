@@ -183,13 +183,54 @@ describe("der Server bekommt SIGTERM", () => {
     expect(last(back.messages, "authChanges")?.changes).toMatchObject([{ change: '"c1"' }]);
   }, 30_000);
 
+  it("wartet auf Text, den der Editor noch nicht gesendet hat", async () => {
+    const first = await start();
+    const cookie = await signUp(first.base);
+    const fileId = await upload(first.base, cookie);
+    const saves: Array<Promise<number>> = [];
+    const answer = (pending: boolean) =>
+      anna.socket.send(JSON.stringify({ type: "schreibzeug:closing", pending }));
+    const anna = await connect(first.base, cookie, fileId, {
+      onClosing: (key) => {
+        answer(true);
+        const save = Bun.sleep(600).then(() =>
+          fetch(`${first.base}/api/files/${fileId}/content`, {
+            method: "PUT",
+            headers: { cookie, origin: first.base, [SESSION_SAVE_HEADER]: `1:0:${key}` },
+            body: "v1+ungesendet",
+          }),
+        );
+        saves.push(save.then(({ status }) => status).finally(() => answer(false)));
+      },
+    });
+    const { code, ms } = await first.stop();
+    expect(await Promise.all(saves)).toEqual([200]);
+    expect(code).toBe(0);
+    expect(ms).toBeLessThan(3_000);
+  }, 30_000);
+
+  it("nimmt ein Signal an, das schon beim Start kommt", async () => {
+    const child = Bun.spawn(["bun", MAIN], {
+      env: { ...process.env, NODE_ENV: "test", PORT: await freePort(), SCHREIBZEUG_DATA_DIR: dataDir },
+      stdout: "ignore",
+      stderr: "inherit",
+    });
+    running.add(child);
+    // Die Datenbank liegt an, sobald der Start läuft; auf Port und Ausgabe wartet niemand.
+    while (!(await Bun.file(join(dataDir, "schreibzeug.db")).exists())) await Bun.sleep(1);
+    child.kill("SIGTERM");
+    // Ohne eigenen Handler endete der Prozess am Signal selbst (als PID 1 im Container gar nicht).
+    expect(await child.exited).toBe(0);
+  }, 30_000);
+
   it("wartet auf niemanden, wenn alles gespeichert ist", async () => {
     const first = await start();
     const cookie = await signUp(first.base);
     const anna = await connect(first.base, cookie, await upload(first.base, cookie));
     const { code, ms } = await first.stop();
     expect(code).toBe(0);
-    expect(ms).toBeLessThan(1_500);
+    // Eine Sekunde für die Antwort, die dieser Editor nicht gibt.
+    expect(ms).toBeLessThan(2_000);
     expect(await anna.closed).toBe(1001);
   }, 30_000);
 });

@@ -224,9 +224,10 @@ test("ein angekündigter Neustart steht in der Statuszeile, bis die Verbindung w
     .toContain("Kurz davor. Hallo Schreibzeug");
   const status = page.getByTestId("editor-status");
   // Nach dem Schließen kommt der Editor von selbst zurück; der Text dazwischen steht nur kurz da.
-  const announced = expect(status).toHaveText("Server wird neu gestartet, verbindet neu …");
-  await link.close({ code: 1001, reason: "Server shutting down" });
-  await announced;
+  await Promise.all([
+    expect(status).toHaveText("Server wird neu gestartet, verbindet neu …"),
+    link.close({ code: 1001, reason: "Server shutting down" }),
+  ]);
   await expect(status).toHaveAttribute("data-connected", "true", { timeout: 15_000 });
   await expect(status).toHaveText("Gespeichert");
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
