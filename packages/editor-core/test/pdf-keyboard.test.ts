@@ -12,6 +12,7 @@ const phone = (canWrite: boolean) => {
   input.addEventListener("blur", () => calls.push("blur"));
   const target = new EventTarget();
   const state = { canWrite };
+  const menu = { opens: () => {} };
   const win = {
     addEventListener: target.addEventListener.bind(target),
     document,
@@ -26,6 +27,9 @@ const phone = (canWrite: boolean) => {
     win as never,
     () => input,
     () => state.canWrite,
+    (listener) => {
+      menu.opens = listener;
+    },
   );
   const points = (list: Point[]) => list.map(([clientX, clientY]) => ({ clientX, clientY }));
   const touch = (type: string, touches: Point[], changed: Point[]) => {
@@ -37,7 +41,7 @@ const phone = (canWrite: boolean) => {
     touch("touchstart", [from], [from]);
     return touch("touchend", [], [to]);
   };
-  return { calls, state, input, touch, tap, win };
+  return { calls, menu, state, input, touch, tap, win };
 };
 
 const OPENED = ["readOnly false", "focus"];
@@ -74,6 +78,16 @@ describe("openKeyboardInFields", () => {
     touch("touchcancel", [], [[100, 100]]);
     tap([100, 190], [100, 100]);
     expect(calls).toEqual([]);
+  });
+
+  it("leaves the focus alone when the touch opened the context menu, and takes the next tap", () => {
+    const { calls, menu, touch, tap } = phone(true);
+    touch("touchstart", [[100, 100]], [[100, 100]]);
+    menu.opens();
+    expect(touch("touchend", [], [[100, 100]]).defaultPrevented).toBe(false);
+    expect(calls).toEqual([]);
+    tap();
+    expect(calls).toEqual(OPENED);
   });
 
   it("takes the keys back after a tap beside the field, if the engine has them", () => {

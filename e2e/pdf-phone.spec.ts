@@ -34,6 +34,7 @@ const NAME_FIELD = [240, 716] as const;
 const CITY_FIELD = [240, 698] as const;
 const EMPTY = [500, 790] as const;
 const CHECK_BOX = [400, 640] as const;
+const COMBO_BOX = [240, 600] as const;
 
 const engineFrame = async (page: Page) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
@@ -106,15 +107,19 @@ const onPage = async (page: Page, [x, y]: readonly [number, number]) => {
  * zeichnet die Engine ein gerade übernommenes Wort; bis dahin verschiebt sie den Tipp
  * (pdf/src/viewer.js canInteract).
  */
-const press = async (page: Page, point: { x: number; y: number }) => {
+const press = async (page: Page, point: { x: number; y: number }, hold = 80) => {
   await lockAnswered(page);
   const session = await page.context().newCDPSession(page);
   await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
-  await page.waitForTimeout(80);
+  await page.waitForTimeout(hold);
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 };
 
 const tap = async (page: Page, point: readonly [number, number]) => press(page, await onPage(page, point));
+
+/** Drückt so lange, dass die Engine es als Rechtsklick nimmt (mobileTouchManagerBase.js checkDesktopModeContextMenuEnd). */
+const longPress = async (page: Page, point: readonly [number, number]) =>
+  press(page, await onPage(page, point), 900);
 
 /** Wischt mit einem Finger von einem Punkt der Seite nach oben. */
 const swipeUp = async (page: Page, from: readonly [number, number], distance: number) => {
@@ -294,6 +299,36 @@ for (const [name, device] of [
       await swipeUp(page, NAME_FIELD, 60);
       await expect.poll(() => scrolledBy(page)).toBeGreaterThan(0);
       expect(await engineHasKeys(page)).toBe(false);
+      expect(engineErrors(errors)).toEqual([]);
+    });
+
+    test("a long press on a field leaves the context menu open, the next tap takes the keys", async ({
+      page,
+    }, testInfo) => {
+      const pdf = await PDFDocument.load(await readFile(testFile("formular.pdf")));
+      const [x, y] = COMBO_BOX;
+      const colour = pdf.getForm().createDropdown("farbe");
+      colour.addOptions(["rot", "blau"]);
+      colour.enableEditing();
+      colour.addToPage(pdf.getPage(0), { x: x - 100, y: y - 15, width: 200, height: 30 });
+      const path = testInfo.outputPath("formular.pdf");
+      await writeFile(path, await pdf.save());
+      const { errors } = await openPdf(page, testInfo, path);
+
+      const paste = page
+        .getByRole("menu", { name: "Kontextmenü" })
+        .getByRole("menuitem", { name: "Einfügen" });
+      for (const field of [NAME_FIELD, COMBO_BOX]) {
+        await longPress(page, field);
+        // Das Menü schloss sich gleich wieder; ein Blick sofort danach hätte es noch gesehen.
+        await page.waitForTimeout(500);
+        await expect(paste).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(paste).toBeHidden();
+        await tap(page, field);
+        expect(await engineHasKeys(page)).toBe(true);
+        await tap(page, EMPTY);
+      }
       expect(engineErrors(errors)).toEqual([]);
     });
   });
