@@ -34,8 +34,9 @@ type Pending = {
 /** Wie lange ein Tab nach Ablauf noch hat, um einen schon begonnenen Auftrag fertig zu beantworten. */
 const GRACE_MS = 5_000;
 
+/** Die Werkzeuge read_… lesen die gespeicherte Datei; nur outline fragt den Tab und kommt dort nach dem Auftrag dran. */
 const OUTCOME_OPEN =
-  "Ob er den Auftrag ausgeführt hat, ist offen: Sieh im Dokument nach, bei einem PDF im Ordner daneben, bevor du ihn wiederholst.";
+  "Ob er den Auftrag ausgeführt hat, ist offen. Ruf zuerst outline auf: Läuft er noch, wartet das auf ihn; bis dahin zeigen die Werkzeuge read_… den alten Stand. Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.";
 
 /**
  * Aufträge für offene Editoren (Plan „MCP-Server“, Phase 4): Jeder Tab, der ein Dokument zum

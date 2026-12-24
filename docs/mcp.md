@@ -188,7 +188,8 @@ If the engine did not carry the job out, the tool returns an error that says not
 changed: the tab is offline or no longer takes changes because the relay ended its session, the engine
 is busy, or someone else has the place locked. If the tab loses
 its connection before it answers, or has begun a job and does not finish it in time, the error says that
-the outcome is open: the change may be in the document.
+the outcome is open and to call `outline` first: that waits for a job that is still running, while the
+`read_…` tools read the stored file and show the old state until it is saved.
 
 ```
 MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent hub (src/agent/hub.ts)
