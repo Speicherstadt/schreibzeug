@@ -158,7 +158,8 @@ export const createdAccessTokenSchema = accessTokenSchema.extend({ token: z.stri
  * Sent with a save from a shared session as `<base version>:<n>:<key>`: the session it comes from
  * (the version that session started at and the key the relay gave it) and how many changes of its
  * log the stored file holds, so the relay knows the version is that session's own (apps/server
- * collab/hub.ts `stored`).
+ * collab/hub.ts `stored`). Once an undo has cut the log, `:<cuts>` follows: how often it had been
+ * cut when the copy was made, as `n` alone may count changes that are no longer in it.
  */
 export const SESSION_SAVE_HEADER = "x-schreibzeug-session-save";
 
@@ -166,7 +167,7 @@ export const SESSION_SAVE_HEADER = "x-schreibzeug-session-save";
  * `key` is missing only from an editor loaded before sessions had one (`<base version>:<n>`): the
  * relay then knows the session by its version alone, as that editor expects.
  */
-export type SessionSave = { baseVersion: number; index: number; key?: string };
+export type SessionSave = { baseVersion: number; index: number; key?: string; cuts?: number };
 
 /** What a server asks of its relay for a save from a shared session (apps/server collab/hub.ts). */
 export type SessionSaves = {
@@ -182,15 +183,20 @@ export type SessionSaves = {
 };
 
 /** The header's value for a save. */
-export const sessionSaveHeader = ({ baseVersion, index, key }: SessionSave): string =>
-  key === undefined ? `${baseVersion}:${index}` : `${baseVersion}:${index}:${key}`;
+export const sessionSaveHeader = ({ baseVersion, index, key, cuts }: SessionSave): string =>
+  [baseVersion, index, ...(key === undefined ? [] : [key, ...(cuts ? [cuts] : [])])].join(":");
 
 /** What a save says it holds, or null for a save from outside a session. */
 export const sessionSaveOf = (header: string | undefined): SessionSave | null => {
-  const match = /^(\d{1,9}):(\d{1,9})(?::([0-9a-f-]{1,64}))?$/.exec(header ?? "");
+  const match = /^(\d{1,9}):(\d{1,9})(?::([0-9a-f-]{1,64})(?::(\d{1,9}))?)?$/.exec(header ?? "");
   if (!match) return null;
-  const save = { baseVersion: Number(match[1]), index: Number(match[2]) };
-  return match[3] === undefined ? save : { ...save, key: match[3] };
+  const [, baseVersion, index, key, cuts] = match;
+  return {
+    baseVersion: Number(baseVersion),
+    index: Number(index),
+    ...(key === undefined ? {} : { key }),
+    ...(cuts === undefined ? {} : { cuts: Number(cuts) }),
+  };
 };
 
 /**

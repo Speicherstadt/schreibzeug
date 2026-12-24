@@ -10,13 +10,18 @@ import { collabMessage, parseMessage } from "./collab";
 export type SessionProgress = {
   /** Changes of the log this copy holds: received from others or acknowledged as its own. */
   seen: number;
-  /** Changes of the log a stored version holds. */
+  /**
+   * Changes of the log the newest stored version holds; -1 when it also holds some that an undo has
+   * cut from the log since, so that even an empty log is ahead of it.
+   */
   saved: number;
+  /** How often an undo has cut the log, as the relay counts: a save says which log it holds. */
+  cuts: number;
   /** Who made the newest change this copy knows of. */
   lastAuthor: "me" | "other" | null;
 };
 
-export const initialProgress: SessionProgress = { seen: 0, saved: 0, lastAuthor: null };
+export const initialProgress: SessionProgress = { seen: 0, saved: 0, cuts: 0, lastAuthor: null };
 
 /** What we read of sdkjs's own messages; ours have a schema (files-api collab.ts). */
 type EngineMessage = { type?: unknown; changes?: unknown; syncChangesIndex?: unknown };
@@ -27,31 +32,30 @@ const count = (value: unknown): number | null =>
 /**
  * Reads one message from the relay. The counts are the ones DocsCoServer sends and the relay
  * mirrors: `authChanges` carries the whole log, `saveChanges` (from others) and `unSaveLock` (own
- * changes placed) carry `syncChangesIndex`, the log's length after them.
+ * changes placed) carry `syncChangesIndex`, the log's length after them. That may be shorter than
+ * before: an undo cuts changes the engine has already sent (word/Editor/CollaborativeEditing.js
+ * Send_Changes, cell/api.js _onSaveChanges, both with `deleteIndex`). Whether a stored version still
+ * fits then only the relay can tell, as new changes may come in the same message.
  */
 export const readProgress = (progress: SessionProgress, json: string): SessionProgress => {
   const parsed = parseMessage(json);
   const own = collabMessage(parsed);
   // The relay's index is the newest version's, which may hold less than an earlier one.
-  if (own?.type === "schreibzeug:saved") return { ...progress, saved: own.index };
+  if (own?.type === "schreibzeug:saved") {
+    return { ...progress, seen: own.length ?? progress.seen, saved: own.index, cuts: own.cuts ?? 0 };
+  }
   const message = parsed as EngineMessage | null;
   switch (message?.type) {
-    case "authChanges": {
-      const seen = Array.isArray(message.changes) ? message.changes.length : progress.seen;
-      return { ...progress, seen: Math.max(progress.seen, seen) };
-    }
+    case "authChanges":
+      return Array.isArray(message.changes) ? { ...progress, seen: message.changes.length } : progress;
     case "saveChanges": {
       const seen = count(message.syncChangesIndex);
-      return seen === null
-        ? progress
-        : { ...progress, seen: Math.max(progress.seen, seen), lastAuthor: "other" };
+      return seen === null ? progress : { ...progress, seen, lastAuthor: "other" };
     }
     case "unSaveLock":
     case "savePartChanges": {
       const seen = count(message.syncChangesIndex);
-      return seen === null
-        ? progress
-        : { ...progress, seen: Math.max(progress.seen, seen), lastAuthor: "me" };
+      return seen === null ? progress : { ...progress, seen, lastAuthor: "me" };
     }
     default:
       return progress;

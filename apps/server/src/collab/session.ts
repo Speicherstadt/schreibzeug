@@ -55,14 +55,26 @@ export type Session = {
   editorType: number;
   participants: Participant[];
   nextIndexUser: number;
-  /** How many changes of the log a stored version holds: the rest exists only in this session. */
+  /**
+   * How many changes of the log the newest stored version holds: the rest exists only in this
+   * session. OUTDATED when that version holds changes the log no longer has.
+   */
   savedIndex: number;
+  /**
+   * How often the log was cut (`cutLog`): a save made before a cut holds what is gone, which its
+   * length cannot tell once new changes have taken the place. Not journaled: after a restart the
+   * editors take over the new count with their restore.
+   */
+  cuts: number;
   /**
    * The session ids this session gave out (sdkjs keeps the one from its `auth` answer and comes
    * back with it after a lost connection): a restore with another one belongs to an ended session.
    */
   issued: Issued[];
 };
+
+/** `savedIndex` when the newest version holds changes the log no longer has: even an empty log is ahead. */
+const OUTDATED = -1;
 
 export type Recipient = { to: "self" } | { to: "others" } | { to: "all" };
 export type Outgoing = Recipient & { message: Record<string, unknown> };
@@ -81,6 +93,7 @@ export const createSession = (fileId: string, baseVersion: number, key: string):
   participants: [],
   nextIndexUser: 1,
   savedIndex: 0,
+  cuts: 0,
   issued: [],
 });
 
@@ -100,21 +113,48 @@ export const sessionMessage = ({ baseVersion, key }: Session): CollabMessage => 
   key,
 });
 
-/** Our message telling everyone how much of the log is stored in a version. */
-const savedMessage = (session: Session): CollabMessage => ({
+/**
+ * Our message telling everyone how much of the log is stored in a version; once the log was cut,
+ * also its length, which the engine's messages do not always tell (`unlockDocument`, a lost
+ * connection).
+ */
+const savedMessage = ({ savedIndex, changes, cuts }: Session): CollabMessage => ({
   type: "schreibzeug:saved",
-  index: session.savedIndex,
+  index: savedIndex,
+  ...(cuts > 0 ? { length: changes.length, cuts } : {}),
 });
 
 /**
  * A client stored the document as a new version holding the first `index` changes of the log (told
  * by its upload, hub.ts `stored`). The newest version is what is stored, so its index counts, also
- * when it is lower than an earlier one's: saves land in the order of their versions.
+ * when it is lower than an earlier one's: saves land in the order of their versions. A copy from
+ * before the log was last cut holds changes that are gone.
  */
-export const markSaved = (session: Session, index: number): Step => {
-  const next = { ...session, savedIndex: Math.min(index, session.changes.length) };
+export const markSaved = (session: Session, { index, cuts = 0 }: { index: number; cuts?: number }): Step => {
+  const savedIndex = cuts === session.cuts ? Math.min(index, session.changes.length) : OUTDATED;
+  const next = { ...session, savedIndex };
   return { session: next, out: [{ to: "all", message: savedMessage(next) }] };
 };
+
+/**
+ * The log without its changes from `deleteIndex` on. Engines send that for changes they take back
+ * with an undo, and for some they send again after a reconnect (sdkjs word/Editor/
+ * CollaborativeEditing.js Send_Changes); with most changes it is the log's length and cuts nothing.
+ * A stored version that holds one of the changes cut is outdated.
+ */
+const cutLog = (session: Session, deleteIndex: unknown): Session =>
+  typeof deleteIndex === "number" && deleteIndex >= 0 && deleteIndex < session.changes.length
+    ? {
+        ...session,
+        changes: session.changes.slice(0, deleteIndex),
+        cuts: session.cuts + 1,
+        savedIndex: deleteIndex < session.savedIndex ? OUTDATED : session.savedIndex,
+      }
+    : session;
+
+/** Tells everyone when a step has cut the log: their editors count along and save. */
+const cutMessages = (before: Session, after: Session): Outgoing[] =>
+  after.cuts === before.cuts ? [] : [{ to: "all", message: savedMessage(after) }];
 
 const self = (message: Record<string, unknown>): Outgoing => ({ to: "self", message });
 const others = (message: Record<string, unknown>): Outgoing => ({ to: "others", message });
@@ -326,13 +366,9 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
 
-  // A client resending after a reconnect drops what it sent before from `deleteIndex` on.
   const deleteIndex = data.startSaveChanges && typeof data.deleteIndex === "number" ? data.deleteIndex : -1;
-  const kept =
-    deleteIndex >= 0 && deleteIndex < session.changes.length
-      ? session.changes.slice(0, deleteIndex)
-      : session.changes;
-  const startIndex = kept.length;
+  const kept = cutLog(session, deleteIndex);
+  const startIndex = kept.changes.length;
   const added: StoredChange[] = parseChanges(data.changes).map((change) => ({
     docid: session.fileId,
     change: JSON.stringify(change),
@@ -340,17 +376,16 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
     user: participant.id,
     useridoriginal: participant.idOriginal,
   }));
-  const changes = [...kept, ...added];
+  const changes = [...kept.changes, ...added];
   // A log past its ceiling takes nothing more: the engine is sent away, keeps its copy to download,
   // and whoever opens the file next starts from the newest stored version.
   if (!withinLimits(changes)) return { session, out: [self(dropMessage(ENGINE_CLOSE.drop, LOG_FULL))] };
-  // Changes sent again replace the old ones; a save holding the old ones no longer counts for them.
-  const savedIndex = Math.min(session.savedIndex, kept.length);
+  const next = { ...kept, changes };
   const changesIndex = deleteIndex === -1 && data.startSaveChanges ? startIndex : -1;
 
   if (!data.endSaveChanges) {
     return {
-      session: { ...session, changes, savedIndex },
+      session: next,
       out: [
         others({
           type: "saveChanges",
@@ -361,6 +396,7 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
           locks: [],
         }),
         self({ type: "savePartChanges", changesIndex, syncChangesIndex: changes.length }),
+        ...cutMessages(session, next),
       ],
     };
   }
@@ -369,7 +405,7 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
   return {
-    session: { ...session, changes, locks, savedIndex },
+    session: { ...next, locks },
     out: [
       others({
         type: "saveChanges",
@@ -382,27 +418,24 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
         excelAdditionalInfo: data.excelAdditionalInfo,
       }),
       self({ type: "unSaveLock", index: changesIndex, time: now, syncChangesIndex: changes.length }),
+      ...cutMessages(session, next),
     ],
   };
 };
 
-/** The client leaves the document's locks (DocsCoServer `unLockDocument`). */
 /** The answer to a save that ended without changes: the client may send again (DocsCoServer unSaveLock). */
 const SAVE_UNLOCKED = { type: "unSaveLock", index: -1, time: -1, syncChangesIndex: -1 };
 
 /**
- * The client is done with a step: it may drop changes from `deleteIndex` on (sent again after a
- * reconnect), give back its locks, and end a save that had nothing to send, which it waits for
- * before sending anything else (DocsCoServer checkEndAuthLock).
+ * The client is done with a step (DocsCoServer `unLockDocument`, checkEndAuthLock): it may take back
+ * changes from `deleteIndex` on (an undo not sent yet when someone else joins, common/apiBase.js
+ * _unlockDocument), give back its locks, and end a save that had nothing to send, which it waits for
+ * before sending anything else.
  */
 export const unlockDocument = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
-  const deleteIndex = typeof data.deleteIndex === "number" ? data.deleteIndex : -1;
-  const changes =
-    deleteIndex >= 0 && deleteIndex < session.changes.length
-      ? session.changes.slice(0, deleteIndex)
-      : session.changes;
+  const kept = cutLog(session, data.deleteIndex);
   const { locks, released } = data.releaseLocks
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
@@ -414,10 +447,7 @@ export const unlockDocument = (session: Session, connectionId: string, data: Inc
     );
   }
   if (data.isSave) out.push(self(SAVE_UNLOCKED));
-  return {
-    session: { ...session, changes, locks, savedIndex: Math.min(session.savedIndex, changes.length) },
-    out,
-  };
+  return { session: { ...kept, locks }, out: [...out, ...cutMessages(session, kept)] };
 };
 
 /** Where someone's cursor is, for everyone else (DocsCoServer `sendDataCursor`). */

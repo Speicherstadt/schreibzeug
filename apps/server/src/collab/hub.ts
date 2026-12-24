@@ -329,7 +329,7 @@ export const createHub = ({
       saveDone(fileId);
       if (!isFrom(sessions.get(fileId), save)) return;
       storedAt.set(fileId, version);
-      apply(fileId, "", (session) => markSaved(session, save.index));
+      apply(fileId, "", (session) => markSaved(session, save));
     },
 
     /** A save begun stored nothing (it failed). */

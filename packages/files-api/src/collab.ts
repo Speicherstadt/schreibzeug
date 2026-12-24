@@ -11,7 +11,16 @@ import { z } from "zod";
 export const collabMessageSchema = z.discriminatedUnion("type", [
   /** Zuerst auf jeder Verbindung: die Version, an der die Sitzung begann, und ihr Schlüssel. */
   z.object({ type: z.literal("schreibzeug:session"), baseVersion: z.number(), key: z.string() }),
-  /** Wie viele Änderungen des Protokolls die neueste gespeicherte Version enthält. */
-  z.object({ type: z.literal("schreibzeug:saved"), index: z.number().int().nonnegative() }),
+  /**
+   * Wie viele Änderungen des Protokolls die neueste gespeicherte Version enthält; -1, wenn sie auch
+   * welche enthält, die ein Rückgängig aus dem Protokoll gestrichen hat. Wurde es schon gekürzt, dazu
+   * seine Länge und wie oft: Die Nachrichten von sdkjs sagen das nicht immer.
+   */
+  z.object({
+    type: z.literal("schreibzeug:saved"),
+    index: z.number().int().min(-1),
+    length: z.number().int().nonnegative().optional(),
+    cuts: z.number().int().positive().optional(),
+  }),
 ]);
 export type CollabMessage = z.infer<typeof collabMessageSchema>;

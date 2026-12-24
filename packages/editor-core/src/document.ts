@@ -21,6 +21,7 @@ import { createFrameSocketIO } from "./frame-socket";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
+import type { SessionProgress } from "./session-progress";
 import { createStore, type Store } from "./store";
 import { type AppShortcut, createListeners, shortcutOf } from "./view";
 
@@ -81,13 +82,13 @@ export type OpenOptions = {
 
 /**
  * An Office file made from the document, and how many of the session's changes it holds. In a
- * shared session, `session` says which (the version it started at and the relay's key) for the
- * upload to tell the relay (files-api SESSION_SAVE_HEADER).
+ * shared session, `session` says which (the version it started at, the relay's key and how often its
+ * log had been cut) for the upload to tell the relay (files-api SESSION_SAVE_HEADER).
  */
 export type SavedDocument = {
   bytes: Uint8Array;
   seen: number;
-  session?: { baseVersion: number; index: number; key: string };
+  session?: { baseVersion: number; index: number; key: string; cuts: number };
 };
 
 /** What every open document offers, whatever the editor. */
@@ -358,7 +359,12 @@ const insertImage = (
     : null;
 
 /** Which session a save comes from and how much of its log it holds (SavedDocument `session`). */
-const savedFrom = ({ baseVersion, key }: CollabChannel, index: number) => ({ baseVersion, index, key });
+const savedFrom = ({ baseVersion, key }: CollabChannel, { seen, cuts }: SessionProgress) => ({
+  baseVersion,
+  index: seen,
+  key,
+  cuts,
+});
 
 /** Feeds the relay's messages into the session progress (session-progress.ts). */
 const followProgress = (channel: CollabChannel | undefined, dispatch: (event: CoreEvent) => void) =>
@@ -479,11 +485,11 @@ export const openDocument = <
         ...parts,
         store,
         save: async () => {
-          const seen = store.get().session.seen;
+          const progress = store.get().session;
           const channel = options.collaboration?.channel;
           const held = {
-            seen,
-            ...(channel ? { session: savedFrom(channel, seen) } : {}),
+            seen: progress.seen,
+            ...(channel ? { session: savedFrom(channel, progress) } : {}),
           };
           if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
           if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };
