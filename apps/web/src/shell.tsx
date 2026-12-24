@@ -134,7 +134,7 @@ const AccountMenu = () => {
   const user = useUser();
   const signOut = useSignOut();
   return (
-    <div className="ml-auto md:hidden">
+    <div className="ml-auto shrink-0 md:hidden">
       <MenuButton
         label={m.shell_account({ initials: initialsOf(user.name) })}
         variant="ghost"
@@ -233,13 +233,17 @@ export const Shell = () => {
       <aside className="flex min-w-0 shrink-0 flex-col gap-4 border-b border-[var(--border)] p-3 md:w-60 md:border-r md:border-b-0">
         {!embedded && (
           <div className="flex items-center">
-            <Link to="/" className="flex items-center gap-2 px-1.5 text-[var(--foreground)] no-underline">
-              <span className="flex size-7 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)]">
+            {/* Bei großer Schrift gibt die Versionsnummer nach, nicht der Konto-Knopf daneben. */}
+            <Link
+              to="/"
+              className="flex min-w-0 items-center gap-2 px-1.5 text-[var(--foreground)] no-underline"
+            >
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)]">
                 <PenLine size={16} />
               </span>
               {/* i18n-ignore: the product name */}
               <span className="text-[15px] font-semibold tracking-tight">Schreibzeug</span>
-              <span className="text-xs text-[var(--muted-foreground)]" data-testid="app-version">
+              <span className="truncate text-xs text-[var(--muted-foreground)]" data-testid="app-version">
                 {`v${import.meta.env.APP_VERSION}`}
               </span>
             </Link>

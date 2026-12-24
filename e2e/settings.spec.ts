@@ -43,3 +43,11 @@ for (const viewport of [
     // Unter 0,1 gilt eine Seite als ruhig (web.dev/cls); hier bleibt nur, was die Schrift ausmacht.
     expect(shifts.reduce((sum, value) => sum + value, 0)).toBeLessThan(0.02);
   });
+
+test("the password can be changed while the storage does not load", async ({ page }, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.route("**/api/storage", (route) => route.fulfill({ status: 500, json: {} }));
+  await page.goto("/settings");
+  // Vor dem letzten Versuch der Abfrage (nach 1, 2 und 4 Sekunden).
+  await expect(page.getByLabel("Aktuelles Passwort")).toBeVisible({ timeout: 5_000 });
+});

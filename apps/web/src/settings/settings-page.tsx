@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useAccount } from "../account/context";
 import { useFiles } from "../api/context";
 import { PageHeader } from "../files/page";
 import { m } from "../paraglide/messages";
@@ -16,6 +17,24 @@ const AdminSections = () => {
 };
 
 /**
+ * Was unter „Speicher“ steht, erst, wenn alles darüber seine Höhe hat: Sonst rutscht es beim Laden unter dem
+ * Finger weg. Nach einem ersten Fehlschlag wartet es nicht länger.
+ */
+const SectionsBelowStorage = () => {
+  const { queries, tokens } = useFiles();
+  const { hasPassword } = useAccount();
+  const above = [useQuery(queries.storage()), useQuery(hasPassword), useQuery(tokens.list())];
+  if (above.some(({ isPending, failureCount }) => isPending && failureCount === 0)) return null;
+  return (
+    <>
+      <PasswordSection />
+      <AccessTokens />
+      <AdminSections />
+    </>
+  );
+};
+
+/**
  * Die Einstellungen der Person: die Sprache, und auf einem Schreibzeug-Server der Platz ihrer
  * Dateien, das Passwort, die Zugangsschlüssel und, für Admins, die Konten.
  */
@@ -28,9 +47,7 @@ export const SettingsPage = () => {
       {info.mode === "server" && (
         <>
           <StorageSection />
-          <PasswordSection />
-          <AccessTokens />
-          <AdminSections />
+          <SectionsBelowStorage />
         </>
       )}
     </section>
