@@ -205,6 +205,22 @@ test.describe("messages of a file list", () => {
     await expect(restore(page, "Drei")).toBeFocused();
   });
 
+  test("the focus goes to an entry that came meanwhile when the last known one leaves", async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.request.post("/api/folders", { data: { parentId: null, name: "Eins" } });
+    await page.goto("/");
+    await expect(row(page, "Eins")).toBeVisible();
+    // Wie aus einem anderen Tab: Die Liste kennt „Zwei“ erst, wenn sie nach der Aktion neu lädt.
+    expect((await page.request.post("/api/folders", { data: { parentId: null, name: "Zwei" } })).ok()).toBe(
+      true,
+    );
+    await rowAction(page, "Eins", "In den Papierkorb");
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(row(page, "Zwei").getByRole("link", { name: "Zwei" })).toBeFocused();
+  });
+
   test("a long name without spaces stays inside the message on a phone", async ({ page }, testInfo) => {
     const name = "Jahresabschluss_2026_Entwurf_final_ueberarbeitet_Steuerberatung.docx";
     const ids = await openTrash(page, testInfo, [name]);
