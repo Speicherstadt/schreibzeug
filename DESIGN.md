@@ -30,7 +30,7 @@ dringende Warnungen (kaum noch Platz) nur `--danger`, für andere Warnungen, die
 | --- | --- |
 | `--background`, `--muted` | Seite, ruhige Flächen und Hover |
 | `--foreground`, `--muted-foreground` | Inhalt und Nebentext |
-| `--border` | Linien und Rahmen |
+| `--border` | Linien, Rahmen und die Spur des Speicherbalkens |
 | `--input` | Rand von Feldern, mindestens 3:1 auf `--background` und `--muted` |
 | `--primary`, `--primary-foreground` | Hauptaktion und Text darauf |
 | `--danger`, `--danger-muted` | Fehlermeldungen, ungültige Felder, zerstörende Aktionen und dringende Warnungen (Hinweis auf wenig Platz, Speicherbalken ab 95 %); `--danger-muted` als Fläche dieses Hinweises |
@@ -56,9 +56,10 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 
 - **Dateiverwaltung (`apps/web/src/shell.tsx`):** ab `md` Seitenleiste links (`md:w-60`) mit Marke/Version, Bereichen
   (Dateien, Zuletzt, Geteilt, Papierkorb, Einstellungen), Speicheranzeige (`StorageMeter`) und Kontobox; darunter eine
-  waagerecht scrollbare Navigationsleiste oben, mit der Kontobox als Initialen-Knopf (`AccountMenu`, Menü mit Name und Abmelden) rechts in der Kopfzeile. Inhalt zentriert bis `max-w-5xl` (`p-4 md:p-8`), darüber das
-  Suchfeld (`files/search-field.tsx`, bis `max-w-md`, Taste `/`), auf jeder Seite der Shell
-  gleich, auch über „Einstellungen“.
+  waagerecht scrollbare Navigationsleiste oben, in der der aktive Bereich beim Öffnen, beim Wechsel und nach dem Drehen
+  ganz zu sehen ist und seine Nachbarn hereinschauen, mit der Kontobox als Initialen-Knopf (`AccountMenu`, Menü mit
+  Name und Abmelden) rechts in der Kopfzeile. Inhalt zentriert bis `max-w-5xl` (`p-4 md:p-8`), darüber das Suchfeld
+  (`files/search-field.tsx`, bis `max-w-md`, Taste `/`), auf jeder Seite der Shell gleich, auch über „Einstellungen“.
 - **Editor (`apps/web/src/editor/editor-header.tsx`):** kompakte Kopfzeile mit Zurück, Dateityp-Badge, bearbeitbarem
   Dateinamen, Speicherstatus (`SaveStatus`), Menüleiste (`MenuBar`), Editor-Aktionen (Kommentare, Versionen, Download,
   Teilen) und Werkzeugleiste direkt über dem Dokument-Canvas (unter `sm` zusammen mit Menüleiste und Datei-Aktionen
@@ -101,7 +102,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit der
   Maus bedient geht der Fokus nach Menü und Werkzeugleiste ins Dokument, nach dem Kontextmenü immer.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
-  (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, für Kopien auch sichtbar;
+  (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
+  Eintrag kopiert, verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht ist;
   Fehler darunter als `role="alert"`, beim Scrollen oben festgehalten, höchstens `max-h-24` hoch und unter den Menüs; Kopf und Zeilen halten mit `scroll-mt-*` Abstand), Ordner oben. Je Zeile höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
   „Endgültig löschen“), damit die Zeile auf 360 px passt; unter `sm` sind
@@ -113,9 +115,15 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - Kontrast nach WCAG AA in Hell und Dunkel.
 - Was nur eine Hintergrundfarbe zeigt, ist bei erzwungenen Farben (Kontrastmodus, `forced-colors:`) unsichtbar. Ein
   Balken (Speicherbalken) bekommt dort eine Systemfarbe und einen Rand, eine Fläche mit Text (Hauptknopf, aktiver
-  Punkt der Navigation) einen Rand, ohne dass sich ihre Größe ändert.
+  Punkt der Navigation) einen Rand, in `apps/web` ohne dass sich ihre Größe ändert. Gewähltes, Gedrücktes und das
+  offene Menü zeigt eine Regel in `apps/web/src/styles.css` mit `Highlight`, erkannt an `aria-pressed`,
+  `aria-selected`, `aria-expanded` in der Menüleiste und an Karten mit verborgenem Radio. Was keinen dieser Zustände
+  trägt (aktiver Kommentar), bekommt selbst einen Umriss in `Highlight`. Ist die Farbe der Inhalt (Farbauswahl),
+  bleibt sie und bekommt einen Rand.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
+- Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der
+  Eingabe liegt. Fällt der Server aus, steht nur die Meldung im Dialog (`apps/web/src/api/input-error.ts`).
 - Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. Kopier-Knöpfe sind immer
   `ui/copy-button.tsx`: ein Pflicht-Label, in Listen eines je Eintrag (sonst heißen alle gleich), und Erfolg wie
   Fehler sagt die Live-Region des Knopfes an.
