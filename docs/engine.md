@@ -214,6 +214,7 @@ letter as “<Name> – Mail merge.docx” (`apps/web/src/editor/use-mail-merge.
 `test-files/empfaenger.xlsx`, adds a field, pages through the preview and reads the
 saved letters; a second test takes a Windows-1252 CSV from the computer and checks the warning for
 fields the spreadsheet lacks.
+Two more let a spreadsheet fail to load and check that the dialog says why and takes another try.
 
 ## Other formats { #other-formats }
 
@@ -325,6 +326,11 @@ comment on a text box from an appended PDF reaches the others, and comes back wi
 
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.
+
+For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
+(`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
+(`common/Drawings/Metafile.js` `WriteBool`): a reply, or undoing a change to the note, could mark it as
+resolved for them. So `src/pdf-notes.ts` makes the engine report `false`.
 
 The presentation engine speaks the same calls and events (`slide/api.js`, `asc_CCommentDataSlide`,
 exported as `Asc.asc_CCommentData`); a new comment belongs to the current slide, and
