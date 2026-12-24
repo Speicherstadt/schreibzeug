@@ -5,7 +5,7 @@
  */
 import type { SessionSave } from "@schreibzeug/files-api";
 import type { Ended, Journal, Loaded } from "./journal";
-import { createSession, type Session } from "./session";
+import { createSession, hasUnsavedChanges, type Session } from "./session";
 
 /** How many session ids of an ended session stay valid for a restore: the latest connections. */
 const ENDED_IDS_KEPT = 50;
@@ -80,11 +80,21 @@ export const startAfter = (
   return session;
 };
 
+/** Eine Sitzung, deren Änderungen eine Version ganz hält und an der niemand teilnimmt. */
+const isWaitingSaved = (session: Session): boolean =>
+  session.participants.length === 0 && session.changes.length > 0 && !hasUnsavedChanges(session);
+
 /**
  * Ob die Kopie eines Speicherns sicher alt ist: Eine Sitzung an einer anderen Version ist offen, oder
  * die, aus der sie kommt, endete mit gespeichertem Protokoll (`last`). Ohne beides (die Sitzung
  * endete vor mehr als einer Stunde und der Server startete neu, oder die lokale App ohne Journal
  * startete neu) kann die Kopie des Editors die einzige seiner Änderungen sein.
+ *
+ * Alt ist sie auch, wenn die offene Sitzung ganz gespeichert ist und niemand teilnimmt, also nach
+ * einem Neustart auf ihre Editoren wartet: Der Kopie kann eine Änderung fehlen, oder sie hält
+ * Ungesendetes, das nicht im Protokoll steht. Erst wer in die Sitzung zurückkommt, speichert wieder.
  */
 export const isOld = (open: Session | undefined, last: Ended | undefined, save: SessionSave): boolean =>
-  open ? open.baseVersion !== save.baseVersion : last?.baseVersion === save.baseVersion;
+  open
+    ? open.baseVersion !== save.baseVersion || isWaitingSaved(open)
+    : last?.baseVersion === save.baseVersion;

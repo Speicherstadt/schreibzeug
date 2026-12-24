@@ -6,10 +6,10 @@
  * Datenbank (DocsCoServer.js `saveChanges` über `sqlBase.insertChangesPromise`).
  *
  * Beim Start lädt der Hub die offenen Sitzungen wieder; niemand ist verbunden, also wartet jede auf
- * ihre Editoren, bis ihre Wartezeit abläuft (hub.ts `waitIdle`). Geladen wird höchstens LOAD_BUDGET, die
- * zuletzt geänderten Sitzungen zuerst; die übrigen bleiben in der Datenbank, bis ihre Wartezeit
- * abläuft, und ihre Editoren öffnen das Dokument neu. Sperren schreibt der Hub nicht mit: Wer
- * zurückkommt, meldet seine Blöcke im `auth` wieder an (session.ts `restore`).
+ * ihre Editoren, bis ihre Wartezeit abläuft (hub.ts `waitIdle`). Geladen wird höchstens
+ * LOAD_BUDGET, die Sitzungen mit ungespeicherten Änderungen zuerst, darin die zuletzt geänderten; die
+ * übrigen bleiben in der Datenbank, bis ihre Wartezeit abläuft, und ihre Editoren öffnen das Dokument
+ * neu. Sperren schreibt der Hub nicht mit: Wer zurückkommt, meldet seine Blöcke im `auth` wieder an (session.ts `restore`).
  */
 import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Database, Queryable } from "../db/database";
@@ -172,15 +172,22 @@ const sizesOf = (db: Queryable) =>
   );
 
 /**
- * Die offenen Sitzungen, die zuletzt geänderten zuerst, solange sie ins Budget passen; eine, die
- * nicht mehr passt, wird übersprungen, damit ein übergroßes Protokoll die anderen nicht aufhält.
+ * Die offenen Sitzungen, die mit Ungespeichertem zuerst, darin die zuletzt geänderten, solange sie
+ * ins Budget passen; eine, die nicht mehr passt, wird übersprungen, damit ein übergroßes Protokoll
+ * die anderen nicht aufhält.
  */
 const loadOpen = (db: Queryable, rows: SessionRow[], budget: LoadBudget) => {
   const sizes = sizesOf(db);
   const candidates = rows
     .filter((row) => row.endedAt === null)
     .map((row) => ({ row, changes: 0, bytes: 0, latest: 0, ...sizes.get(row.fileId) }))
-    .sort((a, b) => b.latest - a.latest || a.row.fileId.localeCompare(b.row.fileId));
+    .map((size) => ({ ...size, unsaved: size.changes > size.row.savedIndex }))
+    .sort(
+      (a, b) =>
+        Number(b.unsaved) - Number(a.unsaved) ||
+        b.latest - a.latest ||
+        a.row.fileId.localeCompare(b.row.fileId),
+    );
   const open: Restored[] = [];
   const unloaded: Unloaded[] = [];
   const used = { changes: 0, bytes: 0 };

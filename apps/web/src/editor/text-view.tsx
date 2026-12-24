@@ -147,12 +147,7 @@ export const TextView = ({
       <EditorHeader
         name={name}
         format={markdown ? "md" : "txt"}
-        document={{
-          status: editor ? "ready" : "loading",
-          modified: state.modified,
-          connected: true,
-          ended: false,
-        }}
+        document={{ status: editor ? "ready" : "loading", modified: state.modified, connected: true }}
         failure={null}
         saving={saving}
         ready={editor !== null}

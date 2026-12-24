@@ -34,7 +34,7 @@ export type HubDeps = {
    */
   access: (fileId: string, userId: string) => Promise<FileAccess | null>;
   now?: () => number;
-  /** How long a session nobody is in waits with changes no version holds (IDLE_SESSION_MS). */
+  /** How long a session nobody is in waits, with unsaved changes or after a restart (IDLE_SESSION_MS). */
   idleMs?: number;
   /** Runs `run` after `ms`; returns what cancels it. */
   setTimer?: (run: () => void, ms: number) => () => void;
@@ -44,8 +44,9 @@ export type HubDeps = {
 
 /**
  * How long a session nobody is in keeps changes no stored version holds, for a client to restore
- * them or the next person to save them. A client that lost its connection gives up after a few
- * minutes (editor-core collab.ts); after that the changes would only hold memory.
+ * them or the next person to save them; after a restart also one with everything stored, for its
+ * editors to go on in it. A client that lost its connection gives up after a few minutes
+ * (editor-core collab.ts); after that the changes would only hold memory.
  */
 export const IDLE_SESSION_MS = 60 * 60 * 1000;
 

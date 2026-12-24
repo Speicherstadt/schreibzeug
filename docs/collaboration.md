@@ -258,7 +258,10 @@ the engine gets `drop`, as with a full log, and keeps its copy to download; the 
 On start, the hub loads the sessions that were open, as if everyone had left at that moment, and
 each waits up to an hour for its editors (`IDLE_SESSION_MS`), also one whose log a saved version
 holds: if it ended at once, the next one would start at the newer version, and the open editors
-would have to reopen the document. An engine comes back with its session ID and restores its session as in
+would have to reopen the document. While such a saved session waits and nobody has come back to it,
+a save from it gets 409: the copy may lack a change, or hold text that was never sent.
+
+An engine comes back with its session ID and restores its session as in
 [Losing the connection](#losing-the-connection); whoever opens the file gets the whole log in
 `authChanges`; a save from the session counts as its own, one from a session at an older version
 gets 409.
@@ -267,8 +270,8 @@ and they pass the same check as after a lost connection.
 
 The start stays within a memory budget (`LOAD_BUDGET` in `src/collab/limits.ts`, four logs at
 their upper limit: 400,000 changes and 256 MiB, the bytes counted in UTF-8, never less than the
-log's limit counts): the hub loads the most recently changed sessions first, skips one that no
-longer fits, and leaves the rest in the database until their hour is up; their editors get 4004
+log's limit counts): the hub loads the sessions with unsaved changes first,
+the most recently changed ones before the others, skips one that no longer fits, and leaves the rest in the database until their hour is up; their editors get 4004
 and reopen the document, as before this log existed.
 
 The log goes when its session ends. With everything saved, only the session IDs stay, so that

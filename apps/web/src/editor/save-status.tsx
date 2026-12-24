@@ -45,7 +45,7 @@ export type DocumentStatus = {
   modified: boolean;
   connected: boolean;
   /** Der Editor nimmt nichts mehr an, bis die Seite neu geladen ist (editor-core `ended`). */
-  ended: boolean;
+  ended?: boolean;
 };
 
 /** An engine editor's state as the header shows it. */
@@ -68,9 +68,11 @@ export type SaveStatusProps = {
 /** What happens to the file: opening, saving, saved, connection lost or ended, or only looking. */
 export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }: SaveStatusProps) => {
   const status: Status = failure ? "error" : document.status;
-  const { connected, ended } = document;
+  const { connected } = document;
   // What a viewer sees may not be stored yet, but that is for the editors to save.
   const modified = !readOnly && document.modified;
+  // Erst speichert der Editor, was noch offen ist; vorher rät die Zeile nicht zum Neuladen.
+  const ended = Boolean(document.ended) && !saving && !modified;
   useLeaveWarning(modified);
   useReportUnsaved(modified);
   const hasIcon = !failure && !saveFailure && !ended && status !== "error";
