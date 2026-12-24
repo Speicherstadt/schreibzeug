@@ -11,7 +11,7 @@ belong here; note each file's source below.
 | `umsatz.xlsx` | written by `make.ts` in this folder (AGPL-3.0, like the repository) | `e2e/pivot.spec.ts` |
 | `vortrag.pptx` | written by `make.ts` in this folder (AGPL-3.0, like the repository) | `e2e/presentation.spec.ts`, `e2e/screenshots.shot.ts` |
 | `formular.pdf` | written by `make.ts` with `pdf.ts` in this folder (AGPL-3.0, like the repository) | `e2e/pdf-engine.spec.ts`, `e2e/pdf.spec.ts`, `e2e/screenshots.shot.ts` |
-| `rechnung.docx` | written by `make.ts` with `rechnung.ts`: Schreibzeug's invoice template filled in (AGPL-3.0, like the repository) | `e2e/e-invoice.spec.ts` |
+| `rechnung.docx` | written by `make.ts` with `rechnung.ts`: Schreibzeug's invoice template filled in (AGPL-3.0, like the repository) | `e2e/e-invoice.spec.ts`, `e2e/e-invoice-price.spec.ts`, `e2e/fields.spec.ts` |
 | `rechnung.pdf` | written by `make.ts` with `rechnung.ts` in this folder: a ZUGFeRD invoice with its Factur-X XML attached (AGPL-3.0, like the repository) | `e2e/pdf-invoice.spec.ts` |
 | `angebot.odt` | `angebot.docx` converted with LibreOffice 24.2 (`soffice --headless --convert-to odt`); ours, AGPL-3.0, like the repository | `e2e/other-formats.spec.ts` |
 | `preise.ods` | `preise.xlsx` converted with LibreOffice 24.2 (`soffice --headless --convert-to ods`); ours, AGPL-3.0, like the repository | `e2e/other-formats.spec.ts` |

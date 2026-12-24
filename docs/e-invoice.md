@@ -49,9 +49,10 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
 4. `facturXml` writes the invoice as Factur-X / ZUGFeRD 2 in the EN 16931 profile (“COMFORT”):
    it translates the draft into the EN 16931 invoice model of `@speicherstadt/einvoice`
    (`factur-x.ts`), and the package's `ciiXml` writes UN/CEFACT CII D16B from it, as it does for
-   Haben. The unit price and the quantity keep up to six decimals (EN 16931 sets no limit for them; more is
-   refused, not rounded), and each line's amount is rounded to cents. From there on the amounts are calculated
-   in cents as whole numbers, the VAT once per
+   Haben. The unit price and the quantity keep up to six decimals (EN 16931 sets no limit for them, see
+   [XRechnung 3.0.2](https://xeinkauf.de/app/uploads/2024/07/302-XRechnung-2024-06-20.pdf), 8.8 and 8.10;
+   more is refused, not rounded), and each line's amount is rounded to cents (BR-DEC-23). From there on the
+   amounts are calculated in cents as whole numbers, the VAT once per
    rate from its taxable amount (BR-CO-17). Regular VAT is category S (Z at 0 %);
    a small business is E with the exemption reason that § 19 UStG requires, and its
    tax number becomes the seller's identifier where there is no VAT ID (BR-CO-26). The payment
