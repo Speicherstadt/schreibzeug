@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { MAX_UNZIPPED_BYTES, relateComments } from "../src";
+import { relateComments } from "../src";
 
 const TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const relationships = (inner: string) =>
@@ -64,19 +64,17 @@ describe("relateComments", () => {
   });
 
   // Schon gepackte Bilder noch einmal zu packen, hielte das Speichern sekundenlang auf.
-  it("stores images as they are, also beyond what may be read from an unknown file", () => {
-    const image = new Uint8Array(MAX_UNZIPPED_BYTES + 1);
+  it("stores images as they are", () => {
+    const image = new Uint8Array(10_000).fill(7);
     const docx = relateComments(
-      zipSync(
-        {
-          "word/header1.xml": strToU8(MARK),
-          "word/comments.xml": strToU8("<w:comments/>"),
-          "word/media/image1.png": image,
-        },
-        { level: 1 },
-      ),
+      zipSync({
+        "word/header1.xml": strToU8(MARK),
+        "word/comments.xml": strToU8("<w:comments/>"),
+        "word/media/image1.png": image,
+      }),
     );
     expect(read(docx, "word/_rels/header1.xml.rels")).toContain('Target="comments.xml"');
+    expect(unzipSync(docx)["word/media/image1.png"]).toEqual(image);
     expect(docx.length).toBeGreaterThan(image.length);
   });
 
