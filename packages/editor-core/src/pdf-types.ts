@@ -76,13 +76,6 @@ export interface PdfViewer {
    * `IsEditable` hat nur das Kombifeld: ob man auch frei hineinschreiben darf (pdf/src/forms/combobox.js).
    */
   getPageFieldByMouse(): { GetType(): number; IsReadOnly(): boolean; IsEditable?(): boolean } | null;
-  /** Die Ecke der Zeichenfläche im Fenster des Frames. */
-  x: number;
-  y: number;
-  /** Die letzte Seite, die zu sehen ist, von 0. */
-  endVisiblePage: number;
-  /** Seite und Stelle darauf zu einer Stelle im Fenster, in Punkten der Seite; null vor dem Zeichnen. */
-  getPageByCoords(x: number, y: number): { index: number; x: number; y: number } | null;
   /** Die Anmerkung unter dem letzten Klick oder Tipp, falls eine; dasselbe Objekt wie `mouseDownAnnot`. */
   getPageAnnotByMouse(): PdfDocument["mouseDownAnnot"];
   /** Was nach dem nächsten Zeichnen laufen soll, etwa ein zurückgestellter Klick (pdf-paint.ts). */
@@ -111,11 +104,8 @@ export interface PdfFile {
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
-  /** Je Seite die Matrix von der Seite zur Zeichenfläche, Stand des letzten Zeichnens (UpdatePagesTransform). */
-  pagesTransform: Array<{ invert: { TransformPoint(x: number, y: number): { x: number; y: number } } }>;
-  /** Ein Klick im Fenster des Frames, aus pdf/src/viewer.js mit der Maus (global_mouseEvent). */
-  OnMouseDown(x: number, y: number, event: unknown): void;
-  OnMouseUp(x: number, y: number, event: unknown): void;
+  /** Ob die Engine auf eine Sperre oder die Verbindung wartet (common/CollaborativeEditingBase.js). */
+  CollaborativeEditing: { Get_GlobalLock(): boolean };
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
@@ -168,8 +158,6 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   /** common/apiBase.js: marks all matches, or takes the marks away. */
   asc_selectSearchingResults(show: boolean): void;
   getPDFDoc(): PdfDocument;
-  /** common/apiBase.js: ob die Verbindung zum Relay gerade fehlt (sync_StartAction Disconnect). */
-  isActionWithRestriction(): boolean;
   getDocumentRenderer(): PdfRenderer;
   getCountPages(): number;
   getCurrentPage(): number;
@@ -237,16 +225,9 @@ export type PdfShortcut =
   | "UnIndent";
 
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
-/** Wo die Maus oder der Finger zuletzt war, im Fenster des Frames. */
-export type MousePosition = { X: number; Y: number };
-
 export interface PdfWindow extends EngineWindow {
-  AscCommon: EngineWindow["AscCommon"] & {
-    /** common/editorscommon.js CreateGUID: the name of a new annotation. */
-    CreateGUID(): string;
-    /** common/Drawings/WorkEvents.js */
-    global_mouseEvent: MousePosition;
-  };
+  /** common/editorscommon.js CreateGUID: the name of a new annotation. */
+  AscCommon: EngineWindow["AscCommon"] & { CreateGUID(): string };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;

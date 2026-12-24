@@ -367,7 +367,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     removePdfShortcuts(api, win.Asc);
     preloadTypingFonts(win, api);
     takeInputOutOfCanvas(api.getFocusElement());
-    keepDeferredClicks(api.getPDFDoc(), win.AscCommon.global_mouseEvent, () => api.isActionWithRestriction());
+    keepDeferredClicks(api.getPDFDoc());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

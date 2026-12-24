@@ -1059,13 +1059,12 @@ Two things in `src/pdf-keyboard.ts` apply to PDFs on every touch device, not onl
   (`common/Scrolls/mobileTouchManagerBase.js` `checkPointerMultiTouchRemove`); then the word was missing in
   the file or the engine crashed.
 
-`src/pdf-paint.ts` keeps a click or tap that has to wait, on a computer too. The engine puts it off
-while it draws or waits for a lock from the relay (`pdf/src/viewer.js` `canInteract`), but dropped it if
-the next drawing was already due (`afterPaintCallbacks`), for example when changing to the next field
-right after a word was taken over. When its turn comes, it hits the place on the page where it was made,
-not where the mouse is by then, even if the page was scrolled or zoomed in between; once that page is out
-of view, it hits nothing. Without a connection it is dropped, as the engine does. `e2e/pdf-clicks.spec.ts` checks this in the running engine and fails if
-an engine update moves the replaced functions.
+`src/pdf-paint.ts` keeps a click or tap that has to wait while the engine draws, on a computer too. The
+engine puts it off (`pdf/src/viewer.js` `canInteract`), but dropped it if the next drawing was already due
+(`afterPaintCallbacks`), for example when changing to the next field right after a word was taken over.
+While the engine waits for a lock from the relay, or for the connection, such a click is still dropped, as
+the engine does: it would look for the field where the mouse is by then. `e2e/pdf-clicks.spec.ts` checks
+this in the running engine and fails if an engine update moves the replaced function.
 
 `e2e/pdf-engine.spec.ts` checks this contract below the app: it opens `test-files/formular.pdf` in
 the host page, rotates a page, removes one, fills in a field, saves via the worker, opens the
