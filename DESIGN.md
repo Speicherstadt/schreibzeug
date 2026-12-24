@@ -54,7 +54,7 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 - **Dateiverwaltung (`apps/web/src/shell.tsx`):** ab `md` Seitenleiste links (`md:w-60`) mit Marke/Version, Bereichen
   (Dateien, Zuletzt, Geteilt, Papierkorb, Einstellungen), Speicheranzeige (`StorageMeter`) und Kontobox; darunter eine
   waagerecht scrollbare Navigationsleiste oben, mit der Kontobox als Initialen-Knopf (`AccountMenu`, Menü mit Name und Abmelden) rechts in der Kopfzeile. Inhalt zentriert bis `max-w-5xl` (`p-4 md:p-8`), darüber das
-  Suchfeld (`files/search-field.tsx`, bis `max-w-md`, Taste `/`, auf dem Handy 44 px hoch), auf jeder Seite der Shell
+  Suchfeld (`files/search-field.tsx`, bis `max-w-md`, Taste `/`), auf jeder Seite der Shell
   gleich, auch über „Einstellungen“.
 - **Editor (`apps/web/src/editor/editor-header.tsx`):** kompakte Kopfzeile mit Zurück, Dateityp-Badge, bearbeitbarem
   Dateinamen, Speicherstatus (`SaveStatus`), Menüleiste (`MenuBar`), Editor-Aktionen (Kommentare, Versionen, Download,
@@ -73,10 +73,12 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - **`Button` (`ui/button.tsx`):** Varianten `primary`, `outline`, `ghost`, `toggle` (`aria-pressed`), sichtbarer
   Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`.
 - **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
-  Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen,
-  beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) und in der Pivot-Leiste (`xs`)
-  bleiben so hoch wie die Knöpfe daneben. Mit `readOnly` ein Feld zum Kopieren. Ein rohes `<input>` nur für Checkbox,
-  Radio, Datei und den Dateinamen im Editor (geprüft in `apps/web/theme.test.ts`).
+  Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
+  und in der E-Rechnung, beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) bleiben 32 px
+  hoch wie die Knöpfe daneben, in der Pivot-Leiste (`xs`) 28 px. Mit `readOnly` ein Feld zum Kopieren, immer mit 12 px
+  Schrift. Ein rohes `<input>` nur für Checkbox, Radio, Datei und den Dateinamen im Editor (geprüft in
+  `apps/web/theme.test.ts`). Suche und „Gehe zu Zeile“ in Notizen und Textdateien (CodeMirror) bilden das in
+  `editor/text-view.css` nach.
 - **`Dialog` (`ui/dialog.tsx`):** natives `<dialog>` mit `showModal()` (Fokusfalle, `Escape`, Backdrop vom Browser);
   Breiten `normal` (`26rem`), `wide` (`32rem`, z. B. Teilen) und `large` (`56rem`, z. B. E-Rechnung mit Tabelle).
   Er hängt am `body`, damit er offen und bedienbar bleibt, wenn sich die Zeile dahinter verschiebt; solange er offen
