@@ -41,14 +41,16 @@ const nested = async (cookie: string, [top, middle, inner]: [string, string, str
   return [first, second, await createFolder(cookie, inner, second.id)] as const;
 };
 
-/** Wie viele Anweisungen SQLite während `run` vorbereitet hat, die Sitzungsprüfung eingeschlossen. */
-const countQueries = async (run: () => Promise<unknown>): Promise<number> => {
+/** Die Anweisungen, die SQLite während `run` vorbereitet hat, die Sitzungsprüfung eingeschlossen. */
+const queriesOf = async (run: () => Promise<unknown>): Promise<string[]> => {
   const spies = [vi.spyOn(SQLite.prototype, "prepare"), vi.spyOn(SQLite.prototype, "query")];
   await run();
-  const count = spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0);
+  const queries = spies.flatMap((spy) => spy.mock.calls.map(([text]) => String(text)));
   for (const spy of spies) spy.mockRestore();
-  return count;
+  return queries;
 };
+
+const countQueries = async (run: () => Promise<unknown>): Promise<number> => (await queriesOf(run)).length;
 
 describe("search", () => {
   it("asks the database as often for many hits as for one", async () => {
@@ -65,6 +67,24 @@ describe("search", () => {
       const one = await countQueries(() => search(person, "einzeln"));
       expect(one).toBeGreaterThan(0);
       expect(await countQueries(() => search(person, "bericht"))).toBe(one);
+    }
+  });
+
+  // Ein Platzhalter je Ordner stieße bei vielen tiefen Bäumen an SQLITE_MAX_VARIABLE_NUMBER.
+  it("asks the same for a hit deep down as for one at the top", async () => {
+    const owner = await server.signUp("TOwner");
+    const guest = await server.signUp("TGuest");
+    const [top, , inner] = await nested(owner, ["Erster", "Zweiter", "Dritter"]);
+    await share(owner, top.id, "tguest@example.org", "view");
+    await createFolder(owner, "Flach", top.id);
+    await createFolder(owner, "Tief", inner.id);
+    for (const person of [owner, guest]) {
+      expect((await search(person, "tief")).map(({ path }) => path)).toEqual([
+        ["Erster", "Zweiter", "Dritter"],
+      ]);
+      expect(await queriesOf(() => search(person, "tief"))).toEqual(
+        await queriesOf(() => search(person, "flach")),
+      );
     }
   });
 
