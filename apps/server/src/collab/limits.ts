@@ -43,13 +43,7 @@ export const withinLimits = (changes: ReadonlyArray<{ change: string }>): boolea
  * WebSocket close codes in the private range, ours: what ended a connection. The collaboration and
  * the agent socket both use them.
  */
-export const SOCKET_CLOSE = {
-  badMessage: 4400,
-  signedOut: 4401,
-  revoked: 4403,
-  notFound: 4404,
-  noAnswer: 4408,
-} as const;
+export const SOCKET_CLOSE = { badMessage: 4400, signedOut: 4401, revoked: 4403, notFound: 4404 } as const;
 
 /** sdkjs's close codes (common/docscoapicommon.js c_oCloseCode) the relay hands an engine. */
 export const ENGINE_CLOSE = { sessionAbsolute: 4003, accessDeny: 4004, drop: 4007 } as const;

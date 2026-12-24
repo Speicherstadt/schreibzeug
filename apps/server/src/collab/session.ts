@@ -8,13 +8,16 @@
  * `_onServerMessage`, server DocService/sources/DocsCoServer.js); docs/collaboration.md lists them.
  */
 import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
-import { hasSwitched, type Waiting, waitsFor } from "./joining";
+import { hasSwitched, lateMessage, type Overdue, stillOverdue, type Waiting, waitsFor } from "./joining";
 import { dropMessage, ENGINE_CLOSE, withinLimits } from "./limits";
 import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "./locks";
 import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
 
 /** Why an engine is sent away whose session's log is full (limits.ts). */
 export const LOG_FULL = "Session log full. Save the document and open it again.";
+
+/** Warum eine Engine gehen muss, die zu spät etwas zurücknimmt (joining.ts). */
+export const TOO_LATE = "Others already have what this editor took back. Open the document again.";
 
 export type Participant = {
   /** Our connection id; sdkjs sees it as the session id. */
@@ -59,6 +62,8 @@ export type Session = {
   /** Wer dazukommt, bevor der einzige Bearbeiter umgestellt hat (joining.ts), und auf wen er wartet. */
   waiting: Waiting<Participant>[];
   waitingFor: string | null;
+  /** Wer zu spät antwortet: Die anderen haben das Protokoll schon (joining.ts). */
+  overdue: Overdue | null;
   nextIndexUser: number;
   /** What a stored version holds of the log (saved-log.ts). */
   savedIndex: number;
@@ -88,6 +93,7 @@ export const createSession = (fileId: string, baseVersion: number, key: string):
   participants: [],
   waiting: [],
   waitingFor: null,
+  overdue: null,
   nextIndexUser: 1,
   savedIndex: 0,
   cuts: 0,
@@ -474,12 +480,6 @@ export const cursor = (session: Session, connectionId: string, data: Incoming, n
   };
 };
 
-/** Eine Kennung verfällt: Wer damit zurückkommt, muss das Dokument neu öffnen (`restore`). */
-export const revokeId = (session: Session, connectionId: string): Step => ({
-  session: { ...session, issued: session.issued.filter(({ sessionId }) => sessionId !== connectionId) },
-  out: [],
-});
-
 /** A connection is gone: its locks are freed, the others see it leave, and nobody waits for it. */
 export const disconnect = (session: Session, connectionId: string, now: number): Step => {
   const participant = participantOf(session, connectionId);
@@ -494,6 +494,7 @@ export const disconnect = (session: Session, connectionId: string, now: number):
     participants: session.participants.filter((p) => p.connectionId !== connectionId),
     waiting,
     waitingFor: waiting.length === 0 || session.waitingFor === connectionId ? null : session.waitingFor,
+    overdue: session.overdue?.connectionId === connectionId ? null : session.overdue,
   };
   const out: Outgoing[] = [others(connectState(next, now))];
   if (released.length) out.unshift(others({ type: "releaseLock", locks: released }));
@@ -521,12 +522,58 @@ export const answerRpc = (session: Session, data: Incoming): Step => {
   return { session, out: [self({ type: "rpc", responseKey: data.responseKey, data: answer })] };
 };
 
+/** Die Frist ist um (joining.ts): Wer wartet, kommt hinein, und die Antwort gilt von da an als verspätet. */
+export const stopWaiting = (session: Session): Step => {
+  const { waitingFor, overdue, changes } = session;
+  if (waitingFor === null) return { session, out: [] };
+  const late =
+    overdue?.connectionId === waitingFor
+      ? overdue
+      : { connectionId: waitingFor, length: changes.length, from: changes.length };
+  return { session: { ...session, waitingFor: null, overdue: late }, out: [] };
+};
+
+/**
+ * Schickt eine Engine weg, die zurücknimmt, was andere schon haben. Ihre Kennung verfällt: Nach dem
+ * `drop` verbindet sie sich neu, bearbeitet aber nichts mehr (sdkjs common/apiBase.js
+ * setViewModeDisconnect), und der Nächste wartete vergeblich auf sie.
+ */
+const sendAway = (session: Session, connectionId: string, now: number): Step => {
+  const { session: left, out } = disconnect(session, connectionId, now);
+  const issued = left.issued.filter(({ sessionId }) => sessionId !== connectionId);
+  return { session: { ...left, issued }, out: [self(dropMessage(ENGINE_CLOSE.drop, TOO_LATE)), ...out] };
+};
+
+/** Was jemandem entgangen ist, der zu spät geantwortet hat: Änderungen, Sperren und wer da ist. */
+const missed = (session: Session, { connectionId, from }: Overdue, now: number): Outgoing[] => {
+  const own = participantOf(session, connectionId)?.id;
+  const { changes, locks } = session;
+  const added = changes.slice(from).filter(({ user }) => user !== own);
+  const index = { changesIndex: changes.length, syncChangesIndex: changes.length };
+  return [
+    ...(added.length > 0
+      ? [self({ type: "saveChanges", changes: added, ...index, endSaveChanges: true, locks: [] })]
+      : []),
+    self({ type: "getLock", locks }),
+    self(connectState(session, now)),
+    self(savedMessage(session)),
+  ];
+};
+
 /** Every message from a client; the first editor's answer ends the wait for it (joining.ts). */
-export const receive = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
+export const receive = (session: Session, connectionId: string, sent: Incoming, now: number): Step => {
+  const overdue = session.overdue?.connectionId === connectionId ? session.overdue : null;
+  const data = overdue ? lateMessage(overdue, sent, session.changes.length) : sent;
+  if (data === null) return sendAway(session, connectionId, now);
   const step = answer(session, connectionId, data, now);
-  return session.waitingFor === connectionId && hasSwitched(data)
-    ? { ...step, session: { ...step.session, waitingFor: null } }
-    : step;
+  const next = step.session;
+  const late = overdue
+    ? stillOverdue(overdue, sent, session.changes.length, next.changes.length)
+    : next.overdue;
+  const waitingFor = next.waitingFor === connectionId && hasSwitched(sent) ? null : next.waitingFor;
+  const after = { ...next, overdue: late, waitingFor };
+  const out = overdue && !late ? [...step.out, ...missed(after, overdue, now)] : step.out;
+  return { session: after, out };
 };
 
 /** By type; types the relay does not need are ignored. */

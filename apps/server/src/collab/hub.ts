@@ -14,10 +14,10 @@ import {
   markSaved,
   type Outgoing,
   receive,
-  revokeId,
   type Session,
   type Step,
   sessionMessage,
+  stopWaiting,
 } from "./session";
 
 /** Sends one message to one connection. */
@@ -67,10 +67,11 @@ const unrefTimer = (run: () => void, ms: number) => {
  */
 const telling = (session: Session | undefined, from: string) => {
   const joined = new Set(session?.participants.map(({ connectionId }) => connectionId));
+  joined.delete(session?.overdue?.connectionId ?? ""); // joining.ts `Overdue`
   return (next: Outgoing, id: string, send: Send): void => {
     const { to, message } = next;
     if (to === "one" ? id !== next.id : to === "self" ? id !== from : to === "others" && id === from) return;
-    const heard = to === "self" || joined.has(id) ? message : forOutsider(message);
+    const heard = id === from || joined.has(id) || to === "one" ? message : forOutsider(message);
     if (heard) send(heard);
   };
 };
@@ -86,9 +87,6 @@ type Connection = { fileId: string; user: HubUser; viewer: boolean; send: Send; 
  */
 const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
   session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
-
-/** Warum eine Engine gehen muss, auf die jemand vergeblich gewartet hat (joining.ts). */
-export const NO_ANSWER = "Someone else opened the document and this editor did not answer. Reload it.";
 
 /** Warum eine Engine gehen muss, deren Änderung nicht mitgeschrieben werden konnte (journal.ts). */
 export const NOT_RECORDED = "The change could not be stored on the server. Download the document.";
@@ -247,10 +245,7 @@ export const createHub = ({
     connection.close(socketCode, reason);
   };
 
-  const followWaiting = createJoinWaits(setTimer, (fileId, id) => {
-    apply(fileId, "", (session) => revokeId(session, id));
-    eject(id, ENGINE_CLOSE.drop, SOCKET_CLOSE.noAnswer, NO_ANSWER);
-  });
+  const followWaiting = createJoinWaits(setTimer, (fileId) => apply(fileId, "", stopWaiting));
 
   /** Sends away the connections whose sign-in ended (sdkjs shows "session expired"). */
   const signOut = (which: (connection: Connection) => boolean) => {

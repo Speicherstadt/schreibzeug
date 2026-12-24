@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createHub, type FileAccess } from "../src/collab/hub";
 import { JOIN_WAIT_MS } from "../src/collab/joining";
-import { ENGINE_CLOSE, SOCKET_CLOSE } from "../src/collab/limits";
+import { ENGINE_CLOSE } from "../src/collab/limits";
 import { RESTORE_CODE } from "../src/collab/session";
 
 /*
@@ -125,7 +125,8 @@ describe("wer als Zweiter dazukommt", () => {
     hub.message(anna.id, switched(1));
     expect((await join("carla")).types()).toContain("auth");
     hub.close(ben.id);
-    const back = await join("ben", { sessionId: ben.id, lastOtherSaveTime: Date.now() });
+    const lastOtherSaveTime = hub.session(FILE)?.changes.at(-1)?.time;
+    const back = await join("ben", { sessionId: ben.id, lastOtherSaveTime });
     expect(back.types()).toContain("auth");
   });
 
@@ -155,23 +156,91 @@ describe("wer als Zweiter dazukommt", () => {
     expect(waits()).toHaveLength(0);
   });
 
-  it("kommt nach einer Frist hinein, und wer nicht geantwortet hat, muss gehen", async () => {
-    // Antwortete er später doch, striche er Änderungen, die Bens Kopie schon hat.
-    const { hub, join, waits } = setup();
-    const anna = await join("anna");
-    hub.message(anna.id, change(["a1"]));
-    const ben = await join("ben");
-    waits()[0]?.run();
-    expect(last(anna.heard, "drop")).toMatchObject({ code: ENGINE_CLOSE.drop });
-    expect(anna.closed).toEqual([SOCKET_CLOSE.noAnswer]);
-    expect(logOf(ben.heard)).toEqual(['"a1"']);
-    hub.message(anna.id, switched(0));
-    expect(hub.session(FILE)?.changes).toHaveLength(1);
-    // Ihre Engine verbindet sich nach dem `drop` neu, bearbeitet aber nichts mehr: Käme sie zurück in
-    // die Sitzung, wartete der Nächste wieder vergeblich auf sie.
-    const back = await join("anna", { sessionId: anna.id, lastOtherSaveTime: Date.now() });
-    expect(last(back.heard, "error")).toMatchObject({ code: RESTORE_CODE });
-    expect(hub.session(FILE)?.participants.map(({ id }) => id)).toEqual(["ben2"]);
+  describe("nach der Frist", () => {
+    /** Anna hat a1 und a2 gesendet und antwortet nicht; Ben kam nach der Frist hinein und schrieb b1. */
+    const overdue = async () => {
+      const { hub, join, waits } = setup();
+      const anna = await join("anna");
+      hub.message(anna.id, change(["a1", "a2"]));
+      const ben = await join("ben");
+      waits()[0]?.run();
+      expect(logOf(ben.heard)).toEqual(['"a1"', '"a2"']);
+      hub.message(ben.id, change(["b1"]));
+      hub.message(ben.id, { type: "getLock", block: ["p1"] });
+      // Bekäme Annas Engine b1 vor ihrer Antwort, zählte sie ihr `deleteIndex` ab dem neuen Ende
+      // (docscoapi.js _updateChanges setzt `changesIndex`), und niemand sähe, was sie zurücknimmt.
+      expect(anna.types()).not.toContain("saveChanges");
+      expect(anna.types()).not.toContain("getLock");
+      const log = () => hub.session(FILE)?.changes.map((entry) => JSON.parse(entry.change));
+      const people = () => hub.session(FILE)?.participants.map(({ id }) => id);
+      return { hub, join, anna, ben, log, people };
+    };
+
+    it("kommt der Zweite hinein, und der Erste bleibt, wenn er nichts zurücknimmt", async () => {
+      const { hub, join, anna, log, people } = await overdue();
+      // Seine Engine rechnet noch ohne Bens Änderung: Ihr `deleteIndex` ist die Länge, die sie kennt.
+      hub.message(anna.id, switched(2));
+      // Jetzt holt sie nach, was die anderen inzwischen getan haben.
+      expect(last(anna.heard, "saveChanges")).toMatchObject({
+        changes: [{ change: '"b1"' }],
+        changesIndex: 3,
+        syncChangesIndex: 3,
+      });
+      expect(last(anna.heard, "getLock")).toMatchObject({ locks: { p1: { user: "ben2" } } });
+      hub.message(anna.id, change(["a3"]));
+      expect(log()).toEqual(["a1", "a2", "b1", "a3"]);
+      expect(people()).toEqual(["anna1", "ben2"]);
+      hub.message((await join("carla")).id, change(["c1"]));
+      expect(anna.heard.at(-1)).toMatchObject({ type: "saveChanges", changesIndex: 5 });
+      expect(last(anna.heard, "drop")).toBeUndefined();
+    });
+
+    it("zählt ein Speichern mit, das der Erste vor seiner Antwort noch schickt", async () => {
+      const { hub, anna, log, people } = await overdue();
+      hub.message(anna.id, change(["a3"], { deleteIndex: 2 }));
+      // -1: Die Engine zählt weiter ab demselben Anfang (docscoapi.js _onUnSaveLock).
+      expect(last(anna.heard, "unSaveLock")).toMatchObject({ index: -1 });
+      hub.message(anna.id, switched(3));
+      expect(log()).toEqual(["a1", "a2", "b1", "a3"]);
+      expect(people()).toEqual(["anna1", "ben2"]);
+      const caughtUp = last(anna.heard, "saveChanges")?.changes as Array<{ change: string }>;
+      expect(caughtUp.map((entry) => entry.change)).toEqual(['"b1"']); // nicht ihr eigenes a3
+    });
+
+    it.each([
+      ["beim Umstellen", switched(1)],
+      ["mit einem Speichern", change(["n1"], { deleteIndex: 1, unlock: true })],
+    ])(
+      "muss der Erste gehen, wenn er %s etwas zurücknimmt, das andere schon haben",
+      async (_when, answer) => {
+        const { hub, join, anna, ben, log, people } = await overdue();
+        hub.message(anna.id, answer);
+        expect(last(anna.heard, "drop")).toMatchObject({ code: ENGINE_CLOSE.drop });
+        expect(log()).toEqual(["a1", "a2", "b1"]);
+        expect(people()).toEqual(["ben2"]);
+        expect(last(ben.heard, "connectState")).toMatchObject({ participants: [{ id: "ben2" }] });
+        // Seine Engine verbindet sich nach dem `drop` neu, bearbeitet aber nichts mehr.
+        const back = await join("anna", { sessionId: anna.id, lastOtherSaveTime: Date.now() });
+        expect(last(back.heard, "error")).toMatchObject({ code: RESTORE_CODE });
+      },
+    );
+
+    it("muss er auch gehen, wenn er zurücknimmt, was er eben noch gespeichert hat", async () => {
+      const { hub, anna, log } = await overdue();
+      hub.message(anna.id, change(["a3"], { deleteIndex: 2 }));
+      hub.message(anna.id, switched(2));
+      expect(last(anna.heard, "drop")).toBeDefined();
+      expect(log()).toEqual(["a1", "a2", "b1", "a3"]);
+    });
+
+    it("gilt nach seiner Antwort wieder jede Kürzung wie sonst", async () => {
+      const { hub, anna, ben, log } = await overdue();
+      hub.message(anna.id, switched(2));
+      hub.close(ben.id);
+      hub.message(anna.id, change(["a3"]));
+      hub.message(anna.id, change([], { deleteIndex: 3 }));
+      expect(log()).toEqual(["a1", "a2", "b1"]);
+    });
   });
 
   it("lässt den Ersten weiterarbeiten, wenn der Wartende geht", async () => {
