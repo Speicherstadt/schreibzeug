@@ -37,4 +37,10 @@ test("the tab of the sheet shown is in view, after adding one and after opening"
   await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
   await expect(tabs.last()).toBeInViewport({ ratio: 0.95 });
   await expect(tabs.first()).not.toBeInViewport({ ratio: 0.95 });
+
+  // Das Handy quer gehalten und zurückgedreht.
+  await page.setViewportSize({ width: 740, height: 360 });
+  await expect(tabs.first()).toBeInViewport({ ratio: 0.95 });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(tabs.last()).toBeInViewport({ ratio: 0.95 });
 });

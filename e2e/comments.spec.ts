@@ -216,3 +216,34 @@ test("leads to the cell of a comment, also of a resolved one", async ({ page }, 
   await expect(card).toHaveAttribute("data-resolved", "true");
   await jumps();
 });
+
+test("the jump to an open comment leaves its cell highlighted", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
+  await openDocument(page, "preise.xlsx", collectErrors(page));
+  await goTo(page, "B2");
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Kommentar", exact: true }).click();
+  await page.getByRole("textbox", { name: "Kommentar zur Zelle" }).fill("Preis von 2025?");
+  await page.keyboard.press("Control+Enter");
+  const card = page.getByRole("article", { name: "Kommentar von Anna Berger" });
+  await expect(card).toBeVisible();
+  await goTo(page, "D9");
+  /** Gelbe Bildpunkte über den Zellen: Damit hebt die Engine die Zelle hervor (CellComment.js selectComment). */
+  const yellow = () =>
+    page
+      .getByTestId("engine-frame")
+      .contentFrame()
+      .locator("#ws-canvas-overlay")
+      .evaluate((canvas: HTMLCanvasElement) => {
+        const { data } = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height) ?? {};
+        return Array.from({ length: (data?.length ?? 0) / 4 }, (_, i) =>
+          data?.slice(i * 4, i * 4 + 4),
+        ).filter((pixel) => pixel?.[0] === 255 && pixel[1] === 255 && pixel[2] === 0 && (pixel[3] ?? 0) > 0)
+          .length;
+      });
+
+  expect(await yellow()).toBe(0);
+  await card.getByRole("button", { name: "B2" }).click();
+  await expect.poll(yellow, { timeout: 5000 }).toBeGreaterThan(100);
+});
