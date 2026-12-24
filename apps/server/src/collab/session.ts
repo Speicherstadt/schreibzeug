@@ -403,6 +403,9 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
         // Spreadsheets send how rows and columns moved, for the others to follow (DocsCoServer saveChanges).
         excelAdditionalInfo: data.excelAdditionalInfo,
       }),
+      // DocsCoServer tells only the others. But a `getLock` answer sent before this save arrived names the
+      // saver's lock again after its engine dropped it, and its next Enter there would be refused.
+      ...(released.length ? [self({ type: "releaseLock", locks: released })] : []),
       self({ type: "unSaveLock", index: changesIndex, time: now, syncChangesIndex: changes.length }),
       ...cutMessages(session, next),
     ],
