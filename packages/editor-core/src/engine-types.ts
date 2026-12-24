@@ -218,8 +218,11 @@ export type CommentEventArgs = {
 
 /** The comment calls, the same in word/api.js and slide/api.js. */
 export interface CommentApi {
-  /** Returns the new comment's id (the spreadsheet engine reports it only with asc_onAddComment). */
-  asc_addComment(data: EngineCommentData): string | null | undefined;
+  /**
+   * Returns the new comment's id (the spreadsheet engine reports it only with asc_onAddComment), or null,
+   * in the spreadsheet false, when it refuses: someone else has locked the place, or changes come in.
+   */
+  asc_addComment(data: EngineCommentData): string | null | undefined | false;
   asc_changeComment(id: string, data: EngineCommentData): void;
   asc_removeComment(id: string): void;
   asc_selectComment(id: string): void;

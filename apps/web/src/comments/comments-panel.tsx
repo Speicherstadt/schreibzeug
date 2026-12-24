@@ -17,13 +17,16 @@ const Composer = ({
 }: {
   label: string;
   submit: string;
-  onSubmit: (text: string) => void;
+  /** Sends the text and tells whether it was taken; a refused one stays in the field. */
+  onSubmit: (text: string) => boolean;
   locked: boolean;
   autoFocus?: boolean;
   /** Changes whenever the field is asked for, also while it is open; with `autoFocus` it gets the focus. */
   request?: number;
 }) => {
   const [text, setText] = useState("");
+  /** How often the text was refused in a row, so the message is read out each time. */
+  const [refusals, setRefusals] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: focus whenever the field is asked for again
   useEffect(() => {
@@ -31,7 +34,8 @@ const Composer = ({
   }, [autoFocus, request]);
   const send = () => {
     if (locked || !text.trim()) return;
-    onSubmit(text);
+    if (!onSubmit(text)) return setRefusals(refusals + 1);
+    setRefusals(0);
     setText("");
   };
   return (
@@ -55,6 +59,11 @@ const Composer = ({
         }}
         className="resize-none"
       />
+      {refusals > 0 && (
+        <p key={refusals} role="alert" className="m-0 text-sm text-[var(--danger)]">
+          {m.comments_panel_refused()}
+        </p>
+      )}
       <Button variant="primary" type="submit" disabled={locked || !text.trim()} className="self-end">
         {submit}
       </Button>
@@ -141,7 +150,10 @@ const CommentCard = ({
         label={m.comments_panel_reply()}
         submit={m.comments_panel_reply()}
         locked={locked}
-        onSubmit={(text) => commands.reply(comment.id, text)}
+        onSubmit={(text) => {
+          commands.reply(comment.id, text);
+          return true;
+        }}
       />
     )}
   </article>
@@ -212,8 +224,9 @@ export const CommentsPanel = ({
             autoFocus
             request={request}
             onSubmit={(text) => {
-              commands.add(text);
+              if (commands.add(text) === null) return false;
               onComposed();
+              return true;
             }}
           />
         </div>

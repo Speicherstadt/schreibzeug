@@ -67,7 +67,10 @@ export const writeComment = (
 export type CommentAuthor = { id: string; name: string };
 
 export type CommentCommands = {
-  /** A comment on the selection (or at the cursor); returns its id, or null when the engine refused. */
+  /**
+   * A comment on the selection (or at the cursor); returns its id, "" when the engine does not tell it
+   * (spreadsheet), or null when the engine refused.
+   */
   add: (text: string) => string | null;
   reply: (id: string, text: string) => void;
   setResolved: (id: string, resolved: boolean) => void;
@@ -95,10 +98,12 @@ export const createCommentCommands = (
   };
 
   return {
-    add: (text) =>
-      api.asc_addComment(
+    add: (text) => {
+      const id = api.asc_addComment(
         writeComment(create, { ...entry(text), quote: null, resolved: false, guid: "", replies: [] }),
-      ) ?? null,
+      );
+      return id === undefined ? "" : id || null;
+    },
     reply: (id, text) =>
       change(id, (comment) => ({ ...comment, replies: [...comment.replies, entry(text)] })),
     setResolved: (id, resolved) => change(id, (comment) => ({ ...comment, resolved })),
