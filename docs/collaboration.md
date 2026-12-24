@@ -50,6 +50,10 @@ the web-apps editors do (`Collaboration.jsx` `onDocumentReady`):
 `asc_SetFastCollaborative(true)`, no change marks
 (`SetCollaborativeMarksShowType(None)`) and `asc_setAutoSaveGap(1)`, which makes the engine send its
 changes about once a second. The document info carries the co-editing mode `fast`.
+For someone who may only view the file, `asc_SetFastCollaborative(true)` also comes before the
+document loads (`startViewing` in `packages/editor-core/src/document.ts`): on opening, a PDF viewer
+plays in the changes made so far only if fast co-editing is already on (`pdf/api.js`
+`_openDocumentEndCallback`).
 
 ## Messages { #messages }
 
@@ -62,11 +66,11 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | `auth` | to the sender `authChanges` (the change log), `auth` (session ID, participants, locks, the user's index) and `documentOpen`; to the others `connectState`. |
 | `auth` with `sessionId` | a reconnection, see below. |
 | `isSaveLock` | `saveLock: false`: the engine may send. |
-| `saveChanges` | to the others `saveChanges` with the new changes; to the sender `unSaveLock` (or `savePartChanges` for part of a longer save). `deleteIndex` discards changes that a reconnected client sends again. |
+| `saveChanges` | to the others `saveChanges` with the new changes; to the sender `unSaveLock` (or `savePartChanges` for part of a longer save). `deleteIndex` cuts the log there first: the engine takes back changes it has already sent, after an undo, or sends them again after a reconnect. The others first get a `saveChanges` without changes and with the shorter length, because a viewer's engine takes back only after it has added the changes of a message (`common/docscoapi.js` `_updateChanges`). See [Undo after a save](#undo-after-a-save). |
 | `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text grants everything, spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
-| `unLockDocument` | discards changes from `deleteIndex` on; with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
+| `unLockDocument` | cuts the log at `deleteIndex` (an undo not sent yet when someone else joins); with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
 | `cursor` | the cursor to the others. |
-| (the upload of a save) | `schreibzeug:saved` with the index the newest saved version holds, to everyone; see [Saving](#saving). |
+| (the upload of a save, a cut of the log) | `schreibzeug:saved` with the index the newest saved version holds, to everyone; see [Saving](#saving). |
 | (disconnect) | `connectState` to the others; the person's locks are released. |
 
 `auth` passes the locks for text documents as a map and for the other editors as a list, and
@@ -150,8 +154,10 @@ engine still holds pass the same check as with a `getLock`: a text lock that som
 else has taken in the meantime stays theirs, and a spreadsheet or slide block that the editor's rule
 refuses ends the restore (“Restore error. Locks not checked.”,
 DocsCoServer.js `auth` with `getLock(…, true)`). Otherwise it answers with error 4004, and the
-document has to be reopened. If the relay has started a new session at a different version,
-the channel tells the engine that the reconnection failed. A session
+document has to be reopened. A refused engine takes no more changes but leaves its socket open. The
+editor then keeps the length of the log its copy holds and saves only until that much is stored. If
+the relay has started a new session at a different version, the channel tells the engine that the
+reconnection failed. A session
 that takes over the IDs of the previous one also starts its user index after their indexes,
 so whoever joins fresh never gets an index a restored engine is still using
 (sdkjs builds its object IDs from it, `common/editorscommon.js` `CIdCounter`).
@@ -162,6 +168,19 @@ index the engine announces is ignored, and only a fresh `auth` advances the sess
 index. The engine prefixes every object it creates with its index
 (`common/editorscommon.js` `CIdCounter`), so two people with one index would create objects with
 the same IDs.
+
+## When an engine fails { #when-an-engine-fails }
+
+After an error it did not catch, an engine leaves the session on its own
+([The editing engine](engine.md#when-the-engine-fails)): it takes no more changes from the others and
+sends none, while its WebSocket stays open and `session-progress.ts` keeps counting the others'
+changes as seen. That editor therefore saves nothing any more. The others go on and save as usual.
+The relay still counts the person as taking part until they reload or leave, so a cell range or a
+slide object their engine had locked stays locked for the others until then.
+What the relay already had is in the log, so it is there again after “Reload”, and the editor opened
+then saves it. If the person leaves instead and nobody who may edit is in the session, nobody saves
+it: once the last viewer has left too, the log waits an hour ([Saving](#saving)), in the desktop app
+only as long as the app runs. What had not reached the relay is only in the copy the person can download.
 
 ## Saving { #saving }
 
@@ -195,12 +214,13 @@ Saving works as without collaboration: the editor converts its copy to .docx and
 saves it as a new version. All copies have the same content, so one person's save
 saves everyone's changes. The saving editor sends the header
 `x-schreibzeug-session-save: b:n:key` with the upload: its copy comes from the session that started at version `b`
-with that key, and holds the first `n` changes of its log. The file route tells the relay
+with that key, and holds the first `n` changes of its log. A second header, `x-schreibzeug-session-cuts`,
+says how often the log had been cut ([Undo after a save](#undo-after-a-save)). The file route tells the relay
 (`hub.ts` `stored`), even if the editor's connection has dropped in the meantime.
 
 - The key is random for each session, so two sessions at the same version (one from before an
   hour idle, one after) are told apart. A session an editor can restore into,
-  at the version the previous one stored, keeps that one's key.
+  at the version the previous one stored, keeps that one's key and its number of cuts.
 - Only a save from the open session itself marks its changes as saved; a version saved without
   the header, or from another session, is from outside.
 - A save whose copy is known to be old is rejected with 409 before it stores anything, since as
@@ -214,7 +234,7 @@ with that key, and holds the first `n` changes of its log. The file route tells 
 Versions are numbered as they are saved, so the index of the
 newest is what is saved, even if it is lower than that of an earlier one (a
 slower save that began before a faster one). The relay sends
-`{"type":"schreibzeug:saved","index":n}` with it to everyone (and to everyone who joins later), so
+`{"type":"schreibzeug:saved","index":n,…}` with it to everyone (and to everyone who joins later), so
 every editor knows whether the session is ahead of the saved file.
 
 Each editor counts the log from the relay's messages
@@ -242,6 +262,46 @@ editor waits until it is left, because saving ends the typing and the keys after
 ([PDF](pdf.md)); the others save as usual.
 A save requested while one is running follows it. Every save is
 a version, so a session leaves several versions behind.
+
+### Undo after a save { #undo-after-a-save }
+
+As long as someone edits alone, an undo makes the log shorter: the engine sends a `deleteIndex` and
+the relay cuts the changes it had already taken (`word/Editor/CollaborativeEditing.js`
+`Send_Changes`, `cell/api.js` `_onSaveChanges`; with several people the engine sends the reverse as
+new changes instead). If the newest version holds one of the changes cut, it no longer matches the
+log, even an empty one. The relay then counts nothing as saved and tells everyone right away, with
+the log's length and how often it was cut, as in every `schreibzeug:saved` within the session:
+
+`{"type":"schreibzeug:saved","index":-1,"length":n,"cuts":c}`
+
+The session stays until a version holds what is left.
+
+The length alone would not show this: typing right after the undo puts new changes into the same
+message, and the log may be as long as before. For the same reason a save names the number of cuts
+its copy knew. A copy made before a cut that arrives after it becomes the newest version but may
+hold what was undone, so its index is -1 too, and the next save follows. `length` is there because
+the engine's messages do not always give it (`unLockDocument`, an answer lost with the connection).
+
+A connection outside the session, before its `auth` or refused, gets nothing of what the others
+cause but the index (`src/collab/saved-log.ts` `forOutsider`): its copy may lack changes the length
+counts, and an engine still loading would keep a change that is undone before its `auth`
+(`common/docscoapi.js` `_updateAuthChanges`).
+
+`cuts` is not in the database; after a restart it starts at 0 and the editors take it over when they
+come back. A save whose copy was made before the restart and arrives after it can be misjudged.
+An editor loaded before the relay counted cuts sends no `cuts` and skips a message with -1: its saves
+count by their length, and until it is reloaded, it may save again and again after an undo, or in a
+spreadsheet not at all.
+
+The engine sends about a second after the last key (`word/api.js` `_autoSaveInner`), but a save takes
+the copy as it is. If someone types, saves and undoes within that second, the engine sends nothing and
+the relay never hears of it, while the newest version still holds the text. So a copy notes where the
+log stood if it was ahead of it (`unsentAt` in `session-progress.ts`); if the engine then has nothing
+to send and the log has not moved, the document counts as changed and is saved again.
+
+One case is open: whoever joins in the second between an undo and the engine sending it gets the log
+with the change in it and keeps it in their copy, because the relay does not make them wait
+(DocsCoServer does, `waitAuth`). Their next save brings the undone change back.
 
 ## Restarting the server { #restarting-the-server }
 
@@ -286,14 +346,20 @@ sessions in memory only.
 locks, `collab-limits.test.ts` the log's upper limit and the end of idle sessions,
 `collab-revocation.test.ts` the closing of sockets when access or the sign-in ends,
 `collab-session-key.test.ts` the key that tells a session's saves from another's,
+`collab-undo.test.ts` a log cut by an undo,
 `collab-journal.test.ts` the log across a restart (restore, two tabs, cleaning up, the upper
 limit), `collab-journal-absturz.test.ts` a failed write, a hard stop while writing and a backup
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
 `packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
+`e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as
+much typed again, with a redo, before the engine has sent the change, while a save is running and
+with two people.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
 editing; a change is saved without anyone pressing “Save”; two people fill
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
+`e2e/engine-failure.spec.ts` lets one person's engine fail: what the other types afterwards stays in
+the newest version, and every editor shows the notice, gives the copy and opens the file again.

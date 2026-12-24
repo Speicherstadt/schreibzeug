@@ -1,4 +1,10 @@
-import { hasUnsavedChanges, initialPdfState, openPdfDocument, type PdfState } from "@schreibzeug/editor-core";
+import {
+  hasUnsavedChanges,
+  initialPdfState,
+  openPdfDocument,
+  type PdfState,
+  type SignatureCommands,
+} from "@schreibzeug/editor-core";
 import type { SignatureCheck } from "@schreibzeug/pdf-sign";
 import { useEffect, useRef, useState } from "react";
 import { downloadBytes } from "../lib/download";
@@ -20,7 +26,7 @@ import { SignatureDialog } from "./signature-dialog";
 import { useArchive } from "./use-archive";
 import { useCommentsPanel } from "./use-comments-panel";
 import { useDigitalSigning } from "./use-digital-signing";
-import { useDocumentSave } from "./use-document-save";
+import { replaceUnlessFailed, useDocumentSave } from "./use-document-save";
 import { useEditorChrome } from "./use-editor-chrome";
 import { useEngineEditor } from "./use-engine-editor";
 import { useOcr } from "./use-ocr";
@@ -45,6 +51,16 @@ const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
     };
   }, [bytes]);
   return checks;
+};
+
+/** „Unterschreiben“: der Dialog zum Zeichnen; er geht zu, wenn das PDF nur noch zum Ansehen da ist. */
+const useDrawnSignature = (signature: SignatureCommands | null, readOnly: boolean) => {
+  const [open, setOpen] = useState(false);
+  if (!signature || readOnly) return { start: null, dialog: null };
+  return {
+    start: () => setOpen(true),
+    dialog: <SignatureDialog open={open} onClose={() => setOpen(false)} onInsert={signature.insert} />,
+  };
 };
 
 /** "Seite 1 von 2", under the pages. */
@@ -72,41 +88,40 @@ export const PdfView = ({
   onReplace,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure } = useEngineEditor(
+  const { editor, state, failure, readOnly } = useEngineEditor(
     container,
     file,
     "pdf",
     openPdfDocument,
     initialPdfState,
   );
-  const saving = useDocumentSave(editor, state, onSave, file.readOnly, editor?.typing);
+  const saving = useDocumentSave(editor, state, onSave, readOnly, editor?.typing);
   const archive = useArchive({
     fileId,
     name,
-    readOnly: file.readOnly,
+    readOnly,
     editor,
     unsaved: hasUnsavedChanges(state),
     save: saving.save,
   });
-  const chrome = useEditorChrome(editor, container, name, file.readOnly, () => void saving.save());
-  const comments = useCommentsPanel(editor, state, file.readOnly, "page");
-  const [signing, setSigning] = useState(false);
-  const signature = editor?.signature ?? null;
-  const onSign = signature && !file.readOnly ? () => setSigning(true) : null;
+  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
+  const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "page");
+  const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
   const checks = useSignatureChecks(file.bytes);
+  const replace = replaceUnlessFailed(editor, onReplace);
   const digitalSigning = useDigitalSigning({
     editor,
     bytes: file.bytes,
     modified: state.document.modified,
-    readOnly: file.readOnly,
-    onReplace,
+    readOnly,
+    onReplace: replace,
   });
   const invoice = useEmbeddedInvoice(file.bytes);
   const ocr = useOcr({
     editor,
     bytes: file.bytes,
-    readOnly: file.readOnly,
-    onReplace,
+    readOnly,
+    onReplace: replace,
     signed: checks.length > 0,
   });
 
@@ -138,7 +153,7 @@ export const PdfView = ({
     onFind: () => chrome.searchBar.open("find"),
     onAddNote: comments.compose,
     onAddTextBox: addTextBox,
-    onSign,
+    onSign: drawnSignature.start,
     onSignDigitally: digitalSigning.start,
     onRequestSignatures: requests.open,
     onAppendPdf: pageFiles.append,
@@ -162,7 +177,7 @@ export const PdfView = ({
         onDownload={download}
         pdf={chrome.pdf && { print: chrome.pdf.print, downloadPdfA: chrome.pdf.downloadPdfA }}
         archive={archive}
-        menus={file.readOnly ? [] : pdfMenus(context)}
+        menus={readOnly ? [] : pdfMenus(context)}
         shortcuts={PDF_SHORTCUTS}
         notice={chrome.notice}
         actions={comments.button}
@@ -173,7 +188,7 @@ export const PdfView = ({
             pages={editor?.pages ?? null}
             onAddNote={comments.compose}
             onAddTextBox={addTextBox}
-            onSign={onSign}
+            onSign={drawnSignature.start}
             notify={chrome.notify}
           />
         }
@@ -195,9 +210,7 @@ export const PdfView = ({
       {ocr.dialog}
       {digitalSigning.dialog}
       {requests.dialog}
-      {signature && (
-        <SignatureDialog open={signing} onClose={() => setSigning(false)} onInsert={signature.insert} />
-      )}
+      {drawnSignature.dialog}
       {chrome.menuAt && (
         <ContextMenu
           x={chrome.menuAt.x}

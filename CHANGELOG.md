@@ -5,6 +5,15 @@ What changed for people who use or run Schreibzeug, newest first. Images:
 installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases). How to update:
 [installation](https://schreibzeug.app/installation.html#updates).
 
+## Unreleased
+
+- **Delete an account**: admins delete an account in the settings under “Accounts” and choose what
+  happens to its files: transfer them to another account, with versions, shares, links and signature
+  requests, or delete them for good at once. The dialog says beforehand how many files and signature
+  requests there are. An admin can delete their own account as long as there is another admin who is
+  not locked ([accounts](https://schreibzeug.app/accounts.html#deleting-an-account)). The database gets
+  one column on the first start (migration 0011); nothing to do.
+
 ## 0.1.35 – 2026-12-16
 
 - **Shared editing survives a server restart**: the changes of an open session are written to the

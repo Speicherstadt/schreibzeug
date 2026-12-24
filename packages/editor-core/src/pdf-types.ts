@@ -92,8 +92,12 @@ export interface PdfFile {
 
 /** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
 export interface PdfSelection {
-  /** `transform` ist die Lage auf der Seite; nicht jedes Objekt hat eine (pdf-selection.ts). */
-  selectedObjects: Array<{ transform?: object }>;
+  /**
+   * `IsForm` haben Felder, Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
+   * drawings/drawingPrototype.js); `transform` ist die Lage auf der Seite, nicht jedes Objekt hat eine
+   * (pdf-selection.ts).
+   */
+  selectedObjects: Array<{ IsForm(): boolean; transform?: object }>;
   /** Der Rahmen um die Auswahl; mit `true` auch, während in einem Objekt getippt wird. */
   getSelectedObjectsBounds: (inText?: boolean) => object | null;
 }
@@ -113,6 +117,8 @@ export interface PdfDocument {
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
   mouseDownAnnot: { IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  /** Verlässt das Formular- oder Textfeld und übernimmt, was darin steht. */
+  BlurActiveObject(): void;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
   GetAnnotById(id: string): object | undefined;
   AddAnnotByProps(props: Record<string, unknown>): PdfAnnotation;
@@ -194,6 +200,24 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_setRestriction(restriction: number): void;
 }
 
+/** Aktionen, deren Kürzel Schreibzeug im PDF herausnimmt (word/apiDefines.js, shortcuts.ts). */
+export type PdfShortcut =
+  | "Bold"
+  | "Italic"
+  | "Underline"
+  | "Strikeout"
+  | "Superscript"
+  | "Subscript"
+  | "IncreaseFontSize"
+  | "DecreaseFontSize"
+  | "LeftPara"
+  | "CenterPara"
+  | "RightPara"
+  | "JustifyPara"
+  | "InsertEquation"
+  | "Indent"
+  | "UnIndent";
+
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
   /** common/editorscommon.js CreateGUID: the name of a new annotation. */
@@ -207,6 +231,8 @@ export interface PdfWindow extends EngineWindow {
     /** common/commonDefines.js `c_oDashType` */
     c_oDashType: { solid: number };
     c_oAscPdfContextMenuTypes: { Thumbnails: number };
+    /** word/apiDefines.js, das der PDF-Editor mitbenutzt (configs/word.json) */
+    c_oAscDocumentShortcutType: Record<PdfShortcut, number>;
     /** common/commonDefines.js */
     c_oAscRestrictionType: { View: number };
   };

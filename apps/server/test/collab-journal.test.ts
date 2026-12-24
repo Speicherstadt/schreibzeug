@@ -32,7 +32,7 @@ describe("das Protokoll einer Sitzung nach einem Neustart", () => {
     const ben = await s.join(file, BEN);
     expect(ben.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 5, key: anna.key });
     expect(last(ben.messages, "authChanges")?.changes).toEqual(before);
-    expect(last(ben.messages, "schreibzeug:saved")).toEqual({ type: "schreibzeug:saved", index: 0 });
+    expect(last(ben.messages, "schreibzeug:saved")).toMatchObject({ index: 0, length: 3 });
   });
 
   it("stellt die Sitzung eines Editors wieder her, statt mit 4004 zu antworten", async () => {
