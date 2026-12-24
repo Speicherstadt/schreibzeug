@@ -96,6 +96,12 @@ const CASES: Case[] = [
     says: UNREACHABLE,
   },
   {
+    what: "uploading",
+    prepare: async () => {},
+    act: (page) => page.getByTestId("upload-input").setInputFiles("test-files/hello.docx"),
+    says: `hello.docx: ${UNREACHABLE}`,
+  },
+  {
     what: "copying",
     prepare: async () => {},
     act: (page) => rowAction(page, "hello.docx", "Kopie erstellen"),

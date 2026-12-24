@@ -157,7 +157,8 @@ action of a row that was started after the failure succeeds, the trash is emptie
 
 When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring
 (a version too) in the list fail at once and say so; an open dialog keeps what was typed or chosen, and
-nothing is sent later on its own (`networkMode` of `useFileMutation` in `apps/web/src/api/files.ts`).
+nothing is sent later on its own (`networkMode` of `useFileMutation` in `apps/web/src/api/files.ts`; an
+upload does not go through TanStack Query, `use-upload.ts`).
 Downloading, sharing and keeping a version do not: while the browser is offline they wait without a
 message and go out once the network is back. On this computer and in the demo the list needs no network.
 
