@@ -116,6 +116,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Punkt der Navigation) einen Rand, ohne dass sich ihre Größe ändert.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
+- Inhalte bei erzwungenen Farben: Was seine Farbe braucht (die weiße Fläche unter der Tinte im Unterschriftenfeld),
+  behält sie mit `forced-color-adjust: none` und bekommt einen Rand in `CanvasText`. Treffer im Text nehmen Fläche und
+  Schrift aus einem Paar: `Mark` und `MarkText`, der aktuelle Treffer `Highlight` und `HighlightText`.
 - Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. Kopier-Knöpfe sind immer
   `ui/copy-button.tsx`: ein Pflicht-Label, in Listen eines je Eintrag (sonst heißen alle gleich), und Erfolg wie
   Fehler sagt die Live-Region des Knopfes an.

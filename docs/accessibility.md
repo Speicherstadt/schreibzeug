@@ -91,6 +91,10 @@ errors and of the address field's border and placeholder. It allows no Tailwind
 that it is read out again on coming back to the field, and that main buttons and the current place in the
 navigation have a visible edge in forced colours (the contrast mode of the system).
 
+`e2e/forced-colors-content.spec.ts` checks in forced colours that the signature pad keeps its white
+surface under the dark ink, and that matches in a note and the size chosen for a new table can be
+told from the rest.
+
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
 
