@@ -159,7 +159,8 @@ test("a new comment in a formula keeps its place", async ({ page }, testInfo) =>
   expect(await storedComments(page, fileId)).toEqual({ placed: [true], onDocument: 0 });
 });
 
-// LibreOffice 24.2 öffnet die Datei nicht, wenn im Steuerelement nur Marken stehen oder ein Bild mit ihnen.
+// LibreOffice 24.2 öffnet die Datei nicht, wenn im Steuerelement um ganze Absätze nur Marken stehen oder ein
+// Bild mit ihnen.
 for (const { place, go } of [
   { place: "an empty content control", go: async () => {} },
   {

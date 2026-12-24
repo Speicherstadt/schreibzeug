@@ -40,8 +40,8 @@ const answering = <T>(place: CanAddComment, answer: boolean, run: () => T): T =>
  * Legt mit `add` einen Kommentar an und lässt ihn seine Stelle behalten, wenn dort nur der Text fehlt.
  * Nummern einer Liste und nur Ansehen entscheidet weiter die Engine. Beim ganzen Dokument bleibt es in
  * Inhaltssteuerelementen: Gesperrte nehmen keinen Kommentar an, und LibreOffice 24.2 öffnet eine Datei
- * nicht, in der eins nur Marken oder ein kommentiertes Bild enthält. Ebenso in leeren Kopfzeilen,
- * Fußzeilen und Notizen: Word übergeht Marken dort (MS-OI29500 2.1.315).
+ * nicht, in der eins um ganze Absätze nur Marken oder ein kommentiertes Bild enthält. Ebenso in leeren
+ * Kopfzeilen, Fußzeilen und Notizen: Word übergeht Marken dort (MS-OI29500 2.1.315).
  */
 export const addAtPlace = (document: CommentDocument, add: () => string | null): string | null => {
   if (document.CanAddComment() || isInContentControl(document)) return add();
