@@ -301,6 +301,21 @@ test("a PDF gives its pages the width of the screen, without the page thumbnails
   expect(errors).toEqual([]);
 });
 
+for (const width of [360, 320])
+  test(`with text at 200 % the account button stays on a ${width} px screen`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 740 });
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    const account = page.getByRole("button", { name: "AB, Konto" });
+    await expect(account).toBeVisible();
+    const box = await account.boundingBox();
+    expect.soft((box?.x ?? 0) + (box?.width ?? 0), "rechter Rand des Knopfs").toBeLessThanOrEqual(width);
+    expect
+      .soft(await page.evaluate(() => document.documentElement.scrollWidth), "Seite")
+      .toBeLessThanOrEqual(width);
+  });
+
 test.describe("on a small phone (360 px)", () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
