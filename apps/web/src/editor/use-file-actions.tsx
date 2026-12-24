@@ -57,7 +57,8 @@ export const useFileActions = ({
   const openCreated = useOpenCreated();
   const [dialog, setDialog] = useState<Dialog>(null);
   const close = () => setDialog(null);
-  const [failure, sayFailure] = useNotice();
+  // Länger als ein Hinweis: Man wartet auf den neuen Tab oder schreibt schon weiter.
+  const [failure, sayFailure] = useNotice(15_000);
 
   const createNew = async (format: BlankFormat, name: string) => {
     const parentId = node && node.role !== "view" ? node.parentId : null;
@@ -75,6 +76,8 @@ export const useFileActions = ({
     onNew: (format) => setDialog(format),
     onCopy: () => {
       if (!node) return;
+      // Leeren, damit derselbe Fehler beim nächsten Mal eine neue Meldung ist und angesagt wird.
+      sayFailure(null);
       void commands.copy(node.id).then(
         async (copy) => {
           await refreshFiles(queryClient);

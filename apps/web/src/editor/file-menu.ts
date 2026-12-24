@@ -16,7 +16,7 @@ export type FileActions = {
   onNew: (format: BlankFormat) => void;
   /** Absent where a copy would not be of what is on screen (an older version). */
   onCopy?: (() => void) | undefined;
-  /** Why the last action of these failed, for a few seconds; the header shows it. */
+  /** Warum die Kopie scheiterte, für einige Sekunden; die Kopfzeile zeigt es. */
   failure?: string | null;
   onShare?: (() => void) | undefined;
   onShowVersions?: (() => void) | undefined;

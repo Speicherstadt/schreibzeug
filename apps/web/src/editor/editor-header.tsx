@@ -135,7 +135,7 @@ export const EditorHeader = ({
 }: EditorHeaderProps) => {
   const [dialog, setDialog] = useState<"shortcuts" | "about" | null>(null);
   const [renameError, setRenameError] = useNotice();
-  const message = notice ?? renameError ?? file.failure;
+  const problem = renameError ?? file.failure;
   const [toolsOpen, setToolsOpen] = useState(false);
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
@@ -206,9 +206,14 @@ export const EditorHeader = ({
           <FileButtons ready={ready} file={file} onDownload={onDownload} />
         </div>
       )}
-      {message && (
+      {notice && (
         <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
-          {message}
+          {notice}
+        </p>
+      )}
+      {problem && (
+        <p role="alert" className="m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
+          {problem}
         </p>
       )}
       {!readOnly && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>}
