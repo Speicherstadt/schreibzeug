@@ -169,3 +169,36 @@ test("the sign-in never leads to a foreign page", async ({ page, baseURL }, test
   }
   expect(foreign).toEqual([]);
 });
+
+test("whoever signs in next in the same tab sees none of the names loaded before", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const anna = credentialsFor(testInfo);
+  const ben = { ...anna, name: "Ben", email: `ben-${anna.email}` };
+  const other = await browser.newPage();
+  await signUp(other, ben);
+  await other.close();
+  await signUp(page, anna);
+  await page.goto("/");
+  await createFolder(page, "Geheim");
+  await row(page, "Geheim").getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Geheim");
+  await createFolder(page, "Innen");
+  const folder = new URL(page.url()).pathname;
+  endSessions(anna.email);
+  await page.getByRole("link", { name: "Zuletzt" }).click();
+  await expect.poll(() => targetOf(page)).toBe("/recent");
+
+  await signInAgain(page, ben);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Zuletzt");
+  // Ohne neu zu laden, das leerte den Zwischenspeicher ohnehin.
+  await page.evaluate((to) => {
+    history.pushState({}, "", to);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, folder);
+  await expect(page).toHaveURL(new RegExp(`${folder}$`));
+  await expect(page.getByText("existiert nicht").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Geheim")).toHaveCount(0);
+  await expect(page.getByText("Innen", { exact: true })).toHaveCount(0);
+});
