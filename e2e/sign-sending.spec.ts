@@ -250,3 +250,25 @@ test("without an answer the dialog says so and lets go, but does not sign a seco
   await open.click();
   await expect(dialog.getByRole("alert")).toHaveText(REASON);
 });
+
+test("a refusal that comes after the dialog was closed is said on the page", async ({ page }, testInfo) => {
+  const { dialog, finish } = await openSignDialog(page, testInfo);
+  const release = await holdPosts(page, "**/api/sign/*/sign");
+  await page.clock.install();
+  await finish.click();
+  await expect(dialog.getByRole("status")).toHaveText("Wird gesendet …");
+  await page.clock.fastForward(31_000);
+  await expect(dialog.getByRole("status")).toContainText("Noch keine Antwort.");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  release();
+  // Sonst verschwände nur der Hinweis, und nichts sagte, dass nicht unterschrieben wurde.
+  await expect(page.getByRole("alert")).toHaveText(REASON);
+  // Im Dialog gelesen und geschlossen, steht sie nicht noch einmal da.
+  await page.getByRole("button", { name: "Unterschreiben …" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(REASON);
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
