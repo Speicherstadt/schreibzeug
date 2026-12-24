@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountMessage, isWrongPassword, passwordFailure } from "./account";
+import { accountMessage, isUnsurePassword, isWrongPassword, passwordFailure } from "./account";
 
 describe("accountMessage", () => {
   it("says what went wrong with a password change in the interface's words", () => {
@@ -20,6 +20,13 @@ describe("accountMessage", () => {
     );
   });
 
+  it("asks to sign in again when the session is gone, not when the sign-in itself was wrong", () => {
+    expect(accountMessage({ code: "UNAUTHORIZED", status: 401 })).toBe(
+      "Du bist nicht mehr angemeldet. Bitte melde dich neu an.",
+    );
+    expect(accountMessage({ code: "INVALID_EMAIL_OR_PASSWORD", status: 401 })).not.toContain("angemeldet");
+  });
+
   it("keeps the general message for anything else", () => {
     expect(accountMessage({ code: "SOMETHING_NEW", status: 400 })).toBe(
       "Das hat nicht geklappt. Bitte versuche es noch einmal.",
@@ -28,26 +35,28 @@ describe("accountMessage", () => {
 });
 
 describe("passwordFailure", () => {
-  const unsure =
-    "Keine Antwort vom Server. Vielleicht gilt das neue Passwort schon: Probiere es bei der Anmeldung aus, bevor du es noch einmal änderst.";
+  const failure = (error: Parameters<typeof passwordFailure>[0], online = true) =>
+    passwordFailure(error, online, () => "Vielleicht gilt es schon.");
 
   it("does not claim that nothing happened when no answer came", () => {
-    expect(passwordFailure(null, true)).toBe(unsure);
-    expect(passwordFailure({ status: 502 }, true)).toBe(unsure);
-    expect(passwordFailure({ status: 504 }, true)).toBe(unsure);
+    for (const error of [null, { status: 502 }, { status: 504 }]) {
+      expect(failure(error).message).toBe("Vielleicht gilt es schon.");
+      expect(isUnsurePassword(failure(error))).toBe(true);
+    }
   });
 
   it("says that the server cannot be reached when nothing went out", () => {
-    expect(passwordFailure(null, false)).toBe("Der Server ist nicht erreichbar.");
+    expect(failure(null, false).message).toBe("Der Server ist nicht erreichbar.");
+    expect(isUnsurePassword(failure(null, false))).toBe(false);
   });
 
   it("keeps what the server itself answers", () => {
     const wrong = { code: "INVALID_PASSWORD", status: 400 };
-    expect(passwordFailure(wrong, true)).toBe("Das aktuelle Passwort stimmt nicht.");
-    expect(passwordFailure(wrong, false)).toBe("Das aktuelle Passwort stimmt nicht.");
-    expect(passwordFailure({ status: 500 }, true)).toBe(
-      "Das hat nicht geklappt. Bitte versuche es noch einmal.",
-    );
+    for (const online of [true, false]) {
+      expect(failure(wrong, online).message).toBe("Das aktuelle Passwort stimmt nicht.");
+      expect(isWrongPassword(failure(wrong, online))).toBe(true);
+    }
+    expect(failure({ status: 500 }).message).toBe("Das hat nicht geklappt. Bitte versuche es noch einmal.");
   });
 });
 
