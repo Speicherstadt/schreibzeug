@@ -71,7 +71,8 @@ const connectionEvent = (disconnect: number, connected: boolean) => (_type: numb
  * common/errorCodes.js `c_oAscError.ID.EditingError`: an error in the engine's frame that nobody
  * caught. Only common/apiBase.js `sendUnhandledError` sends it, for the first such error, and then
  * leaves the session (`asc_coAuthoringDisconnect`) and goes to view mode for good, without a
- * Disconnect action. After every other error that is not critical the engine goes on.
+ * Disconnect action. Other errors that are not critical say nothing about the engine itself: after
+ * most it goes on, and one the relay sent away for good (`setViewModeDisconnect`) is a case of its own.
  */
 const EDITING_ERROR = -25;
 

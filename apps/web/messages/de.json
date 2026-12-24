@@ -882,7 +882,7 @@
   "conflict_dialog_reload": "Neue Fassung laden",
   "edit_page_unsupported": "Diese Datei kann Schreibzeug noch nicht bearbeiten.",
   "engine_failed_notice_edit": "Im Editor ist ein Fehler aufgetreten. Bearbeiten und Speichern gehen hier nicht mehr. Nach „Neu laden“ geht es weiter; was du zuletzt getippt hast, kann dann fehlen. Lade dafür vorher eine Kopie herunter.",
-  "engine_failed_notice_view": "Im Editor ist ein Fehler aufgetreten. Die Ansicht wird nicht mehr aktualisiert, bis du neu lädst.",
+  "engine_failed_notice_view": "Im Editor ist ein Fehler aufgetreten. Lade neu, um die Datei weiter anzusehen.",
   "engine_failed_notice_copy": "Kopie herunterladen",
   "engine_failed_notice_copy_failed": "Die Kopie ließ sich nicht erstellen: {reason}",
   "engine_failed_notice_reload": "Neu laden",

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
   createFile,
@@ -16,6 +17,7 @@ import {
 } from "./app";
 import { violations } from "./axe";
 import { documentXml, paragraphTexts, partXml } from "./docx";
+import { callTool, writeToken } from "./mcp";
 import { goTo } from "./sheet";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
@@ -169,9 +171,13 @@ test("a presentation says that its engine failed and opens again", async ({ page
   await openOwnFolder(page, testInfo);
   await createFile(page, "Präsentation", "Vortrag");
   await expectEditorReady(page, errors);
+  await page.getByRole("toolbar").getByRole("button", { name: "Folie duplizieren", exact: true }).click();
+  await expect(page.getByTestId("slide-position")).toHaveText(/von 2$/);
   await failEngine(page);
   await expectFailed(page);
-  expect((await downloadCopy(page)).name).toBe("Vortrag.pptx");
+  const copy = await downloadCopy(page);
+  expect(copy.name).toBe("Vortrag.pptx");
+  expect(partXml(copy.bytes, "ppt/slides/slide2.xml")).toContain("<p:sld");
   await reload(page, errors);
   await expect(page.getByRole("toolbar").first()).toBeVisible();
 });
@@ -181,10 +187,12 @@ test("a PDF says that its engine failed and opens again", async ({ page }, testI
   await openOwnFolder(page, testInfo);
   await upload(page, formular, "formular.pdf");
   await openDocument(page, "formular.pdf", errors);
+  await page.getByRole("toolbar").getByRole("button", { name: "Leere Seite einfügen", exact: true }).click();
+  await expect(page.getByTestId("pdf-position")).toHaveText(/von 3$/);
   await failEngine(page);
   await expectFailed(page);
   const copy = await downloadCopy(page);
-  expect(new TextDecoder("latin1").decode(copy.bytes.slice(0, 5))).toBe("%PDF-");
+  expect((await PDFDocument.load(copy.bytes)).getPageCount()).toBe(3);
   await reload(page, errors);
   await expect(page.getByRole("toolbar").first()).toBeVisible();
 });
@@ -222,6 +230,21 @@ test("the notice works with the keyboard, on a phone and in the dark", async ({ 
   }
 });
 
+test("an assistant gets no more jobs for a document whose engine failed", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  const fileId = openFileId(page);
+  const token = await writeToken(page.request);
+  const outline = async () =>
+    (await callTool(page.request, token, "outline", { id: fileId })).content[0]?.text;
+  await expect.poll(outline).toContain("Hallo Schreibzeug");
+  await failEngine(page);
+  await expectFailed(page);
+  await expect.poll(outline).toContain("in keinem Tab geöffnet");
+});
+
 test("someone who only looks is told as well, and reloads the view", async ({ page }, testInfo) => {
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
@@ -236,7 +259,7 @@ test("someone who only looks is told as well, and reloads the view", async ({ pa
   await page.goto(`/edit/${fileId}?version=1`);
   await expectEditorReady(page, errors);
   await failEngine(page);
-  await expect(notice(page)).toContainText("Die Ansicht wird nicht mehr aktualisiert");
+  await expect(notice(page)).toContainText("Lade neu, um die Datei weiter anzusehen.");
   await expect(notice(page)).not.toContainText("Speichern");
   await reload(page, errors);
   await expect(page.getByTestId("editor-status")).toHaveText("Nur ansehen");

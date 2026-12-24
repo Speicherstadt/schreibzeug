@@ -882,7 +882,7 @@
   "conflict_dialog_reload": "Load new version",
   "edit_page_unsupported": "Schreibzeug can't edit this file yet.",
   "engine_failed_notice_edit": "Something went wrong in the editor. You can no longer edit or save here. “Reload” gets you going again, but what you typed last may then be missing. Download a copy first to keep it.",
-  "engine_failed_notice_view": "Something went wrong in the editor. The view no longer updates until you reload.",
+  "engine_failed_notice_view": "Something went wrong in the editor. Reload to keep viewing the file.",
   "engine_failed_notice_copy": "Download copy",
   "engine_failed_notice_copy_failed": "Couldn't make the copy: {reason}",
   "engine_failed_notice_reload": "Reload",

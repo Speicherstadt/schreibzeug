@@ -169,8 +169,9 @@ After an error it did not catch, an engine leaves the session on its own
 ([The editing engine](engine.md#when-the-engine-fails)): it takes no more changes from the others and
 sends none, while its WebSocket stays open and `session-progress.ts` keeps counting the others'
 changes as seen. That editor therefore saves nothing any more. The others go on and save as usual.
-What the relay already had is in the log, so it is there again after “Reload”; what had not reached
-the relay is only in the copy the person can download.
+What the relay already had is in the log, so it is there again after “Reload”, and the editor opened
+then saves it. If nobody else is in the session and the person leaves instead, the log waits an hour
+([Saving](#saving)). What had not reached the relay is only in the copy the person can download.
 
 ## Saving { #saving }
 

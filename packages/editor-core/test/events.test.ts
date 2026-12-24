@@ -75,9 +75,8 @@ describe("stateEvents", () => {
     expect(events.asc_onStartAction?.(1, 3)).toBeNull();
   });
 
-  // common/errorCodes.js: EditingError -25; -18 (CoAuthoringDisconnect) und 3 meldet die Engine auch,
-  // ohne dass sie einen eigenen Fehler nicht gefangen hätte.
-  it("tells an error the engine did not catch from the errors it goes on after", () => {
+  // common/errorCodes.js: EditingError -25; -18 (CoAuthoringDisconnect) und 3 melden etwas anderes.
+  it("tells an error the engine did not catch from its other errors", () => {
     expect(events.asc_onError?.(-25, 0)).toEqual({ type: "failed" });
     expect(events.asc_onError?.(-18, 0)).toBeNull();
     expect(events.asc_onError?.(3, 0)).toBeNull();
