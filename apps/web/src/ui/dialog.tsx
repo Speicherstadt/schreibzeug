@@ -15,6 +15,11 @@ export type DialogProps = {
    * den Dialog dann nicht. Den Knopf zum Abbrechen sperrt, wer ihn zeigt.
    */
   locked?: boolean;
+  /**
+   * Id des Textes, den ein Screenreader beim Öffnen nach dem Titel vorliest: nur für einen kurzen, wie in
+   * einer Rückfrage; einen langen Inhalt läse er sonst am Stück.
+   */
+  describedBy?: string;
   children: ReactNode;
 };
 
@@ -37,6 +42,7 @@ export const Dialog = ({
   wide = false,
   large = false,
   locked = false,
+  describedBy,
   children,
 }: DialogProps) => {
   const ref = useRef<HTMLDialogElement>(null);
@@ -54,6 +60,7 @@ export const Dialog = ({
     <dialog
       ref={ref}
       aria-label={title}
+      aria-describedby={describedBy}
       // `closedby`, denn ein zweites Escape hält `cancel` in Chrome nicht mehr auf (HTML, „close watcher“);
       // `cancel` für Browser, die `closedby` noch nicht kennen.
       closedby={locked ? "none" : undefined}
@@ -68,7 +75,7 @@ export const Dialog = ({
     >
       {open && (
         <div className="flex flex-col gap-4 p-5">
-          <h2 className="m-0 text-base font-semibold">{title}</h2>
+          <h2 className="m-0 break-words text-base font-semibold">{title}</h2>
           {children}
         </div>
       )}

@@ -9,12 +9,13 @@ import { MenuButton, type MenuItem } from "../ui/menu";
 export type AccountAction =
   | { kind: "lock"; locked: boolean }
   | { kind: "role"; admin: boolean }
-  | { kind: "reset" };
+  | { kind: "reset" }
+  | { kind: "delete" };
 
 export type RowState = {
-  /** Das eigene Konto: kein Sperren (der Server lehnt es ab) und kein Link (dafür gibt es „Passwort“). */
+  /** Das eigene Konto: kein Sperren (der Server lehnt es ab), kein Link (dafür gibt es „Passwort“). */
   self: boolean;
-  /** Der einzige Admin ohne Sperre: Er behält die Rolle (der Server lehnt es sonst ab). */
+  /** Der einzige Admin ohne Sperre: Er behält Rolle und Konto (der Server lehnt es sonst ab). */
   lastAdmin: boolean;
   /** Eine Änderung läuft: keine zweite, bis sie zurück ist. */
   busy: boolean;
@@ -35,6 +36,20 @@ const detailsOf = (entry: ManagedAccount): string =>
       : m.accounts_section_never(),
     m.accounts_section_used({ size: formatSize(entry.usedBytes) }),
   ].join(" · ");
+
+const lockItem = (entry: ManagedAccount, busy: boolean, act: (action: AccountAction) => void): MenuItem =>
+  entry.locked
+    ? {
+        label: m.accounts_section_unlock(),
+        disabled: busy,
+        onSelect: () => act({ kind: "lock", locked: false }),
+      }
+    : {
+        label: m.accounts_section_lock(),
+        danger: true,
+        disabled: busy,
+        onSelect: () => act({ kind: "lock", locked: true }),
+      };
 
 const menuOf = (
   entry: ManagedAccount,
@@ -57,22 +72,15 @@ const menuOf = (
       ? [{ label: m.accounts_section_reset_link(), disabled: busy, onSelect: () => act({ kind: "reset" }) }]
       : []),
   ],
-  self
-    ? []
-    : [
-        entry.locked
-          ? {
-              label: m.accounts_section_unlock(),
-              disabled: busy,
-              onSelect: () => act({ kind: "lock", locked: false }),
-            }
-          : {
-              label: m.accounts_section_lock(),
-              danger: true,
-              disabled: busy,
-              onSelect: () => act({ kind: "lock", locked: true }),
-            },
-      ],
+  [
+    ...(self ? [] : [lockItem(entry, busy, act)]),
+    {
+      label: m.accounts_section_delete(),
+      danger: true,
+      disabled: busy || lastAdmin,
+      onSelect: () => act({ kind: "delete" }),
+    },
+  ],
 ];
 
 /** Eine Zeile der Liste „Konten“: wer, ob Admin oder gesperrt, und das Menü „…“. */

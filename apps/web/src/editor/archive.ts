@@ -1,5 +1,4 @@
 import type { Archived } from "@schreibzeug/files-api";
-import { isApiFailure, messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 
 /** What goes to the archive: the PDF/A of the document, its own file, or both. */
@@ -54,12 +53,3 @@ export const archiveDocument = async (steps: ArchiveSteps, choice: ArchiveChoice
   steps.onStep("sending");
   return steps.send({ pdf, original: choice.original, version });
 };
-
-/**
- * What to tell the person about a failure: the server's message, "not reachable" for a request that
- * got no answer, or what went wrong here (saving, making the PDF).
- */
-export const archiveFailureText = (error: unknown): string =>
-  isApiFailure(error) || error instanceof TypeError || !(error instanceof Error)
-    ? messageOf(error)
-    : error.message;
