@@ -93,6 +93,7 @@ export interface PdfFile {
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
 export interface PdfHistory {
   Can_Undo(): boolean;
+  Clear_Redo(): void;
   /** Dazwischen hält er nichts fest. */
   TurnOff(): void;
   TurnOn(): void;
@@ -119,6 +120,10 @@ export interface PdfDocument {
   };
   /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
   DoUndo(): void;
+  /** Nimmt den letzten Schritt zurück, den das Relay abgelehnt hat. */
+  Document_Undo(): void;
+  /** Welche Aktion zuletzt lief (common/HistoryCommon.js historydescription_…). */
+  GetActionDescription(): number;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
@@ -128,6 +133,10 @@ export interface PdfDocument {
     GetType(): number;
     /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
     SetNeedCommit(value: boolean): void;
+    IsNeedCommit(): boolean;
+    /** Was im Feld steht (ein Knopf hat das nicht), und der Wert, den es im Formular hat. */
+    GetValue?(): string | string[] | undefined;
+    GetParentValue(): string | string[] | undefined;
   } | null;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
@@ -150,6 +159,12 @@ export interface PdfDocument {
   MergePagesBinary(position: number, pdf: Uint8Array): void;
   /** These pages, from 0, as a PDF of their own with the changes made to them; base64 unless false. */
   GetPagesBinary(pages: number[], base64: false): Uint8Array;
+  /**
+   * Was auf den Seiten ausgewählt ist (pdf/src/GraphicObjects.js); `IsForm` haben Felder,
+   * Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
+   * drawings/drawingPrototype.js).
+   */
+  GetController(): { selectedObjects: Array<{ IsForm(): boolean }> };
 }
 
 /** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
@@ -216,6 +231,24 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_setRestriction(restriction: number): void;
 }
 
+/** Aktionen, deren Kürzel Schreibzeug im PDF herausnimmt (word/apiDefines.js, shortcuts.ts). */
+export type PdfShortcut =
+  | "Bold"
+  | "Italic"
+  | "Underline"
+  | "Strikeout"
+  | "Superscript"
+  | "Subscript"
+  | "IncreaseFontSize"
+  | "DecreaseFontSize"
+  | "LeftPara"
+  | "CenterPara"
+  | "RightPara"
+  | "JustifyPara"
+  | "InsertEquation"
+  | "Indent"
+  | "UnIndent";
+
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
   /** common/editorscommon.js CreateGUID: the name of a new annotation. */
@@ -233,11 +266,17 @@ export interface PdfWindow extends EngineWindow {
     /** common/commonDefines.js `c_oDashType` */
     c_oDashType: { solid: number };
     c_oAscPdfContextMenuTypes: { Thumbnails: number };
+    /** word/apiDefines.js, das der PDF-Editor mitbenutzt (configs/word.json) */
+    c_oAscDocumentShortcutType: Record<PdfShortcut, number>;
     /** common/commonDefines.js */
     c_oAscRestrictionType: { View: number };
   };
   /** common/HistoryCommon.js */
-  AscDFH: { historydescription_Pdf_AddPage: number; historydescription_Pdf_AddAnnot: number };
+  AscDFH: {
+    historydescription_Pdf_AddPage: number;
+    historydescription_Pdf_AddAnnot: number;
+    historydescription_Pdf_RemoveComment: number;
+  };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
@@ -251,6 +290,8 @@ export interface PdfWindow extends EngineWindow {
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
     FIELD_TYPES: { text: number; combobox: number };
     FREE_TEXT_INTENT_TYPE: { freeText: number };
+    /** pdf/src/annotations/text.js: eine Notiz; ohne Text meldet sie nichts. */
+    CAnnotationText: { prototype: { GetAscCommentData(): EngineCommentData | undefined } };
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
   };

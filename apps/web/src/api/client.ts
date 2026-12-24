@@ -86,3 +86,12 @@ export const expectBytes = async (reply: Promise<Reply>): Promise<Uint8Array> =>
  */
 export const messageOf = (error: unknown): string =>
   isApiFailure(error) ? sayError(error.error) : m.client_unreachable();
+
+/**
+ * What to tell the person when a step failed that also works here in the browser: the server's message,
+ * "not reachable" for a request that got no answer, or what went wrong here (saving, making a PDF).
+ */
+export const failureText = (error: unknown): string =>
+  isApiFailure(error) || error instanceof TypeError || !(error instanceof Error)
+    ? messageOf(error)
+    : error.message;

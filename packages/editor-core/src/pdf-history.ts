@@ -1,6 +1,18 @@
 import type { CommentApi } from "./engine-types";
 import type { PdfDocument, PdfEngineApi, PdfWindow } from "./pdf-types";
 
+/** Führt etwas im Verlauf des Dokuments aus und stellt danach den vorigen wieder her. */
+const inDocumentHistory = (win: PdfWindow, doc: PdfDocument, call: () => void): void => {
+  const { AscCommon } = win;
+  const current = AscCommon.History;
+  AscCommon.History = doc.History;
+  try {
+    call();
+  } finally {
+    AscCommon.History = current;
+  }
+};
+
 /**
  * Die Aufrufe für Kommentare, auch während jemand in ein Feld schreibt. Solange ein Formular- oder
  * Textfeld offen ist, führt die Engine einen lokalen Verlauf (pdf/src/document.js SetLocalHistory), den
@@ -11,16 +23,7 @@ import type { PdfDocument, PdfEngineApi, PdfWindow } from "./pdf-types";
  * Das Feld vorher zu verlassen hilft nicht: Bis das Relay antwortet, verwirft sie dann den Aufruf.
  */
 export const commentsOfDocument = (win: PdfWindow, api: PdfEngineApi): CommentApi => {
-  const inDocument = (call: () => void) => {
-    const { AscCommon } = win;
-    const current = AscCommon.History;
-    AscCommon.History = api.getPDFDoc().History;
-    try {
-      call();
-    } finally {
-      AscCommon.History = current;
-    }
-  };
+  const inDocument = (call: () => void) => inDocumentHistory(win, api.getPDFDoc(), call);
   return {
     asc_addComment: (data) => api.asc_addComment(data),
     asc_changeComment: (id, data) => inDocument(() => api.asc_changeComment(id, data)),
@@ -29,23 +32,46 @@ export const commentsOfDocument = (win: PdfWindow, api: PdfEngineApi): CommentAp
   };
 };
 
+/** Ein Wert so, wie die Engine ihn aus dem Feld liest (word/Editor/Paragraph.js GetText). */
+const asRead = (value: string | string[]) =>
+  typeof value === "string" ? value.replaceAll("\n", "\r").replaceAll("\t", " ") : value;
+
+/**
+ * Ob im offenen Formularfeld etwas steht, das nicht sein Wert ist, obwohl nichts Getipptes mehr
+ * zurückzunehmen ist: Die andere Person hat inzwischen in dasselbe Feld geschrieben. Ein Kombifeld nennt
+ * seinen Wert nicht immer (pdf/src/forms/combobox.js GetValue).
+ */
+const showsAnotherValue = (form: NonNullable<PdfDocument["activeForm"]>): boolean => {
+  if (!form.IsNeedCommit()) return false;
+  const shown = form.GetValue?.();
+  return shown !== undefined && shown !== asRead(form.GetParentValue() ?? "");
+};
+
 /**
  * „Rückgängig“ zu zweit, während ein Feld offen ist: erst das Getippte, dann die Schritte davor. Was
  * schon gesendet ist, steht nicht mehr im Verlauf des Dokuments, und die gesendeten Schritte nimmt die
  * Engine nur zurück, wenn sie in ihn schreibt (pdf/src/document.js DoUndo). Mit offenem Feld blieb der
  * Knopf deshalb aktiv, ohne etwas zu tun.
  *
- * Ein Formularfeld wird dafür geschlossen, wie die Engine es allein tut: Nimmt sie den Wert eines offenen
- * Felds zurück, steht der Cursor hinter dem Text, und der Fehler danach sperrt den Editor. Übernommen
- * wird dabei nichts, denn vom Getippten ist nichts übrig. Ein Textfeld bleibt offen; es zu verlassen
- * wäre selbst ein Schritt, und bis das Relay antwortet, ginge das „Rückgängig“ verloren.
+ * Ein Formularfeld wird dafür geschlossen: Nimmt die Engine den Wert eines offenen Felds zurück, steht der
+ * Cursor hinter dem Text, und der Fehler danach sperrt den Editor. Offen sein kann es auch, wenn sie schon
+ * in den Verlauf des Dokuments schreibt; nach dem „Rückgängig“ einer Notiz lässt sie es offen. Übernommen
+ * wird nichts, denn vom Getippten ist nichts übrig; steht doch etwas anderes darin, bleibt es offen, und
+ * das Verlassen übernimmt es. Ein Textfeld bleibt offen; es zu verlassen wäre selbst ein Schritt, und bis
+ * das Relay antwortet, ginge das „Rückgängig“ verloren.
+ *
+ * Lehnt das Relay das Löschen eines Kommentars ab, nimmt die Engine ihren letzten Schritt zurück
+ * (word/Editor/CollaborativeEditing.js OnCallback_AskLock). Der steht im Verlauf des Dokuments
+ * (commentsOfDocument), nicht in dem des Felds.
  */
 export const undoBehindField = (win: PdfWindow, doc: PdfDocument): void => {
   const undo = doc.DoUndo;
-  /** Die Bedingungen von DoUndo für den Weg zu zweit, nur dass gerade ein Feld offen ist. */
+  const undoRefused = doc.Document_Undo;
+  /** Die Bedingungen von DoUndo für den Weg zu zweit, nur dass ein Feld offen sein kann. */
   const onlySentStepsLeft = () => {
-    const { CollaborativeEditing: together, History, LocalHistory } = doc;
-    if (win.AscCommon.History !== LocalHistory || LocalHistory.Can_Undo() || History.Can_Undo()) return false;
+    const { CollaborativeEditing: together, History, LocalHistory, activeForm } = doc;
+    if (LocalHistory.Can_Undo() || History.Can_Undo()) return false;
+    if (activeForm && showsAnotherValue(activeForm)) return false;
     return !together.Get_GlobalLock() && !together.Is_SingleUser() && together.CanUndo();
   };
   doc.DoUndo = () => {
@@ -56,6 +82,14 @@ export const undoBehindField = (win: PdfWindow, doc: PdfDocument): void => {
       } else doc.SetGlobalHistory();
     }
     undo.call(doc);
+  };
+  doc.Document_Undo = () => {
+    if (doc.GetActionDescription() !== win.AscDFH.historydescription_Pdf_RemoveComment)
+      return undoRefused.call(doc);
+    inDocumentHistory(win, doc, () => {
+      undo.call(doc);
+      doc.History.Clear_Redo();
+    });
   };
 };
 

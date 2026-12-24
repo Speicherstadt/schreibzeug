@@ -73,9 +73,6 @@ const activeAdmins = (db: Queryable): number =>
     .where(and(eq(accountStatus.role, "admin"), isNull(accountStatus.lockedAt)))
     .get()?.value ?? 0;
 
-const statusOf = (db: Queryable, userId: string) =>
-  db.select().from(accountStatus).where(eq(accountStatus.userId, userId)).get();
-
 export const accountExists = (db: Queryable, userId: string): boolean =>
   Boolean(db.select({ id: user.id }).from(user).where(eq(user.id, userId)).get());
 
@@ -84,10 +81,12 @@ export const accountExists = (db: Queryable, userId: string): boolean =>
  * `requireAdmin` prüfte vor dem Lesen der Anfrage, und zwei Admins könnten sich sonst zugleich
  * gegenseitig sperren, bis keiner mehr übrig ist.
  */
-const stillAdmin = (db: Queryable, actor: string): boolean => {
-  const status = statusOf(db, actor);
-  return status?.role === "admin" && !status.lockedAt;
-};
+export const stillAdmin = (db: Queryable, actor: string): boolean =>
+  accountRoleOf(db, actor) === "admin" && !isLocked(db, actor);
+
+/** Ob das Konto der einzige Admin ohne Sperre ist: Ohne ihn könnte niemand mehr Konten verwalten. */
+export const isLastAdmin = (db: Queryable, userId: string): boolean =>
+  stillAdmin(db, userId) && activeAdmins(db) <= 1;
 
 /**
  * Gibt die Admin-Rolle weiter oder nimmt sie. Der letzte Admin, der nicht gesperrt ist, behält sie:
@@ -97,9 +96,7 @@ export const setRole = (db: Database, actor: string, target: string, role: Accou
   db.transaction((tx) => {
     if (!stillAdmin(tx, actor)) return fail("forbidden", "admin_only");
     if (!accountExists(tx, target)) return fail("not_found", "account_not_found");
-    const before = statusOf(tx, target);
-    const activeAdmin = before?.role === "admin" && !before.lockedAt;
-    if (role === "user" && activeAdmin && activeAdmins(tx) <= 1) return fail("conflict", "last_admin");
+    if (role === "user" && isLastAdmin(tx, target)) return fail("conflict", "last_admin");
     tx.insert(accountStatus)
       .values({ userId: target, role })
       .onConflictDoUpdate({ target: accountStatus.userId, set: { role } })
