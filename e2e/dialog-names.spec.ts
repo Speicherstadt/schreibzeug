@@ -9,6 +9,7 @@ import {
   openOwnFolder,
   row,
   rowAction,
+  signIn,
   signUp,
   upload,
 } from "./app";
@@ -40,6 +41,24 @@ const overflow = (dialog: Locator) =>
       ...[element, ...element.querySelectorAll("ol, ul")].map((box) => box.scrollWidth - box.clientWidth),
     ),
   );
+
+/** Wörter, die mitten in sich umbrechen: ihre Buchstaben stehen in mehr als einer Zeile. */
+const splitWords = (dialog: Locator) =>
+  dialog.evaluate((element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const split: string[] = [];
+    while (walker.nextNode()) {
+      const text = walker.currentNode as Text;
+      for (const word of text.data.matchAll(/[\p{L}\p{N}]+/gu)) {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        if (new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size > 1)
+          split.push(word[0]);
+      }
+    }
+    return split;
+  });
 
 for (const width of [360, 320])
   test(`no dialog of the file list scrolls sideways for a long name (${width} px)`, async ({
@@ -212,4 +231,47 @@ test("on a phone the edge of a long list of versions runs through buttons, so on
   });
   // Mindestens das Symbol in der Mitte des 44 px hohen Knopfes ist angeschnitten.
   expect(Math.max(0, ...shown)).toBeGreaterThanOrEqual(15);
+});
+
+test("in the English e-invoice no label breaks inside a word on a phone", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, "test-files/rechnung.docx", "rechnung.docx");
+  const context = await browser.newContext({
+    locale: "en-US",
+    viewport: { width: 1280, height: 900 },
+  });
+  const english = await context.newPage();
+  await signIn(english, credentialsFor(testInfo));
+  const errors = collectErrors(english);
+  await english.goto(page.url());
+  await openDocument(english, "rechnung.docx", errors);
+  await english.getByRole("menubar").getByRole("menuitem", { name: "File", exact: true }).click();
+  await english.getByRole("menuitem", { name: "As e-invoice (ZUGFeRD)…" }).click();
+  const dialog = english.getByRole("dialog", { name: "As e-invoice (ZUGFeRD)" });
+  await expect(dialog.getByLabel("Country").first()).toBeVisible();
+  for (const width of [360, 320]) {
+    await english.setViewportSize({ width, height: 740 });
+    expect.soft(await splitWords(dialog), `${width} px`).toEqual([]);
+    expect.soft(await overflow(dialog), `${width} px`).toBe(0);
+  }
+  await context.close();
+});
+
+test("“Über Schreibzeug” does not break the address of the source code inside a word", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Hilfe", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Über Schreibzeug" }).click();
+  const dialog = page.getByRole("dialog", { name: "Über Schreibzeug" });
+  await expect(dialog.getByRole("link")).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(await splitWords(dialog)).toEqual([]);
+  expect(await overflow(dialog)).toBe(0);
 });
