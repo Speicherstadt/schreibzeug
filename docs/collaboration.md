@@ -67,7 +67,7 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | `auth` with `sessionId` | a reconnection, see below. |
 | `isSaveLock` | `saveLock: false`: the engine may send. |
 | `saveChanges` | to the others `saveChanges` with the new changes; to the sender `unSaveLock` (or `savePartChanges` for part of a longer save). `deleteIndex` cuts the log there first: the engine takes back changes it has already sent, after an undo, or sends them again after a reconnect. The others first get a `saveChanges` without changes and with the shorter length, because a viewer's engine takes back only after it has added the changes of a message (`common/docscoapi.js` `_updateChanges`). See [Undo after a save](#undo-after-a-save). |
-| `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text grants everything, spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
+| `getLock` | all locks to everyone. The editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text grants every block nobody holds, spreadsheets refuse ranges that overlap someone else's on the same sheet, presentations the same slide or the same object. A refused engine hears so at once, see [Two people in one cell](#two-in-one-cell). |
 | `unLockDocument` | cuts the log at `deleteIndex` (an undo not sent yet when someone else joins); with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
 | `cursor` | the cursor to the others. |
 | (the upload of a save, a cut of the log) | `schreibzeug:saved` with the index the newest saved version holds, to everyone; see [Saving](#saving). |
@@ -77,7 +77,7 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 the `excelAdditionalInfo` of spreadsheets goes on to the others with their changes, as
 DocsCoServer does. What it does not do yet: shift other people's range locks when
 someone inserts or deletes rows or columns (`_recalcLockArray`); their next lock request
-puts them right.
+puts them right. Until then the relay may refuse a cell that is free, or grant one someone is typing in.
 
 The relay's own messages, `schreibzeug:session` and `schreibzeug:saved`, have one schema for both
 sides (`packages/files-api/src/collab.ts`). During an update an open editor and the relay can be of
@@ -111,6 +111,23 @@ The hub (`hub.ts`) keeps one session per file in memory, writes its log to the d
 does the WebSocket upgrade with Hono on Bun. Malformed messages close the socket with code
 4400, an unknown file with 4404, lost access with 4403, an ended sign-in with 4401
 (`src/collab/limits.ts` `SOCKET_CLOSE`).
+
+### Two people in one cell { #two-in-one-cell }
+
+A spreadsheet asks for a lock with a new key every time. DocsCoServer compares the ranges only if one of
+the keys is already taken, so two people who start typing in the same cell at the same moment both
+get it, and each keeps seeing their own value. The relay always compares, for spreadsheets and
+presentations: the first one gets the cell, the second is refused. This is a deliberate difference
+from DocsCoServer.
+
+An engine looks for its own key in the answer. If the key is missing, it waits ten seconds
+(`common/docscoapi.js` `_onGetLock`, `errorTimeOut`), and until then what was typed counts. So the relay sends the
+refused engine its key under the name of the person who has the cell, and takes it back right away (`refusal`
+in `src/collab/locks.ts`). The engine then closes the cell and drops the text.
+
+If the person pressed Enter before the refusal arrived, the value is already in the sheet, but usually not
+sent yet. `packages/editor-core/src/refused-cell.ts` takes that step back, as the text engine does itself
+(`word/Editor/CollaborativeEditing.js` `OnCallback_AskLock`).
 
 ## The names over the cursors { #names-over-the-cursors }
 
@@ -352,10 +369,12 @@ limit), `collab-journal-absturz.test.ts` a failed write, a hard stop while writi
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
+`collab-refused-lock.test.ts` what a refused engine hears,
 `packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as
 much typed again, with a redo, before the engine has sent the change, while a save is running and
 with two people.
+`e2e/same-cell.spec.ts` has two people type in one cell at the same moment, also on a slow line.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
 editing; a change is saved without anyone pressing “Save”; two people fill
