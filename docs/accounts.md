@@ -266,7 +266,8 @@ What is left to whoever runs the server:
   that removes all of it consistently has not been written yet. The same holds for people asked to
   sign a PDF without an account ([PDFs](pdf.md#signatures-from-others)): their name, email address,
   status, times and reason for declining stay in `signature_signers`, their signature in the
-  request's PDF and in the signed file at the end, also after the request has ended.
+  request's PDF, also after the request has ended, until the file it was made for is deleted for
+  good; the signed file at the end is a file of its own and stays.
 
 ## Web app { #web-app }
 
