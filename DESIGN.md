@@ -113,9 +113,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Fehler darunter als `role="alert"`, beim Scrollen oben festgehalten, höchstens `max-h-24` hoch und unter den Menüs; Kopf und Zeilen halten mit `scroll-mt-*` Abstand), Ordner oben. Je Zeile höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
   „Endgültig löschen“), damit die Zeile auf 360 px passt. Welche Spalten da sind, richtet sich nach dem
-  Platz der Liste (`@container`), nicht nach dem Fenster, damit neben der Seitenleiste Platz für den Namen bleibt: Unter
-  `@2xl` fehlt „Größe“, unter `@lg` auch „Geändert“, und das Menü zum Sortieren steht da; unter `@3xs` (große Schrift
-  am Handy) stehen die Knöpfe der Zeile untereinander. Unter `sm` sind
+  Platz der Seite (`@container` an `<main>`, `shell.tsx`), nicht nach dem Fenster, damit neben der Seitenleiste Platz
+  für den Namen bleibt: Unter `@2xl` fehlt „Größe“, unter `@xl` auch „Geändert“, und das Menü zum Sortieren steht da;
+  unter `@2xs` (große Schrift am Handy) stehen die Knöpfe der Zeile untereinander. Unter `sm` sind
   die Knöpfe 44 px groß (`TOUCH_SIZE`). Ausgeblendet bis Hover oder Fokus nur bei `(hover: hover)`, auf
   Touch-Geräten immer sichtbar.
 

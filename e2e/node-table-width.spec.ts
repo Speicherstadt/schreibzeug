@@ -65,7 +65,7 @@ test("a column only shows up once a name of the usual length fits beside it", as
   await page.goto("/");
   await upload(page, path, name);
   // Je kurz vor und nach den Breiten, an denen eine Spalte dazukommt.
-  for (const width of [540, 608, 880, 900, 970, 980]) {
+  for (const width of [575, 576, 671, 672, 815, 816, 911, 912]) {
     await page.setViewportSize({ width, height: 900 });
     await expect.poll(() => visibleShare(page, name), `${width} px`).toBeGreaterThan(0.99);
   }

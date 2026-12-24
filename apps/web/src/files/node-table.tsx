@@ -102,19 +102,17 @@ export const NodeTable = <N extends FileNode>({
           {empty}
         </div>
       ) : (
-        <div className="@container">
-          <table
-            className="w-full table-fixed border-collapse text-sm [&_:is(a,button)]:scroll-mt-28"
-            data-testid="node-table"
-          >
-            <NodeTableHead sort={sort} onSort={onSort} />
-            <tbody ref={body}>
-              {sorted.map((node) => (
-                <NodeRow key={node.id} node={node} actions={actions} detail={detail} openable={openable} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <table
+          className="w-full table-fixed border-collapse text-sm [&_:is(a,button)]:scroll-mt-28"
+          data-testid="node-table"
+        >
+          <NodeTableHead sort={sort} onSort={onSort} />
+          <tbody ref={body}>
+            {sorted.map((node) => (
+              <NodeRow key={node.id} node={node} actions={actions} detail={detail} openable={openable} />
+            ))}
+          </tbody>
+        </table>
       )}
     </TableNotice.Provider>
   );
@@ -145,14 +143,14 @@ const NodeRow = <N extends FileNode>({
         </span>
       </span>
     </td>
-    <td className="hidden py-2 text-[var(--muted-foreground)] @lg:table-cell">
+    <td className="hidden py-2 text-[var(--muted-foreground)] @xl:table-cell">
       {formatChanged(node.trashedAt ?? node.updatedAt)}
     </td>
     <td className="hidden py-2 text-right text-[var(--muted-foreground)] tabular-nums @2xl:table-cell">
       {node.kind === "folder" ? "–" : formatSize(node.size)}
     </td>
     <td className="py-2 pr-2">
-      <span className="flex justify-end gap-1 opacity-100 @max-3xs:flex-col @max-3xs:items-end transition-opacity [@media(hover:hover)]:sm:opacity-0 [@media(hover:hover)]:sm:group-focus-within:opacity-100 [@media(hover:hover)]:sm:group-hover:opacity-100">
+      <span className="flex justify-end gap-1 opacity-100 @max-2xs:flex-col @max-2xs:items-end transition-opacity [@media(hover:hover)]:sm:opacity-0 [@media(hover:hover)]:sm:group-focus-within:opacity-100 [@media(hover:hover)]:sm:group-hover:opacity-100">
         {actions(node)}
       </span>
     </td>
