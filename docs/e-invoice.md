@@ -24,9 +24,13 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    table with a description and a price column the line items (without their total rows),
    “Umsatzsteuer 19 %” the rate (and “§ 19 UStG” a small business without VAT),
    “Steuernummer”, “USt-IdNr.”, “IBAN” and “BIC” in the footer the seller's. A template's
-   placeholders (“[Nr.]”) count as empty. Nothing is guessed: what isn't found, or can't be read
-   as one number (“1o0”, “50 – 80 €”), stays empty for the dialog. No quantity and a flat rate count as one,
-   and where the document names no VAT rate the dialog starts from 19 %.
+   placeholders (“[Nr.]”) count as empty. What isn't found, or can't be read as one amount in euros
+   (“1o0”, “50 – 80 €”, “1,234,567”, “50,00 €-”, “35 ct”), stays empty for the dialog, with these exceptions:
+    - A unit price that is missing or can't be read is calculated from the line's total, if that and the
+      quantity can be read.
+    - No quantity and a flat rate count as one.
+    - Where no VAT rate is recognized (“Umsatzsteuer 7 %” is, “Umsatzsteuer: 7 %” is not), the dialog starts
+      from 19 %. For a small business the rate stays empty, to be entered by whoever switches to regular VAT.
 3. The dialog (`e-invoice-dialog.tsx`) shows this as a form and calculates the totals the way the
    XML will have them. If the document names a total (“Rechnungsbetrag”) that differs from the sum
    of the line items, it says so: the e-invoice contains the line items as they are in the dialog,
@@ -34,10 +38,11 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    what an invoice needs under EN 16931 and what is missing, before anything is created, and which
    fields it is about: after “Create e-invoice” those are marked, the messages are below their part of
    the form, and the focus goes to the first, with its message in view where both fit. What belongs to
-   no field (such as an invoice without line items) is at the bottom. A quantity, a unit price or a
-   VAT rate that is empty or can't be read (“abc”, “1o0”, “,50”) is one of these: it never counts as 0, and
-   until it is corrected the dialog shows “–” instead of the sums. A 0 that someone enters is a 0, except
-   as a quantity. The seller's details can be remembered in the browser for the next invoice (localStorage).
+   no field (such as an invoice without line items) is at the bottom. A quantity, a unit price or,
+   with regular VAT, a VAT rate that is empty or can't be read (“abc”, “1o0”, “,50”) is marked too: it never
+   counts as 0, and until it is corrected the dialog shows “–” instead of the sums and doesn't compare them
+   with the document's total. An entered 0 is accepted as a price or a rate, but not as a quantity.
+   The seller's details can be remembered in the browser for the next invoice (localStorage).
 4. `facturXml` writes the invoice as Factur-X / ZUGFeRD 2 in the EN 16931 profile (“COMFORT”):
    it translates the draft into the EN 16931 invoice model of `@speicherstadt/einvoice`
    (`factur-x.ts`), and the package's `ciiXml` writes UN/CEFACT CII D16B from it, as it does for
