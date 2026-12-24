@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountMessage, isWrongPassword } from "./account";
+import { accountMessage, isUnsurePassword, isWrongPassword, passwordFailure } from "./account";
 
 describe("accountMessage", () => {
   it("says what went wrong with a password change in the interface's words", () => {
@@ -20,10 +20,53 @@ describe("accountMessage", () => {
     );
   });
 
+  it("asks to sign in again when the session is gone, not when the sign-in itself was wrong", () => {
+    expect(accountMessage({ code: "UNAUTHORIZED", status: 401 })).toBe(
+      "Du bist nicht mehr angemeldet. Bitte melde dich neu an.",
+    );
+    expect(accountMessage({ code: "INVALID_EMAIL_OR_PASSWORD", status: 401 })).not.toContain("angemeldet");
+  });
+
   it("keeps the general message for anything else", () => {
     expect(accountMessage({ code: "SOMETHING_NEW", status: 400 })).toBe(
       "Das hat nicht geklappt. Bitte versuche es noch einmal.",
     );
+  });
+});
+
+describe("passwordFailure", () => {
+  const failure = (error: Parameters<typeof passwordFailure>[0], online = true) =>
+    passwordFailure(error, online, () => "Vielleicht gilt es schon.");
+
+  it("does not claim that nothing happened when no answer came", () => {
+    for (const error of [null, { status: 502 }, { status: 504 }]) {
+      expect(failure(error).message).toBe("Vielleicht gilt es schon.");
+      expect(isUnsurePassword(failure(error))).toBe(true);
+    }
+  });
+
+  it("says that the server cannot be reached when nothing went out", () => {
+    expect(failure(null, false).message).toBe("Der Server ist nicht erreichbar.");
+    expect(isUnsurePassword(failure(null, false))).toBe(false);
+  });
+
+  it("knows from the answer of a proxy that the request went out, even if the browser called itself offline", () => {
+    expect(isUnsurePassword(failure({ status: 504 }, false))).toBe(true);
+  });
+
+  it("says that the new password may hold when the session is gone", () => {
+    expect(failure({ code: "UNAUTHORIZED", status: 401 }).message).toBe(
+      "Du bist nicht mehr angemeldet. Vielleicht gilt das neue Passwort schon: Melde dich damit an, sonst mit dem alten.",
+    );
+  });
+
+  it("keeps what the server itself answers", () => {
+    const wrong = { code: "INVALID_PASSWORD", status: 400 };
+    for (const online of [true, false]) {
+      expect(failure(wrong, online).message).toBe("Das aktuelle Passwort stimmt nicht.");
+      expect(isWrongPassword(failure(wrong, online))).toBe(true);
+    }
+    expect(failure({ status: 500 }).message).toBe("Das hat nicht geklappt. Bitte versuche es noch einmal.");
   });
 });
 

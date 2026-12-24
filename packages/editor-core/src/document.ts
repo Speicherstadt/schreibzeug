@@ -21,6 +21,7 @@ import { createFrameSocketIO } from "./frame-socket";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
+import { holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
 import { createStore, type Store } from "./store";
 import { type AppShortcut, createListeners, shortcutOf } from "./view";
 
@@ -81,13 +82,15 @@ export type OpenOptions = {
 
 /**
  * An Office file made from the document, and how many of the session's changes it holds. In a
- * shared session, `session` says which (the version it started at and the relay's key) for the
- * upload to tell the relay (files-api SESSION_SAVE_HEADER).
+ * shared session, `session` says which (the version it started at, the relay's key and how often its
+ * log had been cut) for the upload to tell the relay (files-api SESSION_SAVE_HEADER).
  */
 export type SavedDocument = {
   bytes: Uint8Array;
   seen: number;
-  session?: { baseVersion: number; index: number; key: string };
+  session?: { baseVersion: number; index: number; key: string; cuts: number };
+  /** Where the log stood, if the copy also holds changes the engine had not sent yet. */
+  unsentAt?: LogPosition | undefined;
 };
 
 /** What every open document offers, whatever the editor. */
@@ -185,6 +188,14 @@ const csvOf = <Api>(api: Api, sheetText: ((api: Api) => string[][]) | undefined,
   return encodeCsv(sheetText(api), delimiter);
 };
 
+/** Wie das Dokument geöffnet wurde, für das, was ein Editor beim Anzeigen einstellt. */
+const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
+  shared: Boolean(collaboration),
+  spellCheck: spellCheck !== false && mode !== "view",
+  phone: phone === true,
+});
+type OpenedAs = ReturnType<typeof openedAs>;
+
 /** What one editor's engine needs on top of the shared opening flow. */
 export type EditorBinding<
   W extends EngineWindow,
@@ -206,7 +217,7 @@ export type EditorBinding<
   /** Callbacks and commands of this editor: its part of the opened document. */
   setup: (context: KindContext<W, Api, S, E>) => Parts;
   /** What the editor sets once the document is shown (spell check, zoom, …). */
-  contentReady: (api: Api, win: W, opened: { shared: boolean; spellCheck: boolean; phone: boolean }) => void;
+  contentReady: (api: Api, win: W, opened: OpenedAs) => void;
   resize: (api: Api) => void;
   /** Marks the current state as saved in the engine, where the editor can. */
   markUnchanged: (api: Api) => void;
@@ -357,8 +368,16 @@ const insertImage = (
       }
     : null;
 
-/** Which session a save comes from and how much of its log it holds (SavedDocument `session`). */
-const savedFrom = ({ baseVersion, key }: CollabChannel, index: number) => ({ baseVersion, index, key });
+/** How much of the log a save holds, and in a shared session of which one (SavedDocument). */
+const heldBy = (
+  channel: CollabChannel | undefined,
+  { seen, cuts }: SessionProgress,
+  hasUnsent: boolean,
+): Omit<SavedDocument, "bytes"> => ({
+  seen,
+  ...(hasUnsent ? { unsentAt: { seen, cuts } } : {}),
+  ...(channel ? { session: { baseVersion: channel.baseVersion, index: seen, key: channel.key, cuts } } : {}),
+});
 
 /** Feeds the relay's messages into the session progress (session-progress.ts). */
 const followProgress = (channel: CollabChannel | undefined, dispatch: (event: CoreEvent) => void) =>
@@ -483,9 +502,11 @@ export const openDocument = <
       };
       win.addEventListener("keydown", onKey, true);
       // The event carries no value in word and slide; web-apps reads the flag on it.
-      base.asc_registerCallback("asc_onDocumentModifiedChanged", () =>
-        dispatch({ type: "modified", value: api.isDocumentModified() }),
-      );
+      const readModified = () => {
+        const undoneUnsent = holdsUnsent(store.get().session) && !api._haveChanges();
+        dispatch({ type: "modified", value: api.isDocumentModified() || undoneUnsent });
+      };
+      base.asc_registerCallback("asc_onDocumentModifiedChanged", readModified);
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
 
@@ -493,12 +514,7 @@ export const openDocument = <
         ...parts,
         store,
         save: async () => {
-          const seen = store.get().session.seen;
-          const channel = options.collaboration?.channel;
-          const held = {
-            seen,
-            ...(channel ? { session: savedFrom(channel, seen) } : {}),
-          };
+          const held = heldBy(options.collaboration?.channel, store.get().session, api._haveChanges());
           if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
           if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };
           if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
@@ -507,7 +523,11 @@ export const openDocument = <
           return { bytes: saved.bytes, ...held };
         },
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
-        markSaved: () => binding.markUnchanged(api),
+        markSaved: ({ seen, unsentAt }) => {
+          binding.markUnchanged(api);
+          dispatch({ type: "stored", seen, unsentAt });
+          readModified();
+        },
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
@@ -536,11 +556,11 @@ export const openDocument = <
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).
         queueMicrotask(() => labelEngineInput(api.getFocusElement(), options.title));
-        binding.contentReady(api, win, {
-          shared: Boolean(options.collaboration),
-          spellCheck: options.spellCheck !== false && options.mode !== "view",
-          phone: options.phone === true,
-        });
+        // The engine's shortcut table stays empty unless the UI fills it, so Strg+B or Strg+K did
+        // nothing; web-apps resets it to the defaults once an editor runs (common/main/lib/controller/
+        // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
+        base.asc_resetAllShortcutTypes();
+        binding.contentReady(api, win, openedAs(options));
         settle(() => {
           dispatch({ type: "ready" });
           resolve(opened);
