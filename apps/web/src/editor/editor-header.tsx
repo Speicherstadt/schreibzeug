@@ -153,8 +153,7 @@ export const EditorHeader = ({
 }: EditorHeaderProps) => {
   const [dialog, setDialog] = useState<"shortcuts" | "about" | null>(null);
   const [renameError, setRenameError] = useNotice();
-  const { failure: downloadFailure, attempt } = useDownload();
-  const download = () => void attempt(onDownload);
+  const downloading = useDownload(onDownload, downloads);
   const [toolsOpen, setToolsOpen] = useState(false);
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
@@ -164,14 +163,7 @@ export const EditorHeader = ({
     <MenuBar
       label={m.editor_header_menu()}
       menus={[
-        fileMenu(
-          file,
-          download,
-          pdf,
-          ready,
-          downloads.map((item) => ({ ...item, onSelect: () => void attempt(item.onSelect) })),
-          archive?.item ?? null,
-        ),
+        fileMenu(file, downloading.download, pdf, ready, downloading.items, archive?.item ?? null),
         ...menus,
         helpMenu(setDialog, screenReader),
       ]}
@@ -207,7 +199,7 @@ export const EditorHeader = ({
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
           {actions}
           <span className="hidden items-center gap-2 sm:flex">
-            <FileButtons ready={ready} file={file} onDownload={download} />
+            <FileButtons ready={ready} file={file} onDownload={downloading.download} />
           </span>
           <Button
             variant="ghost"
@@ -224,12 +216,12 @@ export const EditorHeader = ({
       {toolsOpen && (
         <div className="flex flex-wrap items-center gap-1 sm:hidden">
           {menuBar}
-          <FileButtons ready={ready} file={file} onDownload={download} />
+          <FileButtons ready={ready} file={file} onDownload={downloading.download} />
         </div>
       )}
       <Failure>{renameError}</Failure>
       <Failure>{file.failure}</Failure>
-      <Failure>{downloadFailure}</Failure>
+      <Failure>{downloading.failure}</Failure>
       {notice && (
         <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
           {notice}

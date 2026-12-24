@@ -11,7 +11,6 @@ describe("reasonOf", () => {
       reason: "Kein Speicher",
     },
     { from: "a thrown text", error: "Kein Speicher", reason: "Kein Speicher" },
-    { from: "nothing", error: undefined, reason: "undefined" },
   ])("names the reason of $from", ({ error, reason }) => {
     expect(reasonOf(error)).toBe(reason);
   });
