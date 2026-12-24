@@ -275,6 +275,8 @@ export interface PdfWindow extends EngineWindow {
     FREE_TEXT_INTENT_TYPE: { freeText: number };
     /** pdf/src/document.js: ein Punkt einer Seite, ab der Ecke der Ansicht. */
     GetGlobalCoordsByPageCoords(x: number, y: number, page: number): { X: number; Y: number };
+    /** pdf/src/annotations/text.js: eine Notiz; ohne Text meldet sie nichts. */
+    CAnnotationText: { prototype: { GetAscCommentData(): EngineCommentData | undefined } };
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
   };
