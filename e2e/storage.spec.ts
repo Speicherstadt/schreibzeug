@@ -37,4 +37,17 @@ test.describe("storage", () => {
     await page.goto("/");
     await expect(page.getByRole("alert")).toContainText("Auf dem Server ist kaum noch Platz: 300 MB frei.");
   });
+
+  test("the bar can be told from its track in forced colours", async ({ page }, testInfo) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/settings");
+    const track = page.getByRole("region", { name: "Speicher" }).getByTestId("disk-bar");
+    await expect(track).toBeVisible();
+    const background = (element: Element) => getComputedStyle(element).backgroundColor;
+    expect(await track.locator("div").evaluate(background)).not.toBe(await track.evaluate(background));
+    // Ohne Rand wäre nicht zu sehen, wo „voll“ ist.
+    await expect(track).toHaveCSS("border-top-style", "solid");
+    await expect(track).toHaveCSS("border-top-width", "1px");
+  });
 });

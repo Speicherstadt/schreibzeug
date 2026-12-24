@@ -21,8 +21,9 @@ Tailwind CSS v4 mit Zinc-Grundpalette in `apps/web/src/styles.css` (dort stehen 
 Farbwerte in Komponenten. Hell als Standard, Dunkelmodus über `<html data-theme="dark">` (vom System oder aus Kontext
 über `embed/bridge.tsx`). `color-scheme` und `accent-color` auf `<html>` lassen native Bedienelemente (Checkbox, Radio,
 Auswahlliste, Datumsfeld, Scrollbalken) dem Theme folgen; Komponenten setzen dafür nichts, außer den Kästchen einer
-Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler und zerstörende Aktionen nur `--danger`, keine
-`red-*`-Klassen (geprüft in `apps/web/theme.test.ts`).
+Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler und zerstörende Aktionen nur `--danger`, für
+Warnungen nur `--warning`, keine `red-*`- oder `amber-*`-Klassen (geprüft in `apps/web/theme.test.ts`). Die Startseite der
+Desktop-App (`apps/desktop/src/start.css`) lädt `styles.css` nicht; der Test hält ihr `--danger` gleich.
 
 | Token | Wofür |
 | --- | --- |
@@ -31,6 +32,7 @@ Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler und zerst
 | `--border` | Linien und Rahmen |
 | `--primary`, `--primary-foreground` | Hauptaktion und Text darauf |
 | `--danger`, `--danger-muted` | Fehlermeldungen, ungültige Felder und zerstörende Aktionen; Fläche einer Warnung |
+| `--warning` | Warnungen, die nichts aufhalten, als Text und als Balken |
 | `--docx` / `--docx-muted` | Dokument-Badge (`.docx`, `.odt`, Blau) |
 | `--xlsx` / `--xlsx-muted` | Tabellen-Badge (`.xlsx`, `.ods`, `.csv`, Grün) |
 | `--pptx` / `--pptx-muted` | Präsentations-Badge (`.pptx`, `.odp`, Orange) |

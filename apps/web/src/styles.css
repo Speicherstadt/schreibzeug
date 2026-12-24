@@ -22,6 +22,7 @@
   --primary-foreground: #fafafa;
   --danger: #b91c1c;
   --danger-muted: #fef2f2;
+  --warning: #b45309;
   --docx: #1d4ed8;
   --docx-muted: #eff6ff;
   --xlsx: #15803d;
@@ -51,6 +52,7 @@
   --primary-foreground: #09090b;
   --danger: #f87171;
   --danger-muted: #450a0a;
+  --warning: #fbbf24;
   --docx: #60a5fa;
   --docx-muted: #172554;
   --xlsx: #4ade80;
