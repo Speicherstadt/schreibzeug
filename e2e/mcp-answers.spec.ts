@@ -136,8 +136,15 @@ test("a match in the placeholder of a form field does not count as replaced", as
   expect(await paragraphs()).toEqual(["Name im Schreibzeug", "Hallo Claude", HELLO[1]]);
 });
 
-/** Kappt die Verbindung zum Relay und lässt keine neue zu; was `loses` nennt, kommt schon vorher nicht an. */
-const cutter = async (page: Page, loses: (message: string | Buffer) => boolean = () => false) => {
+/**
+ * Kappt die Verbindung zum Relay und lässt keine neue zu. Was `loses` nennt, kommt schon vorher nicht an;
+ * eine Antwort des Relays kommt erst nach `delays`.
+ */
+const cutter = async (
+  page: Page,
+  loses: (message: string | Buffer) => boolean = () => false,
+  delays: (message: string | Buffer) => Promise<void> | undefined = () => undefined,
+) => {
   const links: WebSocketRoute[] = [];
   const state = { isDown: false };
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
@@ -145,6 +152,11 @@ const cutter = async (page: Page, loses: (message: string | Buffer) => boolean =
     const server = socket.connectToServer();
     socket.onMessage((message) => {
       if (!loses(message)) server.send(message);
+    });
+    server.onMessage((message) => {
+      const delay = delays(message);
+      if (delay) void delay.then(() => socket.send(message));
+      else socket.send(message);
     });
     links.push(socket);
   });
@@ -231,13 +243,27 @@ test("alone, a change stands even when the relay does not answer for the lock", 
 /** Nachrichten des Relays kommen als Text. */
 const isLock = (message: string | Buffer) => String(message).includes('"getLock"');
 
-for (const isShared of [true, false])
-  test(`a change that stays when the connection breaks before the lock is answered counts, ${isShared ? "with someone else there" : "alone, typing on"}`, async ({
+for (const { when, isShared, isSaving } of [
+  { when: "with someone else there", isShared: true, isSaving: false },
+  { when: "with someone else there, already sent", isShared: true, isSaving: true },
+  { when: "alone, typing on", isShared: false, isSaving: false },
+])
+  test(`a change that stays when the connection breaks before the lock is answered counts, ${when}`, async ({
     page,
     browser,
   }, testInfo) => {
     const asked: unknown[] = [];
-    const cut = await cutter(page, (message) => isLock(message) && asked.push(message) > 0);
+    // Das Relay lässt ein Speichern erst zu, wenn der Auftrag gelaufen ist: Dann geht dessen Änderung mit.
+    const saves: (() => void)[] = [];
+    let holdsSaves = false;
+    const cut = await cutter(
+      page,
+      (message) => isLock(message) && asked.push(message) > 0,
+      (message) =>
+        holdsSaves && String(message).includes('"saveLock"')
+          ? new Promise((resolve) => saves.push(resolve))
+          : undefined,
+    );
     const { call } = await openForAgent(page, testInfo, "hello.docx");
     const context = await browser.newContext();
     if (isShared) {
@@ -250,14 +276,23 @@ for (const isShared of [true, false])
       await expectEditorReady(page, collectErrors(page));
       await page.bringToFront();
     }
-    const answering = call("replace_text", { search: "Schreibzeug", replace: "Claude" });
-    await allow(page);
-    await expect.poll(() => asked.length).toBe(1);
-    if (!isShared) {
+    const typeOn = async () => {
       await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
       await page.keyboard.press("Control+End");
       await page.keyboard.type(" Weiter");
+    };
+    holdsSaves = isSaving;
+    if (isSaving) {
+      await typeOn();
+      await expect.poll(() => saves.length).toBeGreaterThan(0);
     }
+    const answering = call("replace_text", { search: "Schreibzeug", replace: "Claude" });
+    await allow(page);
+    if (isSaving) await page.waitForTimeout(1_000);
+    holdsSaves = false;
+    for (const goOn of saves) goOn();
+    await expect.poll(() => asked.length).toBe(1);
+    if (!isShared) await typeOn();
     await cut();
     // Nach 10 s gibt die Engine die Sperre auf.
     const { text } = await answering;

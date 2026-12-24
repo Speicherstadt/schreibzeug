@@ -20,10 +20,16 @@ const createEngine = ({ isShared }: { isShared: boolean }) => {
     History.Points.push({});
     History.Index += 1;
   };
+  /** Schickt die Änderungen an die anderen; das leert zu zweit den Verlauf (Send_Changes). */
+  const send = () => {
+    History.Points.length = 0;
+    History.Index = -1;
+  };
   const busy = { isLongAction: false };
   const api = {
     CoAuthoringApi: { askLock: askLock as (...args: unknown[]) => void },
     WordControl: { m_oLogicDocument: { CollaborativeEditing: editing, History } },
+    forceSaveUndoRequest: false,
     isLongAction: () => busy.isLongAction,
   };
   /** Fragt wie OnEnd_CheckLock und hält zu zweit bis zur Antwort die globale Sperre. */
@@ -33,12 +39,15 @@ const createEngine = ({ isShared }: { isShared: boolean }) => {
       if (!editing.Get_GlobalLock() || busy.isLongAction) return;
       if (editing.isLocked) editing.isLocked = false;
       else editing.isOffline = false;
-      if (error && !editing.Get_GlobalLock()) History.Index -= 1;
+      if (!error || editing.Get_GlobalLock()) return;
+      // Document_Undo: Was schon gesendet ist, nimmt erst das nächste Speichern zurück.
+      if (History.Index >= 0) History.Index -= 1;
+      else api.forceSaveUndoRequest = true;
     });
     editing.isLocked = isShared;
     change();
   };
-  return { api, answers, ask, editing, change, busy };
+  return { api, answers, ask, editing, change, send, busy };
 };
 
 afterEach(() => vi.useRealTimers());
@@ -95,6 +104,25 @@ describe("valueIfGranted", () => {
     editing.isOffline = true;
     answers[0]?.({ error: "Timed out" });
     expect(await result).toBe(1);
+  });
+
+  it.each([
+    ["keeps the value when the connection broke meanwhile", { isOffline: true }, 1],
+    ["has no value when the engine asks to take it back", {}, undefined],
+    ["has no value when the engine is busy and asks for that afterwards", { isBusy: true }, undefined],
+  ])("%s and the change had already been sent to the others", async (_, state, expected) => {
+    const { isOffline = false, isBusy = false } = state as { isOffline?: boolean; isBusy?: boolean };
+    const { api, answers, ask, editing, send, busy } = createEngine({ isShared: true });
+    const result = valueIfGranted(api, () => {
+      ask("absatz");
+      return 1;
+    });
+    // Lief beim Auftrag schon ein Speichern, geht seine Änderung mit; die Sperre fragt die Engine erst danach.
+    send();
+    editing.isOffline = isOffline;
+    busy.isLongAction = isBusy;
+    answers[0]?.({ error: "Timed out" });
+    expect(await result).toBe(expected);
   });
 
   it("keeps the value alone when the engine takes back what the person typed after it", async () => {
