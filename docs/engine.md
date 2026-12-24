@@ -282,11 +282,17 @@ in milliseconds and writes both.
 
 | Command | Call in the engine | Event back |
 |---|---|---|
-| add (to the selection) | `asc_addComment(data)`, then, where text is selected, the logic document's `MoveCursorRight(false, false)` (text document and presentation): the engine leaves the text selected, and typing on would replace it, in a text document together with the comment (`asc_RemoveSelection()` would leave a text box) | `asc_onAddComment(id, data)` |
+| add (to the selection) | `asc_addComment(data)`, then the selection is ended (below) | `asc_onAddComment(id, data)` |
 | reply, resolve | `asc_changeComment(id, data)` with the whole comment and all replies | `asc_onChangeCommentData` |
 | delete | `asc_removeComment(id)` | `asc_onRemoveComment` |
 | go to | `asc_selectComment(id)` | – |
 | – | `asc_showComments(false)` on content ready marks commented text | `asc_onShowComment(ids)`, `asc_onHideComment` |
+
+The engine leaves the commented text selected; in a text document without a selection it selects the word at
+the cursor itself (`word/Editor/Document.js` `AddComment`). Typing on would replace it, in a text document
+together with the comment. So where text is selected, `MoveCursorRight(false, false)` ends the selection: of
+the logic document in a text document, of the text being edited in a presentation, whose logic document would
+lead from a table's fully selected cell into the next one. `asc_RemoveSelection()` would leave a text box.
 
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.
@@ -678,7 +684,8 @@ search bar was open also ends up there.
 
 An entry chosen in the menu bar leads into the document with the keyboard as well, also after a dialog it
 opened: on the menu's title the next space bar would open the menu again, and the one after that would pick
-its first entry. Only Escape goes back to the title, and a choice while no document is open.
+its first entry. Only Escape goes back to the title, and a choice while no document is open or on a touch
+screen.
 
 Most buttons and lists around the document open nothing, so `useClickFocus` (same file, on the editor's
 header with its toolbar, on the sheet tabs, the comments and the mail merge bar) gives the focus
