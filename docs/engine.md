@@ -346,14 +346,17 @@ the width of the screen in a readable size, still editable, without rulers
 layout (`word/Editor/Layout/ReadView.js`, set without history), so the saved .docx stays
 as it is. PDF and printing need the pages: for them the engine returns to the pages, lays them out
 all at once (`RecalculateAllAtOnce`, as `asc_Print` does) and switches back to the mobile view.
-In this view the engine reports the font size as it is on the screen, not as it is in the document;
-`editor-core` takes the scale out again (`documentFontSize`), so the toolbar shows and changes the
-document's size. The engine itself reckons with the scaled sizes, too, when it changes an indent or the
-font size (Ctrl+] and Ctrl+[), at Tab, and when Backspace ends a list; `changeDocumentSizes` has it reckon
-for the page while it does. A new table gets the width of the text on the page the way a PDF gets its pages (`onPages`). “View → Mobile view” turns it on on any screen. On a phone a presentation has its
+“View → Mobile view” turns it on on any screen. On a phone a presentation has its
 slide list below the slide (`thumbnails-position: bottom`) and its notes hidden until
 “View → Notes”, the way the mobile presentation editor of web-apps has it
 (`presentationeditor/mobile` `Main.jsx`).
+
+The mobile view scales text and indents, and the engine takes these values for the document's own.
+`editor-core` corrects that in `word-mobile-view.ts`: The font size it reports is divided by the scale
+(`documentFontSize`), so the toolbar shows and changes the document's size. Where the engine reckons the
+next indent or font size itself (the indent commands, Ctrl+] and Ctrl+[, Tab, and Backspace at the start
+of a paragraph), `changeDocumentSizes` has it reckon for the page meanwhile. A new table is put in with
+the pages laid out, as for a PDF, so that it gets the width of the text on the page.
 
 A right-click in the document makes the engine send `asc_onContextMenu` with a `CContextMenuData`
 (`word/api.js` `sync_ContextMenuCallback`): the point relative to its view element and whether it was in a
