@@ -51,12 +51,13 @@ const fail = (error: AuthError): never => {
 
 /**
  * Better Auths Client wirft, was `fetch` wirft, wenn keine Antwort kommt: einen TypeError mit dem Text des
- * Browsers. Zum Anzeigen wird daraus die Meldung der App.
+ * Browsers. Zum Anzeigen wird daraus die Meldung der App. Als Deklaration, `<T>(` läse i18n.test.ts als JSX.
  */
-const answered = <T>(request: Promise<T>): Promise<T> =>
-  request.catch((error: unknown) => {
+function answered<T>(request: Promise<T>): Promise<T> {
+  return request.catch((error: unknown) => {
     throw error instanceof TypeError ? new Error(m.client_unreachable()) : error;
   });
+}
 
 /** Ob eine Konto-Anfrage am falschen aktuellen Passwort scheiterte (nicht am Limit oder am Netz). */
 export const isWrongPassword = (error: unknown): boolean =>
