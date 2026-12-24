@@ -49,22 +49,13 @@ export const useSignatureRequests = ({
   save: () => Promise<boolean>;
 }): SignatureRequestsHandle => {
   const { info, queries, signatureRequests: api } = useFiles();
-  const queryClient = useQueryClient();
   const node = useQuery({ ...queries.node(fileId ?? ""), enabled: Boolean(fileId) });
   const [opened, setOpened] = useState(false);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   // Was eben geschah, für die Live-Region des Dialogs.
   const [notice, setNotice] = useAnnouncement();
   const owner = info.mode === "server" && node.data?.role === "owner";
-  const requests = useQuery({
-    queryKey: requestsKey(fileId ?? ""),
-    queryFn: () => api.list(fileId ?? ""),
-    enabled: opened && Boolean(fileId),
-    // Zurück aus dem Tab, in dem jemand an diesem Gerät unterschrieben hat (docs/pdf.md, „Signing on
-    // this device“): auch vor Ablauf der staleTime neu laden, sonst steht dort noch „Offen“.
-    refetchOnWindowFocus: "always",
-  });
-  const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKey(fileId ?? "") });
+  const { requests, refresh, retryList } = useRequestList(fileId, opened);
   // Ging nur die Antwort verloren, hat der Server es trotzdem getan: Die Liste zeigt, was gilt. Nicht darauf
   // warten, sonst käme die Meldung erst nach den Versuchen der Liste.
   const refreshAfterFailure = () => void refresh();
@@ -99,10 +90,6 @@ export const useSignatureRequests = ({
   const steps = [prepare, create, cancel, download];
   const resetFailures = () => {
     for (const step of steps) step.reset();
-  };
-  // Scheiterte auch die Liste, soll ihre Meldung nicht wiederkommen, wenn der Server längst wieder da ist.
-  const retryList = () => {
-    if (requests.isError) void refresh();
   };
   // Dasselbe in der Liste, auch für die alte Ansage; was dort noch läuft, etwa ein Download, behält seine Anzeige.
   const clearStand = () => {
@@ -162,6 +149,27 @@ export const useSignatureRequests = ({
       />
     ),
   };
+};
+
+/** Die Vorgänge der Datei, solange der Dialog offen ist. */
+const useRequestList = (openFile: string | undefined, opened: boolean) => {
+  const fileId = openFile ?? "";
+  const { signatureRequests: api } = useFiles();
+  const queryClient = useQueryClient();
+  const requests = useQuery({
+    queryKey: requestsKey(fileId),
+    queryFn: () => api.list(fileId),
+    enabled: opened && Boolean(fileId),
+    // Zurück aus dem Tab, in dem jemand an diesem Gerät unterschrieben hat (docs/pdf.md, „Signing on
+    // this device“): auch vor Ablauf der staleTime neu laden, sonst steht dort noch „Offen“.
+    refetchOnWindowFocus: "always",
+  });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKey(fileId) });
+  // Scheiterte auch die Liste, soll ihre Meldung nicht wiederkommen, wenn der Server längst wieder da ist.
+  const retryList = () => {
+    if (requests.isError) void refresh();
+  };
+  return { requests, refresh, retryList };
 };
 
 /**
