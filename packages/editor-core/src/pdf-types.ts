@@ -131,6 +131,8 @@ export interface PdfRenderer {
 
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi {
   getPDFDoc(): PdfDocument;
+  /** common/apiBase.js: ob die Verbindung zum Relay gerade fehlt (sync_StartAction Disconnect). */
+  isActionWithRestriction(): boolean;
   getDocumentRenderer(): PdfRenderer;
   getCountPages(): number;
   getCurrentPage(): number;
@@ -180,9 +182,16 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
 }
 
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
+/** Wo die Maus oder der Finger zuletzt war, im Fenster des Frames. */
+export type MousePosition = { X: number; Y: number };
+
 export interface PdfWindow extends EngineWindow {
-  /** common/editorscommon.js CreateGUID: the name of a new annotation. */
-  AscCommon: EngineWindow["AscCommon"] & { CreateGUID(): string };
+  AscCommon: EngineWindow["AscCommon"] & {
+    /** common/editorscommon.js CreateGUID: the name of a new annotation. */
+    CreateGUID(): string;
+    /** common/Drawings/WorkEvents.js */
+    global_mouseEvent: MousePosition;
+  };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
