@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
@@ -107,7 +107,8 @@ test("what waits for the drawing is kept when the next drawing is already due", 
   expect(await paintTwice(page)).toBe(true);
 });
 
-test("a click that waits for the relay ticks the box it hit", async ({ page, browser }, testInfo) => {
+/** Klickt in Kästchen a, während die Engine zu zweit auf eine Antwort des Relays wartet. */
+const tickWhileWaiting = async (page: Page, browser: Browser, testInfo: TestInfo) => {
   // Eine langsame Leitung: Jede Antwort des Relays kommt später.
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
     const server = socket.connectToServer();
@@ -129,7 +130,23 @@ test("a click that waits for the relay ticks the box it hit", async ({ page, bro
   await page.keyboard.type("A");
   await expect.poll(() => isLocked(page), { intervals: [10] }).toBe(true);
   await page.mouse.click(...(await onPage(page, BOXES.a)));
+  return context;
+};
+
+test("a click that waits for the relay ticks the box it hit", async ({ page, browser }, testInfo) => {
+  const context = await tickWhileWaiting(page, browser, testInfo);
   await page.mouse.move(...(await onPage(page, BOXES.b)));
+  await expect.poll(() => ticked(page)).toEqual(["a"]);
+  await context.close();
+});
+
+test("a click that waits for the relay ticks the box it hit after the page scrolled", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const context = await tickWhileWaiting(page, browser, testInfo);
+  // Vier Schritte zu 45 px: Danach liegt Kästchen b dort, wo a war.
+  for (let step = 0; step < 4; step++) await page.mouse.wheel(0, 45);
   await expect.poll(() => ticked(page)).toEqual(["a"]);
   await context.close();
 });
