@@ -8,7 +8,11 @@
 /** Was die Engine auswählt: `isImage` haben alle Formen, `parent` ist im Text ihr `ParaDrawing`. */
 type SelectedDrawing = {
   isImage(): boolean;
-  parent?: { GoToText?(before: boolean): void };
+  parent?: {
+    GoToText?(before: boolean): void;
+    /** common/editorscommon.js `CLock`: ob jemand anderes den Absatz gesperrt hat. */
+    GetParagraph?(): { Lock: { Is_Locked(): boolean } } | null | undefined;
+  };
 };
 
 /** Was in den Absatz kommt; eine Formatierung (`ParaTextPr`) hat keine der drei Fragen. */
@@ -33,6 +37,10 @@ const leavePicture = (document: PictureDocument): void => {
   drawing.parent.GoToText(false);
 };
 
+/** Ob jemand anderes den Absatz des ausgewählten Bildes gesperrt hat. */
+const isParagraphLocked = ({ DrawingObjects: { selectedObjects } }: PictureDocument): boolean =>
+  selectedObjects[0]?.parent?.GetParagraph?.()?.Lock.Is_Locked() ?? false;
+
 export const typeBehindPictures = (document: PictureDocument): void => {
   const enterText = document.EnterText.bind(document);
   const addToParagraph = document.AddToParagraph.bind(document);
@@ -42,9 +50,12 @@ export const typeBehindPictures = (document: PictureDocument): void => {
     if (!Array.isArray(value) || value.length > 0) leavePicture(document);
     return enterText(value);
   };
-  // Umbrüche und Sonderzeichen per Tastenkürzel gehen an `EnterText` vorbei.
+  // Umbrüche und Sonderzeichen per Tastenkürzel gehen an `EnterText` vorbei. Die Sperre hat die Engine da
+  // schon geprüft, aber nur die des Bildes (GraphicObjects.js documentIsSelectionLocked). Noch einmal mit
+  // `IsSelectionLocked` geht nicht: Solange die Antwort des Relays aussteht, ist dort alles gesperrt.
   document.AddToParagraph = (item, ...rest) => {
-    if (item?.IsText?.() || item?.IsSpace?.() || item?.IsBreak?.()) leavePicture(document);
+    const isWritten = item?.IsText?.() || item?.IsSpace?.() || item?.IsBreak?.();
+    if (isWritten && !isParagraphLocked(document)) leavePicture(document);
     addToParagraph(item, ...rest);
   };
   document.AddNewParagraph = (...args) => {
