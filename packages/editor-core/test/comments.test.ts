@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCommentCommands, readComment, writeComment } from "../src/comments";
+import { cellCommentApi, createCommentCommands, readComment, writeComment } from "../src/comments";
 import type { Comment } from "../src/state";
 import { fakeCommentData } from "./fake-engine";
 
@@ -44,21 +44,42 @@ describe("comments as data", () => {
 });
 
 describe("adding a comment", () => {
-  // Word meldet eine Ablehnung mit null, die Tabelle mit false; eine angenommene meldet sie ohne ID.
-  it.each<[string, string | null | undefined | false, boolean]>([
-    ["the text editor takes it", "comment-1", true],
-    ["the text editor refuses it", null, false],
-    ["the spreadsheet takes it", undefined, true],
-    ["the spreadsheet refuses it", false, false],
-  ])("tells whether %s", (_, answer, taken) => {
+  /** Eine Engine, die auf einen neuen Kommentar mit `answer` antwortet und ihn anlegt oder nicht. */
+  const commandsWith = (answer: string | undefined | false, isAdded: boolean, forCells = false) => {
+    const state: { comments: Comment[] } = { comments: [] };
     const api = {
-      asc_addComment: () => answer,
+      asc_addComment: () => {
+        if (isAdded) state.comments = [{ ...comment, id: "c1" }];
+        return answer;
+      },
       asc_changeComment: () => {},
       asc_removeComment: () => {},
       asc_selectComment: () => {},
-      asc_showComments: () => {},
     };
-    const commands = createCommentCommands(api, () => [], { id: "u1", name: "Tristan" }, fakeCommentData);
-    expect(commands.add("Bitte prüfen") !== null).toBe(taken);
+    return createCommentCommands(
+      forCells ? cellCommentApi(api) : { ...api, asc_addComment: () => api.asc_addComment() || undefined },
+      () => state.comments,
+      { id: "u1", name: "Tristan" },
+      fakeCommentData,
+    );
+  };
+
+  it("returns the id the engine tells", () => {
+    expect(commandsWith("c1", true).add("Bitte prüfen")).toBe("c1");
+  });
+
+  it("returns no id for a text the engine took without telling one, such as a reply to a PDF's note", () => {
+    expect(commandsWith(undefined, true).add("Bitte prüfen")).toBe("");
+  });
+
+  // Präsentation und PDF sagen bei einer Ablehnung nur nichts.
+  it("returns null when no comment came of it", () => {
+    expect(commandsWith(undefined, false).add("Bitte prüfen")).toBeNull();
+  });
+
+  // Zu mehreren legt die Tabelle ihn erst an, wenn der Server die Sperre bestätigt hat.
+  it("waits for no comment in the spreadsheet, which refuses with false", () => {
+    expect(commandsWith(undefined, false, true).add("Bitte prüfen")).toBe("");
+    expect(commandsWith(false, false, true).add("Bitte prüfen")).toBeNull();
   });
 });

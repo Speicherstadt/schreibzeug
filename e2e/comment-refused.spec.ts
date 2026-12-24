@@ -37,7 +37,7 @@ test("a comment on a paragraph someone else is writing in stays in its field unt
 
   await lockFirstParagraph(page, true);
   await page.keyboard.press("Control+Enter");
-  await expect(page.getByRole("alert")).toContainText("noch nicht angelegt");
+  await expect(page.getByRole("alert")).toContainText("gerade gesperrt");
   await expect(field).toHaveValue("Bitte prüfen");
   await expect(field).toBeFocused();
   await expect(page.getByRole("article")).toHaveCount(0);
