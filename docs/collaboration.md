@@ -205,6 +205,16 @@ Cutting and pasting are dropped meanwhile, as the engine does: both depend on th
 the key, and handed over later they could bring its old content into the document. Copying takes its turn;
 if the browser refuses it by then, nothing is copied.
 
+### Undo while fonts load { #undo-while-fonts-load }
+
+With several people, the engine takes back a change it has already sent during its next save. It first
+takes in the others' changes, and if those need fonts, it stays locked until the fonts are there. Its
+`Undo` then returns without a word, the save never ends, and the engine sends nothing any more
+(`word/api.js`, `slide/api.js` `_onSaveCallbackInner`, `common/CollaborativeEditingBase.js`
+`OnStart_Load_Objects`). `packages/editor-core/src/blocked-undo.ts` ends that save, the way the engine does
+during a long action, and asks for the undo again the moment the lock is free, before any held input
+goes in: otherwise the undo would hit the newer text.
+
 ## When an engine fails { #when-an-engine-fails }
 
 After an error it did not catch, an engine leaves the session on its own
@@ -397,6 +407,8 @@ each other's text; one loses its connection, waits until it comes back, and keep
 editing; a change is saved without anyone pressing “Save”; two people fill
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
+`e2e/undo-while-loading.spec.ts` undoes in a text and a presentation while fonts load for someone
+else's change, and types on.
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
 an input method, the clipboard, undo, clicks, a search, commands that move the selection, a phone,
 another field, and an engine that fails; in a presentation, keys and “Select all”.

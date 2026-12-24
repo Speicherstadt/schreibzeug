@@ -1,3 +1,4 @@
+import { retryBlockedUndo } from "./blocked-undo";
 import type { CollabChannel } from "./collab";
 import {
   type ApplyPdfChanges,
@@ -418,7 +419,8 @@ const connectEngine = (
  * collaboration/Collaboration.jsx onDocumentReady): changes go out as they happen, every second.
  * Without the autosave gap the engine sends nothing.
  */
-const startCoEditing = (api: EngineApiBase<CommonEventArgs>): void => {
+const startCoEditing = (win: EngineWindow, api: EngineApiBase<CommonEventArgs>): void => {
+  retryBlockedUndo(api, win.AscCommon.CollaborativeEditing);
   api.asc_SetFastCollaborative(true);
   api.asc_setAutoSaveGap(1);
 };
@@ -557,7 +559,7 @@ export const openDocument = <
         api.asc_LoadDocument();
       });
       base.asc_registerCallback("asc_onDocumentContentReady", () => {
-        if (options.collaboration) startCoEditing(base);
+        if (options.collaboration) startCoEditing(win, base);
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).
         queueMicrotask(() => labelEngineInput(api.getFocusElement(), options.title));
