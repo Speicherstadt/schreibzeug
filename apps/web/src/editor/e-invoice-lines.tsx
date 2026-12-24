@@ -1,10 +1,17 @@
 import { UNITS as UNIT_LABELS, type UnitCode } from "@schreibzeug/einvoice/draft";
 import { Plus, Trash2 } from "lucide-react";
+import type { FocusEvent } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import type { LineForm } from "./e-invoice";
+
+/** Eine Auswahlliste rollt Chromium bei Tastaturfokus nicht von selbst ins Bild. */
+const showFocused = ({ currentTarget }: FocusEvent<HTMLSelectElement>) => {
+  if (currentTarget.matches(":focus-visible"))
+    currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+};
 
 type LinesProps = {
   lines: LineForm[];
@@ -25,7 +32,7 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
   return (
     <div className="flex flex-col gap-2">
       {/* Auf dem Handy breiter als der Dialog: Dann rollt nur die Tabelle, nicht das ganze Formular. */}
-      <div className="overflow-x-auto">
+      <div className="scroll-px-1 overflow-x-auto">
         <table className="w-full border-collapse text-xs">
           <thead className="text-left text-[var(--muted-foreground)]">
             <tr>
@@ -71,6 +78,7 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                       height="sm"
                       aria-label={m.e_invoice_lines_unit_of(position)}
                       className="w-28"
+                      onFocus={showFocused}
                       value={line.unit}
                       onChange={(event) => update(index, { unit: event.target.value as UnitCode })}
                     >
