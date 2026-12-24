@@ -37,6 +37,16 @@ export const EInvoiceDialog = ({ start, onClose, onCreate }: EInvoiceDialogProps
   </Dialog>
 );
 
+/** Zum obersten beanstandeten Feld, mit seiner Meldung im Bild; passt nicht beides hinein, geht das Feld vor. */
+const goToFirstProblem = (form: HTMLElement | null) => {
+  const field = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+  if (!field) return;
+  const [message = ""] = (field.getAttribute("aria-describedby") ?? "").split(" ");
+  field.focus({ preventScroll: true });
+  document.getElementById(message)?.scrollIntoView({ block: "nearest" });
+  (field.closest("label") ?? field).scrollIntoView({ block: "nearest" });
+};
+
 const EInvoiceForm = ({
   start,
   onClose,
@@ -55,7 +65,7 @@ const EInvoiceForm = ({
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Erst nach dem Zeichnen sind die Felder markiert; in der Reihenfolge der Seite kommt das oberste zuerst.
-    if (tries > 0) body.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    if (tries > 0) goToFirstProblem(body.current);
   }, [tries]);
   const set = (patch: Partial<InvoiceForm>) => setForm((current) => ({ ...current, ...patch }));
   const setSeller = (patch: Partial<SellerForm>) =>
