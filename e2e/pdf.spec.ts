@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { devices, expect, type Page, test } from "@playwright/test";
 import {
   decodePDFRawStream,
   degrees,
@@ -10,7 +10,16 @@ import {
   PDFRawStream,
   PDFString,
 } from "pdf-lib";
-import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
+import {
+  collectErrors,
+  expectEditorReady,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedDocx,
+  upload,
+} from "./app";
 import { pagePoint } from "./pdf-page";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
@@ -301,6 +310,84 @@ for (const { way, start } of [
     expect(engineErrors(errors)).toEqual([]);
   });
 }
+
+/** Wie weit die Seiten gerollt sind und ob Text markiert ist (pdf/src/viewer.js, file.js). */
+const scrolled = (page: Page) =>
+  page.getByTestId("engine-frame").evaluate((element: HTMLIFrameElement) => {
+    const { Asc } = element.contentWindow as unknown as {
+      Asc: { editor: { getPDFDoc(): { Viewer: { scrollY: number; file: { isSelectionUse(): boolean } } } } };
+    };
+    const { scrollY, file } = Asc.editor.getPDFDoc().Viewer;
+    return { scrollY, marked: file.isSelectionUse() };
+  });
+
+type Point = { x: number; y: number };
+
+const drag = async (page: Page, from: Point, to: Point) => {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+};
+
+/** Zieht über die Überschrift, kopiert und sagt, was dann in der Zwischenablage steht. */
+const dragAndCopy = async (page: Page) => {
+  await page.evaluate(() => navigator.clipboard.writeText("vorher"));
+  await drag(page, await pagePoint(page, 70, 766), await pagePoint(page, 230, 766));
+  await page.keyboard.press("Control+c");
+  return () => page.evaluate(() => navigator.clipboard.readText());
+};
+
+test("marks and copies text right after opening, as „Auswählen“ says, also when only shown", async ({
+  page,
+}, testInfo) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { errors } = await openFormular(page, testInfo);
+  await expect(tool(page, "Auswählen")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(await dragAndCopy(page)).toContain("Auftragsformular");
+
+  await tool(page, "Verschieben").click();
+  const [low, high] = [await pagePoint(page, 300, 500), await pagePoint(page, 300, 650)];
+  await drag(page, low, high);
+  await expect.poll(async () => (await scrolled(page)).scrollY).toBeGreaterThan(50);
+  await drag(page, high, low);
+  await expect.poll(async () => (await scrolled(page)).scrollY).toBeLessThan(5);
+  await tool(page, "Auswählen").click();
+  await expect.poll(await dragAndCopy(page)).toContain("Auftragsformular");
+
+  // Eine frühere Version ist nur zum Ansehen und hat keine Werkzeugleiste.
+  await page.getByRole("button", { name: "Seite nach rechts drehen" }).click();
+  await save(page);
+  await page.goto(`${page.url()}?version=1`);
+  await expectEditorReady(page, errors);
+  await expect.poll(await dragAndCopy(page)).toContain("Auftragsformular");
+  expect(engineErrors(errors)).toEqual([]);
+});
+
+test.describe("on a phone", () => {
+  const { defaultBrowserType: _, ...phone } = devices["Pixel 7"];
+  test.use(phone);
+
+  test("swiping over the text scrolls the PDF and marks nothing", async ({ page }, testInfo) => {
+    const { errors } = await openFormular(page, testInfo);
+    const box = await page.getByTestId("engine-frame").boundingBox();
+    if (!box) throw new Error("The engine frame is not visible.");
+    const touch = await page.context().newCDPSession(page);
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height * 0.7;
+    const before = await scrolled(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let step = 1; step <= 8; step++)
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: y - step * 30 }],
+      });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(async () => (await scrolled(page)).scrollY - before.scrollY).toBeGreaterThan(50);
+    expect((await scrolled(page)).marked).toBe(false);
+    expect(engineErrors(errors)).toEqual([]);
+  });
+});
 
 test("highlights text with the marker", async ({ page }, testInfo) => {
   const { errors, fileId } = await openFormular(page, testInfo);
