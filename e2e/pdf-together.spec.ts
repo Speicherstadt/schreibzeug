@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFString } from "pdf-lib";
@@ -125,5 +126,45 @@ test("two people fill in and comment the same PDF and both changes are kept", as
       { timeout: 30_000, intervals: [1_000] },
     )
     .toEqual(["Anna Berger", "Ben war hier"]);
+  expect([...errors, ...ben.errors].filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
+test("a comment on a text box in an appended PDF is in everyone's list, also after undo and redo", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const url = page.url();
+  const button = (name: string) => page.getByRole("button", { name, exact: true }).first();
+  const count = (who: Page) => who.getByRole("button", { name: "Kommentare", exact: true });
+
+  // Ein neues Textfeld ist ausgewählt; die Notiz gehört dann zu ihm.
+  const tools = page.getByRole("toolbar", { name: "PDF-Werkzeuge" });
+  await tools.getByRole("button", { name: "Textfeld", exact: true }).click();
+  await tools.getByRole("button", { name: "Notiz", exact: true }).click();
+  await page.getByLabel("Notiz zur Seite").fill("Zum Textfeld");
+  await page.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect(count(page)).toHaveText("1");
+  await save(page);
+  const commented = testInfo.outputPath("kommentiert.pdf");
+  await writeFile(commented, await storedDocx(page, url.split("/").at(-1) as string));
+
+  await page.getByTestId("append-pdf-input").setInputFiles(commented);
+  await expect(page.getByTestId("pdf-position")).toHaveText(/von 4$/);
+  await expect(count(page)).toHaveText("2");
+  await button("Rückgängig").click();
+  await expect(page.getByTestId("pdf-position")).toHaveText(/von 2$/);
+  await expect(count(page)).toHaveText("1");
+  await button("Wiederholen").click();
+  await expect(page.getByTestId("pdf-position")).toHaveText(/von 4$/);
+  await expect(count(page)).toHaveText("2");
+
+  const ben = await openAs(browser, url, testInfo);
+  await expect(ben.page.getByTestId("pdf-position")).toHaveText(/von 4$/);
+  await expect(count(ben.page)).toHaveText("2");
   expect([...errors, ...ben.errors].filter((line) => line.includes("[engine]"))).toEqual([]);
 });
