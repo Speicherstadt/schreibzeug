@@ -501,7 +501,10 @@ checks the saved text layer and that a second pass has nothing to do;
 text document and an edited PDF as PDF/A and checks the conformance in the
 XMP metadata, the output intent and that every font is embedded with a ToUnicode table.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
-two people fill in and comment on the same PDF. `e2e/pdf.spec.ts` works its way through the app with
+two people fill in and comment on the same PDF. `e2e/pdf-phone.spec.ts` writes into form fields and text
+boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
+where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
+engine draws, waits for the relay or has no connection. `e2e/pdf.spec.ts` works its way through the app with
 `test-files/formular.pdf`: rotate a page and insert one, fill in both fields
 (typed right away, with Tab to the next), remove a page and not the last one, add a
 note and a drawing, highlight, redact a heading, sign with a

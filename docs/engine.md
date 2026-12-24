@@ -414,15 +414,7 @@ web-apps (`documenteditor/mobile` `Main.jsx`; `common/apiBase.js` `isMobileVersi
   input the focus at the end of a tap (`touchend`, the last moment iOS opens a keyboard) that hits a form
   field to write into or an open text box (`canWriteWhereTapped` in `src/pdf.ts`), and takes it away
   after a tap elsewhere; scrolling changes nothing.
-- Two more things in `src/pdf-keyboard.ts` apply to PDFs on every touch device. On iPhone and iPad the
-  engine puts its input inside the PDF's `canvas`, where a browser does not render it and no text
-  arrives, so it is moved beside the canvas. And a word the on-screen keyboard has not confirmed yet is
-  taken over when a finger comes down: the engine does that only after it has handled the tap and left
-  the field, and then the word was missing in the file or the engine crashed.
-- In every PDF, `src/pdf-paint.ts` keeps a click or tap that comes while the engine draws. The engine
-  puts it off until it has drawn (`canInteract`), but dropped it if the next drawing was already due
-  (`pdf/src/viewer.js` `afterPaintCallbacks`), for example when changing to the next field right after
-  a word was taken over.
+  What else a finger needs in a PDF, on a tablet too, is under [PDFs](#pdfs).
 - The loop draws every frame (`common/Drawings/WorkEvents.js` `isUseInterval`).
 - Charts and shapes are easier to hit with a finger, you can zoom out to the whole page,
   and the spreadsheet's cell editing opens and closes the keyboard itself (`cell/view/CellEditorView.js`).
@@ -959,6 +951,24 @@ saved:
   `applyCompiledChangesPdf`). That is the Document Server's `savefromorigin` (`word/api.js`
   `_downloadAs`), done in the browser. `createConverter().applyPdfChanges(original, changes,
   media)` requests it.
+
+Two things in `src/pdf-keyboard.ts` apply to PDFs on every touch device, not only in the
+[mobile mode](#mobile-mode-on-a-phone):
+
+- Where the browser calls itself an iPhone or iPad (`common/browser.js` `isSafariMobile`), the engine
+  puts its input inside the PDF's `canvas` (`common/text_input2.js` `appendInputToCanvas`). A browser does
+  not render it there and no text arrives, so it is moved beside the canvas.
+- A word the on-screen keyboard has not confirmed yet is taken over when a finger comes down. The engine
+  does that only on Android, and only after it has handled the tap and left the field
+  (`common/Scrolls/mobileTouchManagerBase.js` `checkPointerMultiTouchRemove`); then the word was missing in
+  the file or the engine crashed.
+
+`src/pdf-paint.ts` keeps a click or tap that has to wait, on a computer too. The engine puts it off
+while it draws or waits for a lock from the relay (`pdf/src/viewer.js` `canInteract`), but dropped it if
+the next drawing was already due (`afterPaintCallbacks`), for example when changing to the next field
+right after a word was taken over. When its turn comes, it hits the place where it was made, not where the
+mouse is by then. Without a connection it is dropped, as the engine does. `e2e/pdf-clicks.spec.ts` checks
+all three in the running engine and fails if an engine update moves the replaced function.
 
 `e2e/pdf-engine.spec.ts` checks this contract below the app: it opens `test-files/formular.pdf` in
 the host page, rotates a page, removes one, fills in a field, saves via the worker, opens the
