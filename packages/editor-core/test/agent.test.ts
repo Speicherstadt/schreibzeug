@@ -206,4 +206,20 @@ describe("jobs for the open editor", () => {
       }),
     ).toMatchObject({ ok: false, text: expect.stringMatching(text) });
   });
+
+  it.each([
+    ["^p", false],
+    ["Ende.^p", false],
+    ["^^p", true],
+    ["^t", true],
+  ])("searches for %s: %s, since no text can take the place of a paragraph's end", async (search, ok) => {
+    const calls: string[] = [];
+    const answer = await runAgentCommand(
+      { runBuilder: answering(undefined).run, search: searching({ matches: 1, calls }) },
+      "word",
+      { type: "replaceText", search, replace: "x", matchCase: true },
+    );
+    expect(answer.ok, answer.text).toBe(ok);
+    expect(calls.length > 0).toBe(ok);
+  });
 });
