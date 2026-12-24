@@ -72,11 +72,8 @@ describe("a client that gives up", () => {
     tab.close();
   });
 
-  // Beide Clients zählen von vorn, ihre Aufrufe haben dieselbe Nummer.
-  const twoClients = async (mode: "auto" | "legacy", isSameToken: boolean) => {
-    const token = await tokenFor(server, cookie, "write");
-    const first = await clientWith(mode, token);
-    const second = await clientWith(mode, isSameToken ? token : await tokenFor(server, cookie, "write"));
+  /** Zwei Aufträge zugleich, der erste Client gibt auf; was die beiden Tabs bis dahin bekommen. */
+  const twoJobs = async (first: Client, second: Client) => {
     const names = [`Erstes ${randomUUID()}`, `Zweites ${randomUUID()}`] as const;
     const files = [await document(names[0]), await document(names[1])] as const;
     const tabs = files.map(({ id }) => waitingTab(id));
@@ -88,6 +85,27 @@ describe("a client that gives up", () => {
     await waiting;
     return got;
   };
+
+  // Beide Clients zählen von vorn, ihre Aufrufe haben dieselbe Nummer.
+  const twoClients = async (mode: "auto" | "legacy", isSameToken: boolean) => {
+    const token = await tokenFor(server, cookie, "write");
+    const other = isSameToken ? token : await tokenFor(server, cookie, "write");
+    return twoJobs(await clientWith(mode, token), await clientWith(mode, other));
+  };
+
+  it("does not touch another job of the same client", async () => {
+    const client = await clientWith("legacy", await tokenFor(server, cookie, "write"));
+    expect(await twoJobs(client, client)).toEqual([["job", "withdraw"], ["job"]]);
+  });
+
+  // MCP 2026-07-28, basic/transports/streamable-http: Über HTTP sagt dort nur das Ende der Anfrage ab.
+  it("does not touch the job of a client from 2026-07-28 when an older one cancels the same number", async () => {
+    const token = await tokenFor(server, cookie, "write");
+    const [older, newer] = [await clientWith("legacy", token), await clientWith("auto", token)];
+    // Der ältere hat die Nummer 0 für `initialize` gebraucht; so haben beide Aufrufe die 1.
+    await newer.listTools();
+    expect(await twoJobs(older, newer)).toEqual([["job", "withdraw"], ["job"]]);
+  });
 
   it.each(["auto", "legacy"] as const)(
     "does not touch the job of another access token (%s)",
