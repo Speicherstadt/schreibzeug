@@ -66,11 +66,12 @@ export type AgentEngine = {
  * commands where a script cannot do it.
  */
 type Job =
+  | { script: string; answer: (value: unknown) => AgentOutcome }
   | {
-      script: string;
+      /** Die Zellen, die das Skript ändert, und das Skript für das Blatt, auf dem sie gesperrt sind. */
+      cells: { sheet: string | undefined; range: string };
+      scriptOn: (sheet: string) => string;
       answer: (value: unknown) => AgentOutcome;
-      /** Die Zellen, die das Skript ändert. */
-      cells?: { sheet: string | undefined; range: string };
     }
   | { direct: (engine: AgentEngine) => Promise<AgentOutcome> };
 
@@ -241,7 +242,7 @@ export const filledRange = (range: string, values: unknown[][]): string => {
 };
 
 const cellsLocked = (range: string): string =>
-  `In ${range} schreibt gerade jemand anderes; nichts geändert. Versuch es gleich noch einmal oder nimm einen anderen Bereich.`;
+  `${range} ließ sich nicht sperren, meist weil dort gerade jemand schreibt; nichts geändert. Versuch es gleich noch einmal oder nimm einen anderen Bereich.`;
 
 /** Die letzte Zelle eines Blatts (common/SerializeCommonWordExcel.js gc_nMaxCol, gc_nMaxRow). */
 const LAST_CELL = "XFD1048576";
@@ -260,7 +261,7 @@ return Api.GetSheets().map(function (sheet) {
 });`;
 
 const CELL_SET = `
-const sheet = input.sheet ? Api.GetSheet(input.sheet) : Api.GetActiveSheet();
+const sheet = Api.GetSheet(input.sheet);
 if (!sheet) return { error: "sheet" };
 const width = input.values.reduce(function (most, row) { return Math.max(most, row.length); }, 1);
 // SetValue writes every value as text the sheet then reads in its language (cell/apiBuilder.js
@@ -303,7 +304,7 @@ const cellJob = (command: AgentCommand): Job | AgentOutcome => {
         );
       return {
         cells: { sheet: command.sheet, range: target },
-        script: withInput({ ...command, target }, CELL_SET),
+        scriptOn: (sheet) => withInput({ ...command, sheet, target }, CELL_SET),
         answer: (value) => {
           const result = value as { sheet: string; range: string } | { error: "sheet" | "protected" };
           if (!("error" in result)) return done(`${result.range} auf Blatt „${result.sheet}“ gesetzt.`);
@@ -368,6 +369,17 @@ const guarded = (script: string): string =>
 
 const failed = (reason: string): AgentOutcome => refused(`Der Auftrag ist gescheitert: ${reason}`);
 
+const runScript = async (
+  { runBuilder }: AgentEngine,
+  script: string,
+  answer: (value: unknown) => AgentOutcome,
+): Promise<AgentOutcome> => {
+  const value = await runBuilder(guarded(script));
+  if (value === undefined) return refused(NOTHING_DONE);
+  const { thrown } = value as { thrown?: string };
+  return thrown === undefined ? answer(value) : failed(thrown);
+};
+
 /** Runs a job in the open document and answers it. */
 export const runAgentCommand = async (
   engine: AgentEngine,
@@ -378,12 +390,11 @@ export const runAgentCommand = async (
   if ("ok" in job) return job;
   try {
     if ("direct" in job) return await job.direct(engine);
-    if (job.cells && !(await engine.lockCells?.(job.cells.sheet, job.cells.range)))
-      return refused(cellsLocked(job.cells.range));
-    const value = await engine.runBuilder(guarded(job.script));
-    if (value === undefined) return refused(NOTHING_DONE);
-    const { thrown } = value as { thrown?: string };
-    return thrown === undefined ? job.answer(value) : failed(thrown);
+    if ("script" in job) return await runScript(engine, job.script, job.answer);
+    const { sheet, range } = job.cells;
+    const locked = (await engine.lockCells?.(sheet, range)) ?? null;
+    if (locked === null) return refused(cellsLocked(range));
+    return await runScript(engine, job.scriptOn(locked), job.answer);
   } catch (error) {
     return failed(error instanceof Error ? error.message : String(error));
   }

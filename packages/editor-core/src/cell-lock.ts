@@ -1,14 +1,18 @@
 import type { CellEngineApi } from "./engine-types";
+import { ANSWER_TIMEOUT_MS } from "./lock-answer";
 
 /**
  * Holt die Sperre für einen Bereich, wie die Engine selbst vor jeder Änderung an Zellen
  * (cell/view/WorksheetView.js _isLockedCells). Ein Builder-Skript fragt nicht danach, und zwei
  * Änderungen an einer Zelle ohne Sperre lassen die Editoren verschiedene Werte zeigen.
+ * Antwortet mit dem Namen des Blatts, `null` ohne Sperre: Bis dahin kann ein anderes Blatt aktiv sein.
  */
-export type LockCells = (sheet: string | undefined, range: string) => Promise<boolean>;
+export type LockCells = (sheet: string | undefined, range: string) => Promise<string | null>;
 
-/** Die Engine gibt selbst nach 10 s auf (common/docscoapi.js errorTimeOut). */
-const ANSWER_TIMEOUT_MS = 20_000;
+/** cell/apiDefines.js c_oAscLockTypeElem.Range */
+const RANGE = 1;
+/** common/commonDefines.js c_oAscLockTypes.kLockTypeOther */
+const LOCKED_BY_OTHERS = 3;
 
 type SheetView = ReturnType<CellEngineApi["wb"]["getWorksheet"]>;
 type LockApi = Pick<
@@ -16,13 +20,22 @@ type LockApi = Pick<
   "asc_getWorksheetsCount" | "asc_getWorksheetName" | "asc_getActiveWorksheetIndex"
 > & { wb: Pick<CellEngineApi["wb"], "getWorksheet"> };
 
+/**
+ * Das Relay sagt auch für Bereiche zu, die sich mit einem gerade vergebenen überschneiden (#390). Es
+ * schickt aber immer alle Sperren mit: Wer dort Zweiter ist, kennt die erste, wenn die Zusage kommt.
+ */
+const isLockedByOthers = ({ collaborativeEditing: editing, model }: SheetView, bbox: object): boolean => {
+  const wanted = editing.getLockInfo(RANGE, null, model.getId(), bbox);
+  return editing.getLockIntersection(wanted, LOCKED_BY_OTHERS, false) !== false;
+};
+
 const askLock = (view: SheetView, range: string): Promise<boolean> =>
   new Promise((resolve) => {
-    if (view.collaborativeEditing.getGlobalLock()) return resolve(false);
     const timer = setTimeout(() => resolve(false), ANSWER_TIMEOUT_MS);
-    view._isLockedCells(view.model.getRange2(range).bbox, null, (isGranted) => {
+    const { bbox } = view.model.getRange2(range);
+    view._isLockedCells(bbox, null, (isGranted) => {
       clearTimeout(timer);
-      resolve(isGranted);
+      resolve(isGranted && !isLockedByOthers(view, bbox));
     });
   });
 
@@ -33,6 +46,8 @@ export const createLockCells =
       api.asc_getWorksheetName(index),
     );
     const index = sheet ? names.indexOf(sheet) : api.asc_getActiveWorksheetIndex();
+    const name = names[index];
     // Dass es das Blatt nicht gibt, sagt das Skript.
-    return index === -1 || askLock(api.wb.getWorksheet(index), range);
+    if (name === undefined) return sheet ?? null;
+    return (await askLock(api.wb.getWorksheet(index), range)) ? name : null;
   };

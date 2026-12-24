@@ -14,7 +14,7 @@ const answering = (value: unknown) => {
 };
 
 /** Niemand anderes schreibt in der Tabelle. */
-const free = async () => true;
+const free = async () => "Preise";
 
 /** Die Suche mit so vielen Treffern, von denen sich so viele ersetzen lassen (sonst alle). */
 const searching = ({
@@ -105,6 +105,8 @@ describe("jobs for the open editor", () => {
     });
     expect(result).toEqual({ ok: true, text: "A1:B1 auf Blatt „Preise“ gesetzt." });
     expect(engine.scripts[0]).toContain('"target":"A1:B1"');
+    // Das Blatt, auf dem gesperrt ist, nicht das, das dann gerade aktiv ist.
+    expect(engine.scripts[0]).toContain('"sheet":"Preise"');
   });
 
   it("refuses what an editor cannot do, and reports what the engine threw", async () => {
@@ -194,12 +196,12 @@ describe("jobs for the open editor", () => {
     const asked: unknown[] = [];
     const lockCells = async (sheet: string | undefined, range: string) => {
       asked.push([sheet, range]);
-      return false;
+      return null;
     };
     const command: AgentCommand = { type: "setCells", sheet: "Preise", range: "B2", values: [[1, 2]] };
     expect(await runAgentCommand({ runBuilder: engine.run, lockCells }, "cell", command)).toMatchObject({
       ok: false,
-      text: expect.stringMatching(/^In B2:C2 schreibt gerade jemand anderes; nichts geändert\./),
+      text: expect.stringMatching(/^B2:C2 ließ sich nicht sperren.*nichts geändert\./),
     });
     expect(asked).toEqual([["Preise", "B2:C2"]]);
     expect(engine.scripts).toEqual([]);

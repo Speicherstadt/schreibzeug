@@ -65,7 +65,7 @@ const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo) =>
       return { text: reply.content[0]?.text ?? "", isError: reply.isError ?? false };
     };
   };
-  return { ben, id, annas: await assistantOf(page) };
+  return { ben, id, assistantOf };
 };
 
 const filledWith = (letter: string) => [1, 2, 3, 4, 5].map((row) => `${letter}${row}`);
@@ -79,7 +79,8 @@ const typeIntoFirstCell = async (page: Page, text: string) => {
 const allow = (page: Page) => page.getByRole("button", { name: "Erlauben" }).click();
 
 test("the assistant leaves a cell alone that someone is typing into", async ({ page, browser }, testInfo) => {
-  const { ben, id, annas } = await openTogether(page, browser, testInfo);
+  const { ben, id, assistantOf } = await openTogether(page, browser, testInfo);
+  const annas = await assistantOf(page);
   await typeIntoFirstCell(ben, "Ben schreibt");
   await ben.waitForTimeout(1_000);
 
@@ -88,7 +89,9 @@ test("the assistant leaves a cell alone that someone is typing into", async ({ p
   await allow(page);
   const answer = await answering;
   expect(answer.isError, answer.text).toBe(true);
-  expect(answer.text).toContain("schreibt gerade jemand anderes; nichts geändert");
+  expect(answer.text).toContain(
+    "ließ sich nicht sperren, meist weil dort gerade jemand schreibt; nichts geändert",
+  );
   expect(await column(page)).toEqual(SHOWN);
 
   await ben.bringToFront();
@@ -117,7 +120,8 @@ test("nobody can type into the cells before the others have the assistant's valu
       setTimeout(() => server.send(message), isLate ? 3_000 : 0);
     });
   });
-  const { ben, annas } = await openTogether(page, browser, testInfo);
+  const { ben, assistantOf } = await openTogether(page, browser, testInfo);
+  const annas = await assistantOf(page);
   isSlow = true;
   const answering = annas("K");
   await allow(page);
@@ -127,4 +131,37 @@ test("nobody can type into the cells before the others have the assistant's valu
   expect((await answering).isError).toBe(false);
   await ben.waitForTimeout(4_000);
   expect(await column(ben)).toEqual(await column(page));
+});
+
+test("of two assistants that set the same cells at once, one is told that it changed nothing", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, assistantOf } = await openTogether(page, browser, testInfo);
+  const [annas, bens] = [await assistantOf(page), await assistantOf(ben)];
+  // Erst die Rückfragen beantworten, damit die Aufträge danach zugleich ankommen.
+  for (const [someone, set] of [
+    [page, annas],
+    [ben, bens],
+  ] as const) {
+    await someone.bringToFront();
+    const answering = set("V");
+    await allow(someone);
+    expect(await answering).toMatchObject({ isError: false });
+    for (const each of [page, ben]) await expect.poll(() => column(each)).toEqual(filledWith("V"));
+  }
+
+  const answers = await Promise.all([annas("K"), bens("M")]);
+  const shown = answers[0].isError ? "M" : "K";
+  expect(answers.map(({ isError }) => isError).sort()).toEqual([false, true]);
+  for (const each of [page, ben]) await expect.poll(() => column(each)).toEqual(filledWith(shown));
+
+  // Die Sperre des anderen ist wieder frei: Beide können weiterschreiben.
+  const other = answers[0].isError ? annas : bens;
+  await expect.poll(() => other("N")).toMatchObject({ isError: false });
+  for (const each of [page, ben]) await expect.poll(() => column(each)).toEqual(filledWith("N"));
+  await typeIntoFirstCell(ben, "Ben schreibt");
+  await ben.keyboard.press("Enter");
+  for (const each of [page, ben])
+    await expect.poll(() => column(each)).toEqual(["Ben schreibt", ...filledWith("N").slice(1)]);
 });

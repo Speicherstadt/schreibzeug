@@ -750,8 +750,12 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
     /** cell/view/WorksheetView.js: ein Blatt, so weit cell-lock.ts es braucht. */
     getWorksheet(index: number): {
-      model: { getRange2(range: string): { bbox: object } };
-      collaborativeEditing: { getGlobalLock(): boolean };
+      model: { getId(): string; getRange2(range: string): { bbox: object } };
+      /** cell/model/CollaborativeEditing.js */
+      collaborativeEditing: {
+        getLockInfo(type: number, subType: null, sheetId: string, range: object): object;
+        getLockIntersection(lock: object, holder: number, onlySheet: boolean): object | false;
+      };
       _isLockedCells(range: object, type: null, callback: (isGranted: boolean) => void): void;
     };
   };

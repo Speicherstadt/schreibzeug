@@ -8,7 +8,7 @@
  */
 
 /** Die Engine gibt selbst nach 10 s auf (common/docscoapi.js errorTimeOut); solange sie speichert, fragt sie erst danach. */
-const ANSWER_TIMEOUT_MS = 20_000;
+export const ANSWER_TIMEOUT_MS = 20_000;
 
 type AskLock = (...args: unknown[]) => void;
 type LockApi = {
