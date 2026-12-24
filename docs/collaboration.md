@@ -265,7 +265,8 @@ hold what was undone, so its index is -1 too, and the next save follows. `length
 the engine's messages do not always give it (`unLockDocument`, an answer lost with the connection).
 
 `cuts` is not in the database; after a restart it starts at 0 and the editors take it over when they
-come back. An editor loaded before this sends no `cuts` and skips a message with -1: its saves count
+come back. A save whose copy was made before the restart and arrives after it can be misjudged.
+An editor loaded before this sends no `cuts` and skips a message with -1: its saves count
 by their length, and it behaves as before until it is reloaded.
 
 One case is open: whoever joins in the second between an undo and the engine sending it gets the log
