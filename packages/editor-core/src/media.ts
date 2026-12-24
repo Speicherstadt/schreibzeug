@@ -1,5 +1,5 @@
 import type { MediaFiles } from "./converter";
-import type { DocumentUrls } from "./engine-types";
+import type { DocumentUrls, EngineWindow } from "./engine-types";
 
 /** common/editorscommon.js DocumentUrls.mediaPrefix */
 const MEDIA_PREFIX = "media/";
@@ -33,19 +33,33 @@ export type ImageStore = {
 export const addImage = (urls: DocumentUrls, name: string, url: string): void =>
   urls.addUrls({ [`${MEDIA_PREFIX}${name}`]: url });
 
+/** Throws what an answer that is not ok says: The app knows the server's errors and their words. */
+export type ExpectReply = (reply: Response) => Promise<void>;
+
+/**
+ * Reads an image from its URL (a blob of the frame, or the server's) with the frame's own fetch. An answer that is
+ * not ok is an error: x2t would take its text for the image and abort with a message of its own.
+ */
+export const fetchImage =
+  (win: Pick<EngineWindow, "fetch">, expectReply?: ExpectReply) => async (url: string) => {
+    const reply = await win.fetch(url);
+    await expectReply?.(reply);
+    if (!reply.ok) throw new Error(`HTTP ${reply.status}: ${url}`);
+    return reply.arrayBuffer();
+  };
+
 /**
  * The images the document holds now, also ones added while editing, for the converter to put into
  * the Office file or the PDF.
  */
 export const collectMedia = async (
   urls: DocumentUrls,
-  fetchBytes: (url: string) => Promise<ArrayBuffer>,
+  readImage: (url: string) => Promise<ArrayBuffer>,
 ): Promise<MediaFiles> => {
   const images = Object.entries(urls.getUrls()).filter(([path]) => path.startsWith(MEDIA_PREFIX));
   const files = await Promise.all(
     images.map(
-      async ([path, url]) =>
-        [path.slice(MEDIA_PREFIX.length), new Uint8Array(await fetchBytes(url))] as const,
+      async ([path, url]) => [path.slice(MEDIA_PREFIX.length), new Uint8Array(await readImage(url))] as const,
     ),
   );
   return Object.fromEntries(files);

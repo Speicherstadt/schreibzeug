@@ -669,7 +669,9 @@ never sees files; it looks up every image by its name in `AscCommon.g_oDocumentU
 (`common/editorscommon.js` `DocumentUrls`), which the Document Server fills with download links.
 `src/media.ts` fills it with blob URLs created in the frame (`provideMedia`) after the converter
 has answered, and when saving or printing turns every `media/` entry back into bytes
-(`collectMedia`), including images added while editing.
+(`collectMedia`), including images added while editing. If one does not load, nothing is saved and the message
+says what the server answered (`expectReply`): x2t would take the answer for the image and abort
+(`e2e/image-save.spec.ts`).
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;

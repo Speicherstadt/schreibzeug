@@ -20,7 +20,7 @@ import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
 import { valueIfGranted } from "./lock-answer";
-import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
+import { addImage, collectMedia, type ExpectReply, fetchImage, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
@@ -73,6 +73,8 @@ export type OpenOptions = {
    * participant uses for this document. `bytes` must be the session's base version.
    */
   collaboration?: { channel: CollabChannel; documentId: string };
+  /** Says in the app's words why the server did not answer with an image (media.ts). */
+  expectReply?: ExpectReply;
   /** Where inserted images are kept; without it the document offers no insertImage. */
   images?: ImageStore;
   /**
@@ -305,9 +307,6 @@ const createDocInfo = (win: EngineWindow, options: OpenOptions, format: Document
   return info;
 };
 
-/** Reads a URL of the frame (a blob of an image, a font file) with the frame's own fetch. */
-const fetchBytes = (win: EngineWindow) => async (url: string) => (await win.fetch(url)).arrayBuffer();
-
 /**
  * The document as a PDF: the editor's print commands with the fonts it drew with, turned into a
  * PDF by x2t. The fonts come from the frame's own font folder, which the browser has cached.
@@ -327,9 +326,11 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   };
 };
 
-/** The fonts the engine has drawn with, as x2t embeds them (print.ts). */
+/** The fonts the engine has drawn with, as x2t embeds them (print.ts), read with the frame's own fetch. */
 const engineFonts = (win: EngineWindow) =>
-  fontsForPdf(win.AscCommon.g_font_loader, win.location.href, fetchBytes(win));
+  fontsForPdf(win.AscCommon.g_font_loader, win.location.href, async (url) =>
+    (await win.fetch(url)).arrayBuffer(),
+  );
 
 /**
  * A PDF's own export: the PDF as saved, or drawn anew as PDF/A with the fonts the engine drew it
@@ -486,7 +487,7 @@ export const openDocument = <
       const urls = win.AscCommon.g_oDocumentUrls;
       // The document with the images it holds: those it came with and those added since, by
       // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
-      const documentMedia = () => collectMedia(urls, fetchBytes(win));
+      const documentMedia = () => collectMedia(urls, fetchImage(win, options.expectReply));
       const snapshot = async (): Promise<Snapshot> => {
         const binary = new TextEncoder().encode(api.asc_nativeGetFile());
         return { binary, media: await documentMedia() };
