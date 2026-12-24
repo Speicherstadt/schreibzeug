@@ -21,7 +21,7 @@ export type DialogProps = {
 const widths = {
   normal: "w-[min(26rem,calc(100%-2rem))]",
   wide: "w-[min(32rem,calc(100%-2rem))]",
-  large: "w-[min(56rem,calc(100%-2rem))] max-h-[calc(100vh-2rem)] overflow-y-auto",
+  large: "w-[min(56rem,calc(100%-2rem))] max-h-[calc(100vh-2rem)] scroll-py-8 overflow-y-auto",
 };
 
 /**
