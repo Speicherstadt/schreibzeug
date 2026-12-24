@@ -44,10 +44,14 @@ get the log (`src/collab/joining.ts`).
 - Nobody waits if the last change in the log is not the first editor's: then there is nothing to take
   back. DocsCoServer always waits. Viewers, reconnecting editors and anyone who joins two or more
   editors do not wait either.
-- An engine that is there answers within milliseconds. If the first editor leaves, or does not answer
-  within ten seconds (`JOIN_WAIT_MS`), the others get in. One that did not answer, on a sleeping
-  computer for example, is sent away with `drop` and code 4408: a later answer would cut changes the
-  others already have. It cannot restore its session and has to open the document again.
+- An engine answers as soon as it is not busy: usually within milliseconds, also in a hidden tab. On
+  a slow device in the middle of typing in a large document it took up to 18 seconds. If the first
+  editor leaves, or has not answered after 20 seconds (`JOIN_WAIT_MS`), the others get in.
+- An editor that is late (a sleeping computer, say) stays in the session, but gets nothing from the
+  others until it answers: its engine would count its `deleteIndex` from the new end of the log, and
+  nobody could tell what it takes back. If it takes nothing back, it then gets what it missed and
+  goes on. If it does, the others already have that change, so it is sent away with `drop` and has to
+  open the document again; what it had not sent is only in its own copy.
 
 ## The engine side { #the-engine-side }
 
@@ -124,8 +128,7 @@ and the socket closes with 4401.
 The hub (`hub.ts`) keeps one session per file in memory, writes its log to the database
 ([Restarting the server](#restarting-the-server)) and delivers the answers; `routes.ts`
 does the WebSocket upgrade with Hono on Bun. Malformed messages close the socket with code
-4400, an unknown file with 4404, lost access with 4403, an ended sign-in with 4401, an editor
-someone waited for in vain with 4408
+4400, an unknown file with 4404, lost access with 4403, an ended sign-in with 4401
 (`src/collab/limits.ts` `SOCKET_CLOSE`).
 
 ## The names over the cursors { #names-over-the-cursors }
@@ -347,7 +350,8 @@ while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 restart,
 `packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as
-much typed again, with a redo, while a save is running and with two people.
+much typed again, with a redo, while a save is running and with two people, and compares the copies
+when someone joins right after an undo.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
 editing; a change is saved without anyone pressing “Save”; two people fill
