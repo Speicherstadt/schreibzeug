@@ -152,7 +152,8 @@ When a row leaves the list this way, the focus goes on to the next row, or after
 stands in place of the empty list.
 
 A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
-alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls. It goes when it is closed, an
+alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls, and
+goes when it is closed, an
 action of a row that was started after the failure succeeds, the trash is emptied or another folder is opened.
 Closing it puts the focus on the row it was about, or else on the first one. A failed move says so in its dialog.
 

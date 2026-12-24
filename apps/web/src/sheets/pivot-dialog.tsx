@@ -35,11 +35,12 @@ export const PivotDialog = ({ pivots, onClose }: PivotDialogProps) => {
               setInvalid(false);
             }}
             aria-invalid={invalid}
+            aria-describedby={invalid ? "pivot-source-error" : undefined}
             className="font-mono"
           />
         </label>
         {invalid && (
-          <p role="alert" className="m-0 text-sm text-[var(--danger)]">
+          <p id="pivot-source-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
             {m.pivot_dialog_invalid()}
           </p>
         )}
