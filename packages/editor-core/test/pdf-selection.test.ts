@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { skipBoundsOfFields } from "../src/pdf-selection";
+import { skipBoundsWithoutPlace } from "../src/pdf-selection";
 
 const BOUNDS = { minX: 1, minY: 2, maxX: 3, maxY: 4, pageIndex: 0 };
 
@@ -12,16 +12,17 @@ const selectionOf = (selectedObjects: Array<{ transform?: object }>) => {
       return this.selectedObjects.length > 0 ? { ...BOUNDS, inText } : null;
     },
   };
-  skipBoundsOfFields(selection);
+  skipBoundsWithoutPlace(selection);
   return selection;
 };
 
-describe("skipBoundsOfFields", () => {
-  it("answers nothing for a form field, which has no place of its own", () => {
+describe("skipBoundsWithoutPlace", () => {
+  it("answers nothing for a form field or a note, which have no place of their own", () => {
     expect(selectionOf([{}]).getSelectedObjectsBounds(true)).toBeNull();
+    expect(selectionOf([{ transform: {} }, {}]).getSelectedObjectsBounds()).toBeNull();
   });
 
-  it("leaves notes, shapes and an empty selection to the engine", () => {
+  it("leaves shapes and an empty selection to the engine", () => {
     expect(selectionOf([{ transform: {} }]).getSelectedObjectsBounds(true)).toEqual({
       ...BOUNDS,
       inText: true,

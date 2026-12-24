@@ -87,7 +87,7 @@ export interface PdfFile {
 
 /** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
 export interface PdfSelection {
-  /** `transform` ist die Lage auf der Seite; ein Formularfeld hat keine. */
+  /** `transform` ist die Lage auf der Seite; nicht jedes Objekt hat eine (pdf-selection.ts). */
   selectedObjects: Array<{ transform?: object }>;
   /** Der Rahmen um die Auswahl; mit `true` auch, während in einem Objekt getippt wird. */
   getSelectedObjectsBounds: (inText?: boolean) => object | null;

@@ -1,15 +1,17 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { devices, expect, type Page, type TestInfo, test } from "@playwright/test";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFString } from "pdf-lib";
 import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
 
 /**
- * Langer Druck auf ein Formularfeld eines PDFs, bei dem sich der Finger ein wenig bewegt (#340). Die
+ * Langer Druck auf Feld oder Notiz eines PDFs, bei dem sich der Finger ein wenig bewegt (#340). Die
  * Engine erkennt Berührung am Gerät an der Kennung des Browsers (common/browser.js), auch in Chromium.
  */
 
 const { defaultBrowserType: _, ...ANDROID } = devices["Pixel 7"] as (typeof devices)[string];
+
+const NOTE = "Stimmt der Ort?";
 
 const engineFrame = async (page: Page) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
@@ -19,6 +21,11 @@ const engineFrame = async (page: Page) => {
 
 type Pdf = {
   activeForm: { GetFullName(): string } | null;
+  annots: Array<{
+    GetContents(): string;
+    GetPage(): number;
+    GetRect(): [left: number, top: number, right: number, bottom: number];
+  }>;
   Viewer: {
     getPageByCoords(x: number, y: number): { x: number; y: number; index: number } | null;
     getPageFieldByCoords(x: number, y: number, page: number): { GetFullName(): string } | null;
@@ -32,28 +39,35 @@ const openField = async (page: Page) =>
     (window as unknown as EngineWindow).Asc.editor.getPDFDoc().activeForm?.GetFullName(),
   );
 
-/** Wo ein Formularfeld im Fenster ist: Die Engine sagt, was an einer Stelle liegt (pdf/src/viewer.js). */
-const fieldPoint = async (page: Page, name: string) => {
+/** Wo ein Feld (Name) oder eine Notiz (Text) im Fenster ist: Die Engine sagt, was an einer Stelle liegt (pdf/src/viewer.js). */
+const pointOf = async (page: Page, name: string) => {
   const box = await page.getByTestId("engine-frame").boundingBox();
   if (!box) throw new Error("The engine frame is not visible.");
-  const inFrame = await (await engineFrame(page)).evaluate((field) => {
-    const { Viewer } = (window as unknown as EngineWindow).Asc.editor.getPDFDoc();
+  const inFrame = await (await engineFrame(page)).evaluate((target) => {
+    const { Viewer, annots } = (window as unknown as EngineWindow).Asc.editor.getPDFDoc();
+    const note = annots.find((it) => it.GetContents() === target);
+    const onNote = (at: { x: number; y: number; index: number }) => {
+      if (note?.GetPage() !== at.index) return false;
+      const [left, top, right, bottom] = note.GetRect();
+      return at.x > left && at.x < right && at.y > top && at.y < bottom;
+    };
     const hits: Array<{ x: number; y: number }> = [];
     for (let y = 0; y < window.innerHeight; y += 3)
       for (let x = 0; x < window.innerWidth; x += 3) {
         const at = Viewer.getPageByCoords(x, y);
-        if (at && Viewer.getPageFieldByCoords(at.x, at.y, at.index)?.GetFullName() === field)
+        if (!at) continue;
+        if (onNote(at) || Viewer.getPageFieldByCoords(at.x, at.y, at.index)?.GetFullName() === target)
           hits.push({ x, y });
       }
     return hits[Math.floor(hits.length / 2)];
   }, name);
-  if (!inFrame) throw new Error(`The field ${name} is not in view.`);
+  if (!inFrame) throw new Error(`${name} is not in view.`);
   return { x: box.x + inFrame.x, y: box.y + inFrame.y };
 };
 
-/** Hält den Finger so lange auf ein Feld und bewegt ihn dann um `move` Pixel, bevor er ihn hebt. */
-const press = async (page: Page, field: string, { hold, move }: { hold: number; move: number }) => {
-  const { x, y } = await fieldPoint(page, field);
+/** Hält den Finger so lange auf Feld oder Notiz und bewegt ihn dann um `move` Pixel, bevor er ihn hebt. */
+const press = async (page: Page, target: string, { hold, move }: { hold: number; move: number }) => {
+  const { x, y } = await pointOf(page, target);
   const session = await page.context().newCDPSession(page);
   await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
   await page.waitForTimeout(hold);
@@ -69,16 +83,24 @@ const press = async (page: Page, field: string, { hold, move }: { hold: number; 
 
 const tap = (page: Page, field: string) => press(page, field, { hold: 80, move: 0 });
 
-/** Ab 750 ms verschiebt eine kleine Bewegung den Cursor (mobileTouchManagerBase.js ReadingGlassTime). */
-const longPress = (page: Page, field: string, move: number) => press(page, field, { hold: 900, move });
+/** Ab 750 ms wird aus einer kleinen Bewegung das Verschieben des Cursors (mobileTouchManagerBase.js ReadingGlassTime). */
+const longPress = (page: Page, target: string, move: number) => press(page, target, { hold: 900, move });
 
-/** formular.pdf mit einem Kombifeld „farbe“, in das man auch frei schreiben kann. */
+/** formular.pdf mit einem Kombifeld „farbe“, in das man auch frei schreiben kann, und einer Notiz. */
 const openForm = async (page: Page, testInfo: TestInfo) => {
   const pdf = await PDFDocument.load(await readFile(join(import.meta.dirname, "../test-files/formular.pdf")));
   const colour = pdf.getForm().createDropdown("farbe");
   colour.addOptions(["rot", "blau"]);
   colour.enableEditing();
   colour.addToPage(pdf.getPage(0), { x: 130, y: 600, width: 220, height: 30 });
+  const note = {
+    Type: "Annot",
+    Subtype: "Text",
+    Rect: [320, 660, 344, 684],
+    F: 4,
+    Contents: PDFString.of(NOTE),
+  };
+  pdf.getPage(0).node.addAnnot(pdf.context.register(pdf.context.obj(note)));
   const path = testInfo.outputPath("formular.pdf");
   await writeFile(path, await pdf.save());
   const errors = collectErrors(page);
@@ -109,6 +131,15 @@ test.describe("on a phone", () => {
       await tap(page, "ort");
       await expect.poll(() => openField(page)).toBe("ort");
     });
+
+  test("a long press that moves a little on a note leaves the PDF editable", async ({ page }, testInfo) => {
+    const { errors } = await openForm(page, testInfo);
+    await longPress(page, NOTE, 3);
+    await page.waitForTimeout(700);
+    expect(engineErrors(errors)).toEqual([]);
+    await tap(page, "ort");
+    await expect.poll(() => openField(page)).toBe("ort");
+  });
 });
 
 test.describe("on a tablet", () => {
