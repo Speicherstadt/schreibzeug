@@ -238,8 +238,9 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   Both texts are taken as they are written: `^p` or `^#`, which in the search bar stand for the end of a
   paragraph and any digit (`word/Editor/Search/Pattern.js`), are plain text here, passed on with every `^`
   doubled. A tab and a line break go on as `^t` and `^l`: the engine
-  finds and sets them only that way. The end of a paragraph can be neither found nor set; new paragraphs go in
-  with `insert_content`, and the description of the tool says so.
+  finds and sets them only that way, and drops both from a new text that goes into a formula. The end of a
+  paragraph, a page break and a column break can be neither found nor set, although the outline shows such a
+  break like a line break; new paragraphs go in with `insert_content`.
 - **Cells**: `ApiRange.SetValue` writes every value as text that the sheet reads in its language
   (`checkFormat`, `Range.setValue`); so numbers go in with the document's decimal separator
   (`AscCommon.g_oDefaultCultureInfo`), true and false as `=TRUE()` and
