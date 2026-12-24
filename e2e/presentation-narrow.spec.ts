@@ -4,7 +4,7 @@ import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
 
 /**
  * Eine Präsentation in wenig Platz: Neben den Kommentaren bleibt der Engine am Handy kaum Breite. Sie
- * zeichnete dann Miniaturen mit negativer Breite und kam nicht mehr zurück (#419).
+ * zeichnete dann Miniaturen mit negativer Breite, und die Seite antwortete nicht mehr (#419).
  */
 
 /** Ob die Seite binnen fünf Sekunden antwortet; hängt sie, kommt auch von `evaluate` nichts zurück. */
@@ -22,40 +22,36 @@ const open = async (page: Page, testInfo: TestInfo) => {
 
 const comments = (page: Page) => page.getByRole("banner").getByRole("button", { name: /^Kommentare/ });
 
-type SlideWindow = {
-  editor: {
-    WordControl: {
-      Thumbnails: { m_arrPages: { cachedImage: { image: { width: number; height: number } } | null }[] };
-    };
-  };
-};
-
-/** Die Größe der gezeichneten Miniaturen, je Folie. */
-const thumbnails = (page: Page): Promise<string[]> =>
+/** Was in der Liste der Folien gezeichnet ist. */
+const thumbnails = (page: Page): Promise<string> =>
   page
     .getByTestId("engine-frame")
     .contentFrame()
-    .locator("body")
-    .evaluate(() =>
-      (window as unknown as SlideWindow).editor.WordControl.Thumbnails.m_arrPages.map(({ cachedImage }) =>
-        cachedImage ? `${cachedImage.image.width}×${cachedImage.image.height}` : "keine",
-      ),
-    );
+    .locator("canvas#id_thumbnails")
+    .evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
+
+/** Dasselbe, sobald es sich eine halbe Sekunde lang nicht mehr ändert. */
+const settledThumbnails = async (page: Page): Promise<string> => {
+  const before = await thumbnails(page);
+  await page.waitForTimeout(500);
+  return (await thumbnails(page)) === before ? before : settledThumbnails(page);
+};
 
 test("a presentation answers beside the comments in a narrow window, and is as before in a wide one", async ({
   page,
 }, testInfo) => {
   await open(page, testInfo);
   await comments(page).click();
-  await expect.poll(async () => (await thumbnails(page)).includes("keine")).toBe(false);
-  const wide = await thumbnails(page);
+  const wide = await settledThumbnails(page);
   for (const width of [420, 360]) {
     await page.setViewportSize({ width, height: 800 });
     await page.waitForTimeout(500);
     expect(await answers(page)).toBe(true);
   }
+  expect((await thumbnails(page)) === wide).toBe(false);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await expect.poll(() => thumbnails(page)).toEqual(wide);
+  // Kein `toBe` auf die Bilder selbst: Die Fehlermeldung zeigte sie als Text.
+  await expect.poll(async () => (await thumbnails(page)) === wide).toBe(true);
 });
 
 test.describe("on a phone", () => {
