@@ -385,6 +385,46 @@ test.describe("on a small phone (360 px)", () => {
     await expect.poll(() => cutOff(page)).toEqual([0, 0]);
   });
 
+  test("the navigation lets the neighbours of the current area look in, so there is more to see", async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    /** Wie viel vom Punkt links und rechts neben dem aktiven in der Leiste zu sehen ist. */
+    const neighbours = () =>
+      page.getByRole("navigation", { name: "Bereiche" }).evaluate((bar) => {
+        const view = bar.getBoundingClientRect();
+        const active = bar.querySelector('[aria-current="page"]');
+        return [active?.previousElementSibling, active?.nextElementSibling].map((area) => {
+          const box = area?.getBoundingClientRect();
+          return box ? Math.min(box.right, view.right) - Math.max(box.left, view.left) : 0;
+        });
+      });
+    /** Genug für das Symbol des Nachbarn: 10 px Rand und ein guter Teil der 16 px. */
+    const expectNeighbours = async (label: string) => {
+      await expect.poll(async () => Math.min(...(await neighbours())), label).toBeGreaterThanOrEqual(20);
+      expect(await cutOff(page), label).toEqual([0, 0]);
+    };
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 740 });
+      for (const [path, area] of [
+        ["/shared", "Für mich freigegeben"],
+        ["/trash", "Papierkorb"],
+      ] as const) {
+        await page.goto(path);
+        await expect(page.locator('nav [aria-current="page"]')).toHaveText(area);
+        await page.evaluate(() => document.fonts.ready);
+        await expectNeighbours(`${area}, ${width} px, direkt geöffnet`);
+        // Vom letzten Punkt zurück: Die Leiste kommt von rechts.
+        await page.getByRole("link", { name: "Einstellungen", exact: true }).click();
+        await expect(page.locator('nav [aria-current="page"]')).toHaveText("Einstellungen");
+        await expect.poll(() => cutOff(page)).toEqual([0, 0]);
+        await page.goBack();
+        await expect(page.locator('nav [aria-current="page"]')).toHaveText(area);
+        await expectNeighbours(`${area}, ${width} px, von rechts`);
+      }
+    }
+  });
+
   test("the navigation shows the start of an area wider than the bar, with text at 200 %", async ({
     page,
   }, testInfo) => {
