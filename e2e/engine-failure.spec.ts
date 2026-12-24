@@ -17,6 +17,7 @@ import {
 } from "./app";
 import { violations } from "./axe";
 import { documentXml, paragraphTexts, partXml } from "./docx";
+import { countSaves, engineFrame, expectFailed, failEngine, notice } from "./engine-failure";
 import { callTool, writeToken } from "./mcp";
 import { formulaBar, goTo } from "./sheet";
 
@@ -25,43 +26,6 @@ const formular = join(import.meta.dirname, "../test-files/formular.pdf");
 
 /** So lange wartet das Autosave höchstens (editor-core AUTOSAVE_DELAY.fallback), dazu etwas Luft. */
 const LONGER_THAN_AUTOSAVE = 19_000;
-
-const engineFrame = async (page: Page) => {
-  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
-  if (!frame) throw new Error("No engine frame.");
-  return frame;
-};
-
-/**
- * Ein Fehler im Rahmen der Engine, den niemand fängt: Ihr `window.onerror` meldet ihn als
- * EditingError und stellt sie auf „nur ansehen“ (sdkjs common/apiBase.js sendUnhandledError).
- */
-const failEngine = async (page: Page) => {
-  const frame = await engineFrame(page);
-  await frame.evaluate(() => {
-    setTimeout(() => {
-      throw new Error("Absichtlicher Fehler (E2E)");
-    });
-  });
-};
-
-const notice = (page: Page) =>
-  page.getByRole("alert").filter({ hasText: "Im Editor ist ein Fehler aufgetreten" });
-
-const expectFailed = async (page: Page) => {
-  await expect(notice(page)).toBeVisible();
-  await expect(page.getByTestId("editor-status")).toHaveText("Fehler im Editor");
-  await expect(page.getByRole("button", { name: "Speichern", exact: true })).toHaveCount(0);
-};
-
-/** Zählt, wie oft diese Seite von jetzt an eine Version speichert. */
-const countSaves = (page: Page) => {
-  const saves: string[] = [];
-  page.on("request", (request) => {
-    if (request.method() === "PUT" && request.url().endsWith("/content")) saves.push(request.url());
-  });
-  return saves;
-};
 
 const reload = async (page: Page, errors: string[]) => {
   await page.getByRole("button", { name: "Neu laden", exact: true }).click();
