@@ -22,7 +22,7 @@ Farbwerte in Komponenten. Hell als Standard, Dunkelmodus über `<html data-theme
 über `embed/bridge.tsx`). `color-scheme` und `accent-color` auf `<html>` lassen native Bedienelemente (Checkbox, Radio,
 Auswahlliste, Datumsfeld, Scrollbalken) dem Theme folgen; Komponenten setzen dafür nichts, außer den Kästchen einer
 Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler und zerstörende Aktionen nur `--danger`, für
-Warnungen nur `--warning`, keine `red-*`- oder `amber-*`-Klassen (geprüft in `apps/web/theme.test.ts`). Die Startseite der
+Warnungen, die nichts aufhalten, nur `--warning`, keine `red-*`- oder `amber-*`-Klassen (geprüft in `apps/web/theme.test.ts`). Die Startseite der
 Desktop-App (`apps/desktop/src/start.css`) lädt `styles.css` nicht; der Test hält ihr `--danger` gleich.
 
 | Token | Wofür |
@@ -31,7 +31,7 @@ Desktop-App (`apps/desktop/src/start.css`) lädt `styles.css` nicht; der Test h�
 | `--foreground`, `--muted-foreground` | Inhalt und Nebentext |
 | `--border` | Linien und Rahmen |
 | `--primary`, `--primary-foreground` | Hauptaktion und Text darauf |
-| `--danger`, `--danger-muted` | Fehlermeldungen, ungültige Felder und zerstörende Aktionen; Fläche einer Warnung |
+| `--danger`, `--danger-muted` | Fehlermeldungen, ungültige Felder und zerstörende Aktionen; Fläche einer dringenden Warnung (kaum noch Platz) |
 | `--warning` | Warnungen, die nichts aufhalten, als Text und als Balken |
 | `--docx` / `--docx-muted` | Dokument-Badge (`.docx`, `.odt`, Blau) |
 | `--xlsx` / `--xlsx-muted` | Tabellen-Badge (`.xlsx`, `.ods`, `.csv`, Grün) |
