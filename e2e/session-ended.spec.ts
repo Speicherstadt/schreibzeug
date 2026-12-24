@@ -44,8 +44,8 @@ test("opening the settings after the session ended leads back to them", async ({
 
   await page.getByRole("link", { name: "Einstellungen" }).click();
   await expect.poll(() => targetOf(page)).toBe("/settings");
-  // Früher kamen die Wiederholungen nach 1, 2 und 4 Sekunden, und jede nahm die Anmeldung selbst als Ziel.
-  await page.waitForTimeout(8_000);
+  // Die erste Wiederholung käme nach einer Sekunde (query-core retryer.ts defaultRetryDelay).
+  await page.waitForTimeout(1_500);
   expect(targetOf(page)).toBe("/settings");
   // Mehrere Anfragen zugleich, aber keine ein zweites Mal.
   expect(refused.length).toBeGreaterThan(1);
