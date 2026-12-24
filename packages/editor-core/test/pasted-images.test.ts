@@ -160,6 +160,16 @@ describe("the time limit", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
+  it("ends the lock when the stored picture never loads back, and leaves it out", async () => {
+    const { win, paste, locks, missing } = setUp(createStore());
+    win.fetch = () => new Promise(() => {});
+    const pasted = paste([png]);
+    await vi.advanceTimersByTimeAsync(PASTE_TIMEOUT_MS);
+    expect((await pasted)[0]?.path).toBe("media/missing-picture.png");
+    expect(locks.at(-1)).toBe(`end ${LOCK}`);
+    expect(missing[0]?.map(({ reason }) => reason)).toEqual(["failed"]);
+  });
+
   it("ends the lock when the server never answers", async () => {
     const { paste, locks, missing } = setUp({ upload: () => new Promise(() => {}) });
     const pasted = paste([png, png]);

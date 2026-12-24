@@ -54,6 +54,19 @@ const copy = (page: Page, type: "text/html" | "image/png", base64: string) =>
   );
 
 const copyHtml = (page: Page, html: string) => copy(page, "text/html", Buffer.from(html).toString("base64"));
+/** Wie „Bild kopieren“ im Browser: die Datei und ein Verweis auf ihre Seite (Chromium WriteImageWithTag). */
+const copyFromWebsite = (page: Page, url: string) =>
+  page.evaluate(
+    async ([html, bytes]) => {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+          "image/png": new Blob([new Uint8Array(bytes)], { type: "image/png" }),
+        }),
+      ]);
+    },
+    [`<img src="${url}">`, [...logo]] as const,
+  );
 const copyPicture = (page: Page) => copy(page, "image/png", Buffer.from(logo).toString("base64"));
 
 const frame = (page: Page) => page.getByTestId("engine-frame");
@@ -79,7 +92,10 @@ const storedText = async (page: Page, fileId: string, parts: RegExp): Promise<st
     .map(([, bytes]) => strFromU8(bytes))
     .join("");
 
-/** Wie viele Bilder die Engine dieser Seite kennt (common/editorscommon.js DocumentUrls); nur für Tests. */
+/**
+ * Wie viele Bilder die Engine dieser Seite kennt (common/editorscommon.js DocumentUrls), ohne den
+ * Platzhalter, den jeder Editor bereithält (pasted-images.ts); nur für Tests.
+ */
 const knownPictures = async (page: Page): Promise<number> =>
   (await engineFrame(page)).evaluate(() => {
     const { AscCommon } = window as unknown as {
@@ -240,6 +256,16 @@ for (const { kind, text, picture, parts } of EDITORS) {
     website.close();
   });
 
+  test(`${kind} – “Copy image” on a website brings the picture itself`, async ({ page }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    await copyFromWebsite(page, `http://127.0.0.1:9${FOREIGN_PICTURE}`);
+    await paste(page, text);
+    await expect.poll(() => knownPictures(page)).toBe(1);
+    await expect(page.getByTestId("editor-notice")).toHaveCount(0);
+    await save(page);
+    expect(await storedMedia(page, openFileId(page))).toHaveLength(1);
+  });
+
   test(`${kind} – a picture file dropped on the document goes in, another file does not`, async ({
     page,
   }, testInfo) => {
@@ -272,31 +298,58 @@ test("a picture the server does not take leaves the text and an editor that work
   expect(await storedMedia(page, openFileId(page))).toEqual([]);
 });
 
-test("a copied picture that is gone leaves a placeholder, so the file stays whole", async ({
-  page,
-}, testInfo) => {
-  await openNew(page, testInfo, "Dokument");
-  const source = openFileId(page);
-  await insertImageFromMenu(page, logo);
-  await page.keyboard.press("Control+a");
-  await page.keyboard.press("Control+c");
-  await save(page);
-  await page.getByRole("button", { name: "Zurück" }).click();
-  await page.route(`**/api/files/${source}/media/*`, (route) => route.fulfill({ status: 404 }));
+for (const store of ["the server takes pictures", "the server takes none"]) {
+  test(`a copied picture that is gone leaves both people a file that is whole, ${store}`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await openNew(page, testInfo, "Dokument");
+    const source = openFileId(page);
+    await insertImageFromMenu(page, logo);
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Control+c");
+    await save(page);
+    await page.getByRole("button", { name: "Zurück" }).click();
+    await page.route(`**/api/files/${source}/media/*`, (route) => route.fulfill({ status: 404 }));
+    if (store === "the server takes none") await page.route("**/api/files/*/media", (route) => route.abort());
 
-  await createFile(page, "Dokument", "Zweites");
+    await createFile(page, "Dokument", "Zweites");
+    await expectEditorReady(page, collectErrors(page));
+    const fileId = openFileId(page);
+    const other = await openAgain(browser, page.url(), testInfo);
+    await page.bringToFront();
+    await paste(page, EDITORS[0].text);
+    await expect(page.getByTestId("editor-notice")).toContainText("im anderen Dokument nicht mehr lesen");
+    await takesInput(page);
+    await save(page);
+    await page.getByRole("button", { name: "Zurück" }).click();
+
+    // Auch die andere Person kann weiterschreiben und speichern.
+    await other.bringToFront();
+    await frame(other).click({ position: EDITORS[0].text });
+    await other.keyboard.press("Control+End");
+    await other.keyboard.type("Von der anderen Person");
+    await save(other);
+    const files = unzipSync(await storedDocx(other, fileId));
+    expect(strFromU8(files["word/document.xml"] as Uint8Array)).toContain("Von der anderen Person");
+    // Jeder Verweis der Datei auf ein Bild hat sein Bild.
+    const links = strFromU8(files["word/_rels/document.xml.rels"] as Uint8Array).matchAll(
+      /"(media\/[^"]+)"/g,
+    );
+    const pictures = [...links].map(([, target]) => files[`word/${target}`]);
+    expect(pictures).toHaveLength(1);
+    expect([...(pictures[0]?.slice(0, 4) ?? [])]).toEqual([...logo.slice(0, 4)]);
+    expect(pictures[0]).not.toEqual(logo);
+    await other.context().close();
+  });
+}
+
+test("an older version takes no picture and says why", async ({ page }, testInfo) => {
+  await openNew(page, testInfo, "Dokument");
+  await page.goto(`${page.url()}?version=1`);
   await expectEditorReady(page, collectErrors(page));
-  await paste(page, EDITORS[0].text);
-  await expect(page.getByTestId("editor-notice")).toContainText("im anderen Dokument nicht mehr lesen");
-  await takesInput(page);
-  await save(page);
-  // Jeder Verweis der Datei auf ein Bild hat sein Bild.
-  const files = unzipSync(await storedDocx(page, openFileId(page)));
-  const links = strFromU8(files["word/_rels/document.xml.rels"] as Uint8Array).matchAll(/"(media\/[^"]+)"/g);
-  const pictures = [...links].map(([, target]) => files[`word/${target}`]);
-  expect(pictures).toHaveLength(1);
-  expect(pictures[0]).toBeDefined();
-  expect(pictures[0]).not.toEqual(logo);
+  await dropFile(page, "logo.png", "image/png");
+  await expect(page.getByTestId("editor-notice")).toContainText("Du darfst das nur ansehen.");
 });
 
 test("someone who may only look pastes nothing, and their editor still works", async ({
