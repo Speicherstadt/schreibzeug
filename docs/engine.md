@@ -943,7 +943,8 @@ gives the focus to the frame's window and takes it from the engine's input first
 full screen and starts the presentation as soon as it has the size of the screen
 (`StartDemonstrationFromBeginning`, `StartDemonstrationFromCurrentSlide`). Leaving full screen
 ends the presentation (`EndDemonstration`), and the end of the presentation (`asc_onEndDemonstration`)
-leaves full screen. If you may only view, you can present too.
+leaves full screen. A start while a presentation runs or is starting is ignored (`use-slide-show.ts`),
+because the engine listens for its keys once more with every start. If you may only view, you can present too.
 
 ## PDFs { #pdfs }
 
