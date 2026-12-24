@@ -99,7 +99,10 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   unten festgehaltenen Zeile, ab `23rem` Fensterhöhe; was darüber den Fokus bekommt, hält mit `scroll-mb-*` Abstand
   zu ihr. Ein Knopf, der sendet, wird dort `aria-disabled` (`aria-disabled:opacity-40`), nicht `disabled`, damit der
   Fokus bleibt.
-  Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“.
+  Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“;
+  gibt es vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und vorgewählt (Konto löschen,
+  `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft, sagt die untere Zeile es als
+  `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
   einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit der
@@ -125,6 +128,11 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   bleibt sie und bekommt einen Rand.
 - Setzt eine Taste aus dem Dokument den Fokus in die Oberfläche, dann mit `focus({ focusVisible: true })`: Der Browser
   hält sonst einen früheren Mausklick für die letzte Eingabe und zeigt keinen Ring.
+- Inhalte bei erzwungenen Farben: Auch das Unterschriftenfeld behält seine Farbe, die weiße Fläche unter der dunklen
+  Tinte (`forced-color-adjust: none`, Rand in `CanvasText`). In Notizen und Textdateien (CodeMirror) nehmen Suchtreffer
+  und die übrigen Vorkommen eines markierten Worts Fläche und Schrift aus einem Paar statt eines Rands: `Mark` und
+  `MarkText`, der aktuelle Treffer `Highlight` und `HighlightText`. Der gewählte Bereich einer Tabellengröße ist mit
+  `Highlight` gefüllt, der Fokusring darin steht in `HighlightText`.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
 - Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der

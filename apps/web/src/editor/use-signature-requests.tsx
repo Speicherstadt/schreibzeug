@@ -20,6 +20,12 @@ export type SignatureRequestsHandle = {
 /** Ein Vorgang, der angelegt wird: die Eingaben und das vorbereitete Formular, aus dem sie kommen. */
 type Creation = { input: RequestInput; prepared: Prepared };
 
+/**
+ * Ohne Netz gleich scheitern, wie beim Unterschreiben (signing/lost-answer.ts): Sonst wartet, was man
+ * auslöst, und läuft von selbst los, sobald das Netz wieder da ist, auch bei geschlossenem Dialog.
+ */
+const OFFLINE_FAILS = "always";
+
 const CREATE_KEY = ["files", "signature-requests", "create"];
 
 const requestsKey = (fileId: string) => ["files", "signature-requests", fileId] as const;
@@ -43,25 +49,19 @@ export const useSignatureRequests = ({
   save: () => Promise<boolean>;
 }): SignatureRequestsHandle => {
   const { info, queries, signatureRequests: api } = useFiles();
-  const queryClient = useQueryClient();
   const node = useQuery({ ...queries.node(fileId ?? ""), enabled: Boolean(fileId) });
   const [opened, setOpened] = useState(false);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   // Was eben geschah, für die Live-Region des Dialogs.
   const [notice, setNotice] = useAnnouncement();
   const owner = info.mode === "server" && node.data?.role === "owner";
-  const requests = useQuery({
-    queryKey: requestsKey(fileId ?? ""),
-    queryFn: () => api.list(fileId ?? ""),
-    enabled: opened && Boolean(fileId),
-    // Zurück aus dem Tab, in dem jemand an diesem Gerät unterschrieben hat (docs/pdf.md, „Signing on
-    // this device“): auch vor Ablauf der staleTime neu laden, sonst steht dort noch „Offen“.
-    refetchOnWindowFocus: "always",
-  });
-  const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKey(fileId ?? "") });
+  const { requests, refresh, retryList } = useRequestList(fileId, opened);
+  // Ging nur die Antwort verloren, hat der Server es trotzdem getan: Die Liste zeigt, was gilt. Nicht darauf
+  // warten, sonst käme die Meldung erst nach den Versuchen der Liste.
+  const refreshAfterFailure = () => void refresh();
   useSettledNotice(requests.data, setNotice);
 
-  const prepare = usePrepare({ fileId, unsaved, save, onPrepared: setPrepared });
+  const prepare = usePrepare({ fileId, unsaved, save });
   const create = useCreate({
     fileId,
     onStart: () => setNotice(null),
@@ -70,28 +70,39 @@ export const useSignatureRequests = ({
       setNotice(m.signature_request_dialog_created());
       await refresh();
     },
+    onFailed: refreshAfterFailure,
   });
   const cancel = useMutation({
     mutationFn: (request: SignatureRequest) => api.cancel(request.id),
+    networkMode: OFFLINE_FAILS,
     onSuccess: async () => {
       setNotice(m.signature_request_dialog_cancelled());
       await refresh();
     },
+    onError: refreshAfterFailure,
   });
   const download = useMutation({
     mutationFn: async (request: SignatureRequest) =>
       downloadBytes(await api.content(request.id), name, MIME.pdf),
+    networkMode: OFFLINE_FAILS,
   });
   // Was vorher scheiterte, soll nach dem nächsten Schritt nicht mehr dastehen.
+  const steps = [prepare, create, cancel, download];
   const resetFailures = () => {
-    prepare.reset();
-    create.reset();
-    cancel.reset();
-    download.reset();
+    for (const step of steps) step.reset();
+  };
+  // Dasselbe in der Liste, auch für die alte Ansage; was dort noch läuft, etwa ein Download, behält seine Anzeige.
+  const clearStand = () => {
+    for (const step of steps) if (step.isError) step.reset();
+    setNotice(null);
+    retryList();
   };
 
   if (!fileId || !owner || !editor) return { open: null, dialog: null };
-  const failure = prepare.error ?? create.error ?? cancel.error ?? download.error ?? requests.error;
+  // Der Fehler der Liste gehört nicht ins Formular und pausiert, solange ein Schritt läuft: Scheitert auch
+  // der, wird die Meldung neu eingehängt und angesagt, obwohl ihr Text derselbe ist.
+  const listError = prepared || steps.some((step) => step.isPending) ? null : requests.error;
+  const failure = prepare.error ?? create.error ?? cancel.error ?? download.error ?? listError;
   return {
     // Jedes Öffnen fragt neu: Inzwischen kann jemand unterschrieben haben.
     open: () => {
@@ -113,22 +124,52 @@ export const useSignatureRequests = ({
         onStart={() => {
           resetFailures();
           setNotice(null);
-          prepare.mutate();
+          retryList();
+          // Am Aufruf, nicht an der Mutation: Ist der Dialog zu (`reset`), öffnet sich das Formular nicht mehr.
+          prepare.mutate(undefined, { onSuccess: setPrepared });
         }}
         onCreate={(input) => prepared && create.start({ input, prepared })}
         onBack={() => setPrepared(null)}
-        onCancelRequest={(request) => cancel.mutate(request)}
+        onCancelRequest={(request) => {
+          clearStand();
+          cancel.mutate(request);
+        }}
         cancelling={cancel.isPending ? (cancel.variables?.id ?? null) : null}
-        onDownload={(request) => download.mutate(request)}
+        onDownload={(request) => {
+          clearStand();
+          download.mutate(request);
+        }}
         downloading={download.isPending ? (download.variables?.id ?? null) : null}
         onNotice={setNotice}
         onClose={() => {
           setOpened(false);
           setPrepared(null);
+          prepare.reset();
         }}
       />
     ),
   };
+};
+
+/** Die Vorgänge der Datei, solange der Dialog offen ist. */
+const useRequestList = (openFile: string | undefined, opened: boolean) => {
+  const fileId = openFile ?? "";
+  const { signatureRequests: api } = useFiles();
+  const queryClient = useQueryClient();
+  const requests = useQuery({
+    queryKey: requestsKey(fileId),
+    queryFn: () => api.list(fileId),
+    enabled: opened && Boolean(fileId),
+    // Zurück aus dem Tab, in dem jemand an diesem Gerät unterschrieben hat (docs/pdf.md, „Signing on
+    // this device“): auch vor Ablauf der staleTime neu laden, sonst steht dort noch „Offen“.
+    refetchOnWindowFocus: "always",
+  });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKey(fileId) });
+  // Scheiterte auch die Liste, soll ihre Meldung nicht wiederkommen, wenn der Server längst wieder da ist.
+  const retryList = () => {
+    if (requests.isError) void refresh();
+  };
+  return { requests, refresh, retryList };
 };
 
 /**
@@ -139,12 +180,10 @@ const usePrepare = ({
   fileId,
   unsaved,
   save,
-  onPrepared,
 }: {
   fileId: string | undefined;
   unsaved: boolean;
   save: () => Promise<boolean>;
-  onPrepared: (prepared: Prepared) => void;
 }) => {
   const { queries, commands } = useFiles();
   const queryClient = useQueryClient();
@@ -152,14 +191,22 @@ const usePrepare = ({
     mutationFn: async (): Promise<Prepared> => {
       if (!fileId) throw new Error(m.use_signature_requests_no_file());
       if (unsaved && !(await save())) throw new Error(m.use_signature_requests_not_saved());
-      const current = await queryClient.fetchQuery({ ...queries.node(fileId), staleTime: 0 });
+      const node = queries.node(fileId);
+      // Eine Abfrage, die ohne Netz schon wartet (zurück im Tab), gäbe `fetchQuery` nur weiter: Dann wartete
+      // auch das hier (query-core, query.ts, `fetch`).
+      await queryClient.cancelQueries({ queryKey: node.queryKey, exact: true });
+      const current = await queryClient.fetchQuery({
+        ...node,
+        staleTime: 0,
+        networkMode: OFFLINE_FAILS,
+      });
       const version = current.version ?? 1;
       const bytes = await commands.content(fileId, version);
       const shown = await (await loadPdfSign()).shownPages(bytes);
       if (!shown.ok) throw new Error(shown.error);
       return { version, pages: shown.value };
     },
-    onSuccess: onPrepared,
+    networkMode: OFFLINE_FAILS,
   });
 };
 
@@ -168,10 +215,12 @@ const useCreate = ({
   fileId,
   onStart,
   onCreated,
+  onFailed,
 }: {
   fileId: string | undefined;
   onStart: () => void;
   onCreated: () => Promise<void>;
+  onFailed: () => void;
 }) => {
   const { signatureRequests: api } = useFiles();
   const queryClient = useQueryClient();
@@ -179,9 +228,9 @@ const useCreate = ({
     mutationKey: CREATE_KEY,
     mutationFn: ({ input, prepared: { version } }: Creation) =>
       api.create(fileId ?? "", { ...input, version }),
-    // Ohne Netz gleich scheitern, wie beim Unterschreiben (sign-panel.tsx).
-    networkMode: "always",
+    networkMode: OFFLINE_FAILS,
     onSuccess: onCreated,
+    onError: onFailed,
   });
   const start = (creation: Creation) => {
     // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für den zweiten Klick zu spät.

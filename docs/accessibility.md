@@ -99,6 +99,10 @@ checks there that what is chosen, pressed or open can be told from the rest, tha
 sheet and view can be seen, that the colours of the palette stay and that the main buttons of the desktop
 app's start page have an edge.
 
+`e2e/forced-colors-content.spec.ts` checks in forced colours that the signature pad keeps its white
+surface under the dark ink, that matches in a note, the caret and what is selected in them and the bullets of a list
+are visible, and that the size chosen for a new table can be told from the rest, as can the focus in it.
+
 `e2e/dialog-failures.spec.ts` checks the dialogs for names and for sharing when the server fails: the message is
 there, and again after a second try, but the field is marked as invalid only when what was typed is the reason.
 
