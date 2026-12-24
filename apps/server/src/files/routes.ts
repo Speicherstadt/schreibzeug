@@ -11,10 +11,9 @@ import {
   nodeIdSchema,
   nodeNameSchema,
   putShareSchema,
-  SESSION_SAVE_HEADER,
+  readSessionSave,
   type SessionSaves,
   type Storage,
-  sessionSaveOf,
   updateNodeSchema,
 } from "@schreibzeug/files-api";
 import { blankDocx, blankPptx, blankXlsx } from "@schreibzeug/ooxml";
@@ -270,7 +269,7 @@ export const filesRoutes = ({
         const bytes = new Uint8Array(await c.req.arrayBuffer());
         const content = await store(bytes);
         // From here to `stored` nothing waits, so no other save comes in between.
-        const sessionSave = sessionSaveOf(c.req.header(SESSION_SAVE_HEADER));
+        const sessionSave = readSessionSave((name) => c.req.header(name));
         if (sessionSave && relay && !relay.begin(id, sessionSave))
           return respond(c, fail("conflict", "session_gone"), toFileNode);
         let saved: ReturnType<typeof repository.addVersion>;

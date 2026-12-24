@@ -259,7 +259,9 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_setDocInfo(info: EngineDocInfo): void;
   asc_getEditorPermissions(): void;
   /** common/docscoapi.js CDocsCoApi: the participants the relay announced. */
-  CoAuthoringApi: { getParticipantName(id: string): string };
+  CoAuthoringApi: { getParticipantName(id: string): string; askLock(...args: unknown[]): void };
+  /** common/apiBase.js: ob sie lädt oder eine Aktion läuft; Speichern zählt nicht. */
+  isLongAction(): boolean;
   asc_LoadDocument(): void;
   asc_openDocumentFromBytes(data: Uint8Array): void;
   /** apiBase.js: called by onEndLoadDocInfo in offline mode to open the local file. */
@@ -283,6 +285,8 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   setSpeechEnabled(isEnabled: boolean): void;
   /** Whether there are changes not yet saved or, in co-editing, not yet sent. */
   isDocumentModified(): boolean;
+  /** common/apiBase.js, pdf/api.js: whether the engine has changes the relay did not get yet. */
+  _haveChanges(): boolean;
   /** Send changes as they happen, instead of when the user saves. */
   asc_SetFastCollaborative(isOn: boolean): void;
   /** common/apiBase.js: seconds between sends of the changes; 0 sends none. */
@@ -293,6 +297,12 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_setPdfViewer(isPdfViewer: boolean): void;
   /** common/apiBase.js: the engine's default keyboard shortcuts, anew. */
   asc_resetAllShortcutTypes(): void;
+  /** common/apiBase.js: nimmt Kürzel nach Tasten (hier nie) oder nach Aktionen heraus (shortcuts.ts). */
+  asc_removeShortcuts(keys: null, actions: number[]): void;
+  /** common/apiBase.js: die Aktion zu einem Tastendruck, 0 für keine. */
+  getShortcut(event: unknown): number;
+  /** common/apiBase.js: false beim Ansehen, auch wenn die Engine selbst darauf umgestellt hat. */
+  canEdit(): boolean;
   /**
    * common/apiBase.js: inserts images by URL at the cursor. URLs already in DocumentUrls go
    * straight to the editor's `_addImageUrl`; others would be sent to the Document Server first.
@@ -333,6 +343,8 @@ export interface WordEngineApi
     LinkApi,
     MarkingApi,
     CommentApi {
+  /** word/api.js: das erste Suchzeichen im Text, das sich nur suchen, nicht einsetzen lässt; sonst null. */
+  asc_GetErrorForReplaceString(replacement: string): string | null;
   /** word/api.js: the paragraph and character properties at the cursor. */
   get_TextProps(): { get_TextPr(): { get_HighLight(): EngineHighlight } | null };
   SetFontRenderingMode(mode: number): void;
@@ -349,6 +361,10 @@ export interface WordEngineApi
       LaidOutDocument & {
         /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
         RecalculateAllAtOnce(isFromStart: boolean): void;
+        SearchEngine: { Replace(...args: unknown[]): boolean };
+        CollaborativeEditing: { Get_GlobalLock(): boolean };
+        /** word/Editor/History.js: die Punkte bis `Index` gelten. */
+        History: { Points: { Items: unknown[] }[]; Index: number };
       };
     /** word/Drawing/HtmlPage.js: whether the mobile view shows (word-mobile-view.ts). */
     IsReaderMode(): boolean;
@@ -801,6 +817,8 @@ export interface CellWindow extends EngineWindow {
   Asc: EngineWindow["Asc"] & {
     spreadsheet_api: new (config: Record<string, unknown>) => CellEngineApi;
     asc_CCommentData: new () => CellCommentData;
+    /** cell/apiDefines.js */
+    c_oAscSpreadsheetShortcutType: { RecalculateAll: number; RecalculateActiveSheet: number };
     c_oAscMergeOptions: { Disabled: number; None: number; Merge: number; MergeCenter: number };
     c_oAscInsertOptions: { InsertColumns: number; InsertRows: number };
     c_oAscDeleteOptions: { DeleteColumns: number; DeleteRows: number };
@@ -910,6 +928,8 @@ export interface SlideWindow extends EngineWindow {
     asc_docs_api: new (config: Record<string, unknown>) => SlideEngineApi;
     /** slide/apiDefines.js: in the slide, or in the slide list. */
     c_oAscContextMenuTypes: { Main: number; Thumbnails: number };
+    /** slide/apiDefines.js */
+    c_oAscPresentationShortcutType: { EuroSign: number; CenterPara: number };
     /** slide/api.js asc_CCommentDataSlide, a comment on a slide or a reply. */
     asc_CCommentData: new (
       data: null,

@@ -30,7 +30,7 @@ dringende Warnungen (kaum noch Platz) nur `--danger`, für andere Warnungen, die
 | --- | --- |
 | `--background`, `--muted` | Seite, ruhige Flächen und Hover |
 | `--foreground`, `--muted-foreground` | Inhalt und Nebentext |
-| `--border` | Linien und Rahmen |
+| `--border` | Linien, Rahmen und die Spur des Speicherbalkens |
 | `--input` | Rand von Feldern, mindestens 3:1 auf `--background` und `--muted` |
 | `--primary`, `--primary-foreground` | Hauptaktion und Text darauf |
 | `--danger`, `--danger-muted` | Fehlermeldungen, ungültige Felder, zerstörende Aktionen und dringende Warnungen (Hinweis auf wenig Platz, Speicherbalken ab 95 %); `--danger-muted` als Fläche dieses Hinweises |
@@ -66,7 +66,10 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
   über „Werkzeuge“ ein-/ausklappbar). Eine ältere Version (`/edit/:id?version=n`) zeigt der Editor schreibgeschützt
   unter der Versionsleiste (`editor/version-bar.tsx`, `region` „Ältere Version“): Version, Zeitpunkt und Autor,
   „Wiederherstellen“ als Hauptaktion, „Zur aktuellen Version“; unter `sm` brechen die Knöpfe unter den Text um.
-  Beim Öffnen hat die Leiste den Fokus.
+  Beim Öffnen hat die Leiste den Fokus. Ist die Engine ausgefallen, steht anstelle der Werkzeugleiste ein Hinweis
+  (`editor/engine-failed-notice.tsx`, `role="alert"`, auch am Handy) mit „Kopie herunterladen“ und „Neu laden“; die
+  Knöpfe zum Bearbeiten und Speichern fehlen dann. Er nimmt den Fokus nicht, damit Tippen nichts auslöst;
+  F6 führt hin. Dialoge zum Bearbeiten gehen zu, ein angefangener Kommentar bleibt zum Kopieren stehen.
 - **Lokal / Desktop:** im lokalen Modus (`info.mode === "local"`) entfallen „Geteilt“, „Papierkorb“, Suchfeld,
   Speicheranzeige und Abmelden; im Desktop-Menü lassen sich Ordner und Server wechseln.
 
@@ -96,13 +99,20 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   unten festgehaltenen Zeile, ab `23rem` Fensterhöhe; was darüber den Fokus bekommt, hält mit `scroll-mb-*` Abstand
   zu ihr. Ein Knopf, der sendet, wird dort `aria-disabled` (`aria-disabled:opacity-40`), nicht `disabled`, damit der
   Fokus bleibt.
-  Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“.
+  Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“
+  und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader sie beim Öffnen vorlesen
+  kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die Folgen nennt (eine
+  Unterschrift ablehnen, eine inzwischen geänderte Textdatei); einen langen Inhalt läse er am Stück.
+  Gibt es in einer Rückfrage vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und
+  vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft,
+  sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
   einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit der
   Maus bedient geht der Fokus nach Menü und Werkzeugleiste ins Dokument, nach dem Kontextmenü immer.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
-  (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, für Kopien auch sichtbar;
+  (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
+  Eintrag kopiert, verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht ist;
   Fehler darunter als `role="alert"`, beim Scrollen oben festgehalten, höchstens `max-h-24` hoch und unter den Menüs; Kopf und Zeilen halten mit `scroll-mt-*` Abstand), Ordner oben. Je Zeile höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
   „Endgültig löschen“), damit die Zeile auf 360 px passt; unter `sm` sind
@@ -114,9 +124,20 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - Kontrast nach WCAG AA in Hell und Dunkel.
 - Was nur eine Hintergrundfarbe zeigt, ist bei erzwungenen Farben (Kontrastmodus, `forced-colors:`) unsichtbar. Ein
   Balken (Speicherbalken) bekommt dort eine Systemfarbe und einen Rand, eine Fläche mit Text (Hauptknopf, aktiver
-  Punkt der Navigation) einen Rand, ohne dass sich ihre Größe ändert.
+  Punkt der Navigation) einen Rand, in `apps/web` ohne dass sich ihre Größe ändert. Gewähltes, Gedrücktes und das
+  offene Menü zeigt eine Regel in `apps/web/src/styles.css` mit `Highlight`, erkannt an `aria-pressed`,
+  `aria-selected`, `aria-expanded` in der Menüleiste und an Karten mit verborgenem Radio. Was keinen dieser Zustände
+  trägt (aktiver Kommentar), bekommt selbst einen Umriss in `Highlight`. Ist die Farbe der Inhalt (Farbauswahl),
+  bleibt sie und bekommt einen Rand.
+- Inhalte bei erzwungenen Farben: Auch das Unterschriftenfeld behält seine Farbe, die weiße Fläche unter der dunklen
+  Tinte (`forced-color-adjust: none`, Rand in `CanvasText`). In Notizen und Textdateien (CodeMirror) nehmen Suchtreffer
+  und die übrigen Vorkommen eines markierten Worts Fläche und Schrift aus einem Paar statt eines Rands: `Mark` und
+  `MarkText`, der aktuelle Treffer `Highlight` und `HighlightText`. Der gewählte Bereich einer Tabellengröße ist mit
+  `Highlight` gefüllt, der Fokusring darin steht in `HighlightText`.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
+- Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der
+  Eingabe liegt. Fällt der Server aus, steht nur die Meldung im Dialog (`apps/web/src/api/input-error.ts`).
 - Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. Kopier-Knöpfe sind immer
   `ui/copy-button.tsx`: ein Pflicht-Label, in Listen eines je Eintrag (sonst heißen alle gleich), und Erfolg wie
   Fehler sagt die Live-Region des Knopfes an.

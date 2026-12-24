@@ -17,17 +17,24 @@ limits that are described below.
 
 - Every button without text has a name (“Bold”, “Comments”), icons next to text are hidden from
   screen readers, and messages like “Saved” or an error are read out
-  (`role="status"`, `role="alert"`). The page is marked up as German.
+  (`role="status"`, `role="alert"`). The page is marked up in the language of its texts.
 - **Menu bar** following the [ARIA menu bar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/):
   left and right go along the menus (and switch an open one), Enter, Space or down
   open a menu at its first item, up and down go through it, Home and End to the first
   and last, Escape back to the menu bar (`src/ui/menu-bar.tsx`, `src/ui/menu-keys.ts`).
 - **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as
-  in Word and LibreOffice. In the document, Tab is a tab (a cell, a form field), so
+  in Word and LibreOffice; after the engine failed, the notice stands in for the toolbar
+  ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was.
 - **After the search bar, a dialog, a menu or a toolbar button** the focus is back in the document, so
   typing goes on there; what was used with the keyboard keeps the focus or gets it back. On a touch screen
   the document only gets it after Escape, because the on-screen keyboard would open.
+- **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
+  up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
+  the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
+  [ARIA dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) suggests. Two more dialogs have
+  such a description: declining to sign, where the focus starts in the field for the reason, and the one for a
+  text file that was changed meanwhile, where it starts on “Save as copy”, which keeps the text.
 - **Toolbars** are one Tab stop each, as the
   [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
   the last button used, the arrow keys, Home and End go along the buttons; lists like
@@ -89,7 +96,20 @@ errors and of the address field's border and placeholder. It allows no Tailwind
 
 `e2e/field-errors.spec.ts` checks in three dialogs that an invalid field is described by its message, so
 that it is read out again on coming back to the field, and that main buttons and the current place in the
-navigation have a visible edge in forced colours (the contrast mode of the system).
+navigation have a visible edge in forced colours (the contrast mode of the system). `e2e/forced-colors.spec.ts`
+checks there that what is chosen, pressed or open can be told from the rest, that the focus on the chosen
+sheet and view can be seen, that the colours of the palette stay and that the main buttons of the desktop
+app's start page have an edge.
+
+`e2e/forced-colors-content.spec.ts` checks in forced colours that the signature pad keeps its white
+surface under the dark ink, that matches in a note, the caret and what is selected in them and the bullets of a list
+are visible, and that the size chosen for a new table can be told from the rest, as can the focus in it.
+
+`e2e/dialog-failures.spec.ts` checks the dialogs for names and for sharing when the server fails: the message is
+there, and again after a second try, but the field is marked as invalid only when what was typed is the reason.
+
+`e2e/trash.spec.ts`, `e2e/admin.spec.ts` and `e2e/account-delete.spec.ts` check the description and the focus of
+the questions, `e2e/sign-link.spec.ts` and `e2e/text.spec.ts` those of the two other dialogs.
 
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
