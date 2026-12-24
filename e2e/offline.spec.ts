@@ -1,5 +1,15 @@
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
-import { credentialsFor, row, rowAction, signUp, upload } from "./app";
+import {
+  collectErrors,
+  credentialsFor,
+  openDocument,
+  openOwnFolder,
+  row,
+  rowAction,
+  signUp,
+  upload,
+} from "./app";
+import { E2E_ARCHIVE_NAME } from "./archive";
 import { runSql } from "./database";
 
 /**
@@ -93,12 +103,14 @@ const CASES: Case[] = [
     shared: true,
     prepare: ({ page }) => openSharing(page),
     act: (page) => page.getByLabel("Recht von Ben Kurz").selectOption({ label: "Darf ansehen" }),
+    says: `Recht von Ben Kurz nicht geändert: ${UNREACHABLE}`,
   },
   {
     what: "taking a share back",
     shared: true,
     prepare: ({ page }) => openSharing(page),
     act: (page) => press(page, "Freigabe für Ben Kurz entfernen"),
+    says: `Freigabe für Ben Kurz nicht entfernt: ${UNREACHABLE}`,
   },
   {
     what: "making an invite link",
@@ -141,6 +153,7 @@ const CASES: Case[] = [
       await expect(page.getByRole("button", { name: "Claude Code widerrufen" })).toBeVisible();
     },
     act: (page) => press(page, "Claude Code widerrufen"),
+    says: `„Claude Code“ nicht widerrufen: ${UNREACHABLE}`,
   },
   {
     what: "locking an account",
@@ -209,15 +222,144 @@ test("a share the server does not take back or change says so and stays as it is
   const alert = page.getByRole("alert");
   const right = page.getByLabel("Recht von Ben Kurz");
   await press(page, "Freigabe für Ben Kurz entfernen");
-  await expect(alert).toHaveText("Gestört.", { timeout: 3_000 });
+  await expect(alert).toHaveText("Freigabe für Ben Kurz nicht entfernt: Gestört.", { timeout: 3_000 });
   // Eine neue Aktion räumt die alte Meldung weg; danach steht wieder genau eine da.
   await right.selectOption({ label: "Darf ansehen" });
-  await expect(alert).toHaveText("Gestört.");
+  await expect(alert).toHaveText("Recht von Ben Kurz nicht geändert: Gestört.");
   await expect(right).toHaveValue("edit");
   await page.unroute("**/api/nodes/*/shares**");
   await right.selectOption({ label: "Darf ansehen" });
   await expect(right).toHaveValue("view");
   await expect(alert).toHaveCount(0);
+});
+
+/** Teilt „hello.docx“ mit so vielen weiteren Personen; „Person 1“ und so fort. */
+const shareWithMore = async (page: Page, browser: Browser, testInfo: TestInfo, id: string, count: number) => {
+  const context = await browser.newContext();
+  const guest = await context.newPage();
+  for (let at = 1; at <= count; at += 1) {
+    const email = credentialsFor(testInfo).email.replace("@", `-${at}@`);
+    await signUp(guest, { name: `Person ${at}`, email, password: "geheim-genug" });
+    await context.clearCookies();
+    const given = await page.request.put(`/api/nodes/${id}/shares`, { data: { email, role: "edit" } });
+    expect(given.ok(), await given.text()).toBe(true);
+  }
+  await context.close();
+};
+
+test("a failure for one person stays when the next action, for another, succeeds", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { id, ben } = await start(page, browser, testInfo, true);
+  await shareWithMore(page, browser, testInfo, id, 1);
+  await openSharing(page);
+  await page.route("**/api/nodes/*/shares", async (route) => {
+    const body =
+      route.request().method() === "PUT" ? (route.request().postDataJSON() as { email: string }) : null;
+    if (body?.email !== ben) return route.continue();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } });
+  });
+  await page.getByLabel("Recht von Ben Kurz").selectOption({ label: "Darf ansehen" });
+  await page.getByLabel("Recht von Person 1").selectOption({ label: "Darf ansehen" });
+  await expect(page.getByLabel("Recht von Person 1")).toHaveValue("view");
+  await expect(page.getByRole("alert")).toHaveText("Recht von Ben Kurz nicht geändert: Gestört.");
+});
+
+test("on a phone the failure is in view at the person it is about, whose name can be read", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { id } = await start(page, browser, testInfo, false);
+  await shareWithMore(page, browser, testInfo, id, 8);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openSharing(page);
+  await goOffline(page);
+  await press(page, "Freigabe für Person 8 entfernen");
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText(`Freigabe für Person 8 nicht entfernt: ${UNREACHABLE}`);
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  const name = page.getByRole("dialog").getByText("Person 8", { exact: true });
+  expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
+test("revoking a token stays locked until the list is up to date, and does not fail after it worked", async ({
+  page,
+}, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await openSettings(page);
+  await press(page, "Schlüssel anlegen");
+  const revoke = page.getByRole("button", { name: "Claude Code widerrufen" });
+  await expect(revoke).toBeVisible();
+  await page.route(/\/api\/tokens$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.continue();
+  });
+  const revoked = page.waitForResponse((response) => response.request().method() === "DELETE");
+  await revoke.click();
+  await revoked;
+  await page.waitForTimeout(300);
+  expect(await revoke.isDisabled()).toBe(true);
+  await expect(revoke).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+/**
+ * Der Browser hält sich für offline, der Server ist nicht zu erreichen. Anders als mit `setOffline` lädt die
+ * Engine, was sie zum Umwandeln braucht; gibt zurück, wie das Netz wiederkommt.
+ */
+const loseServer = async (page: Page) => {
+  await page.route(/\/api\//, (route) => route.abort("internetdisconnected"));
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  return async () => {
+    await page.unroute(/\/api\//);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  };
+};
+
+const writesTo = (page: Page, path: RegExp) => {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && path.test(new URL(request.url()).pathname)) sent.push(request.url());
+  });
+  return sent;
+};
+
+test("without a network a file in an older format is not converted and uploaded later", async ({
+  page,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, "test-files/angebot.doc", "angebot.doc");
+  await page.getByRole("link", { name: "angebot.doc", exact: true }).click();
+  const convert = page.getByRole("button", { name: "Als .docx öffnen" });
+  await expect(convert).toBeVisible();
+  // Älter als die 10 s, die der Stand des Ordners gilt (main.tsx, staleTime).
+  await page.waitForTimeout(10_500);
+  const backOnline = await loseServer(page);
+  await convert.click();
+  await expect.soft(page.getByRole("alert")).toContainText(UNREACHABLE, { timeout: 15_000 });
+  const sent = writesTo(page, /^\/api\/files$/);
+  await backOnline();
+  await page.waitForTimeout(2_000);
+  expect(sent).toEqual([]);
+});
+
+test("without a network nothing goes to the archive later", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+  await page.getByRole("menuitem", { name: `In ${E2E_ARCHIVE_NAME} ablegen …` }).click();
+  const dialog = page.getByRole("dialog", { name: `In ${E2E_ARCHIVE_NAME} ablegen` });
+  const backOnline = await loseServer(page);
+  await dialog.getByRole("button", { name: "Ablegen", exact: true }).click();
+  await expect.soft(dialog.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 5_000 });
+  const sent = writesTo(page, /\/archive$/);
+  await backOnline();
+  await page.waitForTimeout(3_000);
+  expect(sent).toEqual([]);
 });
 
 test("with the server gone but the network up, no failure waits for the lists", async ({
@@ -231,7 +373,9 @@ test("with the server gone but the network up, no failure waits for the lists", 
   await expect(revoke).toBeVisible();
   await page.route(/\/api\/tokens(\/|$)/, (route) => route.abort("connectionrefused"));
   await revoke.click();
-  await expect.soft(page.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 3_000 });
+  await expect
+    .soft(page.getByRole("alert"))
+    .toHaveText(`„Claude Code“ nicht widerrufen: ${UNREACHABLE}`, { timeout: 3_000 });
   await page.goto("/");
   await rowAction(page, "hello.docx", "Versionen");
   await expect(page.getByRole("button", { name: "Version 1 behalten" })).toBeVisible();

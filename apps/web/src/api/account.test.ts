@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { accountMessage, isUnsurePassword, isWrongPassword, passwordFailure } from "./account";
+import { describe, expect, it, vi } from "vitest";
+import { accountMessage, createAccount, isUnsurePassword, isWrongPassword, passwordFailure } from "./account";
 
 describe("accountMessage", () => {
   it("says what went wrong with a password change in the interface's words", () => {
@@ -31,6 +31,22 @@ describe("accountMessage", () => {
     expect(accountMessage({ code: "SOMETHING_NEW", status: 400 })).toBe(
       "Das hat nicht geklappt. Bitte versuche es noch einmal.",
     );
+  });
+});
+
+describe("createAccount", () => {
+  it("says in the words of the app that no answer came, whatever way someone signs in", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    const account = createAccount("https://example.org");
+    const back = { callbackURL: "/", errorCallbackURL: "/login" };
+    for (const attempt of [
+      () => account.signIn({ email: "anna@example.org", password: "geheim-genug" }),
+      () => account.signUp({ name: "Anna", email: "anna@example.org", password: "geheim-genug" }),
+      () => account.signInWithProvider(back),
+      () => account.linkProvider(back),
+    ])
+      await expect(attempt()).rejects.toThrow("Der Server ist nicht erreichbar.");
+    vi.unstubAllGlobals();
   });
 });
 
