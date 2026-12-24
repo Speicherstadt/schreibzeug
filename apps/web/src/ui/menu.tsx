@@ -148,10 +148,11 @@ const useUpwards = (open: boolean, up: boolean) => {
       setFlipped(false);
       return;
     }
-    keepInWindow(panel.current);
+    const leave = keepInWindow(panel.current);
     const box = panel.current?.getBoundingClientRect();
     const button = panel.current?.parentElement?.getBoundingClientRect();
     if (box && button && box.bottom > window.innerHeight && button.top - box.height > 0) setFlipped(true);
+    return leave;
   }, [open]);
   return { panel, upwards: up || flipped };
 };

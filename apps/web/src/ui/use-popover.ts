@@ -45,13 +45,23 @@ const EDGE = 8;
 export const shiftIntoView = (left: number, width: number, windowWidth: number): number =>
   Math.min(0, Math.max(EDGE - left, windowWidth - EDGE - (left + width)));
 
-/** As the `ref` of a panel with `popoverPanel`: moves it left where it would run past the window's edge. */
-export const keepInWindow = (panel: HTMLElement | null): void => {
+/**
+ * As the `ref` of a panel with `popoverPanel`: moves it left where it would run past the window's edge, and
+ * again when the window changes (a phone turned with the menu open).
+ */
+export const keepInWindow = (panel: HTMLElement | null) => {
   if (!panel) return;
-  const { left, width } = panel.getBoundingClientRect();
-  // The page's own width: on a phone the window grows with a menu that sticks out.
-  const shift = shiftIntoView(left, width, document.documentElement.clientWidth);
-  if (shift < 0) panel.style.transform = `translateX(${shift}px)`;
+  const place = () => {
+    panel.style.marginLeft = "";
+    const { left, width } = panel.getBoundingClientRect();
+    // The page's own width: on a phone the window grows with a menu that sticks out.
+    const shift = shiftIntoView(left, width, document.documentElement.clientWidth);
+    // A margin, no `transform`: with that, a phone keeps the page as wide as the menu reached before.
+    if (shift < 0) panel.style.marginLeft = `${shift}px`;
+  };
+  place();
+  window.addEventListener("resize", place);
+  return () => window.removeEventListener("resize", place);
 };
 
 /** The look of the panel under a toolbar button, never wider than the window; with `keepInWindow` as its `ref`. */
