@@ -127,3 +127,46 @@ test("two people fill in and comment the same PDF and both changes are kept", as
     .toEqual(["Anna Berger", "Ben war hier"]);
   expect([...errors, ...ben.errors].filter((line) => line.includes("[engine]"))).toEqual([]);
 });
+
+test("a reply to a note leaves it open for everyone, until someone marks it as resolved", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const ben = await openAs(browser, page.url(), testInfo);
+  const comments = (who: Page) => who.getByRole("complementary");
+  const note = (who: Page) => comments(who).getByRole("article");
+  const count = (who: Page) => who.getByRole("button", { name: "Kommentare", exact: true });
+  const noteAction = (who: Page, name: string) => note(who).getByRole("button", { name, exact: true });
+  await count(ben.page).click();
+
+  await page.bringToFront();
+  await page
+    .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+    .getByRole("button", { name: "Notiz", exact: true })
+    .click();
+  await page.getByLabel("Notiz zur Seite").fill("Stimmt der Ort?");
+  await comments(page).getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect(count(ben.page)).toHaveText("1");
+
+  await note(page).getByRole("textbox").fill("Ich frage nach");
+  await noteAction(page, "Antworten").click();
+  await expect(note(ben.page)).toContainText("Ich frage nach");
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
+
+  // Auch in der Datei: Wer sie neu öffnet, sieht die Notiz offen.
+  await save(page);
+  await page.reload();
+  await expectEditorReady(page, errors);
+  await expect(count(page)).toHaveText("1");
+
+  await noteAction(ben.page, "Als erledigt markieren").click();
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("");
+  await noteAction(ben.page, "Wieder öffnen").click();
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
+  expect([...errors, ...ben.errors].filter((line) => line.includes("[engine]"))).toEqual([]);
+});
