@@ -136,7 +136,7 @@ const AccountMenu = () => {
   return (
     <div className="ml-auto md:hidden">
       <MenuButton
-        label={m.shell_account()}
+        label={m.shell_account({ initials: initialsOf(user.name) })}
         variant="ghost"
         touch
         align="right"

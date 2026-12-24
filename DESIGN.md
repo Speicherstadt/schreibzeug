@@ -24,7 +24,7 @@ Auswahlliste, Datumsfeld, Scrollbalken) dem Theme folgen; Komponenten setzen daf
 Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler, zerstörende Aktionen und
 dringende Warnungen (kaum noch Platz) nur `--danger`, für andere Warnungen, die nichts aufhalten, nur `--warning`, keine
 `red-*`- oder `amber-*`-Klassen (geprüft in `apps/web/theme.test.ts`). Die Startseite der Desktop-App
-(`apps/desktop/src/start.css`) lädt `styles.css` nicht; der Test hält ihr `--danger` gleich.
+(`apps/desktop/src/start.css`) lädt `styles.css` nicht; der Test hält ihr `--danger` und `--input` gleich.
 
 | Token | Wofür |
 | --- | --- |
