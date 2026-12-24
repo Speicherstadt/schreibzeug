@@ -259,11 +259,9 @@ What is left to whoever runs the server:
   It also unlocks the account.
 - **No deleting accounts**: neither the person nor the operator can delete an account in the
   app.
-- **Files are not deleted for good**: the trash is never emptied, so a file in the
-  trash keeps its bytes and its versions. Versions only go through
-  [thinning](files.md#versions); the newest version and the kept ones remain. A request for
-  erasure of a person's data (GDPR (DSGVO) Art. 17) therefore needs the operator, and there is
-  no tool for it yet: an account's files, their versions and images, its shares, links,
+- **Erasing a person's data**: everyone deletes their own files for good
+  [from the trash](files.md#trash). Erasing everything about a person (GDPR (DSGVO) Art. 17) still
+  needs the operator, and there is no tool for it yet: an account's files, their versions and images, its shares, links,
   tokens and sessions are rows in several tables and blobs in the data folder, and a procedure
   that removes all of it consistently has not been written yet. The same holds for people asked to
   sign a PDF without an account ([PDFs](pdf.md#signatures-from-others)): their name, email address,

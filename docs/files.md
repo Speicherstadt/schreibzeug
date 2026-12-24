@@ -110,6 +110,18 @@ it, while what was already there before stays in the trash. A
 restore fails if the old folder is itself in the trash or the name
 has been taken again.
 
+From the trash, the owner deletes an entry for good (`src/files/trash.ts`), or everything in it with
+*Empty trash*; the app asks first, and there is no way back. The rows go at once, with everything
+below the node: versions, images, shares, links and signature requests (a signed PDF is a file of its
+own and stays). The bytes go with the next [collection](#versions). What was in the trash on its own
+before its folder stays there and takes the deleted folder's place. A backup made before still holds
+the files.
+
+By default nothing leaves the trash on its own. With `SCHREIBZEUG_TRASH_DAYS=30` the server deletes, in
+every account, what has been in the trash for more than 30 days; it looks every six hours, before the
+collection ([Installation](installation.md#settings)). The app does not announce this, so tell the
+people who use the server. The MCP server has no tool for deleting for good.
+
 ## The file list { #file-list }
 
 Every list of files (a folder, *Recent*, *Shared with me*, the trash and the search) is the same
@@ -193,6 +205,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `PATCH /nodes/:id` | Rename (`name`; needs edit and the folder it is in, [Sharing](accounts.md#sharing)) and/or move (`parentId`, owner only) |
 | `POST /nodes/:id/trash` | Move to the trash |
 | `POST /nodes/:id/restore` | Bring back from the trash |
+| `DELETE /nodes/:id`, `DELETE /trash` | Delete an entry of the user's own trash for good, or all of them ([Trash](#trash)); `404` for a node that is not an entry there |
 | `GET /trash`, `GET /recent` | What is in the trash; files by last change (both only the user's own) |
 | `GET /storage` | How much space there is, [below](#storage) |
 | `GET /search?q=` | Nodes whose name contains `q`, regardless of upper and lower case: the user's own and what is in or below what is shared with them, files first, at most 51 (one more than the 50 shown says the list was cut); each with `path`, the names of the folders it lies in, [below](#search) |

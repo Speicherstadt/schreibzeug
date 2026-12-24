@@ -1,0 +1,37 @@
+import { expect, test } from "@playwright/test";
+import { createFolder, openOwnFolder, row, rowAction } from "./app";
+
+test.describe("trash", () => {
+  test("deletes one entry for good only after asking, and then empties the rest", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    for (const name of ["Eins", "Zwei", "Drei"]) {
+      await createFolder(page, name);
+      await rowAction(page, name, "In den Papierkorb");
+      await expect(row(page, name)).toHaveCount(0);
+    }
+    await page.getByRole("link", { name: "Papierkorb", exact: true }).click();
+
+    const dialog = page.getByRole("dialog");
+    await page.getByRole("button", { name: "Zwei endgültig löschen" }).click();
+    await expect(dialog.getByRole("heading")).toHaveText("„Zwei“ endgültig löschen?");
+    await dialog.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(row(page, "Zwei")).toBeVisible();
+
+    await page.getByRole("button", { name: "Zwei endgültig löschen" }).click();
+    await dialog.getByRole("button", { name: "Endgültig löschen" }).click();
+    await expect(row(page, "Zwei")).toHaveCount(0);
+    await expect(page.getByTestId("node-table-status")).toHaveText("„Zwei“ endgültig gelöscht");
+    // Neueste zuerst: Nach „Zwei“ kommt „Eins“; dort geht es mit der Tastatur weiter.
+    await expect(row(page, "Eins").getByRole("button", { name: "Eins wiederherstellen" })).toBeFocused();
+
+    await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+    await dialog.getByRole("button", { name: "Papierkorb leeren" }).click();
+    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Papierkorb geleert" })).toHaveCount(1);
+    await expect(page.getByRole("region", { name: "Papierkorb" })).toBeFocused();
+    await page.reload();
+    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+  });
+});

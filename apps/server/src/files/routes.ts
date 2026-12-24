@@ -295,6 +295,9 @@ export const filesRoutes = ({
         const type = imageTypeOf(bytes);
         if (!type) return c.json({ error: apiError("invalid", "not_an_image") }, 400);
         const sha256 = await blobs.put(bytes);
+        // Nach dem Warten noch einmal: Inzwischen kann die Datei gelöscht sein (trash.ts).
+        const still = repository.requireFile(db, userOf(c), file.value.node.id, "edit");
+        if (!still.ok) return c.json({ error: still.error }, statusOf(still.error.kind));
         recordMedia(db, file.value.node.id, sha256);
         return c.json({ name: mediaNameOf(sha256, type) }, 201);
       })

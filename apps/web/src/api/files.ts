@@ -142,6 +142,9 @@ export const fileCommands = (api: ApiClient) => ({
   update: (id: string, update: UpdateNode) =>
     expectJson(api.nodes[":id"].$patch({ param: { id }, json: update }), nodeSchema),
   trash: (id: string) => expectJson(api.nodes[":id"].trash.$post({ param: { id } }), nodeSchema),
+  /** Endgültig, nur aus dem Papierkorb. */
+  deleteForGood: (id: string) => expectOk(api.nodes[":id"].$delete({ param: { id } })),
+  emptyTrash: () => expectOk(api.trash.$delete()),
   restore: (id: string) => expectJson(api.nodes[":id"].restore.$post({ param: { id } }), nodeSchema),
   content: (id: string, version?: number) =>
     expectBytes(
@@ -223,7 +226,7 @@ export const refreshFiles = (queryClient: QueryClient) =>
   queryClient.invalidateQueries({ queryKey: fileKeys.all });
 
 /** A write that refreshes every file list when it has gone through. */
-export const useFileMutation = <A extends unknown[]>(run: (...args: A) => Promise<FileNode>) => {
+export const useFileMutation = <A extends unknown[], T = FileNode>(run: (...args: A) => Promise<T>) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (args: A) => run(...args),

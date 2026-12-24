@@ -182,6 +182,7 @@ All settings are environment variables (`apps/server/src/config.ts`); the image 
 | `SCHREIBZEUG_ARCHIVE_TOKEN` | – | The archive's API key with the right to write documents there (with [Belegt](https://github.com/Speicherstadt/belegt): a token with the right “schreiben” (write) under “Quellen und Schnittstellen” (sources and interfaces)); a secret that stays on the server |
 | `SCHREIBZEUG_ARCHIVE_NAME` | – | What the interface calls the archive (`Save to <name>…`); without the variable “archive” |
 | `SCHREIBZEUG_VERSIONS` | `thin` | `thin`: older versions are thinned out with age, kept ones stay ([Versions](files.md#versions)); `all`: every save is kept as a version |
+| `SCHREIBZEUG_TRASH_DAYS` | `0` | After how many days the server deletes what is in the trash for good, in every account ([Trash](files.md#trash)); `0`: never |
 
 ## Behind a reverse proxy { #behind-a-reverse-proxy }
 
