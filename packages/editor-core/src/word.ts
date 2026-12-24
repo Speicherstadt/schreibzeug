@@ -273,10 +273,6 @@ const wordBinding: EditorBinding<
     // Spell checking in the engine's own worker with the dictionaries we ship (spelling.ts); web-apps
     // switches it here too (documenteditor/mobile Main.jsx).
     api.asc_setSpellCheck(spellCheck);
-    // The engine's shortcut table stays empty unless the UI fills it, so Strg+K did nothing; web-apps
-    // resets it to the defaults once the editor runs (common/main/lib/controller/Shortcuts.js →
-    // common/apiBase.js asc_resetAllShortcutTypes, word/Editor/Shortcuts.js c_oAscDefaultShortcuts).
-    api.asc_resetAllShortcutTypes();
     typeBehindPictures(api.WordControl.m_oLogicDocument);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
