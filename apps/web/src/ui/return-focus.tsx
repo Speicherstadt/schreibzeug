@@ -186,21 +186,22 @@ const OPENED = '[role="menu"], [data-panel], [role="dialog"], dialog';
 export const useClickFocus = () => {
   const focusDocument = useContext(DocumentFocus);
   const pointed = useContext(Pointed);
-  const leave = (control: HTMLElement) =>
-    setTimeout(() => {
-      const isHere = document.activeElement === control || hasLostFocus();
-      if (!isHere || control.getAttribute("aria-expanded") === "true") return;
-      if (!isHostPageFocused() && !isBehindDialog() && !isTouchScreen()) focusDocument?.current?.();
-    });
+  const leave = (control: HTMLElement) => {
+    const isHere = document.activeElement === control || hasLostFocus();
+    if (!isHere || control.getAttribute("aria-expanded") === "true") return;
+    if (!isHostPageFocused() && !isBehindDialog() && !isTouchScreen()) focusDocument?.current?.();
+  };
   return {
     onClick: ({ target, detail }: MouseEvent) => {
       // Von der Tastatur ist `detail` 0 (wie in menu-bar.tsx).
       if (detail === 0) return;
       const button = target instanceof Element ? target.closest("button") : null;
-      if (button && !button.closest(OPENED)) leave(button);
+      // Nach dem Klick und dem Rendern, das er auslöst, aber vor der nächsten Taste: Beim Speichern steht
+      // die Seite, solange die Engine die Datei schreibt, und was derweil getippt wird, wartet schon.
+      if (button && !button.closest(OPENED)) queueMicrotask(() => leave(button));
     },
     onChange: ({ target }: ChangeEvent<HTMLElement>) => {
-      if (target instanceof HTMLSelectElement && target === pointed?.current) leave(target);
+      if (target instanceof HTMLSelectElement && target === pointed?.current) setTimeout(() => leave(target));
     },
   };
 };
