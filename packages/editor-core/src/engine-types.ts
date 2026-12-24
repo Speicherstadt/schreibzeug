@@ -259,6 +259,8 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_getEditorPermissions(): void;
   /** common/docscoapi.js CDocsCoApi: the participants the relay announced. */
   CoAuthoringApi: { getParticipantName(id: string): string; askLock(...args: unknown[]): void };
+  /** common/apiBase.js: ob sie lädt oder eine Aktion läuft; Speichern zählt nicht. */
+  isLongAction(): boolean;
   asc_LoadDocument(): void;
   asc_openDocumentFromBytes(data: Uint8Array): void;
   /** apiBase.js: called by onEndLoadDocInfo in offline mode to open the local file. */
@@ -349,6 +351,8 @@ export interface WordEngineApi
       RecalculateAllAtOnce(isFromStart: boolean): void;
       SearchEngine: { Replace(...args: unknown[]): boolean };
       CollaborativeEditing: { Get_GlobalLock(): boolean };
+      /** word/Editor/History.js: die Punkte bis `Index` gelten. */
+      History: { Points: { Items: unknown[] }[]; Index: number };
     };
     /** word/Drawing/HtmlPage.js: whether the mobile view shows (word-mobile-view.ts). */
     IsReaderMode(): boolean;
@@ -726,6 +730,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   asc_getWorksheetName(index: number): string;
   asc_isWorksheetHidden(index: number): boolean;
   asc_getActiveWorksheetIndex(): number;
+  /** common/apiBase.js: nicht im Ansichtsmodus, auch nicht, nachdem das Relay endgültig getrennt hat. */
+  canEdit(): boolean;
   asc_showWorksheet(index: number): void;
   asc_addWorksheet(name: string): void;
   asc_renameWorksheet(name: string): boolean;

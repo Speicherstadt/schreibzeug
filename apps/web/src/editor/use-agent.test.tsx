@@ -58,6 +58,7 @@ const Open = ({ matches, modified, connected, save = async () => false, onReplac
   const state = stateWith(modified, connected);
   const editor = {
     store: { get: () => state },
+    runBuilder: async () => [{ type: "paragraph", text: "Hallo" }],
     search: {
       find: () => matches,
       replace: () => false,
@@ -98,11 +99,11 @@ const open = (document: OpenDocument, id = "anna") =>
   );
 
 const receive = (request: object) => void TestSocket.current.onmessage?.({ data: JSON.stringify(request) });
+const sendCommand = (id: string, command: object) => act(async () => receive({ type: "job", id, command }));
 
 /** Der Assistent will „Alt“ durch diesen Text ersetzen. */
 const replaceWith = (replace: string) => ({ type: "replaceText", search: "Alt", replace, matchCase: true });
-const send = (id: string, replace: string) =>
-  act(async () => receive({ type: "job", id, command: replaceWith(replace) }));
+const send = (id: string, replace: string) => sendCommand(id, replaceWith(replace));
 
 const buttonFor = (label: string) =>
   [...document.querySelectorAll("button")].find(({ textContent }) => textContent === label);
@@ -181,6 +182,18 @@ describe("jobs that come together", () => {
     );
   });
 
+  it("go on after one that broke off", async () => {
+    const save = vi.fn(async () => true).mockRejectedValueOnce(new Error("kaputt"));
+    await open({ matches: 1, modified: false, save });
+    await send("1", "Eins");
+    await send("2", "Zwei");
+    await click("Erlauben");
+    expect(TestSocket.current.replies).toMatchObject([
+      { id: "1", ok: false, text: "kaputt" },
+      { id: "2", ok: true, text: "1-mal ersetzt." },
+    ]);
+  });
+
   it("do not run any more once the person has stopped the assistant", async () => {
     const replaced: string[] = [];
     const { save, finishNext } = slowSave();
@@ -195,6 +208,28 @@ describe("jobs that come together", () => {
       ok: false,
       text: expect.stringContaining("angehalten"),
     });
+  });
+
+  it.each([
+    ["came before the person stopped the assistant", ["Zwei", "Anhalten"]],
+    ["came while the assistant was stopped", ["Anhalten", "Zwei"]],
+  ])("do not run after “Allow again” when they %s", async (_, steps) => {
+    const replaced: string[] = [];
+    const { save, finishNext } = slowSave();
+    await open({ matches: 1, modified: false, save, onReplace: (text) => replaced.push(text) });
+    await send("Eins", "Eins");
+    await click("Erlauben");
+    for (const step of steps) await (step === "Anhalten" ? click(step) : send(step, step));
+    await click("Wieder zulassen");
+    await finishNext();
+    expect(replaced).toEqual(["Eins"]);
+    expect(TestSocket.current.replies[1]).toMatchObject({
+      id: "Zwei",
+      ok: false,
+      text: expect.stringContaining("angehalten"),
+    });
+    await send("Drei", "Drei");
+    expect(replaced).toEqual(["Eins", "Drei"]);
   });
 });
 
@@ -359,6 +394,12 @@ describe("a job without the connection to the others", () => {
     const reply = await replyTo({ matches: 1, modified: false, connected: false, onReplace });
     expect(reply).toMatchObject({ ok: false, text: expect.stringContaining("keine Verbindung") });
     expect(onReplace).not.toHaveBeenCalled();
+  });
+
+  it("still shows the outline, without asking the person", async () => {
+    await open({ matches: 1, modified: false, connected: false });
+    await sendCommand("1", { type: "outline" });
+    expect(TestSocket.current.replies[0]).toMatchObject({ ok: true, text: "1. Hallo" });
   });
 });
 

@@ -6,7 +6,7 @@ const createApi = () => {
   const others: string[] = [];
   const asked: { sheet: number; bbox: object; answer: (isGranted: boolean) => void }[] = [];
   const names = ["Preise", "Notizen"];
-  const state = { active: 1 };
+  const state = { active: 1, canEdit: true };
   return {
     asked,
     others,
@@ -15,6 +15,7 @@ const createApi = () => {
       asc_getWorksheetsCount: () => names.length,
       asc_getWorksheetName: (index: number) => names[index] ?? "",
       asc_getActiveWorksheetIndex: () => state.active,
+      canEdit: () => state.canEdit,
       wb: {
         getWorksheet: (sheet: number) => ({
           model: { getId: () => `Blatt ${sheet}`, getRange2: (range: string) => ({ bbox: { range } }) },
@@ -60,6 +61,13 @@ describe("createLockCells", () => {
   it("leaves an unknown sheet to the script", async () => {
     const { api, asked } = createApi();
     expect(await createLockCells(api)("Gibt es nicht", "A1:A1")).toBe("Gibt es nicht");
+    expect(asked).toEqual([]);
+  });
+
+  it("asks for nothing when the tab may not edit any more; the script says so", async () => {
+    const { api, asked, state } = createApi();
+    state.canEdit = false;
+    expect(await createLockCells(api)("Preise", "A1:A1")).toBe("Preise");
     expect(asked).toEqual([]);
   });
 

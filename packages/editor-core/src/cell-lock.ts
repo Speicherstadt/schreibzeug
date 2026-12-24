@@ -17,7 +17,7 @@ const LOCKED_BY_OTHERS = 3;
 type SheetView = ReturnType<CellEngineApi["wb"]["getWorksheet"]>;
 type LockApi = Pick<
   CellEngineApi,
-  "asc_getWorksheetsCount" | "asc_getWorksheetName" | "asc_getActiveWorksheetIndex"
+  "asc_getWorksheetsCount" | "asc_getWorksheetName" | "asc_getActiveWorksheetIndex" | "canEdit"
 > & { wb: Pick<CellEngineApi["wb"], "getWorksheet"> };
 
 /**
@@ -49,5 +49,7 @@ export const createLockCells =
     const name = names[index];
     // Dass es das Blatt nicht gibt, sagt das Skript.
     if (name === undefined) return sheet ?? null;
+    // Auch das sagt das Skript; das Relay antwortet einem Tab, den es getrennt hat, nicht mehr.
+    if (!api.canEdit()) return name;
     return (await askLock(api.wb.getWorksheet(index), range)) ? name : null;
   };

@@ -19,6 +19,8 @@ type AgentJobs = {
   url: string;
   /** Was die Person dem Assistenten gerade erlaubt. */
   consent: () => Consent;
+  /** Wie oft sie sich bisher entschieden hat: Ein Auftrag läuft nur, wenn seitdem nichts dazukam. */
+  decisions: () => number;
   /** Fragt sie, wenn nötig, und endet mit ihrer Antwort oder wenn der Auftrag zurückgenommen ist. */
   answered: (withdrawal: AbortSignal) => Promise<void>;
   /** Lässt etwas laufen, sobald alles davor fertig ist. */
@@ -31,7 +33,7 @@ type AgentJobs = {
  * `onClose` hört, mit welchem Code sie endete und ob sie je stand.
  */
 const serve = (
-  { url, consent, answered, inTurn, execute }: AgentJobs,
+  { url, consent, decisions, answered, inTurn, execute }: AgentJobs,
   ended: AbortSignal,
   onClose: (code: number, wasOpen: boolean) => void,
 ): void => {
@@ -61,10 +63,11 @@ const serve = (
     // Reading the outline changes nothing; it needs no consent.
     const needsConsent = command.type !== "outline";
     if (needsConsent) await answered(withdrawal.signal);
+    const decision = decisions();
     inTurn(async () => {
       if (!notBegun.delete(id)) return;
-      const mayRun = !needsConsent || consent() === "allowed";
-      reply(id, mayRun ? await execute(command) : refused(consent() === "stopped" ? STOPPED : DECLINED));
+      const mayRun = !needsConsent || (consent() === "allowed" && decisions() === decision);
+      reply(id, mayRun ? await execute(command) : refused(consent() === "declined" ? DECLINED : STOPPED));
     });
   };
   // Ohne Verbindung hört der Assistent, dass der Tab weg ist; was noch wartet, liefe ohne sein Wissen.
