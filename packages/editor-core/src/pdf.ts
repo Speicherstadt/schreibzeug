@@ -342,9 +342,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     preloadTypingFonts(win, api);
     takeInputOutOfCanvas(api.getFocusElement());
-    keepDeferredClicks(api.getPDFDoc().Viewer, win.AscCommon.global_mouseEvent, () =>
-      api.isActionWithRestriction(),
-    );
+    keepDeferredClicks(api.getPDFDoc(), win.AscCommon.global_mouseEvent, () => api.isActionWithRestriction());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

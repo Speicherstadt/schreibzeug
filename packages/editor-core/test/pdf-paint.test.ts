@@ -1,15 +1,37 @@
 import { describe, expect, it } from "vitest";
 import { keepDeferredClicks } from "../src/pdf-paint";
 
-/** Eine Zeichenfläche, auf der Klicks warten, die Maus und die Verbindung zum Relay. */
+/**
+ * Eine Zeichenfläche bei 5, 5, auf der Klicks warten, die Maus und die Verbindung zum Relay. Die
+ * Seite ist um `view.scroll` verschoben und um `view.zoom` vergrößert.
+ */
 const pdf = () => {
   const done: string[] = [];
   const mouse = { X: 10, Y: 20 };
   const state = { disconnected: false };
   const waiting: Array<() => void> = [];
-  const viewer = { onAfterPaintCallback: waiting, afterPaintCallbacks: () => {} };
-  keepDeferredClicks(viewer, mouse, () => state.disconnected);
-  return { done, mouse, state, waiting, viewer };
+  const view = { scroll: 0, zoom: 1 };
+  const viewer = {
+    x: 5,
+    y: 5,
+    endVisiblePage: 0,
+    onAfterPaintCallback: waiting,
+    afterPaintCallbacks: () => {},
+    getPageByCoords: (x: number, y: number) => ({
+      index: 0,
+      x: (x - 5) / view.zoom,
+      y: (y - 5 + view.scroll) / view.zoom,
+    }),
+  };
+  const toWindow = (x: number, y: number) => ({ x: x * view.zoom, y: y * view.zoom - view.scroll });
+  const doc = {
+    Viewer: viewer,
+    pagesTransform: [{ invert: { TransformPoint: toWindow } }],
+    OnMouseDown: (x: number, y: number, _event: unknown) => void done.push(`down ${x},${y}`),
+    OnMouseUp: (x: number, y: number, _event: unknown) => void done.push(`up ${x},${y}`),
+  };
+  keepDeferredClicks(doc, mouse, () => state.disconnected);
+  return { doc, done, mouse, state, view, waiting, viewer };
 };
 
 describe("keepDeferredClicks", () => {
@@ -35,6 +57,35 @@ describe("keepDeferredClicks", () => {
     viewer.afterPaintCallbacks();
     expect(done).toEqual(["10,20"]);
     expect(mouse).toEqual({ X: 300, Y: 400 });
+  });
+
+  it("lets a click follow the page when it scrolls or zooms before its turn", () => {
+    const { doc, done, mouse, view, waiting, viewer } = pdf();
+    const { X, Y } = mouse;
+    waiting.push(
+      () => doc.OnMouseDown(X, Y, mouse),
+      () => waiting.push(() => doc.OnMouseUp(X, Y, mouse)),
+    );
+    Object.assign(view, { scroll: 100 });
+    viewer.afterPaintCallbacks();
+    Object.assign(view, { scroll: 0, zoom: 2 });
+    viewer.afterPaintCallbacks();
+    expect(done).toEqual(["down 10,-80", "up 15,35"]);
+    expect(mouse).toEqual({ X: 10, Y: 20 });
+  });
+
+  it("keeps the place in the window while a page just added has not been drawn", () => {
+    const { done, mouse, view, waiting, viewer } = pdf();
+    Object.assign(viewer, {
+      endVisiblePage: 1,
+      getPageByCoords: () => {
+        throw new TypeError("no matrix for this page");
+      },
+    });
+    waiting.push(() => done.push(`${mouse.X},${mouse.Y}`));
+    Object.assign(view, { scroll: 100 });
+    viewer.afterPaintCallbacks();
+    expect(done).toEqual(["10,20"]);
   });
 
   it("drops a click that still waits while there is no connection, as the engine does", () => {

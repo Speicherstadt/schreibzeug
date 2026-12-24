@@ -73,6 +73,13 @@ export interface PdfViewer {
    * `IsEditable` hat nur das Kombifeld: ob man auch frei hineinschreiben darf (pdf/src/forms/combobox.js).
    */
   getPageFieldByMouse(): { GetType(): number; IsReadOnly(): boolean; IsEditable?(): boolean } | null;
+  /** Die Ecke der Zeichenfläche im Fenster des Frames. */
+  x: number;
+  y: number;
+  /** Die letzte Seite, die zu sehen ist, von 0. */
+  endVisiblePage: number;
+  /** Seite und Stelle darauf zu einer Stelle im Fenster, in Punkten der Seite; null vor dem Zeichnen. */
+  getPageByCoords(x: number, y: number): { index: number; x: number; y: number } | null;
   /** Was nach dem nächsten Zeichnen laufen soll, etwa ein zurückgestellter Klick (pdf-paint.ts). */
   onAfterPaintCallback: Array<() => void>;
   /** Ruft das nach jedem Zeichnen ab. */
@@ -97,6 +104,11 @@ export interface PdfFile {
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
+  /** Je Seite die Matrix von der Seite zur Zeichenfläche, Stand des letzten Zeichnens (UpdatePagesTransform). */
+  pagesTransform: Array<{ invert: { TransformPoint(x: number, y: number): { x: number; y: number } } }>;
+  /** Ein Klick im Fenster des Frames, aus pdf/src/viewer.js mit der Maus (global_mouseEvent). */
+  OnMouseDown(x: number, y: number, event: unknown): void;
+  OnMouseUp(x: number, y: number, event: unknown): void;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).

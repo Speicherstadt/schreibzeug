@@ -1,6 +1,13 @@
-import type { MousePosition, PdfViewer } from "./pdf-types";
+import type { MousePosition, PdfDocument, PdfViewer } from "./pdf-types";
 
-/** Führt etwas so aus, als stünde die Maus noch, wo sie war. */
+type ClickDocument = Pick<PdfDocument, "pagesTransform" | "OnMouseDown" | "OnMouseUp"> & {
+  Viewer: Pick<
+    PdfViewer,
+    "x" | "y" | "endVisiblePage" | "getPageByCoords" | "afterPaintCallbacks" | "onAfterPaintCallback"
+  >;
+};
+
+/** Führt etwas so aus, als stünde die Maus dort. */
 const withMouseAt = (mouse: MousePosition, { X, Y }: MousePosition, run: () => void): void => {
   const now = { X: mouse.X, Y: mouse.Y };
   Object.assign(mouse, { X, Y });
@@ -9,6 +16,24 @@ const withMouseAt = (mouse: MousePosition, { X, Y }: MousePosition, run: () => v
   } finally {
     Object.assign(mouse, now);
   }
+};
+
+/**
+ * Merkt sich, worauf die Maus auf der Seite zeigt, und sagt später, wo im Fenster das dann ist: Bis
+ * dahin kann gescrollt oder gezoomt worden sein. Hin und zurück rechnet die Engine mit derselben
+ * Matrix (pdf/src/viewer.js getPageByCoords, navigateToLink; pdf/src/document.js UpdatePagesTransform).
+ */
+const rememberPlace = (doc: ClickDocument, mouse: MousePosition): (() => MousePosition) => {
+  const place = { X: mouse.X, Y: mouse.Y };
+  // Eine eben eingefügte Seite hat bis zum nächsten Zeichnen keine Matrix, getPageByCoords stürzte ab.
+  const isDrawn = doc.pagesTransform[doc.Viewer.endVisiblePage] !== undefined;
+  const onPage = isDrawn ? doc.Viewer.getPageByCoords(place.X, place.Y) : null;
+  return () => {
+    const page = onPage && doc.pagesTransform[onPage.index];
+    if (!page) return place;
+    const { x, y } = page.invert.TransformPoint(onPage.x, onPage.y);
+    return { X: x + doc.Viewer.x, Y: y + doc.Viewer.y };
+  };
 };
 
 /**
@@ -21,22 +46,28 @@ const withMouseAt = (mouse: MousePosition, { X, Y }: MousePosition, run: () => v
  *
  * So wartet ein Klick auch, bis das Relay eine Sperre beantwortet, und damit länger. Welches Feld er
  * trifft, fragt die Engine erst beim Abrufen, dort, wo die Maus dann ist (viewer.js
- * getPageFieldByMouse); deshalb behält jeder die Stelle, an der er sich angestellt hat. Ohne
+ * getPageFieldByMouse); deshalb behält jeder die Stelle auf der Seite, an der er sich angestellt hat,
+ * auch wenn inzwischen gescrollt wurde. Die Koordinaten, die sich die Engine zum Klick gemerkt hat,
+ * gelten dann nicht mehr; sie sind immer die der Maus (viewer.js onMouseDown, onMouseUp). Ohne
  * Verbindung verfällt er wie in der Engine: Er käme sonst irgendwann später, und bis dahin zeichnete
  * sie ohne Pause.
  */
 export const keepDeferredClicks = (
-  viewer: Pick<PdfViewer, "afterPaintCallbacks" | "onAfterPaintCallback">,
+  doc: ClickDocument,
   mouse: MousePosition,
   isDisconnected: () => boolean,
 ): void => {
-  const waiting = viewer.onAfterPaintCallback;
+  const waiting = doc.Viewer.onAfterPaintCallback;
+  const down = doc.OnMouseDown.bind(doc);
+  const up = doc.OnMouseUp.bind(doc);
+  doc.OnMouseDown = (_x, _y, event) => down(mouse.X, mouse.Y, event);
+  doc.OnMouseUp = (_x, _y, event) => up(mouse.X, mouse.Y, event);
   waiting.push = (...callbacks) => {
-    const place = { X: mouse.X, Y: mouse.Y };
-    const placed = callbacks.map((callback) => () => withMouseAt(mouse, place, callback));
+    const place = rememberPlace(doc, mouse);
+    const placed = callbacks.map((callback) => () => withMouseAt(mouse, place(), callback));
     return Array.prototype.push.apply(waiting, placed);
   };
-  viewer.afterPaintCallbacks = () => {
+  doc.Viewer.afterPaintCallbacks = () => {
     for (const callback of waiting.splice(0)) callback();
     if (isDisconnected()) waiting.length = 0;
   };
