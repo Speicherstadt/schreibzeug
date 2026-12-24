@@ -13,6 +13,7 @@ import {
   upload,
 } from "./app";
 import { partXml } from "./docx";
+import { formulaBar, goTo } from "./sheet";
 
 /**
  * Wohin der Tastaturfokus nach Menüs und Werkzeugleiste geht (WCAG 2.2, 2.4.3; #285): mit der Maus
@@ -288,3 +289,67 @@ for (const keys of ["Control+f", "Control+h"])
     await expect(input).toHaveValue("Schreib");
     await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
   });
+
+test.describe("around the document, with the mouse", () => {
+  test("a sheet's tab and a new sheet lead into the sheet, renaming into its dialog", async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo, "preise.xlsx");
+    const tabs = page.getByRole("tab");
+    const count = await tabs.count();
+    await page.getByRole("button", { name: "Blatt hinzufügen" }).click();
+    await expect(tabs).toHaveCount(count + 1);
+    await expect(engineInput(page)).toBeFocused();
+    await page.keyboard.type("Zwei neue Blätter");
+    await page.keyboard.press("Enter");
+    await expect(tabs).toHaveCount(count + 1);
+
+    await tabs.first().click();
+    await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+    await expect(engineInput(page)).toBeFocused();
+    await goTo(page, "F9");
+    await tabs.last().click();
+    await tabs.first().click();
+    await page.keyboard.type("77");
+    await page.keyboard.press("Enter");
+    await goTo(page, "F9");
+    await expect(formulaBar(page)).toHaveValue("77");
+
+    await tabs.first().dblclick();
+    await expect(page.getByRole("dialog").getByRole("textbox")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(engineInput(page)).toBeFocused();
+    await tabs.last().press("Enter");
+    await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+    await expect(tabs.last()).toBeFocused();
+  });
+
+  test("“Speichern” leads back into the text", async ({ page }, testInfo) => {
+    const fileId = await open(page, testInfo, "hello.docx");
+    await page.keyboard.type("Eins");
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+    await save(page);
+    await expectTypingInDocument(page, fileId, "Zwei");
+  });
+
+  test("a comment sent and the comments closed lead back into the text", async ({ page }, testInfo) => {
+    const fileId = await open(page, testInfo, "hello.docx");
+    const panel = page.getByRole("complementary");
+    await rightClick(page);
+    await contextMenu(page).getByRole("menuitem", { name: "Kommentar" }).click();
+    await panel.getByRole("textbox").fill("Bitte prüfen");
+    await page.keyboard.press("Control+Enter");
+    await expect(panel.getByText("Bitte prüfen")).toBeVisible();
+    await expect(engineInput(page)).toBeFocused();
+
+    await panel.getByRole("button", { name: "Kommentare schließen" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(engineInput(page)).toBeFocused();
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: /^Kommentare/ })
+      .click();
+    await expect(panel).toBeVisible();
+    await expectTypingInDocument(page, fileId);
+  });
+});
