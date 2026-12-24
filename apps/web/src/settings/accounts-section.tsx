@@ -108,6 +108,15 @@ const useFocusKept = (section: RefObject<HTMLElement | null>) => {
   };
 };
 
+/** Welche Aktion an welchem Konto scheiterte, und was darüber zu sagen ist. */
+const failureOfRun = (run: { variables: Chosen; error: Error; context: boolean | undefined }) => {
+  const { id, name } = run.variables.entry;
+  const text = mayHaveWorked(run)
+    ? m.accounts_section_unsure({ name })
+    : m.accounts_section_failed({ name, reason: messageOf(run.error) });
+  return { id, text };
+};
+
 const AccountList = ({
   list,
   me,
@@ -196,6 +205,8 @@ export const AccountsSection = () => {
     if (confirmationOf(chosen, entry.id === me.id)) setAsking(chosen);
     else run.mutate(chosen);
   };
+  const failure = run.isError ? failureOfRun(run) : null;
+  const inList = list.data?.some(({ id }) => id === failure?.id);
   return (
     <section
       ref={section}
@@ -213,6 +224,8 @@ export const AccountsSection = () => {
       <p role="status" className="m-0 break-words text-sm">
         {said}
       </p>
+      {/* Sonst in der Zeile des Kontos; hat es inzwischen jemand gelöscht, gibt es die nicht mehr. */}
+      {failure && !inList && <Failure className="[overflow-wrap:anywhere]">{failure.text}</Failure>}
       {/* Nicht `Failure`: Das Laden hat niemand ausgelöst, die Seite soll dafür nicht springen. */}
       {list.isError && !list.data && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
@@ -231,12 +244,7 @@ export const AccountsSection = () => {
           list={list.data}
           me={me.id}
           busy={run.isPending || remove.isPending}
-          failureOf={({ id, name }) => {
-            if (!run.isError || run.variables.entry.id !== id) return null;
-            return mayHaveWorked(run)
-              ? m.accounts_section_unsure({ name })
-              : m.accounts_section_failed({ name, reason: messageOf(run.error) });
-          }}
+          failureOf={({ id }) => (id === failure?.id ? failure.text : null)}
           act={act}
         />
       )}
