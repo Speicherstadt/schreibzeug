@@ -140,7 +140,7 @@ test("replying, resolving and deleting reach the others while a form field is op
   expect(engineErrors()).toEqual([]);
 });
 
-test("deleting the comment of an open text box reaches the others and their next save", async ({
+test("changing the comment of an open text box reaches the others, deleting it also their next save", async ({
   page,
   browser,
 }, testInfo) => {
@@ -149,6 +149,12 @@ test("deleting the comment of an open text box reaches the others and their next
   await tool(page, "Textfeld").click();
   await addNote(page, "Am Textfeld");
   await expect(count(ben)).toHaveText("1");
+  expect((await fieldState(page)).open).toBe("text box");
+  await card(page).getByRole("textbox").fill("Ich frage nach");
+  await cardAction(page, "Antworten").click();
+  await expect(card(ben)).toContainText("Ich frage nach");
+  await cardAction(page, "Als erledigt markieren").click();
+  await expect(cardAction(ben, "Wieder öffnen")).toBeVisible();
   expect((await fieldState(page)).open).toBe("text box");
   await cardAction(page, "Kommentar löschen").click();
   await expect(card(ben)).toHaveCount(0);
@@ -183,5 +189,29 @@ test("undo takes back a deleted comment for everyone, after what was typed into 
   const form = (await PDFDocument.load(await storedDocx(page, fileId))).getForm();
   expect(form.getTextField("name").getText()).toBe("Anna");
   expect(await storedNotes(page, fileId)).toEqual(["Stimmt der Ort?"]);
+  expect(engineErrors()).toEqual([]);
+});
+
+test("undo takes back the value of a field that is open again, and the field goes on taking text", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, engineErrors, fileId } = await openTogether(page, browser, testInfo);
+  await openNameField(page);
+  await typeIntoName(page, "", "Anna");
+  await expect(async () => {
+    await clickPage(page, 300, 610);
+    expect((await fieldState(page)).open).toBeNull();
+  }).toPass();
+  await expect.poll(async () => (await fieldState(ben)).name).toBe("Anna");
+  await openNameField(page);
+
+  await history(page, "Rückgängig").click();
+  for (const who of [page, ben]) await expect.poll(async () => (await fieldState(who)).name).toBe("");
+  await openNameField(page);
+  await typeIntoName(page, "", "Berta");
+  await save(page);
+  const form = (await PDFDocument.load(await storedDocx(page, fileId))).getForm();
+  expect(form.getTextField("name").getText()).toBe("Berta");
   expect(engineErrors()).toEqual([]);
 });

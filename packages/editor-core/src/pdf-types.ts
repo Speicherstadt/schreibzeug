@@ -85,7 +85,7 @@ export interface PdfFile {
   ): HTMLCanvasElement | null;
 }
 
-/** Ein Verlauf der Engine (common/HistoryCommon.js, pdf/src/history.js). */
+/** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
 export interface PdfHistory {
   Can_Undo(): boolean;
 }
@@ -98,15 +98,27 @@ export interface PdfDocument {
   LocalHistory: PdfHistory;
   /** Schreibt wieder in den gemeinsamen Verlauf und leert den des Felds. */
   SetGlobalHistory(): void;
-  /** Zu zweit: ob von den schon gesendeten eigenen Schritten einer zurückzunehmen ist. */
-  CollaborativeEditing: { CanUndo(): boolean };
+  /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
+  BlurActiveObject(): void;
+  CollaborativeEditing: {
+    /** Ob einer der schon gesendeten eigenen Schritte zurückzunehmen ist. */
+    CanUndo(): boolean;
+    /** Ob die Engine auf das Relay wartet; so lange nimmt sie nichts an. */
+    Get_GlobalLock(): boolean;
+    Is_SingleUser(): boolean;
+  };
   /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
   DoUndo(): void;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
    */
-  activeForm: { IsInForm(): boolean; GetType(): number } | null;
+  activeForm: {
+    IsInForm(): boolean;
+    GetType(): number;
+    /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
+    SetNeedCommit(value: boolean): void;
+  } | null;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);

@@ -33,13 +33,28 @@ export const commentsOfDocument = (win: PdfWindow, api: PdfEngineApi): CommentAp
  * „Rückgängig“ zu zweit, während ein Feld offen ist: erst das Getippte, dann die Schritte davor. Was
  * schon gesendet ist, steht nicht mehr im Verlauf des Dokuments, und die gesendeten Schritte nimmt die
  * Engine nur zurück, wenn sie in ihn schreibt (pdf/src/document.js DoUndo). Mit offenem Feld blieb der
- * Knopf deshalb aktiv, ohne etwas zu tun. Allein wechselt sie selbst dorthin (SetGlobalHistory).
+ * Knopf deshalb aktiv, ohne etwas zu tun.
+ *
+ * Ein Formularfeld wird dafür geschlossen, wie die Engine es allein tut: Nimmt sie den Wert eines offenen
+ * Felds zurück, steht der Cursor hinter dem Text, und der Fehler danach sperrt den Editor. Übernommen
+ * wird dabei nichts, denn vom Getippten ist nichts übrig. Ein Textfeld bleibt offen; es zu verlassen
+ * wäre selbst ein Schritt, und bis das Relay antwortet, ginge das „Rückgängig“ verloren.
  */
 export const undoBehindField = (win: PdfWindow, doc: PdfDocument): void => {
   const undo = doc.DoUndo;
+  /** Die Bedingungen von DoUndo für den Weg zu zweit, nur dass gerade ein Feld offen ist. */
+  const onlySentStepsLeft = () => {
+    const { CollaborativeEditing: together, History, LocalHistory } = doc;
+    if (win.AscCommon.History !== LocalHistory || LocalHistory.Can_Undo() || History.Can_Undo()) return false;
+    return !together.Get_GlobalLock() && !together.Is_SingleUser() && together.CanUndo();
+  };
   doc.DoUndo = () => {
-    const nothingTyped = win.AscCommon.History === doc.LocalHistory && !doc.LocalHistory.Can_Undo();
-    if (nothingTyped && doc.CollaborativeEditing.CanUndo()) doc.SetGlobalHistory();
+    if (onlySentStepsLeft()) {
+      if (doc.activeForm) {
+        doc.activeForm.SetNeedCommit(false);
+        doc.BlurActiveObject();
+      } else doc.SetGlobalHistory();
+    }
     undo.call(doc);
   };
 };

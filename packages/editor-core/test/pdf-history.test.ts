@@ -51,34 +51,50 @@ describe("commentsOfDocument", () => {
 });
 
 describe("undoBehindField", () => {
-  /** Welchen Verlauf „Rückgängig“ in der Engine vorfindet, mit offenem Feld und schon Gesendetem. */
-  const undoWith = ({ typed, sent }: { typed: boolean; sent: boolean }) => {
-    const history = { Can_Undo: () => false };
-    const field = { Can_Undo: () => typed };
-    const win = { AscCommon: { History: field } };
-    const found: object[] = [];
+  type Situation = { typed?: boolean; unsent?: boolean; sent?: boolean; waiting?: boolean; alone?: boolean };
+
+  /** Was vor dem „Rückgängig“ der Engine geschieht, solange ein Formular- oder Textfeld offen ist. */
+  const undoIn = (field: "form" | "text box", situation: Situation) => {
+    const { typed = false, unsent = false, sent = true, waiting = false, alone = false } = situation;
+    const steps: string[] = [];
+    const LocalHistory = { Can_Undo: () => typed };
+    const form = { SetNeedCommit: (value: boolean) => steps.push(`commit ${value}`) };
     const doc = {
-      History: history,
-      LocalHistory: field,
-      CollaborativeEditing: { CanUndo: () => sent },
-      SetGlobalHistory: () => {
-        win.AscCommon.History = history;
+      History: { Can_Undo: () => unsent },
+      LocalHistory,
+      activeForm: field === "form" ? form : null,
+      CollaborativeEditing: {
+        CanUndo: () => sent,
+        Get_GlobalLock: () => waiting,
+        Is_SingleUser: () => alone,
       },
+      SetGlobalHistory: () => steps.push("switch"),
+      BlurActiveObject: () => steps.push("leave"),
       DoUndo: () => {
-        found.push(win.AscCommon.History);
+        steps.push("undo");
       },
     };
-    undoBehindField(win as never, doc as never);
+    undoBehindField({ AscCommon: { History: LocalHistory } } as never, doc as never);
     doc.DoUndo();
-    return found[0] === history ? "document" : "field";
+    return steps;
   };
 
-  it("takes back what was typed into the open field first, then what was sent before", () => {
-    expect(undoWith({ typed: true, sent: true })).toBe("field");
-    expect(undoWith({ typed: false, sent: true })).toBe("document");
+  it("leaves a form field, without taking over its text, to take back what was sent before", () => {
+    expect(undoIn("form", {})).toEqual(["commit false", "leave", "undo"]);
   });
 
-  it("stays in the field when nothing else can be taken back", () => {
-    expect(undoWith({ typed: false, sent: false })).toBe("field");
+  it("goes on in the document's history from an open text box", () => {
+    expect(undoIn("text box", {})).toEqual(["switch", "undo"]);
+  });
+
+  it("leaves everything else to the engine", () => {
+    for (const situation of [
+      { typed: true },
+      { unsent: true },
+      { sent: false },
+      { waiting: true },
+      { alone: true },
+    ])
+      expect(undoIn("form", situation)).toEqual(["undo"]);
   });
 });
