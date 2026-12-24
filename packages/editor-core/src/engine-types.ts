@@ -714,6 +714,8 @@ export type EngineBuilderApi = {
 export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellCommentApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
+  /** Der Schutz des aktiven Blatts: ob es geschützt ist und ob auch Objekte, zu denen Kommentare zählen. */
+  asc_getProtectedSheet(): { asc_getSheet(): boolean; asc_getObjects(): boolean } | null | undefined;
   /** The sheet's id, which the ids of its comments carry ("sheet<id>_…", CellComment.js). */
   asc_getWorksheetId(index: number): string;
   asc_setFontRenderingMode(mode: number): void;

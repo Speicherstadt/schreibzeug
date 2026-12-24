@@ -233,7 +233,10 @@ const cellBinding: EditorBinding<
       ),
       sheets: createSheetCommands(api, store.get),
       comments: createCommentCommands(
-        cellCommentApi(api),
+        cellCommentApi(api, () => {
+          const protection = api.asc_getProtectedSheet();
+          return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
+        }),
         () => store.get().comments,
         options.user,
         () => {

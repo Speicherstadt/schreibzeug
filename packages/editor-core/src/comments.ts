@@ -83,8 +83,9 @@ export type CommentCommands = {
  * Die Aufrufe der Tabelle (cell/api.js asc_addComment): false heißt abgelehnt. Sonst nennt sie keine ID, und
  * wenn mehrere daran arbeiten, legt sie den Kommentar erst an, sobald der Server ihn nicht sperrt.
  */
-export const cellCommentApi = (api: CellCommentApi): CommentApi => ({
-  asc_addComment: (data) => (api.asc_addComment(data) === false ? null : ""),
+export const cellCommentApi = (api: CellCommentApi, isProtected = () => false): CommentApi => ({
+  // Auf einem geschützten Blatt legt sie keinen an und sagt nichts (cell/model/CellComment.js addComment).
+  asc_addComment: (data) => (isProtected() || api.asc_addComment(data) === false ? null : ""),
   asc_changeComment: (id, data) => api.asc_changeComment(id, data),
   asc_removeComment: (id) => api.asc_removeComment(id),
   asc_selectComment: (id) => api.asc_selectComment(id),
