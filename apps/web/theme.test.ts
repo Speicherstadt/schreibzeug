@@ -42,6 +42,10 @@ describe.each([
   it.each(["background", "muted", "danger-muted"])("is readable as text on --%s", (surface) => {
     expect(contrast(tokens.danger, tokens[surface])).toBeGreaterThanOrEqual(4.5);
   });
+
+  it("stands out as a bar from its track (WCAG 1.4.11)", () => {
+    expect(contrast(tokens.danger, tokens.border)).toBeGreaterThanOrEqual(3);
+  });
 });
 
 describe.each([
