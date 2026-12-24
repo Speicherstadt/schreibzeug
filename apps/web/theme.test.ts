@@ -70,6 +70,18 @@ describe("the start page of the desktop app", () => {
     expect(contrast(own?.danger, own?.background)).toBeGreaterThanOrEqual(4.5);
     expect(page).toMatch(/#error \{\s*color: var\(--danger\);/);
   });
+
+  it.each([
+    ["light", inLight, light],
+    ["dark", inDark, dark],
+  ])("gives the address field the same border and a readable placeholder (%s)", (_, own, tokens) => {
+    expect(own?.input).toBe(tokens.input);
+    expect(contrast(own?.input, own?.background)).toBeGreaterThanOrEqual(3);
+    expect(page).toMatch(/\ninput \{\s*border: 1px solid var\(--input\);/);
+    // `--muted` ist dort die Farbe des Nebentexts, nicht wie in apps/web die einer Fläche.
+    expect(contrast(own?.muted, own?.background)).toBeGreaterThanOrEqual(4.5);
+    expect(page).toMatch(/input::placeholder \{\s*color: var\(--muted\);/);
+  });
 });
 
 it.each([

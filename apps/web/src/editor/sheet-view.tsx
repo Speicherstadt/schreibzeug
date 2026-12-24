@@ -173,7 +173,8 @@ export const SheetView = ({
       <SheetTabs
         sheets={state.sheets}
         active={state.activeSheet}
-        commands={readOnly ? null : (editor?.sheets ?? null)}
+        commands={context.sheets}
+        readOnly={readOnly}
       />
       {dropdown !== undefined && editor && !readOnly && (
         <DropdownDialog values={dropdown} rules={editor.rules} onClose={() => setDropdown(undefined)} />

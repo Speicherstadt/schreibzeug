@@ -15,7 +15,7 @@ import { openRequests } from "./signing";
  * oder ablegen (docs/engine.md, „When the engine fails“).
  */
 
-const open = async (page: Page, testInfo: TestInfo, name: "hello.docx" | "formular.pdf" | "umsatz.xlsx") => {
+const open = async (page: Page, testInfo: TestInfo, name: string) => {
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   await upload(page, join(import.meta.dirname, "../test-files", name), name);
@@ -113,3 +113,23 @@ for (const { file, menu, entry, title } of [
     await expect(notice(page)).toBeVisible();
   });
 }
+
+test("sheets can still be switched, but not renamed, added or deleted", async ({ page }, testInfo) => {
+  await open(page, testInfo, "preise.xlsx");
+  const tabs = page.getByRole("tab");
+  const names = await tabs.allTextContents();
+  await tabs.first().dblclick();
+  await expect(page.getByLabel("Name des Blatts")).toBeVisible();
+  await failEngine(page);
+  await editorFailed(page);
+  // Der offene Dialog weicht, und auch ein neuer Doppelklick öffnet keinen.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await tabs.first().dblclick();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Blatt hinzufügen" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Blatt bearbeiten" })).toBeDisabled();
+
+  await tabs.nth(1).click();
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  expect(await tabs.allTextContents()).toEqual(names);
+});

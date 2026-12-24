@@ -55,7 +55,8 @@ export const useCommentsPanel = (
       <CommentsPanel
         comments={state.comments}
         active={state.activeComments}
-        commands={readOnly ? null : (editor?.comments ?? null)}
+        commands={editor?.comments ?? null}
+        readOnly={readOnly}
         composing={mode === "composing"}
         locked={locked}
         request={request}

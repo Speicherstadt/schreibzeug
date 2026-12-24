@@ -203,7 +203,7 @@ export type EditorBinding<
   /** The editor's own events; the shared ones go through reduceCore. */
   reduce: (state: S, event: E) => S;
   /** Engine events that become the editor's own events. */
-  events: (win: W) => Translators<Events, E | CoreEvent>;
+  events: (win: W, api: Api) => Translators<Events, E | CoreEvent>;
   /** Callbacks and commands of this editor: its part of the opened document. */
   setup: (context: KindContext<W, Api, S, E>) => Parts;
   /** What the editor sets once the document is shown (spell check, zoom, …). */
@@ -460,7 +460,7 @@ export const openDocument = <
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
       const stopProgress = followProgress(options.collaboration?.channel, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
-      subscribe(api, binding.events(win), dispatch);
+      subscribe(api, binding.events(win, api), dispatch);
       keepEngineFocus(win, () => api.getFocusElement(), options.phone === true);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
       const shortcuts = createListeners<AppShortcut>();
