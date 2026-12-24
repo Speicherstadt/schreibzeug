@@ -51,6 +51,11 @@ const comment = async (page: Page) => {
 const slideXml = async (page: Page, fileId: string) =>
   partXml(await storedDocx(page, fileId), "ppt/slides/slide1.xml");
 const slideText = (xml: string) => [...xml.matchAll(/<a:t>([^<]*)/g)].map(([, text]) => text).join("");
+/** Der Text der Tabellenzellen, die einen haben. */
+const filledCells = (xml: string) =>
+  [...xml.matchAll(/<a:tc[ >][\s\S]*?<\/a:tc>/g)]
+    .map(([cell]) => slideText(cell))
+    .filter((text) => text !== "");
 
 test("typing after a comment stays in the slide's table cell", async ({ page }, testInfo) => {
   const file = "predefined-table-style.pptx";
@@ -64,11 +69,48 @@ test("typing after a comment stays in the slide's table cell", async ({ page }, 
   await comment(page);
   await page.keyboard.type("Neu");
   await save(page);
-  const cells = [...(await slideXml(page, fileId)).matchAll(/<a:tc[ >][\s\S]*?<\/a:tc>/g)].map(([cell]) =>
-    slideText(cell),
-  );
-  expect(cells.filter((text) => text !== "")).toEqual(["EinsNeu", "Zwei"]);
+  expect(filledCells(await slideXml(page, fileId))).toEqual(["EinsNeu", "Zwei"]);
 });
+
+for (const { way, select } of [
+  {
+    way: "the mouse",
+    select: async (page: Page) => {
+      const box = await frame(page).boundingBox();
+      if (!box) throw new Error("The engine frame is not visible.");
+      // Von „Eins“ nach „Zwei“, die Zelle rechts daneben.
+      await page.mouse.move(box.x + 780, box.y + box.height * 0.45);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 900, box.y + box.height * 0.45, { steps: 10 });
+      await page.mouse.up();
+    },
+  },
+  {
+    way: "the keyboard",
+    select: async (page: Page) => {
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("ArrowLeft");
+      // Vier Buchstaben und das Absatzende, dann die Zelle daneben.
+      for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+ArrowRight");
+    },
+  },
+])
+  test(`typing after a comment on cells of a slide's table selected with ${way} keeps their text`, async ({
+    page,
+  }, testInfo) => {
+    const file = "predefined-table-style.pptx";
+    const fileId = await open(page, testInfo, `fidelity/${file}`, file);
+    await clickSlide(page, 0.45);
+    await page.keyboard.type("Eins");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("Zwei");
+    await select(page);
+    await comment(page);
+    await page.keyboard.type("Neu");
+    await save(page);
+    // Am Ende der letzten markierten Zelle, wie in einer Tabelle im Textdokument.
+    expect(filledCells(await slideXml(page, fileId))).toEqual(["Eins", "ZweiNeu"]);
+  });
 
 test("a comment on a selected frame leaves it in place", async ({ page }, testInfo) => {
   const fileId = await open(page, testInfo, "vortrag.pptx");
