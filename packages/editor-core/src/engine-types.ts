@@ -286,7 +286,7 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_setViewMode(isViewMode: boolean): void;
   /** common/apiBase.js: the engine's default keyboard shortcuts, anew. */
   asc_resetAllShortcutTypes(): void;
-  /** common/apiBase.js: takes shortcuts out by key (unused here) or by action (shortcuts.ts). */
+  /** common/apiBase.js: nimmt Kürzel nach Tasten (hier nie) oder nach Aktionen heraus (shortcuts.ts). */
   asc_removeShortcuts(keys: null, actions: number[]): void;
   /**
    * common/apiBase.js: inserts images by URL at the cursor. URLs already in DocumentUrls go

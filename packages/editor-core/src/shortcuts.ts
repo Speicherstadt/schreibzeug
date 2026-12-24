@@ -1,5 +1,5 @@
-import type { CellWindow, SlideWindow } from "./engine-types";
-import type { PdfDocument, PdfShortcut, PdfWindow } from "./pdf-types";
+import type { CellEngineApi, CellWindow, SlideWindow } from "./engine-types";
+import type { PdfDocument, PdfEngineApi, PdfShortcut, PdfWindow } from "./pdf-types";
 
 /**
  * Welche Tastenkürzel der Engine Schreibzeug wieder herausnimmt. document.ts füllt die Tabelle in
@@ -8,13 +8,10 @@ import type { PdfDocument, PdfShortcut, PdfWindow } from "./pdf-types";
  * slide/Editor/Shortcuts.js, cell/model/Shortcuts.js).
  */
 
-type ShortcutTable = {
-  /** common/apiBase.js: nimmt Kürzel nach Tasten (hier nie) oder nach Aktionen heraus. */
-  asc_removeShortcuts(keys: null, actions: number[]): void;
-};
+type ShortcutTable = Pick<CellEngineApi, "asc_removeShortcuts">;
 
-/** common/apiBase.js: die Aktion zu einem Tastendruck, 0 für keine. */
-type ShortcutLookup = { getShortcut(event: unknown): number };
+type PdfShortcutTable = ShortcutTable &
+  Pick<PdfEngineApi, "getShortcut"> & { getPDFDoc(): Pick<PdfDocument, "GetController"> };
 
 /**
  * Zwei Kürzel prüfen in der Präsentation das Recht zu bearbeiten nicht (slide/Editor/Format/
@@ -58,22 +55,29 @@ const PDF_FORMATTING: PdfShortcut[] = [
 
 /**
  * Im PDF bleiben die Seiten, wie sie sind (pdf.ts contentReady). Alt+= setzt trotzdem eine Formel
- * auf die Seite (pdf/src/document.js AddToParagraph prüft die Einschränkung nicht), und Einzüge
- * gibt es nur in Text der Seite (IncreaseDecreaseIndent).
+ * auf die Seite (pdf/src/document.js AddToParagraph prüft die Einschränkung nicht).
  *
- * Schrift und Absatz gelten für Textfelder zum Anmerken. In einem Formularfeld wirft die Engine
- * dabei einen Fehler und trennt die Verbindung (pdf/src/GraphicObjects.js applyTextFunction und
- * applyDocContentFunction rufen `checkEditTextStyle`, das ein Feld nicht hat); dort ruhen sie.
+ * In einem Formularfeld wirft die Engine bei Schrift, Absatz und Einzug einen Fehler und trennt die
+ * Verbindung (pdf/src/GraphicObjects.js applyTextFunction und applyDocContentFunction rufen
+ * `checkEditTextStyle`, das ein Feld nicht hat). Einzüge gibt es sonst nur in Text der Seite
+ * (IncreaseDecreaseIndent), sie fallen ganz weg. Schrift und Absatz gelten in Textfeldern zum
+ * Anmerken und ruhen, solange ein Formularfeld ausgewählt ist. `activeForm` reicht dafür nicht:
+ * Nach Strg+Y ist es leer, das Feld aber noch ausgewählt (pdf/src/document.js DoRedo).
  */
 export const removePdfShortcuts = (
-  api: ShortcutTable & ShortcutLookup & { getPDFDoc(): Pick<PdfDocument, "activeForm"> },
+  api: PdfShortcutTable,
   { c_oAscDocumentShortcutType: action }: PdfWindow["Asc"],
 ): void => {
   api.asc_removeShortcuts(null, [action.InsertEquation, action.Indent, action.UnIndent]);
   const formatting = new Set(PDF_FORMATTING.map((name) => action[name]));
+  const inFormField = () =>
+    api
+      .getPDFDoc()
+      .GetController()
+      .selectedObjects.some((selected) => selected.IsForm());
   const lookUp = api.getShortcut.bind(api);
   api.getShortcut = (event) => {
     const found = lookUp(event);
-    return formatting.has(found) && api.getPDFDoc().activeForm ? 0 : found;
+    return formatting.has(found) && inFormField() ? 0 : found;
   };
 };

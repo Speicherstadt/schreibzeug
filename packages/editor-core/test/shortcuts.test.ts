@@ -70,13 +70,17 @@ describe("shortcuts of a PDF", () => {
   };
   const Asc = { c_oAscDocumentShortcutType: actions } as PdfWindow["Asc"];
   const UNDO = 53;
-  const field = { IsInForm: () => true, GetType: () => 1 };
+  const field = { IsForm: () => true };
+  const textBox = { IsForm: () => false };
 
   const pdf = () => {
-    const document: { activeForm: typeof field | null } = { activeForm: null };
-    const api = { ...shortcutTable({ ...actions, Undo: UNDO }), getPDFDoc: () => document };
+    const controller = { selectedObjects: [textBox] };
+    const api = {
+      ...shortcutTable({ ...actions, Undo: UNDO }),
+      getPDFDoc: () => ({ GetController: () => controller }),
+    };
     removePdfShortcuts(api, Asc);
-    return { api, document };
+    return { api, controller };
   };
 
   it("never put a formula or an indent on a page", () => {
@@ -85,11 +89,11 @@ describe("shortcuts of a PDF", () => {
   });
 
   it("format the text of a note, and rest in a form field", () => {
-    const { api, document } = pdf();
+    const { api, controller } = pdf();
     expect(["Bold", "CenterPara", "Undo"].map(api.getShortcut)).toEqual([1, 10, UNDO]);
-    document.activeForm = field;
+    controller.selectedObjects = [field];
     expect(["Bold", "JustifyPara", "Superscript", "Undo"].map(api.getShortcut)).toEqual([0, 0, 0, UNDO]);
-    document.activeForm = null;
+    controller.selectedObjects = [];
     expect(api.getShortcut("Bold")).toBe(1);
   });
 });

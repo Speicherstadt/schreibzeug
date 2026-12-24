@@ -665,11 +665,13 @@ web-apps' `Shortcuts.js` does); only the actions in `c_oAscUnlockedShortcutActio
 (`word/Editor/Shortcuts.js`, which PDFs share, `slide/Editor/Shortcuts.js`, `cell/model/Shortcuts.js`).
 Ctrl+F, Ctrl+H, Ctrl+P, Ctrl+S and F6 never get there: the app takes them first (`shortcutOf`).
 
-`src/shortcuts.ts` takes some out again, because the engine does not check whether they are allowed:
+`src/shortcuts.ts` takes some out again, because the engine runs them where they are not allowed or
+where it fails on them:
 
-- **PDF:** Alt+= would put a formula on the page, whose content is to stay as it is, and indents exist
-  only in such content. Bold, alignment and the like format the text of a text box; in a form field the engine
-  throws an error on them and disconnects, so there they do nothing.
+- **PDF:** Alt+= would put a formula on the page, whose content is to stay as it is. In a form field the
+  engine throws an error on bold, alignment, indents and the like and disconnects. So indents, which
+  otherwise exist only in the page's content, are gone, and the others do nothing while a form field is
+  selected; they still format the text of a text box.
 - **Presentation, only viewed:** Ctrl+Alt+E (€) and Ctrl+E (centered).
 - **Spreadsheet, only viewed:** F9 and Shift+F9 (recalculate).
 

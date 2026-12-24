@@ -185,7 +185,7 @@ const csvOf = <Api>(api: Api, sheetText: ((api: Api) => string[][]) | undefined,
   return encodeCsv(sheetText(api), delimiter);
 };
 
-/** How the document was opened, for what an editor sets once it is shown. */
+/** Wie das Dokument geöffnet wurde, für das, was ein Editor beim Anzeigen einstellt. */
 const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
   shared: Boolean(collaboration),
   readOnly: mode === "view",

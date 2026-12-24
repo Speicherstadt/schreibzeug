@@ -93,6 +93,12 @@ export interface PdfDocument {
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
    */
   activeForm: { IsInForm(): boolean; GetType(): number } | null;
+  /**
+   * Was auf den Seiten ausgewählt ist (pdf/src/GraphicObjects.js); `IsForm` haben Felder,
+   * Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
+   * drawings/drawingPrototype.js).
+   */
+  GetController(): { selectedObjects: Array<{ IsForm(): boolean }> };
   AddAnnotByProps(props: Record<string, unknown>): PdfAnnotation;
   GetPagesCount(): number;
   /**
@@ -115,7 +121,7 @@ export interface PdfRenderer {
 }
 
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi {
-  /** common/apiBase.js: the action of a key press, 0 for none. */
+  /** common/apiBase.js: die Aktion zu einem Tastendruck, 0 für keine. */
   getShortcut(event: unknown): number;
   getPDFDoc(): PdfDocument;
   getDocumentRenderer(): PdfRenderer;
@@ -166,7 +172,7 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_setRestriction(restriction: number): void;
 }
 
-/** Actions behind keys that Schreibzeug takes out in a PDF (word/apiDefines.js, shortcuts.ts). */
+/** Aktionen, deren Kürzel Schreibzeug im PDF herausnimmt (word/apiDefines.js, shortcuts.ts). */
 export type PdfShortcut =
   | "Bold"
   | "Italic"
@@ -197,7 +203,7 @@ export interface PdfWindow extends EngineWindow {
     /** common/commonDefines.js `c_oDashType` */
     c_oDashType: { solid: number };
     c_oAscPdfContextMenuTypes: { Thumbnails: number };
-    /** word/apiDefines.js, which the PDF editor shares (configs/word.json) */
+    /** word/apiDefines.js, das der PDF-Editor mitbenutzt (configs/word.json) */
     c_oAscDocumentShortcutType: Record<PdfShortcut, number>;
     /** common/commonDefines.js */
     c_oAscRestrictionType: { View: number };
