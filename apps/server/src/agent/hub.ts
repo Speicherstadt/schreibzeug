@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { AGENT_NOT_OPEN, type AgentCommand, type AgentJob, type AgentReply } from "@schreibzeug/files-api";
-import { SOCKET_CLOSE } from "../collab/limits";
+import { GOING_AWAY, SOCKET_CLOSE } from "../collab/limits";
 import { failWith, ok, type Result } from "../result";
 
 /** Sends one job to one tab. */
@@ -81,6 +81,9 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, now = Date.now } = 
     /** All of a user's sessions ended (Kontext's lockout, bearer.ts): their tabs are sent away. */
     closeUser: (userId: string) =>
       closeWhere((tab) => tab.userId === userId, SOCKET_CLOSE.signedOut, "Signed out"),
+
+    /** Der Server endet: Alle Tabs werden getrennt. */
+    closeAll: () => closeWhere(() => true, GOING_AWAY, "Server shutting down"),
 
     /** The tab's answer to a job it was given. */
     reply: (tabId: string, reply: AgentReply) => {

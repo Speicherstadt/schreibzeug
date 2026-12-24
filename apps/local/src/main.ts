@@ -4,6 +4,7 @@ import { createBlobStore } from "@schreibzeug/server/blobs";
 import { createHub } from "@schreibzeug/server/collab/hub";
 import { diskSpace } from "@schreibzeug/server/disk";
 import { securityHeaders } from "@schreibzeug/server/security-headers";
+import { shutDown, stopSignal } from "@schreibzeug/server/shutdown";
 import { webRoutes } from "@schreibzeug/server/web";
 import { Hono } from "hono";
 import { createLocalApp, ownerAccess } from "./app";
@@ -61,15 +62,15 @@ const url = `http://127.0.0.1:${server.port}`;
 console.log(`SCHREIBZEUG_LOCAL_READY ${url}`);
 if (!process.env.SCHREIBZEUG_LOCAL_TOKEN) console.log(`Open ${url}/api/local/unlock?token=${token}`);
 
-const shutdown = async () => {
-  await server.stop();
-  process.exit(0);
-};
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
-// Started by the desktop app: its end closes our stdin, also when it crashed (local.rs).
-if (process.env.SCHREIBZEUG_LOCAL_EXIT_WITH_STDIN === "1") {
-  process.stdin.on("end", () => void shutdown());
-  process.stdin.on("close", () => void shutdown());
-  process.stdin.resume();
-}
+/** Started by the desktop app: its end closes our stdin, also when it crashed (local.rs). */
+const stdinClosed = () =>
+  new Promise<void>((resolve) => {
+    if (process.env.SCHREIBZEUG_LOCAL_EXIT_WITH_STDIN !== "1") return;
+    process.stdin.on("end", resolve);
+    process.stdin.on("close", resolve);
+    process.stdin.resume();
+  });
+
+await Promise.race([stopSignal(), stdinClosed()]);
+await shutDown({ server, hub });
+process.exit(0);

@@ -930,6 +930,7 @@
   "save_status_opening": "Opening…",
   "save_status_open_failed": "Couldn't open",
   "save_status_reconnecting": "Connection lost, reconnecting…",
+  "save_status_restarting": "Server is restarting, reconnecting…",
   "save_status_ended": "Please reload: editing has ended",
   "save_status_read_only": "View only",
   "save_status_saving": "Saving…",

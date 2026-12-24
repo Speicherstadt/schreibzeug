@@ -62,6 +62,12 @@ const isOwnMessage = (json: string): boolean => {
   return typeof type === "string" && type.startsWith("schreibzeug:");
 };
 
+/**
+ * So viele Versuche in Folge, wieder in eine Sitzung zu kommen, gut eineinhalb Minuten: Ein Update
+ * startet den Server neu, und der Container braucht dafür länger als ein paar Sekunden.
+ */
+const RECONNECT_ATTEMPTS = 20;
+
 /** Waits between reconnects, growing to a few seconds. */
 export const reconnectDelay = (attempt: number): number => Math.min(500 * 2 ** attempt, 5_000);
 
@@ -75,7 +81,7 @@ const sessionStart = (json: string): SessionStart | null => {
 
 export type JoinOptions = {
   createSocket?: CreateSocket;
-  /** Gives up after this many failed reconnects in a row. */
+  /** Gives up joining after this many failed attempts; once in a session: RECONNECT_ATTEMPTS. */
   maxAttempts?: number;
   setTimer?: (run: () => void, ms: number) => void;
 };
@@ -88,7 +94,7 @@ export const joinSession = (
   url: string,
   {
     createSocket = (target) => new WebSocket(target) as unknown as SocketLike,
-    maxAttempts = 20,
+    maxAttempts = RECONNECT_ATTEMPTS,
     setTimer = (run, ms) => setTimeout(run, ms),
   }: JoinOptions = {},
 ): Promise<CollabChannel> =>
@@ -159,7 +165,7 @@ export const joinSession = (
           return;
         }
         if (wasOpen) listener?.lost();
-        if (attempt >= maxAttempts) return;
+        if (attempt >= RECONNECT_ATTEMPTS) return;
         setTimer(connect, reconnectDelay(attempt));
         attempt += 1;
       };

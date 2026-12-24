@@ -11,6 +11,7 @@
     "./disk": "./src/disk.ts",
     "./result": "./src/result.ts",
     "./collab/hub": "./src/collab/hub.ts",
+    "./shutdown": "./src/shutdown.ts",
     "./collab/routes": "./src/collab/routes.ts",
     "./web": "./src/web.ts",
     "./security-headers": "./src/security-headers.ts",

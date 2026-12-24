@@ -8,6 +8,9 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 
+/** Wie oft nachgesehen wird, ob ein Textfeld verlassen ist, wenn es eilt (der Server fährt herunter). */
+const BUSY_POLL_MS = 500;
+
 export type DocumentSave = {
   save: () => Promise<unknown>;
   saving: boolean;
@@ -15,10 +18,10 @@ export type DocumentSave = {
 };
 
 /**
- * Saving by hand and on its own. In a shared session the changes live only in the relay's memory
- * until someone stores them, so the editor saves a few seconds after the last change: the author
- * of the newest change first, everyone else later if that did not happen (editor-core
- * session-progress.ts). After a failed save it tries again at the slower pace. A document opened
+ * Saving by hand and on its own. In a shared session the changes live only in the relay until
+ * someone stores them, so the editor saves a few seconds after the last change, or at once when the
+ * server says it is shutting down: the author of the newest change first, everyone else later if
+ * that did not happen (editor-core session-progress.ts). After a failed save it tries again at the slower pace. A document opened
  * read-only is never saved.
  */
 export const useDocumentSave = <S extends CoreState>(
@@ -79,7 +82,7 @@ export const useDocumentSave = <S extends CoreState>(
     // Würde Speichern das Tippen abschneiden (in ein Formular- oder Textfeld eines PDFs, editor-core
     // pdf.ts isTyping), wartet es eine weitere Runde; ist das Feld verlassen, wird gespeichert.
     const saveWhenFree = () => {
-      if (busy?.()) timer = setTimeout(saveWhenFree, wait);
+      if (busy?.()) timer = setTimeout(saveWhenFree, Math.max(wait, BUSY_POLL_MS));
       else void save();
     };
     timer = setTimeout(saveWhenFree, wait);

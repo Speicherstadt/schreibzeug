@@ -75,8 +75,8 @@ DocsCoServer does. What it does not do yet: shift other people's range locks whe
 someone inserts or deletes rows or columns (`_recalcLockArray`); their next lock request
 puts them right.
 
-The relay's own messages, `schreibzeug:session` and `schreibzeug:saved`, have one schema for both
-sides (`packages/files-api/src/collab.ts`). During an update an open editor and the relay can be of
+The relay's own messages, `schreibzeug:session`, `schreibzeug:saved` and `schreibzeug:closing`
+([Shutting down](#shutting-down)), have one schema for both sides (`packages/files-api/src/collab.ts`). During an update an open editor and the relay can be of
 different versions, so fields the editor does not know are fine, and it skips a `schreibzeug:…`
 message that does not fit: the engine never sees it, and the connection and the session go on. A
 skipped `schreibzeug:saved` leaves the last known index in place. Without a `schreibzeug:session`
@@ -136,7 +136,8 @@ foreign text cursor only while you are in a text box yourself
 
 ## Losing the connection { #losing-the-connection }
 
-The channel reconnects on its own, with a growing pause of up to five seconds. While the
+The channel reconnects on its own, with a growing pause of up to five seconds, for about a minute
+and a half. While the
 connection is gone, the engine starts its `Disconnect` action and accepts no edits
 (`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Connection
 lost” until the action ends. The engine comes back with its old session ID. The relay
@@ -246,6 +247,25 @@ editor waits until it is left, because saving ends the typing and the keys after
 A save requested while one is running follows it. Every save is
 a version, so a session leaves several versions behind.
 
+## Shutting down { #shutting-down }
+
+On SIGTERM or SIGINT, as with every update, the server gives the open editors time to save
+(`apps/server/src/shutdown.ts`):
+
+1. The hub sends everyone `{"type":"schreibzeug:closing"}`. An editor whose session is ahead of the
+   saved file saves at once if it made the newest change; the others follow after 1.5 seconds if
+   that did not happen. Someone who may only view saves nothing. While someone types in a text field
+   of a PDF, that editor waits, as with every autosave ([Saving](#saving)).
+2. The server goes on answering for up to five seconds, and only while a session with an editor in
+   it has changes no version holds. Docker and Podman wait ten seconds before they kill it.
+3. Then it closes the sockets with code 1001, lets running requests finish (two seconds at most)
+   and closes the database. A second signal changes nothing.
+
+The status line then says “Server is restarting” instead of “Connection lost”, and the editor
+reconnects as after any lost connection. What was not saved in time is in the log and survives the
+restart. An editor that does not know the message yet saves at its own pace. The desktop app's local
+server shuts down the same way when it gets a signal; the app itself ends it without one.
+
 ## Restarting the server { #restarting-the-server }
 
 The relay writes every change to a session's log into the database before it takes it, in one
@@ -289,6 +309,8 @@ sessions in memory only.
 
 ## Tests { #tests }
 
+`apps/server/test/shutdown.test.ts` ends a real server process with a signal,
+`collab-closing.test.ts` covers the hub's part in it.
 `apps/server/test/collab.test.ts` covers the session functions and the hub, `locks.test.ts` the
 locks, `collab-limits.test.ts` the log's upper limit and the end of idle sessions,
 `collab-revocation.test.ts` the closing of sockets when access or the sign-in ends,
@@ -302,6 +324,6 @@ restart,
 `packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
-editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill
+editing; one is told that the server restarts; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.

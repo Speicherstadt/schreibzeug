@@ -119,8 +119,12 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
       return { ...state, search: { current: event.current, total: event.total, replaced: null } };
     case "replaced":
       return { ...state, search: { current: -1, total: 0, replaced: event.count } };
-    case "connected":
-      return withDocument(state, { connected: event.value });
+    case "connected": {
+      const next = withDocument(state, { connected: event.value });
+      return event.value && next.session.closing
+        ? { ...next, session: { ...next.session, closing: false } }
+        : next;
+    }
     case "ended":
       return withDocument(state, { ended: true });
     case "message": {

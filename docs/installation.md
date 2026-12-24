@@ -346,12 +346,17 @@ docker compose -f deploy/compose.yaml pull && docker compose -f deploy/compose.y
 deploy/` shows what has changed there. Caddy has a fixed version in `compose.yaml`; a
 new one comes with `git pull`.
 
+People may keep their documents open: before it stops, the server has the open editors save (up to
+five seconds), and they reconnect once it is back
+([Shutting down](collaboration.md#shutting-down)). For that it needs the time `docker stop` and
+Compose give it; `docker rm -f` kills it at once.
+
 Without Compose, you pull the new version and restart the container, with the same
 settings:
 
 ```bash
 docker pull tristanteu/schreibzeug:0.1
-docker rm -f schreibzeug
+docker stop schreibzeug && docker rm schreibzeug
 docker run -d --name schreibzeug --restart unless-stopped \
   -p 127.0.0.1:3000:3000 -v schreibzeug-data:/data \
   --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \

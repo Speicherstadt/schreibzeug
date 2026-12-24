@@ -14,9 +14,16 @@ export type SessionProgress = {
   saved: number;
   /** Who made the newest change this copy knows of. */
   lastAuthor: "me" | "other" | null;
+  /** Der Server hat angekündigt, dass er herunterfährt; bis der Editor wieder verbunden ist. */
+  closing: boolean;
 };
 
-export const initialProgress: SessionProgress = { seen: 0, saved: 0, lastAuthor: null };
+export const initialProgress: SessionProgress = {
+  seen: 0,
+  saved: 0,
+  lastAuthor: null,
+  closing: false,
+};
 
 /** What we read of sdkjs's own messages; ours have a schema (files-api collab.ts). */
 type EngineMessage = { type?: unknown; changes?: unknown; syncChangesIndex?: unknown };
@@ -34,6 +41,7 @@ export const readProgress = (progress: SessionProgress, json: string): SessionPr
   const own = collabMessage(parsed);
   // The relay's index is the newest version's, which may hold less than an earlier one.
   if (own?.type === "schreibzeug:saved") return { ...progress, saved: own.index };
+  if (own?.type === "schreibzeug:closing") return { ...progress, closing: true };
   const message = parsed as EngineMessage | null;
   switch (message?.type) {
     case "authChanges": {
@@ -65,11 +73,18 @@ export const isAhead = (progress: SessionProgress): boolean => progress.seen > p
 export const AUTOSAVE_DELAY = { author: 3_000, fallback: 15_000 } as const;
 
 /**
+ * Dasselbe, wenn der Server herunterfährt: Er wartet höchstens fünf Sekunden auf das Speichern
+ * (apps/server shutdown.ts `SAVE_GRACE_MS`).
+ */
+const CLOSING_DELAY = { author: 0, fallback: 1_500 } as const;
+
+/**
  * How long to wait, after the last change, before this copy saves on its own; null when there is
  * nothing to save. One person's save stores everyone's changes, so the author of the newest change
  * goes first and the others wait longer, in case that person has left meanwhile.
  */
 export const autosaveDelay = (progress: SessionProgress, modified: boolean): number | null => {
   if (!isAhead(progress) && !modified) return null;
-  return progress.lastAuthor === "other" ? AUTOSAVE_DELAY.fallback : AUTOSAVE_DELAY.author;
+  const delay = progress.closing ? CLOSING_DELAY : AUTOSAVE_DELAY;
+  return progress.lastAuthor === "other" ? delay.fallback : delay.author;
 };

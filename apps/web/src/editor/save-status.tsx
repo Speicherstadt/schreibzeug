@@ -12,17 +12,18 @@ type StatusFacts = {
   modified: boolean;
   saving: boolean;
   connected: boolean;
+  restarting: boolean;
   ended: boolean;
   failure: string | null;
 };
 
 const statusText = (facts: StatusFacts): string => {
-  const { status, readOnly, modified, saving, connected, ended, failure } = facts;
+  const { status, readOnly, modified, saving, connected, restarting, ended, failure } = facts;
   if (failure) return failure;
   if (status === "loading") return m.save_status_opening();
   if (status === "error") return m.save_status_open_failed();
   if (ended) return m.save_status_ended();
-  if (!connected) return m.save_status_reconnecting();
+  if (!connected) return restarting ? m.save_status_restarting() : m.save_status_reconnecting();
   if (readOnly) return m.save_status_read_only();
   if (saving) return m.save_status_saving();
   return modified ? m.save_status_unsaved() : m.save_status_saved();
@@ -44,6 +45,8 @@ export type DocumentStatus = {
   /** Changes the server does not have yet. */
   modified: boolean;
   connected: boolean;
+  /** Der Server hat angekündigt, dass er neu startet: Das ist der Grund, wenn die Verbindung fehlt. */
+  restarting?: boolean;
   /** Der Editor nimmt nichts mehr an, bis die Seite neu geladen ist (editor-core `ended`). */
   ended?: boolean;
 };
@@ -53,6 +56,7 @@ export const documentStatusOf = (state: CoreState): DocumentStatus => ({
   status: state.status,
   modified: hasUnsavedChanges(state),
   connected: state.document.connected,
+  restarting: state.session.closing,
   ended: state.document.ended,
 });
 
@@ -101,6 +105,7 @@ export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }:
           modified,
           saving,
           connected,
+          restarting: Boolean(document.restarting),
           ended,
           failure: failure ?? saveFailure,
         })}

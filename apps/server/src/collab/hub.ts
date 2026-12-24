@@ -1,4 +1,5 @@
 import type { SessionSave } from "@schreibzeug/files-api";
+import { closingOf } from "./closing";
 import { CHANGING, withUser } from "./incoming";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
@@ -112,8 +113,7 @@ export const createHub = ({
   const deliver = (fileId: string, from: string, out: Outgoing[]) => {
     for (const { to, message } of out) {
       for (const [id, connection] of membersOf(fileId)) {
-        const wanted = to === "all" || (to === "self" ? id === from : id !== from);
-        if (wanted) connection.send(message);
+        if (to === "all" || (to === "self") === (id === from)) connection.send(message);
       }
     }
   };
@@ -287,6 +287,8 @@ export const createHub = ({
 
     /** The connection's socket closed. */
     close: leave,
+
+    ...closingOf({ connections, sessions, saving }),
 
     /**
      * Checks every open connection against the files again, after something may have changed who

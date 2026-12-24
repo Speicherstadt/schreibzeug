@@ -45,6 +45,9 @@ export const withinLimits = (changes: ReadonlyArray<{ change: string }>): boolea
  */
 export const SOCKET_CLOSE = { badMessage: 4400, signedOut: 4401, revoked: 4403, notFound: 4404 } as const;
 
+/** Der Server fährt herunter: der Code, den RFC 6455 (7.4.1, „going away“) dafür vorsieht. */
+export const GOING_AWAY = 1001;
+
 /** sdkjs's close codes (common/docscoapicommon.js c_oCloseCode) the relay hands an engine. */
 export const ENGINE_CLOSE = { sessionAbsolute: 4003, accessDeny: 4004, drop: 4007 } as const;
 

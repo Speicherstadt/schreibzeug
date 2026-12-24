@@ -18,6 +18,7 @@ import { diskSpace } from "./disk";
 import { roleOf } from "./files/access";
 import { mcpRoutes } from "./mcp";
 import { securityHeaders } from "./security-headers";
+import { shutDown, stopSignal } from "./shutdown";
 import { openSockets } from "./sockets";
 import { webRoutes } from "./web";
 
@@ -133,10 +134,7 @@ const server = Bun.serve({
 });
 console.log(`Schreibzeug server on http://localhost:${server.port}`);
 
-const shutdown = async () => {
-  await server.stop();
-  close();
-  process.exit(0);
-};
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+await stopSignal();
+await shutDown({ server, hub, closeOthers: agent.closeAll });
+close();
+process.exit(0);

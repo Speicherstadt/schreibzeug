@@ -106,6 +106,9 @@ const savedMessage = (session: Session): CollabMessage => ({
   index: session.savedIndex,
 });
 
+/** Unsere Nachricht an alle, bevor der Server endet (shutdown.ts). */
+export const closingMessage = (): CollabMessage => ({ type: "schreibzeug:closing" });
+
 /**
  * A client stored the document as a new version holding the first `index` changes of the log (told
  * by its upload, hub.ts `stored`). The newest version is what is stored, so its index counts, also
