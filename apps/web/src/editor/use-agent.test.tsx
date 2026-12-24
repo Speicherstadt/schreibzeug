@@ -15,6 +15,7 @@ class TestSocket {
   static current: TestSocket;
   readyState = TestSocket.OPEN;
   onmessage: ((event: { data: string }) => Promise<void>) | null = null;
+  onclose: (() => void) | null = null;
   replies: unknown[] = [];
   constructor() {
     TestSocket.current = this;
@@ -191,5 +192,69 @@ describe("a job that changes nothing", () => {
     await open({ matches: 0, modified: true, save });
     await send("2", "Neu");
     expect(save).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a job whose time is up", () => {
+  const withdraw = (id: string) =>
+    act(async () => {
+      void TestSocket.current.onmessage?.({ data: JSON.stringify({ type: "withdraw", id }) });
+    });
+  const isAsking = () => document.querySelector("dialog")?.open ?? false;
+  const opened = async (save = async () => true) => {
+    const replaced: string[] = [];
+    await open({ matches: 1, modified: false, save, onReplace: (text) => replaced.push(text) });
+    return replaced;
+  };
+
+  it("is not done any more, and the question goes with the last job that waits", async () => {
+    const replaced = await opened();
+    await send("1", "Eins");
+    await send("2", "Zwei");
+    await withdraw("1");
+    expect(TestSocket.current.replies).toEqual([
+      {
+        type: "result",
+        id: "1",
+        ok: false,
+        text: expect.stringContaining("noch nicht zugestimmt; nichts geändert"),
+      },
+    ]);
+    expect(isAsking()).toBe(true);
+    await withdraw("2");
+    expect(isAsking()).toBe(false);
+    // Der nächste Auftrag fragt wieder, und nur er läuft.
+    await send("3", "Drei");
+    expect(isAsking()).toBe(true);
+    await click("Erlauben");
+    expect(replaced).toEqual(["Drei"]);
+  });
+
+  it("answers as usual when it has begun, and says so when it has not had its turn", async () => {
+    const finish: (() => void)[] = [];
+    const replaced = await opened(() => new Promise((resolve) => finish.push(() => resolve(true))));
+    await send("1", "Eins");
+    await send("2", "Zwei");
+    await click("Erlauben");
+    await withdraw("1");
+    expect(TestSocket.current.replies).toEqual([]);
+    await withdraw("2");
+    await act(async () => finish.shift()?.());
+    expect(TestSocket.current.replies).toMatchObject([
+      { id: "2", ok: false, text: expect.stringContaining("nichts geändert") },
+      { id: "1", ok: true, text: "1-mal ersetzt." },
+    ]);
+    expect(replaced).toEqual(["Eins"]);
+  });
+
+  it("is not done after the connection broke while it waited", async () => {
+    const replaced = await opened();
+    await send("1", "Eins");
+    TestSocket.current.readyState = 3;
+    await act(async () => TestSocket.current.onclose?.());
+    expect(isAsking()).toBe(false);
+    await click("Erlauben");
+    expect(replaced).toEqual([]);
+    expect(TestSocket.current.replies).toEqual([]);
   });
 });

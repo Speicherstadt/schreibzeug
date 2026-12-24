@@ -1,10 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { AGENT_NOT_OPEN, type AgentCommand, type AgentJob, type AgentReply } from "@schreibzeug/files-api";
+import {
+  AGENT_NOT_OPEN,
+  type AgentCommand,
+  type AgentReply,
+  type AgentRequest,
+} from "@schreibzeug/files-api";
 import { SOCKET_CLOSE } from "../collab/limits";
 import { failWith, ok, type Result } from "../result";
 
-/** Sends one job to one tab. */
-export type SendJob = (job: AgentJob) => void;
+/** Sends one job to one tab, or takes it back. */
+export type SendJob = (request: AgentRequest) => void;
 
 /** Closes a tab's socket. */
 export type CloseTab = (code: number, reason: string) => void;
@@ -25,13 +30,20 @@ type Pending = { tabId: string; finish: (result: Result<string>) => void };
 /** How long a tab has for a job; the engine is quick, a person may still be asked to agree. */
 export const JOB_TIMEOUT_MS = 120_000;
 
+/** Wie lange ein Tab nach Ablauf noch hat, um zu sagen, ob er den Auftrag schon begonnen hat. */
+const GRACE_MS = 5_000;
+
+const OUTCOME_OPEN =
+  "Ob er den Auftrag ausgeführt hat, ist offen: Sieh im Dokument nach, bevor du ihn wiederholst.";
+
 /**
  * Jobs for open editors (plan "MCP-Server", phase 4): every tab with a document open for editing
  * says so here, and a job for that user and file goes to the tab that joined last, the one the
- * person most likely looks at. The tab answers with a text or why it did not run. Nothing is kept
+ * person most likely looks at. The tab answers with a text or why it did not run. When the time is up,
+ * the job is taken back, so that a late consent does not run what the assistant heard failed. Nothing is kept
  * beyond the open tabs and the jobs underway.
  */
-export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, now = Date.now } = {}) => {
+export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, graceMs = GRACE_MS, now = Date.now } = {}) => {
   const tabs = new Map<string, Tab>();
   const pending = new Map<string, Pending>();
 
@@ -45,7 +57,7 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, now = Date.now } = 
 
   const leave = (tabId: string) => {
     tabs.delete(tabId);
-    finishAll(tabId, "Der Tab mit dem Dokument wurde geschlossen, bevor der Auftrag fertig war.");
+    finishAll(tabId, `Der Tab mit dem Dokument ist nicht mehr verbunden. ${OUTCOME_OPEN}`);
   };
 
   /** Sends away the tabs `which` picks: they take no more jobs, and their sockets close. */
@@ -100,9 +112,16 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, now = Date.now } = 
       const [tabId, tab] = chosen;
       const id = randomUUID();
       return new Promise((resolve) => {
-        const timer = setTimeout(() => {
+        const giveUp = () => {
           pending.delete(id);
-          resolve(failWith("conflict", { message: "Der Tab hat nicht rechtzeitig geantwortet." }));
+          resolve(
+            failWith("conflict", { message: `Der Tab hat nicht rechtzeitig geantwortet. ${OUTCOME_OPEN}` }),
+          );
+        };
+        // Nur der Tab weiß, ob er schon begonnen hat; solange er das nicht sagt, bleibt es offen.
+        let timer = setTimeout(() => {
+          timer = setTimeout(giveUp, graceMs);
+          tab.send({ type: "withdraw", id });
         }, timeoutMs);
         pending.set(id, {
           tabId,

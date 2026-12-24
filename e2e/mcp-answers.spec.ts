@@ -59,6 +59,38 @@ test("jobs that wait for the same consent are all done", async ({ page }, testIn
   expect(stored.slice(2).sort()).toEqual([...texts].sort());
 });
 
+/*
+ * Der Server nimmt einen Auftrag nach zwei Minuten zurück (apps/server/src/agent/hub.ts). So lange
+ * wartet der Test nicht: Er schickt dem Tab dieselbe Nachricht, oder trennt ihn.
+ */
+for (const end of ["withdrawn", "disconnected"] as const)
+  test(`a job ${end} before the consent changes nothing any more`, async ({ page }, testInfo) => {
+    const jobs: { id: string; tab: WebSocketRoute }[] = [];
+    await page.routeWebSocket(/\/api\/agent\//, (tab) => {
+      tab.connectToServer().onMessage((message) => {
+        jobs.push({ id: (JSON.parse(String(message)) as { id: string }).id, tab });
+        tab.send(message);
+      });
+    });
+    const { call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
+    const answering = call("insert_content", { markdown: "Zu spät", position: "end" });
+    const question = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
+    await expect(question).toBeVisible();
+    if (end === "withdrawn") jobs[0]?.tab.send(JSON.stringify({ type: "withdraw", id: jobs[0].id }));
+    else await jobs[0]?.tab.close();
+    await expect(question).toBeHidden();
+    const answer = await answering;
+    expect(answer.isError, answer.text).toBe(true);
+    expect(answer.text).toContain(end === "withdrawn" ? "nichts geändert" : "nicht mehr verbunden");
+    expect(await versions()).toBe(1);
+
+    if (end === "disconnected") return;
+    const again = call("insert_content", { markdown: "Noch einmal", position: "end" });
+    await allow(page);
+    expect((await again).isError).toBe(false);
+    expect(await paragraphs()).toEqual([...HELLO, "Noch einmal"]);
+  });
+
 test("cells outside the sheet are an error, and the next job goes on", async ({ page }, testInfo) => {
   const { call, versions } = await openForAgent(page, testInfo, "preise.xlsx");
   const set = (range: string, values: unknown[][] = [["Rabatt"]]) =>

@@ -186,8 +186,8 @@ yet: the job must not be repeated, the editor saves them itself as soon as it ca
 that changed nothing in a document without open changes keeps its normal answer and stores no version.
 If the engine did not carry the job out, the tool returns an error that says nothing was
 changed: the engine is busy or offline, or someone else has the place locked. If the tab loses
-its connection before it answers, the error only says that the tab was closed or did not answer in
-time; the change may be in the document all the same.
+its connection before it answers, or has begun a job and does not finish it in time, the error says that
+the outcome is open: the change may be in the document.
 
 ```
 MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent hub (src/agent/hub.ts)
@@ -202,14 +202,18 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   opening and again after every change to shares, to the trash or after a
   move; a tab that has lost it is closed with 4403). A job for a
   user and a file goes to that user's tab that joined last, and waits
-  up to two minutes for its answer. Without a tab the answer is
+  up to two minutes for its answer. Then the hub takes the job back (`withdraw`): a tab that has not
+  begun it drops it and answers that nothing was changed, one that has gets five more seconds.
+  Without a tab the answer is
   `Das Dokument ist gerade in keinem Tab geöffnet.` (the document is not open in any tab right now), and the tool adds the link to open it.
   `POST /api/files/:id/agent` checks “edit”, `GET /api/files/:id/outline` “view”,
   so a read-only token may read the outline.
 - **Approval**: the first job that changes something asks the person in the tab (“Claude wants
   to edit this document”: Allow, Decline), once per document and tab. After that a
   bar says “Claude may edit this document.” with “Pause”; while paused, the tab rejects every
-  job until “Allow again”. Reading the outline needs no approval.
+  job until “Allow again”. Reading the outline needs no approval. A question nobody answers
+  closes when the last job waiting for it is taken back or the tab loses its connection, so a late “Allow”
+  does not carry out what the assistant heard failed; the next job asks again.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine takes no job while it works on another or saves. Jobs that wait for the same approval
   run once it is given; after “Pause” those still waiting are rejected.

@@ -8,16 +8,15 @@ import {
   runAgentCommand,
   type SearchCommands,
 } from "@schreibzeug/editor-core";
-import { type AgentCommand as AgentJobCommand, agentJobSchema } from "@schreibzeug/files-api";
+import type { AgentCommand as AgentJobCommand } from "@schreibzeug/files-api";
 import { Bot } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
-
-/** Whether the person let an assistant work in this document, in this tab. */
-type Consent = "unasked" | "asking" | "allowed" | "stopped" | "declined";
+import { takeJobs } from "./agent-jobs";
+import { useAgentConsent } from "./use-agent-consent";
 
 export type AgentDeps = {
   fileId: string | undefined;
@@ -39,17 +38,6 @@ export type AgentDeps = {
 
 const baseName = (name: string) => (name.lastIndexOf(".") > 0 ? name.slice(0, name.lastIndexOf(".")) : name);
 
-/** Warum der Assistent nichts ändern darf. */
-const notAllowed = (consent: Consent): AgentOutcome => ({
-  ok: false,
-  text:
-    // i18n-ignore: replies to the agent (data, see below)
-    consent === "stopped"
-      ? "Die Person hat Claude in diesem Dokument angehalten."
-      : // i18n-ignore: a reply to the agent (data, see below)
-        "Die Person hat das Bearbeiten durch Claude in diesem Dokument abgelehnt.",
-});
-
 /**
  * Was der Auftrag ergab, wenn das Speichern danach scheiterte: Der Assistent soll es wissen und den
  * Auftrag nicht wiederholen. Der Editor speichert von selbst, sobald es geht (use-document-save.ts).
@@ -69,10 +57,8 @@ const notStored = ({ text }: AgentOutcome): AgentOutcome => ({
  */
 export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreateFile, name }: AgentDeps) => {
   const { agentUrl, info } = useFiles();
-  const [consent, setConsent] = useState<Consent>("unasked");
+  const { consent, consentRef, decide, answered } = useAgentConsent();
   const [working, setWorking] = useState(false);
-  const consentRef = useRef<Consent>("unasked");
-  const waiting = useRef<(() => void)[]>([]);
   /** Endet mit dem letzten Auftrag: Während einer läuft oder speichert, nimmt die Engine keinen an. */
   const lastJob = useRef<Promise<void>>(Promise.resolve());
   const ready =
@@ -81,20 +67,6 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
     !readOnly &&
     fileId !== undefined &&
     info.mode === "server";
-
-  const decide = useCallback((next: Consent) => {
-    consentRef.current = next;
-    setConsent(next);
-    if (next === "allowed" || next === "declined") {
-      for (const goOn of waiting.current.splice(0)) goOn();
-    }
-  }, []);
-
-  /** Asks the person the first time and waits for the answer, which is then in `consentRef`. */
-  const answered = useCallback(async (): Promise<void> => {
-    if (consentRef.current === "unasked") decide("asking");
-    if (consentRef.current === "asking") await new Promise<void>((resolve) => waiting.current.push(resolve));
-  }, [decide]);
 
   const execute = useCallback(
     async (command: AgentJobCommand): Promise<AgentOutcome> => {
@@ -127,34 +99,27 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
   const executeRef = useRef(execute);
   executeRef.current = execute;
 
-  const perform = useCallback(async (command: AgentJobCommand): Promise<AgentOutcome> => {
-    // Reading the outline changes nothing; it needs no consent.
-    if (command.type !== "outline" && consentRef.current !== "allowed") return notAllowed(consentRef.current);
-    setWorking(true);
-    try {
-      return await executeRef.current(command);
-    } catch (error) {
-      return { ok: false, text: error instanceof Error ? error.message : String(error) };
-    } finally {
-      setWorking(false);
-    }
-  }, []);
-
   useEffect(() => {
     if (!ready || !fileId) return;
-    const socket = new WebSocket(agentUrl(fileId));
-    socket.onmessage = async (event) => {
-      const parsed = agentJobSchema.safeParse(JSON.parse(String(event.data)));
-      if (!parsed.success) return;
-      const { id, command } = parsed.data;
-      if (command.type !== "outline") await answered();
-      const job = lastJob.current.then(() => perform(command));
-      lastJob.current = job.then(() => {});
-      const { ok, text } = await job;
-      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "result", id, ok, text }));
-    };
-    return () => socket.close();
-  }, [ready, fileId, agentUrl, answered, perform]);
+    return takeJobs({
+      url: agentUrl(fileId),
+      consent: () => consentRef.current,
+      answered,
+      inTurn: (run) => {
+        lastJob.current = lastJob.current.then(run);
+      },
+      execute: async (command) => {
+        setWorking(true);
+        try {
+          return await executeRef.current(command);
+        } catch (error) {
+          return { ok: false, text: error instanceof Error ? error.message : String(error) };
+        } finally {
+          setWorking(false);
+        }
+      },
+    });
+  }, [ready, fileId, agentUrl, answered, consentRef]);
 
   const bar =
     consent === "allowed" || consent === "stopped" ? (

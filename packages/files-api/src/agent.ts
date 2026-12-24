@@ -82,6 +82,15 @@ export const agentJobSchema = z.object({
   command: agentCommandSchema,
 });
 
+/**
+ * Die Frist für diesen Auftrag ist um. Hat der Tab ihn noch nicht begonnen, lässt er ihn und antwortet
+ * das; sonst antwortet er wie immer, sobald er fertig ist.
+ */
+const agentWithdrawSchema = z.object({ type: z.literal("withdraw"), id: z.string() });
+
+/** Was der Server dem Tab schickt. */
+export const agentRequestSchema = z.discriminatedUnion("type", [agentJobSchema, agentWithdrawSchema]);
+
 /** What the tab answers: a text for the model, or why it did not run. */
 export const agentReplySchema = z.object({
   type: z.literal("result"),
@@ -91,6 +100,7 @@ export const agentReplySchema = z.object({
 });
 
 export type AgentJob = z.infer<typeof agentJobSchema>;
+export type AgentRequest = z.infer<typeof agentRequestSchema>;
 export type AgentReply = z.infer<typeof agentReplySchema>;
 
 /** The answer of the API to a job: what the tab answered. */
