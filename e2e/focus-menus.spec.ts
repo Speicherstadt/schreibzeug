@@ -17,7 +17,8 @@ import { formulaBar, goTo } from "./sheet";
 
 /**
  * Wohin der Tastaturfokus nach Menüs und Werkzeugleiste geht (WCAG 2.2, 2.4.3; #285): mit der Maus
- * bedient ins Dokument, mit der Tastatur zurück auf den Knopf. Suchleiste und Dialoge: focus.spec.ts.
+ * bedient ins Dokument, mit der Tastatur zurück auf den Knopf, nach einer Wahl in der Menüleiste immer
+ * ins Dokument. Suchleiste und Dialoge: focus.spec.ts.
  */
 
 const testFile = (name: string) => join(import.meta.dirname, "../test-files", name);

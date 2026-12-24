@@ -675,10 +675,10 @@ search bar was open also ends up there.
 
 An entry chosen in the menu bar leads into the document with the keyboard as well, also after a dialog it
 opened: on the menu's title the next space bar would open the menu again, and the one after that would pick
-its first entry. Only Escape goes back to the title.
+its first entry. Only Escape goes back to the title, and a choice while no document is open.
 
 Most buttons and lists around the document open nothing, so `useClickFocus` (same file, on the editor's
-header with its toolbar, on the sheet tabs, the comments and the fields of a mail merge) gives the focus
+header with its toolbar, on the sheet tabs, the comments and the mail merge bar) gives the focus
 to the document after a click with the mouse; one that opens a dialog or the field for a comment leaves
 the focus there. Without that a new sheet would get another one with every space, and letters would pick
 another font in the list. A list left without a choice, or with the same one, keeps the focus, because
