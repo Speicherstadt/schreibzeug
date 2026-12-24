@@ -280,7 +280,7 @@ in milliseconds and writes both.
 
 | Command | Call in the engine | Event back |
 |---|---|---|
-| add (to the selection) | `asc_addComment(data)`, then in a text document `asc_RemoveSelection()`: the engine leaves the commented text selected, and typing on would replace it together with the comment | `asc_onAddComment(id, data)` |
+| add (to the selection) | `asc_addComment(data)`, then, where text is selected, the logic document's `MoveCursorRight(false, false)` (text document and presentation): the engine leaves the text selected, and typing on would replace it, in a text document together with the comment (`asc_RemoveSelection()` would leave a text box) | `asc_onAddComment(id, data)` |
 | reply, resolve | `asc_changeComment(id, data)` with the whole comment and all replies | `asc_onChangeCommentData` |
 | delete | `asc_removeComment(id)` | `asc_onRemoveComment` |
 | go to | `asc_selectComment(id)` | – |
@@ -659,8 +659,8 @@ engine; a `focus` on an element still does.
 The way back out is F6: in the document, Tab belongs to the engine (a tab, the next cell, the
 next form field), and Escape and Shift+Tab stay there too. `shortcutOf` (`src/view.ts`)
 intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web app switches to the menu bar,
-to the toolbar or back into the document (`focus()`, again the engine's input;
-`src/editor/regions.ts`).
+to the toolbar or back into the document (`focus()`, again the engine's input, or the formula bar while a
+cell is typed there: `typingIn` in `src/cell.ts`; `src/editor/regions.ts`).
 
 When the search bar, a dialog, a menu, a toolbar's panel, the field for a new comment or the comments
 close, the focus goes back to where it was: to the element in the frame that had it (the engine's input,
@@ -678,11 +678,11 @@ opened: on the menu's title the next space bar would open the menu again, and th
 its first entry. Only Escape goes back to the title.
 
 Most buttons and lists around the document open nothing, so `useClickFocus` (same file, on the editor's
-header with its toolbar, on the sheet tabs, the comments and the fields of a mail merge) gives the focus to
-the document after a click with the mouse; one that opens a dialog or the field for a comment leaves the focus there. Without that the space
-bar would switch “Bold” off again or add another sheet, and letters would pick another font in the list. A
-list left without a choice, or with the same one, keeps the focus, because the browser does not tell the
-page that it closed.
+header with its toolbar, on the sheet tabs, the comments and the fields of a mail merge) gives the focus
+to the document after a click with the mouse; one that opens a dialog or the field for a comment leaves
+the focus there. Without that a new sheet would get another one with every space, and letters would pick
+another font in the list. A list left without a choice, or with the same one, keeps the focus, because
+the browser does not tell the page that it closed.
 
 The document does not get the focus while another dialog is still open over it (the engine takes keys
 behind a modal dialog, too), and in Kontext's frame nothing does while the person is on Kontext's page. On a

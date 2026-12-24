@@ -118,9 +118,10 @@ export const spellingFor = (
 };
 
 /**
- * Kommentare wie überall, nur hebt ein neuer die Markierung auf: Die Engine lässt die kommentierte
- * Stelle markiert und markiert ohne Auswahl selbst das Wort am Cursor (word/Editor/Document.js
+ * Kommentare wie überall, nur setzt ein neuer den Cursor ans Ende der kommentierten Stelle: Die Engine
+ * lässt sie markiert und markiert ohne Auswahl selbst das Wort am Cursor (word/Editor/Document.js
  * AddComment → SelectCurrentWord). Wer weitertippt, ersetzte sie samt Kommentar (#306).
+ * api.asc_RemoveSelection verließe dabei ein Textfeld (word/Editor/DrawingsController.js).
  */
 const createWordComments = (
   win: WordWindow,
@@ -134,7 +135,10 @@ const createWordComments = (
     user,
     () => new win.Asc.asc_CCommentDataWord(null),
     Date.now,
-    () => api.asc_RemoveSelection(),
+    () => {
+      const document = api.WordControl.m_oLogicDocument;
+      if (document.IsTextSelectionUse()) document.MoveCursorRight(false, false);
+    },
   );
 
 /** The text editor (word/api.js) on top of the shared opening flow (document.ts). */

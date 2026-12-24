@@ -550,7 +550,7 @@ describe("openWordDocument", () => {
     const id = editor.comments.add("  Bitte prüfen ");
     expect(id).toBe("comment-1");
     // Typing on would replace the commented text, which the engine leaves selected.
-    expect(engine.api().calls.at(-1)).toEqual(["asc_RemoveSelection"]);
+    expect(engine.api().calls.at(-1)).toEqual(["MoveCursorRight", false, false]);
     expect(editor.store.get().comments).toMatchObject([
       { id, text: "Bitte prüfen", author: "Tristan", replies: [] },
     ]);

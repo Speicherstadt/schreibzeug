@@ -182,6 +182,13 @@ const slideBinding: EditorBinding<
         () => store.get().comments,
         options.user,
         () => new win.Asc.asc_CCommentData(null),
+        Date.now,
+        // Markierter Text bliebe markiert, und das Weitertippen ersetzte ihn (wie in word.ts, #306).
+        () => {
+          const presentation = api.WordControl.m_oLogicDocument;
+          if (presentation.GetCurrentController()?.getTargetDocContent()?.IsTextSelectionUse())
+            presentation.MoveCursorRight(false, false);
+        },
       ),
       view: createViewCommands(api),
       search: createSearchCommands(

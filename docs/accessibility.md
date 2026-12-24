@@ -40,7 +40,7 @@ limits that are described below.
   ([files.md](files.md#file-list)).
 - **Menu buttons** follow the [ARIA menu button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/):
   Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus
-  goes back to the button (`src/ui/menu.tsx`).
+  goes back to the button (`src/ui/menu.tsx`); in an editor, used with the mouse, it goes into the document.
 - On a phone, buttons in the file list and the entries of menus are at least 44 px high.
 - Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
 - The engine's input carries the file's name, so a screen reader says which document

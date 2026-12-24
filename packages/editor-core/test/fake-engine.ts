@@ -277,6 +277,9 @@ export const createFakeEngine = (): FakeEngine => {
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
+            // Like word/Editor/Document.js: a comment leaves its text selected.
+            IsTextSelectionUse: () => true,
+            MoveCursorRight: record(calls, "MoveCursorRight"),
           },
           IsReaderMode: () => false,
           ReaderFontSizes: [12, 14, 16, 18, 22, 28, 36, 48, 72],
@@ -299,7 +302,6 @@ export const createFakeEngine = (): FakeEngine => {
         put_TextPrFontName: record(calls, "put_TextPrFontName"),
         put_TextColor: record(calls, "put_TextColor"),
         put_Style: record(calls, "put_Style"),
-        asc_RemoveSelection: record(calls, "asc_RemoveSelection"),
         put_ListTypeCustom: (preset) => {
           calls.push(["put_ListTypeCustom", preset]);
           const { Type: type } = JSON.parse(preset) as { Type: string };
