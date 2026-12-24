@@ -263,6 +263,7 @@ describe("pages between files", () => {
       },
       MergePagesBinary: (position: number, pdf: Uint8Array) =>
         actions.push(["MergePagesBinary", position, pdf]),
+      Viewer: { IsOpenAnnotsInProgress: false },
     };
     const { api } = fakeApi({ getPDFDoc: doc, getCurrentPage: 1, getCountPages: 4 });
     const pages = createPageCommands(fakeWindow(), api);
@@ -275,6 +276,21 @@ describe("pages between files", () => {
       ["DoAction", 77],
       ["MergePagesBinary", 4, other],
     ]);
+  });
+
+  it("goes on reporting comments when the engine stops while appending", () => {
+    const Viewer = { IsOpenAnnotsInProgress: false };
+    const doc = {
+      Viewer,
+      DoAction: (action: () => void) => action(),
+      MergePagesBinary: () => {
+        Viewer.IsOpenAnnotsInProgress = true;
+        throw new Error("engine");
+      },
+    };
+    const { api } = fakeApi({ getPDFDoc: doc, getCurrentPage: 1, getCountPages: 4 });
+    expect(() => createPageCommands(fakeWindow(), api).append(new Uint8Array(), "end")).toThrow("engine");
+    expect(Viewer.IsOpenAnnotsInProgress).toBe(false);
   });
 
   it("makes a PDF of the selected pages", () => {

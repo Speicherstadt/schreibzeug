@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { readForeignReplies } from "../src/pdf-replies";
 
 type Info = { type: number; AP: { i: number }; RefTo?: number; StateModel?: number };
-type Reply = { CreationDate?: string; LastModified?: string; Contents?: string };
+type Reply = { CreationDate?: string; LastModified?: string; Contents?: string; StateModel?: number };
 
 const TEXT = 0;
 const HIGHLIGHT = 8;
+const MARKED = 0;
 const REVIEW = 1;
 const DATE = "D:20260101120000Z";
 const TIME = "D:20260101120000Z00'00'";
@@ -13,6 +14,7 @@ const TIME = "D:20260101120000Z00'00'";
 /** Die Engine, soweit sie Anmerkungen einliest: Sie nimmt alles, wie es kommt. */
 const fakeEngine = () => {
   const read: Info[] = [];
+  const firstPages: unknown[] = [];
   class CAnnotationText {
     reply: unknown;
     created: unknown;
@@ -28,15 +30,17 @@ const fakeEngine = () => {
     }
   }
   class CPDFDoc {
-    private_AddAnnotsByInfo(infos: Info[]) {
-      read.push(...infos);
+    private_AddAnnotsByInfo(infos: Info[], firstPage?: number) {
+      for (const info of infos) read.push(info);
+      firstPages.push(firstPage);
+      return read;
     }
   }
   // Nur ganze Angaben liest die Engine richtig; hier steht das Datum statt der Millisekunden.
   const parse = (date: string) => (/^D:\d{14}[Z+-]\d\d'\d\d'$/.test(date) ? { getTime: () => date } : null);
   const AscPDF = {
     ANNOTATIONS_TYPES: { Text: TEXT },
-    TEXT_ANNOT_STATE_MODEL: { Review: REVIEW },
+    TEXT_ANNOT_STATE_MODEL: { Marked: MARKED, Review: REVIEW },
     CAnnotationText,
     CPDFDoc,
     ParsePDFDate: parse,
@@ -47,7 +51,7 @@ const fakeEngine = () => {
     },
   };
   readForeignReplies({ AscPDF } as never);
-  return { AscPDF, read };
+  return { AscPDF, read, firstPages };
 };
 
 describe("the order of replies", () => {
@@ -57,6 +61,27 @@ describe("the order of replies", () => {
     new AscPDF.CPDFDoc().private_AddAnnotsByInfo(infos);
     return read.map(({ AP, RefTo }) => [AP.i, RefTo]);
   };
+
+  it("leaves the replies at a note that has a review state of its own", () => {
+    expect(readInOrder([info(1, { StateModel: REVIEW }), info(2, { RefTo: 1 })])).toEqual([
+      [1, undefined],
+      [2, 1],
+    ]);
+  });
+
+  it("reads an appended PDF onto its own pages and gives back its annotations", () => {
+    const { AscPDF, read, firstPages } = fakeEngine();
+    expect(new AscPDF.CPDFDoc().private_AddAnnotsByInfo([info(1)], 3)).toBe(read);
+    expect(firstPages).toEqual([3]);
+  });
+
+  it("stays quick when a page lists the same annotations many times", () => {
+    const state = { RefTo: 1, StateModel: REVIEW };
+    const listed = Array.from({ length: 8_000 }, (_, index) => info(index % 2 ? 1 : 2, state));
+    const start = performance.now();
+    expect(readInOrder(listed)).toHaveLength(8_000);
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
 
   it("puts every reply behind the annotations, at the top one of its thread and after what it answers", () => {
     const infos = [
@@ -161,4 +186,9 @@ describe("a reply with something missing", () => {
     note.SetModDate(DATE);
     expect(note.GetModDate()).toBe(DATE);
   });
+});
+
+it("completes the date of a note too, not only of a reply", () => {
+  const { AscPDF } = fakeEngine();
+  expect(AscPDF.ParsePDFDate("D:20260203040506+01'")?.getTime()).toBe("D:20260203040506+01'00'");
 });

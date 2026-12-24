@@ -247,3 +247,19 @@ test("opens a PDF with text boxes and a reply to a marker without a text", async
   await expect(count(page)).toHaveText("5");
   expect(problems()).toEqual([]);
 });
+
+test("keeps the replies at a note with a state of its own and hides a mark without a text", async ({
+  page,
+}, testInfo) => {
+  const pdf = await pdfWith((add) => {
+    const state = { State: PDFString.of("Accepted"), StateModel: PDFString.of("Review") };
+    const ref = add(note("Frage", 700, { ...DATES, ...state }));
+    add(note("Antwort", 700, { ...DATES, IRT: ref }));
+    const marked = { State: PDFString.of("Marked"), StateModel: PDFString.of("Marked") };
+    add({ Subtype: "Text", Rect: [400, 700, 420, 720], F: 30, IRT: ref, ...DATES, ...marked });
+  });
+  const { problems } = await openForeign(page, testInfo, pdf);
+  await expect(cards(page)).toHaveCount(1);
+  await expect(thread(page, "Frage")).toHaveText(["Erledigt", "Frage", "Antwort"]);
+  expect(problems()).toEqual([]);
+});
