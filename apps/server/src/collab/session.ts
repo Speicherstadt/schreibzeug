@@ -494,10 +494,14 @@ export const receive = (session: Session, connectionId: string, data: Incoming, 
       return { session, out: [self(SAVE_UNLOCKED)] };
     case "rpc":
       return answerRpc(session, data);
+    case "close":
+      // The engine is done for good and leaves its socket open (docscoapi.js `disconnect`): it takes no
+      // further part (DocsCoServer closeDocument).
+      return disconnect(session, connectionId, now);
     case "getMessages":
       return { session, out: [self({ type: "message" })] };
     default:
-      // authChangesAck, clientLog, extendSession, close …: nothing to answer.
+      // authChangesAck, clientLog, extendSession …: nothing to answer.
       return { session, out: [] };
   }
 };

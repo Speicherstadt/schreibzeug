@@ -38,6 +38,7 @@ export type HubState = {
   leftSinceChange: Map<string, string[]>;
   ended: Map<string, Ended>;
   generations: Map<string, number>;
+  awaiting: Set<string>;
 };
 
 /**
@@ -51,6 +52,7 @@ export const restoreLoaded = (loaded: Loaded, state: HubState): string[] => {
     state.storedAt.set(session.fileId, storedAt);
     state.leftSinceChange.set(session.fileId, whole);
     state.generations.set(session.fileId, 1);
+    state.awaiting.add(session.fileId);
   }
   return loaded.open.map(({ session }) => session.fileId);
 };
@@ -89,13 +91,18 @@ export const startAfter = (
  * Alt ist sie auch, wenn die offene Sitzung ganz gespeichert ist und nach einem Neustart noch auf ihre
  * Editoren wartet (`awaiting`): Der Kopie kann eine Änderung fehlen, oder sie hält Ungesendetes, das
  * nicht im Protokoll steht. Sobald jemand teilnimmt, der bearbeiten darf, zählt ihr Index wie sonst.
+ * Nimmt niemand sonst teil, der bearbeiten darf, ist aus einer ganz gespeicherten Sitzung auch eine
+ * Kopie alt, der eine Änderung fehlt: Niemand speicherte das ganze Protokoll danach noch einmal.
  */
 export const isOld = (
   open: Session | undefined,
   last: Ended | undefined,
   awaiting: boolean,
   save: SessionSave,
-): boolean =>
-  open
-    ? open.baseVersion !== save.baseVersion || (awaiting && !hasUnsavedChanges(open))
-    : last?.baseVersion === save.baseVersion;
+): boolean => {
+  if (!open) return last?.baseVersion === save.baseVersion;
+  if (open.baseVersion !== save.baseVersion) return true;
+  if (hasUnsavedChanges(open)) return false;
+  const edited = open.participants.some(({ view }) => !view);
+  return awaiting || (!edited && save.index < open.changes.length);
+};
