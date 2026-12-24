@@ -68,7 +68,7 @@ export const ConvertPage = ({ file, name, onClose }: ConvertPageProps) => {
         </p>
       )}
       <div className="flex gap-2">
-        <Button variant="primary" disabled={busy} onClick={() => void convert()}>
+        <Button variant="primary" busy={busy} onClick={() => void convert()}>
           {busy ? m.convert_page_converting() : m.convert_page_open_as({ to: plan.to })}
         </Button>
         <Button variant="ghost" onClick={onClose}>

@@ -193,7 +193,7 @@ export const EditorHeader = ({
             {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
           </Button>
           {!readOnly && (
-            <Button variant="primary" disabled={!ready || saving} onClick={save}>
+            <Button variant="primary" disabled={!ready} busy={saving} onClick={save}>
               <Save size={15} />
               <ButtonLabel>{m.common_save()}</ButtonLabel>
             </Button>

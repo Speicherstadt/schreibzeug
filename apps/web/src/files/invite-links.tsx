@@ -72,7 +72,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
         <Button
           variant="outline"
           className={`ml-auto ${TOUCH_SIZE}`}
-          disabled={create.isPending}
+          busy={create.isPending}
           onClick={() => create.mutate()}
         >
           <Link2 size={15} />
@@ -111,7 +111,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
                 variant="ghost"
                 className={TOUCH_SIZE}
                 aria-label={m.invite_links_delete()}
-                disabled={remove.isPending}
+                busy={remove.isPending}
                 onClick={() => remove.mutate(link.token)}
               >
                 <X size={15} />

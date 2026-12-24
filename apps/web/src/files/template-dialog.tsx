@@ -156,7 +156,7 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
         )}
         <div className="flex justify-end gap-2">
           <Button onClick={close}>{m.common_cancel()}</Button>
-          <Button type="submit" variant="primary" disabled={!choice || busy}>
+          <Button type="submit" variant="primary" disabled={!choice} busy={busy}>
             {m.template_dialog_create_open()}
           </Button>
         </div>

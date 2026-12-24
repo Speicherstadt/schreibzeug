@@ -61,7 +61,7 @@ export const VersionBar = ({ file, number }: { file: FileNode; number: number })
             variant="primary"
             className={TOUCH_SIZE}
             aria-describedby={hint}
-            disabled={restore.isPending}
+            busy={restore.isPending}
             onClick={() => restore.mutate([number], { onSuccess: () => void toCurrent(number) })}
           >
             {m.version_bar_restore()}

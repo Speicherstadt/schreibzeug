@@ -57,7 +57,7 @@ const ProviderSignIn = ({ name, redirect }: { name: string; redirect: string | u
   };
   return (
     <div className="flex flex-col gap-2">
-      <Button disabled={busy} onClick={() => void signIn()}>
+      <Button busy={busy} onClick={() => void signIn()}>
         {m.login_page_sign_in_with({ name })}
       </Button>
       {error && (
@@ -167,7 +167,7 @@ export const LoginPage = ({
               {error}
             </p>
           )}
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button type="submit" variant="primary" busy={busy}>
             {signingUp ? m.login_page_sign_up() : m.login_page_sign_in()}
           </Button>
         </form>

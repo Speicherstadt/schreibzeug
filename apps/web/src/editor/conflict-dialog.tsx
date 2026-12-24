@@ -30,7 +30,7 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, onClose }: Conflict
       <div className="flex flex-wrap justify-end gap-2">
         <Button
           variant="outline"
-          disabled={busy}
+          busy={busy}
           onClick={async () => {
             setBusy(true);
             setFailure(null);
@@ -42,7 +42,7 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, onClose }: Conflict
         >
           {m.conflict_dialog_save_copy()}
         </Button>
-        <Button variant="primary" disabled={busy} onClick={onReload}>
+        <Button variant="primary" busy={busy} onClick={onReload}>
           {m.conflict_dialog_reload()}
         </Button>
       </div>

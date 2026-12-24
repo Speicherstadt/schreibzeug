@@ -96,9 +96,14 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
                   ? m.recipients_dialog_open_folder({ name: node.name })
                   : m.recipients_dialog_choose({ name: node.name })
               }
-              disabled={busy}
-              onClick={() => (node.kind === "folder" ? setFolderId(node.id) : fromFiles(node))}
-              className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)]"
+              // Wie `busy` am Button: gesperrt, aber der Fokus bleibt.
+              aria-disabled={busy || undefined}
+              onClick={() => {
+                if (busy) return;
+                if (node.kind === "folder") setFolderId(node.id);
+                else fromFiles(node);
+              }}
+              className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)] aria-disabled:opacity-40"
             >
               {node.kind === "folder" ? (
                 <Folder size={16} className="shrink-0 text-[var(--muted-foreground)]" aria-hidden />
@@ -114,7 +119,7 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
         ))}
       </ul>
       <div>
-        <Button variant="ghost" disabled={busy} onClick={() => input.current?.click()}>
+        <Button variant="ghost" busy={busy} onClick={() => input.current?.click()}>
           <Upload size={14} />
           {m.recipients_dialog_from_computer()}
         </Button>

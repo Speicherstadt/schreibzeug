@@ -83,7 +83,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                       : m.versions_dialog_keep({ number: String(version.number) })
                   }
                   aria-pressed={version.kept}
-                  disabled={keep.isPending}
+                  busy={keep.isPending}
                   onClick={() => keep.mutate([version.number, !version.kept])}
                 >
                   {version.kept ? <PinOff size={15} /> : <Pin size={15} />}
@@ -93,7 +93,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                 <Button
                   variant="ghost"
                   aria-label={m.versions_dialog_restore({ number: String(version.number) })}
-                  disabled={restore.isPending}
+                  busy={restore.isPending}
                   onClick={async () => {
                     const restored = await restore.mutateAsync([version.number]);
                     onRestored?.(restored);

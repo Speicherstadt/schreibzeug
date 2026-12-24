@@ -78,7 +78,8 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         </Button>
         <Button
           variant="primary"
-          disabled={folderId === node.parentId || move.isPending}
+          disabled={folderId === node.parentId}
+          busy={move.isPending}
           onClick={async () => {
             await move.mutateAsync([folderId]);
             succeeded();

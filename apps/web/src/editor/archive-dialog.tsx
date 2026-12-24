@@ -123,10 +123,10 @@ const ArchiveForm = ({ onClose, name, archiveName, onArchive }: Omit<ArchiveDial
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={onClose} disabled={step !== null}>
+        <Button variant="ghost" onClick={onClose} busy={step !== null}>
           {m.common_cancel()}
         </Button>
-        <Button variant="primary" type="submit" disabled={step !== null || nothing}>
+        <Button variant="primary" type="submit" disabled={nothing} busy={step !== null}>
           {step ? m.archive_dialog_running() : m.archive_dialog_confirm()}
         </Button>
       </div>

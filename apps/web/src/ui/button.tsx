@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, Ref } from "react";
+import type { ButtonHTMLAttributes, MouseEvent, Ref } from "react";
 import { FOCUS_RING } from "./focus-ring";
 
 type Variant = "primary" | "outline" | "ghost" | "toggle";
@@ -23,12 +23,34 @@ export const TOUCH_SIZE = "max-sm:h-11 max-sm:min-w-11";
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
+  /**
+   * Seine Anfrage läuft: gesperrt für Klick, Tastatur und Absenden (auch Enter im Textfeld klickt ihn).
+   * Anders als mit `disabled` behält er den Fokus, etwa für den nächsten Versuch nach einem Fehler.
+   */
+  busy?: boolean | undefined;
   ref?: Ref<HTMLButtonElement>;
 };
 
 /** Wie ein Knopf aussehen, etwa für einen Link, der wie eine Aktion wirkt. */
 export const buttonClass = (variant: Variant = "outline"): string => `${base} ${variants[variant]}`;
 
-export const Button = ({ variant = "outline", className = "", type = "button", ...props }: ButtonProps) => (
-  <button type={type} className={`${buttonClass(variant)} ${className}`} {...props} />
+const preventClick = (event: MouseEvent) => event.preventDefault();
+
+export const Button = ({
+  variant = "outline",
+  className = "",
+  type = "button",
+  busy = false,
+  onClick,
+  "aria-disabled": ariaDisabled,
+  ...props
+}: ButtonProps) => (
+  <button
+    type={type}
+    // `!`, weil `hover:opacity-90` sonst gewänne; `pointer-events-none` nähme beim Klick den Fokus.
+    className={`${buttonClass(variant)} ${busy ? "opacity-40!" : ""} ${className}`}
+    aria-disabled={busy || ariaDisabled}
+    onClick={busy ? preventClick : onClick}
+    {...props}
+  />
 );
