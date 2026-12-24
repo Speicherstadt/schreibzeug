@@ -36,14 +36,14 @@ export type AgentDeps = {
 const baseName = (name: string) => (name.lastIndexOf(".") > 0 ? name.slice(0, name.lastIndexOf(".")) : name);
 
 /**
- * Die Änderung ist gemacht, aber keine Version: Der Assistent soll es wissen und sie nicht noch einmal
- * machen. Der Editor speichert später von selbst, wenn es wieder geht (use-document-save.ts).
+ * Was der Auftrag ergab, wenn das Speichern danach scheiterte: Der Assistent soll es wissen und den
+ * Auftrag nicht wiederholen. Der Editor speichert von selbst, sobald es geht (use-document-save.ts).
  */
-const NOT_STORED: AgentOutcome = {
+const notStored = ({ text }: AgentOutcome): AgentOutcome => ({
   ok: false,
   // i18n-ignore: a reply to the agent (data, see below)
-  text: "Die Änderung steht im offenen Dokument, ist aber nicht gespeichert: Das Speichern ist gescheitert. Mach sie nicht noch einmal; der Editor versucht das Speichern von selbst wieder, und die Person sieht den Grund in der Statuszeile.",
-};
+  text: `${text} Das Speichern ist aber gescheitert: Offene Änderungen stehen im Dokument, sind aber noch nicht gespeichert. Wiederhole den Auftrag nicht; der Editor speichert sie von selbst, sobald es geht. Den Grund sieht die Person in der Statuszeile.`,
+});
 
 /**
  * An assistant's jobs for the open document (plan "MCP-Server", phase 4): the tab takes them over
@@ -101,7 +101,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
         command as AgentCommand,
       );
       // A change is stored right away, so it is a version of its own the person can go back to.
-      return outcome.ok && command.type !== "outline" && !(await save()) ? NOT_STORED : outcome;
+      return outcome.ok && command.type !== "outline" && !(await save()) ? notStored(outcome) : outcome;
     },
     [editor, kind, name, onCreateFile, save],
   );
