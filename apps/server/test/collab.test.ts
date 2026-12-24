@@ -20,6 +20,9 @@ const auth = (user: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+/** Wer nur ansieht, kommt immer gleich hinein; ein zweiter Bearbeiter wartet (collab-join.test.ts). */
+const viewer = (user: string) => auth(user, { mode: "view" });
+
 /** A save that stored the first `index` changes, as its upload tells the hub (hub.ts `stored`). */
 const STORED = "test:stored";
 const stored = (index: number): [string, Record<string, unknown>] => ["", { type: STORED, index }];
@@ -130,7 +133,7 @@ describe("collaboration session", () => {
   });
 
   it("tells someone joining later how much is stored", () => {
-    const { log } = run([["a", auth("anna")], change("a", ["c1"]), stored(1), ["b", auth("ben")]]);
+    const { log } = run([["a", auth("anna")], change("a", ["c1"]), stored(1), ["b", viewer("ben")]]);
     expect(log[3]?.out.at(-1)?.message).toEqual({
       type: "schreibzeug:saved",
       index: 1,
@@ -205,7 +208,7 @@ describe("collaboration session", () => {
     const { log } = run([
       ["a", auth("anna")],
       ["a", { type: "saveChanges", changes: '["c1"]', startSaveChanges: true, endSaveChanges: true }],
-      ["b", auth("ben")],
+      ["b", viewer("ben")],
     ]);
     expect(log[2]?.out[0]?.message).toMatchObject({ type: "authChanges", changes: [{ change: '"c1"' }] });
     expect(log[2]?.out[1]?.message).toMatchObject({ indexUser: 2 });
@@ -480,6 +483,7 @@ describe("collaboration hub", () => {
 
     const b = await join(BEN);
     hub.message(b.id, auth("ben"));
+    hub.message(back.id, { type: "unLockDocument", unlock: true }); // Annas Engine stellt um
     expect(b.messages.find((m) => m.type === "authChanges")?.changes).toMatchObject([{ change: '"c1"' }]);
   });
 

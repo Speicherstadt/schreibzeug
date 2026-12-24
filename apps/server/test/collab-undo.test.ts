@@ -48,6 +48,8 @@ const typedAndSaved = async (changes: string[]) => {
 describe("Rückgängig nach dem Speichern", () => {
   it("sagt allen, dass die neueste Version nicht mehr zum Protokoll passt, bis eine sie ersetzt", async () => {
     const anna = await typedAndSaved(["a1", "a2"]);
+    // Ben sieht nur zu: Solange Anna allein bearbeitet, kürzt ihre Engine das Protokoll.
+    s.setAccess((_file, user) => ({ version: 6, role: user === BEN.id ? "view" : "edit" }));
     const ben = await s.join(file, BEN);
     s.hub.message(anna.id, undoTo(0));
     expect(last(anna.messages, "unSaveLock")).toMatchObject({ syncChangesIndex: 0 });

@@ -4,11 +4,14 @@ import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
   createFile,
+  credentialsFor,
   expectEditorReady,
   openAs,
   openDocument,
   openFileId,
   openOwnFolder,
+  save,
+  signIn,
   storedDocx,
   storedXml,
   upload,
@@ -234,6 +237,45 @@ for (const editor of [word, sheet]) {
     await expectStored(page, async () => !(await has("Weg")));
     await expectQuiet(page, fileId);
     expect(await has("Weg")).toBe(false);
+  });
+}
+
+for (const editor of [word, sheet, slides, pdf]) {
+  test(`${editor.name}, wer direkt nach dem Rückgängig dazukommt, hat dasselbe Dokument`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { errors, has } = await typedAndStored(editor, page, testInfo);
+    // Bens Engine meldet sich an, sobald Anna geklickt hat: Ihre sendet das Rückgängig erst später.
+    const undone = Promise.withResolvers<void>();
+    const joining = Promise.withResolvers<void>();
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await context.routeWebSocket(/\/api\/collab\//, (socket) => {
+      const server = socket.connectToServer();
+      socket.onMessage(async (message) => {
+        if ((JSON.parse(String(message)) as { type: string }).type === "auth") {
+          joining.resolve();
+          await undone.promise;
+        }
+        server.send(message);
+      });
+    });
+    const ben = await context.newPage();
+    await signIn(ben, credentialsFor(testInfo));
+    const benErrors = collectErrors(ben);
+    await ben.goto(page.url());
+    await joining.promise;
+    await button(page, "Rückgängig");
+    undone.resolve();
+    await expectEditorReady(ben, benErrors);
+
+    // Ein Speichern hält genau die Kopie dessen, der speichert.
+    for (const someone of [page, ben]) {
+      await someone.bringToFront();
+      await save(someone);
+      expect(await has("Weg")).toBe(false);
+    }
+    expect(engineErrors([...errors, ...benErrors])).toEqual([]);
   });
 }
 
