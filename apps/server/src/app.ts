@@ -15,6 +15,7 @@ import type { ArchiveConfig } from "./config";
 import { archiveRoutes } from "./files/archive-routes";
 import { importRoutes } from "./files/import-routes";
 import { type FilesDeps, filesRoutes, invitationRoutes } from "./files/routes";
+import { trashRoutes } from "./files/trash-routes";
 import { failedHealthChecks } from "./health";
 import { authBodyLimit, defaultBodyLimit } from "./limits";
 import { type AuthEnv, requireSession } from "./session/context";
@@ -115,6 +116,7 @@ export const createApp = ({
       }),
     )
     .route("/", filesRoutes({ ...deps, relay: collab?.hub, onAccessChange: sockets.accessChanged }))
+    .route("/", trashRoutes({ db: deps.db, onAccessChange: sockets.accessChanged }))
     .route(
       "/",
       importRoutes({ ...deps, importOrigins, ...(importTimeoutMs === undefined ? {} : { importTimeoutMs }) }),

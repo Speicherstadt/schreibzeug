@@ -86,7 +86,7 @@ const ChangeForm = () => {
         {m.password_section_change()}
       </Button>
       {error && (
-        <p id={errorId} role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p id={errorId} role="alert" className="m-0 text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
@@ -117,7 +117,7 @@ export const PasswordSection = () => {
         )}
       </div>
       {hasPassword.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {hasPassword.error.message}
         </p>
       )}

@@ -68,7 +68,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         ))}
       </ul>
       {move.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(move.error)}
         </p>
       )}

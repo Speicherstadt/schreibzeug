@@ -226,6 +226,48 @@ test("adds a note to a page and draws on it", async ({ page }, testInfo) => {
   expect(engineErrors(errors)).toEqual([]);
 });
 
+for (const { way, start } of [
+  { way: "the toolbar with the mouse", start: (page: Page) => tool(page, "Textfeld").click() },
+  { way: "the toolbar with the keyboard", start: (page: Page) => tool(page, "Textfeld").press("Enter") },
+  {
+    way: "the menu",
+    start: async (page: Page) => {
+      await page.getByRole("menubar").getByRole("menuitem", { name: "Kommentieren", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Textfeld", exact: true }).click();
+    },
+  },
+  {
+    way: "the menu with the keyboard",
+    start: async (page: Page) => {
+      await page
+        .getByRole("menubar")
+        .getByRole("menuitem", { name: "Kommentieren", exact: true })
+        .press("ArrowDown");
+      await page.getByRole("menuitem", { name: "Textfeld", exact: true }).press("Enter");
+    },
+  },
+]) {
+  test(`types into a new text box right away, from ${way}`, async ({ page }, testInfo) => {
+    const { errors, fileId } = await openFormular(page, testInfo);
+    await start(page);
+    await page.keyboard.type("Anna Berger, Musterstrasse 12, 20457 Hamburg");
+    // F6 führt auch aus dem Textfeld wieder zu den Menüs (#226).
+    await page.keyboard.press("F6");
+    await expect(
+      page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }),
+    ).toBeFocused();
+    await save(page);
+
+    const boxes = annotations(await storedPdf(page, fileId), 0).filter(
+      ({ subtype }) => subtype === "FreeText",
+    );
+    expect(boxes).toEqual([
+      { subtype: "FreeText", contents: "Anna Berger, Musterstrasse 12, 20457 Hamburg" },
+    ]);
+    expect(engineErrors(errors)).toEqual([]);
+  });
+}
+
 test("highlights text with the marker", async ({ page }, testInfo) => {
   const { errors, fileId } = await openFormular(page, testInfo);
 
