@@ -83,6 +83,10 @@ const LinkBox = ({ name, link, onClose }: { name: string; link: ResetLink; onClo
 const activeAdmins = (list: ManagedAccount[]): number =>
   list.filter((entry) => entry.role === "admin" && !entry.locked).length;
 
+/** Ob der Fokus mit dem Konto geht. Wer den Dialog geschlossen hat und anderswo tippt, behält ihn. */
+const isFocusLeaving = (email: string): boolean =>
+  Boolean(document.activeElement?.closest(`dialog, [data-account="${CSS.escape(email)}"]`));
+
 const Failure = ({ error }: { error: Error | null }) =>
   error && (
     <p role="alert" className="m-0 text-sm text-[var(--danger)]">
@@ -147,11 +151,11 @@ export const AccountsSection = () => {
     onSuccess: (_value, chosen) => setSaid(doneText(chosen)),
     onSettled: refresh,
   });
-  const remove = useDeleteAccount(({ id, name }) => {
+  const remove = useDeleteAccount(({ id, name, email }) => {
     // Das eigene Konto gibt es nicht mehr: Abmelden räumt das Cookie weg und führt zur Anmeldung.
     if (id === me.id) return void signOut();
     // Die Zeile geht mit der Liste; der Fokus bliebe sonst im Nichts.
-    focusLater(() => section.current);
+    if (isFocusLeaving(email)) focusLater(() => section.current);
     setDeleting(null);
     setSaid(m.accounts_section_deleted_done({ name }));
     refresh();
@@ -165,7 +169,7 @@ export const AccountsSection = () => {
   };
   const act = (entry: ManagedAccount, action: AccountAction) => {
     if (action.kind === "delete") {
-      remove.reset();
+      remove.forget();
       return setDeleting(planFor(entry));
     }
     const chosen = { entry, action };
@@ -185,7 +189,7 @@ export const AccountsSection = () => {
         </h2>
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_hint()}</p>
       </div>
-      <p role="status" className="m-0 text-sm">
+      <p role="status" className="m-0 break-words text-sm">
         {said}
       </p>
       <Failure error={run.error} />

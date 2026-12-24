@@ -24,6 +24,8 @@ const requestOf = (
   return to === "" ? null : { action: "transfer", to };
 };
 
+type Request = { entry: ManagedAccount; files: DeleteAccount["files"] };
+
 const confirmLabel = ({ files }: DeletePlan, contents: AccountContents | undefined): string => {
   if (!contents || contents.files === 0) return m.delete_account_dialog_confirm();
   return files === "delete"
@@ -134,10 +136,13 @@ const FilesChoice = ({
   </fieldset>
 );
 
-/** Was mit dem Konto selbst geschieht; mit Kontext als Anmeldung auch, dass die Person wiederkommen kann. */
-const consequenceOf = (self: boolean, provider: string | undefined): string =>
+/**
+ * Was mit dem Konto selbst geschieht, mit der Adresse, denn Namen gibt es mehrfach; mit Kontext als
+ * Anmeldung auch, dass die Person wiederkommen kann.
+ */
+const consequenceOf = (email: string, self: boolean, provider: string | undefined): string =>
   [
-    self ? m.delete_account_dialog_self() : m.delete_account_dialog_person(),
+    self ? m.delete_account_dialog_self({ email }) : m.delete_account_dialog_person({ email }),
     ...(provider && !self ? [m.delete_account_dialog_provider({ provider })] : []),
   ].join(" ");
 
@@ -152,10 +157,9 @@ const DELETE_KEY = ["admin", "account-delete"];
 export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => void) => {
   const { accounts } = useFiles();
   const queryClient = useQueryClient();
-  const remove = useMutation({
+  const { mutate, error, isPending, reset } = useMutation({
     mutationKey: DELETE_KEY,
-    mutationFn: ({ entry, files }: { entry: ManagedAccount; files: DeleteAccount["files"] }) =>
-      accounts.remove(entry.id, files),
+    mutationFn: ({ entry, files }: Request) => accounts.remove(entry.id, files),
     onSuccess: (_value, { entry }) => onDeleted(entry),
     onError: (_error, { entry }) =>
       Promise.all([
@@ -163,11 +167,17 @@ export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => void) => 
         queryClient.invalidateQueries({ queryKey: accountKeys.all }),
       ]),
   });
-  const start = (chosen: { entry: ManagedAccount; files: DeleteAccount["files"] }) => {
-    // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für den zweiten Klick zu spät.
-    if (!queryClient.isMutating({ mutationKey: DELETE_KEY })) remove.mutate(chosen);
+  // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für einen zweiten Klick oder ein
+  // Escape gleich nach dem ersten zu spät.
+  const isRunning = () => queryClient.isMutating({ mutationKey: DELETE_KEY }) > 0;
+  const start = (request: Request) => {
+    if (!isRunning()) mutate(request);
   };
-  return { ...remove, start };
+  /** Vergisst den letzten Fehler, aber keinen, der noch kommt. */
+  const forget = () => {
+    if (!isRunning()) reset();
+  };
+  return { start, forget, error, isPending };
 };
 
 /**
@@ -195,24 +205,30 @@ export const DeleteAccountDialog = ({
   const contents = useQuery({ ...accounts.contents(plan?.entry.id ?? ""), enabled: plan !== null });
   const files = plan && requestOf(plan, contents.data);
   const error = remove.error ?? contents.error;
+  /** Ein gelesener Fehler geht mit; auf der Seite steht nur, was erst nach dem Schließen scheitert. */
+  const change = (next: DeletePlan | null) => {
+    remove.forget();
+    onChange(next);
+  };
   return (
     <ConfirmDialog
       asked={
         plan && {
           title: m.delete_account_dialog_title({ name: plan.entry.name }),
-          text: consequenceOf(self, info.mode === "server" ? info.oidc?.name : undefined),
+          text: consequenceOf(plan.entry.email, self, info.mode === "server" ? info.oidc?.name : undefined),
           confirm: confirmLabel(plan, contents.data),
         }
       }
       wide
       ready={files !== null && !remove.isPending && !contents.isFetching}
       failure={error ? messageOf(error) : undefined}
-      onCancel={() => onChange(null)}
+      pending={remove.isPending ? m.delete_account_dialog_pending() : ""}
+      onCancel={() => change(null)}
       onConfirm={() => plan && files && remove.start({ entry: plan.entry, files })}
     >
       {!contents.isError && <Contents contents={contents.data} />}
       {plan && contents.data && contents.data.files > 0 && (
-        <FilesChoice plan={plan} contents={contents.data} recipients={recipients} onChange={onChange} />
+        <FilesChoice plan={plan} contents={contents.data} recipients={recipients} onChange={change} />
       )}
     </ConfirmDialog>
   );
