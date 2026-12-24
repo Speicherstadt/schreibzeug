@@ -182,6 +182,20 @@ test.describe("menus of the presentation", () => {
     );
   });
 
+  test("replaces all right after typing, before the search has run", async ({ page }, testInfo) => {
+    await openVortrag(page, testInfo);
+    await page.getByTestId("engine-frame").click({ position: { x: 100, y: 80 } });
+    await page.keyboard.press("Control+h");
+    const bar = page.getByRole("search", { name: "Suchen und ersetzen" });
+    await bar.getByLabel("Ersetzen durch").fill("Depot");
+    await bar.getByLabel("Suchen", { exact: true }).fill("Lager");
+    await bar.getByRole("button", { name: "Alle ersetzen" }).click();
+    await expect(bar.getByTestId("search-result")).toHaveText(/^\d+ ersetzt$/);
+    // The waiting search would have overwritten it with "Keine Treffer" after 300 ms.
+    await page.waitForTimeout(600);
+    await expect(bar.getByTestId("search-result")).toHaveText(/^\d+ ersetzt$/);
+  });
+
   test("finds text on the slides and downloads them as a PDF", async ({ page }, testInfo) => {
     await openVortrag(page, testInfo);
     await page.getByTestId("engine-frame").click({ position: { x: 100, y: 80 } });

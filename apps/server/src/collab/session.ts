@@ -7,6 +7,7 @@
  * The messages are the ones sdkjs speaks with the Document Server (sdkjs common/docscoapi.js
  * `_onServerMessage`, server DocService/sources/DocsCoServer.js); docs/collaboration.md lists them.
  */
+import type { CollabMessage } from "@schreibzeug/files-api";
 import { dropMessage, ENGINE_CLOSE, withinLimits } from "./limits";
 import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "./locks";
 
@@ -92,8 +93,18 @@ const issue = (session: Session, entry: Issued): Issued[] => [
 /** Whether the log holds changes no stored version has: the session must not end yet. */
 export const hasUnsavedChanges = (session: Session): boolean => session.savedIndex < session.changes.length;
 
+/** Our first message to a new connection: the version to open and the session's key. */
+export const sessionMessage = ({ baseVersion, key }: Session): CollabMessage => ({
+  type: "schreibzeug:session",
+  baseVersion,
+  key,
+});
+
 /** Our message telling everyone how much of the log is stored in a version. */
-const savedMessage = (session: Session) => ({ type: "schreibzeug:saved", index: session.savedIndex });
+const savedMessage = (session: Session): CollabMessage => ({
+  type: "schreibzeug:saved",
+  index: session.savedIndex,
+});
 
 /**
  * A client stored the document as a new version holding the first `index` changes of the log (told
