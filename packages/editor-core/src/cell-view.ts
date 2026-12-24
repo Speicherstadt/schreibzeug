@@ -9,10 +9,11 @@ const currentPercent = (api: CellEngineApi) => Math.round(api.asc_getZoom() * 10
 
 /**
  * Clipboard and zoom of the spreadsheet (cell/api.js asc_Copy, asc_Cut, asc_Paste; asc_getZoom and
- * asc_setZoom take a factor, 1 for 100 %). A sheet has no page to fit.
+ * asc_setZoom take a factor, 1 for 100 %). A sheet has no page to fit. The frame gets the focus first (view.ts).
  */
-export const createCellViewCommands = (api: CellEngineApi): ViewCommands => ({
+export const createCellViewCommands = (api: CellEngineApi, win: Pick<Window, "focus">): ViewCommands => ({
   clipboard: (action) => {
+    win.focus();
     const done = action === "copy" ? api.asc_Copy() : action === "cut" ? api.asc_Cut() : api.asc_Paste();
     return done !== false;
   },

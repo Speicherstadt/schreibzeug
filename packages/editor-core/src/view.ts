@@ -29,9 +29,13 @@ export const clampZoom = (percent: number): number =>
 /**
  * word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. Paste may read the
  * clipboard asynchronously and returns undefined then; only an explicit false means refused.
+ * Vorher bekommt der Frame den Fokus: Nach einem Klick ins Menü liegt er auf der Seite, der Browser lässt nur das
+ * Dokument mit Fokus in die Zwischenablage schreiben (W3C Clipboard API, 11.2), und die Engine verschweigt die
+ * Ablehnung (common/clipboard_base.js Copy_New); „Ausschneiden“ löschte den Text trotzdem.
  */
-export const createViewCommands = (api: ViewApi): ViewCommands => ({
+export const createViewCommands = (api: ViewApi, win: Pick<Window, "focus">): ViewCommands => ({
   clipboard: (action) => {
+    win.focus();
     const done = action === "copy" ? api.Copy() : action === "cut" ? api.Cut() : api.Paste();
     return done !== false;
   },

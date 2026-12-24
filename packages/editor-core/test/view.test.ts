@@ -5,7 +5,8 @@ import { createFakeEngine } from "./fake-engine";
 const setup = () => {
   const engine = createFakeEngine();
   const api = new engine.window.Asc.asc_docs_api({});
-  return { commands: createViewCommands(api), calls: engine.api().calls };
+  const { calls } = engine.api();
+  return { commands: createViewCommands(api, { focus: () => calls.push(["focus"]) }), calls };
 };
 
 describe("view commands", () => {
@@ -14,7 +15,15 @@ describe("view commands", () => {
     expect(commands.clipboard("copy")).toBe(true);
     expect(commands.clipboard("cut")).toBe(true);
     expect(commands.clipboard("paste")).toBe(false);
-    expect(calls.slice(-3).map(([name]) => name)).toEqual(["Copy", "Cut", "Paste"]);
+    // Ohne Fokus im Frame lehnt der Browser das Schreiben ab.
+    expect(calls.slice(-6).map(([name]) => name)).toEqual([
+      "focus",
+      "Copy",
+      "focus",
+      "Cut",
+      "focus",
+      "Paste",
+    ]);
   });
 
   it("zooms within the range the menus offer", () => {

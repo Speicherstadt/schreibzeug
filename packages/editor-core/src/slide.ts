@@ -183,7 +183,7 @@ const slideBinding: EditorBinding<
         options.user,
         () => new win.Asc.asc_CCommentData(null),
       ),
-      view: createViewCommands(api),
+      view: createViewCommands(api, win),
       search: createSearchCommands(
         api,
         () => new win.AscCommon.CSearchSettings(),

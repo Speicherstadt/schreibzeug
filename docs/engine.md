@@ -364,8 +364,10 @@ running source code that the AGPL requires (`src/editor/help-dialogs.tsx`).
 
 Cut, copy and paste from a menu go through the engine (`common/clipboard_base.js`
 `Button_Copy`, `Button_Cut`, `Button_Paste`), which uses the asynchronous Clipboard API; the frame allows
-this (`allow="clipboard-read; clipboard-write"`). If the browser refuses, the entry answers with `false`,
-and the app tells you which keys you can use, like web-apps.
+this (`allow="clipboard-read; clipboard-write"`). The frame gets the focus first (`src/view.ts`): after a
+click in a menu it is on the page, a browser lets only the document with the focus write, and the engine
+drops the refusal (`Copy_New`). Where the browser does not allow it at all, as with paste, the entry answers
+with `false`, and the app tells you which keys you can use, like web-apps.
 
 ## Scrolling on a touch screen { #touch-scrolling }
 
