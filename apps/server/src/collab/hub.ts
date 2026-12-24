@@ -3,6 +3,7 @@ import { CHANGING, withUser } from "./incoming";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
 import { accepts, endedOf, isOld, restoreLoaded, startAfter } from "./restart";
+import { forOutsider } from "./saved-log";
 import {
   disconnect,
   hasUnsavedChanges,
@@ -54,6 +55,19 @@ const unrefTimer = (run: () => void, ms: number) => {
   const timer = setTimeout(run, ms) as unknown as { unref?: () => void };
   timer.unref?.();
   return () => clearTimeout(timer as unknown as number);
+};
+
+/**
+ * Sendet einer Verbindung, was sie von einer Nachricht aus dem Schritt von `from` bekommt: was andere
+ * auslösen, ganz nur, wer in der Sitzung ist (saved-log.ts `forOutsider`).
+ */
+const telling = (session: Session | undefined, from: string) => {
+  const joined = new Set(session?.participants.map(({ connectionId }) => connectionId));
+  return ({ to, message }: Outgoing, id: string, send: Send): void => {
+    if (to === "self" ? id !== from : to === "others" && id === from) return;
+    const heard = to === "self" || joined.has(id) ? message : forOutsider(message);
+    if (heard) send(heard);
+  };
 };
 
 /** Closes one connection's socket. */
@@ -116,12 +130,8 @@ export const createHub = ({
     [...connections.entries()].filter(([, connection]) => connection.fileId === fileId);
 
   const deliver = (fileId: string, from: string, out: Outgoing[]) => {
-    for (const { to, message } of out) {
-      for (const [id, connection] of membersOf(fileId)) {
-        const wanted = to === "all" || (to === "self" ? id === from : id !== from);
-        if (wanted) connection.send(message);
-      }
-    }
+    const tell = telling(sessions.get(fileId), from);
+    for (const next of out) for (const [id, { send }] of membersOf(fileId)) tell(next, id, send);
   };
 
   const apply = (
@@ -341,7 +351,7 @@ export const createHub = ({
       saveDone(fileId);
       if (!isFrom(sessions.get(fileId), save)) return;
       storedAt.set(fileId, version);
-      apply(fileId, "", (session) => markSaved(session, save.index));
+      apply(fileId, "", (session) => markSaved(session, save));
     },
 
     /** A save begun stored nothing (it failed). */

@@ -189,4 +189,29 @@ test.describe("search", () => {
     // Die Bestätigung steht in der Zeile über der Tabelle und ginge sonst mit ihr verloren.
     await expect(page.getByTestId("node-table-status")).toContainText("Lieferschein");
   });
+
+  test("keeps the hits and the confirmation when they cannot be loaded again after an action", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Lieferschein 1");
+    await createFolder(page, "Lieferschein 2");
+    await page.goto("/search?q=lieferschein");
+    await expect(row(page, "Lieferschein 2")).toBeVisible();
+    await page.route("**/api/search?*", (route) =>
+      route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }),
+    );
+    await rowAction(page, "Lieferschein 1", "In den Papierkorb");
+    await expect(page.getByText("Gestört.")).toBeVisible();
+    await expect(row(page, "Lieferschein 2")).toBeVisible();
+    await expect(page.getByTestId("node-table-status")).toHaveText(
+      "„Lieferschein 1“ in den Papierkorb gelegt",
+    );
+
+    // Ein neuer Begriff, der scheitert, zeigt nicht die Treffer des alten.
+    await page.getByRole("searchbox", { name: "Dateien suchen" }).fill("Rechnung");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Rechnung");
+    await expect(page.getByText("Gestört.")).toBeVisible();
+    await expect(row(page, "Lieferschein 2")).toHaveCount(0);
+  });
 });

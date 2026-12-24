@@ -166,7 +166,7 @@ test("a link to reset the password works once", async ({ page, browser }, testIn
   await again.getByLabel("Neues Passwort wiederholen").fill("noch-ein-passwort!");
   await again.getByRole("button", { name: "Passwort festlegen" }).click();
   await expect(again.getByRole("alert")).toHaveText(
-    "Dieser Link gilt nicht (mehr). Bitte frag nach einem neuen.",
+    "Dieser Link gilt nicht (mehr). Hast du damit gerade ein Passwort festgelegt, melde dich damit an. Sonst frag nach einem neuen.",
   );
   // Keine Sackgasse: von hier zur Anmeldung.
   await again.getByRole("link", { name: "Zur Anmeldung" }).click();

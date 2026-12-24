@@ -23,7 +23,8 @@ limits that are described below.
   open a menu at its first item, up and down go through it, Home and End to the first
   and last, Escape back to the menu bar (`src/ui/menu-bar.tsx`, `src/ui/menu-keys.ts`).
 - **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as
-  in Word and LibreOffice. In the document, Tab is a tab (a cell, a form field), so
+  in Word and LibreOffice; after the engine failed, the notice stands in for the toolbar
+  ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was.
 - **After the search bar, a dialog, a menu or a toolbar button** the focus is back in the document, so
   typing goes on there; what was used with the keyboard keeps the focus or gets it back. On a touch screen
@@ -95,9 +96,16 @@ errors and of the address field's border and placeholder. It allows no Tailwind
 
 `e2e/field-errors.spec.ts` checks in three dialogs that an invalid field is described by its message, so
 that it is read out again on coming back to the field, and that main buttons and the current place in the
-navigation have a visible edge in forced colours (the contrast mode of the system). `e2e/trash.spec.ts`,
-`e2e/admin.spec.ts` and `e2e/account-delete.spec.ts` check the description and the focus of the questions,
-`e2e/sign-link.spec.ts` and `e2e/text.spec.ts` those of the two other dialogs.
+navigation have a visible edge in forced colours (the contrast mode of the system). `e2e/forced-colors.spec.ts`
+checks there that what is chosen, pressed or open can be told from the rest, that the focus on the chosen
+sheet and view can be seen, that the colours of the palette stay and that the main buttons of the desktop
+app's start page have an edge.
+
+`e2e/dialog-failures.spec.ts` checks the dialogs for names and for sharing when the server fails: the message is
+there, and again after a second try, but the field is marked as invalid only when what was typed is the reason.
+
+`e2e/trash.spec.ts`, `e2e/admin.spec.ts` and `e2e/account-delete.spec.ts` check the description and the focus of
+the questions, `e2e/sign-link.spec.ts` and `e2e/text.spec.ts` those of the two other dialogs.
 
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.

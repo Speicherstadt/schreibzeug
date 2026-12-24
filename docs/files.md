@@ -147,13 +147,17 @@ At the end of a row, *Share* is a button of its own for the owner on a server; e
 *Versions* and *Move to the trash*. In the trash a row has two buttons instead, *Restore* and *Delete
 for good*. A folder is neither downloaded nor copied. A line above the list
 names the copy, and says when it went into the user's own files because they may not add to the
-folder; moving to the trash and deleting for good are confirmed there too. When a row leaves the list
-this way or by being restored, the focus goes on to the next row, or after the last one to the note that
+folder; moving to another folder or to the trash, restoring and deleting for good are confirmed there too.
+When a row leaves the list this way, the focus goes on to the next row, or after the last one to the note that
 stands in place of the empty list.
 
 A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
-alert naming the entry, which stays in view while the list scrolls. It goes when it is closed, an
-action of a row that was started after the failure succeeds, the trash is emptied or another folder is opened.
+alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls, and
+goes when it is closed, when an action of a row (other than *Share* and *Versions*) or *Empty trash* that was
+started after the failure succeeds, or when another folder is opened. Closing it puts the focus on the row it
+was about, or else on the first one, or on the note of an empty list; after a
+failed *Empty trash*, on the trash page as a whole. A failed move says so in its dialog, unless the entry is
+gone by then: the dialog goes with its row.
 
 When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring
 (a version too) in the list fail at once and say so; an open dialog keeps what was typed or chosen, and
@@ -176,7 +180,8 @@ hits are shown like the other lists, with where each lies as the second line: fr
 or, for what others shared, from “Shared with me” down to its folder (`path` of
 `GET /search`, `apps/server/src/files/search.ts`, the same path as `GET /nodes` shows).
 A line under the title, which screen readers announce, says how many were found, or that only
-the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed.
+the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed. If the
+hits cannot be loaded again after an action, they stay below the error.
 Without a hit, a note in place of the list says that no name contains the term.
 A path too long for the screen is cut at its start, so the folder stays in view.
 Only names are searched, not what is in the files. The local server of the desktop app has
@@ -437,8 +442,8 @@ Templates: `apps/web/src/files/templates.test.ts` (which files count, the names)
 editor). `e2e/files.spec.ts` goes through the file list the way a person does.
 The trash: `apps/server/test/trash.test.ts` (deleting for good: who may, what goes and what stays,
 very deep folders, the time limit) and `e2e/trash.spec.ts` (the question, the focus, emptying, a
-restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus with
-a long list and several requests at once.
+restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus: with
+a long list, with several requests at once, after a failure is closed and after a move.
 `e2e/files-offline.spec.ts` takes the network away before each action: the message, and nothing sent once
 it is back.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),

@@ -1,4 +1,11 @@
-import { type Download, expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import {
+  type Browser,
+  type Download,
+  expect,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { unzipSync } from "fflate";
 import { documentXml } from "./docx";
 
@@ -133,6 +140,24 @@ export const expectEditorReady = async (page: Page, errors: string[]) => {
   if ((await status.getAttribute("data-status")) !== "ready") {
     throw new Error(`The document did not open: ${await status.textContent()}\n${errors.join("\n")}`);
   }
+};
+
+/**
+ * A second editor: a browser context of its own, signed in and opening the same file by its
+ * address: the same account on another device (sharing.spec.ts has two accounts).
+ */
+export const openAs = async (
+  browser: Browser,
+  url: string,
+  testInfo: TestInfo,
+): Promise<{ page: Page; errors: string[] }> => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await signIn(page, credentialsFor(testInfo));
+  const errors = collectErrors(page);
+  await page.goto(url);
+  await expectEditorReady(page, errors);
+  return { page, errors };
 };
 
 export const openDocument = async (page: Page, name: string, errors: string[]) => {

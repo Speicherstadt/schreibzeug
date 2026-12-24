@@ -58,7 +58,9 @@ new one twice. The page uses Better Auth's `POST /api/auth/change-password`; onl
 person's own password changes, with a session cookie only (neither a personal access token nor a
 token from Kontext will do), and the current password must be right. Guessing is limited like
 signing in: three tries in ten seconds per client. The new password follows the
-same rules as at sign-up (12 to 128 characters).
+same rules as at sign-up (12 to 128 characters). Without a network the change
+fails at once and is never sent later. If only the answer is lost, the message says that the new password may
+already hold. The same goes for setting one through a reset link.
 
 A changed password signs out every other device, whatever the request asks: the server sets
 `revokeOtherSessions` itself (`src/auth/auth.ts`), because whoever changes it because someone else
@@ -139,8 +141,8 @@ In the editor, the relay takes the role for each connection from the database. A
 `mode: "view"`, whatever the client says, and the relay discards whatever would change the document
 (`getLock`, `saveChanges`, `isSaveLock`, the save messages; DocsCoServer rejects the first
 three from viewers as well). The web app opens the file read-only
-(`put_Mode("view")`, `asc_setViewMode`), without toolbar and saving; with fast
-co-editing the engine is then a live viewer and shows the others' changes
+(`put_Mode("view")`, `asc_setViewMode`, for a PDF also `asc_setPdfViewer`), without toolbar and
+saving; with fast co-editing the engine is then a live viewer and shows the others' changes
 as they come.
 
 A viewer, and anyone looking at an [older version](files.md#looking-at-a-version), can still read the comments
