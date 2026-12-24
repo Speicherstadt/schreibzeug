@@ -263,6 +263,33 @@ The interface never calls the engine. `editor-core` translates engine events int
 | mark as saved | `SetUnchangedDocument()` | `asc_onDocumentModifiedChanged` |
 | – | – | `asc_onCountPages` |
 | – | – | `asc_onStartAction` / `asc_onEndAction` with `c_oAscAsyncAction.Disconnect`: `document.connected` |
+| – | – | `asc_onError` with `EditingError` (-25): `document.failed` ([below](#when-the-engine-fails)) |
+
+## When the engine fails { #when-the-engine-fails }
+
+The engine listens for errors in its frame that nobody caught (`common/apiBase.js`,
+`window.onerror` and `onunhandledrejection`). After the first one in an open document it reports
+`asc_onError` with `EditingError`, leaves the shared session and stays in view mode for good. While
+the document is still opening it reports the critical `ConvertationOpenError` instead, and the file
+does not open. After `EditingError` it does not start its
+`Disconnect` action, so `document.connected` stays true. Other errors that are not critical do not
+set this state; that the relay sends an engine away for good is a case of its own
+([Collaboration](collaboration.md#messages)).
+
+`document.failed` is then true until the file is opened again, and the editor becomes view-only:
+
+- It stores no version any more, on its own, with “Save” or Ctrl+S, for an assistant, or after text
+  recognition or a digital signature in a PDF. The copy lacks what others typed since, and as the
+  newest version it would take that away from them ([Collaboration](collaboration.md#when-an-engine-fails)).
+- A notice (`apps/web/src/editor/engine-failed-notice.tsx`) takes the toolbar's place, for people who
+  only view the file too. “Reload” opens the file again without loading the page; “Download copy”
+  gives what this editor holds, with what was still being typed into a cell or a field of a PDF: the
+  engine tells the error just before it goes to view mode, and `editor-core` ends that input then
+  (`src/engine-errors.ts`). Later the engine would drop it. Input the engine refuses, such as an
+  unfinished formula, is not in the copy. web-apps advises downloading a copy too, and locks editing
+  (`documenteditor/main` `Main.js`, `EditingError`).
+- The warning before closing the tab stays while something is not saved.
+- The sheet tabs still switch between the sheets; adding, renaming and deleting them is off.
 
 ## Builder scripts { #builder-scripts }
 
@@ -630,7 +657,7 @@ two ways (`apps/web/src/editor/print-pages.ts`):
 
 Ctrl+P is another key the engine leaves to its interface; it goes to the same place as
 Ctrl+F (`onShortcut`), as does Ctrl+S, which saves through the app (the engine's own `asc_Save` would
-talk to the Document Server). The document's images go along as `media/`, as described below.
+talk to the Document Server) and does nothing in a file that is view-only or whose engine failed. The document's images go along as `media/`, as described below.
 
 ## Images { #images }
 

@@ -104,6 +104,8 @@ export interface PdfDocument {
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
   mouseDownAnnot: { IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  /** Verlässt das Formular- oder Textfeld und übernimmt, was darin steht. */
+  BlurActiveObject(): void;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
   GetAnnotById(id: string): object | undefined;
   AddAnnotByProps(props: Record<string, unknown>): PdfAnnotation;

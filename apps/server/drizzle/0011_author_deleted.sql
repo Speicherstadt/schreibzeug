@@ -1,0 +1,1 @@
+ALTER TABLE `versions` ADD `author_deleted` integer DEFAULT false NOT NULL;
