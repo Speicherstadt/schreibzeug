@@ -95,12 +95,15 @@ describe("a typed name", () => {
       Irisch: "áéíóú",
       Maltesisch: "ċġħż",
       Niederländisch: "áäéëíïóöúü",
+      Katalanisch: "àçèéíïòóúü·",
     };
     for (const [language, small] of Object.entries(letters)) {
-      const { missing } = typedSignature(
+      const { strokes, missing } = typedSignature(
         small + small.toLocaleUpperCase(language === "Türkisch" ? "tr" : "de"),
       );
       expect(missing, language).toEqual([]);
+      const numbers = strokes.flat().flatMap(({ x, y }) => [x, y]);
+      expect(numbers.every(Number.isFinite), language).toBe(true);
     }
   });
 
@@ -115,7 +118,30 @@ describe("a typed name", () => {
     // Ein Zeichen aus mehreren Codepunkten bleibt eins; ein unbekannter Akzent zählt mit seinem Buchstaben.
     expect(typedSignature("Anna 👩‍💻").missing).toEqual(["👩‍💻"]);
     expect(typedSignature("u\u031b").missing).toEqual(["ư"]);
-    expect(typedSignature("a\tb").missing).toEqual(["\t"]);
+  });
+
+  it("does not take an accent without a letter for a signature", () => {
+    // Leerzeichen und U+0308, etwa aus einem anderen Programm eingefügt.
+    expect(typedSignature("Anna \u0308Berger").missing).toEqual([" \u0308"]);
+  });
+
+  it("leaves out what no one sees, and takes every kind of space for one", () => {
+    for (const invisible of ["\u200b", "\u00ad", "\u200d", "\ufeff"]) {
+      expect(strokesOf(`An${invisible}na`)).toEqual(strokesOf("Anna"));
+    }
+    for (const space of ["\t", "\u00a0", "\u202f", "\u2009"]) {
+      expect(strokesOf(`A${space}B`)).toEqual(strokesOf("A B"));
+    }
+  });
+
+  it("says when a name has more strokes than the server takes, instead of cutting it off", () => {
+    expect(typedSignature("ü".repeat(60))).toMatchObject({ tooLong: true });
+    expect(typedSignature("a".repeat(1_000_000))).toMatchObject({ tooLong: true });
+    // So lang darf der Name einer Person im Vorgang sein (files-api signing.ts).
+    const long =
+      "Karl-Theodor Maria Nikolaus Johann Jacob Philipp Franz Joseph Sylvester zu Beispielburg-Hohenstaufen";
+    expect(long).toHaveLength(100);
+    expect(typedSignature(long)).toMatchObject({ tooLong: false, missing: [] });
   });
 });
 

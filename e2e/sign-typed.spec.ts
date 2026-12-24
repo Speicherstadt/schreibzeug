@@ -85,8 +85,8 @@ test("someone types their name with the keyboard alone, and it lands in the PDF 
 
   const [strokes, ...others] = await inksOf(await content());
   expect(others).toEqual([]);
-  // 13 Buchstaben und ein Bindestrich, dazu die Punkte auf ë und ü und der Strich auf ś.
-  expect(strokes).toBeGreaterThanOrEqual(14);
+  // Am Bild gezählt: 12 Buchstaben und ein Bindestrich, manche aus zwei Strichen, dazu die Akzente.
+  expect(strokes).toBe(23);
 });
 
 test("a name without letters in the script says so and is not signed with a gap", async ({
@@ -103,6 +103,15 @@ test("a name without letters in the script says so and is not signed with a gap"
   await expect(dialog.locator("polyline")).toHaveCount(0);
   const finish = dialog.getByRole("button", { name: "Unterschreiben und abschließen" });
   await expect(finish).toBeDisabled();
+
+  // Ein zu langer Name wird nicht abgeschnitten, sondern abgelehnt; „Löschen“ führt zurück ins Feld.
+  await name.fill("ü".repeat(61));
+  await expect(name).toHaveValue("ü".repeat(61));
+  await expect(dialog.getByRole("alert")).toContainText("zu lang");
+  await expect(finish).toBeDisabled();
+  await dialog.getByRole("button", { name: "Löschen" }).click();
+  await expect(name).toHaveValue("");
+  await expect(name).toBeFocused();
 
   // Zeichnen geht weiter, und eine Zeichnung übersteht den Blick auf „Tippen“.
   await dialog.getByText("Zeichnen", { exact: true }).click();

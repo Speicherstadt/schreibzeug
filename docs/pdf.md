@@ -83,11 +83,13 @@ drawn, and goes into the PDF the same way, so the PDF needs no font. Nothing in 
 The script is “Script Simplex” of the
 [Hershey Fonts](https://github.com/kamalmostafa/hershey-fonts), which consist of single strokes. Anyone may
 use and pass them on for any purpose if the acknowledgements go with the data; they stand at the top of
-`script-simplex.jhf` and so are part of the built app. The font has only the letters of ASCII. Accents
-are set from strokes of our own, and letters such as ß, ł, ø, æ or þ are drawn or put together, so
-the European languages in Latin script are covered (`glyphs.ts`). A name with any other character,
+`script-simplex.jhf` and so are part of the built app, and if the data is not converted to the format of the
+U.S. NTIS. The font has only the letters of ASCII. Accents
+are set from strokes of our own, and letters such as ß, ł, ø, æ or þ are drawn or put together, which
+covers the letters of 22 European languages in Latin script (`glyphs.ts`). A name with any other character,
 say Cyrillic or Chinese, cannot be typed: the dialog names the characters, leaves the preview empty and
-points to drawing, instead of leaving a gap.
+points to drawing, instead of leaving a gap. The same goes for a name with more than 200 strokes, the
+most the server takes; it is never cut off.
 
 Enter in the name field does not finish, because signing through a link cannot be undone. A
 drawing is still there after a look at “Type”.
@@ -485,8 +487,8 @@ and the focus and tab title afterwards, keeps the drawing when sending fails, de
 link that does not hold, runs axe on the page and the decline dialog, light and dark, and checks on
 a small phone the room for the PDF, the page buttons and a pad in proportion;
 `apps/web/src/signature/drawing-pad.test.ts` the points of a pad shown smaller;
-`apps/web/src/signature/typed-signature.test.ts` the strokes of a typed name, the letters of 21
-languages and the characters it refuses, `e2e/sign-typed.spec.ts` typing with the keyboard alone, on a
+`apps/web/src/signature/typed-signature.test.ts` the strokes of a typed name, the letters of 22
+languages and the names it refuses, `e2e/sign-typed.spec.ts` typing with the keyboard alone, on a
 phone, with axe, and in the editor;
 `apps/web/src/editor/signature-fields.test.ts` where a field lands and how it moves; `apps/server/test/signing.test.ts` goes through
 requests and links: who may create, read and

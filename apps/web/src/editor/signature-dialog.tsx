@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { DrawingPad, PAD } from "../signature/drawing-pad";
 import { TypedName } from "../signature/typed-name";
-import { fitToPad, typedSignature } from "../signature/typed-signature";
+import { fitToPad, type TypedSignature, typedSignature } from "../signature/typed-signature";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 
@@ -97,6 +97,12 @@ const ModeChoice = ({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => void
   </fieldset>
 );
 
+/** Warum aus dem getippten Namen keine Unterschrift wird, oder null. */
+const problemOf = ({ missing, tooLong }: TypedSignature): string | null => {
+  if (missing.length > 0) return m.signature_dialog_missing({ characters: missing.join(" ") });
+  return tooLong ? m.signature_dialog_too_long() : null;
+};
+
 /** Was eingefügt würde, gezeichnet oder getippt; beides bleibt beim Wechsel stehen. */
 const useSignature = () => {
   const [mode, setMode] = useState<Mode>("draw");
@@ -106,11 +112,18 @@ const useSignature = () => {
   const [drawn, setDrawn] = useState(false);
   const [name, setName] = useState("");
   const typed = useMemo(() => {
-    const { strokes, missing } = typedSignature(name);
-    return { missing, strokes: missing.length > 0 ? [] : fitToPad(strokes, PAD) };
+    const signature = typedSignature(name);
+    const problem = problemOf(signature);
+    return { problem, strokes: problem ? [] : fitToPad(signature.strokes, PAD) };
   }, [name]);
+  const input = useRef<HTMLInputElement>(null);
   const clear = () => {
-    if (mode === "type") return setName("");
+    if (mode === "type") {
+      setName("");
+      // „Löschen“ wird damit gesperrt; der Fokus fiele sonst auf die Seite.
+      input.current?.focus();
+      return;
+    }
     drawing.current = [];
     setDrawn(false);
     setRound(round + 1);
@@ -120,7 +133,7 @@ const useSignature = () => {
     setMode,
     clear,
     pad: { key: round, strokes: drawing, onDrawn: () => setDrawn(true), hidden: mode !== "draw" },
-    typed: { name, onName: setName, ...typed },
+    typed: { name, onName: setName, input, ...typed },
     ready: mode === "draw" ? drawn : typed.strokes.length > 0,
     clearable: mode === "draw" ? drawn : name !== "",
     strokes: () => (mode === "draw" ? drawing.current : typed.strokes),

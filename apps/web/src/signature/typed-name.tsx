@@ -1,5 +1,5 @@
 import type { Stroke } from "@schreibzeug/editor-core";
-import { useId } from "react";
+import { type RefObject, useId } from "react";
 import { m } from "../paraglide/messages";
 import { PAD, PEN, padStyle } from "./drawing-pad";
 
@@ -8,18 +8,18 @@ type TypedNameProps = {
   onName: (name: string) => void;
   /** Der Name als Striche im Feld (typed-signature.ts). */
   strokes: Stroke[];
-  missing: string[];
+  /** Warum aus diesem Namen keine Unterschrift wird; null, wenn eine wird. */
+  problem: string | null;
+  input: RefObject<HTMLInputElement | null>;
 };
-
-/** Lang genug für jeden Namen, den man noch als Unterschrift lesen kann. */
-const MAX_NAME = 60;
 
 /**
  * Ein Feld für den Namen und darunter die Unterschrift, die daraus wird. Fehlt ein Zeichen in der
- * Schreibschrift, steht es da und die Vorschau bleibt leer: Eine Unterschrift mit Lücke gibt es nicht.
+ * Schreibschrift oder ist der Name zu lang, steht das da und die Vorschau bleibt leer: Eine Unterschrift
+ * mit Lücke gibt es nicht, und kein `maxLength` schneidet den Namen still ab.
  * Enter schließt nichts ab; über einen Link wäre das endgültig.
  */
-export const TypedName = ({ name, onName, strokes, missing }: TypedNameProps) => {
+export const TypedName = ({ name, onName, strokes, problem, input }: TypedNameProps) => {
   const id = useId();
   return (
     <div className="flex flex-col gap-3" style={{ maxWidth: PAD.width }}>
@@ -29,19 +29,19 @@ export const TypedName = ({ name, onName, strokes, missing }: TypedNameProps) =>
         </label>
         {/* Am Handy 16 px, sonst vergrößert Safari die Seite. */}
         <input
+          ref={input}
           id={id}
           value={name}
-          maxLength={MAX_NAME}
           autoComplete="name"
           spellCheck={false}
-          aria-invalid={missing.length > 0 || undefined}
-          aria-describedby={missing.length > 0 ? `${id}-missing` : undefined}
+          aria-invalid={problem !== null || undefined}
+          aria-describedby={problem ? `${id}-problem` : undefined}
           onChange={(event) => onName(event.target.value)}
           className="h-11 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-base outline-none focus:border-[var(--foreground)] sm:h-9 sm:text-sm"
         />
-        {missing.length > 0 && (
-          <p id={`${id}-missing`} role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-            {m.signature_dialog_missing({ characters: missing.join(" ") })}
+        {problem && (
+          <p id={`${id}-problem`} role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+            {problem}
           </p>
         )}
       </div>
@@ -50,7 +50,7 @@ export const TypedName = ({ name, onName, strokes, missing }: TypedNameProps) =>
         aria-label={m.signature_dialog_preview()}
         viewBox={`0 0 ${PAD.width} ${PAD.height}`}
         style={padStyle}
-        className="rounded-md border border-[var(--border)] bg-white"
+        className="rounded-md border border-[var(--border)] bg-[var(--paper)]"
         fill="none"
         stroke={PEN.color}
         strokeWidth={PEN.width}

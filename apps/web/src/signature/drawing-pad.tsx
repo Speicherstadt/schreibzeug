@@ -87,7 +87,7 @@ export const DrawingPad = ({ strokes, onDrawn, hidden }: DrawingPadProps) => {
       aria-label={m.signature_dialog_pad()}
       data-testid="signature-pad"
       style={{ ...padStyle, touchAction: "none" }}
-      className="rounded-md border border-[var(--border)] bg-white"
+      className="rounded-md border border-[var(--border)] bg-[var(--paper)]"
       onPointerDown={start}
       onPointerMove={move}
       onPointerUp={end}

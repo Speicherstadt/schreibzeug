@@ -1,4 +1,5 @@
 import type { Stroke } from "@schreibzeug/editor-core";
+import { MAX_STROKES } from "@schreibzeug/files-api";
 import { glyphFor } from "./glyphs";
 
 /**
@@ -13,9 +14,15 @@ export type TypedSignature = {
   strokes: Stroke[];
   /** Die Zeichen, für die es keine Striche gibt, je einmal: Damit ist die Unterschrift nicht vollständig. */
   missing: string[];
+  /** Mehr Striche, als der Server für eine Unterschrift annimmt (files-api `MAX_STROKES`). */
+  tooLong: boolean;
 };
 
+/** Weit über jedem Namen: Was länger ist, wird gar nicht erst zu Strichen. */
+const MAX_CHARACTERS = 1000;
+
 export const typedSignature = (text: string): TypedSignature => {
+  if (text.length > MAX_CHARACTERS) return { strokes: [], missing: [], tooLong: true };
   const characters = Array.from(graphemes.segment(text.normalize("NFC")), ({ segment }) => segment);
   const glyphs = characters.map((character) => ({ character, glyph: glyphFor(character) }));
   const missing = glyphs.flatMap(({ character, glyph }) => (glyph ? [] : [character]));
@@ -32,7 +39,7 @@ export const typedSignature = (text: string): TypedSignature => {
         : { strokes, at },
     { strokes: [], at: 0 },
   );
-  return { strokes, missing: [...new Set(missing)] };
+  return { strokes, missing: [...new Set(missing)], tooLong: strokes.length > MAX_STROKES };
 };
 
 /** Der Rand um die Schrift im Feld und wie groß ein kurzer Name höchstens wird, in Pixeln des Felds. */

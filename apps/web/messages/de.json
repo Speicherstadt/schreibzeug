@@ -536,6 +536,7 @@
   "signature_dialog_name": "Name",
   "signature_dialog_preview": "Vorschau der Unterschrift",
   "signature_dialog_missing": "Für diese Zeichen gibt es keine Schreibschrift: {characters}. Unter „Zeichnen“ lässt sich jeder Name schreiben.",
+  "signature_dialog_too_long": "Der Name ist für eine Unterschrift zu lang. Mit weniger Vornamen geht es, oder unter „Zeichnen“.",
   "ocr_dialog_loading": "Texterkennung wird geladen …",
   "ocr_dialog_step": "Seite {page} von {of}: {percent} %",
   "ocr_dialog_title": "Text erkennen",

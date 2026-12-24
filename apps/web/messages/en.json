@@ -536,6 +536,7 @@
   "signature_dialog_name": "Name",
   "signature_dialog_preview": "Preview of the signature",
   "signature_dialog_missing": "The script has no letters for these characters: {characters}. With “Draw” you can write any name.",
+  "signature_dialog_too_long": "The name is too long for a signature. It works with fewer first names, or with “Draw”.",
   "ocr_dialog_loading": "Loading text recognition…",
   "ocr_dialog_step": "Page {page} of {of}: {percent}%",
   "ocr_dialog_title": "Recognize text",

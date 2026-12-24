@@ -43,7 +43,11 @@ const ascii = new Map(
     .filter(([character]) => character !== NOT_ASCII),
 );
 
-const letter = (character: string): Glyph => ascii.get(character) ?? { left: 0, right: 0, strokes: [] };
+const letter = (character: string): Glyph => {
+  const glyph = ascii.get(character);
+  if (!glyph) throw new Error(`„${character}“ fehlt in script-simplex.jhf.`); // i18n-ignore
+  return glyph;
+};
 
 const line = (...points: [number, number][]): Stroke => points.map(([x, y]) => ({ x, y }));
 
@@ -58,11 +62,17 @@ const dotless = (character: "i" | "j"): Glyph => {
   return { ...glyph, strokes: glyph.strokes.slice(1) };
 };
 
+const moved = (strokes: Stroke[], dx: number, dy: number): Stroke[] =>
+  strokes.map((stroke) => stroke.map(({ x, y }) => ({ x: x + dx, y: y + dy })));
+
 /** Zwei Buchstaben als einer, enger als nebeneinander. */
 const ligature = (first: Glyph, second: Glyph, overlap: number): Glyph => {
   const shift = first.right - second.left - overlap;
-  const moved = second.strokes.map((stroke) => stroke.map(({ x, y }) => ({ x: x + shift, y })));
-  return { left: first.left, right: second.right + shift, strokes: [...first.strokes, ...moved] };
+  return {
+    left: first.left,
+    right: second.right + shift,
+    strokes: [...first.strokes, ...moved(second.strokes, shift, 0)],
+  };
 };
 
 const SHARP_S: Glyph = {
@@ -75,15 +85,20 @@ const SHARP_S: Glyph = {
   ],
 };
 
+/** Das kroatische Đ und das isländische Ð sehen gleich aus. */
+const BARRED_D = withStrokes(letter("D"), line([-7, -1], [4, -1]));
+
 /** Buchstaben, die Unicode nicht in Buchstabe und Akzent zerlegt. */
 const drawn = new Map<string, Glyph>([
+  // Der Mittelpunkt in katalanischen Namen (Gal·la).
+  ["·", { left: -3, right: 3, strokes: [line([0, 2], [0, 1], [1, 1], [1, 2], [0, 2])] }],
   ["ß", SHARP_S], // i18n-ignore
   ["ẞ", SHARP_S],
   ["ı", dotless("i")],
   ["ł", withStrokes(letter("l"), line([-4, 1], [4, -4]))],
   ["Ł", withStrokes(letter("L"), line([-6, 1], [3, -4]))],
   ["đ", withStrokes(letter("d"), line([2, -7], [11, -7]))],
-  ["Đ", withStrokes(letter("D"), line([-7, -1], [4, -1]))],
+  ["Đ", BARRED_D],
   ["ħ", withStrokes(letter("h"), line([-4, -7], [5, -7]))],
   ["Ħ", withStrokes(letter("H"), line([-6, -7], [11, -7]))],
   ["ø", withStrokes(letter("o"), line([-5, 11], [4, -2]))],
@@ -93,7 +108,7 @@ const drawn = new Map<string, Glyph>([
   ["œ", ligature(letter("o"), letter("e"), 3)],
   ["Œ", ligature(letter("O"), letter("E"), 6)],
   ["ð", withStrokes(letter("o"), line([2, 2], [2, -3], [0, -8], [-3, -12]), line([-4, -6], [3, -10]))],
-  ["Ð", withStrokes(letter("D"), line([-7, -1], [4, -1]))],
+  ["Ð", BARRED_D],
   ["þ", withStrokes(letter("p"), line([-1, 2], [3, -12]))],
   [
     "Þ",
@@ -116,7 +131,6 @@ const SAME_AS: Record<string, string> = {
   "—": "-",
   "‐": "-",
   "\u2011": "-",
-  "\u00a0": " ",
 };
 
 /** Akzente über dem Buchstaben, um x = 0; ihr unteres Ende liegt bei y = 0. */
@@ -170,13 +184,12 @@ const footOf = ({ strokes }: Glyph): number => {
   return xs.length === 0 ? 0 : (Math.min(...xs) + Math.max(...xs)) / 2;
 };
 
-const moved = (strokes: Stroke[], dx: number, dy: number): Stroke[] =>
-  strokes.map((stroke) => stroke.map(({ x, y }) => ({ x: x + dx, y: y + dy })));
-
 /** So viel Luft bleibt zwischen Buchstabe und Akzent und zwischen zwei Akzenten (ễ). */
 const GAP = 2;
 
 const withMark = (glyph: Glyph, mark: string, base: string): Glyph | null => {
+  // Ein Akzent auf einem Leerzeichen hat keinen Buchstaben, über dem er stünde.
+  if (glyph.strokes.length === 0) return null;
   const above = ABOVE[mark];
   if (above) {
     const { top, middle } = topOf(glyph);
@@ -191,12 +204,19 @@ const withMark = (glyph: Glyph, mark: string, base: string): Glyph | null => {
   return below ? withStrokes(glyph, ...moved(below, footOf(glyph), BASELINE)) : null;
 };
 
+const SPACE = letter(" ");
+const NOTHING: Glyph = { left: 0, right: 0, strokes: [] };
+
 /**
  * Das Zeichen, wie man es sieht (ein Graphem), als Striche: aus der Schrift, gezeichnet oder aus
  * Buchstabe und Akzenten; null, wenn es eines davon nicht gibt.
  */
 export const glyphFor = (grapheme: string): Glyph | null => {
-  const [first = "", ...marks] = grapheme.normalize("NFD");
+  // Steuerzeichen wie der Trennstrich U+00AD sieht niemand (Unicode, Kategorie Cf); sie fehlen niemandem.
+  const visible = grapheme.replace(/\p{Cf}/gu, "");
+  if (visible === "") return NOTHING;
+  if (/^\p{White_Space}+$/u.test(visible)) return SPACE;
+  const [first = "", ...marks] = visible.normalize("NFD");
   const base = SAME_AS[first] ?? first;
   const bare = (base === "i" || base === "j") && marks.some((mark) => mark in ABOVE) ? dotless(base) : null;
   const start = bare ?? ascii.get(base) ?? drawn.get(base) ?? null;
