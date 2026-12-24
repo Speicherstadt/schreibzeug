@@ -1,5 +1,5 @@
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
-import { credentialsFor, row, signUp } from "./app";
+import { credentialsFor, expectQuestion, row, signUp } from "./app";
 import { violations } from "./axe";
 import { runSql } from "./database";
 import { accountMenu, accountRow, accountsSection, choose, makeAdmin } from "./managed-accounts";
@@ -51,7 +51,10 @@ test("the dialog says which of two accounts with the same name it deletes", asyn
 
   await page.goto("/settings");
   await askToDelete(page, benEmail);
-  await expect(page.getByRole("dialog")).toContainText(benEmail);
+  await expectQuestion(
+    page.getByRole("dialog"),
+    `Die Person (${benEmail}) ist sofort überall abgemeldet, ihre Zugangsschlüssel und die Freigaben an sie entfallen. Das lässt sich nicht rückgängig machen.`,
+  );
 });
 
 test("an admin deletes an account and transfers its files", async ({ page, browser }, testInfo) => {
