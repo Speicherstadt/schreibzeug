@@ -1,4 +1,3 @@
-import { commentEvents } from "./comment-state";
 import { type CommentCommands, createCommentCommands } from "./comments";
 import type { MediaFiles } from "./converter";
 import {
@@ -13,6 +12,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
+import { pdfCommentEvents } from "./pdf-comments";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
@@ -198,7 +198,17 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
     append: (pdf, where) => {
       const doc = api.getPDFDoc();
       const position = where === "end" ? api.getCountPages() : api.getCurrentPage() + 1;
-      doc.DoAction(() => doc.MergePagesBinary(position, pdf), win.AscDFH.historydescription_Pdf_AddPage, doc);
+      try {
+        doc.DoAction(
+          () => doc.MergePagesBinary(position, pdf),
+          win.AscDFH.historydescription_Pdf_AddPage,
+          doc,
+        );
+      } finally {
+        // Bricht das Einlesen der Anmerkungen ab (#344), bliebe das stehen, und die Engine meldete keine
+        // neuen Kommentare mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
+        doc.Viewer.IsOpenAnnotsInProgress = false;
+      }
     },
     extract: () => api.getPDFDoc().GetPagesBinary(selected(), false),
     render: (page, dpi) => renderPage(api.getPDFDoc().Viewer.file, page, dpi),
@@ -272,8 +282,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     ),
   initialState: initialPdfState,
   reduce: reducePdfState,
-  events: () => ({
-    ...commentEvents(),
+  events: (_win, api) => ({
+    ...pdfCommentEvents(api),
     asc_onCountPages: (count) => ({ type: "pages", value: count }),
     asc_onCurrentPage: (page) => ({ type: "currentPage", value: page }),
     asc_onZoomChange: (percent) =>
