@@ -66,9 +66,9 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
   const { agentUrl, info } = useFiles();
   // Wer das Dokument geöffnet hat: Nur für diese Person gilt, was sie dem Assistenten hier erlaubt.
   const { current: person } = useRef(useUser().id);
-  const { consent, consentRef, question, decide, answer, answered } = useAgentConsent();
+  const { consent, consentRef, decisions, question, decide, answer, answered } = useAgentConsent();
   const [working, setWorking] = useState(false);
-  /** Endet mit dem letzten Auftrag: Während einer läuft oder speichert, nimmt die Engine keinen an. */
+  /** Endet mit dem letzten Auftrag: Während einer noch läuft, kann die Engine den nächsten verwerfen. */
   const lastJob = useRef<Promise<void>>(Promise.resolve());
   const ready =
     editor !== null &&
@@ -116,6 +116,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
     return takeJobs({
       url: agentUrl(fileId, person),
       consent: () => consentRef.current,
+      decisions: () => decisions.current,
       answered,
       inTurn: (run) => {
         lastJob.current = lastJob.current.then(run);
@@ -131,7 +132,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
         }
       },
     });
-  }, [ready, fileId, person, agentUrl, answered, consentRef]);
+  }, [ready, fileId, person, agentUrl, answered, consentRef, decisions]);
 
   const bar =
     consent === "allowed" || consent === "stopped" ? (

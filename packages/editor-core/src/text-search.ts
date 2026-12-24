@@ -5,9 +5,15 @@ import { createSearchCommands, type SearchCommands, type SearchQuery } from "./s
 /** word/Editor/Search/DocumentSearch.js: Suche des Texteditors; `Replace` sagt, ob es den Treffer ersetzt hat. */
 type SearchEngine = { Replace(...args: unknown[]): boolean };
 
+type LogicDocument = {
+  SearchEngine: SearchEngine;
+  /** word/Editor/History.js: Jede Änderung steht als Eintrag im laufenden Punkt. */
+  History: { Points: { Items: unknown[] }[]; Index: number };
+};
+
 type TextSearchApi = SearchApi &
   Parameters<typeof valueIfGranted>[0] & {
-    WordControl: { m_oLogicDocument: { SearchEngine: SearchEngine } };
+    WordControl: { m_oLogicDocument: LogicDocument };
     asc_GetErrorForReplaceString(replacement: string): string | null;
   };
 
@@ -25,14 +31,21 @@ export const isTextSearch = (search: SearchCommands): search is TextSearchComman
 /**
  * Zählt, was `run` ersetzt. `asc_onReplaceAll` reicht dafür nicht: Es zählt auch Treffer im Platzhalter
  * eines Inhaltssteuerelements, die `Replace` stehen lässt (word/Editor/Document.js
- * ReplaceSearchElement).
+ * ReplaceSearchElement). Auch `Replace` sagt „ersetzt“, wo nichts geschah: Ein Absatzende („^p“) findet
+ * es, kann es aber nicht löschen (word/Editor/Search/DocumentSearch.js). Deshalb zählt nur, was im
+ * Verlauf steht.
  */
-const countReplaced = (engine: SearchEngine, run: () => void): number => {
+const countReplaced = (
+  { SearchEngine: engine, History: history }: LogicDocument,
+  run: () => void,
+): number => {
+  const changes = () => history.Points[history.Index]?.Items.length ?? 0;
   const replace = engine.Replace;
   const done: true[] = [];
   engine.Replace = (...args) => {
+    const before = changes();
     const isReplaced = replace.apply(engine, args);
-    if (isReplaced) done.push(true);
+    if (isReplaced && changes() > before) done.push(true);
     return isReplaced;
   };
   try {
@@ -52,9 +65,9 @@ export const createTextSearchCommands = (
   return {
     ...search,
     replaceCounted: async (query, replacement) => {
-      const engine = api.WordControl.m_oLogicDocument.SearchEngine;
+      const logicDocument = api.WordControl.m_oLogicDocument;
       const replaceAll = () => search.replaceAll(query, replacement);
-      return (await valueIfGranted(api, () => countReplaced(engine, replaceAll))) ?? 0;
+      return (await valueIfGranted(api, () => countReplaced(logicDocument, replaceAll))) ?? 0;
     },
     notReplaceable: (replacement) => api.asc_GetErrorForReplaceString(replacement),
   };
