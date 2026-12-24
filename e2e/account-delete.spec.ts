@@ -514,3 +514,65 @@ test("whoever comes back to the page meanwhile sees that an account is still bei
   answered.resolve();
   await expect(accountRow(page, benEmail)).toHaveCount(0);
 });
+
+test("whoever clicked elsewhere on the page is not pulled back to the accounts", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  const answered = Promise.withResolvers<void>();
+  await page.route("**/api/admin/accounts/*/delete", async (route) => {
+    await answered.promise;
+    await route.continue();
+  });
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
+  await dialog.getByRole("button", { name: "Alles löschen" }).click();
+  await dialog.getByRole("button", { name: "Schließen" }).click();
+  await expect(accountMenu(page, benEmail)).toBeFocused();
+  // Nach oben, und dort auf eine Überschrift: Der Fokus liegt danach an der Seite, mit Absicht.
+  const title = page.getByRole("heading", { name: "Einstellungen" });
+  await title.click();
+  await expect(accountMenu(page, benEmail)).not.toBeFocused();
+  await expect(title).toBeInViewport();
+  answered.resolve();
+  await expect(accountRow(page, benEmail)).toHaveCount(0);
+  await expect.soft(accountsSection(page)).not.toBeFocused();
+  await expect(title).toBeInViewport();
+});
+
+test("after deleting the own account nothing is loaded any more without a session", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const otherEmail = `ben-${admin.email}`;
+  const other = await otherPerson(browser, otherEmail, "Ben Kurz", []);
+  await other.context.close();
+  makeAdmin(otherEmail);
+  await page.goto("/settings");
+  await askToDelete(page, admin.email);
+  const refused: string[] = [];
+  page.on("response", (reply) => {
+    if (reply.status() === 401) refused.push(new URL(reply.url()).pathname);
+  });
+  await page
+    .getByRole("dialog", { name: `Konto von ${admin.name} löschen?` })
+    .getByRole("button", { name: "Konto löschen" })
+    .click();
+  await expect(page.getByLabel("E-Mail")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect.soft(refused).toEqual([]);
+  // Wie nach dem Abmelden: Eine abgelehnte Anfrage schickte mit „redirect“ noch einmal hierher.
+  expect(new URL(page.url()).search).toBe("");
+});
