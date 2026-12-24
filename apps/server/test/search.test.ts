@@ -88,6 +88,20 @@ describe("search", () => {
     }
   });
 
+  it("shows nothing of what a folder further up is shared with someone else for", async () => {
+    const owner = await server.signUp("UOwner");
+    const guest = await server.signUp("UGuest");
+    const other = await server.signUp("UOther");
+    const [top, middle, inner] = await nested(owner, ["Geheim", "Projekt", "Ablage"]);
+    await createFolder(owner, "Fund", inner.id);
+    await share(owner, top.id, "uother@example.org", "edit");
+    await share(owner, middle.id, "uguest@example.org", "view");
+    const seen = async (cookie: string) =>
+      (await search(cookie, "fund")).map(({ role, path }) => ({ role, path }));
+    expect(await seen(guest)).toEqual([{ role: "view", path: ["Projekt", "Ablage"] }]);
+    expect(await seen(other)).toEqual([{ role: "edit", path: ["Geheim", "Projekt", "Ablage"] }]);
+  });
+
   it("gives every hit the role and the path the folders themselves show", async () => {
     const owner = await server.signUp("ROwner");
     const guest = await server.signUp("RGuest");
