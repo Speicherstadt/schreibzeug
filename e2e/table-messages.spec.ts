@@ -109,6 +109,42 @@ test.describe("messages of a file list", () => {
     await expect(page.getByRole("alert")).toContainText("„Eins“ nicht wiederhergestellt");
   });
 
+  test.describe("when the entry was already gone, the focus goes on to the next one", () => {
+    test("restoring", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+      // Wie aus einem anderen Tab.
+      expect((await page.request.delete(`/api/nodes/${ids.Zwei}`)).ok()).toBe(true);
+      await restore(page, "Zwei").press("Enter");
+      await expect(page.getByRole("alert")).toContainText("„Zwei“ nicht wiederhergestellt");
+      await expect(row(page, "Zwei")).toHaveCount(0);
+      await expect(restore(page, "Eins")).toBeFocused();
+    });
+
+    test("deleting for good", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+      expect((await page.request.delete(`/api/nodes/${ids.Zwei}`)).ok()).toBe(true);
+      await page.getByRole("button", { name: "Zwei endgültig löschen" }).press("Enter");
+      await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).press("Enter");
+      await expect(page.getByRole("alert")).toContainText("„Zwei“ nicht gelöscht");
+      await expect(row(page, "Zwei")).toHaveCount(0);
+      await expect(restore(page, "Eins")).toBeFocused();
+    });
+
+    test("moving to the trash", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+      for (const id of Object.values(ids))
+        expect((await page.request.post(`/api/nodes/${id}/restore`)).ok()).toBe(true);
+      await page.goto("/");
+      await expect(row(page, "Eins")).toBeVisible();
+      expect((await page.request.post(`/api/nodes/${ids.Eins}/trash`)).ok()).toBe(true);
+      expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
+      await rowAction(page, "Eins", "In den Papierkorb");
+      await expect(page.getByRole("alert")).toContainText("„Eins“ nicht in den Papierkorb gelegt");
+      await expect(row(page, "Eins")).toHaveCount(0);
+      await expect(row(page, "Zwei").getByRole("link", { name: "Zwei" })).toBeFocused();
+    });
+  });
+
   test("a row that failed and goes later does not pull the focus into the list", async ({
     page,
   }, testInfo) => {
