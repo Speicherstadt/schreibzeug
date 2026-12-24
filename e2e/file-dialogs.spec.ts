@@ -101,4 +101,33 @@ test.describe("dialogs of the file list", () => {
     await expect(row(page, "abgelegt.txt")).toBeVisible();
     expect(uploads).toHaveLength(1);
   });
+
+  test("shows no drop area while a file is held over a dialog", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Ablage");
+    /** Hält eine Datei über das Element, ohne sie loszulassen: `drop` nähme die Fläche selbst wieder weg. */
+    const hold = (selector: string) =>
+      page.locator(selector).evaluate((target) => {
+        const data = new DataTransfer();
+        data.items.add(new File(["Text"], "gehalten.txt", { type: "text/plain" }));
+        target.dispatchEvent(
+          new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: data }),
+        );
+      });
+    const dropArea = page.getByText("Zum Hochladen loslassen");
+
+    await rowAction(page, "Ablage", "Umbenennen");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await hold("dialog[open]");
+    // Die Fläche käme erst mit dem nächsten Bild; zwei Bilder später stünde sie da.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))),
+    );
+    await expect(dropArea).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await hold('[data-testid="node-table"]');
+    await expect(dropArea).toBeVisible();
+  });
 });
