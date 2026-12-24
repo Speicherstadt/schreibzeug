@@ -13,6 +13,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
+import { openKeyboardInFields } from "./pdf-keyboard";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -219,6 +220,12 @@ export const savePdf = async (
   return options.applyPdfChanges(options.bytes, changes, await media());
 };
 
+/** Ob ein Textfeld zum Anmerken offen ist (pdf/src/annotations/freeText.js). */
+const isInTextBox = (api: PdfEngineApi): boolean => {
+  const { mouseDownAnnot } = api.getPDFDoc();
+  return mouseDownAnnot?.IsFreeText() === true && mouseDownAnnot.IsInTextBox?.() === true;
+};
+
 /**
  * Ob gerade ein Text- oder Kombifeld ausgefüllt oder in ein Textfeld zum Anmerken getippt wird.
  * Speichern beendet das: `Save` des Renderers verlässt zuerst das Feld (pdf/src/viewer.js
@@ -229,10 +236,26 @@ export const savePdf = async (
  * ab. Dieselben Zustände fragt die Engine ab, wenn sie Text markiert (CPDFDoc.SelectAll).
  */
 export const isTyping = (win: PdfWindow, api: PdfEngineApi): boolean => {
-  const { activeForm, mouseDownAnnot } = api.getPDFDoc();
+  const { activeForm } = api.getPDFDoc();
   const { text, combobox } = win.AscPDF.FIELD_TYPES;
   const inForm = activeForm?.IsInForm() === true && [text, combobox].includes(activeForm.GetType());
-  return inForm || (mouseDownAnnot?.IsFreeText() === true && mouseDownAnnot.IsInTextBox?.() === true);
+  return inForm || isInTextBox(api);
+};
+
+/**
+ * Ob der letzte Tipp etwas zum Hineinschreiben getroffen hat: ein Formularfeld oder ein offenes
+ * Textfeld. Beim Formularfeld zählt, was unter dem Finger liegt, nicht ob es schon offen ist: Nach
+ * einem Kästchen oder während seine Schrift lädt, öffnet die Engine es erst nach der Berührung
+ * (pdf/src/document.js OnMouseDown, canInteract und checkFieldFont). Mit einem Werkzeug zum Malen
+ * oder Schwärzen öffnet sie keins.
+ */
+export const canWriteWhereTapped = (win: PdfWindow, api: PdfEngineApi, tool: PdfTool): boolean => {
+  if (tool !== "select" && tool !== "hand") return false;
+  const field = api.getPDFDoc().Viewer.getPageFieldByMouse();
+  if (!field) return isInTextBox(api);
+  const { text, combobox } = win.AscPDF.FIELD_TYPES;
+  const type = field.GetType();
+  return !field.IsReadOnly() && (type === text || (type === combobox && field.IsEditable?.() === true));
 };
 
 /**
@@ -281,25 +304,33 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     asc_onRedactState: (on) => (on ? null : { type: "toolEnded", tools: ["redact"] }),
     asc_onStartAddShapeChanged: (on) => (on ? null : { type: "toolEnded", tools: SHAPE_TOOLS }),
   }),
-  setup: ({ win, api, store, dispatch, options }) => ({
-    commands: createPdfCommands(win, api, store.get, dispatch),
-    signature: {
-      insert: (strokes, color = DEFAULT_TOOL_COLORS.draw) =>
-        addInkSignature(win, api, strokes, color, textsOf(options)),
-    },
-    pages: createPageCommands(win, api),
-    view: createViewCommands(api),
-    typing: () => isTyping(win, api),
-    comments: createCommentCommands(
-      api,
-      () => store.get().comments,
-      options.user,
-      () => new win.Asc.asc_CCommentDataWord(null),
-    ),
-    onContextMenu: contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
-      thumbnails: win.Asc.c_oAscPdfContextMenuTypes.Thumbnails,
-    }),
-  }),
+  setup: ({ win, api, store, dispatch, options }) => {
+    if (options.phone && options.mode !== "view")
+      openKeyboardInFields(
+        win,
+        () => api.getFocusElement(),
+        () => canWriteWhereTapped(win, api, store.get().tool),
+      );
+    return {
+      commands: createPdfCommands(win, api, store.get, dispatch),
+      signature: {
+        insert: (strokes, color = DEFAULT_TOOL_COLORS.draw) =>
+          addInkSignature(win, api, strokes, color, textsOf(options)),
+      },
+      pages: createPageCommands(win, api),
+      view: createViewCommands(api),
+      typing: () => isTyping(win, api),
+      comments: createCommentCommands(
+        api,
+        () => store.get().comments,
+        options.user,
+        () => new win.Asc.asc_CCommentDataWord(null),
+      ),
+      onContextMenu: contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
+        thumbnails: win.Asc.c_oAscPdfContextMenuTypes.Thumbnails,
+      }),
+    };
+  },
   // Commenting, not editing the page content: web-apps opens a PDF this way (pdfeditor Main.js,
   // isPDFAnnotate → asc_setRestriction(View)). Annotations, form filling and page operations work;
   // without it the editor is the form designer, which shows every field's name and moves fields on

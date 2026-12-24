@@ -408,6 +408,13 @@ web-apps (`documenteditor/mobile` `Main.jsx`; `common/apiBase.js` `isMobileVersi
   `showKeyboard()` turns on when the finger lifts (`word/Drawing/mobileTouchManager.js`); without the
   mode the keyboard opened and closed again right away. So on a phone `keepFocusOnClick` (`src/frame.ts`)
   leaves finger taps to the engine and only focuses for mouse and pen.
+- **PDFs** are the exception: there the engine does not open the keyboard. In a form field it finds no
+  cursor (`GetContextMenuType`), and in a text box `canEnterText` is false because the pages may only be
+  annotated (`pdf/api.js`). `src/pdf-keyboard.ts` gives the engine's input the focus at the end of a tap
+  (`touchend`, the last moment iOS opens a keyboard) that hits a form field to write into or an open
+  text box (`canWriteWhereTapped` in `src/pdf.ts`), and takes it away after a tap elsewhere; scrolling
+  changes nothing. On an iPhone the engine puts its input inside a PDF's `canvas`, where a browser does
+  not render it and no text arrives, so it is moved beside the canvas first.
 - The loop draws every frame (`common/Drawings/WorkEvents.js` `isUseInterval`).
 - Charts and shapes are easier to hit with a finger, you can zoom out to the whole page,
   and the spreadsheet's cell editing opens and closes the keyboard itself (`cell/view/CellEditorView.js`).

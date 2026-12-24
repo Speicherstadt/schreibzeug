@@ -279,6 +279,8 @@ test.describe("on a phone (Android), the rest", () => {
     // Nur ansehen heißt in der Engine: dauernd gesperrt (word/api.js asc_setViewMode), also ohne `tap`.
     const { x, y } = await onPage(page, NAME_FIELD);
     await page.touchscreen.tap(x, y);
+    // Beim ersten Mal holt sich die Leiste der Version den Fokus zurück (version-bar.tsx).
+    await page.touchscreen.tap(x, y);
     expect(await engineHasKeys(page)).toBe(false);
   });
 

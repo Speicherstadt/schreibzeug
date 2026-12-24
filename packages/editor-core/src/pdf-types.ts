@@ -68,6 +68,11 @@ export interface PdfViewer {
   getPageRotate(page: number): number;
   /** The part of the page in view, as fractions of its width and height. */
   getViewingRect(page: number): { x: number; y: number; r: number; b: number };
+  /**
+   * Das Formularfeld unter dem letzten Klick oder Tipp, falls eins; es muss noch nicht offen sein.
+   * `IsEditable` hat nur das Kombifeld: ob man auch frei hineinschreiben darf (pdf/src/forms/combobox.js).
+   */
+  getPageFieldByMouse(): { GetType(): number; IsReadOnly(): boolean; IsEditable?(): boolean } | null;
   file: PdfFile;
 }
 

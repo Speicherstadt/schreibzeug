@@ -418,6 +418,12 @@ export interface FontLoader {
 }
 
 /** The window of an engine frame after sdkjs has loaded (engine/frame/editor/<kind>/main). */
+/** common/text_input2.js: das Eingabefeld der Engine (pdf-keyboard.ts). */
+export interface InputContext {
+  /** Android: macht das Eingabefeld wieder beschreibbar, sonst ohne Wirkung. */
+  enableVirtualKeyboard(): void;
+}
+
 export interface EngineWindow extends Window {
   /** The socket.io client sdkjs connects with, if set (common/editorscommon.js getSocketIO). */
   io?: unknown;
@@ -457,6 +463,8 @@ export interface EngineWindow extends Window {
      * while it runs, also after Strg+Alt+Z, which the engine handles itself.
      */
     EditorActionSpeaker?: { isLanched: boolean };
+    /** Erst da, wenn die Engine ihr Eingabefeld angelegt hat. */
+    g_inputContext?: InputContext | null;
   };
 }
 
