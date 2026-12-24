@@ -168,6 +168,52 @@ for (const scheme of ["light", "dark"] as const) {
   }
 }
 
+/** Beschriftung, falscher Wert und die Meldung dazu. */
+type Wrong = [label: string, value: string, message: string | RegExp];
+
+test("connects every field that can be wrong with its message", async ({ page }, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  const address = (who: string) => `Anschrift ${who} ist unvollständig (Straße, PLZ, Ort).`;
+  const party = (who: string): Wrong[] => [
+    ["Name", "", `Name ${who} fehlt.`],
+    ["Straße", "", address(who)],
+    ["PLZ", "", address(who)],
+    ["Ort", "", address(who)],
+    ["Land", "", `Land ${who} fehlt (zwei Buchstaben, z. B. DE).`],
+    ["USt-IdNr.", "123", `USt-IdNr. ${who} beginnt nicht mit dem Länderkürzel (z. B. DE123456789).`],
+  ];
+  const groups: Record<string, Wrong[]> = {
+    Rechnung: [
+      ["Rechnungsnummer", "", "Die Rechnungsnummer fehlt."],
+      ["Rechnungsdatum", "", "Das Rechnungsdatum fehlt."],
+      ["Fällig am", "", "Das Fälligkeitsdatum fehlt."],
+      ["Leistung bis", "2026-01-01", "Der Leistungszeitraum endet vor seinem Beginn."],
+    ],
+    Rechnungssteller: [...party("des Rechnungsstellers"), ["IBAN", "DE1", "Die IBAN stimmt nicht."]],
+    Empfänger: party("des Empfängers"),
+    Positionen: [
+      ["Beschreibung, Position 1", "", "Position 1 hat keine Beschreibung."],
+      ["Menge, Position 1", "0", "Position 1 hat keine Menge."],
+      ["Einzelpreis, Position 2", "-5", /^Position 2 hat einen negativen Einzelpreis/],
+      ["Umsatzsteuer, Position 2", "101", "Position 2 hat keinen gültigen Steuersatz."],
+    ],
+  };
+  const fields = Object.entries(groups).flatMap(([name, wrong]) =>
+    wrong.map(([label, value, message]) => ({
+      field: dialog.getByRole("group", { name, exact: true }).getByLabel(label, { exact: true }),
+      value,
+      message,
+    })),
+  );
+  await dialog.getByLabel("Leistung vom").fill("2026-10-01");
+  for (const { field, value } of fields) await field.fill(value);
+  await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
+  for (const { field, message } of fields) {
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAccessibleDescription(message);
+  }
+});
+
 /** Platz rechts vom Datum: 8 px Innenabstand, das Kalendersymbol (20 px) und 1 px Rand. */
 const CALENDAR = 29;
 
