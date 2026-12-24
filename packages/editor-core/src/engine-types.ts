@@ -465,6 +465,8 @@ export interface EngineWindow extends Window {
     g_oDocumentUrls: DocumentUrls;
     /** common/wordcopypaste.js: stores pasted pictures; one answer per URL (pasted-images.ts). */
     sendImgUrls?: (api: unknown, urls: string[], callback: (images: PastedImage[]) => void) => void;
+    /** common/clipboard_base.js: the last paste, with the picture files next to its HTML or text. */
+    g_specialPasteHelper?: { specialPasteData: { images?: File[] | null } };
     /** common/editorscommon.js: stores dropped files; the last argument is the callback. */
     UploadImageFiles?: (files: ArrayLike<File> & Iterable<File>, ...rest: unknown[]) => void;
     /**

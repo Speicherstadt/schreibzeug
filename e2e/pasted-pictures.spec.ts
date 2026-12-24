@@ -101,8 +101,9 @@ const knownPictures = async (page: Page): Promise<number> =>
     const { AscCommon } = window as unknown as {
       AscCommon: { g_oDocumentUrls: { getUrls: () => Record<string, string> } };
     };
-    return Object.keys(AscCommon.g_oDocumentUrls.getUrls()).filter((path) => path.startsWith("media/"))
-      .length;
+    return Object.keys(AscCommon.g_oDocumentUrls.getUrls()).filter(
+      (path) => path.startsWith("media/") && path !== "media/missing-picture.png",
+    ).length;
   });
 
 /** Die Engine hat zu Ende eingefügt und nimmt wieder Eingaben an (common/apiBase.js isLongAction). */
@@ -346,6 +347,9 @@ for (const store of ["the server takes pictures", "the server takes none"]) {
 
 test("an older version takes no picture and says why", async ({ page }, testInfo) => {
   await openNew(page, testInfo, "Dokument");
+  await frame(page).click({ position: EDITORS[0].text });
+  await page.keyboard.type("Zweite Version");
+  await save(page);
   await page.goto(`${page.url()}?version=1`);
   await expectEditorReady(page, collectErrors(page));
   await dropFile(page, "logo.png", "image/png");

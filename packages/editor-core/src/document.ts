@@ -19,7 +19,7 @@ import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
 import { addImage, collectMedia, createMediaUrls, type ImageStore } from "./media";
-import { type MissingImage, takePastedImages } from "./pasted-images";
+import { type MissingImage, providePlaceholder, takePastedImages } from "./pasted-images";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { createStore, type Store } from "./store";
@@ -547,6 +547,7 @@ export const openDocument = <
       converted
         .then(({ bytes: binary, media }) => {
           mediaUrls.provide(media);
+          providePlaceholder(win);
           const url = connectEngine(win, base, binary, options.collaboration);
           api.asc_setDocInfo(createDocInfo(win, options, binding.format, url));
           api.asc_getEditorPermissions();

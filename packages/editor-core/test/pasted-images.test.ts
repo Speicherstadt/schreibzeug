@@ -1,11 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommonEventArgs, EngineApiBase, EngineWindow, PastedImage } from "../src/engine-types";
 import type { ImageStore } from "../src/media";
-import { type MissingImage, PASTE_TIMEOUT_MS, takePastedImages } from "../src/pasted-images";
+import {
+  type MissingImage,
+  PASTE_TIMEOUT_MS,
+  providePlaceholder,
+  takePastedImages,
+} from "../src/pasted-images";
 
 const ORIGIN = "https://schreibzeug.example";
 const OWN_IMAGE = `${ORIGIN}/api/files/f1/media/abc.png`;
 const LOCK = [1, 7];
+const PLACEHOLDER = "blob:platzhalter";
+const LEFT_OUT = { url: PLACEHOLDER, path: "media/missing-picture.png" };
+const FOREIGN = "https://fremd.example/bild.png";
 
 /** Ein Speicher, der wie der Server nur PNG nimmt und jedes Bild unter seiner Nummer ablegt. */
 const createStore = () => {
@@ -19,29 +27,45 @@ const createStore = () => {
   return { stored, upload };
 };
 
-const setUp = (images: ImageStore | undefined, html = "") => {
+type Clipboard = { html?: string; files?: File[] };
+
+/** Ein Fenster der Engine, in dem sie gerade `dropped` oder den Inhalt der Zwischenablage einfügt. */
+const setUp = (images: ImageStore | undefined, dropped: string | null = null, clipboard: Clipboard = {}) => {
   const urls: Record<string, string> = {};
   const locks: string[] = [];
   const fetched: string[] = [];
   const missing: MissingImage[][] = [];
   const errors: Array<(id: number) => void> = [];
-  document.body.innerHTML = `<div id="pmpastehtml">${html}</div>`;
+  document.body.innerHTML = dropped === null ? "" : `<div id="pmpastehtml">${dropped}</div>`;
+  // happy-dom lädt keine Rahmen; der für die Zwischenablage ist hier nur sein Dokument.
+  const pasteFrame = {
+    contentDocument: new DOMParser().parseFromString(clipboard.html ?? "", "text/html"),
+  };
   const win = {
     closed: false,
-    document,
+    document: {
+      querySelector: (selector: string) =>
+        selector === "#asc_pasteFrame" ? pasteFrame : document.querySelector(selector),
+    },
     location: { origin: ORIGIN },
-    fetch: async (url: string) => {
+    URL: { createObjectURL: () => PLACEHOLDER },
+    Blob,
+    fetch: async (url: string): Promise<Response> => {
       fetched.push(url);
       return new Response("PNG aus dem anderen Dokument", { status: url.includes("gone") ? 404 : 200 });
     },
     Asc: { c_oAscAsyncActionType: { BlockInteraction: LOCK[0] }, c_oAscAsyncAction: { LoadImage: LOCK[1] } },
-    AscCommon: { g_oDocumentUrls: { addUrls: (added: object) => Object.assign(urls, added) } },
+    AscCommon: {
+      g_oDocumentUrls: { getUrls: () => urls, addUrls: (added: object) => Object.assign(urls, added) },
+      g_specialPasteHelper: { specialPasteData: { images: clipboard.files ?? null } },
+    },
   };
   const api = {
     sync_StartAction: (...action: number[]) => locks.push(`start ${action}`),
     sync_EndAction: (...action: number[]) => locks.push(`end ${action}`),
     asc_registerCallback: (_: string, callback: (id: number) => void) => errors.push(callback),
   };
+  providePlaceholder(win as unknown as EngineWindow);
   takePastedImages({
     win: win as unknown as EngineWindow,
     api: api as unknown as EngineApiBase<CommonEventArgs>,
@@ -77,7 +101,7 @@ describe("takePastedImages", () => {
   });
 
   it("asks no address but the pictures of this server's documents", async () => {
-    const { paste, fetched, missing } = setUp(createStore());
+    const { paste, fetched, missing } = setUp(undefined);
     const others = [
       "https://fremd.example/api/files/f1/media/abc.png",
       `blob:https://fremd.example/0c1d`,
@@ -90,37 +114,52 @@ describe("takePastedImages", () => {
     ];
     await paste([...others, `blob:${ORIGIN}/0c1d`]);
     expect(fetched).toEqual([`blob:${ORIGIN}/0c1d`]);
-    expect(missing).toEqual([others.map(() => ({ reason: "foreign" }))]);
+    expect(missing).toEqual([[...others.map(() => ({ reason: "foreign" })), { reason: "readOnly" }]]);
   });
 
   it("takes a missing picture out of the pasted HTML and leaves the others in", async () => {
-    const foreign = "https://fremd.example/bild.png";
-    const { paste } = setUp(createStore(), `<p>Text</p><img src="${foreign}"><img src="${png}">`);
-    const [left, kept] = await paste([foreign, png]);
-    expect(left).toEqual({ url: "error", path: "" });
+    const { paste } = setUp(createStore(), `<p>Text</p><img src="${FOREIGN}"><img src="${png}">`);
+    const [left, kept] = await paste([FOREIGN, png]);
+    expect(left).toEqual(LEFT_OUT);
     expect(kept?.path).toBe("media/1.png");
     expect([...document.querySelectorAll("img")].map((image) => image.src)).toEqual([png]);
     expect(document.body.textContent).toBe("Text");
   });
 
-  it("puts a placeholder where a copied document's picture is gone", async () => {
+  it("takes the file next to a foreign picture that was copied alone", async () => {
+    const files = [new File(["PNG kopiert"], "image.png")];
     const store = createStore();
-    const { paste, missing } = setUp(store);
-    const [answer] = await paste([`${ORIGIN}/api/files/gone/media/abc.png`]);
-    expect(answer?.path).toBe("media/1.png");
-    expect(store.stored[0]).toMatch(/^.PNG/);
+    const { paste, missing } = setUp(store, null, { html: `<img src="${FOREIGN}">`, files });
+    expect((await paste([FOREIGN]))[0]?.path).toBe("media/1.png");
+    expect(store.stored).toEqual(["PNG kopiert"]);
+    expect(missing).toEqual([]);
+  });
+
+  it("leaves that file alone next to text, several pictures or dropped content", async () => {
+    const files = [new File(["PNG kopiert"], "image.png")];
+    const html = `<img src="${FOREIGN}">`;
+    const beside = async (asked: string[], dropped: string | null, copied: string) => {
+      const store = createStore();
+      await setUp(store, dropped, { html: copied, files }).paste(asked);
+      return store.stored;
+    };
+    expect(await beside([FOREIGN], null, `<p>Text</p>${html}`)).toEqual([]);
+    expect(await beside([FOREIGN, `${FOREIGN}?2`], null, html)).toEqual([]);
+    expect(await beside([FOREIGN], html, "")).toEqual([]);
+  });
+
+  it("puts a placeholder where a copied document's picture is gone", async () => {
+    const { paste, missing } = setUp(createStore());
+    expect(await paste([`${ORIGIN}/api/files/gone/media/abc.png`])).toEqual([LEFT_OUT]);
     expect(missing).toEqual([[{ reason: "unreadable" }]]);
   });
 
   it("ends the lock when nothing can be stored, and says why", async () => {
     const error = new Error("offline");
-    const { paste, urls, locks, missing } = setUp({ upload: () => Promise.reject(error) });
-    const [answer] = await paste([png]);
+    const { paste, locks, missing } = setUp({ upload: () => Promise.reject(error) });
+    expect(await paste([png])).toEqual([LEFT_OUT]);
     expect(locks.at(-1)).toBe(`end ${LOCK}`);
     expect(missing).toEqual([[{ reason: "failed", error }]]);
-    // Ohne Speicher liegt der Platzhalter nur hier; die Datei hat ihn trotzdem.
-    expect(answer?.url).toMatch(/^blob:/);
-    expect(urls[answer?.path as string]).toBe(answer?.url);
   });
 
   it("refuses an SVG and an address that is no data, like the store does", async () => {

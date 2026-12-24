@@ -11,36 +11,32 @@ import { addImage, type ImageStore } from "./media";
 
 /**
  * Warum ein Bild fehlt: Es liegt auf einer fremden Seite, das andere Dokument gibt es nicht mehr her,
- * die Datei ist kein Bild oder zu groß, oder der Speicher hat es nicht genommen.
+ * die Datei ist kein Bild oder zu groß, das Dokument ist nur zum Ansehen offen, oder der Speicher hat
+ * es nicht genommen.
  */
 export type MissingImage =
-  | { reason: "foreign" | "unreadable" | "unsupported" | "tooLarge" }
+  | { reason: "foreign" | "unreadable" | "unsupported" | "tooLarge" | "readOnly" }
   | { reason: "failed"; error: unknown };
 
-/** So lange darf ein Einfügen dauern; solange nimmt das Dokument keine Eingabe an. */
+/** So lange dürfen die Bilder eines Einfügens dauern; solange nimmt das Dokument keine Eingabe an. */
 export const PASTE_TIMEOUT_MS = 30_000;
 
 /** common/errorCodes.js `c_oAscError.ID`, soweit es um Bilder geht. */
 const ENGINE_ERROR = { none: 0, imageSize: -9, imageType: -10, imageUrl: -13 };
 
-type StoredImage = Awaited<ReturnType<ImageStore["upload"]>>;
-type Outcome = { image: StoredImage } | { missing: MissingImage };
+type Outcome = { image: PastedImage } | { missing: MissingImage };
 
 /** Wo der Server die Bilder einer Datei ausliefert (apps/server src/files/routes.ts). */
 const STORED_IMAGE = /\/api\/files\/[^/]+\/media\/[^/]+$/;
 
 /**
  * Steht in kopierten Schreibzeug-Inhalten für ein Bild, das fehlt: ein graues Feld mit Kreuz (48 × 36,
- * PNG). Ohne Bild unter dem Namen schriebe x2t einen Verweis auf eine Datei, die es nicht gibt.
+ * PNG). Ohne Bild unter dem Namen schriebe x2t einen Verweis auf eine Datei, die es nicht gibt. Jeder
+ * Editor hält es selbst bereit (`providePlaceholder`): Es muss auch da sein, wenn der Speicher ausfällt.
  */
 const PLACEHOLDER =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAkAQMAAAD1iytJAAAABlBMVEX09PWhoap+zQLBAAAAdklEQVR42k3PwQnDMAyF4d8E3BxScDfJSO4mgkDoOBkh2SSbtJL8DtXlA2NJT3yzuPF6cARPPsGLPXizBRdmUArWoTorLM4MzanQnQlOBysEvSbrkswtqT0p9o8e9UUNah/DNFqLtFYhFGkEVFyF1yk6TGeOo3/JFCnp0rsn+AAAAABJRU5ErkJggg==";
 const PLACEHOLDER_NAME = "missing-picture.png";
-
-/** Was die Engine zu einem Bild bekommt, das schon aus dem eingefügten HTML genommen ist. */
-const LEFT_OUT: PastedImage = { url: "error", path: "" };
-
-const answerFor = ({ name, url }: StoredImage): PastedImage => ({ url, path: `media/${name}` });
 
 /** Eine Zeitgrenze für alles, was ein Einfügen liest und speichert. */
 const startDeadline = () => {
@@ -67,6 +63,12 @@ const decodeDataUrl = (url: string): Uint8Array => {
   return Uint8Array.from(atob(body), (character) => character.charCodeAt(0));
 };
 
+/** Trägt den Platzhalter in das Dokument ein, bevor es öffnet; die Adresse endet mit dem Fenster. */
+export const providePlaceholder = (win: EngineWindow): void => {
+  const url = win.URL.createObjectURL(new win.Blob([decodeDataUrl(PLACEHOLDER) as BlobPart]));
+  addImage(win.AscCommon.g_oDocumentUrls, PLACEHOLDER_NAME, url);
+};
+
 /** Ob dort ein Bild eines Schreibzeug-Dokuments liegt: auf diesem Server oder in einem offenen Tab. */
 const isOwnImage = (win: EngineWindow, url: string): boolean => {
   if (!URL.canParse(url)) return false;
@@ -80,23 +82,36 @@ const readImage = async (win: EngineWindow, url: string): Promise<Uint8Array> =>
   return new Uint8Array(await reply.arrayBuffer());
 };
 
+const readFile = async (file: File): Promise<Uint8Array> => new Uint8Array(await file.arrayBuffer());
+
+/** Wo die Engine gerade HTML aus der Zwischenablage liest (common/clipboard_base.js `CommonIframe_PasteStart`). */
+const clipboardHtml = ({ document }: EngineWindow) =>
+  document.querySelector<HTMLIFrameElement>("#asc_pasteFrame")?.contentDocument;
+/** Wo sie hineingezogenes HTML liest (common/apiBase_plugins.js `_pluginMethod_PasteHtml`). */
+const droppedHtml = ({ document }: EngineWindow) => document.querySelector("#pmpastehtml");
+
 /**
- * Nimmt ein fehlendes Bild aus dem HTML, das die Engine gerade einfügt: im Rahmen für die
- * Zwischenablage (common/clipboard_base.js `CommonIframe_PasteStart`) oder, hineingezogen, in einem
- * `<div>` (common/apiBase_plugins.js `_pluginMethod_PasteHtml`). Die Tabelle behielte es sonst unter
- * der fremden Adresse, egal was die Antwort sagt (cell/view/WorksheetView.js `_doPaste`). Sagt, ob es
- * dort stand.
+ * Die Bilddatei, die neben dem HTML in der Zwischenablage liegt: „Bild kopieren“ im Browser legt beides
+ * hinein, und die Engine nimmt das HTML und hebt die Datei nur auf (common/clipboard_base.js
+ * `_private_onpaste`). Nur wenn das HTML nichts als dieses Bild ist; neben Text kann die Datei auch ein
+ * Bild des ganzen Inhalts sein.
  */
-const removeFromHtml = ({ document }: EngineWindow, url: string): boolean => {
-  const roots: Array<ParentNode | null | undefined> = [
-    document.querySelector<HTMLIFrameElement>("#asc_pasteFrame")?.contentDocument,
-    document.querySelector("#pmpastehtml"),
-  ];
-  const found = roots
-    .flatMap((root) => [...(root?.querySelectorAll("img") ?? [])])
-    .filter((image) => image.src === url || image.getAttribute("src") === url);
-  for (const image of found) image.remove();
-  return found.length > 0;
+const copiedFile = (win: EngineWindow, asked: string[]): File | null => {
+  const files = win.AscCommon.g_specialPasteHelper?.specialPasteData.images ?? [];
+  const text = clipboardHtml(win)?.body?.textContent?.trim();
+  if (asked.length !== 1 || files.length !== 1 || text !== "" || droppedHtml(win)) return null;
+  return files[0] ?? null;
+};
+
+/**
+ * Nimmt ein fehlendes Bild aus dem HTML, das die Engine gerade einfügt. Die Tabelle behielte es sonst
+ * unter der fremden Adresse, egal was die Antwort sagt (cell/view/WorksheetView.js `_doPaste`).
+ */
+const removeFromHtml = (win: EngineWindow, url: string): void => {
+  const images = [clipboardHtml(win), droppedHtml(win)].flatMap((root) => [
+    ...(root?.querySelectorAll("img") ?? []),
+  ]);
+  for (const image of images) if (image.src === url || image.getAttribute("src") === url) image.remove();
 };
 
 export type ImageIntake = {
@@ -112,11 +127,14 @@ const createIntake = ({ win, images, onMissing }: ImageIntake) => {
   const { inTime, end } = startDeadline();
 
   const store = async (bytes: Uint8Array): Promise<Outcome> => {
+    if (!images) return { missing: { reason: "readOnly" } };
     try {
-      if (!images) throw new Error("This document keeps no pictures.");
-      const image = await inTime(images.upload(bytes));
-      addImage(urls, image.name, image.url);
-      return { image };
+      const { name, url } = await inTime(images.upload(bytes));
+      // Gleich lädt die Engine das Bild von dort und sperrt sich dabei wieder, ohne Zeitgrenze (word/api.js
+      // `pre_Paste`). Einmal hier geladen, kommt es dann aus dem Cache des Browsers.
+      await inTime(readImage(win, url));
+      addImage(urls, name, url);
+      return { image: { url, path: `media/${name}` } };
     } catch (error) {
       return { missing: { reason: "failed", error } };
     }
@@ -125,18 +143,11 @@ const createIntake = ({ win, images, onMissing }: ImageIntake) => {
     const bytes = await inTime(work).catch(() => null);
     return bytes ? store(bytes) : { missing: { reason: "unreadable" } };
   };
-  const take = async (url: string): Promise<Outcome> => {
+  const take = async (url: string, file: File | null): Promise<Outcome> => {
     if (url.startsWith("data:")) return read((async () => decodeDataUrl(url))());
     if (isOwnImage(win, url)) return read(readImage(win, url));
+    if (file) return read(readFile(file));
     return { missing: { reason: "foreign" } };
-  };
-  /** Für alle gespeichert, sonst wenigstens hier vorhanden, damit die Datei gültig bleibt. */
-  const placeholder = async (): Promise<PastedImage> => {
-    const stored = await store(decodeDataUrl(PLACEHOLDER));
-    if ("image" in stored) return answerFor(stored.image);
-    const url = URL.createObjectURL(new Blob([decodeDataUrl(PLACEHOLDER) as BlobPart]));
-    addImage(urls, PLACEHOLDER_NAME, url);
-    return answerFor({ name: PLACEHOLDER_NAME, url });
   };
   const report = (outcomes: Outcome[]) => {
     const missing = outcomes.flatMap((outcome) => ("missing" in outcome ? [outcome.missing] : []));
@@ -145,21 +156,18 @@ const createIntake = ({ win, images, onMissing }: ImageIntake) => {
 
   return {
     fromUrls: async (asked: string[]): Promise<PastedImage[]> => {
-      const outcomes = await Promise.all(asked.map(take));
-      const answers = await Promise.all(
-        outcomes.map((outcome, index) => {
-          if ("image" in outcome) return answerFor(outcome.image);
-          return removeFromHtml(win, asked[index] as string) ? LEFT_OUT : placeholder();
-        }),
-      );
+      const file = copiedFile(win, asked);
+      const outcomes = await Promise.all(asked.map((url) => take(url, file)));
       end();
+      for (const [index, url] of asked.entries())
+        if (!("image" in (outcomes[index] as Outcome))) removeFromHtml(win, url);
       report(outcomes);
-      return answers;
+      const path = `media/${PLACEHOLDER_NAME}`;
+      const placeholder = { url: urls.getUrls()[path] ?? "", path };
+      return outcomes.map((outcome) => ("image" in outcome ? outcome.image : placeholder));
     },
     fromFiles: async (files: File[]): Promise<string[]> => {
-      const outcomes = await Promise.all(
-        files.map((file) => read(file.arrayBuffer().then((bytes) => new Uint8Array(bytes)))),
-      );
+      const outcomes = await Promise.all(files.map((file) => read(readFile(file))));
       end();
       report(outcomes);
       return outcomes.flatMap((outcome) => ("image" in outcome ? [outcome.image.url] : []));

@@ -663,15 +663,18 @@ each image and stores it the way “Insert → Image…” does:
 - **Embedded images** (`data:`), such as a screenshot, and dropped files are stored. The server takes PNG,
   JPEG, GIF and BMP; an SVG is refused, as from the menu.
 - **Images of another Schreibzeug document** are read from this server or from the blob URL of the document
-  they came from. That URL still works after the document was closed, until the next document with
-  images closes. If an image is gone, a grey box takes its place, because x2t would otherwise
-  write a reference to a file that does not exist.
+  they came from. That URL still works after the document was closed, as long as the tab stays open and until
+  the next document with images closes. If an image is gone, a grey box takes its place, because x2t would
+  otherwise write a reference to a file that does not exist. Every editor has this box from the start
+  (`providePlaceholder`), so nobody in the session has to load it.
 - **Images from any other address** are left out. The server never gets the address, so nobody can make it fetch
-  one, and the [Content-Security-Policy](installation.md#hardening) keeps the browser from loading it.
+  one, and the [Content-Security-Policy](installation.md#hardening) keeps the browser from loading it. “Copy
+  image” in a browser puts the image file next to such an address; then the file is stored.
 
-A paste may take 30 seconds; then the lock ends with what has been stored. The text always
-arrives, and the editor says which images are missing and why (`onImagesMissing`,
-`apps/web/src/editor/use-missing-images.ts`). `e2e/pasted-pictures.spec.ts` covers this in all three editors.
+Reading and storing the images of one paste may take 30 seconds; what is not there by then is left out, and
+the lock ends. The text always arrives, and the editor says which images are missing and why
+(`onImagesMissing`, `apps/web/src/editor/use-missing-images.ts`). `e2e/pasted-pictures.spec.ts` covers this
+in all three editors.
 
 ## Keyboard focus { #keyboard-focus }
 

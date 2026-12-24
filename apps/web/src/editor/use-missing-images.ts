@@ -17,6 +17,8 @@ const textOf = (missing: MissingImage): string => {
       return m.use_insert_image_failed({ reason: m.errors_not_an_image() });
     case "tooLarge":
       return m.use_insert_image_failed({ reason: m.errors_file_too_large() });
+    case "readOnly":
+      return m.use_insert_image_failed({ reason: m.errors_view_only() });
     case "failed":
       return m.use_insert_image_failed({ reason: messageOf(missing.error) });
   }
