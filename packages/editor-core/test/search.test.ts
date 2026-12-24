@@ -110,7 +110,12 @@ describe("finding in a PDF", () => {
   const setupPdf = (total: number, selects: boolean) => {
     const engine = createFakeEngine();
     const selected: { current: number | null } = { current: 7 };
+    const renderer: { fullTextMessageCallback: (() => void) | null; CurrentSearchNavi: object | null } = {
+      fullTextMessageCallback: null,
+      CurrentSearchNavi: null,
+    };
     const api = {
+      getDocumentRenderer: () => renderer,
       asc_findText: vi.fn(() => {
         if (total > 0 && selects) selected.current = 0;
         return total;
@@ -129,7 +134,7 @@ describe("finding in a PDF", () => {
       },
       () => selected.current !== null,
     );
-    return { api, search, selected };
+    return { api, renderer, search, selected };
   };
 
   it("leaves the match the engine selected", () => {
@@ -158,5 +163,36 @@ describe("finding in a PDF", () => {
     expect(search.find(query, true)).toBe(0);
     expect(selected.current).toBeNull();
     expect(api.asc_SelectSearchElement).not.toHaveBeenCalled();
+  });
+
+  /** pdf/src/viewer.js findText while the text is still read: counts nothing yet and leaves a callback. */
+  const stillReading = ({ api, renderer }: ReturnType<typeof setupPdf>) =>
+    api.asc_findText.mockImplementationOnce(() => {
+      renderer.fullTextMessageCallback = () => {};
+      return 0;
+    });
+
+  it("goes to the first match too when the text was still being read", () => {
+    const pdf = setupPdf(2, false);
+    stillReading(pdf);
+    expect(pdf.search.find(query, true)).toBe(0);
+    expect(pdf.selected.current).toBeNull();
+    pdf.renderer.fullTextMessageCallback?.();
+    expect(pdf.selected.current).toBe(0);
+  });
+
+  it("forgets a search that still waits for the text when it ends", () => {
+    const pdf = setupPdf(2, true);
+    stillReading(pdf);
+    pdf.search.find(query, true);
+    pdf.search.end();
+    expect(pdf.renderer.fullTextMessageCallback).toBeNull();
+  });
+
+  it("forgets the mark of the match before", () => {
+    const { renderer, search } = setupPdf(0, true);
+    renderer.CurrentSearchNavi = {};
+    search.find(query, true);
+    expect(renderer.CurrentSearchNavi).toBeNull();
   });
 });
