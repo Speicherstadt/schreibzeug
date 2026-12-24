@@ -78,8 +78,9 @@ export const NodeTable = <N extends FileNode>({
 }: NodeTableProps<N>) => {
   const [sort, setSort] = useSort(list);
   const body = useRef<HTMLTableSectionElement>(null);
+  const emptied = useRef<HTMLDivElement>(null);
   const sorted = sortNodes(nodes, sort);
-  const { notice, failure, dismiss, context } = useTableMessages(sorted, body);
+  const { notice, failure, dismiss, context } = useTableMessages(sorted, body, emptied);
   const onSort = (next: Sort) => {
     setSort(next);
     context.announce({ text: sortedText(next), look: "said" });
@@ -88,7 +89,14 @@ export const NodeTable = <N extends FileNode>({
     <TableNotice.Provider value={context}>
       <TableMessages notice={notice} failure={failure} onDismiss={dismiss} />
       {nodes.length === 0 ? (
-        <div className="py-16 text-center text-sm text-[var(--muted-foreground)]">{empty}</div>
+        <div
+          data-testid="node-table-empty"
+          ref={emptied}
+          tabIndex={-1}
+          className="py-16 text-center outline-none text-sm text-[var(--muted-foreground)]"
+        >
+          {empty}
+        </div>
       ) : (
         <table className="w-full table-fixed border-collapse text-sm" data-testid="node-table">
           <NodeTableHead sort={sort} onSort={onSort} />

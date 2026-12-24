@@ -12,7 +12,11 @@ type Failure = { text: string; id: number };
  * it is closed or the next action succeeds, and each one is a new alert (`id`), so the same text
  * twice is heard twice.
  */
-export const useTableMessages = (shown: readonly FileNode[], body: RefObject<HTMLElement | null>) => {
+export const useTableMessages = (
+  shown: readonly FileNode[],
+  body: RefObject<HTMLElement | null>,
+  empty: RefObject<HTMLElement | null>,
+) => {
   const [notice, announce] = useNotice<Notice>();
   const [failure, setFailure] = useState<Failure | null>(null);
   const [leaving, setLeaving] = useState<{ id: string; next: string | null } | null>(null);
@@ -22,10 +26,15 @@ export const useTableMessages = (shown: readonly FileNode[], body: RefObject<HTM
     setLeaving(null);
     // Only the focus the removed row took with it; one the user put elsewhere meanwhile stays there.
     const lost = !document.activeElement || document.activeElement === document.body;
-    if (!leaving.next || !lost) return;
+    if (!lost) return;
+    // Es war der letzte Eintrag: weiter bei dem, was statt der Tabelle dasteht, nicht oben auf der Seite.
+    if (!leaving.next) {
+      empty.current?.focus();
+      return;
+    }
     const row = body.current?.querySelector(`tr[data-id="${leaving.next}"]`);
     row?.querySelector<HTMLElement>("a, button")?.focus();
-  }, [leaving, shown, body]);
+  }, [leaving, shown, body, empty]);
 
   const context: TableContext = {
     announce: (next) => {

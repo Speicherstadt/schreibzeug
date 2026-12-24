@@ -146,7 +146,8 @@ At the end of a row, *Share* is a button of its own for the owner on a server; e
 (`POST /files/:id/copy`, below) for anyone who may look at a file, then *Rename*, *Move*,
 *Versions* and *Move to the trash*. A folder is neither downloaded nor copied. A line above the list
 names the copy, and says when it went into the user's own files because they may not add to the
-folder; moving to the trash is confirmed there too, and the focus goes on to the next row. A
+folder; moving to the trash is confirmed there too, and the focus goes on to the next row,
+or after the last one to the note that the list is empty. A
 failed copy, download or move to the trash shows there as an alert naming the file, until it is
 closed, an action of a row succeeds or another folder is opened. With a mouse the buttons of a row show on hover and focus; on
 a touch screen they are always there. The menu of a row near the bottom of the window opens

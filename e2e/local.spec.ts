@@ -128,5 +128,5 @@ test("has no account menu on a phone, where nobody signs in", async ({ page }) =
   await page.goto(`/api/local/unlock?token=${E2E_LOCAL_TOKEN}`);
   await expect(page.getByRole("navigation", { name: "Bereiche" })).toBeVisible();
   // In the DOM, not only visible: the wrapper hides it from md up.
-  await expect(page.locator('button[aria-label="Konto"]')).toHaveCount(0);
+  await expect(page.locator('button[aria-label$="Konto"]')).toHaveCount(0);
 });
