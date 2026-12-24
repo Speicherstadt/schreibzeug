@@ -1,6 +1,7 @@
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
-import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFString } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
   credentialsFor,
@@ -126,4 +127,95 @@ test("two people fill in and comment the same PDF and both changes are kept", as
     )
     .toEqual(["Anna Berger", "Ben war hier"]);
   expect([...errors, ...ben.errors].filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
+test("a comment on a text box in an appended PDF is in everyone's list, also after undo and redo", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const url = page.url();
+  const button = (name: string) => page.getByRole("button", { name, exact: true }).first();
+  const count = (who: Page) => who.getByRole("button", { name: "Kommentare", exact: true });
+
+  // Ein neues Textfeld ist ausgewählt; die Notiz gehört dann zu ihm.
+  const tools = page.getByRole("toolbar", { name: "PDF-Werkzeuge" });
+  await tools.getByRole("button", { name: "Textfeld", exact: true }).click();
+  await tools.getByRole("button", { name: "Notiz", exact: true }).click();
+  await page.getByLabel("Notiz zur Seite").fill("Zum Textfeld");
+  await page.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect(count(page)).toHaveText("1");
+  await save(page);
+  const commented = testInfo.outputPath("kommentiert.pdf");
+  await writeFile(commented, await storedDocx(page, url.split("/").at(-1) as string));
+
+  await page.getByTestId("append-pdf-input").setInputFiles(commented);
+  await expect(page.getByTestId("pdf-position")).toHaveText(/von 4$/);
+  await expect(count(page)).toHaveText("2");
+  await button("Rückgängig").click();
+  await expect(page.getByTestId("pdf-position")).toHaveText(/von 2$/);
+  await expect(count(page)).toHaveText("1");
+  await button("Wiederholen").click();
+  await expect(page.getByTestId("pdf-position")).toHaveText(/von 4$/);
+  await expect(count(page)).toHaveText("2");
+
+  const ben = await openAs(browser, url, testInfo);
+  await expect(ben.page.getByTestId("pdf-position")).toHaveText(/von 4$/);
+  await expect(count(ben.page)).toHaveText("2");
+  expect([...errors, ...ben.errors].filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
+/**
+ * Ein PDF mit einer Notiz und einer Antwort darauf ohne Datum, wie andere Programme es schreiben (#344).
+ * Die Engine bricht das Einlesen an der Antwort ab (pdf/src/document.js ReadAnnotReplyJSON).
+ */
+const withUndatedReply = async (): Promise<Uint8Array> => {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([595, 842]);
+  const annotation = (text: string, answers = {}) =>
+    pdf.context.register(
+      pdf.context.obj({
+        Type: "Annot",
+        Subtype: "Text",
+        Rect: [50, 780, 70, 800],
+        Contents: PDFString.of(text),
+        ...answers,
+      }),
+    );
+  const note = annotation("Notiz");
+  page.node.set(PDFName.of("Annots"), pdf.context.obj([note, annotation("Antwort", { IRT: note })]));
+  return pdf.save({ useObjectStreams: false });
+};
+
+test("someone else's new note is in the list, also after appending a PDF with a reply without a date", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const ben = await openAs(browser, page.url(), testInfo);
+  const writeNote = async (who: Page, text: string) => {
+    const tools = who.getByRole("toolbar", { name: "PDF-Werkzeuge" });
+    await tools.getByRole("button", { name: "Notiz", exact: true }).click();
+    await who.getByLabel("Notiz zur Seite").fill(text);
+    await who.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
+  };
+
+  const undated = testInfo.outputPath("ohne-datum.pdf");
+  await writeFile(undated, await withUndatedReply());
+  await page.getByTestId("append-pdf-input").setInputFiles(undated);
+  await expect(page.getByTestId("pdf-position")).toHaveText(/von 3$/);
+  // Erst nach Annas nächster Änderung überträgt die Engine wieder: Der Abbruch hat sie aufgehalten.
+  await writeNote(page, "Von Anna");
+  await expect(ben.page.getByTestId("pdf-position")).toHaveText(/von 3$/);
+  await writeNote(ben.page, "Von Ben");
+  await expect(ben.page.getByRole("article").getByText("Von Ben")).toBeVisible();
+  await expect(page.getByRole("article").getByText("Von Ben")).toBeVisible();
 });
