@@ -436,6 +436,20 @@ test.describe("on a tablet with a keyboard", () => {
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(menuTitle(page, "Format")).toBeFocused();
   });
+
+  test("a dialog from the menu bar, closed with Enter, leads back to the title", async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo, "hello.docx");
+    await pickWithKeys(page, "Hilfe", /^Über/);
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByRole("button", { name: /Schließen|OK/ })
+      .first()
+      .press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(menuTitle(page, "Hilfe")).toBeFocused();
+  });
 });
 
 test("resolving, answering and deleting a comment with the mouse lead back into the text", async ({
