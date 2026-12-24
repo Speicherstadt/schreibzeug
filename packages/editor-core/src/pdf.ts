@@ -13,7 +13,7 @@ import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
-import { commentsOfDocument, undoBehindField } from "./pdf-history";
+import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -329,6 +329,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     preloadTypingFonts(win, api);
     undoBehindField(win, api.getPDFDoc());
+    recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

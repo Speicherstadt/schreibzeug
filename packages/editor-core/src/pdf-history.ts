@@ -58,3 +58,22 @@ export const undoBehindField = (win: PdfWindow, doc: PdfDocument): void => {
     undo.call(doc);
   };
 };
+
+/**
+ * Hält aus dem Verlauf eines offenen Felds heraus, was andere inzwischen ändern. Beim Einspielen setzt die
+ * Engine nur den Verlauf des Dokuments aus (pdf/src/CollaborativeEditing.js Apply_Changes). Eine Änderung
+ * an einem Kommentar hält sich dabei selbst noch einmal fest (pdf/src/annotations/base.js EditCommentData)
+ * und kam so zum zuletzt Getippten: „Rückgängig“ nahm hier auch die Antwort der anderen Person zurück, und
+ * das nächste Speichern ließ sie aus der Datei.
+ */
+export const recordOnlyOwnSteps = ({ CollaborativeEditing: together, LocalHistory }: PdfDocument): void => {
+  const apply = together.Apply_Changes;
+  together.Apply_Changes = (done) => {
+    LocalHistory.TurnOff();
+    try {
+      apply.call(together, done);
+    } finally {
+      LocalHistory.TurnOn();
+    }
+  };
+};

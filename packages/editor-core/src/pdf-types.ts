@@ -93,6 +93,9 @@ export interface PdfFile {
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
 export interface PdfHistory {
   Can_Undo(): boolean;
+  /** Dazwischen hält er nichts fest. */
+  TurnOff(): void;
+  TurnOn(): void;
 }
 
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
@@ -111,6 +114,8 @@ export interface PdfDocument {
     /** Ob die Engine auf das Relay wartet; so lange nimmt sie nichts an. */
     Get_GlobalLock(): boolean;
     Is_SingleUser(): boolean;
+    /** Spielt ein, was andere geändert haben (pdf/src/CollaborativeEditing.js). */
+    Apply_Changes(done?: () => void): void;
   };
   /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
   DoUndo(): void;
