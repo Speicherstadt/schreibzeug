@@ -652,7 +652,8 @@ The engine receives keys through a hidden text field in its frame (`common/text_
 from the app: if a toolbar button had the focus, typing went nowhere. `editor-core`
 listens for `pointerdown` in the frame and, if nothing in the frame holds the keys, focuses the engine's
 input (`api.getFocusElement()`, `common/apiBase.js`); the engine's own `focus` handler then turns
-its key events back on (`keepFocusOnClick` in `src/frame.ts`). It checks once more when the
+its key events back on (`keepFocusOnClick` in `src/frame.ts`; a running [slide show](#slide-show) is the
+exception). It checks once more when the
 main button is released: a click into the presentation's notes leaves the focus on the page's body
 afterwards. A right-click is left alone there, because then the app's context menu has the focus.
 On release it only does so while the frame still has the focus: the filter button in a table's
@@ -953,14 +954,19 @@ focus to the frame's window and takes it from any element there. The app puts th
 full screen and starts the presentation as soon as it has the size of the screen
 (`StartDemonstrationFromBeginning`, `StartDemonstrationFromCurrentSlide`). Leaving full screen
 ends the presentation (`EndDemonstration`), and the end of the presentation (`asc_onEndDemonstration`)
-leaves full screen. A start while a presentation runs or is starting starts nothing
-(`apps/web/src/editor/use-slide-show.ts`), because the engine listens for its keys once more with every
-start; a running presentation gets the focus back. A key still held from the start, such as Enter on
-“Present”, does nothing until it is released, or its repeats would run through the slides. Without slides
-“Present” is disabled: the engine would return without reporting an end. A tap or click on a slide gives the
-focus to the frame's window, not to the engine's input, which would open the keyboard on a touch screen
-(`src/frame.ts`); on a phone the engine sees to that itself. After the show the document has the focus
-again, except on a touch screen. If you may only view, you can present too.
+leaves full screen. If you may only view, you can present too.
+
+- **Starting twice:** A start while a presentation runs or is starting starts nothing
+  (`apps/web/src/editor/use-slide-show.ts`), because the engine listens for its keys once more with every
+  start; a running presentation gets the focus back.
+- **Held keys:** A key still held from the start, such as Enter on “Present”, does nothing until it is
+  released or another key is pressed, or its repeats would run through the slides. The same goes for a key
+  held at the end: Enter would add slides in the thumbnails (`slide/Drawing/DrawingDocument.js`).
+- **No slides:** “Present” is disabled; the engine would return without reporting an end.
+- **Tap or click on a slide:** The frame's window gets the focus, not the engine's input, which would open the
+  keyboard on a touch screen (`src/frame.ts`). On a phone the tap is left to the engine, which moves no focus.
+- **After the end:** The document has the focus again, unless it has moved outside the frame meanwhile, and
+  except on a touch screen.
 
 ## PDFs { #pdfs }
 
