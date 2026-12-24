@@ -259,7 +259,9 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_setDocInfo(info: EngineDocInfo): void;
   asc_getEditorPermissions(): void;
   /** common/docscoapi.js CDocsCoApi: the participants the relay announced. */
-  CoAuthoringApi: { getParticipantName(id: string): string };
+  CoAuthoringApi: { getParticipantName(id: string): string; askLock(...args: unknown[]): void };
+  /** common/apiBase.js: ob sie lädt oder eine Aktion läuft; Speichern zählt nicht. */
+  isLongAction(): boolean;
   asc_LoadDocument(): void;
   asc_openDocumentFromBytes(data: Uint8Array): void;
   /** apiBase.js: called by onEndLoadDocInfo in offline mode to open the local file. */
@@ -341,6 +343,8 @@ export interface WordEngineApi
     LinkApi,
     MarkingApi,
     CommentApi {
+  /** word/api.js: das erste Suchzeichen im Text, das sich nur suchen, nicht einsetzen lässt; sonst null. */
+  asc_GetErrorForReplaceString(replacement: string): string | null;
   /** word/api.js: the paragraph and character properties at the cursor. */
   get_TextProps(): { get_TextPr(): { get_HighLight(): EngineHighlight } | null };
   SetFontRenderingMode(mode: number): void;
@@ -352,11 +356,15 @@ export interface WordEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isPrint: boolean): Uint8Array };
-    /** word/Editor/Document.js `CDocument`, as far as a mail merge and the mobile view read it. */
+    /** word/Editor/Document.js `CDocument`, as far as a mail merge, the mobile view and comments need it. */
     m_oLogicDocument: MailMergeDocument &
       CommentDocument & {
         /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
         RecalculateAllAtOnce(isFromStart: boolean): void;
+        SearchEngine: { Replace(...args: unknown[]): boolean };
+        CollaborativeEditing: { Get_GlobalLock(): boolean };
+        /** word/Editor/History.js: die Punkte bis `Index` gelten. */
+        History: { Points: { Items: unknown[] }[]; Index: number };
       };
     /** word/Drawing/HtmlPage.js: whether the mobile view shows (word-mobile-view.ts). */
     IsReaderMode(): boolean;
