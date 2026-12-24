@@ -121,7 +121,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
   }, [opened]);
   const shown = useShown();
   const moveHere = () => {
-    if (move.isPending) return;
+    if (move.isPending || refreshing) return;
     move.mutateAsync([folderId]).then(
       () => {
         const text = m.move_dialog_moved({ name: node.name, place: here ?? "" });
@@ -147,11 +147,13 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         {folderId !== null && (
           <Button
             variant="ghost"
-            className={TOUCH_SIZE}
+            className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
             aria-label={m.move_dialog_up()}
             // Ist unbekannt, was darüber liegt, bleibt nach einem Fehler der Weg ganz nach oben.
-            disabled={move.isPending || !(above || unloaded)}
-            onClick={() => open(above ?? { id: null })}
+            aria-disabled={move.isPending || !(above || unloaded) || undefined}
+            onClick={() => {
+              if (!move.isPending && (above || unloaded)) open(above ?? { id: null });
+            }}
           >
             <ChevronLeft size={16} />
           </Button>
@@ -207,9 +209,9 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
           variant="primary"
           className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
           // Ohne geladenen Ordner stünde sein Name noch nicht fest, der hier und in der Bestätigung steht.
-          disabled={!listing.data || refreshing || folderId === node.parentId}
-          // Nicht `disabled`: Das nähme dem Knopf den Fokus, der nach einem Fehler hier bleiben soll.
-          aria-disabled={move.isPending || undefined}
+          disabled={!listing.data || folderId === node.parentId}
+          // Nicht `disabled`: Das nähme dem Knopf den Fokus, der nach einem Fehler und beim Neuladen hier bleiben soll.
+          aria-disabled={move.isPending || refreshing || undefined}
           onClick={moveHere}
         >
           {m.move_dialog_move_here()}
