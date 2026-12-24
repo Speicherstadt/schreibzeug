@@ -32,7 +32,7 @@ limits that are described below.
 - **Menu entries of which only one holds**, such as the alignment, the zoom or how a list is sorted, are a named
   group of `menuitemradio`; switches like bold are `menuitemcheckbox` (`src/ui/menu-choice.ts`).
 - **File pages** say that they load, that a folder is empty and what is uploading in one `role="status"` line of the
-  frame, which stays when the page changes (`src/files/page-status.tsx`).
+  frame, which stays when the page changes (`src/files/page-status.tsx`); the search has a line of its own.
 - **Toolbars** are one Tab stop each, as the
   [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
   the last button used, the arrow keys, Home and End go along the buttons; lists like
