@@ -217,8 +217,8 @@ location / {
 By default nginx ends a connection on which the server sends nothing for 60 seconds
 ([`proxy_read_timeout`](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout)).
 An open document nobody types in would lose its connection every minute, and an assistant's job that waits
-for approval longer would get `504 Gateway Time-out` although it still runs. Stay above 125 seconds, the
-longest a job takes.
+longer than that for approval would get `504 Gateway Time-out` although it still runs. A job may take two
+minutes, so do not go below 130 seconds.
 
 Name the proxy in `SCHREIBZEUG_TRUSTED_PROXIES` the way the server sees it: `127.0.0.1` if it
 runs on the same machine, the Docker network (e.g. `172.16.0.0/12`) if the server runs in a
