@@ -57,8 +57,8 @@ const sortLabel = (sort: Sort | null): string =>
     : m.node_table_sort();
 
 /**
- * On a phone the date and the size have no column: the order is chosen from a menu, the column
- * first and then the direction. The button shows the order, as the hidden heads cannot.
+ * Where the list is too narrow, the size and then the date have no column: the order is chosen from a menu,
+ * the column first and then the direction. The button shows the order, as the hidden heads cannot.
  */
 const SortMenu = ({ sort, onSort }: HeadProps) => {
   const column = sort?.column ?? "name";
@@ -85,7 +85,7 @@ const SortMenu = ({ sort, onSort }: HeadProps) => {
     >
       {sort ? (
         <>
-          <span className="text-xs">{COLUMN_LABELS[sort.column]()}</span>
+          <span className="text-xs @max-3xs:hidden">{COLUMN_LABELS[sort.column]()}</span>
           {sort.direction === "asc" ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
         </>
       ) : (
@@ -95,21 +95,25 @@ const SortMenu = ({ sort, onSort }: HeadProps) => {
   );
 };
 
-/** The heads of the table: name, last change and size sort the list; the last one holds the actions. */
+/**
+ * The heads of the table: name, last change and size sort the list; the last one holds the actions.
+ * Which columns there are depends on the room of the list (`@container` in node-table.tsx), not of the
+ * window: beside the navigation the fixed ones would leave nothing for the name.
+ */
 export const NodeTableHead = ({ sort, onSort }: HeadProps) => (
   <thead>
     <tr className="border-b border-[var(--border)] text-left text-xs text-[var(--muted-foreground)]">
       <SortHeader column="name" sort={sort} onSort={onSort} className="pl-1" />
-      <SortHeader column="changed" sort={sort} onSort={onSort} className="hidden w-40 sm:table-cell" />
+      <SortHeader column="changed" sort={sort} onSort={onSort} className="hidden w-40 @lg:table-cell" />
       <SortHeader
         column="size"
         sort={sort}
         onSort={onSort}
-        className="hidden w-24 text-right sm:table-cell"
+        className="hidden w-24 text-right @xl:table-cell"
       />
-      <th className="w-28 py-1 pr-2 sm:w-48">
+      <th className="w-28 py-1 pr-2 @max-3xs:w-16">
         <span className="sr-only">{m.node_table_actions()}</span>
-        <span className="flex justify-end font-normal text-[var(--foreground)] sm:hidden">
+        <span className="flex justify-end font-normal text-[var(--foreground)] @xl:hidden">
           <SortMenu sort={sort} onSort={onSort} />
         </span>
       </th>

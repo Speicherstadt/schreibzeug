@@ -1,0 +1,94 @@
+import { join } from "node:path";
+import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { credentialsFor, rowAction, signUp, upload } from "./app";
+
+/** Die Dateilisten neben der Seitenleiste, wo weniger Platz ist, als das Fenster breit ist. */
+
+const NAME = "hello.docx";
+const helloDocx = join(import.meta.dirname, "../test-files", NAME);
+
+/** Anna mit einer eigenen Datei, einer im Papierkorb und einer, die Ben mit ihr geteilt hat. */
+const withFilesInEveryList = async (page: Page, browser: Browser, testInfo: TestInfo) => {
+  const anna = credentialsFor(testInfo);
+  await signUp(page, anna);
+  const context = await browser.newContext();
+  const ben = await context.newPage();
+  await signUp(ben, { ...anna, name: "Ben Krämer", email: anna.email.replace("@", "-ben@") });
+  await ben.goto("/");
+  await upload(ben, helloDocx, NAME);
+  const id = await ben.locator("tr[data-id]").getAttribute("data-id");
+  const shared = await ben.request.put(`/api/nodes/${id}/shares`, {
+    data: { email: anna.email, role: "edit" },
+  });
+  expect(shared.ok(), await shared.text()).toBe(true);
+  await context.close();
+
+  await page.goto("/");
+  await upload(page, helloDocx, NAME);
+  await rowAction(page, NAME, "In den Papierkorb");
+  await expect(page.locator("tr[data-id]")).toHaveCount(0);
+  await upload(page, helloDocx, NAME);
+};
+
+/** Wie viel vom Namen in seiner Zelle zu sehen ist, von 0 bis 1. */
+const visibleShare = (page: Page) =>
+  page
+    .locator("tr[data-id]")
+    .first()
+    .getByText(NAME, { exact: true })
+    .evaluate((name) => {
+      const cell = name.closest("td")?.getBoundingClientRect();
+      const { left, right } = name.getBoundingClientRect();
+      return Math.max(0, Math.min(right, cell?.right ?? 0) - left) / name.scrollWidth;
+    });
+
+test("every list shows the whole of a short name, however wide the window", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await withFilesInEveryList(page, browser, testInfo);
+  for (const path of ["/", "/recent", "/shared", "/trash", "/search?q=hello"]) {
+    await page.goto(path);
+    for (const width of [320, 640, 768, 820, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(() => visibleShare(page), `${path}, ${width} px`).toBeGreaterThan(0.99);
+    }
+  }
+});
+
+test("a column without room is still there to sort by, with the keyboard too", async ({ page }, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await upload(page, helloDocx, NAME);
+  await page.setViewportSize({ width: 820, height: 900 });
+  // Ausgeblendete Köpfe hört auch ein Screenreader nicht.
+  await expect(page.getByRole("columnheader")).toHaveText(["Name", "Geändert", /^Aktionen/]);
+  const status = page.getByTestId("node-table-status");
+  await page.getByRole("columnheader", { name: "Geändert" }).getByRole("button").press("Enter");
+  await expect(status).toHaveText("Sortiert nach Geändert, absteigend");
+  const menu = page.getByRole("button", { name: /^Sortieren/ });
+  await menu.press("Enter");
+  await expect(page.getByRole("menuitemcheckbox", { name: "Name" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveText("Sortiert nach Größe, absteigend");
+  await expect(menu).toBeFocused();
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.getByRole("columnheader", { name: "Größe" })).toHaveAttribute("aria-sort", "descending");
+  await expect(menu).toHaveCount(0);
+});
+
+test("with letters twice as large on a phone the name can still be read and opened", async ({
+  page,
+}, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await upload(page, helloDocx, NAME);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  await expect.poll(() => visibleShare(page)).toBeGreaterThan(0.5);
+  await page.getByRole("link", { name: NAME }).click();
+  await expect(page).toHaveURL(/\/edit\//);
+});
