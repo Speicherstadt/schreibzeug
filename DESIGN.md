@@ -71,7 +71,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, auf nativen Elementen:
 
 - **`Button` (`ui/button.tsx`):** Varianten `primary`, `outline`, `ghost`, `toggle` (`aria-pressed`), sichtbarer
-  Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`.
+  Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`. `primary` hat einen durchsichtigen Rand, den der
+  Browser mit erzwungenen Farben (Kontrastmodus) zeigt; sonst sähe der Knopf dort aus wie Text.
 - **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
   Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
   und in der E-Rechnung, beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) bleiben 32 px
