@@ -6,6 +6,8 @@ import { useNotice } from "../ui/use-notice";
 import type { Notice, TableContext } from "./table-notice";
 
 type Failure = { text: string; id: number };
+/** Eine Zeile, die gleich geht, und wohin der Fokus dann soll: die folgenden, dann die davor. */
+type Leaving = { id: string; next: readonly string[] };
 
 /**
  * The messages of one table and where the focus goes when a row leaves it. A failure stays until
@@ -16,47 +18,63 @@ export const useTableMessages = (
   shown: readonly FileNode[],
   body: RefObject<HTMLElement | null>,
   emptyNote: RefObject<HTMLElement | null>,
+  emptied = 0,
 ) => {
   const [notice, announce] = useNotice<Notice>();
   const [failure, setFailure] = useState<Failure | null>(null);
-  const [leaving, setLeaving] = useState<{ id: string; next: string | null } | null>(null);
+  const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
 
   useEffect(() => {
-    if (!leaving || shown.some((node) => node.id === leaving.id)) return;
-    setLeaving(null);
+    const here = new Set(shown.map((node) => node.id));
+    const gone = leaving.filter(({ id }) => !here.has(id));
+    if (gone.length === 0) return;
+    setLeaving(leaving.filter(({ id }) => here.has(id)));
     // Only the focus the removed row took with it; one the user put elsewhere meanwhile stays there.
     const lost = !document.activeElement || document.activeElement === document.body;
     if (!lost) return;
-    // Es war der letzte Eintrag: weiter bei dem, was statt der Tabelle dasteht, nicht oben auf der Seite.
-    if (!leaving.next) {
+    const next = gone.at(-1)?.next.find((id) => here.has(id));
+    if (!next) {
+      // Es war der letzte Eintrag: weiter bei dem, was statt der Tabelle dasteht, nicht oben auf der Seite.
       emptyNote.current?.focus();
       return;
     }
-    const row = body.current?.querySelector(`tr[data-id="${leaving.next}"]`);
+    const row = body.current?.querySelector(`tr[data-id="${next}"]`);
     row?.querySelector<HTMLElement>("a, button")?.focus();
   }, [leaving, shown, body, emptyNote]);
 
+  // Nicht bei jeder leeren Liste: Ging der letzte Eintrag anderswo, soll sein Fehler noch zu lesen sein.
+  useEffect(() => {
+    if (emptied > 0) setFailure(null);
+  }, [emptied]);
+
+  // Nur die Meldung, die beim Start der Aktion schon dastand: Ein Fehler, der erst danach kam, bleibt.
+  const settle = () => setFailure((current) => (current === failure ? null : current));
   const context: TableContext = {
     announce: (next) => {
       if (next.look === "error") {
-        setLeaving(null);
+        if (next.stays) setLeaving((last) => last.filter(({ id }) => id !== next.stays));
         setFailure((last) => ({ text: next.text, id: (last?.id ?? 0) + 1 }));
         return;
       }
-      if (next.look === "shown") setFailure(null);
+      if (next.look === "shown") settle();
       announce(next);
     },
-    succeeded: () => setFailure(null),
+    succeeded: settle,
     leaving: (id) => {
       const index = shown.findIndex((node) => node.id === id);
-      const next = shown[index + 1] ?? shown[index - 1];
-      setLeaving({ id, next: next?.id ?? null });
+      const next = [...shown.slice(index + 1), ...shown.slice(0, index).reverse()].map((node) => node.id);
+      setLeaving((last) => [...last.filter((entry) => entry.id !== id), { id, next }]);
     },
   };
   return { notice, failure, dismiss: () => setFailure(null), context };
 };
 
-/** The line above the table: always there, so a screen reader hears each change (WCAG 4.1.3). */
+/**
+ * The line above the table: always there, so a screen reader hears each change (WCAG 4.1.3). Eine
+ * Fehlermeldung haftet beim Scrollen oben, damit man sie auch von einer Zeile weit unten aus sieht.
+ * Was in der Tabelle den Fokus bekommt, hält mit `scroll-mt-28` Abstand (node-table.tsx); `max-h-24` hält
+ * sie darunter. `z-1` liegt über der Tabelle, aber unter den Menüs (ui/use-popover.ts).
+ */
 export const TableMessages = ({
   notice,
   failure,
@@ -78,9 +96,9 @@ export const TableMessages = ({
       <div
         key={failure.id}
         role="alert"
-        className="flex items-start justify-between gap-3 rounded-md border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]"
+        className="sticky top-2 z-1 flex max-h-24 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)]"
       >
-        <span className="min-w-0">{failure.text}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{failure.text}</span>
         <Button variant="ghost" className={`shrink-0 ${TOUCH_SIZE}`} onClick={onDismiss}>
           {m.common_close()}
         </Button>

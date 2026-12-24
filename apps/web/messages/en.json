@@ -740,6 +740,7 @@
   "template_dialog_name": "Name of the new file",
   "template_dialog_create_open": "Create and open",
   "trash_page_restore": "Restore {name}",
+  "trash_page_restore_failed": "“{name}” not restored: {reason}",
   "trash_page_title": "Trash",
   "trash_page_loading": "Loading…",
   "trash_page_empty": "The trash is empty.",
