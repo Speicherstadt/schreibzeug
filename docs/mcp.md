@@ -208,11 +208,13 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   up to two minutes for its answer. Then the hub takes the job back (`withdraw`): a tab that has not
   begun it drops it and answers that nothing was changed, one that has gets five more seconds.
   The hub also takes a job that changes something back when the client stops waiting, which the SDK's
-  client does after 60 s by default: from protocol 2026-07-28 it drops the request, before that it sends `notifications/cancelled`, which
-  `apps/server src/mcp-calls.ts` matches to the call by the access token and the request's number. A lost
-  connection alone cancels nothing before 2026-07-28, as the specification says.
+  client does after 60 s by default: from protocol 2026-07-28 it drops the request, before that it sends
+  `notifications/cancelled`, which `apps/server src/mcp-calls.ts` matches to the call by the access token
+  and the request's number. A lost connection alone cancels nothing before 2026-07-28, as the
+  specification says.
   Without a tab the answer is
-  `Das Dokument ist gerade in keinem Tab geöffnet.` (the document is not open in any tab right now), and the tool adds the link to open it.
+  `Das Dokument ist gerade in keinem Tab geöffnet.` (the document is not open in any tab right now), and the tool adds the link to open it. A tab whose engine failed
+  ([The editing engine](engine.md#when-the-engine-fails)) takes no jobs until it is reloaded, so the answer is the same.
   `POST /api/files/:id/agent` checks “edit”, `GET /api/files/:id/outline` “view”,
   so a read-only token may read the outline.
 - **Approval**: the first job that changes something asks the person in the tab (“Claude wants
