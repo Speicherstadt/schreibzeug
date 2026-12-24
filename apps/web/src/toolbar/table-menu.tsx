@@ -32,7 +32,7 @@ export const SizeGrid = ({ onPick }: { onPick: (size: Size) => void }) => {
                 onPointerEnter={() => setHover(size)}
                 onFocus={() => setHover(size)}
                 onClick={() => onPick(size)}
-                className={`size-5 rounded-sm border ${inside ? "border-[var(--docx)] bg-[var(--docx-muted)]" : "border-[var(--border)] bg-[var(--background)]"}`}
+                className={`size-5 rounded-sm border ${inside ? "border-[var(--docx)] bg-[var(--docx-muted)] forced-colors:border-[Highlight] forced-colors:bg-[Highlight]" : "border-[var(--border)] bg-[var(--background)]"}`}
               />
             );
           }),

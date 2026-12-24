@@ -191,6 +191,24 @@
 .text-editor .cm-searchMatch {
   background: color-mix(in srgb, var(--pptx) 25%, transparent);
 }
+/* Mit erzwungenen Farben (Kontrastmodus) bleiben nur Systemfarben stehen: Fläche und Schrift je aus einem Paar. */
+@media (forced-colors: active) {
+  .text-editor :is(.cm-searchMatch, .cm-selectionMatch) {
+    forced-color-adjust: none;
+    background: Mark;
+    color: MarkText;
+  }
+  /* Der Treffer, bei dem man gerade steht. */
+  .text-editor .cm-searchMatch-selected {
+    background: Highlight;
+    color: HighlightText;
+  }
+  /* Was darin eine eigene Farbe hat (Auszeichnung), wäre sonst nicht zu lesen. */
+  .text-editor :is(.cm-searchMatch, .cm-selectionMatch) * {
+    background: transparent;
+    color: inherit;
+  }
+}
 
 /* The split view's preview */
 .text-preview {
