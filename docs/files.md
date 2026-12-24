@@ -155,8 +155,9 @@ A failed copy, download, move to the trash, restore or deletion for good shows a
 alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls, and
 goes when it is closed, when an action of a row (other than *Share* and *Versions*) or *Empty trash* that was
 started after the failure succeeds, or when another folder is opened. Closing it puts the focus on the row it
-was about, or else on the first one, or on the note of an empty list. A failed move says so in its dialog,
-unless the entry is gone by then: the dialog goes with its row.
+was about, or else on the first one, or on the note of an empty list; after a
+failed *Empty trash*, on the trash page as a whole. A failed move says so in its dialog, unless the entry is
+gone by then: the dialog goes with its row.
 
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.

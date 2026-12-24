@@ -8,8 +8,8 @@ import type { Notice, TableContext } from "./table-notice";
 
 /** `id`: jede Bestätigung ist neu, auch mit demselben Text wie die davor. */
 type Confirmed = Notice & { id: number };
-/** `row`: der Eintrag, um den es geht; keiner, wenn es die ganze Liste betrifft. */
-type Failure = { text: string; id: number; row: string | undefined };
+/** `row`: der Eintrag, um den es geht; `back`: das Ziel von „Schließen“, wenn es die ganze Liste betrifft. */
+type Failure = { text: string; id: number; row: string | undefined; back: Notice["back"] };
 /** Eine Zeile, die gleich geht, und wohin der Fokus dann soll: die folgenden, dann die davor. */
 type Leaving = { id: string; next: readonly string[] };
 
@@ -57,7 +57,12 @@ export const useTableMessages = (
     announce: (next) => {
       if (next.look === "error") {
         if (next.stays) setLeaving((last) => last.filter(({ id }) => id !== next.stays));
-        setFailure((last) => ({ text: next.text, id: (last?.id ?? 0) + 1, row: next.stays }));
+        setFailure((last) => ({
+          text: next.text,
+          id: (last?.id ?? 0) + 1,
+          row: next.stays,
+          back: next.back,
+        }));
         return;
       }
       if (next.look === "shown") settle();
@@ -71,10 +76,11 @@ export const useTableMessages = (
       setLeaving((last) => [...last.filter((entry) => entry.id !== id), { id, next }]);
     },
   };
-  /** Der Knopf geht mit der Meldung: Der Fokus geht vorher zu ihrer Zeile zurück, sonst an den Anfang der Liste. */
+  /** Der Knopf geht mit der Meldung: Der Fokus geht vorher zu `back` oder ihrer Zeile, sonst an den Anfang der Liste. */
   const dismiss = (options?: FocusOptions) => {
     const row = shown.find(({ id }) => id === failure?.row) ?? shown[0];
-    if (row) focusRow(body.current, row.id, options);
+    if (failure?.back) failure.back.current?.focus(options);
+    else if (row) focusRow(body.current, row.id, options);
     else emptyNote.current?.focus(options);
     setFailure(null);
   };

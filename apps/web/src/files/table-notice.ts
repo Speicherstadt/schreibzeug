@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, type RefObject, useContext } from "react";
 import type { SortList } from "./sort";
 
 /**
@@ -7,8 +7,16 @@ import type { SortList } from "./sort";
  * `error` on the page as an alert that stays until it is closed or the next action succeeds.
  */
 export type NoticeLook = "said" | "shown" | "error";
-/** `stays`: bei einem Fehler die Zeile, die nun doch bleibt (zu `leaving`); dorthin führt „Schließen“ zurück. */
-export type Notice = { text: string; look: NoticeLook; stays?: string };
+/**
+ * `stays`: bei einem Fehler die Zeile, die nun doch bleibt (zu `leaving`); dorthin führt „Schließen“ zurück.
+ * `back`: wohin es stattdessen führt, wenn der Fehler die ganze Liste betrifft und keine Zeile.
+ */
+export type Notice = {
+  text: string;
+  look: NoticeLook;
+  stays?: string;
+  back?: RefObject<HTMLElement | null>;
+};
 
 /**
  * What a row tells its table (node-table.tsx): a message for the line above the table, seen and

@@ -93,7 +93,11 @@ export const TrashPage = () => {
           table?.announce({ look: "said", text: m.trash_page_cleared() });
         },
         onError: (error) =>
-          table?.announce({ look: "error", text: m.trash_page_clear_failed({ reason: messageOf(error) }) }),
+          table?.announce({
+            look: "error",
+            back: section,
+            text: m.trash_page_clear_failed({ reason: messageOf(error) }),
+          }),
         // Der Knopf ist solange gesperrt und geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
         // Nichts, auch wenn es scheitert.
         onSettled: () => section.current?.focus(),
