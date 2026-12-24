@@ -1,4 +1,5 @@
 import type { Archived } from "@schreibzeug/files-api";
+import { ownFailure } from "../api/client";
 import { m } from "../paraglide/messages";
 
 /** What goes to the archive: the PDF/A of the document, its own file, or both. */
@@ -37,6 +38,11 @@ export type ArchiveSteps = {
   onStep: (step: "saving" | "rendering" | "sending") => void;
 };
 
+/** The fonts come from the server: a TypeError is `fetch` without an answer, anything else failed here. */
+const refusePdf = (error: unknown): never => {
+  throw error instanceof TypeError ? error : ownFailure(m.archive_no_pdf());
+};
+
 /**
  * Saves the document first when it has changes, so the archive gets what was stored, then makes the
  * PDF/A of it and sends it with the newest version's number: the server refuses it when someone
@@ -45,11 +51,11 @@ export type ArchiveSteps = {
 export const archiveDocument = async (steps: ArchiveSteps, choice: ArchiveChoice): Promise<Archived> => {
   if (steps.unsaved()) {
     steps.onStep("saving");
-    if (!(await steps.save())) throw new Error(m.archive_not_saved());
+    if (!(await steps.save())) throw ownFailure(m.archive_not_saved());
   }
   const version = await steps.newestVersion();
   if (choice.pdf) steps.onStep("rendering");
-  const pdf = choice.pdf ? await steps.exportPdfA() : null;
+  const pdf = choice.pdf ? await steps.exportPdfA().catch(refusePdf) : null;
   steps.onStep("sending");
   return steps.send({ pdf, original: choice.original, version });
 };

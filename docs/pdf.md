@@ -463,7 +463,8 @@ PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
 the PDF is only shared with. `e2e/sign-failure.spec.ts` has the server refuse: when requesting
-signatures, the reason and the button in view on a phone, a tablet and a desktop, the focus kept; when
+signatures, the reason and the button in view on a phone, a tablet and a desktop, the focus kept, and what
+the dialog says when saving or reading the PDF fails before a new request; when
 signing, both in view at 200 % zoom, no way to close the dialog while the signature is on its way, and
 what happens without a network, when signing and when declining. `e2e/sign-sending.spec.ts` looks at the time in between: a double
 click sends once, the footer covers nothing the keyboard reaches, a request made or cancelled without a network, a lost answer, and no answer at all.

@@ -2,8 +2,9 @@ import type { PdfEditor } from "@schreibzeug/editor-core";
 import type { SignatureRequest, SignerStatus } from "@schreibzeug/files-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { failureText } from "../api/client";
+import { messageOf, ownFailure } from "../api/client";
 import { useFiles } from "../api/context";
+import { sayRefusal } from "../api/errors";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
 import { loadPdfSign } from "./digital-signature";
@@ -118,7 +119,7 @@ export const useSignatureRequests = ({
         prepared={prepared}
         preparing={prepare.isPending}
         creating={create.isPending}
-        failure={failure ? failureText(failure) : null}
+        failure={failure ? messageOf(failure) : null}
         notice={notice}
         editor={editor}
         onStart={() => {
@@ -172,6 +173,16 @@ const useRequestList = (openFile: string | undefined, opened: boolean) => {
   return { requests, refresh, retryList };
 };
 
+/** Die Seiten, wie ein Leser sie zeigt; ein PDF, das sich gar nicht lesen lässt, meldet pdf-sign als Ausnahme. */
+const pagesOf = async (bytes: Uint8Array): Promise<Prepared["pages"]> => {
+  const { shownPages } = await loadPdfSign();
+  const shown = await shownPages(bytes).catch(() => {
+    throw ownFailure(m.use_signature_requests_unreadable());
+  });
+  if (!shown.ok) throw ownFailure(sayRefusal(shown));
+  return shown.value;
+};
+
 /**
  * Bereitet einen neuen Vorgang vor: speichert, was noch nicht gespeichert ist, und liest die Seiten der
  * gespeicherten Version, die der Vorgang einfriert.
@@ -189,8 +200,8 @@ const usePrepare = ({
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (): Promise<Prepared> => {
-      if (!fileId) throw new Error(m.use_signature_requests_no_file());
-      if (unsaved && !(await save())) throw new Error(m.use_signature_requests_not_saved());
+      if (!fileId) throw ownFailure(m.use_signature_requests_no_file());
+      if (unsaved && !(await save())) throw ownFailure(m.use_signature_requests_not_saved());
       const node = queries.node(fileId);
       // Eine Abfrage, die ohne Netz schon wartet (zurück im Tab), gäbe `fetchQuery` nur weiter: Dann wartete
       // auch das hier (query-core, query.ts, `fetch`).
@@ -202,9 +213,7 @@ const usePrepare = ({
       });
       const version = current.version ?? 1;
       const bytes = await commands.content(fileId, version);
-      const shown = await (await loadPdfSign()).shownPages(bytes);
-      if (!shown.ok) throw new Error(shown.error);
-      return { version, pages: shown.value };
+      return { version, pages: await pagesOf(bytes) };
     },
     networkMode: OFFLINE_FAILS,
   });

@@ -80,18 +80,21 @@ export const expectBytes = async (reply: Promise<Reply>): Promise<Uint8Array> =>
   return new Uint8Array(await response.arrayBuffer());
 };
 
-/**
- * The message to show for anything a request threw: the server's error in the interface's language
- * (api/errors.ts), its own words where the app has none for it.
- */
-export const messageOf = (error: unknown): string =>
-  isApiFailure(error) ? sayError(error.error) : m.client_unreachable();
+/** What failed in the app itself, not on the server, in words for the person; see `messageOf`. */
+type OwnFailure = Error & { own: true };
+
+export const ownFailure = (text: string): OwnFailure =>
+  Object.assign(new Error(text), { own: true as const });
+
+const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof Error && "own" in value;
 
 /**
- * What to tell the person when a step failed that also works here in the browser: the server's message,
- * "not reachable" for a request that got no answer, or what went wrong here (saving, making a PDF).
+ * The message to show for anything a request or a step around it threw: the server's error in the
+ * interface's language (api/errors.ts), its own words where the app has none for it, or what the app
+ * itself found (`ownFailure`). Anything else is taken for a request without an answer: the raw text of an error
+ * nobody expected is not for the person.
  */
-export const failureText = (error: unknown): string =>
-  isApiFailure(error) || error instanceof TypeError || !(error instanceof Error)
-    ? messageOf(error)
-    : error.message;
+export const messageOf = (error: unknown): string => {
+  if (isApiFailure(error)) return sayError(error.error);
+  return isOwnFailure(error) ? error.message : m.client_unreachable();
+};
