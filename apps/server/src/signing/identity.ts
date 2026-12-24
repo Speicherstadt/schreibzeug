@@ -38,6 +38,17 @@ const loadConfigured = async ({ p12, password }: SigningConfig): Promise<Loaded>
   };
 };
 
+/** Kopiert, ohne zu überschreiben. Ist die Platte voll, ließe `copyFile` von Bun einen Teil liegen. */
+const copyWhole = async (from: string, to: string): Promise<void> => {
+  try {
+    await copyFile(from, to, constants.COPYFILE_EXCL);
+  } catch (error) {
+    // Bei EEXIST gehört die Datei einem anderen Server.
+    if (codeOf(error) !== "EEXIST") await rm(to, { force: true });
+    throw error;
+  }
+};
+
 /**
  * Legt die Datei an, wenn es sie noch nicht gibt, und nur ganz: erst unter einem anderen Namen
  * geschrieben, dann verlinkt. So bleibt nach einem Absturz oder bei voller Platte kein halbes Zertifikat
@@ -48,7 +59,7 @@ const createWhole = async (file: string, bytes: Uint8Array): Promise<void> => {
   const temporary = `${file}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporary, bytes, { mode: 0o600, flag: "wx" });
-    await link(temporary, file).catch(() => copyFile(temporary, file, constants.COPYFILE_EXCL));
+    await link(temporary, file).catch(() => copyWhole(temporary, file));
   } finally {
     await rm(temporary, { force: true });
   }
