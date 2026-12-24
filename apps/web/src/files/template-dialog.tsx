@@ -2,11 +2,13 @@ import { nodeNameSchema } from "@schreibzeug/files-api";
 import { TEMPLATES } from "@schreibzeug/ooxml";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
+import { fieldProps, refusedInput, sendingFailed } from "../api/input-error";
+import { useInputError } from "../api/use-input-error";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
 import { FileBadge } from "./file-badge";
 import {
   choiceKey,
@@ -70,25 +72,26 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
   const own = useOwnTemplates(open);
   const [choice, setChoice] = useState<TemplateChoice | null>(null);
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const { error, fail, clear } = useInputError();
   const [busy, setBusy] = useState(false);
 
   const pick = (next: TemplateChoice) => {
     setChoice(next);
     setName(choiceName(next));
-    setError(null);
+    clear();
   };
 
   const close = () => {
     setChoice(null);
-    setError(null);
+    clear();
     onClose();
   };
 
   const create = async () => {
     if (!choice) return;
     const parsed = nodeNameSchema.safeParse(fileNameFor(name, formatOf(choice)));
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? m.template_dialog_invalid());
+    if (!parsed.success)
+      return fail(refusedInput(parsed.error.issues[0]?.message ?? m.template_dialog_invalid()));
     setBusy(true);
     try {
       const bytes =
@@ -97,7 +100,7 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
       close();
       await onCreated(created.id);
     } catch (failure) {
-      setError(messageOf(failure));
+      fail(sendingFailed(failure));
     } finally {
       setBusy(false);
     }
@@ -138,20 +141,24 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
         </section>
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="font-medium">{m.template_dialog_name()}</span>
-          <input
+          <Input
             value={name}
             disabled={!choice}
             onChange={(event) => {
               setName(event.target.value);
-              setError(null);
+              clear();
             }}
-            aria-invalid={error !== null}
-            className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] disabled:opacity-50 aria-invalid:border-red-500"
+            {...fieldProps(error, "template-name-error")}
           />
         </label>
         {error && (
-          <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-            {error}
+          <p
+            key={error.attempt}
+            id="template-name-error"
+            role="alert"
+            className="m-0 text-sm text-[var(--danger)]"
+          >
+            {error.message}
           </p>
         )}
         <div className="flex justify-end gap-2">

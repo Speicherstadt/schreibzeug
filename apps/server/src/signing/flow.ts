@@ -11,6 +11,7 @@ import {
   type RequestView,
   recordDecline,
   recordSignature,
+  resultPlace,
   type Signing,
   setResultFile,
 } from "./requests";
@@ -115,21 +116,13 @@ export const signedNameOf = (name: string): string => `${name.replace(/\.pdf$/i,
  * der Ordner nicht mehr bereit, in den eigenen Dateien. In der Transaktion der letzten Unterschrift:
  * Ohne die Datei ist auch die Unterschrift nicht festgehalten.
  */
-const storeResult = (
-  db: Queryable,
-  { request, node }: Signing,
-  content: { size: number; sha256: string },
-) => {
-  const input = { name: signedNameOf(node.name), ...content };
-  const beside = createNumberedFile(
-    db,
-    request.createdBy,
-    { ...input, parentId: node.parentId },
-    MAX_NAME_ATTEMPTS,
-  );
+const storeResult = (db: Queryable, { request }: Signing, content: { size: number; sha256: string }) => {
+  const { owner, name, parentId } = resultPlace(db, request.id);
+  const input = { name: signedNameOf(name), ...content };
+  const beside = createNumberedFile(db, owner, { ...input, parentId }, MAX_NAME_ATTEMPTS);
   const stored = beside.ok
     ? beside
-    : createNumberedFile(db, request.createdBy, { ...input, parentId: null }, MAX_NAME_ATTEMPTS);
+    : createNumberedFile(db, owner, { ...input, parentId: null }, MAX_NAME_ATTEMPTS);
   if (!stored.ok) throw new Error(`Das unterschriebene PDF ließ sich nicht ablegen: ${stored.error.message}`);
   setResultFile(db, request.id, stored.value.node.id);
 };

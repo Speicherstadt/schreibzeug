@@ -1,0 +1,584 @@
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { credentialsFor, rename, row, rowAction, signUp } from "./app";
+
+/** Legt Ordner über die API in den Papierkorb (der letzte steht oben), öffnet ihn und gibt die Ids zurück. */
+const openTrash = async (page: Page, testInfo: TestInfo, names: string[]) => {
+  await signUp(page, credentialsFor(testInfo));
+  const ids: Record<string, string> = {};
+  for (const name of names) {
+    const made = await page.request.post("/api/folders", { data: { parentId: null, name } });
+    expect(made.ok(), await made.text()).toBe(true);
+    const { id } = (await made.json()) as { id: string };
+    ids[name] = id;
+    expect((await page.request.post(`/api/nodes/${id}/trash`)).ok()).toBe(true);
+  }
+  await page.goto("/trash");
+  await expect(row(page, names[0] ?? "")).toBeVisible();
+  return ids;
+};
+
+/** Legt Ordner über die API an, öffnet „Meine Dateien“ und gibt die Ids zurück. */
+const openFolder = async (page: Page, testInfo: TestInfo, names: string[]) => {
+  await signUp(page, credentialsFor(testInfo));
+  const ids: Record<string, string> = {};
+  for (const name of names) {
+    const made = await page.request.post("/api/folders", { data: { parentId: null, name } });
+    expect(made.ok(), await made.text()).toBe(true);
+    ids[name] = ((await made.json()) as { id: string }).id;
+  }
+  await page.goto("/");
+  await expect(row(page, names[0] ?? "")).toBeVisible();
+  return ids;
+};
+
+const restore = (page: Page, name: string) => page.getByRole("button", { name: `${name} wiederherstellen` });
+
+/** Hält die Antwort auf das Wiederherstellen zurück, bis das Ergebnis aufgerufen wird; sie kommt vom Server oder scheitert. */
+const holdRestore = async (page: Page, id: string | undefined, answer: "server" | "fails" | "proxy404") => {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/api/nodes/${id}/restore`, async (route) => {
+    await released;
+    if (answer === "server") return route.continue();
+    // Ein 404 ohne unseren Fehler im Inhalt sagt nichts über den Eintrag.
+    if (answer === "proxy404") return route.fulfill({ status: 404, contentType: "text/plain", body: "404" });
+    return route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } });
+  });
+  return release;
+};
+
+/** Zurück im Fenster lädt die Liste neu; braucht `page.clock.install()`. */
+const comeBack = async (page: Page) => {
+  await page.clock.fastForward(120_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+};
+
+/** Geht rückwärts durch die Tabelle; was dabei den Fokus bekam und unter der Meldung lag (WCAG 2.4.11). */
+const coveredOnTheWayBack = async (page: Page, steps: number) => {
+  const covered: string[] = [];
+  for (let step = 0; step < steps; step += 1) {
+    await page.keyboard.press("Shift+Tab");
+    const found = await page.evaluate(() => {
+      const focused = document.activeElement?.closest("table") ? document.activeElement : null;
+      const alert = document.querySelector('[role="alert"]')?.getBoundingClientRect();
+      const box = focused?.getBoundingClientRect();
+      if (!focused || !alert || !box || box.top >= alert.bottom || box.bottom <= alert.top) return null;
+      return focused.getAttribute("aria-label") ?? focused.textContent;
+    });
+    if (found) covered.push(found);
+  }
+  return covered;
+};
+
+test.describe("messages of a file list", () => {
+  for (const [what, width, name] of [
+    ["on a desktop", 1280, "Ordner 00"],
+    ["on a phone", 360, "Ordner 00"],
+    ["on a phone, with a very long name", 360, `${"Protokoll der Mitgliederversammlung ".repeat(6)}.docx`],
+  ] as const) {
+    test(`a failure in a row far down is in view and hides nothing that has the focus (${what})`, async ({
+      page,
+    }, testInfo) => {
+      const others = Array.from({ length: 20 }, (_, at) => `Ordner ${String(at + 1).padStart(2, "0")}`);
+      const ids = await openTrash(page, testInfo, [name, ...others]);
+      await page.setViewportSize({ width, height: 640 });
+      (await holdRestore(page, ids[name], "fails"))();
+      const button = page.locator(`tr[data-id="${ids[name]}"]`).getByRole("button").first();
+      await button.focus();
+      await page.keyboard.press("Enter");
+      const alert = page.getByRole("alert");
+      await expect(alert).toContainText("nicht wiederhergestellt");
+      await expect(alert).toBeInViewport({ ratio: 1 });
+      // Zwei Knöpfe je Zeile, dann der Tabellenkopf.
+      expect(await coveredOnTheWayBack(page, 46)).toEqual([]);
+    });
+  }
+
+  for (const width of [1280, 360]) {
+    test(`a failure does not cover the menu “Neu” (${width} px)`, async ({ page }, testInfo) => {
+      await signUp(page, credentialsFor(testInfo));
+      const made = await page.request.post("/api/folders", { data: { parentId: null, name: "Eins" } });
+      const { id } = (await made.json()) as { id: string };
+      await page.route(`**/api/nodes/${id}/trash`, (route) =>
+        route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }),
+      );
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/");
+      await rowAction(page, "Eins", "In den Papierkorb");
+      await expect(page.getByRole("alert")).toBeVisible();
+      await page.getByRole("button", { name: "Neu", exact: true }).click();
+      const covered = await page.getByRole("menu").evaluate((menu) =>
+        [...menu.querySelectorAll('[role="menuitem"]')]
+          .filter((item) => {
+            const { x, y, width, height } = item.getBoundingClientRect();
+            return !item.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+          })
+          .map((item) => item.textContent),
+      );
+      expect(covered).toEqual([]);
+    });
+  }
+
+  test("says so when the only entry was already gone", async ({ page }, testInfo) => {
+    const ids = await openTrash(page, testInfo, ["Eins"]);
+    // Wie aus einem anderen Tab.
+    expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
+    await restore(page, "Eins").click();
+    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("„Eins“ nicht wiederhergestellt");
+  });
+
+  test.describe("when the entry was already gone, the focus goes on to the next one", () => {
+    test("restoring", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+      // Wie aus einem anderen Tab.
+      expect((await page.request.delete(`/api/nodes/${ids.Zwei}`)).ok()).toBe(true);
+      await restore(page, "Zwei").press("Enter");
+      await expect(page.getByRole("alert")).toContainText("„Zwei“ nicht wiederhergestellt");
+      await expect(row(page, "Zwei")).toHaveCount(0);
+      await expect(restore(page, "Eins")).toBeFocused();
+    });
+
+    test("deleting for good", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+      expect((await page.request.delete(`/api/nodes/${ids.Zwei}`)).ok()).toBe(true);
+      await page.getByRole("button", { name: "Zwei endgültig löschen" }).press("Enter");
+      await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).press("Enter");
+      await expect(page.getByRole("alert")).toContainText("„Zwei“ nicht gelöscht");
+      await expect(row(page, "Zwei")).toHaveCount(0);
+      await expect(restore(page, "Eins")).toBeFocused();
+    });
+
+    test("moving to the trash", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+      for (const id of Object.values(ids))
+        expect((await page.request.post(`/api/nodes/${id}/restore`)).ok()).toBe(true);
+      await page.goto("/");
+      await expect(row(page, "Eins")).toBeVisible();
+      expect((await page.request.post(`/api/nodes/${ids.Eins}/trash`)).ok()).toBe(true);
+      expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
+      await rowAction(page, "Eins", "In den Papierkorb");
+      await expect(page.getByRole("alert")).toContainText("„Eins“ nicht in den Papierkorb gelegt");
+      await expect(row(page, "Eins")).toHaveCount(0);
+      await expect(row(page, "Zwei").getByRole("link", { name: "Zwei" })).toBeFocused();
+    });
+  });
+
+  for (const answer of ["fails", "proxy404"] as const)
+    test(`a row that failed and goes later does not pull the focus into the list (${answer})`, async ({
+      page,
+    }, testInfo) => {
+      await page.clock.install();
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+      (await holdRestore(page, ids.Eins, answer))();
+      await restore(page, "Eins").click();
+      await page.getByRole("alert").getByRole("button", { name: "Schließen" }).click();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
+      await comeBack(page);
+      await expect(row(page, "Eins")).toHaveCount(0);
+      await page.waitForTimeout(300);
+      await expect(restore(page, "Zwei")).not.toBeFocused();
+    });
+
+  test("when two rows leave in one refresh, the focus goes on from the last one used", async ({
+    page,
+  }, testInfo) => {
+    await openTrash(page, testInfo, ["Eins", "Zwei", "Drei", "Vier"]);
+    let refresh = () => {};
+    const ready = new Promise<void>((resolve) => {
+      refresh = resolve;
+    });
+    await page.route("**/api/trash", async (route) => {
+      await ready;
+      // Eine Anfrage, die eine spätere abgelöst hat, gibt es dann nicht mehr.
+      await route.continue().catch(() => {});
+    });
+    for (const name of ["Vier", "Eins"]) {
+      const restored = page.waitForResponse((response) => response.url().endsWith("/restore"));
+      await restore(page, name).press("Enter");
+      await restored;
+    }
+    await page.waitForTimeout(200);
+    refresh();
+    await expect(row(page, "Vier")).toHaveCount(0);
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(restore(page, "Zwei")).toBeFocused();
+  });
+
+  test("a success that began before a failure does not take its message away", async ({ page }, testInfo) => {
+    const ids = await openTrash(page, testInfo, ["Eins", "Zwei", "Drei"]);
+    const release = await holdRestore(page, ids.Drei, "server");
+    (await holdRestore(page, ids.Zwei, "fails"))();
+    await restore(page, "Drei").click();
+    await restore(page, "Zwei").click();
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("„Zwei“ nicht wiederhergestellt");
+    release();
+    await expect(row(page, "Drei")).toHaveCount(0);
+    // Die Meldung ginge erst kurz nach der Zeile: abwarten, dann muss sie noch da sein.
+    await page.waitForTimeout(500);
+    await expect(alert).toContainText("„Zwei“ nicht wiederhergestellt");
+  });
+
+  test("says so when restoring fails only after the trash was emptied", async ({ page }, testInfo) => {
+    const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+    const release = await holdRestore(page, ids.Eins, "server");
+    await restore(page, "Eins").click();
+    await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Papierkorb leeren" }).click();
+    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    release();
+    await expect(page.getByRole("alert")).toContainText("„Eins“ nicht wiederhergestellt");
+  });
+
+  test("a failure that came while the trash was being emptied stays", async ({ page }, testInfo) => {
+    const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+    (await holdRestore(page, ids.Eins, "fails"))();
+    let empty = () => {};
+    const emptied = new Promise<void>((resolve) => {
+      empty = resolve;
+    });
+    await page.route("**/api/trash", async (route) => {
+      if (route.request().method() === "DELETE") await emptied;
+      await route.fallback();
+    });
+    await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Papierkorb leeren" }).click();
+    await restore(page, "Eins").click();
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("„Eins“ nicht wiederhergestellt");
+    empty();
+    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByTestId("node-table-status")).toHaveText("Papierkorb geleert");
+    await expect(alert).toContainText("„Eins“ nicht wiederhergestellt");
+  });
+
+  test("a failure in one row leaves the focus of the next one alone", async ({ page }, testInfo) => {
+    const ids = await openTrash(page, testInfo, ["Eins", "Zwei", "Drei"]);
+    const fail = await holdRestore(page, ids.Drei, "fails");
+    const pass = await holdRestore(page, ids.Zwei, "server");
+    await restore(page, "Drei").press("Enter");
+    await restore(page, "Zwei").press("Enter");
+    fail();
+    await expect(page.getByRole("alert")).toContainText("„Drei“ nicht wiederhergestellt");
+    pass();
+    await expect(row(page, "Zwei")).toHaveCount(0);
+    await expect(restore(page, "Eins")).toBeFocused();
+  });
+
+  test("the focus stays in the list when two neighbours leave it together", async ({ page }, testInfo) => {
+    const ids = await openTrash(page, testInfo, ["Eins", "Zwei", "Drei"]);
+    const releases = [
+      await holdRestore(page, ids.Zwei, "server"),
+      await holdRestore(page, ids.Eins, "server"),
+    ];
+    await restore(page, "Zwei").press("Enter");
+    await restore(page, "Eins").press("Enter");
+    for (const release of releases) release();
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(row(page, "Zwei")).toHaveCount(0);
+    await expect(restore(page, "Drei")).toBeFocused();
+  });
+
+  test("the focus goes to an entry that came meanwhile when the last known one leaves", async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.request.post("/api/folders", { data: { parentId: null, name: "Eins" } });
+    await page.goto("/");
+    await expect(row(page, "Eins")).toBeVisible();
+    // Wie aus einem anderen Tab: Die Liste kennt „Zwei“ erst, wenn sie nach der Aktion neu lädt.
+    expect((await page.request.post("/api/folders", { data: { parentId: null, name: "Zwei" } })).ok()).toBe(
+      true,
+    );
+    await rowAction(page, "Eins", "In den Papierkorb");
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(row(page, "Zwei").getByRole("link", { name: "Zwei" })).toBeFocused();
+  });
+
+  test("leaves the focus alone when the last entry goes and the person is elsewhere", async ({
+    page,
+  }, testInfo) => {
+    const ids = await openTrash(page, testInfo, ["Eins"]);
+    const release = await holdRestore(page, ids.Eins, "server");
+    await restore(page, "Eins").press("Enter");
+    const field = page.getByRole("searchbox", { name: "Dateien suchen" });
+    await field.focus();
+    release();
+    await expect(page.getByTestId("node-table-empty")).toBeVisible();
+    // Der Fokus ginge erst kurz nach der Zeile weg: abwarten, dann muss er noch im Feld sein.
+    await page.waitForTimeout(300);
+    await expect(field).toBeFocused();
+  });
+
+  test("a long name without spaces stays inside the message on a phone", async ({ page }, testInfo) => {
+    const name = "Jahresabschluss_2026_Entwurf_final_ueberarbeitet_Steuerberatung.docx";
+    const ids = await openTrash(page, testInfo, [name]);
+    await page.setViewportSize({ width: 360, height: 640 });
+    (await holdRestore(page, ids[name], "fails"))();
+    await restore(page, name).click();
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("nicht wiederhergestellt");
+    expect(await alert.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test("holding Enter restores one entry, not the whole trash", async ({ page }, testInfo) => {
+    await openTrash(page, testInfo, ["Eins", "Zwei", "Drei"]);
+    await restore(page, "Drei").focus();
+    for (let press = 0; press < 40; press += 1) {
+      await page.keyboard.down("Enter");
+      await page.waitForTimeout(30);
+    }
+    await page.keyboard.up("Enter");
+    await expect(row(page, "Drei")).toHaveCount(0);
+    await expect(page.locator("tr[data-node]")).toHaveCount(2);
+  });
+
+  test("confirms each restored entry above the table, the last one too", async ({ page }, testInfo) => {
+    await openTrash(page, testInfo, ["Eins", "Zwei"]);
+    const status = page.getByTestId("node-table-status");
+    for (const name of ["Eins", "Zwei"]) {
+      await restore(page, name).click();
+      await expect(row(page, name)).toHaveCount(0);
+      await expect(status).toHaveText(`„${name}“ wiederhergestellt`);
+      await expect(status).not.toHaveClass(/sr-only/);
+    }
+  });
+
+  test("confirms the second of two entries with the same name as well", async ({ page }, testInfo) => {
+    await openTrash(page, testInfo, ["Eins"]);
+    // Wiederhergestellt vertragen sich beide nur in verschiedenen Ordnern.
+    const create = async (parentId: string | null, name: string) => {
+      const made = await page.request.post("/api/folders", { data: { parentId, name } });
+      expect(made.ok(), await made.text()).toBe(true);
+      return ((await made.json()) as { id: string }).id;
+    };
+    const second = await create(await create(null, "Ablage"), "Eins");
+    expect((await page.request.post(`/api/nodes/${second}/trash`)).ok()).toBe(true);
+    await page.reload();
+    await expect(row(page, "Eins")).toHaveCount(2);
+    const status = page.getByTestId("node-table-status");
+    await restore(page, "Eins").first().click();
+    await expect(row(page, "Eins")).toHaveCount(1);
+    await expect(status).toHaveText("„Eins“ wiederhergestellt");
+    // Ein Screenreader liest vor, was sich in der Zeile ändert, nicht was gleich bleibt.
+    const heard = await status.evaluateHandle((line) => {
+      const texts: string[] = [];
+      new MutationObserver(() => texts.push(line.textContent)).observe(line, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+      return texts;
+    });
+    await restore(page, "Eins").click();
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect.poll(() => heard.jsonValue()).toContain("„Eins“ wiederhergestellt");
+  });
+
+  test.describe("closing a failure with the keyboard", () => {
+    const close = (page: Page) => page.getByRole("alert").getByRole("button", { name: "Schließen" });
+
+    test("goes back to its row in the trash", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei", "Drei"]);
+      (await holdRestore(page, ids.Eins, "fails"))();
+      await restore(page, "Eins").press("Enter");
+      await close(page).press("Enter");
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      await expect(restore(page, "Eins")).toBeFocused();
+    });
+
+    test("goes back to its row in a folder", async ({ page }, testInfo) => {
+      await openFolder(page, testInfo, ["Eins", "Zwei"]);
+      await page.route("**/api/nodes/*/trash", (route) => route.fulfill({ status: 500, body: "kaputt" }));
+      await rowAction(page, "Zwei", "In den Papierkorb");
+      await close(page).press("Enter");
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Zwei", exact: true })).toBeFocused();
+    });
+
+    test("goes to the note of an empty list", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins"]);
+      expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
+      await restore(page, "Eins").click();
+      await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+      await close(page).press("Enter");
+      await expect(page.getByTestId("node-table-empty")).toBeFocused();
+    });
+  });
+
+  test("closing a failure with the mouse does not scroll to its row", async ({ page }, testInfo) => {
+    const others = Array.from({ length: 25 }, (_, at) => `Ordner ${String(at + 1).padStart(2, "0")}`);
+    const ids = await openTrash(page, testInfo, ["Eins", ...others]);
+    (await holdRestore(page, ids.Eins, "fails"))();
+    await restore(page, "Eins").click();
+    const close = page.getByRole("alert").getByRole("button", { name: "Schließen" });
+    await expect(close).toBeVisible();
+    await row(page, "Ordner 25").scrollIntoViewIfNeeded();
+    await expect(row(page, "Eins")).not.toBeInViewport();
+    await close.click();
+    await expect(restore(page, "Eins")).toBeFocused();
+    await expect(row(page, "Eins")).not.toBeInViewport();
+  });
+
+  test.describe("moving an entry to another folder", () => {
+    /** Mit der Tastatur; ohne Ziel eine Ebene hinauf. */
+    const move = async (page: Page, name: string, into?: string) => {
+      await page.getByRole("button", { name: `Aktionen für ${name}`, exact: true }).press("Enter");
+      await page.getByRole("menuitem", { name: "Verschieben" }).press("Enter");
+      const dialog = page.getByRole("dialog");
+      const target = into ? `Ordner ${into} öffnen` : "Eine Ebene höher";
+      await dialog.getByRole("button", { name: target, exact: true }).press("Enter");
+      // `press` wartet nicht, bis der Zielordner geladen und der Knopf frei ist.
+      const confirm = dialog.getByRole("button", { name: "Hierher verschieben" });
+      await expect(confirm).toBeEnabled();
+      await confirm.press("Enter");
+    };
+
+    test("says where it went and keeps the focus at the list", async ({ page }, testInfo) => {
+      await openFolder(page, testInfo, ["Ablage", "Eins", "Zwei"]);
+      const status = page.getByTestId("node-table-status");
+      await move(page, "Eins", "Ablage");
+      await expect(row(page, "Eins")).toHaveCount(0);
+      await expect(status).toHaveText("„Eins“ nach „Ablage“ verschoben");
+      await expect(page.getByRole("link", { name: "Zwei", exact: true })).toBeFocused();
+
+      await page.getByRole("link", { name: "Ablage", exact: true }).click();
+      await move(page, "Eins");
+      await expect(page.getByTestId("node-table-empty")).toBeFocused();
+      await expect(status).toHaveText("„Eins“ nach „Meine Dateien“ verschoben");
+    });
+
+    test("in the search the row stays, and so does the focus", async ({ page }, testInfo) => {
+      await openFolder(page, testInfo, ["Ablage", "Eins"]);
+      await page.goto("/search?q=eins");
+      await move(page, "Eins", "Ablage");
+      await expect(page.getByTestId("node-table-status")).toHaveText("„Eins“ nach „Ablage“ verschoben");
+      await expect(page.getByRole("button", { name: "Aktionen für Eins", exact: true })).toBeFocused();
+    });
+
+    test("in “Zuletzt” the row goes to the top, and the focus stays with it", async ({ page }, testInfo) => {
+      await openFolder(page, testInfo, ["Ablage"]);
+      for (const name of ["Eins", "Zwei", "Drei"]) {
+        const data = { parentId: null, name, format: "docx" };
+        expect((await page.request.post("/api/files/blank", { data })).ok()).toBe(true);
+      }
+      await page.goto("/recent");
+      await expect(page.locator("tr[data-node]").last()).toHaveAttribute("data-node", "Eins.docx");
+      await move(page, "Eins.docx", "Ablage");
+      await expect(page.getByTestId("node-table-status")).toHaveText("„Eins.docx“ nach „Ablage“ verschoben");
+      await expect(page.locator("tr[data-node]").first()).toHaveAttribute("data-node", "Eins.docx");
+      await expect(page.getByRole("button", { name: "Aktionen für Eins.docx", exact: true })).toBeFocused();
+    });
+
+    test("a move that fails says so in the dialog, and nothing above the list", async ({
+      page,
+    }, testInfo) => {
+      const ids = await openFolder(page, testInfo, ["Ablage", "Eins"]);
+      await page.route(`**/api/nodes/${ids.Eins}`, (route) =>
+        route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }),
+      );
+      await move(page, "Eins", "Ablage");
+      await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Gestört.");
+      await expect(page.getByTestId("node-table-status")).toHaveText("");
+    });
+
+    test("a move that failed does not pull the focus into the list when the row goes later", async ({
+      page,
+    }, testInfo) => {
+      await page.clock.install();
+      const ids = await openFolder(page, testInfo, ["Ablage", "Eins", "Zwei"]);
+      await page.route(`**/api/nodes/${ids.Eins}`, (route) => route.fulfill({ status: 500, body: "kaputt" }));
+      await move(page, "Eins", "Ablage");
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("alert")).toBeVisible();
+      await dialog.getByRole("button", { name: "Abbrechen" }).click();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      expect((await page.request.post(`/api/nodes/${ids.Eins}/trash`)).ok()).toBe(true);
+      await comeBack(page);
+      await expect(row(page, "Eins")).toHaveCount(0);
+      await page.waitForTimeout(300);
+      await expect(page.locator("body")).toBeFocused();
+    });
+
+    test("a row moved in the search does not pull the focus into the list when it goes later", async ({
+      page,
+    }, testInfo) => {
+      await page.clock.install();
+      const ids = await openFolder(page, testInfo, ["Ablage", "Eins A", "Eins B"]);
+      await page.goto("/search?q=eins");
+      await move(page, "Eins A", "Ablage");
+      await expect(page.getByTestId("node-table-status")).toHaveText("„Eins A“ nach „Ablage“ verschoben");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      expect((await page.request.post(`/api/nodes/${ids["Eins A"]}/trash`)).ok()).toBe(true);
+      await comeBack(page);
+      await expect(row(page, "Eins A")).toHaveCount(0);
+      await page.waitForTimeout(300);
+      await expect(page.locator("body")).toBeFocused();
+    });
+
+    test("moves only once the folder is there, so the message names the right one", async ({
+      page,
+    }, testInfo) => {
+      const ids = await openFolder(page, testInfo, ["Ablage", "Eins"]);
+      let answer = () => {};
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      await page.route(`**/api/nodes?*${ids.Ablage}*`, async (route) => {
+        await answered;
+        await route.continue();
+      });
+      await rowAction(page, "Eins", "Verschieben");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Ordner Ablage öffnen" }).click();
+      const confirm = dialog.getByRole("button", { name: "Hierher verschieben" });
+      await expect(dialog.getByText("Lädt …")).toBeVisible();
+      await expect(confirm).toBeDisabled();
+      answer();
+      await confirm.click();
+      await expect(page.getByTestId("node-table-status")).toHaveText("„Eins“ nach „Ablage“ verschoben");
+    });
+
+    test("names the folder as it is called now, not as it was when last opened", async ({
+      page,
+    }, testInfo) => {
+      const ids = await openFolder(page, testInfo, ["Ablage", "Eins"]);
+      await page.getByRole("link", { name: "Ablage", exact: true }).click();
+      await expect(page.getByTestId("node-table-empty")).toBeVisible();
+      await page.goBack();
+      await rename(page, "Ablage", "Archiv");
+      await expect(row(page, "Archiv")).toBeVisible();
+      let answer = () => {};
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      await page.route(`**/api/nodes?*${ids.Ablage}*`, async (route) => {
+        await answered;
+        await route.continue();
+      });
+      await rowAction(page, "Eins", "Verschieben");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Ordner Archiv öffnen" }).click();
+      const confirm = dialog.getByRole("button", { name: "Hierher verschieben" });
+      await expect(confirm).toBeDisabled();
+      answer();
+      await confirm.click();
+      await expect(page.getByTestId("node-table-status")).toHaveText("„Eins“ nach „Archiv“ verschoben");
+    });
+
+    test("long names stay inside the page on a phone", async ({ page }, testInfo) => {
+      const long = "Jahresabschluss_2026_Entwurf_final_ueberarbeitet_Steuerberatung";
+      await openFolder(page, testInfo, ["Ablage_fuer_abgeschlossene_Geschaeftsjahre_und_Pruefungen", long]);
+      await page.setViewportSize({ width: 360, height: 640 });
+      await move(page, long, "Ablage_fuer_abgeschlossene_Geschaeftsjahre_und_Pruefungen");
+      const status = page.getByTestId("node-table-status");
+      await expect(status).toContainText("verschoben");
+      expect(await status.evaluate((line) => line.scrollWidth - line.clientWidth)).toBeLessThanOrEqual(0);
+    });
+  });
+});

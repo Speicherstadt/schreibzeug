@@ -18,7 +18,7 @@ other requests, and a transaction must not wait (`src/db/database.ts`).
 | Table | What it contains |
 |---|---|
 | `nodes` | Folders and files in a tree (`parent_id`, `null` is the root of the owner's files, `owner_id`, who they belong to; see [Accounts](accounts.md)). A file has `mime`, `size` and its newest `version`. |
-| `versions` | The saved states of a file, [thinned out with age](#versions): number, size, the SHA-256 of their bytes, `kept` if someone wanted to keep it, and who saved it (`author_id`, `via_token`). |
+| `versions` | The saved states of a file, [thinned out with age](#versions): number, size, the SHA-256 of their bytes, `kept` if someone wanted to keep it, and who saved it (`author_id`, `author_deleted`, `via_token`). |
 | `media` | Which image belongs to which file: the file and the SHA-256 of an image that was inserted into it while editing. |
 | `shares` | Who else may open a node, with `edit` or `view`; see [Accounts](accounts.md#sharing). |
 | `invites` | Links that share a node: a random token, the role, when it expires. |
@@ -77,15 +77,15 @@ Every version records the account that saved, created, uploaded, imported, copie
 (`author_id`), and whether that came with a [personal access token](mcp.md) (`via_token`), as
 from an MCP client, rather than from the app. In shared editing that is the person whose editor saved; an edit an MCP
 client makes in an [open tab](mcp.md#editing-in-the-open-tab) is saved by that tab, so it shows as
-the person. Versions saved before the migration `0008_version_authors` have no author. The app
-cannot delete accounts ([Accounts](accounts.md#for-administrators)); an account removed from the
-database leaves its versions without one (`ON DELETE SET NULL`).
+the person. Versions saved before the migration `0008_version_authors` have no author. When an account
+is [deleted](accounts.md#deleting-an-account), its versions in files that stay, transferred or other
+people's, lose their `author_id`, and `author_deleted` says why.
 
-`GET /files/:id/versions` gives each version `author: { name?, token }`. The name is only there
+`GET /files/:id/versions` gives each version `author: { name?, deleted?, token }`. The name is only there
 for whom the account is visible anyway: the person themselves, and everyone with the file as long
 as that account may still open it (they meet in the editor, the owner sees it under *Share*). Once
-its access is gone, the dialog says “Jemand ohne Zugriff” (someone without access) instead
-(`src/files/version-authors.ts`).
+its access is gone, the dialog says “Jemand ohne Zugriff” (someone without access) instead, and “Gelöschtes Konto” (deleted account, `deleted: true`) for an
+account that no longer exists (`src/files/version-authors.ts`).
 
 ### Looking at a version { #looking-at-a-version }
 
@@ -144,13 +144,30 @@ and the direction; its button shows the order (“Size ↓”).
 At the end of a row, *Share* is a button of its own for the owner on a server; everything else is in the menu
 “…”, as far as the role allows: *Download* (the newest version in its format) and *Make a copy*
 (`POST /files/:id/copy`, below) for anyone who may look at a file, then *Rename*, *Move*,
-*Versions* and *Move to the trash*. A folder is neither downloaded nor copied. A line above the list
+*Versions* and *Move to the trash*. In the trash a row has two buttons instead, *Restore* and *Delete
+for good*. A folder is neither downloaded nor copied. A line above the list
 names the copy, and says when it went into the user's own files because they may not add to the
-folder; moving to the trash is confirmed there too, and the focus goes on to the next row. A
-failed copy, download or move to the trash shows there as an alert naming the file, until it is
-closed, an action of a row succeeds or another folder is opened. With a mouse the buttons of a row show on hover and focus; on
-a touch screen they are always there. The menu of a row near the bottom of the window opens
-upwards.
+folder; moving to another folder or to the trash, restoring and deleting for good are confirmed there too.
+When a row leaves the list this way, the focus goes on to the next row, or after the last one to the note that
+stands in place of the empty list.
+
+A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
+alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls, and
+goes when it is closed, when an action of a row (other than *Share* and *Versions*) or *Empty trash* that was
+started after the failure succeeds, or when another folder is opened. Closing it puts the focus on the row it
+was about, or else on the first one, or on the note of an empty list; after a
+failed *Empty trash*, on the trash page as a whole. A failed move says so in its dialog, unless the entry is
+gone by then: the dialog goes with its row.
+
+When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring
+(a version too) in the list fail at once and say so; an open dialog keeps what was typed or chosen, and
+nothing is sent later on its own (`networkMode` of `useFileMutation` in `apps/web/src/api/files.ts`; an
+upload does not go through TanStack Query, `use-upload.ts`).
+Downloading, sharing and keeping a version do not: while the browser is offline they wait without a
+message and go out once the network is back. On this computer and in the demo the list needs no network.
+
+With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
+The menu of a row near the bottom of the window opens upwards.
 
 ## Search { #search }
 
@@ -163,7 +180,9 @@ hits are shown like the other lists, with where each lies as the second line: fr
 or, for what others shared, from “Shared with me” down to its folder (`path` of
 `GET /search`, `apps/server/src/files/search.ts`, the same path as `GET /nodes` shows).
 A line under the title, which screen readers announce, says how many were found, or that only
-the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed.
+the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed. If the
+hits cannot be loaded again after an action, they stay below the error.
+Without a hit, a note in place of the list says that no name contains the term.
 A path too long for the screen is cut at its start, so the folder stays in view.
 Only names are searched, not what is in the files. The local server of the desktop app has
 no search; there the field is left out.
@@ -283,7 +302,7 @@ is left (`src/files/storage.ts`, `src/disk.ts`):
   it: they share the drive.
 - `uploadLimit`: `SCHREIBZEUG_MAX_UPLOAD_MB` in bytes.
 
-The app shows it at the bottom of the navigation (a bar that turns yellow from 80 % and red from 95 %, like
+The app shows it at the bottom of the navigation (a bar that turns to the warning colour from 80 % and red from 95 %, like
 Kontext's mailbox ring, and what the user's files take up) and in the
 settings, split as above (`apps/web/src/storage`,
 `apps/web/src/settings/storage-section.tsx`). With less than 1 GB free, or less than the
@@ -422,11 +441,16 @@ what `/storage` counts, `units.test.ts` the settings, names and small helper fun
 Templates: `apps/web/src/files/templates.test.ts` (which files count, the names) and
 `e2e/templates.spec.ts` (a file from a built-in and from your own template, opened in its
 editor). `e2e/files.spec.ts` goes through the file list the way a person does.
-Deleting for good: `apps/server/test/trash.test.ts` (who may, what goes and what stays, very deep
-folders, the time limit) and `e2e/trash.spec.ts` (the question, the focus, emptying).
+The trash: `apps/server/test/trash.test.ts` (deleting for good: who may, what goes and what stays,
+very deep folders, the time limit) and `e2e/trash.spec.ts` (the question, the focus, emptying, a
+restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus: with
+a long list, with several requests at once, after a failure is closed and after a move.
+`e2e/files-offline.spec.ts` takes the network away before each action: the message, and nothing sent once
+it is back.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
-of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit).
+of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit, the
+focus after the last one).
 Opening from a link: `apps/server/test/import.test.ts` against a Bun server on a free
 port as the other app (allowed origins, redirects, limits, expired links, names) and
 `e2e/open.spec.ts` with a fake archive (`e2e/fake-archive.ts`), including signing in

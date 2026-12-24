@@ -146,6 +146,11 @@
   background: currentColor;
   vertical-align: middle;
 }
+@media (forced-colors: active) {
+  .cm-md-bullet {
+    background: CanvasText;
+  }
+}
 .cm-md-task {
   width: 1em;
   height: 1em;
@@ -155,15 +160,15 @@
   cursor: pointer;
 }
 
-/* The search panel at the top, in the toolbar's look */
+/* The panels for the search and for a line number, in the toolbar's look */
 .text-editor .cm-panels {
   background: var(--muted);
   color: var(--foreground);
   border-color: var(--border);
   font-family: var(--font-sans);
 }
-.text-editor .cm-panel.cm-search input,
-.text-editor .cm-panel.cm-search button {
+.text-editor .cm-panel:is(.cm-search, .cm-goto-line) input,
+.text-editor .cm-panel:is(.cm-search, .cm-goto-line) button {
   font: inherit;
   font-size: 13px;
   border: 1px solid var(--border);
@@ -171,8 +176,54 @@
   background: var(--background);
   color: var(--foreground);
 }
+.text-editor .cm-panel:is(.cm-search, .cm-goto-line) input:not([type="checkbox"]) {
+  border-color: var(--input);
+}
+.text-editor .cm-panel:is(.cm-search, .cm-goto-line) input::placeholder {
+  color: var(--muted-foreground);
+}
+.text-editor .cm-panel:is(.cm-search, .cm-goto-line) :is(input, button):focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+/* Auf dem Handy wie ui/input.tsx: 44 px hoch, 16 px Schrift. */
+@media (width < 40rem) {
+  .text-editor .cm-panel:is(.cm-search, .cm-goto-line) :is(input:not([type="checkbox"]), button) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
 .text-editor .cm-searchMatch {
   background: color-mix(in srgb, var(--pptx) 25%, transparent);
+}
+/* Mit erzwungenen Farben (Kontrastmodus) bleiben nur Systemfarben stehen: Fläche und Schrift je aus einem Paar. */
+@media (forced-colors: active) {
+  /* Ohne forced-color-adjust: none, sonst sieht man nicht, was man in einem Treffer markiert. */
+  .text-editor :is(.cm-searchMatch, .cm-selectionMatch) {
+    background: Mark;
+    color: MarkText;
+  }
+  /* Der Treffer, bei dem man gerade steht. */
+  .text-editor .cm-searchMatch-selected {
+    background: Highlight;
+    color: HighlightText;
+  }
+  /* Was darin eine eigene Farbe hat (Auszeichnung), wäre sonst nicht zu lesen. */
+  .text-editor :is(.cm-searchMatch, .cm-selectionMatch) * {
+    background: transparent;
+    color: inherit;
+  }
+  /* Der Punkt einer Liste ist selbst eine Fläche. */
+  .text-editor :is(.cm-searchMatch, .cm-selectionMatch) .cm-md-bullet {
+    background: MarkText;
+  }
+  .text-editor .cm-searchMatch-selected .cm-md-bullet {
+    background: HighlightText;
+  }
+  /* Die Schreibmarke hat die Farbe der Schrift auf der Seite; auf einem Treffer grenzt sie erst ein Umriss ab. */
+  .text-editor .cm-cursor {
+    outline: 1px solid Canvas;
+  }
 }
 
 /* The split view's preview */

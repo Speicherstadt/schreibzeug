@@ -1,5 +1,7 @@
 import type { EditorKind } from "./frame";
 import type { SearchCommands } from "./search";
+import { CELL_SET, type CellRefusal, columnName, whyNotSet } from "./set-cells";
+import { isTextSearch } from "./text-search";
 
 /*
  * Jobs an assistant gives the open editor (plan "MCP-Server", phase 4), run as scripts against the
@@ -38,11 +40,18 @@ export type AgentCommand =
       values: (string | number | boolean | null)[][];
     };
 
-/** What a job answers: a text for the assistant, or why it did not run. */
-export type AgentOutcome = { ok: true; text: string } | { ok: false; text: string };
+/**
+ * Was ein Auftrag antwortet: ein Text für den Assistenten, oder warum er nicht lief. `unchanged`: Er
+ * lief, änderte aber nichts am Dokument.
+ */
+export type AgentOutcome = { ok: true; text: string; unchanged?: true } | { ok: false; text: string };
 
 const done = (text: string): AgentOutcome => ({ ok: true, text });
 const refused = (text: string): AgentOutcome => ({ ok: false, text });
+
+/** Die Engine führt nichts aus, solange sie lädt oder eine Aktion läuft, und nimmt Gesperrtes zurück. */
+const NOTHING_DONE =
+  "Die Engine hat den Auftrag nicht ausgeführt, nichts geändert. Meist ist sie gerade beschäftigt oder die Stelle gesperrt, weil dort jemand schreibt; dann hilft ein neuer Versuch.";
 
 /** What a job runs against: the builder, and the search the editor's search bar uses. */
 export type AgentEngine = { runBuilder: RunBuilder; search?: SearchCommands | null | undefined };
@@ -110,7 +119,7 @@ if (at < 0 || at > count) return { error: count };
 let bullets = null;
 let numbers = null;
 let previous = "";
-input.blocks.forEach(function (block, index) {
+const paragraphs = input.blocks.map(function (block) {
   const paragraph = Api.CreateParagraph();
   block.runs.forEach(function (part) {
     const run = paragraph.AddText(part.text);
@@ -128,9 +137,33 @@ input.blocks.forEach(function (block, index) {
     paragraph.SetNumbering(numbers.GetLevel(block.level));
   }
   previous = block.kind;
-  doc.AddElement(at + index, paragraph);
+  return paragraph;
 });
+paragraphs.forEach(function (paragraph, index) { doc.AddElement(at + index, paragraph); });
 return { inserted: input.blocks.length, at: at + 1 };`;
+
+/** Was die Engine stehen lässt (word/Editor/Document.js ReplaceSearchElement, DocumentSearch.js Replace). */
+const LEFT_OUT =
+  "gesperrt, weil dort gerade jemand schreibt, oder der Platzhalter eines Formularfelds (Inhaltssteuerelement)";
+
+const replacedText = (found: number, replaced: number): AgentOutcome => {
+  if (replaced === 0)
+    return refused(
+      `Keiner der ${found} Treffer ließ sich ersetzen, nichts geändert. Meist ist die Stelle ${LEFT_OUT}.`,
+    );
+  return done(
+    replaced < found
+      ? `${replaced} von ${found} Treffern ersetzt. Die übrigen sind ${LEFT_OUT}.`
+      : `${replaced}-mal ersetzt.`,
+  );
+};
+
+/**
+ * Ob in der Suche „^p“ steht („^^“ ist ein einzelnes „^“, word/Editor/Search/Pattern.js). Beim Ersetzen
+ * bliebe das Absatzende stehen, und der neue Text käme davor (DocumentSearch.js Replace).
+ */
+const findsParagraphEnd = (search: string): boolean =>
+  [...search.matchAll(/\^([\s\S])/g)].some(([, sign]) => sign === "p");
 
 /**
  * Replacing goes the search bar's way (word/api.js asc_replaceText), not the builder's
@@ -143,14 +176,24 @@ const replaceAll = async (
   { search }: AgentEngine,
   { search: text, replace, matchCase }: Extract<AgentCommand, { type: "replaceText" }>,
 ): Promise<AgentOutcome> => {
-  if (!search) return refused("Suchen und Ersetzen geht in diesem Editor nicht.");
+  if (!search || !isTextSearch(search)) return refused("Suchen und Ersetzen geht in diesem Editor nicht.");
+  if (findsParagraphEnd(text))
+    return refused(
+      "„^p“ sucht das Ende eines Absatzes. Die Engine findet es, kann es aber nicht ersetzen; nichts geändert.",
+    );
+  const sign = search.notReplaceable(replace);
+  if (sign !== null)
+    return refused(
+      `Der neue Text enthält „${sign}“. Danach kann die Engine nur suchen, einsetzen kann sie es nicht; nichts geändert.`,
+    );
   const query = { text, matchCase, wholeWords: false };
   const count = search.find(query, true);
-  if (count > 0) search.replaceAll(query, replace);
-  search.end();
-  return count === 0
-    ? done(`„${text}“ kommt im Dokument nicht vor; nichts ersetzt.`)
-    : done(`${count}-mal ersetzt.`);
+  try {
+    if (count > 0) return replacedText(count, await search.replaceCounted(query, replace));
+    return { ok: true, unchanged: true, text: `„${text}“ kommt im Dokument nicht vor; nichts ersetzt.` };
+  } finally {
+    search.end();
+  }
 };
 
 const wordJob = (command: AgentCommand): Job | AgentOutcome => {
@@ -158,10 +201,7 @@ const wordJob = (command: AgentCommand): Job | AgentOutcome => {
     case "outline":
       return {
         script: WORD_OUTLINE,
-        answer: (value) =>
-          Array.isArray(value)
-            ? done(wordOutlineText(value as WordElement[]))
-            : refused("Die Gliederung fehlt."),
+        answer: (value) => done(wordOutlineText(value as WordElement[])),
       };
     case "replaceText":
       return { direct: (engine) => replaceAll(engine, command) };
@@ -169,12 +209,12 @@ const wordJob = (command: AgentCommand): Job | AgentOutcome => {
       return {
         script: withInput(command, WORD_INSERT),
         answer: (value) => {
-          const result = value as { inserted?: number; at?: number; error?: number } | undefined;
-          if (result?.error !== undefined)
+          const result = value as { inserted: number; at: number } | { error: number };
+          if ("error" in result)
             return refused(
               `Diese Stelle gibt es nicht: Das Dokument hat ${result.error} Elemente (outline).`,
             );
-          return done(`${result?.inserted ?? 0} Absätze eingefügt, ab Element ${result?.at ?? "?"}.`);
+          return done(`${result.inserted} Absätze eingefügt, ab Element ${result.at}.`);
         },
       };
     default:
@@ -187,11 +227,6 @@ const wordJob = (command: AgentCommand): Job | AgentOutcome => {
 const columnIndex = (letters: string): number =>
   [...letters].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1;
 
-const columnName = (index: number): string =>
-  index < 26
-    ? String.fromCharCode(65 + index)
-    : columnName(Math.floor(index / 26) - 1) + columnName(index % 26);
-
 /** The range the values fill, from the top left cell of `range`: "B2" with 2 × 3 values → "B2:D3". */
 export const filledRange = (range: string, values: unknown[][]): string => {
   const [, letters = "A", row = "1"] = /^([A-Z]+)(\d+)/.exec(range.toUpperCase()) ?? [];
@@ -201,34 +236,21 @@ export const filledRange = (range: string, values: unknown[][]): string => {
   return `${letters}${top}:${columnName(left + width - 1)}${top + values.length - 1}`;
 };
 
+/** Die letzte Zelle eines Blatts (common/SerializeCommonWordExcel.js gc_nMaxCol, gc_nMaxRow). */
+const LAST_CELL = "XFD1048576";
+
+const fitsSheet = (range: string): boolean =>
+  [...range.matchAll(/([A-Z]+)(\d+)/g)].every(
+    ([, letters = "", row]) =>
+      columnIndex(letters) <= columnIndex("XFD") && Number(row) >= 1 && Number(row) <= 1_048_576,
+  );
+
 const CELL_OUTLINE = `
 const active = Api.GetActiveSheet().GetName();
 return Api.GetSheets().map(function (sheet) {
   const used = sheet.GetUsedRange();
   return { name: sheet.GetName(), active: sheet.GetName() === active, used: used ? used.GetAddress(false, false) : "" };
 });`;
-
-const CELL_SET = `
-const sheet = input.sheet ? Api.GetSheet(input.sheet) : Api.GetActiveSheet();
-if (!sheet) return { error: "sheet" };
-const width = input.values.reduce(function (most, row) { return Math.max(most, row.length); }, 1);
-// SetValue writes every value as text the sheet then reads in its language (cell/apiBuilder.js
-// checkFormat, Range.setValue): a number needs the decimal separator of the document's locale.
-const culture = AscCommon.g_oDefaultCultureInfo;
-const separator = (culture && culture.NumberDecimalSeparator) || ".";
-const asText = function (value) {
-  if (value === undefined || value === null) return "";
-  if (typeof value === "number") return String(value).replace(".", separator);
-  if (typeof value === "boolean") return value ? "=TRUE()" : "=FALSE()";
-  return value;
-};
-const values = input.values.map(function (row) {
-  const full = [];
-  for (let i = 0; i < width; i++) full.push(asText(row[i]));
-  return full;
-});
-const written = sheet.GetRange(input.target).SetValue(values);
-return written === false ? { error: "protected" } : { sheet: sheet.GetName(), range: input.target };`;
 
 const cellJob = (command: AgentCommand): Job | AgentOutcome => {
   switch (command.type) {
@@ -237,7 +259,7 @@ const cellJob = (command: AgentCommand): Job | AgentOutcome => {
         script: CELL_OUTLINE,
         answer: (value) =>
           done(
-            ((value ?? []) as { name: string; active: boolean; used: string }[])
+            (value as { name: string; active: boolean; used: string }[])
               .map(
                 (sheet) => `Blatt „${sheet.name}“${sheet.active ? " (aktiv)" : ""}: ${sheet.used || "leer"}`,
               )
@@ -246,13 +268,17 @@ const cellJob = (command: AgentCommand): Job | AgentOutcome => {
       };
     case "setCells": {
       const target = filledRange(command.range, command.values);
+      if (!fitsSheet(target))
+        return refused(
+          `${target} liegt außerhalb des Blatts, es reicht von A1 bis ${LAST_CELL}; nichts geändert.`,
+        );
       return {
         script: withInput({ ...command, target }, CELL_SET),
         answer: (value) => {
-          const result = value as { error?: string; sheet?: string; range?: string } | undefined;
-          if (result?.error === "sheet") return refused(`Ein Blatt „${command.sheet ?? ""}“ gibt es nicht.`);
-          if (result?.error === "protected") return refused("Der Bereich ist geschützt.");
-          return done(`${result?.range ?? target} auf Blatt „${result?.sheet ?? ""}“ gesetzt.`);
+          const result = value as { sheet: string; range: string } | CellRefusal;
+          return "error" in result
+            ? refused(whyNotSet(result, command.sheet))
+            : done(`${result.range} auf Blatt „${result.sheet}“ gesetzt.`);
         },
       };
     }
@@ -286,7 +312,7 @@ const slideJob = (command: AgentCommand): Job | AgentOutcome =>
         script: SLIDE_OUTLINE,
         answer: (value) =>
           done(
-            ((value ?? []) as string[][])
+            (value as string[][])
               .map((texts, index) => `Folie ${index + 1}: ${texts.map(shortened).join(" · ") || "(leer)"}`)
               .join("\n"),
           ),
@@ -302,6 +328,16 @@ const JOBS: Partial<Record<EditorKind, (command: AgentCommand) => Job | AgentOut
 /** Runs builder code in the engine (OpenedDocument.runBuilder). */
 export type RunBuilder = (script: string) => Promise<unknown>;
 
+/**
+ * Die Engine wertet den Text aus, wie er ist; mit einer Funktion darum kann das Skript etwas zurückgeben.
+ * Fehler fängt es selbst: Die Engine verschluckt sie sonst und beendet die Aktion nicht, die sie für
+ * das Skript begonnen hat (common/plugins.js callCommandInternal).
+ */
+const guarded = (script: string): string =>
+  `(function () {\ntry {\n${script}\n} catch (error) {\nreturn { thrown: String((error && error.message) || error) };\n}\n})();`;
+
+const failed = (reason: string): AgentOutcome => refused(`Der Auftrag ist gescheitert: ${reason}`);
+
 /** Runs a job in the open document and answers it. */
 export const runAgentCommand = async (
   engine: AgentEngine,
@@ -312,11 +348,11 @@ export const runAgentCommand = async (
   if ("ok" in job) return job;
   try {
     if ("direct" in job) return await job.direct(engine);
-    // The engine evaluates the text as it is; a function around it lets the script return.
-    return job.answer(await engine.runBuilder(`(function () {\n${job.script}\n})();`));
+    const value = await engine.runBuilder(guarded(job.script));
+    if (value === undefined) return refused(NOTHING_DONE);
+    const { thrown } = value as { thrown?: string };
+    return thrown === undefined ? job.answer(value) : failed(thrown);
   } catch (error) {
-    return refused(
-      `Die Engine hat den Auftrag nicht ausgeführt: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    return failed(error instanceof Error ? error.message : String(error));
   }
 };

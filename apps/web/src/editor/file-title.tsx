@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
+import { FOCUS_RING } from "../ui/focus-ring";
 
 /** "Angebot.docx" → ["Angebot", ".docx"]: people rename the part before the extension. */
 export const splitExtension = (name: string): [string, string] => {
@@ -11,7 +13,8 @@ export type FileTitleProps = {
   name: string;
   /** Stores a new name; absent when the user may not rename. Rejects with the reason. */
   onRename?: ((name: string) => Promise<unknown>) | undefined;
-  onError: (message: string) => void;
+  /** Why it failed; null as soon as the next try starts, so the same reason is a new message. */
+  onError: (message: string | null) => void;
 };
 
 /**
@@ -29,11 +32,12 @@ export const FileTitle = ({ name, onRename, onError }: FileTitleProps) => {
   const commit = async () => {
     const next = draft.trim();
     if (!next || next === base) return setDraft(base);
+    onError(null);
     try {
       await onRename(`${next}${extension}`);
     } catch (error) {
       setDraft(base);
-      onError(error instanceof Error ? error.message : String(error));
+      onError(messageOf(error));
     }
   };
   return (
@@ -51,7 +55,7 @@ export const FileTitle = ({ name, onRename, onError }: FileTitleProps) => {
           requestAnimationFrame(() => (event.target as HTMLInputElement).blur());
         }
       }}
-      className="-mx-1 min-w-0 max-w-full truncate rounded-md [field-sizing:content] border border-transparent bg-transparent px-1 text-[15px] font-semibold outline-none hover:border-[var(--border)] focus:border-[var(--foreground)]"
+      className={`-mx-1 min-w-0 max-w-full truncate rounded-md [field-sizing:content] border border-transparent bg-transparent px-1 text-[15px] font-semibold hover:border-[var(--input)] ${FOCUS_RING}`}
     />
   );
 };

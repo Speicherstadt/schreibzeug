@@ -44,6 +44,17 @@ describe("moveRegion", () => {
   });
 });
 
+describe("moveRegion with a notice in the toolbar's place", () => {
+  it("goes to its first button that can be pressed", () => {
+    document.body.innerHTML = `
+      <div role="menubar"><button>Datei</button></div>
+      <div data-region="notice"><p>Fehler</p><button>Kopie</button><button>Neu laden</button></div>`;
+    const menusHidden = (element: HTMLElement) => element.getAttribute("role") !== "menubar";
+    moveRegion(document, 1, () => {}, menusHidden);
+    expect(document.activeElement?.textContent).toBe("Kopie");
+  });
+});
+
 describe("moveRegion with a roving toolbar", () => {
   it("reaches the toolbar after its stop for Tab turned disabled", async () => {
     document.body.innerHTML = `

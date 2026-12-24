@@ -420,3 +420,27 @@ test("does not freeze a version saved elsewhere, whose pages the owner does not 
   }>;
   expect(listed.map((request) => request.version)).not.toContain(newest);
 });
+
+test("once the request is there, the dialog says so while the list still loads", async ({
+  page,
+}, testInfo) => {
+  await openPdf(page, testInfo, formular, "formular.pdf");
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/signature-requests", async (route) => {
+    if (route.request().method() === "GET") await held;
+    await route.continue();
+  });
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+  await expect(dialog.getByRole("button", { name: "Neuer Vorgang …" })).toBeVisible();
+  // Kürzer als die 6 Sekunden, nach denen die Ansage abläuft.
+  await expect(dialog.getByTestId("signature-request-notice")).toContainText("angelegt", { timeout: 4_000 });
+  release();
+});

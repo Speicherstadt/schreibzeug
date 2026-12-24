@@ -140,6 +140,14 @@ const isSaneRange = ([a, b, c, d]: ByteRange, size: number): boolean =>
   a === 0 && b > 0 && c > b && c - b <= 2 * MAX_CONTENTS_BYTES + 2 && c + d <= size;
 
 /**
+ * Whether the /ByteRange at `matchIndex` and its gap are in one object, as in a signature dictionary
+ * (12.8.1). A PDF can bring the same range elsewhere, its numbers worked out before signing: that is no
+ * second signature, and the text beside it is not the signer's reason.
+ */
+const inOneObject = (text: string, matchIndex: number, [, gapStart, gapEnd]: ByteRange): boolean =>
+  !text.slice(Math.min(matchIndex, gapEnd), Math.max(matchIndex, gapStart)).includes("endobj");
+
+/**
  * The signature in the gap, or why it cannot hold: the gap is exactly one hex string, and after
  * the DER signature it holds only zero padding, so nothing unsigned can ride along.
  */
@@ -159,7 +167,7 @@ const signedDictionary = (text: string, matchIndex: number, [, b, c, d]: ByteRan
 };
 
 const checkOne = (pdf: Uint8Array, text: string, matchIndex: number, range: ByteRange): SignatureCheck => {
-  const sane = isSaneRange(range, pdf.length);
+  const sane = isSaneRange(range, pdf.length) && inOneObject(text, matchIndex, range);
   const inGap = sane ? signatureInGap(text.slice(range[1], range[2])) : { problem: UNREADABLE };
   let checked: Checked;
   try {

@@ -48,7 +48,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
     return <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.versions_dialog_loading()}</p>;
   if (versions.isError)
     return (
-      <p role="alert" className="m-0 text-sm text-red-600">
+      <p role="alert" className="m-0 text-sm text-[var(--danger)]">
         {messageOf(versions.error)}
       </p>
     );
@@ -94,11 +94,16 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                   variant="ghost"
                   aria-label={m.versions_dialog_restore({ number: String(version.number) })}
                   disabled={restore.isPending}
-                  onClick={async () => {
-                    const restored = await restore.mutateAsync([version.number]);
-                    onRestored?.(restored);
-                    onClose();
-                  }}
+                  onClick={() =>
+                    restore.mutateAsync([version.number]).then(
+                      (restored) => {
+                        onRestored?.(restored);
+                        onClose();
+                      },
+                      // Steht als `restore.error` unter der Liste.
+                      () => {},
+                    )
+                  }
                 >
                   <RotateCcw size={15} />
                 </Button>
@@ -108,7 +113,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
         })}
       </ol>
       {(restore.isError || keep.isError) && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(restore.error ?? keep.error)}
         </p>
       )}

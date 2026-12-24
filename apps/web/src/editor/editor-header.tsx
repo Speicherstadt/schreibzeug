@@ -16,8 +16,10 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import type { MenuItem } from "../ui/menu";
 import { type Menu, MenuBar } from "../ui/menu-bar";
+import { useToolbarFocus } from "../ui/return-focus";
 import { attachRovingToolbars } from "../ui/roving-toolbar";
 import { useNotice } from "../ui/use-notice";
+import { EngineFailedNotice } from "./engine-failed-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
 import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
@@ -39,7 +41,7 @@ export type EditorHeaderProps = {
   /** What the "Datei" menu does with the file on the server. */
   file: FileActions;
   onRename?: ((name: string) => Promise<unknown>) | undefined;
-  onDownload: () => void;
+  onDownload: () => unknown;
   /** A PDF of the document to download or print, where the editor can make one. */
   pdf?: PdfActions;
   /** Further formats to download in ("Datei" menu). */
@@ -63,6 +65,14 @@ export type EditorHeaderProps = {
 export const ButtonLabel = ({ children }: { children: string }) => (
   <span className="sr-only sm:not-sr-only">{children}</span>
 );
+
+/** Je Fehler eine eigene Zeile: Teilten sie sich eine, käme der eine nach dem anderen noch einmal zur Ansage. */
+const Failure = ({ children }: { children: string | null | undefined }) =>
+  children && (
+    <p role="alert" className="m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
+      {children}
+    </p>
+  );
 
 type FileButtonsProps = {
   ready: boolean;
@@ -105,6 +115,13 @@ const FileButtons = ({ ready, file, onDownload }: FileButtonsProps) => {
   );
 };
 
+const SaveButton = ({ disabled, onClick }: { disabled: boolean; onClick: () => void }) => (
+  <Button variant="primary" disabled={disabled} onClick={onClick}>
+    <Save size={15} />
+    <ButtonLabel>{m.common_save()}</ButtonLabel>
+  </Button>
+);
+
 /**
  * The top of every editor, as in an office suite: back, the file's name (editable in place) with
  * what happens to it, the menus under it, the buttons on the right, then the editor's toolbar.
@@ -134,10 +151,10 @@ export const EditorHeader = ({
 }: EditorHeaderProps) => {
   const [dialog, setDialog] = useState<"shortcuts" | "about" | null>(null);
   const [renameError, setRenameError] = useNotice();
-  const message = notice ?? renameError;
   const [toolsOpen, setToolsOpen] = useState(false);
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
+  const toolbarFocus = useToolbarFocus();
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const menuBar = (
     <MenuBar
@@ -153,6 +170,7 @@ export const EditorHeader = ({
   return (
     <header
       ref={header}
+      {...toolbarFocus}
       className="flex flex-col gap-2 border-b border-[var(--border)] px-2 pt-1.5 pb-1.5 sm:px-4 sm:pt-2 sm:pb-2"
     >
       <div className="flex items-center gap-x-2 sm:flex-wrap sm:gap-x-3 sm:gap-y-2">
@@ -189,12 +207,7 @@ export const EditorHeader = ({
           >
             {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
           </Button>
-          {!readOnly && (
-            <Button variant="primary" disabled={!ready || saving} onClick={save}>
-              <Save size={15} />
-              <ButtonLabel>{m.common_save()}</ButtonLabel>
-            </Button>
-          )}
+          {!readOnly && !document.failed && <SaveButton disabled={!ready || saving} onClick={save} />}
         </div>
       </div>
       {toolsOpen && (
@@ -203,12 +216,18 @@ export const EditorHeader = ({
           <FileButtons ready={ready} file={file} onDownload={onDownload} />
         </div>
       )}
-      {message && (
+      <Failure>{renameError}</Failure>
+      <Failure>{file.failure}</Failure>
+      {notice && (
         <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
-          {message}
+          {notice}
         </p>
       )}
-      {!readOnly && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>}
+      {document.failed ? (
+        <EngineFailedNotice readOnly={readOnly} onDownload={onDownload} onReopen={file.onReopen} />
+      ) : (
+        !readOnly && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>
+      )}
       <ShortcutsDialog open={dialog === "shortcuts"} shortcuts={shortcuts} onClose={() => setDialog(null)} />
       <AboutDialog open={dialog === "about"} onClose={() => setDialog(null)} />
       {archive?.dialog}

@@ -10,28 +10,34 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
-import { type TableContext, useTableNotice } from "./table-notice";
+import { rowFailure, type TableContext, useTableNotice } from "./table-notice";
 
 const RestoreButton = ({ node }: { node: FileNode }) => {
   const { commands } = useFiles();
+  const table = useTableNotice();
   const restore = useFileMutation(() => commands.restore(node.id));
+  const start = () => {
+    if (restore.isPending) return;
+    // Vor der Anfrage: Ist die Liste neu geladen, gibt es diese Zeile nicht mehr.
+    table.leaving(node.id);
+    restore.mutateAsync([]).then(
+      () => table.announce({ look: "shown", text: m.trash_page_restored({ name: node.name }) }),
+      (error) => table.announce(rowFailure(error, node, m.trash_page_restore_failed)),
+    );
+  };
   return (
-    <span className="flex items-center gap-2">
-      {restore.isError && (
-        <span role="alert" className="text-xs text-red-600 dark:text-red-400">
-          {messageOf(restore.error)}
-        </span>
-      )}
-      <Button
-        variant="ghost"
-        className={TOUCH_SIZE}
-        aria-label={m.trash_page_restore({ name: node.name })}
-        disabled={restore.isPending}
-        onClick={() => restore.mutate([])}
-      >
-        <RotateCcw size={15} />
-      </Button>
-    </span>
+    <Button
+      variant="ghost"
+      className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
+      aria-label={m.trash_page_restore({ name: node.name })}
+      // Nicht `disabled`: Das nähme dem Knopf den Fokus, der nach einem Fehler hier bleiben soll.
+      aria-disabled={restore.isPending || undefined}
+      onClick={start}
+      // Gehalten löste die Taste nach jedem Erfolg die nächste Zeile aus, denn dorthin geht der Fokus.
+      onKeyDown={(event) => event.repeat && event.key === "Enter" && event.preventDefault()}
+    >
+      <RotateCcw size={15} />
+    </Button>
   );
 };
 
@@ -67,6 +73,7 @@ export const TrashPage = () => {
   const { queries, commands } = useFiles();
   const trash = useQuery(queries.trash());
   const [asked, setAsked] = useState<Asked | null>(null);
+  const messages = useRef<TableContext>(null);
   const section = useRef<HTMLElement>(null);
   const deleteOne = useFileMutation(commands.deleteForGood);
   const clear = useFileMutation(commands.emptyTrash);
@@ -74,21 +81,30 @@ export const TrashPage = () => {
   const confirm = (wanted: Asked) => {
     setAsked(null);
     if (wanted === "all") {
-      // Der Knopf ist solange gesperrt und geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
-      // Nichts, auch wenn es scheitert.
-      clear.mutate([], { onSettled: () => section.current?.focus() });
+      const table = messages.current;
+      clear.mutate([], {
+        onSuccess: () => {
+          table?.succeeded();
+          table?.announce({ look: "said", text: m.trash_page_cleared() });
+        },
+        onError: (error) =>
+          table?.announce({
+            look: "error",
+            back: section,
+            text: m.trash_page_clear_failed({ reason: messageOf(error) }),
+          }),
+        // Der Knopf ist solange gesperrt und geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
+        // Nichts, auch wenn es scheitert.
+        onSettled: () => section.current?.focus(),
+      });
       return;
     }
     const { node, table } = wanted;
-    // Before the request: once the list has refreshed, this row is gone.
+    // Vor der Anfrage: Ist die Liste neu geladen, gibt es diese Zeile nicht mehr.
     table.leaving(node.id);
     deleteOne.mutateAsync([node.id]).then(
       () => table.announce({ look: "shown", text: m.trash_page_deleted({ name: node.name }) }),
-      (error) =>
-        table.announce({
-          look: "error",
-          text: m.trash_page_delete_failed({ name: node.name, reason: messageOf(error) }),
-        }),
+      (error) => table.announce(rowFailure(error, node, m.trash_page_delete_failed)),
     );
   };
 
@@ -107,19 +123,12 @@ export const TrashPage = () => {
           </Button>
         )}
       </PageHeader>
-      <p role="status" className="sr-only">
-        {clear.isSuccess ? m.trash_page_cleared() : ""}
-      </p>
-      {clear.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {messageOf(clear.error)}
-        </p>
-      )}
       {trash.isPending && <PageMessage>{m.trash_page_loading()}</PageMessage>}
       {trash.isError && <PageMessage tone="error">{messageOf(trash.error)}</PageMessage>}
       {trash.data && (
         <NodeTable
           nodes={trash.data}
+          messages={messages}
           openable={false}
           actions={(node) => (
             <>

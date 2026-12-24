@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useReturnFocus } from "./return-focus";
 
 export type DialogProps = {
@@ -26,6 +27,8 @@ const widths = {
 /**
  * A modal on the native <dialog>: focus trap, Escape and the backdrop come from the browser, so the
  * dialog stays accessible without a library. Closed over a document, the focus goes back into it.
+ * It hangs on the body: moved with a row that the list sorts anew, an open one would no longer be
+ * modal, and nothing would close it.
  */
 export const Dialog = ({
   open,
@@ -46,7 +49,7 @@ export const Dialog = ({
   }, [open]);
   useReturnFocus(open);
 
-  return (
+  return createPortal(
     // biome-ignore lint/a11y/useKeyWithClickEvents: the click closes on the backdrop; the keyboard closes with Escape, which <dialog> handles
     <dialog
       ref={ref}
@@ -65,10 +68,11 @@ export const Dialog = ({
     >
       {open && (
         <div className="flex flex-col gap-4 p-5">
-          <h2 className="m-0 text-base font-semibold">{title}</h2>
+          <h2 className="m-0 break-words text-base font-semibold">{title}</h2>
           {children}
         </div>
       )}
-    </dialog>
+    </dialog>,
+    document.body,
   );
 };

@@ -6,9 +6,12 @@ import { initialsOf } from "../account/initials";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { fileKeys } from "../api/files";
+import { fieldProps, refusedInput, sendingFailed } from "../api/input-error";
+import { useInputError } from "../api/use-input-error";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
 import { InviteLinks } from "./invite-links";
 import { RoleSelect } from "./role-select";
 
@@ -44,7 +47,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
   const shares = useQuery(queries.shares(node.id));
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<ShareRole>("edit");
-  const [error, setError] = useState<string | null>(null);
+  const { error, fail, clear } = useInputError();
   const share = useShareMutation(node.id, (address: string, given: ShareRole) =>
     commands.share(node.id, address, given),
   );
@@ -52,12 +55,14 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
 
   const submit = async () => {
     const parsed = putShareSchema.safeParse({ email, role });
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? m.share_dialog_invalid());
+    if (!parsed.success)
+      return fail(refusedInput(parsed.error.issues[0]?.message ?? m.share_dialog_invalid()));
     try {
       await share.mutateAsync([parsed.data.email, parsed.data.role]);
       setEmail("");
+      clear();
     } catch (failure) {
-      setError(messageOf(failure));
+      fail(sendingFailed(failure));
     }
   };
 
@@ -72,7 +77,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
       >
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="font-medium">{m.share_dialog_email()}</span>
-          <input
+          <Input
             type="email"
             // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this address
             autoFocus
@@ -81,28 +86,31 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
             placeholder="name@example.org"
             onChange={(event) => {
               setEmail(event.target.value);
-              setError(null);
+              clear();
             }}
-            aria-invalid={error !== null}
-            aria-describedby={error ? "share-error" : undefined}
-            className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-red-500"
+            {...fieldProps(error, "share-error")}
           />
         </label>
         <div className="flex gap-2">
           <RoleSelect value={role} label={m.share_dialog_role()} onChange={setRole} />
-          <Button variant="primary" type="submit" className="ml-auto" disabled={share.isPending}>
+          <Button
+            variant="primary"
+            type="submit"
+            className={`ml-auto ${TOUCH_SIZE}`}
+            disabled={share.isPending}
+          >
             {m.share_dialog_share()}
           </Button>
         </div>
         {error && (
-          <p id="share-error" role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-            {error}
+          <p key={error.attempt} id="share-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
+            {error.message}
           </p>
         )}
       </form>
 
       {shares.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(shares.error)}
         </p>
       )}
@@ -139,6 +147,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
               />
               <Button
                 variant="ghost"
+                className={TOUCH_SIZE}
                 aria-label={m.share_dialog_remove({ name: entry.name })}
                 disabled={unshare.isPending}
                 onClick={() => unshare.mutate([entry.userId])}

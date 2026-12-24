@@ -83,6 +83,9 @@ export const API_MESSAGES = {
   account_not_found: "Dieses Konto gibt es nicht.",
   lock_self: "Dein eigenes Konto kannst du nicht sperren.",
   last_admin: "Es muss einen Admin geben, der nicht gesperrt ist. Gib die Rolle zuerst weiter.",
+  transfer_target:
+    "An dieses Konto lassen sich die Dateien nicht übertragen. Wähle ein anderes, das nicht gesperrt ist.",
+  account_changed: "Das Konto hat inzwischen andere Dateien oder Vorgänge. Sieh sie dir noch einmal an.",
   no_password: "Dieses Konto hat kein Passwort; es meldet sich über einen anderen Dienst an.",
   internal: "Interner Fehler.",
 } as const;
@@ -93,9 +96,13 @@ export type ApiErrorCode = keyof typeof API_MESSAGES;
 export const apiError = <K extends ApiErrorKind>(kind: K, code: ApiErrorCode) =>
   ({ kind, code, message: API_MESSAGES[code] }) satisfies ApiError;
 
+/** Whether a client's first choice in `Accept-Language` is English; German otherwise, as before. */
+export const prefersEnglish = (acceptLanguage: string | undefined): boolean =>
+  /^\s*en\b/i.test(acceptLanguage ?? "");
+
 /**
  * The word that marks a copy ("Bericht (Kopie).docx"), in the language a client asks for with
  * `Accept-Language`: English when its first choice is English, German otherwise, as before.
  */
 export const copyMarkOf = (acceptLanguage: string | undefined): string =>
-  /^\s*en\b/i.test(acceptLanguage ?? "") ? "Copy" : "Kopie";
+  prefersEnglish(acceptLanguage) ? "Copy" : "Kopie";

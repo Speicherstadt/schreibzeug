@@ -1,9 +1,11 @@
 import { nodeNameSchema } from "@schreibzeug/files-api";
 import { useState } from "react";
-import { messageOf } from "../api/client";
+import { fieldProps, refusedInput, sendingFailed } from "../api/input-error";
+import { useInputError } from "../api/use-input-error";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
 
 export type NameDialogProps = {
   open: boolean;
@@ -34,18 +36,19 @@ const selectBaseName = (input: HTMLInputElement) => {
 
 const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialogProps) => {
   const [name, setName] = useState(initialName);
-  const [error, setError] = useState<string | null>(null);
+  const { error, fail, clear } = useInputError();
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
     const parsed = nodeNameSchema.safeParse(name);
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? m.name_dialog_invalid());
+    if (!parsed.success)
+      return fail(refusedInput(parsed.error.issues[0]?.message ?? m.name_dialog_invalid()));
     setBusy(true);
     try {
       await onSubmit(parsed.data);
       onClose();
     } catch (failure) {
-      setError(messageOf(failure));
+      fail(sendingFailed(failure));
     } finally {
       setBusy(false);
     }
@@ -61,7 +64,7 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialog
     >
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{label}</span>
-        <input
+        <Input
           onFocus={(event) => {
             const input = event.currentTarget;
             requestAnimationFrame(() => selectBaseName(input));
@@ -71,16 +74,14 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialog
           value={name}
           onChange={(event) => {
             setName(event.target.value);
-            setError(null);
+            clear();
           }}
-          aria-invalid={error !== null}
-          aria-describedby={error ? "name-error" : undefined}
-          className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-red-500"
+          {...fieldProps(error, "name-error")}
         />
       </label>
       {error && (
-        <p id="name-error" role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {error}
+        <p key={error.attempt} id="name-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
+          {error.message}
         </p>
       )}
       <div className="flex justify-end gap-2">

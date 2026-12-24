@@ -1,10 +1,11 @@
 import type { ArchivedDocument } from "@schreibzeug/files-api";
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
+import { failureText } from "../api/client";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
-import { type ArchiveChoice, archiveFailureText, archiveTexts, extensionOf } from "./archive";
+import { type ArchiveChoice, archiveTexts, extensionOf } from "./archive";
 
 export type ArchiveStep = "saving" | "rendering" | "sending";
 
@@ -47,7 +48,7 @@ const ArchiveForm = ({ onClose, name, archiveName, onArchive }: Omit<ArchiveDial
     try {
       setDocuments(await onArchive(choice, setStep));
     } catch (error) {
-      setFailure(archiveFailureText(error));
+      setFailure(failureText(error));
     } finally {
       setStep(null);
     }
@@ -118,7 +119,7 @@ const ArchiveForm = ({ onClose, name, archiveName, onArchive }: Omit<ArchiveDial
         </p>
       )}
       {failure && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}
         </p>
       )}

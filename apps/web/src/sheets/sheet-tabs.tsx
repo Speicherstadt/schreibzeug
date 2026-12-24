@@ -4,19 +4,22 @@ import { useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
 import { MenuButton } from "../ui/menu";
 
 export type SheetTabsProps = {
   sheets: SheetTab[];
   active: number;
   commands: SheetCommands | null;
+  /** Nur ansehen, oder die Engine ist ausgefallen: Blätter wechseln, sonst nichts. */
+  readOnly: boolean;
 };
 
 /** The sheets of the workbook under the grid: switch, add, rename and delete, as Excel's tabs. */
-export const SheetTabs = ({ sheets, active, commands }: SheetTabsProps) => {
+export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps) => {
   const [renaming, setRenaming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const disabled = !commands;
+  const locked = !commands || readOnly;
   const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
 
   return (
@@ -27,7 +30,7 @@ export const SheetTabs = ({ sheets, active, commands }: SheetTabsProps) => {
       <Button
         variant="ghost"
         aria-label={m.sheet_tabs_add()}
-        disabled={disabled}
+        disabled={locked}
         onClick={() => commands?.add()}
       >
         <Plus size={16} />
@@ -44,9 +47,9 @@ export const SheetTabs = ({ sheets, active, commands }: SheetTabsProps) => {
             type="button"
             role="tab"
             aria-selected={index === active}
-            disabled={disabled}
+            disabled={!commands}
             onClick={() => commands?.show(index)}
-            onDoubleClick={() => index === active && setRenaming(true)}
+            onDoubleClick={() => !locked && index === active && setRenaming(true)}
             className="h-8 rounded-md px-3 text-sm whitespace-nowrap text-[var(--muted-foreground)] hover:bg-[var(--muted)] aria-selected:bg-[var(--muted)] aria-selected:font-medium aria-selected:text-[var(--foreground)]"
           >
             {name}
@@ -57,7 +60,7 @@ export const SheetTabs = ({ sheets, active, commands }: SheetTabsProps) => {
         label={m.sheet_tabs_menu()}
         variant="ghost"
         up
-        disabled={disabled}
+        disabled={locked}
         groups={[
           [{ label: m.common_rename(), onSelect: () => setRenaming(true) }],
           [
@@ -65,7 +68,7 @@ export const SheetTabs = ({ sheets, active, commands }: SheetTabsProps) => {
               label: m.common_delete(),
               danger: true,
               onSelect: () => {
-                if (commands && !commands.remove()) setProblem(m.sheet_tabs_last_sheet());
+                if (!locked && !commands.remove()) setProblem(m.sheet_tabs_last_sheet());
               },
             },
           ],
@@ -74,7 +77,7 @@ export const SheetTabs = ({ sheets, active, commands }: SheetTabsProps) => {
         <EllipsisVertical size={16} />
       </MenuButton>
       <RenameDialog
-        open={renaming}
+        open={renaming && !locked}
         name={sheets[active]?.name ?? ""}
         onRename={(name) => commands?.rename(name) ?? false}
         onClose={() => setRenaming(false)}
@@ -129,7 +132,7 @@ const RenameForm = ({
     >
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{m.sheet_tabs_name()}</span>
-        <input
+        <Input
           // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this name
           autoFocus
           value={value}
@@ -139,11 +142,11 @@ const RenameForm = ({
             setError(null);
           }}
           aria-invalid={error !== null}
-          className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-red-500"
+          aria-describedby={error ? "sheet-name-error" : undefined}
         />
       </label>
       {error && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p id="sheet-name-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
           {error}
         </p>
       )}

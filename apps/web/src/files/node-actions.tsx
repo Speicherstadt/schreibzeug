@@ -2,7 +2,6 @@ import type { FileNode } from "@schreibzeug/files-api";
 import { useMutation } from "@tanstack/react-query";
 import { Ellipsis, Share2 } from "lucide-react";
 import { useState } from "react";
-import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
 import { downloadBytes } from "../lib/download";
@@ -12,7 +11,7 @@ import { MenuButton, type MenuItem } from "../ui/menu";
 import { MoveDialog } from "./move-dialog";
 import { NameDialog } from "./name-dialog";
 import { ShareDialog } from "./share-dialog";
-import { useTableNotice } from "./table-notice";
+import { rowFailure, useTableNotice } from "./table-notice";
 import { VersionsDialog } from "./versions-dialog";
 
 type ActionDialog = "rename" | "move" | "versions" | "share";
@@ -31,7 +30,7 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
   const { commands, info } = useFiles();
   const { announce, leaving, succeeded } = useTableNotice();
   const failed = (message: (texts: { name: string; reason: string }) => string) => (error: unknown) =>
-    announce({ look: "error", text: message({ name: node.name, reason: messageOf(error) }) });
+    announce(rowFailure(error, node, message));
   const [dialog, setDialog] = useState<ActionDialog | null>(null);
   const close = () => setDialog(null);
   const rename = useFileMutation((name: string) => commands.update(node.id, { name }));

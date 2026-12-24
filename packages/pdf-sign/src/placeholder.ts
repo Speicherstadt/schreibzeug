@@ -75,13 +75,14 @@ export const docMdpPermission = (catalog: PDFCatalog): number | null => {
 
 /**
  * Das PDF mit einem leeren, unsichtbaren Signaturfeld auf der ersten Seite, als inkrementelles
- * Update angehängt; `complete` füllt die Signatur ein, bevor `appendUpdate` das Ergebnis prüft. Ein zertifiziertes PDF mit DocMDP P 1 erlaubt keine Änderung, auch keine
- * Signatur; P 2 und 3 erlauben Signieren.
+ * Update angehängt; `complete` füllt die Signatur in das Wörterbuch ab `signatureAt` ein, bevor
+ * `appendUpdate` das Ergebnis prüft. Ein zertifiziertes PDF mit DocMDP P 1 erlaubt keine Änderung,
+ * auch keine Signatur; P 2 und 3 erlauben Signieren.
  */
 export const addSignaturePlaceholder = async (
   pdf: Uint8Array,
   info: SignatureInfo,
-  complete?: (prepared: Uint8Array) => Promise<Uint8Array>,
+  complete?: (prepared: Uint8Array, signatureAt: number) => Promise<Uint8Array>,
 ): Promise<Uint8Array> => {
   const opened = await openForUpdate(pdf);
   const { context, catalog } = opened.doc;
@@ -150,5 +151,10 @@ export const addSignaturePlaceholder = async (
     ...indirect(catalog, "AcroForm"),
     ...indirect(form, "Fields"),
   ];
-  return appendUpdate(pdf, opened, changed, complete);
+  return appendUpdate(
+    pdf,
+    opened,
+    changed,
+    complete && ((updated, offsetOf) => complete(updated, offsetOf(signatureRef))),
+  );
 };

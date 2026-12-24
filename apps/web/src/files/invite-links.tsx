@@ -9,6 +9,7 @@ import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
+import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import { RoleSelect } from "./role-select";
 
@@ -40,7 +41,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
   const [days, setDays] = useState<Days>(7);
   const refresh = () => queryClient.invalidateQueries({ queryKey: fileKeys.invites(node.id) });
   const create = useMutation({
-    mutationFn: () => commands.createInvite(node.id, { role, days }),
+    mutationFn: (input: { role: ShareRole; days: Days }) => commands.createInvite(node.id, input),
     onSuccess: refresh,
   });
   const remove = useMutation({
@@ -55,7 +56,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
       className="flex flex-col gap-2 border-t border-[var(--border)] pt-4"
     >
       <span className="text-sm font-medium">{m.invite_links_title()}</span>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <RoleSelect value={role} label={m.invite_links_role()} onChange={setRole} />
         <Select
           aria-label={m.invite_links_valid()}
@@ -70,16 +71,16 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
         </Select>
         <Button
           variant="outline"
-          className="ml-auto"
+          className={`ml-auto ${TOUCH_SIZE}`}
           disabled={create.isPending}
-          onClick={() => create.mutate()}
+          onClick={() => create.mutate({ role, days })}
         >
           <Link2 size={15} />
           {m.invite_links_create()}
         </Button>
       </div>
       {failure && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(failure)}
         </p>
       )}
@@ -93,12 +94,13 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
               data-invite={link.token}
               className="flex flex-wrap items-center gap-x-2 gap-y-0.5"
             >
-              <input
+              <Input
                 readOnly
                 aria-label={m.invite_links_link()}
                 value={inviteUrl(link.token)}
                 onFocus={(event) => event.currentTarget.select()}
-                className="h-8 max-sm:h-11 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 font-mono text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--foreground)]"
+                height="sm"
+                className="flex-1"
               />
               <CopyButton
                 text={inviteUrl(link.token)}

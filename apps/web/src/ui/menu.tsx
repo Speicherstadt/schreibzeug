@@ -17,7 +17,7 @@ export type MenuItem = {
 };
 
 const itemClass = (danger: boolean | undefined) =>
-  `flex h-11 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 ${danger ? "text-red-600 dark:text-red-400" : ""}`;
+  `flex h-11 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 ${danger ? "text-[var(--danger)]" : ""}`;
 
 /** One entry: an action, or a setting with a check mark when `checked` is given. */
 const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone: () => void }) => {
@@ -158,7 +158,8 @@ const useUpwards = (open: boolean, up: boolean) => {
 /**
  * A button that opens a menu under it. Opened with Enter, Space or down, the first entry has the
  * focus; after a choice or Escape the focus goes back to the button, so the keyboard goes on from
- * where it was (a dialog the choice opens hands it back there, too).
+ * where it was (a dialog the choice opens hands it back there, too). Over an open document that is so
+ * only with the keyboard; with the mouse the focus goes into the document (return-focus.tsx).
  */
 export const MenuButton = ({
   label,

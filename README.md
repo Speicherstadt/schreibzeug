@@ -80,7 +80,7 @@ Also: the interface in [German or English](https://schreibzeug.app/architecture.
 as the browser asks or as chosen in the settings;
 [changing your password](https://schreibzeug.app/accounts.html#changing-the-password) in the settings, which signs out
 your other devices; [managing accounts](https://schreibzeug.app/accounts.html#managing-accounts) for admins: lock,
-pass on the admin role, a link to reset a password;
+pass on the admin role, a link to reset a password, delete an account and transfer its files;
 [accessibility](https://schreibzeug.app/accessibility.html): menus and toolbars by keyboard,
 screen reader support in documents, spreadsheets and presentations (only when switched on, Ctrl+Alt+Z),
 automatically checked against WCAG 2.2 AA.

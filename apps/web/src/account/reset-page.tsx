@@ -1,15 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { isInvalidResetLink, PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
+import { isInvalidResetLink, isUnsurePassword, PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
 import { PasswordField } from "./password-field";
 
-const ToLogin = () => (
-  <Link to="/login" className={`${buttonClass("primary")} self-start no-underline max-sm:h-11`}>
+const ToLogin = ({ variant = "primary" }: { variant?: "primary" | "outline" }) => (
+  <Link to="/login" className={`${buttonClass(variant)} self-start no-underline max-sm:h-11`}>
     {m.reset_page_to_login()}
   </Link>
 );
@@ -51,17 +51,24 @@ export const ResetPage = ({ token }: { token: string }) => {
   const repeatRef = useRef<HTMLInputElement>(null);
   const [values, setValues] = useState({ next: "", repeat: "" });
   const [problem, setProblem] = useState<Problem>(null);
-  const reset = useMutation({ mutationFn: () => account.resetPassword({ token, newPassword: values.next }) });
+  // Das Passwort vom Abschicken, ohne Netz gleich gescheitert und nach dem Verlassen der Seite vergessen, wie in
+  // settings/password-section.tsx.
+  const reset = useMutation({
+    mutationFn: (newPassword: string) => account.resetPassword({ token, newPassword }),
+    networkMode: "always",
+    gcTime: 0,
+  });
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (reset.isPending) return;
     const found = problemOf(values.next, values.repeat);
     setProblem(found);
     if (found) {
+      reset.reset();
       (found.field === "next" ? nextRef : repeatRef).current?.focus();
       return;
     }
-    reset.mutate();
+    reset.mutate(values.next);
   };
   const edit = (key: "next" | "repeat") => (event: { target: { value: string } }) => {
     setValues((before) => ({ ...before, [key]: event.target.value }));
@@ -110,11 +117,13 @@ export const ResetPage = ({ token }: { token: string }) => {
               {reset.isPending ? m.reset_page_submitting() : m.reset_page_submit()}
             </Button>
             {error && (
-              <p id={errorId} role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+              <p id={errorId} role="alert" className="m-0 text-sm text-[var(--danger)]">
                 {error}
               </p>
             )}
             {isInvalidResetLink(reset.error) && <ToLogin />}
+            {/* Kein zweiter Hauptknopf: Ob das neue Passwort gilt, zeigt sich erst bei der Anmeldung. */}
+            {isUnsurePassword(reset.error) && <ToLogin variant="outline" />}
           </form>
         )}
       </div>

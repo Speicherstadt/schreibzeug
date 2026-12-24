@@ -9,14 +9,20 @@ import {
 } from "./placeholder";
 import { asResult, refuse, type Signed } from "./refusal";
 
-/** Where the placeholders are: the /ByteRange array and the /Contents hex string after it. */
-export const findPlaceholder = (pdf: Uint8Array) => {
+/**
+ * Where the placeholders are: the /ByteRange array and the /Contents hex string after it, in the
+ * signature dictionary that starts at `signatureAt`. Not the last ones in the file: the update carries
+ * over what the PDF's own trailer holds (7.5.6), so someone else's PDF could bring the same text there
+ * and get the signature instead of the field.
+ */
+const findPlaceholder = (pdf: Uint8Array, signatureAt: number) => {
   const text = latin1(pdf);
   // pdf-lib writes arrays with spaces inside the brackets: "/ByteRange [ 0 /********** … ]".
   const star = `/\\${BYTE_RANGE_PLACEHOLDER.split("").join("\\")}`;
   const pattern = new RegExp(`/ByteRange\\s*\\[\\s*0\\s+${star}\\s+${star}\\s+${star}\\s*\\]`, "g");
-  const found = [...text.matchAll(pattern)].at(-1);
-  if (found?.index === undefined) refuse("Das PDF hat keinen Platz für eine Signatur.", "no_placeholder");
+  pattern.lastIndex = signatureAt;
+  const found = pattern.exec(text);
+  if (!found) refuse("Das PDF hat keinen Platz für eine Signatur.", "no_placeholder");
   const byteRange = found.index;
   const rangeEnd = byteRange + found[0].length;
   const contents = text.indexOf("/Contents <", byteRange);
@@ -54,17 +60,18 @@ const sign = (
   identity: SigningIdentity,
   { timestamp, ...info }: SignatureDetails,
 ): Promise<Uint8Array> =>
-  addSignaturePlaceholder(pdf, { ...info, name: identity.name }, (prepared) =>
-    fillSignature(prepared, identity, timestamp),
+  addSignaturePlaceholder(pdf, { ...info, name: identity.name }, (prepared, signatureAt) =>
+    fillSignature(prepared, signatureAt, identity, timestamp),
   );
 
 /** Füllt /ByteRange und /Contents aus; die Länge bleibt, geprüft wird das Ergebnis in `appendUpdate`. */
 const fillSignature = async (
   prepared: Uint8Array,
+  signatureAt: number,
   identity: SigningIdentity,
   timestamp: Timestamp | undefined,
 ): Promise<Uint8Array> => {
-  const { byteRange, rangeEnd, start, end } = findPlaceholder(prepared);
+  const { byteRange, rangeEnd, start, end } = findPlaceholder(prepared, signatureAt);
   const range: ByteRange = [0, start, end, prepared.length - end];
   const signed = prepared.slice();
   signed.set(fromBinary(byteRangeText(range, rangeEnd - byteRange)), byteRange);
