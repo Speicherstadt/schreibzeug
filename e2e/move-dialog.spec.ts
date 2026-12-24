@@ -1,5 +1,5 @@
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { createFolder, openOwnFolder, row, rowAction, upload } from "./app";
+import { expect, type Page, type Route, type TestInfo, test } from "@playwright/test";
+import { createFolder, openOwnFolder, row, rowAction, rowMenuButton, upload } from "./app";
 
 /**
  * Der Dialog „Verschieben“ (#387, files/move-dialog.tsx): Er nennt immer den Ordner, in den es ginge, sagt, wenn
@@ -34,7 +34,9 @@ test("without a network a folder that cannot be loaded says so, and loads once i
   await page.context().setOffline(true);
   await page.waitForFunction(() => !navigator.onLine);
   await press(page, "Ordner Ablage öffnen");
-  await expect.soft(page.getByRole("dialog").getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 3_000 });
+  await expect
+    .soft(page.getByRole("dialog").getByRole("alert"))
+    .toHaveText("Keine Verbindung. Der Ordner lädt, sobald sie wieder da ist.", { timeout: 3_000 });
   await expect.soft(target(page)).toHaveText("Ablage");
   await expect(here(page)).toBeDisabled();
   expect.soft(await focusInDialog(page)).toBeTruthy();
@@ -136,4 +138,201 @@ test("on a phone the buttons are a finger's size", async ({ page }, testInfo) =>
     expect.soft(box?.height, `${name}`).toBeGreaterThanOrEqual(44);
     expect.soft(box?.width, `${name}`).toBeGreaterThanOrEqual(44);
   }
+});
+
+test("opened from the search, the target has a name while its folder loads and leads up from there", async ({
+  page,
+}, testInfo) => {
+  await openDialog(page, testInfo);
+  await press(page, "Ordner Ablage öffnen");
+  await expect(here(page)).toBeEnabled();
+  await here(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goto("/search?q=hello");
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(LISTINGS, async (route) => {
+    await answered;
+    await route.continue();
+  });
+  await rowAction(page, "hello.docx", "Verschieben");
+  await expect.soft(target(page)).toHaveText("Dieser Ordner");
+  // Wo es hinginge, weiß noch niemand; bisher ganz nach oben.
+  const up = page.getByRole("button", { name: "Eine Ebene höher" });
+  await expect.soft(up).toBeDisabled();
+  answer();
+  await expect(target(page)).toHaveText("Ablage");
+  const above = await page
+    .getByRole("dialog")
+    .evaluate(() => fetch("/api/nodes?parent=root").then((response) => response.json()));
+  await page.unroute(LISTINGS);
+  await page.route(LISTINGS, () => {});
+  await up.click();
+  // Der Name steht schon in der Antwort davor, er wartet nicht auf die nächste.
+  const [own] = above.children.filter(({ kind }: { kind: string }) => kind === "folder");
+  await expect(target(page)).toHaveText(own.name);
+});
+
+test("the list is already named after its folder when the focus comes to it", async ({ page }, testInfo) => {
+  await openDialog(page, testInfo);
+  await page.getByRole("dialog").evaluate((dialog) => {
+    const heard: (string | null)[] = [];
+    Object.assign(window, { heard });
+    dialog.addEventListener("focusin", ({ target: focused }) => {
+      const label = (focused as Element).getAttribute("aria-labelledby");
+      if (label) heard.push(document.getElementById(label)?.textContent ?? null);
+    });
+  });
+  await press(page, "Ordner Ablage öffnen");
+  await press(page, "Ordner Belege öffnen");
+  await expect(target(page)).toHaveText("Belege");
+  await press(page, "Eine Ebene höher");
+  await expect(target(page)).toHaveText("Ablage");
+  expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([
+    "Ablage",
+    "Belege",
+    "Ablage",
+  ]);
+});
+
+test("a move that fails leaves the focus on its button, and a long folder name can be read", async ({
+  page,
+}, testInfo) => {
+  await openDialog(page, testInfo);
+  const long = `Rahmenvertrag_${"Wartung_und_Pflege_".repeat(6)}2026`;
+  await page.keyboard.press("Escape");
+  await createFolder(page, long);
+  await rowAction(page, "hello.docx", "Verschieben");
+  await press(page, `Ordner ${long} öffnen`);
+  await expect(here(page)).toBeEnabled();
+  expect.soft(await target(page).evaluate((name) => name.scrollWidth - name.clientWidth)).toBe(0);
+  await page.route("**/api/nodes/*", (route) =>
+    route.request().method() === "PATCH" ? route.abort("connectionrefused") : route.fallback(),
+  );
+  await here(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await expect(here(page)).toBeFocused();
+});
+
+/**
+ * Was geschieht, wenn der Dialog vor der Antwort fort ist oder der Eintrag, um den es geht (#429). Die Liste zeigt
+ * „eins.docx“, „hello.docx“ und „zwei.docx“; der Fokus soll von hello.docx zu zwei.docx.
+ */
+const openThree = async (page: Page, testInfo: TestInfo) => {
+  await openOwnFolder(page, testInfo);
+  for (const name of ["eins.docx", "zwei.docx"]) {
+    await upload(page, "test-files/hello.docx", "hello.docx");
+    const id = await row(page, "hello.docx").getAttribute("data-id");
+    expect((await page.request.patch(`/api/nodes/${id}`, { data: { name } })).ok()).toBe(true);
+    await page.reload();
+    await expect(row(page, name)).toBeVisible();
+  }
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await createFolder(page, "Ablage");
+  return `${await row(page, "hello.docx").getAttribute("data-id")}`;
+};
+
+/** Wie in einem anderen Tab endgültig gelöscht. */
+const deleteElsewhere = async (page: Page, id: string) => {
+  expect((await page.request.post(`/api/nodes/${id}/trash`)).ok()).toBe(true);
+  expect((await page.request.delete(`/api/nodes/${id}`)).ok()).toBe(true);
+};
+
+const GONE = "Die Datei oder der Ordner existiert nicht.";
+for (const { action, says, act } of [
+  {
+    action: "Verschieben",
+    says: `„hello.docx“ nicht verschoben: ${GONE}`,
+    act: async (page: Page) => {
+      await here(page).click();
+    },
+  },
+  {
+    action: "Umbenennen",
+    says: `„hello.docx“ nicht umbenannt: ${GONE}`,
+    act: async (page: Page) => {
+      await page.getByLabel("Neuer Name").fill("anders.docx");
+      await press(page, "Umbenennen");
+    },
+  },
+  { action: "Kopie erstellen", says: `Kopie von „hello.docx“ fehlgeschlagen: ${GONE}`, act: async () => {} },
+])
+  test(`„${action}“ of an entry that is gone says so above the list, and the focus goes on`, async ({
+    page,
+  }, testInfo) => {
+    const id = await openThree(page, testInfo);
+    if (action === "Kopie erstellen") {
+      await rowMenuButton(page, "hello.docx").click();
+      await deleteElsewhere(page, id);
+      await page.getByRole("menuitem", { name: action }).click();
+    } else {
+      await rowAction(page, "hello.docx", action);
+      if (action === "Verschieben") {
+        await press(page, "Ordner Ablage öffnen");
+        await expect(here(page)).toBeEnabled();
+      }
+      await deleteElsewhere(page, id);
+      await act(page);
+    }
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveText(new RegExp(`^${says}`));
+    await expect(row(page, "hello.docx")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "zwei.docx", exact: true })).toBeFocused();
+  });
+
+for (const action of ["Verschieben", "Umbenennen"])
+  for (const outcome of ["fails", "works"] as const)
+    test(`„${action}“ that ${outcome} after “Abbrechen” touches no other dialog and is not silent`, async ({
+      page,
+    }, testInfo) => {
+      await openThree(page, testInfo);
+      const held: Route[] = [];
+      await page.route("**/api/nodes/*", (route) => {
+        if (route.request().method() !== "PATCH") return route.fallback();
+        held.push(route);
+      });
+      // Aus der Suche: Dort bleibt die Zeile auch nach dem Verschieben, und mit ihr ihr Dialog.
+      await page.goto("/search?q=hello");
+      await rowAction(page, "hello.docx", action);
+      if (action === "Verschieben") {
+        const up = page.getByRole("button", { name: "Eine Ebene höher" });
+        await expect(up).toBeEnabled();
+        await up.click();
+        await here(page).click();
+      } else {
+        await page.getByLabel("Neuer Name").fill("hello neu.docx");
+        await press(page, "Umbenennen");
+      }
+      await expect.poll(() => held.length).toBe(1);
+      await press(page, "Abbrechen");
+      await rowAction(page, "hello.docx", "Versionen");
+      const other = page.getByRole("dialog", { name: "Versionen von hello.docx" });
+      await expect(other).toBeVisible();
+      const answered =
+        outcome === "fails" ? page.waitForEvent("requestfailed") : page.waitForEvent("requestfinished");
+      await (outcome === "fails" ? held[0]?.abort("connectionrefused") : held[0]?.continue());
+      await answered;
+      await page.waitForTimeout(700);
+      await expect(page.locator("dialog[open]")).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      const verb = action === "Verschieben" ? "verschoben" : "umbenannt";
+      if (outcome === "fails")
+        await expect(page.getByRole("alert")).toHaveText(
+          new RegExp(`^„hello.docx“ nicht ${verb}: ${UNREACHABLE}`),
+        );
+      else await expect(page.getByRole("alert")).toHaveCount(0);
+    });
+
+test("a new folder closes its dialog at once, even if the list cannot be loaded again", async ({
+  page,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await press(page, "Neuer Ordner");
+  await page.getByLabel("Name des Ordners").fill("Ablage");
+  await page.route(LISTINGS, (route) => route.abort("connectionrefused"));
+  await press(page, "Anlegen");
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 2_000 });
 });
