@@ -417,13 +417,14 @@ export interface FontLoader {
   fontFiles: Array<{ Id: string; Status: number }>;
 }
 
-/** The window of an engine frame after sdkjs has loaded (engine/frame/editor/<kind>/main). */
 /** common/text_input2.js: das Eingabefeld der Engine (pdf-keyboard.ts). */
 export interface InputContext {
-  /** Android: macht das Eingabefeld wieder beschreibbar, sonst ohne Wirkung. */
-  enableVirtualKeyboard(): void;
+  /** Übernimmt das Wort, das die Tastatur noch nicht bestätigt hat, sonst ohne Wirkung. */
+  apiCompositeEnd(): void;
+  setReadOnlyWrapper(readOnly: boolean): void;
 }
 
+/** The window of an engine frame after sdkjs has loaded (engine/frame/editor/<kind>/main). */
 export interface EngineWindow extends Window {
   /** The socket.io client sdkjs connects with, if set (common/editorscommon.js getSocketIO). */
   io?: unknown;

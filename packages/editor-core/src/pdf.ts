@@ -13,7 +13,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
-import { openKeyboardInFields } from "./pdf-keyboard";
+import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -305,6 +305,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     asc_onStartAddShapeChanged: (on) => (on ? null : { type: "toolEnded", tools: SHAPE_TOOLS }),
   }),
   setup: ({ win, api, store, dispatch, options }) => {
+    if (options.mode !== "view") finishWordOnTouch(win);
     if (options.phone && options.mode !== "view")
       openKeyboardInFields(
         win,
@@ -339,6 +340,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     preloadTypingFonts(win, api);
+    takeInputOutOfCanvas(api.getFocusElement());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

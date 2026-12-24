@@ -19,28 +19,39 @@ const isTap = (start: TouchPoint | undefined, { touches, changedTouches }: Touch
   touches.length === 0 && changedTouches.length === 1 && isNear(start, changedTouches[0]);
 
 type KeyboardWindow = Pick<Window, "addEventListener"> & {
-  document: Pick<Document, "activeElement" | "getElementById">;
+  document: Pick<Document, "activeElement">;
   AscCommon: { g_inputContext?: InputContext | null };
 };
 
 /**
- * Auf dem iPhone legt die Engine ihr Eingabefeld im PDF in die Zeichenfläche selbst (pdf/api.js
+ * Auf iPhone und iPad legt die Engine ihr Eingabefeld im PDF in die Zeichenfläche selbst (pdf/api.js
  * openDocument → common/text_input2.js appendInputToCanvas mit „id_viewer“, einem canvas). Was in
  * einem canvas steht, stellt der Browser nicht dar: Das Feld bekommt Tasten, aber keinen Text. Es
  * kommt daneben und bleibt für Berührungen durchlässig, wie die Engine es anlegt; `showKeyboard`
  * würde das ändern, und seine Berührungen gingen im PDF ins Leere (id_viewer_overlay fehlt).
  */
-const takeOutOfCanvas = (input: HTMLElement, holder: HTMLElement | null): void => {
-  const canvas = input.closest("canvas");
-  if (canvas && holder) canvas.after(holder);
+export const takeInputOutOfCanvas = (input: HTMLElement): void => {
+  const holder = input.closest("#area_id_main");
+  if (holder) holder.closest("canvas")?.after(holder);
 };
+
+/**
+ * Übernimmt ein Wort, das die Bildschirmtastatur noch nicht bestätigt hat (Wortvorschläge), bevor die
+ * Engine den Tipp verarbeitet. Sie selbst tut es auf Android erst danach
+ * (common/Scrolls/mobileTouchManagerBase.js checkPointerMultiTouchRemove): Dann ist das Feld schon
+ * verlassen, und das Wort fehlt in der Datei, oder sie stürzt in einem Textfeld ab
+ * (pdf/src/document.js CPDFCompositeInput.end). `touchstart` kommt vor `pointerup`.
+ */
+export const finishWordOnTouch = (win: KeyboardWindow): void =>
+  win.addEventListener("touchstart", () => win.AscCommon.g_inputContext?.apiCompositeEnd());
 
 /**
  * Am Handy: Wer mit dem Finger ein Formular- oder Textfeld eines PDFs öffnet, kann hineinschreiben.
  * Im mobilen Modus öffnet die Engine die Tastatur nach einem Tipp selbst, im PDF aber nicht
- * (word/Drawing/mobileTouchManager.js onTouchEnd): In einem Formularfeld meldet GetContextMenuType
- * keinen Cursor, und in einem Textfeld fragt showKeyboard nach canEnterText, das mit der
- * Einschränkung auf Anmerkungen falsch ist (pdf/api.js; pdf.ts contentReady).
+ * (word/Drawing/mobileTouchManager.js onTouchEnd): Beim ersten Tipp in ein Formularfeld meldet
+ * GetContextMenuType keinen Cursor, danach und in einem Textfeld fragt showKeyboard nach
+ * canEnterText, das mit der Einschränkung auf Anmerkungen falsch ist (pdf/api.js; pdf.ts
+ * contentReady).
  *
  * Es geschieht in `touchend`, weil iOS die Tastatur nur in der Berührung öffnet (#97); `pointerup`,
  * in dem die Engine den Tipp verarbeitet, kommt davor. Ein Tipp daneben oder auf ein Kästchen gibt die
@@ -51,22 +62,25 @@ export const openKeyboardInFields = (
   input: () => HTMLElement,
   canWrite: () => boolean,
 ): void => {
-  const onTap = (event: TouchEvent) => {
+  const touch: { start: TouchPoint | undefined } = { start: undefined };
+  // Ein zweiter Finger zoomt; dann ist auch das Ende des ersten kein Tipp.
+  win.addEventListener("touchstart", ({ touches }) => {
+    touch.start = touches.length === 1 ? touches[0] : undefined;
+  });
+  win.addEventListener("touchcancel", () => {
+    touch.start = undefined;
+  });
+  win.addEventListener("touchend", (event) => {
+    if (!isTap(touch.start, event)) return;
     const field = input();
     if (canWrite()) {
       // Ohne die nachgestellten Mausereignisse, die den Fokus auf die Seite setzen könnten (Touch Events).
       event.preventDefault();
-      takeOutOfCanvas(field, win.document.getElementById("area_id_main"));
-      // Auf Android ist das Feld nach einem Tipp kurz schreibgeschützt, damit keine Tastatur aufgeht
-      // (common/text_input2.js preventVirtualKeyboard).
-      win.AscCommon.g_inputContext?.enableVirtualKeyboard();
+      // Auf Android ist das Textfeld der Engine nach einem Tipp schreibgeschützt, damit keine Tastatur
+      // aufgeht, in Firefox auf Dauer (common/text_input2.js preventVirtualKeyboard). Das Element auf
+      // dem iPhone würde damit Berührungen abfangen.
+      if (field.matches("textarea")) win.AscCommon.g_inputContext?.setReadOnlyWrapper(false);
       field.focus();
     } else if (win.document.activeElement === field) field.blur();
-  };
-  win.addEventListener("touchstart", ({ touches }) => {
-    // Ein zweiter Finger zoomt; das Ende des ersten ist dann kein Tipp (isTap).
-    if (touches.length !== 1) return;
-    const start = touches[0];
-    win.addEventListener("touchend", (event) => isTap(start, event) && onTap(event), { once: true });
   });
 };
