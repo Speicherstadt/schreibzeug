@@ -7,7 +7,7 @@ import { useDocumentSave } from "./use-document-save";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const store = vi.fn();
-const engine = { failed: false };
+const engine = { failed: false, ended: false };
 const editor = {
   store: { get: () => ({ ...initialCoreState, document: { ...initialCoreState.document, ...engine } }) },
   save: async () => ({ bytes: new Uint8Array(), seen: 0 }),
@@ -98,6 +98,20 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
       expect(saving.finished).toBe(false);
     } finally {
       engine.failed = false;
+    }
+  });
+
+  it("rät zu einer Kopie, wenn der Server wegbleibt: Neu geladen ist der Rest weg", async () => {
+    engine.ended = true;
+    try {
+      store.mockRejectedValue(new TypeError("Failed to fetch"));
+      await show(true, false);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(saving.failure).toBe(
+        "Nicht gespeichert: keine Verbindung. Lade eine Kopie herunter, dann die Seite neu.",
+      );
+    } finally {
+      engine.ended = false;
     }
   });
 

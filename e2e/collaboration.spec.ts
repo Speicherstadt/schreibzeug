@@ -152,7 +152,9 @@ test("someone who loses the connection waits, reconnects and edits on", async ({
   // Ben's connection runs through the test, so the test can cut it.
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const links: WebSocketRoute[] = [];
+  const server = { away: false };
   await context.routeWebSocket(/\/api\/collab\//, (socket) => {
+    if (server.away) return void socket.close();
     socket.connectToServer();
     links.push(socket);
   });
@@ -164,9 +166,14 @@ test("someone who loses the connection waits, reconnects and edits on", async ({
 
   const status = ben.getByTestId("editor-status");
   const linksBefore = links.length;
+  server.away = true;
   await (links.at(-1) as WebSocketRoute).close();
   // The engine takes no edits while the others cannot see them; the status line says why.
   await expect(status).toHaveAttribute("data-connected", "false");
+  // Länger als die 3,5 Sekunden, nach denen er früher für immer aufgab (#448).
+  await ben.waitForTimeout(6_000);
+  await expect(status).toHaveAttribute("data-connected", "false");
+  server.away = false;
   await expect.poll(() => links.length, { timeout: 15_000 }).toBeGreaterThan(linksBefore);
   await expect(status).toHaveAttribute("data-connected", "true", { timeout: 15_000 });
 
