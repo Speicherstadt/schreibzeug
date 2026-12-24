@@ -129,6 +129,54 @@ for (const kind of ["Dokument", "Tabelle", "Präsentation"] as const)
     }
   });
 
+/** Wörter, die mitten im Wort umbrechen, obwohl sie in einer eigenen Zeile des Eintrags Platz hätten. */
+const brokenWords = (menu: Element) =>
+  [...menu.querySelectorAll("[role^=menuitem]")].flatMap((entry) => {
+    const style = getComputedStyle(entry);
+    const icon = entry.querySelector("span[aria-hidden]")?.getBoundingClientRect().width;
+    const room =
+      entry.clientWidth -
+      Number.parseFloat(style.paddingLeft) -
+      Number.parseFloat(style.paddingRight) -
+      (icon === undefined ? 0 : icon + Number.parseFloat(style.columnGap));
+    const walker = document.createTreeWalker(entry, NodeFilter.SHOW_TEXT);
+    const broken: string[] = [];
+    while (walker.nextNode()) {
+      const text = walker.currentNode as Text;
+      for (const word of text.data.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        const lines = [...range.getClientRects()];
+        const width = lines.reduce((sum, line) => sum + line.width, 0);
+        if (lines.length > 1 && width <= room) broken.push(`${word[0]} (${lines.length} Zeilen)`);
+      }
+    }
+    return broken;
+  });
+
+test("with type twice as large a shortcut leaves the words of its entry whole", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Dokument", "Neu");
+  await expectEditorReady(page, errors);
+  await page.getByRole("button", { name: "Werkzeuge", exact: true }).click();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    for (const name of ["Bearbeiten", "Format", "Hilfe"]) {
+      await page.getByRole("menubar").getByRole("menuitem", { name, exact: true }).click();
+      const menu = page.getByRole("menu", { name, exact: true });
+      expect.soft(await menu.evaluate(brokenWords), `${name}, ${width} px`).toEqual([]);
+      await page.keyboard.press("Escape");
+    }
+  }
+});
+
 test.describe("in English", () => {
   test.use({ locale: "en-US" });
 
