@@ -275,6 +275,61 @@ test("the notice works with the keyboard, on a phone and in the dark", async ({ 
   }
 });
 
+test("on a phone F6 leads to the notice, which keeps the focus and is readable when the copy fails", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByTestId("engine-frame").click({ position: { x: 100, y: 60 } });
+  await failEngine(page);
+  await expect(notice(page)).toBeVisible();
+  // Menüs und Werkzeugleiste sind hier zugeklappt; Tab gehört dem Dokument.
+  await page.keyboard.press("F6");
+  const copy = page.getByRole("button", { name: "Kopie herunterladen", exact: true });
+  await expect(copy).toBeFocused();
+  const download = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  await download;
+  await expect(copy).not.toHaveAttribute("aria-disabled", "true");
+  await expect(copy).toBeFocused();
+
+  await page.evaluate(() => {
+    URL.createObjectURL = () => {
+      throw new Error("Kein Speicher");
+    };
+  });
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "Kein Speicher" })).toBeVisible();
+  expect(await violations(page, "header")).toEqual([]);
+});
+
+test("a dialog for editing makes way for the notice, and a comment begun stays to be copied", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  await typeAtStart(page, "Anna. ");
+  await page.keyboard.press("Shift+Home");
+  await page.getByRole("button", { name: "Kommentar hinzufügen" }).click();
+  const draft = page.getByRole("textbox", { name: "Kommentar zur Auswahl" });
+  await draft.fill("Mein langer Kommentar");
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog", { name: "Link einfügen" })).toBeVisible();
+  await failEngine(page);
+  // Hinter einem modalen Dialog sagt ein Screenreader den Hinweis nicht an.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(notice(page)).toBeVisible();
+  await expect(draft).toHaveValue("Mein langer Kommentar");
+  await expect(draft).toHaveAttribute("readonly");
+  await expect(page.getByRole("button", { name: "Kommentieren", exact: true })).toBeDisabled();
+});
+
 test("an assistant gets no more jobs for a document whose engine failed", async ({ page }, testInfo) => {
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
