@@ -187,6 +187,7 @@ export const AccountsSection = () => {
   const act = (entry: ManagedAccount, action: AccountAction) => {
     if (action.kind === "delete") {
       remove.forget();
+      setSaid("");
       return setDeleting(planFor(entry));
     }
     const chosen = { entry, action };
