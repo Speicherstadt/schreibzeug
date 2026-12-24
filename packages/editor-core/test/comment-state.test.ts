@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { cellCommentEvents, initialCommentsState, isOnSheet, reduceComments } from "../src/comment-state";
+import {
+  cellCommentEvents,
+  commentEvents,
+  initialCommentsState,
+  isOnSheet,
+  reduceComments,
+} from "../src/comment-state";
+import { writeComment } from "../src/comments";
 import type { CellCommentData } from "../src/engine-types";
+import { fakeCommentData } from "./fake-engine";
 
 /** A cell comment as cell/model/CellComment.js asc_CCommentData answers. */
 const cellComment = (id: string, text: string) =>
@@ -48,5 +56,45 @@ describe("comments reported in lists", () => {
     ).comments[0];
     expect(comment && isOnSheet(comment, "7")).toBe(true);
     expect(comment && isOnSheet(comment, "70")).toBe(false);
+  });
+});
+
+describe("comments reported one by one", () => {
+  const events = commentEvents();
+  const note = (text: string) =>
+    writeComment(fakeCommentData, {
+      authorId: "u1",
+      author: "Anna",
+      text,
+      time: 1_700_000_000_000,
+      quote: null,
+      resolved: false,
+      guid: "",
+      replies: [],
+    });
+  const textsOf = (reported: Array<ReturnType<(typeof events)[keyof typeof events]>>) =>
+    reported.reduce(reduceComments, initialCommentsState).comments.map(({ text }) => text);
+
+  it("takes a change to a comment it has", () => {
+    expect(
+      textsOf([
+        events.asc_onAddComment("1_1", note("Eins")),
+        events.asc_onChangeCommentData("1_1", note("Zwei")),
+      ]),
+    ).toEqual(["Zwei"]);
+  });
+
+  // Beim Rückgängig einer Notiz im PDF: erst entfernt, dann ihr Autor geändert (#317).
+  it("does not bring back a removed comment when the engine still reports a change to it", () => {
+    const undone = [
+      events.asc_onAddComment("1_1", note("Eins")),
+      events.asc_onRemoveComment("1_1"),
+      events.asc_onChangeCommentData("1_1", note("Eins")),
+    ];
+    expect(textsOf(undone)).toEqual([]);
+    // Wiederholen: entfernt, geändert, neu.
+    expect(textsOf([...undone, ...undone.slice(1), events.asc_onAddComment("1_1", note("Eins"))])).toEqual([
+      "Eins",
+    ]);
   });
 });
