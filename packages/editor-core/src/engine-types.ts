@@ -259,7 +259,7 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_getEditorPermissions(): void;
   /** common/docscoapi.js CDocsCoApi: the participants the relay announced. */
   CoAuthoringApi: { getParticipantName(id: string): string; askLock(...args: unknown[]): void };
-  /** common/apiBase.js: ob sie lädt, speichert oder eine Aktion läuft. */
+  /** common/apiBase.js: ob sie lädt oder eine Aktion läuft; Speichern zählt nicht. */
   isLongAction(): boolean;
   asc_LoadDocument(): void;
   asc_openDocumentFromBytes(data: Uint8Array): void;

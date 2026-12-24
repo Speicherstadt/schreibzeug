@@ -1,10 +1,10 @@
 /*
- * Zu zweit ändert der Texteditor erst und fragt dann das Relay nach den Sperren dafür. Bis zur Antwort
- * hält er die globale Sperre, und lehnt das Relay ab, nimmt er die Änderung zurück
- * (word/Editor/CollaborativeEditing.js OnEnd_CheckLock, OnCallback_AskLock), ohne es dem Aufrufer zu
- * sagen. Wer wissen will, ob seine Änderung gilt, wartet hier auf die Antwort. Allein hält er die
- * globale Sperre nicht und nimmt auch nach einer Absage nichts zurück. Die Tabelle fragt für ein
- * Builder-Skript gar nicht.
+ * Zu zweit ändert der Texteditor, ohne auf die Antwort des Relays zu den Sperren dafür zu warten. Bis
+ * dahin hält er die globale Sperre. Hält laut Antwort jemand anderes die Stelle (common/docscoapi.js
+ * _onGetLock), nimmt er die Änderung zurück (word/Editor/CollaborativeEditing.js OnEnd_CheckLock,
+ * OnCallback_AskLock), ohne es dem Aufrufer zu sagen. Wer wissen will, ob seine Änderung gilt, wartet
+ * hier auf die Antwort. Allein hält er die globale Sperre nicht und nimmt auch nach einer Absage nichts
+ * zurück. Die Tabelle fragt für ein Builder-Skript gar nicht.
  *
  * Bricht die Verbindung ab, hält die Engine die globale Sperre ein weiteres Mal (common/apiBase.js
  * sync_StartAction; Set_GlobalLock zählt). Zu zweit bleibt die Änderung dann trotz Absage stehen, weil

@@ -81,7 +81,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
   /** Zählt die Entscheidungen: Was vor „Anhalten“ oder währenddessen kam, läuft auch nach „Wieder zulassen“ nicht. */
   const decisions = useRef(0);
   const waiting = useRef<(() => void)[]>([]);
-  /** Endet mit dem letzten Auftrag: Während einer läuft oder speichert, nimmt die Engine keinen an. */
+  /** Endet mit dem letzten Auftrag: Während einer noch läuft, kann die Engine den nächsten verwerfen. */
   const lastJob = useRef<Promise<void>>(Promise.resolve());
   const ready =
     editor !== null &&

@@ -48,7 +48,7 @@ export type AgentOutcome = { ok: true; text: string; unchanged?: true } | { ok: 
 const done = (text: string): AgentOutcome => ({ ok: true, text });
 const refused = (text: string): AgentOutcome => ({ ok: false, text });
 
-/** Die Engine führt nichts aus, solange sie lädt oder speichert, und nimmt Gesperrtes zurück. */
+/** Die Engine führt nichts aus, solange sie lädt oder eine Aktion läuft, und nimmt Gesperrtes zurück. */
 const NOTHING_DONE =
   "Die Engine hat den Auftrag nicht ausgeführt, nichts geändert. Meist ist sie gerade beschäftigt oder die Stelle gesperrt, weil dort jemand schreibt; dann hilft ein neuer Versuch.";
 
