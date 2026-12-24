@@ -1,5 +1,4 @@
-import { strFromU8, strToU8, zipSync } from "fflate";
-import { boundedUnzip } from "./unzip";
+import { strFromU8, strToU8, unzipSync, type Zippable, zipSync } from "fflate";
 import { XML_HEADER } from "./zip";
 
 /*
@@ -16,10 +15,26 @@ const NO_RELATIONSHIPS = `${XML_HEADER}<Relationships xmlns="http://schemas.open
 
 const relationshipsOf = (part: string) => part.replace(/^word\/(.*)$/, "word/_rels/$1.rels");
 
+const withComments = (relationships: string): string =>
+  relationships.replace(
+    /(\/>|<\/Relationships>)\s*$/,
+    (end) =>
+      `${end.startsWith("/>") ? ">" : ""}<Relationship Id="rIdComments" Type="${COMMENTS}" Target="comments.xml"/></Relationships>`,
+  );
+
+/** Alle Teile zum Packen; Bilder sind es schon, sie noch einmal zu packen kostete Sekunden. */
+const packable = (docx: Uint8Array): Zippable =>
+  Object.fromEntries(
+    Object.entries(unzipSync(docx)).map(([name, bytes]) => [
+      name,
+      name.startsWith("word/media/") ? [bytes, { level: 0 }] : bytes,
+    ]),
+  );
+
 /** Die .docx, in der jeder Teil mit Kommentarmarken word/comments.xml findet; sonst dieselben Bytes. */
 export const relateComments = (docx: Uint8Array): Uint8Array => {
   try {
-    const inside = boundedUnzip(docx, (name) => READ.test(name));
+    const inside = unzipSync(docx, { filter: ({ name }) => READ.test(name) });
     const added = Object.keys(inside)
       .filter(
         (part) =>
@@ -32,18 +47,12 @@ export const relateComments = (docx: Uint8Array): Uint8Array => {
         return { name, xml: bytes ? strFromU8(bytes) : NO_RELATIONSHIPS };
       })
       .filter(({ xml }) => !xml.includes(`"${COMMENTS}"`))
-      .map(({ name, xml }) => [
-        name,
-        strToU8(
-          xml.replace(
-            "</Relationships>",
-            `<Relationship Id="rIdComments" Type="${COMMENTS}" Target="comments.xml"/></Relationships>`,
-          ),
-        ),
-      ]);
+      .map(({ name, xml }) => [name, strToU8(withComments(xml))]);
     if (added.length === 0 || !inside["word/comments.xml"]) return docx;
-    return zipSync({ ...boundedUnzip(docx), ...Object.fromEntries(added) });
-  } catch {
+    return zipSync({ ...packable(docx), ...Object.fromEntries(added) });
+  } catch (error) {
+    // Lieber so gespeichert als gar nicht.
+    console.warn("Comments could not be related to their part of the .docx.", error);
     return docx;
   }
 };
