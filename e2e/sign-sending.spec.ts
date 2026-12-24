@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, type TestInfo, test } from "@playwright/test";
 import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
 import { openRequests, openSignDialog, REASON, refuse } from "./signing";
 
@@ -251,25 +251,36 @@ test("without an answer the dialog says so and lets go, but does not sign a seco
   await expect(dialog.getByRole("alert")).toHaveText(REASON);
 });
 
-test("a connection lost after the wait does not hide that the signature may have been set", async ({
-  page,
-}, testInfo) => {
-  const { dialog, finish } = await openSignDialog(page, testInfo);
-  const cut = Promise.withResolvers<void>();
-  await page.route("**/api/sign/*/sign", async (route) => {
-    await cut.promise;
-    await route.abort("connectionreset");
+for (const { what, lose } of [
+  { what: "a connection lost", lose: (route: Route) => route.abort("connectionreset") },
+  // Ein Proxy, dem der Server zu lange braucht, antwortet mit einer eigenen Seite.
+  { what: "a proxy's timeout", lose: (route: Route) => route.fulfill({ status: 504, body: "<h1>504</h1>" }) },
+])
+  test(`${what} after the wait does not hide that the signature may have been set`, async ({
+    page,
+  }, testInfo) => {
+    const { dialog, finish } = await openSignDialog(page, testInfo);
+    const cut = Promise.withResolvers<void>();
+    await page.route("**/api/sign/*/sign", async (route) => {
+      await cut.promise;
+      await lose(route);
+    });
+    const sent = postsTo(page, "/sign");
+    await page.clock.install();
+    await finish.click();
+    await expect(dialog.getByRole("status")).toHaveText("Wird gesendet …");
+    await page.clock.fastForward(31_000);
+    await expect(dialog.getByRole("status")).toContainText("Noch keine Antwort.");
+    cut.resolve();
+    const lost =
+      "Der Server ist nicht erreichbar. Ob unterschrieben wurde, zeigt sich nach dem Neuladen der Seite: Wenn ja, gilt der Link nicht mehr.";
+    await expect(dialog.getByRole("alert")).toHaveText(lost);
+    // Auch ein zweiter Versuch, der sofort scheitert, sagt nichts über den ersten.
+    await finish.click();
+    await expect.poll(() => sent.length).toBe(2);
+    await expect(finish).toBeEnabled();
+    await expect(dialog.getByRole("alert")).toHaveText(lost);
   });
-  await page.clock.install();
-  await finish.click();
-  await expect(dialog.getByRole("status")).toHaveText("Wird gesendet …");
-  await page.clock.fastForward(31_000);
-  await expect(dialog.getByRole("status")).toContainText("Noch keine Antwort.");
-  cut.resolve();
-  const lost =
-    "Der Server ist nicht erreichbar. Ob unterschrieben wurde, zeigt sich nach dem Neuladen der Seite: Wenn ja, gilt der Link nicht mehr.";
-  await expect(dialog.getByRole("alert")).toHaveText(lost);
-});
 
 test("a refusal that comes after the dialog was closed is said on the page", async ({ page }, testInfo) => {
   const { dialog, finish } = await openSignDialog(page, testInfo);
