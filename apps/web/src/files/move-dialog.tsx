@@ -24,6 +24,8 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
   const table = useTableNotice();
   const [folderId, setFolderId] = useState<string | null>(node.parentId);
   const listing = useQuery(queries.folder(folderId));
+  // Aus dem Cache kann der Ordner noch heißen wie vor dem Umbenennen: einmal neu laden, dann gilt der Name.
+  const refreshing = listing.isFetching && !listing.isFetchedAfterMount;
   const move = useFileMutation(async (parentId: string | null) => {
     const moved = await commands.update(node.id, { parentId });
     // Erst wenn es gelang, aber bevor die Liste neu lädt. In Suche und „Zuletzt“ bleibt die Zeile in der Liste.
@@ -84,7 +86,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         <Button
           variant="primary"
           // Ohne geladenen Ordner stünde hier und in der Bestätigung „Meine Dateien“ statt seines Namens.
-          disabled={!listing.data || folderId === node.parentId || move.isPending}
+          disabled={!listing.data || refreshing || folderId === node.parentId || move.isPending}
           onClick={() =>
             move.mutateAsync([folderId]).then(
               () => {
