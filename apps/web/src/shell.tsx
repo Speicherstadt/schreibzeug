@@ -167,8 +167,11 @@ const useActiveAreaInView = () => {
       const active = bar.querySelector('[aria-current="page"]')?.getBoundingClientRect();
       if (!active) return;
       // Auf ganze Pixel nach außen gerundet: `scrollIntoView` lässt einen Bruchteil abgeschnitten.
-      bar.scrollLeft +=
-        Math.min(0, Math.floor(active.left - view.left)) + Math.max(0, Math.ceil(active.right - view.right));
+      // Ein Punkt, der breiter ist als die Leiste, zeigt seinen Anfang.
+      bar.scrollLeft += Math.min(
+        Math.floor(active.left - view.left),
+        Math.max(0, Math.ceil(active.right - view.right)),
+      );
     });
     for (const box of [bar, ...bar.children]) sizes.observe(box);
     return () => sizes.disconnect();
