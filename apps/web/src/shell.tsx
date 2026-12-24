@@ -149,6 +149,9 @@ const AccountMenu = () => {
   );
 };
 
+/** So viele Pixel neben dem aktiven Punkt bleiben frei, damit der Nachbar mit seinem Symbol hereinschaut. */
+const NEIGHBOUR_PEEK = 32;
+
 /**
  * Schiebt den aktiven Punkt ganz in die Leiste, so weit wie nötig: beim Öffnen, bei jedem Wechsel und wenn sich eine
  * Breite ändert, weil die Schrift geladen ist oder das Handy gedreht wurde. Ab `md` scrollt die Navigation nicht,
@@ -166,11 +169,12 @@ const useActiveAreaInView = () => {
       const view = bar.getBoundingClientRect();
       const active = bar.querySelector('[aria-current="page"]')?.getBoundingClientRect();
       if (!active) return;
+      // Luft auf beiden Seiten, höchstens so viel, dass der Punkt noch hineinpasst; ein breiterer zeigt seinen Anfang.
+      const room = Math.max(0, Math.min(NEIGHBOUR_PEEK, Math.floor((view.width - active.width) / 2)));
       // Auf ganze Pixel nach außen gerundet: `scrollIntoView` lässt einen Bruchteil abgeschnitten.
-      // Ein Punkt, der breiter ist als die Leiste, zeigt seinen Anfang.
       bar.scrollLeft += Math.min(
-        Math.floor(active.left - view.left),
-        Math.max(0, Math.ceil(active.right - view.right)),
+        Math.floor(active.left - view.left) - room,
+        Math.max(0, Math.ceil(active.right - view.right) + room),
       );
     });
     for (const box of [bar, ...bar.children]) sizes.observe(box);
