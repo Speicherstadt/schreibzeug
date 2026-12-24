@@ -99,6 +99,8 @@ export interface PdfDocument {
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
   mouseDownAnnot: { IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht. */
+  GetAnnotById(id: string): object | undefined;
   AddAnnotByProps(props: Record<string, unknown>): PdfAnnotation;
   GetPagesCount(): number;
   /**

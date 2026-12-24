@@ -1,4 +1,3 @@
-import { commentEvents } from "./comment-state";
 import { type CommentCommands, createCommentCommands } from "./comments";
 import type { MediaFiles } from "./converter";
 import {
@@ -13,6 +12,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
+import { pdfCommentEvents } from "./pdf-comments";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -269,8 +269,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     ),
   initialState: initialPdfState,
   reduce: reducePdfState,
-  events: () => ({
-    ...commentEvents(),
+  events: (_win, api) => ({
+    ...pdfCommentEvents(api),
     asc_onCountPages: (count) => ({ type: "pages", value: count }),
     asc_onCurrentPage: (page) => ({ type: "currentPage", value: page }),
     asc_onZoomChange: (percent) =>

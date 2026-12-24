@@ -286,9 +286,11 @@ in milliseconds and writes both.
 | go to | `asc_selectComment(id)` | – |
 | – | `asc_showComments(false)` on content ready marks commented text | `asc_onShowComment(ids)`, `asc_onHideComment` |
 
-`asc_onChangeCommentData` only updates a comment that is in the list and never adds one: when a note in a
-PDF is undone, the engine reports it as removed and then once more as changed
-(`pdf/src/history/annotsChanges.js` `CChangesPDFAnnotUserId`).
+`asc_onChangeCommentData` only updates a comment that is in the list. A PDF needs a closer look
+(`src/pdf-comments.ts`): when a note is undone, the engine reports it as removed and then once more as
+changed, and it has to stay away; but a comment on a text box from an appended PDF reaches the others,
+and comes back with redo, only as changed (`pdf/src/history/annotsChanges.js`). So there the comment is
+added if its annotation is in the PDF (`GetAnnotById`).
 
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.

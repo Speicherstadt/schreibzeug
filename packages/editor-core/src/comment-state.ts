@@ -71,9 +71,8 @@ type CommentTranslators = {
 
 /**
  * The engines' comment events (sync_AddComment, sync_ChangeCommentData, … in word and slide api.js).
- * „Geändert“ legt keinen Kommentar an: Neue melden alle Engines mit asc_onAddComment, und beim
- * Rückgängig einer Notiz im PDF kommt es noch, nachdem sie entfernt ist, weil dann ihr Autor
- * zurückgenommen wird (pdf/src/history/annotsChanges.js CChangesPDFAnnotUserId).
+ * „Geändert“ legt keinen Kommentar an: Neue melden Text, Tabelle und Präsentation mit
+ * asc_onAddComment. Fürs PDF siehe pdf-comments.ts.
  */
 export const commentEvents = (): CommentTranslators => ({
   asc_onAddComment: (id, data) => ({ type: "commentSet", comment: readComment(id, data) }),
