@@ -1,13 +1,5 @@
 import { useState } from "react";
-import { isApiFailure, messageOf } from "../api/client";
-
-/**
- * Ob niemand sagt, was aus der Anfrage wurde: Die Verbindung riss ab, oder statt des Servers antwortete ein
- * Proxy, der ihn nicht mehr erreicht oder nicht länger wartet (502 bis 504, 524). Was der Server selbst
- * ablehnt, trägt einen `code`.
- */
-export const isLost = (error: Error): boolean =>
-  !isApiFailure(error) || (error.status > 500 && error.error.code === undefined);
+import { isLost, messageOf } from "../api/client";
 
 /**
  * Für das Unterschreiben und Ablehnen über einen Link: Ging die Anfrage hinaus und kam keine Antwort, kann
