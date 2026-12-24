@@ -230,6 +230,10 @@ describe("eine verlassene Sitzung ohne Neustart", () => {
     // Annas offener Socket hält die Sitzung, aber niemand speicherte b2 nach.
     s.hub.close(ben.id);
     expect(s.hub.begin(file, { ...save, index: 2 })).toBe(false);
+    // Auch niemand, der nur ansehen darf.
+    s.setAccess(() => ({ version: 7, role: "view" }));
+    await s.join(file, CARLA);
+    expect(s.hub.begin(file, { ...save, index: 2 })).toBe(false);
   });
 
   it("schickt einer Engine, die sich mit „close“ abmeldet, keine Änderungen mehr", async () => {
