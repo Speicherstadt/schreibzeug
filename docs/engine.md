@@ -705,6 +705,19 @@ Reading and storing the images of one paste may take 30 seconds; what is not the
 and the lock ends. The editor says why images are missing (`onImagesMissing`,
 `apps/web/src/editor/use-missing-images.ts`).
 
+Until then nothing pasted is in the document, and the engine takes no input. `src/pasting.ts` keeps this time
+in the store as `document.pasting`, until the engine has put everything in place:
+
+- After a moment the header says that images are being inserted (`apps/web/src/editor/pasting-notice.tsx`).
+- Content dropped meanwhile is refused. The engine checks for a running action on Ctrl+V only, but keeps one
+  paste at a time (`word/api.js` `pre_Paste`), so the first would be lost and its lock would never end.
+- “Insert → Image…” waits, because `AddImageUrl` does nothing during an action, without saying so.
+- Leaving the editor within the app waits as well, then saves
+  (`apps/web/src/editor/use-stay-while-pasting.ts`); closing the tab warns.
+- When the connection is lost, the spreadsheet editor would drop the whole paste, text included
+  (`cell/view/WorksheetView.js` `setSelectionInfo`). So its paste waits for the connection, for up to another
+  30 seconds; after that the editor says that nothing was pasted.
+
 ## Keyboard focus { #keyboard-focus }
 
 The engine receives keys through a hidden text field in its frame (`common/text_input2.js`, ID
@@ -1081,7 +1094,7 @@ E2E specs run the real engine in Chromium:
 |---|---|
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
-| `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust |
+| `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |

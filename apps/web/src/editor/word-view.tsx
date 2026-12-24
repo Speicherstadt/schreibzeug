@@ -89,7 +89,7 @@ export const WordView = ({
     name,
   });
   const cursorLabels = useCursorLabels(editor);
-  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
+  const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
   const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed);
   const mobileView = useMobileView(editor?.mobileView ?? null);
   const [tableDialog, setTableDialog] = useState(false);

@@ -23,6 +23,7 @@ import { EngineFailedNotice } from "./engine-failed-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
 import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
+import { PastingNotice } from "./pasting-notice";
 import { type DocumentStatus, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
@@ -218,6 +219,7 @@ export const EditorHeader = ({
       )}
       <Failure>{renameError}</Failure>
       <Failure>{file.failure}</Failure>
+      <PastingNotice pasting={document.pasting} />
       {notice && (
         <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
           {notice}

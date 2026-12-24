@@ -7,6 +7,7 @@ import {
   providePlaceholder,
   takePastedImages,
 } from "../src/pasted-images";
+import { trackPasting } from "../src/pasting";
 
 const ORIGIN = "https://schreibzeug.example";
 const OWN_IMAGE = `${ORIGIN}/api/files/f1/media/abc.png`;
@@ -35,12 +36,17 @@ const setUp = (
   dropped: string | null = null,
   clipboard: Clipboard = {},
   spreadsheet = false,
+  connection: (limitMs: number) => Promise<boolean> = async () => true,
 ) => {
   const urls: Record<string, string> = {};
   const locks: string[] = [];
   const fetched: string[] = [];
   const missing: MissingImage[][] = [];
   const errors: Array<(id: number) => void> = [];
+  const pasting: boolean[] = [];
+  const added: string[] = [];
+  const frame = new EventTarget();
+  const engine = { busy: false };
   document.body.innerHTML = dropped === null ? "" : `<div id="pmpastehtml">${dropped}</div>`;
   // happy-dom lädt keine Rahmen; der für die Zwischenablage ist hier nur sein Dokument.
   const pasteFrame = document.createElement("div");
@@ -51,6 +57,7 @@ const setUp = (
   const win = {
     closed: false,
     document,
+    addEventListener: frame.addEventListener.bind(frame),
     location: { origin: ORIGIN },
     URL: { createObjectURL: () => PLACEHOLDER },
     Blob,
@@ -66,21 +73,30 @@ const setUp = (
     Asc: { c_oAscAsyncActionType: { BlockInteraction: LOCK[0] }, c_oAscAsyncAction: { LoadImage: LOCK[1] } },
     AscCommon: {
       g_oDocumentUrls: { getUrls: () => urls, addUrls: (added: object) => Object.assign(urls, added) },
-      g_specialPasteHelper: { specialPasteData: { images: clipboard.files ?? null } },
+      g_specialPasteHelper: { specialPasteData: { images: clipboard.files ?? null }, pasteStart: false },
     },
   };
   const api = {
     sync_StartAction: (...action: number[]) => locks.push(`start ${action}`),
     sync_EndAction: (...action: number[]) => locks.push(`end ${action}`),
     asc_registerCallback: (_: string, callback: (id: number) => void) => errors.push(callback),
+    isLongAction: () => engine.busy,
+    AddImageUrl: (urls: string[]) => added.push(...urls),
+    ImageLoader: { map_image_index: {} as Record<string, { Status: number }> },
   };
-  providePlaceholder(win as unknown as EngineWindow);
-  takePastedImages({
+  const running = {
     win: win as unknown as EngineWindow,
     api: api as unknown as EngineApiBase<CommonEventArgs>,
+  };
+  const tracked = trackPasting(running, (value) => pasting.push(value));
+  providePlaceholder(win as unknown as EngineWindow);
+  takePastedImages({
+    ...running,
     images,
     spreadsheet,
     onMissing: (images) => missing.push(images),
+    connection,
+    pasting: tracked,
   });
   const { AscCommon } = win as unknown as EngineWindow;
   const paste = (asked: string[]) =>
@@ -100,6 +116,12 @@ const setUp = (
     locks,
     fetched,
     missing,
+    pasting,
+    insertWhenFree: tracked.insertWhenFree,
+    added,
+    images: api.ImageLoader.map_image_index,
+    engine,
+    frame,
     reject: (id: number) => errors[0]?.(id),
   };
 };
@@ -267,6 +289,87 @@ describe("takePastedImages", () => {
     reject(-10);
     reject(-63);
     expect(missing).toEqual([[{ reason: "tooLarge" }], [{ reason: "unsupported" }]]);
+  });
+});
+
+describe("while pictures are on their way", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("tells it until the engine has put everything into the document", async () => {
+    const { win, paste, pasting } = setUp(createStore());
+    win.AscCommon.g_specialPasteHelper.pasteStart = true;
+    const pasted = paste([png]);
+    expect(pasting).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await pasted;
+    expect(pasting).toEqual([true]);
+    win.AscCommon.g_specialPasteHelper.pasteStart = false;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(pasting).toEqual([true, false]);
+  });
+
+  it("stops telling it when the engine never says that it is done", async () => {
+    const { win, drop, pasting } = setUp(createStore());
+    win.AscCommon.g_specialPasteHelper.pasteStart = true;
+    void drop([new File(["PNG"], "a.png")]);
+    await vi.advanceTimersByTimeAsync(PASTE_TIMEOUT_MS + 1_000);
+    expect(pasting).toEqual([true, false]);
+  });
+
+  it("puts in what was chosen meanwhile as soon as the engine takes it", async () => {
+    const { engine, insertWhenFree, added, images, pasting } = setUp(createStore());
+    engine.busy = true;
+    images[OWN_IMAGE] = { Status: 0 };
+    void insertWhenFree(OWN_IMAGE);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(added).toEqual([]);
+    engine.busy = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(added).toEqual([OWN_IMAGE]);
+    // Die Engine lädt es noch; vorher steht es nicht im Dokument.
+    expect(pasting).toEqual([true]);
+    images[OWN_IMAGE] = { Status: 1 };
+    await vi.advanceTimersByTimeAsync(100);
+    expect(pasting).toEqual([true, false]);
+  });
+
+  it.each(["dragover", "drop"])("takes nothing dropped (%s)", (type) => {
+    const { frame, engine } = setUp(createStore());
+    const reached = vi.fn();
+    const send = () => {
+      const event = new Event(type, { cancelable: true });
+      const stop = vi.spyOn(event, "stopPropagation");
+      frame.dispatchEvent(event);
+      if (stop.mock.calls.length === 0) reached();
+      return event.defaultPrevented;
+    };
+    expect(send()).toBe(false);
+    engine.busy = true;
+    expect(send()).toBe(true);
+    expect(reached).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds a spreadsheet's paste back until the connection is there again", async () => {
+    const waiting: Array<(connected: boolean) => void> = [];
+    const connection = () => new Promise<boolean>((resolve) => waiting.push(resolve));
+    const { paste, locks, missing } = setUp(createStore(), null, {}, true, connection);
+    const answered = vi.fn();
+    void paste([png]).then(answered);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(answered).not.toHaveBeenCalled();
+    waiting[0]?.(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answered).toHaveBeenCalled();
+    expect(locks.at(-1)).toBe(`end ${LOCK}`);
+    expect(missing).toEqual([]);
+  });
+
+  it("ends the lock and says that nothing was pasted when it stays away", async () => {
+    const { paste, locks, missing } = setUp(createStore(), null, {}, true, async () => false);
+    await paste([png]);
+    expect(locks.at(-1)).toBe(`end ${LOCK}`);
+    expect(missing).toEqual([[{ reason: "disconnected" }]]);
   });
 });
 

@@ -176,7 +176,7 @@ export {
   reduceEditorState,
   type TextState,
 } from "./state";
-export { createStore, type Store } from "./store";
+export { createStore, type Store, waitFor } from "./store";
 export {
   type AppShortcut,
   type ClipboardAction,

@@ -22,10 +22,11 @@ import { createFrameSocketIO } from "./frame-socket";
 import { valueIfGranted } from "./lock-answer";
 import { addImage, collectMedia, createMediaUrls, type ImageStore } from "./media";
 import { type MissingImage, providePlaceholder, takePastedImages } from "./pasted-images";
+import { type Pasting, trackPasting } from "./pasting";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
-import { createStore, type Store } from "./store";
+import { createStore, type Store, waitFor } from "./store";
 import { type AppShortcut, createListeners, followShortcuts } from "./view";
 
 export type DocumentUser = { id: string; name: string };
@@ -365,14 +366,14 @@ type Snapshot = { binary: Uint8Array; media: MediaFiles };
  */
 const insertImage = (
   urls: DocumentUrls,
-  api: EngineApiBase<CommonEventArgs>,
   images: ImageStore | undefined,
+  pasting: Pasting,
 ): OpenedDocument<CoreState>["insertImage"] =>
   images
     ? async (bytes) => {
         const { name, url } = await images.upload(bytes);
         addImage(urls, name, url);
-        api.AddImageUrl([url]);
+        await pasting.insertWhenFree(url);
       }
     : null;
 
@@ -505,6 +506,7 @@ export const openDocument = <
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
       const shortcuts = followShortcuts(win);
       const missingImages = createListeners<MissingImage[]>();
+      const pasting = trackPasting({ win, api: base }, (value) => dispatch({ type: "pasting", value }));
       // The event carries no value in word and slide; web-apps reads the flag on it.
       const readModified = () => {
         const undoneUnsent = holdsUnsent(store.get().session) && !api._haveChanges();
@@ -540,7 +542,7 @@ export const openDocument = <
           saveFile && file.format === "pdf"
             ? fileExport(api, options, win, documentMedia, saveFile, binding.pdfA)
             : pdfExport(win, api, binding.printCommands, options.renderPdf, snapshot),
-        insertImage: insertImage(urls, base, options.images),
+        insertImage: insertImage(urls, options.images, pasting),
         runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
         focus: () => api.getFocusElement().focus(),
@@ -562,9 +564,11 @@ export const openDocument = <
         takePastedImages({
           win,
           api: base,
-          images: options.images,
+          images: options.mode === "view" ? undefined : options.images,
           spreadsheet: binding.format === EDITOR_FORMAT.cell,
           onMissing: missingImages.emit,
+          connection: (limitMs) => waitFor(store, (state) => state.document.connected, limitMs),
+          pasting,
         });
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).

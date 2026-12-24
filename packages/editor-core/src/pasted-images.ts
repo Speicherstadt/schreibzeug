@@ -1,5 +1,6 @@
 import type { CommonEventArgs, EngineApiBase, EngineWindow, PastedImage } from "./engine-types";
 import { addImage, type ImageStore } from "./media";
+import { type Pasting, refuseDropsWhileBusy } from "./pasting";
 
 /**
  * Die Bilder in eingefügtem und hineingezogenem Inhalt. Die Engine sperrt sich, schickt ihre Adressen
@@ -12,10 +13,10 @@ import { addImage, type ImageStore } from "./media";
 /**
  * Warum ein Bild fehlt: Es liegt auf einer fremden Seite, das andere Dokument gibt es nicht mehr her,
  * die Datei ist kein Bild oder zu groß, das Dokument ist nur zum Ansehen offen, oder der Speicher hat
- * es nicht genommen.
+ * es nicht genommen. Bei `disconnected` fehlt nicht nur das Bild, sondern alles, was eingefügt wurde.
  */
 export type MissingImage =
-  | { reason: "foreign" | "unreadable" | "unsupported" | "tooLarge" | "readOnly" }
+  | { reason: "foreign" | "unreadable" | "unsupported" | "tooLarge" | "readOnly" | "disconnected" }
   | { reason: "failed"; error: unknown };
 
 /** So lange dürfen die Bilder eines Einfügens dauern; solange nimmt das Dokument keine Eingabe an. */
@@ -171,6 +172,9 @@ export type ImageIntake = {
   /** Ob es die Tabelle ist, siehe `renameSources`. */
   spreadsheet: boolean;
   onMissing: (missing: MissingImage[]) => void;
+  /** Wartet auf die Verbindung zu den anderen, höchstens `limitMs`; ergibt, ob sie besteht. */
+  connection: (limitMs: number) => Promise<boolean>;
+  pasting: Pasting;
 };
 
 /** Liest und speichert die Bilder eines Einfügens; was fehlt, geht an `onMissing`. */
@@ -238,11 +242,23 @@ const createIntake = ({ win, images, spreadsheet, onMissing }: ImageIntake) => {
  * Dokument inzwischen geschlossen, wartet niemand mehr auf die Antwort.
  */
 export const takePastedImages = (intake: ImageIntake): void => {
-  const { win, api, onMissing } = intake;
+  const { win, api, onMissing, pasting } = intake;
   const { c_oAscAsyncActionType, c_oAscAsyncAction } = win.Asc;
   const lock = [c_oAscAsyncActionType.BlockInteraction, c_oAscAsyncAction.LoadImage] as const;
+  refuseDropsWhileBusy(intake);
+
+  /**
+   * Ohne Verbindung verwirft die Tabelle alles Eingefügte, auch den Text, ohne es zu sagen
+   * (cell/view/WorksheetView.js `setSelectionInfo`). Die anderen Editoren fügen es trotzdem ein und
+   * senden es später.
+   */
+  const waitForConnection = async () => {
+    if (!intake.spreadsheet || (await intake.connection(PASTE_TIMEOUT_MS))) return;
+    onMissing([{ reason: "disconnected" }]);
+  };
 
   win.AscCommon.sendImgUrls = (_api, asked, callback) => {
+    const handedOver = pasting.begin();
     api.sync_StartAction(...lock);
     void createIntake(intake)
       .fromUrls(asked)
@@ -251,19 +267,24 @@ export const takePastedImages = (intake: ImageIntake): void => {
         onMissing([{ reason: "failed", error }]);
         return asked.map(() => placeholderOf(win));
       })
-      .then((answers) => {
+      .then(async (answers) => {
+        await waitForConnection();
         if (win.closed) return;
         api.sync_EndAction(...lock);
         callback(answers);
-      });
+      })
+      .finally(() => handedOver());
   };
   // Hier sperrt und entsperrt die Engine selbst (common/apiBase.js `_uploadCallback`).
   win.AscCommon.UploadImageFiles = (files, ...rest) => {
+    const handedOver = pasting.begin();
     const callback = rest.at(-1) as (error: number, urls: string[]) => void;
     void createIntake(intake)
       .fromFiles([...files])
-      .then((urls) => {
+      .then(async (urls) => {
+        if (urls.length > 0) await waitForConnection();
         if (!win.closed) callback(urls.length > 0 ? ENGINE_ERROR.none : ENGINE_ERROR.imageUrl, urls);
+        handedOver(urls);
       });
   };
   // Was die Engine beim Ziehen schon am Namen oder an der Größe ablehnt (`ValidateUploadImage`).
