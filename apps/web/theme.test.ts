@@ -54,7 +54,7 @@ it.each([
 
 /** Die rohen Textfelder und Auswahllisten in einem Quelltext, ohne Checkbox, Radio und Dateiauswahl. */
 const rawFields = (source: string): string[] =>
-  [...source.matchAll(/<(?:input|textarea|select)\s[\s\S]*?\/?>\n/g)]
+  [...source.matchAll(/<(?:input|textarea|select)\b(?:=>|[^>])*>/g)]
     .map(([tag]) => tag)
     .filter((tag) => !/type="(?:checkbox|radio|file)"/.test(tag));
 
