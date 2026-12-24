@@ -173,6 +173,7 @@ test("a name that is taken or not allowed, and an unknown address, stay with the
     [renaming, "Belege", taken],
     [template, "hello", taken],
     [sharing, "niemand@example.org", "Kein Konto mit dieser E-Mail."],
+    [sharing, "ben@example", "Das ist keine gültige E-Mail-Adresse."],
   ] as const) {
     if (!each) throw new Error("No such dialog.");
     const asked = await each.open(page);
