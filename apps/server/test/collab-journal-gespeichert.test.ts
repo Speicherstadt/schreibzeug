@@ -82,8 +82,78 @@ describe("eine ganz gespeicherte Sitzung nach einem Neustart (#288)", () => {
     expect(s.hub.begin(file, { ...save, index: 1 })).toBe(false);
 
     const back = await s.comeBack(file, ANNA, anna.id);
+    // Wieder in der Sitzung darf sie auch speichern, ohne etwas geändert zu haben.
+    expect(s.hub.begin(file, save)).toBe(true);
+    s.hub.abandon(file);
     s.hub.message(back.id, change(["a2"]));
     expect(s.hub.begin(file, { ...save, index: 3 })).toBe(true);
+  });
+
+  it("nimmt auch aus einer Sitzung ohne Änderungen kein Speichern an, solange niemand zurück ist", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    s.restart();
+    // Die Kopie kann Text halten, der nie gesendet wurde: Wer danach kommt, sähe ihn nicht und überschriebe ihn.
+    expect(s.hub.begin(file, { baseVersion: 5, index: 0, key: anna.key })).toBe(false);
+  });
+
+  it("lässt sich von jemandem, der nur ansehen darf, weder für alte Kopien öffnen noch beenden", async () => {
+    const { file, anna, save } = await savedSession();
+    s.restart();
+    s.setAccess((_, user) => ({ version: 6, role: user === CARLA.id ? "view" : "edit" }));
+    const carla = await s.join(file, CARLA);
+    expect(s.hub.begin(file, { ...save, index: 1 })).toBe(false);
+    s.hub.close(carla.id);
+
+    const annaBack = await s.comeBack(file, ANNA, anna.id);
+    expect(annaBack.messages[0]).toMatchObject({ baseVersion: 5 });
+    expect(last(annaBack.messages, "auth")).toMatchObject({ result: 1, indexUser: 1 });
+  });
+
+  it("endet nach der Wartezeit auch, wenn inzwischen nur jemand zum Ansehen da war", async () => {
+    const { file } = await savedSession();
+    s.restart();
+    s.setAccess(() => ({ version: 6, role: "view" }));
+    s.hub.close((await s.join(file, CARLA)).id);
+    expect(s.hub.session(file)).toBeDefined();
+    s.fire();
+    expect(s.hub.session(file)).toBeUndefined();
+    expect(s.rows("collab_changes", file)).toBe(0);
+  });
+
+  it("schickt einem abgewiesenen Editor keine Änderungen mehr, nur noch, was gespeichert ist", async () => {
+    const { file, anna, ben, save } = await savedSession();
+    s.restart();
+    s.advance(5_000);
+    const benBack = await s.comeBack(file, BEN, ben.id);
+    s.hub.message(benBack.id, change(["b2"]));
+    // Anna kommt nach Bens Änderung zurück: Ihre Engine ist endgültig getrennt, der Socket bleibt offen.
+    const refused = await s.comeBack(file, ANNA, anna.id);
+    expect(last(refused.messages, "error")).toMatchObject({ code: 4004 });
+
+    // Zählte ihr Editor b3 mit (editor-core session-progress.ts `seen`), speicherte er seine Kopie ohne
+    // b2 und b3 als eine, die beide hält: Das Protokoll gälte als gespeichert und ginge verloren.
+    s.hub.message(benBack.id, change(["b3"]));
+    expect(last(refused.messages, "saveChanges")).toBeUndefined();
+    s.hub.begin(file, { ...save, index: 4 });
+    s.hub.stored(file, 7, { ...save, index: 4 });
+    expect(last(refused.messages, "schreibzeug:saved")).toMatchObject({ index: 4 });
+  });
+
+  it("zählt nach zwei Neustarts nicht als ganz, wer schon beim ersten nicht zurückkam", async () => {
+    const { file, anna, ben, save } = await savedSession();
+    s.restart();
+    const benBack = await s.comeBack(file, BEN, ben.id);
+    s.hub.message(benBack.id, change(["b2"]));
+    s.hub.begin(file, { ...save, index: 3 });
+    s.hub.stored(file, 7, { ...save, index: 3 });
+
+    s.restart();
+    s.fire();
+    // Annas Kopie hat b2 nicht: Sie darf nicht in die Sitzung an Version 7, Bens schon.
+    s.setAccess(() => ({ version: 7, role: "edit" }));
+    expect(last((await s.comeBack(file, ANNA, anna.id)).messages, "error")).toMatchObject({ code: 4004 });
+    expect(last((await s.comeBack(file, BEN, benBack.id)).messages, "auth")).toMatchObject({ result: 1 });
   });
 
   it("weicht einer Version, die inzwischen von außen kam", async () => {
@@ -102,5 +172,18 @@ describe("eine ganz gespeicherte Sitzung nach einem Neustart (#288)", () => {
     expect(s.hub.session(file)).toBeUndefined();
     expect(s.rows("collab_changes", file)).toBe(0);
     expect(s.hub.begin(file, save)).toBe(false);
+  });
+});
+
+describe("eine verlassene Sitzung ohne Neustart", () => {
+  it("nimmt ein weiteres Speichern an, auch wenn ein spätes ihr Protokoll schon ganz hält", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a1"]));
+    s.hub.close(anna.id);
+    const save = { baseVersion: 5, index: 1, key: anna.key };
+    expect(s.hub.begin(file, save)).toBe(true);
+    s.hub.stored(file, 6, save);
+    expect(s.hub.begin(file, save)).toBe(true);
   });
 });

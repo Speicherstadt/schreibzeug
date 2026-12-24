@@ -16,16 +16,20 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
   });
   afterEach(() => act(async () => root.unmount()));
 
-  const show = (state: CoreState, saveFailure: string | null = null) =>
+  const show = (
+    state: CoreState,
+    saveFailure: string | null = null,
+    { saving = false, readOnly = false } = {},
+  ) =>
     act(async () =>
       root.render(
         <EmbedProvider embed={createEmbed(undefined)}>
           <SaveStatus
             document={documentStatusOf(state)}
             failure={null}
-            saving={false}
+            saving={saving}
             saveFailure={saveFailure}
-            readOnly={false}
+            readOnly={readOnly}
           />
         </EmbedProvider>,
       ),
@@ -45,6 +49,19 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
   it("rät erst zum Neuladen, wenn nichts mehr zu speichern ist", async () => {
     await show({ ...ended, document: { ...ended.document, modified: true } });
     expect(host.textContent).toBe("Nicht gespeicherte Änderungen");
+  });
+
+  it("bleibt dabei, wenn danach auch der Socket zugeht, und sagt es auch beim Ansehen", async () => {
+    // Nach `drop` schließt das Relay den Socket (hub.ts eject), und die Engine beginnt „Disconnect“ erneut.
+    await show({ ...ended, document: { ...ended.document, connected: false } });
+    expect(host.textContent).toBe("Bitte neu laden: Bearbeiten beendet");
+    await show(ended, null, { readOnly: true });
+    expect(host.textContent).toBe("Bitte neu laden: Bearbeiten beendet");
+  });
+
+  it("wartet, bis ein laufendes Speichern fertig ist", async () => {
+    await show(ended, null, { saving: true });
+    expect(host.textContent).toBe("Speichert …");
   });
 
   it("nennt zuerst, warum etwas nicht gespeichert ist", async () => {
