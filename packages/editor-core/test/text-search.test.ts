@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { runAgentCommand } from "../src/agent";
+import { holdCommands } from "../src/held-commands";
 import { createSearchCommands } from "../src/search";
 import { createTextSearchCommands, isTextSearch } from "../src/text-search";
 
@@ -47,6 +49,29 @@ describe("search in a text document", () => {
     const api = createApi([true, "Absatzende"]);
     const search = createTextSearchCommands(api, settings, () => {});
     expect(await search.replaceCounted(query, "")).toBe(1);
+  });
+
+  it("lets an assistant's job try again while typed text waits, and does not search for it later", async () => {
+    const api = createApi([true]);
+    const held = { isWaiting: true, later: [] as (() => void)[] };
+    holdCommands(
+      api,
+      () => held.isWaiting,
+      (run) => held.later.push(run),
+    );
+    const search = createTextSearchCommands(api, settings, () => {});
+    const replaceText = () =>
+      runAgentCommand({ runBuilder: async () => undefined, search }, "word", {
+        type: "replaceText",
+        search: "Alt",
+        replace: "Neu",
+        matchCase: true,
+      });
+    expect(await replaceText()).toMatchObject({ ok: false, text: expect.stringContaining("neuer Versuch") });
+    // Eine nachgeholte Suche versetzte den Cursor der Person.
+    expect(held.later).toEqual([]);
+    held.isWaiting = false;
+    expect(await replaceText()).toMatchObject({ ok: true, text: "1-mal ersetzt." });
   });
 
   it("names the sign the engine can only search for", () => {
