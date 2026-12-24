@@ -75,10 +75,12 @@ const CommentCard = ({
   comment,
   active,
   commands,
+  readOnly,
 }: {
   comment: Comment;
   active: boolean;
   commands: CommentCommands;
+  readOnly: boolean;
 }) => (
   <article
     aria-label={m.comments_panel_comment_by({ author: comment.author || m.comments_panel_unknown() })}
@@ -101,25 +103,27 @@ const CommentCard = ({
         <Entry entry={reply} />
       </div>
     ))}
-    <div className="flex items-center gap-1">
-      <Button
-        variant="ghost"
-        aria-label={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_mark_resolved()}
-        title={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_resolved()}
-        onClick={() => commands.setResolved(comment.id, !comment.resolved)}
-      >
-        {comment.resolved ? <RotateCcw size={15} /> : <Check size={15} />}
-      </Button>
-      <Button
-        variant="ghost"
-        aria-label={m.comments_panel_delete_comment()}
-        title={m.common_delete()}
-        onClick={() => commands.remove(comment.id)}
-      >
-        <Trash2 size={15} />
-      </Button>
-    </div>
-    {!comment.resolved && (
+    {!readOnly && (
+      <div className="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          aria-label={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_mark_resolved()}
+          title={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_resolved()}
+          onClick={() => commands.setResolved(comment.id, !comment.resolved)}
+        >
+          {comment.resolved ? <RotateCcw size={15} /> : <Check size={15} />}
+        </Button>
+        <Button
+          variant="ghost"
+          aria-label={m.comments_panel_delete_comment()}
+          title={m.common_delete()}
+          onClick={() => commands.remove(comment.id)}
+        >
+          <Trash2 size={15} />
+        </Button>
+      </div>
+    )}
+    {!readOnly && !comment.resolved && (
       <Composer
         label={m.comments_panel_reply()}
         submit={m.comments_panel_reply()}
@@ -143,6 +147,8 @@ export type CommentsPanelProps = {
   comments: Comment[];
   active: string[];
   commands: CommentCommands | null;
+  /** Comments to read: no answering, resolving, deleting and no new one. */
+  readOnly: boolean;
   /** Show the field for a new comment on the selection, focused. */
   composing: boolean;
   /** Changes whenever a new comment is asked for, so its field gets the focus again. */
@@ -158,6 +164,7 @@ export const CommentsPanel = ({
   comments,
   active,
   commands,
+  readOnly,
   composing,
   request,
   target = "selection",
@@ -179,7 +186,7 @@ export const CommentsPanel = ({
           <X size={16} />
         </Button>
       </header>
-      {composing && commands && (
+      {composing && commands && !readOnly && (
         <div className="rounded-lg border border-[var(--docx)] p-3">
           <Composer
             label={COMPOSE_LABELS[target]()}
@@ -206,6 +213,7 @@ export const CommentsPanel = ({
             comment={comment}
             active={active.includes(comment.id)}
             commands={commands}
+            readOnly={readOnly}
           />
         ))}
     </aside>
