@@ -11,6 +11,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
+import { pagePoint } from "./pdf-page";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
 
@@ -23,13 +24,6 @@ const openAs = async (browser: Browser, url: string, testInfo: TestInfo) => {
   await page.goto(url);
   await expectEditorReady(page, errors);
   return { page, errors };
-};
-
-const fieldPoint = async (page: Page, x: number, y: number) => {
-  const box = await page.getByTestId("engine-frame").boundingBox();
-  if (!box) throw new Error("The engine frame is not visible.");
-  const scale = (box.width - 180 - 40 - 14) / 595;
-  return { x: box.x + 200 + x * scale, y: box.y + 20 + (842 - y) * scale };
 };
 
 /**
@@ -94,7 +88,7 @@ test("two people fill in and comment the same PDF and both changes are kept", as
   const ben = await openAs(browser, url, testInfo);
 
   await page.bringToFront();
-  const field = await fieldPoint(page, 240, 716);
+  const field = await pagePoint(page, 240, 716);
   await page.mouse.click(field.x, field.y);
   await typeIntoField(page, "name", "Anna Berger");
   await page.mouse.click(field.x, field.y + 250);

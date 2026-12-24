@@ -14,6 +14,7 @@ import {
   upload,
 } from "./app";
 import { paragraphTexts } from "./docx";
+import { pagePoint } from "./pdf-page";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 
@@ -142,12 +143,10 @@ const pdfState = async (
   });
 };
 
-/** Klickt auf einen Punkt der ersten Seite eines PDFs (pdf.spec.ts onPage). */
+/** Klickt auf einen Punkt der ersten Seite eines PDFs. */
 const clickPage = async (page: Page, x: number, y: number) => {
-  const box = await page.getByTestId("engine-frame").boundingBox();
-  if (!box) throw new Error("The engine frame is not visible.");
-  const scale = (box.width - 180 - 40 - 14) / 595;
-  await page.mouse.click(box.x + 200 + x * scale, box.y + 20 + (842 - y) * scale);
+  const point = await pagePoint(page, x, y);
+  await page.mouse.click(point.x, point.y);
 };
 
 /** Das Feld „name“ in formular.pdf. */
