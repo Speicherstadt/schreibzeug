@@ -1,4 +1,6 @@
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { nodes } from "../src/db/schema";
 import { ANNA, BEN, CARLA, change, type Journaled, last, NOW, startJournaled } from "./journal-harness";
 
 let s: Journaled;
@@ -173,6 +175,15 @@ describe("eine ganz gespeicherte Sitzung nach einem Neustart (#288)", () => {
     s.setAccess(() => ({ version: 6, role: "edit" }));
     expect(last((await s.comeBack(file, ANNA, anna.id)).messages, "error")).toMatchObject({ code: 4004 });
     expect(last((await s.comeBack(file, BEN, ben.id)).messages, "auth")).toMatchObject({ result: 1 });
+  });
+
+  it("endet ohne Fehler, wenn die Datei inzwischen endgültig gelöscht ist", async () => {
+    const { file } = await savedSession();
+    s.restart();
+    s.db.delete(nodes).where(eq(nodes.id, file)).run();
+    s.fire();
+    expect(s.hub.session(file)).toBeUndefined();
+    expect(s.logged).toEqual([]);
   });
 
   it("wartet nicht weiter, wenn eine Version von außen sie abgelöst hat", async () => {
