@@ -326,9 +326,10 @@ comment on a text box from an appended PDF reaches the others, and comes back wi
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.
 
-`asc_addComment` returns `null`, in the spreadsheet `false`, when the engine refuses a new comment, for example
-because someone else is writing in that paragraph and has it locked. `add` in `src/comments.ts` then returns
-`null`, and the sidebar keeps the text in its field and says so.
+The engine refuses a new comment while its place is locked, for example because someone else is writing in that
+paragraph, or while the connection is lost. `asc_addComment` then returns `null` in a text document, `false` in
+a spreadsheet and `undefined` in a presentation or a PDF. `add` in `src/comments.ts` returns `null` for all of
+them, and the sidebar keeps the text in its field and says so.
 
 For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
 (`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
@@ -342,7 +343,7 @@ exported as `Asc.asc_CCommentData`); a new comment belongs to the current slide,
 The spreadsheet engine has the same comment fields (`cell/model/CellComment.js`
 `asc_CCommentData`), but puts a new comment on the whole workbook as long as its
 document flag is not false; so the editor sets it to false, and the comment goes to the
-active cell, whose reference the comment reports as its quote. `asc_addComment` returns nothing there;
+active cell, whose reference the comment reports as its quote. A new comment has no ID from `asc_addComment` there;
 the ID comes with `asc_onAddComment`. Besides the single events it reports lists: the comments of a
 sheet on opening and when it is shown (`asc_onAddComments`), moved ones (`asc_onChangeComments`)
 and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>_` for its sheet
