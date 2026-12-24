@@ -40,11 +40,12 @@ const selectedPictures = (page: Page): Promise<number> =>
           .length,
     );
 
-/** Die Absätze der gespeicherten Datei, ein Bild als [Bild]. */
+/** Die Absätze der gespeicherten Datei, ein Bild als [Bild], ein Zeilen- oder Seitenumbruch als [Umbruch]. */
 const storedParagraphs = async (page: Page, fileId: string): Promise<string[]> => {
   await save(page);
   return (await storedXml(page, fileId))
     .replace(/<w:drawing>.*?<\/w:drawing>/gs, "[Bild]")
+    .replace(/<w:br\b[^>]*>/g, "[Umbruch]")
     .split("</w:p>")
     .slice(0, -1)
     .map((paragraph) => paragraph.replace(/<[^>]+>/g, ""));
@@ -70,6 +71,14 @@ test("Enter after inserting a picture starts the paragraph below it", async ({ p
   await page.keyboard.press("Enter");
   await page.keyboard.type("Neu");
   expect(await storedParagraphs(page, fileId)).toEqual(["Hallo Schreibzeug[Bild]", "Neu", SECOND]);
+});
+
+test("a line break after inserting a picture comes behind it", async ({ page }, testInfo) => {
+  const fileId = await openWithPicture(page, testInfo);
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("Neu");
+  await page.keyboard.press("Control+Shift+Space");
+  expect(await storedParagraphs(page, fileId)).toEqual(["Hallo Schreibzeug[Bild][Umbruch]Neu\u00a0", SECOND]);
 });
 
 test("typing on a picture clicked keeps every letter, and Delete still deletes it", async ({
