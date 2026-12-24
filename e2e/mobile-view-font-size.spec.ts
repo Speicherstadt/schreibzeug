@@ -4,8 +4,8 @@ import { strToU8, zipSync } from "fflate";
 import { collectErrors, expectEditorReady, openFileId, openOwnFolder, save, storedXml, upload } from "./app";
 
 /**
- * Die Mobilansicht setzt den Text größer, das Dokument bleibt, wie es ist (word-mobile-view.ts). Die
- * Werkzeugleiste zeigt und ändert deshalb die Größe aus dem Dokument, nicht die auf dem Schirm (#418).
+ * Die Mobilansicht setzt den Text größer, das Dokument bleibt, wie es ist (word-mobile-view.ts). Was die
+ * Werkzeugleiste zeigt und was man ändert, richtet sich nach dem Dokument, nicht nach dem Schirm (#418).
  */
 
 const PHONE = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };
@@ -134,5 +134,61 @@ test.describe("in a text box on a phone", () => {
     await smaller(page).click();
     await expect(size(page)).toHaveText("24");
     expect(await storedSizes(page)).toEqual([24]);
+  });
+});
+
+test.describe("what is changed on a phone is stored as from the pages", () => {
+  test.use({ ...PHONE, deviceScaleFactor: 2 });
+
+  test.beforeEach(async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await openHello(page, errors);
+    await page.getByRole("button", { name: "Werkzeuge" }).click();
+    await page
+      .locator("iframe")
+      .first()
+      .click({ position: { x: 100, y: 60 } });
+    await page.keyboard.press("Control+a");
+  });
+
+  /** Die Zahlen, die das Muster in der gespeicherten Datei findet; Abstände in Zwanzigstel Punkt. */
+  const stored = async (page: Page, pattern: RegExp) => {
+    await save(page);
+    return [...(await storedXml(page, openFileId(page))).matchAll(pattern)].map(([, value]) => Number(value));
+  };
+  const INDENT = /<w:ind [^>]*w:left="(\d+)"/g;
+
+  test("an indent, by 12.5 mm a step", async ({ page }) => {
+    const step = async (entry: string) => {
+      await page.getByRole("button", { name: "Zeilenabstand und Einzug" }).click();
+      await page.getByRole("menuitem", { name: entry, exact: true }).click();
+    };
+    for (let times = 0; times < 3; times += 1) await step("Einzug vergrößern");
+    expect(await stored(page, INDENT)).toEqual([2126, 2126]);
+    await step("Einzug verkleinern");
+    expect(await stored(page, INDENT)).toEqual([1417, 1417]);
+  });
+
+  test("the font size with Ctrl+] and Ctrl+[", async ({ page }) => {
+    await page.keyboard.press("Control+BracketRight");
+    await expect(size(page)).toHaveText("12");
+    expect(await stored(page, /<w:sz w:val="(\d+)"/g)).toContain(24);
+    await page.keyboard.press("Control+BracketLeft");
+    await expect(size(page)).toHaveText("11");
+  });
+
+  test("the indent that stays when Backspace ends a list", async ({ page }) => {
+    await page.getByRole("button", { name: "Nummerierung", exact: true }).click();
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.press("Backspace");
+    expect(await stored(page, INDENT)).toEqual([709]);
+  });
+
+  test("a new table, as wide as the text", async ({ page }) => {
+    await page.keyboard.press("Control+End");
+    await page.getByRole("toolbar").getByRole("button", { name: "Tabelle", exact: true }).click();
+    await page.getByRole("button", { name: "Tabelle 2 × 2", exact: true }).click();
+    expect(await stored(page, /<w:gridCol w:w="(\d+)"/g)).toEqual([4644, 4644]);
   });
 });

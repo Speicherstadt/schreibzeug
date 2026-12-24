@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  changeDocumentSizes,
   createMobileViewCommands,
   documentFontSize,
   onPages,
@@ -151,6 +152,87 @@ describe("mobile view", () => {
 
     it("leaves out the rounding error of the scale", () => {
       expect(documentFontSize(scaled(0.875, 0.875), 11.1 * 0.875)).toBe(11.1);
+    });
+  });
+
+  describe("changes the engine reckons from the size of the text", () => {
+    /** word/Editor/Paragraph.js: the indent is kept as laid out until it is told to be worked out again. */
+    const engine = (view: "Print" | "Read", { fails = false } = {}) => {
+      const layouts = {
+        Print: { scale: 1, IsReadMode: () => false },
+        Read: { scale: 0.5, IsReadMode: () => true },
+      };
+      const document = { Layout: layouts[view], Layouts: layouts };
+      const calls: string[] = [];
+      const change = (name: string) =>
+        function (this: { indent: number; laidOut: number | null }, step: number) {
+          calls.push(name);
+          if (fails) throw new Error("Engine");
+          this.laidOut ??= this.indent * document.Layout.scale;
+          this.indent = this.laidOut + step;
+          return name;
+        };
+      const Paragraph = {
+        prototype: {
+          IncreaseDecreaseIndent: change("indent"),
+          IncreaseDecreaseFontSize: change("size"),
+          Add_Tab: change("tab"),
+          Remove: change("remove"),
+        },
+      };
+      changeDocumentSizes(Paragraph as unknown as Parameters<typeof changeDocumentSizes>[0]);
+      const paragraph = {
+        ...Paragraph.prototype,
+        indent: 25,
+        laidOut: (25 * document.Layout.scale) as number | null,
+        runs: 0,
+        atBegin: true,
+        IsCursorAtBegin() {
+          return this.atBegin;
+        },
+        GetLogicDocument: () => document,
+        RecalcCompiledPr() {
+          this.laidOut = null;
+        },
+        Recalc_RunsCompiledPr() {
+          this.runs += 1;
+        },
+      };
+      return { paragraph, document, layouts, calls };
+    };
+
+    it("take the document's sizes, not those on the screen, and leave the view as it is", () => {
+      const { paragraph, document, layouts, calls } = engine("Read");
+      expect(paragraph.IncreaseDecreaseIndent(12.5)).toBe("indent");
+      expect(paragraph.indent).toBe(37.5);
+      paragraph.IncreaseDecreaseFontSize(0);
+      paragraph.Add_Tab(0);
+      paragraph.Remove(0);
+      expect(paragraph.indent).toBe(37.5);
+      expect(calls).toEqual(["indent", "size", "tab", "remove"]);
+      expect(document.Layout).toBe(layouts.Read);
+      // Worked out again for the view, or the paragraph would stay as small as on the page.
+      expect(paragraph.laidOut).toBeNull();
+    });
+
+    it("leave Backspace within the text as it is, for it changes no size there", () => {
+      const { paragraph } = engine("Read");
+      paragraph.atBegin = false;
+      expect(paragraph.Remove(0)).toBe("remove");
+      expect(paragraph.runs).toBe(0);
+    });
+
+    it("comes back to the view when the engine throws", () => {
+      const { paragraph, document, layouts } = engine("Read", { fails: true });
+      expect(() => paragraph.Remove(0)).toThrow("Engine");
+      expect(document.Layout).toBe(layouts.Read);
+    });
+
+    it("leaves the engine alone on the pages", () => {
+      const { paragraph } = engine("Print");
+      paragraph.IncreaseDecreaseIndent(12.5);
+      expect(paragraph.indent).toBe(37.5);
+      expect(paragraph.runs).toBe(0);
     });
   });
 });
