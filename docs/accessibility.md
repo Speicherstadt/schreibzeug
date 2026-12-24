@@ -33,7 +33,7 @@ limits that are described below.
   the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
   [ARIA dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) suggests. Two more dialogs have
   such a description: declining to sign, where the focus starts in the field for the reason, and the one for a
-  text file that was changed meanwhile, where it starts on “Save as a copy”, which keeps the text.
+  text file that was changed meanwhile, where it starts on “Save as copy”, which keeps the text.
 - **Toolbars** are one Tab stop each, as the
   [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
   the last button used, the arrow keys, Home and End go along the buttons; lists like
