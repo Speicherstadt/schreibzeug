@@ -42,14 +42,22 @@ type OpenDocument = {
   save?: () => Promise<boolean>;
   /** Hört, welchen neuen Text die Engine einsetzen soll. */
   onReplace?: (replacement: string) => void;
+  runBuilder?: () => Promise<unknown>;
 };
 
 /** Ein offenes Dokument mit so vielen Treffern; ohne `save` scheitert das Speichern. */
-const Open = ({ matches, modified, connected, save = async () => false, onReplace }: OpenDocument) => {
+const Open = ({
+  matches,
+  modified,
+  connected,
+  save = async () => false,
+  onReplace,
+  runBuilder = async () => [{ type: "paragraph", text: "Hallo" }],
+}: OpenDocument) => {
   const state = stateWith(modified, connected);
   const editor = {
     store: { get: () => state },
-    runBuilder: async () => [{ type: "paragraph", text: "Hallo" }],
+    runBuilder,
     search: {
       find: () => matches,
       replace: () => false,
@@ -271,11 +279,11 @@ describe("a job that takes long", () => {
 
   it("is called open, not failed, and the next one waits until it is done", async () => {
     const { replaced, finish } = await twoJobs();
-    await seconds(29);
+    await seconds(49);
     expect(TestSocket.current.replies).toEqual([]);
     await seconds(2);
     expect(TestSocket.current.replies).toMatchObject([
-      { id: "1", ok: false, text: expect.stringMatching(/noch nicht fertig.*offen: Sieh im Dokument nach/) },
+      { id: "1", ok: false, text: expect.stringMatching(/noch nicht fertig.*Ruf zuerst outline auf/) },
     ]);
     await seconds(30);
     expect(replaced).toEqual(["Eins"]);
@@ -283,6 +291,28 @@ describe("a job that takes long", () => {
     expect(replaced).toEqual(["Eins", "Zwei"]);
     await finish();
     expect(TestSocket.current.replies.slice(1)).toMatchObject([{ id: "2", ok: true }]);
+  });
+
+  it("still says that saving failed when that takes a while", async () => {
+    vi.useFakeTimers();
+    const save = () => new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 40_000));
+    await open({ matches: 1, modified: false, save });
+    await send("1", "Eins");
+    await click("Erlauben");
+    await seconds(41);
+    expect(TestSocket.current.replies).toMatchObject([
+      { id: "1", ok: false, text: expect.stringContaining("Wiederhole den Auftrag nicht") },
+    ]);
+  });
+
+  it("may be tried again when it only reads", async () => {
+    vi.useFakeTimers();
+    await open({ matches: 1, modified: false, runBuilder: () => new Promise(() => {}) });
+    await act(async () => receive({ type: "job", id: "1", command: { type: "outline" } }));
+    await seconds(51);
+    expect(TestSocket.current.replies).toMatchObject([
+      { id: "1", ok: false, text: expect.stringContaining("Versuch es gleich noch einmal") },
+    ]);
   });
 
   it("does not hold up the next ones for good when it never ends", async () => {

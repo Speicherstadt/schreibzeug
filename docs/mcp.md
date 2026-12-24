@@ -222,10 +222,11 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine can drop a job that comes while it still works on another. Jobs that wait for the same
   approval run once it is given; after “Pause” those still waiting are rejected.
-- **A job that takes long** goes on, because the engine cannot stop a script. After 30 seconds the assistant
-  hears that the result is open and to look first before trying again; a PDF gets the hub's two minutes. The
-  next job, an outline too, waits until the long one is done, at most two minutes. When the engine computes
-  in one go, the tab stands still too and answers afterwards with what the job did.
+- **A job that takes long** goes on, because the engine cannot stop a script. 50 seconds after it began, its
+  save included, the assistant hears that the result is open and to call `outline` before trying again; a PDF
+  gets the hub's two minutes. The next job, an outline too, waits until the long one is done, at most two
+  minutes; the `read_…` tools read the stored file and do not wait. While a script computes in
+  one go the tab stands still and cannot answer; afterwards it says what the script did.
 - **The engine** (`packages/editor-core src/agent.ts`): jobs are scripts against the
   engine's builder API (`Api.GetDocument()`, `Api.GetSheet()`, `Api.GetPresentation()`),
   run through its plugin command (`common/apiBase.js callCommand` → `common/plugins.js
