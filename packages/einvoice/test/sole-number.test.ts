@@ -25,6 +25,8 @@ describe("soleNumber", () => {
     "./. 50,00 €",
     "⁒ 50,00 €",
     "abzgl. 50,00 €",
+    "Abzgl. 50,00 €",
+    "abzüglich 50,00 €",
     "minus 50,00 €",
   ])("leaves %j open: its minus is not at the number", (text) => {
     expect(soleNumber(text, parseMoney)).toBeUndefined();
