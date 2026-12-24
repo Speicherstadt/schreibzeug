@@ -7,6 +7,7 @@ import { refreshFiles } from "../api/files";
 import { formatDay, isEditable } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
+import { usePageTitle } from "../ui/document-title";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
 
@@ -33,6 +34,7 @@ const useOpenNode = () => {
  * and comes back here to accept.
  */
 export const InvitePage = ({ token }: { token: string }) => {
+  usePageTitle(m.invite_page_title());
   const account = useAccount();
   const { queries, commands } = useFiles();
   const session = useQuery(account.session);

@@ -793,6 +793,7 @@
   "format_bytes": "Byte",
   "storage_free_of": "{free} frei von {total}",
   "router_not_found": "Diese Seite gibt es nicht.",
+  "router_not_found_title": "Seite nicht gefunden",
   "router_to_my_files": "Zu meinen Dateien",
   "access_tokens_read": "Nur lesen",
   "access_tokens_write": "Lesen und schreiben",

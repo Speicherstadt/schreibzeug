@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { isInvalidResetLink, isUnsurePassword, PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
+import { usePageTitle } from "../ui/document-title";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
 import { PasswordField } from "./password-field";
@@ -45,6 +46,7 @@ const Done = () => {
  * die Meldung in der Sprache der Oberfläche am Feld steht und nicht in der des Browsers.
  */
 export const ResetPage = ({ token }: { token: string }) => {
+  usePageTitle(m.reset_page_title());
   const account = useAccount();
   const errorId = useId();
   const nextRef = useRef<HTMLInputElement>(null);
