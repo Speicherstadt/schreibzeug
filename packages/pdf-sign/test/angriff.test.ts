@@ -1,10 +1,12 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PDFDocument } from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
-import { readIdentity, type SigningIdentity, signPdf } from "../src";
+import { checkSignatures, readIdentity, SIGNATURE_BYTES, type SigningIdentity, signPdf } from "../src";
 import { makeP12 } from "./identity";
+import { formular, hasPoppler, tempFile } from "./pdfs";
 
 /**
  * Angriffe aus der Sicherheitsprüfung von #166: pdf-lib liest die Datei von vorn nach hinten und
@@ -117,5 +119,25 @@ describe("Angriff: ein Objekt, auf das kein Querverweis zeigt", () => {
     const catalog =
       "7 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\ntrailer\n<< /Size 8 /Root 7 0 R >>\n";
     expect(await signAgain(new Uint8Array([...signedOnce, ...ascii(catalog)]))).toEqual(REFUSED);
+  });
+});
+
+describe("Angriff: ein PDF bringt selbst einen Platz für eine Signatur mit", () => {
+  it("signiert im Signaturfeld, nicht im Platzhalter aus dem Trailer des PDFs", async () => {
+    // Das Update übernimmt fremde Einträge des Trailers (7.5.6), hinter das Signaturwörterbuch.
+    const star = `/${"*".repeat(10)}`;
+    const decoy = `/Decoy << /ByteRange [ 0 ${star} ${star} ${star} ] /Contents <${"0".repeat(2 * SIGNATURE_BYTES)}> >>`;
+    const plain = latin1(await (await PDFDocument.load(formular)).save({ useObjectStreams: false }));
+    const at = plain.lastIndexOf("trailer\n<<") + "trailer\n<<".length;
+    const pdf = ascii(`${plain.slice(0, at)}\n${decoy}${plain.slice(at)}`);
+
+    const signed = await signPdf(pdf, anna, { date: new Date("2026-12-08T10:00:00Z"), reason: "Vertrag" });
+    if (!signed.ok) throw new Error(signed.error);
+    expect(checkSignatures(signed.value)).toMatchObject([{ reason: "Vertrag", intact: true }]);
+    if (hasPoppler("pdfsig") || process.env.CI) {
+      const shown = spawnSync("pdfsig", [tempFile(signed.value, "koeder.pdf")], { encoding: "utf8" }).stdout;
+      expect(shown).toContain("Signature is Valid.");
+      expect(shown).toContain("Total document signed");
+    }
   });
 });
