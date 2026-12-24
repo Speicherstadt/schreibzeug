@@ -4,6 +4,21 @@ import type { GlobalLock, RelayApi } from "../src/relay-lock";
 
 const textOf = (codes: number[]) => String.fromCodePoint(...codes);
 
+/** Was die Auswahl versetzt, ohne nach der globalen Sperre zu fragen (word/api.js, slide/api.js). */
+const MOVING_COMMANDS = [
+  "asc_EditSelectAll",
+  "asc_selectComment",
+  "asc_GetNextRevisionsChange",
+  "asc_GetPrevRevisionsChange",
+  "asc_AcceptChangesBySelection",
+  "asc_RejectChangesBySelection",
+  "GoToHeader",
+  "GoToFooter",
+  "asc_CancelHdrFtrEditing",
+  "asc_UpdateTableOfContents",
+  "AddShapeOnCurrentPage",
+];
+
 /**
  * Eine Engine, die in `log` schreibt, was bei ihr ankommt, und sich sperrt wie sdkjs: Enter fragt das
  * Relay und leert ihr Eingabefeld samt Fokus (common/text_input2.js clear).
@@ -51,6 +66,7 @@ const engineOf = (
     asc_endFindText: () => {
       log.push("Suche beenden");
     },
+    ...Object.fromEntries(MOVING_COMMANDS.map((name) => [name, () => log.push(name)])),
     asc_registerCallback: (name: string, callback: () => void) => {
       listeners[name] = [...(listeners[name] ?? []), callback];
     },
@@ -405,6 +421,79 @@ describe("holdInput", () => {
     expect(engine.api.asc_findText()).toBe(6);
   });
 
+  it("runs commands that move the selection after what was typed before", async () => {
+    const api = engine.api as unknown as Record<string, () => void>;
+    await engine.setBusy(true);
+    engine.press("a", "a");
+    for (const name of MOVING_COMMANDS) api[name]?.();
+    expect(engine.log).toEqual([]);
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["a", "Text a", ...MOVING_COMMANDS]);
+    api.asc_EditSelectAll?.();
+    expect(engine.log.at(-1)).toBe("asc_EditSelectAll");
+    expect(engine.log).toHaveLength(MOVING_COMMANDS.length + 3);
+  });
+
+  describe("presses", () => {
+    const point = (name: string, init: PointerEventInit = {}) =>
+      document.body.dispatchEvent(
+        new PointerEvent(name, { bubbles: true, cancelable: true, pointerType: "touch", ...init }),
+      );
+    beforeEach(() => {
+      for (const name of ["pointerdown", "pointerup"])
+        document.body.addEventListener(name, (event) =>
+          engine.log.push(`${name} ${(event as PointerEvent).clientX}`),
+        );
+    });
+    afterEach(() => document.body.replaceWith(document.createElement("body")));
+
+    it("gives a press its turn after what was typed before, and before what comes after", async () => {
+      engine.askRelay();
+      engine.press("a", "a");
+      point("pointerdown", { clientX: 5 });
+      point("pointerup", { clientX: 6 });
+      engine.press("b", "b");
+      expect(engine.log).toEqual([]);
+      await engine.answer();
+      expect(engine.log).toEqual(["a", "Text a", "pointerdown 5", "pointerup 6", "b", "Text b"]);
+    });
+
+    it("hands a press over at its release when nothing waits any more", async () => {
+      engine.askRelay();
+      engine.press("a", "a");
+      point("pointerdown", { clientX: 5 });
+      await engine.answer();
+      expect(engine.log).toEqual(["a", "Text a"]);
+      point("pointerup", { clientX: 5 });
+      point("pointerdown", { clientX: 7 });
+      expect(engine.log.slice(2)).toEqual(["pointerdown 5", "pointerup 5", "pointerdown 7"]);
+    });
+
+    it("takes neither a swipe nor the right button for a click", async () => {
+      engine.askRelay();
+      engine.press("a", "a");
+      point("pointerdown", { clientX: 5 });
+      point("pointerup", { clientX: 60 });
+      point("pointerdown", { pointerType: "mouse", button: 2 });
+      point("pointerup", { pointerType: "mouse", button: 2 });
+      await engine.answer();
+      expect(engine.log).toEqual(["a", "Text a"]);
+    });
+  });
+
+  it("goes on after a word whose end the browser never told", async () => {
+    engine.compose("compositionstart", "Ha");
+    // Die Engine leert ihr Feld, wenn der Finger mitten im Wort tippt (Android).
+    engine.area.set("");
+    await engine.setBusy(true);
+    engine.press("Enter");
+    engine.press("1", "1");
+    await engine.setBusy(false);
+    await engine.answer();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(engine.log).toEqual(["Enter", "1", "Text 1"]);
+  });
+
   it("knows Strg+Einfg and Umschalt+Entf as copy and cut", async () => {
     engine.askRelay();
     engine.press("Insert", "", { ctrlKey: true });
@@ -448,6 +537,18 @@ describe("holdInput", () => {
     for (const answer of answers) answer();
     await Promise.resolve();
     expect(engine.log).toEqual(["a", "Text a", "b", "Text b"]);
+  });
+
+  it("holds nothing in a locked view once a lock asked for before was answered", async () => {
+    const answers: (() => void)[] = [];
+    engine = engineOf(undefined, (_ids, answer) => answers.push(() => answer?.({ lock: {} })));
+    engine.api.CoAuthoringApi.askLock(["1"], () => engine.lock.Set_GlobalLock(false));
+    engine.lock.Set_GlobalLock(true);
+    for (const answer of answers) answer();
+    await Promise.resolve();
+    engine.lock.Set_GlobalLock(true);
+    engine.press("a");
+    expect(engine.log).toEqual(["a"]);
   });
 
   it("waits while undoing first has to save", async () => {

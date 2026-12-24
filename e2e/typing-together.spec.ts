@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, devices, expect, type Page, type TestInfo, test } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -153,6 +153,20 @@ test("a click waits for what was typed before it, and copying takes its turn", a
   await page.getByTestId("engine-frame").click({ position: { x: 640, y: 420 } });
   await expectText(page, ben, ["", "cdHallo Schreibzeug"]);
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("d");
+});
+
+test("text typed after a click goes where the click was", async ({ page, browser }, testInfo) => {
+  await slowRelay(page);
+  const { ben } = await openTogether(page, browser, testInfo);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("cd");
+  // Unter den Text: Der Cursor steht dann am Ende.
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 420 } });
+  await page.keyboard.type("x");
+  // Auch lange nach der Sperre.
+  await page.waitForTimeout(1500);
+  await page.keyboard.type("y");
+  await expectText(page, ben, ["", "cdHallo Schreibzeug", "Zweiter Absatz mit kursivem Text.xy"]);
 });
 
 test("nothing waits in a view that takes no text", async ({ page, browser }, testInfo) => {
@@ -431,6 +445,103 @@ test("text after Enter waits for the lock although others' changes arrive before
   await expectText(page, ben, ["a", "xyzHallo Schreibzeug"]);
 });
 
+const menuEntry = async (page: Page, menu: string, entry: RegExp) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name: menu, exact: true }).click();
+  await page.getByRole("menu", { name: menu }).getByRole("menuitem", { name: entry }).click();
+};
+
+/** Befehle, die die Engine auch ausführt, während sie nichts bearbeiten lässt. */
+const MOVING_COMMANDS: { name: string; run: (page: Page) => Promise<void> }[] = [
+  { name: "selecting all", run: (page) => page.getByRole("button", { name: "Alles auswählen" }).click() },
+  { name: "opening the header", run: (page) => menuEntry(page, "Einfügen", /^Kopfzeile bearbeiten/) },
+  { name: "adding a text box", run: (page) => menuEntry(page, "Einfügen", /^Textfeld/) },
+];
+for (const { name, run } of MOVING_COMMANDS)
+  test(`${name} waits for what was typed before`, async ({ page, browser }, testInfo) => {
+    await slowRelay(page);
+    const { ben } = await openTogether(page, browser, testInfo);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("ab");
+    await run(page);
+    await expectText(page, ben, ["", "abHallo Schreibzeug", "Zweiter Absatz mit kursivem Text."]);
+  });
+
+test("going to a comment waits for what was typed before", async ({ page, browser }, testInfo) => {
+  const { ben } = await openTogether(page, browser, testInfo);
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Control+Shift+ArrowLeft");
+  await page.getByRole("button", { name: "Kommentar hinzufügen" }).click();
+  await page.getByRole("textbox", { name: "Kommentar zur Auswahl" }).fill("Bitte prüfen");
+  await page.getByRole("button", { name: "Kommentieren", exact: true }).click();
+  const quote = page.getByRole("article").getByRole("button").first();
+  await expect(quote).toBeVisible();
+  await page.getByTestId("engine-frame").click({ position: { x: 500, y: 210 } });
+  await page.keyboard.press("Control+Home");
+  const release = await blockEngine(page, ben);
+  await page.keyboard.type("ab");
+  await quote.click();
+  release();
+  await expectText(page, ben, ["abHallo Schreibzeug", "Zweiter Absatz mit kursivem Text.B"]);
+});
+
+/** Anna mit einem Android-Handy, langsamem Relay und dem Cursor am Anfang von hello.docx, Ben am Rechner. */
+const openOnPhone = async (browser: Browser, testInfo: TestInfo) => {
+  const { defaultBrowserType: _, ...phone } = devices["Pixel 7"];
+  const context = await browser.newContext(phone);
+  const page = await context.newPage();
+  await slowRelay(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", collectErrors(page));
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  const box = await page.getByTestId("engine-frame").boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  const at = (y: number) => ({ x: box.x + 150, y: box.y + y });
+  const tap = (y: number) => page.touchscreen.tap(at(y).x, at(y).y);
+  await tap(30);
+  // Zwei Tipps kurz nacheinander nimmt die Engine als Doppeltipp.
+  await page.waitForTimeout(1000);
+  await page.keyboard.press("Control+Home");
+  return { page, ben, at, tap };
+};
+
+test("a tap on a phone comes after what was typed before it", async ({ browser }, testInfo) => {
+  const { page, ben, tap } = await openOnPhone(browser, testInfo);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("ab");
+  // In den zweiten Absatz.
+  await tap(300);
+  await page.waitForTimeout(1500);
+  await page.keyboard.press("End");
+  await page.keyboard.type("cd");
+  await expectText(page, ben, ["", "abHallo Schreibzeug"]);
+  await expect.poll(async () => (await paragraphs(page))[2]).toMatch(/^Zweiter Absatz.*cd/);
+});
+
+for (const gesture of ["tap", "swipe"])
+  test(`the keyboard goes on after a ${gesture} in the middle of a word`, async ({ browser }, testInfo) => {
+    const { page, at, tap } = await openOnPhone(browser, testInfo);
+    const input = await page.context().newCDPSession(page);
+    // Bildschirmtastaturen setzen jedes Wort zusammen; sein Ende erfährt der Browser hier nie.
+    await input.send("Input.imeSetComposition", { text: "Ha", selectionStart: 2, selectionEnd: 2 });
+    await expect.poll(async () => (await paragraphs(page))[0]).toBe("HaHallo Schreibzeug");
+    if (gesture === "tap") await tap(300);
+    else {
+      await input.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(300)] });
+      for (const moved of [40, 80, 120]) {
+        await input.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [at(300 - moved)] });
+        await page.waitForTimeout(16);
+      }
+      await input.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    }
+    await page.waitForTimeout(1000);
+    await page.keyboard.type("1");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("23");
+    await expect.poll(async () => (await paragraphs(page)).join("|")).toMatch(/1\|23/);
+  });
+
 /** Der Text des Textfelds, in dem jemand schreibt (slide GetTargetDocContent); nur für Tests. */
 const textBox = async (page: Page): Promise<string | null> =>
   (await engineFrame(page)).evaluate(() => {
@@ -443,7 +554,8 @@ const textBox = async (page: Page): Promise<string | null> =>
     return editor.WordControl.m_oLogicDocument.Get_TargetDocContent()?.GetText().trim() ?? null;
   });
 
-test("a presentation keeps the keys as well", async ({ page, browser }, testInfo) => {
+/** Zwei Personen in vortrag.pptx, Annas Cursor im Titel, Bens im Untertitel. */
+const openSlides = async (page: Page, browser: Browser, testInfo: TestInfo) => {
   await openOwnFolder(page, testInfo);
   await upload(page, vortrag, "vortrag.pptx");
   await openDocument(page, "vortrag.pptx", collectErrors(page));
@@ -461,7 +573,11 @@ test("a presentation keeps the keys as well", async ({ page, browser }, testInfo
     await expect.poll(() => textBox(who)).not.toBeNull();
     await who.keyboard.press("End");
   }
-  const title = await textBox(page);
+  return { ben, title: await textBox(page) };
+};
+
+test("a presentation keeps the keys as well", async ({ page, browser }, testInfo) => {
+  const { ben, title } = await openSlides(page, browser, testInfo);
   const release = await blockEngine(page, ben);
   await page.keyboard.type("abx");
   await page.keyboard.press("Backspace");
@@ -469,4 +585,13 @@ test("a presentation keeps the keys as well", async ({ page, browser }, testInfo
   expect(await isBlocked(page)).toBe(true);
   release();
   await expect.poll(() => textBox(page)).toBe(`${title}abc d`);
+});
+
+test("selecting all in a text box waits for what was typed before", async ({ page, browser }, testInfo) => {
+  const { ben, title } = await openSlides(page, browser, testInfo);
+  const release = await blockEngine(page, ben);
+  await page.keyboard.type("ab");
+  await menuEntry(page, "Bearbeiten", /^Alles auswählen/);
+  release();
+  await expect.poll(() => textBox(page)).toBe(`${title}ab`);
 });
