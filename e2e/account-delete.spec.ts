@@ -308,8 +308,8 @@ test("a double click deletes once and reports no error", async ({ page, browser 
 });
 
 /** Ob gelöscht wurde, weiß ohne Antwort niemand; „nicht gelöscht“ wäre womöglich falsch. */
-const NO_ANSWER =
-  "Keine Antwort vom Server. Ob das Konto von Ben Kurz gelöscht ist, zeigt sich nach dem Neuladen der Seite.";
+const noAnswer = (email: string) =>
+  `Keine Antwort vom Server. Ob das Konto von Ben Kurz (${email}) gelöscht ist, zeigt sich nach dem Neuladen der Seite.`;
 
 test("without a network deleting fails at once, and nothing goes out later on its own", async ({
   page,
@@ -327,7 +327,7 @@ test("without a network deleting fails at once, and nothing goes out later on it
   await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
   await goOffline(page);
   await dialog.getByRole("button", { name: "Alles löschen" }).click();
-  await expect.soft(dialog.getByRole("alert")).toHaveText(NO_ANSWER);
+  await expect.soft(dialog.getByRole("alert")).toHaveText(noAnswer(benEmail));
   await expect.soft(dialog.getByRole("status").filter({ hasText: "Das Konto wird gelöscht" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -340,8 +340,10 @@ test("without a network deleting fails at once, and nothing goes out later on it
   const reloaded = page.waitForResponse(/\/api\/admin\/accounts$/);
   await goOnline(page);
   await reloaded;
-  await page.waitForLoadState("networkidle");
+  // Dass nichts mehr kommt, zeigt nur Warten.
+  await page.waitForTimeout(1500);
   expect(sent).toEqual([]);
+  await page.reload();
   await expect(accountRow(page, benEmail)).toBeVisible();
 });
 
@@ -365,9 +367,45 @@ test("when the answer gets lost, nothing claims that the account is still there"
   const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
   await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
   await dialog.getByRole("button", { name: "Alles löschen" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText(NO_ANSWER);
+  await expect(dialog.getByRole("alert")).toHaveText(noAnswer(benEmail));
   // Die Liste hat neu geladen und zeigt, dass es geschehen ist.
   await expect(accountRow(page, benEmail)).toHaveCount(0);
+});
+
+test("of two accounts with the same name, the page says which one may still be there", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const twinEmail = `zwei-${admin.email}`;
+  for (const email of [benEmail, twinEmail]) {
+    const person = await otherPerson(browser, email, "Ben Kurz", []);
+    await person.context.close();
+  }
+  await page.goto("/settings");
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  const confirm = dialog.getByRole("button", { name: "Konto löschen" });
+  const done = accountsSection(page).getByText("Das Konto von Ben Kurz ist gelöscht.");
+  await askToDelete(page, twinEmail);
+  await confirm.click();
+  await expect(done).toBeVisible();
+
+  const answered = Promise.withResolvers<void>();
+  await page.route("**/api/admin/accounts/*/delete", async (route) => {
+    await answered.promise;
+    await route.abort("connectionreset");
+  });
+  await askToDelete(page, benEmail);
+  await confirm.click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  answered.resolve();
+  await expect.soft(accountsSection(page).getByRole("alert")).toHaveText(noAnswer(benEmail));
+  // Die Meldung über das andere Konto stünde sonst daneben und widerspräche ihr scheinbar.
+  await expect.soft(done).toHaveCount(0);
 });
 
 test("a failure read in the dialog does not come back on the page after cancelling", async ({
