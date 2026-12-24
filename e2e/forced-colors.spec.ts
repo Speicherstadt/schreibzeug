@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { collectErrors, createFile, expectEditorReady, openDocument, openOwnFolder, upload } from "./app";
+import { changedPixels, shareOfFirstColour } from "./pixels";
 import { goTo } from "./sheet";
 
 /**
@@ -37,6 +38,27 @@ const expectTold = async (page: Page, chosen: Locator, other: Locator) => {
       .toBe(true);
     const { surface, color } = await paintOf(chosen);
     expect(color, colorScheme).not.toBe(surface);
+  }
+};
+
+/** Der Tastaturfokus auf Gewähltem hebt sich deutlich ab, mindestens über die Länge des halben Umfangs. */
+const expectFocusSeen = async (page: Page, chosen: Locator) => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, forcedColors: "active" });
+    await page.mouse.move(0, 0);
+    const box = await chosen.boundingBox();
+    if (!box) throw new Error("Das Gewählte ist nicht zu sehen.");
+    const clip = { x: box.x - 6, y: box.y - 6, width: box.width + 12, height: box.height + 12 };
+    const before = await page.screenshot({ clip, animations: "disabled" });
+    await chosen.focus();
+    // Erst nach einer Taste gilt der Fokus als Tastaturfokus.
+    await page.keyboard.press("Shift");
+    await expect.poll(() => chosen.evaluate((node) => node.matches(":focus-visible"))).toBe(true);
+    const after = await page.screenshot({ clip, animations: "disabled" });
+    await chosen.blur();
+    expect
+      .soft(await changedPixels(page, before, after), colorScheme)
+      .toBeGreaterThanOrEqual(Math.round(box.width + box.height));
   }
 };
 
@@ -87,7 +109,25 @@ test("the colours of the palette stay, with the chosen one marked", async ({ pag
   await expect(open.locator("span")).toHaveCSS("background-color", before[1] ?? "");
 });
 
-test("the sheet in view can be told", async ({ page }, testInfo) => {
+test("the automatic colour can be seen in the palette and under its button", async ({ page }, testInfo) => {
+  await newFile(page, testInfo, "Dokument");
+  const open = page.getByRole("button", { name: "Schriftfarbe", exact: true });
+  await open.click();
+  const field = page.getByRole("button", { name: "Automatisch", exact: true }).locator("span");
+  const bar = open.locator("span");
+  for (const [colorScheme, canvasText] of [
+    ["light", "rgb(0, 0, 0)"],
+    ["dark", "rgb(255, 255, 255)"],
+  ] as const) {
+    await page.emulateMedia({ colorScheme, forcedColors: "active" });
+    await expect(field, colorScheme).toHaveCSS("background-color", canvasText);
+    await expect(bar, colorScheme).toHaveCSS("background-color", canvasText);
+    // Auch ein Strich in der Farbe des Hintergrunds hat eine Grenze.
+    expect((await paintOf(bar)).outline, colorScheme).toBe("1px");
+  }
+});
+
+test("the sheet in view can be told, without a plate behind its name", async ({ page }, testInfo) => {
   await newFile(page, testInfo, "Tabelle");
   await page.getByRole("button", { name: "Blatt hinzufügen" }).click();
   await expect(page.getByRole("tab")).toHaveCount(2);
@@ -96,6 +136,18 @@ test("the sheet in view can be told", async ({ page }, testInfo) => {
     page.getByRole("tab", { selected: true }),
     page.getByRole("tab", { selected: false }),
   );
+  // Ohne `forced-color-adjust: none` legte der Browser eine eigene Fläche hinter die Schrift: Hier zählen die
+  // Bildpunkte, die berechneten Farben zeigen es nicht.
+  const box = await page.getByRole("tab", { selected: true }).boundingBox();
+  if (!box) throw new Error("Der Blattreiter ist nicht zu sehen.");
+  const text = { x: box.x + 6, y: box.y + box.height / 2 - 6, width: box.width - 12, height: 12 };
+  const share = await shareOfFirstColour(page, await page.screenshot({ clip: text, animations: "disabled" }));
+  expect(share).toBeGreaterThan(0.4);
+});
+
+test("the keyboard focus on the sheet in view can be seen", async ({ page }, testInfo) => {
+  await newFile(page, testInfo, "Tabelle");
+  await expectFocusSeen(page, page.getByRole("tab", { selected: true }));
 });
 
 test("the view of a note can be told", async ({ page }, testInfo) => {
@@ -106,6 +158,15 @@ test("the view of a note can be told", async ({ page }, testInfo) => {
     page,
     view.getByRole("button", { name: "Live" }),
     view.getByRole("button", { name: "Quelltext" }),
+  );
+});
+
+test("the keyboard focus on the chosen view of a note can be seen", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Notiz (Markdown)", "Zettel");
+  await expectFocusSeen(
+    page,
+    page.getByRole("group", { name: "Ansicht" }).getByRole("button", { name: "Live" }),
   );
 });
 
