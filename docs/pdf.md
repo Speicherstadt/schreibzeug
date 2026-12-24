@@ -16,7 +16,7 @@ the visible page.
 A PDF opens with its widest page filling the frame, less a margin. A fitted zoom, to the width or to the
 whole page, never goes below 5 % (`packages/editor-core/src/pdf-zoom.ts`), also in a frame that is almost all
 margin, such as beside the comments on a phone: the engine throws when it draws form fields or notes on a page
-without size. Zooming out below 50 % ends at the width of the page in the present frame.
+without size. Zooming out below 50 % ends at the zoom that fits the whole page.
 
 ## Opening and saving { #opening-and-saving }
 
