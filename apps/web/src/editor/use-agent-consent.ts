@@ -46,12 +46,13 @@ export const useAgentConsent = () => {
   );
 
   /**
-   * Die Person schließt die Rückfrage, ohne zu antworten. Der Browser meldet ein Schließen erst danach
-   * (HTML, `close` am `<dialog>`): Es kann noch der vorigen Rückfrage gelten und lehnt die neue nicht ab.
+   * Die Antwort der Person gilt nur der Rückfrage, die sie sieht. Klickt sie, während der Server gerade
+   * zurücknimmt, oder meldet der Browser das Schließen erst danach (HTML, `close` am `<dialog>`), kann
+   * schon keine oder eine neue gestellt sein; die ist damit nicht beantwortet.
    */
-  const dismiss = () => {
-    if (consentRef.current === "asking" && question === asked.current) decide("declined");
+  const answer = (choice: "allowed" | "declined") => {
+    if (consentRef.current === "asking" && question === asked.current) decide(choice);
   };
 
-  return { consent, consentRef, question, decide, dismiss, answered };
+  return { consent, consentRef, question, decide, answer, answered };
 };
