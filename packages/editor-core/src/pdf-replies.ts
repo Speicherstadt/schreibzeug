@@ -14,36 +14,52 @@ export const readForeignReplies = (win: Pick<PdfWindow, "AscPDF">): void => {
 };
 
 /**
+ * Zu jeder Anmerkung die oberste ihres Gesprächs, in der Reihenfolge, in der man es liest: jede Antwort
+ * nach dem, worauf sie antwortet. Oben steht auch eine Antwort auf etwas, das die Engine nicht lädt, etwa
+ * einen Dateianhang, und in einem Kreis die erste in der Datei. Ein Prüfstatus steht nie oben: Ihn
+ * übergeht die Engine.
+ */
+const threadsOf = (infos: PdfAnnotationInfo[], isReview: (info: PdfAnnotationInfo) => boolean) => {
+  const answers = new Map(infos.map((info) => [info.AP.i, [] as PdfAnnotationInfo[]]));
+  for (const info of infos) if (info.RefTo != null) answers.get(info.RefTo)?.push(info);
+
+  const topOf = new Map<PdfAnnotationInfo, PdfAnnotationInfo>();
+  const follow = (start: PdfAnnotationInfo) => {
+    const open: Array<[info: PdfAnnotationInfo, top: PdfAnnotationInfo]> = [[start, start]];
+    while (open.length > 0) {
+      const [info, top] = open.pop() as (typeof open)[number];
+      if (topOf.has(info)) continue;
+      topOf.set(info, top);
+      for (const answer of (answers.get(info.AP.i) ?? []).toReversed())
+        open.push([answer, isReview(top) ? answer : top]);
+    }
+  };
+  for (const info of infos) if (info.RefTo == null || !answers.has(info.RefTo)) follow(info);
+  for (const info of infos) follow(info);
+  return topOf;
+};
+
+/**
  * Hängt jede Antwort an die oberste Anmerkung ihres Gesprächs und stellt sie hinter alle Anmerkungen; die
- * Engine sucht nur dort und nur unter denen davor (pdf/src/document.js private_AddAnnotsByInfo). Worauf
- * eine antwortet, das die Engine nicht lädt, etwa ein Dateianhang, wird eine eigene Notiz. In der Datei
- * bleibt der Bezug, wie er ist, bis jemand das Gespräch ändert.
+ * Engine sucht nur dort und nur unter denen davor (pdf/src/document.js private_AddAnnotsByInfo). In der
+ * Datei bleibt der Bezug, wie er ist, solange niemand das Gespräch ändert.
  */
 const findAnswered = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   const pdf = AscPDF.CPDFDoc.prototype;
   const add = pdf.private_AddAnnotsByInfo;
   const { Text } = AscPDF.ANNOTATIONS_TYPES;
-  // Den Prüfstatus, den manche Programme als Antwort schreiben, übergeht die Engine mit Absicht.
   const { Review } = AscPDF.TEXT_ANNOT_STATE_MODEL;
+  const isReview = (info: PdfAnnotationInfo) => info.type === Text && info.StateModel === Review;
   pdf.private_AddAnnotsByInfo = function (infos, firstPage) {
-    const byIndex = new Map(infos.map((info) => [info.AP.i, info]));
-    const topOf = (
-      info: PdfAnnotationInfo,
-      below = new Set<PdfAnnotationInfo>(),
-    ): PdfAnnotationInfo | null => {
-      if (info.RefTo == null) return info;
-      const answered = byIndex.get(info.RefTo);
-      return !answered || below.has(info) ? null : topOf(answered, below.add(info));
-    };
-    const notes: PdfAnnotationInfo[] = [];
-    const replies: PdfAnnotationInfo[] = [];
-    for (const info of infos) {
-      if (info.RefTo == null || info.type !== Text || info.StateModel === Review) notes.push(info);
-      else {
-        const top = topOf(info);
-        (top ? replies : notes).push({ ...info, RefTo: top?.AP.i });
-      }
-    }
+    const topOf = threadsOf(infos, isReview);
+    const isReply = (info: PdfAnnotationInfo) =>
+      info.type === Text && !isReview(info) && topOf.get(info) !== info;
+    const notes = infos
+      .filter((info) => !isReply(info))
+      .map((info) => (topOf.get(info) === info && !isReview(info) ? { ...info, RefTo: undefined } : info));
+    const replies = [...topOf]
+      .filter(([info]) => isReply(info))
+      .map(([info, top]) => ({ ...info, RefTo: top.AP.i }));
     return add.call(this, [...notes, ...replies], firstPage);
   };
 };
@@ -51,14 +67,27 @@ const findAnswered = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
 /**
  * Eine beantwortete Anmerkung ohne Text gilt als eine mit leerem Text, sonst scheitert die Engine an ihr
  * (pdf/src/annotations/base.js AddReply), und die Antwort stünde nirgends. Bei Textfeld und beschrifteter
- * Linie ist der Text keiner, sie brauchen das nicht.
+ * Linie ist der Text keiner, sie brauchen das nicht. Auch eine Antwort ohne Text bekommt einen leeren:
+ * Sonst fehlte sie in den Kommentardaten, und die nächste Änderung am Gespräch löschte sie.
  */
 const allowMissingText = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   const readReply = AscPDF.ReadAnnotReplyJSON;
   AscPDF.ReadAnnotReplyJSON = (answered, reply) => {
     if (answered.IsUseContentAsComment() && answered.GetContents() == null) answered.SetContents("");
-    readReply(answered, reply);
+    readReply(answered, { ...reply, Contents: reply.Contents ?? "" });
   };
+};
+
+/** „D:“ und das Jahr, alles danach ist freiwillig (ISO 32000-1, 7.9.4). */
+const PDF_DATE = /D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?([Z+-])?(\d\d)?'?(\d\d)?/;
+
+/** Das Datum mit allen Angaben: Die Engine liest nur ganze, aus „+01'“ macht sie ein ungültiges. */
+const wholeDate = (date = ""): string | null => {
+  const parts = PDF_DATE.exec(date);
+  if (!parts) return null;
+  const [, year, month = "01", day = "01", ...rest] = parts;
+  const [hour = "00", minute = "00", second = "00", sign = "Z", hours = "00", minutes = "00"] = rest;
+  return `D:${year}${month}${day}${hour}${minute}${second}${sign}${hours}'${minutes}'`;
 };
 
 /**
@@ -70,9 +99,14 @@ const allowMissingText = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
  */
 const allowMissingDates = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   const readReply = AscPDF.ReadAnnotReplyJSON;
-  const parseDate = AscPDF.ParsePDFDate;
+  const parseWhole = AscPDF.ParsePDFDate;
+  const parseDate = (date: string | undefined) => {
+    const whole = wholeDate(date);
+    return whole === null ? null : parseWhole(whole);
+  };
+  AscPDF.ParsePDFDate = parseDate;
   AscPDF.ReadAnnotReplyJSON = (answered, reply) => {
-    AscPDF.ParsePDFDate = (date) => (date ? parseDate(date) : null) ?? { getTime: () => undefined };
+    AscPDF.ParsePDFDate = (date) => parseDate(date) ?? { getTime: () => undefined };
     try {
       readReply(answered, reply);
     } finally {

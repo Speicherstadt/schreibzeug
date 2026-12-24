@@ -2,18 +2,19 @@ import { describe, expect, it } from "vitest";
 import { readForeignReplies } from "../src/pdf-replies";
 
 type Info = { type: number; AP: { i: number }; RefTo?: number; StateModel?: number };
-type Reply = { CreationDate?: string; LastModified?: string };
+type Reply = { CreationDate?: string; LastModified?: string; Contents?: string };
 
 const TEXT = 0;
 const HIGHLIGHT = 8;
 const REVIEW = 1;
 const DATE = "D:20260101120000Z";
-const TIME = Date.UTC(2026, 0, 1, 12);
+const TIME = "D:20260101120000Z00'00'";
 
 /** Die Engine, soweit sie Anmerkungen einliest: Sie nimmt alles, wie es kommt. */
 const fakeEngine = () => {
   const read: Info[] = [];
   class CAnnotationText {
+    reply: unknown;
     created: unknown;
     changed: unknown;
     SetCreationDate(time: unknown) {
@@ -31,20 +32,22 @@ const fakeEngine = () => {
       read.push(...infos);
     }
   }
-  const parse = (date: string) => (/D:\d{14}/.test(date) ? new Date(TIME) : null);
+  // Nur ganze Angaben liest die Engine richtig; hier steht das Datum statt der Millisekunden.
+  const parse = (date: string) => (/^D:\d{14}[Z+-]\d\d'\d\d'$/.test(date) ? { getTime: () => date } : null);
   const AscPDF = {
     ANNOTATIONS_TYPES: { Text: TEXT },
     TEXT_ANNOT_STATE_MODEL: { Review: REVIEW },
     CAnnotationText,
     CPDFDoc,
     ParsePDFDate: parse,
-    ReadAnnotReplyJSON: (note: CAnnotationText, { CreationDate, LastModified }: Reply) => {
+    ReadAnnotReplyJSON: (note: CAnnotationText, { CreationDate, LastModified, Contents }: Reply) => {
+      note.reply = Contents;
       note.SetCreationDate(AscPDF.ParsePDFDate(CreationDate as string)?.getTime());
       note.SetModDate(AscPDF.ParsePDFDate(LastModified as string)?.getTime());
     },
   };
   readForeignReplies({ AscPDF } as never);
-  return { AscPDF, parse, read };
+  return { AscPDF, read };
 };
 
 describe("the order of replies", () => {
@@ -55,7 +58,7 @@ describe("the order of replies", () => {
     return read.map(({ AP, RefTo }) => [AP.i, RefTo]);
   };
 
-  it("puts every reply behind the annotations, at the top one of its thread", () => {
+  it("puts every reply behind the annotations, at the top one of its thread and after what it answers", () => {
     const infos = [
       info(3, { RefTo: 2 }),
       info(2, { RefTo: 1 }),
@@ -63,32 +66,52 @@ describe("the order of replies", () => {
       info(5, { RefTo: 4 }),
       // Zu einer anderen gehörig (`RT` Group), selbst keine Antwort: Die Engine lädt sie für sich.
       info(4, { type: HIGHLIGHT, RefTo: 1 }),
+      info(6, { RefTo: 1 }),
     ];
     expect(readInOrder(infos)).toEqual([
       [1, undefined],
       [4, 1],
-      [3, 1],
       [2, 1],
+      [3, 1],
       [5, 1],
+      [6, 1],
     ]);
   });
 
-  it("makes a note of a reply to something the engine does not load, or in a circle", () => {
-    expect(readInOrder([info(1, { RefTo: 9 }), info(2, { RefTo: 3 }), info(3, { RefTo: 2 })])).toEqual([
+  it("makes the top reply the note when the engine does not load what it answers", () => {
+    expect(readInOrder([info(3, { RefTo: 2 }), info(2, { RefTo: 1 }), info(1, { RefTo: 9 })])).toEqual([
       [1, undefined],
+      [2, 1],
+      [3, 1],
+    ]);
+    // Eine Markierung, deren Gruppe fehlt, nimmt ihre Antworten selbst.
+    expect(readInOrder([info(1, { type: HIGHLIGHT, RefTo: 9 }), info(2, { RefTo: 1 })])).toEqual([
+      [1, undefined],
+      [2, 1],
+    ]);
+  });
+
+  it("keeps a circle together, with the first in the file as the note", () => {
+    expect(readInOrder([info(2, { RefTo: 3 }), info(3, { RefTo: 2 })])).toEqual([
       [2, undefined],
-      [3, undefined],
+      [3, 2],
     ]);
   });
 
   it("leaves a review state to the engine, which skips it", () => {
-    expect(readInOrder([info(1, { RefTo: 9, StateModel: REVIEW })])).toEqual([[1, 9]]);
+    const review = info(1, { RefTo: 9, StateModel: REVIEW });
+    expect(readInOrder([review])).toEqual([[1, 9]]);
+    expect(readInOrder([review, info(2, { RefTo: 1 }), info(3, { RefTo: 2 })])).toEqual([
+      [1, 9],
+      [2, undefined],
+      [3, 2],
+    ]);
   });
 });
 
 describe("a reply with something missing", () => {
   const read = (reply: Reply, { text, textOnPage = false }: { text?: string; textOnPage?: boolean } = {}) => {
-    const { AscPDF, parse } = fakeEngine();
+    const { AscPDF } = fakeEngine();
     const answered = Object.assign(new AscPDF.CAnnotationText(), {
       contents: text,
       GetContents: () => answered.contents,
@@ -98,14 +121,26 @@ describe("a reply with something missing", () => {
       IsUseContentAsComment: () => !textOnPage,
     });
     AscPDF.ReadAnnotReplyJSON(answered, reply);
-    expect(AscPDF.ParsePDFDate).toBe(parse);
-    return { dates: [answered.created, answered.changed], text: answered.contents };
+    // Andere Aufrufer bekommen für ein fehlendes Datum weiter null.
+    expect(AscPDF.ParsePDFDate("gestern")).toBeNull();
+    return { dates: [answered.created, answered.changed], text: answered.contents, reply: answered.reply };
   };
 
   it("reads the dates it has and leaves out one that is missing or cannot be read", () => {
     expect(read({ CreationDate: DATE, LastModified: DATE }).dates).toEqual([TIME, TIME]);
     expect(read({ LastModified: DATE }).dates).toEqual([undefined, TIME]);
     expect(read({ CreationDate: DATE, LastModified: "gestern" }).dates).toEqual([TIME, undefined]);
+  });
+
+  it("completes a date that leaves out what it may", () => {
+    const { dates } = read({ CreationDate: "D:2026", LastModified: "D:20260203040506+01'" });
+    expect(dates).toEqual(["D:20260101000000Z00'00'", "D:20260203040506+01'00'"]);
+    expect(read({ CreationDate: "D:20260203040506-08'30" }).dates[0]).toBe("D:20260203040506-08'30'");
+  });
+
+  it("gives a reply without a text an empty one", () => {
+    expect(read({}).reply).toBe("");
+    expect(read({ Contents: "Antwort" }).reply).toBe("Antwort");
   });
 
   it("takes a missing text of the answered annotation as empty, but not one that stands on the page", () => {

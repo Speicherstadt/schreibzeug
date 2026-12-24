@@ -258,7 +258,7 @@ export interface PdfWindow extends EngineWindow {
       };
     };
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
-    ReadAnnotReplyJSON(answered: PdfAnswered, reply: object): void;
+    ReadAnnotReplyJSON(answered: PdfAnswered, reply: { Contents?: string }): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
   };

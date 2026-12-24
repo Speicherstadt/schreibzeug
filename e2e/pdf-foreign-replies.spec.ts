@@ -120,8 +120,8 @@ for (const { missing, answered, reply } of FILES)
     const { problems, fileId } = await openForeign(page, testInfo, await pdfWithReply(answered, reply));
     await expect(count(page)).toHaveText("3");
     await expect(cards(page).filter({ hasText: "Notiz danach" })).toHaveCount(1);
-    const thread = cards(page).filter({ hasText: "Antwort von Carl" });
-    await expect(thread.filter({ hasText: "Noch eine" })).toHaveCount(1);
+    const replies = cards(page).filter({ hasText: "Antwort von Carl" });
+    await expect(replies.filter({ hasText: "Noch eine" })).toHaveCount(1);
 
     await addNote(page, "Neue Notiz");
     await save(page);
@@ -133,32 +133,81 @@ for (const { missing, answered, reply } of FILES)
     expect(problems()).toEqual([]);
   });
 
-for (const reversed of [false, true])
-  test(`keeps replies to replies and to an attachment${reversed ? ", listed before what they answer," : ""} in the list and the file`, async ({
+/** Die Texte eines Gesprächs in der Liste, von oben nach unten. */
+const thread = (page: Page, text: string) => cards(page).filter({ hasText: text }).locator("p");
+
+/** Drei Gespräche, in denen Antworten auf Antworten stehen, eine davon ohne Text. */
+const nested = (add: Add) => {
+  const converse = (y: number, answered: Fields, texts: string[]) =>
+    texts.reduce(
+      (ref, text) => add(note(text, y, { IRT: ref })),
+      add({ Rect: [72, y, 240, y + 20], ...answered }),
+    );
+  const last = converse(700, { ...MARKED, ...COMMENT }, ["Erste Antwort", "Antwort darauf"]);
+  // Ohne Text und mit einem Datum ohne die Minuten der Zeitzone, beides erlaubt (Tabelle 164, 7.9.4).
+  add({ Subtype: "Text", Rect: [400, 660, 420, 680], IRT: last, M: PDFString.of("D:20260101120000+01'") });
+  converse(500, TEXT_BOX, ["Am Feld", "Am Feld darauf"]);
+  converse(300, { Subtype: "FileAttachment" }, ["Am Anhang", "Am Anhang darauf"]);
+};
+
+const NESTED = [
+  "Erste Antwort",
+  "Antwort darauf",
+  "Am Feld",
+  "Am Feld darauf",
+  "Am Anhang",
+  "Am Anhang darauf",
+];
+
+for (const order of ["in order", "in reverse order"])
+  test(`keeps replies to replies in the list and in the file that has them ${order}`, async ({
     page,
   }, testInfo) => {
-    const pdf = await pdfWith((add) => {
-      const marker = add({ ...MARKED, ...COMMENT, Rect: [72, 700, 240, 720] });
-      const first = add(note("Erste Antwort", 700, { IRT: marker }));
-      const second = add(note("Antwort darauf", 680, { IRT: first, ...DATES }));
-      add(note("Und darauf", 660, { IRT: second }));
-      const attachment = add({ Subtype: "FileAttachment", Rect: [72, 600, 92, 620] });
-      add(note("Zum Anhang", 600, { IRT: attachment, ...DATES }));
-    }, reversed);
+    const pdf = await pdfWith(nested, order === "in reverse order");
     const { problems, fileId } = await openForeign(page, testInfo, pdf);
-    const thread = cards(page).filter({ hasText: "Kommentar der Markierung" });
-    for (const text of ["Erste Antwort", "Antwort darauf", "Und darauf"])
-      await expect(thread).toContainText(text);
-    await expect(cards(page).filter({ hasText: "Zum Anhang" })).toHaveCount(1);
+    await expect(cards(page)).toHaveCount(3);
+    await expect(thread(page, "Erste")).toHaveText([
+      "Kommentar der Markierung",
+      "Erste Antwort",
+      "Antwort darauf",
+      "",
+    ]);
+    await expect(thread(page, "Am Feld")).toHaveText(["Am Feld", "Am Feld darauf"]);
+    await expect(thread(page, "Am Anhang")).toHaveText(["Am Anhang", "Am Anhang darauf"]);
 
-    await addNote(page, "Neue Notiz");
+    // Auch wenn jemand in jedem Gespräch antwortet, geht nichts verloren.
+    for (const text of ["Erste", "Am Feld", "Am Anhang"]) {
+      const card = cards(page).filter({ hasText: text });
+      await card.getByRole("textbox").fill(`Dazu: ${text}`);
+      await card.getByRole("button", { name: "Antworten", exact: true }).click();
+      await expect(card).toContainText(`Dazu: ${text}`);
+    }
     await save(page);
-    const texts = (await storedNotes(page, fileId)).map(({ text }) => text);
+    const stored = await storedNotes(page, fileId);
+    const texts = stored.map(({ text }) => text);
     expect(texts).toEqual(
-      expect.arrayContaining(["Erste Antwort", "Antwort darauf", "Und darauf", "Zum Anhang", "Neue Notiz"]),
+      expect.arrayContaining([...NESTED, "Dazu: Erste", "Dazu: Am Feld", "Dazu: Am Anhang"]),
     );
+    expect(stored.filter(({ text, date }) => !text && date).map(({ date }) => date)).toContainEqual(
+      expect.stringMatching(/^D:20260101/),
+    );
+    expect(stored.map(({ date }) => date).join()).not.toContain("NaN");
     expect(problems()).toEqual([]);
   });
+
+test("deleting a thread on an attachment removes what the list showed of it, and nothing else", async ({
+  page,
+}, testInfo) => {
+  const { problems, fileId } = await openForeign(page, testInfo, await pdfWith(nested));
+  const card = cards(page).filter({ hasText: "Am Anhang" });
+  await card.getByRole("button", { name: "Kommentar löschen", exact: true }).click();
+  await expect(cards(page)).toHaveCount(2);
+  await save(page);
+  const texts = (await storedNotes(page, fileId)).map(({ text }) => text);
+  expect(texts).toEqual(expect.arrayContaining(NESTED.slice(0, 4)));
+  expect(texts.filter((text) => text?.startsWith("Am Anhang"))).toEqual([]);
+  expect(problems()).toEqual([]);
+});
 
 for (const { on, answered } of [
   { on: "a marker", answered: { ...MARKED, ...COMMENT } },
@@ -168,13 +217,13 @@ for (const { on, answered } of [
     page,
   }, testInfo) => {
     const { problems, fileId } = await openForeign(page, testInfo, await pdfWithReply(answered, {}));
-    const thread = cards(page).filter({ hasText: "Antwort von Carl" });
-    await thread.getByRole("button", { name: "Als erledigt markieren", exact: true }).click();
-    await expect(thread).toHaveAttribute("data-resolved", "true");
-    await thread.getByRole("button", { name: "Kommentar löschen", exact: true }).click();
-    await expect(thread).toHaveCount(0);
+    const card = cards(page).filter({ hasText: "Antwort von Carl" });
+    await card.getByRole("button", { name: "Als erledigt markieren", exact: true }).click();
+    await expect(card).toHaveAttribute("data-resolved", "true");
+    await card.getByRole("button", { name: "Kommentar löschen", exact: true }).click();
+    await expect(card).toHaveCount(0);
     await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
-    await expect(thread).toHaveCount(1);
+    await expect(card).toHaveCount(1);
     await save(page);
     const dates = (await storedNotes(page, fileId)).filter(({ text }) => !text?.startsWith("Notiz"));
     expect(dates.length).toBeGreaterThan(2);
