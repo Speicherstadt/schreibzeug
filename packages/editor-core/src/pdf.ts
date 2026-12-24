@@ -259,13 +259,15 @@ export const isTyping = (win: PdfWindow, api: PdfEngineApi): boolean => {
  * Ob der letzte Tipp etwas zum Hineinschreiben getroffen hat: ein Formularfeld oder ein offenes
  * Textfeld. Beim Formularfeld zählt, was unter dem Finger liegt, nicht ob es schon offen ist: Nach
  * einem Kästchen oder während seine Schrift lädt, öffnet die Engine es erst nach der Berührung
- * (pdf/src/document.js OnMouseDown, canInteract und checkFieldFont). Mit einem Werkzeug zum Malen
- * oder Schwärzen öffnet sie keins.
+ * (pdf/src/document.js OnMouseDown, canInteract und checkFieldFont). Ebenso verlässt sie ein Textfeld
+ * erst danach, solange sie zeichnet; ein Tipp daneben zählt deshalb nicht. Mit einem Werkzeug zum
+ * Malen oder Schwärzen öffnet sie keins.
  */
 export const canWriteWhereTapped = (win: PdfWindow, api: PdfEngineApi, tool: PdfTool): boolean => {
   if (tool !== "select" && tool !== "hand") return false;
-  const field = api.getPDFDoc().Viewer.getPageFieldByMouse();
-  if (!field) return isInTextBox(api);
+  const { Viewer, mouseDownAnnot } = api.getPDFDoc();
+  const field = Viewer.getPageFieldByMouse();
+  if (!field) return isInTextBox(api) && Viewer.getPageAnnotByMouse() === mouseDownAnnot;
   const { text, combobox } = win.AscPDF.FIELD_TYPES;
   const type = field.GetType();
   return !field.IsReadOnly() && (type === text || (type === combobox && field.IsEditable?.() === true));

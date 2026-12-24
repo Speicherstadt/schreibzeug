@@ -83,6 +83,8 @@ export interface PdfViewer {
   endVisiblePage: number;
   /** Seite und Stelle darauf zu einer Stelle im Fenster, in Punkten der Seite; null vor dem Zeichnen. */
   getPageByCoords(x: number, y: number): { index: number; x: number; y: number } | null;
+  /** Die Anmerkung unter dem letzten Klick oder Tipp, falls eine; dasselbe Objekt wie `mouseDownAnnot`. */
+  getPageAnnotByMouse(): PdfDocument["mouseDownAnnot"];
   /** Was nach dem nächsten Zeichnen laufen soll, etwa ein zurückgestellter Klick (pdf-paint.ts). */
   onAfterPaintCallback: Array<() => void>;
   /** Ruft das nach jedem Zeichnen ab. */
