@@ -72,11 +72,27 @@ const unescapeXml = (text: string): string =>
     .replace(/&#x([\da-f]+);/gi, (_, code: string) => String.fromCodePoint(Number.parseInt(code, 16)))
     .replace(/&amp;/g, "&");
 
+/** Die Tags von <w:del>, je bis zum nächsten "<", denn im Namen des Autors darf ein ">" stehen. */
+const DELETION = /(<\/?w:del(?=[\s/>])[^<]*)/;
+
+/** Ob ein Tag für sich steht (<w:del/>), ohne auf ein "/>" im Wert eines Attributs hereinzufallen. */
+const isEmptyTag = (tag: string): boolean => /^[^>]*\/>/.test(tag.replace(/"[^"]*"|'[^']*'/g, ""));
+
 /**
- * Gelöschtes samt Bindestrichen und Tabulatoren darin, ohne Ende bis zum Schluss; ein leeres <w:del/> meint nur
- * die Absatzmarke. Die Attribute werden ganz gelesen, denn im Namen des Autors darf ein ">" stehen.
+ * Lässt Gelöschtes samt Bindestrichen und Tabulatoren darin weg, ohne Ende bis zum Schluss; ein leeres
+ * <w:del/> meint nur die Absatzmarke.
  */
-const DELETED = /<w:del(?=[\s>])(?:[^<>"']|"[^"<]*"|'[^'<]*')*(?<!\/)>[\s\S]*?(?:<\/w:del>|$)/g;
+const withoutDeleted = (xml: string): string => {
+  const open: string[] = [];
+  // Jedes zweite Stück ist ein Tag, denn DELETION steht in einer Gruppe.
+  const kept = xml.split(DELETION).filter((piece, index) => {
+    if (index % 2 === 0) return open.length === 0;
+    if (piece.startsWith("</")) open.pop();
+    else if (!isEmptyTag(piece)) open.push(piece);
+    return false;
+  });
+  return kept.join("");
+};
 
 /** Was als leeres Element im Text steht. */
 const CHARACTERS: Record<string, string> = { tab: "\t", br: "\n", cr: "\n", noBreakHyphen: "-" };
@@ -104,7 +120,7 @@ type Table = { rows: string[][]; cell: string[] | null };
 
 /** The blocks of one part (document.xml, a header, a footer); `headings` from `headingStyles`. */
 export const blocksOf = (part: string, headings: Map<string, number> = new Map()): DocxBlock[] => {
-  const xml = part.replace(DELETED, "");
+  const xml = withoutDeleted(part);
   const blocks: DocxBlock[] = [];
   const tables: Table[] = [];
   const fields = fieldCodes();
