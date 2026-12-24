@@ -294,7 +294,18 @@ export const createJournal = (
       attempt("loading", () => {
         loaded = loadAll(db, now, maxAge, loadBudget);
       });
-      for (const { session, storedAt } of loaded.open) written.set(session.fileId, rowOf(session, storedAt));
+      for (const { session, storedAt } of loaded.open) {
+        written.set(session.fileId, rowOf(session, storedAt));
+        // Alle sind gegangen, auch in der Datenbank: Wer nicht zurückkommt, dem fehlt, was ab jetzt
+        // dazukommt, und zählte sonst nach dem nächsten Neustart wieder als ganz (`restoredOf`).
+        attempt("recording the departures of a restart", () =>
+          db
+            .update(collabSessionIds)
+            .set({ leftAt: session.changes.length })
+            .where(and(eq(collabSessionIds.fileId, session.fileId), isNull(collabSessionIds.leftAt)))
+            .run(),
+        );
+      }
       return loaded;
     },
 

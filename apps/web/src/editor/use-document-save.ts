@@ -68,7 +68,14 @@ export const useDocumentSave = <S extends CoreState>(
     return stored;
   }, [saveOnce]);
 
-  const ready = !readOnly && state.status === "ready" && state.document.connected;
+  // Ein Fehler aus der Zeit ohne Verbindung sagt nichts mehr: Der Editor ist zurück, und was noch zu
+  // speichern ist, speichert er gleich. Lehnt der Server wieder ab, steht es wieder da.
+  const { connected } = state.document;
+  useEffect(() => {
+    if (connected) setFailure(null);
+  }, [connected]);
+
+  const ready = !readOnly && state.status === "ready" && connected;
   const delay = autosaveDelay(state.session, state.document.modified);
   const wait = delay === null ? null : failure ? AUTOSAVE_DELAY.fallback : delay;
 

@@ -80,21 +80,22 @@ export const startAfter = (
   return session;
 };
 
-/** Eine Sitzung, deren Änderungen eine Version ganz hält und an der niemand teilnimmt. */
-const isWaitingSaved = (session: Session): boolean =>
-  session.participants.length === 0 && session.changes.length > 0 && !hasUnsavedChanges(session);
-
 /**
  * Ob die Kopie eines Speicherns sicher alt ist: Eine Sitzung an einer anderen Version ist offen, oder
  * die, aus der sie kommt, endete mit gespeichertem Protokoll (`last`). Ohne beides (die Sitzung
  * endete vor mehr als einer Stunde und der Server startete neu, oder die lokale App ohne Journal
  * startete neu) kann die Kopie des Editors die einzige seiner Änderungen sein.
  *
- * Alt ist sie auch, wenn die offene Sitzung ganz gespeichert ist und niemand teilnimmt, also nach
- * einem Neustart auf ihre Editoren wartet: Der Kopie kann eine Änderung fehlen, oder sie hält
- * Ungesendetes, das nicht im Protokoll steht. Erst wer in die Sitzung zurückkommt, speichert wieder.
+ * Alt ist sie auch, wenn die offene Sitzung ganz gespeichert ist und nach einem Neustart noch auf ihre
+ * Editoren wartet (`awaiting`): Der Kopie kann eine Änderung fehlen, oder sie hält Ungesendetes, das
+ * nicht im Protokoll steht. Sobald jemand teilnimmt, der bearbeiten darf, zählt ihr Index wie sonst.
  */
-export const isOld = (open: Session | undefined, last: Ended | undefined, save: SessionSave): boolean =>
+export const isOld = (
+  open: Session | undefined,
+  last: Ended | undefined,
+  awaiting: boolean,
+  save: SessionSave,
+): boolean =>
   open
-    ? open.baseVersion !== save.baseVersion || isWaitingSaved(open)
+    ? open.baseVersion !== save.baseVersion || (awaiting && !hasUnsavedChanges(open))
     : last?.baseVersion === save.baseVersion;

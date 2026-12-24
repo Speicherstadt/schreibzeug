@@ -77,7 +77,7 @@ export const NOT_RECORDED = "The change could not be stored on the server. Downl
  * with the first connection to a file, at the file's newest version, and ends with the last one,
  * unless its log holds changes no stored version has: then it waits for the next connection, which
  * opens the same version, replays them and saves them (or, after a lost connection, restores),
- * unless a newer version was stored meanwhile.
+ * unless a newer version was stored meanwhile. After a restart every open session waits (`awaiting`).
  * Messages are handled one at a time per process, which keeps the order of the change log.
  */
 export const createHub = ({
@@ -105,15 +105,28 @@ export const createHub = ({
   const ended = new Map<string, Ended>();
   /** How many sessions each file has had in this process: which one a session is. */
   const generations = new Map<string, number>();
+  /**
+   * Die Dateien, deren Sitzung seit einem Neustart auf ihre Editoren wartet: Noch niemand, der
+   * bearbeiten darf, nimmt teil. So lange endet sie nicht vor ihrer Wartezeit, auch wenn jemand nur
+   * hineinschaut, und ganz gespeichert nimmt sie kein Speichern an (restart.ts `isOld`).
+   */
+  const awaiting = new Set<string>();
 
   const membersOf = (fileId: string) =>
     [...connections.entries()].filter(([, connection]) => connection.fileId === fileId);
 
+  /**
+   * Was andere auslösen, bekommt nur, wer teilnimmt. Eine mit 4004 abgewiesene Engine übernimmt nichts
+   * mehr, lässt ihren Socket aber offen (docscoapi.js `_onDrop`): Zählte ihr Editor fremde Änderungen
+   * mit, speicherte er seine alte Kopie als eine, die sie hält. Unsere eigenen Nachrichten bekommen alle.
+   */
   const deliver = (fileId: string, from: string, out: Outgoing[]) => {
+    const taking = new Set(sessions.get(fileId)?.participants.map(({ connectionId }) => connectionId));
     for (const { to, message } of out) {
+      const own = String(message.type).startsWith("schreibzeug:");
       for (const [id, connection] of membersOf(fileId)) {
         const wanted = to === "all" || (to === "self" ? id === from : id !== from);
-        if (wanted) connection.send(message);
+        if (wanted && (to === "self" || own || taking.has(id))) connection.send(message);
       }
     }
   };
@@ -132,6 +145,7 @@ export const createHub = ({
       return;
     }
     sessions.set(fileId, result.session);
+    if (result.session.participants.some(({ view }) => !view)) awaiting.delete(fileId);
     deliver(fileId, from, result.out);
   };
 
@@ -158,6 +172,7 @@ export const createHub = ({
     sessions.delete(fileId);
     storedAt.delete(fileId);
     leftSinceChange.delete(fileId);
+    awaiting.delete(fileId);
     stopIdle(fileId);
     if (last) journal.end(fileId, last, now());
     else journal.forget(fileId);
@@ -175,20 +190,23 @@ export const createHub = ({
       if (!session || membersOf(fileId).length > 0) return;
       if (saving.has(fileId)) waitIdle(fileId);
       else if (hasUnsavedChanges(session)) end(fileId);
-      else settle(fileId);
+      else {
+        awaiting.delete(fileId);
+        settle(fileId);
+      }
     };
     idleTimers.set(fileId, setTimer(expire, idleMs));
   };
 
   /**
    * When the last person leaves, the session ends if a stored version holds its whole log and no
-   * save is under way (one that lands later would be the newest version, and may hold less).
-   * Otherwise it waits (`waitIdle`).
+   * save is under way (one that lands later would be the newest version, and may hold less), and it
+   * is not still waiting for its editors after a restart. Otherwise it waits (`waitIdle`).
    */
   const settle = (fileId: string) => {
     const session = sessions.get(fileId);
     if (!session || membersOf(fileId).length > 0) return;
-    if (hasUnsavedChanges(session) || saving.has(fileId)) {
+    if (hasUnsavedChanges(session) || saving.has(fileId) || awaiting.has(fileId)) {
       waitIdle(fileId);
       return;
     }
@@ -201,6 +219,7 @@ export const createHub = ({
   const startSession = (fileId: string, version: number): Session => {
     const last = ended.get(fileId);
     ended.delete(fileId);
+    awaiting.delete(fileId);
     generations.set(fileId, (generations.get(fileId) ?? 0) + 1);
     storedAt.set(fileId, version);
     leftSinceChange.set(fileId, []);
@@ -242,8 +261,10 @@ export const createHub = ({
   // begänne die nächste an der neuen Version, und ihre Editoren müssten das Dokument neu öffnen
   // (editor-core collab.ts `restarted`). Was nicht ins Budget passte, bleibt bis zum Ende seiner Wartezeit.
   const loaded = journal.load(now(), idleMs);
-  for (const fileId of restoreLoaded(loaded, { sessions, storedAt, leftSinceChange, ended, generations }))
+  for (const fileId of restoreLoaded(loaded, { sessions, storedAt, leftSinceChange, ended, generations })) {
+    awaiting.add(fileId);
     waitIdle(fileId);
+  }
   for (const unloaded of loaded.unloaded) setTimer(() => journal.discard(unloaded), idleMs);
 
   return {
@@ -317,7 +338,7 @@ export const createHub = ({
      * to be old. Until it is stored or abandoned, the file's session does not end.
      */
     begin: (fileId: string, save: SessionSave): boolean => {
-      if (isOld(sessions.get(fileId), ended.get(fileId), save)) return false;
+      if (isOld(sessions.get(fileId), ended.get(fileId), awaiting.has(fileId), save)) return false;
       saving.set(fileId, (saving.get(fileId) ?? 0) + 1);
       return true;
     },
