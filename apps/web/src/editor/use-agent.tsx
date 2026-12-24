@@ -26,14 +26,24 @@ export type AgentDeps = {
   kind: EditorKind;
   state: Pick<CoreState, "status">;
   readOnly: boolean;
-  /** Saves the document as a new version, as the save button does. */
-  save: () => Promise<unknown>;
+  /** Saves the document as a new version, as the save button does; resolves with whether it was stored. */
+  save: () => Promise<boolean>;
   /** Stores a new file beside the document (a PDF made from it); resolves with its name. */
   onCreateFile?: ((name: string, bytes: Uint8Array, type: string) => Promise<string>) | undefined;
   name: string;
 };
 
 const baseName = (name: string) => (name.lastIndexOf(".") > 0 ? name.slice(0, name.lastIndexOf(".")) : name);
+
+/**
+ * Die Änderung ist gemacht, aber keine Version: Der Assistent soll es wissen und sie nicht noch einmal
+ * machen. Der Editor speichert später von selbst, wenn es wieder geht (use-document-save.ts).
+ */
+const NOT_STORED: AgentOutcome = {
+  ok: false,
+  // i18n-ignore: a reply to the agent (data, see below)
+  text: "Die Änderung steht im offenen Dokument, ist aber nicht gespeichert: Das Speichern ist gescheitert. Mach sie nicht noch einmal; der Editor versucht das Speichern von selbst wieder, und die Person sieht den Grund in der Statuszeile.",
+};
 
 /**
  * An assistant's jobs for the open document (plan "MCP-Server", phase 4): the tab takes them over
@@ -91,8 +101,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
         command as AgentCommand,
       );
       // A change is stored right away, so it is a version of its own the person can go back to.
-      if (outcome.ok && command.type !== "outline") await save();
-      return outcome;
+      return outcome.ok && command.type !== "outline" && !(await save()) ? NOT_STORED : outcome;
     },
     [editor, kind, name, onCreateFile, save],
   );

@@ -180,7 +180,9 @@ it as an upload from the interface would (`POST /api/files`; `append_rows` saves
 
 Whatever changes an existing document runs where the engine is: in the browser tab that has the
 document open. The person sees the change and can undo it, and whoever is editing along
-gets it through the relay; it is saved right away as a new version.
+gets it through the relay; it is saved right away as a new version. If saving fails, the tool
+returns an error that says so: the change is in the open document but not stored, must not be made
+again, and the editor keeps trying to save it.
 
 ```
 MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent hub (src/agent/hub.ts)
