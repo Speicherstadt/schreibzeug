@@ -60,3 +60,19 @@ export const returnFocusToSheet = (win: CellWindow, api: CellEngineApi, phone: b
     if (!cellEditor()?.isTopLineActive) bar.isFocused = false;
   });
 };
+
+/**
+ * Die Formelleiste nimmt keine Eingabe an, solange die Engine nur ansehen lässt; lesen, markieren und kopieren
+ * geht weiter. Sie beginnt dann zwar keine Bearbeitung (cell/view/WorkbookView.js, `focus` mit `canEdit`), aber der
+ * getippte Text bliebe im Feld stehen (#483). `asc_setViewMode` ist der eine Weg dorthin: beim Öffnen und nach
+ * einer Trennung oder einem Fehler (common/apiBase.js, asc_coAuthoringDisconnect).
+ */
+export const lockFormulaBarInViewMode = (win: CellWindow, api: CellEngineApi): void => {
+  const bar = win.document.getElementById(FORMULA_INPUT_ID) as HTMLTextAreaElement | null;
+  if (!bar) return;
+  const setViewMode = api.asc_setViewMode;
+  api.asc_setViewMode = (isViewMode) => {
+    bar.readOnly = isViewMode;
+    setViewMode.call(api, isViewMode);
+  };
+};

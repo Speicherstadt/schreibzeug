@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { FORMULA_INPUT_ID, NAME_BOX_ID, returnFocusToSheet } from "../src/cell-focus";
+import {
+  FORMULA_INPUT_ID,
+  lockFormulaBarInViewMode,
+  NAME_BOX_ID,
+  returnFocusToSheet,
+} from "../src/cell-focus";
 import type { CellEngineApi, CellWindow } from "../src/engine-types";
 
 /**
@@ -28,4 +33,21 @@ it("leaves clicks alone while the spreadsheet loads", () => {
     field?.blur();
   }
   expect(thrown).toEqual([]);
+});
+
+it("lets the formula bar be written in only while the engine may edit", () => {
+  document.body.innerHTML = `<textarea id="${FORMULA_INPUT_ID}"></textarea>`;
+  const bar = document.querySelector("textarea");
+  const modes: boolean[] = [];
+  const api = {
+    asc_setViewMode: (isViewMode: boolean) => modes.push(isViewMode),
+  } as unknown as CellEngineApi;
+  lockFormulaBarInViewMode(window as unknown as CellWindow, api);
+  expect(bar?.readOnly).toBe(false);
+  // Wie die Engine selbst nach einem Fehler (common/apiBase.js asc_coAuthoringDisconnect).
+  api.asc_setViewMode(true);
+  expect(bar?.readOnly).toBe(true);
+  api.asc_setViewMode(false);
+  expect(bar?.readOnly).toBe(false);
+  expect(modes).toEqual([true, false]);
 });
