@@ -46,8 +46,9 @@ export const returnFocusToSheet = (win: CellWindow, api: CellEngineApi, phone: b
   // asc_IsFocus). Am Handy bekommt es den Fokus nach einer in die Formel getippten Zelle (cell/view/mobileTouch.js),
   // sonst nach einem Menü. Am Ende einer Bearbeitung ist `isOpened` schon vor `_setEditorFocus` false.
   document.addEventListener("focusin", ({ target }) => {
-    const { isOpened, isTopLineActive } = api.wb.cellEditor;
-    if (isOpened && isTopLineActive && target === api.getFocusElement()) bar.focus();
+    // Beim Laden holt sich die Engine den Fokus, bevor sie `wb` setzt (cell/api.js, WorkbookView.js).
+    const editor = (api.wb as CellEngineApi["wb"] | null)?.cellEditor;
+    if (editor?.isOpened && editor.isTopLineActive && target === api.getFocusElement()) bar.focus();
   });
   // Die Engine merkt sich den Fokus der Leiste und vergisst ihn nur durch eine Bearbeitung (CellEditorView.js).
   // Auf einer gesperrten Zelle beginnt keine; die nächste hielte sie sonst für eine in der Leiste und nähme nur das

@@ -110,11 +110,13 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
       win.document.getElementById(FORMULA_INPUT_ID)?.focus();
       return;
     }
+    // Das Blatt von vor dem Sprung: Ein Name kann nur dort gelten.
+    const sheet = api.wb.getWorksheet().model;
     api.asc_findCell(reference);
     // Ein vertippter Bezug bleibt zum Ändern stehen: Im Blatt überschriebe die nächste Eingabe die Zelle, die noch
     // ausgewählt ist. Gefragt wird nach dem Sprung, weil die Engine aus einem neuen Namen einen Bereich macht
     // (cell/view/WorksheetView.js findCell).
-    if (!win.AscCommonExcel.getRangeByRef(reference, api.wb.getWorksheet().model, true, true).length) {
+    if (!win.AscCommonExcel.getRangeByRef(reference, sheet, true, true).length) {
       box.select();
       return;
     }
