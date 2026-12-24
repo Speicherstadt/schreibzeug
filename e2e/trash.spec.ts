@@ -55,6 +55,32 @@ test.describe("trash", () => {
     await expect(page.getByRole("region", { name: "Papierkorb" })).toBeFocused();
   });
 
+  test("restores once, however often the button is pressed meanwhile", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Eins");
+    await rowAction(page, "Eins", "In den Papierkorb");
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await page.getByRole("link", { name: "Papierkorb", exact: true }).click();
+    let requests = 0;
+    let answer = () => {};
+    const pressed = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/restore", async (route) => {
+      requests += 1;
+      await pressed;
+      await route.continue();
+    });
+    const restore = page.getByRole("button", { name: "Eins wiederherstellen" });
+    await restore.focus();
+    await page.keyboard.press("Enter");
+    await expect(restore).toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Enter");
+    answer();
+    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    expect(requests).toBe(1);
+  });
+
   test.describe("when restoring fails", () => {
     const FAILED = "„Eins“ nicht wiederhergestellt: Gestört.";
 
@@ -97,6 +123,16 @@ test.describe("trash", () => {
       await expect(row(page, "Zwei")).toHaveCount(0);
       await expect(alert).toHaveCount(0);
       await expect(restore).toBeFocused();
+    });
+
+    test("takes the message away once the trash is emptied", async ({ page }, testInfo) => {
+      await openTrash(page, testInfo);
+      await page.getByRole("button", { name: "Eins wiederherstellen" }).click();
+      await expect(page.getByRole("alert")).toContainText(FAILED);
+      await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Papierkorb leeren" }).click();
+      await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+      await expect(page.getByRole("alert")).toHaveCount(0);
     });
 
     for (const scheme of ["light", "dark"] as const) {

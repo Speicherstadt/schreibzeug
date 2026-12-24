@@ -18,7 +18,7 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
   const restore = useFileMutation(() => commands.restore(node.id));
   const start = () => {
     if (restore.isPending) return;
-    // Before the request: once the list has refreshed, this row is gone.
+    // Vor der Anfrage: Ist die Liste neu geladen, gibt es diese Zeile nicht mehr.
     table.leaving(node.id);
     restore.mutateAsync([]).then(table.succeeded, (error) =>
       table.announce({
@@ -73,6 +73,8 @@ export const TrashPage = () => {
   const { queries, commands } = useFiles();
   const trash = useQuery(queries.trash());
   const [asked, setAsked] = useState<Asked | null>(null);
+  /** Wie oft geleert wurde: Die Tabelle fängt danach neu an, ohne die Meldung zu einem Eintrag von vorher. */
+  const [emptied, setEmptied] = useState(0);
   const section = useRef<HTMLElement>(null);
   const deleteOne = useFileMutation(commands.deleteForGood);
   const clear = useFileMutation(commands.emptyTrash);
@@ -82,11 +84,14 @@ export const TrashPage = () => {
     if (wanted === "all") {
       // Der Knopf ist solange gesperrt und geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
       // Nichts, auch wenn es scheitert.
-      clear.mutate([], { onSettled: () => section.current?.focus() });
+      clear.mutate([], {
+        onSuccess: () => setEmptied((times) => times + 1),
+        onSettled: () => section.current?.focus(),
+      });
       return;
     }
     const { node, table } = wanted;
-    // Before the request: once the list has refreshed, this row is gone.
+    // Vor der Anfrage: Ist die Liste neu geladen, gibt es diese Zeile nicht mehr.
     table.leaving(node.id);
     deleteOne.mutateAsync([node.id]).then(
       () => table.announce({ look: "shown", text: m.trash_page_deleted({ name: node.name }) }),
@@ -125,6 +130,7 @@ export const TrashPage = () => {
       {trash.isError && <PageMessage tone="error">{messageOf(trash.error)}</PageMessage>}
       {trash.data && (
         <NodeTable
+          key={emptied}
           nodes={trash.data}
           openable={false}
           actions={(node) => (
