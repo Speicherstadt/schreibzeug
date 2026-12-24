@@ -57,14 +57,20 @@ const fail = (error: AuthError): never => {
 const UNSURE = "UNSURE";
 
 /**
- * Warum ein neues Passwort nicht bestätigt ist, zum Werfen. Kam keine Antwort vom Server (die Verbindung riss ab, oder ein
- * Proxy antwortete für ihn mit 502 bis 504), kann es trotzdem schon gelten. War der Browser beim Absenden
- * offline, ging nichts hinaus. `unsure` sagt, wie man herausfindet, was gilt.
+ * Warum ein neues Passwort nicht bestätigt ist, zum Werfen. Kam keine Antwort vom Server (die Verbindung riss ab,
+ * oder ein Proxy antwortete für ihn mit 502 bis 504), kann es trotzdem schon gelten; `unsure` sagt, wie man
+ * herausfindet, was gilt. War der Browser beim Absenden offline und kam nichts zurück, ging nichts hinaus.
+ *
+ * Auch ohne Sitzung kann es gelten: Reißt eine offen gehaltene Verbindung ab, sendet Chromium die Anfrage von
+ * selbst noch einmal. Die erste setzte das Passwort und beendete die Sitzung, zu sehen ist nur das 401 der zweiten.
  */
 export const passwordFailure = (error: AuthError | null, online: boolean, unsure: () => string): Error => {
+  if (error?.status === UNAUTHORIZED)
+    return new Error(m.account_password_signed_out(), { cause: error.code });
   const answered = error !== null && (error.status <= 500 || Boolean(error.code));
   if (answered) return new Error(accountMessage(error), { cause: error.code });
-  return online ? new Error(unsure(), { cause: UNSURE }) : new Error(m.client_unreachable());
+  const wentOut = online || error !== null;
+  return wentOut ? new Error(unsure(), { cause: UNSURE }) : new Error(m.client_unreachable());
 };
 
 /** Sendet ein neues Passwort; ohne Antwort wirft Better Auths Client den TypeError von `fetch`. */
