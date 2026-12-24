@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { makeSelfSigned, readIdentity, type SigningIdentity } from "@schreibzeug/pdf-sign";
 import type { SigningConfig } from "../config";
 
@@ -37,6 +38,17 @@ const loadConfigured = async ({ p12, password }: SigningConfig): Promise<Loaded>
   };
 };
 
+/**
+ * Die Datei, die ein zweiter Server im selben Augenblick angelegt hat. Vielleicht schreibt er noch:
+ * Lesbar ist sie erst ganz, also bis zu zwei Sekunden darauf warten.
+ */
+const readOther = async (file: string, attempts = 40): Promise<Uint8Array> => {
+  const bytes = new Uint8Array(await readFile(file));
+  if (attempts === 0 || (await readIdentity(bytes, NO_PASSWORD)).ok) return bytes;
+  await setTimeout(50);
+  return readOther(file, attempts - 1);
+};
+
 const readOrMake = async (file: string, now: Date): Promise<Uint8Array> => {
   try {
     return new Uint8Array(await readFile(file));
@@ -45,8 +57,13 @@ const readOrMake = async (file: string, now: Date): Promise<Uint8Array> => {
   }
   const made = makeSelfSigned(NAME, NO_PASSWORD, now);
   await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, made, { mode: 0o600, flag: "wx" });
-  return made;
+  try {
+    await writeFile(file, made, { mode: 0o600, flag: "wx" });
+    return made;
+  } catch (error) {
+    if (codeOf(error) !== "EEXIST") throw error;
+    return readOther(file);
+  }
 };
 
 export const loadSigningIdentity = async (
@@ -55,7 +72,10 @@ export const loadSigningIdentity = async (
   now: Date,
 ): Promise<Loaded> => {
   if (configured) return loadConfigured(configured);
-  const read = await readIdentity(await readOrMake(join(dataDir, SIGNING_FILE), now), NO_PASSWORD);
+  const bytes = await readOrMake(join(dataDir, SIGNING_FILE), now).catch((error: unknown) => codeOf(error));
+  if (typeof bytes === "string")
+    return { ok: false, error: `${SIGNING_FILE} in the data folder cannot be read or made (${bytes}).` };
+  const read = await readIdentity(bytes, NO_PASSWORD);
   if (read.ok) return read;
   return {
     ok: false,
