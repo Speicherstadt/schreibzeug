@@ -7,6 +7,7 @@ import {
   createFolder,
   downloadWithName,
   expectEditorReady,
+  openDocument,
   openOwnFolder,
   rename,
   row,
@@ -272,6 +273,42 @@ test.describe("files", () => {
     await expectEditorReady(page, errors);
     const list = await (await page.request.get(`/api/files/${fileId}/versions`)).json();
     expect(list[0]).toMatchObject({ number: 3, author: { name: "Anna Berger", token: false } });
+  });
+
+  test("a copy that fails in the editor says so, naming the file and why", async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await openDocument(page, "hello.docx", errors);
+    const unhandled: string[] = [];
+    page.on("pageerror", (error) => unhandled.push(error.message));
+    await page.route("**/api/files/*/copy", (route) => route.abort("connectionrefused"));
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Kopie erstellen" }).click();
+    await expect
+      .soft(page.getByTestId("editor-notice"))
+      .toHaveText("Kopie von „hello.docx“ fehlgeschlagen: Der Server ist nicht erreichbar.", {
+        timeout: 3_000,
+      });
+    expect(unhandled).toEqual([]);
+  });
+
+  test("restoring in the version view is named once, and what it does is its description", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    const fileId = await row(page, "hello.docx").getAttribute("data-id");
+    const saved = await page.request.put(`/api/files/${fileId}/content`, { data: await readFile(helloDocx) });
+    expect(saved.ok()).toBe(true);
+    await page.goto(`/edit/${fileId}?version=1`);
+    const restore = page
+      .getByRole("region", { name: "Ältere Version" })
+      .getByRole("button", { name: /^Wiederherstellen/ });
+    await expect(restore).toHaveAccessibleName("Wiederherstellen");
+    await expect(restore).toHaveAccessibleDescription(
+      "Legt eine neue Version mit diesem Inhalt an; die übrigen bleiben.",
+    );
   });
 
   test("the version view says where it is, marks the shown version and finds its way out", async ({
