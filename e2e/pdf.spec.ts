@@ -143,6 +143,49 @@ test("keeps every key typed into a form field while the app saves on its own", a
   expect(engineErrors(errors)).toEqual([]);
 });
 
+/** Legt ein Textfeld an und klickt hinein, damit die Tasten an die Engine gehen. */
+const addTextBox = async (page: Page) => {
+  await tool(page, "Textfeld").click();
+  // Es liegt mitten im sichtbaren Teil der Seite (pdf/src/document.js AddFreeTextAnnot).
+  const box = await page.getByTestId("engine-frame").boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  const top = await onPage(page, 595 / 2, 842);
+  await page.mouse.click(top.x, (top.y + box.y + box.height) / 2);
+};
+
+/** Der Text der Textfelder auf der ersten Seite der gespeicherten Datei. */
+const storedTextBoxes = async (page: Page, fileId: string) =>
+  annotations(await storedPdf(page, fileId), 0)
+    .filter(({ subtype }) => subtype === "FreeText")
+    .map(({ contents }) => contents);
+
+test("keeps every key typed into a text box while the app saves on its own", async ({ page }, testInfo) => {
+  const { errors, fileId } = await openFormular(page, testInfo);
+  const text = "Anna Berger, Musterstrasse 12, 20457 Hamburg";
+
+  await addTextBox(page);
+  // Im selben Tempo wie im Formularfeld oben.
+  await page.keyboard.type(text, { delay: 150 });
+  // Solange getippt wird, speichert die App nicht von selbst.
+  expect(await storedTextBoxes(page, fileId)).toEqual([]);
+
+  const beside = await onPage(page, 500, 800);
+  await page.mouse.click(beside.x, beside.y);
+  await expect
+    .poll(() => storedTextBoxes(page, fileId), { timeout: 30_000, intervals: [1_000] })
+    .toEqual([text]);
+  expect(engineErrors(errors)).toEqual([]);
+});
+
+test("„Speichern“ stores a text box while someone still types into it", async ({ page }, testInfo) => {
+  const { errors, fileId } = await openFormular(page, testInfo);
+  await addTextBox(page);
+  await page.keyboard.type("Bitte prüfen");
+  await save(page);
+  expect(await storedTextBoxes(page, fileId)).toEqual(["Bitte prüfen"]);
+  expect(engineErrors(errors)).toEqual([]);
+});
+
 test("removes a page, but never the last one", async ({ page }, testInfo) => {
   const { errors, fileId } = await openFormular(page, testInfo);
 
