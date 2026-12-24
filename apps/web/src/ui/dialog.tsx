@@ -65,7 +65,7 @@ export const Dialog = ({
     >
       {open && (
         <div className="flex flex-col gap-4 p-5">
-          <h2 className="m-0 text-base font-semibold">{title}</h2>
+          <h2 className="m-0 break-words text-base font-semibold">{title}</h2>
           {children}
         </div>
       )}

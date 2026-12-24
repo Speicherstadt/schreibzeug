@@ -14,7 +14,7 @@ import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { CopyLine } from "../ui/copy-line";
 import { useFocusLater } from "../ui/use-focus-later";
 import { type AccountAction, AccountRow } from "./account-row";
-import { DeleteAccountDialog, type DeletePlan, planFor } from "./delete-account-dialog";
+import { DeleteAccountDialog, type DeletePlan, planFor, useDeleteAccount } from "./delete-account-dialog";
 
 /** Was gleich oder nach einer Rückfrage läuft; das Löschen fragt in einem eigenen Dialog. */
 type Chosen = { entry: ManagedAccount; action: Exclude<AccountAction, { kind: "delete" }> };
@@ -90,6 +90,32 @@ const Failure = ({ error }: { error: Error | null }) =>
     </p>
   );
 
+const AccountList = ({
+  list,
+  me,
+  busy,
+  act,
+}: {
+  list: ManagedAccount[];
+  me: string;
+  busy: boolean;
+  act: (entry: ManagedAccount, action: AccountAction) => void;
+}) => (
+  <ul className="m-0 flex list-none flex-col p-0">
+    {list.map((entry) => {
+      const lastAdmin = entry.role === "admin" && !entry.locked && activeAdmins(list) <= 1;
+      return (
+        <AccountRow
+          key={entry.id}
+          entry={entry}
+          state={{ self: entry.id === me, lastAdmin, busy }}
+          act={(action) => act(entry, action)}
+        />
+      );
+    })}
+  </ul>
+);
+
 /**
  * Die Konten des Servers, nur für Admins (#153): sperren und entsperren, löschen, die Admin-Rolle
  * weitergeben, einen Link zum Zurücksetzen des Passworts erzeugen, den der Admin selbst weitergibt.
@@ -121,7 +147,7 @@ export const AccountsSection = () => {
     onSuccess: (_value, chosen) => setSaid(doneText(chosen)),
     onSettled: refresh,
   });
-  const deleted = ({ id, name }: ManagedAccount) => {
+  const remove = useDeleteAccount(({ id, name }) => {
     // Das eigene Konto gibt es nicht mehr: Abmelden räumt das Cookie weg und führt zur Anmeldung.
     if (id === me.id) return void signOut();
     // Die Zeile geht mit der Liste; der Fokus bliebe sonst im Nichts.
@@ -129,7 +155,7 @@ export const AccountsSection = () => {
     setDeleting(null);
     setSaid(m.accounts_section_deleted_done({ name }));
     refresh();
-  };
+  });
   /** Der Fokus geht zurück an das Menü der Zeile, aus dem der Link kam, nicht an die Seite. */
   const closeLink = (email: string) => {
     section.current
@@ -138,12 +164,14 @@ export const AccountsSection = () => {
     setLink(null);
   };
   const act = (entry: ManagedAccount, action: AccountAction) => {
-    if (action.kind === "delete") return setDeleting(planFor(entry));
+    if (action.kind === "delete") {
+      remove.reset();
+      return setDeleting(planFor(entry));
+    }
     const chosen = { entry, action };
     if (confirmationOf(chosen, entry.id === me.id)) setAsking(chosen);
     else run.mutate(chosen);
   };
-  const admins = activeAdmins(list.data ?? []);
   return (
     <section
       ref={section}
@@ -162,25 +190,14 @@ export const AccountsSection = () => {
       </p>
       <Failure error={run.error} />
       <Failure error={list.error} />
+      {/* Solange der Dialog offen ist, steht der Fehler darin. */}
+      <Failure error={deleting ? null : remove.error} />
       {link && <LinkBox name={link.name} link={link.link} onClose={() => closeLink(link.email)} />}
       {list.isPending && (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_loading()}</p>
       )}
       {list.data && (
-        <ul className="m-0 flex list-none flex-col p-0">
-          {list.data.map((entry) => {
-            const self = entry.id === me.id;
-            const lastAdmin = entry.role === "admin" && !entry.locked && admins <= 1;
-            return (
-              <AccountRow
-                key={entry.id}
-                entry={entry}
-                state={{ self, lastAdmin, busy: run.isPending }}
-                act={(action) => act(entry, action)}
-              />
-            );
-          })}
-        </ul>
+        <AccountList list={list.data} me={me.id} busy={run.isPending || remove.isPending} act={act} />
       )}
       <ConfirmDialog
         asked={asking && confirmationOf(asking, asking.entry.id === me.id)}
@@ -194,8 +211,8 @@ export const AccountsSection = () => {
         plan={deleting}
         recipients={(list.data ?? []).filter(({ id, locked }) => id !== deleting?.entry.id && !locked)}
         self={deleting?.entry.id === me.id}
+        remove={remove}
         onChange={setDeleting}
-        onDeleted={deleted}
       />
     </section>
   );

@@ -1,6 +1,7 @@
 import type { AccountContents, DeleteAccount, ManagedAccount } from "@schreibzeug/files-api";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
+import { accountKeys } from "../api/accounts";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
@@ -142,33 +143,43 @@ const consequenceOf = (self: boolean, provider: string | undefined): string =>
   ].join(" ");
 
 /**
+ * Löscht ein Konto. Der Aufruf gehört der Seite, nicht dem Dialog: Wer ihn vor der Antwort schließt,
+ * erfährt sonst nicht, dass es gescheitert ist. Danach zählt der Dialog neu, denn es können andere
+ * Dateien geworden sein (apps/server src/accounts/delete.ts).
+ */
+export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => void) => {
+  const { accounts } = useFiles();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ entry, files }: { entry: ManagedAccount; files: DeleteAccount["files"] }) =>
+      accounts.remove(entry.id, files),
+    onSuccess: (_value, { entry }) => onDeleted(entry),
+    onError: (_error, { entry }) =>
+      queryClient.invalidateQueries({ queryKey: accountKeys.contents(entry.id) }),
+  });
+};
+
+/**
  * Fragt vor dem Löschen eines Kontos (#153): nennt die Zahl der Dateien und der Unterschriften-Vorgänge
- * und bietet das Übertragen zuerst an. Bleibt bei einem Fehler offen; sind es inzwischen andere
- * Dateien, zählt er neu (apps/server src/accounts/delete.ts).
+ * und bietet das Übertragen zuerst an. Bleibt bei einem Fehler offen.
  */
 export const DeleteAccountDialog = ({
   plan,
   recipients,
   self,
+  remove,
   onChange,
-  onDeleted,
 }: {
   /** Leer: geschlossen. */
   plan: DeletePlan | null;
   /** An wen die Dateien gehen können: alle anderen Konten, die nicht gesperrt sind. */
   recipients: ManagedAccount[];
   self: boolean;
+  remove: ReturnType<typeof useDeleteAccount>;
   onChange: (plan: DeletePlan | null) => void;
-  onDeleted: (entry: ManagedAccount) => void;
 }) => {
   const { accounts, info } = useFiles();
   const contents = useQuery({ ...accounts.contents(plan?.entry.id ?? ""), enabled: plan !== null });
-  const remove = useMutation({
-    mutationFn: ({ entry, files }: { entry: ManagedAccount; files: DeleteAccount["files"] }) =>
-      accounts.remove(entry.id, files),
-    onSuccess: (_value, { entry }) => onDeleted(entry),
-    onError: () => contents.refetch(),
-  });
   const files = plan && requestOf(plan, contents.data);
   const error = remove.error ?? contents.error;
   return (
@@ -182,20 +193,13 @@ export const DeleteAccountDialog = ({
       }
       wide
       ready={files !== null && !remove.isPending && !contents.isFetching}
-      onCancel={() => {
-        remove.reset();
-        onChange(null);
-      }}
+      failure={error ? messageOf(error) : undefined}
+      onCancel={() => onChange(null)}
       onConfirm={() => plan && files && remove.mutate({ entry: plan.entry, files })}
     >
       {!contents.isError && <Contents contents={contents.data} />}
       {plan && contents.data && contents.data.files > 0 && (
         <FilesChoice plan={plan} contents={contents.data} recipients={recipients} onChange={onChange} />
-      )}
-      {error && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {messageOf(error)}
-        </p>
       )}
     </ConfirmDialog>
   );
