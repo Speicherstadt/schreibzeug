@@ -43,7 +43,8 @@ export const SearchPage = ({ term }: { term: string }) => {
         {results.isError ? "" : searchStatus({ searchable, loading, count: found?.length })}
       </p>
       {searchable && results.isError && <PageMessage tone="error">{messageOf(results.error)}</PageMessage>}
-      {hits && hits.length > 0 && (
+      {/* Auch ohne Treffer: Ging der letzte gerade weg, sind Fokus und Bestätigung in der Tabelle. */}
+      {hits && (
         <div
           data-testid="search-results"
           aria-busy={loading}
@@ -53,7 +54,7 @@ export const SearchPage = ({ term }: { term: string }) => {
             nodes={hits}
             actions={(node) => <NodeActions node={node} renamable={renamableHere(node)} />}
             detail={(node) => <Place text={placeOf(node, labels)} />}
-            empty={null}
+            empty={m.search_page_no_name({ term: trimmed })}
             list="search"
           />
         </div>

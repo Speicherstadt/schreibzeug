@@ -140,4 +140,19 @@ test.describe("search", () => {
     await page.getByRole("link", { name: "Steuer 2026", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Steuer 2026");
   });
+
+  test("keeps the focus at the list when its last hit goes to the trash", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Lieferschein");
+    await page.goto("/search?q=lieferschein");
+    await page.getByRole("button", { name: "Aktionen für Lieferschein" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "In den Papierkorb" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("search-status")).toHaveText("Nichts gefunden.");
+    await expect(page.getByTestId("node-table-empty")).toBeFocused();
+    await expect(page.getByTestId("node-table-empty")).toHaveText("Kein Name enthält „lieferschein“.");
+    // Die Bestätigung steht in der Zeile über der Tabelle und ginge sonst mit ihr verloren.
+    await expect(page.getByTestId("node-table-status")).toContainText("Lieferschein");
+  });
 });

@@ -713,6 +713,7 @@
   "search_page_count_other": "{count} results",
   "search_page_limit": "Only the first {count} results. A more precise term narrows them down.",
   "search_page_empty": "Nothing found.",
+  "search_page_no_name": "No name contains “{term}”.",
   "role_select_edit": "Can edit",
   "role_select_view": "Can view",
   "share_dialog_title": "Share {name}",

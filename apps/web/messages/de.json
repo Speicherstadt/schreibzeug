@@ -713,6 +713,7 @@
   "search_page_count_other": "{count} Treffer",
   "search_page_limit": "Nur die ersten {count} Treffer. Ein genauerer Begriff grenzt ein.",
   "search_page_empty": "Nichts gefunden.",
+  "search_page_no_name": "Kein Name enthält „{term}“.",
   "role_select_edit": "Darf bearbeiten",
   "role_select_view": "Darf ansehen",
   "share_dialog_title": "{name} teilen",
