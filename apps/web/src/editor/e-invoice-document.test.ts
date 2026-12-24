@@ -35,4 +35,16 @@ describe("an invoice read from a .docx", () => {
     const field = `${char("begin")}${format}${char("separate")}<w:t>50,00 €</w:t>${char("end")}`;
     expect((await draftWithPrice(field)).lines[0]?.unitPrice).toBe(5000);
   });
+
+  it.each([
+    ["-1", "<w:t>50,00 €</w:t>", "<w:t>-50,00 €</w:t>"],
+    ["1", "<w:noBreakHyphen/><w:t>50,00 €</w:t>", "<w:noBreakHyphen/><w:t>50,00 €</w:t>"],
+  ])("reads the result of a formula, not the field it multiplies by %s", async (factor, value, result) => {
+    const char = (type: string) => `<w:fldChar w:fldCharType="${type}"/>`;
+    const code = (text: string) => `<w:instrText>${text}</w:instrText>`;
+    const inner = `${char("begin")}${code("MERGEFIELD Betrag")}${char("separate")}${value}${char("end")}`;
+    const formula = `${char("begin")}${code("=")}${inner}${code(`* ${factor}`)}`;
+    const field = `${formula}${char("separate")}${result}${char("end")}`;
+    expect((await draftWithPrice(field)).lines[0]?.unitPrice).toBe(-5000);
+  });
 });

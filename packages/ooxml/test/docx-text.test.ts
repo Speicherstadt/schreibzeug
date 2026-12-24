@@ -117,7 +117,7 @@ describe("docx text", () => {
         "50,00 €",
       );
     }
-    const quoted = deleted.replace("<w:del>", `<w:del w:author='A>B "C"'>`);
+    const quoted = deleted.replace("<w:del>", `<w:del w:author='A/>B "C"'>`);
     expect(textOf(`${quoted}<w:r><w:t>50,00 €</w:t></w:r>`)).toBe("50,00 €");
     // Fehlt das Ende, ist alles Weitere gelöscht.
     expect(textOf(`<w:r><w:t>50,00 €</w:t></w:r>${deleted.replace("</w:del>", "")}`)).toBeUndefined();
