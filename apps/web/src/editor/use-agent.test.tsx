@@ -111,6 +111,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => {
+  vi.useRealTimers();
   await act(async () => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
@@ -280,6 +281,21 @@ describe("a job whose time is up", () => {
       await click("Erlauben");
       expect(replaced).toEqual(["Zwei"]);
     });
+
+  it("is not done with a late consent when the withdrawal never came through", async () => {
+    // Das Netz war weg, und der Browser hält den WebSocket noch für offen: weder `withdraw` noch `close`.
+    vi.useFakeTimers();
+    const replaced = await opened();
+    await send("1", "Eins");
+    // Die Frist des Servers (apps/server/src/agent/hub.ts).
+    await act(async () => void (await vi.advanceTimersByTimeAsync(119_000)));
+    expect(isAsking()).toBe(true);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2_000)));
+    vi.useRealTimers();
+    await click("Erlauben");
+    expect(replaced).toEqual([]);
+    expect(isAsking()).toBe(false);
+  });
 
   it("is not done once the document is closed, even with a late consent", async () => {
     const replaced = await opened();
