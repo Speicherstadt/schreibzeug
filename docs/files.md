@@ -144,13 +144,18 @@ and the direction; its button shows the order (“Size ↓”).
 At the end of a row, *Share* is a button of its own for the owner on a server; everything else is in the menu
 “…”, as far as the role allows: *Download* (the newest version in its format) and *Make a copy*
 (`POST /files/:id/copy`, below) for anyone who may look at a file, then *Rename*, *Move*,
-*Versions* and *Move to the trash*. A folder is neither downloaded nor copied. A line above the list
+*Versions* and *Move to the trash*. In the trash a row has two buttons instead, *Restore* and *Delete
+for good*. A folder is neither downloaded nor copied. A line above the list
 names the copy, and says when it went into the user's own files because they may not add to the
-folder; moving to the trash is confirmed there too, and the focus goes on to the next row. A
-failed copy, download, move to the trash or restore from it shows there as an alert naming the
-file, until it is closed, an action of a row succeeds or another folder is opened. With a mouse the
-buttons of a row show on hover and focus; on a touch screen they are always there. The menu of a row near the bottom of the window opens
-upwards.
+folder; moving to the trash and deleting for good are confirmed there too. When a row leaves the list
+this way or by being restored, the focus goes on to the next row.
+
+A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
+alert naming the entry, which stays in view while the list scrolls. It goes when it is closed, an
+action of a row started after it succeeds, the trash is emptied or another folder is opened.
+
+With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
+The menu of a row near the bottom of the window opens upwards.
 
 ## Search { #search }
 
@@ -421,8 +426,10 @@ what `/storage` counts, `units.test.ts` the settings, names and small helper fun
 Templates: `apps/web/src/files/templates.test.ts` (which files count, the names) and
 `e2e/templates.spec.ts` (a file from a built-in and from your own template, opened in its
 editor). `e2e/files.spec.ts` goes through the file list the way a person does.
-Deleting for good: `apps/server/test/trash.test.ts` (who may, what goes and what stays, very deep
-folders, the time limit) and `e2e/trash.spec.ts` (the question, the focus, emptying).
+The trash: `apps/server/test/trash.test.ts` (deleting for good: who may, what goes and what stays,
+very deep folders, the time limit) and `e2e/trash.spec.ts` (the question, the focus, emptying, a
+restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus with
+a long list and several requests at once.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
 of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit).
