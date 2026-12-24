@@ -410,10 +410,6 @@ web-apps (`documenteditor/mobile` `Main.jsx`; `common/apiBase.js` `isMobileVersi
   `showKeyboard()` turns on when the finger lifts (`word/Drawing/mobileTouchManager.js`); without the
   mode the keyboard opened and closed again right away. So on a phone `keepFocusOnClick` (`src/frame.ts`)
   leaves finger taps to the engine and only focuses for mouse and pen.
-- After a long press that moves a little, the engine asks where the selection is, to place a menu. Form
-  fields (selected while they are open), notes, markers and redactions of a PDF have no place, and the
-  engine failed and only showed the PDF from then on; `src/pdf-selection.ts` answers "none" for them, so
-  it takes the cursor's place (`common/Scrolls/mobileTouchManagerBase.js` `GetContextMenuPosition`).
 - The loop draws every frame (`common/Drawings/WorkEvents.js` `isUseInterval`).
 - Charts and shapes are easier to hit with a finger, you can zoom out to the whole page,
   and the spreadsheet's cell editing opens and closes the keyboard itself (`cell/view/CellEditorView.js`).
@@ -986,6 +982,14 @@ saved:
   `applyCompiledChangesPdf`). That is the Document Server's `savefromorigin` (`word/api.js`
   `_downloadAs`), done in the browser. `createConverter().applyPdfChanges(original, changes,
   media)` requests it.
+
+After a long press that moves a little, on a phone or a tablet, the engine asks for the bounds of the
+selection to place a menu (`common/Scrolls/mobileTouchManagerBase.js` `GetContextMenuPosition`). It
+computes them from each selected object's matrix (`common/Drawings/CommonController.js`
+`getSelectedObjectsBounds`). Form fields (selected while they are open), notes, markers and redactions
+have none, and the uncaught error left the PDF view-only (`common/apiBase.js`
+`sendUnhandledError`). So `src/pdf-selection.ts` answers “none” for them, and the engine keeps the
+position it had before: in an open field, the cursor's.
 
 `e2e/pdf-engine.spec.ts` checks this contract below the app: it opens `test-files/formular.pdf` in
 the host page, rotates a page, removes one, fills in a field, saves via the worker, opens the
