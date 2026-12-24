@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { relateComments } from "../src";
+import { MAX_UNZIPPED_BYTES, relateComments } from "../src";
 
 const TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const relationships = (inner: string) =>
@@ -32,8 +32,13 @@ describe("relateComments", () => {
     },
   );
 
-  it("writes the relationships of a part that has none yet", () => {
-    const docx = relateComments(pack({ "word/header1.xml": MARK, "word/comments.xml": "<w:comments/>" }));
+  it.each<[string, Record<string, string>]>([
+    ["no", {}],
+    ["an empty", { "word/_rels/header1.xml.rels": relationships("").replace("></Relationships>", "/>") }],
+  ])("writes the relationships of a part that has %s list of them", (_, rels) => {
+    const docx = relateComments(
+      pack({ "word/header1.xml": MARK, "word/comments.xml": "<w:comments/>", ...rels }),
+    );
     expect(read(docx, "word/_rels/header1.xml.rels")).toMatch(
       /^<\?xml .*Target="comments\.xml".*<\/Relationships>$/,
     );
@@ -56,6 +61,23 @@ describe("relateComments", () => {
   ])("returns the same bytes with %s", (_, parts) => {
     const docx = pack(parts);
     expect(relateComments(docx)).toBe(docx);
+  });
+
+  // Schon gepackte Bilder noch einmal zu packen, hielte das Speichern sekundenlang auf.
+  it("stores images as they are, also beyond what may be read from an unknown file", () => {
+    const image = new Uint8Array(MAX_UNZIPPED_BYTES + 1);
+    const docx = relateComments(
+      zipSync(
+        {
+          "word/header1.xml": strToU8(MARK),
+          "word/comments.xml": strToU8("<w:comments/>"),
+          "word/media/image1.png": image,
+        },
+        { level: 1 },
+      ),
+    );
+    expect(read(docx, "word/_rels/header1.xml.rels")).toContain('Target="comments.xml"');
+    expect(docx.length).toBeGreaterThan(image.length);
   });
 
   it("returns what is not a .docx as it is", () => {
