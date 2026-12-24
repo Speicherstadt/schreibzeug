@@ -345,7 +345,8 @@ x2t writes the marks of a comment on text in a header, footer, footnote or endno
 all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes through `relateComments`
 (`packages/ooxml`), which adds it. The standard allows comments in these parts; Word ignores their marks
 ([MS-OI29500, 2.1.316](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/84a35ef3-9c12-4b59-ab4c-4a88f520d06c)).
-An .odt is not repaired: x2t leaves the end of such a comment in a second page style, and LibreOffice fails on it.
+An .odt with a comment in a header or footer is not repaired: x2t leaves the end of the comment in a second page
+style, and LibreOffice fails on it; in notes it opens.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
