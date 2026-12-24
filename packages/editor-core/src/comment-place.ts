@@ -25,30 +25,34 @@ const isInContentControl = (document: CommentDocument): boolean => {
   return Boolean(selected.GetInlineLevelSdt() ?? selected.GetBlockLevelSdt());
 };
 
+/** Führt `run` aus, während `place` auf die Frage nach einem Kommentar mit `answer` antwortet. */
+const answering = <T>(place: CanAddComment, answer: boolean, run: () => T): T => {
+  // Die eigene Eigenschaft verdeckt für diesen Aufruf die Methode am Prototyp.
+  place.CanAddComment = () => answer;
+  try {
+    return run();
+  } finally {
+    Reflect.deleteProperty(place, "CanAddComment");
+  }
+};
+
 /**
  * Legt mit `add` einen Kommentar an und lässt ihn seine Stelle behalten, wenn dort nur der Text fehlt.
- * Alles andere entscheidet weiter die Engine: Nummern einer Liste, nur Ansehen und Inhaltssteuerelemente.
- * Gesperrte Steuerelemente nehmen keinen Kommentar an, und LibreOffice 24.2 öffnet eine Datei nicht, in
- * der eins nur Marken oder ein kommentiertes Bild enthält. In leeren Kopfzeilen, Fußzeilen und Notizen
- * bleibt es beim ganzen Dokument: Word übergeht Marken dort (MS-OI29500 2.1.315), und LibreOffice 24.2
- * öffnet die Datei mit ihnen gar nicht.
+ * Nummern einer Liste und nur Ansehen entscheidet weiter die Engine. Beim ganzen Dokument bleibt es in
+ * Inhaltssteuerelementen: Gesperrte nehmen keinen Kommentar an, und LibreOffice 24.2 öffnet eine Datei
+ * nicht, in der eins nur Marken oder ein kommentiertes Bild enthält. Ebenso in leeren Kopfzeilen,
+ * Fußzeilen und Notizen: Word übergeht Marken dort (MS-OI29500 2.1.315), und LibreOffice 24.2 öffnet die
+ * Datei mit ihnen gar nicht.
  */
 export const addAtPlace = (document: CommentDocument, add: () => string | null): string | null => {
   if (document.CanAddComment() || isInContentControl(document)) return add();
   // Setzt die Engine die Marken um ein Bild, ersetzt sie es durch eine Kopie (Run.js Split2). Als Objekt
-  // ausgewählt bliebe das alte, und der nächste Befehl ginge ins Leere. Ein leeres Textfeld bekommt den
-  // Kommentar so als Ganzes; darin überginge ihn Word.
+  // ausgewählt bliebe das alte, und der nächste Befehl ginge ins Leere. Ein Textfeld ohne Text am Cursor
+  // bekommt den Kommentar so als Ganzes; darin überginge ihn Word.
   if (document.GetDocPosType() === DRAWING) document.DrawingObjects.getMajorParaDrawing()?.SelectAsText();
   const paragraph = document.GetDocPosType() === MAIN_TEXT ? document.GetCurrentParagraph() : null;
-  if (document.CanAddComment() || !paragraph) return add();
-  // Die eigene Eigenschaft verdeckt für diesen Aufruf die Methode am Prototyp.
-  paragraph.CanAddComment = () => true;
-  try {
-    // Hat gerade jemand anderes den Absatz gesperrt, lehnt die Engine ab.
-    const id = add();
-    if (id !== null) return id;
-  } finally {
-    Reflect.deleteProperty(paragraph, "CanAddComment");
-  }
-  return add();
+  const id = paragraph && !document.CanAddComment() ? answering(paragraph, true, add) : add();
+  // Hat gerade jemand anderes den Absatz gesperrt, lehnt die Engine ab (word/api.js asc_addComment). Zum
+  // ganzen Dokument nimmt sie den Kommentar auch dann.
+  return id ?? answering(document, false, add);
 };
