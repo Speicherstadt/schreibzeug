@@ -21,7 +21,8 @@ export type DocxContent = { body: DocxBlock[]; headers: DocxBlock[]; footers: Do
  * left out: what is deleted (<w:del>, <w:delText>), field codes (<w:instrText>) and <w:softHyphen/>, which
  * only shows where a line breaks (17.3.3.29).
  */
-const TOKEN = /<(\/?)w:(p|tbl|tr|tc|t|tab|br|cr|noBreakHyphen|sym|pStyle|ilvl|numId)(?=[\s/>])[^>]*?(\/?)>/g;
+const TOKEN =
+  /<(\/?)w:(p|tbl|tr|tc|t|tab|br|cr|noBreakHyphen|sym|fldChar|pStyle|ilvl|numId)(?=[\s/>])[^>]*?(\/?)>/g;
 
 /**
  * Was ein <w:sym> (17.3.3.30) als Text heißt: Welches Zeichen gemeint ist, sagt nur die Schrift. Gelesen wird
@@ -80,6 +81,25 @@ const DELETED = /<w:del(?=[\s>])(?:[^<>"']|"[^"<]*"|'[^'<]*')*(?<!\/)>[\s\S]*?(?
 /** Was als leeres Element im Text steht. */
 const CHARACTERS: Record<string, string> = { tab: "\t", br: "\n", cr: "\n", noBreakHyphen: "-" };
 
+/**
+ * Merkt sich über <w:fldChar> (17.16.18), ob eine Stelle in einem Feldcode liegt, je offenem Feld ein Eintrag.
+ * Ein Feld im Code eines anderen gehört ganz zum Code. Ein Absatzende vergisst alles, damit nach einem Feld
+ * ohne Ende kein Vorzeichen fehlt.
+ */
+const fieldCodes = () => {
+  const open: boolean[] = [];
+  return {
+    inside: () => open.at(-1) === true,
+    forget: () => open.splice(0),
+    follow: (tag: string) => {
+      const type = /\sw:fldCharType="(\w+)"/.exec(tag)?.[1];
+      if (type === "begin") open.push(true);
+      else if (type === "separate" && open.length > 0) open.splice(-1, 1, open.at(-2) === true);
+      else if (type === "end") open.pop();
+    },
+  };
+};
+
 type Table = { rows: string[][]; cell: string[] | null };
 
 /** The blocks of one part (document.xml, a header, a footer); `headings` from `headingStyles`. */
@@ -87,6 +107,7 @@ export const blocksOf = (part: string, headings: Map<string, number> = new Map()
   const xml = part.replace(DELETED, "");
   const blocks: DocxBlock[] = [];
   const tables: Table[] = [];
+  const fields = fieldCodes();
   let paragraph: string | null = null;
   let style: string | undefined;
   let listLevel: number | undefined;
@@ -121,8 +142,10 @@ export const blocksOf = (part: string, headings: Map<string, number> = new Map()
     else if (tag === "numId" && paragraph !== null)
       listLevel = valAttribute(whole) === "0" ? undefined : (listLevel ?? 0);
     else if (character !== undefined) {
-      if (paragraph !== null && !closing) paragraph += character;
-    } else if (tag === "p") {
+      if (paragraph !== null && !closing && !fields.inside()) paragraph += character;
+    } else if (tag === "fldChar") fields.follow(whole);
+    else if (tag === "p") {
+      fields.forget();
       if (selfClosing) finishParagraph("");
       else if (closing) {
         finishParagraph(paragraph ?? "");
