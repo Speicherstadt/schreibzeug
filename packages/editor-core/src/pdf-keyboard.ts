@@ -55,12 +55,16 @@ export const finishWordOnTouch = (win: KeyboardWindow): void =>
  *
  * Es geschieht in `touchend`, weil iOS die Tastatur nur in der Berührung öffnet (#97); `pointerup`,
  * in dem die Engine den Tipp verarbeitet, kommt davor. Ein Tipp daneben oder auf ein Kästchen gibt die
- * Tasten zurück und schließt die Tastatur, ein Wischen ändert nichts.
+ * Tasten zurück und schließt die Tastatur, ein Wischen ändert nichts. Auch ein langer Druck nicht: Er
+ * öffnet das Kontextmenü, und mit dem Fokus im Dokument schlösse es sich gleich wieder. Ob er lang
+ * genug war, entscheidet die Engine (common/Scrolls/mobileTouchManagerBase.js
+ * checkDesktopModeContextMenuEnd); ihr Rechtsklick kommt in `pointerup`, also vor `touchend`.
  */
 export const openKeyboardInFields = (
   win: KeyboardWindow,
   input: () => HTMLElement,
   canWrite: () => boolean,
+  onContextMenu: (listener: () => void) => void,
 ): void => {
   const touch: { start: TouchPoint | undefined } = { start: undefined };
   // Ein zweiter Finger zoomt; dann ist auch das Ende des ersten kein Tipp.
@@ -72,9 +76,11 @@ export const openKeyboardInFields = (
   win.addEventListener("touchmove", ({ touches }) => {
     if (!isNear(touch.start, touches[0])) touch.start = undefined;
   });
-  win.addEventListener("touchcancel", () => {
+  const forget = () => {
     touch.start = undefined;
-  });
+  };
+  win.addEventListener("touchcancel", forget);
+  onContextMenu(forget);
   win.addEventListener("touchend", (event) => {
     if (!isTap(touch.start, event)) return;
     const field = input();

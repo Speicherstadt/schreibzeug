@@ -320,11 +320,15 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   }),
   setup: ({ win, api, store, dispatch, options }) => {
     if (options.mode !== "view") finishWordOnTouch(win);
+    const onContextMenu = contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
+      thumbnails: win.Asc.c_oAscPdfContextMenuTypes.Thumbnails,
+    });
     if (options.phone && options.mode !== "view")
       openKeyboardInFields(
         win,
         () => api.getFocusElement(),
         () => canWriteWhereTapped(win, api, store.get().tool),
+        onContextMenu,
       );
     return {
       commands: createPdfCommands(win, api, store.get, dispatch),
@@ -347,9 +351,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         options.user,
         () => new win.Asc.asc_CCommentDataWord(null),
       ),
-      onContextMenu: contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
-        thumbnails: win.Asc.c_oAscPdfContextMenuTypes.Thumbnails,
-      }),
+      onContextMenu,
     };
   },
   // Commenting, not editing the page content: web-apps opens a PDF this way (pdfeditor Main.js,

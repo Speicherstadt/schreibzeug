@@ -422,7 +422,9 @@ web-apps (`documenteditor/mobile` `Main.jsx`; `common/apiBase.js` `isMobileVersi
   false because the pages may only be annotated (`pdf/api.js`). `src/pdf-keyboard.ts` gives the engine's
   input the focus at the end of a tap (`touchend`, the last moment iOS opens a keyboard) that hits a form
   field to write into or an open text box (`canWriteWhereTapped` in `src/pdf.ts`), and takes it away
-  after a tap elsewhere; scrolling changes nothing.
+  after a tap elsewhere; scrolling changes nothing. Neither does a long press that opens the context menu
+  (`asc_onContextMenu` comes before `touchend`): the focus in the document would close the menu again. The
+  keyboard then opens with the next tap into the field.
   What else a finger needs in a PDF, on a tablet too, is under [PDFs](#pdfs).
 - The loop draws every frame (`common/Drawings/WorkEvents.js` `isUseInterval`).
 - Charts and shapes are easier to hit with a finger, you can zoom out to the whole page,
