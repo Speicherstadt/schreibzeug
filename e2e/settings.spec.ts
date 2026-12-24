@@ -51,3 +51,52 @@ test("the password can be changed while the storage does not load", async ({ pag
   // Vor dem letzten Versuch der Abfrage (nach 1, 2 und 4 Sekunden).
   await expect(page.getByLabel("Aktuelles Passwort")).toBeVisible({ timeout: 5_000 });
 });
+
+/** Beantwortet das Lesen mit einem Fehler, bis die Abfrage aufgibt und ihre Meldung im Abschnitt steht. */
+const failToLoad = async (page: Page, url: string, section: string) => {
+  await page.route(url, (route) =>
+    route.request().method() === "GET" ? route.fulfill({ status: 500, json: {} }) : route.continue(),
+  );
+  await page.goto("/settings");
+  await expect(page.getByRole("region", { name: section }).getByRole("alert")).toBeVisible({
+    timeout: 20_000,
+  });
+};
+
+test("what was typed stays while the storage is asked for again after an error", async ({
+  page,
+}, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await failToLoad(page, "**/api/storage", "Speicher");
+  const password = page.getByLabel("Aktuelles Passwort");
+  await password.fill("geheim");
+  // Zurück im Fenster fragt die App von selbst neu (TanStack Query, focusManager).
+  const again = page.waitForRequest("**/api/storage");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+  await again;
+  await expect(password).toHaveValue("geheim");
+});
+
+test("a new token is shown although the list of tokens does not load", async ({ page }, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await failToLoad(page, "**/api/tokens", "Zugangsschlüssel");
+  const section = page.getByRole("region", { name: "Zugangsschlüssel" });
+  const again = page.waitForResponse(
+    (response) => response.url().endsWith("/api/tokens") && response.request().method() === "GET",
+  );
+  await section.getByRole("button", { name: "Schlüssel anlegen" }).click();
+  await again;
+  // Er wird nur dieses eine Mal gezeigt.
+  await expect(section.getByRole("textbox", { name: "Zugangsschlüssel", exact: true })).toBeVisible();
+});
+
+test("the storage in the navigation leads to its section, also in a low window", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await page.getByTestId("storage-meter").click();
+  await expect(page.getByLabel("Aktuelles Passwort")).toBeVisible();
+  await expect.poll(() => page.locator("main").evaluate((main) => main.scrollTop)).toBeGreaterThan(0);
+});
