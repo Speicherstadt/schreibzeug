@@ -1,7 +1,7 @@
 import type { SlideShow } from "@schreibzeug/editor-core";
 import { type RefObject, useEffect, useRef } from "react";
 
-type ShowSource = { slideShow: SlideShow; resize: () => void; focus: () => void };
+type ShowSource = { slideShow: SlideShow; resize: () => void };
 
 /** Two frames: the browser has given the frame the screen's size by then. */
 const nextLayout = () =>
@@ -15,7 +15,8 @@ const nextLayout = () =>
  * A second start while one runs or is under way starts nothing: the engine listens for its keys once
  * more with every start (sdkjs slide/Drawing/Transitions.js Start → wrapKeyboard), so after a double
  * click each key went two slides on (#337). Without full screen the button stays in reach and takes
- * the focus; the running show gets it back.
+ * the focus; the running show gets it back, through the frame's window as at the start, since the engine's
+ * input would open the keyboard on a touch screen.
  */
 export const useSlideShow = (
   editor: ShowSource | null,
@@ -41,10 +42,10 @@ export const useSlideShow = (
   if (!editor) return null;
   return async (from: "current" | "beginning") => {
     if (starting.current) return;
-    if (running) return editor.focus();
+    const frame = container.current?.querySelector("iframe");
+    if (running) return frame?.contentWindow?.focus();
     starting.current = true;
     try {
-      const frame = container.current?.querySelector("iframe");
       // Without full screen (a browser that refuses it or has none for frames) the show fills the editor's area.
       await frame?.requestFullscreen?.().catch(() => {});
       await nextLayout();
