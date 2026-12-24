@@ -37,10 +37,10 @@ const optionsWith = (convert: Convert, extra: Partial<Parameters<typeof openWord
   ...extra,
 });
 
-/** Lets the conversion promise settle, so the engine API exists. */
 /** An asc_CSelectedObject of the given c_oAscTypeSelectElement type. */
 const selected = (type: number) => ({ asc_getObjectType: () => type });
 
+/** Lets the conversion promise settle, so the engine API exists. */
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const openReady = async () => {
@@ -110,7 +110,7 @@ describe("openWordDocument in a shared session", () => {
     const { relay, editor } = await openShared();
     relay.relay({ type: "authChanges", changes: ["a", "b"] });
     relay.relay({ type: "unSaveLock", index: 2, syncChangesIndex: 3 });
-    expect(editor.store.get().session).toEqual({ seen: 3, saved: 0, lastAuthor: "me" });
+    expect(editor.store.get().session).toEqual({ seen: 3, saved: 0, cuts: 0, lastAuthor: "me" });
     expect(hasUnsavedChanges(editor.store.get())).toBe(true);
 
     const saved = await editor.save();
@@ -124,6 +124,75 @@ describe("openWordDocument in a shared session", () => {
     expect(hasUnsavedChanges(editor.store.get())).toBe(true);
     relay.relay({ type: "schreibzeug:saved", index: 4 });
     expect(hasUnsavedChanges(editor.store.get())).toBe(false);
+
+    // Nach einem Rückgängig sagt ein Speichern dazu, bis zu welcher Kürzung des Protokolls es reicht.
+    relay.relay({ type: "schreibzeug:saved", index: -1, length: 2, cuts: 1 });
+    expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+    expect((await editor.save()).session).toEqual({ baseVersion: 1, index: 2, key: "key-1", cuts: 1 });
+  });
+
+  it("saves once after the relay sent it away, also when the log was cut since", async () => {
+    // Der Relay nennt dann -1 (session.ts markSaved); die Kopie weicht ab, noch einmal hilft nicht.
+    const { relay, editor } = await openShared();
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 2 });
+    relay.relay({ type: "error", description: "Restore error. Document modified.", code: 4004 });
+    expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+    const saved = await editor.save();
+    expect(saved.session).toEqual({ baseVersion: 1, index: 2, key: "key-1", cuts: 0 });
+    editor.markSaved(saved);
+    relay.relay({ type: "schreibzeug:saved", index: -1, length: 3, cuts: 1 });
+    expect(hasUnsavedChanges(editor.store.get())).toBe(false);
+  });
+
+  /*
+   * Gespeichert wird auch, was die Engine noch nicht gesendet hat (sie wartet nach dem Tippen eine
+   * Sekunde, word/api.js _autoSaveInner). Nimmt sie es vorher zurück, sendet sie nichts mehr: Vom
+   * Relay kommt kein Hinweis, dass die Version nicht mehr passt.
+   */
+  describe("with a change stored before the engine sent it", () => {
+    /** Tippen und Rückgängig, wie die Engine es meldet (word/api.js CheckChangedDocument). */
+    const setUnsent = (
+      api: ReturnType<Awaited<ReturnType<typeof openShared>>["engine"]["api"]>,
+      unsent: boolean,
+    ) => {
+      api.unsent = unsent;
+      api.modified = unsent;
+      api.emit("asc_onDocumentModifiedChanged");
+    };
+    const typedAndCopied = async () => {
+      const { engine, relay, editor } = await openShared();
+      const api = engine.api();
+      setUnsent(api, true);
+      const unsaved = () => hasUnsavedChanges(editor.store.get());
+      return { api, relay, editor, unsaved, copy: await editor.save() };
+    };
+
+    it("has the undo to save, once", async () => {
+      const { api, editor, unsaved, copy } = await typedAndCopied();
+      editor.markSaved(copy);
+      expect(unsaved()).toBe(false);
+      setUnsent(api, false);
+      expect(unsaved()).toBe(true);
+      editor.markSaved(await editor.save());
+      expect(unsaved()).toBe(false);
+    });
+
+    it("has it to save also when the undo came while the copy was on its way", async () => {
+      const { api, editor, unsaved, copy } = await typedAndCopied();
+      setUnsent(api, false);
+      editor.markSaved(copy);
+      expect(unsaved()).toBe(true);
+    });
+
+    it("leaves it to the log once the engine has sent the change", async () => {
+      const { api, relay, editor, unsaved, copy } = await typedAndCopied();
+      editor.markSaved(copy);
+      relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+      setUnsent(api, false);
+      expect(editor.store.get().document.modified).toBe(false);
+      relay.relay({ type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 });
+      expect(unsaved()).toBe(false);
+    });
   });
 
   it("turns on fast co-editing once the document is shown, as web-apps does", async () => {
@@ -253,6 +322,11 @@ describe("openWordDocument", () => {
     expect(editor.store.get().spelling.misspelled).toBeNull();
     editor.spelling.setEnabled(false);
     expect(editor.store.get().spelling.enabled).toBe(false);
+  });
+
+  it("fills the engine's shortcut table once the document is shown, as web-apps does", async () => {
+    const { engine } = await openReady();
+    expect(engine.api().calls.filter(([name]) => name === "asc_resetAllShortcutTypes")).toHaveLength(1);
   });
 
   it("leaves spelling unchecked when switched off", async () => {
