@@ -66,7 +66,7 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | `auth` | to the sender `authChanges` (the change log), `auth` (session ID, participants, locks, the user's index) and `documentOpen`; to the others `connectState`. |
 | `auth` with `sessionId` | a reconnection, see below. |
 | `isSaveLock` | `saveLock: false`: the engine may send. |
-| `saveChanges` | to the others `saveChanges` with the new changes; to the sender `unSaveLock` (or `savePartChanges` for part of a longer save). `deleteIndex` discards changes that a reconnected client sends again. |
+| `saveChanges` | to the others `saveChanges` with the new changes; to the sender `unSaveLock` (or `savePartChanges` for part of a longer save). `deleteIndex` discards changes from there on, which the engine took back with an undo or a reconnected client sends again; the others first get a `saveChanges` without changes and with the shorter length, because a viewer's engine takes back only after it has added the changes of a message (`common/docscoapi.js` `_updateChanges`). |
 | `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text grants everything, spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
 | `unLockDocument` | discards changes from `deleteIndex` on; with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
 | `cursor` | the cursor to the others. |
