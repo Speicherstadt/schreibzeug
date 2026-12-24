@@ -10,6 +10,7 @@ const FILL: Record<Tone, string> = {
 /**
  * Wie voll das Laufwerk ist, als schmaler Balken. Erzwungene Farben (Kontrastmodus) malen Füllung und Spur
  * gleich, außer es sind Systemfarben: Dort bekommt die Füllung die einer Auswahl und die Spur einen Rand.
+ * Die Spur ist nicht `--muted`: So färbt sich der Link in der Navigation beim Überfahren (storage-meter.tsx).
  */
 export const DiskBar = ({ disk, label }: { disk: NonNullable<Storage["disk"]>; label: string }) => {
   const { percent, tone } = diskLevel(disk);
@@ -20,7 +21,7 @@ export const DiskBar = ({ disk, label }: { disk: NonNullable<Storage["disk"]>; l
       <div
         aria-hidden
         data-testid="disk-bar"
-        className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--muted)] forced-colors:h-2 forced-colors:border forced-colors:border-[CanvasText]"
+        className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border)] forced-colors:h-2 forced-colors:border forced-colors:border-[CanvasText]"
       >
         <div
           className={`h-full rounded-full forced-colors:bg-[Highlight] ${FILL[tone]}`}
