@@ -357,12 +357,12 @@ const insertImage = (
       }
     : null;
 
-/** Which session a save comes from and how much of its log it holds (SavedDocument `session`). */
-const savedFrom = ({ baseVersion, key }: CollabChannel, { seen, member }: CoreState["session"]) => ({
-  baseVersion,
-  index: seen,
-  key,
-  member,
+/** How much of the session's log a save holds, and which session it comes from (SavedDocument). */
+const heldBy = (channel: CollabChannel | undefined, { seen, member }: CoreState["session"]) => ({
+  seen,
+  ...(channel
+    ? { session: { baseVersion: channel.baseVersion, index: seen, key: channel.key, member } }
+    : {}),
 });
 
 /** Feeds the relay's messages into the session progress (session-progress.ts). */
@@ -484,13 +484,7 @@ export const openDocument = <
         ...parts,
         store,
         save: async () => {
-          const progress = store.get().session;
-          const { seen } = progress;
-          const channel = options.collaboration?.channel;
-          const held = {
-            seen,
-            ...(channel ? { session: savedFrom(channel, progress) } : {}),
-          };
+          const held = heldBy(options.collaboration?.channel, store.get().session);
           if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
           if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };
           if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
