@@ -1,0 +1,156 @@
+import { join } from "node:path";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import {
+  collectErrors,
+  createFile,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedDocx,
+  storedXml,
+  upload,
+} from "./app";
+import { goTo } from "./sheet";
+
+/**
+ * Wohin der Tastaturfokus geht, wenn die Suchleiste oder ein Dialog über dem Dokument zugeht
+ * (WCAG 2.2, 2.4.3; #224): Wer vorher im Dokument war, tippt dort weiter.
+ */
+
+const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
+const preise = join(import.meta.dirname, "../test-files/preise.xlsx");
+
+/** Der Filterknopf von A1 in preise.xlsx, im Frame (Breiten aus test-files/make.ts). */
+const FILTER_BUTTON = { x: 170, y: 62 };
+
+/** hello.docx im Editor, mit dem Cursor hinter „Hallo Schreibzeug“. */
+const openHello = async (page: Page, testInfo: TestInfo): Promise<string> => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("End");
+  return openFileId(page);
+};
+
+const engineInput = (page: Page) => page.frameLocator('[data-testid="engine-frame"]').locator("#area_id");
+
+const pickFromMenu = async (page: Page, menu: string, entry: string) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name: menu, exact: true }).click();
+  await page.getByRole("menu", { name: menu }).getByRole("menuitem", { name: entry }).click();
+};
+
+const searchBar = (page: Page) => page.getByRole("search", { name: "Suchen und ersetzen" });
+const linkDialog = (page: Page) => page.getByRole("dialog", { name: "Link einfügen" });
+
+/** Tippt ohne Klick weiter und sucht den Text in der gespeicherten Datei. */
+const expectTypingInDocument = async (page: Page, fileId: string) => {
+  await page.keyboard.type("XYZ");
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+  await save(page);
+  expect(await storedXml(page, fileId)).toContain("XYZ");
+};
+
+test.describe("typing goes on in the document", () => {
+  test("after Escape in the search bar", async ({ page }, testInfo) => {
+    const fileId = await openHello(page, testInfo);
+    await page.keyboard.press("Control+f");
+    await expect(searchBar(page).getByLabel("Suchen", { exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(searchBar(page)).toHaveCount(0);
+    await expectTypingInDocument(page, fileId);
+  });
+
+  test("after the search bar's close button", async ({ page }, testInfo) => {
+    const fileId = await openHello(page, testInfo);
+    await page.keyboard.press("Control+f");
+    await searchBar(page).getByRole("button", { name: "Suche schließen" }).click();
+    await expect(searchBar(page)).toHaveCount(0);
+    await expectTypingInDocument(page, fileId);
+  });
+
+  test("after Escape in the link dialog opened with Strg+K", async ({ page }, testInfo) => {
+    const fileId = await openHello(page, testInfo);
+    await page.keyboard.press("Control+k");
+    await expect(linkDialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(linkDialog(page)).toHaveCount(0);
+    await expectTypingInDocument(page, fileId);
+  });
+
+  test("after a dialog from the menu, whose entry is gone by then", async ({ page }, testInfo) => {
+    const fileId = await openHello(page, testInfo);
+    await pickFromMenu(page, "Einfügen", "Link …");
+    await linkDialog(page).getByRole("button", { name: "Abbrechen" }).click();
+    await expect(linkDialog(page)).toHaveCount(0);
+    await expect(engineInput(page)).toBeFocused();
+    // Ein Dialog, den nicht die Ansicht des Editors, sondern die Seite zeigt.
+    await pickFromMenu(page, "Datei", "Versionen …");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expectTypingInDocument(page, fileId);
+  });
+
+  test("in a spreadsheet, after a dialog from the menu and after a column's filter", async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, preise, "preise.xlsx");
+    await openDocument(page, "preise.xlsx", errors);
+    await goTo(page, "A1");
+    await pickFromMenu(page, "Daten", "Dropdown-Liste …");
+    await expect(page.getByRole("dialog", { name: "Dropdown-Liste" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(engineInput(page)).toBeFocused();
+
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
+    // Die Engine zeichnet den Knopf in A1 erst etwas nach dem Einschalten (spreadsheet.spec.ts).
+    const filter = page.getByRole("dialog", { name: "Filter" });
+    await expect(async () => {
+      await page.getByTestId("engine-frame").click({ position: FILTER_BUTTON });
+      await expect(filter).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
+    await page.keyboard.press("Escape");
+    await expect(filter).toHaveCount(0);
+    await expect(engineInput(page)).toBeFocused();
+  });
+
+  test("in a note, after a dialog from the menu", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFile(page, "Notiz (Markdown)", "Fokus");
+    const text = page.getByTestId("text-editor").getByRole("textbox");
+    await expect(text).toBeFocused();
+    await pickFromMenu(page, "Einfügen", "Link …");
+    await expect(linkDialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(linkDialog(page)).toHaveCount(0);
+    await page.keyboard.type("XYZ");
+    await expect(text).toContainText("XYZ");
+    const fileId = openFileId(page);
+    await save(page);
+    expect(new TextDecoder().decode(await storedDocx(page, fileId))).toContain("XYZ");
+  });
+});
+
+test("a button that opened the search or a dialog with the keyboard gets the focus back", async ({
+  page,
+}, testInfo) => {
+  await openHello(page, testInfo);
+  const link = page.getByRole("toolbar").getByRole("button", { name: "Link einfügen", exact: true });
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(linkDialog(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(linkDialog(page)).toHaveCount(0);
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Control+f");
+  await expect(searchBar(page).getByLabel("Suchen", { exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(link).toBeFocused();
+});
