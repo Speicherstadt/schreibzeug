@@ -150,27 +150,30 @@ const AccountMenu = () => {
 };
 
 /**
- * Schiebt den aktiven Punkt ganz in die Leiste, so weit wie nötig, beim Öffnen und bei jedem Wechsel. Nicht mit
- * `scrollIntoView`: Das kann auch die Seite bewegen. Ab `md` scrollt die Navigation nicht, dort geschieht nichts.
+ * Schiebt den aktiven Punkt ganz in die Leiste, so weit wie nötig: beim Öffnen, bei jedem Wechsel und wenn sich eine
+ * Breite ändert, weil die Schrift geladen ist oder das Handy gedreht wurde. Ab `md` scrollt die Navigation nicht,
+ * dort geschieht nichts.
  */
 const useActiveAreaInView = () => {
-  const bar = useRef<HTMLElement>(null);
+  const ref = useRef<HTMLElement>(null);
   const pathname = useLocation({ select: (location) => location.pathname });
   // biome-ignore lint/correctness/useExhaustiveDependencies: der Pfad bestimmt, welcher Punkt aktiv ist
   useLayoutEffect(() => {
-    const show = () => {
-      const view = bar.current?.getBoundingClientRect();
-      const active = bar.current?.querySelector('[aria-current="page"]')?.getBoundingClientRect();
-      if (!bar.current || !view || !active) return;
-      // Auf ganze Pixel nach außen gerundet, sonst bleibt ein Bruchteil abgeschnitten.
-      bar.current.scrollLeft +=
+    const bar = ref.current;
+    if (!bar) return;
+    // Meldet sich auch gleich nach dem Anmelden einmal, noch bevor die Seite gezeichnet wird.
+    const sizes = new ResizeObserver(() => {
+      const view = bar.getBoundingClientRect();
+      const active = bar.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+      if (!active) return;
+      // Auf ganze Pixel nach außen gerundet: `scrollIntoView` lässt einen Bruchteil abgeschnitten.
+      bar.scrollLeft +=
         Math.min(0, Math.floor(active.left - view.left)) + Math.max(0, Math.ceil(active.right - view.right));
-    };
-    show();
-    // Die Schrift kommt oft erst danach und ändert die Breite der Punkte.
-    void document.fonts.ready.then(show);
+    });
+    for (const box of [bar, ...bar.children]) sizes.observe(box);
+    return () => sizes.disconnect();
   }, [pathname]);
-  return bar;
+  return ref;
 };
 
 /** The areas of the file pages. On a phone one row that scrolls sideways, not a page wider than the screen. */
