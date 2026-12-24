@@ -1,6 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import { media } from "../db/schema";
+import { ok, type Result } from "../result";
+import type { UserId } from "./access";
+import { requireFile } from "./repository";
 
 /**
  * Images added to a document while it is edited. They go into the blob store under their SHA-256
@@ -42,8 +45,19 @@ export const parseMediaName = (name: string): { sha256: string; type: ImageType 
 };
 
 /** Records that an image belongs to a file; storing the same image again changes nothing. */
-export const recordMedia = (db: Queryable, fileId: string, sha256: string): void => {
+const recordMedia = (db: Queryable, fileId: string, sha256: string): void => {
   db.insert(media).values({ fileId, sha256 }).onConflictDoNothing().run();
+};
+
+/**
+ * Prüft die Datei nach dem Speichern der Bytes noch einmal, bevor das Bild zu ihr gehört:
+ * Inzwischen kann sie endgültig gelöscht sein (trash.ts).
+ */
+export const recordImage = (db: Queryable, user: UserId, fileId: string, sha256: string): Result<null> => {
+  const file = requireFile(db, user, fileId, "edit");
+  if (!file.ok) return file;
+  recordMedia(db, fileId, sha256);
+  return ok(null);
 };
 
 /** Whether the image was put into this file. */

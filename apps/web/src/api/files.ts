@@ -109,6 +109,15 @@ export const fileQueries = (api: ApiClient) => ({
     }),
 });
 
+/** In den Papierkorb, zurück und endgültig weg. */
+const trashCommands = (api: ApiClient) => ({
+  trash: (id: string) => expectJson(api.nodes[":id"].trash.$post({ param: { id } }), nodeSchema),
+  /** Endgültig, nur aus dem Papierkorb. */
+  deleteForGood: (id: string) => expectOk(api.nodes[":id"].$delete({ param: { id } })),
+  emptyTrash: () => expectOk(api.trash.$delete()),
+  restore: (id: string) => expectJson(api.nodes[":id"].restore.$post({ param: { id } }), nodeSchema),
+});
+
 /** The writes. Each returns the node it touched; the lists are refreshed afterwards. */
 export const fileCommands = (api: ApiClient) => ({
   createFolder: (parentId: string | null, name: string) =>
@@ -141,11 +150,7 @@ export const fileCommands = (api: ApiClient) => ({
     ),
   update: (id: string, update: UpdateNode) =>
     expectJson(api.nodes[":id"].$patch({ param: { id }, json: update }), nodeSchema),
-  trash: (id: string) => expectJson(api.nodes[":id"].trash.$post({ param: { id } }), nodeSchema),
-  /** Endgültig, nur aus dem Papierkorb. */
-  deleteForGood: (id: string) => expectOk(api.nodes[":id"].$delete({ param: { id } })),
-  emptyTrash: () => expectOk(api.trash.$delete()),
-  restore: (id: string) => expectJson(api.nodes[":id"].restore.$post({ param: { id } }), nodeSchema),
+  ...trashCommands(api),
   content: (id: string, version?: number) =>
     expectBytes(
       api.files[":id"].content.$get({ param: { id }, query: version ? { version: String(version) } : {} }),

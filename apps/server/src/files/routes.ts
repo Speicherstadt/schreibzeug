@@ -28,7 +28,7 @@ import type { Disk } from "../disk";
 import { fail, failSchema, ok, type Result, statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
 import * as invites from "./invites";
-import { hasMedia, imageTypeOf, mediaNameOf, parseMediaName, recordMedia } from "./media";
+import { hasMedia, imageTypeOf, mediaNameOf, parseMediaName, recordImage } from "./media";
 import * as repository from "./repository";
 import { searchResults } from "./search";
 import {
@@ -295,11 +295,8 @@ export const filesRoutes = ({
         const type = imageTypeOf(bytes);
         if (!type) return c.json({ error: apiError("invalid", "not_an_image") }, 400);
         const sha256 = await blobs.put(bytes);
-        // Nach dem Warten noch einmal: Inzwischen kann die Datei gelöscht sein (trash.ts).
-        const still = repository.requireFile(db, userOf(c), file.value.node.id, "edit");
-        if (!still.ok) return c.json({ error: still.error }, statusOf(still.error.kind));
-        recordMedia(db, file.value.node.id, sha256);
-        return c.json({ name: mediaNameOf(sha256, type) }, 201);
+        const recorded = recordImage(db, userOf(c), file.value.node.id, sha256);
+        return respond(c, recorded, () => ({ name: mediaNameOf(sha256, type) }), 201);
       })
       .get("/files/:id/media/:name", validate("param", mediaParam), async (c) => {
         const { id, name } = c.req.valid("param");
