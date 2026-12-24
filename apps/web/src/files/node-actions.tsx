@@ -12,7 +12,7 @@ import { MenuButton, type MenuItem } from "../ui/menu";
 import { MoveDialog } from "./move-dialog";
 import { NameDialog } from "./name-dialog";
 import { ShareDialog } from "./share-dialog";
-import { useTableNotice } from "./table-notice";
+import { staysAfter, useTableNotice } from "./table-notice";
 import { VersionsDialog } from "./versions-dialog";
 
 type ActionDialog = "rename" | "move" | "versions" | "share";
@@ -31,7 +31,11 @@ export const NodeActions = ({ node, renamable = true }: { node: FileNode; renama
   const { commands, info } = useFiles();
   const { announce, leaving, succeeded } = useTableNotice();
   const failed = (message: (texts: { name: string; reason: string }) => string) => (error: unknown) =>
-    announce({ look: "error", stays: node.id, text: message({ name: node.name, reason: messageOf(error) }) });
+    announce({
+      look: "error",
+      ...staysAfter(error, node.id),
+      text: message({ name: node.name, reason: messageOf(error) }),
+    });
   const [dialog, setDialog] = useState<ActionDialog | null>(null);
   const close = () => setDialog(null);
   const rename = useFileMutation((name: string) => commands.update(node.id, { name }));

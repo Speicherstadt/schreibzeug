@@ -10,7 +10,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
-import { type TableContext, useTableNotice } from "./table-notice";
+import { staysAfter, type TableContext, useTableNotice } from "./table-notice";
 
 const RestoreButton = ({ node }: { node: FileNode }) => {
   const { commands } = useFiles();
@@ -23,7 +23,7 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
     restore.mutateAsync([]).then(table.succeeded, (error) =>
       table.announce({
         look: "error",
-        stays: node.id,
+        ...staysAfter(error, node.id),
         text: m.trash_page_restore_failed({ name: node.name, reason: messageOf(error) }),
       }),
     );
@@ -100,7 +100,7 @@ export const TrashPage = () => {
       (error) =>
         table.announce({
           look: "error",
-          stays: node.id,
+          ...staysAfter(error, node.id),
           text: m.trash_page_delete_failed({ name: node.name, reason: messageOf(error) }),
         }),
     );
