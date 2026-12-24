@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { collectErrors, createFile, expectEditorReady, openDocument, openOwnFolder, upload } from "./app";
-import { changedPixels } from "./pixels";
+import { expectFocusTold } from "./pixels";
 
 /**
  * Der Tastaturfokus auf etwas, das schon als gewählt gekennzeichnet ist (WCAG 2.2, 2.4.7; #430). Mit
@@ -9,30 +9,6 @@ import { changedPixels } from "./pixels";
  */
 
 const COLOR_SCHEMES = ["light", "dark"] as const;
-
-/** So viele Bildpunkte ändert ein 2 px breiter Ring um eine Fläche von rund 20 px mindestens. */
-const RING = 100;
-
-const shot = async (page: Page, target: Locator) => {
-  const box = await target.boundingBox();
-  if (!box) throw new Error("Not visible.");
-  const room = 6;
-  return page.screenshot({
-    clip: { x: box.x - room, y: box.y - room, width: box.width + 2 * room, height: box.height + 2 * room },
-  });
-};
-
-/** Wie viele Bildpunkte der Tastaturfokus mit mindestens 3 : 1 ändert. */
-const focusPixels = async (page: Page, target: Locator): Promise<number> => {
-  await target.evaluate((element) => element.blur());
-  await page.mouse.move(0, 0);
-  const before = await shot(page, target);
-  // Eine Taste vorher, dann gilt der Fokus als einer von der Tastatur.
-  await page.keyboard.press("Shift");
-  await target.focus();
-  await expect.poll(() => target.evaluate((element) => element.matches(":focus-visible"))).toBe(true);
-  return changedPixels(page, before, await shot(page, target));
-};
 
 test("the focus on a view of a note can be seen, chosen or not", async ({ page }, testInfo) => {
   await openOwnFolder(page, testInfo);
@@ -43,13 +19,10 @@ test("the focus on a view of a note can be seen, chosen or not", async ({ page }
     for (const name of ["Live", "Geteilt", "Quelltext"]) {
       const view = views.getByRole("button", { name, exact: true });
       for (const chosen of [true, false]) {
-        await views
-          .getByRole("button", { name: chosen ? name : /./ })
-          .nth(chosen || name !== "Live" ? 0 : 1)
-          .click();
+        const pressed = chosen ? name : name === "Live" ? "Geteilt" : "Live";
+        await views.getByRole("button", { name: pressed, exact: true }).click();
         await expect(view).toHaveAttribute("aria-pressed", String(chosen));
-        const seen = await focusPixels(page, view);
-        expect.soft(seen, `${name}, chosen ${chosen}, ${colorScheme}`).toBeGreaterThan(RING);
+        await expectFocusTold(page, view, `${name}, chosen ${chosen}, ${colorScheme}`);
       }
     }
   }
@@ -75,8 +48,13 @@ test("the focus on the chosen colour can be seen, whatever the colour", async ({
       await button.click();
       const colour = palette.getByRole("button", { name, exact: true });
       await expect(colour).toHaveAttribute("aria-pressed", "true");
-      const seen = await focusPixels(page, colour);
-      expect.soft(seen, `${name}, ${colorScheme}`).toBeGreaterThan(RING);
+      await expectFocusTold(page, colour, `${name}, ${colorScheme}`);
+      // Außen umrandet ist nur das gewählte Feld, auch wenn der Fokus auf einem anderen steht.
+      const other = palette.getByRole("button", { name: "Hellgrün", exact: true });
+      await expectFocusTold(page, other, `Hellgrün beside ${name}, ${colorScheme}`);
+      await page.keyboard.press("Shift");
+      await other.focus();
+      await expect(other).toHaveCSS("outline-style", "none");
       await page.keyboard.press("Escape");
     }
   }
