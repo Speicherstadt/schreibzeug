@@ -4,6 +4,8 @@
   --foreground: #09090b;
   --muted: #71717a;
   --border: #e4e4e7;
+  /* Rand von Feldern wie in apps/web/src/styles.css, mindestens 3:1 (WCAG 1.4.11). */
+  --input: #71717a;
   font-family: system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -12,6 +14,7 @@
     --foreground: #fafafa;
     --muted: #a1a1aa;
     --border: #27272a;
+    --input: #71717a;
   }
 }
 body {
@@ -54,10 +57,14 @@ button {
   font-size: 0.875rem;
 }
 input {
-  border: 1px solid var(--border);
+  border: 1px solid var(--input);
   background: transparent;
   color: inherit;
   padding: 0 0.75rem;
+}
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 button {
   border: 0;
