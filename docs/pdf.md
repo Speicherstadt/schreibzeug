@@ -262,7 +262,8 @@ until the server has them, with the reason if it refuses; while they are on thei
 closed, since the server sets the signature all the same. After 30 seconds without an answer it can,
 and says that reloading the page shows whether it was signed; until the answer comes the page sends no
 second one, and a refusal that comes late is shown on the page. If the answer is lost, because the connection breaks or a proxy gives up, the failure says so and
-that reloading the page shows whether it was signed (or declined), also after another try that fails. On a phone the pad is narrower but keeps
+that reloading the page shows whether it was signed (or declined), again if another try gets no answer either;
+if the server refuses that try, its reason is shown instead. On a phone the pad is narrower but keeps
 its proportion, so the signature lands in the PDF as drawn; a page button there scrolls to the PDF.
 “Decline …” asks for an optional reason, says
 that the request then ends for everyone, and stays open with the reason until the server has it.
