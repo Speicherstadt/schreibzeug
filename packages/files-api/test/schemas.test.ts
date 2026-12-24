@@ -7,7 +7,9 @@ import {
   copyName,
   nodeNameSchema,
   numberedName,
+  readSessionSave,
   sessionSaveHeader,
+  sessionSaveHeaders,
   sessionSaveOf,
   updateNodeSchema,
 } from "../src";
@@ -119,11 +121,16 @@ describe("the header of a save from a shared session", () => {
     expect(sessionSaveOf(`5:40:${key}`)).toEqual({ baseVersion: 5, index: 40, key });
   });
 
-  it("names how often the log was cut, once it was", () => {
-    const save = { baseVersion: 5, index: 40, key, cuts: 2 };
-    expect(sessionSaveHeader(save)).toBe(`5:40:${key}:2`);
-    expect(sessionSaveOf(`5:40:${key}:2`)).toEqual(save);
-    expect(sessionSaveHeader({ ...save, cuts: 0 })).toBe(`5:40:${key}`);
+  it("names how often the log was cut in a header of its own, which an older server passes over", () => {
+    const save = { baseVersion: 5, index: 40, key, cuts: 0 };
+    const headers = {
+      "x-schreibzeug-session-save": `5:40:${key}`,
+      "x-schreibzeug-session-cuts": "0",
+    };
+    expect(sessionSaveHeaders(save)).toEqual(headers);
+    expect(readSessionSave((name) => headers[name as keyof typeof headers])).toEqual(save);
+    expect(sessionSaveOf(`5:40:${key}`, "x")).toEqual({ baseVersion: 5, index: 40, key });
+    expect(sessionSaveOf(undefined, "2")).toBeNull();
   });
 
   it("reads the header of an editor from before sessions had a key", () => {

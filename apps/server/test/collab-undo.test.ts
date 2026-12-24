@@ -24,8 +24,8 @@ const saved = (anna: { messages: Array<Record<string, unknown>> }) => last(anna.
 
 /** Speichert, was die Seite in diesem Moment über das Protokoll weiß: erst die Kopie, dann `store`. */
 const copyOf = (anna: { key: string; messages: Array<Record<string, unknown>> }, index: number) => {
-  const cuts = saved(anna)?.cuts as number | undefined;
-  return { baseVersion: 5, index, key: anna.key, ...(cuts ? { cuts } : {}) } satisfies SessionSave;
+  const cuts = saved(anna)?.cuts as number;
+  return { baseVersion: 5, index, key: anna.key, cuts } satisfies SessionSave;
 };
 const store = (version: number, save: SessionSave) => {
   expect(s.hub.begin(file, save)).toBe(true);
@@ -38,7 +38,7 @@ const typedAndSaved = async (changes: string[]) => {
   const anna = await s.join(file, ANNA);
   s.hub.message(anna.id, change(changes));
   store(6, copyOf(anna, changes.length));
-  expect(saved(anna)).toEqual({ type: SAVED, index: changes.length });
+  expect(saved(anna)).toEqual({ type: SAVED, index: changes.length, length: changes.length, cuts: 0 });
   return anna;
 };
 
@@ -106,6 +106,29 @@ describe("Rückgängig nach dem Speichern", () => {
     expect(saved(ben)).toMatchObject({ index: -1, length: 0 });
     store(7, late);
     expect(saved(ben)).toMatchObject({ index: 0, length: 0 });
+  });
+
+  it("zählt eine solche Kopie auch nicht, wenn die Sitzung inzwischen endete und neu begann", async () => {
+    // Nichts war gespeichert, also gilt ein leeres Protokoll als ganz gespeichert und die Sitzung endet;
+    // die nächste beginnt an derselben Version und übernimmt ihren Schlüssel (restart.ts sessionAfter).
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a1", "a2"]));
+    const copy = copyOf(anna, 2);
+    s.hub.message(anna.id, undoTo(0));
+    s.hub.close(anna.id);
+    expect(s.hub.session(file)).toBeUndefined();
+    const back = await s.comeBack(file, ANNA, anna.id);
+    store(6, copy);
+    expect(saved(back)).toMatchObject({ index: -1 });
+  });
+
+  it("zählt das Speichern eines Editors, der die Kürzungen nicht kennt, nach der Länge", async () => {
+    // Ein Tab von vor dem Update nennt keine; sonst gälte jedes seiner Speichern als überholt, und er
+    // speicherte weiter, auch wenn das Protokoll längst wieder länger ist.
+    const anna = await typedAndSaved(["a1", "a2"]);
+    s.hub.message(anna.id, undoTo(0, ["n1", "n2", "n3"]));
+    store(7, { baseVersion: 5, index: 3, key: anna.key });
+    expect(saved(anna)).toMatchObject({ index: 3 });
   });
 
   it("bleibt über einen Neustart des Servers ungespeichert", async () => {

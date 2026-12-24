@@ -110,8 +110,10 @@ describe("collaboration session", () => {
       stored(3),
       stored(1), // a slower save, stored after the first one: the newest version lacks c2 and c3
     ]);
-    expect(log[3]?.out).toEqual([{ to: "all", message: { type: "schreibzeug:saved", index: 3 } }]);
-    expect(log[4]?.out[0]?.message).toEqual({ type: "schreibzeug:saved", index: 1 });
+    expect(log[3]?.out).toEqual([
+      { to: "all", message: { type: "schreibzeug:saved", index: 3, length: 3, cuts: 0 } },
+    ]);
+    expect(log[4]?.out[0]?.message).toMatchObject({ type: "schreibzeug:saved", index: 1 });
     expect(session.savedIndex).toBe(1);
     // An index past the log counts as the whole log.
     expect(run([["a", auth("anna")], change("a", ["c1"]), stored(99)]).session.savedIndex).toBe(1);
@@ -129,7 +131,12 @@ describe("collaboration session", () => {
 
   it("tells someone joining later how much is stored", () => {
     const { log } = run([["a", auth("anna")], change("a", ["c1"]), stored(1), ["b", auth("ben")]]);
-    expect(log[3]?.out.at(-1)?.message).toEqual({ type: "schreibzeug:saved", index: 1 });
+    expect(log[3]?.out.at(-1)?.message).toEqual({
+      type: "schreibzeug:saved",
+      index: 1,
+      length: 1,
+      cuts: 0,
+    });
   });
 
   it("forgets a save for changes that are sent again", () => {
@@ -649,6 +656,8 @@ describe("collaboration hub", () => {
     expect(b.messages.filter((m) => m.type === "schreibzeug:saved").at(-1)).toEqual({
       type: "schreibzeug:saved",
       index: 0,
+      length: 1,
+      cuts: 0,
     });
   });
 
