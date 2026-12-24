@@ -45,6 +45,9 @@ export type RequestFormProps = {
   onNotice: (text: string | null) => void;
 };
 
+/** Abstand beim Fokussieren: Sonst läge, was Tab erreicht, unter der festgehaltenen Fußzeile (WCAG 2.4.11). */
+const ABOVE_FOOTER = "flex flex-col gap-4 [&_:is(button,input)]:scroll-mb-64";
+
 /**
  * Wer unterschreiben soll und wo: je Person Name und Adresse, ihre Felder auf den Seiten (ein Klick
  * setzt eins für die gewählte Person), und wie lange die Links gelten. Was fehlt, steht an der
@@ -88,34 +91,36 @@ export const RequestForm = ({
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
       <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_form_intro()}</p>
-      <SignerRows
-        id={id}
-        signers={signers}
-        problems={tried ? problems : signers.map(() => null)}
-        active={active}
-        ordered={ordered}
-        onActive={setActive}
-        onChange={setSigners}
-        onNotice={onNotice}
-      />
-      {signers.length > 1 && (
-        <OrderChoice
+      <div className={ABOVE_FOOTER}>
+        <SignerRows
           id={id}
+          signers={signers}
+          problems={tried ? problems : signers.map(() => null)}
+          active={active}
           ordered={ordered}
-          onOrdered={(next) => {
-            setOrdered(next);
-            onNotice(null);
-          }}
+          onActive={setActive}
+          onChange={setSigners}
+          onNotice={onNotice}
         />
-      )}
-      <FieldPlacing
-        id={id}
-        pages={pages}
-        imageOf={imageOf}
-        signers={signers}
-        active={active}
-        onSigners={setSigners}
-      />
+        {signers.length > 1 && (
+          <OrderChoice
+            id={id}
+            ordered={ordered}
+            onOrdered={(next) => {
+              setOrdered(next);
+              onNotice(null);
+            }}
+          />
+        )}
+        <FieldPlacing
+          id={id}
+          pages={pages}
+          imageOf={imageOf}
+          signers={signers}
+          active={active}
+          onSigners={setSigners}
+        />
+      </div>
       <FormFooter
         id={id}
         days={days}
