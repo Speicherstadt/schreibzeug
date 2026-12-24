@@ -199,6 +199,39 @@ test("someone who loses the connection waits, reconnects and edits on", async ({
   expect([...errors, ...benErrors].filter((line) => line.includes("[engine]"))).toEqual([]);
 });
 
+test("ein angekündigter Neustart steht in der Statuszeile, bis die Verbindung wieder da ist", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  // Die Verbindung läuft durch den Test: Er kündigt das Ende an wie das Relay (apps/server
+  // collab/closing.ts) und trennt sie dann. Den Server selbst beendet shutdown.test.ts.
+  const links: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    socket.connectToServer();
+    links.push(socket);
+  });
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await page.getByRole("link", { name: "hello.docx", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const fileId = page.url().split("/").at(-1) as string;
+  await typeAtStart(page, "Kurz davor. ");
+
+  const link = links.at(-1) as WebSocketRoute;
+  link.send(JSON.stringify({ type: "schreibzeug:closing" }));
+  await expect
+    .poll(async () => paragraphTexts(await storedXml(page, fileId)).join("|"), { timeout: 30_000 })
+    .toContain("Kurz davor. Hallo Schreibzeug");
+  const status = page.getByTestId("editor-status");
+  // Nach dem Schließen kommt der Editor von selbst zurück; der Text dazwischen steht nur kurz da.
+  const announced = expect(status).toHaveText("Server wird neu gestartet, verbindet neu …");
+  await link.close({ code: 1001, reason: "Server shutting down" });
+  await announced;
+  await expect(status).toHaveAttribute("data-connected", "true", { timeout: 15_000 });
+  await expect(status).toHaveText("Gespeichert");
+  expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
 test("wird die Sitzung nach einem Neustart nicht fortgesetzt, sagt es die Statuszeile (#288)", async ({
   page,
 }, testInfo) => {

@@ -168,6 +168,33 @@ describe("joinSession", () => {
     expect(events.slice(2)).toEqual(["lost", "open"]);
   });
 
+  it("keeps trying for over a minute once it was in a session, also when joining gives up sooner", async () => {
+    const sockets = fakeSockets();
+    const timers = manualTimers();
+    const joining = joinSession("ws://x", {
+      createSocket: sockets.create,
+      setTimer: timers.setTimer,
+      maxAttempts: 3,
+    });
+    sockets.receive(session(1));
+    const channel = await joining;
+    const { events, listener } = recorder();
+    channel.listen(listener);
+
+    // Der Server startet neu: jeder Versuch scheitert, bis er wieder da ist.
+    sockets.drop();
+    const waits: number[] = [];
+    while (waits.reduce((sum, ms) => sum + ms, 0) < 60_000) {
+      expect(timers.due).toHaveLength(1);
+      waits.push(timers.due[0]?.ms as number);
+      timers.runAll();
+      sockets.drop();
+    }
+    timers.runAll();
+    sockets.receive(session(1));
+    expect(events).toEqual(["open", "lost", "open"]);
+  });
+
   it("fails when the relay cannot be reached", async () => {
     const sockets = fakeSockets();
     const timers = manualTimers();

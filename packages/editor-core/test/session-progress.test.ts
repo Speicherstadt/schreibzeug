@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { initialCoreState, reduceCore } from "../src/core-state";
 import {
   AUTOSAVE_DELAY,
   autosaveDelay,
@@ -16,7 +17,10 @@ const read = (messages: object[], start: SessionProgress = initialProgress) =>
 
 describe("readProgress", () => {
   it("counts the log a newcomer gets, others' changes and its own placed changes", () => {
-    expect(read([{ type: "authChanges", changes: [1, 2] }])).toEqual({ seen: 2, saved: 0, lastAuthor: null });
+    expect(read([{ type: "authChanges", changes: [1, 2] }])).toEqual({
+      ...initialProgress,
+      seen: 2,
+    });
     expect(read([{ type: "saveChanges", changes: [], syncChangesIndex: 5 }])).toMatchObject({
       seen: 5,
       lastAuthor: "other",
@@ -53,11 +57,17 @@ describe("readProgress", () => {
 });
 
 describe("autosaveDelay", () => {
-  const ahead = (lastAuthor: SessionProgress["lastAuthor"]) => ({ seen: 3, saved: 1, lastAuthor });
+  const ahead = (lastAuthor: SessionProgress["lastAuthor"]) => ({
+    ...initialProgress,
+    seen: 3,
+    saved: 1,
+    lastAuthor,
+  });
 
   it("has nothing to save when the stored version holds everything and nothing is pending", () => {
-    expect(isAhead({ seen: 2, saved: 2, lastAuthor: "me" })).toBe(false);
-    expect(autosaveDelay({ seen: 2, saved: 2, lastAuthor: "me" }, false)).toBeNull();
+    const stored: SessionProgress = { ...initialProgress, seen: 2, saved: 2, lastAuthor: "me" };
+    expect(isAhead(stored)).toBe(false);
+    expect(autosaveDelay(stored, false)).toBeNull();
   });
 
   it("lets the author of the newest change save first and the others later", () => {
@@ -68,5 +78,33 @@ describe("autosaveDelay", () => {
 
   it("saves own changes the engine has not handed over yet, also when editing alone", () => {
     expect(autosaveDelay(initialProgress, true)).toBe(AUTOSAVE_DELAY.author);
+  });
+});
+
+describe("der Server kündigt sein Ende an", () => {
+  const closing = { type: "schreibzeug:closing" };
+  const ahead = { seen: 3, saved: 1, closing: true };
+
+  it("merkt es sich, bis der Editor wieder verbunden ist", () => {
+    const state = { ...initialCoreState, session: { ...initialProgress, seen: 3 } };
+    const told = reduceCore(state, { type: "message", json: JSON.stringify(closing) });
+    expect(told.session).toEqual({ seen: 3, saved: 0, lastAuthor: null, closing: true });
+    const lost = reduceCore(told, { type: "connected", value: false });
+    expect(lost.session.closing).toBe(true);
+    const back = reduceCore(lost, { type: "connected", value: true });
+    expect(back.session).toEqual({ seen: 3, saved: 0, lastAuthor: null, closing: false });
+  });
+
+  it("speichert sofort, die anderen erst, wenn der Autor der letzten Änderung es nicht getan hat", () => {
+    expect(autosaveDelay({ ...ahead, lastAuthor: "me" }, false)).toBe(0);
+    expect(autosaveDelay({ ...ahead, lastAuthor: null }, false)).toBe(0);
+    const others = autosaveDelay({ ...ahead, lastAuthor: "other" }, false) as number;
+    // Der Server wartet höchstens fünf Sekunden (apps/server shutdown.ts); Speichern braucht den Rest.
+    expect(others).toBeGreaterThanOrEqual(1_000);
+    expect(others).toBeLessThanOrEqual(2_000);
+  });
+
+  it("speichert nichts, wenn eine Version schon alles hält", () => {
+    expect(autosaveDelay({ ...ahead, saved: 3, lastAuthor: "me" }, false)).toBeNull();
   });
 });

@@ -8,7 +8,7 @@ import { documentStatusOf, SaveStatus } from "./save-status";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
+describe("SaveStatus ohne Verbindung", () => {
   const host = document.createElement("div");
   let root: Root;
   beforeEach(() => {
@@ -45,6 +45,17 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
   it("rät erst zum Neuladen, wenn nichts mehr zu speichern ist", async () => {
     await show({ ...ended, document: { ...ended.document, modified: true } });
     expect(host.textContent).toBe("Nicht gespeicherte Änderungen");
+  });
+
+  it("nennt den angekündigten Neustart, sonst die unterbrochene Verbindung", async () => {
+    const lost: CoreState = { ...ready, document: { ...ready.document, connected: false } };
+    await show(lost);
+    expect(host.textContent).toBe("Verbindung unterbrochen, verbindet neu …");
+    await show({ ...lost, session: { ...lost.session, closing: true } });
+    expect(host.textContent).toBe("Server wird neu gestartet, verbindet neu …");
+    // Bis die Verbindung schließt, zählt der Stand der Datei.
+    await show({ ...ready, session: { ...ready.session, closing: true } });
+    expect(host.textContent).toBe("Gespeichert");
   });
 
   it("nennt zuerst, warum etwas nicht gespeichert ist", async () => {

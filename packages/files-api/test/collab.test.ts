@@ -10,6 +10,7 @@ describe("collabMessageSchema", () => {
     const saved = { type: "schreibzeug:saved", index: 0 };
     expect(read(session)).toEqual(session);
     expect(read(saved)).toEqual(saved);
+    expect(read({ type: "schreibzeug:closing" })).toEqual({ type: "schreibzeug:closing" });
   });
 
   it("accepts fields it does not know: a newer server may send more", () => {
