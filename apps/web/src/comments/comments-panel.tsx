@@ -17,7 +17,7 @@ const Composer = ({
 }: {
   label: string;
   submit: string;
-  /** Sends the text and tells whether it was taken; a refused one stays in the field. */
+  /** Schickt den Text ab und sagt, ob er angenommen ist; ein abgelehnter bleibt im Feld. */
   onSubmit: (text: string) => boolean;
   locked: boolean;
   autoFocus?: boolean;
@@ -25,7 +25,7 @@ const Composer = ({
   request?: number;
 }) => {
   const [text, setText] = useState("");
-  /** How often the text was refused in a row, so the message is read out each time. */
+  /** Wie oft der Text hintereinander abgelehnt wurde, damit die Meldung jedes Mal vorgelesen wird. */
   const [refusals, setRefusals] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: focus whenever the field is asked for again
@@ -53,13 +53,16 @@ const Composer = ({
         value={text}
         readOnly={locked}
         rows={2}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          setRefusals(0);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
         }}
         className="resize-none"
       />
-      {refusals > 0 && (
+      {refusals > 0 && !locked && (
         <p key={refusals} role="alert" className="m-0 text-sm text-[var(--danger)]">
           {m.comments_panel_refused()}
         </p>

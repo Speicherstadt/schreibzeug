@@ -219,14 +219,19 @@ export type CommentEventArgs = {
 /** The comment calls, the same in word/api.js and slide/api.js. */
 export interface CommentApi {
   /**
-   * Returns the new comment's id (the spreadsheet engine reports it only with asc_onAddComment), or null,
-   * in the spreadsheet false, when it refuses: someone else has locked the place, or changes come in.
+   * Die ID des neuen Kommentars. Lehnt die Engine ab, etwa weil der Absatz oder das ganze Dokument gesperrt
+   * ist, gibt das Textdokument null zurück, Präsentation und PDF undefined.
    */
-  asc_addComment(data: EngineCommentData): string | null | undefined | false;
+  asc_addComment(data: EngineCommentData): string | null | undefined;
   asc_changeComment(id: string, data: EngineCommentData): void;
   asc_removeComment(id: string): void;
   asc_selectComment(id: string): void;
 }
+
+/** cell/api.js: dieselben Aufrufe, ein neuer Kommentar meldet seine ID aber nur mit asc_onAddComment. */
+export type CellCommentApi = Omit<CommentApi, "asc_addComment"> & {
+  asc_addComment(data: EngineCommentData): undefined | false;
+};
 
 export type WordEventName = keyof WordEventArgs;
 
@@ -706,7 +711,7 @@ export type EngineBuilderApi = {
 };
 
 /** cell/api.js `spreadsheet_api` (with common/apiBase.js `baseEditorsApi`). */
-export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi {
+export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellCommentApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
   /** The sheet's id, which the ids of its comments carry ("sheet<id>_…", CellComment.js). */
