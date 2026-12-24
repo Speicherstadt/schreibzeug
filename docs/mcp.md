@@ -282,9 +282,12 @@ the engine and finds its heading style and its table again.
 `apps/server/test/mcp-edit.test.ts` stands in for the tab at the hub: the link when nothing is open, the
 job and its answer, a refusal, only the newest tab of the same person, a tab that does not
 answer, the outline for a read-only token.
-`packages/editor-core/test/agent.test.ts` covers the scripts' input and responses.
+`packages/editor-core/test/agent.test.ts` covers the scripts' input and responses,
+`lock-answer.test.ts` waiting for the relay's answer about locks, `text-search.test.ts` counting what
+was replaced.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
-without one.
+without one, the order of the jobs, “Pause” with jobs still waiting, no version without a change, and
+the refusal while offline.
 `e2e/mcp-edit.spec.ts` runs it with the engine: a document open in two tabs, the
 outline, replace after approval, insert, the first tab gets both through the relay,
 undo takes the insert back, “Pause”, and the answer as soon as no tab is open any more;
