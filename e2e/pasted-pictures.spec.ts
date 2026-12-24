@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { type Browser, type BrowserContext, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import {
   collectErrors,
@@ -21,111 +21,31 @@ import {
   upload,
 } from "./app";
 import { FOREIGN_PICTURE } from "./csp-reports";
-import { solidPng } from "./png";
+import {
+  allowClipboard,
+  copyFromWebsite,
+  copyHtml,
+  copyPicture,
+  EDITORS,
+  engineFrame,
+  frame,
+  knownPictures,
+  LOGO_URL,
+  logo,
+  openNew,
+  paste,
+  takesInput,
+} from "./pasted-pictures";
 
 /** Bilder in eingefügtem und hineingezogenem Inhalt (packages/editor-core/src/pasted-images.ts, #379). */
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
-const logo = solidPng(60, 40, [200, 0, 0]);
-const LOGO_URL = `data:image/png;base64,${Buffer.from(logo).toString("base64")}`;
-
-/** Je Editor: wo man tippt, wo ein Bild aus „Bild …“ liegt (relativ zum Rahmen) und wo der Text steht. */
-const EDITORS = [
-  { kind: "Dokument", text: { x: 640, y: 210 }, picture: { x: 260, y: 110 }, parts: /^word\/document\.xml$/ },
-  {
-    kind: "Präsentation",
-    text: { x: 640, y: 200 },
-    picture: { x: 762, y: 350 },
-    parts: /^ppt\/slides\/slide1\.xml$/,
-  },
-  { kind: "Tabelle", text: { x: 700, y: 300 }, picture: { x: 50, y: 60 }, parts: /^xl\/sharedStrings\.xml$/ },
-] as const;
-
-const allowClipboard = (context: BrowserContext) =>
-  context.grantPermissions(["clipboard-read", "clipboard-write"]);
-
-const copy = (page: Page, type: "text/html" | "image/png", base64: string) =>
-  page.evaluate(
-    async ([mime, data]) => {
-      const bytes = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
-      await navigator.clipboard.write([new ClipboardItem({ [mime]: new Blob([bytes], { type: mime }) })]);
-    },
-    [type, base64] as const,
-  );
-
-const copyHtml = (page: Page, html: string) => copy(page, "text/html", Buffer.from(html).toString("base64"));
-/** Wie „Bild kopieren“ im Browser: die Datei und ein Verweis auf ihre Seite (Chromium WriteImageWithTag). */
-const copyFromWebsite = (page: Page, url: string) =>
-  page.evaluate(
-    async ([html, bytes]) => {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          "text/html": new Blob([html], { type: "text/html" }),
-          "image/png": new Blob([new Uint8Array(bytes)], { type: "image/png" }),
-        }),
-      ]);
-    },
-    [`<img src="${url}">`, [...logo]] as const,
-  );
-const copyPicture = (page: Page) => copy(page, "image/png", Buffer.from(logo).toString("base64"));
-
-const frame = (page: Page) => page.getByTestId("engine-frame");
-
-const engineFrame = async (page: Page) => {
-  const content = await (await frame(page).elementHandle())?.contentFrame();
-  if (!content) throw new Error("No engine frame.");
-  return content;
-};
-
-/** Neue leere Datei in einem eigenen Ordner, offen und mit erlaubter Zwischenablage. */
-const openNew = async (page: Page, testInfo: TestInfo, kind: (typeof EDITORS)[number]["kind"]) => {
-  await allowClipboard(page.context());
-  await openOwnFolder(page, testInfo);
-  await createFile(page, kind, "Ziel");
-  await expectEditorReady(page, collectErrors(page));
-};
-
 /** Der Text der gespeicherten Datei, dort, wo der Editor ihn ablegt. */
 const storedText = async (page: Page, fileId: string, parts: RegExp): Promise<string> =>
   Object.entries(unzipSync(await storedDocx(page, fileId)))
     .filter(([name]) => parts.test(name))
     .map(([, bytes]) => strFromU8(bytes))
     .join("");
-
-/**
- * Wie viele Bilder die Engine dieser Seite kennt (common/editorscommon.js DocumentUrls), ohne den
- * Platzhalter, den jeder Editor bereithält (pasted-images.ts); nur für Tests.
- */
-const knownPictures = async (page: Page): Promise<number> =>
-  (await engineFrame(page)).evaluate(() => {
-    const { AscCommon } = window as unknown as {
-      AscCommon: { g_oDocumentUrls: { getUrls: () => Record<string, string> } };
-    };
-    return Object.keys(AscCommon.g_oDocumentUrls.getUrls()).filter(
-      (path) => path.startsWith("media/") && path !== "media/missing-picture.png",
-    ).length;
-  });
-
-/** Die Engine hat zu Ende eingefügt und nimmt wieder Eingaben an (common/apiBase.js isLongAction). */
-const takesInput = async (page: Page) =>
-  expect
-    .poll(async () =>
-      (await engineFrame(page)).evaluate(() => {
-        const { Asc, editor } = window as unknown as {
-          Asc: { editor?: { isLongAction: () => boolean } };
-          editor: { isLongAction: () => boolean };
-        };
-        return !(Asc.editor ?? editor).isLongAction();
-      }),
-    )
-    .toBe(true);
-
-/** Fügt ein und wartet, bis die Engine fertig ist. */
-const paste = async (page: Page, at: { x: number; y: number }) => {
-  await frame(page).click({ position: at });
-  await page.keyboard.press("Control+v");
-  await takesInput(page);
-};
 
 /** Zieht eine Datei in das Dokument; Playwright kann das aus dem Betriebssystem nicht. */
 const dropFile = async (page: Page, name: string, type: string) =>

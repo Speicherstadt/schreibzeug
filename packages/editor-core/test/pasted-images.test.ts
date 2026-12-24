@@ -30,7 +30,12 @@ const createStore = () => {
 type Clipboard = { html?: string; files?: File[] };
 
 /** Ein Fenster der Engine, in dem sie gerade `dropped` oder den Inhalt der Zwischenablage einfügt. */
-const setUp = (images: ImageStore | undefined, dropped: string | null = null, clipboard: Clipboard = {}) => {
+const setUp = (
+  images: ImageStore | undefined,
+  dropped: string | null = null,
+  clipboard: Clipboard = {},
+  spreadsheet = false,
+) => {
   const urls: Record<string, string> = {};
   const locks: string[] = [];
   const fetched: string[] = [];
@@ -38,18 +43,22 @@ const setUp = (images: ImageStore | undefined, dropped: string | null = null, cl
   const errors: Array<(id: number) => void> = [];
   document.body.innerHTML = dropped === null ? "" : `<div id="pmpastehtml">${dropped}</div>`;
   // happy-dom lädt keine Rahmen; der für die Zwischenablage ist hier nur sein Dokument.
-  const pasteFrame = {
-    contentDocument: new DOMParser().parseFromString(clipboard.html ?? "", "text/html"),
-  };
+  const pasteFrame = document.createElement("div");
+  pasteFrame.id = "asc_pasteFrame";
+  const contentDocument = new DOMParser().parseFromString(clipboard.html ?? "", "text/html");
+  Object.assign(pasteFrame, { contentDocument });
+  document.body.append(pasteFrame);
   const win = {
     closed: false,
-    document: {
-      querySelector: (selector: string) =>
-        selector === "#asc_pasteFrame" ? pasteFrame : document.querySelector(selector),
-    },
+    document,
     location: { origin: ORIGIN },
     URL: { createObjectURL: () => PLACEHOLDER },
     Blob,
+    // Der Browser kann ein Bild nicht lesen, von dem nur die ersten Bytes stimmen.
+    createImageBitmap: async (blob: Blob) => {
+      if ((await blob.text()).includes("kaputt")) throw new Error("The source image could not be decoded.");
+      return { close: () => {} };
+    },
     fetch: async (url: string): Promise<Response> => {
       fetched.push(url);
       return new Response("PNG aus dem anderen Dokument", { status: url.includes("gone") ? 404 : 200 });
@@ -70,6 +79,7 @@ const setUp = (images: ImageStore | undefined, dropped: string | null = null, cl
     win: win as unknown as EngineWindow,
     api: api as unknown as EngineApiBase<CommonEventArgs>,
     images,
+    spreadsheet,
     onMissing: (images) => missing.push(images),
   });
   const { AscCommon } = win as unknown as EngineWindow;
@@ -81,7 +91,17 @@ const setUp = (images: ImageStore | undefined, dropped: string | null = null, cl
         resolve([error, found]),
       ),
     );
-  return { win, paste, drop, urls, locks, fetched, missing, reject: (id: number) => errors[0]?.(id) };
+  return {
+    win,
+    contentDocument,
+    paste,
+    drop,
+    urls,
+    locks,
+    fetched,
+    missing,
+    reject: (id: number) => errors[0]?.(id),
+  };
 };
 
 const png = `data:image/png;base64,${btoa("PNG eingebettet")}`;
@@ -124,6 +144,61 @@ describe("takePastedImages", () => {
     expect(kept?.path).toBe("media/1.png");
     expect([...document.querySelectorAll("img")].map((image) => image.src)).toEqual([png]);
     expect(document.body.textContent).toBe("Text");
+  });
+
+  it("takes one with a relative address out as well", async () => {
+    // Text und Präsentation fragen nach dem Attribut, nicht nach der aufgelösten Adresse
+    // (common/wordcopypaste.js `_Prepeare_recursive`).
+    const { paste } = setUp(createStore(), '<p>Text</p><img src="bild.png">');
+    await paste(["bild.png"]);
+    expect(document.querySelectorAll("img")).toHaveLength(0);
+  });
+
+  it("puts the stored place into a spreadsheet's HTML before the engine reads it again", async () => {
+    const html = `<img src="${png}"><img src="${FOREIGN}"><img src="${png}">`;
+    const { paste, contentDocument } = setUp(createStore(), null, { html }, true);
+    const asked = [png, FOREIGN, png];
+    const answers = await paste(asked);
+    const sources = [...contentDocument.querySelectorAll("img")].map((image) => image.src);
+    // Die Engine sucht die Antwort zu einem Bild über seine Adresse in `asked` (cell/model/clipboard.js).
+    expect(sources).toEqual([asked[0], asked[2]]);
+    expect(new Set(sources).size).toBe(2);
+    expect(sources.every((source) => source.startsWith(`${ORIGIN}/api/files/f2/media/`))).toBe(true);
+    expect(answers.map(({ path }) => path)).toEqual([
+      "media/1.png",
+      "media/missing-picture.png",
+      "media/2.png",
+    ]);
+  });
+
+  it("leaves the addresses alone in the other editors, which look the picture up by them", async () => {
+    const { paste, contentDocument } = setUp(createStore(), null, { html: `<img src="${png}">` });
+    const asked = [png];
+    await paste(asked);
+    expect(asked).toEqual([png]);
+    expect(contentDocument.querySelector("img")?.src).toBe(png);
+  });
+
+  it("stores no picture the browser cannot read", async () => {
+    const store = createStore();
+    const { paste, drop, missing } = setUp(store);
+    expect(await paste([`data:image/png;base64,${btoa("PNG kaputt")}`])).toEqual([LEFT_OUT]);
+    expect(await drop([new File(["PNG kaputt"], "a.png")])).toEqual([-13, []]);
+    expect(store.stored).toEqual([]);
+    expect(missing).toEqual([[{ reason: "unsupported" }], [{ reason: "unsupported" }]]);
+  });
+
+  it("ends the lock when something goes wrong that nobody thought of", async () => {
+    const { win, paste, locks, missing } = setUp(createStore());
+    const error = new Error("unexpected");
+    Object.defineProperty(win.AscCommon, "g_specialPasteHelper", {
+      get: () => {
+        throw error;
+      },
+    });
+    expect(await paste([png])).toEqual([LEFT_OUT]);
+    expect(locks.at(-1)).toBe(`end ${LOCK}`);
+    expect(missing).toEqual([[{ reason: "failed", error }]]);
   });
 
   it("takes the file next to a foreign picture that was copied alone", async () => {

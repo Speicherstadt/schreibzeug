@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Convert } from "../src/converter";
 import { hasUnsavedChanges } from "../src/core-state";
 import { convertForEngine } from "../src/document";
@@ -353,6 +353,28 @@ describe("openWordDocument", () => {
       // Der Platzhalter für fehlende Bilder ist immer dabei; x2t schreibt nur, was das Dokument nennt.
       "missing-picture.png": expect.any(Uint8Array),
     });
+  });
+
+  it("frees a document's pictures once the next one ends, also when that never got to be shown", async () => {
+    const freed: string[] = [];
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => void freed.push(url));
+    const pictureOf = ({ window }: ReturnType<typeof createFakeEngine>) =>
+      window.AscCommon.g_oDocumentUrls.getUrls()["media/image1.png"] as string;
+    const first = await openReady();
+    first.editor.close();
+    freed.length = 0;
+
+    // Wer geht, solange das Dokument noch lädt, nimmt den Rahmen weg, ohne es zu schließen.
+    const aborted = createFakeEngine();
+    void openWordDocument(aborted.window, optionsWith(fakeConverter().convert));
+    await flush();
+    aborted.window.dispatchEvent(new Event("pagehide"));
+    expect(freed).toEqual([pictureOf(first.engine)]);
+
+    const last = await openReady();
+    last.editor.close();
+    last.engine.window.dispatchEvent(new Event("pagehide"));
+    expect(freed).toEqual([pictureOf(first.engine), pictureOf(aborted)]);
   });
 
   it("is ready once the content is shown", async () => {
