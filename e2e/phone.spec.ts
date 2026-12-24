@@ -385,6 +385,23 @@ test.describe("on a small phone (360 px)", () => {
     await expect.poll(() => cutOff(page)).toEqual([0, 0]);
   });
 
+  test("the navigation shows the start of an area wider than the bar, with text at 200 %", async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/shared");
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    await page.evaluate(() => document.fonts.load("500 28px 'Geist Variable'"));
+    // Mehrere Breiten: Jede Änderung richtet die Leiste neu aus, und der Anfang bleibt dabei zu sehen.
+    for (const width of [361, 362, 363]) {
+      await page.setViewportSize({ width, height: 740 });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+      const [left, right] = (await cutOff(page)) ?? [];
+      expect(left, `Anfang bei ${width} px`).toBe(0);
+      expect(right, "breiter als die Leiste").toBeGreaterThan(0);
+    }
+  });
+
   test("an older version opens with its bar on the screen, its buttons finger-sized", async ({
     page,
   }, testInfo) => {
