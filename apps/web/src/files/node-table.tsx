@@ -97,7 +97,7 @@ export const NodeTable = <N extends FileNode>({
           data-testid="node-table-empty"
           ref={emptyNote}
           tabIndex={-1}
-          className="py-16 text-center outline-none text-sm text-[var(--muted-foreground)]"
+          className="py-16 text-center outline-none text-sm text-[var(--muted-foreground)] [overflow-wrap:anywhere]"
         >
           {empty}
         </div>

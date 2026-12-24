@@ -94,6 +94,40 @@ test.describe("search", () => {
     await expect(page.getByTestId("search-status")).toHaveText("Nichts gefunden.");
   });
 
+  test("does not say that nothing matches while the search after an empty one loads", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Rechnung");
+    await page.goto("/search?q=xq4711");
+    const empty = page.getByTestId("node-table-empty");
+    await expect(empty).toHaveText("Kein Name enthält „xq4711“.");
+
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/api/search?q=Rechnung*", async (route) => {
+      await answered;
+      await route.continue();
+    });
+    await page.getByRole("searchbox", { name: "Dateien suchen" }).fill("Rechnung");
+    await expect(page.getByTestId("search-status")).toHaveText("Sucht …");
+    await expect(empty).not.toContainText("Rechnung");
+    answer();
+    await expect(row(page, "Rechnung")).toBeVisible();
+  });
+
+  test("a long term without spaces stays inside the page on a phone", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await page.setViewportSize({ width: 360, height: 640 });
+    const term = "Jahresabschluss_2026_Entwurf_final_ueberarbeitet_Steuerberatung.docx";
+    await page.goto(`/search?q=${term}`);
+    const empty = page.getByTestId("node-table-empty");
+    await expect(empty).toHaveText(`Kein Name enthält „${term}“.`);
+    expect(await empty.evaluate((note) => note.scrollWidth - note.clientWidth)).toBe(0);
+  });
+
   test("Enter searches at once; an input method searches only what was confirmed", async ({
     page,
   }, testInfo) => {

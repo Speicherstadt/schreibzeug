@@ -54,7 +54,8 @@ export const SearchPage = ({ term }: { term: string }) => {
             nodes={hits}
             actions={(node) => <NodeActions node={node} renamable={renamableHere(node)} />}
             detail={(node) => <Place text={placeOf(node, labels)} />}
-            empty={m.search_page_no_name({ term: trimmed })}
+            // Solange die Suche lädt, gehört die leere Liste noch zum Begriff davor.
+            empty={loading ? null : m.search_page_no_name({ term: trimmed })}
             list="search"
           />
         </div>

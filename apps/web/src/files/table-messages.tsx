@@ -37,7 +37,8 @@ export const useTableMessages = (
     // Only the focus the removed row took with it; one the user put elsewhere meanwhile stays there.
     const lost = !document.activeElement || document.activeElement === document.body;
     if (!lost) return;
-    const next = gone.at(-1)?.next.find((id) => here.has(id));
+    // Kam inzwischen nur Neues dazu (jemand anderes, ein anderer Tab), dann zur ersten Zeile.
+    const next = gone.at(-1)?.next.find((id) => here.has(id)) ?? shown[0]?.id;
     if (!next) {
       // Es war der letzte Eintrag: weiter bei dem, was statt der Tabelle dasteht, nicht oben auf der Seite.
       emptyNote.current?.focus();

@@ -71,9 +71,10 @@ The words around the text (“selected”, “empty cell”, “slide”) follow
 
 ## How it is checked { #how-it-is-checked }
 
-`e2e/accessibility.spec.ts` checks sign-in, the file list, the search and every editor
+`e2e/accessibility.spec.ts` checks sign-in, the file list, the search, the settings and every editor
 (document, spreadsheet, presentation, note) with
-[axe-core](https://github.com/dequelabs/axe-core) against the WCAG 2.2 AA rules, light and dark;
+[axe-core](https://github.com/dequelabs/axe-core) against the WCAG 2.2 AA rules, light and dark, and at
+the width of a phone the file list, *Recent*, the trash and the settings;
 a single violation makes it fail. Every axe check of the interface goes through `e2e/axe.ts`,
 which waits until animations have ended. The spec also goes through the menu bar with the keyboard
 and checks that screen reader support reads out a selection in German, is remembered and responds to
@@ -81,8 +82,9 @@ Ctrl+Alt+Z, that F6 leads out of a document and a spreadsheet and back again, an
 one Tab stop. The other end-to-end tests find elements the way a screen reader does, by role and
 name.
 
-`apps/web/theme.test.ts` works out the contrast of the colours for errors and warnings on every
-surface they appear on, light and dark, the desktop app's start page included, and allows no Tailwind
+`apps/web/theme.test.ts` works out the contrast, light and dark, of the colours for errors and warnings
+on every surface they appear on and of the border of fields; on the desktop app's start page, of the
+errors and of the address field's border and placeholder. It allows no Tailwind
 `red-*` or `amber-*` class in the components.
 
 A machine only finds some of the problems: whether a label makes sense and a task
