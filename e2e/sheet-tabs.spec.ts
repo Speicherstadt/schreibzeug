@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import {
   collectErrors,
   expectEditorReady,
@@ -43,4 +43,20 @@ test("the tab of the sheet shown is in view, after adding one and after opening"
   await expect(tabs.first()).toBeInViewport({ ratio: 0.95 });
   await page.setViewportSize({ width: 360, height: 740 });
   await expect(tabs.last()).toBeInViewport({ ratio: 0.95 });
+});
+
+test("a tab wider than the row shows the beginning of its name", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
+  await openDocument(page, "preise.xlsx", collectErrors(page));
+  await page.getByRole("tab").last().dblclick();
+  const name = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
+  await page.getByRole("textbox", { name: "Name des Blatts" }).fill(name);
+  await page.keyboard.press("Enter");
+  const tab = page.getByRole("tab", { name });
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  const left = async (locator: Locator) => (await locator.boundingBox())?.x ?? Number.NaN;
+  const row = page.getByRole("tablist", { name: "Blätter" });
+  await expect.poll(async () => Math.abs((await left(tab)) - (await left(row)))).toBeLessThan(2);
 });
