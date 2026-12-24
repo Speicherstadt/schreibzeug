@@ -116,10 +116,12 @@ so `src/document-scripts.ts` switches all of this off:
 - **JS macros** (text documents, spreadsheets, presentations): `createDocInfo` sets
   `put_IsEnabledMacroses(false)`, which `asc_runMacros` (a click on a shape or button linked to
   a macro) and `asc_runAutostartMacroses` check (`common/apiBase.js`).
-- **Custom functions of a spreadsheet:** the engine evaluates the ones a file brings along when it opens
-  (`cell/api.js` `_openDocumentEndCallback` → `registerCustomFunctionsLibrary`,
-  `cell/api_plugins.js`) without asking the macro switch, and a co-editor's change can
-  set new ones (`SetCustomFunctions`). `withoutCustomFunctions` replaces this method on the API object.
+- **Custom functions of a spreadsheet:** a file can bring some along, and a co-editor's change can
+  set new ones (`cell/api.js` `SetDocumentCustomFunctions`). The engine evaluates them once the user
+  allowed macros, and the library in the browser's storage every time a spreadsheet opens, without
+  asking the macro switch (`cell/api.js` `_openDocumentEndCallback` → `registerCustomFunctionsLibrary`,
+  `cell/api_plugins.js`). `withoutCustomFunctions` replaces this method on the API object; the
+  functions of the file stay in it when it is saved.
 - **JavaScript actions of a PDF** (a field's format, keystroke and calculation scripts,
   link actions): `CActionRunScript` runs them without any switch at all. `silencePdfScripts` makes every
   action run as an empty script, right before the engine reads the PDF (`beforeOpening` wraps
@@ -566,13 +568,23 @@ replaced)`; both end up in `state.search`. If nothing matches, it sends nothing,
 that itself.
 
 The search bar searches 300 ms after the last change to the search (typing or an option). Enter and the
-arrows search at once instead, and “Replace” and “Replace all” first run a search that is still waiting,
-because replacing needs a search that has run. The waiting search never runs on top of them.
+arrows search at once instead, and “Replace” and “Replace all” first run a search that is still waiting:
+“Replace” replaces the selected match, and the spreadsheet replaces only what the last search found
+(`cell/view/WorksheetView.js` `replaceCellText`).
 
 The engine does not handle Ctrl+F and Ctrl+H (web-apps opens a panel of its own for them); a
 keydown listener in the frame (`document.ts` `onKey` with `shortcutOf`, exposed as `onShortcut`) and one in the app's window open
 the search bar instead of the browser's search. If you may only view, you can search but not
 replace.
+
+A PDF can be searched too, but not replaced in: `pdf/api.js` has `asc_findText` and `asc_endFindText` and no
+`asc_replaceText`. The first search starts at the page in view. If every match is on a page before it, the
+engine counts them without selecting one; `createPdfFindCommands` then goes on from the first one. The
+matches are marked only after `asc_selectSearchingResults(true)`, as in the spreadsheet. Text in
+form fields and notes is not found (`pdf/src/pdfSearch.js` `Search`), and a scan has no text until it is recognized.
+While the engine still reads the text of a long PDF, the bar says “No matches” until it is done; closing the
+bar before then drops the search. On a rotated page the match can stay out of view, because the engine scrolls
+as if the page were upright (`pdf/src/viewer.js` `ToSearchResult`).
 
 ## PDF and printing { #pdf-and-printing }
 
@@ -662,7 +674,8 @@ intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web 
 to the toolbar or back into the document (`focus()`, again the engine's input;
 `src/editor/regions.ts`).
 
-When the search bar or a dialog closes, the focus goes back to where it was: to the element in the frame
+When the search bar, a dialog, a menu or a toolbar's panel closes, the focus goes back to where it was:
+to the element in the frame
 that had it (the engine's input, or the sheet's name box, where a reference would otherwise overwrite
 the selected cell), to a button used with the keyboard, otherwise into the document through the same
 `focus()`. A button clicked with the mouse
@@ -672,6 +685,12 @@ The browser does none of this for a `<dialog>` opened from the frame, and a menu
 `useReturnFocus` (`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is
 open; the editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document
 while the search bar was open also ends up there.
+
+Most of a toolbar's buttons and its lists open nothing, so `useToolbarFocus` (same file, on the editor's
+header) gives the focus to the document after a click with the mouse; one that opens a dialog or the
+comments leaves the focus there. Without that the space bar would switch “Bold” off again and letters
+would pick another font in the list. A list left without a choice, or with the same one, keeps the focus,
+because the browser does not tell the page that it closed.
 
 The document does not get the focus while another dialog is still open over it (the engine takes keys
 behind a modal dialog, too), and in Kontext's frame nothing does while the person is on Kontext's page. On a

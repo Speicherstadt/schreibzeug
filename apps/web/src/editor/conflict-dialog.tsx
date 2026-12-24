@@ -23,7 +23,7 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, onClose }: Conflict
     <Dialog open={open} title={m.conflict_dialog_title()} onClose={onClose}>
       <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.conflict_dialog_text()}</p>
       {failure && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}
         </p>
       )}

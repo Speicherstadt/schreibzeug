@@ -1,10 +1,11 @@
 import type { ButtonHTMLAttributes, Ref } from "react";
+import { FOCUS_RING } from "./focus-ring";
 
 type Variant = "primary" | "outline" | "ghost" | "toggle";
 
 const base =
   "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors " +
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--foreground)] " +
+  `${FOCUS_RING} ` +
   "disabled:pointer-events-none disabled:opacity-40";
 
 const variants: Record<Variant, string> = {

@@ -44,7 +44,7 @@ const OcrForm = ({ onClose, onRun }: Omit<OcrDialogProps, "open">) => {
         </p>
       )}
       {failure && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}
         </p>
       )}

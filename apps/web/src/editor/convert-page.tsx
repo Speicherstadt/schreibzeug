@@ -63,7 +63,7 @@ export const ConvertPage = ({ file, name, onClose }: ConvertPageProps) => {
       <h1 className="m-0 text-lg font-semibold">{name}</h1>
       <p className="m-0">{explain({ format: plan.label, to: plan.to, name })}</p>
       {failure && (
-        <p role="alert" className="m-0 text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-[var(--danger)]">
           {failure}
         </p>
       )}

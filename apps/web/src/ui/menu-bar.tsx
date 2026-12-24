@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type MenuItem, MenuList } from "./menu";
 import { moveFocus } from "./menu-keys";
+import { useReturnFocus } from "./return-focus";
 import { popoverPanel } from "./use-popover";
 
 export type Menu = { label: string; groups: MenuItem[][] };
@@ -51,12 +52,14 @@ const barButtons = (bar: HTMLElement) => [...bar.querySelectorAll<HTMLElement>("
  * open switches to it, and a click elsewhere, Escape or a click into the document (the window loses
  * focus to the engine's frame) closes it. With the keyboard as the ARIA menu bar pattern has it:
  * left and right go along the bar (and switch an open menu), Enter, Space or down open a menu at
- * its first entry, Escape goes back to the bar.
+ * its first entry, Escape and a choice go back to the bar; opened with the mouse, they go back into
+ * the document (return-focus.tsx).
  */
 export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
   const [open, setOpen] = useState<string | null>(null);
   const [byKeyboard, setByKeyboard] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  useReturnFocus(open !== null);
   const openMenu = (name: string | null, keyboard: boolean) => {
     setByKeyboard(keyboard);
     setOpen(name);
@@ -72,7 +75,8 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
       if (event.key !== "Escape") return;
       const index = menus.findIndex((menu) => menu.label === open);
       close();
-      if (ref.current?.contains(document.activeElement)) barButtons(ref.current)[index]?.focus();
+      if (byKeyboard && ref.current?.contains(document.activeElement))
+        barButtons(ref.current)[index]?.focus();
     };
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -82,7 +86,7 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("blur", close);
     };
-  }, [open, menus]);
+  }, [open, menus, byKeyboard]);
 
   return (
     <div ref={ref} role="menubar" aria-label={label} className="flex flex-wrap items-center">
@@ -115,7 +119,12 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
           {open === menu.label && (
             <MenuPanel
               menu={menu}
-              onDone={() => setOpen(null)}
+              onDone={() => {
+                setOpen(null);
+                // A command may have put the focus where the person types next, such as a footnote.
+                if (byKeyboard && ref.current?.contains(document.activeElement))
+                  barButtons(ref.current)[index]?.focus();
+              }}
               focusFirst={byKeyboard}
               onSideways={(step) => {
                 const next = menus[(index + step + menus.length) % menus.length];

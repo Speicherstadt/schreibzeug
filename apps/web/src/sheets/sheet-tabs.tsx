@@ -4,6 +4,7 @@ import { useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
 import { MenuButton } from "../ui/menu";
 
 export type SheetTabsProps = {
@@ -129,7 +130,7 @@ const RenameForm = ({
     >
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{m.sheet_tabs_name()}</span>
-        <input
+        <Input
           // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this name
           autoFocus
           value={value}
@@ -139,11 +140,10 @@ const RenameForm = ({
             setError(null);
           }}
           aria-invalid={error !== null}
-          className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-red-500"
         />
       </label>
       {error && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
