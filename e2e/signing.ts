@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page, type Route, type TestInfo } from "@playwright/test";
-import { credentialsFor, signUp } from "./app";
+import { expect, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
+import { collectErrors, credentialsFor, openDocument, openOwnFolder, signUp, upload } from "./app";
 
 /** Schritte rund um Unterschriften, die mehrere Specs brauchen (docs/pdf.md, „Signatures from others“). */
 
@@ -26,6 +26,43 @@ export const openRequests = async (page: Page) => {
   const dialog = page.getByRole("dialog", { name: "Unterschriften anfordern" });
   await expect(dialog).toBeVisible();
   return dialog;
+};
+
+/** Öffnet eine frische Datei, darin das Formular für einen neuen Vorgang, und füllt es für eine Person aus. */
+export const openForm = async (page: Page, testInfo: TestInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  return { dialog, submit: dialog.getByRole("button", { name: "Unterschriften anfordern" }) };
+};
+
+/** Ein Doppelklick, während die Seite rechnet: Beide Klicks kommen an, bevor React neu gezeichnet hat. */
+export const doubleClickWhileBusy = async (page: Page, element: Locator) => {
+  const box = await element.boundingBox();
+  if (!box) throw new Error("Not on the page.");
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  await page.mouse.move(at.x, at.y);
+  await page.evaluate(() => {
+    setTimeout(() => {
+      const end = performance.now() + 400;
+      while (performance.now() < end);
+    }, 20);
+  });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const sent: Promise<unknown>[] = [];
+  for (const clickCount of [1, 2])
+    for (const type of ["mousePressed", "mouseReleased"] as const) {
+      sent.push(cdp.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount }));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+  await Promise.all(sent);
 };
 
 /** Auf der Seite hinter einem Link: warten, bis das PDF offen ist, zeichnen und abschließen. */
