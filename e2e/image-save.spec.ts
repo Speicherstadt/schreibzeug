@@ -18,7 +18,7 @@ import { solidPng } from "./png";
  */
 
 for (const file of ["hello.docx", "preise.xlsx", "vortrag.pptx"])
-  test(`${file}: an image that does not load says why nothing was saved, and the next save works`, async ({
+  test(`an image in ${file} that does not load says why nothing was saved, and the next save works`, async ({
     page,
   }, testInfo) => {
     const errors = collectErrors(page);
