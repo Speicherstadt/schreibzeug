@@ -1,4 +1,4 @@
-/** slide/Drawing/DrawingDocument.js `CThumbnailsManager`: die Miniaturen der Folien links neben der Folie. */
+/** slide/Drawing/DrawingDocument.js `CThumbnailsManager`: die Miniaturen der Folien, am Handy unter der Folie. */
 export type SlideThumbnails = {
   /** Die Plätze der Miniaturen, je Folie. */
   m_arrPages: { left: number; right: number; top: number; bottom: number }[];
@@ -11,8 +11,9 @@ export type SlideThumbnails = {
 
 /**
  * Lässt die Engine keine Miniaturen zeichnen, für die kein Platz ist. In einem schmalen Rahmen, etwa
- * am Handy neben den Kommentaren, berechnet sie eine negative Breite, zeichnet trotzdem und kommt
- * dabei nicht mehr zurück (#419). Mit mehr Platz holt sie es nach, denn die Größe stimmt dann nicht.
+ * am Handy neben den Kommentaren, berechnet sie eine negative Breite und zeichnet trotzdem, bei jedem
+ * Durchlauf neu, weil das Bild nie die verlangte Größe hat; die Seite antwortet dann nicht mehr
+ * (#419). Mit mehr Platz holt die Engine es von selbst nach.
  */
 export const skipThumbnailsWithoutRoom = (thumbnails: SlideThumbnails): void => {
   const draw = thumbnails.onCheckUpdate.bind(thumbnails);
