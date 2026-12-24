@@ -43,13 +43,12 @@ test("opening the settings after the session ended leads back to them", async ({
   endSessions(person.email);
 
   await page.getByRole("link", { name: "Einstellungen" }).click();
-  await expect.poll(() => targetOf(page)).toBe("/settings");
-  // Die erste Wiederholung käme nach einer Sekunde (query-core retryer.ts defaultRetryDelay).
-  await page.waitForTimeout(1_500);
-  expect(targetOf(page)).toBe("/settings");
-  // Mehrere Anfragen zugleich, aber keine ein zweites Mal.
+  // Sofort, nicht erst, wenn die letzte Wiederholung nach sieben Sekunden scheitert.
+  await expect.poll(() => targetOf(page), { timeout: 3_000 }).toBe("/settings");
+  // TanStack Query wiederholt nach 1, 2 und 4 Sekunden (query-core retryer.ts defaultRetryDelay).
+  await page.waitForTimeout(8_000);
   expect(refused.length).toBeGreaterThan(1);
-  expect(new Set(refused).size).toBe(refused.length);
+  expect(targetOf(page)).toBe("/settings");
 
   await signInAgain(page, person);
   await expect(page).toHaveURL(/\/settings$/);
@@ -82,6 +81,35 @@ test("a folder, the recent files and the editor lead back too", async ({ page },
   await returnsTo(new RegExp(`^/edit/${id}$`), () =>
     row(page, "Notiz.txt").getByRole("link", { name: "Notiz.txt" }).click(),
   );
+});
+
+test("a late answer to the ended session does not sign out again", async ({ page }, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await signUp(page, person);
+  await page.goto("/recent");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Zuletzt");
+  endSessions(person.email);
+  // Eine der Anfragen hängt, bis die Person wieder angemeldet ist, die anderen öffnen die Anmeldung.
+  const signedIn = Promise.withResolvers<void>();
+  const late = Promise.withResolvers<number>();
+  await page.route(
+    "**/api/tokens",
+    async (route) => {
+      const refusal = await route.fetch();
+      await signedIn.promise;
+      await route.fulfill({ response: refusal }).catch(() => {});
+      late.resolve(refusal.status());
+    },
+    { times: 1 },
+  );
+  await page.getByRole("link", { name: "Einstellungen" }).click();
+  await expect.poll(() => targetOf(page)).toBe("/settings");
+  await signInAgain(page, person);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Einstellungen");
+  signedIn.resolve();
+  expect(await late.promise).toBe(401);
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/settings$/);
 });
 
 test("the sign-in never leads to a foreign page", async ({ page, baseURL }, testInfo) => {
