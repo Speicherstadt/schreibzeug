@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import type { SelectHTMLAttributes } from "react";
-import { FIELD } from "./input";
+import { FIELD, FIELD_TEXT } from "./input";
 
 /**
  * The heights next to what is around it: xs in the pivot panel, bar in the toolbars, sm and md beside an
@@ -11,8 +11,8 @@ type Height = "xs" | "bar" | "sm" | "md";
 const heights: Record<Height, { select: string; chevron: number }> = {
   xs: { select: "h-7 pr-6 pl-2 text-xs", chevron: 12 },
   bar: { select: "h-8 pr-7 pl-2.5 text-sm", chevron: 14 },
-  sm: { select: "h-11 sm:h-8 pr-7 pl-2.5 text-sm", chevron: 14 },
-  md: { select: "h-11 sm:h-9 pr-8 pl-2.5 text-sm", chevron: 14 },
+  sm: { select: `h-11 sm:h-8 pr-7 pl-2.5 ${FIELD_TEXT}`, chevron: 14 },
+  md: { select: `h-11 sm:h-9 pr-8 pl-2.5 ${FIELD_TEXT}`, chevron: 14 },
 };
 
 export type SelectProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, "size"> & {

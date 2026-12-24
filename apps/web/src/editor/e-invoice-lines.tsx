@@ -24,98 +24,101 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
 
   return (
     <div className="flex flex-col gap-2">
-      <table className="w-full border-collapse text-xs">
-        <thead className="text-left text-[var(--muted-foreground)]">
-          <tr>
-            <th className={`${cell} w-[36%] font-normal`}>{m.e_invoice_lines_description()}</th>
-            <th className={`${cell} font-normal`}>{m.e_invoice_lines_quantity()}</th>
-            <th className={`${cell} font-normal`}>{m.e_invoice_lines_unit()}</th>
-            <th className={`${cell} font-normal`}>{m.e_invoice_lines_unit_price_net()}</th>
-            {showRate && <th className={`${cell} font-normal`}>{m.e_invoice_lines_vat_percent()}</th>}
-            <th className={`${cell} whitespace-nowrap text-right font-normal`}>
-              {m.e_invoice_lines_total_net()}
-            </th>
-            <th className={cell} />
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line, index) => {
-            const position = { number: index + 1 };
-            return (
-              // Lines have no identity of their own; their place is it.
-              // biome-ignore lint/suspicious/noArrayIndexKey: see above
-              <tr key={index}>
-                <td className={cell}>
-                  <Input
-                    aria-label={m.e_invoice_lines_description_of(position)}
-                    height="sm"
-                    className="w-full"
-                    value={line.description}
-                    onChange={(event) => update(index, { description: event.target.value })}
-                  />
-                </td>
-                <td className={cell}>
-                  <Input
-                    aria-label={m.e_invoice_lines_quantity_of(position)}
-                    height="sm"
-                    className="w-full text-right"
-                    inputMode="decimal"
-                    value={line.quantity}
-                    onChange={(event) => update(index, { quantity: event.target.value })}
-                  />
-                </td>
-                <td className={cell}>
-                  <Select
-                    height="sm"
-                    aria-label={m.e_invoice_lines_unit_of(position)}
-                    className="w-28"
-                    value={line.unit}
-                    onChange={(event) => update(index, { unit: event.target.value as UnitCode })}
-                  >
-                    {Object.entries(UNIT_LABELS).map(([code, label]) => (
-                      <option key={code} value={code}>
-                        {label}
-                      </option>
-                    ))}
-                  </Select>
-                </td>
-                <td className={cell}>
-                  <Input
-                    aria-label={m.e_invoice_lines_unit_price_of(position)}
-                    height="sm"
-                    className="w-full text-right"
-                    inputMode="decimal"
-                    value={line.unitPrice}
-                    onChange={(event) => update(index, { unitPrice: event.target.value })}
-                  />
-                </td>
-                {showRate && (
+      {/* Auf dem Handy breiter als der Dialog: Dann rollt nur die Tabelle, nicht das ganze Formular. */}
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-xs">
+          <thead className="text-left text-[var(--muted-foreground)]">
+            <tr>
+              <th className={`${cell} w-[36%] font-normal`}>{m.e_invoice_lines_description()}</th>
+              <th className={`${cell} font-normal`}>{m.e_invoice_lines_quantity()}</th>
+              <th className={`${cell} font-normal`}>{m.e_invoice_lines_unit()}</th>
+              <th className={`${cell} font-normal`}>{m.e_invoice_lines_unit_price_net()}</th>
+              {showRate && <th className={`${cell} font-normal`}>{m.e_invoice_lines_vat_percent()}</th>}
+              <th className={`${cell} whitespace-nowrap text-right font-normal`}>
+                {m.e_invoice_lines_total_net()}
+              </th>
+              <th className={cell} />
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((line, index) => {
+              const position = { number: index + 1 };
+              return (
+                // Lines have no identity of their own; their place is it.
+                // biome-ignore lint/suspicious/noArrayIndexKey: see above
+                <tr key={index}>
                   <td className={cell}>
                     <Input
-                      aria-label={m.e_invoice_lines_vat_of(position)}
+                      aria-label={m.e_invoice_lines_description_of(position)}
                       height="sm"
-                      className="w-full text-right"
-                      inputMode="decimal"
-                      value={line.taxRate}
-                      onChange={(event) => update(index, { taxRate: event.target.value })}
+                      className="w-full min-w-36"
+                      value={line.description}
+                      onChange={(event) => update(index, { description: event.target.value })}
                     />
                   </td>
-                )}
-                <td className={`${cell} pt-2 text-right tabular-nums`}>{totals[index]}</td>
-                <td className={cell}>
-                  <Button
-                    variant="ghost"
-                    aria-label={m.e_invoice_lines_remove(position)}
-                    onClick={() => remove(index)}
-                  >
-                    <Trash2 size={14} />
-                  </Button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                  <td className={cell}>
+                    <Input
+                      aria-label={m.e_invoice_lines_quantity_of(position)}
+                      height="sm"
+                      className="w-full min-w-14 text-right"
+                      inputMode="decimal"
+                      value={line.quantity}
+                      onChange={(event) => update(index, { quantity: event.target.value })}
+                    />
+                  </td>
+                  <td className={cell}>
+                    <Select
+                      height="sm"
+                      aria-label={m.e_invoice_lines_unit_of(position)}
+                      className="w-28"
+                      value={line.unit}
+                      onChange={(event) => update(index, { unit: event.target.value as UnitCode })}
+                    >
+                      {Object.entries(UNIT_LABELS).map(([code, label]) => (
+                        <option key={code} value={code}>
+                          {label}
+                        </option>
+                      ))}
+                    </Select>
+                  </td>
+                  <td className={cell}>
+                    <Input
+                      aria-label={m.e_invoice_lines_unit_price_of(position)}
+                      height="sm"
+                      className="w-full min-w-24 text-right"
+                      inputMode="decimal"
+                      value={line.unitPrice}
+                      onChange={(event) => update(index, { unitPrice: event.target.value })}
+                    />
+                  </td>
+                  {showRate && (
+                    <td className={cell}>
+                      <Input
+                        aria-label={m.e_invoice_lines_vat_of(position)}
+                        height="sm"
+                        className="w-full min-w-14 text-right"
+                        inputMode="decimal"
+                        value={line.taxRate}
+                        onChange={(event) => update(index, { taxRate: event.target.value })}
+                      />
+                    </td>
+                  )}
+                  <td className={`${cell} pt-2 text-right tabular-nums`}>{totals[index]}</td>
+                  <td className={cell}>
+                    <Button
+                      variant="ghost"
+                      aria-label={m.e_invoice_lines_remove(position)}
+                      onClick={() => remove(index)}
+                    >
+                      <Trash2 size={14} />
+                    </Button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       <div>
         <Button variant="ghost" onClick={onAdd}>
           <Plus size={14} />

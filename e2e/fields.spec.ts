@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { credentialsFor, signUp } from "./app";
+import { createFile, credentialsFor, openOwnFolder, signUp } from "./app";
 
 /** Felder (apps/web/src/ui/input.tsx, select.tsx): Rand, Platzhalter, Fokusring und Höhe, wie sie der Browser zeigt. */
 const FIELDS = 'input:not([type="checkbox"], [type="radio"], [type="file"]), textarea, select';
@@ -30,6 +30,8 @@ const fieldsOf = (page: Page) =>
           around: getComputedStyle(document.body).backgroundColor,
           placeholder: getComputedStyle(field, "::placeholder").color,
           height: field.getBoundingClientRect().height,
+          fontSize: style.fontSize,
+          readOnly: field.hasAttribute("readonly"),
         };
       }),
   );
@@ -67,14 +69,27 @@ for (const scheme of ["light", "dark"] as const) {
 test("fields are 44 px high on a phone", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signUp(page, credentialsFor(testInfo));
-  await page.goto("/settings");
-  // Unter 16 px zoomt Safari auf dem iPhone beim Antippen in die Seite.
-  await expect(page.getByLabel("Aktuelles Passwort")).toHaveCSS("font-size", "16px");
   for (const open of [openShareDialog, (at: Page) => at.goto("/settings")]) {
     await open(page);
     await expect.poll(async () => (await fieldsOf(page)).length).toBeGreaterThan(3);
-    for (const { name, height } of await fieldsOf(page)) expect(height, name).toBeGreaterThanOrEqual(44);
+    for (const { name, height, fontSize, readOnly } of await fieldsOf(page)) {
+      expect(height, name).toBeGreaterThanOrEqual(44);
+      // Unter 16 px zoomt Safari auf dem iPhone beim Antippen in die Seite; Felder zum Kopieren bleiben klein.
+      if (!readOnly) expect(fontSize, name).toBe("16px");
+    }
   }
+});
+
+test("the search in a note has fields as high as the others on a phone", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Notiz (Markdown)", "Suche");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId("text-editor").locator(".cm-content").click();
+  await page.keyboard.press("Control+KeyF");
+  const field = page.locator(".cm-search input[name=search]");
+  await expect(field).toBeVisible();
+  expect((await field.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await expect(field).toHaveCSS("font-size", "16px");
 });
 
 test("an invalid field shows the focus, too", async ({ page }, testInfo) => {

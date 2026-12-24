@@ -74,9 +74,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`.
 - **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
   Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen,
-  beide unter `sm` 44 px, `md` dort mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) und in der Pivot-Leiste (`xs`) bleiben so hoch wie
-  die Knöpfe daneben. Mit `readOnly` ein Feld zum Kopieren. Ein rohes `<input>` nur für Checkbox, Radio, Datei und den Dateinamen im
-  Editor (geprüft in `apps/web/theme.test.ts`).
+  beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) und in der Pivot-Leiste (`xs`)
+  bleiben so hoch wie die Knöpfe daneben. Mit `readOnly` ein Feld zum Kopieren. Ein rohes `<input>` nur für Checkbox,
+  Radio, Datei und den Dateinamen im Editor (geprüft in `apps/web/theme.test.ts`).
 - **`Dialog` (`ui/dialog.tsx`):** natives `<dialog>` mit `showModal()` (Fokusfalle, `Escape`, Backdrop vom Browser);
   Breiten `normal` (`26rem`), `wide` (`32rem`, z. B. Teilen) und `large` (`56rem`, z. B. E-Rechnung mit Tabelle).
   Beim Schließen geht der Fokus ins Dokument, mit der Tastatur geöffnet zurück auf den Knopf (`ui/return-focus.tsx`);

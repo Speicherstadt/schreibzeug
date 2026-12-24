@@ -144,6 +144,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
               />
               <Button
                 variant="ghost"
+                className={TOUCH_SIZE}
                 aria-label={m.share_dialog_remove({ name: entry.name })}
                 disabled={unshare.isPending}
                 onClick={() => unshare.mutate([entry.userId])}

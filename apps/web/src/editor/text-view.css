@@ -181,6 +181,13 @@
   outline: 2px solid var(--foreground);
   outline-offset: 2px;
 }
+/* Auf dem Handy wie ui/input.tsx: 44 px hoch, 16 px Schrift. */
+@media (width < 40rem) {
+  .text-editor .cm-panel.cm-search :is(input:not([type="checkbox"]), button) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
 .text-editor .cm-searchMatch {
   background: color-mix(in srgb, var(--pptx) 25%, transparent);
 }
