@@ -226,6 +226,18 @@ test("adds a note to a page and draws on it", async ({ page }, testInfo) => {
   expect(engineErrors(errors)).toEqual([]);
 });
 
+/** Ob gerade ein Formularfeld ausgefüllt wird (pdf/src/document.js activeForm); nur für Tests. */
+const isFieldOpen = async (page: Page) =>
+  page
+    .getByTestId("engine-frame")
+    .contentFrame()
+    .locator("body")
+    .evaluate(() => {
+      type Pdf = { activeForm: object | null };
+      const { editor } = (window as unknown as { Asc: { editor: { getPDFDoc(): Pdf } } }).Asc;
+      return Boolean(editor.getPDFDoc().activeForm);
+    });
+
 test("a note taken back leaves the comments as well, and typing goes on", async ({ page }, testInfo) => {
   const { errors, fileId } = await openFormular(page, testInfo);
   const comments = page.getByRole("complementary");
@@ -247,7 +259,11 @@ test("a note taken back leaves the comments as well, and typing goes on", async 
   await expect(count).toHaveText("");
 
   const field = await onPage(page, 240, 716);
-  await page.mouse.click(field.x, field.y);
+  // Einen Klick, während die Engine das Rückgängig zeichnet, kann sie verlieren (#291); dann noch einmal.
+  await expect(async () => {
+    await page.mouse.click(field.x, field.y);
+    expect(await isFieldOpen(page)).toBe(true);
+  }).toPass();
   await page.keyboard.type("Anna Berger");
   await save(page);
   const saved = await storedPdf(page, fileId);
