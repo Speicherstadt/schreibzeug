@@ -63,7 +63,7 @@ const notStored = ({ text }: AgentOutcome): AgentOutcome => ({
  */
 export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreateFile, name }: AgentDeps) => {
   const { agentUrl, info } = useFiles();
-  const { consent, consentRef, decide, answered } = useAgentConsent();
+  const { consent, consentRef, question, decide, dismiss, answered } = useAgentConsent();
   const [working, setWorking] = useState(false);
   /** Endet mit dem letzten Auftrag: Während einer läuft oder speichert, nimmt die Engine keinen an. */
   const lastJob = useRef<Promise<void>>(Promise.resolve());
@@ -156,14 +156,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
     ) : null;
 
   const dialog = (
-    <Dialog
-      open={consent === "asking"}
-      title={m.use_agent_consent_title()}
-      onClose={() => {
-        // The dialog also closes after a choice; only closing it while asking declines.
-        if (consentRef.current === "asking") decide("declined");
-      }}
-    >
+    <Dialog key={question} open={consent === "asking"} title={m.use_agent_consent_title()} onClose={dismiss}>
       <p className="m-0 text-sm">{m.use_agent_consent_text({ name })}</p>
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={() => decide("declined")}>

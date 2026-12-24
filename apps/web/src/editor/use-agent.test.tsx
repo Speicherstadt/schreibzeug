@@ -248,6 +248,32 @@ describe("a job whose time is up", () => {
     expect(replaced).toEqual(["Eins"]);
   });
 
+  it("does not take the question for the next job as declined when the last one closes late", async () => {
+    // Der Browser meldet `close` erst in einem eigenen Schritt (HTML, „close the dialog“), happy-dom sofort.
+    const closed: HTMLDialogElement[] = [];
+    vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function (this: HTMLDialogElement) {
+      this.open = false;
+      closed.push(this);
+    });
+    const replaced = await opened();
+    await send("1", "Eins");
+    await withdraw("1");
+    await send("2", "Zwei");
+    await act(async () => closed.shift()?.dispatchEvent(new Event("close")));
+    expect(isAsking()).toBe(true);
+    await click("Erlauben");
+    expect(replaced).toEqual(["Zwei"]);
+    vi.restoreAllMocks();
+  });
+
+  it("is not done once the document is closed, even with a late consent", async () => {
+    const replaced = await opened();
+    await send("1", "Eins");
+    await act(async () => root.render(null));
+    expect(TestSocket.current.replies).toMatchObject([{ id: "1", ok: false }]);
+    expect(replaced).toEqual([]);
+  });
+
   it("is not done after the connection broke while it waited", async () => {
     const replaced = await opened();
     await send("1", "Eins");

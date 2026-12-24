@@ -27,7 +27,6 @@ type Tab = {
 };
 type Pending = {
   tabId: string;
-  timer: ReturnType<typeof setTimeout>;
   finish: (result: Result<string>) => void;
 };
 
@@ -38,15 +37,14 @@ export const JOB_TIMEOUT_MS = 120_000;
 const GRACE_MS = 5_000;
 
 const OUTCOME_OPEN =
-  "Ob er den Auftrag ausgeführt hat, ist offen: Sieh im Dokument nach, bevor du ihn wiederholst.";
+  "Ob er den Auftrag ausgeführt hat, ist offen: Sieh im Dokument nach, bei einem PDF im Ordner daneben, bevor du ihn wiederholst.";
 
 /**
- * Jobs for open editors (plan "MCP-Server", phase 4): every tab with a document open for editing
- * says so here, and a job for that user and file goes to the tab that joined last, the one the
- * person most likely looks at. The tab answers with a text or why it did not run. Ist die Frist um,
- * nimmt der Server den Auftrag zurück, damit ein spätes „Erlauben“ nicht ausführt, was für den
- * Assistenten schon gescheitert ist. Nothing is kept
- * beyond the open tabs and the jobs underway.
+ * Aufträge für offene Editoren (Plan „MCP-Server“, Phase 4): Jeder Tab, der ein Dokument zum
+ * Bearbeiten offen hat, meldet sich hier. Ein Auftrag geht an den Tab dieser Person mit dieser Datei,
+ * der zuletzt dazukam; den sieht sie am ehesten. Er antwortet mit einem Text oder warum es nicht ging.
+ * Ist die Frist um, nimmt der Server den Auftrag zurück, damit ein spätes „Erlauben“ nicht ausführt,
+ * was für den Assistenten schon gescheitert ist. Behalten werden nur offene Tabs und laufende Aufträge.
  */
 export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, graceMs = GRACE_MS, now = Date.now } = {}) => {
   const tabs = new Map<string, Tab>();
@@ -123,19 +121,18 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, graceMs = GRACE_MS,
             failWith("conflict", { message: `Der Tab hat nicht rechtzeitig geantwortet. ${OUTCOME_OPEN}` }),
           );
         };
-        const job: Pending = {
-          tabId,
+        const timers = [
           // Nur der Tab weiß, ob er schon begonnen hat; solange er das nicht sagt, bleibt es offen.
-          timer: setTimeout(() => {
-            job.timer = setTimeout(giveUp, graceMs);
-            tab.send({ type: "withdraw", id });
-          }, timeoutMs),
+          setTimeout(() => tab.send({ type: "withdraw", id }), timeoutMs),
+          setTimeout(giveUp, timeoutMs + graceMs),
+        ];
+        pending.set(id, {
+          tabId,
           finish: (result) => {
-            clearTimeout(job.timer);
+            for (const timer of timers) clearTimeout(timer);
             resolve(result);
           },
-        };
-        pending.set(id, job);
+        });
         tab.send({ type: "job", id, command });
       });
     },

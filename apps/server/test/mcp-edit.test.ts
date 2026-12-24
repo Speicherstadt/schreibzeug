@@ -127,7 +127,7 @@ describe("editing in the open tab over MCP", () => {
     const tab = server.agent.join(annaId, file.id, () => {});
     expect(await call(client, "outline", { id: file.id })).toEqual({
       isError: true,
-      text: "Der Tab hat nicht rechtzeitig geantwortet. Ob er den Auftrag ausgeführt hat, ist offen: Sieh im Dokument nach, bevor du ihn wiederholst.",
+      text: "Der Tab hat nicht rechtzeitig geantwortet. Ob er den Auftrag ausgeführt hat, ist offen: Sieh im Dokument nach, bei einem PDF im Ordner daneben, bevor du ihn wiederholst.",
     });
     server.agent.leave(tab);
   });
@@ -146,6 +146,20 @@ describe("editing in the open tab over MCP", () => {
     });
     expect(got.map(({ type }) => type)).toEqual(["job", "withdraw"]);
     expect(got[1]?.id).toBe(got[0]?.id);
+    server.agent.leave(tab);
+  });
+
+  it("takes nothing back once the tab has answered", async () => {
+    const file = await document("Beantwortet");
+    const got: string[] = [];
+    const tab = server.agent.join(annaId, file.id, ({ type, id }) => {
+      got.push(type);
+      queueMicrotask(() => server.agent.reply(tab, { type: "result", id, ok: true, text: "fertig" }));
+    });
+    await call(client, "outline", { id: file.id });
+    // Länger als Frist und Nachfrist im Test (harness.ts).
+    await new Promise((resolve) => setTimeout(resolve, 1_300));
+    expect(got).toEqual(["job"]);
     server.agent.leave(tab);
   });
 

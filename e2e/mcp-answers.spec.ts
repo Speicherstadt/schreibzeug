@@ -98,6 +98,31 @@ for (const end of ["withdrawn", "disconnected"] as const)
     expect(await paragraphs()).toEqual([...HELLO, "Noch einmal"]);
   });
 
+test("a question that closes does not decline the job that comes right after", async ({ page }, testInfo) => {
+  const tabs: WebSocketRoute[] = [];
+  const answers: string[] = [];
+  await page.routeWebSocket(/\/api\/agent\//, (tab) => {
+    tab.connectToServer();
+    tab.onMessage((message) => void answers.push(String(message)));
+    tabs.push(tab);
+  });
+  await openForAgent(page, testInfo, "hello.docx");
+  const command = { type: "replaceText", search: "Hallo", replace: "Servus", matchCase: true };
+  const send = (request: object) => tabs[0]?.send(JSON.stringify(request));
+  const question = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
+  send({ type: "job", id: "0", command });
+  await expect(question).toBeVisible();
+  for (const round of Array.from({ length: 30 }, (_, index) => index + 1)) {
+    send({ type: "withdraw", id: String(round - 1) });
+    send({ type: "job", id: String(round), command });
+    // Mal vor, mal nach dem Zeichnen: Der Browser meldet das Schließen erst danach.
+    await page.waitForTimeout(round % 7);
+  }
+  await expect.poll(() => answers.length).toBe(30);
+  expect(answers.filter((answer) => !answer.includes("nichts geändert"))).toEqual([]);
+  await expect(question).toBeVisible();
+});
+
 test("cells outside the sheet are an error, and the next job goes on", async ({ page }, testInfo) => {
   const { call, versions } = await openForAgent(page, testInfo, "preise.xlsx");
   const set = (range: string, values: unknown[][] = [["Rabatt"]]) =>
