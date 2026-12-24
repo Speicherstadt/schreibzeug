@@ -73,3 +73,16 @@ test("fields are 44 px high on a phone", async ({ page }, testInfo) => {
     for (const { name, height } of await fieldsOf(page)) expect(height, name).toBeGreaterThanOrEqual(44);
   }
 });
+
+test("an invalid field shows the focus, too", async ({ page }, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Neuer Ordner" }).click();
+  const field = page.getByLabel("Name des Ordners");
+  await field.fill("a/b");
+  await page.keyboard.press("Enter");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveCSS("outline-style", "solid");
+  await expect(field).toHaveCSS("outline-width", "2px");
+});
