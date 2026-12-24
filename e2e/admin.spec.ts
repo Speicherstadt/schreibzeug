@@ -1,4 +1,4 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, test } from "@playwright/test";
 import { credentialsFor, expectQuestion, signIn, signUp } from "./app";
 import { violations } from "./axe";
 import { accountRow, choose, makeAdmin } from "./managed-accounts";

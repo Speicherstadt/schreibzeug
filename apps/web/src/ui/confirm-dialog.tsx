@@ -7,8 +7,8 @@ export type Confirmation = { title: string; text: string; confirm: string };
 
 /**
  * Fragt vor einer Aktion mit Folgen; `asked` leer: geschlossen. Der Fokus beginnt auf „Abbrechen“, und
- * der Text ist die Beschreibung des Dialogs: Ein Screenreader läse sonst nur Titel und Knopf vor
- * (WAI-ARIA APG, Alert Dialog).
+ * der Text ist die Beschreibung des Dialogs, damit ein Screenreader beides beim Öffnen vorlesen kann
+ * (WAI-ARIA APG, Dialog (Modal)).
  * `children`: was die Person vorher noch wählt; `ready` sagt dann, ob sie bestätigen kann, `failure`,
  * warum es nicht ging, wenn der Dialog auf den Server wartet; `pending`, was dann läuft (sonst leer):
  * Aufhalten lässt es sich nicht mehr, deshalb heißt „Abbrechen“ solange „Schließen“. Der Knopf wird dabei

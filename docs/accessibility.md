@@ -28,10 +28,10 @@ limits that are described below.
 - **After the search bar, a dialog, a menu or a toolbar button** the focus is back in the document, so
   typing goes on there; what was used with the keyboard keeps the focus or gets it back. On a touch screen
   the document only gets it after Escape, because the on-screen keyboard would open.
-- **A question before something with consequences**, such as emptying the trash or locking an account, has
-  those consequences as the dialog's description, so a screen reader can read them out when it opens, with the
-  focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as in the
-  [ARIA alert dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/).
+- **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
+  up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
+  the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
+  [ARIA dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) suggests.
 - **Toolbars** are one Tab stop each, as the
   [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
   the last button used, the arrow keys, Home and End go along the buttons; lists like
