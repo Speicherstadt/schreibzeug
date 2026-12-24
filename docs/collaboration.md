@@ -260,9 +260,9 @@ version holds what is left.
 
 The length alone would not show this: typing right after the undo puts new changes into the same
 message, and the log may be as long as before. For the same reason a save names the number of cuts
-its copy knew. A copy made before a cut that arrives after it becomes the newest version but holds
-what was undone, so its index is -1 too, and the next save follows. `length` is there because the
-engine's messages do not always give it (`unLockDocument`, an answer lost with the connection).
+its copy knew. A copy made before a cut that arrives after it becomes the newest version but may
+hold what was undone, so its index is -1 too, and the next save follows. `length` is there because
+the engine's messages do not always give it (`unLockDocument`, an answer lost with the connection).
 
 `cuts` is not in the database; after a restart it starts at 0 and the editors take it over when they
 come back. An editor loaded before this sends no `cuts` and skips a message with -1: its saves count
