@@ -110,6 +110,19 @@ test("axe judges a dialog opened from a row as it is displayed, not as faded as 
   expect(await violations(page)).toEqual(["color-contrast: h2"]);
 });
 
+test("axe waits until a fade has ended, but not for an endless animation", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Anmelden", exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    document.body.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 3000 });
+    document.body.animate([{ outlineOffset: "0px" }, { outlineOffset: "1px" }], {
+      duration: 1000,
+      iterations: Number.POSITIVE_INFINITY,
+    });
+  });
+  expect(await violations(page)).toEqual([]);
+});
+
 test("the menu bar works with the arrow keys", async ({ page }, testInfo) => {
   await openOwnFolder(page, testInfo);
   const errors = collectErrors(page);
