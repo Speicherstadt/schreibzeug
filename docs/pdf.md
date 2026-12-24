@@ -13,9 +13,10 @@ page thumbnails beside them go away (a media query in
 assumes for a phone, `apps/web/src/editor/use-mobile-view.ts`), and rotating or removing a page acts on
 the visible page.
 
-The widest page fills the frame, less a margin. The zoom for that never goes below 5 %
-(`packages/editor-core/src/pdf-zoom.ts`), also in a frame that is almost all margin, such as beside the
-comments on a phone: the engine throws when it draws form fields or notes on a page without size.
+A PDF opens with its widest page filling the frame, less a margin. A fitted zoom, to the width or to the
+whole page, never goes below 5 % (`packages/editor-core/src/pdf-zoom.ts`), also in a frame that is almost all
+margin, such as beside the comments on a phone: the engine throws when it draws form fields or notes on a page
+without size. Zooming out below 50 % ends at the width of the page in the present frame.
 
 ## Opening and saving { #opening-and-saving }
 
@@ -511,7 +512,7 @@ checks the saved text layer and that a second pass has nothing to do;
 `apps/web/src/editor/ocr.test.ts` the pass over the pages. `e2e/pdf-a.spec.ts` downloads a
 text document and an edited PDF as PDF/A and checks the conformance in the
 XMP metadata, the output intent and that every font is embedded with a ToUnicode table.
-`e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways.
+`e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways, and zooms out afterwards.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF. `e2e/pdf.spec.ts` works its way through the app with
 `test-files/formular.pdf`: rotate a page and insert one, fill in both fields
