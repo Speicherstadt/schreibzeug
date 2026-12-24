@@ -156,6 +156,33 @@ describe("eine ganz gespeicherte Sitzung nach einem Neustart (#288)", () => {
     expect(last((await s.comeBack(file, BEN, benBack.id)).messages, "auth")).toMatchObject({ result: 1 });
   });
 
+  it("merkt sich über zwei Neustarts, wessen Kopie ganz ist", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    const ben = await s.join(file, BEN);
+    s.hub.message(anna.id, change(["a1"]));
+    s.hub.close(anna.id);
+    s.hub.message(ben.id, change(["b1"]));
+    const save = { baseVersion: 5, index: 2, key: ben.key };
+    s.hub.begin(file, save);
+    s.hub.stored(file, 6, save);
+
+    s.restart();
+    s.restart();
+    s.fire();
+    s.setAccess(() => ({ version: 6, role: "edit" }));
+    expect(last((await s.comeBack(file, ANNA, anna.id)).messages, "error")).toMatchObject({ code: 4004 });
+    expect(last((await s.comeBack(file, BEN, ben.id)).messages, "auth")).toMatchObject({ result: 1 });
+  });
+
+  it("wartet nicht weiter, wenn eine Version von außen sie abgelöst hat", async () => {
+    const { file } = await savedSession();
+    s.restart();
+    s.setAccess(() => ({ version: 7, role: "view" }));
+    s.hub.close((await s.join(file, CARLA)).id);
+    expect(s.hub.session(file)).toBeUndefined();
+  });
+
   it("weicht einer Version, die inzwischen von außen kam", async () => {
     const { file } = await savedSession();
     s.restart();
@@ -176,6 +203,34 @@ describe("eine ganz gespeicherte Sitzung nach einem Neustart (#288)", () => {
 });
 
 describe("eine verlassene Sitzung ohne Neustart", () => {
+  it("nimmt von einem abgewiesenen Editor keine Kopie an, der eine gespeicherte Änderung fehlt", async () => {
+    const { file, anna, ben, save } = await savedSession();
+    s.hub.close(anna.id);
+    s.advance(5_000);
+    s.hub.message(ben.id, change(["b2"]));
+    s.hub.begin(file, { ...save, index: 3 });
+    s.hub.stored(file, 7, { ...save, index: 3 });
+    s.setAccess(() => ({ version: 7, role: "edit" }));
+    expect(last((await s.comeBack(file, ANNA, anna.id)).messages, "error")).toMatchObject({ code: 4004 });
+
+    // Solange Ben da ist, zählt ihr Index: Sein Editor sieht ihn und speichert das ganze Protokoll wieder.
+    expect(s.hub.begin(file, { ...save, index: 2 })).toBe(true);
+    s.hub.abandon(file);
+    // Annas offener Socket hält die Sitzung, aber niemand speicherte b2 nach.
+    s.hub.close(ben.id);
+    expect(s.hub.begin(file, { ...save, index: 2 })).toBe(false);
+  });
+
+  it("schickt einer Engine, die sich mit „close“ abmeldet, keine Änderungen mehr", async () => {
+    const { file, anna, ben } = await savedSession();
+    // docscoapi.js `_onDrop` → `disconnect`: Die Engine meldet sich ab, der Socket bleibt offen.
+    s.hub.message(anna.id, { type: "close" });
+    s.hub.message(ben.id, change(["b2"]));
+    expect(last(ben.messages, "connectState")?.participants).toHaveLength(1);
+    expect(last(anna.messages, "saveChanges")).toMatchObject({ syncChangesIndex: 2 });
+    expect(s.hub.session(file)?.changes).toHaveLength(3);
+  });
+
   it("nimmt ein weiteres Speichern an, auch wenn ein spätes ihr Protokoll schon ganz hält", async () => {
     const file = s.addFile();
     const anna = await s.join(file, ANNA);
