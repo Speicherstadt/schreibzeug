@@ -21,7 +21,8 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, onClose }: Conflict
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const close = () => {
-    // Der Dialog bleibt eingebunden: Beim nächsten Öffnen stünde die alte Meldung sonst noch da.
+    // Eine gelesene Meldung stünde beim nächsten Öffnen sonst noch da; scheitert die Kopie erst nach dem
+    // Schließen, hat sie noch niemand gelesen, und sie bleibt.
     setFailure(null);
     onClose();
   };
