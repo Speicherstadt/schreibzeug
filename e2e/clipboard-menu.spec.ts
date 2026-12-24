@@ -90,6 +90,40 @@ test("copy in the context menu puts the marked text in the clipboard", async ({ 
   await expect.poll(() => pasted(page)).toBe("Hallo Schreibzeug");
 });
 
+for (const { way, choose } of [
+  { way: "the menu", choose: chooseFromMenu },
+  {
+    way: "the context menu",
+    choose: async (page: Page, entry: string) => {
+      await page.getByTestId("engine-frame").click({ button: "right", position: { x: 330, y: 135 } });
+      await page.getByRole("menuitem", { name: new RegExp(`^${entry}`) }).click();
+    },
+  },
+])
+  test(`typing goes on in the text after cutting and copying with ${way}`, async ({ page }, testInfo) => {
+    await open(page, testInfo, "hello.docx");
+    await markFirstLine(page);
+    await choose(page, "Ausschneiden");
+    // Ohne auf etwas zu klicken: Wer ausschneidet, schreibt gleich weiter.
+    await page.keyboard.type("Neuer Anfang", { delay: 30 });
+    await page.keyboard.press("Shift+Home");
+    await expect.poll(() => markedText(page)).toBe("Neuer Anfang");
+    await choose(page, "Kopieren");
+    await page.keyboard.type("Ersetzt", { delay: 30 });
+    await save(page);
+    const xml = await storedXml(page, openFileId(page));
+    expect(xml).toContain("Ersetzt");
+    expect(xml).not.toContain("Neuer Anfang");
+  });
+
+for (const name of ["preise.xlsx", "vortrag.pptx", "formular.pdf"])
+  test(`the keys go to ${name} again after copying in the menu`, async ({ page }, testInfo) => {
+    await open(page, testInfo, name);
+    await page.getByTestId("engine-frame").click({ position: { x: 640, y: 300 } });
+    await chooseFromMenu(page, "Kopieren");
+    await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).toBeFocused();
+  });
+
 test("copy in the menu of a spreadsheet puts the cell in the clipboard, and what is marked in the formula bar", async ({
   page,
 }, testInfo) => {
