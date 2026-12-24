@@ -7,6 +7,7 @@ import type {
   EngineColor,
   EngineCommentData,
   EngineWindow,
+  FindApi,
   ViewApi,
 } from "./engine-types";
 
@@ -34,6 +35,8 @@ export type PdfEventArgs = CommonEventArgs &
     asc_onZoomChange: [percent: number];
     asc_onCanUndo: [canUndo: boolean];
     asc_onCanRedo: [canRedo: boolean];
+    /** common/apiBase.js sync_setSearchCurrent: which match is selected (from 0) and how many there are. */
+    asc_onSetSearchCurrent: [current: number, total: number];
     /** A marker tool (highlight, underline, strikeout) switched on or off: its annotation type. */
     asc_onMarkerFormatChanged: [type: number | undefined, on: boolean];
     /** pdf/api.js SetRedactTool */
@@ -69,6 +72,8 @@ export interface PdfViewer {
   /** The part of the page in view, as fractions of its width and height. */
   getViewingRect(page: number): { x: number; y: number; r: number; b: number };
   file: PdfFile;
+  /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
+  IsOpenAnnotsInProgress: boolean;
 }
 
 /** pdf/src/file.js `CFile`: the file as drawingfile.wasm reads it. */
@@ -125,6 +130,8 @@ export interface PdfDocument {
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
   mouseDownAnnot: { IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
+  GetAnnotById(id: string): object | undefined;
   AddAnnotByProps(props: Record<string, unknown>): PdfAnnotation;
   GetPagesCount(): number;
   /**
@@ -144,9 +151,17 @@ export interface PdfDocument {
 export interface PdfRenderer {
   /** The changes since the file was opened, as x2t reads them ("%PDF" + changes), or null. */
   Save(): Uint8Array | null;
+  /** What waits until the text of all pages is read (findText, unshowTextMessage); null when nothing does. */
+  fullTextMessageCallback: (() => void) | null;
+  /** The selected match, marked on its page (drawCurrentSearchHighlight). */
+  CurrentSearchNavi: object | null;
 }
 
-export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi {
+export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi, FindApi {
+  /** Selects the match with this id, from 0. */
+  asc_SelectSearchElement(id: number): void;
+  /** common/apiBase.js: marks all matches, or takes the marks away. */
+  asc_selectSearchingResults(show: boolean): void;
   getPDFDoc(): PdfDocument;
   getDocumentRenderer(): PdfRenderer;
   getCountPages(): number;

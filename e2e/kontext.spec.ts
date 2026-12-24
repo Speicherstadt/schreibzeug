@@ -73,7 +73,7 @@ test("shows itself in Kontext's frame, signed in without a question", async ({ p
   // Kontext shows the name, the account and the way out; the frame shows the files only.
   await expect(frame.getByText("Schreibzeug", { exact: true })).toHaveCount(0);
   await expect(frame.getByRole("button", { name: "Abmelden" })).toHaveCount(0);
-  await expect(frame.locator('button[aria-label="Konto"]')).toHaveCount(0);
+  await expect(frame.locator('button[aria-label$="Konto"]')).toHaveCount(0);
   await expect.poll(async () => (await received(page)).map((message) => message.type)).toContain("ready");
   expect(await received(page)).toContainEqual({ source: "schreibzeug", type: "route", path: "/" });
 
