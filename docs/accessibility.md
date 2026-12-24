@@ -41,8 +41,8 @@ limits that are described below.
 - On a phone, buttons in the file list and the entries of menus are at least 44 px high.
 - **Text fields and lists to choose from** have a border of at least 3:1 against the page, the same focus
   ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
-  Exceptions: the file name in the editor has the ring, but a border only on hover; a spreadsheet's name box
-  and formula bar have neither.
+  Exceptions, both with the ring: the file name in the editor has a border only on hover; a spreadsheet's name
+  box and formula bar have only the lines of their bar, and the ring lies inside them.
 - Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
 - The engine's input carries the file's name, so a screen reader says which document
   has focus.
