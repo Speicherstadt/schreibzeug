@@ -173,25 +173,30 @@ what is typed then:
   few milliseconds, but the first time it loads four font files of 18 MB in total, and again whenever
   someone picks a font not loaded yet.
 - **While it waits for a lock from the relay**, for example after Enter or “Bold”
-  (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`), for as long as the answer takes. Others'
-  changes may arrive in between; the lock lasts until the answer.
+  (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`): it holds its global lock until the answer,
+  even if others' changes arrive in between.
 - **While undo waits for a save**, when the change to undo is already with the relay
   (`word/Editor/Document.js` `Document_Undo`, `forceSaveUndoRequest`).
+
+In a presentation, letters and Backspace get through in the last two cases
+(`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not.
 
 `packages/editor-core/src/held-input.ts` holds the input back at the engine's hidden input and hands it
 over afterwards in the same order: keys as keys, text as text, a paste with its data. The browser still
 decides which text a key writes, so keyboard layouts, input methods and on-screen keyboards keep
-working. While input is held, a click in the document is ignored and a search waits; otherwise the text
-would end up at another place or replace the match. If the person has gone on to another field, the focus
-stays there.
+working. Whatever would move the selection waits its turn as well, or the text would end up at another
+place or replace what is selected: clicks and taps (`held-presses.ts`), a search, and commands such as
+“Select all”, “Next change” or “Edit header” (`held-commands.ts`). A swipe and a right click are ignored
+meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. If
+the person has gone on to another field, the focus stays there.
 
-The engine sets the same lock in “Final”, “Original” and the preview of a mail merge until the person
-leaves them, and nothing is held there. When the connection is lost or the engine only shows the
-document, what waited is dropped; so it is when the engine fails while it takes the input.
+A text document holds the global lock in “Final”, “Original” and the preview of a mail merge, too, without
+asking the relay, until the person leaves them; nothing is held there. When the connection is lost or the
+engine only shows the document, as after a failure, what waited is dropped.
 
-Copy and cut take their turn, too, but a browser allows them only shortly after the key; if it refuses,
-nothing is copied or cut. A paste after them gets what they copied: the browser read the clipboard
-before (`packages/editor-core/src/held-clipboard.ts`).
+Copy and cut take their turn, too, but a browser allows them only shortly after the key and while the
+document has the focus; if it refuses, nothing is copied or cut. A paste after them gets what they
+copied: the browser read the clipboard before (`packages/editor-core/src/held-clipboard.ts`).
 
 ## Saving { #saving }
 
@@ -328,4 +333,5 @@ editing; a change is saved without anyone pressing “Save”; two people fill
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
-an input method, copy and paste, undo, a search, another field, and an engine that fails.
+an input method, copy and paste, undo, clicks, a search, commands that move the selection, a phone,
+another field, and an engine that fails; in a presentation, keys and “Select all”.
