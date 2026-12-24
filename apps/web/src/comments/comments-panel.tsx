@@ -75,16 +75,18 @@ const CommentCard = ({
   comment,
   active,
   commands,
+  readOnly,
 }: {
   comment: Comment;
   active: boolean;
   commands: CommentCommands;
+  readOnly: boolean;
 }) => (
   <article
     aria-label={m.comments_panel_comment_by({ author: comment.author || m.comments_panel_unknown() })}
     data-active={active}
     data-resolved={comment.resolved}
-    className={`flex flex-col gap-3 rounded-lg border p-3 ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"} ${comment.resolved ? "opacity-60" : ""}`}
+    className={`flex flex-col gap-3 rounded-lg border p-3 ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
   >
     {comment.quote && (
       <button
@@ -95,31 +97,39 @@ const CommentCard = ({
         {comment.quote}
       </button>
     )}
+    {comment.resolved && (
+      <p className="m-0 flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
+        <Check size={14} aria-hidden />
+        {m.comments_panel_is_resolved()}
+      </p>
+    )}
     <Entry entry={comment} />
     {comment.replies.map((reply) => (
       <div key={`${reply.time}-${reply.authorId}`} className="border-l border-[var(--border)] pl-3">
         <Entry entry={reply} />
       </div>
     ))}
-    <div className="flex items-center gap-1">
-      <Button
-        variant="ghost"
-        aria-label={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_mark_resolved()}
-        title={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_resolved()}
-        onClick={() => commands.setResolved(comment.id, !comment.resolved)}
-      >
-        {comment.resolved ? <RotateCcw size={15} /> : <Check size={15} />}
-      </Button>
-      <Button
-        variant="ghost"
-        aria-label={m.comments_panel_delete_comment()}
-        title={m.common_delete()}
-        onClick={() => commands.remove(comment.id)}
-      >
-        <Trash2 size={15} />
-      </Button>
-    </div>
-    {!comment.resolved && (
+    {!readOnly && (
+      <div className="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          aria-label={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_mark_resolved()}
+          title={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_resolved()}
+          onClick={() => commands.setResolved(comment.id, !comment.resolved)}
+        >
+          {comment.resolved ? <RotateCcw size={15} /> : <Check size={15} />}
+        </Button>
+        <Button
+          variant="ghost"
+          aria-label={m.comments_panel_delete_comment()}
+          title={m.common_delete()}
+          onClick={() => commands.remove(comment.id)}
+        >
+          <Trash2 size={15} />
+        </Button>
+      </div>
+    )}
+    {!readOnly && !comment.resolved && (
       <Composer
         label={m.comments_panel_reply()}
         submit={m.comments_panel_reply()}
@@ -143,6 +153,8 @@ export type CommentsPanelProps = {
   comments: Comment[];
   active: string[];
   commands: CommentCommands | null;
+  /** Nur lesen: ohne Antworten, Erledigen, Löschen und neue Kommentare. */
+  readOnly: boolean;
   /** Show the field for a new comment on the selection, focused. */
   composing: boolean;
   /** Changes whenever a new comment is asked for, so its field gets the focus again. */
@@ -158,6 +170,7 @@ export const CommentsPanel = ({
   comments,
   active,
   commands,
+  readOnly,
   composing,
   request,
   target = "selection",
@@ -179,7 +192,7 @@ export const CommentsPanel = ({
           <X size={16} />
         </Button>
       </header>
-      {composing && commands && (
+      {composing && commands && !readOnly && (
         <div className="rounded-lg border border-[var(--docx)] p-3">
           <Composer
             label={COMPOSE_LABELS[target]()}
@@ -196,7 +209,7 @@ export const CommentsPanel = ({
       {ordered.length === 0 && !composing && (
         <p className="m-0 flex flex-col items-center gap-2 py-10 text-center text-sm text-[var(--muted-foreground)]">
           <MessageSquare size={20} aria-hidden />
-          {m.comments_panel_empty()}
+          {readOnly ? m.comments_panel_empty_read_only() : m.comments_panel_empty()}
         </p>
       )}
       {commands &&
@@ -206,6 +219,7 @@ export const CommentsPanel = ({
             comment={comment}
             active={active.includes(comment.id)}
             commands={commands}
+            readOnly={readOnly}
           />
         ))}
     </aside>
