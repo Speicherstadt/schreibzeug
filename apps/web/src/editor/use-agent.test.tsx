@@ -185,6 +185,25 @@ describe("jobs that come together", () => {
   });
 });
 
+describe("a question the person declines", () => {
+  const ways = {
+    "with the button": () => click("Ablehnen"),
+    "by closing it": () => act(async () => document.querySelector("dialog")?.close()),
+  };
+  it.each(Object.entries(ways))("%s: neither this job nor the next one is done", async (_way, decline) => {
+    const onReplace = vi.fn();
+    await open({ matches: 1, modified: false, save: async () => true, onReplace });
+    await send("1", "Eins");
+    await decline();
+    await send("2", "Zwei");
+    expect(onReplace).not.toHaveBeenCalled();
+    expect(document.querySelector("dialog")?.open).toBe(false);
+    expect(TestSocket.current.replies).toMatchObject(
+      ["1", "2"].map((id) => ({ id, ok: false, text: expect.stringContaining("abgelehnt") })),
+    );
+  });
+});
+
 describe("a job that changes nothing", () => {
   it("stores no version, unless earlier changes are open", async () => {
     const save = vi.fn(async () => true);
@@ -239,7 +258,11 @@ describe("a job whose time is up", () => {
     await withdraw("2");
     await act(async () => finish.shift()?.());
     expect(TestSocket.current.replies).toMatchObject([
-      { id: "2", ok: false, text: expect.stringContaining("nichts geändert") },
+      {
+        id: "2",
+        ok: false,
+        text: expect.stringContaining("nicht rechtzeitig an die Reihe; nichts geändert"),
+      },
       { id: "1", ok: true, text: "1-mal ersetzt." },
     ]);
     expect(replaced).toEqual(["Eins"]);
