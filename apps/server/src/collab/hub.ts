@@ -57,6 +57,19 @@ const unrefTimer = (run: () => void, ms: number) => {
   return () => clearTimeout(timer as unknown as number);
 };
 
+/**
+ * Was eine Verbindung von einer Nachricht aus dem Schritt von `from` bekommt: was andere auslösen, ganz
+ * nur, wer in der Sitzung ist (saved-log.ts `forOutsider`).
+ */
+const hearing = (session: Session | undefined, from: string) => {
+  const joined = new Set(session?.participants.map(({ connectionId }) => connectionId));
+  return ({ to, message }: Outgoing, id: string): Outgoing["message"] | null => {
+    if (to === "self") return id === from ? message : null;
+    if (to === "others" && id === from) return null;
+    return joined.has(id) ? message : forOutsider(message);
+  };
+};
+
 /** Closes one connection's socket. */
 export type Close = (code: number, reason: string) => void;
 
@@ -110,15 +123,12 @@ export const createHub = ({
     [...connections.entries()].filter(([, connection]) => connection.fileId === fileId);
 
   const deliver = (fileId: string, from: string, out: Outgoing[]) => {
-    const joined = new Set(sessions.get(fileId)?.participants.map(({ connectionId }) => connectionId));
-    for (const { to, message } of out) {
-      for (const [id, connection] of membersOf(fileId)) {
-        const wanted = to === "all" || (to === "self" ? id === from : id !== from);
-        if (!wanted) continue;
-        const heard = to === "self" || joined.has(id) ? message : forOutsider(message);
-        if (heard) connection.send(heard);
+    const heardBy = hearing(sessions.get(fileId), from);
+    for (const next of out)
+      for (const [id, { send }] of membersOf(fileId)) {
+        const message = heardBy(next, id);
+        if (message) send(message);
       }
-    }
   };
 
   const apply = (
