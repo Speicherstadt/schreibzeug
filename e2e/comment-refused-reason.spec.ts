@@ -30,7 +30,7 @@ test("while the connection is lost, the message does not blame the place", async
   await expect(page.getByTestId("editor-status")).toHaveAttribute("data-connected", "false");
   const alert = await refuseComment(page);
   await expect(alert).toContainText("nicht angelegt");
-  await expect(alert).not.toContainText("diese Stelle gerade gesperrt");
+  await expect(alert).not.toContainText("gesperrt");
 });
 
 test("a place the file itself locks for good is not called locked for the moment", async ({
