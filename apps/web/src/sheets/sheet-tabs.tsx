@@ -28,10 +28,19 @@ const TabList = ({
   // Nur die Leiste scrollen: `scrollIntoView` bewegte in einem niedrigen Fenster auch die Seite.
   // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderes Blatt, ein anderer Name oder andere Reiter
   useEffect(() => {
-    const [view, tab] = [bar.current?.getBoundingClientRect(), selected.current?.getBoundingClientRect()];
-    if (!bar.current || !view || !tab) return;
-    if (tab.left < view.left) bar.current.scrollLeft += Math.floor(tab.left - view.left);
-    else if (tab.right > view.right) bar.current.scrollLeft += Math.ceil(tab.right - view.right);
+    const [list, tab] = [bar.current, selected.current];
+    if (!list || !tab) return;
+    // Meldet sich gleich einmal und danach, wenn sich die Breite ändert, etwa beim Drehen des Handys.
+    const width = new ResizeObserver(() => {
+      const [view, shown] = [list.getBoundingClientRect(), tab.getBoundingClientRect()];
+      // Ein Reiter, der breiter ist als die Leiste, zeigt seinen Anfang.
+      list.scrollLeft += Math.min(
+        Math.floor(shown.left - view.left),
+        Math.max(0, Math.ceil(shown.right - view.right)),
+      );
+    });
+    width.observe(list);
+    return () => width.disconnect();
   }, [active, sheets[active]?.name, visible.length]);
 
   // Nur die Reiter scrollen: Eine scrollende Leiste schnitte das Menü daneben ab.
