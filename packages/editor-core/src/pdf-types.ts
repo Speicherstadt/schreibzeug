@@ -126,6 +126,8 @@ export interface PdfRenderer {
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi, FindApi {
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;
+  /** common/apiBase.js: marks all matches, or takes the marks away. */
+  asc_selectSearchingResults(show: boolean): void;
   getPDFDoc(): PdfDocument;
   getDocumentRenderer(): PdfRenderer;
   getCountPages(): number;

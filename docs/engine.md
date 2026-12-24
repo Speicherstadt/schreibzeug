@@ -576,7 +576,8 @@ replace.
 
 A PDF can be searched too, but not replaced in: `pdf/api.js` has `asc_findText` and `asc_endFindText` and no
 `asc_replaceText`. The first search starts at the page in view. If every match is on a page before it, the
-engine counts them without selecting one; `createPdfFindCommands` then goes on from the first one. Text in
+engine counts them without selecting one; `createPdfFindCommands` then goes on from the first one. The
+matches are marked only after `asc_selectSearchingResults(true)`, as in the spreadsheet. Text in
 form fields and notes is not found (`pdf/src/pdfSearch.js` `Search`), and a scan has no text until it is recognised.
 While the engine still reads the text of a long PDF, the bar says “No matches” until it is done.
 

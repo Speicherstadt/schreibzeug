@@ -72,16 +72,23 @@ export const createSearchCommands = (
   };
 };
 
+/** What a PDF needs on top (pdf-types.ts `PdfEngineApi`). */
+type PdfFindApi = FindApi & {
+  asc_SelectSearchElement(id: number): void;
+  asc_selectSearchingResults(show: boolean): void;
+};
+
 /**
  * Finding in a PDF (pdf/api.js `asc_findText`, `asc_endFindText`), which has no `asc_replaceText`.
  * The first search starts at the page in view. With every match on a page before it, the engine
  * counts them but selects none and does not say so (pdf/src/document.js GetSearchElementId gives an
  * id past the last match); the search then goes on from the first one. While the engine still reads
  * the text of a long PDF, it answers 0 and reports the match once it is done (pdf/src/viewer.js
- * findText).
+ * findText). The matches, the selected one too, are marked only when asked to
+ * (`asc_selectSearchingResults`; pdf/src/viewer.js drawSearchHighlights, drawCurrentSearchHighlight).
  */
 export const createPdfFindCommands = (
-  api: FindApi & { asc_SelectSearchElement(id: number): void },
+  api: PdfFindApi,
   newSettings: () => SearchSettings,
   noMatches: () => void,
   hasMatch: () => boolean,
@@ -90,10 +97,14 @@ export const createPdfFindCommands = (
   return {
     find: (query, forward) => {
       noMatches();
+      api.asc_selectSearchingResults(true);
       const total = find(query, forward);
       if (total > 0 && !hasMatch()) api.asc_SelectSearchElement(0);
       return total;
     },
-    end,
+    end: () => {
+      api.asc_selectSearchingResults(false);
+      end();
+    },
   };
 };
