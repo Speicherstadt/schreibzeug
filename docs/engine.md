@@ -657,24 +657,26 @@ in a session get it is described under [Collaboration](collaboration.md#saving).
 When pasted content has images, the engine locks itself, sends their addresses to the Document Server and
 waits for the answer, without a time limit (`common/wordcopypaste.js` `sendImgUrls`). A dropped file it
 uploads there itself (`common/editorscommon.js` `UploadImageFiles`). `src/pasted-images.ts` replaces both
-functions as soon as the document is shown; before that, `sdk-all.js` would set them again. The browser reads
-each image and stores it the way “Insert → Image…” does:
+functions as soon as the document is shown; before that, `sdk-all.js` would set `sendImgUrls` again. The browser
+reads each image and stores it the way “Insert → Image…” does:
 
 - **Embedded images** (`data:`), such as a screenshot, and dropped files are stored. The server takes PNG,
-  JPEG, GIF and BMP; an SVG is refused, as from the menu.
+  JPEG, GIF and BMP; an SVG is refused, as from the menu. An image the browser cannot decode is not stored:
+  the server looks only at the first bytes, and x2t gives up on the whole file when it meets one.
 - **Images of another Schreibzeug document** are read from this server or from the blob URL of the document
   they came from. That URL still works after the document was closed, as long as the tab stays open and until
-  the next document with images closes. If an image is gone, a grey box takes its place, because x2t would
-  otherwise write a reference to a file that does not exist. Every editor has this box from the start
-  (`providePlaceholder`), so nobody in the session has to load it.
+  the next document with images closes or the session ends (`forgetCopiedImages`). If such an image cannot be
+  read or stored, a grey box takes its place, because x2t would otherwise write a reference to a file that does
+  not exist. Every editor has this box from the start (`providePlaceholder`), so nobody in the session has to
+  load it.
 - **Images from any other address** are left out. The server never gets the address, so nobody can make it fetch
   one, and the [Content-Security-Policy](installation.md#hardening) keeps the browser from loading it. “Copy
-  image” in a browser puts the image file next to such an address; then the file is stored.
+  image” in a browser puts the image file next to such an address; then the file is stored. The spreadsheet
+  editor would still send the address to the others, so `renameSources` replaces it first.
 
-Reading and storing the images of one paste may take 30 seconds; what is not there by then is left out, and
-the lock ends. The text always arrives, and the editor says which images are missing and why
-(`onImagesMissing`, `apps/web/src/editor/use-missing-images.ts`). `e2e/pasted-pictures.spec.ts` covers this
-in all three editors.
+Reading and storing the images of one paste may take 30 seconds; what is not there by then counts as missing,
+and the lock ends. The editor says why images are missing (`onImagesMissing`,
+`apps/web/src/editor/use-missing-images.ts`).
 
 ## Keyboard focus { #keyboard-focus }
 
@@ -1030,7 +1032,7 @@ E2E specs run the real engine in Chromium:
 |---|---|
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
-| `e2e/pasted-pictures.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors |
+| `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
