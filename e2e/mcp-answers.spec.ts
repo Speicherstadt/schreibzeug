@@ -163,7 +163,7 @@ test("a replacement that changes nothing says so and stores no version", async (
   expect(await paragraphs()).toEqual(HELLO);
 });
 
-/** Womit die Suchleiste nach Sonderzeichen sucht (sdkjs word/Editor/Search/Pattern.js), und „^“ allein. */
+/** Womit die Suchleiste nach Sonderzeichen sucht (sdkjs word/Editor/Search/Pattern.js). */
 const SIGNS = [..."ltp?#$nedfgm~s^w+=%vy"].map((sign) => `^${sign}`);
 
 test("signs the search bar understands are plain text for an assistant", async ({ page }, testInfo) => {
@@ -182,6 +182,31 @@ test("signs the search bar understands are plain text for an assistant", async (
   await replace("Hallo", "x^");
   await replace("^", "²");
   expect((await paragraphs())[0]).toMatch(/^x² /);
+});
+
+/** hello.docx, dessen erster Absatz ein Tabulator und ein Zeilenumbruch teilen. */
+const withTabAndBreak = (): Uint8Array => {
+  const parts = unzipSync(readFileSync(join(import.meta.dirname, "../test-files/hello.docx")));
+  const line = "<w:p><w:r><w:t>Name:</w:t><w:tab/><w:t>Anna</w:t><w:br/><w:t>Ort</w:t></w:r></w:p>";
+  const xml = strFromU8(parts["word/document.xml"] as Uint8Array).replace("<w:body>", `<w:body>${line}`);
+  return zipSync({ ...parts, "word/document.xml": strToU8(xml) });
+};
+
+test("a tab and a line break are found as the outline shows them, and set as such", async ({
+  page,
+}, testInfo) => {
+  const path = testInfo.outputPath("umbruch.docx");
+  writeFileSync(path, withTabAndBreak());
+  const { id, call } = await openForAgent(page, testInfo, "umbruch.docx", path);
+  const shown = /Name:\sAnna\sOrt/.exec((await call("outline", {})).text)?.[0];
+  expect(shown).toBeDefined();
+  const replaced = call("replace_text", { search: shown, replace: "Ort:\tKiel\nLand" });
+  await allow(page);
+  expect(await replaced).toEqual({ text: "1-mal ersetzt.", isError: false });
+  const first = /<w:p[ >][\s\S]*?<\/w:p>/.exec(await storedXml(page, id))?.[0] ?? "";
+  expect(
+    first.match(/<w:(?:t|tab|br)(?: [^>]*)?\/?>[^<]*/g)?.map((part) => part.replace(/ [^>/]*/, "")),
+  ).toEqual(["<w:t>Ort:", "<w:tab/>", "<w:t>Kiel", "<w:br/>", "<w:t>Land"]);
 });
 
 /** hello.docx mit einem leeren Inhaltssteuerelement am Anfang, das diesen Platzhalter zeigt. */

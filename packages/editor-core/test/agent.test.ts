@@ -210,7 +210,9 @@ describe("jobs for the open editor", () => {
     ["Ende.^p", "Ende.^^p"],
     ["^^p", "^^^^p"],
     ["2^", "2^^"],
-  ])("takes %s as it is written, not as a sign of the engine", async (written, forEngine) => {
+    ["Name:\t^t", "Name:^t^^t"],
+    ["a\nb\r\nc\rd", "a^lb^lc^ld"],
+  ])("takes %j as it is written, not as a sign of the engine", async (written, forEngine) => {
     const calls: string[] = [];
     const replace = (search: string, text: string, matches: number) =>
       runAgentCommand(

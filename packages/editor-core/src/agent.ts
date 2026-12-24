@@ -161,8 +161,14 @@ const replacedText = (found: number, replaced: number): AgentOutcome => {
 /**
  * Für die Engine sucht „^p“ das Ende eines Absatzes und „^#“ jede Ziffer (word/Editor/Search/Pattern.js),
  * wie es in der Suchleiste gewollt ist. Ein Assistent meint, was er schreibt; „^^“ ist ein einzelnes „^“.
+ * Umgekehrt erkennt sie Tabulator und Zeilenumbruch nur als „^t“ und „^l“ (SearchItem.js); als Zeichen
+ * fände sie die nie und schriebe sie roh in den Text.
  */
-const literally = (text: string): string => text.replaceAll("^", "^^");
+const literally = (text: string): string =>
+  text
+    .replaceAll("^", "^^")
+    .replaceAll("\t", "^t")
+    .replace(/\r\n?|\n/g, "^l");
 
 /**
  * Replacing goes the search bar's way (word/api.js asc_replaceText), not the builder's
