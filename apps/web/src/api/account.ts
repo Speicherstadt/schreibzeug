@@ -32,6 +32,9 @@ const MESSAGES: Record<string, () => string> = {
 /** Better Auths Rate-Limit antwortet 429 ohne Code (api/rate-limiter). */
 const TOO_MANY_REQUESTS = 429;
 
+/** Keine Sitzung mehr. Ein falsches Passwort bei der Anmeldung ist auch 401, trägt aber seinen eigenen Code. */
+const UNAUTHORIZED = 401;
+
 type AuthError = { code?: string | undefined; message?: string | undefined; status: number };
 
 /**
@@ -41,12 +44,42 @@ type AuthError = { code?: string | undefined; message?: string | undefined; stat
 export const accountMessage = (error: AuthError): string =>
   (error.code && MESSAGES[error.code]?.()) ||
   (error.status === TOO_MANY_REQUESTS && m.account_too_many_attempts()) ||
+  (error.status === UNAUTHORIZED && m.account_signed_out()) ||
   (error.status === 403 && error.message) ||
   m.account_failed();
 
 /** Wirft bei einer gescheiterten Konto-Anfrage die Meldung zum Anzeigen, Better Auths Code als `cause`. */
 const fail = (error: AuthError): never => {
   throw new Error(accountMessage(error), { cause: error.code });
+};
+
+/** `cause` eines Fehlers, bei dem das neue Passwort trotzdem schon gelten kann. */
+const UNSURE = "UNSURE";
+
+/**
+ * Warum ein neues Passwort nicht bestätigt ist, zum Werfen. Kam keine Antwort vom Server (die Verbindung riss ab,
+ * oder ein Proxy antwortete für ihn mit 502 bis 504), kann es trotzdem schon gelten; `unsure` sagt, wie man
+ * herausfindet, was gilt. War der Browser beim Absenden offline und kam nichts zurück, ging nichts hinaus.
+ *
+ * Auch ohne Sitzung kann es gelten: Reißt eine offen gehaltene Verbindung ab, sendet Chromium die Anfrage von
+ * selbst noch einmal. Die erste setzte das Passwort und beendete die Sitzung, zu sehen ist nur das 401 der zweiten.
+ */
+export const passwordFailure = (error: AuthError | null, online: boolean, unsure: () => string): Error => {
+  if (error?.status === UNAUTHORIZED)
+    return new Error(m.account_password_signed_out(), { cause: error.code });
+  const answered = error !== null && (error.status <= 500 || Boolean(error.code));
+  if (answered) return new Error(accountMessage(error), { cause: error.code });
+  const wentOut = online || error !== null;
+  return wentOut ? new Error(unsure(), { cause: UNSURE }) : new Error(m.client_unreachable());
+};
+
+/** Sendet ein neues Passwort; ohne Antwort wirft Better Auths Client den TypeError von `fetch`. */
+const setPassword = async (send: () => Promise<{ error: AuthError | null }>, unsure: () => string) => {
+  const online = navigator.onLine;
+  const { error } = await send().catch((failure: unknown) => {
+    throw failure instanceof TypeError ? passwordFailure(null, online, unsure) : failure;
+  });
+  if (error) throw passwordFailure(error, online, unsure);
 };
 
 /** Ob eine Konto-Anfrage am falschen aktuellen Passwort scheiterte (nicht am Limit oder am Netz). */
@@ -56,6 +89,9 @@ export const isWrongPassword = (error: unknown): boolean =>
 /** Ob ein Link zum Zurücksetzen nicht (mehr) gilt: benutzt, abgelaufen oder nie ausgegeben. */
 export const isInvalidResetLink = (error: unknown): boolean =>
   error instanceof Error && error.cause === "INVALID_TOKEN";
+
+/** Ob offen ist, welches Passwort gilt: Es ging hinaus, aber keine Antwort kam. */
+export const isUnsurePassword = (error: unknown): boolean => error instanceof Error && error.cause === UNSURE;
 
 /**
  * Accounts on the Schreibzeug server: Better Auth's client against its routes under /api/auth
@@ -140,16 +176,14 @@ export const createAccount = (baseUrl: string) => {
      * (apps/server src/auth/auth.ts) und gibt diesem ein neues Sitzungs-Cookie.
      */
     changePassword: async (input: { currentPassword: string; newPassword: string }) => {
-      const { error } = await client.changePassword(input);
-      if (error) fail(error);
+      await setPassword(() => client.changePassword(input), m.account_password_unsure);
     },
     /**
      * Setzt ein neues Passwort mit einem Link, den ein Admin erzeugt hat (apps/server
      * src/accounts/reset-links.ts); der Link gilt einmal, danach ist das Konto überall abgemeldet.
      */
     resetPassword: async (input: { token: string; newPassword: string }) => {
-      const { error } = await client.resetPassword(input);
-      if (error) fail(error);
+      await setPassword(() => client.resetPassword(input), m.account_reset_unsure);
     },
     signOut: async () => {
       const { error } = await client.signOut();

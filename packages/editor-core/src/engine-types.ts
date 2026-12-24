@@ -282,12 +282,16 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   setSpeechEnabled(isEnabled: boolean): void;
   /** Whether there are changes not yet saved or, in co-editing, not yet sent. */
   isDocumentModified(): boolean;
+  /** common/apiBase.js, pdf/api.js: whether the engine has changes the relay did not get yet. */
+  _haveChanges(): boolean;
   /** Send changes as they happen, instead of when the user saves. */
   asc_SetFastCollaborative(isOn: boolean): void;
   /** common/apiBase.js: seconds between sends of the changes; 0 sends none. */
   asc_setAutoSaveGap(seconds: number): void;
   /** word/api.js, cell/api.js, slide/api.js: true makes the document read-only. */
   asc_setViewMode(isViewMode: boolean): void;
+  /** pdf/api.js: ein PDF nur zum Ansehen; common/apiBase.js: sonst ohne Wirkung. */
+  asc_setPdfViewer(isPdfViewer: boolean): void;
   /** common/apiBase.js: the engine's default keyboard shortcuts, anew. */
   asc_resetAllShortcutTypes(): void;
   /** common/apiBase.js: nimmt Kürzel nach Tasten (hier nie) oder nach Aktionen heraus (shortcuts.ts). */

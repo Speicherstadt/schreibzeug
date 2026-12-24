@@ -1,4 +1,6 @@
-import { createContext, useContext } from "react";
+import { createContext, type RefObject, useContext } from "react";
+import { isApiFailure, messageOf } from "../api/client";
+import type { SortList } from "./sort";
 
 /**
  * How a message about the list is given: `said` only to a screen reader (the new order, which the
@@ -6,8 +8,30 @@ import { createContext, useContext } from "react";
  * `error` on the page as an alert that stays until it is closed or the next action succeeds.
  */
 export type NoticeLook = "said" | "shown" | "error";
-/** `stays`: bei einem Fehler die Zeile, die nun doch bleibt (zu `leaving`). */
-export type Notice = { text: string; look: NoticeLook; stays?: string };
+/**
+ * `stays`: bei einem Fehler die Zeile, die nun doch bleibt (zu `leaving`); dorthin führt „Schließen“ zurück.
+ * `back`: wohin es stattdessen führt, wenn der Fehler die ganze Liste betrifft und keine Zeile.
+ */
+export type Notice = {
+  text: string;
+  look: NoticeLook;
+  stays?: string;
+  back?: RefObject<HTMLElement | null>;
+};
+
+/**
+ * Der Fehler einer Zeile. Sie bleibt, außer den Eintrag gibt es hier nicht mehr (`not_found`, etwa in einem anderen
+ * Tab gelöscht): Dann geht sie mit der neuen Liste, und der Fokus soll zur nächsten.
+ */
+export const rowFailure = (
+  error: unknown,
+  { id, name }: { id: string; name: string },
+  say: (texts: { name: string; reason: string }) => string,
+): Notice => ({
+  look: "error",
+  text: say({ name, reason: messageOf(error) }),
+  ...(isApiFailure(error) && error.error.kind === "not_found" ? {} : { stays: id }),
+});
 
 /**
  * What a row tells its table (node-table.tsx): a message for the line above the table, seen and
@@ -16,13 +40,15 @@ export type Notice = { text: string; look: NoticeLook; stays?: string };
  * after it keeps the row, and the focus where it is).
  */
 export type TableContext = {
+  list: SortList;
   announce: (notice: Notice) => void;
   leaving: (id: string) => void;
-  /** An action of a row went through: an earlier failure no longer applies. */
+  /** An action of a row, or emptying the trash, went through: an earlier failure no longer applies. */
   succeeded: () => void;
 };
 
 export const TableNotice = createContext<TableContext>({
+  list: "folder",
   announce: () => {},
   leaving: () => {},
   succeeded: () => {},
