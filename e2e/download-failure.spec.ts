@@ -1,0 +1,94 @@
+import { join } from "node:path";
+import { expect, type Page, test } from "@playwright/test";
+import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
+import { violations } from "./axe";
+import { engineFrame } from "./engine-failure";
+
+/** „Herunterladen“ sagt, wenn sich die Datei nicht erstellen lässt (#325). */
+
+const REASON = "Absichtlicher Fehler (E2E)";
+
+const open = async (page: Page, testInfo: Parameters<typeof openOwnFolder>[1], name: string) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files", name), name);
+  await openDocument(page, name, errors);
+};
+
+type EngineApi = { getDocumentRenderer?: () => object };
+
+/**
+ * Ab jetzt gibt die Engine das Dokument nicht mehr aus: sdkjs `asc_nativeGetFile`, im PDF `Save` des
+ * Renderers (pdf/src/viewer.js), für CSV `getJsApi`.
+ */
+const breakOutput = async (page: Page, isPdf = false) => {
+  const frame = await engineFrame(page);
+  await frame.evaluate(
+    ({ reason, isPdf }) => {
+      const engine = window as unknown as { editor?: EngineApi; Asc?: { editor?: EngineApi } };
+      const fail = () => {
+        throw new Error(reason);
+      };
+      const api = engine.Asc?.editor ?? engine.editor;
+      if (!api) throw new Error("No engine.");
+      if (isPdf) Object.assign(api.getDocumentRenderer?.() ?? {}, { Save: fail });
+      else Object.assign(api, { asc_nativeGetFile: fail, getJsApi: fail });
+    },
+    { reason: REASON, isPdf },
+  );
+};
+
+const failure = (page: Page) => page.getByRole("alert").filter({ hasText: REASON });
+const fileMenu = (page: Page) =>
+  page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true });
+
+const chooseWithKeys = async (page: Page, name: string) => {
+  await fileMenu(page).press("ArrowDown");
+  await page.getByRole("menu", { name: "Datei" }).getByRole("menuitem", { name, exact: true }).press("Enter");
+};
+
+for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"])
+  test(`a failed download of ${name} says why, from the button and from the menu`, async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo, name);
+    const button = page.getByRole("button", { name: "Herunterladen", exact: true });
+    const download = page.waitForEvent("download");
+    await button.click();
+    await download;
+    await expect(page.getByRole("alert")).toHaveCount(0);
+
+    await breakOutput(page, name.endsWith(".pdf"));
+    await button.press("Enter");
+    await expect(failure(page)).toHaveText(`Die Datei ließ sich nicht herunterladen: ${REASON}`);
+    await expect(button).toBeFocused();
+
+    // Noch einmal: Die Zeile ist neu, sonst sagte ein Screenreader sie nicht wieder an.
+    await failure(page).evaluate((line) => line.setAttribute("data-first", ""));
+    await chooseWithKeys(page, "Herunterladen");
+    await expect(page.locator("[data-first]")).toHaveCount(0);
+    await expect(failure(page)).toBeVisible();
+    await expect(fileMenu(page)).toBeFocused();
+  });
+
+test("a failed CSV download says why", async ({ page }, testInfo) => {
+  await open(page, testInfo, "preise.xlsx");
+  await breakOutput(page);
+  await chooseWithKeys(page, "Als CSV herunterladen");
+  await expect(failure(page)).toHaveText(`Die Datei ließ sich nicht herunterladen: ${REASON}`);
+  await expect(fileMenu(page)).toBeFocused();
+});
+
+test("on a phone the message fits, light and dark", async ({ page }, testInfo) => {
+  await open(page, testInfo, "hello.docx");
+  await breakOutput(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByRole("button", { name: "Werkzeuge", exact: true }).click();
+  await page.getByRole("button", { name: "Herunterladen", exact: true }).click();
+  await expect(failure(page)).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    expect(await violations(page, "header")).toEqual([]);
+  }
+});
