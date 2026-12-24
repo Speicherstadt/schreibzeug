@@ -11,6 +11,7 @@ import {
 import { addInkSignature, checkSignatures, readIdentity } from "@schreibzeug/pdf-sign";
 import { makeP12 } from "@schreibzeug/pdf-sign/testing";
 import { makeTsa, type TestTsa } from "@schreibzeug/pdf-sign/testing/openssl";
+import { withDecoy } from "@schreibzeug/pdf-sign/testing/pdfs";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createBlobStore } from "../src/blobs";
@@ -82,9 +83,9 @@ const call = (path: string, init: RequestInit = {}) =>
     headers: { cookie: owner, origin: SELF, "content-type": "application/json" },
   });
 
-const upload = async (name: string): Promise<FileNode> => {
+const upload = async (name: string, pdf = formular): Promise<FileNode> => {
   const form = new FormData();
-  form.append("file", new File([formular as Uint8Array<ArrayBuffer>], name));
+  form.append("file", new File([pdf as Uint8Array<ArrayBuffer>], name));
   const headers = { cookie: owner, origin: SELF };
   const response = await server.app.request("/api/files", { method: "POST", headers, body: form });
   return nodeSchema.parse(await response.json());
@@ -96,8 +97,8 @@ const create = (file: FileNode, signers = SIGNERS) =>
     body: JSON.stringify({ signers, days: 7, version: file.version }),
   });
 
-const newRequest = async (name: string, signers = SIGNERS): Promise<SignatureRequest> => {
-  const response = await create(await upload(name), signers);
+const newRequest = async (name: string, signers = SIGNERS, pdf = formular): Promise<SignatureRequest> => {
+  const response = await create(await upload(name, pdf), signers);
   expect(response.status, await response.clone().text()).toBe(201);
   return signatureRequestSchema.parse(await response.json());
 };
@@ -164,6 +165,18 @@ describe("the server's signature", () => {
       expect(shown.match(/Total document signed/g)).toHaveLength(1);
       expect(shown).toContain("ETSI.CAdES.detached");
     }
+  });
+
+  it("goes into its own field each time, not into a place the PDF itself brings in its trailer", async () => {
+    const request = await newRequest("Köder.pdf", SIGNERS, await withDecoy());
+    expect((await sign(request, 0)).status).toBe(200);
+    expect(await (await sign(request, 1)).json()).toEqual({ completed: true });
+    const result = await pdfOf(request);
+    expect(checkSignatures(result)).toMatchObject([
+      { reason: "Nach der Unterschrift von Anna Berger", intact: true, coversWholeFile: false },
+      { reason: "Nach der Unterschrift von Bernd Krause", intact: true, coversWholeFile: true },
+    ]);
+    if (hasPdfsig) expect(pdfsig(result).match(/Signature is Valid\./g)).toHaveLength(2);
   });
 
   it("makes a later change visible as an invalid signature (#106)", async () => {

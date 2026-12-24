@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./timestamp": "./src/timestamp.ts",
     "./testing": "./test/identity.ts",
-    "./testing/openssl": "./test/openssl.ts"
+    "./testing/openssl": "./test/openssl.ts",
+    "./testing/pdfs": "./test/pdfs.ts"
   },
   "dependencies": {
     "node-forge": "1.4.4",

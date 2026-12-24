@@ -5,7 +5,7 @@ import { checkSignatures, readIdentity, type SigningIdentity, signPdf } from "..
 import { readTimestampReply, timestampQuery } from "../src/timestamp";
 import { makeP12 } from "./identity";
 import { makeTsa, openssl, type TestTsa } from "./openssl";
-import { formular, hasPoppler, tempFile } from "./pdfs";
+import { formular, hasPoppler, tempFile, withDecoy } from "./pdfs";
 
 /**
  * Zeitstempel nach RFC 3161, von OpenSSL ausgestellt (`openssl ts`): Anfrage und Antwort sind so
@@ -16,6 +16,13 @@ const signature = Uint8Array.from({ length: 256 }, (_, i) => i);
 let rsa: TestTsa;
 let ec: TestTsa;
 let anna: SigningIdentity;
+
+/** Der Zeitstempeldienst, wie ihn signPdf fragt; er stellt über genau die übergebene Signatur aus. */
+const stamp = async (value: Uint8Array) => {
+  const query = timestampQuery(value);
+  const token = readTimestampReply(rsa.reply(query.der), value, query.nonce);
+  return token.ok ? token.value : null;
+};
 
 beforeAll(async () => {
   rsa = makeTsa("rsa");
@@ -131,11 +138,9 @@ describe("a timestamp (RFC 3161)", () => {
     const asked: Uint8Array[] = [];
     const signed = await signPdf(formular, anna, {
       date: new Date("2026-12-24T10:15:00Z"),
-      timestamp: async (value) => {
+      timestamp: (value) => {
         asked.push(value);
-        const query = timestampQuery(value);
-        const token = readTimestampReply(rsa.reply(query.der), value, query.nonce);
-        return token.ok ? token.value : null;
+        return stamp(value);
       },
     });
     if (!signed.ok) throw new Error(signed.error);
@@ -153,6 +158,27 @@ describe("a timestamp (RFC 3161)", () => {
       expect(execFileSync("pdfsig", [tempFile(signed.value, "zeit.pdf")], { encoding: "utf8" })).toContain(
         "Signature Validation: Signature is Valid.",
       );
+    }
+  });
+
+  it("goes with the signature into its field, not into a place the PDF itself brings in its trailer", async () => {
+    const signed = await signPdf(await withDecoy(), anna, {
+      date: new Date("2026-12-24T10:15:00Z"),
+      reason: "Vertrag",
+      timestamp: stamp,
+    });
+    if (!signed.ok) throw new Error(signed.error);
+    expect(checkSignatures(signed.value)).toMatchObject([
+      { reason: "Vertrag", intact: true, coversWholeFile: true },
+    ]);
+    // id-aa-timeStampToken (1.2.840.113549.1.9.16.2.14), einmal.
+    const text = new TextDecoder("latin1").decode(signed.value);
+    expect(text.match(/060b2a864886f70d010910020e/g)).toHaveLength(1);
+    if (hasPoppler("pdfsig") || process.env.CI) {
+      const { execFileSync } = await import("node:child_process");
+      const shown = execFileSync("pdfsig", [tempFile(signed.value, "koeder.pdf")], { encoding: "utf8" });
+      expect(shown).toContain("Signature is Valid.");
+      expect(shown).toContain("Total document signed");
     }
   });
 
