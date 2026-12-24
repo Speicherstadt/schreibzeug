@@ -9,7 +9,8 @@ import {
   signatureRequestSchema,
   versionSchema,
 } from "@schreibzeug/files-api";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { user } from "../src/db/schema";
 import type { TestServer } from "./harness";
 
 /** Schritte für die Tests zum Löschen eines Kontos (account-delete*.test.ts), über die API wie in der App. */
@@ -42,11 +43,12 @@ export const stepsOn = (server: TestServer) => {
       },
     });
 
-  /** Ein neues Konto mit eigener Adresse. */
+  /** Ein neues Konto mit eigener, bestätigter Adresse: Eine Freigabe an sie wartet nicht (shares.ts). */
   const person = async (name: string): Promise<Person> => {
     const email = `${crypto.randomUUID()}@example.org`;
     const cookie = await server.signUp(name, email);
     const me = (await (await call("/api/me", { name, id: "", email, cookie })).json()) as { id: string };
+    server.db.update(user).set({ emailVerified: true }).where(eq(user.id, me.id)).run();
     return { name, id: me.id, email, cookie };
   };
 
@@ -154,7 +156,9 @@ export type Steps = ReturnType<typeof stepsOn>;
 
 const tableNames = (server: TestServer) =>
   server.db
-    .all<{ name: string }>(sql`select name from sqlite_master where type = 'table' and name not like 'sqlite_%'`)
+    .all<{ name: string }>(
+      sql`select name from sqlite_master where type = 'table' and name not like 'sqlite_%'`,
+    )
     .map(({ name }) => name);
 
 /** Alles, was in der Datenbank steht, Tabelle für Tabelle: zum Vergleich vorher und nachher. */

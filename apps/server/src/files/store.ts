@@ -13,6 +13,18 @@ const via = ({ viaToken }: repository.SavedVia) => (viaToken ? { viaToken } : {}
 /** How many numbered names (" (2)", " (3)" …) a new file tries before it gives up. */
 export const MAX_NAME_ATTEMPTS = 50;
 
+/** Creates something under its name or, while that is taken, the next numbered one. */
+const numbered = (
+  wanted: string,
+  attempts: number,
+  create: (name: string) => Result<Accessible>,
+): Result<Accessible> => {
+  for (let attempt = 1; ; attempt += 1) {
+    const created = create(numberedName(wanted, attempt));
+    if (created.ok || created.error.kind !== "name_taken" || attempt >= attempts) return created;
+  }
+};
+
 /**
  * A new file from bytes, as an upload makes it: the type by its name, the bytes in the blob store,
  * the first version. With `renumber`, a taken name becomes "Name (2).ext", "Name (3).ext" and so on
@@ -45,17 +57,20 @@ export const createNumberedFile = (
   user: UserId,
   input: { parentId: string | null; name: string; size: number; sha256: string } & repository.SavedVia,
   attempts: number,
-): Result<Accessible> => {
-  for (let attempt = 1; ; attempt += 1) {
-    const name = numberedName(input.name, attempt);
-    const created = repository.createFile(db, user, {
+): Result<Accessible> =>
+  numbered(input.name, attempts, (name) =>
+    repository.createFile(db, user, {
       parentId: input.parentId,
       name,
       mime: mimeOf(name),
       size: input.size,
       sha256: input.sha256,
       ...via(input),
-    });
-    if (created.ok || created.error.kind !== "name_taken" || attempt >= attempts) return created;
-  }
-};
+    }),
+  );
+
+/** A new folder at the top level of the user's files; a taken name becomes "Name (2)" and so on. */
+export const createNumberedFolder = (db: Queryable, user: UserId, name: string): Result<Accessible> =>
+  numbered(name, MAX_NAME_ATTEMPTS, (free) =>
+    repository.createFolder(db, user, { parentId: null, name: free }),
+  );

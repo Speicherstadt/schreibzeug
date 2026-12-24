@@ -100,7 +100,12 @@ const openEditor = async (who: Person, fileId: string) => {
   const closed: number[] = [];
   const messages: Array<Record<string, unknown>> = [];
   const close = (code: number) => closed.push(code);
-  const id = (await hub.open(fileId, { id: who.id, name: who.name }, (m) => messages.push(m), close)) as string;
+  const id = (await hub.open(
+    fileId,
+    { id: who.id, name: who.name },
+    (m) => messages.push(m),
+    close,
+  )) as string;
   hub.message(id, { type: "auth", user: { id: who.id } });
   const tab: number[] = [];
   server.agent.join(who.id, fileId, () => {}, { close: (code) => tab.push(code) });
@@ -173,7 +178,7 @@ describe("open editors", () => {
 
 describe("a signature in flight", () => {
   /** Unterschreibt, und bevor das PDF gelesen ist, geschieht `meanwhile`. */
-  const signWhile = (token: string, meanwhile: () => Promise<unknown>) => {
+  const signWhile = (token: string, meanwhile: () => unknown) => {
     const blobs = createBlobStore(join(server.dataDir, "blobs"));
     const deps = {
       db,
@@ -205,7 +210,8 @@ describe("a signature in flight", () => {
     const ben = await steps.person("Ben");
     const { token } = await steps.signatureRequest(ben, "Vertrag.pdf");
     const signed = await signWhile(token, () => steps.deleteAll(ada, ben.id));
-    expect(signed.ok || signed.error.kind).toBe("conflict");
+    // Der zweite Anlauf findet den Vorgang nicht mehr: dieselbe Antwort wie für jeden ungültigen Link.
+    expect(signed.ok || signed.error.code).toBe("signing_link_invalid");
   });
 });
 

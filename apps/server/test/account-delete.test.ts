@@ -27,9 +27,10 @@ beforeAll(async () => {
 afterAll(() => server?.stop());
 
 const accountIds = async () =>
-  ((await (await steps.call("/api/admin/accounts", ada)).json()) as Array<{ id: string }>).map(({ id }) => id);
-const nodeExists = (id: string) =>
-  server.db.select().from(nodes).where(eq(nodes.id, id)).get() !== undefined;
+  ((await (await steps.call("/api/admin/accounts", ada)).json()) as Array<{ id: string }>).map(
+    ({ id }) => id,
+  );
+const nodeExists = (id: string) => server.db.select().from(nodes).where(eq(nodes.id, id)).get() !== undefined;
 const makeAdmin = (id: string, admin = ada) =>
   steps.call(`/api/admin/accounts/${id}/role`, admin, json("PUT", { role: "admin" }));
 
@@ -48,9 +49,16 @@ describe("deleting an account", () => {
     const refused: Array<[Promise<Response>, number, string]> = [
       [steps.call(`${path}/delete`, mallory, body) as Promise<Response>, 403, "admin_only"],
       [steps.call(`${path}/contents`, mallory) as Promise<Response>, 403, "admin_only"],
-      [steps.call(`${path}/delete`, undefined, { ...body, headers: bearer }) as Promise<Response>, 403, "app_only"],
       [
-        steps.call(`${path}/delete`, ada, { ...body, headers: { origin: "https://evil.example" } }) as Promise<Response>,
+        steps.call(`${path}/delete`, undefined, { ...body, headers: bearer }) as Promise<Response>,
+        403,
+        "app_only",
+      ],
+      [
+        steps.call(`${path}/delete`, ada, {
+          ...body,
+          headers: { origin: "https://evil.example" },
+        }) as Promise<Response>,
         403,
         "foreign_origin",
       ],
@@ -168,7 +176,9 @@ describe("transferring the files", () => {
     const own = await steps.upload(dora, "Eigenes.txt", "dora");
     await steps.transferTo(ada, ben.id, clara.id);
     expect(await (await steps.call(`/api/files/${byDora.id}/content`, dora)).text()).toBe("dora");
-    expect(nodeSchema.parse(await (await steps.call(`/api/nodes/${own.id}`, dora)).json()).role).toBe("owner");
+    expect(nodeSchema.parse(await (await steps.call(`/api/nodes/${own.id}`, dora)).json()).role).toBe(
+      "owner",
+    );
   });
 
   it("makes no folder when there is nothing to hand over, and copes with any name", async () => {
@@ -302,11 +312,18 @@ describe("what is left of the account", () => {
     const token = createToken(server.db, ben.id, { name: "MCP", scope: "write", days: null });
     const file = await steps.upload(clara, "Claras.txt", "x");
     await steps.share(clara, file.id, ben);
-    expect((await steps.call(`/api/admin/accounts/${ben.id}/reset-link`, ada, { method: "POST" })).status).toBe(
-      201,
-    );
+    expect(
+      (await steps.call(`/api/admin/accounts/${ben.id}/reset-link`, ada, { method: "POST" })).status,
+    ).toBe(201);
     expect(tablesNaming(server, ben.id)).toEqual(
-      expect.arrayContaining(["session", "account", "access_tokens", "shares", "verification", "account_status"]),
+      expect.arrayContaining([
+        "session",
+        "account",
+        "access_tokens",
+        "shares",
+        "verification",
+        "account_status",
+      ]),
     );
 
     expect((await steps.deleteAll(ada, ben.id)).status).toBe(200);

@@ -303,6 +303,15 @@ export const createHub = ({
       await Promise.all(checks);
     },
 
+    /**
+     * Die Datei gibt es nicht mehr (accounts/delete.ts): Ihre Sitzung endet sofort, auch mit
+     * Änderungen, die keine Version hält. Wer noch verbunden ist, geht mit dem nächsten `revalidate`.
+     */
+    forget: (fileId: string) => {
+      ended.delete(fileId);
+      end(fileId);
+    },
+
     /** A sign-in session ended (signed out, revoked): its connections are sent away. */
     closeSession: (sessionId: string) => signOut(({ user }) => user.session === sessionId),
 

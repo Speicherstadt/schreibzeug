@@ -1,11 +1,11 @@
-import { and, eq, lt, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, type SQL, sql } from "drizzle-orm";
 import type { Database, Queryable } from "../db/database";
 import { type NodeRow, nodes } from "../db/schema";
 import { fail, ok, type Result } from "../result";
 import type { UserId } from "./access";
 
 /*
- * Endgültig löschen, nur aus dem Papierkorb. Mit dem Knoten gehen über die Fremdschlüssel
+ * Endgültig löschen, nur aus dem Papierkorb oder mit dem ganzen Konto (`deleteFilesOf`). Mit dem Knoten gehen über die Fremdschlüssel
  * (db/schema.ts, ON DELETE CASCADE) alles darunter, die Versionen, Bilder, Freigaben, Links und
  * Unterschriften-Vorgänge; die Bytes nimmt die nächste Blob-Sammlung mit (blob-collection.ts).
  */
@@ -31,7 +31,7 @@ const deleteEntry = (db: Queryable, root: NodeRow): void => {
 };
 
 /** Löscht die Einträge des Papierkorbs, die `which` trifft, und sagt, wie viele es waren. */
-const deleteEntries = (db: Database, which: SQL | undefined): number =>
+const deleteEntries = (db: Queryable, which: SQL | undefined): number =>
   db.transaction((tx) => {
     const ids = tx
       .select({ id: nodes.id })
@@ -60,8 +60,34 @@ export const deleteFromTrash = (db: Database, user: UserId, id: string): Result<
   });
 
 /** Löscht alles, was im Papierkorb der Person liegt. */
-export const emptyTrash = (db: Database, user: UserId): void => {
+export const emptyTrash = (db: Queryable, user: UserId): void => {
   deleteEntries(db, eq(nodes.ownerId, user));
+};
+
+/**
+ * Löscht alle Dateien eines Kontos sofort, mit seinem Papierkorb (accounts/delete.ts), und nennt die
+ * Ids der Dateien: Es legt alles hinein und leert ihn. Knoten eines anderen Kontos in seinen Ordnern
+ * lässt die App nicht zu (repository.ts `ownerFor`, `updateNode`); gäbe es doch einen, kommt er in
+ * dessen eigene Dateien, denn der Fremdschlüssel auf `parent_id` löschte ihn ungefragt mit.
+ */
+export const deleteFilesOf = (db: Queryable, owner: UserId): string[] => {
+  const own = db.select({ id: nodes.id, kind: nodes.kind }).from(nodes).where(eq(nodes.ownerId, owner));
+  const files = own.all().flatMap(({ id, kind }) => (kind === "file" ? [id] : []));
+  db.update(nodes)
+    .set({ parentId: null })
+    .where(
+      and(
+        sql`${nodes.ownerId} is not ${owner}`,
+        inArray(nodes.parentId, db.select({ id: nodes.id }).from(nodes).where(eq(nodes.ownerId, owner))),
+      ),
+    )
+    .run();
+  db.update(nodes)
+    .set({ trashedAt: new Date(), trashRoot: sql`${nodes.parentId} is null` })
+    .where(eq(nodes.ownerId, owner))
+    .run();
+  emptyTrash(db, owner);
+  return files;
 };
 
 /**
