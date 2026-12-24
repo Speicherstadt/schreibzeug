@@ -353,3 +353,25 @@ test.describe("around the document, with the mouse", () => {
     await expectTypingInDocument(page, fileId);
   });
 });
+
+for (const { where, key, text } of [
+  { where: "a selection", key: "Control+a", text: "Hallo Schreibzeug" },
+  { where: "the word at the cursor", key: "Control+Home", text: "Hallo" },
+])
+  test(`typing after a comment on ${where} keeps the text and the comment`, async ({ page }, testInfo) => {
+    const fileId = await open(page, testInfo, "hello.docx");
+    const panel = page.getByRole("complementary");
+    await page.keyboard.press(key);
+    await tool(page, "Kommentar hinzufügen").click();
+    await panel.getByRole("textbox").fill("Bitte prüfen");
+    await page.keyboard.press("Control+Enter");
+    await expect(panel.getByText("Bitte prüfen")).toBeVisible();
+    await expect(engineInput(page)).toBeFocused();
+    await page.keyboard.type("Neu");
+    await save(page);
+    await expect(panel.getByText("Bitte prüfen")).toBeVisible();
+    const xml = await storedXml(page, fileId);
+    expect(xml).toContain("Neu");
+    expect(xml).toContain(text);
+    expect(xml).toContain("Schreibzeug");
+  });
