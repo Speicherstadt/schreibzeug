@@ -112,12 +112,12 @@ test("a folder shared to look at opens read-only for the other person", async ({
 });
 
 /**
- * Was die Engine von einem PDF zeigt: den Text des Formularfelds „name“, ob ein Feld offen ist, und
- * die Notizen (pdf/src/document.js GetField, activeForm, annots); nur für Tests.
+ * Was die Engine von einem PDF zeigt: den Text der Formularfelder „name“ und „ort“, ob ein Feld offen
+ * ist, und die Notizen (pdf/src/document.js GetField, activeForm, annots); nur für Tests.
  */
 const pdfState = async (
   page: Page,
-): Promise<{ name: string; open: boolean; notes: string[]; steps: number }> => {
+): Promise<{ name: string; ort: string; open: boolean; notes: string[]; steps: number }> => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
   if (!frame) throw new Error("No engine frame.");
   return frame.evaluate(() => {
@@ -136,6 +136,7 @@ const pdfState = async (
     const doc = win.Asc.editor.getPDFDoc();
     return {
       name: doc.GetField("name").GetValue(),
+      ort: doc.GetField("ort").GetValue(),
       open: Boolean(doc.activeForm),
       notes: doc.annots.map((annot) => annot.GetContents()),
       steps: win.AscCommon.History.Points.length,
@@ -151,6 +152,9 @@ const clickPage = async (page: Page, x: number, y: number) => {
 
 /** Das Feld „name“ in formular.pdf. */
 const clickNameField = (page: Page) => clickPage(page, 240, 716);
+
+/** Das Feld „ort“ darunter. */
+const clickOrtField = (page: Page) => clickPage(page, 240, 698);
 
 /**
  * Verlässt das Feld: Solange eins offen ist, sendet die Engine nichts (pdf/api.js _autoSaveInner).
@@ -199,13 +203,17 @@ test("someone who may only look at a PDF sees what others fill in and note, and 
     .toMatchObject({ name: "Anna!", notes: ["Bitte bis Freitag"] });
 
   // Ben tippt, löscht und nimmt zurück: Nichts davon ändert das PDF, bei ihm nicht und bei Anna nicht.
+  // Auch im Feld „ort“: „name“ trägt bei Ben noch Annas Sperre, solange sie allein bearbeitet; dort
+  // scheiterte das Tippen schon daran.
   await ben.page.bringToFront();
   const seen = await pdfState(ben.page);
-  await clickNameField(ben.page);
-  await ben.page.keyboard.type("Ben");
-  for (const keys of ["Backspace", "Delete", "Control+A", "Control+B", "Control+Z", "Control+Y", "Alt+Equal"])
-    await ben.page.keyboard.press(keys);
-  await leaveField(ben.page);
+  const keys = ["Backspace", "Delete", "Control+A", "Control+B", "Control+Z", "Control+Y", "Alt+Equal"];
+  for (const clickField of [clickNameField, clickOrtField]) {
+    await clickField(ben.page);
+    await ben.page.keyboard.type("Ben");
+    for (const key of keys) await ben.page.keyboard.press(key);
+    await leaveField(ben.page);
+  }
   expect(await pdfState(ben.page)).toEqual(seen);
   expect(await pdfState(page)).toMatchObject({ name: "Anna!", notes: ["Bitte bis Freitag"] });
   expect([...errors, ...annaErrors].filter((line) => line.includes("[engine]"))).toEqual([]);
