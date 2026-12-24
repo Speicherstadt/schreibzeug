@@ -1,5 +1,8 @@
 import { type ReactNode, useEffect, useRef } from "react";
+
 import { createPortal } from "react-dom";
+
+import { useReturnFocus } from "./return-focus";
 
 export type DialogProps = {
   open: boolean;
@@ -12,17 +15,18 @@ export type DialogProps = {
   children: ReactNode;
 };
 
-/**
- * A modal on the native <dialog>: focus trap, Escape and the backdrop come from the browser, so the
- * dialog stays accessible without a library. It hangs on the body: moved with a row that the list
- * sorts anew, an open one would no longer be modal, and nothing would close it.
- */
 const widths = {
   normal: "w-[min(26rem,calc(100%-2rem))]",
   wide: "w-[min(32rem,calc(100%-2rem))]",
   large: "w-[min(56rem,calc(100%-2rem))] max-h-[calc(100vh-2rem)] overflow-y-auto",
 };
 
+/**
+ * A modal on the native <dialog>: focus trap, Escape and the backdrop come from the browser, so the
+ * dialog stays accessible without a library. Closed over a document, the focus goes back into it.
+ * It hangs on the body: moved with a row that the list sorts anew, an open one would no longer be
+ * modal, and nothing would close it.
+ */
 export const Dialog = ({ open, title, onClose, wide = false, large = false, children }: DialogProps) => {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -32,6 +36,7 @@ export const Dialog = ({ open, title, onClose, wide = false, large = false, chil
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
+  useReturnFocus(open);
 
   return createPortal(
     // biome-ignore lint/a11y/useKeyWithClickEvents: the click closes on the backdrop; the keyboard closes with Escape, which <dialog> handles
@@ -54,6 +59,3 @@ export const Dialog = ({ open, title, onClose, wide = false, large = false, chil
     document.body,
   );
 };
-
-/** Ob gerade ein modaler Dialog die Seite dahinter sperrt. */
-export const isBehindDialog = (): boolean => document.querySelector("dialog:modal") !== null;

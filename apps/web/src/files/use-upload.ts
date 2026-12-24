@@ -3,7 +3,7 @@ import { type DragEvent, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
-import { isBehindDialog } from "../ui/dialog";
+import { isBehindDialog } from "../ui/return-focus";
 
 export type UploadState = { running: number; failures: string[] };
 
