@@ -176,7 +176,15 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         >
           {m.sign_page_sign()}
         </Button>
-        <Button variant="outline" disabled={busy} onClick={() => setDialog("decline")}>
+        <Button
+          variant="outline"
+          // Wie oben: Schließt der Dialog vor der Antwort, kommt der Fokus hierher zurück.
+          aria-disabled={busy || undefined}
+          className={busy ? "opacity-40" : ""}
+          onClick={() => {
+            if (!busy) setDialog("decline");
+          }}
+        >
           {m.sign_page_decline()}
         </Button>
         <LateAnswer status={dialog ? "" : underWay} failures={dialog ? [] : [failure, declineFailure]} />
