@@ -51,6 +51,8 @@ export type PdfEventArgs = CommonEventArgs &
 /** pdf/src/forms/formActions.js: was ein Klick auf einen Link oder Knopf auslöst. */
 export interface PdfAction {
   Do(...args: unknown[]): unknown;
+  /** Wodurch sie ausgelöst wurde (`PDF_TRIGGERS_TYPES`). */
+  GetTriggerType(): number;
 }
 
 /** pdf/src/document.js `CActionQueue`: arbeitet die Aktionen eines Klicks nacheinander ab. */
@@ -109,6 +111,10 @@ export interface PdfFile {
 export interface PdfDocument {
   Viewer: PdfViewer;
   GetActionsQueue(): PdfActionQueue;
+  /** Das Formularfeld mit diesem Namen, falls es eines gibt. */
+  GetField(name: string): object | null | undefined;
+  /** Setzt diese Felder zurück, alle außer diesen, oder ohne Namen alle. */
+  ResetForms(names: string[], allExcept: boolean): void;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
@@ -264,6 +270,9 @@ export interface PdfWindow extends EngineWindow {
     CAnnotationText: { prototype: { GetAscCommentData(): EngineCommentData | undefined } };
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
+    /** pdf/src/forms/formActions.js: wodurch eine Aktion ausgelöst wird. */
+    PDF_TRIGGERS_TYPES: Record<"MouseUp" | "MouseDown", number>;
+    CPDFDoc: { prototype: PdfDocument };
   } & Partial<
     Record<
       "CActionGoTo" | "CActionNamed" | "CActionURI" | "CActionHideShow" | "CActionReset",

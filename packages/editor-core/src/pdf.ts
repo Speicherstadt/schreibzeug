@@ -11,7 +11,7 @@ import { beforeOpening, silencePdfScripts } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
-import { finishFailedActions, pdfLinkOpens } from "./pdf-actions";
+import { finishFailedActions, pdfLinkOpens, resetKnownFields } from "./pdf-actions";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
 import { reportOpenNotes } from "./pdf-notes";
@@ -294,6 +294,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       silencePdfScripts(win);
       reportOpenNotes(win);
       finishFailedActions(win, api);
+      resetKnownFields(win);
     });
   },
   initialState: initialPdfState,
@@ -335,7 +336,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     onContextMenu: contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
       thumbnails: win.Asc.c_oAscPdfContextMenuTypes.Thumbnails,
     }),
-    onLinkOpen: pdfLinkOpens(api),
+    onLinkOpen: pdfLinkOpens(win, api),
   }),
   // Commenting, not editing the page content: web-apps opens a PDF this way (pdfeditor Main.js,
   // isPDFAnnotate → asc_setRestriction(View)). Annotations, form filling and page operations work;

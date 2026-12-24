@@ -2,6 +2,7 @@ import {
   hasUnsavedChanges,
   initialPdfState,
   openPdfDocument,
+  type PdfEditor,
   type PdfState,
   type SignatureCommands,
 } from "@schreibzeug/editor-core";
@@ -62,6 +63,12 @@ const useDrawnSignature = (signature: SignatureCommands | null, readOnly: boolea
     start: () => setOpen(true),
     dialog: <SignatureDialog open={open} onClose={() => setOpen(false)} onInsert={signature.insert} />,
   };
+};
+
+/** Das neue Feld ist zum Tippen offen; der Fokus läge sonst noch auf dem Knopf (#226). */
+const addTextBox = (editor: PdfEditor | null) => {
+  editor?.commands.addTextBox();
+  editor?.focus();
 };
 
 /** "Seite 1 von 2", under the pages. */
@@ -140,12 +147,6 @@ export const PdfView = ({
     if (editor) downloadBytes((await editor.save()).bytes, fileNameFor(name, "pdf"), MIME.pdf);
   };
 
-  // Das neue Feld ist zum Tippen offen; der Fokus läge sonst noch auf dem Knopf (#226).
-  const addTextBox = () => {
-    editor?.commands.addTextBox();
-    editor?.focus();
-  };
-
   const context: PdfMenuContext = {
     state,
     commands: editor?.commands ?? null,
@@ -154,7 +155,7 @@ export const PdfView = ({
     onClipboardRefused: (action) => chrome.notify(clipboardHint(action)),
     onFind: () => chrome.searchBar.open("find"),
     onAddNote: comments.compose,
-    onAddTextBox: addTextBox,
+    onAddTextBox: () => addTextBox(editor),
     onSign: drawnSignature.start,
     onSignDigitally: digitalSigning.start,
     onRequestSignatures: requests.open,
@@ -189,7 +190,7 @@ export const PdfView = ({
             commands={editor?.commands ?? null}
             pages={editor?.pages ?? null}
             onAddNote={comments.compose}
-            onAddTextBox={addTextBox}
+            onAddTextBox={context.onAddTextBox}
             onSign={drawnSignature.start}
             notify={chrome.notify}
           />

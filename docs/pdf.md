@@ -434,10 +434,12 @@ scripts are kept in the saved PDF
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
 
 A click on a link, or on a button with an address, opens http, https and mailto addresses in a new tab, as in
-a text document; other addresses open nothing. The engine asks with `asc_onOpenLinkPdfForm` and sends and
-saves nothing until it gets an answer. The answer is always “don't open”, because the engine itself would open
-any address; the app opens it (`src/pdf-actions.ts` `pdfLinkOpens`). An action that fails, such as resetting a
-field that doesn't exist, would stop it the same way, so `finishFailedActions` ends it.
+a text document; other addresses open nothing. The engine asks with `asc_onOpenLinkPdfForm`, and until it
+gets an answer it sends nothing to the others and never reports the PDF as saved. The answer is always “don't
+open”, because the engine itself would open any address; the app opens it (`src/pdf-actions.ts`
+`pdfLinkOpens`), and only after a click: a PDF can also ask when the mouse passes over a button. An action that
+fails would stop the engine the same way, so `finishFailedActions` ends it, and `resetKnownFields` leaves out
+fields that “reset” names but the PDF doesn't have.
 
 ## Together { #together }
 
