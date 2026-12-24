@@ -28,6 +28,7 @@ import {
   type ShapeTool,
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
+import { removePdfShortcuts } from "./shortcuts";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
 
 /** The colours a tool starts with; web-apps lets them be changed the same way. */
@@ -305,6 +306,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   // the width.
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
+    removePdfShortcuts(api, win.Asc);
     preloadTypingFonts(win, api);
     api.asc_showComments();
     api.Resize();

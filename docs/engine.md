@@ -477,9 +477,8 @@ text, a new link goes in with `add_Hyperlink`; otherwise the cursor is in a link
 `Asc.CHyperlinkProperty` from `getSelectedElements()` is changed or removed with `change_Hyperlink` and
 `remove_Hyperlink` (`src/links.ts`). An address without a scheme gets `http://` (an
 email address `mailto:`), and unchanged text is passed as null so that the linked text
-keeps its formatting. Ctrl+K reaches the app as `asc_onDialogAddHyperlink`; the engine's shortcut table
-is empty until it is reset to the defaults (`asc_resetAllShortcutTypes`, as web-apps'
-`Shortcuts.js` does), which the text editor does once as soon as the document is shown.
+keeps its formatting. Ctrl+K reaches the app as `asc_onDialogAddHyperlink`
+([Keyboard shortcuts](#keyboard-shortcuts)).
 Ctrl+click on a link sends `asc_onHyperlinkClick`; the app opens http, https and mailto addresses
 in a new tab.
 
@@ -657,6 +656,22 @@ next form field), and Escape and Shift+Tab stay there too. `shortcutOf` (`src/vi
 intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web app switches to the menu bar,
 to the toolbar or back into the document (`focus()`, again the engine's input;
 `src/editor/regions.ts`).
+
+## Keyboard shortcuts { #keyboard-shortcuts }
+
+The engine looks up every key press in a table that is empty until its interface fills it. `document.ts`
+does so in every editor as soon as the document is shown, with the defaults (`asc_resetAllShortcutTypes`, as
+web-apps' `Shortcuts.js` does); only the actions in `c_oAscUnlockedShortcutActionTypes` get a key
+(`word/Editor/Shortcuts.js`, which PDFs share, `slide/Editor/Shortcuts.js`, `cell/model/Shortcuts.js`).
+Ctrl+F, Ctrl+H, Ctrl+P, Ctrl+S and F6 never get there: the app takes them first (`shortcutOf`).
+
+`src/shortcuts.ts` takes some out again, because the engine does not check whether they are allowed:
+
+- **PDF:** Alt+= would put a formula on the page, whose content is to stay as it is, and indents exist
+  only in such content. Bold, alignment and the like format the text of a text box; in a form field the engine
+  throws an error on them and disconnects, so there they do nothing.
+- **Presentation, only viewed:** Ctrl+Alt+E (€) and Ctrl+E (centered).
+- **Spreadsheet, only viewed:** F9 and Shift+F9 (recalculate).
 
 ## Screen reader { #screen-reader }
 

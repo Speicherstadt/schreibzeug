@@ -185,6 +185,15 @@ const csvOf = <Api>(api: Api, sheetText: ((api: Api) => string[][]) | undefined,
   return encodeCsv(sheetText(api), delimiter);
 };
 
+/** How the document was opened, for what an editor sets once it is shown. */
+const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
+  shared: Boolean(collaboration),
+  readOnly: mode === "view",
+  spellCheck: spellCheck !== false && mode !== "view",
+  phone: phone === true,
+});
+type OpenedAs = ReturnType<typeof openedAs>;
+
 /** What one editor's engine needs on top of the shared opening flow. */
 export type EditorBinding<
   W extends EngineWindow,
@@ -206,7 +215,7 @@ export type EditorBinding<
   /** Callbacks and commands of this editor: its part of the opened document. */
   setup: (context: KindContext<W, Api, S, E>) => Parts;
   /** What the editor sets once the document is shown (spell check, zoom, …). */
-  contentReady: (api: Api, win: W, opened: { shared: boolean; spellCheck: boolean; phone: boolean }) => void;
+  contentReady: (api: Api, win: W, opened: OpenedAs) => void;
   resize: (api: Api) => void;
   /** Marks the current state as saved in the engine, where the editor can. */
   markUnchanged: (api: Api) => void;
@@ -525,11 +534,11 @@ export const openDocument = <
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).
         queueMicrotask(() => labelEngineInput(api.getFocusElement(), options.title));
-        binding.contentReady(api, win, {
-          shared: Boolean(options.collaboration),
-          spellCheck: options.spellCheck !== false && options.mode !== "view",
-          phone: options.phone === true,
-        });
+        // The engine's shortcut table stays empty unless the UI fills it, so Strg+B or Strg+K did
+        // nothing; web-apps resets it to the defaults once an editor runs (common/main/lib/controller/
+        // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
+        base.asc_resetAllShortcutTypes();
+        binding.contentReady(api, win, openedAs(options));
         settle(() => {
           dispatch({ type: "ready" });
           resolve(opened);

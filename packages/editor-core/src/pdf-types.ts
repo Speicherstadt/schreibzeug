@@ -115,6 +115,8 @@ export interface PdfRenderer {
 }
 
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi {
+  /** common/apiBase.js: the action of a key press, 0 for none. */
+  getShortcut(event: unknown): number;
   getPDFDoc(): PdfDocument;
   getDocumentRenderer(): PdfRenderer;
   getCountPages(): number;
@@ -164,6 +166,24 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_setRestriction(restriction: number): void;
 }
 
+/** Actions behind keys that Schreibzeug takes out in a PDF (word/apiDefines.js, shortcuts.ts). */
+export type PdfShortcut =
+  | "Bold"
+  | "Italic"
+  | "Underline"
+  | "Strikeout"
+  | "Superscript"
+  | "Subscript"
+  | "IncreaseFontSize"
+  | "DecreaseFontSize"
+  | "LeftPara"
+  | "CenterPara"
+  | "RightPara"
+  | "JustifyPara"
+  | "InsertEquation"
+  | "Indent"
+  | "UnIndent";
+
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
   /** common/editorscommon.js CreateGUID: the name of a new annotation. */
@@ -177,6 +197,8 @@ export interface PdfWindow extends EngineWindow {
     /** common/commonDefines.js `c_oDashType` */
     c_oDashType: { solid: number };
     c_oAscPdfContextMenuTypes: { Thumbnails: number };
+    /** word/apiDefines.js, which the PDF editor shares (configs/word.json) */
+    c_oAscDocumentShortcutType: Record<PdfShortcut, number>;
     /** common/commonDefines.js */
     c_oAscRestrictionType: { View: number };
   };
