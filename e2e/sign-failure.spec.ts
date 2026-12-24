@@ -129,6 +129,7 @@ test("without a network the dialog says so and is free again, and nothing is sen
 }, testInfo) => {
   const { dialog, finish } = await openSignDialog(page, testInfo);
   await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
   await finish.click();
   await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
   await dialog.getByRole("button", { name: "Abbrechen" }).click();
@@ -210,6 +211,8 @@ test("on a very low screen the buttons do not cover the pad", async ({ page }, t
   const pad = dialog.getByTestId("signature-pad");
   await pad.evaluate((element) => element.scrollIntoView({ block: "center" }));
   expect(await isInView(pad)).toBe(true);
+  // Zwei Zeilen Beschriftung wachsen mit dem Knopf, statt über ihn hinauszuragen.
+  expect(await finish.evaluate((node) => node.scrollHeight <= node.clientHeight)).toBe(true);
 });
 
 test("once it failed, the dialog closes again as before", async ({ page }, testInfo) => {

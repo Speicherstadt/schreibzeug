@@ -251,6 +251,26 @@ test("without an answer the dialog says so and lets go, but does not sign a seco
   await expect(dialog.getByRole("alert")).toHaveText(REASON);
 });
 
+test("a connection lost after the wait does not hide that the signature may have been set", async ({
+  page,
+}, testInfo) => {
+  const { dialog, finish } = await openSignDialog(page, testInfo);
+  const cut = Promise.withResolvers<void>();
+  await page.route("**/api/sign/*/sign", async (route) => {
+    await cut.promise;
+    await route.abort("connectionreset");
+  });
+  await page.clock.install();
+  await finish.click();
+  await expect(dialog.getByRole("status")).toHaveText("Wird gesendet …");
+  await page.clock.fastForward(31_000);
+  await expect(dialog.getByRole("status")).toContainText("Noch keine Antwort.");
+  cut.resolve();
+  const lost =
+    "Der Server ist nicht erreichbar. Ob unterschrieben wurde, zeigt sich nach dem Neuladen der Seite: Wenn ja, gilt der Link nicht mehr.";
+  await expect(dialog.getByRole("alert")).toHaveText(lost);
+});
+
 test("a refusal that comes after the dialog was closed is said on the page", async ({ page }, testInfo) => {
   const { dialog, finish } = await openSignDialog(page, testInfo);
   const release = await holdPosts(page, "**/api/sign/*/sign");
