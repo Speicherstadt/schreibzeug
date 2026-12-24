@@ -52,7 +52,8 @@ const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectRe
  * the Office file or the PDF. The engine's map also keeps the images that were taken out again, and
  * only x2t knows which ones the document still needs. So an image that does not load goes in empty:
  * x2t aborts on one it needs, and then the reason is why the image did not load, not x2t's own words.
- * It is not left out, because x2t drops a missing image without a word.
+ * It is not left out, because x2t drops a missing image without a word. That x2t aborts on an empty
+ * image is what this build does; e2e/image-save.spec.ts notices if another one does not.
  */
 export const withMediaOf =
   (urls: DocumentUrls, win: Pick<EngineWindow, "fetch">, expectReply?: ExpectReply): WithMedia =>

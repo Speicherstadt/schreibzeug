@@ -96,6 +96,12 @@ export type WorkerLike = {
   onerror: ((event: ErrorEvent) => void) | null;
 };
 
+/** A worker and the conversions it still has to answer. */
+type Running = {
+  worker: WorkerLike;
+  pending: Map<number, { resolve: (converted: Converted) => void; reject: (error: Error) => void }>;
+};
+
 /** The converter worker (engine/frame/x2t/worker.js) below the engine root. */
 export const converterPath = (enginePath = "/engine"): string =>
   `${enginePath.replace(/\/$/, "")}/frame/x2t/worker.js`;
@@ -108,44 +114,48 @@ export const converterPath = (enginePath = "/engine"): string =>
 export const createConverter = (
   createWorker: () => WorkerLike = () => new Worker(converterPath()) as unknown as WorkerLike,
 ): Converter => {
-  let worker: WorkerLike | null = null;
+  let current: Running | null = null;
+  // Also those that only finish what they were asked before an error.
+  const alive = new Set<Running>();
   let nextId = 1;
-  const pending = new Map<
-    number,
-    { resolve: (converted: Converted) => void; reject: (error: Error) => void }
-  >();
 
-  const failAll = (error: Error) => {
-    for (const { reject } of pending.values()) reject(error);
-    pending.clear();
+  const stop = (running: Running, error: Error) => {
+    for (const { reject } of running.pending.values()) reject(error);
+    running.pending.clear();
+    running.worker.terminate();
+    alive.delete(running);
+    if (current === running) current = null;
   };
 
-  const ensureWorker = (): WorkerLike => {
-    if (worker) return worker;
-    const created = createWorker();
-    created.onmessage = ({ data }) => {
+  const start = (): Running => {
+    const running: Running = { worker: createWorker(), pending: new Map() };
+    const { worker, pending } = running;
+    worker.onmessage = ({ data }) => {
       const request = pending.get(data.id);
       if (!request) return;
       pending.delete(data.id);
       if (data.bytes) request.resolve({ bytes: data.bytes, media: data.media ?? {} });
-      else request.reject(new Error(data.error ?? "The converter returned nothing."));
+      else {
+        // An abort leaves x2t damaged, and after some of them it converts nothing any more
+        // (e2e/image-save.spec.ts), so the next conversion gets a new worker.
+        if (current === running) current = null;
+        request.reject(new Error(data.error ?? "The converter returned nothing."));
+      }
+      if (current !== running && pending.size === 0) stop(running, new Error("The converter stopped."));
     };
-    created.onerror = (event) => {
-      failAll(new Error(`The converter stopped: ${event.message}`));
-      created.terminate();
-      worker = null;
-    };
-    worker = created;
-    return created;
+    worker.onerror = (event) => stop(running, new Error(`The converter stopped: ${event.message}`));
+    alive.add(running);
+    return running;
   };
 
   const request = (bytes: Uint8Array, message: Record<string, unknown>, transfer: Transferable[] = []) =>
     new Promise<Converted>((resolve, reject) => {
       const id = nextId++;
-      pending.set(id, { resolve, reject });
+      current ??= start();
+      current.pending.set(id, { resolve, reject });
       // A copy is sent, so the caller keeps its bytes (the open document stays usable).
       const copy = bytes.slice();
-      ensureWorker().postMessage({ id, bytes: copy, ...message }, [copy.buffer, ...transfer]);
+      current.worker.postMessage({ id, bytes: copy, ...message }, [copy.buffer, ...transfer]);
     });
 
   return {
@@ -171,9 +181,7 @@ export const createConverter = (
       return (await request(original, { from: "pdf", to: "pdf", changes: copy, media }, [copy.buffer])).bytes;
     },
     terminate: () => {
-      failAll(new Error("The converter was closed."));
-      worker?.terminate();
-      worker = null;
+      for (const running of alive) stop(running, new Error("The converter was closed."));
     },
   };
 };

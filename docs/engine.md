@@ -148,7 +148,8 @@ directly is an optional add-on (`Asc.Addons.ooxml`, `CDocument.fromZip`) that is
 Euro-Office build: setting the flag only moves the error to `fromZip is not a function`.
 So every open converts the .docx to the binary format with x2t, and every save converts back, the
 way CryptPad does it. x2t runs in a worker (`createConverter`) so that its large heap stays out of
-the page.
+the page. After an error the next conversion gets a new worker: an abort damages x2t, and after 16 to 25 of
+them in one worker no document could be saved any more.
 
 ## How a document opens without a server { #how-a-document-opens-without-a-server }
 
@@ -678,8 +679,8 @@ has answered, and when saving or printing turns every `media/` entry back into b
 (`withMediaOf`), including images added while editing. The map also keeps images that were removed
 again, and only x2t knows which ones the document still needs. So an image that does not load goes to x2t empty:
 if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
-(`expectReply`); if not, saving works. Leaving it out would lose it silently, because x2t skips a missing image
-(`e2e/image-save.spec.ts`).
+(`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
+x2t skips a missing image.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
