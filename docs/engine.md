@@ -565,6 +565,10 @@ match case, whole words) and calls `asc_findText(settings, isNext)`,
 replaced)`; both end up in `state.search`. If nothing matches, it sends nothing, so the command reports
 that itself.
 
+The search bar searches 300 ms after the last change to the search (typing or an option). Enter and the
+arrows search at once instead, and “Replace” and “Replace all” first run a search that is still waiting,
+because replacing needs a search that has run. The waiting search never runs on top of them.
+
 The engine does not handle Ctrl+F and Ctrl+H (web-apps opens a panel of its own for them); a
 keydown listener in the frame (`document.ts` `onKey` with `shortcutOf`, exposed as `onShortcut`) and one in the app's window open
 the search bar instead of the browser's search. If you may only view, you can search but not
@@ -659,8 +663,9 @@ to the toolbar or back into the document (`focus()`, again the engine's input;
 `src/editor/regions.ts`).
 
 When the search bar or a dialog closes, the focus goes back to where it was: to the element in the frame
-that had it (the engine's input, or the sheet's name box, where a reference would otherwise overwrite the selected cell), to a button used with the keyboard,
-otherwise into the document through the same `focus()`. A button clicked with the mouse
+that had it (the engine's input, or the sheet's name box, where a reference would otherwise overwrite
+the selected cell), to a button used with the keyboard, otherwise into the document through the same
+`focus()`. A button clicked with the mouse
 (not `:focus-visible`) does not get it back: the space bar would press it again instead of typing.
 web-apps, too, returns to the document after a dialog (`documenteditor/main` `Main.js`, `onEditComplete`).
 The browser does none of this for a `<dialog>` opened from the frame, and a menu entry is gone by then.
