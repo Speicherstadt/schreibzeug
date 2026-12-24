@@ -45,9 +45,11 @@ test("opening the settings after the session ended leads back to them", async ({
   await page.getByRole("link", { name: "Einstellungen" }).click();
   // Sofort, nicht erst, wenn die letzte Wiederholung nach sieben Sekunden scheitert.
   await expect.poll(() => targetOf(page), { timeout: 3_000 }).toBe("/settings");
-  // TanStack Query wiederholt nach 1, 2 und 4 Sekunden (query-core retryer.ts defaultRetryDelay).
-  await page.waitForTimeout(8_000);
+  // Die erste Wiederholung käme nach einer Sekunde (query-core retryer.ts defaultRetryDelay); mit der
+  // Seite, die gefragt hat, entfällt sie. Mehrere Anfragen zugleich, aber keine ein zweites Mal.
+  await page.waitForTimeout(2_000);
   expect(refused.length).toBeGreaterThan(1);
+  expect(new Set(refused).size).toBe(refused.length);
   expect(targetOf(page)).toBe("/settings");
 
   await signInAgain(page, person);
