@@ -135,7 +135,7 @@ export const EditorHeader = ({
 }: EditorHeaderProps) => {
   const [dialog, setDialog] = useState<"shortcuts" | "about" | null>(null);
   const [renameError, setRenameError] = useNotice();
-  const message = notice ?? renameError;
+  const message = notice ?? renameError ?? file.failure;
   const [toolsOpen, setToolsOpen] = useState(false);
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);

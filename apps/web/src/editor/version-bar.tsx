@@ -65,11 +65,12 @@ export const VersionBar = ({ file, number }: { file: FileNode; number: number })
             onClick={() => restore.mutate([number], { onSuccess: () => void toCurrent(number) })}
           >
             {m.version_bar_restore()}
-            <span id={hint} className="sr-only">
-              {m.version_bar_restore_hint()}
-            </span>
           </Button>
         )}
+        {/* Neben dem Knopf: Darin gehörte der Hinweis zu seinem Namen und käme doppelt. */}
+        <span id={hint} hidden>
+          {m.version_bar_restore_hint()}
+        </span>
         <Button className={TOUCH_SIZE} onClick={() => void toCurrent()}>
           {m.version_bar_current()}
         </Button>
