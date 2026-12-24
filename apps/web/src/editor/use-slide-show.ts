@@ -9,8 +9,9 @@ const nextLayout = () =>
   new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
 /**
- * Verschluckt die Wiederholungen der Taste, die beim Start schon gedrückt war: Enter hieße in der
- * Vorführung „nächste Folie“ und liefe bis ans Ende durch (#395). Loslassen oder eine neue Taste beendet es.
+ * Verschluckt die Wiederholungen der Taste, die beim Start oder am Ende schon gedrückt war: Enter hieße in
+ * der Vorführung „nächste Folie“ und liefe bis ans Ende durch (#395), danach legte es in der Folienleiste
+ * Folien an (sdkjs slide/Drawing/DrawingDocument.js). Loslassen oder eine neue Taste beendet es.
  */
 const ignoreHeldKey = (win: Window) => {
   const held = new AbortController();
@@ -69,8 +70,10 @@ export const useSlideShow = (
     if (running) wasRunning.current = true;
     else if (wasRunning.current) {
       wasRunning.current = false;
-      const isInFrame = document.activeElement === container.current?.querySelector("iframe");
-      if (isInFrame && !isTouchScreen()) editor?.focus();
+      const frame = container.current?.querySelector("iframe");
+      if (!frame || document.activeElement !== frame || isTouchScreen()) return;
+      if (frame.contentWindow) ignoreHeldKey(frame.contentWindow);
+      editor?.focus();
     }
   }, [editor, running, container]);
 
