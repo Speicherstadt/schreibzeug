@@ -52,6 +52,9 @@ const refused = (text: string): AgentOutcome => ({ ok: false, text });
 const NOTHING_DONE =
   "Die Engine hat den Auftrag nicht ausgeführt, nichts geändert. Meist ist sie gerade beschäftigt oder die Stelle gesperrt, weil dort jemand schreibt; dann hilft ein neuer Versuch.";
 
+const NOT_EDITABLE =
+  "Der Tab nimmt keine Änderungen mehr an, nichts geändert. Die Person muss das Dokument neu laden.";
+
 /** What a job runs against: the builder, and the search the editor's search bar uses. */
 export type AgentEngine = { runBuilder: RunBuilder; search?: SearchCommands | null | undefined };
 
@@ -245,7 +248,14 @@ return Api.GetSheets().map(function (sheet) {
   return { name: sheet.GetName(), active: sheet.GetName() === active, used: used ? used.GetAddress(false, false) : "" };
 });`;
 
+/**
+ * Wer nicht mehr bearbeiten darf, bekommt seine Änderung zurückgenommen und trotzdem Erfolg gemeldet
+ * (cell/model/History.js EndTransaction mit isActionLock, cell/api.js _onEndBuilderScript). So ist es
+ * auch, nachdem das Relay die Verbindung endgültig beendet hat; der Zustand sagt dann „verbunden“, weil
+ * die Engine die Aktion „Disconnect“ beendet (common/apiBase.js onDisconnect).
+ */
 const CELL_SET = `
+if (!Asc.editor.canEdit()) return { error: "readonly" };
 const sheet = input.sheet ? Api.GetSheet(input.sheet) : Api.GetActiveSheet();
 if (!sheet) return { error: "sheet" };
 const width = input.values.reduce(function (most, row) { return Math.max(most, row.length); }, 1);
@@ -290,9 +300,12 @@ const cellJob = (command: AgentCommand): Job | AgentOutcome => {
       return {
         script: withInput({ ...command, target }, CELL_SET),
         answer: (value) => {
-          const result = value as { sheet: string; range: string } | { error: "sheet" | "protected" };
+          const result = value as
+            | { sheet: string; range: string }
+            | { error: "sheet" | "protected" | "readonly" };
           if (!("error" in result)) return done(`${result.range} auf Blatt „${result.sheet}“ gesetzt.`);
           if (result.error === "sheet") return refused(`Ein Blatt „${command.sheet ?? ""}“ gibt es nicht.`);
+          if (result.error === "readonly") return refused(NOT_EDITABLE);
           return refused("Der Bereich ist geschützt.");
         },
       };
