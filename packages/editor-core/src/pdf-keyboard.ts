@@ -67,6 +67,11 @@ export const openKeyboardInFields = (
   win.addEventListener("touchstart", ({ touches }) => {
     touch.start = touches.length === 1 ? touches[0] : undefined;
   });
+  // Einmal zu weit gewandert, ist es ein Wischen, auch wenn der Finger zurückkommt
+  // (word/Drawing/mobileTouchManager.js onTouchMove, MoveAfterDown).
+  win.addEventListener("touchmove", ({ touches }) => {
+    if (!isNear(touch.start, touches[0])) touch.start = undefined;
+  });
   win.addEventListener("touchcancel", () => {
     touch.start = undefined;
   });
