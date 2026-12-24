@@ -150,17 +150,17 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         <Button
           variant={waiting ? "outline" : "primary"}
           disabled={!editor}
-          // Beim Senden nicht `disabled`: Schließt der Dialog ohne Antwort, kommt der Fokus hierher zurück.
-          aria-disabled={waiting || busy || undefined}
-          className={busy ? "opacity-40" : ""}
+          // Schließt der Dialog ohne Antwort, kommt der Fokus hierher zurück.
+          busy={busy}
+          aria-disabled={waiting || undefined}
           aria-describedby={waiting ? `${hint}-waiting` : undefined}
           onClick={() => {
-            if (!waiting && !busy) setDialog("sign");
+            if (!waiting) setDialog("sign");
           }}
         >
           {m.sign_page_sign()}
         </Button>
-        <Button variant="outline" disabled={busy} onClick={() => setDialog("decline")}>
+        <Button variant="outline" busy={busy} onClick={() => setDialog("decline")}>
           {m.sign_page_decline()}
         </Button>
         <LateAnswer overdue={overdue && !dialog} failure={dialog ? null : failure} />

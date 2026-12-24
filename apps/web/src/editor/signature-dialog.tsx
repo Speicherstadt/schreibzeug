@@ -167,8 +167,6 @@ const SignaturePad = ({
   };
 
   const insert = (signature: Stroke[]) => {
-    // Not `disabled` while sending: a disabled button would drop the focus to the page.
-    if (pending) return;
     setFailure(null);
     try {
       onInsert(signature);
@@ -257,40 +255,24 @@ const PadFooter = ({
     {/* On a phone one under the other, so no label has to break inside its button. */}
     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
       <div className="flex gap-2">
-        <Button
-          variant="ghost"
-          disabled={!drawn}
-          aria-disabled={pending || undefined}
-          className="aria-disabled:opacity-40"
-          onClick={() => {
-            if (!pending) onClear();
-          }}
-        >
+        <Button variant="ghost" disabled={!drawn} busy={pending} onClick={onClear}>
           {m.common_delete()}
         </Button>
         {onStored && (
-          <Button variant="outline" onClick={onStored}>
+          <Button variant="outline" busy={pending} onClick={onStored}>
             {m.signature_dialog_last()}
           </Button>
         )}
       </div>
       <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
-        <Button
-          variant="ghost"
-          aria-disabled={(pending && !overdue) || undefined}
-          className="aria-disabled:opacity-40"
-          onClick={() => {
-            if (!pending || overdue) onClose();
-          }}
-        >
+        <Button variant="ghost" busy={pending && !overdue} onClick={onClose}>
           {m.common_cancel()}
         </Button>
         <Button
           variant="primary"
           disabled={!drawn}
-          aria-disabled={pending || undefined}
+          busy={pending}
           aria-busy={pending || undefined}
-          className="aria-disabled:opacity-40"
           onClick={onInsert}
         >
           {action}
