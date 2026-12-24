@@ -30,15 +30,18 @@ it("keeps it above zero without room, and fits again with more", () => {
   expect(viewer.calculateZoomToWidth()).toBe(0.5);
 });
 
-it("lets zooming out end at the width of the page, whatever the zoom was in less room", () => {
-  const viewer = viewerIn(360, 780);
-  // Der kleinste Zoom aus einem schmaleren Rahmen.
-  const control = { m_nZoomValueMin: 5 };
-  viewer.width = 40;
-  const Resize = () => {
-    viewer.width = 360;
+it("lets zooming out end at the whole page, whatever the zoom was in less room", () => {
+  const smallestIn = (width: number, height: number) => {
+    const viewer = viewerIn(40, 20);
+    // Der kleinste Zoom aus einem schmaleren Rahmen.
+    const control = { m_nZoomValueMin: 5 };
+    const Resize = () => {
+      Object.assign(viewer, { width, height });
+    };
+    resizePdf({ WordControl: control, Resize, getDocumentRenderer: () => viewer });
+    return control.m_nZoomValueMin;
   };
-  resizePdf({ WordControl: control, Resize, getDocumentRenderer: () => viewer });
-  // (360 - 40) / 800
-  expect(control.m_nZoomValueMin).toBe(40);
+  // Hochkant begrenzt die Breite: (360 - 40) / 800; quer die Höhe: (520 - 40) / 1000.
+  expect(smallestIn(360, 780)).toBe(40);
+  expect(smallestIn(1200, 520)).toBe(48);
 });

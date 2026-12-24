@@ -62,6 +62,31 @@ test("a PDF beside the comments survives a narrow window and is as before in a w
   expect(errors.filter((line) => line.includes("drawImage") || line.includes("[engine]"))).toEqual([]);
 });
 
+test.describe("on a laptop", () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+
+  test("zooming out gets back to the whole page after the comments were open", async ({ page }, testInfo) => {
+    await open(page, testInfo);
+    const viewMenu = async (entry: string) => {
+      await page.getByRole("menubar", { name: "Menü" }).getByRole("menuitem", { name: "Ansicht" }).click();
+      await page.getByRole("menuitem", { name: entry, exact: true }).click();
+    };
+    await viewMenu("Ganze Seite");
+    await expect.poll(() => zoomOf(page)).toBeLessThan(50);
+    const whole = await zoomOf(page);
+    await viewMenu("Vergrößern");
+    await expect.poll(() => zoomOf(page)).toBeGreaterThan(whole);
+    await comments(page).click();
+    await expect(panel(page)).toBeVisible();
+    await page.waitForTimeout(300);
+    await comments(page).click();
+    await expect(panel(page)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await viewMenu("Verkleinern");
+    await expect.poll(() => zoomOf(page)).toBe(whole);
+  });
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
 
@@ -89,7 +114,7 @@ test.describe("on a phone", () => {
     expect(errors.filter((line) => line.includes("drawImage") || line.includes("[engine]"))).toEqual([]);
   });
 
-  test("zooming out ends at the width of the page, also after the comments were open", async ({
+  test("zooming out ends at the page that fits, also after the comments were open", async ({
     page,
   }, testInfo) => {
     await open(page, testInfo);
