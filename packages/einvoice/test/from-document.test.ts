@@ -185,7 +185,17 @@ describe("draftFromDocument", () => {
     ["MwSt.-Satz: 7 %", 700],
     ["USt-Betrag 7 %", 700],
     ["Mehrwertsteuer von 7 %", 700],
+    ["Umsatzsteuer in Höhe von 7 %", 700],
+    ["MwSt. (derzeit 7 %)", 700],
+    ["zzgl. 7 % gesetzl. MwSt.", 700],
+    ["zuzüglich 7 % gesetzlicher Umsatzsteuer", 700],
     ["Umsatzsteuer 0 %", 0],
+    ["Preise zzgl. MwSt. 2 % Skonto bei Zahlung in 10 Tagen", 1900],
+    ["Preise zzgl. MwSt. 50 % Anzahlung", 1900],
+    ["Preise zzgl. MwSt. 2 % Skonto, 3 % Rabatt", 1900],
+    ["zzgl. USt, 10 % Treuerabatt", 1900],
+    ["Umsatzsteuer 7 % Skonto 2 %", 700],
+    ["Umsatzsteuer 7 % Rabatt: 10 %", 700],
     ["Preise zzgl. MwSt., bei Zahlung in 10 Tagen 2 % Skonto", 1900],
     ["USt-IdNr. DE123456789, 50 % Anzahlung", 1900],
     ["Eine robuste 7 % Lösung", 1900],
@@ -205,6 +215,7 @@ describe("draftFromDocument", () => {
   it("leaves the VAT rate open when the document states several", () => {
     expect(rateWith("Umsatzsteuer 19 %", "Umsatzsteuer 7 %")).toBeUndefined();
     expect(rateWith("zzgl. 7 % USt", "Umsatzsteuer 7,0 %")).toBe(700);
+    expect(rateWith("Preise zzgl. MwSt. 2 % Skonto", "Umsatzsteuer 7 %")).toBe(700);
     expect(rateWith("Umsatzsteuer 19 % auf 100,00 €, 7 % USt auf 50,00 €")).toBeUndefined();
   });
 
@@ -232,6 +243,38 @@ describe("draftFromDocument", () => {
 
   it("takes no amount of VAT for a rate", () => {
     expect(ratesOf("USt", ["7,00 €", "19,00"], "Umsatzsteuer 7 %")).toEqual([700, 700]);
+    expect(ratesOf("USt %", ["7,00 €"], "Umsatzsteuer 19 %")).toEqual([1900]);
+    // Mit einer Zahl nennt die Überschrift selbst den Satz, darunter stehen die Beträge.
+    expect(ratesOf("USt 19 %", ["38,00 €", "9,50"])).toEqual([1900, 1900]);
+    expect(ratesOf("MwSt. (7 %)", ["4,20 €", "4,20"])).toEqual([700, 700]);
+    expect(ratesOf("Preis inkl. 19 % MwSt.", ["59,50 €"])).toEqual([1900]);
+  });
+
+  it("prefers the column with the rate to the one with the amount of VAT", () => {
+    const rateIn = (header: string[], row: string[], ...texts: string[]) => {
+      const rows = [
+        ["Beschreibung", "Einzelpreis", ...header, "Gesamt"],
+        ["Buch", "50,00 €", ...row, "50,00 €"],
+      ];
+      const body = [{ type: "table" as const, rows }, ...texts.map(p)];
+      return draftFromDocument({ body, headers: [], footers: [] }).draft.lines[0]?.taxRate;
+    };
+    expect(rateIn(["USt-Betrag", "USt-Satz"], ["3,50 €", "7 %"])).toBe(700);
+    expect(rateIn(["MwSt. €", "MwSt. %"], ["3,50", "7"])).toBe(700);
+    expect(rateIn(["USt"], ["0 %"], "Gemäß § 19 UStG ohne Umsatzsteuer")).toBeUndefined();
+  });
+
+  it("reads the rate from a table of sums", () => {
+    const rows = [
+      ["Beschreibung", "Menge", "Einzelpreis"],
+      ["Buch", "1", "100,00 €"],
+    ];
+    const sums = [
+      ["Netto", "", "100,00 €"],
+      ["USt", "7 %", "7,00 €"],
+    ];
+    const body = [rows, sums].map((table) => ({ type: "table" as const, rows: table }));
+    expect(draftFromDocument({ body, headers: [], footers: [] }).draft.lines[0]?.taxRate).toBe(700);
   });
 
   it("reads the filled-in invoice template", () => {

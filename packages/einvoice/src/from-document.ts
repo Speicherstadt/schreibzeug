@@ -67,13 +67,14 @@ const DUE_IN_DAYS = /(?:innerhalb\s+(?:von\s+)?|binnen\s+)(\d{1,3})\s+Tag/i;
 const VAT = "(?<!\\p{L})(?:Umsatzsteuer|USt|MwSt|Mehrwertsteuer)(?!-?\\s?Id)\\.?";
 /** Ein Satz bis 99,99 mit seinem Prozentzeichen, nie ab der Mitte einer Zahl ("7.0 %" ist nicht 0 %). */
 const PERCENT = "(?<![\\d.,])(\\d{1,2}(?:[.,]\\d{1,2})?)\\s*%";
-/** "Umsatzsteuer: 7 %", "USt (7 %)", "MwSt.-Satz 7 %", "Mehrwertsteuer von 7 %" und "zzgl. 7 % USt". */
+/** "2 % Skonto" ist kein Steuersatz, in "7 % Skonto 2 %" gehört der Nachlass dagegen zur zweiten Zahl. */
+const NOT_VAT = "(?!\\s*(?:Skonto|\\p{L}*rabatt|Nachlass|Anzahlung)(?![^%\\d,;]{0,15}[\\d.,]{1,5}\\s?%))";
+/** "Umsatzsteuer: 7 %", "USt (7 %)", "USt · 7 %" (Tabelle), "Mehrwertsteuer von 7 %", "7 % gesetzl. USt". */
 const TAX_RATE = new RegExp(
-  `${VAT}(?:-(?:Satz|Betrag))?[\\s:(]*(?:von\\s+)?${PERCENT}|${PERCENT}[\\s(]*${VAT}`,
+  `${VAT}(?:-(?:Satz|Betrag))?[\\s:(·]*(?:(?:in\\s+Höhe\\s+)?von\\s+|derzeit\\s+)?${PERCENT}${NOT_VAT}|${PERCENT}[\\s(]*(?:gesetzl(?:\\.|iche[rn]?)\\s*)?${VAT}`,
   "giu",
 );
 /** Umsatzsteuer und nicht weit davon ein Prozentzeichen, das kein Nachlass ist: ein Satz, lesbar oder nicht. */
-const NOT_VAT = "(?!\\s*(?:Skonto|Rabatt|Nachlass))";
 const NAMED_RATE = new RegExp(`${VAT}[^%]{0,30}%${NOT_VAT}|%${NOT_VAT}[^%]{0,30}${VAT}`, "iu");
 const SMALL_BUSINESS = /§\s*19\s*UStG|Kleinunternehmer/i;
 const TOTAL = /Rechnungsbetrag|Gesamtbetrag|Summe\s+brutto|Bruttobetrag|Gesamtsumme|Endbetrag|zu\s+zahlen/i;
@@ -194,6 +195,8 @@ type Columns = {
 
 /** "Stundensatz" is a price, "USt-Satz" or "Steuersatz" the VAT rate. */
 const TAX_RATE_COLUMN = /ust|mwst|steuer/i;
+/** "USt %" oder "USt-Satz"; unter "USt 19 %" stehen dagegen Beträge. */
+const isRateLabel = (label: string): boolean => /%|satz/i.test(label) && !/\d/.test(label);
 
 /** Which columns of a table's header hold what, for a table of invoice lines. */
 const columnsOf = (header: string[]): Columns | undefined => {
@@ -209,7 +212,10 @@ const columnsOf = (header: string[]): Columns | undefined => {
   const total = header.findLastIndex((cell) => /gesamt|betrag|summe|netto/i.test(cell));
   if (description < 0 || (price < 0 && total < 0)) return undefined;
   const others = [description, quantity, price, total];
-  const rate = header.findIndex((cell, index) => !others.includes(index) && TAX_RATE_COLUMN.test(cell));
+  const taxColumns = header.flatMap((cell, index) =>
+    !others.includes(index) && TAX_RATE_COLUMN.test(cell) ? [index] : [],
+  );
+  const rate = taxColumns.find((index) => isRateLabel(header[index] ?? "")) ?? taxColumns[0] ?? -1;
   const label = (at: number) => header[at] ?? "";
   return {
     description,
@@ -261,14 +267,18 @@ const priceOf = (price: string, total: string, quantity: Micros | undefined): Mi
   return lineAmount(quantity, found) === amount ? found : undefined;
 };
 
-/** Der Satz aus der Spalte dafür; in einer ohne Prozent stehen Beträge, dann gilt der des Dokuments. */
+/** Der Satz aus der Spalte dafür; steht dort ein Betrag, gilt der des Dokuments. */
 const rateOf = (row: string[], { rate, rateLabel }: Columns, documentRate: BasisPoints | undefined) => {
   const stated = real(row[rate]);
-  const isRate = /%|satz/i.test(rateLabel) || stated?.includes("%");
+  const isRate = stated?.includes("%") || (isRateLabel(rateLabel) && !stated?.includes("€"));
   return stated && isRate ? soleNumber(stated, parseRate) : documentRate;
 };
 
-const linesFromTable = (rows: string[][], columns: Columns, taxRate: number | undefined): UncheckedLine[] =>
+const linesFromTable = (
+  rows: string[][],
+  columns: Columns,
+  taxRate: BasisPoints | undefined,
+): UncheckedLine[] =>
   rows.flatMap((row) => {
     if (isSumRow(row, columns)) return [];
     const description = real(row[columns.description]);
@@ -345,7 +355,9 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
   const lines =
     first(tables, (rows) => {
       const columns = columnsOf(rows[0] ?? []);
-      return columns ? linesFromTable(rows.slice(1), columns, taxRate) : undefined;
+      if (!columns) return undefined;
+      const rate = smallBusiness ? -1 : columns.rate;
+      return linesFromTable(rows.slice(1), { ...columns, rate }, taxRate);
     }) ?? [];
 
   const totalLine = all.filter((text) => TOTAL.test(text)).at(-1);
