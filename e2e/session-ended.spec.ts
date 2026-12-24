@@ -1,5 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
-import { type Credentials, createFolder, credentialsFor, row, signUp } from "./app";
+import {
+  type Credentials,
+  createFile,
+  createFolder,
+  credentialsFor,
+  openOwnFolder,
+  row,
+  signUp,
+} from "./app";
 import { runSql } from "./database";
 
 /**
@@ -112,6 +120,34 @@ test("a late answer to the ended session does not sign out again", async ({ page
   expect(await late.promise).toBe(401);
   await page.waitForTimeout(500);
   await expect(page).toHaveURL(/\/settings$/);
+});
+
+test("unsaved text stays when the person signs in again in another tab", async ({ page }, testInfo) => {
+  const person = credentialsFor(testInfo);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Textdatei", "Notiz");
+  const text = page.getByTestId("text-editor").locator(".cm-content");
+  const status = page.getByTestId("editor-status");
+  await expect(text).toBeVisible();
+  // Danach gilt die Datei als veraltet (main.tsx staleTime): Zurück im Fenster fragt die App neu nach ihr.
+  await page.waitForTimeout(10_500);
+  endSessions(person.email);
+  await text.click();
+  await page.keyboard.type("nur hier");
+  await expect(status).toContainText("melde dich an");
+
+  const refused = page.waitForResponse((reply) => reply.status() === 401);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await refused;
+  // Der andere Tab teilt sich das Cookie mit diesem; die Wiederholung der Anfrage gelingt dann.
+  const signedIn = await page.request.post("/api/auth/sign-in/email", {
+    data: { email: person.email, password: person.password },
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(signedIn.ok()).toBe(true);
+  await expect(status).toHaveText("Gespeichert", { timeout: 30_000 });
+  await expect(text).toHaveText("nur hier");
+  await expect(page).toHaveURL(/\/edit\//);
 });
 
 test("the sign-in never leads to a foreign page", async ({ page, baseURL }, testInfo) => {
