@@ -71,6 +71,25 @@ describe("eine ganz gespeicherte Sitzung nach einem Neustart (#288)", () => {
     expect(last(benBack.messages, "auth")).toMatchObject({ result: 1, indexUser: 2 });
   });
 
+  it("lässt keine Kopie herein, der eine Änderung aus derselben Sekunde fehlt", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    const ben = await s.join(file, BEN);
+    s.hub.message(ben.id, change(["b1"]));
+    s.hub.close(anna.id);
+    s.advance(900);
+    s.hub.message(ben.id, change(["b2"]));
+    const save = { baseVersion: 5, index: 2, key: ben.key };
+    s.hub.begin(file, save);
+    s.hub.stored(file, 6, save);
+    s.setAccess(() => ({ version: 6, role: "edit" }));
+
+    s.restart();
+    // Anna hat nur b1: Käme sie herein, gälte ihr nächstes Speichern ohne b2 als das ganze Protokoll.
+    const annaBack = await s.comeBack(file, ANNA, anna.id, { lastOtherSaveTime: NOW });
+    expect(last(annaBack.messages, "error")).toMatchObject({ code: 4004 });
+  });
+
   it("nimmt kein Speichern an, solange niemand zurück ist: Die Kopie kann alt sein oder mehr halten", async () => {
     const { file, anna, save } = await savedSession();
     s.restart();
