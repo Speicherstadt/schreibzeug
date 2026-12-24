@@ -16,7 +16,8 @@ const HistoryButton = ({ label, icon: Icon, off, onClick }: HistoryButtonProps) 
       variant="ghost"
       aria-label={label}
       disabled={off && !focused}
-      busy={off && focused}
+      // `undefined` statt `false`: Er sendet nichts, gehaltenes Enter nimmt Schritt für Schritt zurück.
+      busy={(off && focused) || undefined}
       onFocus={() => setFocused(true)}
       // Verliert nur das Fenster den Fokus, bleibt der Knopf das aktive Element.
       onBlur={({ currentTarget }) => setFocused(document.activeElement === currentTarget)}

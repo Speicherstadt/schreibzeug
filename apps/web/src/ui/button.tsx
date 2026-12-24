@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, MouseEvent, Ref } from "react";
+import type { ButtonHTMLAttributes, KeyboardEvent, MouseEvent, Ref } from "react";
 import { FOCUS_RING } from "./focus-ring";
 
 type Variant = "primary" | "outline" | "ghost" | "toggle";
@@ -30,6 +30,7 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   /**
    * Seine Anfrage läuft: gesperrt für Klick, Tastatur und Absenden (auch Enter im Textfeld klickt ihn).
    * Anders als mit `disabled` behält er den Fokus, etwa für den nächsten Versuch nach einem Fehler.
+   * Auch `false` heißt, dass er sendet: Gehaltenes Enter löst ihn dann nur einmal aus.
    */
   busy?: boolean | undefined;
   ref?: Ref<HTMLButtonElement>;
@@ -40,11 +41,16 @@ export const buttonClass = (variant: Variant = "outline"): string => `${base} ${
 
 const preventClick = (event: MouseEvent) => event.preventDefault();
 
+/** Mit dem Fokus auf dem Knopf sendete die gehaltene Taste nach jeder Antwort noch einmal. */
+const preventRepeat = (event: KeyboardEvent) => {
+  if (event.repeat && event.key === "Enter") event.preventDefault();
+};
+
 export const Button = ({
   variant = "outline",
   className = "",
   type = "button",
-  busy = false,
+  busy,
   onClick,
   "aria-disabled": ariaDisabled,
   ...props
@@ -55,6 +61,7 @@ export const Button = ({
     className={`${buttonClass(variant)} ${busy ? "opacity-40!" : ""} ${className}`}
     aria-disabled={busy || ariaDisabled}
     onClick={busy ? preventClick : onClick}
+    onKeyDown={busy === undefined ? undefined : preventRepeat}
     {...props}
   />
 );

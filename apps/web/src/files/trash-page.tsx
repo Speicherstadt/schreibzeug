@@ -34,8 +34,6 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
       aria-label={m.trash_page_restore({ name: node.name })}
       busy={restore.isPending}
       onClick={start}
-      // Gehalten löste die Taste nach jedem Erfolg die nächste Zeile aus, denn dorthin geht der Fokus.
-      onKeyDown={(event) => event.repeat && event.key === "Enter" && event.preventDefault()}
     >
       <RotateCcw size={15} />
     </Button>
