@@ -214,6 +214,7 @@ letter as “<Name> – Mail merge.docx” (`apps/web/src/editor/use-mail-merge.
 `test-files/empfaenger.xlsx`, adds a field, pages through the preview and reads the
 saved letters; a second test takes a Windows-1252 CSV from the computer and checks the warning for
 fields the spreadsheet lacks.
+Two more let a spreadsheet fail to load and check that the dialog says why and takes another try.
 
 ## Other formats { #other-formats }
 
