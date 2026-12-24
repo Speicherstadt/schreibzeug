@@ -486,9 +486,8 @@ text, a new link goes in with `add_Hyperlink`; otherwise the cursor is in a link
 `Asc.CHyperlinkProperty` from `getSelectedElements()` is changed or removed with `change_Hyperlink` and
 `remove_Hyperlink` (`src/links.ts`). An address without a scheme gets `http://` (an
 email address `mailto:`), and unchanged text is passed as null so that the linked text
-keeps its formatting. Ctrl+K reaches the app as `asc_onDialogAddHyperlink`; the engine's shortcut table
-is empty until it is reset to the defaults (`asc_resetAllShortcutTypes`, as web-apps'
-`Shortcuts.js` does), which the text editor does once as soon as the document is shown.
+keeps its formatting. Ctrl+K reaches the app as `asc_onDialogAddHyperlink`
+([Keyboard shortcuts](#keyboard-shortcuts)).
 Ctrl+click on a link sends `asc_onHyperlinkClick`; the app opens http, https and mailto addresses
 in a new tab.
 
@@ -703,6 +702,28 @@ The document does not get the focus while another dialog is still open over it (
 behind a modal dialog, too), and in Kontext's frame nothing does while the person is on Kontext's page. On a
 touch screen (`pointer: coarse`) it only gets the focus after Escape, which takes a real keyboard; otherwise
 the on-screen keyboard would open. A tapped button keeps the focus there.
+
+## Keyboard shortcuts { #keyboard-shortcuts }
+
+The engine looks up every key press in a table that is empty until its interface fills it. `document.ts`
+does so in every editor as soon as the document is shown, with the defaults (`asc_resetAllShortcutTypes`, as
+web-apps' `Shortcuts.js` does); only the actions in `c_oAscUnlockedShortcutActionTypes` get a key
+(`word/Editor/Shortcuts.js`, which PDFs share, `slide/Editor/Shortcuts.js`, `cell/model/Shortcuts.js`).
+Ctrl+F, Ctrl+H, Ctrl+P, Ctrl+S and F6 don't get there: the app takes them first (`shortcutOf`), by the
+letter, so not on a keyboard set to another script, such as Cyrillic.
+
+`src/shortcuts.ts` takes some out again or lets them rest, because the engine runs them where they are not
+allowed or where it fails on them:
+
+- **PDF:** Alt+= would put a formula on the page, whose content is to stay as it is. In a form field the
+  engine throws an error on bold, alignment, indents and the like and disconnects. So indents, which
+  otherwise exist only in the page's content, are gone, and the others do nothing while a form field is
+  selected; they still format the text of a text box.
+- **Presentation, only viewed:** Ctrl+Alt+E (€) and Ctrl+E (centered).
+- **Spreadsheet, only viewed:** F9 and Shift+F9 (recalculate).
+
+“Only viewed” is what the engine says at each key press (`canEdit`): after an error of its own it
+disconnects and only shows the document, also to someone who may edit it.
 
 ## Screen reader { #screen-reader }
 

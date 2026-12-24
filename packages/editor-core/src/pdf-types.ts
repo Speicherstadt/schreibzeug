@@ -119,6 +119,12 @@ export interface PdfDocument {
   MergePagesBinary(position: number, pdf: Uint8Array): void;
   /** These pages, from 0, as a PDF of their own with the changes made to them; base64 unless false. */
   GetPagesBinary(pages: number[], base64: false): Uint8Array;
+  /**
+   * Was auf den Seiten ausgewählt ist (pdf/src/GraphicObjects.js); `IsForm` haben Felder,
+   * Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
+   * drawings/drawingPrototype.js).
+   */
+  GetController(): { selectedObjects: Array<{ IsForm(): boolean }> };
 }
 
 /** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
@@ -185,6 +191,24 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_setRestriction(restriction: number): void;
 }
 
+/** Aktionen, deren Kürzel Schreibzeug im PDF herausnimmt (word/apiDefines.js, shortcuts.ts). */
+export type PdfShortcut =
+  | "Bold"
+  | "Italic"
+  | "Underline"
+  | "Strikeout"
+  | "Superscript"
+  | "Subscript"
+  | "IncreaseFontSize"
+  | "DecreaseFontSize"
+  | "LeftPara"
+  | "CenterPara"
+  | "RightPara"
+  | "JustifyPara"
+  | "InsertEquation"
+  | "Indent"
+  | "UnIndent";
+
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
   /** common/editorscommon.js CreateGUID: the name of a new annotation. */
@@ -198,6 +222,8 @@ export interface PdfWindow extends EngineWindow {
     /** common/commonDefines.js `c_oDashType` */
     c_oDashType: { solid: number };
     c_oAscPdfContextMenuTypes: { Thumbnails: number };
+    /** word/apiDefines.js, das der PDF-Editor mitbenutzt (configs/word.json) */
+    c_oAscDocumentShortcutType: Record<PdfShortcut, number>;
     /** common/commonDefines.js */
     c_oAscRestrictionType: { View: number };
   };

@@ -296,6 +296,12 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_setPdfViewer(isPdfViewer: boolean): void;
   /** common/apiBase.js: the engine's default keyboard shortcuts, anew. */
   asc_resetAllShortcutTypes(): void;
+  /** common/apiBase.js: nimmt Kürzel nach Tasten (hier nie) oder nach Aktionen heraus (shortcuts.ts). */
+  asc_removeShortcuts(keys: null, actions: number[]): void;
+  /** common/apiBase.js: die Aktion zu einem Tastendruck, 0 für keine. */
+  getShortcut(event: unknown): number;
+  /** common/apiBase.js: false beim Ansehen, auch wenn die Engine selbst darauf umgestellt hat. */
+  canEdit(): boolean;
   /**
    * common/apiBase.js: inserts images by URL at the cursor. URLs already in DocumentUrls go
    * straight to the editor's `_addImageUrl`; others would be sent to the Document Server first.
@@ -805,6 +811,8 @@ export interface CellWindow extends EngineWindow {
   Asc: EngineWindow["Asc"] & {
     spreadsheet_api: new (config: Record<string, unknown>) => CellEngineApi;
     asc_CCommentData: new () => CellCommentData;
+    /** cell/apiDefines.js */
+    c_oAscSpreadsheetShortcutType: { RecalculateAll: number; RecalculateActiveSheet: number };
     c_oAscMergeOptions: { Disabled: number; None: number; Merge: number; MergeCenter: number };
     c_oAscInsertOptions: { InsertColumns: number; InsertRows: number };
     c_oAscDeleteOptions: { DeleteColumns: number; DeleteRows: number };
@@ -915,6 +923,8 @@ export interface SlideWindow extends EngineWindow, HeldInputFonts {
     asc_docs_api: new (config: Record<string, unknown>) => SlideEngineApi;
     /** slide/apiDefines.js: in the slide, or in the slide list. */
     c_oAscContextMenuTypes: { Main: number; Thumbnails: number };
+    /** slide/apiDefines.js */
+    c_oAscPresentationShortcutType: { EuroSign: number; CenterPara: number };
     /** slide/api.js asc_CCommentDataSlide, a comment on a slide or a reply. */
     asc_CCommentData: new (
       data: null,
