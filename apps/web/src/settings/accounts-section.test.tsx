@@ -132,8 +132,9 @@ describe("deleting an account that the server refuses", () => {
 });
 
 describe("an action on an account that fails", () => {
+  const lost = () => Promise.reject(new TypeError("Failed to fetch"));
+  const alerts = () => [...host.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent);
   it("is said once, also when the list cannot be loaded again, and the list stays", async () => {
-    const lost = () => Promise.reject(new TypeError("Failed to fetch"));
     const { files } = serverWith({ accounts: [ADA, entry("Ben")], refusal: "account_not_found" });
     const server = { list: async () => [ADA, entry("Ben")] };
     Object.assign(files.accounts, {
@@ -145,10 +146,49 @@ describe("an action on an account that fails", () => {
     await click(host.querySelector('li[data-account="ben@example.org"] [aria-haspopup="menu"]'));
     await click(byText('[role="menuitem"]', "Zum Admin machen"));
 
-    const alerts = [...host.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent);
-    expect(alerts).toEqual(["Aktion für Ben fehlgeschlagen: Der Server ist nicht erreichbar."]);
+    expect(alerts()).toEqual(["Keine Antwort vom Server: Die Aktion für Ben hat vielleicht schon gewirkt."]);
     expect(rows()).toEqual(["ada@example.org", "ben@example.org"]);
     const notes = [...host.querySelectorAll('[role="status"]')].map((note) => note.textContent);
     expect(notes).toContain("Liste nicht aktualisiert: Der Server ist nicht erreichbar.");
+  });
+
+  it("is not called failed when it worked and only the answer was lost", async () => {
+    const state = { accounts: [ADA, entry("Ben")], refusal: "account_not_found" as const };
+    const { files } = serverWith(state);
+    Object.assign(files.accounts, {
+      setRole: () => {
+        state.accounts = [ADA, entry("Ben", { role: "admin" })];
+        return lost();
+      },
+    });
+    await show(files);
+    await click(host.querySelector('li[data-account="ben@example.org"] [aria-haspopup="menu"]'));
+    await click(byText('[role="menuitem"]', "Zum Admin machen"));
+    expect(host.querySelector('li[data-account="ben@example.org"]')?.textContent).toContain("Admin");
+    expect(alerts().join()).not.toContain("fehlgeschlagen");
+  });
+  it("is not mentioned any more once the account is deleted", async () => {
+    const state = { accounts: [ADA, entry("Ben")], refusal: "account_not_found" as const };
+    const { files } = serverWith(state);
+    Object.assign(files.accounts, {
+      setRole: lost,
+      contents: (id: string) =>
+        queryOptions({
+          queryKey: accountKeys.contents(id),
+          queryFn: async () => ({ ...contents, files: 0 }),
+          gcTime: 0,
+        }),
+      remove: async () => {
+        state.accounts = [ADA];
+      },
+    });
+    await show(files);
+    await click(host.querySelector('li[data-account="ben@example.org"] [aria-haspopup="menu"]'));
+    await click(byText('[role="menuitem"]', "Zum Admin machen"));
+    expect(alerts()).toHaveLength(1);
+    await askToDelete("ben@example.org");
+    await click(byText("dialog button", "Konto löschen"));
+    expect(rows()).toEqual(["ada@example.org"]);
+    expect(alerts()).toEqual([]);
   });
 });

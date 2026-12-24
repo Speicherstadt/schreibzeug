@@ -1,5 +1,5 @@
 import type { Invite, Share } from "@schreibzeug/files-api";
-import { QueryClient, QueryClientProvider, queryOptions } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider, queryOptions } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -178,6 +178,61 @@ describe("the share dialog", () => {
     await comeBack();
     const stale = "Liste nicht aktualisiert: Der Server ist nicht erreichbar.";
     expect(notes()).toEqual([stale, stale]);
+    expect(alerts()).toEqual([]);
+  });
+
+  it("does not call a link not deleted when only the answer was lost", async () => {
+    const { state, invites } = await show();
+    await press("Link erstellen");
+    state.answers = false;
+    invites.mockRejectedValue(lost());
+    await press("Link löschen");
+    expect(state.invites).toEqual([]);
+    expect(alerts()).toHaveLength(1);
+    expect(alerts().join()).not.toContain("nicht gelöscht");
+  });
+  it("does not call a share not taken back when only the answer was lost", async () => {
+    const { state, shares } = await show();
+    state.answers = false;
+    shares.mockRejectedValue(lost());
+    await press("Freigabe für Ben Kurz entfernen");
+    expect(state.shares).toEqual([]);
+    expect(alerts()).toHaveLength(1);
+    expect(alerts().join()).not.toContain("nicht entfernt");
+  });
+  it("says without a network too that the list is not up to date", async () => {
+    const { state } = await show();
+    state.answers = false;
+    onlineManager.setOnline(false);
+    const offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await press("Link erstellen");
+    const said = notes();
+    offline.mockRestore();
+    onlineManager.setOnline(true);
+    expect(said.join()).toContain("Liste nicht aktualisiert");
+  });
+  it("leaves open whether a right holds when a proxy answers instead of the server", async () => {
+    const { commands, shares } = await show();
+    shares.mockRejectedValue(lost());
+    commands.share.mockRejectedValue(
+      Object.assign(new Error("x"), { status: 504, error: { kind: "internal", message: "HTTP 504" } }),
+    );
+    await choose("Recht von Ben Kurz", "view");
+    expect(alerts()).toEqual(["Keine Antwort vom Server: Ben Kurz hat das neue Recht vielleicht schon."]);
+  });
+  it("takes the message about a link away with the next action, either way", async () => {
+    const { state, commands } = await show();
+    await press("Link erstellen");
+    commands.removeInvite.mockRejectedValueOnce(lost());
+    await press("Link löschen");
+    expect(alerts()).toHaveLength(1);
+    await press("Link erstellen");
+    expect(alerts()).toEqual([]);
+    commands.createInvite.mockImplementationOnce(() => Promise.reject(lost()));
+    await press("Link erstellen");
+    expect(alerts()).toHaveLength(1);
+    expect(state.invites).toHaveLength(2);
+    await press("Link löschen");
     expect(alerts()).toEqual([]);
   });
 });

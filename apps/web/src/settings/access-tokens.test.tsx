@@ -134,4 +134,14 @@ describe("access tokens", () => {
       "Liste nicht aktualisiert: Der Server ist nicht erreichbar.",
     ]);
   });
+
+  it("are not called not revoked when only the answer was lost", async () => {
+    const { state, list } = await show();
+    await submit();
+    state.answers = false;
+    list.mockRejectedValue(lost());
+    await act(async () => host.querySelector<HTMLButtonElement>("li[data-token] button")?.click());
+    await settled();
+    expect(alerts()).toEqual(["Keine Antwort vom Server: „Claude Code“ ist vielleicht schon widerrufen."]);
+  });
 });

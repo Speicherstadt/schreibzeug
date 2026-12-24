@@ -385,7 +385,9 @@ test("with the server gone but the network up, no failure waits for the lists", 
   await revoke.click();
   await expect
     .soft(page.getByRole("alert"))
-    .toHaveText(`„Claude Code“ nicht widerrufen: ${UNREACHABLE}`, { timeout: 3_000 });
+    .toHaveText("Keine Antwort vom Server: „Claude Code“ ist vielleicht schon widerrufen.", {
+      timeout: 3_000,
+    });
   await page.goto("/");
   await rowAction(page, "hello.docx", "Versionen");
   await expect(page.getByRole("button", { name: "Version 1 behalten" })).toBeVisible();
@@ -753,4 +755,119 @@ test("a list of accounts that cannot be loaded does not move the page away from 
   await expect(page.getByRole("region", { name: "Konten" }).getByRole("alert")).toHaveCount(1);
   await expect(field).toBeFocused();
   await expect(field).toBeInViewport({ ratio: 1 });
+});
+
+test("without a network the list of links says that it is not up to date", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { id } = await start(page, browser, testInfo, false);
+  await page.request.post(`/api/nodes/${id}/invites`, { data: { role: "view", days: 7 } });
+  await openSharing(page);
+  await expect(page.getByRole("button", { name: "Link löschen" })).toBeVisible();
+  await goOffline(page);
+  await press(page, "Link löschen");
+  await expect(page.getByRole("alert")).toHaveText(`Link nicht gelöscht: ${UNREACHABLE}`);
+  await expect(
+    page.getByRole("dialog").getByRole("status").filter({ hasText: "Liste nicht aktualisiert" }),
+  ).toHaveCount(1);
+});
+
+test("on a phone the failure to make an invite link comes into view", async ({ page, browser }, testInfo) => {
+  const { id } = await start(page, browser, testInfo, false);
+  await shareWithMore(page, browser, testInfo, id, 6);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openSharing(page);
+  const create = page.getByRole("button", { name: "Link erstellen" });
+  await create.evaluate((button) => {
+    const dialog = button.closest("dialog") as HTMLElement;
+    dialog.scrollTop += button.getBoundingClientRect().bottom + 4 - dialog.getBoundingClientRect().bottom;
+  });
+  await expect(create).toBeInViewport({ ratio: 1 });
+  await goOffline(page);
+  await create.click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText(UNREACHABLE);
+  await expect(alert).toBeInViewport({ ratio: 1, timeout: 3_000 });
+});
+
+/** Zwölf Konten, Ben zuletzt; `name` heißt er in der Liste. */
+const manyAccounts = async (page: Page, email: string, name: string) => {
+  await page.route("**/api/admin/accounts", async (route) => {
+    const list = (await (await route.fetch()).json()) as { id: string; email: string }[];
+    const ben = { ...list.find((entry) => entry.email === email), name };
+    const others = Array.from({ length: 11 }, (_, at) => ({
+      ...ben,
+      id: `x${at}`,
+      email: `x${at}@example.org`,
+      name: `Konto ${at}`,
+    }));
+    await route.fulfill({ json: [...others, ben] });
+  });
+  await page.route("**/api/admin/accounts/*/role", (route) => route.fulfill({ status: 500, json: {} }));
+};
+
+/** Ob die Mitte des Elements mit dem Fokus zu sehen ist oder etwas darüber liegt (WCAG 2.4.11). */
+const focusIsFree = (page: Page) =>
+  page.evaluate(() => {
+    const focused = document.activeElement;
+    if (!focused) return false;
+    const { x, y, width, height } = focused.getBoundingClientRect();
+    return focused.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+
+for (const width of [360, 1280])
+  test(`a failure at an account hides nothing that has the focus on the way back (${width} px)`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const begun: Start = {
+      page,
+      browser,
+      baseURL: undefined,
+      ...(await start(page, browser, testInfo, false)),
+    };
+    await openAccounts(begun);
+    await manyAccounts(page, begun.ben, "Ben Kurz");
+    await page.setViewportSize({ width, height: 640 });
+    await openSettings(page);
+    await accountMenu(page, begun.ben, "Zum Admin machen");
+    await expect(page.getByRole("alert")).toBeVisible();
+    const covered: string[] = [];
+    for (let step = 0; step < 11; step += 1) {
+      await page.keyboard.press("Shift+Tab");
+      if (!(await focusIsFree(page)))
+        covered.push(`${await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))}`);
+    }
+    expect(covered).toEqual([]);
+  });
+
+test("with text at 200 % a failure at an account with a long name leaves its button free", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const begun: Start = {
+    page,
+    browser,
+    baseURL: undefined,
+    ...(await start(page, browser, testInfo, false)),
+  };
+  await openAccounts(begun);
+  await manyAccounts(
+    page,
+    begun.ben,
+    "Maximiliane-Alexandra von Hohenstein-Wittelsbach (Buchhaltung und Einkauf)",
+  );
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openSettings(page);
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  await accountMenu(page, begun.ben, "Zum Admin machen");
+  await expect(page.getByRole("alert")).toBeVisible();
+  // Wer die Zeile ins Bild holt, muss sie auch sehen.
+  const button = page
+    .locator(`li[data-account="${begun.ben}"]`)
+    .getByRole("button", { name: /^Aktionen für/ });
+  await button.evaluate((element) => element.scrollIntoView({ block: "nearest" }));
+  await expect(button).toBeFocused();
+  expect(await focusIsFree(page)).toBe(true);
 });

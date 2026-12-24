@@ -82,4 +82,28 @@ describe("FileTitle", () => {
     expect(field().value).toBe("Angebot 2026");
     expect(alertText()).toBe("Nicht umbenannt: Der Server ist nicht erreichbar.");
   });
+
+  it("takes the message back when the field follows a name given elsewhere", async () => {
+    const { sent, named } = await show();
+    await type("Angebot 2026");
+    await leave();
+    await sent[0]?.fail();
+    await type("hello");
+    await named("Von Ben.docx");
+    expect(field().value).toBe("Von Ben");
+    expect(alertText()).toBeUndefined();
+  });
+  it("takes the message back when the field is left empty or with the stored name", async () => {
+    for (const value of ["", "   ", "hello "]) {
+      const { sent } = await show();
+      await type("Angebot 2026");
+      await leave();
+      await sent[0]?.fail();
+      expect(alertText()).toBeDefined();
+      await type(value);
+      await leave();
+      expect(field().value).toBe("hello");
+      expect(alertText()).toBeUndefined();
+    }
+  });
 });
