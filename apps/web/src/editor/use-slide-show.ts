@@ -11,20 +11,19 @@ const nextLayout = () =>
 /**
  * Verschluckt die Wiederholungen der Taste, die beim Start oder am Ende schon gedrückt war: Enter hieße in
  * der Vorführung „nächste Folie“ und liefe bis ans Ende durch (#395), danach legte es in der Folienleiste
- * Folien an (sdkjs slide/Drawing/DrawingDocument.js). Loslassen oder eine neue Taste beendet es.
+ * Folien an (sdkjs slide/Drawing/DrawingDocument.js), und die Leertaste
+ * schriebe in den Text. Loslassen oder eine neue Taste beendet es.
  */
 const ignoreHeldKey = (win: Window) => {
   const held = new AbortController();
   const options = { capture: true, signal: held.signal };
-  win.addEventListener(
-    "keydown",
-    (event) => {
-      if (!event.repeat) return held.abort();
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    },
-    options,
-  );
+  const swallow = (event: Event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  win.addEventListener("keydown", (event) => (event.repeat ? swallow(event) : held.abort()), options);
+  // Die Engine endet schon beim `keydown`; das `keypress` desselben Drucks käme sonst ins Dokument.
+  win.addEventListener("keypress", swallow, options);
   win.addEventListener("keyup", () => held.abort(), options);
 };
 
