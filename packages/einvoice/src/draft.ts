@@ -76,7 +76,12 @@ export type UncheckedLine = Omit<DraftLine, "quantity" | "unitPrice" | "taxRate"
   quantity: Micros | undefined;
   unitPrice: Micros | undefined;
   taxRate: BasisPoints | undefined;
+  /** Warum der Preis offen ist, obwohl das Dokument einen nennt. */
+  conflict?: PriceConflict | undefined;
 };
+
+/** Menge × Einzelpreis (`computed`) und der Gesamtbetrag (`total`) einer Zeile im Dokument, die nicht passen. */
+export type PriceConflict = { unitPrice: Micros; computed: Cents; total: Cents };
 
 /** Der Entwurf vor der Prüfung (`draftProblems`); geschrieben wird nur einer, dessen Zahlen alle da sind. */
 export type UncheckedDraft = Omit<InvoiceDraft, "lines"> & { lines: UncheckedLine[] };
@@ -228,8 +233,27 @@ const dateProblems = (draft: UncheckedDraft): DraftProblem[] => {
   ];
 };
 
+const euros = (value: number, decimals = 2) =>
+  new Intl.NumberFormat("de-DE", {
+    style: "currency",
+    currency: "EUR",
+    maximumFractionDigits: decimals,
+  }).format(value);
+
+/** Warum der Einzelpreis fehlt: Er passt nicht zum Gesamtbetrag der Zeile, oder er ist nicht zu lesen. */
+const openPriceText = (conflict: PriceConflict | undefined): string => {
+  if (!conflict)
+    return " hat keinen lesbaren Einzelpreis (z. B. 1.234,50; höchstens sechs Nachkommastellen).";
+  const [price, computed, total] = [
+    euros(conflict.unitPrice / 1e6, 6),
+    euros(conflict.computed / 100),
+    euros(conflict.total / 100),
+  ];
+  return `: Im Dokument stehen ${price} als Einzelpreis und ${total} als Gesamtbetrag; mit der Menge ergäben sich ${computed}. Bitte den richtigen Einzelpreis eintragen.`;
+};
+
 const lineProblems = (line: UncheckedLine, index: number): DraftProblem[] => {
-  const { quantity, unitPrice, taxRate } = line;
+  const { quantity, unitPrice, taxRate, conflict } = line;
   const position = `Position ${index + 1}`;
   return [
     ...when(!filled(line.description), `${position} hat keine Beschreibung.`, `lines.${index}.description`),
@@ -239,11 +263,7 @@ const lineProblems = (line: UncheckedLine, index: number): DraftProblem[] => {
       `${position} hat keine lesbare Menge (z. B. 2,5; höchstens sechs Nachkommastellen).`,
       `lines.${index}.quantity`,
     ),
-    ...when(
-      unitPrice === undefined,
-      `${position} hat keinen lesbaren Einzelpreis (z. B. 1.234,50; höchstens sechs Nachkommastellen).`,
-      `lines.${index}.unitPrice`,
-    ),
+    ...when(unitPrice === undefined, `${position}${openPriceText(conflict)}`, `lines.${index}.unitPrice`),
     // BR-27: the item net price (BT-146) is never negative; a discount is an allowance (BG-27).
     ...when(
       unitPrice !== undefined && unitPrice < 0,
