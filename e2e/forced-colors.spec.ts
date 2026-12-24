@@ -109,6 +109,17 @@ test("the colours of the palette stay, with the chosen one marked", async ({ pag
   await expect(open.locator("span")).toHaveCSS("background-color", before[1] ?? "");
 });
 
+test("the keyboard focus on the chosen colour can be seen", async ({ page }, testInfo) => {
+  await newFile(page, testInfo, "Dokument");
+  const open = page.getByRole("button", { name: "Schriftfarbe", exact: true });
+  const colour = page.getByRole("group", { name: "Schriftfarben" }).getByRole("button", { name: "Gelb" });
+  await open.click();
+  await colour.click();
+  await open.click();
+  await expect(colour).toHaveAttribute("aria-pressed", "true");
+  await expectFocusSeen(page, colour);
+});
+
 test("the automatic colour can be seen in the palette and under its button", async ({ page }, testInfo) => {
   await newFile(page, testInfo, "Dokument");
   const open = page.getByRole("button", { name: "Schriftfarbe", exact: true });
