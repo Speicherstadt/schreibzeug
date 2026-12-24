@@ -169,20 +169,14 @@ export const SheetView = ({
       <SheetTabs
         sheets={state.sheets}
         active={state.activeSheet}
-        commands={file.readOnly ? null : (editor?.sheets ?? null)}
+        commands={context.sheets}
+        readOnly={file.readOnly}
       />
       {dropdown !== undefined && editor && (
         <DropdownDialog values={dropdown} rules={editor.rules} onClose={() => setDropdown(undefined)} />
       )}
       {pivotDialog && editor && <PivotDialog pivots={editor.pivots} onClose={() => setPivotDialog(false)} />}
-      {filter.open && (
-        <ColumnFilter
-          request={filter.open.request}
-          x={filter.open.x}
-          y={filter.open.y}
-          onClose={filter.close}
-        />
-      )}
+      {filter.open && <ColumnFilter {...filter.open} onClose={filter.close} />}
       {chrome.menuAt && (
         <ContextMenu
           x={chrome.menuAt.x}
