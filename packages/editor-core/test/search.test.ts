@@ -116,6 +116,7 @@ describe("finding in a PDF", () => {
         return total;
       }),
       asc_endFindText: vi.fn(),
+      asc_selectSearchingResults: vi.fn(),
       asc_SelectSearchElement: vi.fn((id: number) => {
         selected.current = id;
       }),
@@ -142,6 +143,14 @@ describe("finding in a PDF", () => {
     const { search, selected } = setupPdf(2, false);
     expect(search.find(query, true)).toBe(2);
     expect(selected.current).toBe(0);
+  });
+
+  it("marks the matches while it searches, and takes the marks away at the end", () => {
+    const { api, search } = setupPdf(2, true);
+    search.find(query, true);
+    expect(api.asc_selectSearchingResults).toHaveBeenLastCalledWith(true);
+    search.end();
+    expect(api.asc_selectSearchingResults).toHaveBeenLastCalledWith(false);
   });
 
   it("selects nothing without a match, and forgets the one before", () => {
