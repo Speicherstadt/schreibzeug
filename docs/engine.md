@@ -727,13 +727,17 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   (`config["id-input"]`, `document.getElementById`), so the formula bar belongs to the
   frame page (`engine/frame/editor/cell/main/index.html`), with the name box next to it. The name box shows
   `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`,
-  after `asc_closeCellEditor`, because the engine does not jump while a cell is edited.
+  after `asc_closeCellEditor`, because the engine does not jump while a cell is edited. If it does not accept
+  the formula, the focus goes back to the formula bar; a reference it does not know stays in the name box.
 - **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
   focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
   that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula
   bar has the focus. Left in the bar, the next entry would be lost: editing starts there only with a `focus` event.
-  The engine also remembers the bar's focus (`input.isFocused`) and forgets it only after editing, so it is reset on
-  `blur`. On a phone the field just loses the focus, so that the on-screen keyboard closes.
+  The engine also remembers the bar's focus (`input.isFocused`) and forgets it only through an edit, which a locked
+  cell never starts, so a `blur` without an open edit resets it. On a phone the field just loses the focus, so that the
+  on-screen keyboard closes, and likewise when the focus is on the app's page, where it stays. While a cell is
+  edited in the bar, focus on the engine's input (after a menu, or a cell tapped into a formula on a phone) goes back
+  to the bar, because that input takes no characters then (`cell/api.js` `asc_IsFocus`).
 - **German regional format.** `asc_setLocale(0x0407)` before loading: decimal comma, `;` between
   function arguments. Function names stay English (`SUM`), because without a translation file the engine
   has no German names.
