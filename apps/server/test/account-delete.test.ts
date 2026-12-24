@@ -6,7 +6,7 @@ import { deleteAccount } from "../src/accounts/delete";
 import { createToken } from "../src/auth/tokens";
 import { BLOB_GRACE_MS, collectBlobs } from "../src/blob-collection";
 import { createBlobStore } from "../src/blobs";
-import { accountStatus, nodes, pendingShares, shares, versions } from "../src/db/schema";
+import { accountStatus, nodes, pendingShares, shares, signatureRequests, versions } from "../src/db/schema";
 import { dump, errorCode, json, type Person, type Steps, stepsOn, tablesNaming } from "./account-harness";
 import { startServer, type TestServer } from "./harness";
 
@@ -98,6 +98,21 @@ describe("deleting an account", () => {
     expect(await steps.contents(ada, ben.id)).toEqual({
       files: 7,
       withOthers: 2,
+      signatureRequests: 2,
+      openSignatureRequests: 1,
+    });
+  });
+
+  it("counts a request that ran out as one, but not as open", async () => {
+    const ben = await steps.person("Ben");
+    await steps.signatureRequest(ben, "Offen.pdf");
+    const { request } = await steps.signatureRequest(ben, "Abgelaufen.pdf");
+    server.db
+      .update(signatureRequests)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(signatureRequests.id, request.id))
+      .run();
+    expect(await steps.contents(ada, ben.id)).toMatchObject({
       signatureRequests: 2,
       openSignatureRequests: 1,
     });
