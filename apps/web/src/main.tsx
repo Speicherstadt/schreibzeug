@@ -54,9 +54,11 @@ const queryClient = new QueryClient({
 });
 // `onError` of a query comes only after its last retry, seven seconds later: the first refusal is enough.
 // The retries stay as they are: a default `retry` would also repeat what `fetchQuery` asks for once
-// (query-core queryClient.ts fetchQuery).
+// (query-core queryClient.ts fetchQuery). The editor waits for the last one: leaving it drops what is
+// not saved yet, and a sign-in in another tab lets a retry succeed.
 queryClient.getQueryCache().subscribe((event) => {
-  if (event.type === "updated" && event.action.type === "failed") onRequestError(event.action.error);
+  if (event.type !== "updated" || event.action.type !== "failed") return;
+  if (!router.state.location.pathname.startsWith("/edit/")) onRequestError(event.action.error);
 });
 const router = createAppRouter(
   { queryClient, account, embed, oidc },
