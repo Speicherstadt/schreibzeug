@@ -97,6 +97,20 @@ test("a replacement that changes nothing says so and stores no version", async (
   expect(await paragraphs()).toEqual(HELLO);
 });
 
+test("the end of a paragraph, which the engine finds but cannot take out, does not count", async ({
+  page,
+}, testInfo) => {
+  const { call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
+  // „^p“ sucht wie in der Suchleiste nach dem Absatzende.
+  const joining = call("replace_text", { search: "^p", replace: "" });
+  await allow(page);
+  const answer = await joining;
+  expect(await paragraphs()).toEqual(HELLO);
+  expect(answer.isError, answer.text).toBe(true);
+  expect(answer.text).toContain("nichts geändert");
+  expect(await versions()).toBe(1);
+});
+
 /** hello.docx mit einem leeren Inhaltssteuerelement am Anfang, das diesen Platzhalter zeigt. */
 const withPlaceholder = (text: string): Uint8Array => {
   const parts = unzipSync(readFileSync(join(import.meta.dirname, "../test-files/hello.docx")));
