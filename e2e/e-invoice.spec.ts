@@ -250,6 +250,40 @@ for (const width of [1280, 360]) {
   });
 }
 
+test("brings the message into view when the first wrong field is below", async ({ page }, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  await dialog.getByLabel("Rechnungsnummer").fill("RE-1");
+  await page.setViewportSize({ width: 360, height: 640 });
+  await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).focus();
+  // Zurückgerollt, der Fokus bleibt auf dem Knopf: Jetzt liegt das Feld unter dem Ausschnitt.
+  await dialog.evaluate((element) => element.scrollTo(0, 0));
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("group", { name: "Empfänger" }).getByLabel("Ort")).toBeFocused();
+  await expect(dialog.getByText("Anschrift des Empfängers ist unvollständig")).toBeInViewport({ ratio: 1 });
+});
+
+for (const width of [1280, 360]) {
+  test(`shows the whole focus ring of a wrong field in a long table (${width} px)`, async ({
+    page,
+  }, testInfo) => {
+    const dialog = await openIncomplete(page, testInfo);
+    await dialog.getByLabel("Rechnungsnummer").fill("RE-1");
+    await dialog.getByRole("group", { name: "Empfänger" }).getByLabel("Ort").fill("Bühl");
+    for (let at = 3; at <= 25; at++)
+      await dialog.getByRole("button", { name: "Position", exact: true }).click();
+    await page.setViewportSize({ width, height: 640 });
+    await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
+    const field = dialog.getByLabel("Beschreibung, Position 2", { exact: true });
+    await expect(field).toBeFocused();
+    const room = await field.evaluate(
+      (input) =>
+        input.getBoundingClientRect().top - (input.closest("dialog")?.getBoundingClientRect().top ?? 0) - 1,
+    );
+    // Der Fokusring liegt 2 px außerhalb des Felds und ist 2 px dick, dazu 1 px Rand des Dialogs.
+    expect(room).toBeGreaterThanOrEqual(4);
+  });
+}
+
 /** Platz rechts vom Datum: 8 px Innenabstand, das Kalendersymbol (20 px) und 1 px Rand. */
 const CALENDAR = 29;
 
