@@ -235,10 +235,9 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   undo itself (`private_CheckActionLock`, `StartSelectionLockCheck`). The response counts what was
   replaced, not what was found: matches the tab knows someone else has locked stay, and so does the
   placeholder of a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself, and
-  only matches that left a change in the history: the engine finds the end of a paragraph (`^p`), but
-  cannot take it out, and would put a new text before it, so a search with `^p` is an error. A
-  new text with a sign that can only be searched for, such as `^#` for any digit, is an
-  error, because the engine refuses it.
+  only matches that left a change in the history. Both texts are taken as they are written: `^p` or `^#`, which
+  in the search bar stand for the end of a paragraph and any digit (`word/Editor/Search/Pattern.js`), are
+  plain text here, passed on with every `^` doubled.
 - **Cells**: `ApiRange.SetValue` writes every value as text that the sheet reads in its language
   (`checkFormat`, `Range.setValue`); so numbers go in with the document's decimal separator
   (`AscCommon.g_oDefaultCultureInfo`), true and false as `=TRUE()` and

@@ -14,15 +14,12 @@ type LogicDocument = {
 type TextSearchApi = SearchApi &
   Parameters<typeof valueIfGranted>[0] & {
     WordControl: { m_oLogicDocument: LogicDocument };
-    asc_GetErrorForReplaceString(replacement: string): string | null;
   };
 
 /** Suchen und Ersetzen im Texteditor, das auch sagt, was daraus wurde (agent.ts). */
 export type TextSearchCommands = SearchCommands & {
   /** Ersetzt alle und sagt, wie viele, sobald das gilt: Gesperrte Treffer und Platzhalter bleiben stehen. */
   replaceCounted: (query: SearchQuery, replacement: string) => Promise<number>;
-  /** Das erste Zeichen im neuen Text, nach dem sich nur suchen lässt („^#“ ist jede Ziffer); sonst null. */
-  notReplaceable: (replacement: string) => string | null;
 };
 
 export const isTextSearch = (search: SearchCommands): search is TextSearchCommands =>
@@ -69,6 +66,5 @@ export const createTextSearchCommands = (
       const replaceAll = () => search.replaceAll(query, replacement);
       return (await valueIfGranted(api, () => countReplaced(logicDocument, replaceAll))) ?? 0;
     },
-    notReplaceable: (replacement) => api.asc_GetErrorForReplaceString(replacement),
   };
 };

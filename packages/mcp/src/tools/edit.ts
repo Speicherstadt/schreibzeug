@@ -65,8 +65,8 @@ export const replaceText = defineTool({
     "Ersetzt in einem offenen Word-Dokument jedes Vorkommen eines Textes. Die Änderung ist im Editor sichtbar, lässt sich dort rückgängig machen und wird als neue Version gespeichert. Die Antwort nennt, wie oft ersetzt wurde.",
   input: {
     id,
-    search: z.string().min(1).max(1000).describe("Der gesuchte Text"),
-    replace: z.string().max(10_000).describe("Der neue Text"),
+    search: z.string().min(1).max(1000).describe("Der gesuchte Text, wörtlich"),
+    replace: z.string().max(10_000).describe("Der neue Text, wörtlich"),
     matchCase: z.boolean().default(true).describe("Groß- und Kleinschreibung beachten"),
   },
   writes: true,

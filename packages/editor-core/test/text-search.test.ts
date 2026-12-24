@@ -26,7 +26,6 @@ const createApi = (matches: (boolean | "Absatzende")[]) => {
       return undefined;
     },
     asc_endFindText: () => {},
-    asc_GetErrorForReplaceString: (text: string) => (text.includes("^#") ? "^#" : null),
     CoAuthoringApi: { askLock: () => {} },
     isLongAction: () => false,
     WordControl: { m_oLogicDocument: { SearchEngine, History: { Points: [point], Index: 0 } } },
@@ -47,12 +46,6 @@ describe("search in a text document", () => {
     const api = createApi([true, "Absatzende"]);
     const search = createTextSearchCommands(api, settings, () => {});
     expect(await search.replaceCounted(query, "")).toBe(1);
-  });
-
-  it("names the sign the engine can only search for", () => {
-    const search = createTextSearchCommands(createApi([]), settings, () => {});
-    expect(search.notReplaceable("a^#b")).toBe("^#");
-    expect(search.notReplaceable("ab")).toBeNull();
   });
 
   it("is told apart from the search of the other editors", () => {

@@ -270,7 +270,6 @@ export const createFakeEngine = (): FakeEngine => {
           return true;
         },
         asc_endFindText: record(calls, "asc_endFindText"),
-        asc_GetErrorForReplaceString: () => null,
         isLongAction: () => false,
         // common/docscoapi.js getParticipantName, from the relay's participant list.
         CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },

@@ -156,36 +156,32 @@ test("a replacement that changes nothing says so and stores no version", async (
     text: "„Gibt es nicht“ kommt im Dokument nicht vor; nichts ersetzt.",
     isError: false,
   });
-  const refused = await replace("Schreibzeug", "a^#b");
-  expect(refused.isError, refused.text).toBe(true);
-  expect(refused.text).toContain("„^#“");
+  // Als Sonderzeichen fände „^p“ das Ende eines Absatzes und „^#“ jede Ziffer.
+  for (const sign of ["^p", "^#"])
+    expect((await replace(sign, "x")).text).toContain("kommt im Dokument nicht vor; nichts ersetzt.");
   expect(await versions()).toBe(1);
   expect(await paragraphs()).toEqual(HELLO);
 });
 
-test("the end of a paragraph, which the engine finds but cannot take out, does not count", async ({
-  page,
-}, testInfo) => {
-  const { call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
-  // „^p“ sucht wie in der Suchleiste nach dem Absatzende.
-  const joining = call("replace_text", { search: "^p", replace: "" });
-  await allow(page);
-  const answer = await joining;
-  expect(await paragraphs()).toEqual(HELLO);
-  expect(answer.isError, answer.text).toBe(true);
-  expect(answer.text).toContain("nichts geändert");
-  expect(await versions()).toBe(1);
-});
+/** Womit die Suchleiste nach Sonderzeichen sucht (sdkjs word/Editor/Search/Pattern.js), und „^“ allein. */
+const SIGNS = [..."ltp?#$nedfgm~s^w+=%vy"].map((sign) => `^${sign}`);
 
-test("the end of a paragraph is not replaced by text put before it", async ({ page }, testInfo) => {
-  const { call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
-  const joining = call("replace_text", { search: "^p", replace: " | " });
+test("signs the search bar understands are plain text for an assistant", async ({ page }, testInfo) => {
+  const { call, paragraphs } = await openForAgent(page, testInfo, "hello.docx");
+  const replace = async (search: string, text: string) => {
+    const answer = await call("replace_text", { search, replace: text });
+    expect(answer, `${search} → ${text}`).toEqual({ text: "1-mal ersetzt.", isError: false });
+  };
+  const first = replace("Schreibzeug", SIGNS.join(" "));
   await allow(page);
-  const answer = await joining;
-  expect(answer.isError, answer.text).toBe(true);
-  expect(answer.text).toContain("nichts geändert");
-  expect(await paragraphs()).toEqual(HELLO);
-  expect(await versions()).toBe(1);
+  await first;
+  expect((await paragraphs())[0]).toBe(`Hallo ${SIGNS.join(" ")}`);
+
+  for (const [index, sign] of SIGNS.entries()) await replace(sign, `<${index}>`);
+  expect((await paragraphs())[0]).toBe(`Hallo ${SIGNS.map((_, index) => `&lt;${index}&gt;`).join(" ")}`);
+  await replace("Hallo", "x^");
+  await replace("^", "²");
+  expect((await paragraphs())[0]).toMatch(/^x² /);
 });
 
 /** hello.docx mit einem leeren Inhaltssteuerelement am Anfang, das diesen Platzhalter zeigt. */
