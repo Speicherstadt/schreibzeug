@@ -37,8 +37,8 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     await show(ready);
     expect(host.textContent).toBe("Gespeichert");
     await show(ended);
-    expect(host.textContent).toBe("Bearbeiten beendet, bitte die Seite neu laden");
-    // Auch am Handy als Text: Sonst bliebe dort nur ein Symbol.
+    expect(host.textContent).toBe("Bitte neu laden: Bearbeiten beendet");
+    // Auch am Handy als Text, sonst bliebe dort nur ein Symbol; was zu tun ist, steht vorn, weil er dort abgeschnitten ist.
     expect(host.querySelector(".sr-only")).toBeNull();
   });
 
