@@ -2,7 +2,7 @@ import type { PdfEditor } from "@schreibzeug/editor-core";
 import type { SignatureRequest, SignerStatus } from "@schreibzeug/files-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { messageOf } from "../api/client";
+import { failureText } from "../api/client";
 import { useFiles } from "../api/context";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
@@ -107,7 +107,7 @@ export const useSignatureRequests = ({
         prepared={prepared}
         preparing={prepare.isPending}
         creating={create.isPending}
-        failure={failure ? messageOf(failure) : null}
+        failure={failure ? failureText(failure) : null}
         notice={notice}
         editor={editor}
         onStart={() => {

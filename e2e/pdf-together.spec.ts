@@ -1,37 +1,11 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
-import {
-  collectErrors,
-  credentialsFor,
-  expectEditorReady,
-  openOwnFolder,
-  save,
-  signIn,
-  storedDocx,
-  upload,
-} from "./app";
+import { collectErrors, expectEditorReady, openAs, openOwnFolder, save, storedDocx, upload } from "./app";
+import { pagePoint } from "./pdf-page";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
-
-/** A second editor of the same account on another device (collaboration.spec.ts does the same). */
-const openAs = async (browser: Browser, url: string, testInfo: TestInfo) => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const page = await context.newPage();
-  await signIn(page, credentialsFor(testInfo));
-  const errors = collectErrors(page);
-  await page.goto(url);
-  await expectEditorReady(page, errors);
-  return { page, errors };
-};
-
-const fieldPoint = async (page: Page, x: number, y: number) => {
-  const box = await page.getByTestId("engine-frame").boundingBox();
-  if (!box) throw new Error("The engine frame is not visible.");
-  const scale = (box.width - 180 - 40 - 14) / 595;
-  return { x: box.x + 200 + x * scale, y: box.y + 20 + (842 - y) * scale };
-};
 
 /**
  * Der bisher getippte Text eines Formularfelds und ob die Engine auf eine Sperre vom Relay wartet
@@ -150,7 +124,7 @@ test("two people fill in and comment the same PDF and both changes are kept", as
   const ben = await openAs(browser, url, testInfo);
 
   await page.bringToFront();
-  const field = await fieldPoint(page, 240, 716);
+  const field = await pagePoint(page, 240, 716);
   await page.mouse.click(field.x, field.y);
   await typeIntoField(page, "name", "Anna Berger");
   await page.mouse.click(field.x, field.y + 250);
