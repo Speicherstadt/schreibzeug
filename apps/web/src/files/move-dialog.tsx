@@ -1,7 +1,7 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Folder } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
@@ -44,13 +44,13 @@ const useFolderWalk = (start: string | null) => {
 };
 
 /** Statt der Liste, wenn der Ordner sich nicht laden lässt. */
-const Unloaded = ({ error, onRetry }: { error: Error | null; onRetry: () => void }) => (
+const Unloaded = ({ error, onRetry }: { error: Error | null; onRetry: (() => void) | undefined }) => (
   <li className="flex flex-col items-start gap-2 p-2 text-sm">
     <p role="alert" className="m-0 text-[var(--danger)]">
       {error ? messageOf(error) : m.move_dialog_offline()}
     </p>
     {/* Ohne Netz wartet die Abfrage (TanStack Query, Network Mode); sie lädt von selbst, sobald es wieder da ist. */}
-    {error && !isGone(error) && (
+    {onRetry && (
       <Button variant="outline" className={TOUCH_SIZE} onClick={onRetry}>
         {m.move_dialog_retry()}
       </Button>
@@ -78,11 +78,21 @@ const Note = ({ children }: { children: string }) => (
   <li className="p-2 text-sm text-[var(--muted-foreground)]">{children}</li>
 );
 
+/** Lädt der Ordner von selbst, geht „Noch einmal“: Lag der Fokus darauf, geht er an die Liste statt auf die Seite. */
+const useFocusAfterRetry = (list: RefObject<HTMLElement | null>, canRetry: boolean) =>
+  useEffect(() => {
+    if (!canRetry) return;
+    return () => {
+      if (document.activeElement === document.body) list.current?.focus();
+    };
+  }, [list, canRetry]);
+
 const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
   const { commands } = useFiles();
   const table = useTableNotice();
   const { folderId, listing, here, above, into, go } = useFolderWalk(node.parentId);
   const unloaded = !listing.data && (listing.isError || listing.fetchStatus === "paused");
+  const canRetry = unloaded && listing.error !== null && !isGone(listing.error);
   const move = useFileMutation(
     async (parentId: string | null) => {
       const moved = await commands.update(node.id, { parentId });
@@ -97,6 +107,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
   const refreshing = move.isIdle && listing.isFetching && !listing.isFetchedAfterMount;
   const targetId = useId();
   const list = useRef<HTMLUListElement>(null);
+  useFocusAfterRetry(list, canRetry);
   /** Der Knopf, der dorthin führt, geht mit der alten Liste: Der Fokus geht an die neue, die nach dem Ordner heißt. */
   const open = (next: Place) => {
     move.reset();
@@ -162,10 +173,14 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         {unloaded && (
           <Unloaded
             error={listing.error}
-            onRetry={() => {
-              void listing.refetch();
-              list.current?.focus();
-            }}
+            onRetry={
+              canRetry
+                ? () => {
+                    void listing.refetch();
+                    list.current?.focus();
+                  }
+                : undefined
+            }
           />
         )}
         {listing.isPending && !unloaded && <Note>{m.move_dialog_loading()}</Note>}
