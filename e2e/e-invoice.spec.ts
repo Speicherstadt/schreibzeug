@@ -232,6 +232,8 @@ test("asks for a price, a quantity and a tax rate it cannot read, and shows no s
     for (const wrong of ["", "abc", "1o0"]) {
       await field.fill(wrong);
       await expect(sums).not.toContainText("€");
+      // Ein Strich allein sagt einem Screenreader nichts.
+      await expect(sums.getByText("noch offen")).toHaveCount(3);
       await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
       await expect(field).toBeFocused();
       await expect(field).toHaveAttribute("aria-invalid", "true");

@@ -72,6 +72,33 @@ describe("draftFromDocument", () => {
     expect(lineFrom(quantity, "10,00")).toEqual([undefined, 1000]);
   });
 
+  /** Die Positionen einer Tabelle mit Gesamtspalte. */
+  const linesWithTotal = (...lines: string[][]) => {
+    const rows = [["Beschreibung", "Menge", "Einzelpreis", "Gesamt"], ...lines];
+    return draftFromDocument({ body: [{ type: "table", rows }], headers: [], footers: [] }).draft.lines;
+  };
+
+  it("does not join the numbers of two paragraphs in one cell", () => {
+    expect(lineFrom("4\n2", "189,00\n95,00")).toEqual([undefined, undefined]);
+  });
+
+  it("keeps a line without a description whose price it cannot read", () => {
+    const lines = linesWithTotal(
+      ["Scanner", "4", "189,00 €", "756,00 €"],
+      ["", "2", "1'234,50 €", "2'469,00 €"],
+      ["", "", "", ""],
+    );
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatchObject({ description: "", quantity: 2000, unitPrice: undefined });
+  });
+
+  it("takes a price it cannot read from the line's total, if that can be read", () => {
+    const priceOf = (price: string, total: string) =>
+      linesWithTotal(["Beratung", "2", price, total])[0]?.unitPrice;
+    expect(priceOf("nach Absprache", "2.469,00 €")).toBe(123_450);
+    expect(priceOf("", "1'234,50 €")).toBeUndefined();
+  });
+
   it("takes one for no quantity and for a flat rate, and keeps a price of 0", () => {
     for (const quantity of ["", "[Menge]", "pauschal"])
       expect(lineFrom(quantity, "0,00 €"), quantity).toEqual([1000, 0]);

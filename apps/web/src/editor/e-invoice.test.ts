@@ -6,6 +6,7 @@ import {
   emptyLine,
   formFromDraft,
   type LineForm,
+  lineTotalText,
   type SellerForm,
   withRemembered,
 } from "./e-invoice";
@@ -128,6 +129,13 @@ describe("the e-invoice form", () => {
       formFromDraft({ ...plainDraft, lines: line ? [{ ...line, unitPrice }] : [] }).lines[0]?.unitPrice;
     expect(priceOf(0)).toBe("0,00");
     expect(priceOf(undefined)).toBe("");
+  });
+
+  it("shows no amount for a line without a quantity or a price", () => {
+    const line = { description: "x", quantity: 2500, unit: "C62" as const, unitPrice: 1000, taxRate: 1900 };
+    expect(lineTotalText(line)).toBe("25,00");
+    expect(lineTotalText({ ...line, quantity: undefined })).toBe("–");
+    expect(lineTotalText({ ...line, unitPrice: undefined })).toBe("–");
   });
 
   it("shows no VAT rate for a small business", () => {
