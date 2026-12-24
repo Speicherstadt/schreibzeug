@@ -309,6 +309,23 @@ for (const editor of [word, sheet, slides, pdf]) {
   });
 }
 
+for (const editor of [word, sheet, pdf]) {
+  test(`${editor.name}, Rückgängig nach einem schnellen Speichern wird gespeichert, auch wenn jemand dazukommt`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    // Die Version enthält „Weg“, bevor die Engine es sendet. Mit Ben streicht sie es wieder.
+    const { fileId, has } = await typed(editor, page, testInfo);
+    const stored = page.waitForResponse((response) => response.request().method() === "PUT");
+    await button(page, "Speichern");
+    await stored;
+    const ben = await joinRightAfterUndo(page, browser, testInfo);
+    await expectStored(page, async () => !(await has("Weg")));
+    await expectQuiet(page, fileId);
+    await expect(ben.page.getByTestId("editor-status")).toHaveText("Gespeichert");
+  });
+}
+
 for (const editor of [word, sheet]) {
   test(`${editor.name}, wer nach einer gegangenen Person dazukommt, hat dasselbe Dokument`, async ({
     page,
