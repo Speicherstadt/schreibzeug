@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { MAX_UNZIPPED_BYTES, relateComments } from "../src";
+import { MAX_UNZIPPED_BYTES, repairComments } from "../src";
 
 const TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const relationships = (inner: string) =>
@@ -13,11 +13,11 @@ const pack = (parts: Record<string, string>) =>
   zipSync(Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)])));
 const read = (docx: Uint8Array, name: string) => strFromU8(unzipSync(docx)[name] ?? new Uint8Array());
 
-describe("relateComments", () => {
+describe("repairComments", () => {
   it.each(["header1", "footer2", "footnotes", "endnotes"])(
     "relates %s to the comments and keeps its other relationships",
     (part) => {
-      const docx = relateComments(
+      const docx = repairComments(
         pack({
           [`word/${part}.xml`]: MARK,
           [`word/_rels/${part}.xml.rels`]: relationships(IMAGE),
@@ -36,7 +36,7 @@ describe("relateComments", () => {
     ["no", {}],
     ["an empty", { "word/_rels/header1.xml.rels": relationships("").replace("></Relationships>", "/>") }],
   ])("writes the relationships of a part that has %s list of them", (_, rels) => {
-    const docx = relateComments(
+    const docx = repairComments(
       pack({ "word/header1.xml": MARK, "word/comments.xml": "<w:comments/>", ...rels }),
     );
     expect(read(docx, "word/_rels/header1.xml.rels")).toMatch(
@@ -60,13 +60,13 @@ describe("relateComments", () => {
     ["marks without any comments", { "word/header1.xml": MARK }],
   ])("returns the same bytes with %s", (_, parts) => {
     const docx = pack(parts);
-    expect(relateComments(docx)).toBe(docx);
+    expect(repairComments(docx)).toBe(docx);
   });
 
   // Schon gepackte Bilder noch einmal zu packen, hielte das Speichern sekundenlang auf.
   it("stores images as they are, also beyond what may be read from an unknown file", () => {
     const image = new Uint8Array(MAX_UNZIPPED_BYTES + 1);
-    const docx = relateComments(
+    const docx = repairComments(
       zipSync(
         {
           "word/header1.xml": strToU8(MARK),
@@ -80,8 +80,17 @@ describe("relateComments", () => {
     expect(docx.length).toBeGreaterThan(image.length);
   });
 
+  it("fills an empty content control before a comment", () => {
+    const control = "<w:sdt><w:sdtPr></w:sdtPr><w:sdtContent><w:p ></w:p></w:sdtContent></w:sdt>";
+    const docx = repairComments(
+      pack({ "word/document.xml": `${control}<w:p >${MARK}</w:p>`, "word/comments.xml": "<w:comments/>" }),
+    );
+    expect(read(docx, "word/document.xml")).toContain("<w:showingPlcHdr/>");
+    expect(read(docx, "word/_rels/document.xml.rels")).toBe("");
+  });
+
   it("returns what is not a .docx as it is", () => {
     const broken = new Uint8Array([1, 2, 3]);
-    expect(relateComments(broken)).toBe(broken);
+    expect(repairComments(broken)).toBe(broken);
   });
 });

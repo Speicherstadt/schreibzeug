@@ -5,7 +5,7 @@ const paragraph = (inner = "") => `<w:p><w:pPr><w:rPr></w:rPr></w:pPr>${inner}</
 const control = (inner: string) =>
   `<w:sdt><w:sdtPr><w:id w:val="78"/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
 const filled = (inner = "") =>
-  `<w:sdt><w:sdtPr><w:id w:val="78"/><w:showingPlcHdr/></w:sdtPr><w:sdtContent>${paragraph(`<w:r><w:t xml:space="preserve">    </w:t></w:r>${inner}`)}</w:sdtContent></w:sdt>`;
+  `<w:sdt><w:sdtPr><w:id w:val="78"/><w:showingPlcHdr/></w:sdtPr><w:sdtContent>${paragraph(`<w:r><w:t xml:space="preserve">${"\u00a0".repeat(4)}</w:t></w:r>${inner}`)}</w:sdtContent></w:sdt>`;
 const HIDDEN = '<w:r><w:rPr><w:vanish/></w:rPr><w:t xml:space="preserve"> </w:t></w:r>';
 const START = '<w:commentRangeStart w:id="0"/>';
 const END = '<w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r>';

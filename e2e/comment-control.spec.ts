@@ -38,6 +38,6 @@ test("a comment that ends in an empty content control has text before its mark",
   const [, content = ""] =
     (await storedXml(page, fileId)).match(/<w:sdtContent>([\s\S]*?)<\/w:sdtContent>/) ?? [];
   expect(content).toContain("<w:commentRangeEnd");
-  expect(content.split("<w:commentRangeEnd")[0]).toMatch(/<w:t[^>]*> +<\/w:t>/);
+  expect(content.split("<w:commentRangeEnd")[0]).toMatch(/<w:t[^>]*>\u00a0+<\/w:t>/);
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });
