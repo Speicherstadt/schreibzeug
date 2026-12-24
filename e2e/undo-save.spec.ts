@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
@@ -240,42 +240,80 @@ for (const editor of [word, sheet]) {
   });
 }
 
+/**
+ * Öffnet das Dokument in einem zweiten Editor, dessen Engine sich genau dann anmeldet, wenn auf der
+ * ersten Seite gerade `Rückgängig` geklickt ist: Deren Engine sendet das erst später.
+ */
+const joinRightAfterUndo = async (page: Page, browser: Browser, testInfo: TestInfo) => {
+  const undone = Promise.withResolvers<void>();
+  const joining = Promise.withResolvers<void>();
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage(async (message) => {
+      if ((JSON.parse(String(message)) as { type: string }).type === "auth") {
+        joining.resolve();
+        await undone.promise;
+      }
+      server.send(message);
+    });
+  });
+  const second = await context.newPage();
+  await signIn(second, credentialsFor(testInfo));
+  const errors = collectErrors(second);
+  await second.goto(page.url());
+  await joining.promise;
+  await button(page, "Rückgängig");
+  undone.resolve();
+  await expectEditorReady(second, errors);
+  return { page: second, errors };
+};
+
+/** Was in der Kopie jeder Seite steht: Ein Speichern hält genau die Kopie dessen, der speichert. */
+const copiesOf = async (pages: Page[], stored: () => Promise<string>) => {
+  const copies: string[] = [];
+  for (const page of pages) {
+    await page.bringToFront();
+    await save(page);
+    copies.push(await stored());
+  }
+  return copies;
+};
+
 for (const editor of [word, sheet, slides, pdf]) {
   test(`${editor.name}, wer direkt nach dem Rückgängig dazukommt, hat dasselbe Dokument`, async ({
     page,
     browser,
   }, testInfo) => {
-    const { errors, has } = await typedAndStored(editor, page, testInfo);
-    // Bens Engine meldet sich an, sobald Anna geklickt hat: Ihre sendet das Rückgängig erst später.
-    const undone = Promise.withResolvers<void>();
-    const joining = Promise.withResolvers<void>();
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    await context.routeWebSocket(/\/api\/collab\//, (socket) => {
-      const server = socket.connectToServer();
-      socket.onMessage(async (message) => {
-        if ((JSON.parse(String(message)) as { type: string }).type === "auth") {
-          joining.resolve();
-          await undone.promise;
-        }
-        server.send(message);
-      });
-    });
-    const ben = await context.newPage();
-    await signIn(ben, credentialsFor(testInfo));
-    const benErrors = collectErrors(ben);
-    await ben.goto(page.url());
-    await joining.promise;
-    await button(page, "Rückgängig");
-    undone.resolve();
-    await expectEditorReady(ben, benErrors);
+    const { errors, fileId } = await typedAndStored(editor, page, testInfo);
+    const ben = await joinRightAfterUndo(page, browser, testInfo);
+    for (const copy of await copiesOf([page, ben.page], () => editor.stored(page, fileId)))
+      expect(copy).not.toContain("Weg");
+    expect(engineErrors([...errors, ...ben.errors])).toEqual([]);
+  });
+}
 
-    // Ein Speichern hält genau die Kopie dessen, der speichert.
-    for (const someone of [page, ben]) {
-      await someone.bringToFront();
-      await save(someone);
-      expect(await has("Weg")).toBe(false);
-    }
-    expect(engineErrors([...errors, ...benErrors])).toEqual([]);
+for (const editor of [word, sheet]) {
+  test(`${editor.name}, wer nach einer gegangenen Person dazukommt, hat dasselbe Dokument`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    // Die letzte Änderung ist von Ben: Dann lässt das Relay niemanden warten (joining.ts waitsFor),
+    // weil Annas Engine nichts aus dem Protokoll zurücknimmt, auch wenn sie wieder allein ist.
+    const { errors, fileId, has } = await typedAndStored(editor, page, testInfo);
+    const ben = await openAs(browser, page.url(), testInfo);
+    await page.bringToFront();
+    await editor.type(page, "Neu");
+    await expectStored(page, () => has("Neu"));
+    await ben.page.bringToFront();
+    await editor.type(ben.page, "Q");
+    await expectStored(page, () => has("Q"));
+    await ben.page.close();
+
+    const carla = await joinRightAfterUndo(page, browser, testInfo);
+    const [annas, carlas] = await copiesOf([page, carla.page], () => editor.stored(page, fileId));
+    expect(carlas).toBe(annas);
+    expect(engineErrors([...errors, ...ben.errors, ...carla.errors])).toEqual([]);
   });
 }
 
