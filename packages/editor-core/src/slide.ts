@@ -188,7 +188,10 @@ const slideBinding: EditorBinding<
         // der nächsten weiter (word/Editor/Table.js MoveCursorRight).
         () => {
           const presentation = api.WordControl.m_oLogicDocument;
-          const content = presentation.GetCurrentController()?.getTargetDocContent();
+          const controller = presentation.GetCurrentController();
+          // Sind mehrere Zellen markiert, gibt es keinen Inhalt (common/Drawings/Format/GraphicFrame.js
+          // getDocContent); die Tabelle setzt den Cursor dann ans Ende der letzten markierten.
+          const content = controller?.getTargetDocContent() ?? controller?.getTargetDocContent(false, true);
           if (!content?.IsTextSelectionUse()) return;
           content.MoveCursorRight(false, false);
           presentation.Document_UpdateSelectionState();

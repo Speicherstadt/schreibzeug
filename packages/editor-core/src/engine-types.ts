@@ -901,8 +901,11 @@ export interface SlideEngineApi
     /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, and its cursor. */
     m_oLogicDocument: {
       GetCurrentController(): {
-        /** word/Editor/DocumentContent.js: a shape's text or a table's cell. */
-        getTargetDocContent(): {
+        /** word/Editor/DocumentContent.js: a shape's text or a table's cell; with `orTable` the table itself. */
+        getTargetDocContent(
+          updateHistory?: boolean,
+          orTable?: boolean,
+        ): {
           IsTextSelectionUse(): boolean;
           /** Without `addToSelect` a selection ends; false at the end of the content. */
           MoveCursorRight(addToSelect: boolean, word: boolean): boolean;
