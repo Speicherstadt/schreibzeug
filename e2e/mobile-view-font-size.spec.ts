@@ -98,7 +98,7 @@ const textBox = () => {
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
     ),
     "word/document.xml": part(
-      `<w:document ${NS}><w:body><w:p><w:r><w:drawing><wp:inline><wp:extent ${extent}/><wp:docPr id="1" name="Textfeld"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${extent}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:rPr><w:sz w:val="48"/></w:rPr><w:t>Text im Textfeld</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1134" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+      `<w:document ${NS}><w:body><w:p><w:r><w:drawing><wp:inline><wp:extent ${extent}/><wp:docPr id="1" name="Textfeld"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${extent}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent><w:p><w:pPr><w:rPr><w:sz w:val="48"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="48"/></w:rPr><w:t>Text im Textfeld</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1134" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
     ),
   });
 };
@@ -115,14 +115,24 @@ test.describe("in a text box on a phone", () => {
     await page.getByRole("link", { name: "textfeld.docx", exact: true }).click();
     await expectEditorReady(page, errors);
     await page.getByRole("button", { name: "Werkzeuge" }).click();
-    await page
-      .locator("iframe")
-      .first()
-      .click({ position: { x: 60, y: 40 } });
+    const tap = (y: number) =>
+      page
+        .locator("iframe")
+        .first()
+        .click({ position: { x: 60, y } });
+
+    await tap(48);
     await expect(size(page)).toHaveText("24");
     await page.keyboard.press("Control+a");
     await larger(page).click();
     await expect(size(page)).toHaveText("25");
-    expect(await storedSizes(page)).toContain(25);
+    expect(await storedSizes(page)).toEqual([25]);
+
+    // Auf dem Rand markiert der Tipp das Textfeld als Ganzes; dann ändert der Knopf allen Text darin.
+    await tap(39);
+    await expect(size(page)).toHaveText("25");
+    await smaller(page).click();
+    await expect(size(page)).toHaveText("24");
+    expect(await storedSizes(page)).toEqual([24]);
   });
 });

@@ -13,6 +13,26 @@ export type MobileViewCommands = {
   set: (on: boolean) => void;
 };
 
+/** word/Editor/Paragraph/ParaDrawing.js, a picture, shape, group or chart in the text. */
+type Drawing = {
+  IsPicture(): boolean;
+  IsShape(): boolean;
+  IsGroup(): boolean;
+  GetScaleCoefficient(): number;
+};
+
+/** word/Editor/Document.js `CDocument`, as far as it tells how much larger or smaller its view shows the text. */
+export type ScaledDocument = {
+  GetDocPosType(): number;
+  GetDrawingObjects(): { getTargetDocContent(): object | null; getMajorParaDrawing(): Drawing | null };
+  GetCurrentParagraph(
+    ignoreSelection: boolean,
+    returnSelected: false,
+    options: { FirstInSelection: true },
+  ): { getLayoutFontSizeCoefficient(): number } | null;
+  GetDocumentLayout(): { GetFontScale(): number };
+};
+
 /** The engine area in CSS pixels and the pixel density the engine draws at. */
 export type EngineScreen = { width: number; pixelRatio: number };
 
@@ -36,6 +56,41 @@ const READING = { fontSize: 22, width: 393, pixelRatio: 2 };
 export const readingFontSize = (sizes: readonly number[], { width, pixelRatio }: EngineScreen): number => {
   const wanted = (READING.fontSize * READING.width * READING.pixelRatio) / (width * pixelRatio);
   return sizes.reduce((best, size) => (Math.abs(size - wanted) < Math.abs(best - wanted) ? size : best));
+};
+
+/** docpostype_DrawingObjects (word/Editor/Document.js): the cursor is in a drawing or has selected one. */
+const IN_DRAWING = 3;
+
+/** The drawing selected as a whole, without a cursor in its text; told apart as in Document.js. */
+const selectedDrawing = (document: ScaledDocument): Drawing | null => {
+  const drawings = document.GetDrawingObjects();
+  return document.GetDocPosType() === IN_DRAWING && !drawings.getTargetDocContent()
+    ? drawings.getMajorParaDrawing()
+    : null;
+};
+
+/**
+ * How much larger or smaller than in the document the engine lays out the text at the cursor: by the
+ * view's scale (word/Editor/Layout/ReadView.js GetFontScale), in a text box by that of the drawing, which
+ * is fitted to the screen (word/Editor/Paragraph.js getLayoutFontSizeCoefficient), in a chart not at all.
+ */
+const textScale = (document: ScaledDocument): number => {
+  const drawing = selectedDrawing(document);
+  // For a picture the engine tells the text it stands in (CommonController.js getParagraphTextPr).
+  if (drawing && !drawing.IsPicture())
+    return drawing.IsShape() || drawing.IsGroup() ? drawing.GetScaleCoefficient() : 1;
+  const paragraph = document.GetCurrentParagraph(false, false, { FirstInSelection: true });
+  return paragraph?.getLayoutFontSizeCoefficient() ?? document.GetDocumentLayout().GetFontScale();
+};
+
+/**
+ * The font size in the document for the one the engine tells, which in the mobile view is the size on the
+ * screen (word/Editor/Run.js multiplies the scale in). Written back into the document that would change it.
+ */
+export const documentFontSize = (document: ScaledDocument, shown: number): number => {
+  const scale = textScale(document);
+  // The division leaves a rounding error, such as 23.999999999999996.
+  return scale === 1 ? shown : Math.round((shown / scale) * 100) / 100;
 };
 
 export const createMobileViewCommands = (

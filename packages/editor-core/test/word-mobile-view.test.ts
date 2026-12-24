@@ -29,6 +29,10 @@ const fakeApi = (reader = false) => {
         ReaderFontSizeCur: 2,
         m_oLogicDocument: {
           RecalculateAllAtOnce: () => calls.push("lay out"),
+          GetCurrentParagraph: () => null,
+          GetDocPosType: () => 0,
+          GetDrawingObjects: () => ({ getTargetDocContent: () => null, getMajorParaDrawing: () => null }),
+          GetDocumentLayout: () => ({ GetFontScale: () => 1 }),
           Get_MailMergedDocument: () => null,
           FieldsManager: { GetAllFieldsByType: () => [] },
         },
@@ -84,13 +88,35 @@ describe("mobile view", () => {
   });
 
   describe("the document's font size", () => {
-    /** The view scales the text by `view`, the paragraph at the cursor by `paragraph` (a text box has its own). */
-    const scaled = (view: number, paragraph: number | null) =>
-      ({
+    type Drawing = "picture" | "shape" | "group" | "chart";
+
+    /**
+     * The view scales the text by `view`, the paragraph at the cursor by `paragraph`, drawings by 0.5.
+     * `selected` is a drawing selected as a whole, `last` one that was selected before.
+     */
+    const scaled = (
+      view: number,
+      paragraph: number | null,
+      { selected, last }: { selected?: Drawing; last?: Drawing } = {},
+    ) => {
+      const kind = selected ?? last;
+      const drawing = kind && {
+        IsPicture: () => kind === "picture",
+        IsShape: () => kind === "shape",
+        IsGroup: () => kind === "group",
+        GetScaleCoefficient: () => 0.5,
+      };
+      return {
+        GetDocPosType: () => (selected ? 3 : 0),
+        GetDrawingObjects: () => ({
+          getTargetDocContent: () => null,
+          getMajorParaDrawing: () => drawing ?? null,
+        }),
         GetCurrentParagraph: () =>
           paragraph === null ? null : { getLayoutFontSizeCoefficient: () => paragraph },
         GetDocumentLayout: () => ({ GetFontScale: () => view }),
-      }) as const;
+      };
+    };
 
     it("takes the mobile view's scale out of what the engine tells", () => {
       expect(documentFontSize(scaled(1.375, 1.375), 15.125)).toBe(11);
@@ -99,6 +125,20 @@ describe("mobile view", () => {
 
     it("uses the scale of the text box the cursor is in", () => {
       expect(documentFontSize(scaled(1.375, 0.2083), 24 * 0.2083)).toBe(24);
+    });
+
+    it("uses the drawing's scale where a text box or a group is selected as a whole", () => {
+      expect(documentFontSize(scaled(1.375, 1.375, { selected: "shape" }), 12)).toBe(24);
+      expect(documentFontSize(scaled(1.375, 1.375, { selected: "group" }), 12)).toBe(24);
+    });
+
+    it("uses the text around a selected picture, and none for a chart, whose text is not scaled", () => {
+      expect(documentFontSize(scaled(1.375, 1.375, { selected: "picture" }), 15.125)).toBe(11);
+      expect(documentFontSize(scaled(1.375, 1.375, { selected: "chart" }), 10)).toBe(10);
+    });
+
+    it("forgets the drawing once the cursor is back in the text", () => {
+      expect(documentFontSize(scaled(1.375, 1.375, { last: "shape" }), 15.125)).toBe(11);
     });
 
     it("falls back to the view's scale where no paragraph is at the cursor", () => {

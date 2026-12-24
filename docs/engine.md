@@ -346,7 +346,9 @@ the width of the screen in a readable size, still editable, without rulers
 layout (`word/Editor/Layout/ReadView.js`, set without history), so the saved .docx stays
 as it is. PDF and printing need the pages: for them the engine returns to the pages, lays them out
 all at once (`RecalculateAllAtOnce`, as `asc_Print` does) and switches back to the mobile view.
-“View → Mobile view” turns it on on any screen. On a phone a presentation has its
+In this view the engine reports the font size as it is on the screen, not as it is in the document;
+`editor-core` takes the scale out again (`documentFontSize`), so the toolbar shows and changes the
+document's size. “View → Mobile view” turns it on on any screen. On a phone a presentation has its
 slide list below the slide (`thumbnails-position: bottom`) and its notes hidden until
 “View → Notes”, the way the mobile presentation editor of web-apps has it
 (`presentationeditor/mobile` `Main.jsx`).

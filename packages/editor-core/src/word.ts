@@ -47,7 +47,12 @@ import {
 } from "./view";
 import { createInsertCommands, type InsertCommands } from "./word-insert";
 import { createMailMergeCommands, type MailMergeCommands } from "./word-mail-merge";
-import { createMobileViewCommands, type MobileViewCommands, onPages } from "./word-mobile-view";
+import {
+  createMobileViewCommands,
+  documentFontSize,
+  type MobileViewCommands,
+  onPages,
+} from "./word-mobile-view";
 
 export type OpenWordOptions = OpenOptions;
 
@@ -158,7 +163,13 @@ const wordBinding: EditorBinding<
   },
   initialState: initialEditorState,
   reduce: (state, event) => reduceEditorState(state, event as EditorEvent),
-  events: (win) => stateEvents(win.AscCommon, win.Asc.c_oAscAsyncAction.Disconnect),
+  events: (win, api) => ({
+    ...stateEvents(win.AscCommon, win.Asc.c_oAscAsyncAction.Disconnect),
+    asc_onFontSize: (value) =>
+      Number.isFinite(value)
+        ? { type: "fontSize", value: documentFontSize(api.WordControl.m_oLogicDocument, value) }
+        : null,
+  }),
   setup: ({ win, api, store, dispatch, options }) => {
     const focusEngine = () => {
       win.focus();
