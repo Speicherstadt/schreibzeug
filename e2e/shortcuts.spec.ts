@@ -226,25 +226,10 @@ test.describe("PDF", () => {
     const { errors, fileId } = await open(page, testInfo, "formular.pdf");
     const toolbar = page.getByRole("toolbar", { name: "PDF-Werkzeuge" });
     await toolbar.getByRole("button", { name: "Textfeld", exact: true }).click();
-    // Das neue Textfeld liegt in der Mitte der sichtbaren Seite; ein Doppelklick beginnt zu tippen.
-    const [x, y] = await (await engineFrame(page)).evaluate(() => {
-      type Annotation = { IsFreeText(): boolean; GetRect(): [number, number, number, number] };
-      const { editor } = (
-        window as unknown as {
-          Asc: {
-            editor: {
-              getPDFDoc(): { Viewer: { pagesInfo: { pages: Array<{ annots: Annotation[] }> } } };
-            };
-          };
-        }
-      ).Asc;
-      const box = editor.getPDFDoc().Viewer.pagesInfo.pages[0]?.annots.find((annot) => annot.IsFreeText());
-      if (!box) throw new Error("No text box.");
-      const [left, top, right, bottom] = box.GetRect();
-      return [(left + right) / 2, 842 - (top + bottom) / 2] as const;
-    });
-    await clickPage(page, x, y);
-    await clickPage(page, x, y);
+    // Es liegt mitten im sichtbaren Teil der Seite (pdf/src/document.js AddFreeTextAnnot); der Klick
+    // hinein gibt der Engine die Tasten.
+    const box = await frameBox(page);
+    await page.mouse.click(box.x + 200 + (box.width - 180 - 40 - 14) / 2, box.y + 10 + box.height / 2);
     await page.keyboard.type("Notiz");
     await page.keyboard.press("Control+A");
     await page.keyboard.press("Control+B");
