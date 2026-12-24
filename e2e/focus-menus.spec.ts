@@ -12,7 +12,7 @@ import {
   storedXml,
   upload,
 } from "./app";
-import { partXml } from "./docx";
+import { paragraphTexts, partXml } from "./docx";
 import { formulaBar, goTo } from "./sheet";
 
 /**
@@ -335,6 +335,20 @@ test.describe("around the document, with the mouse", () => {
     await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
     await save(page);
     await expectTypingInDocument(page, fileId, "Zwei");
+  });
+
+  test("no key typed right after the click on “Speichern” is lost", async ({ page }, testInfo) => {
+    const fileId = await open(page, testInfo, "hello.docx");
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("Start ");
+    const button = await page.getByRole("button", { name: "Speichern", exact: true }).boundingBox();
+    if (!button) throw new Error("The save button is not visible.");
+    // Ohne zu warten: Während die Engine die Datei schreibt, steht die Seite, und die Tasten stauen sich.
+    await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+    await page.keyboard.type("Eins zwei");
+    await expect
+      .poll(async () => paragraphTexts(await storedXml(page, fileId)).at(-1), { timeout: 30_000 })
+      .toContain("Start Eins zwei");
   });
 
   test("a comment sent and the comments closed lead back into the text", async ({ page }, testInfo) => {
