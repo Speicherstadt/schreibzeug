@@ -263,7 +263,6 @@ describe("pages between files", () => {
       },
       MergePagesBinary: (position: number, pdf: Uint8Array) =>
         actions.push(["MergePagesBinary", position, pdf]),
-      Viewer: { IsOpenAnnotsInProgress: false },
     };
     const { api } = fakeApi({ getPDFDoc: doc, getCurrentPage: 1, getCountPages: 4 });
     const pages = createPageCommands(fakeWindow(), api);

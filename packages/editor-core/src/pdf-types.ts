@@ -65,6 +65,29 @@ export interface PdfAnnotation {
   SetInkPoints(paths: number[][]): void;
 }
 
+/** Eine Anmerkung, wie sie in der Datei steht (drawingfile.wasm `getAnnotationsInfo`; pdf-replies.ts). */
+export interface PdfAnnotationInfo {
+  /** `ANNOTATIONS_TYPES` */
+  type: number;
+  /** `i` ist die Nummer der Anmerkung in der Datei. */
+  AP: { i: number };
+  /** Die Nummer der Anmerkung, auf die sie sich bezieht (`IRT`). */
+  RefTo?: number | undefined;
+  /** `TEXT_ANNOT_STATE_MODEL` */
+  StateModel?: number;
+}
+
+/** Millisekunden seit 1970, auch als Text, oder ein Datum, wie es in der Datei steht („D:2026…“). */
+export type PdfNoteTime = string | number | undefined;
+
+/** pdf/src/annotations/text.js, base.js: die Datumsangaben einer Notiz oder Antwort. */
+export interface PdfNote {
+  SetCreationDate(time: PdfNoteTime): void;
+  SetModDate(time: PdfNoteTime): void;
+  /** Mit `true` so, wie es in die Datei kommt. */
+  GetModDate(forFile?: boolean): string | undefined;
+}
+
 /** pdf/src/annotations/base.js: eine Anmerkung, auf die geantwortet wurde (pdf-replies.ts). */
 export interface PdfAnswered {
   GetContents(): string | null | undefined;
@@ -80,8 +103,6 @@ export interface PdfViewer {
   /** The part of the page in view, as fractions of its width and height. */
   getViewingRect(page: number): { x: number; y: number; r: number; b: number };
   file: PdfFile;
-  /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
-  IsOpenAnnotsInProgress: boolean;
 }
 
 /** pdf/src/file.js `CFile`: the file as drawingfile.wasm reads it. */
@@ -216,7 +237,7 @@ export interface PdfWindow extends EngineWindow {
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
   AscPDF: {
     ANNOTATIONS_TYPES: Record<
-      "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
+      "Text" | "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
       number
     >;
     /** pdf/src/defines.js */
@@ -226,6 +247,16 @@ export interface PdfWindow extends EngineWindow {
     FREE_TEXT_INTENT_TYPE: { freeText: number };
     /** pdf/src/annotations/base.js: ein Datum der Datei („D:2026…“); null, wenn es nicht zu lesen ist. */
     ParsePDFDate(date: string | undefined): { getTime(): number | undefined } | null;
+    /** pdf/src/annotations/text.js: der Prüfstatus einer Notiz, in der Datei selbst eine Antwort. */
+    TEXT_ANNOT_STATE_MODEL: { Review: number };
+    /** pdf/src/annotations/text.js: Notiz und Antwort. */
+    CAnnotationText: { prototype: PdfNote };
+    CPDFDoc: {
+      prototype: {
+        /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
+        private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): unknown;
+      };
+    };
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
     ReadAnnotReplyJSON(answered: PdfAnswered, reply: object): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */

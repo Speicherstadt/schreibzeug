@@ -29,9 +29,11 @@ the click and does not hold the save back. “File → Download” downloads thi
 “Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
 
-Notes from other programs may lack a date or, when someone replied to a marker, its text; both are
-optional in a PDF. The engine stopped reading the notes there, so `src/pdf-replies.ts` fills the gap while it
-opens the file (`pdf/src/document.js` `ReadAnnotReplyJSON`); `e2e/pdf-foreign-replies.spec.ts` checks it.
+In a PDF from another program, a note or reply may lack its date, a marker someone replied to its text, and a
+reply may answer another reply; all of this is allowed. The engine stopped reading the notes at the first gap,
+and it left out replies to replies and deleted them from the file on the next save. `src/pdf-replies.ts` puts
+the replies in order and leaves gaps empty (`pdf/src/document.js` `private_AddAnnotsByInfo`,
+`ReadAnnotReplyJSON`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
 ## Annotating, not designing { #commenting-not-designing }
 

@@ -191,31 +191,33 @@ const withUndatedReply = async (): Promise<Uint8Array> => {
   return pdf.save({ useObjectStreams: false });
 };
 
-test("someone else's new note is in the list, also after appending a PDF with a reply without a date", async ({
-  page,
-  browser,
-}, testInfo) => {
-  const errors = collectErrors(page);
-  await openOwnFolder(page, testInfo);
-  await upload(page, formular, "formular.pdf");
-  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
-  await expectEditorReady(page, errors);
-  const ben = await openAs(browser, page.url(), testInfo);
-  const writeNote = async (who: Page, text: string) => {
-    const tools = who.getByRole("toolbar", { name: "PDF-Werkzeuge" });
-    await tools.getByRole("button", { name: "Notiz", exact: true }).click();
-    await who.getByLabel("Notiz zur Seite").fill(text);
-    await who.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
-  };
+for (const how of ["opening", "appending"])
+  test(`someone else's new note is in the list, also after ${how} a PDF with a reply without a date`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const undated = testInfo.outputPath("ohne-datum.pdf");
+    await writeFile(undated, await withUndatedReply());
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    const [path, name] = how === "opening" ? [undated, "ohne-datum.pdf"] : [formular, "formular.pdf"];
+    await upload(page, path, name);
+    await page.getByRole("link", { name, exact: true }).click();
+    await expectEditorReady(page, errors);
+    const ben = await openAs(browser, page.url(), testInfo);
+    if (how === "appending") {
+      await page.getByTestId("append-pdf-input").setInputFiles(undated);
+      for (const who of [page, ben.page]) await expect(who.getByTestId("pdf-position")).toHaveText(/von 3$/);
+    }
 
-  const undated = testInfo.outputPath("ohne-datum.pdf");
-  await writeFile(undated, await withUndatedReply());
-  await page.getByTestId("append-pdf-input").setInputFiles(undated);
-  await expect(page.getByTestId("pdf-position")).toHaveText(/von 3$/);
-  // Erst nach Annas nächster Änderung überträgt die Engine wieder: Der Abbruch hat sie aufgehalten.
-  await writeNote(page, "Von Anna");
-  await expect(ben.page.getByTestId("pdf-position")).toHaveText(/von 3$/);
-  await writeNote(ben.page, "Von Ben");
-  await expect(ben.page.getByRole("article").getByText("Von Ben")).toBeVisible();
-  await expect(page.getByRole("article").getByText("Von Ben")).toBeVisible();
-});
+    await page.getByRole("button", { name: "Kommentare", exact: true }).click();
+    const tools = ben.page.getByRole("toolbar", { name: "PDF-Werkzeuge" });
+    await tools.getByRole("button", { name: "Notiz", exact: true }).click();
+    await ben.page.getByLabel("Notiz zur Seite").fill("Von Ben");
+    await ben.page
+      .getByRole("complementary")
+      .getByRole("button", { name: "Kommentieren", exact: true })
+      .click();
+    for (const who of [ben.page, page])
+      await expect(who.getByRole("article").getByText("Von Ben")).toBeVisible();
+  });
