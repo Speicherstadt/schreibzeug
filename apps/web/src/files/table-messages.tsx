@@ -15,7 +15,7 @@ type Failure = { text: string; id: number };
 export const useTableMessages = (
   shown: readonly FileNode[],
   body: RefObject<HTMLElement | null>,
-  empty: RefObject<HTMLElement | null>,
+  emptyNote: RefObject<HTMLElement | null>,
 ) => {
   const [notice, announce] = useNotice<Notice>();
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -29,12 +29,12 @@ export const useTableMessages = (
     if (!lost) return;
     // Es war der letzte Eintrag: weiter bei dem, was statt der Tabelle dasteht, nicht oben auf der Seite.
     if (!leaving.next) {
-      empty.current?.focus();
+      emptyNote.current?.focus();
       return;
     }
     const row = body.current?.querySelector(`tr[data-id="${leaving.next}"]`);
     row?.querySelector<HTMLElement>("a, button")?.focus();
-  }, [leaving, shown, body, empty]);
+  }, [leaving, shown, body, emptyNote]);
 
   const context: TableContext = {
     announce: (next) => {

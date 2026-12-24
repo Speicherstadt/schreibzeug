@@ -81,8 +81,9 @@ Ctrl+Alt+Z, that F6 leads out of a document and a spreadsheet and back again, an
 one Tab stop. The other end-to-end tests find elements the way a screen reader does, by role and
 name.
 
-`apps/web/theme.test.ts` works out the contrast of the colour for errors on every surface it
-appears on, light and dark, and allows no Tailwind `red-*` class in the components.
+`apps/web/theme.test.ts` works out the contrast of the colours for errors and warnings on every
+surface they appear on, light and dark, the desktop app's start page included, and allows no Tailwind
+`red-*` or `amber-*` class in the components.
 
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.

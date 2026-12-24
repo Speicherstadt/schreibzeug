@@ -284,7 +284,7 @@ is left (`src/files/storage.ts`, `src/disk.ts`):
   it: they share the drive.
 - `uploadLimit`: `SCHREIBZEUG_MAX_UPLOAD_MB` in bytes.
 
-The app shows it at the bottom of the navigation (a bar that turns yellow from 80 % and red from 95 %, like
+The app shows it at the bottom of the navigation (a bar that turns to the warning colour from 80 % and red from 95 %, like
 Kontext's mailbox ring, and what the user's files take up) and in the
 settings, split as above (`apps/web/src/storage`,
 `apps/web/src/settings/storage-section.tsx`). With less than 1 GB free, or less than the
