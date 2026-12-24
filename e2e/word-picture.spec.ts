@@ -1,12 +1,15 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import {
   collectErrors,
+  credentialsFor,
+  expectEditorReady,
   insertImageFromMenu,
   openDocument,
   openFileId,
   openOwnFolder,
   save,
+  signIn,
   storedXml,
   upload,
 } from "./app";
@@ -117,3 +120,76 @@ test("typing after a picture in a text box stays in the text box", async ({ page
     "Neu",
   ]);
 });
+
+/** Eine zweite Person im selben Dokument; `hold` hält an, was sie schickt, nur nicht die Bitte um Sperren. */
+const openTogether = async (browser: Browser, url: string, testInfo: TestInfo) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const held: (() => void)[] = [];
+  const line = { isSlow: false };
+  await context.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (line.isSlow && !String(message).includes("getLock")) held.push(() => server.send(message));
+      else server.send(message);
+    });
+  });
+  const ben = await context.newPage();
+  await signIn(ben, credentialsFor(testInfo));
+  await ben.goto(url);
+  await expectEditorReady(ben, collectErrors(ben));
+  const hold = () => {
+    line.isSlow = true;
+  };
+  const release = () => {
+    line.isSlow = false;
+    for (const send of held.splice(0)) send();
+  };
+  return { ben, hold, release };
+};
+
+/** word/Editor/Document.js: Absätze mit Umbrüchen; ob jemand anderes den ersten gesperrt hat. */
+const engineState = (page: Page): Promise<{ texts: string[]; isLocked: boolean }> =>
+  frame(page)
+    .contentFrame()
+    .locator("body")
+    .evaluate(() => {
+      type Paragraph = { GetText(): string; Lock: { Is_Locked(): boolean } };
+      const { editor } = window as unknown as {
+        editor: { WordControl: { m_oLogicDocument: { Content: Paragraph[] } } };
+      };
+      const { Content } = editor.WordControl.m_oLogicDocument;
+      return {
+        texts: Content.map((paragraph) => paragraph.GetText().replace(/\r?\n$/, "")),
+        isLocked: Content[0]?.Lock.Is_Locked() ?? false,
+      };
+    });
+
+test("a line break after a picture reaches the other person", async ({ page, browser }, testInfo) => {
+  await openWithPicture(page, testInfo);
+  const { ben } = await openTogether(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await page.keyboard.press("Shift+Enter");
+  await expect.poll(async () => (await engineState(ben)).texts).toEqual(["Hallo Schreibzeug\r", SECOND]);
+  expect((await engineState(page)).texts).toEqual(["Hallo Schreibzeug\r", SECOND]);
+});
+
+for (const key of ["Shift+Enter", "Control+Shift+Space"]) {
+  test(`${key} on a picture leaves a paragraph alone that someone else has locked`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await openWithPicture(page, testInfo);
+    const { ben, hold, release } = await openTogether(browser, page.url(), testInfo);
+    await frame(ben).click({ position: { x: 640, y: 210 } });
+    await ben.keyboard.press("Control+Home");
+    hold();
+    await ben.keyboard.press("Enter");
+    await expect.poll(async () => (await engineState(page)).isLocked, { intervals: [50] }).toBe(true);
+    await page.bringToFront();
+    expect(await selectedPictures(page)).toBe(1);
+    await page.keyboard.press(key);
+    expect((await engineState(page)).texts).toEqual(["Hallo Schreibzeug", SECOND]);
+    release();
+    await expect.poll(async () => (await engineState(page)).texts).toEqual(["", "Hallo Schreibzeug", SECOND]);
+  });
+}
