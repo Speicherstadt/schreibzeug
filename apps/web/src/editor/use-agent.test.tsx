@@ -8,20 +8,25 @@ import { type AgentDeps, useAgent } from "./use-agent";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const files = { agentUrl: () => "ws://test/agent", info: { mode: "server" } } as unknown as Files;
+const files = {
+  agentUrl: (fileId: string, userId: string) => `ws://test/agent/${fileId}?user=${userId}`,
+  info: { mode: "server" },
+} as unknown as Files;
 
 /** Der WebSocket zum Server: Der Test gibt Aufträge hinein und liest die Antworten. */
 class TestSocket {
   static readonly OPEN = 1;
   static current: TestSocket;
   static opened = 0;
+  static urls: string[] = [];
   readyState = TestSocket.OPEN;
   onmessage: ((event: { data: string }) => Promise<void>) | null = null;
   onopen: (() => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
   replies: unknown[] = [];
-  constructor() {
+  constructor(url: string) {
     TestSocket.current = this;
+    TestSocket.urls.push(url);
     TestSocket.opened += 1;
   }
   send(text: string) {
@@ -81,10 +86,10 @@ const Open = ({ matches, modified, connected, save = async () => false, onReplac
   );
 };
 
-const open = (document: OpenDocument) =>
+const open = (document: OpenDocument, id = "anna") =>
   act(async () =>
     root.render(
-      <UserProvider user={{ id: "anna", name: "Anna", email: "anna@example.org" }}>
+      <UserProvider user={{ id, name: id, email: `${id}@example.org` }}>
         <FilesProvider files={files}>
           <Open {...document} />
         </FilesProvider>
@@ -115,6 +120,7 @@ const replyTo = async (document: OpenDocument) => {
 beforeEach(() => {
   vi.stubGlobal("WebSocket", TestSocket);
   TestSocket.opened = 0;
+  TestSocket.urls = [];
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -377,5 +383,20 @@ describe("the tab's connection", () => {
     await act(async () => root.render(null));
     await wait(60_000);
     expect(TestSocket.opened).toBe(1);
+  });
+});
+
+describe("the person the consent is from", () => {
+  it("stays the one who opened the document when the app learns of someone else", async () => {
+    vi.useFakeTimers();
+    try {
+      await open({ matches: 1, modified: false });
+      await open({ matches: 1, modified: false }, "ben");
+      TestSocket.current.onclose?.({ code: 1006 });
+      await act(async () => vi.advanceTimersByTime(30_000));
+      expect(TestSocket.urls).toEqual(["ws://test/agent/datei?user=anna", "ws://test/agent/datei?user=anna"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
