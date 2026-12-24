@@ -605,3 +605,41 @@ test("selecting all in a text box waits for what was typed before", async ({ pag
   release();
   await expect.poll(() => textBox(page)).toBe(`${title}ab`);
 });
+
+test("Enter stays although the other person asked for a lock while the page saved", async ({
+  page,
+  browser,
+}, testInfo) => {
+  // Eine langsame Leitung: Ab dem Speichern hält sie an, was diese Seite schickt, bis zur Freigabe.
+  const line = { slow: false, held: [] as (() => void)[], got: 0 };
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const { type } = JSON.parse(String(message)) as { type: string };
+      if (line.held.length || (line.slow && type === "saveChanges"))
+        line.held.push(() => server.send(message));
+      else server.send(message);
+    });
+    server.onMessage((message) => {
+      if ((JSON.parse(String(message)) as { type: string }).type === "getLock") line.got += 1;
+      socket.send(message);
+    });
+  });
+  const { ben } = await openTogether(page, browser, testInfo);
+  line.slow = true;
+  await page.keyboard.type("A");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => line.held.length).toBeGreaterThan(0);
+  // Bens Frage: Die Antwort nennt alle Sperren, auch Annas, die ihr Speichern gerade zurückgibt.
+  const before = line.got;
+  await ben.keyboard.press("Enter");
+  await expect.poll(() => line.got).toBeGreaterThan(before);
+  line.slow = false;
+  for (const send of line.held.splice(0)) send();
+  await expect.poll(async () => (await paragraphs(ben))[0]).toBe("A");
+  await page.keyboard.press("Home");
+  await page.keyboard.type("B");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("C");
+  await expectText(page, ben, ["A", "B", "CHallo Schreibzeug"]);
+});

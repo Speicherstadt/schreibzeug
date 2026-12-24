@@ -277,6 +277,19 @@ describe("collaboration session", () => {
     expect(session.locks).toEqual({});
   });
 
+  it("gives a saved lock back to its holder too, before the save ends", () => {
+    // Ben's question carried Anna's lock to her after her save had dropped it (docscoapi.js saveChanges).
+    const { log } = run([
+      ["a", auth("anna")],
+      ["b", auth("ben")],
+      ["a", { type: "getLock", block: ["p1"] }],
+      ["b", { type: "getLock", block: ["p2"] }],
+      ["a", { type: "saveChanges", changes: '["c1"]', endSaveChanges: true, releaseLocks: true }],
+    ]);
+    expect(types(log[4]?.out ?? [])).toEqual(["others:saveChanges", "self:releaseLock", "self:unSaveLock"]);
+    expect(log[4]?.out[1]?.message).toMatchObject({ locks: [{ block: "p1", user: "anna1" }] });
+  });
+
   it("passes cursors on to the others", () => {
     const { log } = run([
       ["a", auth("anna")],
