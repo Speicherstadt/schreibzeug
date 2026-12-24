@@ -66,7 +66,9 @@ The words around the text (“selected”, “empty cell”, “slide”) follow
 
 `e2e/accessibility.spec.ts` checks sign-in, the file list, the search and every editor (document,
 spreadsheet, presentation, note) with [axe-core](https://github.com/dequelabs/axe-core) against the
-WCAG 2.2 AA rules, light and dark; a single violation makes it fail. It also goes through the
+WCAG 2.2 AA rules, light and dark; a single violation makes it fail. Every axe
+check of the interface goes through `e2e/axe.ts`, which waits until animations have ended and has
+open dialogs judged as they are displayed. The spec also goes through the
 menu bar with the keyboard and checks that screen reader support reads out a selection in
 German, is remembered and responds to Ctrl+Alt+Z, that F6 leads out of a document and a
 spreadsheet and back again, and that a toolbar is one Tab stop. The
