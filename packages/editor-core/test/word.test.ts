@@ -103,6 +103,13 @@ describe("openWordDocument in a shared session", () => {
     expect(typeof engine.window.io).toBe("function");
   });
 
+  it("says with a save who saves: the id of the last join the relay accepted", async () => {
+    const { relay, editor } = await openShared();
+    relay.relay({ type: "auth", result: 1, sessionId: "id-1" });
+    relay.relay({ type: "auth", result: 1, sessionId: "id-2" });
+    expect((await editor.save()).session).toMatchObject({ member: "id-2" });
+  });
+
   it("follows the change log and says which session a save comes from and how much it holds", async () => {
     const { relay, editor } = await openShared();
     relay.relay({ type: "authChanges", changes: ["a", "b"] });

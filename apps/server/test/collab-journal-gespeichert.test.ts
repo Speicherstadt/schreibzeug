@@ -314,6 +314,40 @@ describe("eine verlassene Sitzung ohne Neustart", () => {
     expect(s.hub.begin(file, { ...save, index: 0 })).toBe(false);
   });
 
+  it("nimmt ein Speichern an, während dessen die Verbindung kurz weg war und wiederkam", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    const ben = await s.join(file, BEN);
+    s.hub.message(anna.id, change(["a1"]));
+    // Annas Editor nennt die Kennung vom Beginn des Speicherns; Umwandeln und Hochladen dauern.
+    const save = { baseVersion: 5, index: 1, key: anna.key, member: anna.id };
+    s.hub.close(anna.id);
+    const back = await s.comeBack(file, ANNA, anna.id);
+    s.hub.message(ben.id, change(["b1"]));
+    expect(last(back.messages, "saveChanges")).toMatchObject({ syncChangesIndex: 2 });
+    expect(s.hub.begin(file, save)).toBe(true);
+  });
+
+  it("nimmt es auch an, wenn dazwischen der Server neu startete", async () => {
+    const { file, anna, save } = await savedSession();
+    s.restart();
+    await s.comeBack(file, ANNA, anna.id);
+    expect(s.hub.begin(file, { ...save, member: anna.id })).toBe(true);
+  });
+
+  it("speichert die Kopie aus einer Sitzung, die er nicht mehr kennt, wie lang das neue Protokoll auch ist", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a1"]));
+    s.hub.close(anna.id);
+    s.fire();
+    const ben = await s.join(file, BEN);
+    expect(ben.key).not.toBe(anna.key);
+    s.hub.message(ben.id, change(["b1", "b2"]));
+    // Annas Kopie ist die einzige ihrer Änderungen, und ihr Index zählt in einem anderen Protokoll.
+    expect(s.hub.begin(file, { baseVersion: 5, index: 1, key: anna.key, member: anna.id })).toBe(true);
+  });
+
   it("schickt einer Engine, die sich mit „close“ abmeldet, keine Änderungen mehr", async () => {
     const { file, anna, ben } = await savedSession();
     // docscoapi.js `_onDrop` → `disconnect`: Die Engine meldet sich ab, der Socket bleibt offen.

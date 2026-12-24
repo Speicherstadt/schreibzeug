@@ -12,11 +12,12 @@ const editor = {
   save: async () => ({ bytes: new Uint8Array(), seen: 0 }),
   markSaved: () => {},
 } as unknown as OpenedDocument<CoreState>;
+const busy = vi.fn(() => false);
 let saving: ReturnType<typeof useDocumentSave>;
 
 const Probe = ({ connected, ...given }: { connected: boolean; modified?: boolean; ended?: boolean }) => {
   const document = { ...initialCoreState.document, connected, ...given };
-  saving = useDocumentSave(editor, { ...initialCoreState, status: "ready", document }, store);
+  saving = useDocumentSave(editor, { ...initialCoreState, status: "ready", document }, store, false, busy);
   return null;
 };
 
@@ -57,11 +58,15 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
   // Nicht gesendeter Text hält `modified` auch nach dem Speichern wahr.
   const show = (ended: boolean, connected = true) =>
     act(async () => root.render(<Probe connected={connected} modified ended={ended} />));
-  const wait = () => act(async () => vi.advanceTimersByTimeAsync(60_000));
+  // In Schritten, damit React dazwischen rendert und eine Schleife auffiele.
+  const wait = async () => {
+    for (let s = 0; s < 60; s += 1) await act(async () => vi.advanceTimersByTimeAsync(1_000));
+  };
 
   beforeEach(() => {
     vi.useFakeTimers();
     store.mockReset();
+    busy.mockReset().mockReturnValue(false);
     root = createRoot(document.createElement("div"));
   });
   afterEach(async () => {
@@ -77,7 +82,8 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
     expect(saving.finished).toBe(true);
     await show(true);
     await wait();
-    expect(await act(() => saving.save())).toBe(false);
+    // Es ist gespeichert, also sagt es das auch, ohne noch einmal zu speichern (archive.ts fragt danach).
+    expect(await act(() => saving.save())).toBe(true);
     expect(store).toHaveBeenCalledTimes(1);
   });
 
@@ -103,5 +109,24 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
     expect(store).toHaveBeenCalledTimes(2);
     expect(saving.finished).toBe(true);
     expect(saving.failure).toBeNull();
+  });
+
+  it("speichert nur einmal, wenn die Engine sich erst während des Bearbeitens endgültig trennt", async () => {
+    store.mockResolvedValue(undefined);
+    await show(false);
+    await show(true);
+    await wait();
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(saving.finished).toBe(true);
+  });
+
+  it("fragt nicht pausenlos, ob das Textfeld verlassen ist", async () => {
+    busy.mockReturnValue(true);
+    await show(true);
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(busy.mock.calls.length).toBeLessThanOrEqual(4);
+    busy.mockReturnValue(false);
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    expect(store).toHaveBeenCalledTimes(1);
   });
 });
