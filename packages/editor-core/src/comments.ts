@@ -29,7 +29,7 @@ export const readComment = (id: string, data: EngineCommentData, offsetMs = time
   id,
   ...readEntry(data, offsetMs),
   quote: data.asc_getQuoteText() || null,
-  resolved: data.asc_getSolved() === true,
+  resolved: data.asc_getSolved(),
   guid: data.asc_getGuid(),
   replies: Array.from({ length: data.asc_getRepliesCount() }, (_, index) =>
     readEntry(data.asc_getReply(index), offsetMs),

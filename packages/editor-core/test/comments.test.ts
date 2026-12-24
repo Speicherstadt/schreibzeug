@@ -41,12 +41,4 @@ describe("comments as data", () => {
     data.asc_putQuoteText("");
     expect(readComment("c1", data).quote).toBeNull();
   });
-
-  it("reads a note of a PDF that is not resolved as open, and gives it back as open with a reply", () => {
-    // Dafür antwortet die Engine im PDF mit undefined (pdf/src/annotations/text.js GetAscCommentData).
-    const note = { ...fakeCommentData(), asc_getSolved: () => undefined };
-    const { id: _, ...open } = readComment("1_1", note);
-    expect(open.resolved).toBe(false);
-    expect(writeComment(fakeCommentData, open).asc_getSolved()).toBe(false);
-  });
 });

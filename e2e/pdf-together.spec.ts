@@ -110,7 +110,16 @@ test("a reply to a note leaves it open for everyone, until someone marks it as r
   await expect(note(ben.page)).toContainText("Ich frage nach");
   for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
 
-  // Auch in der Datei: Wer sie neu öffnet, sieht die Notiz offen.
+  // Auch wenn jemand die Antwort oder das Erledigen zurücknimmt, ist sie bei beiden offen.
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  await expect(note(ben.page)).not.toContainText("Ich frage nach");
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
+  await noteAction(page, "Als erledigt markieren").click();
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("");
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
+
+  // Und für wen, der dazukommt: Das Relay spielt ihm den Verlauf noch einmal ab.
   await save(page);
   await page.reload();
   await expectEditorReady(page, errors);

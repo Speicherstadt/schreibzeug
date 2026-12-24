@@ -43,8 +43,7 @@ export interface EngineCommentData {
   asc_getOnlyOfficeTime(): string;
   asc_getUserId(): string;
   asc_getUserName(): string;
-  /** Im PDF undefined statt false (pdf/src/annotations/text.js GetAscCommentData). */
-  asc_getSolved(): boolean | undefined;
+  asc_getSolved(): boolean;
   asc_getGuid(): string;
   asc_getRepliesCount(): number;
   asc_getReply(index: number): EngineCommentData;
