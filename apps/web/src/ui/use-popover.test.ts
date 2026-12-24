@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shiftIntoView } from "./menu-bar";
+import { shiftIntoView } from "./use-popover";
 
 describe("shiftIntoView", () => {
   it("leaves a menu that fits where it is", () => {

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { type MenuItem, MenuList } from "../ui/menu";
-import { popoverPanel, usePopover } from "../ui/use-popover";
+import { keepInWindow, popoverPanel, usePopover } from "../ui/use-popover";
 
 const GRID = { columns: 8, rows: 6 };
 
@@ -87,7 +87,7 @@ export const TableMenu = ({ inTable, disabled, commands }: TableMenuProps) => {
         <Table size={16} />
       </Button>
       {open && (
-        <div data-panel className={popoverPanel}>
+        <div ref={keepInWindow} data-panel className={popoverPanel}>
           {inTable ? (
             <MenuList
               label={m.table_menu_edit_table()}

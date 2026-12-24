@@ -2,7 +2,7 @@ import type { TextColor } from "@schreibzeug/editor-core";
 import { Baseline, Check, Highlighter, PaintBucket } from "lucide-react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
-import { popoverPanel, usePopover } from "../ui/use-popover";
+import { keepInWindow, popoverPanel, usePopover } from "../ui/use-popover";
 
 /** Word's ten standard colours, so a colour picked here is one Word users know. */
 const COLORS: Array<{ value: string; name: string }> = [
@@ -90,7 +90,7 @@ export const ColorPicker = ({ color, disabled, onPick, target = "text" }: ColorP
         />
       </Button>
       {open && (
-        <fieldset data-panel className={popoverPanel}>
+        <fieldset ref={keepInWindow} data-panel className={popoverPanel}>
           <legend className="sr-only">{palette}</legend>
           <button
             type="button"

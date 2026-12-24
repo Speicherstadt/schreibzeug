@@ -2,7 +2,7 @@ import { Check } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, type ButtonProps, TOUCH_SIZE } from "./button";
 import { moveFocus } from "./menu-keys";
-import { popoverPanel, usePopover } from "./use-popover";
+import { keepInWindow, popoverPanel, usePopover } from "./use-popover";
 
 export type MenuItem = {
   label: string;
@@ -148,6 +148,7 @@ const useUpwards = (open: boolean, up: boolean) => {
       setFlipped(false);
       return;
     }
+    keepInWindow(panel.current);
     const box = panel.current?.getBoundingClientRect();
     const button = panel.current?.parentElement?.getBoundingClientRect();
     if (box && button && box.bottom > window.innerHeight && button.top - box.height > 0) setFlipped(true);
