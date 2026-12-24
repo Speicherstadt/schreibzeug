@@ -269,8 +269,15 @@ waits for the `unSaveLock`. On its own the engine sends only one to two seconds 
 version would then hold changes the log does not count yet, and the same content would be saved
 again right after. A PDF field being typed into is taken over first, as saving does anyway. The save
 does not wait if the connection is lost, if the engine cannot send right now (a dialog is open), or
-while someone is typing into a cell, which sending would close. If the relay does not answer within
-two seconds, it saves anyway.
+while someone is typing into a cell, which sending would close.
+
+What others change meanwhile is in the log before the engine has applied it. So the save also waits
+until it has (`_haveOtherChanges`), and then names in `x-schreibzeug-session-save` only the changes its
+copy surely holds (`heldIndex` in `session-progress.ts`); with a cell open for typing that can be fewer
+than the log has. Then the log stays ahead, and someone saves again. All of this takes two seconds at
+most. If the relay does not answer by then, it saves anyway and goes on saving, but slowly, after
+fifteen seconds: until the relay answers, the engine does not always tell whether something new came
+after the copy.
 
 ### Undo after a save { #undo-after-a-save }
 

@@ -7,9 +7,11 @@ const setup = () => {
   const api = {
     canSave: true,
     unsent: true,
+    others: false,
     refuses: false,
     sends: 0,
     _haveChanges: () => api.unsent,
+    _haveOtherChanges: () => api.others,
     asc_Save: (_isAutoSave: boolean) => {
       if (!api.canSave || api.refuses) return false;
       api.canSave = false;
@@ -117,6 +119,29 @@ describe("sendPending", () => {
     relay("saveLock", { saveLock: true });
     await settle();
     expect(sending).toEqual({ done: true, answered: true });
+  });
+
+  it("wartet auch, bis die Engine übernommen hat, was dabei von anderen kam", async () => {
+    // Erst nach dem `unSaveLock` wendet sie es an (word/api.js _autoSaveInner): Bis dahin fehlt es der Kopie.
+    const { api, relay, start } = setup();
+    const sending = start();
+    api.others = true;
+    relay("unSaveLock");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sending.done).toBe(false);
+    api.others = false;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sending).toEqual({ done: true, answered: true });
+  });
+
+  it("wartet insgesamt nie länger als die Frist, auch in mehreren Schritten", async () => {
+    const { api, relay, start } = setup();
+    api.canSave = false;
+    const sending = start();
+    await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS - 100);
+    relay("unSaveLock");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sending).toEqual({ done: true, answered: false });
   });
 
   it("gibt nach der Frist auf, wenn das Relay nicht antwortet", async () => {

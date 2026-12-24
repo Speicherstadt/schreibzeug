@@ -3,6 +3,7 @@ import type { Convert } from "../src/converter";
 import { hasUnsavedChanges } from "../src/core-state";
 import { convertForEngine } from "../src/document";
 import { SEND_TIMEOUT_MS } from "../src/send-pending";
+import { AUTOSAVE_DELAY, autosaveDelay } from "../src/session-progress";
 import { openWordDocument } from "../src/word";
 import { createFakeEngine } from "./fake-engine";
 
@@ -238,19 +239,35 @@ describe("openWordDocument in a shared session", () => {
     await expect(saving).rejects.toThrow("The engine failed.");
   });
 
-  it("counts as saved also when the relay never answers, instead of saving again and again", async () => {
-    // Solange die Engine sendet, nennt sie sich geändert (word/api.js isDocumentModified).
+  it("claims only the changes its copy holds, not one from someone else still to be applied", async () => {
+    const { engine, relay, editor } = await openShared();
+    relay.relay({ type: "authChanges", changes: ["a", "b"] });
+    relay.relay({ type: "saveChanges", changes: ["c"], syncChangesIndex: 3 });
+    expect((await editor.save()).session).toMatchObject({ index: 3 }); // schon übernommen
+    // Zwei weitere, und die Engine kommt nicht dazu (cell/api.js _autoSaveInner bei offener Zelle).
+    relay.relay({ type: "saveChanges", changes: ["d"], syncChangesIndex: 4 });
+    engine.api().others = true;
+    relay.relay({ type: "saveChanges", changes: ["e"], syncChangesIndex: 5 });
+    expect((await editor.save()).session).toMatchObject({ index: 3 });
+  });
+
+  it("saves on, but slower, while the relay does not answer", async () => {
+    // Solange die Engine auf das Relay wartet, meldet die Tabelle Neues nicht (cell/api.js
+    // onUpdateDocumentModified): Ob nach der Kopie etwas dazukam, weiß dann niemand.
     vi.useFakeTimers();
     try {
       const opening = openShared();
       await vi.advanceTimersByTimeAsync(0);
-      const { engine, editor } = await opening;
+      const { engine, relay, editor } = await opening;
       Object.assign(engine.api(), { unsent: true, sends: true, modified: true });
-      engine.api().emit("asc_onDocumentModifiedChanged");
       const saving = editor.save();
       await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS);
       editor.markSaved(await saving);
-      expect(hasUnsavedChanges(editor.store.get())).toBe(false);
+      const delay = () => autosaveDelay(editor.store.get().session, editor.store.get().document.modified);
+      expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+      expect(delay()).toBe(AUTOSAVE_DELAY.fallback);
+      relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 1 });
+      expect(delay()).toBe(AUTOSAVE_DELAY.author);
     } finally {
       vi.useRealTimers();
     }

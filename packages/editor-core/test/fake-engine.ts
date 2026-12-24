@@ -30,6 +30,8 @@ export type FakeApi = WordEngineApi & {
   modified: boolean;
   /** Whether the engine has changes it has not sent (common/apiBase.js _haveChanges). */
   unsent: boolean;
+  /** Whether it has changes from others it has not applied (common/apiBase.js _haveOtherChanges). */
+  others: boolean;
   canSave: boolean;
   /** Whether it can send now, or something is in the way (common/apiBase.js _saveCheck). */
   sends: boolean;
@@ -357,6 +359,8 @@ export const createFakeEngine = (): FakeEngine => {
         setSpeechEnabled: record(calls, "setSpeechEnabled"),
         isDocumentModified: () => api.modified || !api.canSave, // word/api.js isDocumentModified
         _haveChanges: () => api.unsent,
+        others: false,
+        _haveOtherChanges: () => api.others,
         canSave: true,
         sends: false,
         asc_Save: (isAutoSave) => {

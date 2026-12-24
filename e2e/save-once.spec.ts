@@ -8,11 +8,11 @@ import {
   openDocument,
   openFileId,
   openOwnFolder,
-  save,
+  storedDocx,
   storedXml,
   upload,
 } from "./app";
-import { paragraphTexts } from "./docx";
+import { paragraphTexts, partXml } from "./docx";
 import { callTool, writeToken } from "./mcp";
 import { goTo } from "./sheet";
 
@@ -27,6 +27,19 @@ const QUIET_MS = 8_000;
 
 const versionsOf = async (page: Page) =>
   ((await (await page.request.get(`/api/files/${openFileId(page)}/versions`)).json()) as unknown[]).length;
+
+/** Der Text in der neuesten Version: eines Dokuments, sonst einer Tabelle. */
+const storedText = async (page: Page): Promise<string> => {
+  const bytes = await storedDocx(page, openFileId(page));
+  for (const part of ["word/document.xml", "xl/sharedStrings.xml"]) {
+    try {
+      return partXml(bytes, part);
+    } catch {
+      // Den Teil gibt es in dieser Datei nicht, in einer Tabelle ohne Text keinen von beiden.
+    }
+  }
+  return "";
+};
 
 const openWord = async (page: Page) => {
   await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
@@ -137,21 +150,122 @@ test("Wer während des Speicherns weitertippt, bekommt auch das gespeichert", as
   await expect(page.getByTestId("editor-status")).toHaveText("Gespeichert");
 });
 
-test("Antwortet das Relay nicht, wird trotzdem gespeichert", async ({ page }, testInfo) => {
+test("Schweigt das Relay, wird trotzdem gespeichert, auch was danach kommt", async ({ page }, testInfo) => {
   let silent = false;
   await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
     const server = socket.connectToServer();
     server.onMessage((message) => (silent ? undefined : socket.send(message)));
   });
   await openOwnFolder(page, testInfo);
-  await openWord(page);
+  await openSheet(page);
+  const stored = () => storedText(page);
   silent = true;
-  await typeText(page, "Offline");
-  await save(page);
-  expect(paragraphTexts(await storedXml(page, openFileId(page))).join("|")).toContain("Offline");
+  await typeCell(page);
+  await page.keyboard.press("Control+s");
+  await expect.poll(stored).toContain("Miete");
+  await page.keyboard.type("Strom");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
   const versions = await versionsOf(page);
-  await page.waitForTimeout(QUIET_MS);
-  expect(await versionsOf(page)).toBe(versions);
+  await page.waitForTimeout(QUIET_MS); // langsam, nicht alle paar Sekunden (AUTOSAVE_DELAY.fallback)
+  expect(await versionsOf(page)).toBeLessThanOrEqual(versions + 1);
+  await expect.poll(stored, { timeout: 20_000 }).toContain("Strom");
+});
+
+/**
+ * Hält Annas Änderung auf dem Weg zum Relay an, bis eine von Ben bei ihr ist: Das Protokoll zählt dann
+ * beide, ihre Engine hat Bens aber noch nicht übernommen.
+ */
+const holdOwnChanges = async (page: Page) => {
+  const state = { holding: false, release: undefined as (() => void) | undefined };
+  const others = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+    const isChange = (message: string | Buffer) => String(message).includes('"type":"saveChanges"');
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (!state.holding || !isChange(message)) return server.send(message);
+      state.release = () => server.send(message);
+      held.resolve();
+    });
+    server.onMessage((message) => {
+      socket.send(message);
+      if (state.release && isChange(message)) others.resolve();
+    });
+  });
+  return { state, held: held.promise, others: others.promise };
+};
+
+for (const [name, open, prepare, change, finish] of [
+  [
+    "Text",
+    openWord,
+    async (ben: Page) => {
+      await ben.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+      await ben.keyboard.press("Control+End");
+    },
+    (page: Page) => typeText(page, "Anna"),
+    (ben: Page) => ben.keyboard.type("Ben"),
+  ],
+  [
+    "Tabelle",
+    openSheet,
+    async (ben: Page) => {
+      await goTo(ben, "C5");
+      await ben.keyboard.type("Ben");
+    },
+    typeCell,
+    (ben: Page) => ben.keyboard.press("Enter"),
+  ],
+] as const)
+  test(`${name}, was beim Speichern gerade von anderen kommt, geht nicht verloren`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { state, held, others } = await holdOwnChanges(page);
+    await openOwnFolder(page, testInfo);
+    await open(page);
+    const ben = await openAs(browser, page.url(), testInfo);
+    await ben.page.bringToFront();
+    await prepare(ben.page);
+    await page.bringToFront();
+    state.holding = true;
+    await change(page);
+    await page.keyboard.press("Control+s");
+    await held;
+    await ben.page.bringToFront();
+    await finish(ben.page);
+    await others;
+    state.holding = false;
+    state.release?.();
+    await expect.poll(() => storedText(page), { timeout: 30_000 }).toContain("Ben");
+  });
+
+test("Wer mit offener Zelle speichert, zählt Änderungen anderer nicht mit", async ({
+  page,
+  browser,
+}, testInfo) => {
+  // Bei offener Zelle übernimmt die Engine nichts (cell/api.js _autoSaveInner): Ben muss selbst speichern.
+  const arrived = Promise.withResolvers<void>();
+  page.on("websocket", (socket) =>
+    socket.on("framereceived", ({ payload }) => {
+      if (String(payload).includes('"type":"saveChanges"')) arrived.resolve();
+    }),
+  );
+  await openOwnFolder(page, testInfo);
+  await openSheet(page);
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await goTo(page, "A1");
+  await page.keyboard.type("Offen");
+  await ben.page.bringToFront();
+  await goTo(ben.page, "C5");
+  await ben.page.keyboard.type("Ben");
+  await ben.page.keyboard.press("Enter");
+  await arrived.promise;
+  await page.bringToFront();
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => storedText(page), { timeout: 30_000 }).toContain("Ben");
 });
 
 test("Zu zweit speichert nach einer Änderung nur einer", async ({ page, browser }, testInfo) => {

@@ -22,8 +22,8 @@ import { createFrameSocketIO } from "./frame-socket";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
-import { createSender } from "./send-pending";
-import { holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
+import { sendBeforeSave } from "./send-pending";
+import { heldIndex, holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
 import { createStore, type Store } from "./store";
 import { type AppShortcut, createListeners, shortcutOf } from "./view";
 
@@ -378,20 +378,53 @@ const insertImage = (
       }
     : null;
 
+/** What the engine still has to send, and to apply from others. */
+type PendingApi = Pick<EngineApiBase<CommonEventArgs>, "_haveChanges" | "_haveOtherChanges">;
+
 /** How much of the log a save holds, and in a shared session of which one (SavedDocument). */
 const heldBy = (
   channel: CollabChannel | undefined,
-  { seen, cuts }: SessionProgress,
-  hasUnsent: boolean,
-): Omit<SavedDocument, "bytes"> => ({
-  seen,
-  ...(hasUnsent ? { unsentAt: { seen, cuts } } : {}),
-  ...(channel ? { session: { baseVersion: channel.baseVersion, index: seen, key: channel.key, cuts } } : {}),
-});
+  progress: SessionProgress,
+  api: PendingApi,
+): Omit<SavedDocument, "bytes"> => {
+  const { seen, cuts } = progress;
+  const index = heldIndex(progress, api._haveOtherChanges());
+  return {
+    seen,
+    ...(api._haveChanges() ? { unsentAt: { seen, cuts } } : {}),
+    ...(channel ? { session: { baseVersion: channel.baseVersion, index, key: channel.key, cuts } } : {}),
+  };
+};
 
 /** Feeds the relay's messages into the session progress (session-progress.ts). */
-const followProgress = (channel: CollabChannel | undefined, dispatch: (event: CoreEvent) => void) =>
-  channel?.observe((json) => dispatch({ type: "message", json })) ?? (() => {});
+const followProgress = (
+  channel: CollabChannel | undefined,
+  api: PendingApi,
+  dispatch: (event: CoreEvent) => void,
+) =>
+  channel?.observe((json) => dispatch({ type: "message", json, hasPending: api._haveOtherChanges() })) ??
+  (() => {});
+
+/** The document in the format of its file: a CSV, a PDF with the changes in it, or converted by x2t. */
+const fileOf = async <Api>(
+  api: Api,
+  {
+    sheetText,
+    saveFile,
+  }: {
+    sheetText?: (api: Api) => string[][];
+    saveFile?: (api: Api, options: OpenOptions, media: () => Promise<MediaFiles>) => Promise<Uint8Array>;
+  },
+  options: OpenOptions,
+  file: FileFormat,
+  { media, snapshot }: { media: () => Promise<MediaFiles>; snapshot: () => Promise<Snapshot> },
+): Promise<Uint8Array> => {
+  if (file.format === "csv") return csvOf(api, sheetText, file.delimiter);
+  if (saveFile) return saveFile(api, options, media);
+  if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
+  const { binary, media: images } = await snapshot();
+  return (await options.convert(binary, "bin", file.format, images)).bytes;
+};
 
 /**
  * Where the engine gets the document from, and whether it talks to anyone.
@@ -497,7 +530,7 @@ export const openDocument = <
         return { binary, media: await documentMedia() };
       };
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
-      const stopProgress = followProgress(options.collaboration?.channel, dispatch);
+      const stopProgress = followProgress(options.collaboration?.channel, base, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
       subscribe(api, binding.events(win, api), dispatch);
       keepEngineFocus(win, () => api.getFocusElement(), options.phone === true);
@@ -520,27 +553,23 @@ export const openDocument = <
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
       const { channel } = options.collaboration ?? {};
-      const sender = createSender(api, channel, () => store.get().document, binding.readyToSend);
 
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
         store,
         save: async () => {
-          await sender.send();
-          const held = heldBy(channel, store.get().session, api._haveChanges());
-          if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
-          if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };
-          if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
-          const { binary: binaryNow, media: mediaNow } = await snapshot();
-          const saved = await options.convert(binaryNow, "bin", file.format, mediaNow);
-          return { bytes: saved.bytes, ...held };
+          await sendBeforeSave(api, channel, { store, dispatch, readyToSend: binding.readyToSend });
+          const held = heldBy(channel, store.get().session, base);
+          return {
+            bytes: await fileOf(api, binding, options, file, { media: documentMedia, snapshot }),
+            ...held,
+          };
         },
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
         markSaved: ({ seen, unsentAt }) => {
           binding.markUnchanged(api);
           dispatch({ type: "stored", seen, unsentAt });
-          if (sender.waiting()) dispatch({ type: "modified", value: false });
-          else readModified();
+          readModified();
         },
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,

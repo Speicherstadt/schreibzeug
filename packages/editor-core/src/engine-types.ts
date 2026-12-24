@@ -288,9 +288,11 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   readonly canSave: boolean;
   /**
    * common/apiBase.js: sends the changes to the relay, as the engine's own autosave does; false when
-   * it cannot right now (it is sending already, a dialog is open, a shape is being dragged).
+   * it cannot right now (it is sending already, a dialog is open).
    */
   asc_Save(isAutoSave: boolean): boolean;
+  /** common/apiBase.js: whether changes from others have arrived that the engine has yet to apply. */
+  _haveOtherChanges(): boolean;
   /** Send changes as they happen, instead of when the user saves. */
   asc_SetFastCollaborative(isOn: boolean): void;
   /** common/apiBase.js: seconds between sends of the changes; 0 sends none. */

@@ -5,15 +5,19 @@
  * gespeichert.
  */
 import { type CollabChannel, parseMessage } from "./collab";
-import type { CoreState } from "./core-state";
+import type { CoreEvent, CoreState } from "./core-state";
 
 /** Wie lange das Speichern höchstens darauf wartet; danach speichert es wie ohne Bestätigung. */
 export const SEND_TIMEOUT_MS = 2_000;
+
+/** Wie oft nachgesehen wird; die Engine selbst übernimmt alle 40 ms (common/apiBase.js _autoSave). */
+const APPLY_POLL_MS = 20;
 
 /** common/apiBase.js; `canSave` ist falsch, solange die Engine sendet. */
 export type SendingApi = {
   readonly canSave: boolean;
   _haveChanges(): boolean;
+  _haveOtherChanges(): boolean;
   asc_Save(isAutoSave: boolean): boolean;
 };
 
@@ -36,40 +40,49 @@ const sendingDone = (channel: Pick<CollabChannel, "observe">, ms: number): Promi
     });
   });
 
-/** Falsch, wenn das Relay nicht geantwortet hat; wahr auch, wenn es nichts zu senden gab. */
+/** Wartet, bis die Engine Änderungen von anderen übernommen hat; das tut sie von selbst (_autoSave). */
+const othersApplied = async (api: SendingApi, until: number): Promise<void> => {
+  while (api._haveOtherChanges() && Date.now() < until)
+    await new Promise((resolve) => setTimeout(resolve, APPLY_POLL_MS));
+};
+
+/**
+ * Falsch, wenn das Relay nicht geantwortet hat; wahr auch, wenn es nichts zu senden gab. Danach wartet es
+ * auf das, was währenddessen von anderen kam: Das Protokoll zählt es schon, der Kopie fehlte es.
+ */
 export const sendPending = async (
   api: SendingApi,
   channel: Pick<CollabChannel, "observe">,
 ): Promise<boolean> => {
+  const until = Date.now() + SEND_TIMEOUT_MS;
+  const done = () => sendingDone(channel, until - Date.now());
   // Läuft schon ein Senden, zählt das Protokoll es noch nicht; was danach getippt wurde, fehlt darin.
-  if (!api.canSave && !(await sendingDone(channel, SEND_TIMEOUT_MS))) return false;
-  return !api._haveChanges() || !api.asc_Save(true) || sendingDone(channel, SEND_TIMEOUT_MS);
+  if (!api.canSave && !(await done())) return false;
+  if (api._haveChanges() && api.asc_Save(true) && !(await done())) return false;
+  await othersApplied(api, until);
+  return true;
 };
 
-/** Was ein Dokument zum Senden vor dem Speichern braucht; allein, ohne `channel`, gibt es nichts zu senden. */
-export const createSender = <Api extends SendingApi>(
+/**
+ * Sendet vor einem Speichern, was offen ist; allein, ohne `channel`, gibt es nichts zu senden. Fällt die
+ * Engine dabei aus, fehlt ihrer Kopie, was die anderen seither schreiben: Als neueste Version nähme sie
+ * es ihnen weg (docs/collaboration.md, „When an engine fails“).
+ */
+export const sendBeforeSave = async <Api extends SendingApi>(
   api: Api,
   channel: Pick<CollabChannel, "observe"> | undefined,
-  document: () => Pick<CoreState["document"], "connected" | "failed">,
-  readyToSend: ((api: Api) => boolean) | undefined,
-) => {
-  let answered = true;
-  return {
-    /**
-     * Fällt die Engine dabei aus, fehlt ihrer Kopie, was die anderen seither schreiben: Als neueste
-     * Version nähme sie es ihnen weg (docs/collaboration.md, „When an engine fails“).
-     */
-    send: async (): Promise<void> => {
-      answered = true;
-      const { connected, failed } = document();
-      if (!channel || !connected || failed || readyToSend?.(api) === false) return;
-      answered = await sendPending(api, channel);
-      if (document().failed) throw new Error("The engine failed.");
-    },
-    /**
-     * Ob die Engine noch auf ein Relay wartet, das schweigt. Sie nennt sich so lange geändert (word/api.js
-     * isDocumentModified); glaubte man ihr, legte das Autosave immer wieder dieselbe Version an.
-     */
-    waiting: (): boolean => !answered && !api.canSave,
-  };
+  {
+    store,
+    dispatch,
+    readyToSend,
+  }: {
+    store: { get: () => Pick<CoreState, "document"> };
+    dispatch: (event: CoreEvent) => void;
+    readyToSend: ((api: Api) => boolean) | undefined;
+  },
+): Promise<void> => {
+  const { connected, failed } = store.get().document;
+  if (!channel || !connected || failed || readyToSend?.(api) === false) return;
+  if (!(await sendPending(api, channel))) dispatch({ type: "silent" });
+  if (store.get().document.failed) throw new Error("The engine failed.");
 };
