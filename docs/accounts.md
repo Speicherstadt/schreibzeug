@@ -297,8 +297,9 @@ What is left to whoever runs the server:
 - **Erasing a person's data** (GDPR (DSGVO) Art. 17): an admin
   [deletes the account](#deleting-an-account), and everyone deletes their own files for good
   [from the trash](files.md#trash). A file the account had open keeps the account's random id, without
-  name or address, in its [editing session](collaboration.md#restarting-the-server) until the next one
-  or a restart replaces it. Left to the operator are backups made before, what the person wrote
+  name or address, in its [editing session](collaboration.md#restarting-the-server) until someone
+  changes and saves the file in a later one, or the server starts more than an hour after the last one
+  ended. Left to the operator are backups made before, what the person wrote
   into other people's documents, shares still waiting for their address, and people asked to sign a PDF
   without an account ([PDFs](pdf.md#signatures-from-others)): their name, email address, status, times
   and reason for declining stay in `signature_signers`, their signature in the request's PDF, also
