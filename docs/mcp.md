@@ -212,8 +212,8 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   bar says “Claude may edit this document.” with “Pause”; while paused, the tab rejects every
   job until “Allow again”. Reading the outline needs no approval.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
-  the engine takes no job while it works on another or saves. Jobs that wait for the same approval
-  run once it is given; after “Pause” those still waiting are rejected.
+  the engine can drop a job that comes while it still works on another. Jobs that wait for the same
+  approval run once it is given; after “Pause” those still waiting are rejected.
 - **The engine** (`packages/editor-core src/agent.ts`): jobs are scripts against the
   engine's builder API (`Api.GetDocument()`, `Api.GetSheet()`, `Api.GetPresentation()`),
   run through its plugin command (`common/apiBase.js callCommand` → `common/plugins.js
