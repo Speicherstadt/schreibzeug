@@ -106,6 +106,14 @@ const FileButtons = ({ ready, file, onDownload }: FileButtonsProps) => {
   );
 };
 
+/** Je Fehler eine eigene Zeile: Teilten sie sich eine, käme der eine nach dem anderen noch einmal zur Ansage. */
+const Failure = ({ children }: { children: string | null | undefined }) =>
+  children && (
+    <p role="alert" className="m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
+      {children}
+    </p>
+  );
+
 /**
  * The top of every editor, as in an office suite: back, the file's name (editable in place) with
  * what happens to it, the menus under it, the buttons on the right, then the editor's toolbar.
@@ -135,7 +143,6 @@ export const EditorHeader = ({
 }: EditorHeaderProps) => {
   const [dialog, setDialog] = useState<"shortcuts" | "about" | null>(null);
   const [renameError, setRenameError] = useNotice();
-  const problem = renameError ?? file.failure;
   const [toolsOpen, setToolsOpen] = useState(false);
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
@@ -211,11 +218,8 @@ export const EditorHeader = ({
           {notice}
         </p>
       )}
-      {problem && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
-          {problem}
-        </p>
-      )}
+      <Failure>{renameError}</Failure>
+      <Failure>{file.failure}</Failure>
       {!readOnly && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>}
       <ShortcutsDialog open={dialog === "shortcuts"} shortcuts={shortcuts} onClose={() => setDialog(null)} />
       <AboutDialog open={dialog === "about"} onClose={() => setDialog(null)} />
