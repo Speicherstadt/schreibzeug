@@ -1,81 +1,122 @@
 /*
  * LibreOffice (24.2 geprüft) öffnet eine .docx nicht, in der nach einem Inhaltssteuerelement um ganze
  * Absätze ohne Text eine Kommentarmarke kommt, bevor wieder Text kommt (#477). Text im letzten solchen
- * Steuerelement davor genügt. Datum, Auswahllisten, Bildfelder und Bausteine sind davon nicht betroffen.
+ * Steuerelement davor genügt.
  */
 
 /** Der Platzhalter der Engine; sie setzt ihn selbst, sobald der Cursor in ein leeres Steuerelement kommt. */
 const PLACEHOLDER = `<w:r><w:t xml:space="preserve">${"\u00a0".repeat(4)}</w:t></w:r>`;
-/** Neben einem Bild oder einer Tabelle: Als Platzhalter verschwänden sie, sobald jemand hineinschreibt. */
-const HIDDEN_SPACE = '<w:r><w:rPr><w:vanish/></w:rPr><w:t xml:space="preserve"> </w:t></w:r>';
+/**
+ * Ein Zeichen ohne Breite, wo schon etwas steht, etwa eine Kommentarmarke oder ein Bild: Einen Platzhalter
+ * löscht die Engine samt allem im Steuerelement, sobald jemand hineinschreibt.
+ */
+const NO_WIDTH = "<w:r><w:t>\u200b</w:t></w:r>";
 
-/** Ein offenes oder geschlossenes Steuerelement mit seinen Stellen im XML; -1, solange sie nicht bekannt sind. */
-type Control = {
-  /** In einer Zeile; dort stört die leere Stelle nicht. */
-  isInline: boolean;
-  /** Von einer Art, die LibreOffice auch leer liest, oder in so einem. */
-  isUnaffected: boolean;
-  properties: number;
-  content: number;
-  insertAt: number;
-  end: number;
+/** Ein Steuerelement; `content` und `properties` sind die Stellen im XML, an denen das eine beginnt und das andere endet. */
+type Control = { content: number; properties: number | null };
+
+type Scan = {
+  /** Wie viele Absätze um diese Stelle liegen; ein Textfeld fängt neu an und merkt sich, was außen galt. */
+  paragraphs: number;
+  outside: number[];
+  /** Wo das zuletzt begonnene Steuerelement anfängt und wo seine Eigenschaften enden. */
+  start: number;
+  properties: number | null;
+  /** Je offenem Steuerelement, ob LibreOffice es auch leer liest. */
+  open: boolean[];
+  /** Das letzte Steuerelement seit dem letzten Text. */
+  last: Control | null;
+  found: Control[];
 };
 
+/** Was LibreOffice wie Text liest, ausprobiert. Ein Umbruch, eine Formel und ein Bild gehören nicht dazu. */
+const TEXT = /^<w:(?:t[ >]|tab\/|delText|noBreakHyphen|footnoteReference|endnoteReference|fldChar)/;
 const TOKEN =
-  /<w:p[ >]|<\/w:p>|<w:sdt>|<\/w:sdtPr>|<w:sdtContent>|<\/w:sdtContent>|<w:r[ >]|<w:commentRangeStart|<w:commentRangeEnd|<w:commentReference|<w:t(?: [^>]*)?>[^<]/g;
-const UNAFFECTED = /<w:(?:date|dropDownList|comboBox|picture|docPartObj|docPartList|citation)\b/;
-const OTHER_CONTENT = /<w:(?:t|drawing|pict|object|tbl|fldChar|sdt)\b|<mc:AlternateContent|<m:oMath/;
+  /<w:p[ >]|<\/w:p>|<\/?w:txbxContent>|<w:sdt>|<\/w:sdtPr>|<\/?w:sdtContent>|<w:commentRangeEnd|<w:commentReference|<w:t(?: [^>]*)?>[^<]|<w:tab\/>|<w:delText|<w:noBreakHyphen|<w:footnoteReference|<w:endnoteReference|<w:fldChar/g;
+/** Arten von Steuerelementen, die LibreOffice auch leer liest, ausprobiert. */
+const READ_EMPTY =
+  /<w:(?:date|dropDownList|comboBox|picture|docPartObj|docPartList|citation)\b|<w14:checkbox\b/;
+
+const enter = (xml: string, scan: Scan, content: number): Scan => {
+  const isReadEmpty =
+    scan.open.at(-1) === true || READ_EMPTY.test(xml.slice(scan.start, scan.properties ?? scan.start));
+  const isInLine = scan.paragraphs > 0;
+  return {
+    ...scan,
+    open: [...scan.open, isReadEmpty],
+    last: isReadEmpty || isInLine ? null : { content, properties: scan.properties },
+  };
+};
+
+const next = (xml: string, scan: Scan, token: string, index: number): Scan => {
+  if (TEXT.test(token)) return scan.last ? { ...scan, last: null } : scan;
+  switch (token) {
+    case "</w:p>":
+      return { ...scan, paragraphs: scan.paragraphs - 1 };
+    case "<w:txbxContent>":
+      return { ...scan, paragraphs: 0, outside: [...scan.outside, scan.paragraphs] };
+    case "</w:txbxContent>":
+      return { ...scan, paragraphs: scan.outside.at(-1) ?? 0, outside: scan.outside.slice(0, -1) };
+    case "<w:sdt>":
+      return { ...scan, start: index, properties: null };
+    case "</w:sdtPr>":
+      return { ...scan, properties: index };
+    case "<w:sdtContent>":
+      return enter(xml, scan, index + token.length);
+    case "</w:sdtContent>":
+      return { ...scan, open: scan.open.slice(0, -1) };
+    case "<w:commentRangeEnd":
+    case "<w:commentReference":
+      return scan.last ? { ...scan, last: null, found: [...scan.found, scan.last] } : scan;
+    default:
+      return { ...scan, paragraphs: scan.paragraphs + 1 };
+  }
+};
 
 /** Die Steuerelemente, die Text brauchen, weil sonst eine Kommentarmarke zuerst kommt. */
-const controlsToFill = (xml: string): Control[] => {
-  const open: Control[] = [];
-  const found: Control[] = [];
-  const at = { paragraphs: 0, start: 0, properties: 0 };
-  /** Das letzte Steuerelement seit dem letzten Text. */
-  const last: { control: Control | null } = { control: null };
-  const enter = (content: number): void => {
-    const control = {
-      isInline: at.paragraphs > 0,
-      isUnaffected: open.at(-1)?.isUnaffected || UNAFFECTED.test(xml.slice(at.start, at.properties)),
-      properties: at.properties,
-      content,
-      insertAt: -1,
-      end: -1,
-    };
-    open.push(control);
-    if (control.isUnaffected) last.control = null;
-    else if (!control.isInline) last.control = control;
-  };
-  for (const { 0: token, index } of xml.matchAll(TOKEN)) {
-    const inside = open.at(-1);
-    // Der erste Absatz im Steuerelement hat hier seine Eigenschaften hinter sich.
-    if (inside?.insertAt === -1 && at.paragraphs > 0 && !token.startsWith("</w:sdt")) inside.insertAt = index;
-    if (token.startsWith("<w:p")) at.paragraphs += 1;
-    else if (token === "</w:p>") at.paragraphs -= 1;
-    else if (token === "<w:sdt>") at.start = index;
-    else if (token === "</w:sdtPr>") at.properties = index;
-    else if (token === "<w:sdtContent>") enter(index + token.length);
-    else if (token === "</w:sdtContent>") {
-      const closed = open.pop();
-      if (closed) closed.end = index;
-    } else if (token.startsWith("<w:t")) last.control = null;
-    else if (token === "<w:commentRangeEnd" || token === "<w:commentReference") {
-      if (last.control && last.control.insertAt !== -1) found.push(last.control);
-      last.control = null;
-    }
-  }
-  return found;
+const controlsToFill = (xml: string): Control[] =>
+  [...xml.matchAll(TOKEN)].reduce<Scan>((scan, { 0: token, index }) => next(xml, scan, token, index), {
+    paragraphs: 0,
+    outside: [],
+    start: 0,
+    properties: null,
+    open: [],
+    last: null,
+    found: [],
+  }).found;
+
+const OPENING = "<w:sdtContent>";
+const CLOSING = "</w:sdtContent>";
+/** Wo der Inhalt endet, der bei `from` beginnt. */
+const endOfContent = (xml: string, from: number): number => {
+  const end = xml.indexOf(CLOSING, from);
+  const nested = xml.indexOf(OPENING, from);
+  if (nested === -1 || nested > end) return end;
+  return endOfContent(xml, endOfContent(xml, nested + OPENING.length) + CLOSING.length);
+};
+
+/** Die Stelle im ersten Absatz, vor der noch kein Inhalt steht. */
+const FIRST_CONTENT = /<w:p[ >](?:(?!<w:r[ >]|<w:comment|<w:sdt>|<m:oMath|<\/w:p>)[\s\S])*/;
+const EMPTY_PARAGRAPHS =
+  /^(?:<w:p(?: [^>]*)?>(?:<w:pPr>(?:(?!<\/w:pPr>)[\s\S])*<\/w:pPr>)?(?:<w:r(?: [^>]*)?><\/w:r>)*<\/w:p>)+$/;
+
+const fill = (xml: string, { content, properties }: Control): string => {
+  const inner = xml.slice(content, endOfContent(xml, content));
+  const first = FIRST_CONTENT.exec(inner);
+  // Vor einem Fußnotenzeichen verträgt LibreOffice im Steuerelement keinen Text.
+  if (!first || /<w:(?:footnote|endnote)Reference/.test(inner)) return xml;
+  const at = content + first.index + first[0].length;
+  if (properties === null || !EMPTY_PARAGRAPHS.test(inner))
+    return xml.slice(0, at) + NO_WIDTH + xml.slice(at);
+  const isMarked = xml.slice(xml.lastIndexOf("<w:sdt>", properties), properties).includes("<w:showingPlcHdr");
+  return [
+    xml.slice(0, properties),
+    isMarked ? "" : "<w:showingPlcHdr/>",
+    xml.slice(properties, at),
+    PLACEHOLDER,
+    xml.slice(at),
+  ].join("");
 };
 
 /** Der Teil einer .docx, in dem vor jeder Kommentarmarke nach einem leeren Steuerelement Text steht. */
-export const fillControlsBeforeComments = (xml: string): string =>
-  controlsToFill(xml).reduceRight((filled, { properties, content, insertAt, end }) => {
-    const hasOther = OTHER_CONTENT.test(xml.slice(content, end));
-    return [
-      filled.slice(0, properties),
-      hasOther ? "" : "<w:showingPlcHdr/>",
-      filled.slice(properties, insertAt),
-      hasOther ? HIDDEN_SPACE : PLACEHOLDER,
-      filled.slice(insertAt),
-    ].join("");
-  }, xml);
+export const fillControlsBeforeComments = (xml: string): string => controlsToFill(xml).reduceRight(fill, xml);
