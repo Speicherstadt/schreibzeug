@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { folderListingSchema, nodeSchema } from "@schreibzeug/files-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { overwriteGetLocale } from "../paraglide/runtime";
@@ -155,8 +156,11 @@ describe("failureHere", () => {
       reply(409, { error: { kind: "conflict", message: "Inzwischen geändert." } }),
     ).catch((error: unknown) => error);
     expect(said(refused)).toBe("Inzwischen geändert.");
-    // Aus dem Rahmen der Engine kommt ein TypeError, der hier keine Instanz von TypeError ist.
-    const fromFrame = Object.assign(new Error("Failed to fetch"), { name: "TypeError" });
+    // Was aus dem Rahmen der Engine kommt, ist hier keine Instanz von `Error`.
+    const inFrame = (code: string): unknown => runInNewContext(code);
+    const fromFrame = inFrame('new TypeError("Failed to fetch")');
+    expect(fromFrame instanceof Error).toBe(false);
+    expect(said(inFrame('new Error("x2t stopped")'))).toBe("Das PDF ließ sich nicht erstellen.");
     // So sagen es Chromium, Firefox und Safari, bei `fetch` und beim Nachladen eines Moduls.
     const words = [
       "Failed to fetch",
