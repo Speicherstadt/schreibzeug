@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { isApiFailure, messageOf } from "../api/client";
 
 /**
  * How a message about the list is given: `said` only to a screen reader (the new order, which the
@@ -8,6 +9,20 @@ import { createContext, useContext } from "react";
 export type NoticeLook = "said" | "shown" | "error";
 /** `stays`: bei einem Fehler die Zeile, die nun doch bleibt (zu `leaving`). */
 export type Notice = { text: string; look: NoticeLook; stays?: string };
+
+/**
+ * Der Fehler einer Zeile. Sie bleibt, außer den Eintrag gibt es hier nicht mehr (`not_found`, etwa in einem anderen
+ * Tab gelöscht): Dann geht sie mit der neuen Liste, und der Fokus soll zur nächsten.
+ */
+export const rowFailure = (
+  error: unknown,
+  { id, name }: { id: string; name: string },
+  say: (texts: { name: string; reason: string }) => string,
+): Notice => ({
+  look: "error",
+  text: say({ name, reason: messageOf(error) }),
+  ...(isApiFailure(error) && error.error.kind === "not_found" ? {} : { stays: id }),
+});
 
 /**
  * What a row tells its table (node-table.tsx): a message for the line above the table, seen and
