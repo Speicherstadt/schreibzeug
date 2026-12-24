@@ -105,19 +105,18 @@ const reopen = async (page: Page, url: string) => {
   await expect(page.getByTestId("editor-status")).toHaveText("Nur ansehen");
 };
 
-for (const { name, menu, entry, texts } of [
-  { name: "hello.docx", menu: "Einfügen", entry: /^Kommentar/, texts: ANSWERED },
-  { name: "preise.xlsx", menu: "Einfügen", entry: /^Kommentar/, texts: ANSWERED },
-  { name: "vortrag.pptx", menu: "Einfügen", entry: /^Kommentar/, texts: ANSWERED },
-  // Ohne Antwort: Im PDF macht sie die Notiz zur erledigten (#345), und die zählt der Knopf nicht.
-  { name: "formular.pdf", menu: "Kommentieren", entry: /^Notiz/, texts: COMMENT },
+for (const { name, menu, entry } of [
+  { name: "hello.docx", menu: "Einfügen", entry: /^Kommentar/ },
+  { name: "preise.xlsx", menu: "Einfügen", entry: /^Kommentar/ },
+  { name: "vortrag.pptx", menu: "Einfügen", entry: /^Kommentar/ },
+  { name: "formular.pdf", menu: "Kommentieren", entry: /^Notiz/ },
 ])
   test(`${name}, only to look at, shows its comments`, async ({ page, browser }, testInfo) => {
     const fileId = await open(page, testInfo, name);
-    await commentOn(page, menu, entry, texts);
+    await commentOn(page, menu, entry, ANSWERED);
     const ben = await shareWithViewer(page, browser, testInfo);
     await reopen(ben, `/edit/${fileId}`);
-    await expectCommentsToRead(ben, texts);
+    await expectCommentsToRead(ben, ANSWERED);
   });
 
 test("a viewer reads that a comment is resolved", async ({ page, browser }, testInfo) => {
