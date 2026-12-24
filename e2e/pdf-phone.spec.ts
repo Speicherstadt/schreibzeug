@@ -274,6 +274,24 @@ for (const [name, device] of [
       expect(await storedTextBoxes(page, fileId)).toEqual(["Notiz"]);
     });
 
+    test("a quick tap beside a text box gives the keys back, also while the engine draws a word", async ({
+      page,
+    }, testInfo) => {
+      await openPdf(page, testInfo);
+      await page.getByRole("button", { name: "Werkzeuge" }).click();
+      await page
+        .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+        .getByRole("button", { name: "Textfeld", exact: true })
+        .click();
+      await tap(page, await textBoxCentre(page));
+      const { x, y } = await onPage(page, EMPTY);
+      await compose(page, "Notiz");
+      expect(await engineHasKeys(page)).toBe(true);
+      // Ohne Pause: Die Engine verlässt das Textfeld erst nach der Berührung (pdf/src/viewer.js canInteract).
+      await page.touchscreen.tap(x, y);
+      expect(await engineHasKeys(page)).toBe(false);
+    });
+
     test("scrolling and a check box do not take the keys", async ({ page }, testInfo) => {
       const pdf = await PDFDocument.load(await readFile(testFile("formular.pdf")));
       const [x, y] = CHECK_BOX;

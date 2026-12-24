@@ -361,9 +361,15 @@ describe("canWriteWhereTapped", () => {
     IsEditable: () => editable,
   });
   const textBox = { IsFreeText: () => true, IsInTextBox: () => true };
-  const tapped = (under: unknown, tool: PdfTool = "select", mouseDownAnnot: unknown = null) => {
+  const tapped = (
+    under: unknown,
+    tool: PdfTool = "select",
+    mouseDownAnnot: unknown = null,
+    annotUnder: unknown = mouseDownAnnot,
+  ) => {
     // Das Feld ist noch nicht offen (activeForm): Die Engine öffnet es erst nach der Berührung.
-    const document = { activeForm: null, mouseDownAnnot, Viewer: { getPageFieldByMouse: () => under } };
+    const Viewer = { getPageFieldByMouse: () => under, getPageAnnotByMouse: () => annotUnder };
+    const document = { activeForm: null, mouseDownAnnot, Viewer };
     return canWriteWhereTapped(win, fakeApi({ getPDFDoc: document }).api, tool);
   };
 
@@ -388,5 +394,10 @@ describe("canWriteWhereTapped", () => {
   it("is true in a text box on the page that is open", () => {
     expect(tapped(null, "select", textBox)).toBe(true);
     expect(tapped(null, "select", { ...textBox, IsInTextBox: () => false })).toBe(false);
+  });
+
+  it("is false beside a text box the engine has not left yet, because it still draws", () => {
+    expect(tapped(null, "select", textBox, null)).toBe(false);
+    expect(tapped(null, "select", textBox, { IsFreeText: () => false })).toBe(false);
   });
 });
