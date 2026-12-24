@@ -433,8 +433,8 @@ Templates: `apps/web/src/files/templates.test.ts` (which files count, the names)
 editor). `e2e/files.spec.ts` goes through the file list the way a person does.
 The trash: `apps/server/test/trash.test.ts` (deleting for good: who may, what goes and what stays,
 very deep folders, the time limit) and `e2e/trash.spec.ts` (the question, the focus, emptying, a
-restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus with
-a long list and several requests at once.
+restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus: with
+a long list, with several requests at once, after a failure is closed and after a move.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
 of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit, the
