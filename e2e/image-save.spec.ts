@@ -76,3 +76,23 @@ for (const file of ["hello.docx", "preise.xlsx", "vortrag.pptx"])
     expect(media).toContainEqual(kept);
     expect(media).not.toContainEqual(removed);
   });
+
+test("a document can still be saved after an image did not load many times", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  const image = solidPng(120, 60, [200, 30, 40]);
+  await insertImageFromMenu(page, image);
+  const status = page.getByTestId("editor-status");
+  // Every try makes x2t abort. After 16 of them in one worker saving a document failed for good.
+  for (let attempt = 0; attempt < 20; attempt++) {
+    // Each try gets an answer of its own, so the message shows that this one is over.
+    await page.route(/\/media\//, (route) => route.fulfill({ status: 500 + attempt, body: "" }));
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(status).toContainText(`HTTP ${500 + attempt}`);
+    await page.unroute(/\/media\//);
+  }
+  await save(page);
+  expect(await storedMedia(page, openFileId(page))).toContainEqual(image);
+});

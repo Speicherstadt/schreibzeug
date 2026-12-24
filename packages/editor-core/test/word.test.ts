@@ -438,7 +438,10 @@ describe("openWordDocument", () => {
   });
 
   /** An open document whose images the server refuses from now on, and a converter that cannot do without them. */
-  const openRefused = async (needsImages: boolean) => {
+  const openRefused = async (
+    needsImages: boolean,
+    image = async () => new Response("{}", { status: 404 }),
+  ) => {
     const engine = createFakeEngine();
     const converter = fakeConverter();
     const given: unknown[] = [];
@@ -463,10 +466,9 @@ describe("openWordDocument", () => {
     engine.api().emit("asc_onDocumentContentReady");
     const editor = await opening;
     Object.assign(engine.window, {
-      fetch: async (url: string) =>
-        url.startsWith("blob:") ? new Response("{}", { status: 404 }) : new Response(new Uint8Array(40)),
+      fetch: async (url: string) => (url.startsWith("blob:") ? image() : new Response(new Uint8Array(40))),
     });
-    return { editor, given };
+    return { engine, editor, given };
   };
   const ways = [
     ["save", (editor: WordEditor) => editor.save()],
@@ -488,6 +490,29 @@ describe("openWordDocument", () => {
       await expect(run(editor)).resolves.toBeDefined();
     },
   );
+
+  const noAnswer = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it.each(ways)("says for a %s that the server did not answer for an image", async (_way, run) => {
+    const { editor } = await openRefused(true, noAnswer);
+    await expect(run(editor)).rejects.toThrow("Failed to fetch");
+  });
+
+  it("says for a mail merge in the words of the app why an image did not load", async () => {
+    const { engine, editor } = await openRefused(true);
+    engine.api().asc_GetReceptionsCount = () => 1;
+    Object.assign(engine.api().WordControl.m_oLogicDocument, { Get_MailMergedDocument: () => ({}) });
+    Object.assign(engine.window, {
+      AscCommonWord: {
+        BinaryFileWriter: class {
+          Write = () => "DOCY";
+        },
+      },
+    });
+    await expect(editor.mailMerge.mergedDocx()).rejects.toThrow("Dieses Bild gibt es nicht.");
+  });
 
   it("is ready once the content is shown", async () => {
     const { editor } = await openReady();
