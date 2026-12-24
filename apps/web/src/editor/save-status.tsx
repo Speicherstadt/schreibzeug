@@ -13,16 +13,14 @@ type StatusFacts = {
   saving: boolean;
   connected: boolean;
   restarting: boolean;
-  ended: boolean;
   failure: string | null;
 };
 
 const statusText = (facts: StatusFacts): string => {
-  const { status, readOnly, modified, saving, connected, restarting, ended, failure } = facts;
+  const { status, readOnly, modified, saving, connected, restarting, failure } = facts;
   if (failure) return failure;
   if (status === "loading") return m.save_status_opening();
   if (status === "error") return m.save_status_open_failed();
-  if (ended) return m.save_status_ended();
   if (!connected) return restarting ? m.save_status_restarting() : m.save_status_reconnecting();
   if (readOnly) return m.save_status_read_only();
   if (saving) return m.save_status_saving();
@@ -52,9 +50,9 @@ export type DocumentStatus = {
 };
 
 /** An engine editor's state as the header shows it. */
-export const documentStatusOf = (state: CoreState): DocumentStatus => ({
+export const documentStatusOf = (state: CoreState, { finished }: { finished: boolean }): DocumentStatus => ({
   status: state.status,
-  modified: hasUnsavedChanges(state),
+  modified: !finished && hasUnsavedChanges(state),
   connected: state.document.connected,
   restarting: state.session.closing,
   ended: state.document.ended,
@@ -69,6 +67,16 @@ export type SaveStatusProps = {
   readOnly: boolean;
 };
 
+/** Am Handy nur, was zu tun ist, dafür immer ganz zu sehen; wer nur ansieht, hat nichts bearbeitet. */
+const EndedText = ({ readOnly }: { readOnly: boolean }) => (
+  <>
+    {m.save_status_ended()}
+    <span className="hidden sm:inline">
+      {readOnly ? m.save_status_ended_viewing() : m.save_status_ended_editing()}
+    </span>
+  </>
+);
+
 /** What happens to the file: opening, saving, saved, connection lost or ended, or only looking. */
 export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }: SaveStatusProps) => {
   const status: Status = failure ? "error" : document.status;
@@ -79,6 +87,7 @@ export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }:
   const ended = Boolean(document.ended) && !saving && !modified;
   useLeaveWarning(modified);
   useReportUnsaved(modified);
+  const showsEnded = ended && !failure && !saveFailure;
   const hasIcon = !failure && !saveFailure && !ended && status !== "error";
   return (
     <span
@@ -86,7 +95,7 @@ export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }:
       data-status={status}
       data-modified={modified}
       data-connected={connected}
-      className={`flex ${hasIcon ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !connected || ended ? "text-red-600 dark:text-red-400" : "text-[var(--muted-foreground)]"}`}
+      className={`flex ${hasIcon || showsEnded ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !connected || ended ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`}
     >
       {!connected && !ended && <WifiOff size={12} />}
       {connected && !ended && (status === "loading" || saving) && (
@@ -99,16 +108,19 @@ export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }:
       )}
       {/* On a phone the icon says it where there is one; the words stay for screen readers. */}
       <span className={hasIcon ? "sr-only sm:not-sr-only" : "truncate"}>
-        {statusText({
-          status,
-          readOnly,
-          modified,
-          saving,
-          connected,
-          restarting: Boolean(document.restarting),
-          ended,
-          failure: failure ?? saveFailure,
-        })}
+        {showsEnded ? (
+          <EndedText readOnly={readOnly} />
+        ) : (
+          statusText({
+            status,
+            readOnly,
+            modified,
+            saving,
+            connected,
+            restarting: Boolean(document.restarting),
+            failure: failure ?? saveFailure,
+          })
+        )}
       </span>
     </span>
   );

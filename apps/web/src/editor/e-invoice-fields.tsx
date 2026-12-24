@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
-
-export const inputClass =
-  "h-8 w-full min-w-0 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 text-sm outline-none focus:border-[var(--foreground)]";
+import { Input } from "../ui/input";
 
 /** A labelled input; the label names it for assistive technology and the tests. */
 export const Field = ({
@@ -21,8 +19,8 @@ export const Field = ({
 }) => (
   <label className={`flex min-w-0 flex-col gap-1 text-xs ${className}`}>
     <span className="text-[var(--muted-foreground)]">{label}</span>
-    <input
-      className={inputClass}
+    <Input
+      height="sm"
       type={type}
       value={value}
       placeholder={placeholder}

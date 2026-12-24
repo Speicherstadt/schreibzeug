@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Dark when <html data-theme="dark">: from the device (index.html), or from Kontext (embed/bridge.tsx). */
+/* Dark when <html data-theme="dark">: from the device (public/theme.js), or from Kontext (embed/bridge.tsx). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
@@ -10,13 +10,20 @@
 }
 
 :root {
+  /* Checkbox, Radio, Auswahllisten, Datumsfelder und Scrollbalken malt der Browser; so folgen sie dem Theme. */
+  color-scheme: light;
+  accent-color: var(--foreground);
   --background: #ffffff;
   --foreground: #09090b;
   --muted: #f4f4f5;
   --muted-foreground: #52525b;
   --border: #e4e4e7;
+  --input: #71717a;
   --primary: #09090b;
   --primary-foreground: #fafafa;
+  --danger: #b91c1c;
+  --danger-muted: #fef2f2;
+  --warning: #b45309;
   --docx: #1d4ed8;
   --docx-muted: #eff6ff;
   --xlsx: #15803d;
@@ -36,13 +43,18 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --background: #09090b;
   --foreground: #fafafa;
   --muted: #18181b;
   --muted-foreground: #a1a1aa;
   --border: #27272a;
+  --input: #71717a;
   --primary: #fafafa;
   --primary-foreground: #09090b;
+  --danger: #f87171;
+  --danger-muted: #450a0a;
+  --warning: #fbbf24;
   --docx: #60a5fa;
   --docx-muted: #172554;
   --xlsx: #4ade80;
@@ -68,4 +80,25 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+}
+
+/*
+ * Das × zum Leeren eines Suchfelds: Chromium malt es im Hellen blau, egal welche accent-color gilt. Der Pfad ist
+ * lucides „x“, 16 px groß in einer Fläche von 24 px zum Treffen (WCAG 2.2, 2.5.8).
+ */
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--muted-foreground);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
+    center / 1rem no-repeat;
+}
+
+/* Mit erzwungenen Farben (Kontrastmodus) bleibt nur eine Systemfarbe stehen; jede andere würde zum Hintergrund. */
+@media (forced-colors: active) {
+  input[type="search"]::-webkit-search-cancel-button {
+    background: ButtonText;
+  }
 }

@@ -40,6 +40,21 @@ describe("readProgress", () => {
     ).toBe(2);
   });
 
+  it("knows the id it last joined with: a refused restore gives none", () => {
+    const joined = read([{ type: "auth", result: 1, sessionId: "id-1" }]);
+    expect(joined.member).toBe("id-1");
+    expect(
+      read(
+        [
+          { type: "error", code: 4004 },
+          { type: "auth", result: 0 },
+        ],
+        joined,
+      ),
+    ).toBe(joined);
+    expect(read([{ type: "auth", result: 1, sessionId: "id-2" }], joined).member).toBe("id-2");
+  });
+
   it("leaves the progress as it is for other messages and broken text", () => {
     expect(readProgress(initialProgress, '{"type":"cursor"}')).toBe(initialProgress);
     expect(readProgress(initialProgress, "{")).toBe(initialProgress);

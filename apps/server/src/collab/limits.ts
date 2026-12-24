@@ -1,7 +1,7 @@
 /**
- * What one session may hold, and how the relay ends a connection. DocsCoServer keeps its change
- * log in a database; here it lives in the memory of the one server process every user shares, so
- * it has a ceiling.
+ * What one session may hold, and how the relay ends a connection. The change log is in the database,
+ * as DocsCoServer's is (journal.ts), but an open session also keeps it in the memory of the one server
+ * process every user shares, so it has a ceiling.
  */
 
 /**

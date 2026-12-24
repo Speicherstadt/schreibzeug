@@ -182,6 +182,7 @@ All settings are environment variables (`apps/server/src/config.ts`); the image 
 | `SCHREIBZEUG_ARCHIVE_TOKEN` | – | The archive's API key with the right to write documents there (with [Belegt](https://github.com/Speicherstadt/belegt): a token with the right “schreiben” (write) under “Quellen und Schnittstellen” (sources and interfaces)); a secret that stays on the server |
 | `SCHREIBZEUG_ARCHIVE_NAME` | – | What the interface calls the archive (`Save to <name>…`); without the variable “archive” |
 | `SCHREIBZEUG_VERSIONS` | `thin` | `thin`: older versions are thinned out with age, kept ones stay ([Versions](files.md#versions)); `all`: every save is kept as a version |
+| `SCHREIBZEUG_TRASH_DAYS` | `0` | After how many days the server deletes what is in the trash for good, in every account ([Trash](files.md#trash)); `0`: never |
 
 ## Behind a reverse proxy { #behind-a-reverse-proxy }
 
@@ -244,10 +245,10 @@ reach the server.
 Back up while the server runs, with the script in the image. It first copies the database
 consistently (SQLite's `VACUUM INTO`, including what is still in `schreibzeug.db-wal`), then exactly
 the blobs that copy refers to, and `auth-secret`. Should collection remove a blob in the meantime
-(its version was thinned out, [Files](files.md#versions)), it copies the database again. It writes
-into the data volume, so the volume needs room for a second copy of the data. Then archive the
-copy with a throwaway container, here into the current folder, and remove it from the volume. With
-Compose the volume is called `schreibzeug_schreibzeug-data` (the project name first):
+(its version was thinned out or its file deleted for good, [Files](files.md#versions)), it copies
+the database again. It writes into the data volume, so the volume needs room for a second copy of
+the data. Then archive the copy with a throwaway container, here into the current folder, and remove
+it from the volume. With Compose the volume is called `schreibzeug_schreibzeug-data` (the project name first):
 
 ```bash
 cd /opt/schreibzeug

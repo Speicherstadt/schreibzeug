@@ -11,11 +11,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import type { OpenedFile } from "./opened-file";
 
-/** Wie oft nachgesehen wird, ob ein Textfeld verlassen ist, wenn es eilt (der Server fährt herunter). */
-const BUSY_POLL_MS = 500;
-
 /** Fährt der Server herunter, liegt mindestens so viel zwischen zwei Speichern: Jedes ist eine Version. */
 const CLOSING_PAUSE_MS = 1_000;
+
+/** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
+const BUSY_RETRY_MS = 1_000;
 
 export type DocumentSave = {
   save: () => Promise<unknown>;
@@ -47,11 +47,36 @@ const useClosingAnswer = (state: CoreState, saving: boolean, channel: SaveOption
 };
 
 /**
- * Saving by hand and on its own. In a shared session the changes live only in the relay until
- * someone stores them, so the editor saves a few seconds after the last change, or at once when the
- * server says it is shutting down: the author of the newest change first, everyone else later if
- * that did not happen (editor-core session-progress.ts). After a failed save it tries again at the slower pace. A document opened
- * read-only is never saved.
+ * Ist die Engine endgültig getrennt (editor-core `ended`), speichert der Editor einmal, was noch offen
+ * ist, und dann nichts mehr: Seine Kopie bekommt keine Änderungen der anderen, und ungesendeter Text
+ * bliebe für ihn immer offen. Fehlt ihr schon etwas, lehnt der Server ab (collab/restart.ts `isOld`).
+ * Scheitert der Versuch, versucht er es nicht von selbst wieder (`tried`), aber von Hand geht es: Der
+ * Fehler kann vorübergehen (volle Platte, kein Netz), und der Rest steht sonst nur in diesem Tab.
+ */
+const useLastSave = (ended: boolean, saveOnce: () => Promise<boolean>) => {
+  const over = useRef(ended);
+  over.current = ended;
+  const kept = useRef(false);
+  const [tried, setTried] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const attempt = useCallback(async (): Promise<boolean> => {
+    if (!over.current) return saveOnce();
+    if (kept.current) return true;
+    const stored = await saveOnce();
+    kept.current = stored;
+    setTried(true);
+    setFinished(stored);
+    return stored;
+  }, [saveOnce]);
+  return { attempt, tried, finished };
+};
+
+/**
+ * Saving by hand and on its own. In a shared session no version holds the changes
+ * until someone saves, so the editor saves a few seconds after the last change, or at once when the
+ * server says it is shutting down: the author of the newest change first, everyone else later if that did not happen (editor-core
+ * session-progress.ts). After a failed save it tries again at the slower pace, unless the engine
+ * is disconnected for good (`useLastSave`). A document opened read-only is never saved.
  */
 export const useDocumentSave = <S extends CoreState>(
   editor: OpenedDocument<S> | null,
@@ -61,6 +86,8 @@ export const useDocumentSave = <S extends CoreState>(
 ): DocumentSave & {
   /** Resolves with whether the document was stored; a failure shows as `failure`. */
   save: () => Promise<boolean>;
+  /** Die Engine ist endgültig getrennt, und ihr Rest ist gespeichert: Mehr kommt hier nicht. */
+  finished: boolean;
 } => {
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -91,10 +118,13 @@ export const useDocumentSave = <S extends CoreState>(
     }
   }, [editor, store]);
 
+  const { connected, ended } = state.document;
+  const { attempt, tried, finished } = useLastSave(ended, saveOnce);
+
   // A save asked for while one runs follows it, so it holds what was typed meanwhile.
   const save = useCallback(async () => {
     const previous = running.current;
-    const next = (previous ?? Promise.resolve(true)).then(saveOnce);
+    const next = (previous ?? Promise.resolve(true)).then(attempt);
     running.current = next;
     setSaving(true);
     const stored = await next;
@@ -103,11 +133,17 @@ export const useDocumentSave = <S extends CoreState>(
       setSaving(false);
     }
     return stored;
-  }, [saveOnce]);
+  }, [attempt]);
 
-  const ready = !readOnly && state.status === "ready" && state.document.connected;
+  // Ein Fehler aus der Zeit ohne Verbindung sagt nichts mehr: Der Editor ist zurück, und was noch zu
+  // speichern ist, speichert er gleich. Lehnt der Server wieder ab, steht es wieder da.
+  useEffect(() => {
+    if (connected && !ended) setFailure(null);
+  }, [connected, ended]);
+
+  const ready = !readOnly && state.status === "ready" && (ended ? !tried : connected);
   const delay = autosaveDelay(state.session, state.document.modified);
-  const wait = delay === null ? null : failure ? AUTOSAVE_DELAY.fallback : delay;
+  const wait = delay === null ? null : ended ? 0 : failure ? AUTOSAVE_DELAY.fallback : delay;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new change starts the wait again
   useEffect(() => {
@@ -116,7 +152,7 @@ export const useDocumentSave = <S extends CoreState>(
     // Würde Speichern das Tippen abschneiden (in ein Formular- oder Textfeld eines PDFs, editor-core
     // pdf.ts isTyping), wartet es eine weitere Runde; ist das Feld verlassen, wird gespeichert.
     const saveWhenFree = () => {
-      if (busy?.()) timer = setTimeout(saveWhenFree, Math.max(wait, BUSY_POLL_MS));
+      if (busy?.()) timer = setTimeout(saveWhenFree, Math.max(wait, BUSY_RETRY_MS));
       else void save();
     };
     const pause = closing.current ? savedAt.current + CLOSING_PAUSE_MS - Date.now() : 0;
@@ -124,5 +160,5 @@ export const useDocumentSave = <S extends CoreState>(
     return () => clearTimeout(timer);
   }, [ready, saving, wait, save, busy, state.session.seen]);
 
-  return { save, saving, failure };
+  return { save, saving, failure, finished };
 };

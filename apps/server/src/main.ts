@@ -16,6 +16,8 @@ import { readConfig } from "./config";
 import { connect, migrateDatabase } from "./db/database";
 import { diskSpace } from "./disk";
 import { roleOf } from "./files/access";
+import { hasVersion } from "./files/thinning";
+import { expireTrash } from "./files/trash";
 import { mcpRoutes } from "./mcp";
 import { securityHeaders } from "./security-headers";
 import { shutDown, stopSignal } from "./shutdown";
@@ -42,6 +44,7 @@ const {
   embedOrigin,
   oidc,
   versionPolicy,
+  trashDays,
   importOrigins,
   archive,
 } = config.value;
@@ -51,17 +54,26 @@ const { db, close } = connect(join(dataDir, "schreibzeug.db"));
 migrateDatabase(db);
 
 const blobs = createBlobStore(join(dataDir, "blobs"));
-// The bytes of thinned-out versions (files/thinning.ts) go once nothing refers to them any more.
-const BLOB_COLLECTION_MS = 6 * 60 * 60 * 1000;
-const collect = () =>
-  collectBlobs(db, blobs, new Date()).catch((error) =>
+// Erst der abgelaufene Papierkorb (SCHREIBZEUG_TRASH_DAYS), dann die Bytes, auf die nichts mehr zeigt:
+// die der ausgedünnten Versionen (files/thinning.ts) und die der gelöschten Dateien.
+const CLEANUP_MS = 6 * 60 * 60 * 1000;
+const cleanUp = async () => {
+  try {
+    const expired = expireTrash(db, trashDays, new Date());
+    if (expired > 0) console.log(`Deleted ${expired} expired entries from the trash.`);
+  } catch (error) {
+    console.error("Emptying the expired trash failed:", error);
+  }
+  await collectBlobs(db, blobs, new Date()).catch((error) =>
     console.error("Collecting unused blobs failed:", error),
   );
-setInterval(collect, BLOB_COLLECTION_MS).unref();
+};
+setInterval(cleanUp, CLEANUP_MS).unref();
 
 // Das Protokoll offener Sitzungen steht in der Datenbank und übersteht einen Neustart (collab/journal.ts).
 const hub = createHub({
   journal: createJournal(db),
+  hasVersion: hasVersion(db),
   access: async (fileId, userId) => {
     const found = roleOf(db, userId, fileId);
     return found?.node.kind === "file" && found.node.version !== null

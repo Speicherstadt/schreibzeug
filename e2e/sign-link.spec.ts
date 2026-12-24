@@ -376,8 +376,8 @@ test("while the signature is on its way, a second click does not send it again",
     .getByRole("button", { name: "Unterschreiben und abschließen" });
   await action.click();
   await expect(action).toHaveAttribute("aria-busy", "true");
-  // Der Knopf bleibt bedienbar (der Fokus soll im Dialog bleiben), schickt aber nichts mehr.
-  await action.click();
+  // Der Knopf bleibt im Fokus, schickt aber nichts mehr. `force`: Playwright wartete sonst auf `aria-disabled`.
+  await action.click({ force: true });
   release();
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Unterschrieben");
   expect(sent).toBe(1);

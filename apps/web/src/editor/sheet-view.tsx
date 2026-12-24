@@ -125,7 +125,7 @@ export const SheetView = ({
       <EditorHeader
         name={name}
         format="xlsx"
-        document={documentStatusOf(state)}
+        document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
         ready={editor !== null}

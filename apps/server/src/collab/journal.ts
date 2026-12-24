@@ -144,7 +144,7 @@ const restoredOf = (db: Queryable, row: SessionRow): Restored => {
 const loadEnded = (db: Queryable, rows: SessionRow[], now: number, maxAge: number): Loaded["ended"] =>
   rows.flatMap((row) => {
     if (row.endedAt === null) return [];
-    // Ein Editor gibt das Wiederverbinden nach wenigen Minuten auf (editor-core collab.ts).
+    // Ein Editor gibt das Wiederverbinden nach gut eineinhalb Minuten auf (editor-core collab.ts).
     if (now - row.endedAt.getTime() > maxAge) {
       db.delete(collabSessions).where(eq(collabSessions.fileId, row.fileId)).run();
       return [];
@@ -250,6 +250,8 @@ const writeStep = (db: Queryable, writes: Writes, { row, from, cut, changes, ids
 
 /** Die Sitzung endete mit gespeichertem Protokoll: nur noch, was eine Wiederherstellung braucht. */
 const writeEnd = (db: Queryable, fileId: string, ended: Ended, now: number) => {
+  // Mit der Datei ging auch die Zeile, während die Sitzung wartete: Es gibt nichts mehr festzuhalten.
+  if (!db.select().from(collabSessions).where(eq(collabSessions.fileId, fileId)).get()) return;
   db.delete(collabChanges).where(eq(collabChanges.fileId, fileId)).run();
   db.delete(collabSessionIds).where(eq(collabSessionIds.fileId, fileId)).run();
   db.update(collabSessions)
@@ -294,7 +296,18 @@ export const createJournal = (
       attempt("loading", () => {
         loaded = loadAll(db, now, maxAge, loadBudget);
       });
-      for (const { session, storedAt } of loaded.open) written.set(session.fileId, rowOf(session, storedAt));
+      for (const { session, storedAt } of loaded.open) {
+        written.set(session.fileId, rowOf(session, storedAt));
+        // Alle sind gegangen, auch in der Datenbank: Wer nicht zurückkommt, dem fehlt, was ab jetzt
+        // dazukommt, und zählte sonst nach dem nächsten Neustart wieder als ganz (`restoredOf`).
+        attempt("recording the departures of a restart", () =>
+          db
+            .update(collabSessionIds)
+            .set({ leftAt: session.changes.length })
+            .where(and(eq(collabSessionIds.fileId, session.fileId), isNull(collabSessionIds.leftAt)))
+            .run(),
+        );
+      }
       return loaded;
     },
 

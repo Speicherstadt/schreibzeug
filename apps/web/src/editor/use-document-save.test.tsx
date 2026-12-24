@@ -101,7 +101,7 @@ describe("useDocumentSave, wenn der Server herunterfährt", () => {
     expect(save).not.toHaveBeenCalled();
     expect(busy.mock.calls.length).toBeLessThan(20);
     typing = false;
-    await pass(500);
+    await pass(1_000);
     expect(save).toHaveBeenCalledTimes(1);
   });
 });

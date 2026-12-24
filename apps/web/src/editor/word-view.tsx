@@ -125,7 +125,7 @@ export const WordView = ({
       <EditorHeader
         name={name}
         format="docx"
-        document={documentStatusOf(state)}
+        document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
         ready={editor !== null}

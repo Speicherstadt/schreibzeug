@@ -21,6 +21,11 @@ export const useCommentsPanel = (
   target: CommentTarget = "selection",
 ) => {
   const [mode, setMode] = useState<"closed" | "open" | "composing">("closed");
+  const [request, setRequest] = useState(0);
+  const compose = () => {
+    setMode("composing");
+    setRequest((count) => count + 1);
+  };
   const open = state.comments.filter((comment) => !comment.resolved).length;
   const toggle = () => setMode(mode === "closed" ? "open" : "closed");
 
@@ -50,11 +55,12 @@ export const useCommentsPanel = (
         active={state.activeComments}
         commands={readOnly ? null : (editor?.comments ?? null)}
         composing={mode === "composing"}
+        request={request}
         target={target}
         onComposed={() => setMode("open")}
         onClose={() => setMode("closed")}
       />
     );
 
-  return { isOpen: mode !== "closed", compose: () => setMode("composing"), toggle, button, panel };
+  return { isOpen: mode !== "closed", compose, toggle, button, panel };
 };

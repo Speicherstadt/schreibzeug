@@ -14,6 +14,7 @@ import { createEmbed } from "./embed/embed";
 import { belongsInstalled, makeInstallable } from "./installable";
 import { getLocale } from "./paraglide/runtime";
 import { createAppRouter } from "./router";
+import { DocumentFocusProvider } from "./ui/return-focus";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./styles.css";
@@ -59,7 +60,9 @@ createRoot(root).render(
       <AccountProvider account={account}>
         <FilesProvider files={files}>
           <EmbedProvider embed={embed}>
-            <RouterProvider router={router} />
+            <DocumentFocusProvider>
+              <RouterProvider router={router} />
+            </DocumentFocusProvider>
           </EmbedProvider>
         </FilesProvider>
       </AccountProvider>

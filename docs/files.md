@@ -110,6 +110,18 @@ it, while what was already there before stays in the trash. A
 restore fails if the old folder is itself in the trash or the name
 has been taken again.
 
+From the trash, the owner deletes an entry for good (`src/files/trash.ts`), or everything in it with
+*Empty trash*; the app asks first, and there is no way back. The rows go at once, with everything
+below the node: versions, images, shares, links and signature requests (a signed PDF is a file of its
+own and stays). The bytes go with the next [collection](#versions). What was in the trash on its own
+before its folder stays there and takes the deleted folder's place. A backup made before still holds
+the files.
+
+By default nothing leaves the trash on its own. With `SCHREIBZEUG_TRASH_DAYS=30` the server deletes, in
+every account, what has been in the trash for more than 30 days; it looks every six hours, before the
+collection ([Installation](installation.md#settings)). The app does not announce this, so tell the
+people who use the server. The MCP server has no tool for deleting for good.
+
 ## The file list { #file-list }
 
 Every list of files (a folder, *Recent*, *Shared with me*, the trash and the search) is the same
@@ -132,13 +144,18 @@ and the direction; its button shows the order (“Size ↓”).
 At the end of a row, *Share* is a button of its own for the owner on a server; everything else is in the menu
 “…”, as far as the role allows: *Download* (the newest version in its format) and *Make a copy*
 (`POST /files/:id/copy`, below) for anyone who may look at a file, then *Rename*, *Move*,
-*Versions* and *Move to the trash*. A folder is neither downloaded nor copied. A line above the list
+*Versions* and *Move to the trash*. In the trash a row has two buttons instead, *Restore* and *Delete
+for good*. A folder is neither downloaded nor copied. A line above the list
 names the copy, and says when it went into the user's own files because they may not add to the
-folder; moving to the trash is confirmed there too, and the focus goes on to the next row. A
-failed copy, download or move to the trash shows there as an alert naming the file, until it is
-closed, an action of a row succeeds or another folder is opened. With a mouse the buttons of a row show on hover and focus; on
-a touch screen they are always there. The menu of a row near the bottom of the window opens
-upwards.
+folder; moving to the trash and deleting for good are confirmed there too. When a row leaves the list
+this way or by being restored, the focus goes on to the next row.
+
+A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
+alert naming the entry, which stays in view while the list scrolls. It goes when it is closed, an
+action of a row that was started after the failure succeeds, the trash is emptied or another folder is opened.
+
+With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
+The menu of a row near the bottom of the window opens upwards.
 
 ## Search { #search }
 
@@ -193,6 +210,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `PATCH /nodes/:id` | Rename (`name`; needs edit and the folder it is in, [Sharing](accounts.md#sharing)) and/or move (`parentId`, owner only) |
 | `POST /nodes/:id/trash` | Move to the trash |
 | `POST /nodes/:id/restore` | Bring back from the trash |
+| `DELETE /nodes/:id`, `DELETE /trash` | Delete an entry of the user's own trash for good, or all of them ([Trash](#trash)); `404` for a node that is not an entry there |
 | `GET /trash`, `GET /recent` | What is in the trash; files by last change (both only the user's own) |
 | `GET /storage` | How much space there is, [below](#storage) |
 | `GET /search?q=` | Nodes whose name contains `q`, regardless of upper and lower case: the user's own and what is in or below what is shared with them, files first, at most 51 (one more than the 50 shown says the list was cut); each with `path`, the names of the folders it lies in, [below](#search) |
@@ -210,7 +228,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `POST /files/import` | A copy of the file behind another app's link as a new file (`url`, optional `name`, `parentId`), [below](#opening-a-file-from-another-app) |
 | `POST /files/blank` | New file (`parentId`, `name`, `format`: `docx`, `xlsx`, `pptx`, or `md` and `txt`, which are empty) |
 | `GET /files/:id/content[?version=n]` | The bytes of the newest or a specific version, as a download (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`) |
-| `PUT /files/:id/content` | Save: the body becomes a new version; from a shared session with `x-schreibzeug-session-save` (409 if that session no longer exists; the edit role is checked first, so whoever lacks it gets 404/403, whatever state the session is in), see [Collaboration](collaboration.md#saving). With `If-Match: "<sha256>"` only as long as the content of the newest version has this SHA-256, otherwise 409 (the text editor, [Markdown and text files](text.md#saving)); a malformed one gives 400 |
+| `PUT /files/:id/content` | Save: the body becomes a new version; from a shared session with `x-schreibzeug-session-save` and `x-schreibzeug-session-member` (409 if the relay knows the copy to be old; the edit role is checked first, so whoever lacks it gets 404/403, whatever state the session is in), see [Collaboration](collaboration.md#saving). With `If-Match: "<sha256>"` only as long as the content of the newest version has this SHA-256, otherwise 409 (the text editor, [Markdown and text files](text.md#saving)); a malformed one gives 400 |
 | `GET /files/:id/versions` | All versions, newest first, each with who saved it ([above](#version-authors)) |
 | `POST /files/:id/media` | Store an image inserted into the file while editing (PNG, JPEG, GIF, BMP, by its first bytes); answers with its name, `<sha256>.<ext>`. Needs `edit` |
 | `GET /files/:id/media/:name` | That image, for everyone who may see the file; only images that were inserted into this file, never another blob by its hash; with `X-Content-Type-Options: nosniff` |
@@ -270,7 +288,7 @@ is left (`src/files/storage.ts`, `src/disk.ts`):
   it: they share the drive.
 - `uploadLimit`: `SCHREIBZEUG_MAX_UPLOAD_MB` in bytes.
 
-The app shows it at the bottom of the navigation (a bar that turns yellow from 80 % and red from 95 %, like
+The app shows it at the bottom of the navigation (a bar that turns to the warning colour from 80 % and red from 95 %, like
 Kontext's mailbox ring, and what the user's files take up) and in the
 settings, split as above (`apps/web/src/storage`,
 `apps/web/src/settings/storage-section.tsx`). With less than 1 GB free, or less than the
@@ -408,6 +426,10 @@ what `/storage` counts, `units.test.ts` the settings, names and small helper fun
 Templates: `apps/web/src/files/templates.test.ts` (which files count, the names) and
 `e2e/templates.spec.ts` (a file from a built-in and from your own template, opened in its
 editor). `e2e/files.spec.ts` goes through the file list the way a person does.
+The trash: `apps/server/test/trash.test.ts` (deleting for good: who may, what goes and what stays,
+very deep folders, the time limit) and `e2e/trash.spec.ts` (the question, the focus, emptying, a
+restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus with
+a long list and several requests at once.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
 of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit).

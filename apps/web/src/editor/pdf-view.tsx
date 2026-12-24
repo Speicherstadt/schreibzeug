@@ -1,4 +1,4 @@
-import { hasUnsavedChanges, initialPdfState, openPdfDocument } from "@schreibzeug/editor-core";
+import { hasUnsavedChanges, initialPdfState, openPdfDocument, type PdfState } from "@schreibzeug/editor-core";
 import type { SignatureCheck } from "@schreibzeug/pdf-sign";
 import { useEffect, useRef, useState } from "react";
 import { downloadBytes } from "../lib/download";
@@ -27,7 +27,6 @@ import { useOcr } from "./use-ocr";
 import { usePageFiles } from "./use-page-files";
 import { useSignatureRequests } from "./use-signature-requests";
 
-/** A PDF: title and menus, the tools above, the engine's page thumbnails and the pages below. */
 /** Whether the file has a signature at all, before the signing code is loaded to check it. */
 const mayBeSigned = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes).includes("/ByteRange");
 
@@ -48,6 +47,20 @@ const useSignatureChecks = (bytes: Uint8Array): SignatureCheck[] => {
   return checks;
 };
 
+/** "Seite 1 von 2", under the pages. */
+const PdfPosition = ({ state }: { state: PdfState }) => {
+  const pages = Math.max(state.document.pages, 1);
+  return (
+    <p
+      data-testid="pdf-position"
+      className="m-0 border-t border-[var(--border)] px-4 py-1.5 text-xs text-[var(--muted-foreground)]"
+    >
+      {m.pdf_view_position({ page: Math.min(state.currentPage + 1, pages), pages })}
+    </p>
+  );
+};
+
+/** A PDF: title and menus, the tools above, the engine's page thumbnails and the pages below. */
 export const PdfView = ({
   file,
   fileId,
@@ -110,6 +123,12 @@ export const PdfView = ({
     if (editor) downloadBytes((await editor.save()).bytes, fileNameFor(name, "pdf"), MIME.pdf);
   };
 
+  // Das neue Feld ist zum Tippen offen; der Fokus läge sonst noch auf dem Knopf (#226).
+  const addTextBox = () => {
+    editor?.commands.addTextBox();
+    editor?.focus();
+  };
+
   const context: PdfMenuContext = {
     state,
     commands: editor?.commands ?? null,
@@ -117,6 +136,7 @@ export const PdfView = ({
     view: editor?.view ?? null,
     onClipboardRefused: (action) => chrome.notify(clipboardHint(action)),
     onAddNote: comments.compose,
+    onAddTextBox: addTextBox,
     onSign,
     onSignDigitally: digitalSigning.start,
     onRequestSignatures: requests.open,
@@ -131,7 +151,7 @@ export const PdfView = ({
       <EditorHeader
         name={name}
         format="pdf"
-        document={documentStatusOf(state)}
+        document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
         ready={editor !== null}
@@ -151,6 +171,7 @@ export const PdfView = ({
             commands={editor?.commands ?? null}
             pages={editor?.pages ?? null}
             onAddNote={comments.compose}
+            onAddTextBox={addTextBox}
             onSign={onSign}
             notify={chrome.notify}
           />
@@ -169,15 +190,7 @@ export const PdfView = ({
         />
         {comments.panel}
       </div>
-      <p
-        data-testid="pdf-position"
-        className="m-0 border-t border-[var(--border)] px-4 py-1.5 text-xs text-[var(--muted-foreground)]"
-      >
-        {m.pdf_view_position({
-          page: Math.min(state.currentPage + 1, Math.max(state.document.pages, 1)),
-          pages: Math.max(state.document.pages, 1),
-        })}
-      </p>
+      <PdfPosition state={state} />
       {pageFiles.input}
       {ocr.dialog}
       {digitalSigning.dialog}

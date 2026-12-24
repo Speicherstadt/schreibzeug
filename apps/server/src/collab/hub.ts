@@ -39,6 +39,8 @@ export type HubDeps = {
   idleMs?: number;
   /** Runs `run` after `ms`; returns what cancels it. */
   setTimer?: (run: () => void, ms: number) => () => void;
+  /** Ob es eine Version der Datei noch gibt (files/thinning.ts `hasVersion`); ohne gibt es jede. */
+  hasVersion?: (fileId: string, version: number) => boolean;
   /** Wo das Protokoll mitgeschrieben wird (journal.ts); ohne lebt es nur im Speicher. */
   journal?: Journal;
 };
@@ -46,7 +48,7 @@ export type HubDeps = {
 /**
  * How long a session nobody is in keeps changes no stored version holds, for a client to restore
  * them or the next person to save them; after a restart also one with everything stored, for its
- * editors to go on in it. A client that lost its connection gives up after a few minutes
+ * editors to go on in it. A client that lost its connection gives up after a minute and a half
  * (editor-core collab.ts); after that the changes would only hold memory.
  */
 export const IDLE_SESSION_MS = 60 * 60 * 1000;
@@ -56,6 +58,39 @@ const unrefTimer = (run: () => void, ms: number) => {
   const timer = setTimeout(run, ms) as unknown as { unref?: () => void };
   timer.unref?.();
   return () => clearTimeout(timer as unknown as number);
+};
+
+/** Je Datei höchstens eine laufende Wartezeit von `ms`. */
+const createWaits = (setTimer: NonNullable<HubDeps["setTimer"]>, ms: number) => {
+  const running = new Map<string, () => void>();
+  const stop = (fileId: string) => {
+    running.get(fileId)?.();
+    running.delete(fileId);
+  };
+  const start = (fileId: string, expire: () => void) => {
+    stop(fileId);
+    const run = () => {
+      running.delete(fileId);
+      expire();
+    };
+    running.set(fileId, setTimer(run, ms));
+  };
+  return { start, stop };
+};
+
+/**
+ * Wer eine Nachricht aus dem Schritt von `from` bekommt. Was andere auslösen, bekommt nur, wer
+ * teilnimmt: Eine abgewiesene Engine übernimmt nichts mehr, lässt ihren Socket aber offen
+ * (docscoapi.js `_onDrop`). Zählte ihr Editor fremde Änderungen mit, speicherte er seine alte Kopie als
+ * eine, die sie hält. Unsere eigenen Nachrichten bekommen alle.
+ */
+const reachOf = (session: Session | undefined, from: string) => {
+  const taking = new Set(session?.participants.map(({ connectionId }) => connectionId));
+  return ({ to, message }: Outgoing, id: string): boolean => {
+    if (to === "self") return id === from;
+    if (to === "others" && id === from) return false;
+    return taking.has(id) || String(message.type).startsWith("schreibzeug:");
+  };
 };
 
 /** Closes one connection's socket. */
@@ -78,7 +113,7 @@ export const NOT_RECORDED = "The change could not be stored on the server. Downl
  * with the first connection to a file, at the file's newest version, and ends with the last one,
  * unless its log holds changes no stored version has: then it waits for the next connection, which
  * opens the same version, replays them and saves them (or, after a lost connection, restores),
- * unless a newer version was stored meanwhile.
+ * unless a newer version was stored meanwhile. After a restart every open session waits (`awaiting`).
  * Messages are handled one at a time per process, which keeps the order of the change log.
  */
 export const createHub = ({
@@ -86,6 +121,7 @@ export const createHub = ({
   now = Date.now,
   idleMs = IDLE_SESSION_MS,
   setTimer = unrefTimer,
+  hasVersion = () => true,
   journal = NO_JOURNAL,
 }: HubDeps) => {
   const sessions = new Map<string, Session>();
@@ -106,15 +142,20 @@ export const createHub = ({
   const ended = new Map<string, Ended>();
   /** How many sessions each file has had in this process: which one a session is. */
   const generations = new Map<string, number>();
+  /**
+   * Die Dateien, deren Sitzung seit einem Neustart auf ihre Editoren wartet: Noch niemand, der
+   * bearbeiten darf, nimmt teil. So lange endet sie nicht vor ihrer Wartezeit, auch wenn jemand nur
+   * hineinschaut, und ganz gespeichert nimmt sie kein Speichern an (restart.ts `isOld`).
+   */
+  const awaiting = new Set<string>();
 
   const membersOf = (fileId: string) =>
     [...connections.entries()].filter(([, connection]) => connection.fileId === fileId);
 
   const deliver = (fileId: string, from: string, out: Outgoing[]) => {
-    for (const { to, message } of out) {
-      for (const [id, connection] of membersOf(fileId)) {
-        if (to === "all" || (to === "self") === (id === from)) connection.send(message);
-      }
+    const reaches = reachOf(sessions.get(fileId), from);
+    for (const next of out) {
+      for (const [id, { send }] of membersOf(fileId)) if (reaches(next, id)) send(next.message);
     }
   };
 
@@ -132,6 +173,7 @@ export const createHub = ({
       return;
     }
     sessions.set(fileId, result.session);
+    if (result.session.participants.some(({ view }) => !view)) awaiting.delete(fileId);
     deliver(fileId, from, result.out);
   };
 
@@ -143,12 +185,8 @@ export const createHub = ({
     else saving.delete(fileId);
   };
 
-  /** Of each session nobody is in, what cancels its wait (`waitIdle`). */
-  const idleTimers = new Map<string, () => void>();
-  const stopIdle = (fileId: string) => {
-    idleTimers.get(fileId)?.();
-    idleTimers.delete(fileId);
-  };
+  /** Of each session nobody is in, its wait (`waitIdle`). */
+  const idle = createWaits(setTimer, idleMs);
 
   /**
    * Die Sitzung ist zu Ende: mit `last`, weil eine Version ihr ganzes Protokoll hält, das dann aus
@@ -158,7 +196,8 @@ export const createHub = ({
     sessions.delete(fileId);
     storedAt.delete(fileId);
     leftSinceChange.delete(fileId);
-    stopIdle(fileId);
+    awaiting.delete(fileId);
+    idle.stop(fileId);
     if (last) journal.end(fileId, last, now());
     else journal.forget(fileId);
   };
@@ -168,27 +207,26 @@ export const createHub = ({
    * version holds lost, unless a save is still under way.
    */
   const waitIdle = (fileId: string) => {
-    stopIdle(fileId);
     const expire = () => {
-      idleTimers.delete(fileId);
       const session = sessions.get(fileId);
       if (!session || membersOf(fileId).length > 0) return;
-      if (saving.has(fileId)) waitIdle(fileId);
-      else if (hasUnsavedChanges(session)) end(fileId);
+      if (saving.has(fileId)) return waitIdle(fileId);
+      awaiting.delete(fileId);
+      if (hasUnsavedChanges(session)) end(fileId);
       else settle(fileId);
     };
-    idleTimers.set(fileId, setTimer(expire, idleMs));
+    idle.start(fileId, expire);
   };
 
   /**
    * When the last person leaves, the session ends if a stored version holds its whole log and no
-   * save is under way (one that lands later would be the newest version, and may hold less).
-   * Otherwise it waits (`waitIdle`).
+   * save is under way (one that lands later would be the newest version, and may hold less), and it
+   * is not still waiting for its editors after a restart. Otherwise it waits (`waitIdle`).
    */
   const settle = (fileId: string) => {
     const session = sessions.get(fileId);
     if (!session || membersOf(fileId).length > 0) return;
-    if (hasUnsavedChanges(session) || saving.has(fileId)) {
+    if (hasUnsavedChanges(session) || saving.has(fileId) || awaiting.has(fileId)) {
       waitIdle(fileId);
       return;
     }
@@ -201,6 +239,7 @@ export const createHub = ({
   const startSession = (fileId: string, version: number): Session => {
     const last = ended.get(fileId);
     ended.delete(fileId);
+    awaiting.delete(fileId);
     generations.set(fileId, (generations.get(fileId) ?? 0) + 1);
     storedAt.set(fileId, version);
     leftSinceChange.set(fileId, []);
@@ -242,8 +281,8 @@ export const createHub = ({
   // begänne die nächste an der neuen Version, und ihre Editoren müssten das Dokument neu öffnen
   // (editor-core collab.ts `restarted`). Was nicht ins Budget passte, bleibt bis zum Ende seiner Wartezeit.
   const loaded = journal.load(now(), idleMs);
-  for (const fileId of restoreLoaded(loaded, { sessions, storedAt, leftSinceChange, ended, generations }))
-    waitIdle(fileId);
+  const state = { sessions, storedAt, leftSinceChange, ended, generations, awaiting };
+  for (const fileId of restoreLoaded(loaded, state, hasVersion)) settle(fileId);
   for (const unloaded of loaded.unloaded) setTimer(() => journal.discard(unloaded), idleMs);
 
   return {
@@ -260,13 +299,12 @@ export const createHub = ({
     ): Promise<string | null> => {
       const allowed = await access(fileId, user.id);
       if (allowed === null) return null;
-      const { version } = allowed;
-      stopIdle(fileId);
+      idle.stop(fileId);
       // A version stored from outside while a kept session waited (a restored version, an upload)
       // is newer than the session's changes: it wins, as it would have without the session.
-      if (membersOf(fileId).length === 0 && storedAt.get(fileId) !== version) sessions.delete(fileId);
+      if (membersOf(fileId).length === 0 && storedAt.get(fileId) !== allowed.version) sessions.delete(fileId);
       // Another connection may have started the session while we looked the version up.
-      const session = sessions.get(fileId) ?? startSession(fileId, version);
+      const session = sessions.get(fileId) ?? startSession(fileId, allowed.version);
       sessions.set(fileId, session);
       const connectionId = crypto.randomUUID();
       connections.set(connectionId, { fileId, user, viewer: allowed.role === "view", send, close });
@@ -319,7 +357,7 @@ export const createHub = ({
      * to be old. Until it is stored or abandoned, the file's session does not end.
      */
     begin: (fileId: string, save: SessionSave): boolean => {
-      if (isOld(sessions.get(fileId), ended.get(fileId), save)) return false;
+      if (isOld(sessions.get(fileId), ended.get(fileId), awaiting.has(fileId), save)) return false;
       saving.set(fileId, (saving.get(fileId) ?? 0) + 1);
       return true;
     },
