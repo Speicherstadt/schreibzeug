@@ -9,6 +9,11 @@ export type DialogProps = {
   wide?: boolean;
   /** Room for a form with a table, e.g. the e-invoice; taller than the window, it scrolls. */
   large?: boolean;
+  /**
+   * Solange etwas unterwegs ist, das sich nicht zurückholen lässt: Escape und ein Klick daneben schließen
+   * den Dialog dann nicht. Den Knopf zum Abbrechen sperrt, wer ihn zeigt.
+   */
+  locked?: boolean;
   children: ReactNode;
 };
 
@@ -22,7 +27,15 @@ const widths = {
  * A modal on the native <dialog>: focus trap, Escape and the backdrop come from the browser, so the
  * dialog stays accessible without a library. Closed over a document, the focus goes back into it.
  */
-export const Dialog = ({ open, title, onClose, wide = false, large = false, children }: DialogProps) => {
+export const Dialog = ({
+  open,
+  title,
+  onClose,
+  wide = false,
+  large = false,
+  locked = false,
+  children,
+}: DialogProps) => {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -38,9 +51,15 @@ export const Dialog = ({ open, title, onClose, wide = false, large = false, chil
     <dialog
       ref={ref}
       aria-label={title}
+      // `closedby`, denn ein zweites Escape hält `cancel` in Chrome nicht mehr auf (HTML, „close watcher“);
+      // `cancel` für Browser, die `closedby` noch nicht kennen.
+      closedby={locked ? "none" : undefined}
+      onCancel={(event) => {
+        if (locked) event.preventDefault();
+      }}
       onClose={onClose}
       onClick={(event) => {
-        if (event.target === ref.current) onClose();
+        if (event.target === ref.current && !locked) onClose();
       }}
       className={`m-auto ${widths[large ? "large" : wide ? "wide" : "normal"]} rounded-xl border border-[var(--border)] bg-[var(--background)] p-0 text-[var(--foreground)] shadow-xl backdrop:bg-black/40`}
     >

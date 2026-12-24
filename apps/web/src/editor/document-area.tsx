@@ -33,6 +33,7 @@ export const DocumentArea = ({
         search={search}
         state={searchState}
         mode={searchBar.mode}
+        request={searchBar.request}
         canReplace={searchBar.canReplace}
         onModeChange={searchBar.open}
         onClose={searchBar.close}

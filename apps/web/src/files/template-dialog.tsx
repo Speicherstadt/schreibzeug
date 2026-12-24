@@ -146,11 +146,11 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
               setError(null);
             }}
             aria-invalid={error !== null}
-            className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] disabled:opacity-50 aria-invalid:border-red-500"
+            className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] disabled:opacity-50 aria-invalid:border-[var(--danger)]"
           />
         </label>
         {error && (
-          <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="m-0 text-sm text-[var(--danger)]">
             {error}
           </p>
         )}

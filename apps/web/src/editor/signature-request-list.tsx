@@ -212,7 +212,7 @@ const ConfirmCancel = ({
       </Button>
       <Button
         variant="outline"
-        className="text-red-700 dark:text-red-400"
+        className="text-[var(--danger)]"
         aria-disabled={pending || undefined}
         onClick={() => {
           if (!pending) onYes();

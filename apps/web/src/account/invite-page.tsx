@@ -60,7 +60,7 @@ export const InvitePage = ({ token }: { token: string }) => {
             <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.invite_page_loading()}</p>
           )}
           {invitation.isError && (
-            <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="m-0 text-sm text-[var(--danger)]">
               {messageOf(invitation.error)}
             </p>
           )}
@@ -85,7 +85,7 @@ export const InvitePage = ({ token }: { token: string }) => {
               {m.invite_page_signed_in_as({ email: session.data.email })}
             </p>
             {accept.isError && (
-              <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+              <p role="alert" className="m-0 text-sm text-[var(--danger)]">
                 {messageOf(accept.error)}
               </p>
             )}

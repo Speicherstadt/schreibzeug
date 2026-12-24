@@ -128,12 +128,12 @@ export const AccountsSection = () => {
         {said}
       </p>
       {run.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(run.error)}
         </p>
       )}
       {list.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(list.error)}
         </p>
       )}

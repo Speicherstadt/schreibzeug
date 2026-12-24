@@ -4,7 +4,7 @@ import { diskLevel, type Tone } from "../lib/storage";
 const FILL: Record<Tone, string> = {
   normal: "bg-[var(--primary)]",
   warn: "bg-amber-500",
-  full: "bg-red-600 dark:bg-red-500",
+  full: "bg-[var(--danger)]",
 };
 
 /** How full the drive is, as a thin bar. */
