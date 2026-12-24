@@ -93,6 +93,7 @@ export interface PdfFile {
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
 export interface PdfHistory {
   Can_Undo(): boolean;
+  Clear_Redo(): void;
 }
 
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
@@ -114,6 +115,10 @@ export interface PdfDocument {
   };
   /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
   DoUndo(): void;
+  /** Nimmt den letzten Schritt zurück, den das Relay abgelehnt hat. */
+  Document_Undo(): void;
+  /** Welche Aktion zuletzt lief (common/HistoryCommon.js historydescription_…). */
+  GetActionDescription(): number;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
@@ -123,6 +128,10 @@ export interface PdfDocument {
     GetType(): number;
     /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
     SetNeedCommit(value: boolean): void;
+    IsNeedCommit(): boolean;
+    /** Was im Feld steht, und der Wert, den es im Formular hat. */
+    GetValue(): string | string[] | undefined;
+    GetParentValue(): string | string[] | undefined;
   } | null;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
@@ -258,7 +267,11 @@ export interface PdfWindow extends EngineWindow {
     c_oAscRestrictionType: { View: number };
   };
   /** common/HistoryCommon.js */
-  AscDFH: { historydescription_Pdf_AddPage: number; historydescription_Pdf_AddAnnot: number };
+  AscDFH: {
+    historydescription_Pdf_AddPage: number;
+    historydescription_Pdf_AddAnnot: number;
+    historydescription_Pdf_RemoveComment: number;
+  };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
