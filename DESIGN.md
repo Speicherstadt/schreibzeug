@@ -20,8 +20,9 @@ den Skill `design-pruefen`; eine neue Regel kommt im selben Pull Request hierher
 Tailwind CSS v4 mit Zinc-Grundpalette in `apps/web/src/styles.css` (dort stehen alle konkreten Werte); keine rohen
 Farbwerte in Komponenten. Hell als Standard, Dunkelmodus über `<html data-theme="dark">` (vom System oder aus Kontext
 über `embed/bridge.tsx`). `color-scheme` und `accent-color` auf `<html>` lassen native Bedienelemente (Checkbox, Radio,
-Auswahlliste, Datumsfeld, Scrollbalken) dem Theme folgen; Komponenten setzen dafür nichts. Für Fehler und
-zerstörende Aktionen nur `--danger`, keine `red-*`-Klassen (geprüft in `apps/web/theme.test.ts`).
+Auswahlliste, Datumsfeld, Scrollbalken) dem Theme folgen; Komponenten setzen dafür nichts, außer den Kästchen einer
+Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler und zerstörende Aktionen nur `--danger`, keine
+`red-*`-Klassen (geprüft in `apps/web/theme.test.ts`).
 
 | Token | Wofür |
 | --- | --- |
