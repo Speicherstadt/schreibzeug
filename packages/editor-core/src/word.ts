@@ -48,6 +48,7 @@ import {
 import { createInsertCommands, type InsertCommands } from "./word-insert";
 import { createMailMergeCommands, type MailMergeCommands } from "./word-mail-merge";
 import {
+  changeDocumentSizes,
   createMobileViewCommands,
   documentFontSize,
   type MobileViewCommands,
@@ -95,6 +96,12 @@ export const fontRenderingMode = (devicePixelRatio: number): number => (devicePi
 const withListRefresh = (commands: TextCommands, refreshList: () => void): TextCommands => ({
   ...commands,
   toggleList: (kind) => commands.toggleList(kind).then(refreshList),
+});
+
+/** A new table is as wide as the text (word/Editor/Document.js controller_AddInlineTable): on the page, not on the screen. */
+const withPageWidth = (api: WordEngineApi, commands: TextCommands): TextCommands => ({
+  ...commands,
+  insertTable: (columns, rows) => onPages(api, () => commands.insertTable(columns, rows)),
 });
 
 /**
@@ -267,9 +274,12 @@ const wordBinding: EditorBinding<
       mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options)),
       insert: createInsertCommands(api, win.Asc, () => new win.Asc.CTableOfContentsPr(), focusEngine),
       layout: createLayoutCommands(api, () => new win.Asc.CDocumentSectionProps(), layoutConstants),
-      commands: withListRefresh(
-        createTextCommands(api, store.get, win.AscCommon, createEngineColor(win.Asc.asc_CColor)),
-        refreshList,
+      commands: withPageWidth(
+        api,
+        withListRefresh(
+          createTextCommands(api, store.get, win.AscCommon, createEngineColor(win.Asc.asc_CColor)),
+          refreshList,
+        ),
       ),
       comments: createCommentCommands(
         api,
@@ -295,6 +305,7 @@ const wordBinding: EditorBinding<
       api.SetCollaborativeMarksShowType(win.Asc.c_oAscCollaborativeMarksShowType.None);
       keepCursorLabels(win.AscCommon);
     }
+    changeDocumentSizes(win.AscWord.Paragraph);
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,
       delegate: win.AscCommon.CMobileDelegateEditor,

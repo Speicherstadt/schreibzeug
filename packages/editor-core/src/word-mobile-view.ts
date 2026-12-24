@@ -128,3 +128,51 @@ export const onPages = <T>(api: MobileViewApi, draw: () => T): T => {
     api.ChangeReaderMode();
   }
 };
+
+type Layout = { IsReadMode(): boolean };
+
+/** word/Editor/Paragraph.js `Paragraph`, as far as it changes the document by the sizes it is laid out with. */
+type SizedParagraph = {
+  GetLogicDocument(): { Layout: Layout; Layouts: { Print: Layout } } | null;
+  RecalcCompiledPr(): void;
+  Recalc_RunsCompiledPr(): void;
+  IsCursorAtBegin(): boolean;
+};
+
+/** Indent, font size (Ctrl+] and Ctrl+[), Tab, and Backspace, which ends a list or an indent. */
+const SIZE_CHANGES = ["IncreaseDecreaseIndent", "IncreaseDecreaseFontSize", "Add_Tab", "Remove"] as const;
+
+type SizeChange = (this: SizedParagraph, ...args: unknown[]) => unknown;
+
+export type ParagraphClass = { prototype: Record<(typeof SIZE_CHANGES)[number], SizeChange> };
+
+/**
+ * Lets the engine reckon with the document's sizes where it writes them back. It takes the next indent or
+ * font size from the paragraph as laid out (Paragraph.js Get_CompiledPr2, Run.js Get_CompiledPr), which in the
+ * mobile view is scaled: “larger” made 16 pt out of 11 pt, and an indent of 25 mm shrank to 12.5 mm. Here the
+ * paragraph is reckoned for the pages during the change, as the engine itself does for a moment
+ * (DocumentContentElementBase.js getLayoutScaleCoefficient); nothing is laid out for that.
+ */
+export const changeDocumentSizes = ({ prototype }: ParagraphClass): void => {
+  for (const name of SIZE_CHANGES) {
+    const change = prototype[name];
+    prototype[name] = function (...args) {
+      const document = this.GetLogicDocument();
+      const view = document?.Layout;
+      if (!document || !view?.IsReadMode()) return change.apply(this, args);
+      // Backspace changes an indent only at the start of the paragraph; elsewhere it stays as quick as it was.
+      if (name === "Remove" && !this.IsCursorAtBegin()) return change.apply(this, args);
+      const reckonFor = (layout: Layout) => {
+        document.Layout = layout;
+        this.RecalcCompiledPr();
+        this.Recalc_RunsCompiledPr();
+      };
+      reckonFor(document.Layouts.Print);
+      try {
+        return change.apply(this, args);
+      } finally {
+        reckonFor(view);
+      }
+    };
+  }
+};

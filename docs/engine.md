@@ -348,7 +348,9 @@ as it is. PDF and printing need the pages: for them the engine returns to the pa
 all at once (`RecalculateAllAtOnce`, as `asc_Print` does) and switches back to the mobile view.
 In this view the engine reports the font size as it is on the screen, not as it is in the document;
 `editor-core` takes the scale out again (`documentFontSize`), so the toolbar shows and changes the
-document's size. “View → Mobile view” turns it on on any screen. On a phone a presentation has its
+document's size. The engine itself reckons with the scaled sizes, too, when it changes an indent or the
+font size (Ctrl+] and Ctrl+[), at Tab, and when Backspace ends a list; `changeDocumentSizes` has it reckon
+for the page while it does. A new table gets the width of the text on the page the way a PDF gets its pages (`onPages`). “View → Mobile view” turns it on on any screen. On a phone a presentation has its
 slide list below the slide (`thumbnails-position: bottom`) and its notes hidden until
 “View → Notes”, the way the mobile presentation editor of web-apps has it
 (`presentationeditor/mobile` `Main.jsx`).
