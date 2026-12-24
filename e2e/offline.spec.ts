@@ -425,7 +425,9 @@ test("a failure at an account far down the list is in view together with the but
     .locator(`li[data-account="${begun.ben}"]`)
     .getByRole("button", { name: /^Aktionen für/ });
   const alert = page.getByRole("alert");
-  await expect.soft(alert).toHaveText("Aktion für Ben Kurz fehlgeschlagen: Interner Fehler.");
+  await expect
+    .soft(alert)
+    .toHaveText("Aktion für Ben Kurz fehlgeschlagen: Der Server antwortet nicht wie erwartet (HTTP 500).");
   await expect(alert).toBeInViewport({ ratio: 1 });
   await expect(button).toBeFocused();
   await expect(button).toBeInViewport({ ratio: 1 });
