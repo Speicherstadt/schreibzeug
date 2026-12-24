@@ -126,6 +126,12 @@ export const formFromDraft = (draft: UncheckedDraft): InvoiceForm => ({
 
 const optional = (value: string) => (value.trim() === "" ? undefined : value.trim());
 
+/** Gilt, solange das Feld leer ist; ohne Umsatzsteuer (§ 19 UStG) gibt es kein Brutto. */
+const openPriceOf = ({ unitPrice, openPrice }: LineForm, taxMode: TaxMode) =>
+  unitPrice.trim() !== "" || (taxMode === "small-business" && openPrice?.reason === "gross")
+    ? undefined
+    : openPrice;
+
 /** The draft the form describes; text that is no number stays open, which the checks then name. */
 export const draftFromForm = (form: InvoiceForm): UncheckedDraft => ({
   number: form.number.trim(),
@@ -162,7 +168,7 @@ export const draftFromForm = (form: InvoiceForm): UncheckedDraft => ({
     unit: line.unit,
     unitPrice: soleNumber(line.unitPrice, parseExact),
     taxRate: form.taxMode === "small-business" ? 0 : soleNumber(line.taxRate, parseRate),
-    openPrice: line.unitPrice.trim() === "" ? line.openPrice : undefined,
+    openPrice: openPriceOf(line, form.taxMode),
   })),
   taxMode: form.taxMode,
 });

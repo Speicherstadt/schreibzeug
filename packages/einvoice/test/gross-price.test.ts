@@ -32,6 +32,8 @@ describe("a price with VAT in the document", () => {
     "Preis (inkl. 19 % MwSt.)",
     "Preis einschl. USt",
     "Preis mit Umsatzsteuer",
+    "Preis inkl. 19 %",
+    "Preis inkl. M.w.St.",
   ])("stays open under %j, and the message says why", (label) => {
     expect(priceOf(priced(label), BOOKS)).toBeUndefined();
     expect(problemOf(priced(label), BOOKS)).toEqual([WITH_PRICE]);
@@ -42,6 +44,13 @@ describe("a price with VAT in the document", () => {
     "Die Preise verstehen sich in Euro einschließlich der gesetzlichen Umsatzsteuer.",
     "Einzelpreise inkl. USt",
     "Alle Preise sind Bruttopreise.",
+    "Alle Preise incl. MwSt.",
+    "Alle Preise enthalten die gesetzliche Umsatzsteuer.",
+    "Die Preise beinhalten 19 % MwSt.",
+    "In den Preisen ist die MwSt. enthalten.",
+    "Alle Preise mit MwSt.",
+    "Alle Preise zzgl. Versand, inkl. MwSt.",
+    "Alle Preise in Euro inkl. gesetzl. MwSt., zahlbar in 14 Tagen",
   ])("stays open when the document says so: %j", (text) => {
     expect(problemOf(priced("Einzelpreis"), BOOKS, text)).toEqual([WITH_PRICE]);
     expect(problemOf(["Beschreibung", "Gesamt"], ["Buch", "119,00 €"], text)).toEqual([WITHOUT_PRICE]);
@@ -56,6 +65,19 @@ describe("a price with VAT in the document", () => {
     "Preise ohne Umsatzsteuer; Versand inkl. MwSt.",
     "Alle Preise inkl. Versand",
     "Alle Preise inkl. Versand, zzgl. MwSt.",
+    "Preise inkl. Versand und zuzüglich MwSt.",
+    "Alle Preise nicht inkl. MwSt.",
+    "Alle Preise inkl. Lieferung. Umsatzsteuer 19 %: 19,00 €",
+    "Preise inkl. Verpackung. Steuernummer 201/123/45678",
+    "Preise inkl. Versand, USt-IdNr. DE123456789",
+    "Alle Preise in Euro, Gesamt inkl. 19 % MwSt.: 119,00 €",
+    "Alle Preise in Euro, Total inkl. MwSt. 119,00 €",
+    "Die Preise sind Nettopreise, brutto 119,00 €",
+    "Preise in Euro mit gesondert ausgewiesener MwSt.",
+    "Versand inkl. MwSt. Alle Preise in Euro.",
+    "Alle Preise in EUR, zahlbar inkl. MwSt. 119,00 €",
+    "Alle Preise sind Nettopreise. Bruttopreise auf Anfrage.",
+    "Preise für Verbraucher verstehen sich inkl. MwSt., für Unternehmer zzgl. MwSt.",
     "Der Preis inkl. MwSt. beträgt 141,61 €",
   ])("is not what %j means", (text) => {
     expect(priceOf(priced("Einzelpreis"), BOOKS, text)).toBe(59_500_000);
@@ -66,9 +88,35 @@ describe("a price with VAT in the document", () => {
       priceOf(["Beschreibung", "Menge", ...header, "Gesamt netto"], ["Buch", "2", ...cells, "100,00 €"]);
     expect(net(["Preis brutto", "Preis netto"], ["59,50 €", "50,00 €"])).toBe(50_000_000);
     expect(net(["Preis netto", "Preis brutto"], ["50,00 €", "59,50 €"])).toBe(50_000_000);
-    // "Gesamtpreis" ist kein Preis für eine Einheit.
-    const totals = ["Beschreibung", "Menge", "Einzelpreis brutto", "Gesamtpreis netto"];
-    expect(priceOf(totals, ["Buch", "2", "59,50 €", "100,00 €"])).toBeUndefined();
+  });
+
+  it.each([
+    ["Preisnachlass", "5,00 €"],
+    ["Einzelgewicht", "3,00"],
+    ["Rabattsatz", "10 %"],
+    ["Preisgruppe", "3"],
+    ["Gesamtpreis netto", "100,00 €"],
+  ])("does not give way to %j, which is no price of a unit", (label, cell) => {
+    const row = (cells: string[]) => ["Buch", "2", ...cells];
+    expect(problemOf(["Beschreibung", "Menge", "Preis brutto", label], row(["59,50 €", cell]))).toEqual([
+      WITH_PRICE,
+    ]);
+    expect(problemOf(["Beschreibung", "Menge", label, "Preis brutto"], row([cell, "59,50 €"]))).toEqual([
+      WITH_PRICE,
+    ]);
+  });
+
+  it("takes “Gesamtpreis” for the total of a line", () => {
+    const header = (label: string) => ["Beschreibung", "Menge", label];
+    expect(priceOf(header("Gesamtpreis"), ["Buch", "2", "100,00 €"])).toBe(50_000_000);
+    expect(problemOf(header("Gesamtpreis brutto"), ["Buch", "2", "119,00 €"])).toEqual([WITHOUT_PRICE]);
+  });
+
+  it("is the net price at a rate of 0 %, and no message where there is no price at all", () => {
+    expect(priceOf(priced("Einzelpreis brutto"), BOOKS, "Umsatzsteuer 0 %")).toBe(59_500_000);
+    expect(problemOf(priced("Einzelpreis brutto"), ["Lieferung im Mai", "", "", ""])).toEqual([
+      expect.stringContaining("keinen lesbaren Einzelpreis"),
+    ]);
   });
 
   it("is the net price too for a small business, and when it is 0", () => {

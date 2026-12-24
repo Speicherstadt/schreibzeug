@@ -195,6 +195,16 @@ describe("the e-invoice form", () => {
     expect(problemsWith("0,05")).toEqual([]);
   });
 
+  it("does not ask a small business for a net price", () => {
+    const openPrice = { reason: "gross" as const, unitPrice: 59_500_000 };
+    const line = { description: "Buch", quantity: 2_000_000, unit: "H87" as const, unitPrice: undefined };
+    const form = formFromDraft({ ...plainDraft, lines: [{ ...line, taxRate: 1900, openPrice }] });
+    const textsFor = (taxMode: "regular" | "small-business") =>
+      draftProblems(draftFromForm({ ...form, taxMode })).map(({ text }) => text);
+    expect(textsFor("regular").join()).toContain("Nettopreis");
+    expect(textsFor("small-business").join()).not.toContain("Nettopreis");
+  });
+
   it("shows no amount for a line without a quantity or a price", () => {
     const line = {
       description: "x",

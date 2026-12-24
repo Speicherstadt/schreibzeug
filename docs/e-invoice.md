@@ -39,9 +39,11 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
       or hours don't count. With only a gross amount and no unit price, the price stays empty. “Netto” is the
       unit price if quantity × “Netto” gives exactly “Gesamt”.
     - A price with VAT stays empty, because net amounts can't be calculated from rounded gross prices to the
-      cent: a heading with “brutto” or “inkl. MwSt.”, or a sentence such as “Alle Preise inkl. MwSt.” unless the
-      heading says “netto”. A net price column beside it is taken instead. For a small business (§ 19 UStG)
-      the price is taken as it is.
+      cent: a heading with “brutto” or “inkl. MwSt.”, or a sentence that says it of the prices (“Alle Preise
+      inkl. MwSt.”, “Die Preise enthalten …”) unless the heading says “netto”. “brutto” in a cell alone isn't
+      recognized. A net price column beside it is taken instead. For a small business (§ 19 UStG) and at a
+      rate of 0 % the price is taken as it is.
+    - “Gesamtpreis” is the total of a line, not its unit price.
     - No quantity and a flat rate count as one.
     - Where the document names no VAT rate, the dialog starts from 19 %. One it names (“Umsatzsteuer: 7 %”,
       “USt (7.0 %)”, “MwSt.-Satz 7 %”, “zzgl. 7 % USt”) applies to every line item without a rate of its own.
