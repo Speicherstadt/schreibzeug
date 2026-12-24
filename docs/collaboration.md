@@ -50,6 +50,10 @@ the web-apps editors do (`Collaboration.jsx` `onDocumentReady`):
 `asc_SetFastCollaborative(true)`, no change marks
 (`SetCollaborativeMarksShowType(None)`) and `asc_setAutoSaveGap(1)`, which makes the engine send its
 changes about once a second. The document info carries the co-editing mode `fast`.
+For someone who may only view the file, `asc_SetFastCollaborative(true)` also comes before the
+document loads (`startViewing` in `packages/editor-core/src/document.ts`): on opening, a PDF viewer
+plays in the changes made so far only if fast co-editing is already on (`pdf/api.js`
+`_openDocumentEndCallback`).
 
 ## Messages { #messages }
 
