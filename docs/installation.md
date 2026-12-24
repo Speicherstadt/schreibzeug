@@ -198,7 +198,7 @@ office.example.org {
 ```
 
 With nginx: pass on `Upgrade` and `Connection`, append the address the request came from to
-`X-Forwarded-For`, and allow bodies as large as uploads may be:
+`X-Forwarded-For`, allow bodies as large as uploads may be, and wait longer than 60 seconds:
 
 ```nginx
 location / {
@@ -210,8 +210,15 @@ location / {
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     client_max_body_size 512m;
+    proxy_read_timeout 150s;
 }
 ```
+
+By default nginx ends a connection on which the server sends nothing for 60 seconds
+([`proxy_read_timeout`](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout)).
+An open document nobody types in would lose its connection every minute, and an assistant's job that waits
+for approval longer would get `504 Gateway Time-out` although it still runs. Stay above 125 seconds, the
+longest a job takes.
 
 Name the proxy in `SCHREIBZEUG_TRUSTED_PROXIES` the way the server sees it: `127.0.0.1` if it
 runs on the same machine, the Docker network (e.g. `172.16.0.0/12`) if the server runs in a
