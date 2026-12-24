@@ -300,7 +300,8 @@ the name of the account that wrote it.
 
 The presentation engine speaks the same calls and events (`slide/api.js`, `asc_CCommentDataSlide`,
 exported as `Asc.asc_CCommentData`), but its `asc_selectComment` does nothing; `asc_showComment` goes to the
-comment's slide. A new comment belongs to the current slide, and `asc_showComments()` on content ready shows the comment markers on the slides.
+comment's slide. A new comment belongs to the current slide, and `asc_showComments()` on content ready
+shows the comment markers on the slides.
 
 The spreadsheet engine has the same comment fields (`cell/model/CellComment.js`
 `asc_CCommentData`), but puts a new comment on the whole workbook as long as its
@@ -1008,6 +1009,6 @@ E2E specs run the real engine in Chromium:
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
-| `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
+| `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
 | `e2e/presentation.spec.ts` | the presentation editor and the slide show |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |

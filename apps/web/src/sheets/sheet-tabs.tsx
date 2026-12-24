@@ -1,6 +1,6 @@
 import type { SheetCommands, SheetTab } from "@schreibzeug/editor-core";
 import { EllipsisVertical, Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -15,12 +15,51 @@ export type SheetTabsProps = {
   readOnly: boolean;
 };
 
+/** Die Reiter der sichtbaren Blätter; der des gezeigten Blatts bleibt im Bild, auch auf einem Handy. */
+const TabList = ({
+  sheets,
+  active,
+  commands,
+  onRename,
+}: Pick<SheetTabsProps, "sheets" | "active" | "commands"> & { onRename: () => void }) => {
+  const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
+  const selected = useRef<HTMLButtonElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderes Blatt oder andere Reiter davor
+  useEffect(() => {
+    selected.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active, visible.length]);
+
+  // Nur die Reiter scrollen: Eine scrollende Leiste schnitte das Menü daneben ab.
+  return (
+    <div
+      role="tablist"
+      aria-label={m.sheet_tabs_tabs()}
+      className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
+    >
+      {visible.map(({ name, index }) => (
+        <button
+          key={`${index}-${name}`}
+          ref={index === active ? selected : undefined}
+          type="button"
+          role="tab"
+          aria-selected={index === active}
+          disabled={!commands}
+          onClick={() => commands?.show(index)}
+          onDoubleClick={() => index === active && onRename()}
+          className="h-8 rounded-md px-3 text-sm whitespace-nowrap text-[var(--muted-foreground)] hover:bg-[var(--muted)] aria-selected:bg-[var(--muted)] aria-selected:font-medium aria-selected:text-[var(--foreground)]"
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+};
+
 /** The sheets of the workbook under the grid: switch, add, rename and delete, as Excel's tabs. */
 export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps) => {
   const [renaming, setRenaming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const locked = !commands || readOnly;
-  const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
 
   return (
     <nav
@@ -35,27 +74,12 @@ export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps
       >
         <Plus size={16} />
       </Button>
-      {/* Only the tabs scroll: a scrolling box would cut off the menu next to them. */}
-      <div
-        role="tablist"
-        aria-label={m.sheet_tabs_tabs()}
-        className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
-      >
-        {visible.map(({ name, index }) => (
-          <button
-            key={`${index}-${name}`}
-            type="button"
-            role="tab"
-            aria-selected={index === active}
-            disabled={!commands}
-            onClick={() => commands?.show(index)}
-            onDoubleClick={() => !locked && index === active && setRenaming(true)}
-            className="h-8 rounded-md px-3 text-sm whitespace-nowrap text-[var(--muted-foreground)] hover:bg-[var(--muted)] aria-selected:bg-[var(--muted)] aria-selected:font-medium aria-selected:text-[var(--foreground)]"
-          >
-            {name}
-          </button>
-        ))}
-      </div>
+      <TabList
+        sheets={sheets}
+        active={active}
+        commands={commands}
+        onRename={() => !locked && setRenaming(true)}
+      />
       <MenuButton
         label={m.sheet_tabs_menu()}
         variant="ghost"

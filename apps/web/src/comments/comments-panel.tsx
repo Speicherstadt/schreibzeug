@@ -157,6 +157,12 @@ const COMPOSE_LABELS: Record<CommentTarget, () => string> = {
   page: m.comments_panel_on_page,
 };
 
+/** In der Tabelle zeigt die Spalte nur die Kommentare des gezeigten Blatts; andere können welche haben. */
+const emptyText = (target: CommentTarget, readOnly: boolean) => {
+  if (target === "cell") return m.comments_panel_empty_sheet();
+  return readOnly ? m.comments_panel_empty_read_only() : m.comments_panel_empty();
+};
+
 export type CommentsPanelProps = {
   comments: Comment[];
   active: string[];
@@ -217,7 +223,7 @@ export const CommentsPanel = ({
       {ordered.length === 0 && !composing && (
         <p className="m-0 flex flex-col items-center gap-2 py-10 text-center text-sm text-[var(--muted-foreground)]">
           <MessageSquare size={20} aria-hidden />
-          {readOnly ? m.comments_panel_empty_read_only() : m.comments_panel_empty()}
+          {emptyText(target, readOnly)}
         </p>
       )}
       {commands &&

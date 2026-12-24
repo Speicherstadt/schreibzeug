@@ -615,6 +615,7 @@
   "comments_panel_submit": "Kommentieren",
   "comments_panel_empty": "Noch keine Kommentare. Markiere Text und wähle „Kommentar hinzufügen“.",
   "comments_panel_empty_read_only": "Noch keine Kommentare.",
+  "comments_panel_empty_sheet": "Keine Kommentare auf diesem Blatt.",
   "file_badge_document": "Dokument",
   "file_badge_spreadsheet": "Tabelle",
   "file_badge_presentation": "Präsentation",
