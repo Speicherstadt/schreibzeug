@@ -242,6 +242,10 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   (`checkFormat`, `Range.setValue`); so numbers go in with the document's decimal separator
   (`AscCommon.g_oDefaultCultureInfo`), true and false as `=TRUE()` and
   `=FALSE()`. A range outside the sheet (beyond `XFD1048576`) is an error.
+  So are a formula the sheet cannot read and a value for a cell that merging has covered:
+  `SetValue` skips the one and overwrites the merged value with the other without saying so. The
+  script (`set-cells.ts`) checks both first and then sets nothing. Formulas need the document's
+  decimal separator too, so a German sheet refuses `=ROUND(1.255,2)`.
 - **Insert** gets paragraphs, not Markdown: `packages/mcp` turns the Markdown into paragraphs with
   `markdownParagraphs` (`packages/ooxml`), so the connection to the engine needs no
   parser. Headings get Word's style “Heading n”, list items their own

@@ -192,7 +192,10 @@ describe("jobs for the open editor", () => {
   });
 
   it.each([
-    [{ error: "formula", row: 1, column: 27, separator: "," }, /„=1\+“ in AB2 .*nichts geändert.*„,“/],
+    [
+      { error: "formula", row: 1, column: 27, formula: "=1+", separator: "," },
+      /„=1\+“ in AB2 .*nichts geändert.*„,“/,
+    ],
     [{ error: "merged", row: 1, column: 27 }, /^AB2 .*verbunden.*nichts geändert/],
   ])("names the cell the sheet did not take: %o", async (value, text) => {
     expect(
