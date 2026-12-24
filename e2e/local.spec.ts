@@ -11,7 +11,6 @@ import {
   expectEditorReady,
   rename,
   row,
-  rowAction,
   rowMenuButton,
   save,
 } from "./app";
@@ -36,11 +35,13 @@ test.describe("files on this computer", () => {
   });
 
   test("needs no network: a new folder is in the list at once", async ({ page }, testInfo) => {
-    await openOwnFolder(page, folderName(testInfo.title));
+    // Je Versuch ein eigener Ordner: Beim zweiten gäbe es „Neu hier“ schon.
+    await openOwnFolder(page, `${folderName(testInfo.title)} ${testInfo.retry}`);
     // Der Rechner ist ohne Netz, die Dateien liegen auf ihm; `setOffline` sperrte auch localhost.
     await page.evaluate(() => window.dispatchEvent(new Event("offline")));
     await createFolder(page, "Neu hier");
-    await rowAction(page, "Neu hier", "In den Papierkorb");
+    await rename(page, "Neu hier", "Umbenannt");
+    await expect(row(page, "Umbenannt")).toBeVisible();
     await expect(row(page, "Neu hier")).toHaveCount(0);
   });
 
