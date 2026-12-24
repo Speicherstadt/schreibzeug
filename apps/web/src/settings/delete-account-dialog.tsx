@@ -146,7 +146,8 @@ const DELETE_KEY = ["admin", "account-delete"];
 /**
  * Löscht ein Konto. Der Aufruf gehört der Seite, nicht dem Dialog: Wer ihn vor der Antwort schließt,
  * erfährt sonst nicht, dass es gescheitert ist. Danach zählt der Dialog neu, denn es können andere
- * Dateien geworden sein (apps/server src/accounts/delete.ts).
+ * Dateien geworden sein (apps/server src/accounts/delete.ts), und die Liste lädt neu: Ein anderer Admin
+ * kann das Konto gelöscht oder das Ziel gesperrt haben.
  */
 export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => void) => {
   const { accounts } = useFiles();
@@ -157,7 +158,10 @@ export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => void) => 
       accounts.remove(entry.id, files),
     onSuccess: (_value, { entry }) => onDeleted(entry),
     onError: (_error, { entry }) =>
-      queryClient.invalidateQueries({ queryKey: accountKeys.contents(entry.id) }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: accountKeys.contents(entry.id) }),
+        queryClient.invalidateQueries({ queryKey: accountKeys.all }),
+      ]),
   });
   const start = (chosen: { entry: ManagedAccount; files: DeleteAccount["files"] }) => {
     // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für den zweiten Klick zu spät.
@@ -171,7 +175,7 @@ export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => void) => 
  * und bietet das Übertragen zuerst an. Bleibt bei einem Fehler offen.
  */
 export const DeleteAccountDialog = ({
-  plan,
+  plan: wanted,
   recipients,
   self,
   remove,
@@ -186,6 +190,8 @@ export const DeleteAccountDialog = ({
   onChange: (plan: DeletePlan | null) => void;
 }) => {
   const { accounts, info } = useFiles();
+  // Wer inzwischen gesperrt oder gelöscht ist, steht nicht mehr zur Wahl: Dann ist neu zu wählen.
+  const plan = wanted && { ...wanted, to: recipients.some(({ id }) => id === wanted.to) ? wanted.to : "" };
   const contents = useQuery({ ...accounts.contents(plan?.entry.id ?? ""), enabled: plan !== null });
   const files = plan && requestOf(plan, contents.data);
   const error = remove.error ?? contents.error;
