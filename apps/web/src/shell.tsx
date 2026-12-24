@@ -1,5 +1,5 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { useMutation } from "@tanstack/react-query";
+import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import {
   Clock,
   EllipsisVertical,
@@ -11,8 +11,9 @@ import {
   Users,
 } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { useAccount, useUser } from "./account/context";
+import { useUser } from "./account/context";
 import { initialsOf } from "./account/initials";
+import { useSignOut } from "./account/use-sign-out";
 import { rootLabel, useFiles } from "./api/context";
 import { DemoNotice } from "./demo/demo-notice";
 import { inDesktopApp, runDesktopCommand } from "./desktop";
@@ -92,18 +93,9 @@ const Identity = ({ local }: { local: boolean }) => {
   );
 };
 
-/** Ends the session, drops what the last person had loaded and goes to the sign-in page; `failed` says why it did not. */
-const useSignOut = () => {
-  const account = useAccount();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const { mutate, error } = useMutation({
-    mutationFn: account.signOut,
-    onSuccess: () => {
-      queryClient.clear();
-      return navigate({ to: "/login" });
-    },
-  });
+/** Das Abmelden für die Knöpfe hier; `failed` sagt, warum es nicht ging. */
+const useSignOutButton = () => {
+  const { mutate, error } = useMutation({ mutationFn: useSignOut() });
   return { signOut: () => mutate(), failed: error && m.shell_sign_out_failed({ reason: error.message }) };
 };
 
@@ -117,7 +109,7 @@ const SignOutFailure = ({ message, className }: { message: string; className: st
 const AccountBox = () => {
   const user = useUser();
   const local = useFiles().info.mode === "local";
-  const { signOut, failed } = useSignOut();
+  const { signOut, failed } = useSignOutButton();
   return (
     <>
       {failed && <SignOutFailure message={failed} className="hidden px-1.5 md:block" />}
@@ -162,7 +154,7 @@ const AccountMenu = ({ signOut }: { signOut: () => void }) => {
 
 /** The app's name, on a phone with the account beside it; why signing out failed stands in a row of its own. */
 const Masthead = ({ local }: { local: boolean }) => {
-  const { signOut, failed } = useSignOut();
+  const { signOut, failed } = useSignOutButton();
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center">

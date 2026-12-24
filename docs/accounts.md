@@ -200,6 +200,8 @@ locked, its last sign-in and the room its files take (all versions and the trash
   for the account before it, and signs the account out everywhere. It is Better Auth's
   `POST /api/auth/reset-password` with a token the server keeps only as a SHA-256 hash
   (`verification.storeIdentifier`, `src/accounts/reset-links.ts`).
+- **Delete account** ([below](#deleting-an-account)), also the admin's own as long as there is another
+  admin who is not locked.
 
 The routes are `/api/admin/accounts` (`src/accounts/routes.ts`): only for admins (`403 admin_only`)
 and only with a session in the app, never with a personal access token or a token from Kontext
@@ -207,12 +209,55 @@ and only with a session in the app, never with a personal access token or a toke
 sign-in live in the table `account_status` (`src/db/schema.ts`), beside Better Auth's own tables;
 without a row an account is an ordinary one.
 
-Some of this follows assumptions the maintainer still confirms (#153): the oldest account as
-admin, 24 hours for a link and that it signs out everywhere, a locked account's shares and signature
-requests and personal access tokens staying as they are, the link only for accounts with a
-password, and the page staying the same with Kontext as sign-in. `src/accounts/policy.ts` lists
-them all; the oldest account as admin lives in `makeFirstAdmin` (`src/accounts/status.ts`) and in
-migration 0010, the others that need code are settings in that file.
+The decisions behind this (#153) are listed in `src/accounts/policy.ts`: the oldest account as admin
+(`makeFirstAdmin` in `src/accounts/status.ts` and migration 0010), how long a link holds and that it
+signs out everywhere, and what a locked account keeps. With Kontext as sign-in the page stays the same.
+
+### Deleting an account { #deleting-an-account }
+
+The dialog first says how many files the account has, the trash included, and how many signature
+requests, and asks what should happen to the files:
+
+- **Transfer to another account**, offered first: the admin chooses one that is not locked. The files
+  arrive in a folder of their own, “Dateien von Anna Berger” (“Files of …” when the admin uses the
+  app in English), so no name collides; what was in the trash is in the new owner's trash. Versions,
+  images, shares and links stay as they are, and signature requests go on under the new owner. A share
+  the new owner had on one of the files ends, because the file is theirs now. Editors others have open
+  on the files stay open.
+- **Delete for good**: at once, without the trash, as [there](files.md#trash); the bytes go with the
+  next [collection](files.md#versions). Open signature requests are cancelled (their links stop
+  working), completed ones go too, and so do the signed PDFs, which are files of the account. What
+  others created or saved in the account's folders belongs to the account ([Sharing](#sharing)) and
+  goes with it; the dialog says in how many files others have saved, as far as the versions still there
+  name them ([who saved a version](files.md#version-authors)). Editing sessions on the files end at once,
+  for everyone, and what no version holds yet is lost. If one of the dialog's numbers (files, those
+  others saved in, signature requests, open ones) has changed by the time the admin confirms, nothing is
+  deleted, and the dialog counts again. A new version the account saves itself does not count, unless it
+  [thins out](files.md#versions) the last one someone else saved. Without files there is nothing to
+  choose; empty folders go with the account.
+
+Either way the account's sessions, password, link to Kontext, personal access tokens and reset links,
+its role, and what others shared with it are gone, and its open editors close. The versions it saved in
+files that stay, transferred or other people's, say “Deleted account”
+([who saved a version](files.md#version-authors)). It happens in one transaction
+(`src/accounts/delete.ts`): if a step fails, nothing has changed. There is no way back but a
+[backup](installation.md#backups), and backups made before still hold everything.
+
+Without a network, deleting fails at once, and the app does not send the request later on its own. If no
+answer comes back, the account may be gone all the same; the message says so, and reloading the page shows
+it.
+
+Deleting does not keep the person out. Whoever signs in through Kontext again, or for whom Kontext
+sends a token, gets a new account: empty, not admin, and with none of the old shares, only what is shared
+with their address from then on or was still waiting for it. Where [sign-up](#sign-up) is open, a new
+account with a password is possible too. To keep someone out, lock the account or end their access at
+Kontext.
+
+The routes are `GET /api/admin/accounts/:id/contents` (the numbers) and
+`POST /api/admin/accounts/:id/delete` with `{ "files": { "action": "transfer", "to": "<account id>" } }`
+or `{ "files": { "action": "delete", "seen": <the numbers> } }`. The second refuses the last admin
+(`last_admin`), a new owner who is missing, locked or the account itself (`transfer_target`), and
+numbers that no longer match (`account_changed`), each with `409`.
 
 ## For administrators { #for-administrators }
 
@@ -264,17 +309,18 @@ What is left to whoever runs the server:
   ```
 
   It also unlocks the account.
-- **No deleting accounts**: neither the person nor the operator can delete an account in the
-  app.
-- **Erasing a person's data**: everyone deletes their own files for good
-  [from the trash](files.md#trash). Erasing everything about a person (GDPR (DSGVO) Art. 17) still
-  needs the operator, and there is no tool for it yet: an account's files, their versions and images, its shares, links,
-  tokens and sessions are rows in several tables and blobs in the data folder, and a procedure
-  that removes all of it consistently has not been written yet. The same holds for people asked to
-  sign a PDF without an account ([PDFs](pdf.md#signatures-from-others)): their name, email address,
-  status, times and reason for declining stay in `signature_signers`, their signature in the
-  request's PDF, also after the request has ended, until the file it was made for is deleted for
-  good; the signed file at the end is a file of its own and stays.
+- **Erasing a person's data** (GDPR (DSGVO) Art. 17): an admin
+  [deletes the account](#deleting-an-account) with its files, and everyone deletes their own files for
+  good [from the trash](files.md#trash). Transferring erases less: the files stay, in a folder with the
+  person's name. A file the account had open keeps the account's random id, without name or address, in
+  its [editing session](collaboration.md#restarting-the-server) until someone changes and saves the file
+  in a later one, or the server starts more than an hour after the last one ended. Left to the operator are
+  backups made before, what the person wrote into other people's documents, shares still waiting for
+  their address, and whoever others asked to sign a PDF, with or without an account
+  ([PDFs](pdf.md#signatures-from-others)): their name, email address, status, times and reason for
+  declining stay in `signature_signers`, their signature in the request's PDF, also after the request has
+  ended, until the file it was made for is deleted for good; the signed file at the end is a file of its
+  own and stays.
 
 ## Web app { #web-app }
 
@@ -302,7 +348,12 @@ not admin on every admin route, an admin with a personal access token or a token
 locked account with its session, a new sign-in, a personal access token, a token from Kontext and
 an open editor, the last admin giving up the role, a reset link used twice or too late, and
 migration 0010; `e2e/admin.spec.ts` locks, unlocks, passes on the role and resets a password
-through a link in the app. The server tests
+through a link in the app. `apps/server/test/account-delete.test.ts` covers deleting an account: what
+is transferred and what goes, that no table still names the account (the editing sessions above
+excepted), that a failing step changes
+nothing, and two admins deleting each other; `account-delete-live.test.ts` does it with editors open,
+a signature being written and the person coming back through Kontext, and
+`e2e/account-delete.spec.ts` in the app. The server tests
 register an account in their harness. In the E2E run (`SCHREIBZEUG_OPEN_SIGNUP=true`)
 each test registers its own account through the API (`e2e/app.ts`); `e2e/accounts.spec.ts` goes through the
 form, signs out and back in (on a phone, with a 360 px screen, by tapping and with the keyboard), checks that someone else's folder is not
