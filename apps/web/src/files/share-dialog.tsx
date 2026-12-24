@@ -56,6 +56,8 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
     const parsed = putShareSchema.safeParse({ email, role });
     if (!parsed.success)
       return setError(refusedInput(parsed.error.issues[0]?.message ?? m.share_dialog_invalid()));
+    // Sonst bliebe dieselbe Meldung stehen, und ein Screenreader sagte sie beim zweiten Mal nicht an.
+    setError(null);
     try {
       await share.mutateAsync([parsed.data.email, parsed.data.role]);
       setEmail("");

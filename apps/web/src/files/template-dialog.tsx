@@ -91,6 +91,8 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
     const parsed = nodeNameSchema.safeParse(fileNameFor(name, formatOf(choice)));
     if (!parsed.success)
       return setError(refusedInput(parsed.error.issues[0]?.message ?? m.template_dialog_invalid()));
+    // Sonst bliebe dieselbe Meldung stehen, und ein Screenreader sagte sie beim zweiten Mal nicht an.
+    setError(null);
     setBusy(true);
     try {
       const bytes =
