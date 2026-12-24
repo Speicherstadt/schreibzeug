@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openKeyboardInFields } from "../src/pdf-keyboard";
+import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "../src/pdf-keyboard";
 
 type Point = [x: number, y: number];
 
@@ -15,7 +15,12 @@ const phone = (canWrite: boolean) => {
   const win = {
     addEventListener: target.addEventListener.bind(target),
     document,
-    AscCommon: { g_inputContext: { enableVirtualKeyboard: () => calls.push("enableVirtualKeyboard") } },
+    AscCommon: {
+      g_inputContext: {
+        apiCompositeEnd: () => calls.push("apiCompositeEnd"),
+        setReadOnlyWrapper: (readOnly: boolean) => calls.push(`readOnly ${readOnly}`),
+      },
+    },
   };
   openKeyboardInFields(
     win as never,
@@ -32,10 +37,10 @@ const phone = (canWrite: boolean) => {
     touch("touchstart", [from], [from]);
     return touch("touchend", [], [to]);
   };
-  return { calls, state, input, touch, tap };
+  return { calls, state, input, touch, tap, win };
 };
 
-const OPENED = ["enableVirtualKeyboard", "focus"];
+const OPENED = ["readOnly false", "focus"];
 
 describe("openKeyboardInFields", () => {
   it("gives the engine the keys after a tap into a field, editable first, and drops the mouse events", () => {
@@ -55,6 +60,14 @@ describe("openKeyboardInFields", () => {
     expect(calls).toEqual([]);
   });
 
+  it("forgets a touch the browser cancelled, so the next one may scroll over the field", () => {
+    const { calls, touch, tap } = phone(true);
+    touch("touchstart", [[100, 100]], [[100, 100]]);
+    touch("touchcancel", [], [[100, 100]]);
+    tap([100, 190], [100, 100]);
+    expect(calls).toEqual([]);
+  });
+
   it("takes the keys back after a tap beside the field, if the engine has them", () => {
     const { calls, state, tap } = phone(false);
     expect(tap().defaultPrevented).toBe(false);
@@ -65,15 +78,33 @@ describe("openKeyboardInFields", () => {
     tap();
     expect(calls).toEqual([...OPENED, "blur"]);
   });
+});
 
+describe("finishWordOnTouch", () => {
+  it("takes over an unconfirmed word when the finger comes down, before the engine handles the tap", () => {
+    const { calls, touch, win } = phone(true);
+    finishWordOnTouch(win as never);
+    touch("touchstart", [[100, 100]], [[100, 100]]);
+    expect(calls).toEqual(["apiCompositeEnd"]);
+  });
+});
+
+describe("takeInputOutOfCanvas", () => {
   it("puts the input beside the canvas where the engine placed it inside, as on an iPhone", () => {
-    const { input, tap } = phone(true);
+    const { input } = phone(true);
     const canvas = document.createElement("canvas");
     const holder = document.getElementById("area_id_main") as HTMLElement;
     document.body.append(canvas);
     canvas.append(holder);
-    tap();
+    takeInputOutOfCanvas(input);
     expect(input.closest("canvas")).toBeNull();
     expect(canvas.nextSibling).toBe(holder);
+  });
+
+  it("leaves it where it is elsewhere", () => {
+    const { input } = phone(true);
+    const { innerHTML } = document.body;
+    takeInputOutOfCanvas(input);
+    expect(document.body.innerHTML).toBe(innerHTML);
   });
 });

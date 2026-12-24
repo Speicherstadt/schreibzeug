@@ -27,9 +27,11 @@ const testFile = (name: string) => join(import.meta.dirname, "../test-files", na
 const withoutBrowser = ({ defaultBrowserType: _, ...device }: (typeof devices)[string]) => device;
 const ANDROID = withoutBrowser(devices["Pixel 7"] as (typeof devices)[string]);
 const IPHONE = withoutBrowser(devices["iPhone 14"] as (typeof devices)[string]);
+const FIREFOX = "Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0";
 
 /** Punkte der ersten Seite von formular.pdf, in PDF-Punkten von links unten (test-files/make.ts). */
 const NAME_FIELD = [240, 716] as const;
+const CITY_FIELD = [240, 698] as const;
 const EMPTY = [500, 790] as const;
 const CHECK_BOX = [400, 640] as const;
 
@@ -80,11 +82,20 @@ const onPage = async (page: Page, [x, y]: readonly [number, number]) => {
   return { x: box.x + 20 + x * scale, y: box.y + 20 - (await scrolledBy(page)) + (842 - y) * scale };
 };
 
-const tap = async (page: Page, point: readonly [number, number]) => {
-  const { x, y } = await onPage(page, point);
+/**
+ * Tippt wie ein Finger, der kurz liegen bleibt (page.touchscreen.tap hebt ihn sofort). In der Zeit
+ * zeichnet die Engine ein gerade übernommenes Wort; bis dahin verschiebt sie den Tipp
+ * (pdf/src/viewer.js canInteract).
+ */
+const press = async (page: Page, point: { x: number; y: number }) => {
   await lockAnswered(page);
-  await page.touchscreen.tap(x, y);
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await page.waitForTimeout(80);
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 };
+
+const tap = async (page: Page, point: readonly [number, number]) => press(page, await onPage(page, point));
 
 /** Wischt mit einem Finger von einem Punkt der Seite nach oben. */
 const swipeUp = async (page: Page, from: readonly [number, number], distance: number) => {
@@ -96,6 +107,20 @@ const swipeUp = async (page: Page, from: readonly [number, number], distance: nu
     await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints });
   }
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+};
+
+/**
+ * Tippt ein Wort wie eine Bildschirmtastatur mit Wortvorschlägen: Es bleibt vorläufig (unterstrichen),
+ * bis die Person es bestätigt, etwa mit einem Leerzeichen.
+ */
+const compose = async (page: Page, word: string) => {
+  const session = await page.context().newCDPSession(page);
+  for (const end of Array.from(word, (_, index) => index + 1))
+    await session.send("Input.imeSetComposition", {
+      text: word.slice(0, end),
+      selectionStart: end,
+      selectionEnd: end,
+    });
 };
 
 /** Die Mitte des Textfelds auf der ersten Seite, in PDF-Punkten (pdf/src/annotations/base.js GetRect). */
@@ -119,8 +144,10 @@ const openPdf = async (page: Page, testInfo: TestInfo, path = testFile("formular
 
 const storedPdf = async (page: Page, fileId: string) => PDFDocument.load(await storedDocx(page, fileId));
 
-const storedName = async (page: Page, fileId: string) =>
-  (await storedPdf(page, fileId)).getForm().getTextField("name").getText();
+const storedField = async (page: Page, fileId: string, field: "name" | "ort") =>
+  (await storedPdf(page, fileId)).getForm().getTextField(field).getText();
+
+const storedName = (page: Page, fileId: string) => storedField(page, fileId, "name");
 
 /** Der Text der Textfelder auf der ersten Seite der gespeicherten Datei. */
 const storedTextBoxes = async (page: Page, fileId: string) => {
@@ -187,6 +214,38 @@ for (const [name, device] of [
       expect(text).toHaveLength("Notiz!".length);
       expect(text?.replace("!", "")).toBe("Notiz");
       expect(engineErrors(errors)).toEqual([]);
+    });
+
+    test("a word the keyboard has not confirmed yet is kept when a tap leaves the field", async ({
+      page,
+    }, testInfo) => {
+      const { errors, fileId } = await openPdf(page, testInfo);
+      await tap(page, NAME_FIELD);
+      await compose(page, "Anna");
+      await tap(page, CITY_FIELD);
+      await compose(page, "Kiel");
+      await tap(page, EMPTY);
+      await save(page);
+      expect([await storedName(page, fileId), await storedField(page, fileId, "ort")]).toEqual([
+        "Anna",
+        "Kiel",
+      ]);
+      expect(engineErrors(errors)).toEqual([]);
+    });
+
+    test("an unconfirmed word in a text box is kept as well", async ({ page }, testInfo) => {
+      const { errors, fileId } = await openPdf(page, testInfo);
+      await page.getByRole("button", { name: "Werkzeuge" }).click();
+      await page
+        .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+        .getByRole("button", { name: "Textfeld", exact: true })
+        .click();
+      await tap(page, await textBoxCentre(page));
+      await compose(page, "Notiz");
+      await tap(page, EMPTY);
+      expect(engineErrors(errors)).toEqual([]);
+      await save(page);
+      expect(await storedTextBoxes(page, fileId)).toEqual(["Notiz"]);
     });
 
     test("scrolling and a check box do not take the keys", async ({ page }, testInfo) => {
@@ -300,19 +359,68 @@ test.describe("on a phone (Android), the rest", () => {
   });
 });
 
+test.describe("on a phone (Firefox on Android)", () => {
+  // Die Engine geht für Firefox einen eigenen Weg (common/text_input2.js virtualKeyboardReadOnly_ShowKeyboard).
+  test.use({ ...ANDROID, userAgent: FIREFOX });
+
+  test("a form field takes the text", async ({ page }, testInfo) => {
+    const { fileId } = await openPdf(page, testInfo);
+    await tap(page, NAME_FIELD);
+    await page.keyboard.type("Anna");
+    await tap(page, EMPTY);
+    await save(page);
+    expect(await storedName(page, fileId)).toBe("Anna");
+  });
+});
+
+/** Tippt auf der breiten Ansicht, mit der Vorschau der Seiten links und dem Rollbalken rechts (pdf.spec.ts onPage). */
+const tapOnWidePage = async (page: Page, [x, y]: readonly [number, number]) => {
+  const box = await page.getByTestId("engine-frame").boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  const scale = (box.width - 180 - 40 - 14) / 595;
+  await press(page, { x: box.x + 200 + x * scale, y: box.y + 20 + (842 - y) * scale });
+};
+
+test.describe("on a phone held sideways (iPhone)", () => {
+  // Breiter als 640 px: die Ansicht wie am Rechner, ohne den mobilen Modus der Engine.
+  test.use({ ...IPHONE, viewport: { width: 844, height: 390 } });
+
+  test("a form field takes the text", async ({ page }, testInfo) => {
+    const { fileId } = await openPdf(page, testInfo);
+    await tapOnWidePage(page, NAME_FIELD);
+    await page.keyboard.type("Anna");
+    await save(page);
+    expect(await storedName(page, fileId)).toBe("Anna");
+  });
+});
+
 test.describe("on a tablet", () => {
   test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true });
 
   test("a tap into a form field takes the keys, as before", async ({ page }, testInfo) => {
     const { fileId } = await openPdf(page, testInfo);
-    const box = await page.getByTestId("engine-frame").boundingBox();
-    if (!box) throw new Error("The engine frame is not visible.");
-    // Mit der Vorschau der Seiten links und dem Rollbalken rechts (pdf.spec.ts onPage).
-    const scale = (box.width - 180 - 40 - 14) / 595;
-    const [x, y] = NAME_FIELD;
-    await page.touchscreen.tap(box.x + 200 + x * scale, box.y + 20 + (842 - y) * scale);
+    await tapOnWidePage(page, NAME_FIELD);
     await page.keyboard.type("Anna");
     await save(page);
     expect(await storedName(page, fileId)).toBe("Anna");
+  });
+});
+
+test.describe("on a tablet (Android)", () => {
+  test.use({ ...ANDROID, viewport: { width: 820, height: 1180 } });
+
+  test("a word the keyboard has not confirmed yet is kept when a tap leaves the field", async ({
+    page,
+  }, testInfo) => {
+    const { errors, fileId } = await openPdf(page, testInfo);
+    await tapOnWidePage(page, NAME_FIELD);
+    // Für etwa eine Millisekunde schreibgeschützt (common/text_input2.js preventVirtualKeyboard).
+    const input = page.getByTestId("engine-frame").contentFrame().locator("#area_id");
+    await expect(input).toBeEditable();
+    await compose(page, "Anna");
+    await tapOnWidePage(page, EMPTY);
+    await save(page);
+    expect(await storedName(page, fileId)).toBe("Anna");
+    expect(engineErrors(errors)).toEqual([]);
   });
 });
