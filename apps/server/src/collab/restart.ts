@@ -84,23 +84,35 @@ export const startAfter = (
 };
 
 /**
+ * Der Index, den die Sitzung mit einer Kennung ausgab: Wer nach einer Unterbrechung zurückkommt, behält
+ * ihn unter neuer Kennung (session.ts `restore`). Ein Speichern nennt noch die alte, wenn die
+ * Verbindung während des Umwandelns und Hochladens kurz weg war.
+ */
+const indexOf = ({ issued }: Session, member: string): number | undefined =>
+  issued.find(({ sessionId }) => sessionId === member)?.indexUser;
+
+/**
  * Ob der Editor eines Speicherns nicht mehr teilnimmt und seiner Kopie eine Änderung fehlt: Was die
  * anderen seither geschrieben haben, verdrängte sie, und er selbst holt es nicht mehr nach. Ist niemand
  * mehr da, der bearbeiten darf, zählt nur, was schon eine Version hält: Mit dem Rest wartet die Sitzung,
- * und kommt niemand, ist die Kopie die einzige, die bleibt.
+ * und kommt niemand, ist die Kopie die einzige, die bleibt. Der Index aus einer Sitzung mit einem
+ * anderen Schlüssel sagt über dieses Protokoll nichts.
  */
-const isLeftBehind = (
-  { participants, changes, savedIndex }: Session,
-  { member, index }: SessionSave,
-): boolean => {
-  if (member === undefined || participants.some(({ connectionId }) => connectionId === member)) return false;
+const isLeftBehind = (session: Session, { member, index, key }: SessionSave): boolean => {
+  const { participants, changes, savedIndex } = session;
+  if (member === undefined || (key !== undefined && key !== session.key)) return false;
+  const indexUser = indexOf(session, member);
+  if (participants.some((participant) => participant.indexUser === indexUser)) return false;
   return index < (participants.some(({ view }) => !view) ? changes.length : savedIndex);
 };
 
 /** Ob der Editor eines Speicherns seit dem Neustart in die Sitzung (zurück)gekommen ist. */
-const joinedSince = ({ before, issued }: Session, member: string | undefined): boolean =>
-  before === undefined ||
-  (member !== undefined && !before.has(member) && issued.some(({ sessionId }) => sessionId === member));
+const joinedSince = (session: Session, member: string | undefined): boolean => {
+  const { before, issued } = session;
+  if (before === undefined) return true;
+  const index = member === undefined ? undefined : indexOf(session, member);
+  return issued.some(({ sessionId, indexUser }) => indexUser === index && !before.has(sessionId));
+};
 
 /**
  * Ob die Kopie eines Speicherns sicher alt ist: Eine Sitzung an einer anderen Version ist offen, oder

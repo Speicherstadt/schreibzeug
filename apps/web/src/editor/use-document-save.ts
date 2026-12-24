@@ -8,6 +8,9 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 
+/** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
+const BUSY_RETRY_MS = 1_000;
+
 export type DocumentSave = {
   save: () => Promise<unknown>;
   saving: boolean;
@@ -29,7 +32,7 @@ const useLastSave = (ended: boolean, saveOnce: () => Promise<boolean>) => {
   const [finished, setFinished] = useState(false);
   const attempt = useCallback(async (): Promise<boolean> => {
     if (!over.current) return saveOnce();
-    if (kept.current) return false;
+    if (kept.current) return true;
     const stored = await saveOnce();
     kept.current = stored;
     setTried(true);
@@ -115,7 +118,7 @@ export const useDocumentSave = <S extends CoreState>(
     // Würde Speichern das Tippen abschneiden (in ein Formular- oder Textfeld eines PDFs, editor-core
     // pdf.ts isTyping), wartet es eine weitere Runde; ist das Feld verlassen, wird gespeichert.
     const saveWhenFree = () => {
-      if (busy?.()) timer = setTimeout(saveWhenFree, wait);
+      if (busy?.()) timer = setTimeout(saveWhenFree, Math.max(wait, BUSY_RETRY_MS));
       else void save();
     };
     timer = setTimeout(saveWhenFree, wait);
