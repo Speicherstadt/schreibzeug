@@ -1,4 +1,4 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { type Browser, expect, type Page, type Route, test } from "@playwright/test";
 import { createFolder, credentialsFor, signUp } from "./app";
 import { runSql } from "./database";
 
@@ -80,7 +80,14 @@ for (const { what, lose } of [
     });
     await page.getByRole("button", { name: "Passwort ändern" }).click();
     await expect(page.getByRole("alert")).toHaveText(
-      "Keine Antwort vom Server. Vielleicht gilt das neue Passwort schon: Probiere es bei der Anmeldung aus, bevor du es noch einmal änderst.",
+      "Keine Antwort vom Server. Vielleicht gilt das neue Passwort schon: Melde dich ab und mit dem neuen wieder an. Klappt das nicht, gilt noch das alte.",
+    );
+    // Der Server hat die Sitzung beendet, das neue Cookie ging mit der Antwort verloren.
+    await page.unroute("**/api/auth/change-password");
+    await page.context().clearCookies();
+    await page.getByRole("button", { name: "Passwort ändern" }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "Du bist nicht mehr angemeldet. Bitte melde dich neu an.",
     );
     const signIn = await request.post("/api/auth/sign-in/email", {
       data: { email: anna.email, password: SENT },
@@ -88,11 +95,13 @@ for (const { what, lose } of [
     expect(signIn.ok(), await signIn.text()).toBe(true);
   });
 
-test("without a network a password reset says so at once, and no password is set later", async ({
-  page,
-  browser,
-  baseURL,
-}, testInfo) => {
+/** Eine Person ohne Sitzung auf der Seite hinter einem Link zum Zurücksetzen, das Passwort schon eingegeben. */
+const openReset = async (
+  page: Page,
+  browser: Browser,
+  baseURL: string | undefined,
+  testInfo: Parameters<typeof credentialsFor>[0],
+) => {
   const admin = credentialsFor(testInfo);
   await signUp(page, admin);
   runSql([
@@ -118,11 +127,42 @@ test("without a network a password reset says so at once, and no password is set
   const next = guest.getByLabel("Neues Passwort", { exact: true });
   await next.fill(SENT);
   await guest.getByLabel("Neues Passwort wiederholen").fill(SENT);
+  return { guest, context, next, email };
+};
+
+test("without a network a password reset says so at once, and no password is set later", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const { guest, context, next } = await openReset(page, browser, baseURL, testInfo);
   await goOffline(guest);
   await guest.getByRole("button", { name: "Passwort festlegen" }).click();
   await expect.soft(guest.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 3_000 });
   await next.fill("halb getippt");
   expect(await sentOnceOnline(guest, /\/reset-password$/)).toEqual([]);
+  await context.close();
+});
+
+test("when the answer to a reset is lost, the page says so and leads to the sign-in", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const { guest, context, email } = await openReset(page, browser, baseURL, testInfo);
+  await guest.route("**/api/auth/reset-password", async (route) => {
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.abort("connectionreset");
+  });
+  await guest.getByRole("button", { name: "Passwort festlegen" }).click();
+  await expect(guest.getByRole("alert")).toHaveText(
+    "Keine Antwort vom Server. Vielleicht gilt das neue Passwort schon: Melde dich damit an. Klappt das nicht, öffne diesen Link noch einmal.",
+  );
+  await guest.getByRole("link", { name: "Zur Anmeldung" }).click();
+  await guest.getByLabel("E-Mail").fill(email);
+  await guest.getByLabel("Passwort").fill(SENT);
+  await guest.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Meine Dateien");
   await context.close();
 });
 
