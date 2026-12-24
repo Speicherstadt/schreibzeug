@@ -59,7 +59,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
         // Die Liste schneidet ab, was über sie hinausragt: rechts 4 px Platz für den Fokusring, am Handy links
         // dazu für „Ansehen“. Dort geht die Unterkante durch die Knöpfe der vierten Version, damit man sieht,
         // dass es weitergeht.
-        className="m-0 -mr-1 flex max-h-80 list-none flex-col overflow-y-auto p-0 pr-1 max-sm:-ml-4.5 max-sm:max-h-90 max-sm:pl-4.5"
+        className="m-0 -mr-1 flex max-h-80 scroll-py-1 list-none flex-col overflow-y-auto p-0 pr-1 max-sm:-ml-4.5 max-sm:max-h-90 max-sm:pl-4.5"
         aria-label={m.versions_dialog_list()}
       >
         {versions.data.map((version) => {

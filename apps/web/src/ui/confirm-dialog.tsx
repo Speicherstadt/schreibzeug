@@ -62,14 +62,14 @@ export const ConfirmDialog = ({
                 {pending}
               </p>
             )}
-            {/* Mit großer Schrift stehen die Knöpfe untereinander, statt sich zu überdecken. */}
+            {/* Passen die Knöpfe nicht nebeneinander (320 px, große Schrift), stehen sie untereinander. */}
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="ghost" className={TOUCH_SIZE} onClick={onCancel}>
                 {pending ? m.common_close() : m.common_cancel()}
               </Button>
               <Button
                 variant="primary"
-                className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
+                className="h-auto! min-h-9 max-sm:min-h-11 aria-disabled:opacity-40"
                 aria-disabled={!ready || undefined}
                 // Der zweite Klick eines Doppelklicks und ein gehaltenes Enter bestätigen nicht noch einmal: Nach einer
                 // schnellen Ablehnung stünde da schon etwas anderes, das noch niemand gelesen hat.

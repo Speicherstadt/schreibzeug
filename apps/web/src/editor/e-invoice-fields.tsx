@@ -18,7 +18,7 @@ export const Field = ({
   placeholder?: string;
 }) => (
   <label className={`flex min-w-0 flex-col gap-1 text-xs ${className}`}>
-    <span className="break-normal text-[var(--muted-foreground)]">{label}</span>
+    <span className="text-[var(--muted-foreground)]">{label}</span>
     <Input
       height="sm"
       type={type}
