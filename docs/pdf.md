@@ -435,14 +435,15 @@ scripts are kept in the saved PDF
 
 ## Copying { #copying }
 
-`src/pdf-copy.ts` wraps the engine's copy function (`pdf/api.js` `asc_CheckCopy`), which cutting uses too:
+`src/pdf-copy.ts` wraps the engine's functions for copying and cutting (`pdf/api.js` `asc_CheckCopy`,
+`asc_SelectionCut`):
 
 - **In a form field** it asks for the plain text only. For its HTML and internal copy the engine would draw the
-  field and stop with an error, and nothing would reach the clipboard. A password field gives nothing, as in a
-  browser.
-- **After an error** it switches the history back to what it was. The engine copies with its history off and
-  cannot copy a highlight, an underline or a strikeout; the history stayed off, and what was written next was
-  neither saved nor sent to the others. Copying such a mark still puts nothing on the clipboard.
+  field and stop with an error, and nothing would reach the clipboard. The text gets ordinary line breaks.
+- **A password field** gives nothing, as in a browser, and cutting leaves its text alone.
+- **A highlight, an underline or a strikeout** is not copied or cut; the engine stops with an error there.
+- **After any other error** the engine's history is switched back to what it was. The engine copies with its
+  history off, and an error left it off: what was written next was neither saved nor sent to the others.
 
 ## Together { #together }
 

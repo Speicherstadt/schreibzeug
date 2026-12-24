@@ -62,8 +62,12 @@ const markInField = async (page: Page, field: Field) => {
   await markLast(page, field, "Berger");
 };
 
-/** Tippt hinter das, was schon im Feld steht. */
+/**
+ * Tippt hinter das, was schon im Feld steht. Beim Kopieren im `copy`-Ereignis gibt die Engine den Fokus
+ * für einen Augenblick ab (common/clipboard_base.js CommonDiv_End); so schnell tippt nur ein Test.
+ */
 const typeAtEnd = async (page: Page, { name }: Field, before: string, text: string) => {
+  await expect.poll(() => fieldState(page, name)).toMatchObject({ focused: true, waiting: false });
   await page.keyboard.press("End");
   await typeIntoField(page, name, text, before);
 };
@@ -126,6 +130,7 @@ const writeFields = async (path: string) => {
   secret.addToPage(sheet, { x: 150, y: 600, width: 250, height: 30 });
   const lines = form.createTextField("zeilen");
   lines.enableMultiline();
+  lines.setText("eins\nzwei");
   lines.addToPage(sheet, { x: 150, y: 480, width: 250, height: 80 });
   await writeFile(path, await pdf.save());
 };
@@ -174,14 +179,11 @@ test("Strg+C takes exactly the marked text, line by line", async ({ page }, test
   await expect.poll(() => clipboard(page)).toBe("Hamburg");
 
   await click(page, LINES.at);
-  await typeIntoField(page, LINES.name, "eins");
-  await page.keyboard.press("Enter");
-  await expect.poll(async () => (await fieldState(page, LINES.name)).text).toMatch(/^eins\s$/);
-  await page.keyboard.type("z");
-  await expect.poll(async () => (await fieldState(page, LINES.name)).text).toMatch(/z$/);
-  for (const _ of "eins\nz") await page.keyboard.press("Shift+ArrowLeft");
+  await expect.poll(() => fieldState(page, LINES.name)).toMatchObject({ focused: true, clickable: true });
+  await page.keyboard.press("Control+a");
+  await expect.poll(async () => (await fieldState(page, LINES.name)).selected).toContain("eins\rzwei");
   await page.keyboard.press("Control+c");
-  await expect.poll(() => clipboard(page)).toBe("eins\nz");
+  await expect.poll(() => clipboard(page)).toBe("eins\nzwei");
 });
 
 test("copying in a field while someone else fills in another keeps both", async ({

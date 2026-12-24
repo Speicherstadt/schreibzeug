@@ -14,9 +14,9 @@ export const pagePoint = async (page: Page, x: number, y: number) => {
 
 /**
  * Der bisher getippte Text eines Formularfelds, was im offenen Feld markiert ist, ob die Engine auf
- * eine Sperre vom Relay wartet und ob sie Klicks annimmt (pdf/api.js getPDFDoc, pdf/src/document.js
+ * eine Sperre vom Relay wartet, ob sie Klicks annimmt und ob ihre Eingabe die Tasten bekommt (pdf/api.js getPDFDoc, pdf/src/document.js
  * GetField und GetSelectedText, pdf/src/forms/text.js GetValue, common/CollaborativeEditingBase.js
- * Get_GlobalLock, pdf/src/viewer.js canInteract); nur für Tests.
+ * Get_GlobalLock, pdf/src/viewer.js canInteract, common/text_input2.js); nur für Tests.
  */
 export const fieldState = async (page: Page, name: string) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
@@ -46,6 +46,7 @@ export const fieldState = async (page: Page, name: string) => {
       waiting: doc.CollaborativeEditing.Get_GlobalLock(),
       selected: doc.GetSelectedText(false, {}) ?? "",
       clickable: doc.Viewer.canInteract(),
+      focused: document.activeElement?.id === "area_id",
     };
   }, name);
 };

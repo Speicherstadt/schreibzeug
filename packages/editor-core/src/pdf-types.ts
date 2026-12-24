@@ -106,7 +106,7 @@ export interface PdfDocument {
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
-  mouseDownAnnot: { IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  mouseDownAnnot: { GetType(): number; IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
   /** Verlässt das Formular- oder Textfeld und übernimmt, was darin steht. */
   BlurActiveObject(): void;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
@@ -142,9 +142,14 @@ export interface PdfRenderer {
   CurrentSearchNavi: object | null;
 }
 
+/** Worin die Engine das Kopierte sammelt, je Format (common/clipboard_base.js `pushData`). */
+export type EngineClipboard = { pushData(format: number, data: string): void };
+
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi, FindApi {
   /** Legt das Ausgewählte in diesen Formaten (`c_oAscClipboardDataFormat`) in die Zwischenablage. */
-  asc_CheckCopy(clipboard: unknown, formats: number): void;
+  asc_CheckCopy(clipboard: EngineClipboard, formats: number): void;
+  /** Löscht das Ausgewählte, nachdem es kopiert ist. */
+  asc_SelectionCut(): void;
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;
   /** common/apiBase.js: marks all matches, or takes the marks away. */
