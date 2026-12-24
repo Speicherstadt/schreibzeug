@@ -7,9 +7,11 @@ import {
   collectErrors,
   createDocument,
   createFile,
+  createFolder,
   expectEditorReady,
   rename,
   row,
+  rowAction,
   rowMenuButton,
   save,
 } from "./app";
@@ -31,6 +33,15 @@ test.describe("files on this computer", () => {
   test("refuses the app to anyone without the desktop app's key", async ({ page }) => {
     const response = await page.request.get("/api/nodes");
     expect(response.status()).toBe(401);
+  });
+
+  test("needs no network: a new folder is in the list at once", async ({ page }, testInfo) => {
+    await openOwnFolder(page, folderName(testInfo.title));
+    // Der Rechner ist ohne Netz, die Dateien liegen auf ihm; `setOffline` sperrte auch localhost.
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await createFolder(page, "Neu hier");
+    await rowAction(page, "Neu hier", "In den Papierkorb");
+    await expect(row(page, "Neu hier")).toHaveCount(0);
   });
 
   test("shows the folder as Dokumente, without sharing, versions or a trash of its own", async ({
