@@ -1014,8 +1014,8 @@ leaves full screen. If you may only view, you can present too.
 - **Starting twice:** A start while a presentation runs or is starting starts nothing
   (`apps/web/src/editor/use-slide-show.ts`), because the engine listens for its keys once more with every
   start; a running presentation gets the focus back.
-- **Held keys:** A key still held from the start, such as Enter on “Present”, does nothing until it is
-  released or another key is pressed, or its repeats would run through the slides. The same goes for the key
+- **Held keys:** A key still held from “Present”, such as Enter, does nothing until it is released or another
+  key is pressed, or its repeats would run through the slides. The same goes for the key
   that ends the show: Enter would add slides in the thumbnails (`slide/Drawing/DrawingDocument.js`), the
   space bar would type into the text.
 - **No slides:** “Present” is disabled; the engine would return without reporting an end.

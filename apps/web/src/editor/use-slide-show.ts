@@ -80,6 +80,8 @@ export const useSlideShow = (
   return async (from: "current" | "beginning") => {
     if (starting.current) return;
     const frame = container.current?.querySelector("iframe");
+    // Auch wenn sie schon läuft: Mit dem Fokus gehen die Wiederholungen an sie.
+    if (frame?.contentWindow) ignoreHeldKey(frame.contentWindow);
     if (running) return frame?.contentWindow?.focus();
     starting.current = true;
     try {
@@ -87,7 +89,6 @@ export const useSlideShow = (
       await frame?.requestFullscreen?.().catch(() => {});
       await nextLayout();
       editor.resize();
-      if (frame?.contentWindow) ignoreHeldKey(frame.contentWindow);
       editor.slideShow.start(from);
     } finally {
       starting.current = false;
