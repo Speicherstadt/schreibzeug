@@ -330,6 +330,11 @@ the name of the account that wrote it.
 because someone else is writing in that paragraph and has it locked. `add` in `src/comments.ts` then returns
 `null`, and the sidebar keeps the text in its field and says so.
 
+For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
+(`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
+(`common/Drawings/Metafile.js` `WriteBool`): a reply, or undoing a change to the note, could mark it as
+resolved for them. So `src/pdf-notes.ts` makes the engine report `false`.
+
 The presentation engine speaks the same calls and events (`slide/api.js`, `asc_CCommentDataSlide`,
 exported as `Asc.asc_CCommentData`); a new comment belongs to the current slide, and
 `asc_showComments()` on content ready shows the comment markers on the slides.
