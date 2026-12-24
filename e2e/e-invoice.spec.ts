@@ -214,6 +214,21 @@ test("connects every field that can be wrong with its message", async ({ page },
   }
 });
 
+test("tells a wrong field from a right one in forced colours", async ({ page }, testInfo) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  const dialog = await openIncomplete(page, testInfo);
+  await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
+  // Die Fehlerfarbe weicht dort der Systemfarbe; der Rand muss sich anders unterscheiden.
+  const city = (name: string) => dialog.getByRole("group", { name }).getByLabel("Ort");
+  await expect(city("Empfänger")).toHaveAttribute("aria-invalid", "true");
+  await expect(city("Rechnungssteller")).not.toHaveAttribute("aria-invalid", "true");
+  const border = (field: Element) => {
+    const { borderTopColor, borderTopStyle, borderTopWidth } = getComputedStyle(field);
+    return `${borderTopWidth} ${borderTopStyle} ${borderTopColor}`;
+  };
+  expect(await city("Empfänger").evaluate(border)).not.toBe(await city("Rechnungssteller").evaluate(border));
+});
+
 /** Platz rechts vom Datum: 8 px Innenabstand, das Kalendersymbol (20 px) und 1 px Rand. */
 const CALENDAR = 29;
 
