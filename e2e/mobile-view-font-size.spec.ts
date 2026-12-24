@@ -1,0 +1,128 @@
+import { writeFile } from "node:fs/promises";
+import { expect, type Page, test } from "@playwright/test";
+import { strToU8, zipSync } from "fflate";
+import { collectErrors, expectEditorReady, openFileId, openOwnFolder, save, storedXml, upload } from "./app";
+
+/**
+ * Die Mobilansicht setzt den Text größer, das Dokument bleibt, wie es ist (word-mobile-view.ts). Die
+ * Werkzeugleiste zeigt und ändert deshalb die Größe aus dem Dokument, nicht die auf dem Schirm (#418).
+ */
+
+const PHONE = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };
+const size = (page: Page) => page.getByTestId("font-size");
+const larger = (page: Page) => page.getByRole("button", { name: "Schrift vergrößern" });
+const smaller = (page: Page) => page.getByRole("button", { name: "Schrift verkleinern" });
+
+/** Alle Schriftgrade der gespeicherten Datei in Punkt. */
+const storedSizes = async (page: Page) => {
+  await save(page);
+  const xml = await storedXml(page, openFileId(page));
+  return [...new Set([...xml.matchAll(/<w:sz w:val="(\d+)"/g)].map(([, half]) => Number(half) / 2))];
+};
+
+const openHello = async (page: Page, errors: string[]) => {
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await page.getByRole("link", { name: "hello.docx", exact: true }).click();
+  await expectEditorReady(page, errors);
+};
+
+for (const deviceScaleFactor of [1, 2, 3])
+  test.describe(`on a phone at pixel density ${deviceScaleFactor}`, () => {
+    test.use({ ...PHONE, deviceScaleFactor });
+
+    test("the font size is the document's, and the buttons change it by 1 pt", async ({ page }, testInfo) => {
+      const errors = collectErrors(page);
+      await openOwnFolder(page, testInfo);
+      await openHello(page, errors);
+      await page.getByRole("button", { name: "Werkzeuge" }).click();
+      await expect(size(page)).toHaveText("11");
+      expect(await size(page).evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+
+      await page
+        .locator("iframe")
+        .first()
+        .click({ position: { x: 100, y: 60 } });
+      await page.keyboard.press("Control+a");
+      await larger(page).click();
+      await expect(size(page)).toHaveText("12");
+      expect(await storedSizes(page)).toEqual([12]);
+      await smaller(page).click();
+      await smaller(page).click();
+      await expect(size(page)).toHaveText("10");
+      expect(await storedSizes(page)).toEqual([10]);
+    });
+  });
+
+test("switching the mobile view keeps the font size that is shown", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await openHello(page, errors);
+  await expect(size(page)).toHaveText("11");
+  const switchView = async () => {
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Ansicht", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Mobilansicht" }).click();
+  };
+  for (const [button, wanted] of [
+    [larger, 12],
+    [smaller, 11],
+  ] as const) {
+    await switchView();
+    await page
+      .locator("iframe")
+      .first()
+      .click({ position: { x: 200, y: 60 } });
+    await page.keyboard.press("Control+a");
+    await expect(size(page)).toHaveText(String(wanted === 12 ? 11 : 12));
+    await button(page).click();
+    await expect(size(page)).toHaveText(String(wanted));
+    expect(await storedSizes(page)).toEqual([wanted]);
+  }
+});
+
+const NS = [
+  'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"',
+  'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"',
+  'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"',
+  'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"',
+].join(" ");
+
+/** Ein Textfeld, so breit wie der Text der Seite; die Mobilansicht verkleinert es auf den Schirm. */
+const textBox = () => {
+  const extent = 'cx="5760000" cy="2160000"';
+  const part = (body: string) => strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${body}`);
+  return zipSync({
+    "[Content_Types].xml": part(
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    ),
+    "_rels/.rels": part(
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    ),
+    "word/document.xml": part(
+      `<w:document ${NS}><w:body><w:p><w:r><w:drawing><wp:inline><wp:extent ${extent}/><wp:docPr id="1" name="Textfeld"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${extent}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:rPr><w:sz w:val="48"/></w:rPr><w:t>Text im Textfeld</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1134" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+    ),
+  });
+};
+
+test.describe("in a text box on a phone", () => {
+  test.use({ ...PHONE, deviceScaleFactor: 2 });
+
+  test("the font size is the document's, too", async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    const file = testInfo.outputPath("textfeld.docx");
+    await writeFile(file, textBox());
+    await upload(page, file, "textfeld.docx");
+    await page.getByRole("link", { name: "textfeld.docx", exact: true }).click();
+    await expectEditorReady(page, errors);
+    await page.getByRole("button", { name: "Werkzeuge" }).click();
+    await page
+      .locator("iframe")
+      .first()
+      .click({ position: { x: 60, y: 40 } });
+    await expect(size(page)).toHaveText("24");
+    await page.keyboard.press("Control+a");
+    await larger(page).click();
+    await expect(size(page)).toHaveText("25");
+    expect(await storedSizes(page)).toContain(25);
+  });
+});

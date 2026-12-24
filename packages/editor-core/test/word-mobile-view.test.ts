@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createMobileViewCommands, onPages, readingFontSize } from "../src/word-mobile-view";
+import {
+  createMobileViewCommands,
+  documentFontSize,
+  onPages,
+  readingFontSize,
+} from "../src/word-mobile-view";
 
 /** word/Drawing/HtmlPage.js ReaderFontSizes */
 const SIZES = [12, 14, 16, 18, 22, 28, 36, 48, 72];
@@ -76,5 +81,36 @@ describe("mobile view", () => {
     const { api, calls } = fakeApi(false);
     onPages(api, () => calls.push("draw"));
     expect(calls).toEqual(["draw"]);
+  });
+
+  describe("the document's font size", () => {
+    /** The view scales the text by `view`, the paragraph at the cursor by `paragraph` (a text box has its own). */
+    const scaled = (view: number, paragraph: number | null) =>
+      ({
+        GetCurrentParagraph: () =>
+          paragraph === null ? null : { getLayoutFontSizeCoefficient: () => paragraph },
+        GetDocumentLayout: () => ({ GetFontScale: () => view }),
+      }) as const;
+
+    it("takes the mobile view's scale out of what the engine tells", () => {
+      expect(documentFontSize(scaled(1.375, 1.375), 15.125)).toBe(11);
+      expect(documentFontSize(scaled(3, 3), 31.5)).toBe(10.5);
+    });
+
+    it("uses the scale of the text box the cursor is in", () => {
+      expect(documentFontSize(scaled(1.375, 0.2083), 24 * 0.2083)).toBe(24);
+    });
+
+    it("falls back to the view's scale where no paragraph is at the cursor", () => {
+      expect(documentFontSize(scaled(1.375, null), 15.125)).toBe(11);
+    });
+
+    it("leaves the size as it is on the pages", () => {
+      expect(documentFontSize(scaled(1, 1), 9.8765)).toBe(9.8765);
+    });
+
+    it("leaves out the rounding error of the scale", () => {
+      expect(documentFontSize(scaled(0.875, 0.875), 11.1 * 0.875)).toBe(11.1);
+    });
   });
 });
