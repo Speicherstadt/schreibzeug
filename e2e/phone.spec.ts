@@ -304,6 +304,53 @@ test("a PDF gives its pages the width of the screen, without the page thumbnails
 test.describe("on a small phone (360 px)", () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
+  /** Wie weit der aktive Punkt links und rechts aus der Navigationsleiste ragt; [0, 0] heißt ganz zu sehen. */
+  const cutOff = (page: Page) =>
+    page.getByRole("navigation", { name: "Bereiche" }).evaluate((bar) => {
+      const active = bar.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+      const view = bar.getBoundingClientRect();
+      return active && [Math.max(0, view.left - active.left), Math.max(0, active.right - view.right)];
+    });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`the navigation shows the current area on a page opened directly (${scheme})`, async ({
+      page,
+    }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await signUp(page, credentialsFor(testInfo));
+      // Die Schrift kommt später als die Seite, wie im langsamen Netz: Sie macht die Punkte breiter oder schmaler.
+      await page.route("**/*.woff2", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await route.continue();
+      });
+      for (const [path, area] of [
+        ["/", "Meine Dateien"],
+        ["/recent", "Zuletzt"],
+        ["/shared", "Für mich freigegeben"],
+        ["/trash", "Papierkorb"],
+        ["/settings", "Einstellungen"],
+      ] as const) {
+        await page.goto(path);
+        await expect(page.locator('nav [aria-current="page"]')).toHaveText(area);
+        await page.evaluate(() => document.fonts.ready);
+        await expect.poll(() => cutOff(page), area).toEqual([0, 0]);
+        // Nur die Leiste bewegt sich: weder die Seite noch der Fokus.
+        expect(
+          await page.evaluate(() => [
+            window.scrollY,
+            document.querySelector("main")?.scrollTop,
+            document.activeElement?.tagName,
+          ]),
+          area,
+        ).toEqual([0, 0, "BODY"]);
+      }
+      // Ein Wechsel, der nicht über die Leiste geht: die Marke führt zurück an den Anfang.
+      await page.getByRole("link", { name: /^Schreibzeug/ }).click();
+      await expect(page.locator('nav [aria-current="page"]')).toHaveText("Meine Dateien");
+      await expect.poll(() => cutOff(page)).toEqual([0, 0]);
+    });
+  }
+
   test("an older version opens with its bar on the screen, its buttons finger-sized", async ({
     page,
   }, testInfo) => {
