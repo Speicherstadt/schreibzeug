@@ -8,7 +8,7 @@ import { useAgentConsent } from "./use-agent-consent";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type Message = (event: { data: string }) => void;
-let socket: { onmessage?: Message };
+let socket: { onmessage: Message | null };
 let root: Root;
 let done: string[];
 /** Womit der laufende Auftrag endet; ohne Eintrag endet er sofort. */
@@ -60,6 +60,7 @@ beforeEach(async () => {
     class {
       static readonly OPEN = 1;
       readyState = 1;
+      onmessage: Message | null = null;
       constructor() {
         socket = this;
       }
