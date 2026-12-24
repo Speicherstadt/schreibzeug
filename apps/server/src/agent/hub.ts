@@ -34,9 +34,21 @@ type Pending = {
 /** Wie lange ein Tab nach Ablauf noch hat, um einen schon begonnenen Auftrag fertig zu beantworten. */
 const GRACE_MS = 5_000;
 
-/** Die Werkzeuge read_… lesen die gespeicherte Datei; nur outline fragt den Tab und kommt dort nach dem Auftrag dran. */
-const OUTCOME_OPEN =
-  "Ob er den Auftrag ausgeführt hat, ist offen. Ruf zuerst outline auf: Läuft er noch, wartet das auf ihn; bis dahin zeigen die Werkzeuge read_… den alten Stand. Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.";
+/** Was der Assistent hört, wenn offen ist, ob der Tab den Auftrag ausgeführt hat, und wie er es herausfindet. */
+const outcomeOpen = (why: string, check: string) =>
+  `${why} Ob er den Auftrag ausgeführt hat, ist offen. ${check} Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.`;
+
+// Die Werkzeuge read_… lesen die gespeicherte Datei; nur outline fragt den Tab und kommt dort nach dem Auftrag dran.
+const NOT_IN_TIME = outcomeOpen(
+  "Der Tab hat nicht rechtzeitig geantwortet.",
+  "Ruf zuerst outline auf, das wartet auf ihn, und sieh dann mit read_… nach; bis dahin zeigt das den alten Stand.",
+);
+
+// Diesen Tab erreicht auch outline nicht mehr. Sein begonnener Auftrag kann noch fertig werden.
+const DISCONNECTED = outcomeOpen(
+  "Der Tab mit dem Dokument ist nicht mehr verbunden.",
+  "Bitte die Person, das Dokument neu zu laden, sobald es gespeichert ist, und sieh dann mit outline und read_… nach.",
+);
 
 /**
  * Aufträge für offene Editoren (Plan „MCP-Server“, Phase 4): Jeder Tab, der ein Dokument zum
@@ -63,7 +75,7 @@ export const createAgentHub = ({
 
   const leave = (tabId: string) => {
     tabs.delete(tabId);
-    finishAll(tabId, `Der Tab mit dem Dokument ist nicht mehr verbunden. ${OUTCOME_OPEN}`);
+    finishAll(tabId, DISCONNECTED);
   };
 
   /** Sends away the tabs `which` picks: they take no more jobs, and their sockets close. */
@@ -120,9 +132,7 @@ export const createAgentHub = ({
       return new Promise((resolve) => {
         const giveUp = () => {
           pending.delete(id);
-          resolve(
-            failWith("conflict", { message: `Der Tab hat nicht rechtzeitig geantwortet. ${OUTCOME_OPEN}` }),
-          );
+          resolve(failWith("conflict", { message: NOT_IN_TIME }));
         };
         const timers = [
           // Nur der Tab weiß, ob er schon begonnen hat; antwortet er auch in der Nachfrist nicht, bleibt es offen.
