@@ -35,6 +35,8 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
       // Nicht `disabled`: Das nähme dem Knopf den Fokus, der nach einem Fehler hier bleiben soll.
       aria-disabled={restore.isPending || undefined}
       onClick={start}
+      // Gehalten löste die Taste nach jedem Erfolg die nächste Zeile aus, denn dorthin geht der Fokus.
+      onKeyDown={(event) => event.repeat && event.key === "Enter" && event.preventDefault()}
     >
       <RotateCcw size={15} />
     </Button>
@@ -73,8 +75,6 @@ export const TrashPage = () => {
   const { queries, commands } = useFiles();
   const trash = useQuery(queries.trash());
   const [asked, setAsked] = useState<Asked | null>(null);
-  /** Wie oft geleert wurde: Die Tabelle fängt danach neu an, ohne die Meldung zu einem Eintrag von vorher. */
-  const [emptied, setEmptied] = useState(0);
   const section = useRef<HTMLElement>(null);
   const deleteOne = useFileMutation(commands.deleteForGood);
   const clear = useFileMutation(commands.emptyTrash);
@@ -84,10 +84,7 @@ export const TrashPage = () => {
     if (wanted === "all") {
       // Der Knopf ist solange gesperrt und geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
       // Nichts, auch wenn es scheitert.
-      clear.mutate([], {
-        onSuccess: () => setEmptied((times) => times + 1),
-        onSettled: () => section.current?.focus(),
-      });
+      clear.mutate([], { onSettled: () => section.current?.focus() });
       return;
     }
     const { node, table } = wanted;
@@ -130,7 +127,6 @@ export const TrashPage = () => {
       {trash.isError && <PageMessage tone="error">{messageOf(trash.error)}</PageMessage>}
       {trash.data && (
         <NodeTable
-          key={emptied}
           nodes={trash.data}
           openable={false}
           actions={(node) => (

@@ -92,7 +92,7 @@ export const NodeTable = <N extends FileNode>({
       ) : (
         <table className="w-full table-fixed border-collapse text-sm" data-testid="node-table">
           <NodeTableHead sort={sort} onSort={onSort} />
-          <tbody ref={body}>
+          <tbody ref={body} className="[&_:is(a,button)]:scroll-mt-28">
             {sorted.map((node) => (
               <NodeRow key={node.id} node={node} actions={actions} detail={detail} openable={openable} />
             ))}
