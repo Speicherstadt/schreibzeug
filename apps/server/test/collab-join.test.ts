@@ -104,15 +104,24 @@ describe("wer als Zweiter dazukommt", () => {
     expect(logOf(ben.heard)).toEqual(['"n1"', '"n2"']);
   });
 
-  it("wartet nicht, wenn der Erste nichts zurücknehmen kann", async () => {
+  it("wartet auch bei leerem Protokoll: Die erste Änderung kann noch unterwegs und schon zurückgenommen sein", async () => {
     const { hub, join } = setup();
     const anna = await join("anna");
     const ben = await join("ben");
-    expect(ben.types()).toContain("auth"); // noch keine Änderung
+    expect(ben.types()).toEqual(["waitAuth"]);
+    hub.message(anna.id, change(["a1"]));
+    hub.message(anna.id, switched(0));
+    expect(logOf(ben.heard)).toEqual([]);
+  });
+
+  it("wartet auch, wenn die letzte Änderung von jemandem ist, der gegangen ist", async () => {
+    const { hub, join } = setup();
+    const anna = await join("anna");
+    const ben = await join("ben");
+    hub.message(anna.id, switched(0));
     hub.message(ben.id, change(["b1"]));
     hub.close(ben.id);
-    expect((await join("carla")).types()).toContain("auth"); // die letzte ist nicht von Anna
-    expect(anna.closed).toEqual([]);
+    expect((await join("carla")).types()).toEqual(["waitAuth"]);
   });
 
   it("wartet nicht als Betrachter, als Wiederkehrer oder als Dritter", async () => {
@@ -131,7 +140,7 @@ describe("wer als Zweiter dazukommt", () => {
   });
 
   it("wartet mit, wenn schon jemand wartet, und beide kommen zusammen hinein", async () => {
-    const { hub, join } = setup();
+    const { hub, join, roles } = setup();
     const anna = await join("anna");
     hub.message(anna.id, change(["a1", "a2"]));
     const ben = await join("ben");
@@ -140,9 +149,70 @@ describe("wer als Zweiter dazukommt", () => {
     // Ein zweites `waitAuth: true` beantwortet Annas Engine sofort und ohne ihr Rückgängig
     // (docscoapi.js _onStartCoAuthoring), auch wenn ihre erste Antwort noch aussteht.
     expect(last(anna.heard, "connectState")).toMatchObject({ waitAuth: false });
+    roles.set("vera", "view");
+    const vera = await join("vera");
     hub.message(anna.id, switched(0));
-    for (const someone of [ben, carla]) expect(logOf(someone.heard)).toEqual([]);
-    expect(hub.session(FILE)?.participants.map(({ id }) => id)).toEqual(["anna1", "ben2", "carla3"]);
+    for (const someone of [ben, carla]) {
+      expect(logOf(someone.heard)).toEqual([]);
+      // Wie viel gespeichert ist, erfahren auch sie: Sonst speicherten sie gleich noch einmal.
+      expect(last(someone.heard, "schreibzeug:saved")).toEqual({
+        type: "schreibzeug:saved",
+        index: 0,
+        length: 0,
+        cuts: 1,
+      });
+    }
+    // Wer beim Warten dazukam, weiß jetzt auch von ihnen.
+    expect(last(vera.heard, "connectState")).toMatchObject({
+      participants: [{ id: "anna1" }, { id: "vera4" }, { id: "ben2" }, { id: "carla3" }],
+    });
+    expect(hub.session(FILE)?.waiting).toEqual([]);
+  });
+
+  it("wartet länger, solange der Erste sein Speichern in Teilen schickt (DocsCoServer setLockDocumentTimer)", async () => {
+    const { hub, join, waits } = setup();
+    const anna = await join("anna");
+    await join("ben");
+    const [first] = waits();
+    hub.message(anna.id, { ...change(["a1"]), endSaveChanges: false });
+    expect(waits()).toHaveLength(1);
+    expect(waits()[0]).not.toBe(first);
+  });
+
+  it("wartet auf die neue Verbindung, wenn der Erste seine verliert und zurückkommt", async () => {
+    const { hub, join } = setup();
+    const anna = await join("anna");
+    hub.message(anna.id, change(["a1"]));
+    const ben = await join("ben");
+    const back = await join("anna", { sessionId: anna.id, lastOtherSaveTime: 0 });
+    hub.close(anna.id); // der Server merkt erst jetzt, dass die alte weg ist
+    expect(ben.types()).toEqual(["waitAuth"]);
+    // Von Ben erfährt ihre Engine erst nach dem `auth`: Stünde er darin, stellte sie um, ohne
+    // zurückzunehmen, was noch aussteht (docscoapi.js _onAuthParticipantsChanged).
+    expect(last(back.heard, "auth")).toMatchObject({ participants: [{ id: "anna1" }] });
+    expect(back.types().slice(0, 2)).toEqual(["auth", "connectState"]);
+    expect(last(back.heard, "connectState")).toMatchObject({
+      waitAuth: true,
+      participants: [{ id: "anna1" }, { id: "ben2" }],
+    });
+    hub.message(back.id, switched(0));
+    expect(logOf(ben.heard)).toEqual([]);
+  });
+
+  it("lässt den Ersten umstellen, wenn der erst zurückkommt, nachdem der Zweite schon drin ist", async () => {
+    const { hub, join } = setup();
+    const anna = await join("anna");
+    hub.message(anna.id, change(["a1"]));
+    hub.close(anna.id);
+    const ben = await join("ben");
+    expect(logOf(ben.heard)).toEqual(['"a1"']);
+    const back = await join("anna", { sessionId: anna.id, lastOtherSaveTime: 0 });
+    expect(last(back.heard, "connectState")).toMatchObject({ waitAuth: true });
+    hub.message(ben.id, change(["b1"]));
+    expect(back.types()).not.toContain("saveChanges");
+    hub.message(back.id, switched(0)); // vor dem Abriss zurückgenommen, aber nie gesendet
+    expect(last(back.heard, "drop")).toBeDefined();
+    expect(hub.session(FILE)?.changes).toHaveLength(2);
   });
 
   it("kommt hinein, wenn der Erste geht", async () => {
@@ -187,6 +257,9 @@ describe("wer als Zweiter dazukommt", () => {
         syncChangesIndex: 3,
       });
       expect(last(anna.heard, "getLock")).toMatchObject({ locks: { p1: { user: "ben2" } } });
+      expect(last(anna.heard, "connectState")).toMatchObject({
+        participants: [{ id: "anna1" }, { id: "ben2" }],
+      });
       hub.message(anna.id, change(["a3"]));
       expect(log()).toEqual(["a1", "a2", "b1", "a3"]);
       expect(people()).toEqual(["anna1", "ben2"]);
@@ -195,16 +268,29 @@ describe("wer als Zweiter dazukommt", () => {
       expect(last(anna.heard, "drop")).toBeUndefined();
     });
 
-    it("zählt ein Speichern mit, das der Erste vor seiner Antwort noch schickt", async () => {
-      const { hub, anna, log, people } = await overdue();
-      hub.message(anna.id, change(["a3"], { deleteIndex: 2 }));
-      // -1: Die Engine zählt weiter ab demselben Anfang (docscoapi.js _onUnSaveLock).
-      expect(last(anna.heard, "unSaveLock")).toMatchObject({ index: -1 });
-      hub.message(anna.id, switched(3));
-      expect(log()).toEqual(["a1", "a2", "b1", "a3"]);
-      expect(people()).toEqual(["anna1", "ben2"]);
-      const caughtUp = last(anna.heard, "saveChanges")?.changes as Array<{ change: string }>;
-      expect(caughtUp.map((entry) => entry.change)).toEqual(['"b1"']); // nicht ihr eigenes a3
+    it("darf der Erste vor seiner Antwort noch speichern, solange niemand sonst geschrieben hat", async () => {
+      const { hub, join, waits } = setup();
+      const anna = await join("anna");
+      const ben = await join("ben");
+      waits()[0]?.run();
+      hub.message(anna.id, change(["a1"], { deleteIndex: 0 }));
+      expect(last(ben.heard, "saveChanges")).toMatchObject({ changesIndex: 1 });
+      hub.message(ben.id, change(["b1"]));
+      hub.message(anna.id, switched(1));
+      expect(last(anna.heard, "drop")).toBeUndefined();
+      expect(last(anna.heard, "saveChanges")?.changes).toHaveLength(1); // nur b1
+    });
+
+    it.each([
+      ["ganz", { deleteIndex: 2 }],
+      ["ohne `deleteIndex`", { deleteIndex: null }],
+      ["mit einem weiteren Teil", { startSaveChanges: false }],
+    ])("muss er gehen, wenn er Eigenes %s hinter Änderungen anderer hängt", async (_how, extra) => {
+      // Seine Kopie hätte es vor ihnen: Die Reihenfolge wäre nicht mehr überall gleich (#380).
+      const { hub, anna, log } = await overdue();
+      hub.message(anna.id, change(["a3"], extra));
+      expect(last(anna.heard, "drop")).toBeDefined();
+      expect(log()).toEqual(["a1", "a2", "b1"]);
     });
 
     it.each([
@@ -225,12 +311,10 @@ describe("wer als Zweiter dazukommt", () => {
       },
     );
 
-    it("muss er auch gehen, wenn er zurücknimmt, was er eben noch gespeichert hat", async () => {
-      const { hub, anna, log } = await overdue();
-      hub.message(anna.id, change(["a3"], { deleteIndex: 2 }));
-      hub.message(anna.id, switched(2));
-      expect(last(anna.heard, "drop")).toBeDefined();
-      expect(log()).toEqual(["a1", "a2", "b1", "a3"]);
+    it("kommt er nicht zurück, wenn er geht, ohne nachgeholt zu haben, was andere schrieben", async () => {
+      const { hub, anna } = await overdue();
+      hub.close(anna.id);
+      expect(hub.session(FILE)?.issued.map(({ sessionId }) => sessionId)).not.toContain(anna.id);
     });
 
     it("legt das Relay nichts für ihn zurück, wie lange er auch schweigt: Es zählt nur das Protokoll", async () => {
@@ -242,14 +326,14 @@ describe("wer als Zweiter dazukommt", () => {
         hub.message(ben.id, { type: "cursor", cursor: `${i}` });
       }
       expect(anna.heard).toHaveLength(heard);
-      expect(hub.session(FILE)?.overdue).toEqual(before); // drei Werte, keine Nachrichten
+      expect(hub.session(FILE)?.overdue).toEqual(before); // eine Stelle im Protokoll, keine Nachrichten
       // Das Versäumte kommt aus dem Protokoll, das seine eigene Obergrenze hat (limits.ts LOG_LIMITS).
       const log = hub.session(FILE)?.changes ?? [];
       hub.message(anna.id, switched(2));
       const caughtUp = last(anna.heard, "saveChanges")?.changes as unknown[];
       expect(caughtUp).toHaveLength(2_001);
       expect(caughtUp.every((entry, i) => entry === log[i + 2])).toBe(true);
-      expect(hub.session(FILE)?.overdue).toBeNull();
+      expect(hub.session(FILE)?.overdue).toEqual([]);
     });
 
     it("gilt nach seiner Antwort wieder jede Kürzung wie sonst", async () => {

@@ -67,7 +67,7 @@ const unrefTimer = (run: () => void, ms: number) => {
  */
 const telling = (session: Session | undefined, from: string) => {
   const joined = new Set(session?.participants.map(({ connectionId }) => connectionId));
-  joined.delete(session?.overdue?.connectionId ?? ""); // joining.ts `Overdue`
+  for (const { connectionId } of session?.overdue ?? []) joined.delete(connectionId); // joining.ts `Overdue`
   return (next: Outgoing, id: string, send: Send): void => {
     const { to, message } = next;
     if (to === "one" ? id !== next.id : to === "self" ? id !== from : to === "others" && id === from) return;
@@ -144,7 +144,7 @@ export const createHub = ({
     }
     sessions.set(fileId, result.session);
     deliver(fileId, from, result.out);
-    followWaiting(fileId, result.session.waitingFor);
+    joinWaits.follow(fileId, result.session.waitingFor);
     // Ein eigener Schritt: Was eben an die anderen ging, haben die Neuen mit dem Protokoll.
     apply(fileId, "", (current) => admitWaiting(current, now()));
   };
@@ -245,7 +245,7 @@ export const createHub = ({
     connection.close(socketCode, reason);
   };
 
-  const followWaiting = createJoinWaits(setTimer, (fileId) => apply(fileId, "", stopWaiting));
+  const joinWaits = createJoinWaits(setTimer, (fileId) => apply(fileId, "", stopWaiting));
 
   /** Sends away the connections whose sign-in ended (sdkjs shows "session expired"). */
   const signOut = (which: (connection: Connection) => boolean) => {
@@ -296,7 +296,9 @@ export const createHub = ({
       apply(connection.fileId, connectionId, (session) =>
         receive(session, connectionId, withUser(data, connection), now()),
       );
-      if (data.type === "saveChanges") leftSinceChange.set(connection.fileId, []);
+      if (data.type !== "saveChanges") return;
+      leftSinceChange.set(connection.fileId, []);
+      joinWaits.extend(connection.fileId, connectionId);
     },
 
     /** The connection's socket closed. */

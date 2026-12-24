@@ -8,7 +8,7 @@
  * `_onServerMessage`, server DocService/sources/DocsCoServer.js); docs/collaboration.md lists them.
  */
 import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
-import { hasSwitched, lateMessage, type Overdue, stillOverdue, type Waiting, waitsFor } from "./joining";
+import { hasSwitched, knownLength, lateMessage, type Overdue, type Waiting, waitsFor } from "./joining";
 import { dropMessage, ENGINE_CLOSE, withinLimits } from "./limits";
 import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "./locks";
 import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
@@ -16,8 +16,8 @@ import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
 /** Why an engine is sent away whose session's log is full (limits.ts). */
 export const LOG_FULL = "Session log full. Save the document and open it again.";
 
-/** Warum eine Engine gehen muss, die zu spät etwas zurücknimmt (joining.ts). */
-export const TOO_LATE = "Others already have what this editor took back. Open the document again.";
+/** Warum eine Engine gehen muss, die zu spät umstellt (joining.ts `lateMessage`). */
+export const TOO_LATE = "Others went on editing before this editor could. Open the document again.";
 
 export type Participant = {
   /** Our connection id; sdkjs sees it as the session id. */
@@ -62,8 +62,8 @@ export type Session = {
   /** Wer dazukommt, bevor der einzige Bearbeiter umgestellt hat (joining.ts), und auf wen er wartet. */
   waiting: Waiting<Participant>[];
   waitingFor: string | null;
-  /** Wer zu spät antwortet: Die anderen haben das Protokoll schon (joining.ts). */
-  overdue: Overdue | null;
+  /** Wer noch nicht umgestellt hat, obwohl die anderen das Protokoll schon haben (joining.ts). */
+  overdue: Overdue[];
   nextIndexUser: number;
   /** What a stored version holds of the log (saved-log.ts). */
   savedIndex: number;
@@ -93,7 +93,7 @@ export const createSession = (fileId: string, baseVersion: number, key: string):
   participants: [],
   waiting: [],
   waitingFor: null,
-  overdue: null,
+  overdue: [],
   nextIndexUser: 1,
   savedIndex: 0,
   cuts: 0,
@@ -105,6 +105,9 @@ const issue = (session: Session, entry: Issued): Issued[] => [
   ...session.issued.filter((issued) => issued.sessionId !== entry.sessionId),
   entry,
 ];
+
+const withoutId = ({ issued }: Session, id: string): Issued[] =>
+  issued.filter(({ sessionId }) => sessionId !== id);
 
 /** Whether the log holds changes no stored version has: the session must not end yet. */
 export const hasUnsavedChanges = (session: Session): boolean => session.savedIndex < session.changes.length;
@@ -198,7 +201,9 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   const id = `${idOriginal}${indexUser}`;
   const lastOther = [...session.changes].reverse().find((change) => change.user !== id);
   const seen = typeof data.lastOtherSaveTime === "number" ? data.lastOtherSaveTime : 0;
-  if (lastOther && Math.trunc((seen - lastOther.time) / 1000) !== 0) {
+  const owed = session.overdue.find((late) => late.connectionId === issued.sessionId);
+  const behind = owed !== undefined && knownLength(session.changes, owed, id) < session.changes.length;
+  if (behind || (lastOther && Math.trunc((seen - lastOther.time) / 1000) !== 0)) {
     return {
       session,
       out: [self({ type: "error", description: "Restore error. Document modified.", code: RESTORE_CODE })],
@@ -223,12 +228,24 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
       out: [self({ type: "error", description: "Restore error. Locks not checked.", code: RESTORE_CODE })],
     };
   }
+  const { waitingFor, overdue, changes } = session;
+  const alone = !session.participants.some((p) => !p.view && p.id !== id) && session.waiting.length === 0;
+  const switches = !participant.view && !alone;
+  const awaited = waitingFor === issued.sessionId;
   const next: Session = {
     ...session,
     issued: issue(session, { sessionId: connectionId, account: idOriginal, indexUser }),
     locks,
     participants: [...session.participants.filter((p) => p.id !== id), participant],
+    waitingFor: awaited ? connectionId : waitingFor,
+    overdue: [
+      ...overdue.filter((late) => late !== owed),
+      ...(switches && !awaited ? [{ connectionId, from: owed?.from ?? changes.length }] : []),
+    ],
   };
+  // Stünden die anderen schon im `auth`, stellte die Engine um, ohne zu sagen, was sie noch zurücknimmt
+  // (docscoapi.js _onAuthParticipantsChanged): Von ihnen erfährt sie mit dem `connectState` danach.
+  const known = switches ? next.participants.filter((p) => p.view || p === participant) : next.participants;
   return {
     session: next,
     out: [
@@ -236,12 +253,13 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
         type: "auth",
         result: 1,
         sessionId: connectionId,
-        participants: next.participants,
+        participants: known,
         locks: locksForAuth(next.locks, next.editorType),
         indexUser,
         licenseType: 3,
         ...BUILD,
       }),
+      ...(switches ? [self(connectState(next, now, true))] : []),
       others(connectState(next, now)),
       ...(blocks.length ? [others({ type: "getLock", locks: next.locks })] : []),
       self(savedMessage(next)),
@@ -250,9 +268,9 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
 };
 
 /**
- * Wer sich zum ersten Mal anmeldet, bekommt einen Platz mit eigenem Index. Kann der einzige Bearbeiter
- * noch etwas zurücknehmen, wartet er, bis dessen Engine umgestellt hat, wie bei DocsCoServer
- * (`endAuth`); sonst kommt er gleich hinein.
+ * Wer sich zum ersten Mal anmeldet, bekommt einen Platz mit eigenem Index. Bearbeitet schon jemand
+ * allein, wartet er, bis dessen Engine umgestellt hat, wie bei DocsCoServer (`endAuth`); sonst kommt er
+ * gleich hinein.
  */
 export const authenticate = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   if (typeof data.sessionId === "string" && data.sessionId) return restore(session, connectionId, data, now);
@@ -333,13 +351,13 @@ const catchUp = (session: Session, { participant, url }: Waiting<Participant>, n
 export const admitWaiting = (session: Session, now: number): Step | null => {
   if (session.waitingFor !== null || session.waiting.length === 0) return null;
   const next = seat({ ...session, waiting: [] }, session.waiting);
-  // Von den Neuen wissen die anderen schon, seit sie warten (`connectState`).
-  const out = session.waiting.flatMap((entry) =>
-    [...catchUp(next, entry, now), savedMessage(next)].map(
-      (message): Outgoing => ({ to: "one", id: entry.participant.connectionId, message }),
-    ),
+  const one = (id: string, message: Message): Outgoing => ({ to: "one", id, message });
+  const welcome = session.waiting.flatMap((entry) =>
+    [...catchUp(next, entry, now), savedMessage(next)].map((m) => one(entry.participant.connectionId, m)),
   );
-  return { session: next, out };
+  // Wer erst beim Warten dazukam (ein Betrachter), weiß von den Neuen noch nichts.
+  const news = session.participants.map(({ connectionId }) => one(connectionId, connectState(next, now)));
+  return { session: next, out: [...welcome, ...news] };
 };
 
 /** Blocks a client asks to edit; whether it gets them depends on the editor (locks.ts). */
@@ -504,7 +522,10 @@ export const cursor = (session: Session, connectionId: string, data: Incoming, n
   };
 };
 
-/** A connection is gone: its locks are freed, the others see it leave, and nobody waits for it. */
+/**
+ * A connection is gone: its locks are freed, the others see it leave, and nobody waits for it. Wer dabei
+ * noch nicht nachgeholt hat, was andere schrieben, kommt mit seiner Kopie nicht zurück.
+ */
 export const disconnect = (session: Session, connectionId: string, now: number): Step => {
   const participant = participantOf(session, connectionId);
   const waiting = session.waiting.filter((entry) => entry.participant.connectionId !== connectionId);
@@ -512,13 +533,16 @@ export const disconnect = (session: Session, connectionId: string, now: number):
   const { locks, released } = participant
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
+  const owed = session.overdue.find((late) => late.connectionId === connectionId);
+  const behind = owed && knownLength(session.changes, owed, participant?.id) < session.changes.length;
   const next: Session = {
     ...session,
     locks,
+    issued: behind ? withoutId(session, connectionId) : session.issued,
     participants: session.participants.filter((p) => p.connectionId !== connectionId),
     waiting,
     waitingFor: waiting.length === 0 || session.waitingFor === connectionId ? null : session.waitingFor,
-    overdue: session.overdue?.connectionId === connectionId ? null : session.overdue,
+    overdue: session.overdue.filter((late) => late !== owed),
   };
   const out: Outgoing[] = [others(connectState(next, now))];
   if (released.length) out.unshift(others({ type: "releaseLock", locks: released }));
@@ -550,21 +574,19 @@ export const answerRpc = (session: Session, data: Incoming): Step => {
 export const stopWaiting = (session: Session): Step => {
   const { waitingFor, overdue, changes } = session;
   if (waitingFor === null) return { session, out: [] };
-  const late =
-    overdue?.connectionId === waitingFor
-      ? overdue
-      : { connectionId: waitingFor, length: changes.length, from: changes.length };
+  const already = overdue.some(({ connectionId }) => connectionId === waitingFor);
+  const late = already ? overdue : [...overdue, { connectionId: waitingFor, from: changes.length }];
   return { session: { ...session, waitingFor: null, overdue: late }, out: [] };
 };
 
 /**
- * Schickt eine Engine weg, die zurücknimmt, was andere schon haben. Ihre Kennung verfällt: Nach dem
+ * Schickt eine Engine weg, deren Kopie nicht mehr zu den anderen passt. Ihre Kennung verfällt: Nach dem
  * `drop` verbindet sie sich neu, bearbeitet aber nichts mehr (sdkjs common/apiBase.js
  * setViewModeDisconnect), und der Nächste wartete vergeblich auf sie.
  */
 const sendAway = (session: Session, connectionId: string, now: number): Step => {
   const { session: left, out } = disconnect(session, connectionId, now);
-  const issued = left.issued.filter(({ sessionId }) => sessionId !== connectionId);
+  const issued = withoutId(left, connectionId);
   return { session: { ...left, issued }, out: [self(dropMessage(ENGINE_CLOSE.drop, TOO_LATE)), ...out] };
 };
 
@@ -584,20 +606,30 @@ const missed = (session: Session, { connectionId, from }: Overdue, now: number):
   ];
 };
 
+/** Eine Nachricht dessen, der noch nicht umgestellt hat (joining.ts `lateMessage`). */
+const whenLate = (session: Session, late: Overdue, data: Incoming): Incoming | null => {
+  const { changes } = session;
+  return lateMessage(data, {
+    known: knownLength(changes, late, participantOf(session, late.connectionId)?.id),
+    length: changes.length,
+    adds: data.type === "saveChanges" && parseChanges(data.changes).length > 0,
+  });
+};
+
 /** Every message from a client; the first editor's answer ends the wait for it (joining.ts). */
 export const receive = (session: Session, connectionId: string, sent: Incoming, now: number): Step => {
-  const overdue = session.overdue?.connectionId === connectionId ? session.overdue : null;
-  const data = overdue ? lateMessage(overdue, sent, session.changes.length) : sent;
+  const late = session.overdue.find((entry) => entry.connectionId === connectionId);
+  const data = late ? whenLate(session, late, sent) : sent;
   if (data === null) return sendAway(session, connectionId, now);
   const step = answer(session, connectionId, data, now);
-  const next = step.session;
-  const late = overdue
-    ? stillOverdue(overdue, sent, session.changes.length, next.changes.length)
-    : next.overdue;
-  const waitingFor = next.waitingFor === connectionId && hasSwitched(sent) ? null : next.waitingFor;
-  const after = { ...next, overdue: late, waitingFor };
-  const out = overdue && !late ? [...step.out, ...missed(after, overdue, now)] : step.out;
-  return { session: after, out };
+  if (!hasSwitched(sent)) return step;
+  const { waitingFor, overdue } = step.session;
+  const after: Session = {
+    ...step.session,
+    waitingFor: waitingFor === connectionId ? null : waitingFor,
+    overdue: overdue.filter((entry) => entry !== late),
+  };
+  return { session: after, out: late ? [...step.out, ...missed(after, late, now)] : step.out };
 };
 
 /** By type; types the relay does not need are ignored. */

@@ -6,6 +6,7 @@ import { ENGINE_CLOSE, SOCKET_CLOSE } from "../src/collab/limits";
 import type { Database } from "../src/db/database";
 import { roleOf } from "../src/files/access";
 import { startServer, type TestServer } from "./harness";
+import { letIn } from "./switching";
 
 const FILE = "8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11";
 const auth = (user: string) => ({ type: "auth", user: { id: user } });
@@ -49,6 +50,7 @@ describe("checking open connections again", () => {
         connection.close,
       )) as string;
       hub.message(id, auth(user));
+      letIn(hub, FILE);
       return { id, ...connection };
     };
     return { hub, roles, join };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createHub } from "../src/collab/hub";
 import {
+  admitWaiting,
   createSession,
   disconnect,
   markSaved,
@@ -8,7 +9,9 @@ import {
   RESTORE_CODE,
   receive,
   type Session,
+  type Step,
 } from "../src/collab/session";
+import { letIn, mustSwitch, SWITCHED } from "./switching";
 
 const FILE = "8c2a5f8e-6a43-4f0b-9a55-0d6f0a3b1e11";
 const NOW = 1_800_000_000_000;
@@ -20,14 +23,16 @@ const auth = (user: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** Wer nur ansieht, kommt immer gleich hinein; ein zweiter Bearbeiter wartet (collab-join.test.ts). */
 const viewer = (user: string) => auth(user, { mode: "view" });
 
 /** A save that stored the first `index` changes, as its upload tells the hub (hub.ts `stored`). */
 const STORED = "test:stored";
 const stored = (index: number): [string, Record<string, unknown>] => ["", { type: STORED, index }];
 
-/** Runs messages through the session like the hub, keeping what each step sent. */
+/**
+ * Runs messages through the session like the hub, keeping what each step sent. Nach einer Anmeldung
+ * stellen die um, die das müssen (switching.ts); was dabei gesendet wird, zählt zum selben Schritt.
+ */
 const run = (
   steps: Array<[string, Record<string, unknown>]>,
   start: Session = createSession(FILE, 3, "key-1"),
@@ -38,10 +43,20 @@ const run = (
         data.type === STORED
           ? markSaved(session, { index: Number(data.index) })
           : receive(session, connection, data as { type: string }, NOW + index * 1000);
-      return { session: step.session, log: [...log, { connection, out: step.out }] };
+      const all = data.type === "auth" ? switchAll(step, NOW + index * 1000) : step;
+      return { session: all.session, log: [...log, { connection, out: all.out }] };
     },
     { session: start, log: [] as Array<{ connection: string; out: Outgoing[] }> },
   );
+
+const switchAll = (step: Step, now: number): Step => {
+  const switched = mustSwitch(step.session).reduce(({ session, out }, id) => {
+    const next = receive(session, id, SWITCHED, now);
+    return { session: next.session, out: [...out, ...next.out] };
+  }, step);
+  const admitted = admitWaiting(switched.session, now);
+  return admitted ? { session: admitted.session, out: [...switched.out, ...admitted.out] } : switched;
+};
 
 const types = (out: Outgoing[]) => out.map(({ to, message }) => `${to}:${String(message.type)}`);
 
@@ -311,8 +326,9 @@ describe("collaboration session", () => {
         }),
       ],
     ]);
-    expect(types(log[3]?.out ?? [])).toEqual([
+    expect(types(log[3]?.out ?? []).slice(0, 5)).toEqual([
       "self:auth",
+      "self:connectState", // damit ihre Engine umstellt (collab-join.test.ts)
       "others:connectState",
       "others:getLock",
       "self:schreibzeug:saved",
@@ -360,7 +376,9 @@ describe("collaboration session", () => {
       ["c", auth("carl")],
     ]);
     expect(log[2]?.out[0]?.message).toMatchObject({ type: "auth", indexUser: 2 });
-    expect(log[3]?.out[1]?.message).toMatchObject({ type: "auth", indexUser: 3 });
+    expect(log[3]?.out.map(({ message }) => message)).toContainEqual(
+      expect.objectContaining({ type: "auth", indexUser: 3 }),
+    );
     expect(session.participants.map((p) => p.id)).toEqual(["anna1", "ben2", "carl3"]);
     expect(session.nextIndexUser).toBe(4);
   });
@@ -454,7 +472,12 @@ describe("collaboration hub", () => {
       const id = await hub.open(FILE, user, (message) => messages.push(message));
       return { id: id as string, messages };
     };
-    return { hub, join };
+    // Die Engines stellen um, sobald sich jemand anmeldet; ums Warten geht es in collab-join.test.ts.
+    const message: typeof hub.message = (id, data) => {
+      hub.message(id, data);
+      if (data.type === "auth") letIn(hub, FILE);
+    };
+    return { hub: { ...hub, message }, join };
   };
 
   it("tells a new connection which version to open, then sends the license", async () => {
