@@ -95,9 +95,10 @@ export const useSignatureRequests = ({
   const resetFailures = () => {
     for (const step of steps) step.reset();
   };
-  // Neben der Liste kann noch etwas anderes laufen, etwa ein Download: Das behält seine Anzeige.
-  const resetFailed = () => {
+  // Dasselbe in der Liste, auch für die alte Ansage; was dort noch läuft, etwa ein Download, behält seine Anzeige.
+  const clearStand = () => {
     for (const step of steps) if (step.isError) step.reset();
+    setNotice(null);
   };
 
   if (!fileId || !owner || !editor) return { open: null, dialog: null };
@@ -128,12 +129,12 @@ export const useSignatureRequests = ({
         onCreate={(input) => prepared && create.start({ input, prepared })}
         onBack={() => setPrepared(null)}
         onCancelRequest={(request) => {
-          resetFailed();
+          clearStand();
           cancel.mutate(request);
         }}
         cancelling={cancel.isPending ? (cancel.variables?.id ?? null) : null}
         onDownload={(request) => {
-          resetFailed();
+          clearStand();
           download.mutate(request);
         }}
         downloading={download.isPending ? (download.variables?.id ?? null) : null}

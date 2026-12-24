@@ -126,7 +126,8 @@ const Requests = ({
     if (focusNew) start.current?.focus();
   }, []);
   return (
-    <div className="flex flex-col gap-4">
+    // Der Abstand hält, was den Fokus bekommt, über der festgehaltenen Zeile.
+    <div className="flex flex-col gap-4 [&_:is(a,button,input)]:scroll-mb-28">
       <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_intro()}</p>
       {requests === null ? (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_loading()}</p>
@@ -141,12 +142,16 @@ const Requests = ({
           onDownload={onDownload}
         />
       )}
-      {failure && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {failure}
-        </p>
-      )}
-      <div className="flex flex-wrap justify-end gap-2">
+      {/* Festgehalten wie im Formular: Unter einer langen Liste sähe man die Meldung am Handy nicht. */}
+      <div
+        data-testid="signature-requests-footer"
+        className="bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap justify-end gap-2 bg-[var(--background)] px-5 pt-2 pb-5 [@media(min-height:23rem)]:sticky"
+      >
+        {failure && (
+          <p role="alert" className="m-0 w-full text-sm text-[var(--danger)]">
+            {failure}
+          </p>
+        )}
         <Button variant="ghost" onClick={onClose}>
           {m.common_close()}
         </Button>
