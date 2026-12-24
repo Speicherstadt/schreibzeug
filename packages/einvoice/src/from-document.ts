@@ -226,7 +226,9 @@ const linesFromTable = (rows: string[][], columns: Columns, taxRate: number | un
     const total = columns.total >= 0 ? soleNumber(row[columns.total] ?? "", parseMoney) : undefined;
     const unitPrice =
       price ?? (total !== undefined && quantity ? Math.round((total * 1000) / quantity) : undefined);
-    if (!description && unitPrice === undefined) return [];
+    // Ein Betrag, der sich nicht lesen lässt, ist trotzdem eine Position; ohne sie fehlte er still.
+    const hasAmount = [columns.price, columns.total].some((at) => /\d/.test(row[at] ?? ""));
+    if (!description && !hasAmount) return [];
     return [
       {
         description: description ?? "",
