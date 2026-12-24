@@ -1,7 +1,7 @@
 /**
  * Tippen, während ein Bild ausgewählt ist, wie nach „Bild einfügen“. Die Engine setzt den Cursor dann
  * vor das Bild und verwirft das Zeichen; nur Enter holt sie nach (sdkjs common/Drawings/
- * CommonController.js applyDocContentFunction). Hier verlässt der Cursor das Bild vorher, nach hinten:
+ * CommonController.js applyTextFunction). Hier verlässt der Cursor das Bild vorher, nach hinten:
  * Dort ginge das Tippen auch ohne die Auswahl weiter.
  */
 
