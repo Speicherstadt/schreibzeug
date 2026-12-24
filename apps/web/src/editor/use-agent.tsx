@@ -78,6 +78,8 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
   const [consent, setConsent] = useState<Consent>("unasked");
   const [working, setWorking] = useState(false);
   const consentRef = useRef<Consent>("unasked");
+  /** Zählt die Entscheidungen: Was vor „Anhalten“ oder währenddessen kam, läuft auch nach „Wieder zulassen“ nicht. */
+  const decisions = useRef(0);
   const waiting = useRef<(() => void)[]>([]);
   /** Endet mit dem letzten Auftrag: Während einer läuft oder speichert, nimmt die Engine keinen an. */
   const lastJob = useRef<Promise<void>>(Promise.resolve());
@@ -90,6 +92,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
 
   const decide = useCallback((next: Consent) => {
     consentRef.current = next;
+    decisions.current += 1;
     setConsent(next);
     if (next === "allowed" || next === "declined") {
       for (const goOn of waiting.current.splice(0)) goOn();
@@ -136,9 +139,12 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
   const executeRef = useRef(execute);
   executeRef.current = execute;
 
-  const perform = useCallback(async (command: AgentJobCommand): Promise<AgentOutcome> => {
+  const perform = useCallback(async (command: AgentJobCommand, decision: number): Promise<AgentOutcome> => {
     // Reading the outline changes nothing; it needs no consent.
-    if (command.type !== "outline" && consentRef.current !== "allowed") return notAllowed(consentRef.current);
+    if (command.type !== "outline") {
+      if (consentRef.current !== "allowed") return notAllowed(consentRef.current);
+      if (decisions.current !== decision) return notAllowed("stopped");
+    }
     setWorking(true);
     try {
       return await executeRef.current(command);
@@ -157,7 +163,8 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
       if (!parsed.success) return;
       const { id, command } = parsed.data;
       if (command.type !== "outline") await answered();
-      const job = lastJob.current.then(() => perform(command));
+      const decision = decisions.current;
+      const job = lastJob.current.then(() => perform(command, decision));
       lastJob.current = job.then(() => {});
       const { ok, text } = await job;
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "result", id, ok, text }));
