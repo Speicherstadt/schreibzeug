@@ -332,6 +332,53 @@ test("a mistyped reference in the name box does not cost what was typed into the
   expect(await storedCells(page)).toEqual({ E14: "ab", H19: "cd" });
 });
 
+test("a new name typed in the name box leads the typing back into the cell", async ({ page }, testInfo) => {
+  await openSheet(page, testInfo);
+  await clickCell(page, "E14");
+  await nameBox(page).fill("Umsatz");
+  await page.keyboard.press("Enter");
+  await typeLine(page, "42");
+  expect(await storedCells(page)).toEqual({ E14: "42" });
+});
+
+test("a name of this sheet only leads the typing into its cell on another sheet", async ({
+  page,
+}, testInfo) => {
+  const parts = unzipSync(
+    xlsx([
+      { name: "Eins", rows: [] },
+      { name: "Zwei", rows: [] },
+    ]),
+  );
+  const workbook = strFromU8(parts["xl/workbook.xml"] ?? new Uint8Array());
+  // ISO/IEC 29500-1, 18.2.5: localSheetId beschränkt den Namen auf ein Blatt.
+  const names =
+    '<definedNames><definedName name="Lokal" localSheetId="0">Zwei!$C$5</definedName></definedNames>';
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await page.getByTestId("upload-input").setInputFiles({
+    name: "namen.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from(
+      zipSync({ ...parts, "xl/workbook.xml": strToU8(workbook.replace("</sheets>", `</sheets>${names}`)) }),
+    ),
+  });
+  await openDocument(page, "namen.xlsx", errors);
+  await clickCell(page, "E14");
+  await nameBox(page).fill("Lokal");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: "Zwei" })).toHaveAttribute("aria-selected", "true");
+  await typeLine(page, "Test");
+  await expectCells(page, { C5: "Test" });
+});
+
+test("a spreadsheet opens without an error in the page", async ({ page }, testInfo) => {
+  const thrown: string[] = [];
+  page.on("pageerror", (error) => thrown.push(error.message));
+  await openSheet(page, testInfo);
+  expect(thrown).toEqual([]);
+});
+
 test("after a menu closed with Escape the typing goes on in the formula bar", async ({ page }, testInfo) => {
   await openSheet(page, testInfo);
   await clickCell(page, "E14");
