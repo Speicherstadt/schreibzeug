@@ -50,6 +50,24 @@ const filledTemplate = (): DocumentText => ({
 });
 
 describe("draftFromDocument", () => {
+  it("leaves a price it cannot read empty, and keeps one of 0", () => {
+    const { draft } = draftFromDocument({
+      body: [
+        {
+          type: "table",
+          rows: [
+            ["Beschreibung", "Menge", "Einzelpreis"],
+            ["Beratung", "1", "nach Absprache"],
+            ["Zugabe", "1", "0,00 €"],
+          ],
+        },
+      ],
+      headers: [],
+      footers: [],
+    });
+    expect(draft.lines.map(({ unitPrice }) => unitPrice)).toEqual([undefined, 0]);
+  });
+
   it("reads the filled-in invoice template", () => {
     expect(draftFromDocument(filledTemplate())).toEqual({
       draft: {

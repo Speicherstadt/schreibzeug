@@ -1,13 +1,13 @@
-import { draftProblems, type InvoiceDraft, totalsOf } from "@schreibzeug/einvoice/draft";
+import { draftProblems, hasAllNumbers, type InvoiceDraft, totalsOf } from "@schreibzeug/einvoice/draft";
 import { useEffect, useId, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import {
-  centsText,
   draftFromForm,
   emptyLine,
   type InvoiceForm,
+  lineTotalText,
   type PartyForm,
   type SellerForm,
 } from "./e-invoice";
@@ -59,7 +59,8 @@ const EInvoiceForm = ({
   const [failure, setFailure] = useState<string | null>(null);
 
   const draft = draftFromForm(form);
-  const totals = totalsOf(draft);
+  // Ohne alle Zahlen keine Summen: Mit 0 gerechnet, sähen sie richtig aus.
+  const totals = hasAllNumbers(draft) ? totalsOf(draft) : null;
   const problems = draftProblems(draft);
   const id = useId();
   const body = useRef<HTMLDivElement>(null);
@@ -72,12 +73,17 @@ const EInvoiceForm = ({
     setForm((current) => ({ ...current, seller: { ...current.seller, ...patch } }));
   const setBuyer = (patch: Partial<PartyForm>) =>
     setForm((current) => ({ ...current, buyer: { ...current.buyer, ...patch } }));
-  const differs = start.statedTotal !== undefined && start.statedTotal !== totals.gross;
+  // Ohne Positionen sagt das schon die Prüfung.
+  const differs =
+    start.statedTotal !== undefined &&
+    totals !== null &&
+    draft.lines.length > 0 &&
+    start.statedTotal !== totals.gross;
 
   const create = async () => {
     setTries((count) => count + 1);
     setFailure(null);
-    if (problems.length > 0) return;
+    if (problems.length > 0 || !hasAllNumbers(draft)) return;
     setBusy(true);
     const problem = await onCreate(draft, form.seller, remember);
     setBusy(false);
@@ -123,7 +129,7 @@ const EInvoiceForm = ({
         <Section title={m.e_invoice_dialog_lines()}>
           <LinesTable
             lines={form.lines}
-            totals={totals.lines.map(centsText)}
+            totals={draft.lines.map(lineTotalText)}
             showRate={form.taxMode === "regular"}
             onChange={(lines) => set({ lines })}
             onAdd={() => set({ lines: [...form.lines, emptyLine(form.lines.at(-1)?.taxRate)] })}

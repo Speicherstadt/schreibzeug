@@ -1,7 +1,7 @@
 import type { Totals } from "@schreibzeug/einvoice/draft";
 import { m } from "../paraglide/messages";
 import { Select } from "../ui/select";
-import type { InvoiceForm, PartyForm, SellerForm } from "./e-invoice";
+import { type InvoiceForm, NO_AMOUNT, type PartyForm, type SellerForm } from "./e-invoice";
 import { Field } from "./e-invoice-fields";
 import { money } from "./invoice";
 
@@ -162,17 +162,17 @@ export const BankFields = ({
   </div>
 );
 
-/** Was die Positionen ergeben. */
-export const TotalsList = ({ totals }: { totals: Totals }) => (
+/** Was die Positionen ergeben; `null`, solange dafür eine Zahl fehlt. */
+export const TotalsList = ({ totals }: { totals: Totals | null }) => (
   <dl
     className="m-0 ml-auto grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 text-sm tabular-nums"
     aria-label={m.e_invoice_dialog_totals()}
   >
     <dt className="text-[var(--muted-foreground)]">{m.e_invoice_dialog_net()}</dt>
-    <dd className="m-0 text-right">{money(totals.net, "EUR")}</dd>
+    <dd className="m-0 text-right">{totals ? money(totals.net, "EUR") : NO_AMOUNT}</dd>
     <dt className="text-[var(--muted-foreground)]">{m.e_invoice_dialog_vat()}</dt>
-    <dd className="m-0 text-right">{money(totals.tax, "EUR")}</dd>
+    <dd className="m-0 text-right">{totals ? money(totals.tax, "EUR") : NO_AMOUNT}</dd>
     <dt className="font-medium">{m.e_invoice_dialog_gross()}</dt>
-    <dd className="m-0 text-right font-medium">{money(totals.gross, "EUR")}</dd>
+    <dd className="m-0 text-right font-medium">{totals ? money(totals.gross, "EUR") : NO_AMOUNT}</dd>
   </dl>
 );

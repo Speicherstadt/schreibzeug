@@ -71,8 +71,25 @@ export type InvoiceDraft = {
   note?: string | undefined;
 };
 
+/** Eine Position, wie jemand sie ausfüllt: Was fehlt oder sich nicht lesen lässt, ist keine 0, sondern offen. */
+export type UncheckedLine = Omit<DraftLine, "quantity" | "unitPrice" | "taxRate"> & {
+  quantity: Millis | undefined;
+  unitPrice: Cents | undefined;
+  taxRate: BasisPoints | undefined;
+};
+
+/** Der Entwurf vor der Prüfung (`draftProblems`); geschrieben wird nur einer, dessen Zahlen alle da sind. */
+export type UncheckedDraft = Omit<InvoiceDraft, "lines"> & { lines: UncheckedLine[] };
+
+/** Ob jede Position Menge, Preis und Steuersatz hat, der Entwurf sich also rechnen und schreiben lässt. */
+export const hasAllNumbers = (draft: UncheckedDraft): draft is InvoiceDraft =>
+  draft.lines.every(
+    ({ quantity, unitPrice, taxRate }) =>
+      quantity !== undefined && unitPrice !== undefined && taxRate !== undefined,
+  );
+
 /** a × b / 1000, rounded half away from zero, in integers: quantity in thousandths × price. */
-const lineAmount = (quantity: Millis, unitPrice: Cents): Cents => {
+export const lineAmount = (quantity: Millis, unitPrice: Cents): Cents => {
   const product = BigInt(quantity) * BigInt(unitPrice);
   const sign = product < 0n ? -1n : 1n;
   return Number(sign * ((sign * product + 500n) / 1000n));
@@ -187,7 +204,7 @@ const partyProblems = (party: DraftParty, at: "seller" | "buyer", who: string): 
   ];
 };
 
-const dateProblems = (draft: InvoiceDraft): DraftProblem[] => {
+const dateProblems = (draft: UncheckedDraft): DraftProblem[] => {
   const { issueDate, dueDate, serviceFrom, serviceTo } = draft;
   // Ein einzelner Tag steht in beiden; das Formular zeigt ihn nur als Anfang.
   const ends =
@@ -206,19 +223,32 @@ const dateProblems = (draft: InvoiceDraft): DraftProblem[] => {
   ];
 };
 
-const lineProblems = (line: DraftLine, index: number): DraftProblem[] => {
+const lineProblems = (line: UncheckedLine, index: number, taxMode: TaxMode): DraftProblem[] => {
+  const { quantity, unitPrice } = line;
+  // Ein Kleinunternehmer weist keine Umsatzsteuer aus; ein Satz ist dort weder nötig noch zu sehen.
+  const taxRate = taxMode === "small-business" ? 0 : line.taxRate;
   const position = `Position ${index + 1}`;
   return [
     ...when(!filled(line.description), `${position} hat keine Beschreibung.`, `lines.${index}.description`),
-    ...when(line.quantity === 0, `${position} hat keine Menge.`, `lines.${index}.quantity`),
+    ...when(quantity === 0, `${position} hat keine Menge.`, `lines.${index}.quantity`),
+    ...when(
+      quantity === undefined,
+      `${position} hat keine lesbare Menge (z. B. 2,5).`,
+      `lines.${index}.quantity`,
+    ),
+    ...when(
+      unitPrice === undefined,
+      `${position} hat keinen lesbaren Einzelpreis (z. B. 1.234,50).`,
+      `lines.${index}.unitPrice`,
+    ),
     // BR-27: the item net price (BT-146) is never negative; a discount is an allowance (BG-27).
     ...when(
-      line.unitPrice < 0,
+      unitPrice !== undefined && unitPrice < 0,
       `${position} hat einen negativen Einzelpreis; Rabatte als eigene Position kann Schreibzeug noch nicht schreiben.`,
       `lines.${index}.unitPrice`,
     ),
     ...when(
-      line.taxRate < 0 || line.taxRate > 10_000,
+      taxRate === undefined || taxRate < 0 || taxRate > 10_000,
       `${position} hat keinen gültigen Steuersatz.`,
       `lines.${index}.taxRate`,
     ),
@@ -230,7 +260,7 @@ const lineProblems = (line: DraftLine, index: number): DraftProblem[] => {
  * empty when nothing does. Checked here rather than by the validator, so the dialog can say it before
  * anything is made.
  */
-export const draftProblems = (draft: InvoiceDraft): DraftProblem[] => [
+export const draftProblems = (draft: UncheckedDraft): DraftProblem[] => [
   ...when(!filled(draft.number), "Die Rechnungsnummer fehlt.", "number"),
   ...dateProblems(draft),
   ...when(!/^[A-Z]{3}$/.test(draft.currency), "Die Währung fehlt (drei Buchstaben, z. B. EUR)."),
@@ -248,9 +278,9 @@ export const draftProblems = (draft: InvoiceDraft): DraftProblem[] => [
   ),
   ...partyProblems(draft.buyer, "buyer", "des Empfängers"),
   ...when(draft.lines.length === 0, "Die Rechnung hat keine Positionen."),
-  ...draft.lines.flatMap(lineProblems),
+  ...draft.lines.flatMap((line, index) => lineProblems(line, index, draft.taxMode)),
   ...when(
-    totalsOf(draft).gross < 0,
+    hasAllNumbers(draft) && totalsOf(draft).gross < 0,
     "Der Rechnungsbetrag ist negativ; eine Gutschrift kann Schreibzeug noch nicht schreiben.",
   ),
 ];

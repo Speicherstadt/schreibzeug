@@ -1,9 +1,9 @@
 import {
-  type DraftLine,
   type DraftParty,
   type DraftSeller,
-  type InvoiceDraft,
   isIban,
+  type UncheckedDraft,
+  type UncheckedLine,
   type UnitCode,
 } from "./draft";
 import { addDays, DATE_PATTERN, parseDate, parseMoney, parseQuantity, parseRate } from "./german";
@@ -22,7 +22,7 @@ export type TextBlock = { type: "paragraph"; text: string } | { type: "table"; r
 export type DocumentText = { body: TextBlock[]; headers: TextBlock[]; footers: TextBlock[] };
 
 export type DocumentPrefill = {
-  draft: InvoiceDraft;
+  draft: UncheckedDraft;
   /** The total the document states ("Rechnungsbetrag"), to compare with what the lines add up to. */
   statedTotal: Cents | undefined;
 };
@@ -209,7 +209,7 @@ const isSumRow = (row: string[], columns: Columns): boolean =>
   row.some((cell) => SUM_LABEL.test(cell.trim())) &&
   (columns.quantity < 0 || (row[columns.quantity] ?? "").trim() === "");
 
-const linesFromTable = (rows: string[][], columns: Columns, taxRate: number): DraftLine[] =>
+const linesFromTable = (rows: string[][], columns: Columns, taxRate: number): UncheckedLine[] =>
   rows.flatMap((row) => {
     if (isSumRow(row, columns)) return [];
     const description = real(row[columns.description]);
@@ -225,7 +225,7 @@ const linesFromTable = (rows: string[][], columns: Columns, taxRate: number): Dr
         description: description ?? "",
         quantity,
         unit: unitOf(`${quantityText} ${columns.quantityLabel}`),
-        unitPrice: unitPrice ?? 0,
+        unitPrice,
         taxRate,
       },
     ];

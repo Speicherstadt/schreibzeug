@@ -1,4 +1,10 @@
-import type { InvoiceDraft, TaxMode, UnitCode } from "@schreibzeug/einvoice/draft";
+import {
+  lineAmount,
+  type TaxMode,
+  type UncheckedDraft,
+  type UncheckedLine,
+  type UnitCode,
+} from "@schreibzeug/einvoice/draft";
 import { parseMoney, parseQuantity, parseRate } from "@schreibzeug/einvoice/german";
 
 /** The e-invoice code (pdf-lib, the document reader) loads when someone makes one, not with the app. */
@@ -57,6 +63,16 @@ export const centsText = (cents: number) => german(cents / 100, 2);
 export const millisText = (millis: number) => german(millis / 1000, 3, 0);
 export const rateText = (rate: number) => german(rate / 100, 2, 0);
 
+/** Was statt eines Betrags dasteht, solange eine Zahl dafür fehlt. */
+export const NO_AMOUNT = "–";
+
+export const lineTotalText = ({ quantity, unitPrice }: UncheckedLine) =>
+  quantity === undefined || unitPrice === undefined ? NO_AMOUNT : centsText(lineAmount(quantity, unitPrice));
+
+/** Eine Zahl des Entwurfs im Feld; was fehlt, bleibt leer. */
+const textOf = (value: number | undefined, write: (value: number) => string) =>
+  value === undefined ? "" : write(value);
+
 export const emptyLine = (taxRate = "19"): LineForm => ({
   description: "",
   quantity: "1",
@@ -65,7 +81,7 @@ export const emptyLine = (taxRate = "19"): LineForm => ({
   taxRate,
 });
 
-export const formFromDraft = (draft: InvoiceDraft): InvoiceForm => ({
+export const formFromDraft = (draft: UncheckedDraft): InvoiceForm => ({
   number: draft.number,
   issueDate: draft.issueDate,
   dueDate: draft.dueDate ?? "",
@@ -96,17 +112,28 @@ export const formFromDraft = (draft: InvoiceDraft): InvoiceForm => ({
   buyerReference: draft.buyerReference ?? "",
   lines: draft.lines.map((line) => ({
     description: line.description,
-    quantity: millisText(line.quantity),
+    quantity: textOf(line.quantity, millisText),
     unit: line.unit,
-    unitPrice: line.unitPrice === 0 ? "" : centsText(line.unitPrice),
-    taxRate: rateText(line.taxRate),
+    unitPrice: textOf(line.unitPrice, centsText),
+    taxRate: textOf(line.taxRate, rateText),
   })),
 });
 
 const optional = (value: string) => (value.trim() === "" ? undefined : value.trim());
 
-/** The draft the form describes; text that is no number counts as 0, which the checks then name. */
-export const draftFromForm = (form: InvoiceForm): InvoiceDraft => ({
+const NUMBER = /-?\d[\d.,\s]*/;
+
+/**
+ * Die eine Zahl im Text ("1.234,50 €", "19 %"). Die Parser nehmen die erste, die sie finden: Steht noch
+ * eine da ("1o0") oder ein loses Minus davor ("- 5"), wäre es eine andere, als gemeint ist.
+ */
+const typedNumber = (text: string, parse: (text: string) => number | undefined): number | undefined => {
+  const [before = "", ...after] = text.split(NUMBER);
+  return after.length === 1 && !/[-−–]/.test(before) ? parse(text) : undefined;
+};
+
+/** The draft the form describes; text that is no number stays open, which the checks then name. */
+export const draftFromForm = (form: InvoiceForm): UncheckedDraft => ({
   number: form.number.trim(),
   issueDate: form.issueDate,
   dueDate: optional(form.dueDate),
@@ -137,10 +164,10 @@ export const draftFromForm = (form: InvoiceForm): InvoiceDraft => ({
   buyerReference: optional(form.buyerReference),
   lines: form.lines.map((line) => ({
     description: line.description.trim(),
-    quantity: parseQuantity(line.quantity) ?? 0,
+    quantity: typedNumber(line.quantity, parseQuantity),
     unit: line.unit,
-    unitPrice: parseMoney(line.unitPrice) ?? 0,
-    taxRate: form.taxMode === "small-business" ? 0 : (parseRate(line.taxRate) ?? 0),
+    unitPrice: typedNumber(line.unitPrice, parseMoney),
+    taxRate: form.taxMode === "small-business" ? 0 : typedNumber(line.taxRate, parseRate),
   })),
   taxMode: form.taxMode,
 });
