@@ -223,6 +223,7 @@ x2t reads more than the Office formats, and the file list opens these files too:
   is saved as what it is: x2t reads it into the binary format (`odt → bin`) and writes it back
   (`bin → odt`), as with a .docx (`OpenOptions.openDocument`, `OPEN_DOCUMENT_FORMAT` in
   `src/converter.ts`). “Download” returns the .odt; a spreadsheet can also be downloaded as CSV.
+  In every editor, when the file can't be made, the header says why (`src/editor/use-download.ts`).
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file
