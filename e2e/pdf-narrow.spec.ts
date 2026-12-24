@@ -31,6 +31,18 @@ const pageSize = (page: Page): Promise<number[]> =>
       return [first?.W ?? 0, first?.H ?? 0];
     });
 
+/** Der Zoom in Prozent (sdkjs word/Drawing/HtmlPage.js m_nZoomValue). */
+const zoomOf = (page: Page): Promise<number> =>
+  page
+    .getByTestId("engine-frame")
+    .contentFrame()
+    .locator("body")
+    .evaluate(
+      () =>
+        (window as unknown as { editor: { WordControl: { m_nZoomValue: number } } }).editor.WordControl
+          .m_nZoomValue,
+    );
+
 test("a PDF beside the comments survives a narrow window and is as before in a wide one", async ({
   page,
 }, testInfo) => {
@@ -75,5 +87,36 @@ test.describe("on a phone", () => {
     await expect(panel(page)).toHaveCount(0);
     await expect.poll(() => pageSize(page)).toEqual(upright);
     expect(errors.filter((line) => line.includes("drawImage") || line.includes("[engine]"))).toEqual([]);
+  });
+
+  test("zooming out ends at the width of the page, also after the comments were open", async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo);
+    const fitted = await zoomOf(page);
+    expect(fitted).toBeLessThan(50);
+    await comments(page).tap();
+    await expect.poll(() => zoomOf(page)).toBeLessThan(10);
+    await panel(page).getByRole("button", { name: "Kommentare schließen" }).tap();
+    await expect.poll(() => zoomOf(page)).toBe(fitted);
+
+    await page.getByRole("button", { name: "Werkzeuge" }).tap();
+    const viewMenu = async (entry: string) => {
+      await page.getByRole("menubar", { name: "Menü" }).getByRole("menuitem", { name: "Ansicht" }).tap();
+      await page.getByRole("menuitem", { name: entry, exact: true }).tap();
+    };
+    // Unter 50 % endet „Verkleinern“ beim eingepassten Zoom, nicht bei dem neben den Kommentaren.
+    await viewMenu("Verkleinern");
+    await page.waitForTimeout(500);
+    expect(await zoomOf(page)).toBe(fitted);
+    // Auch mit eigenem Zoom gedreht, kommt man wieder dorthin.
+    await viewMenu("Vergrößern");
+    await expect.poll(() => zoomOf(page)).toBeGreaterThan(fitted);
+    await page.setViewportSize({ width: 780, height: 360 });
+    await page.waitForTimeout(300);
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.waitForTimeout(300);
+    await viewMenu("Verkleinern");
+    await expect.poll(() => zoomOf(page)).toBe(fitted);
   });
 });
