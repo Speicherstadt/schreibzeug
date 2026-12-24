@@ -1,10 +1,10 @@
 import type { CallId } from "@schreibzeug/mcp";
 
 /**
- * Aufrufe, auf die noch jemand wartet, je Zugangsschlüssel (packages/mcp `Calls`). Ein Client vor Protokoll
- * 2026-07-28 sagt mit `notifications/cancelled` ab, wenn seine Frist um ist (MCP 2025-11-25,
- * basic/lifecycle, „Timeouts“). Die Nummern zählt jeder Client für sich: Haben zwei mit demselben
- * Schlüssel zugleich dieselbe, gilt die Absage für beide. Zurückgenommen wird nur, was der Tab noch
+ * Aufrufe von Clients vor Protokoll 2026-07-28, auf die noch jemand wartet, je Zugangsschlüssel
+ * (packages/mcp `Calls`). So ein Client sagt mit `notifications/cancelled` ab, wenn seine Frist um ist (MCP 2025-11-25,
+ * basic/lifecycle, „Timeouts“). Die Nummern zählt jeder Client für sich: Haben zwei solche mit
+ * demselben Schlüssel zugleich dieselbe, gilt die Absage für beide. Zurückgenommen wird nur, was der Tab noch
  * nicht begonnen hat, und dessen Assistent hört das.
  */
 export const createCalls = () => {

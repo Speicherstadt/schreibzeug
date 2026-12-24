@@ -123,7 +123,8 @@ export const registerTools = (server: McpServer, options: ToolContext, tools: re
             if (!output.ok) throw toolError(output.message);
             return output.value;
           };
-          return calls ? calls.track(mcpReq.id, run) : run();
+          // Nur Anfragen ab 2026-07-28 haben einen Umschlag (`_meta`); über HTTP sagt dort allein ihr Ende ab.
+          return calls && !mcpReq.envelope ? calls.track(mcpReq.id, run) : run();
         }),
     );
   }

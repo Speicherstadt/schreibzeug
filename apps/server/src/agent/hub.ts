@@ -50,6 +50,8 @@ const DISCONNECTED = outcomeOpen(
   "Bitte die Person, das Dokument neu zu laden, sobald es gespeichert ist, und sieh dann mit outline und read_… nach.",
 );
 
+const CANCELLED = "Der Auftrag wurde abgesagt, bevor er beim Tab ankam; nichts geändert.";
+
 /**
  * Nimmt einen Auftrag zurück, wenn die Frist um ist oder der Assistent nicht mehr wartet (`signal`).
  * Nur der Tab weiß, ob er schon begonnen hat; antwortet er auch in der Nachfrist nicht, bleibt es offen.
@@ -151,6 +153,8 @@ export const createAgentHub = ({
         .sort(([, a], [, b]) => b.since - a.since);
       const [chosen] = candidates;
       if (!chosen) return Promise.resolve(failWith("conflict", { message: AGENT_NOT_OPEN }));
+      // Hat die Person schon zugestimmt, begänne der Tab ihn, bevor `withdraw` ankommt.
+      if (signal?.aborted) return Promise.resolve(failWith("conflict", { message: CANCELLED }));
       const [tabId, tab] = chosen;
       const id = randomUUID();
       return new Promise((resolve) => {
@@ -167,8 +171,6 @@ export const createAgentHub = ({
           },
         });
         tab.send({ type: "job", id, command });
-        // War er schon vorher weg, meldet das Signal nichts mehr.
-        if (signal?.aborted) withdraw();
       });
     },
   };
