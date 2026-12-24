@@ -41,7 +41,10 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
   const client = useQueryClient();
   const keep = useMutation({
     mutationFn: ([number, kept]: [number, boolean]) => commands.keepVersion(file.id, number, kept),
-    onSettled: () => client.invalidateQueries({ queryKey: queries.versions(file.id).queryKey }),
+    // Nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Liste.
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: queries.versions(file.id).queryKey });
+    },
   });
 
   if (versions.isPending)
@@ -84,7 +87,10 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                   }
                   aria-pressed={version.kept}
                   disabled={keep.isPending}
-                  onClick={() => keep.mutate([version.number, !version.kept])}
+                  onClick={() => {
+                    restore.reset();
+                    keep.mutate([version.number, !version.kept]);
+                  }}
                 >
                   {version.kept ? <PinOff size={15} /> : <Pin size={15} />}
                 </Button>

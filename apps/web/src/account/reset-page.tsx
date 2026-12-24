@@ -51,10 +51,9 @@ export const ResetPage = ({ token }: { token: string }) => {
   const repeatRef = useRef<HTMLInputElement>(null);
   const [values, setValues] = useState({ next: "", repeat: "" });
   const [problem, setProblem] = useState<Problem>(null);
-  // Das Passwort vom Abschicken, und ohne Netz gleich gescheitert, wie in settings/password-section.tsx.
+  // Das Passwort vom Abschicken, wie in settings/password-section.tsx.
   const reset = useMutation({
     mutationFn: (newPassword: string) => account.resetPassword({ token, newPassword }),
-    networkMode: "always",
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();

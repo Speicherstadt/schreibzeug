@@ -157,8 +157,8 @@ action of a row that was started after the failure succeeds, the trash is emptie
 
 When the server cannot be reached, creating, renaming, moving, copying, deleting and restoring (a version
 too) fail at once and say so; an open dialog keeps what was typed or chosen, and nothing is sent later on
-its own (`useFileMutation` in `apps/web/src/api/files.ts`). Downloading, sharing and keeping a version still
-wait for the network. Files on this computer and the demo need none.
+its own. The same goes for every other change in the app, such as sharing, invite links and access tokens
+(`networkMode` in `apps/web/src/main.tsx`). Files on this computer and the demo need no network.
 
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.

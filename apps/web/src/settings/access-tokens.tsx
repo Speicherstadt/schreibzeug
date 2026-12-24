@@ -59,6 +59,10 @@ const CreateForm = ({ onCreated }: { onCreated: (created: CreatedAccessToken) =>
       onCreated(created);
       void queryClient.invalidateQueries({ queryKey: tokenKeys.all });
     },
+    // Ging nur die Antwort verloren, gibt es den Schlüssel: In der Liste lässt er sich widerrufen.
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: tokenKeys.all });
+    },
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -128,7 +132,10 @@ const TokenList = ({ list }: { list: AccessToken[] }) => {
   const queryClient = useQueryClient();
   const revoke = useMutation({
     mutationFn: (id: string) => tokens.revoke(id),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: tokenKeys.all }),
+    // Nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Liste.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: tokenKeys.all });
+    },
   });
   if (list.length === 0) {
     return <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.access_tokens_none()}</p>;

@@ -50,6 +50,9 @@ const queryClient = new QueryClient({
       // Auf diesem Computer und in der Demo antwortet die App auch ohne Netz: Die Listen warten nicht darauf.
       networkMode: info.mode === "local" ? "always" : "online",
     },
+    // Ohne Netz scheitert jede Änderung gleich: Sonst wartete sie ohne ein Wort und ginge von selbst hinaus, sobald
+    // das Netz wieder da ist, auch nach „Abbrechen“ (TanStack Query, Network Mode).
+    mutations: { networkMode: "always" },
   },
   queryCache: new QueryCache({ onError: onRequestError }),
   mutationCache: new MutationCache({ onError: onRequestError }),

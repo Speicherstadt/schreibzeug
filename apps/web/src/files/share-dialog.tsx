@@ -38,6 +38,10 @@ const useShareMutation = <A extends unknown[]>(id: string, run: (...args: A) => 
       queryClient.setQueryData(fileKeys.shares(id), list);
       void queryClient.invalidateQueries({ queryKey: fileKeys.all });
     },
+    // Ging nur die Antwort verloren, hat der Server es trotzdem getan: Die Liste zeigt, was gilt.
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: fileKeys.shares(id) });
+    },
   });
 };
 
@@ -50,7 +54,12 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
   const share = useShareMutation(node.id, (address: string, given: ShareRole) =>
     commands.share(node.id, address, given),
   );
+  // Eine eigene Mutation neben dem Formular: Ihr Fehler steht bei der Liste, nicht beim Feld.
+  const change = useShareMutation(node.id, (address: string, given: ShareRole) =>
+    commands.share(node.id, address, given),
+  );
   const unshare = useShareMutation(node.id, (userId: string) => commands.unshare(node.id, userId));
+  const failure = change.error ?? unshare.error ?? shares.error;
 
   const submit = async () => {
     const parsed = putShareSchema.safeParse({ email, role });
@@ -109,9 +118,9 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
         )}
       </form>
 
-      {shares.isError && (
+      {failure && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {messageOf(shares.error)}
+          {messageOf(failure)}
         </p>
       )}
       {shares.data && shares.data.length === 0 && (
@@ -143,14 +152,20 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
               <RoleSelect
                 value={entry.role}
                 label={m.share_dialog_role_of({ name: entry.name })}
-                onChange={(next) => share.mutate([entry.email, next])}
+                onChange={(next) => {
+                  unshare.reset();
+                  change.mutate([entry.email, next]);
+                }}
               />
               <Button
                 variant="ghost"
                 className={TOUCH_SIZE}
                 aria-label={m.share_dialog_remove({ name: entry.name })}
                 disabled={unshare.isPending}
-                onClick={() => unshare.mutate([entry.userId])}
+                onClick={() => {
+                  change.reset();
+                  unshare.mutate([entry.userId]);
+                }}
               >
                 <X size={15} />
               </Button>

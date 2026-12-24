@@ -18,11 +18,10 @@ const ChangeForm = () => {
   const currentRef = useRef<HTMLInputElement>(null);
   const repeatRef = useRef<HTMLInputElement>(null);
   const change = useMutation({
-    // Mit den Werten vom Abschicken, nicht mit dem, was beim Senden in den Feldern steht, und ohne Netz gleich
-    // gescheitert: Sonst setzte die App später ein halb getipptes Passwort (#386).
+    // Mit den Werten vom Abschicken, nicht mit dem, was beim Senden in den Feldern steht
+    // (#386).
     mutationFn: ({ current, next }: Pick<typeof EMPTY, "current" | "next">) =>
       account.changePassword({ currentPassword: current, newPassword: next }),
-    networkMode: "always",
     onSuccess: () => setValues(EMPTY),
     // Nur ein falsches aktuelles Passwort führt in sein Feld; nach Limit oder Netzfehler bleibt der Fokus.
     onError: (error) => {

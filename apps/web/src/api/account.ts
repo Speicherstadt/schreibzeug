@@ -53,6 +53,11 @@ const fail = (error: AuthError): never => {
   throw new Error(accountMessage(error), { cause: error.code });
 };
 
+/** Better Auths Client wirft den TypeError von `fetch`, wenn keine Antwort kommt; hier in den Worten der App. */
+const unreachable = (failure: unknown): never => {
+  throw failure instanceof TypeError ? new Error(m.client_unreachable()) : failure;
+};
+
 /** `cause` eines Fehlers, bei dem das neue Passwort trotzdem schon gelten kann. */
 const UNSURE = "UNSURE";
 
@@ -121,14 +126,14 @@ export const createAccount = (baseUrl: string) => {
     session,
     hasPassword,
     signIn: async (input: { email: string; password: string }) => {
-      const { error } = await client.signIn.email(input);
+      const { error } = await client.signIn.email(input).catch(unreachable);
       if (error) fail(error);
     },
     /** `invite`: the token of a link, which lets someone in when sign-up is otherwise closed. */
     signUp: async (input: { name: string; email: string; password: string }, invite?: string) => {
       // apps/server src/auth/auth.ts INVITE_HEADER
       const headers = invite ? { "x-schreibzeug-invite": invite } : undefined;
-      const { error } = await client.signUp.email(input, headers ? { headers } : {});
+      const { error } = await client.signUp.email(input, headers ? { headers } : {}).catch(unreachable);
       if (error) fail(error);
     },
     /**

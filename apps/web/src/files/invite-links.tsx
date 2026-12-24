@@ -39,14 +39,17 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
   const links = useQuery(queries.invites(node.id));
   const [role, setRole] = useState<ShareRole>("view");
   const [days, setDays] = useState<Days>(7);
+  // Auch nach einem Fehler, denn ging nur die Antwort verloren, hat der Server es getan; dann ohne darauf zu warten.
   const refresh = () => queryClient.invalidateQueries({ queryKey: fileKeys.invites(node.id) });
   const create = useMutation({
     mutationFn: (input: { role: ShareRole; days: Days }) => commands.createInvite(node.id, input),
     onSuccess: refresh,
+    onError: () => void refresh(),
   });
   const remove = useMutation({
     mutationFn: (token: string) => commands.removeInvite(node.id, token),
     onSuccess: refresh,
+    onError: () => void refresh(),
   });
   const failure = create.error ?? remove.error ?? links.error;
 
@@ -73,7 +76,10 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
           variant="outline"
           className={`ml-auto ${TOUCH_SIZE}`}
           disabled={create.isPending}
-          onClick={() => create.mutate({ role, days })}
+          onClick={() => {
+            remove.reset();
+            create.mutate({ role, days });
+          }}
         >
           <Link2 size={15} />
           {m.invite_links_create()}
@@ -112,7 +118,10 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
                 className={TOUCH_SIZE}
                 aria-label={m.invite_links_delete()}
                 disabled={remove.isPending}
-                onClick={() => remove.mutate(link.token)}
+                onClick={() => {
+                  create.reset();
+                  remove.mutate(link.token);
+                }}
               >
                 <X size={15} />
               </Button>
