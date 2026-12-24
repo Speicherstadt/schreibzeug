@@ -67,6 +67,24 @@ const isWaitingForLock = async (page: Page): Promise<boolean> =>
     ).AscCommon.CollaborativeEditing.Get_GlobalLock(),
   );
 
+/**
+ * Wirft im Frame einen Fehler, den niemand fängt: Die Engine trennt darauf die Verbindung und stellt
+ * auf „nur ansehen“ (common/apiBase.js sendUnhandledError), auch bei jemandem, der bearbeiten darf.
+ */
+const failEngine = async (page: Page) => {
+  const frame = await engineFrame(page);
+  await frame.evaluate(() => {
+    setTimeout(() => {
+      throw new Error("Fehler aus dem Test");
+    });
+  });
+  const isViewMode = () =>
+    frame.evaluate(
+      () => (window as unknown as { Asc: { editor: { isViewMode: boolean } } }).Asc.editor.isViewMode,
+    );
+  await expect.poll(isViewMode).toBe(true);
+};
+
 test.describe("presentation", () => {
   /** Klickt in den Titel der gezeigten Folie (presentation.spec.ts editTitle). */
   const clickTitle = async (page: Page) => {
@@ -105,6 +123,15 @@ test.describe("presentation", () => {
     await expect(page.getByTestId("slide-position")).toHaveText("Folie 1 von 3");
     expect(await historySteps(page)).toBe(0);
     expect(engineErrors(errors)).toEqual([]);
+  });
+
+  test("no shortcut changes a slide once the engine has given up on an error", async ({ page }, testInfo) => {
+    await open(page, testInfo, "vortrag.pptx");
+    await clickTitle(page);
+    await failEngine(page);
+    // Ein € stünde in der Folie, die App zeigte „Gespeichert“, und nach dem Neuladen wäre es weg.
+    for (const keys of ["Control+Alt+E", "Control+E"]) await page.keyboard.press(keys);
+    expect(await historySteps(page)).toBe(0);
   });
 });
 
@@ -166,6 +193,16 @@ test.describe("spreadsheet", () => {
     }
     expect(await historySteps(page)).toBe(0);
     expect(engineErrors(errors)).toEqual([]);
+  });
+
+  test("no shortcut recalculates once the engine has given up on an error", async ({ page }, testInfo) => {
+    await open(page, testInfo, "preise.xlsx");
+    await page.mouse.click(...(await cellPoint(page)));
+    await failEngine(page);
+    // Die Tabelle gälte danach für immer als geändert, und die App speicherte sie immer wieder.
+    for (const keys of ["F9", "Shift+F9"]) await page.keyboard.press(keys);
+    expect(await historySteps(page)).toBe(0);
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
   });
 });
 
