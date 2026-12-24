@@ -181,6 +181,56 @@ test("without a network a new request says so, and its form does not open later"
   await expect(dialog.getByRole("button", { name: "Neuer Vorgang …" })).toBeVisible();
 });
 
+test("without a network a new request says so even while the file is being looked up again", async ({
+  page,
+  context,
+}, testInfo) => {
+  const { dialog } = await openForm(page, testInfo);
+  await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
+  // Zurück in den Tab fragt die Seite nach der Datei, wenn deren Stand älter als 10 s ist (main.tsx).
+  await page.clock.install();
+  await page.clock.fastForward(11_000);
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await expect.soft(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await context.setOffline(false);
+  await page.waitForTimeout(2_000);
+  await openRequests(page);
+  await expect(dialog.getByRole("button", { name: "Neuer Vorgang …" })).toBeVisible();
+});
+
+test("once the network is back, the next step takes the old failure away", async ({
+  page,
+  context,
+}, testInfo) => {
+  const { dialog, submit } = await openForm(page, testInfo);
+  await submit.click();
+  const status = dialog.getByTestId("signature-request-status");
+  await expect(status).toHaveText("Offen");
+  const goOffline = async () => {
+    await context.setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
+    await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+    await context.setOffline(false);
+    await page.waitForFunction(() => navigator.onLine);
+  };
+  await goOffline();
+  const downloaded = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Bisherigen Stand herunterladen" }).click();
+  await downloaded;
+  await expect.soft(dialog.getByRole("alert")).toHaveCount(0);
+  await goOffline();
+  await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
+  await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
+  await expect(status).toHaveText("Abgebrochen");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+});
+
 test("a refusal does not say again what was announced before", async ({ page }, testInfo) => {
   const { dialog, submit } = await openForm(page, testInfo);
   await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
