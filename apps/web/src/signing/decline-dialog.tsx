@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Textarea } from "../ui/input";
 
 export type DeclineDialogProps = {
   open: boolean;
@@ -43,13 +44,12 @@ const DeclineForm = ({
       <label htmlFor={id} className="text-sm font-medium">
         {m.decline_dialog_reason()}
       </label>
-      <textarea
+      <Textarea
         id={id}
         value={reason}
         maxLength={500}
         rows={3}
         onChange={(event) => setReason(event.target.value)}
-        className="rounded-md border border-[var(--border)] bg-[var(--background)] p-2 text-sm"
       />
       {failure && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">

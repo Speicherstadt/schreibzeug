@@ -3,15 +3,13 @@ import { useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
 
 export type LinkDialogProps = {
   /** What the dialog edits; null closes it. */
   draft: LinkDraft | null;
   onClose: () => void;
 };
-
-const inputClass =
-  "h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)]";
 
 /** Address and text of a link, as web-apps' hyperlink dialog asks for them (without bookmarks). */
 export const LinkDialog = ({ draft, onClose }: LinkDialogProps) => (
@@ -38,7 +36,7 @@ const LinkForm = ({ draft, onClose }: { draft: LinkDraft; onClose: () => void })
     >
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{m.link_dialog_address()}</span>
-        <input
+        <Input
           // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this address
           autoFocus
           required
@@ -46,12 +44,11 @@ const LinkForm = ({ draft, onClose }: { draft: LinkDraft; onClose: () => void })
           // i18n-ignore: a URL scheme, the same in every language
           placeholder="https://"
           onChange={(event) => setUrl(event.target.value)}
-          className={inputClass}
         />
       </label>
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{m.link_dialog_text()}</span>
-        <input value={text} onChange={(event) => setText(event.target.value)} className={inputClass} />
+        <Input value={text} onChange={(event) => setText(event.target.value)} />
       </label>
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>

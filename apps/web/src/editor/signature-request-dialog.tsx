@@ -61,7 +61,8 @@ export const RequestDialog = (props: RequestDialogProps) => {
             className={props.notice ? "m-0 text-sm font-medium" : "sr-only"}
           >
             {/* Neu eingehängt bei jeder Ansage: so sagt ein Screenreader auch denselben Text noch einmal. */}
-            {props.creating ? (
+            {/* Nur beim Formular: `creating` gilt noch, während danach die Liste neu lädt. */}
+            {props.creating && props.prepared ? (
               <span key="sending">{m.sign_page_sending()}</span>
             ) : (
               props.notice && <span key={props.notice.id}>{props.notice.text}</span>

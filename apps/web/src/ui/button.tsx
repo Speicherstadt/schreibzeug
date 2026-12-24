@@ -1,14 +1,19 @@
 import type { ButtonHTMLAttributes, Ref } from "react";
+import { FOCUS_RING } from "./focus-ring";
 
 type Variant = "primary" | "outline" | "ghost" | "toggle";
 
 const base =
   "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors " +
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--foreground)] " +
+  `${FOCUS_RING} ` +
   "disabled:pointer-events-none disabled:opacity-40";
 
 const variants: Record<Variant, string> = {
-  primary: "h-9 px-4 bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90",
+  // Der durchsichtige Rand wird mit erzwungenen Farben (Kontrastmodus) sichtbar; dort fällt die Fläche weg. Mit dem
+  // Innenabstand ergibt er 16 px.
+  primary:
+    "h-9 px-[calc(1rem-1px)] border border-transparent bg-[var(--primary)] text-[var(--primary-foreground)] " +
+    "hover:opacity-90",
   outline: "h-9 px-3 border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)]",
   ghost:
     "h-8 min-w-8 px-2 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]",
