@@ -37,18 +37,18 @@ const paragraphs = async (page: Page): Promise<string[]> => {
  * Dieselbe Datei in einem eigenen Browser: In einem gemeinsamen bekommt nur das vordere Fenster
  * Tasten in die Engine, und hier tippen alle zugleich.
  */
-const openInOwnBrowser = async (browser: Browser, url: string, testInfo: TestInfo) => {
-  const own = await browser.browserType().launch();
+const openInOwnBrowser = async (own: Browser, url: string, testInfo: TestInfo) => {
   const context = await own.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   await signIn(page, credentialsFor(testInfo));
   const errors = collectErrors(page);
   await page.goto(url);
   await expectEditorReady(page, errors);
-  return { page, close: () => own.close() };
+  return page;
 };
 
-const LINES = 6;
+/** So viele, dass es ohne Sperre auch zu zweit auffällt. */
+const LINES = 15;
 
 /** Tippt Zeilen mit Enter an das Ende der `line`-ten Zeile. */
 const typeLines = async (page: Page, name: string, line: number) => {
@@ -78,9 +78,9 @@ for (const names of [
     await openDocument(page, "hello.docx", errors);
     const url = new URL(page.url(), baseURL).href;
     const fileId = openFileId(page);
-    const guests = await Promise.all(names.slice(1).map(() => openInOwnBrowser(browser, url, testInfo)));
-    const pages = [page, ...guests.map((guest) => guest.page)];
+    const others = await Promise.all(names.slice(1).map(() => browser.browserType().launch()));
     try {
+      const pages = [page, ...(await Promise.all(others.map((own) => openInOwnBrowser(own, url, testInfo))))];
       // Jede Person bekommt eine eigene Zeile, sonst teilten alle denselben Absatz.
       await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
       await page.keyboard.press("Control+Home");
@@ -100,7 +100,7 @@ for (const names of [
         for (const one of pages) expect(await paragraphs(one)).toEqual(stored.filter(Boolean));
       }).toPass({ timeout: 45_000, intervals: [1_000] });
     } finally {
-      for (const guest of guests) await guest.close();
+      for (const own of others) await own.close();
     }
   });
 }

@@ -172,8 +172,7 @@ export const createHub = ({
     const result = step(session);
     if (!accepts(journal, session, result.session, storedAt.get(fileId) ?? session.baseVersion)) {
       connections.get(from)?.send(dropMessage(ENGINE_CLOSE.drop, NOT_RECORDED));
-      sessions.set(fileId, giveUpSave(session, from));
-      return;
+      return void sessions.set(fileId, giveUpSave(session, from));
     }
     sessions.set(fileId, result.session);
     if (result.session.participants.some(({ view }) => !view)) awaiting.delete(fileId);

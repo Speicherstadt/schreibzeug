@@ -61,7 +61,7 @@ export type Session = {
   key: string;
   changes: StoredChange[];
   locks: Locks;
-  /** Who may send changes right now; not in the journal, after a restart nobody holds it. */
+  /** Wer gerade Änderungen senden darf; nicht im Journal, nach einem Neustart hält sie niemand. */
   saveLock: SaveLock;
   /** Which editor the session's document is in (locks.ts EDITOR_TYPE), from the first `auth`. */
   editorType: number;
@@ -175,7 +175,7 @@ const isViewer = (data: Incoming): boolean => data.mode === "view";
 /** DocsCoServer's code for a session that cannot be restored (Common/sources/constants.js RESTORE_CODE). */
 export const RESTORE_CODE = 4004;
 
-/** The answer to an engine whose copy lacks a change by someone else: it has to open the document again. */
+/** Die Antwort an eine Engine, deren Kopie eine fremde Änderung fehlt: Sie muss das Dokument neu öffnen. */
 const MODIFIED = { type: "error", description: "Restore error. Document modified.", code: RESTORE_CODE };
 
 /**
@@ -440,7 +440,7 @@ export const unlockDocument = (session: Session, connectionId: string, data: Inc
   };
 };
 
-/** Whether the client may send now (DocsCoServer isSaveLock): one at a time (save-lock.ts). */
+/** Ob die Engine jetzt senden darf (DocsCoServer isSaveLock): immer nur eine (save-lock.ts). */
 const askToSave = (session: Session, connectionId: string, now: number): Step => {
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
@@ -451,16 +451,17 @@ const askToSave = (session: Session, connectionId: string, now: number): Step =>
   };
 };
 
-/** The client saves no longer: someone else may (save-lock.ts). */
+/** Die Engine speichert nicht mehr: Jemand anderes darf (save-lock.ts). */
 export const giveUpSave = (session: Session, connectionId: string): Session => {
   const participant = participantOf(session, connectionId);
   return participant ? { ...session, saveLock: freeSaveLock(session.saveLock, participant.id) } : session;
 };
 
 /**
- * `saveChanges` under the save lock. One that comes too late is refused, and the engine has to open
- * the document again: its changes would be in another order in its copy than in everyone else's. One
- * without changes always counts; the engine also ends taking in the others' changes that way, unasked.
+ * `saveChanges` unter der Speichersperre. Kommt es zu spät, wird es abgelehnt, und die Engine muss das
+ * Dokument neu öffnen: In ihrer Kopie stünden die Änderungen in anderer Reihenfolge als bei allen
+ * anderen. Eines ohne Änderungen gilt immer; so meldet sich die Engine auch ungefragt, nachdem sie
+ * fremde Änderungen übernommen hat.
  */
 const saveInTurn = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   const user = participantOf(session, connectionId)?.id;
@@ -469,7 +470,7 @@ const saveInTurn = (session: Session, connectionId: string, data: Incoming, now:
   if (savesTooLate(session.saveLock, user, late) && parseChanges(data.changes).length > 0)
     return { session: giveUpSave(session, connectionId), out: [self(MODIFIED)] };
   const step = saveChanges(session, connectionId, data, now);
-  // A full log takes nothing and leaves the session as it was: the save is over.
+  // Ein volles Protokoll nimmt nichts an und lässt die Sitzung, wie sie war: Das Speichern ist zu Ende.
   const last = Boolean(data.endSaveChanges) || step.session === session;
   return { ...step, session: { ...step.session, saveLock: afterSave(session.saveLock, user, last, now) } };
 };
@@ -528,8 +529,8 @@ export const receive = (session: Session, connectionId: string, data: Incoming, 
     case "isSaveLock":
       return askToSave(session, connectionId, now);
     case "unSaveLock":
-      // A client giving up a save without changes; -1 everywhere, as DocsCoServer answers. It hears
-      // so even when someone else has taken over: the engine asks every ten seconds until it does.
+      // Die Engine gibt ein Speichern auf; überall -1, wie DocsCoServer antwortet. Sie hört es auch, wenn
+      // jemand anderes übernommen hat: Sonst fragte sie alle zehn Sekunden wieder.
       return { session: giveUpSave(session, connectionId), out: [self(SAVE_UNLOCKED)] };
     case "rpc":
       return { session, out: mediaAnswers(session.fileId, data).map(self) };

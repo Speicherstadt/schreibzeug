@@ -134,7 +134,10 @@ A save too late is refused with error 4004, like a reconnection after someone el
 document ([Losing the connection](#losing-the-connection)): its engine has to reopen the document,
 because its change builds on a text that is gone. That happens if someone else took over the lock
 after the 60 seconds, or if an engine whose connection broke while it was saving sends the same changes
-again (`common/docscoapi.js` `_reSaveChanges`) after someone else has saved.
+again (`common/docscoapi.js` `_reSaveChanges`) after someone else has saved. DocsCoServer drops such a save
+only while someone else holds the lock, and otherwise takes it. Two rare cases go unnoticed: the
+connection breaks a second time before the engine gets the lock again, or it breaks between two parts of
+a long save and someone else saves after the first part.
 
 Refused engines ask again after about 40 ms (`common/apiBase.js` `_autoSave`), so the lock costs
 little on a fast line. On a slow one its holder keeps it for one round trip, from the relay's yes to

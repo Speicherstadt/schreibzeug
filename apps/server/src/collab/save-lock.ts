@@ -51,7 +51,8 @@ export const afterSave = (lock: SaveLock, user: string, last: boolean, now: numb
 /**
  * `user` kommt nach einer Unterbrechung zurück und fragt neu. War die Engine beim Speichern, sendet sie
  * nach dem Ja dieselben Änderungen noch einmal, ohne fremde zu übernehmen (common/docscoapi.js
- * `_reSaveChanges`): Sie gelten für das Protokoll von jetzt.
+ * `_reSaveChanges`): Sie gelten für das Protokoll von jetzt. Reißt die Verbindung vor dem Ja ein zweites
+ * Mal ab, und jemand hat dazwischen gespeichert, stimmt das nicht; es bleibt unbemerkt wie ohne Sperre.
  */
 export const returnToSaveLock = (lock: SaveLock, user: string, length: number): SaveLock => {
   const free = freeSaveLock(lock, user);

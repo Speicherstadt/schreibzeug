@@ -71,7 +71,7 @@ describe("save lock", () => {
   it("stays when the engine only gives back its blocks, or someone else gives up a save", () => {
     const blocks = send(annaSaves().session, "a", { type: "unLockDocument", isSave: false });
     const other = send(blocks.session, "b", { type: "unSaveLock" });
-    // Ben still hears an answer: his engine would ask for one every ten seconds.
+    // Ben hört trotzdem eine Antwort: Seine Engine fragte sonst alle zehn Sekunden wieder.
     expect(answer(other, "unSaveLock")).toBeDefined();
     expect(mustWait(send(other.session, "b", ASK))).toBe(true);
   });
