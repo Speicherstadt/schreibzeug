@@ -7,7 +7,7 @@ import { useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
-import { Dialog } from "../ui/dialog";
+import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
 import { type TableContext, useTableNotice } from "./table-notice";
@@ -52,7 +52,7 @@ const DeleteButton = ({ node, onAsk }: { node: FileNode; onAsk: (asked: Asked) =
   );
 };
 
-const textsOf = (asked: Asked) =>
+const confirmationOf = (asked: Asked): Confirmation =>
   asked === "all"
     ? { title: m.trash_page_clear_title(), text: m.trash_page_clear_text(), confirm: m.trash_page_clear() }
     : {
@@ -61,36 +61,6 @@ const textsOf = (asked: Asked) =>
           asked.node.kind === "folder" ? m.trash_page_delete_folder_text() : m.trash_page_delete_file_text(),
         confirm: m.trash_page_delete_confirm(),
       };
-
-/** Fragt vor dem endgültigen Löschen; der Fokus beginnt auf „Abbrechen“. */
-const ConfirmDialog = ({
-  asked,
-  onCancel,
-  onConfirm,
-}: {
-  asked: Asked | null;
-  onCancel: () => void;
-  onConfirm: (asked: Asked) => void;
-}) => {
-  const texts = asked && textsOf(asked);
-  return (
-    <Dialog open={asked !== null} title={texts?.title ?? ""} onClose={onCancel}>
-      {asked && texts && (
-        <>
-          <p className="m-0 text-sm text-[var(--muted-foreground)]">{texts.text}</p>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" className={TOUCH_SIZE} onClick={onCancel}>
-              {m.common_cancel()}
-            </Button>
-            <Button variant="primary" className={TOUCH_SIZE} onClick={() => onConfirm(asked)}>
-              {texts.confirm}
-            </Button>
-          </div>
-        </>
-      )}
-    </Dialog>
-  );
-};
 
 /** What was moved to the trash, newest first, the way back, and deleting it for good. */
 export const TrashPage = () => {
@@ -161,7 +131,11 @@ export const TrashPage = () => {
           list="trash"
         />
       )}
-      <ConfirmDialog asked={asked} onCancel={() => setAsked(null)} onConfirm={confirm} />
+      <ConfirmDialog
+        asked={asked && confirmationOf(asked)}
+        onCancel={() => setAsked(null)}
+        onConfirm={() => asked && confirm(asked)}
+      />
     </section>
   );
 };
