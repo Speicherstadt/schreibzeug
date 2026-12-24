@@ -311,7 +311,8 @@ the ID comes with `asc_onAddComment`. Besides the single events it reports lists
 sheet on opening and when it is shown (`asc_onAddComments`), moved ones (`asc_onChangeComments`)
 and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>_` for its sheet
 (`asc_getWorksheetId`), and the sidebar shows the comments of the sheet on display, the way web-apps
-filters them. `asc_showComments(false)` marks commented cells.
+filters them. `asc_showComments(false)` marks commented cells. The engine does not go to a
+resolved comment, which it does not mark, so `src/cell.ts` shows resolved ones for the jump.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).

@@ -115,6 +115,23 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
 };
 
 /**
+ * Erledigte Kommentare markiert die Engine in ihren Zellen nicht, und zu dem, was sie nicht markiert,
+ * springt sie auch nicht (cell/model/CellComment.js selectComment, _checkHidden). Für den Sprung zeigt
+ * sie sie kurz.
+ */
+const selectingResolved = (
+  api: Pick<CellEngineApi, "asc_showComments">,
+  commands: CommentCommands,
+): CommentCommands => ({
+  ...commands,
+  select: (id) => {
+    api.asc_showComments(true);
+    commands.select(id);
+    api.asc_showComments(false);
+  },
+});
+
+/**
  * The spreadsheet editor (cell/api.js) on top of the shared opening flow (document.ts). Callbacks
  * registered with this engine must be plain functions: its handler list calls only what
  * `asc_typeOf` calls "function", which leaves out async functions (cell/view/HandlerList.js).
@@ -231,16 +248,19 @@ const cellBinding: EditorBinding<
         createEngineColor(win.Asc.asc_CColor),
       ),
       sheets: createSheetCommands(api, store.get),
-      comments: createCommentCommands(
+      comments: selectingResolved(
         api,
-        () => store.get().comments,
-        options.user,
-        () => {
-          // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
-          const data = new win.Asc.asc_CCommentData();
-          data.asc_putDocumentFlag(false);
-          return data;
-        },
+        createCommentCommands(
+          api,
+          () => store.get().comments,
+          options.user,
+          () => {
+            // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
+            const data = new win.Asc.asc_CCommentData();
+            data.asc_putDocumentFlag(false);
+            return data;
+          },
+        ),
       ),
     };
   },
