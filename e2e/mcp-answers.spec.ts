@@ -429,3 +429,45 @@ for (const knows of [true, false])
     expect(await paragraphs()).toEqual(HELLO);
     await context.close();
   });
+
+for (const when of ["while the change waits for its lock", "after the change"])
+  test(`what the person types ${when} stays where their cursor is`, async ({ page, browser }, testInfo) => {
+    // Annas Tab bekommt vom Relay keine Antwort auf seine Sperre, bis der Test sie freigibt.
+    let holds = false;
+    const held: (() => void)[] = [];
+    await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        if (holds && isLock(message)) held.push(() => socket.send(message));
+        else socket.send(message);
+      });
+    });
+    const { call } = await openForAgent(page, testInfo, "hello.docx");
+    const context = await browser.newContext();
+    const ben = await context.newPage();
+    await signIn(ben, credentialsFor(testInfo));
+    await ben.goto(page.url());
+    await expectEditorReady(ben, collectErrors(ben));
+    // Aufträge gehen an den Tab, der zuletzt dazukam: Anna lädt neu.
+    await page.reload();
+    await expectEditorReady(page, collectErrors(page));
+    await page.bringToFront();
+    const allowing = call("replace_text", { search: "Fehlt", replace: "Claude" });
+    await allow(page);
+    await allowing;
+
+    await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+    await page.keyboard.press("Control+End");
+    holds = when.startsWith("while");
+    const replacing = call("replace_text", { search: "Schreibzeug", replace: "Claude" });
+    if (holds) await expect.poll(() => held.length).toBeGreaterThan(0);
+    else await replacing;
+    await page.keyboard.type("xy");
+    holds = false;
+    for (const send of held) send();
+    expect((await replacing).text).toBe("1-mal ersetzt.");
+    await expect
+      .poll(async () => (await call("outline", {})).text)
+      .toBe("1. Hallo Claude\n2. Zweiter Absatz mit kursivem Text.xy");
+    await context.close();
+  });

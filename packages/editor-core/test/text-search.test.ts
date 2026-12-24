@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runAgentCommand } from "../src/agent";
 import { holdCommands } from "../src/held-commands";
 import { createSearchCommands } from "../src/search";
@@ -31,7 +31,13 @@ const createApi = (matches: (boolean | "Absatzende")[]) => {
     asc_GetErrorForReplaceString: (text: string) => (text.includes("^#") ? "^#" : null),
     CoAuthoringApi: { askLock: () => {} },
     isLongAction: () => false,
-    WordControl: { m_oLogicDocument: { SearchEngine, History: { Points: [point], Index: 0 } } },
+    WordControl: {
+      m_oLogicDocument: {
+        SearchEngine,
+        Search: () => ({ Count: matches.length }),
+        History: { Points: [point], Index: 0 },
+      },
+    },
   };
 };
 
@@ -72,6 +78,19 @@ describe("search in a text document", () => {
     expect(held.later).toEqual([]);
     held.isWaiting = false;
     expect(await replaceText()).toMatchObject({ ok: true, text: "1-mal ersetzt." });
+  });
+
+  it("leaves the person's cursor alone when an assistant replaces", async () => {
+    const api = createApi([true]);
+    const find = vi.spyOn(api, "asc_findText");
+    const search = createTextSearchCommands(api, settings, () => {});
+    const command = { type: "replaceText", search: "Alt", replace: "Neu", matchCase: true } as const;
+    expect(await runAgentCommand({ runBuilder: async () => undefined, search }, "word", command)).toEqual({
+      ok: true,
+      text: "1-mal ersetzt.",
+    });
+    // Sie wählt den Treffer aus, und was die Person weitertippt, überschriebe den neuen Text.
+    expect(find).not.toHaveBeenCalled();
   });
 
   it("names the sign the engine can only search for", () => {
