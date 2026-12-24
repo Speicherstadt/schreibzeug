@@ -49,6 +49,26 @@ const fail = (error: AuthError): never => {
   throw new Error(accountMessage(error), { cause: error.code });
 };
 
+/**
+ * Warum ein neues Passwort nicht bestätigt ist. Kam keine Antwort vom Server (die Verbindung riss ab, oder ein
+ * Proxy antwortete für ihn mit 502 bis 504), kann es trotzdem schon gelten. War der Browser beim Absenden
+ * offline, ging nichts hinaus.
+ */
+export const passwordFailure = (error: AuthError | null, online: boolean): string => {
+  const answered = error !== null && (error.status <= 500 || Boolean(error.code));
+  if (answered) return accountMessage(error);
+  return online ? m.account_password_unsure() : m.client_unreachable();
+};
+
+/** Sendet ein neues Passwort; ohne Antwort wirft Better Auths Client den TypeError von `fetch`. */
+const setPassword = async (send: () => Promise<{ error: AuthError | null }>) => {
+  const online = navigator.onLine;
+  const { error } = await send().catch((failure: unknown) => {
+    throw failure instanceof TypeError ? new Error(passwordFailure(null, online)) : failure;
+  });
+  if (error) throw new Error(passwordFailure(error, online), { cause: error.code });
+};
+
 /** Ob eine Konto-Anfrage am falschen aktuellen Passwort scheiterte (nicht am Limit oder am Netz). */
 export const isWrongPassword = (error: unknown): boolean =>
   error instanceof Error && error.cause === "INVALID_PASSWORD";
@@ -140,16 +160,14 @@ export const createAccount = (baseUrl: string) => {
      * (apps/server src/auth/auth.ts) und gibt diesem ein neues Sitzungs-Cookie.
      */
     changePassword: async (input: { currentPassword: string; newPassword: string }) => {
-      const { error } = await client.changePassword(input);
-      if (error) fail(error);
+      await setPassword(() => client.changePassword(input));
     },
     /**
      * Setzt ein neues Passwort mit einem Link, den ein Admin erzeugt hat (apps/server
      * src/accounts/reset-links.ts); der Link gilt einmal, danach ist das Konto überall abgemeldet.
      */
     resetPassword: async (input: { token: string; newPassword: string }) => {
-      const { error } = await client.resetPassword(input);
-      if (error) fail(error);
+      await setPassword(() => client.resetPassword(input));
     },
     signOut: async () => {
       const { error } = await client.signOut();
