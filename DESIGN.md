@@ -30,11 +30,11 @@ dringende Warnungen (kaum noch Platz) nur `--danger`, für andere Warnungen, die
 | --- | --- |
 | `--background`, `--muted` | Seite, ruhige Flächen und Hover |
 | `--foreground`, `--muted-foreground` | Inhalt und Nebentext |
-| `--border` | Linien und Rahmen |
+| `--border` | Linien, Rahmen und die Spur des Speicherbalkens |
 | `--input` | Rand von Feldern, mindestens 3:1 auf `--background` und `--muted` |
 | `--primary`, `--primary-foreground` | Hauptaktion und Text darauf |
 | `--danger`, `--danger-muted` | Fehlermeldungen, ungültige Felder, zerstörende Aktionen und dringende Warnungen (Hinweis auf wenig Platz, Speicherbalken ab 95 %); `--danger-muted` als Fläche dieses Hinweises |
-| `--warning` | Übrige Warnungen, die nichts aufhalten, als Text und als Balken (Speicherbalken ab 80 %, seine Spur ist `--border`) |
+| `--warning` | Übrige Warnungen, die nichts aufhalten, als Text und als Balken (Speicherbalken ab 80 %) |
 | `--docx` / `--docx-muted` | Dokument-Badge (`.docx`, `.odt`, Blau) |
 | `--xlsx` / `--xlsx-muted` | Tabellen-Badge (`.xlsx`, `.ods`, `.csv`, Grün) |
 | `--pptx` / `--pptx-muted` | Präsentations-Badge (`.pptx`, `.odp`, Orange) |
