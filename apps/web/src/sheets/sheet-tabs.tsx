@@ -23,15 +23,21 @@ const TabList = ({
   onRename,
 }: Pick<SheetTabsProps, "sheets" | "active" | "commands"> & { onRename: () => void }) => {
   const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
+  const bar = useRef<HTMLDivElement>(null);
   const selected = useRef<HTMLButtonElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderes Blatt oder andere Reiter davor
+  // Nur die Leiste scrollen: `scrollIntoView` bewegte in einem niedrigen Fenster auch die Seite.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderes Blatt, ein anderer Name oder andere Reiter
   useEffect(() => {
-    selected.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [active, visible.length]);
+    const [view, tab] = [bar.current?.getBoundingClientRect(), selected.current?.getBoundingClientRect()];
+    if (!bar.current || !view || !tab) return;
+    if (tab.left < view.left) bar.current.scrollLeft += Math.floor(tab.left - view.left);
+    else if (tab.right > view.right) bar.current.scrollLeft += Math.ceil(tab.right - view.right);
+  }, [active, sheets[active]?.name, visible.length]);
 
   // Nur die Reiter scrollen: Eine scrollende Leiste schnitte das Menü daneben ab.
   return (
     <div
+      ref={bar}
       role="tablist"
       aria-label={m.sheet_tabs_tabs()}
       className="flex min-w-0 items-center gap-0.5 overflow-x-auto"

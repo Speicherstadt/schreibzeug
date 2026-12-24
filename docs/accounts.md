@@ -145,8 +145,8 @@ as they come.
 
 A viewer, and anyone looking at an [older version](files.md#looking-at-a-version), can still read the
 comments and every sheet that is not hidden: the comments panel lists the comments and their replies and
-leads to their places, without the fields and buttons that change them; the sheet tabs switch between the
-sheets, without adding, renaming or deleting.
+leads to their places (in a spreadsheet not for resolved ones), without the fields and buttons that change
+them; the sheet tabs switch between the sheets, without adding, renaming or deleting.
 
 ## Sign-up { #sign-up }
 
