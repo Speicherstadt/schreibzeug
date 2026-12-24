@@ -22,8 +22,19 @@ const comments = (page: Page) => page.getByRole("complementary");
 const card = (page: Page) => comments(page).getByRole("article");
 const cardAction = (page: Page, name: string) => card(page).getByRole("button", { name, exact: true });
 
-/** formular.pdf mit der Notiz „Frage“, oder mit einem Textfeld, an dem sie hängt, und zwei Antworten. */
-const askAndAnswer = async (page: Page, testInfo: TestInfo, on: "page" | "text box") => {
+/** Notiz und Antworten, wie die Karte sie zeigt, ohne ihr „Erledigt“. */
+const cardTexts = (page: Page) =>
+  card(page)
+    .locator("p")
+    .filter({ hasNotText: /^Erledigt$/ });
+
+/** formular.pdf mit der Notiz „Frage“, oder mit einem Textfeld, an dem sie hängt, und Antworten darauf. */
+const askAndAnswer = async (
+  page: Page,
+  testInfo: TestInfo,
+  on: "page" | "text box",
+  answers = ["Antwort 1", "Antwort 2"],
+) => {
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   await upload(page, formular, "formular.pdf");
@@ -32,7 +43,7 @@ const askAndAnswer = async (page: Page, testInfo: TestInfo, on: "page" | "text b
   await tool(page, "Notiz").click();
   await page.getByLabel("Notiz zur Seite").fill("Frage");
   await comments(page).getByRole("button", { name: "Kommentieren", exact: true }).click();
-  for (const answer of ["Antwort 1", "Antwort 2"]) {
+  for (const answer of answers) {
     await card(page).getByRole("textbox").fill(answer);
     await cardAction(page, "Antworten").click();
     await expect(card(page).getByText(answer, { exact: true })).toBeVisible();
@@ -74,7 +85,7 @@ for (const on of ["page", "text box"] as const)
     await save(page);
     await reopen(page, errors);
     await expect(card(page)).toHaveAttribute("data-resolved", "true");
-    await expect(card(page).locator("p")).toHaveText(THREAD);
+    await expect(cardTexts(page)).toHaveText(THREAD);
 
     // Auch in der wieder geöffneten Datei: noch eine Antwort, und die Notiz ist wieder offen.
     await cardAction(page, "Wieder öffnen").click();
@@ -87,3 +98,23 @@ for (const on of ["page", "text box"] as const)
     await expect(card(page)).toHaveAttribute("data-resolved", "false");
     expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
   });
+
+test("a note without answers keeps its text once, however often it is resolved and reopened", async ({
+  page,
+}, testInfo) => {
+  const { errors, fileId } = await askAndAnswer(page, testInfo, "page", []);
+  for (const [name, resolved] of [
+    ["Als erledigt markieren", "true"],
+    ["Wieder öffnen", "false"],
+    ["Als erledigt markieren", "true"],
+  ] as const) {
+    await cardAction(page, name).click();
+    await expect(card(page)).toHaveAttribute("data-resolved", resolved);
+    await save(page);
+    expect(await storedNotes(page, fileId)).toEqual(["Frage"]);
+  }
+  await reopen(page, errors);
+  await expect(card(page)).toHaveAttribute("data-resolved", "true");
+  await expect(cardTexts(page)).toHaveText(["Frage"]);
+  expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+});
