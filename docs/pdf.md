@@ -261,7 +261,7 @@ keeping the new one; “Sign and finish” sends the strokes and keeps the dialo
 until the server has them, with the reason if it refuses; while they are on their way it cannot be
 closed, since the server sets the signature all the same. After 30 seconds without an answer it can,
 and says that reloading the page shows whether it was signed; until the answer comes the page sends no
-second one. On a phone the pad is narrower but keeps
+second one, and a refusal that comes late is shown on the page. On a phone the pad is narrower but keeps
 its proportion, so the signature lands in the PDF as drawn; a page button there scrolls to the PDF.
 “Decline …” asks for an optional reason, says
 that the request then ends for everyone, and stays open with the reason until the server has it.

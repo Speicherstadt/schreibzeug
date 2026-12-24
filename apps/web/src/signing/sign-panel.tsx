@@ -58,12 +58,31 @@ const useSign = (token: string, onSigned: () => void) => {
   return { sign, overdue, start };
 };
 
+/**
+ * Der Stand auf der Seite, wenn der Dialog vor der Antwort zuging: dass sie fehlt, und lehnt der Server doch
+ * noch ab, warum; sonst verschwände der Hinweis ohne ein Wort. Bei offenem Dialog steht beides dort. Die
+ * Live-Region bleibt immer da, sonst sagte ein Screenreader den Text nicht an (WCAG 4.1.3).
+ */
+const LateAnswer = ({ overdue, failure }: { overdue: boolean; failure: string | null }) => (
+  <>
+    <p role="status" className="m-0 text-sm empty:sr-only">
+      {overdue ? m.sign_page_no_answer() : ""}
+    </p>
+    {failure && (
+      <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        {failure}
+      </p>
+    )}
+  </>
+);
+
 /** Was die Person liest und tut: wer bittet, ihre Seiten, Unterschreiben oder Ablehnen, die Stufe. */
 export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: SignPanelProps) => {
   const { signing: api } = useFiles();
   const [dialog, setDialog] = useState<"sign" | "decline" | null>(null);
   const hint = useId();
   const { sign, overdue, start } = useSign(token, onSigned);
+  const failure = sign.error ? messageOf(sign.error) : null;
   // An der Mutation, nicht an `mutate`: Schließt die Person den Dialog, während die Ablehnung
   // unterwegs ist, hängt `reset()` sie ab, doch der Server lehnt trotzdem ab.
   const decline = useMutation({
@@ -144,9 +163,7 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         <Button variant="outline" disabled={busy} onClick={() => setDialog("decline")}>
           {m.sign_page_decline()}
         </Button>
-        <p role="status" className="m-0 text-sm empty:sr-only">
-          {overdue && dialog === null ? m.sign_page_no_answer() : ""}
-        </p>
+        <LateAnswer overdue={overdue && !dialog} failure={dialog ? null : failure} />
       </div>
       <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.sign_page_level()}</p>
       <SignatureDialog
@@ -163,7 +180,7 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         remember={false}
         pending={sign.isPending}
         overdue={overdue}
-        failure={sign.error ? messageOf(sign.error) : null}
+        failure={failure}
       />
       <DeclineDialog
         open={dialog === "decline"}
