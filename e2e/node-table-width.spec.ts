@@ -111,6 +111,21 @@ test("each cell stands under the head of its column, however wide the list", asy
     await expect(cells, `${width} px`).toHaveCount(row.length);
     for (const [at, name] of row.entries()) await expect(cells.nth(at)).toHaveAccessibleName(name);
   }
+  // Genau vor und an jeder Breite, an der eine Spalte dazukommt: ohne und mit Seitenleiste.
+  for (const [width, columns] of [
+    [575, 2],
+    [576, 3],
+    [671, 3],
+    [672, 4],
+    [815, 2],
+    [816, 3],
+    [911, 3],
+    [912, 4],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole("columnheader"), `Köpfe, ${width} px`).toHaveCount(columns);
+    await expect(cells, `Zellen, ${width} px`).toHaveCount(columns);
+  }
 });
 
 test("with letters twice as large on a phone the name can still be read and opened", async ({
@@ -124,4 +139,21 @@ test("with letters twice as large on a phone the name can still be read and open
   await expect.poll(() => visibleShare(page)).toBeGreaterThan(0.5);
   await page.getByRole("link", { name: NAME }).click();
   await expect(page).toHaveURL(/\/edit\//);
+});
+
+test("with larger letters on a small phone the buttons of a row stand one below the other", async ({
+  page,
+}, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await upload(page, helloDocx, NAME);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.addStyleTag({ content: "html { font-size: 125% }" });
+  const buttons = page.locator("tr[data-id]").getByRole("button");
+  await expect(buttons).toHaveCount(2);
+  const stacked = async () => {
+    const [share, menu] = [await buttons.nth(0).boundingBox(), await buttons.nth(1).boundingBox()];
+    return Boolean(share && menu && menu.y >= share.y + share.height);
+  };
+  await expect.poll(stacked).toBe(true);
 });
