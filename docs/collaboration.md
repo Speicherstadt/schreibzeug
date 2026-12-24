@@ -188,8 +188,8 @@ In a presentation, letters and Backspace get through in the last two cases
 (`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not.
 
 `packages/editor-core/src/held-input.ts` holds the input back at the engine's hidden input and hands it
-over afterwards in the same order: keys as keys, text as text. The browser still
-decides which text a key writes, so keyboard layouts, input methods and on-screen keyboards keep
+over afterwards in the same order: keys as keys, text as text. The browser still decides which text a key
+writes, so keyboard layouts, input methods and on-screen keyboards keep
 working. Whatever would move the selection waits its turn as well, or the text would end up at another
 place or replace what is selected: clicks and taps (`held-presses.ts`), a search, and commands such as
 “Select all”, “Next change” or “Edit header” (`held-commands.ts`). A swipe and a right click are ignored
@@ -198,11 +198,25 @@ the person has gone on to another field, the focus stays there.
 
 A text document holds the global lock in “Final”, “Original” and the preview of a mail merge, too, without
 asking the relay, until the person leaves them; nothing is held there. When the connection is lost or the
-engine only shows the document, as after a failure, what waited is dropped.
+engine only shows the document, as [after a failure](#when-an-engine-fails), what waited is dropped and is
+not in the copy to download either.
 
 Cutting and pasting are dropped meanwhile, as the engine does: both depend on the clipboard at the moment of
 the key, and handed over later they could bring its old content into the document. Copying takes its turn;
 if the browser refuses it by then, nothing is copied.
+
+## When an engine fails { #when-an-engine-fails }
+
+After an error it did not catch, an engine leaves the session on its own
+([The editing engine](engine.md#when-the-engine-fails)): it takes no more changes from the others and
+sends none, while its WebSocket stays open and `session-progress.ts` keeps counting the others'
+changes as seen. That editor therefore saves nothing any more. The others go on and save as usual.
+The relay still counts the person as taking part until they reload or leave, so a cell range or a
+slide object their engine had locked stays locked for the others until then.
+What the relay already had is in the log, so it is there again after “Reload”, and the editor opened
+then saves it. If the person leaves instead and nobody who may edit is in the session, nobody saves
+it: once the last viewer has left too, the log waits an hour ([Saving](#saving)), in the desktop app
+only as long as the app runs. What had not reached the relay is only in the copy the person can download.
 
 ## Saving { #saving }
 
@@ -386,3 +400,6 @@ name above their cursor, even after the 1.5 seconds after which the engine would
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
 an input method, the clipboard, undo, clicks, a search, commands that move the selection, a phone,
 another field, and an engine that fails; in a presentation, keys and “Select all”.
+
+`e2e/engine-failure.spec.ts` lets one person's engine fail: what the other types afterwards stays in
+the newest version, and every editor shows the notice, gives the copy and opens the file again.
