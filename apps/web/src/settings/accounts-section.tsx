@@ -85,7 +85,7 @@ const activeAdmins = (list: ManagedAccount[]): number =>
 
 const Failure = ({ error }: { error: Error | null }) =>
   error && (
-    <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+    <p role="alert" className="m-0 text-sm text-[var(--danger)]">
       {messageOf(error)}
     </p>
   );

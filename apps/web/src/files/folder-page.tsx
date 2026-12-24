@@ -65,7 +65,7 @@ const Breadcrumb = ({
 const UploadFailures = ({ failures, onDismiss }: { failures: string[]; onDismiss: () => void }) => (
   <div
     role="alert"
-    className="flex items-start justify-between gap-3 rounded-md border border-red-300 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:text-red-300"
+    className="flex items-start justify-between gap-3 rounded-md border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]"
   >
     <ul className="m-0 list-none p-0">
       {failures.map((failure) => (

@@ -51,7 +51,7 @@ export const VersionBar = ({ file, number }: { file: FileNode; number: number })
         {author && <span className="text-[var(--muted-foreground)]"> · {author}</span>}
       </p>
       {restore.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(restore.error)}
         </p>
       )}

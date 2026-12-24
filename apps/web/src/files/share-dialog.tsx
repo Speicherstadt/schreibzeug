@@ -85,7 +85,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
             }}
             aria-invalid={error !== null}
             aria-describedby={error ? "share-error" : undefined}
-            className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-red-500"
+            className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-[var(--danger)]"
           />
         </label>
         <div className="flex gap-2">
@@ -95,14 +95,14 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
           </Button>
         </div>
         {error && (
-          <p id="share-error" role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+          <p id="share-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
             {error}
           </p>
         )}
       </form>
 
       {shares.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(shares.error)}
         </p>
       )}

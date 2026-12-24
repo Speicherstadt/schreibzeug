@@ -69,7 +69,7 @@ export const TableMessages = ({
       <div
         key={failure.id}
         role="alert"
-        className="flex items-start justify-between gap-3 rounded-md border border-red-300 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:text-red-300"
+        className="flex items-start justify-between gap-3 rounded-md border border-[var(--danger)] px-3 py-2 text-sm text-[var(--danger)]"
       >
         <span className="min-w-0">{failure.text}</span>
         <Button variant="ghost" className={`shrink-0 ${TOUCH_SIZE}`} onClick={onDismiss}>

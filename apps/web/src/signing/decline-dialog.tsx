@@ -52,7 +52,7 @@ const DeclineForm = ({
         className="rounded-md border border-[var(--border)] bg-[var(--background)] p-2 text-sm"
       />
       {failure && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}
         </p>
       )}

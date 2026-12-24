@@ -35,7 +35,7 @@ export const ConfirmDialog = ({
         {children && <div className="flex flex-col gap-4 [&_:is(input,select)]:scroll-mb-32">{children}</div>}
         <div className="bottom-0 -mx-5 -mt-2 -mb-5 flex flex-col gap-3 bg-[var(--background)] px-5 pt-2 pb-5 [@media(min-height:23rem)]:sticky">
           {failure && (
-            <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="m-0 text-sm text-[var(--danger)]">
               {failure}
             </p>
           )}

@@ -73,7 +73,6 @@ const Choice = ({
           checked={checked}
           onChange={onSelect}
           aria-describedby={id}
-          className="accent-[var(--foreground)]"
         />
         {label}
       </label>

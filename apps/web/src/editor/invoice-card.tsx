@@ -74,7 +74,7 @@ export const InvoiceCard = ({ embedded }: { embedded: EmbeddedInvoice }) => {
         </span>
       </div>
       {!invoice.ok && (
-        <p role="alert" className="m-0 text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-[var(--danger)]">
           {m.invoice_card_unreadable({ error: invoice.error })}
         </p>
       )}
