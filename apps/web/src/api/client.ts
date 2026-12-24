@@ -88,11 +88,17 @@ export const ownFailure = (text: string): OwnFailure =>
 
 const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof Error && "own" in value;
 
+/** So beginnt es in Chromium, Firefox und Safari, wenn `fetch` oder ein Modul keine Antwort bekommt. */
+const UNANSWERED = /^(Failed to fetch|NetworkError|Load failed|error loading|Importing a module)/;
+
 /**
- * `fetch` ohne Antwort. Am Namen erkannt: Lädt der Rahmen der Engine etwas nach, ist sein TypeError hier
- * keine Instanz von `TypeError`.
+ * Eine Anfrage ohne Antwort, kein Programmfehler; beide sind ein TypeError. Am Namen erkannt: Lädt der Rahmen
+ * der Engine etwas nach, ist sein TypeError hier keine Instanz von `TypeError`.
  */
-const isUnanswered = (error: unknown): boolean => (error as Error | null | undefined)?.name === "TypeError";
+const isUnanswered = (error: unknown): boolean => {
+  const { name, message } = (error ?? {}) as Partial<Error>;
+  return name === "TypeError" && UNANSWERED.test(message ?? "");
+};
 
 /**
  * Für einen Schritt in der App, der unterwegs selbst etwas lädt, etwa Schriften für ein PDF: Was der Server

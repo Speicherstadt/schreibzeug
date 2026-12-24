@@ -6,7 +6,7 @@ import { messageOf, ownFailure } from "../api/client";
 import { useFiles } from "../api/context";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
-import { useLostAnswer } from "../signing/lost-answer";
+import { isLost } from "../signing/lost-answer";
 import { MIME } from "./opened-file";
 import { type Announcement, type Prepared, RequestDialog } from "./signature-request-dialog";
 import type { RequestInput } from "./signature-request-form";
@@ -65,10 +65,14 @@ export const useSignatureRequests = ({
   const prepare = usePrepare({ fileId, unsaved, save });
   const create = useCreate({
     fileId,
+    prepared,
     onStart: () => setNotice(null),
-    onCreated: async () => {
-      setPrepared(null);
-      setNotice(m.signature_request_dialog_created());
+    onCreated: async (inForm) => {
+      // Neben einem neuen Formular hieße „angelegt“, dieses sei es; die Liste zeigt den Vorgang danach.
+      if (inForm) {
+        setPrepared(null);
+        setNotice(m.signature_request_dialog_created());
+      }
       await refresh();
     },
     onFailed: refreshAfterFailure,
@@ -96,9 +100,16 @@ export const useSignatureRequests = ({
   // Der Fehler der Liste gehört nicht ins Formular und pausiert, solange ein Schritt läuft: Scheitert auch
   // der, wird die Meldung neu eingehängt und angesagt, obwohl ihr Text derselbe ist.
   const listError = prepared || steps.some((step) => step.isPending) ? null : requests.error;
-  const failure = prepare.error ?? cancel.error ?? download.error ?? listError;
   // Im Formular steht nur, was es selbst betrifft; der Rest steht in der Liste, sobald man zurück ist.
-  const shownFailure = create.failure ?? (failure && !prepared ? messageOf(failure) : null);
+  const failure = prepared
+    ? create.failure
+    : (firstFailure([
+        [prepare.error],
+        [cancel.error, m.signature_request_dialog_cancel_failed],
+        [download.error, m.signature_request_dialog_download_failed],
+      ]) ??
+      create.failure ??
+      (listError && messageOf(listError)));
   return {
     // Jedes Öffnen fragt neu: Inzwischen kann jemand unterschrieben haben.
     open: () => {
@@ -113,14 +124,12 @@ export const useSignatureRequests = ({
         requests={requests.data ?? null}
         prepared={prepared}
         preparing={prepare.isPending}
-        creating={create.isPending}
-        failure={shownFailure}
+        creating={create.sending}
+        failure={failure}
         notice={notice}
         editor={editor}
         onStart={() => {
           clearStand();
-          // Ein Vorgang, der noch angelegt wird, sperrte sonst das neue Formular.
-          create.reset();
           // Am Aufruf, nicht an der Mutation: Ist der Dialog zu (`reset`), öffnet sich das Formular nicht mehr.
           prepare.mutate(undefined, { onSuccess: setPrepared });
         }}
@@ -145,6 +154,16 @@ export const useSignatureRequests = ({
       />
     ),
   };
+};
+
+/**
+ * Die erste Meldung, mit dem Schritt davor, wo daneben schon ein anderer gelungen sein kann: „nicht
+ * erreichbar“ allein bezöge man sonst auf den.
+ */
+const firstFailure = (steps: [Error | null, ((input: { reason: string }) => string)?][]): string | null => {
+  const [error, say] = steps.find(([failed]) => failed) ?? [];
+  if (!error) return null;
+  return say ? say({ reason: messageOf(error) }) : messageOf(error);
 };
 
 /** Die Vorgänge der Datei, solange der Dialog offen ist. */
@@ -236,30 +255,43 @@ const useCancel = ({
   return { ...cancel, error: done ? null : cancel.error };
 };
 
-/** Legt einen Vorgang an, aus einem Formular nur einen, wie oft man auch klickt. */
+/**
+ * Legt einen Vorgang an, aus einem Formular nur einen, wie oft man auch klickt. Ist beim Senden schon ein
+ * anderes Formular offen (`prepared`), sperrt und schließt die Antwort es nicht.
+ */
 const useCreate = ({
   fileId,
+  prepared,
   onStart,
   onCreated,
   onFailed,
 }: {
   fileId: string | undefined;
+  prepared: Prepared | null;
   onStart: () => void;
-  onCreated: () => Promise<void>;
+  /** `inForm`: Das Formular dieses Vorgangs ist noch offen, oder keines. */
+  onCreated: (inForm: boolean) => Promise<void>;
   onFailed: () => void;
 }) => {
   const { signatureRequests: api } = useFiles();
   const queryClient = useQueryClient();
-  // Ein zweiter Versuch legte einen zweiten Vorgang mit eigenen Links an: erst in der Liste nachsehen.
-  const { sending, messageFor } = useLostAnswer(m.signature_request_dialog_create_lost);
+  // Das Formular, bei dem eine Antwort verloren ging: Ein zweiter Versuch legte einen zweiten Vorgang mit
+  // eigenen Links an, also erst in der Liste nachsehen.
+  const [unsure, setUnsure] = useState<Prepared | null>(null);
+  const shown = useRef(prepared);
+  useEffect(() => {
+    shown.current = prepared;
+  }, [prepared]);
   const create = useMutation({
-    ...sending,
     mutationKey: CREATE_KEY,
     mutationFn: ({ input, prepared: { version } }: Creation) =>
       api.create(fileId ?? "", { ...input, version }),
-    onSuccess: onCreated,
+    networkMode: OFFLINE_FAILS,
+    onMutate: () => navigator.onLine,
+    onSuccess: (_created, creation) =>
+      onCreated(shown.current === null || shown.current === creation.prepared),
     onError: (error, creation, online) => {
-      sending.onError(error, creation, online);
+      if (online && isLost(error)) setUnsure(creation.prepared);
       onFailed();
     },
   });
@@ -273,7 +305,17 @@ const useCreate = ({
     onStart();
     create.mutate(creation);
   };
-  return { ...create, failure: create.error ? messageFor(create.error) : null, start };
+  const from = create.variables?.prepared;
+  const lost = create.error && unsure === from && isLost(create.error);
+  const message = lost ? m.signature_request_dialog_create_lost() : create.error && messageOf(create.error);
+  return {
+    ...create,
+    /** Ob das offene Formular gerade gesendet wird. */
+    sending: create.isPending && from === prepared,
+    /** Im Formular nur, was aus ihm kam. */
+    failure: prepared === null || from === prepared ? message : null,
+    start,
+  };
 };
 
 /**
