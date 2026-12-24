@@ -1,0 +1,220 @@
+import { join } from "node:path";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import {
+  collectErrors,
+  createFile,
+  expectEditorReady,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedXml,
+  upload,
+} from "./app";
+
+/**
+ * Wohin der Tastaturfokus nach Menüs und Werkzeugleiste geht (WCAG 2.2, 2.4.3; #285): mit der Maus
+ * bedient ins Dokument, mit der Tastatur zurück auf den Knopf. Suchleiste und Dialoge: focus.spec.ts.
+ */
+
+const testFile = (name: string) => join(import.meta.dirname, "../test-files", name);
+
+const frame = (page: Page) => page.getByTestId("engine-frame");
+const engineInput = (page: Page) => page.frameLocator('[data-testid="engine-frame"]').locator("#area_id");
+const tool = (page: Page, name: string) =>
+  page.getByRole("toolbar").first().getByRole("button", { name, exact: true });
+const contextMenu = (page: Page) => page.getByRole("menu", { name: "Kontextmenü" });
+const menuTitle = (page: Page, name: string) =>
+  page.getByRole("menubar").getByRole("menuitem", { name, exact: true });
+
+/** Eine Datei aus test-files/ im Editor, der Klick ins Dokument schon getan. */
+const open = async (page: Page, testInfo: TestInfo, name: string): Promise<string> => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, testFile(name), name);
+  await openDocument(page, name, errors);
+  await frame(page).click({ position: { x: 640, y: 210 } });
+  return openFileId(page);
+};
+
+const rightClick = async (page: Page) => {
+  await frame(page).click({ position: { x: 500, y: 210 }, button: "right" });
+  await expect(contextMenu(page)).toBeVisible();
+};
+
+const expectTypingInDocument = async (page: Page, fileId: string, text = "neu wort") => {
+  await expect(engineInput(page)).toBeFocused();
+  await page.keyboard.type(text);
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+  await save(page);
+  expect(await storedXml(page, fileId)).toContain(text);
+};
+
+test.describe("the context menu", () => {
+  test("leads back into the text after Escape", async ({ page }, testInfo) => {
+    const fileId = await open(page, testInfo, "hello.docx");
+    await rightClick(page);
+    await page.keyboard.press("Escape");
+    await expect(contextMenu(page)).toHaveCount(0);
+    await expectTypingInDocument(page, fileId);
+  });
+
+  test("leads back into the text after an entry, but stays in a dialog it opened", async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo, "hello.docx");
+    await rightClick(page);
+    await contextMenu(page).getByRole("menuitem", { name: "Alles auswählen" }).click();
+    await expect(engineInput(page)).toBeFocused();
+
+    await rightClick(page);
+    await contextMenu(page).getByRole("menuitem", { name: "Link" }).first().click();
+    const address = page.getByRole("dialog").getByLabel("Adresse");
+    await expect(address).toBeVisible();
+    await page.keyboard.type("example.org");
+    await expect(address).toHaveValue("example.org");
+    await page.keyboard.press("Escape");
+    await expect(engineInput(page)).toBeFocused();
+
+    await rightClick(page);
+    await contextMenu(page).getByRole("menuitem", { name: "Kommentar" }).click();
+    await expect(page.getByRole("complementary").getByRole("textbox")).toBeFocused();
+  });
+
+  for (const name of ["preise.xlsx", "formular.pdf"])
+    test(`leads back into ${name} after Escape and after copying`, async ({ page }, testInfo) => {
+      await open(page, testInfo, name);
+      await rightClick(page);
+      await page.keyboard.press("Escape");
+      await expect(engineInput(page)).toBeFocused();
+      await rightClick(page);
+      await contextMenu(page).getByRole("menuitem", { name: "Kopieren" }).click();
+      await expect(contextMenu(page)).toHaveCount(0);
+      await expect(engineInput(page)).toBeFocused();
+    });
+});
+
+test.describe("with the mouse, typing goes on in the document", () => {
+  test("after a button of the toolbar, which the space bar does not press again", async ({
+    page,
+  }, testInfo) => {
+    const fileId = await open(page, testInfo, "hello.docx");
+    await tool(page, "Fett").click();
+    await expectTypingInDocument(page, fileId);
+    await expect(tool(page, "Fett")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("after the colours, the table and the spacing, picked or left with Escape", async ({
+    page,
+  }, testInfo) => {
+    const fileId = await open(page, testInfo, "hello.docx");
+    await tool(page, "Schriftfarbe").click();
+    await page
+      .getByRole("group", { name: "Schriftfarben" })
+      .getByRole("button", { name: "Rot", exact: true })
+      .click();
+    await expect(engineInput(page)).toBeFocused();
+    await tool(page, "Schriftfarbe").click();
+    await page.keyboard.press("Escape");
+    await expect(engineInput(page)).toBeFocused();
+    await tool(page, "Zeilenabstand und Einzug").click();
+    await page.getByRole("menuitem", { name: /vergrößern/ }).click();
+    await expect(engineInput(page)).toBeFocused();
+    await tool(page, "Tabelle").click();
+    await page.keyboard.press("Escape");
+    await expect(engineInput(page)).toBeFocused();
+    await tool(page, "Tabelle").click();
+    await page.getByRole("button", { name: "Tabelle 2 × 2" }).click();
+    await expectTypingInDocument(page, fileId);
+  });
+
+  test("after an entry of the menu bar and after leaving it with Escape", async ({ page }, testInfo) => {
+    const fileId = await open(page, testInfo, "hello.docx");
+    await menuTitle(page, "Format").click();
+    await page.keyboard.press("Escape");
+    await expect(engineInput(page)).toBeFocused();
+    await menuTitle(page, "Format").click();
+    await page.getByRole("menuitemcheckbox", { name: /^Fett/ }).click();
+    await expectTypingInDocument(page, fileId);
+  });
+
+  test("in a presentation, after a layout", async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await createFile(page, "Präsentation", "Folien");
+    await expectEditorReady(page, errors);
+    await tool(page, "Neue Folie").click();
+    await page.getByRole("menu", { name: "Neue Folie" }).getByRole("menuitem").first().click();
+    await expect(page.getByTestId("slide-position")).toContainText("2");
+    await expect(engineInput(page)).toBeFocused();
+  });
+
+  test("in a spreadsheet, after sorting", async ({ page }, testInfo) => {
+    await open(page, testInfo, "preise.xlsx");
+    await tool(page, "Sortieren").click();
+    await page.getByRole("menuitem", { name: /^Aufsteigend/ }).click();
+    await expect(engineInput(page)).toBeFocused();
+  });
+});
+
+test("with the keyboard, the focus goes back to the button", async ({ page }, testInfo) => {
+  await open(page, testInfo, "hello.docx");
+  await page.keyboard.press("F6");
+  await expect(menuTitle(page, "Datei")).toBeFocused();
+  // Rechts durch die offenen Menüs: zurück geht es auf das, aus dem gewählt wurde.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(menuTitle(page, "Ansicht")).toBeFocused();
+
+  await page.keyboard.press("F6");
+  const color = tool(page, "Schriftfarbe");
+  for (let i = 0; i < 20 && !(await color.evaluate((button) => button === document.activeElement)); i++)
+    await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("group", { name: "Schriftfarben" })).toHaveCount(0);
+  await expect(color).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect(color).not.toBeFocused();
+  await expect(page.getByRole("toolbar").first().locator("button:focus")).toHaveCount(1);
+});
+
+test("a font picked with the mouse leads into the document, one picked with the keyboard stays", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo, "hello.docx");
+  const font = page.getByRole("toolbar").first().getByLabel("Schriftart", { exact: true });
+  await font.click();
+  // Die Liste des Browsers ist kein Teil der Seite: Playwright wählt für die Maus.
+  await font.selectOption({ index: 2 });
+  await expect(engineInput(page)).toBeFocused();
+  await font.focus();
+  await page.keyboard.press("ArrowDown");
+  await font.selectOption({ index: 3 });
+  await expect(font).toBeFocused();
+});
+
+for (const { keys, field } of [
+  { keys: "Control+f", field: "Suchen" },
+  { keys: "Control+h", field: "Suchen" },
+])
+  test(`${keys} with the search bar open goes back to the search, with its text selected`, async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo, "hello.docx");
+    const input = page.getByRole("search").getByLabel(field, { exact: true });
+    await page.keyboard.press(keys);
+    await input.fill("Hallo");
+    await frame(page).click({ position: { x: 640, y: 210 } });
+    await expect(engineInput(page)).toBeFocused();
+    await page.keyboard.press(keys);
+    await expect(input).toBeFocused();
+    await page.keyboard.type("Schreib");
+    await expect(input).toHaveValue("Schreib");
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
+  });
