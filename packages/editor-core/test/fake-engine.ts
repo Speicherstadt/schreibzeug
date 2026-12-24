@@ -29,6 +29,8 @@ export type FakeApi = WordEngineApi & {
   emit: <N extends WordEventName>(name: N, ...args: WordEventArgs[N]) => void;
   nativeFile: string;
   modified: boolean;
+  /** Whether the engine has changes it has not sent (common/apiBase.js _haveChanges). */
+  unsent: boolean;
   /** The numbering format at the cursor (c_oAscNumberingFormat), or null outside a list. */
   numbering: number | null;
 };
@@ -164,6 +166,7 @@ export const createFakeEngine = (): FakeEngine => {
         docInfo,
         nativeFile: "DOCY;v5;4;AAAA",
         modified: false,
+        unsent: false,
         numbering: null,
         AddImageUrl: (urls) => {
           calls.push(["AddImageUrl", urls]);
@@ -242,6 +245,9 @@ export const createFakeEngine = (): FakeEngine => {
         AddShapeOnCurrentPage: record(calls, "AddShapeOnCurrentPage"),
         asc_AddPageCount: record(calls, "asc_AddPageCount"),
         asc_resetAllShortcutTypes: record(calls, "asc_resetAllShortcutTypes"),
+        asc_removeShortcuts: record(calls, "asc_removeShortcuts"),
+        getShortcut: () => 0,
+        canEdit: () => true,
         SetMarkerFormat: record(calls, "SetMarkerFormat"),
         SetPaintFormat: record(calls, "SetPaintFormat"),
         get_TextProps: () => ({ get_TextPr: () => ({ get_HighLight: () => ({ r: 255, g: 255, b: 0 }) }) }),
@@ -265,8 +271,10 @@ export const createFakeEngine = (): FakeEngine => {
           return true;
         },
         asc_endFindText: record(calls, "asc_endFindText"),
+        asc_GetErrorForReplaceString: () => null,
+        isLongAction: () => false,
         // common/docscoapi.js getParticipantName, from the relay's participant list.
-        CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : "") },
+        CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
         WordControl: {
           m_oDrawingDocument: {
             ToRendererPart: (noBase64, isPrint) => {
@@ -277,6 +285,9 @@ export const createFakeEngine = (): FakeEngine => {
           m_oLogicDocument: {
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
+            SearchEngine: { Replace: () => true },
+            CollaborativeEditing: { Get_GlobalLock: () => false },
+            History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
           },
           IsReaderMode: () => false,
@@ -348,6 +359,7 @@ export const createFakeEngine = (): FakeEngine => {
         getFocusElement: () => input,
         setSpeechEnabled: record(calls, "setSpeechEnabled"),
         isDocumentModified: () => api.modified,
+        _haveChanges: () => api.unsent,
         asc_setSpellCheck: record(calls, "asc_setSpellCheck"),
         asc_replaceMisspelledWord: record(calls, "asc_replaceMisspelledWord"),
         asc_ignoreMisspelledWord: record(calls, "asc_ignoreMisspelledWord"),
@@ -364,6 +376,7 @@ export const createFakeEngine = (): FakeEngine => {
         SetCollaborativeMarksShowType: record(calls, "SetCollaborativeMarksShowType"),
         asc_setAutoSaveGap: record(calls, "asc_setAutoSaveGap"),
         asc_setViewMode: record(calls, "asc_setViewMode"),
+        asc_setPdfViewer: record(calls, "asc_setPdfViewer"),
         SetUnchangedDocument: () => {
           calls.push(["SetUnchangedDocument"]);
           api.modified = false;
