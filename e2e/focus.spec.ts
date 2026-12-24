@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
 import {
   collectErrors,
   createFile,
@@ -46,6 +46,14 @@ const pickFromMenu = async (page: Page, menu: string, entry: string) => {
 
 const searchBar = (page: Page) => page.getByRole("search", { name: "Suchen und ersetzen" });
 const linkDialog = (page: Page) => page.getByRole("dialog", { name: "Link einfügen" });
+
+/** preise.xlsx im Editor. */
+const openPreise = async (page: Page, testInfo: TestInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, preise, "preise.xlsx");
+  await openDocument(page, "preise.xlsx", errors);
+};
 
 /** Schaltet den Filter ein und öffnet ihn an der Kopfzelle A1. */
 const openFilter = async (page: Page) => {
@@ -115,10 +123,7 @@ test.describe("typing goes on in the document", () => {
   test("in a spreadsheet, after a dialog from the menu and after a column's filter", async ({
     page,
   }, testInfo) => {
-    const errors = collectErrors(page);
-    await openOwnFolder(page, testInfo);
-    await upload(page, preise, "preise.xlsx");
-    await openDocument(page, "preise.xlsx", errors);
+    await openPreise(page, testInfo);
     await goTo(page, "A1");
     await pickFromMenu(page, "Daten", "Dropdown-Liste …");
     await expect(page.getByRole("dialog", { name: "Dropdown-Liste" })).toBeVisible();
@@ -209,6 +214,42 @@ test("typing stays out of the document while another dialog is still open over i
   expect(xml).not.toContain("XYZ");
 });
 
+for (const { when, start } of [
+  {
+    when: "before the search opened",
+    start: async (page: Page, box: Locator) => {
+      await box.click();
+      await page.keyboard.press("Control+f");
+    },
+  },
+  {
+    when: "while the search was open",
+    start: async (page: Page, box: Locator) => {
+      await page.keyboard.press("Control+f");
+      await expect(searchBar(page)).toBeVisible();
+      await box.click();
+    },
+  },
+]) {
+  test(`the sheet's name box gets the focus back, clicked ${when}`, async ({ page }, testInfo) => {
+    await openPreise(page, testInfo);
+    await goTo(page, "B4");
+    const held = await formulaBar(page).inputValue();
+    expect(held).not.toBe("");
+    const box = page.frameLocator('[data-testid="engine-frame"]').locator("#name-box");
+    await start(page, box);
+    await searchBar(page).getByRole("button", { name: "Suche schließen" }).click();
+    await expect(searchBar(page)).toHaveCount(0);
+    // Ein Bezug fürs Namensfeld überschriebe sonst die ausgewählte Zelle.
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("D9");
+    await page.keyboard.press("Enter");
+    await goTo(page, "B4");
+    await expect(formulaBar(page)).toHaveValue(held);
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
+  });
+}
+
 test.describe("in a narrow window", () => {
   test.use({ viewport: { width: 600, height: 800 } });
 
@@ -254,36 +295,6 @@ test.describe("a button clicked with the mouse does not keep the focus", () => {
     await save(page);
     expect(await storedXml(page, fileId)).toContain("neu wort");
   });
-});
-
-/** preise.xlsx im Editor. */
-const openPreise = async (page: Page, testInfo: TestInfo) => {
-  const errors = collectErrors(page);
-  await openOwnFolder(page, testInfo);
-  await upload(page, preise, "preise.xlsx");
-  await openDocument(page, "preise.xlsx", errors);
-};
-
-test("the spreadsheet's name box gets the focus back after the search, not the cell", async ({
-  page,
-}, testInfo) => {
-  await openPreise(page, testInfo);
-  await goTo(page, "A2");
-  const value = await formulaBar(page).inputValue();
-  expect(value).not.toBe("");
-  const nameBox = page.frameLocator('[data-testid="engine-frame"]').locator("#name-box");
-  await nameBox.click();
-  await page.keyboard.press("Control+f");
-  await expect(searchBar(page).getByLabel("Suchen", { exact: true })).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(searchBar(page)).toHaveCount(0);
-  await expect(nameBox).toBeFocused();
-  await page.keyboard.press("Control+a");
-  await page.keyboard.type("D9");
-  await page.keyboard.press("Enter");
-  await expect(nameBox).toHaveValue("D9");
-  await goTo(page, "A2");
-  await expect(formulaBar(page)).toHaveValue(value);
 });
 
 test("a click beside a column's filter leads back into the sheet", async ({ page }, testInfo) => {

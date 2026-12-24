@@ -659,7 +659,7 @@ to the toolbar or back into the document (`focus()`, again the engine's input;
 `src/editor/regions.ts`).
 
 When the search bar or a dialog closes, the focus goes back to where it was: to the element in the frame
-that had it (the engine's input, the spreadsheet's name box), to a button used with the keyboard,
+that had it (the engine's input, or the sheet's name box, where a reference would otherwise overwrite the selected cell), to a button used with the keyboard,
 otherwise into the document through the same `focus()`. A button clicked with the mouse
 (not `:focus-visible`) does not get it back: the space bar would press it again instead of typing.
 web-apps, too, returns to the document after a dialog (`documenteditor/main` `Main.js`, `onEditComplete`).
