@@ -1,16 +1,14 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
-  credentialsFor,
-  expectEditorReady,
+  openAs,
   openDocument,
   openFileId,
   openOwnFolder,
   save,
-  signIn,
   storedDocx,
   upload,
 } from "./app";
@@ -37,15 +35,6 @@ const openPdf = async (page: Page, path: string, name: string) => {
 const openFormular = async (page: Page, testInfo: TestInfo) => {
   await openOwnFolder(page, testInfo);
   await openPdf(page, formular, "formular.pdf");
-};
-
-const openAs = async (browser: Browser, url: string, testInfo: TestInfo): Promise<Page> => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const page = await context.newPage();
-  await signIn(page, credentialsFor(testInfo));
-  await page.goto(url);
-  await expectEditorReady(page, collectErrors(page));
-  return page;
 };
 
 const click = async (page: Page, [x, y]: readonly [number, number]) => {
@@ -101,13 +90,12 @@ test("Strg+C copies the text marked in a form field, and typing goes on", async 
   expect(await storedName(page)).toBe("Anna Berger Test");
 });
 
-test("Strg+X cuts the text marked in a form field, and undo brings it back", async ({ page }, testInfo) => {
+test("Strg+X cuts the text marked in a form field, and Strg+Z brings it back", async ({ page }, testInfo) => {
   await openFormular(page, testInfo);
   await markInField(page, NAME);
   await page.keyboard.press("Control+x");
   await expect.poll(() => clipboard(page)).toBe("Berger");
-  // Der Knopf: Strg+Z nimmt im PDF noch nichts zurück (#221).
-  await tool(page, "Rückgängig").click();
+  await page.keyboard.press("Control+z");
   await expect.poll(async () => (await fieldState(page, "name")).text).toBe("Anna Berger");
   await typeAtEnd(page, NAME, "Anna Berger", "!");
   await save(page);
@@ -166,7 +154,7 @@ test("copying in a field while someone else fills in another keeps both", async 
   browser,
 }, testInfo) => {
   await openFormular(page, testInfo);
-  const other = await openAs(browser, page.url(), testInfo);
+  const { page: other } = await openAs(browser, page.url(), testInfo);
   await page.bringToFront();
   await markInField(page, NAME);
 
@@ -255,7 +243,7 @@ test("a note written after copying a mark reaches the other person and can be un
   browser,
 }, testInfo) => {
   await openMarked(page, testInfo, "Text hervorheben");
-  const other = await openAs(browser, page.url(), testInfo);
+  const { page: other } = await openAs(browser, page.url(), testInfo);
   await other.getByRole("button", { name: "Kommentare", exact: true }).click();
   await page.bringToFront();
   await click(page, [150, 766]);
