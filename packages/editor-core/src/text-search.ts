@@ -1,12 +1,14 @@
 import type { SearchApi, SearchSettings } from "./engine-types";
 import { hasHeldInput } from "./held-commands";
 import { valueIfGranted } from "./lock-answer";
-import { createSearchCommands, type SearchCommands, type SearchQuery } from "./search";
+import { createSearchCommands, type SearchCommands, type SearchQuery, settingsMaker } from "./search";
 
 /** word/Editor/Search/DocumentSearch.js: Suche des Texteditors; `Replace` sagt, ob es den Treffer ersetzt hat. */
 type SearchEngine = { Replace(...args: unknown[]): boolean };
 
 type LogicDocument = {
+  /** Sucht, ohne etwas auszuwählen (word/Editor/Document.js Search). */
+  Search(settings: SearchSettings): { Count: number };
   SearchEngine: SearchEngine;
   /** word/Editor/History.js: Jede Änderung steht als Eintrag im laufenden Punkt. */
   History: { Points: { Items: unknown[] }[]; Index: number };
@@ -20,6 +22,11 @@ type TextSearchApi = SearchApi &
 
 /** Suchen und Ersetzen im Texteditor, das auch sagt, was daraus wurde (agent.ts). */
 export type TextSearchCommands = SearchCommands & {
+  /**
+   * Wie oft der Text vorkommt. Anders als `find` wählt es keinen Treffer aus: Was die Person weitertippt,
+   * überschriebe ihn sonst.
+   */
+  count: (query: SearchQuery) => number;
   /** Ersetzt alle und sagt, wie viele, sobald das gilt: Gesperrte Treffer und Platzhalter bleiben stehen. */
   replaceCounted: (query: SearchQuery, replacement: string) => Promise<number>;
   /** Das erste Zeichen im neuen Text, nach dem sich nur suchen lässt („^#“ ist jede Ziffer); sonst null. */
@@ -65,8 +72,10 @@ export const createTextSearchCommands = (
   noMatches: () => void,
 ): TextSearchCommands => {
   const search = createSearchCommands(api, newSettings, noMatches);
+  const settingsFor = settingsMaker(newSettings);
   return {
     ...search,
+    count: (query) => api.WordControl.m_oLogicDocument.Search(settingsFor(query)).Count,
     replaceCounted: async (query, replacement) => {
       const logicDocument = api.WordControl.m_oLogicDocument;
       const replaceAll = () => search.replaceAll(query, replacement);

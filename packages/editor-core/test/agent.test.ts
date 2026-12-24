@@ -23,8 +23,9 @@ const searching = ({
   replaced?: number;
   calls?: string[];
 }) => ({
-  find: (query: { text: string }) => {
-    calls.push(`find ${query.text}`);
+  find: () => matches,
+  count: (query: { text: string }) => {
+    calls.push(`count ${query.text}`);
     return matches;
   },
   replace: () => false,
@@ -62,7 +63,7 @@ describe("jobs for the open editor", () => {
       ok: true,
       text: "2-mal ersetzt.",
     });
-    expect(calls).toEqual(["find Alt", "replaceAll Neu", "end"]);
+    expect(calls).toEqual(["count Alt", "replaceAll Neu", "end"]);
     expect(builder.scripts).toEqual([]);
     expect(
       (await runAgentCommand({ runBuilder: builder.run, search: search(0) }, "word", command)).text,

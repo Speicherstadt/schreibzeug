@@ -362,6 +362,8 @@ export interface WordEngineApi
     m_oLogicDocument: MailMergeDocument & {
       /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
       RecalculateAllAtOnce(isFromStart: boolean): void;
+      /** Sucht, ohne etwas auszuwählen (word/Editor/Document.js). */
+      Search(settings: SearchSettings): { Count: number };
       SearchEngine: { Replace(...args: unknown[]): boolean };
       CollaborativeEditing: { Get_GlobalLock(): boolean };
       /** word/Editor/History.js: die Punkte bis `Index` gelten. */

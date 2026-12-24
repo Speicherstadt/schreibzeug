@@ -188,7 +188,7 @@ const replaceAll = async (
     );
   if (search.isWaiting()) return refused(NOTHING_DONE);
   const query = { text, matchCase, wholeWords: false };
-  const count = search.find(query, true);
+  const count = search.count(query);
   try {
     if (count > 0) return replacedText(count, await search.replaceCounted(query, replace));
     return { ok: true, unchanged: true, text: `„${text}“ kommt im Dokument nicht vor; nichts ersetzt.` };
