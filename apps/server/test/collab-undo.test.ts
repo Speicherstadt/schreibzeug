@@ -1,5 +1,8 @@
-import type { SessionSave } from "@schreibzeug/files-api";
+import { nodeSchema, type SessionSave, sessionSaveHeaders } from "@schreibzeug/files-api";
+import type { UpgradeWebSocket } from "hono/ws";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createHub } from "../src/collab/hub";
+import { startServer } from "./harness";
 import { ANNA, BEN, change, type Journaled, last, startJournaled } from "./journal-harness";
 
 /*
@@ -61,6 +64,23 @@ describe("Rückgängig nach dem Speichern", () => {
     expect(saved(anna)).toEqual({ type: SAVED, index: -1, length: 2, cuts: 1 });
     store(7, copyOf(anna, 2));
     expect(saved(anna)).toMatchObject({ index: 2 });
+  });
+
+  it("sagt es auch, wenn die Engine in Teilen sendet: gekürzt wird mit dem ersten", async () => {
+    const anna = await typedAndSaved(["a1", "a2"]);
+    s.hub.message(anna.id, { ...undoTo(1, ["n1"]), endSaveChanges: false });
+    expect(saved(anna)).toEqual({ type: SAVED, index: -1, length: 2, cuts: 1 });
+    s.hub.message(anna.id, { ...undoTo(1, ["n2"]), startSaveChanges: false });
+    expect(last(anna.messages, "unSaveLock")).toMatchObject({ syncChangesIndex: 3 });
+  });
+
+  it("zählt jedes Rückgängig: eine Kopie zwischen zweien gilt nicht für den Stand danach", async () => {
+    const anna = await typedAndSaved(["a1", "a2"]);
+    s.hub.message(anna.id, undoTo(0, ["b1", "b2"]));
+    const between = copyOf(anna, 2);
+    s.hub.message(anna.id, undoTo(0, ["c1", "c2"]));
+    store(7, between);
+    expect(saved(anna)).toEqual({ type: SAVED, index: -1, length: 2, cuts: 2 });
   });
 
   it("lässt eine Version gelten, die nur enthält, was stehen bleibt", async () => {
@@ -163,4 +183,38 @@ describe("Rückgängig nach dem Speichern", () => {
     expect(last(back.messages, "auth")).toMatchObject({ result: 1 });
     expect(saved(back)).toMatchObject({ index: -1 });
   });
+});
+
+describe("ein Speichern über die Dateiroute", () => {
+  it("nennt dem Relay die Kürzungen, die seine Kopie kennt", async () => {
+    const hub = createHub({ access: async () => ({ version: 1, role: "owner" }) });
+    const upgradeWebSocket = (() => () => new Response(null, { status: 426 })) as unknown as UpgradeWebSocket;
+    const server = await startServer({ collab: { hub, upgradeWebSocket } });
+    try {
+      const cookie = await server.signUp("Anna");
+      const form = new FormData();
+      form.set("file", new File(["v1"], "geteilt.docx"));
+      const created = await server.app.request("/api/files", {
+        method: "POST",
+        body: form,
+        headers: { cookie },
+      });
+      const { id } = nodeSchema.parse(await created.json());
+      const heard: Array<Record<string, unknown>> = [];
+      const anna = (await hub.open(id, ANNA, (message) => heard.push(message))) as string;
+      hub.message(anna, { type: "auth", user: { id: "anna" } });
+      hub.message(anna, change(["a1", "a2"]));
+      const copy = { baseVersion: 1, index: 2, key: heard[0]?.key as string, cuts: 0 };
+      hub.message(anna, undoTo(0, ["n1", "n2"]));
+      const put = await server.app.request(`/api/files/${id}/content`, {
+        method: "PUT",
+        body: "v1+a1+a2",
+        headers: { cookie, ...sessionSaveHeaders(copy) },
+      });
+      expect(put.status).toBe(200);
+      expect(last(heard, SAVED)).toEqual({ type: SAVED, index: -1, length: 2, cuts: 1 });
+    } finally {
+      await server.stop();
+    }
+  }, 20_000);
 });
