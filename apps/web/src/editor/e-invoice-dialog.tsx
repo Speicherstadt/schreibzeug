@@ -238,7 +238,7 @@ const EInvoiceForm = ({
           <dd className="m-0 text-right font-medium">{money(totals.gross, "EUR")}</dd>
         </dl>
         {differs && (
-          <p role="status" className="m-0 text-sm text-amber-700 dark:text-amber-400">
+          <p role="status" className="m-0 text-sm text-[var(--warning)]">
             {m.e_invoice_dialog_total_differs({
               stated: money(start.statedTotal ?? 0, "EUR"),
               computed: money(totals.gross, "EUR"),
