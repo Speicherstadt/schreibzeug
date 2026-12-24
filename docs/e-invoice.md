@@ -25,12 +25,13 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    “Umsatzsteuer 19 %” the rate (and “§ 19 UStG” a small business without VAT),
    “Steuernummer”, “USt-IdNr.”, “IBAN” and “BIC” in the footer the seller's. A template's
    placeholders (“[Nr.]”) count as empty. What isn't found, or can't be read as one amount in euros
-   (“1o0”, “50 – 80 €”, “1,234,567”, “50,00 €-”, “35 ct”), stays empty for the dialog, with these exceptions:
+   (“1o0”, “50 – 80 €”, “1,234,567”, “50,00 €-”, “35 ct”, “10 %”), stays empty for the dialog, with these exceptions:
     - A unit price that is missing or can't be read is calculated from the line's total, if that and the
       quantity can be read.
     - No quantity and a flat rate count as one.
     - Where no VAT rate is recognized (“Umsatzsteuer 7 %” is, “Umsatzsteuer: 7 %” is not), the dialog starts
       from 19 %. For a small business the rate stays empty, to be entered by whoever switches to regular VAT.
+    - The country isn't read: it starts as Germany, the seller's as remembered.
 3. The dialog (`e-invoice-dialog.tsx`) shows this as a form and calculates the totals the way the
    XML will have them. If the document names a total (“Rechnungsbetrag”) that differs from the sum
    of the line items, it says so: the e-invoice contains the line items as they are in the dialog,
