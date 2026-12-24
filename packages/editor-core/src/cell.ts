@@ -101,7 +101,8 @@ const keepSelectionCallbacks = (api: CellEngineApi) =>
 const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
   const box = win.document.getElementById(NAME_BOX_ID) as HTMLInputElement | null;
   box?.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || !box.value.trim()) return;
+    const reference = box.value.trim();
+    if (event.key !== "Enter" || !reference) return;
     event.preventDefault();
     // Während eine Zelle bearbeitet wird, springt die Engine nicht (cell/api.js asc_findCell). Nimmt sie eine
     // falsche Formel nicht an, geht es in der Leiste weiter.
@@ -109,7 +110,14 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
       win.document.getElementById(FORMULA_INPUT_ID)?.focus();
       return;
     }
-    api.asc_findCell(box.value.trim());
+    api.asc_findCell(reference);
+    // Ein vertippter Bezug bleibt zum Ändern stehen: Im Blatt überschriebe die nächste Eingabe die Zelle, die noch
+    // ausgewählt ist. Gefragt wird nach dem Sprung, weil die Engine aus einem neuen Namen einen Bereich macht
+    // (cell/view/WorksheetView.js findCell).
+    if (!win.AscCommonExcel.getRangeByRef(reference, api.wb.getWorksheet().model, true, true).length) {
+      box.select();
+      return;
+    }
     // Back to the grid, so typing goes into the cell that was jumped to.
     api.getFocusElement().focus();
   });

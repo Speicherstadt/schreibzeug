@@ -742,8 +742,9 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   asc_selectSearchingResults(show: boolean): void;
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
-    /** cell/view/CellEditorView.js: true while a cell is edited in the formula bar. */
-    cellEditor: { isTopLineActive: boolean };
+    /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
+    cellEditor: { isOpened: boolean; isTopLineActive: boolean };
+    getWorksheet(): { model: unknown };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
   };
@@ -796,6 +797,10 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
 
 /** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
 export interface CellWindow extends EngineWindow {
+  AscCommonExcel: {
+    /** cell/model/FormulaObjects/parserFormula.js: the cells a reference or a name stands for. */
+    getRangeByRef(reference: string, sheet: unknown, onlyRanges: true, checkMultiSelection: true): unknown[];
+  };
   Asc: EngineWindow["Asc"] & {
     spreadsheet_api: new (config: Record<string, unknown>) => CellEngineApi;
     asc_CCommentData: new () => CellCommentData;
