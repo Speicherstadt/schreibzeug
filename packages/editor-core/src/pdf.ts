@@ -13,6 +13,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
+import { readIncompleteReplies } from "./pdf-replies";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -266,9 +267,10 @@ type PdfParts = Pick<
 const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState, PdfEvent, PdfParts> = {
   format: EDITOR_FORMAT.pdf,
   createApi: (win, options) =>
-    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () =>
-      silencePdfScripts(win),
-    ),
+    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
+      silencePdfScripts(win);
+      readIncompleteReplies(win);
+    }),
   initialState: initialPdfState,
   reduce: reducePdfState,
   events: () => ({

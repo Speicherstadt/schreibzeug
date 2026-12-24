@@ -65,6 +65,14 @@ export interface PdfAnnotation {
   SetInkPoints(paths: number[][]): void;
 }
 
+/** pdf/src/annotations/base.js: eine Anmerkung, auf die geantwortet wurde (pdf-replies.ts). */
+export interface PdfAnswered {
+  GetContents(): string | null | undefined;
+  SetContents(text: string): void;
+  /** Ob ihr Text der Kommentar ist; bei Textfeld und beschrifteter Linie steht er auf der Seite. */
+  IsUseContentAsComment(): boolean;
+}
+
 /** pdf/src/viewer.js `CHtmlPage`, as far as placing a stamp reads it. */
 export interface PdfViewer {
   currentPage: number;
@@ -212,6 +220,10 @@ export interface PdfWindow extends EngineWindow {
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
     FIELD_TYPES: { text: number; combobox: number };
     FREE_TEXT_INTENT_TYPE: { freeText: number };
+    /** pdf/src/annotations/base.js: ein Datum der Datei („D:2026…“); null, wenn es nicht zu lesen ist. */
+    ParsePDFDate(date: string | undefined): { getTime(): number | undefined } | null;
+    /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
+    ReadAnnotReplyJSON(answered: PdfAnswered, reply: object): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
   };

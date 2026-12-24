@@ -29,6 +29,10 @@ the click and does not hold the save back. “File → Download” downloads thi
 “Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
 
+Notes from other programs may lack a date or, when someone replied to a marker, its text; both are
+optional in a PDF. The engine stopped reading the notes there, so `src/pdf-replies.ts` fills the gap while it
+opens the file (`pdf/src/document.js` `ReadAnnotReplyJSON`); `e2e/pdf-foreign-replies.spec.ts` checks it.
+
 ## Annotating, not designing { #commenting-not-designing }
 
 The editor opens in annotation mode, the way web-apps opens a PDF (`pdfeditor` `Main.js`:
