@@ -219,6 +219,37 @@ test("someone who may only look at a PDF sees what others fill in and note, and 
   expect([...errors, ...annaErrors].filter((line) => line.includes("[engine]"))).toEqual([]);
 });
 
+test("someone who only looks at a PDF follows an undo that something new comes right after", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { folder, ben } = await shareFolderWithBen(page, browser, testInfo, "Darf ansehen", "formular.pdf");
+  await page.getByRole("link", { name: folder, exact: true }).click();
+  const annaErrors = collectErrors(page);
+  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
+  await expectEditorReady(page, annaErrors);
+  const errors = collectErrors(ben.page);
+  await ben.page.goto(page.url());
+  await expectEditorReady(ben.page, errors);
+
+  const tool = (name: string) =>
+    page.getByRole("toolbar", { name: "PDF-Werkzeuge" }).getByRole("button", { name, exact: true });
+  await page.bringToFront();
+  await tool("Leere Seite einfügen").click();
+  await expect(ben.page.getByTestId("pdf-position")).toHaveText("Seite 1 von 3");
+
+  // Beides geht in einer Nachricht ans Relay: Die Engine sendet etwa einmal in der Sekunde.
+  await tool("Rückgängig").click();
+  await tool("Notiz").click();
+  await page.getByLabel("Notiz zur Seite").fill("Doch keine Seite");
+  await page.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect
+    .poll(() => pdfState(ben.page), { timeout: 30_000 })
+    .toMatchObject({ notes: ["Doch keine Seite"] });
+  await expect(ben.page.getByTestId("pdf-position")).toHaveText("Seite 1 von 2");
+  expect([...errors, ...annaErrors].filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
 test("a copy of a file shared from the owner's top level says it landed in one's own files", async ({
   page,
   browser,
