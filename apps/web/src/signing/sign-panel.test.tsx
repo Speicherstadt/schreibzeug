@@ -12,11 +12,12 @@ const api = vi.hoisted(() => ({ sign: vi.fn() }));
 vi.mock("../api/context", () => ({ useFiles: () => ({ signing: api }) }));
 // Ohne Zeichenfläche: Hier zählt nur, was die Seite nach dem Senden und dem Schließen sagt.
 vi.mock("../editor/signature-dialog", () => ({
-  SignatureDialog: ({ open, onClose, onInsert }: Record<string, unknown>) =>
+  SignatureDialog: ({ open, onClose, onInsert, failure }: Record<string, unknown>) =>
     open ? (
       <div>
         <button type="button" data-testid="send" onClick={() => (onInsert as (s: unknown[]) => void)([])} />
         <button type="button" data-testid="cancel" onClick={onClose as () => void} />
+        <p data-testid="failure">{failure as string | null}</p>
       </div>
     ) : null,
 }));
@@ -48,7 +49,13 @@ const click = (selector: string) =>
 
 const settled = (check: () => void) => act(async () => vi.waitFor(check));
 
-it("speaks to the signer on the page too, when the dialog was closed while sending", async () => {
+const openDialog = () =>
+  act(async () => {
+    [...host.querySelectorAll("button")].find((button) => button.textContent === "Unterschreiben …")?.click();
+  });
+
+/** Die Person schickt ihre Unterschrift ab und schließt den Dialog, bevor der Server ablehnt. */
+const failAfterClosing = async (code: string) => {
   const sending = Promise.withResolvers<never>();
   api.sign.mockReturnValue(sending.promise);
   await act(async () =>
@@ -64,23 +71,29 @@ it("speaks to the signer on the page too, when the dialog was closed while sendi
       </QueryClientProvider>,
     ),
   );
-  await act(async () => {
-    [...host.querySelectorAll("button")].find((button) => button.textContent === "Unterschreiben …")?.click();
-  });
+  await openDialog();
   await click("[data-testid=send]");
   await settled(() => expect(host.querySelector('[role="status"]')?.textContent).toBe("Wird gesendet …"));
   await click("[data-testid=cancel]");
   await act(async () => {
     sending.reject(
-      Object.assign(new Error(), {
-        status: 500,
-        error: { kind: "internal", code: "signing_certificate_expired", message: "" },
-      }),
+      Object.assign(new Error(), { status: 500, error: { kind: "internal", code, message: "" } }),
     );
   });
   await settled(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
+};
+
+it("speaks to the signer on the page too, when the dialog was closed while sending", async () => {
+  await failAfterClosing("signing_certificate_expired");
   // Ohne den Satz zur Zeichnung: Mit dem Fenster ist sie weg.
   expect(host.querySelector('[role="alert"]')?.textContent).toBe(
     "Unterschreiben geht gerade nicht. Das liegt nicht an dir. Bitte sag der Person Bescheid, die dich darum gebeten hat.",
   );
+});
+
+it("opens an empty dialog without the old failure, which speaks of a drawing that is gone", async () => {
+  await failAfterClosing("no_timestamp");
+  await openDialog();
+  expect(host.querySelector("[data-testid=send]")).not.toBeNull();
+  expect(host.querySelector("[data-testid=failure]")?.textContent).toBe("");
 });
