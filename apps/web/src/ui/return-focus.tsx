@@ -41,8 +41,11 @@ const hasLostFocus = () => document.activeElement === null || document.activeEle
  */
 const isHostPageFocused = () => window.parent !== window && !document.hasFocus();
 
-/** Die Engine nimmt Fokus und Tasten in ihrem Frame auch hinter einem modalen Dialog an. */
-const isBehindDialog = () => document.querySelector("dialog:modal") !== null;
+/**
+ * Ob ein modaler Dialog offen ist. Die Engine nimmt Fokus und Tasten in ihrem Frame auch dahinter an,
+ * und die Ordnerseite bekäme, was man auf den Dialog zieht (files/use-upload.ts).
+ */
+export const isBehindDialog = () => document.querySelector("dialog:modal") !== null;
 
 /** Der Finger ist der Hauptzeiger: Der Fokus im Dokument öffnete dort die Bildschirmtastatur. */
 const isTouchScreen = () => window.matchMedia("(pointer: coarse)").matches;
