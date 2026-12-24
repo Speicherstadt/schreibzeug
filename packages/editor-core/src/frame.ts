@@ -103,6 +103,7 @@ export const keepFocusOnFrameFocus = (win: Pick<Window, "addEventListener"> & { 
  * immer, wenn sie wieder Tasten will (setInterfaceEnableKeyEvents). Der Dialog macht die Seite dahinter
  * unbedienbar, das Dokument im Frame aber nicht: Es bekäme die Tasten ungesehen (#437). Der Aufruf bleibt
  * deshalb solange ohne Wirkung; ist der Dialog zu, gibt die App den Fokus ins Dokument.
+ * `win.focus()` hält das nicht auf; die App ruft es nur aus Menüs und für die Bildschirmpräsentation.
  */
 export const leaveFocusToDialog = (
   win: { HTMLElement: { prototype: HTMLElement } },

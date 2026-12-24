@@ -4,6 +4,7 @@ import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import {
   collectErrors,
   expectEditorReady,
+  focusStaysInDialog,
   openFileId,
   openOwnFolder,
   row,
@@ -51,21 +52,6 @@ const pick = async (page: Page, menu: string, entry: string) => {
   await page.getByRole("menubar").getByRole("menuitem", { name: menu, exact: true }).click();
   await page.getByRole("menuitem", { name: entry }).click();
 };
-
-/** Ob der Fokus anderthalb Sekunden lang in jedem Bild im Dialog liegt: Die Engine nimmt ihn sich auch kurz nach dem Laden. */
-const focusStaysInDialog = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<boolean>((resolve) => {
-        const end = performance.now() + 1_500;
-        const check = () => {
-          if (!document.querySelector("dialog:modal")?.contains(document.activeElement)) resolve(false);
-          else if (performance.now() > end) resolve(true);
-          else requestAnimationFrame(check);
-        };
-        check();
-      }),
-  );
 
 /** Tippt in den offenen Dialog, schließt ihn mit Escape und prüft, dass das Dokument nichts davon hat. */
 const typeAndClose = async (page: Page) => {
