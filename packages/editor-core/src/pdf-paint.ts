@@ -7,17 +7,6 @@ type ClickDocument = Pick<PdfDocument, "pagesTransform" | "OnMouseDown" | "OnMou
   >;
 };
 
-/** Führt etwas so aus, als stünde die Maus dort. */
-const withMouseAt = (mouse: MousePosition, { X, Y }: MousePosition, run: () => void): void => {
-  const now = { X: mouse.X, Y: mouse.Y };
-  Object.assign(mouse, { X, Y });
-  try {
-    run();
-  } finally {
-    Object.assign(mouse, now);
-  }
-};
-
 /**
  * Merkt sich, worauf die Maus auf der Seite zeigt, und sagt später, wo im Fenster das dann ist: Bis
  * dahin kann gescrollt oder gezoomt worden sein. Hin und zurück rechnet die Engine mit derselben
@@ -48,7 +37,9 @@ const rememberPlace = (doc: ClickDocument, mouse: MousePosition): (() => MousePo
  * trifft, fragt die Engine erst beim Abrufen, dort, wo die Maus dann ist (viewer.js
  * getPageFieldByMouse); deshalb behält jeder die Stelle auf der Seite, an der er sich angestellt hat,
  * auch wenn inzwischen gescrollt wurde. Die Koordinaten, die sich die Engine zum Klick gemerkt hat,
- * gelten dann nicht mehr; sie sind immer die der Maus (viewer.js onMouseDown, onMouseUp). Ohne
+ * gelten dann nicht mehr; nur beim Abrufen nehmen OnMouseDown und OnMouseUp deshalb die der Maus.
+ * Sonst bleiben sie, wie sie sind: Lädt die Schrift eines Felds noch, ruft die Engine den Klick später
+ * mit seiner Stelle ab (document.js checkFieldFont), und die Maus kann dann woanders sein. Ohne
  * Verbindung verfällt er wie in der Engine: Er käme sonst irgendwann später, und bis dahin zeichnete
  * sie ohne Pause.
  */
@@ -58,13 +49,27 @@ export const keepDeferredClicks = (
   isDisconnected: () => boolean,
 ): void => {
   const waiting = doc.Viewer.onAfterPaintCallback;
-  const down = doc.OnMouseDown.bind(doc);
-  const up = doc.OnMouseUp.bind(doc);
-  doc.OnMouseDown = (_x, _y, event) => down(mouse.X, mouse.Y, event);
-  doc.OnMouseUp = (_x, _y, event) => up(mouse.X, mouse.Y, event);
+  const { OnMouseDown, OnMouseUp } = doc;
+  const engineClicks = { OnMouseDown, OnMouseUp };
+  const clicksAtMouse: typeof engineClicks = {
+    OnMouseDown: (_x, _y, event) => OnMouseDown.call(doc, mouse.X, mouse.Y, event),
+    OnMouseUp: (_x, _y, event) => OnMouseUp.call(doc, mouse.X, mouse.Y, event),
+  };
+  /** Ruft etwas so ab, als stünde die Maus dort. */
+  const runAt = ({ X, Y }: MousePosition, run: () => void): void => {
+    const now = { X: mouse.X, Y: mouse.Y };
+    Object.assign(mouse, { X, Y });
+    Object.assign(doc, clicksAtMouse);
+    try {
+      run();
+    } finally {
+      Object.assign(mouse, now);
+      Object.assign(doc, engineClicks);
+    }
+  };
   waiting.push = (...callbacks) => {
     const place = rememberPlace(doc, mouse);
-    const placed = callbacks.map((callback) => () => withMouseAt(mouse, place(), callback));
+    const placed = callbacks.map((callback) => () => runAt(place(), callback));
     return Array.prototype.push.apply(waiting, placed);
   };
   doc.Viewer.afterPaintCallbacks = () => {
