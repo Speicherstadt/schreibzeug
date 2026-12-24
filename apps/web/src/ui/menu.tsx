@@ -33,8 +33,11 @@ const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone:
           {checked ? <Check size={14} /> : icon}
         </span>
       )}
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{label}</span>
-      {shortcut && <span className="pl-6 text-xs text-[var(--muted-foreground)]">{shortcut}</span>}
+      {/* The keys go under the label where both do not fit in one line (large type on a phone). */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+        <span className="min-w-0 flex-auto [overflow-wrap:anywhere]">{label}</span>
+        {shortcut && <span className="ml-auto pl-6 text-xs text-[var(--muted-foreground)]">{shortcut}</span>}
+      </span>
     </>
   );
   return checked === undefined ? (
