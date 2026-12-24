@@ -487,9 +487,13 @@ export interface EngineWindow extends Window {
     sendImgUrls?: (api: unknown, urls: string[], callback: (images: PastedImage[]) => void) => void;
     /**
      * common/clipboard_base.js: the last paste, with the picture files next to its HTML or text;
-     * `pasteStart` holds until all of it is in the document.
+     * `pasteStart` holds until all of it is in the document and the engine calls `Paste_Process_End`.
      */
-    g_specialPasteHelper?: { specialPasteData: { images?: File[] | null }; pasteStart?: boolean };
+    g_specialPasteHelper?: {
+      specialPasteData: { images?: File[] | null };
+      pasteStart?: boolean;
+      Paste_Process_End(): void;
+    };
     /** common/editorscommon.js: stores dropped files; the last argument is the callback. */
     UploadImageFiles?: (files: ArrayLike<File> & Iterable<File>, ...rest: unknown[]) => void;
     /**

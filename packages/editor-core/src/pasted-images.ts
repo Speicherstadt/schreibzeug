@@ -250,11 +250,12 @@ export const takePastedImages = (intake: ImageIntake): void => {
   /**
    * Ohne Verbindung verwirft die Tabelle alles Eingefügte, auch den Text, ohne es zu sagen
    * (cell/view/WorksheetView.js `setSelectionInfo`). Die anderen Editoren fügen es trotzdem ein und
-   * senden es später.
+   * senden es später. Ergibt, ob die Engine nimmt, was sie jetzt bekommt.
    */
-  const waitForConnection = async () => {
-    if (!intake.spreadsheet || (await intake.connection(PASTE_TIMEOUT_MS))) return;
+  const waitForConnection = async (): Promise<boolean> => {
+    if (!intake.spreadsheet || (await intake.connection(PASTE_TIMEOUT_MS))) return true;
     onMissing([{ reason: "disconnected" }]);
+    return false;
   };
 
   win.AscCommon.sendImgUrls = (_api, asked, callback) => {
@@ -268,10 +269,12 @@ export const takePastedImages = (intake: ImageIntake): void => {
         return asked.map(() => placeholderOf(win));
       })
       .then(async (answers) => {
-        await waitForConnection();
+        const isTaken = await waitForConnection();
         if (win.closed) return;
         api.sync_EndAction(...lock);
         callback(answers);
+        // Ein verworfenes Einfügen beendet die Tabelle nicht selbst; es gälte für immer als unterwegs.
+        if (!isTaken) win.AscCommon.g_specialPasteHelper?.Paste_Process_End();
       })
       .finally(() => handedOver());
   };
