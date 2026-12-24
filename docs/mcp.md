@@ -217,8 +217,10 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
 - **After a break** the tab connects again on its own, after 0.5 s, then waiting twice as long each
   time, up to 30 s. Approval and “Pause” stay as they were. It does not come back when the server sent it away
   (4401 signed out, 4403 access lost, 4404 unknown file). A tab that comes back counts as the one that
-  joined last. Someone who signed out during the break gets a refusal, so the tab tries on every 30 s. The
-  channel for editing together gives up after three tries, about 3.5 s ([Losing the
+  joined last. Someone who signed out during the break gets a refusal, so the tab tries on every 30 s. If
+  someone else has signed in to the browser since, the server closes with 4401: approval counts only for the
+  person who gave it. The
+  channel for editing together gives up after three tries ([Losing the
   connection](collaboration.md#losing-the-connection)): after a longer break the assistant can read the outline but
   change nothing until the page is reloaded, and the error says so.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
@@ -236,7 +238,9 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   and only then says what it did. In a spreadsheet a script asks for no locks, so `set_cells` first gets
   the lock for its range as the engine's own commands do (`cell-lock.ts`). If someone is typing in one of the
   cells, it changes nothing and says so: filling only the free cells would leave the assistant to find
-  out which ones are missing.
+  out which ones are missing. The relay can grant overlapping ranges to two people at once (#390), so the job
+  also checks the other locks it knows when the answer comes. The person's editor does not: someone who begins
+  to type just after the job got its lock can still end up with other values.
 - **Replace** uses the search bar's `asc_replaceText`, not the builder's `SearchAndReplace`. In
   a shared session `ReplaceSearchElement` asks the relay for its locks and holds the
   global lock until the answer comes; a builder action around it would see that lock and
@@ -300,8 +304,9 @@ and the error when the server refuses to store the change.
 `e2e/mcp-answers.spec.ts` checks that the answer is what the document holds: jobs that wait for the same
 approval, a place someone has locked, no connection, nothing to replace, a job taken back or a
 tab disconnected before the approval, and a tab that comes back after a break.
-`e2e/mcp-cells-together.spec.ts` sets cells while someone else types in one of them, before and during the job;
-both editors and the file hold the same afterwards.
+`e2e/mcp-cells-together.spec.ts` sets cells while someone else types in one of them, before and during the job,
+and has two assistants set the same cells at once; both editors show the same afterwards.
+`e2e/mcp-other-person.spec.ts` checks that a tab does not come back for someone else who has signed in.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
 the token.
