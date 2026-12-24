@@ -58,15 +58,15 @@ const unrefTimer = (run: () => void, ms: number) => {
 };
 
 /**
- * Was eine Verbindung von einer Nachricht aus dem Schritt von `from` bekommt: was andere auslösen, ganz
- * nur, wer in der Sitzung ist (saved-log.ts `forOutsider`).
+ * Sendet einer Verbindung, was sie von einer Nachricht aus dem Schritt von `from` bekommt: was andere
+ * auslösen, ganz nur, wer in der Sitzung ist (saved-log.ts `forOutsider`).
  */
-const hearing = (session: Session | undefined, from: string) => {
+const telling = (session: Session | undefined, from: string) => {
   const joined = new Set(session?.participants.map(({ connectionId }) => connectionId));
-  return ({ to, message }: Outgoing, id: string): Outgoing["message"] | null => {
-    if (to === "self") return id === from ? message : null;
-    if (to === "others" && id === from) return null;
-    return joined.has(id) ? message : forOutsider(message);
+  return ({ to, message }: Outgoing, id: string, send: Send): void => {
+    if (to === "self" ? id !== from : to === "others" && id === from) return;
+    const heard = to === "self" || joined.has(id) ? message : forOutsider(message);
+    if (heard) send(heard);
   };
 };
 
@@ -123,12 +123,8 @@ export const createHub = ({
     [...connections.entries()].filter(([, connection]) => connection.fileId === fileId);
 
   const deliver = (fileId: string, from: string, out: Outgoing[]) => {
-    const heardBy = hearing(sessions.get(fileId), from);
-    for (const next of out)
-      for (const [id, { send }] of membersOf(fileId)) {
-        const message = heardBy(next, id);
-        if (message) send(message);
-      }
+    const tell = telling(sessions.get(fileId), from);
+    for (const next of out) for (const [id, { send }] of membersOf(fileId)) tell(next, id, send);
   };
 
   const apply = (
