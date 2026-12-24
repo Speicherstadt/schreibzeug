@@ -127,6 +127,15 @@ test("Enter and the arrows go through the matches", async ({ page }, testInfo) =
   await expect(searchBar(page)).toContainText("4 von 4");
 });
 
+test("Bearbeiten → Suchen opens the search with the cursor in it", async ({ page }, testInfo) => {
+  await openFormular(page, testInfo);
+  await page.getByRole("menuitem", { name: "Bearbeiten" }).click();
+  await page.getByRole("menuitem", { name: /^Suchen/ }).click();
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("Name");
+  await expect(searchBar(page)).toContainText("1 von 1");
+});
+
 test("a PDF offers no replacing, not with Strg+H either", async ({ page }, testInfo) => {
   await openFormular(page, testInfo);
   await page.keyboard.press("Control+h");

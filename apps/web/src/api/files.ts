@@ -234,6 +234,13 @@ export const useFileMutation = <A extends unknown[], T = FileNode>(run: (...args
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (args: A) => run(...args),
-    onSettled: () => refreshFiles(queryClient),
+    // Ohne Netz gleich scheitern: Sonst wartet die Änderung ohne ein Wort und geht von selbst hinaus, sobald
+    // das Netz wieder da ist, auch nach „Abbrechen“ (TanStack Query, Network Mode).
+    networkMode: "always",
+    onSuccess: () => refreshFiles(queryClient),
+    // Nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Listen (7 s).
+    onError: () => {
+      void refreshFiles(queryClient);
+    },
   });
 };

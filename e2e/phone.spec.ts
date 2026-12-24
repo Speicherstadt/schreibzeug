@@ -304,6 +304,144 @@ test("a PDF gives its pages the width of the screen, without the page thumbnails
 test.describe("on a small phone (360 px)", () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
+  /** Wie weit der aktive Punkt links und rechts aus der Navigationsleiste ragt; [0, 0] heißt ganz zu sehen. */
+  const cutOff = (page: Page) =>
+    page.getByRole("navigation", { name: "Bereiche" }).evaluate((bar) => {
+      const active = bar.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+      const view = bar.getBoundingClientRect();
+      return active && [Math.max(0, view.left - active.left), Math.max(0, active.right - view.right)];
+    });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`the navigation shows the current area on a page opened directly (${scheme})`, async ({
+      page,
+    }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await signUp(page, credentialsFor(testInfo));
+      // Langsames Netz: Die Schrift kommt nach der Seite, und die Ersatzschrift bis dahin ist schmaler. Mit ihr werden
+      // die Punkte breiter und der aktive ragte wieder heraus.
+      await page.addInitScript(() => {
+        const style = document.createElement("style");
+        style.textContent = `
+          @font-face {
+            font-family: "Schmal";
+            src: local("Liberation Sans"), local("Arial"), local("DejaVu Sans");
+            size-adjust: 70%;
+          }
+          :root { --font-sans: "Geist Variable", "Schmal" !important; }`;
+        document.addEventListener("DOMContentLoaded", () => document.head.append(style));
+      });
+      await page.route("**/*.woff2", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await route.continue();
+      });
+      for (const [path, area] of [
+        ["/", "Meine Dateien"],
+        ["/recent", "Zuletzt"],
+        ["/shared", "Für mich freigegeben"],
+        ["/trash", "Papierkorb"],
+        ["/settings", "Einstellungen"],
+      ] as const) {
+        await page.goto(path);
+        await expect(page.locator('nav [aria-current="page"]')).toHaveText(area);
+        await page.evaluate(() => document.fonts.ready);
+        await expect.poll(() => cutOff(page), area).toEqual([0, 0]);
+        // Nur die Leiste bewegt sich: weder die Seite noch der Fokus.
+        expect(
+          await page.evaluate(() => [
+            window.scrollY,
+            document.querySelector("main")?.scrollTop,
+            document.activeElement?.tagName,
+          ]),
+          area,
+        ).toEqual([0, 0, "BODY"]);
+      }
+      // Quer passt alles in die Leiste; zurück im Hochformat ist der Punkt wieder ganz zu sehen.
+      await page.setViewportSize({ width: 740, height: 360 });
+      await page.reload();
+      await expect(page.locator('nav [aria-current="page"]')).toHaveText("Einstellungen");
+      // Erst die Schrift, sonst rückte ihr Laden den Punkt nach dem Drehen zurecht.
+      await page.evaluate(() => document.fonts.load("500 14px 'Geist Variable'"));
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+      await page.setViewportSize({ width: 360, height: 740 });
+      await expect.poll(() => cutOff(page), "nach dem Drehen").toEqual([0, 0]);
+      // Ein Wechsel, der nicht über die Leiste geht: die Marke führt zurück an den Anfang.
+      await page.getByRole("link", { name: /^Schreibzeug/ }).click();
+      await expect(page.locator('nav [aria-current="page"]')).toHaveText("Meine Dateien");
+      await expect.poll(() => cutOff(page)).toEqual([0, 0]);
+    });
+  }
+
+  test("the navigation follows a change of area whose names keep their width", async ({ page }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/trash");
+    // Wie mit einer Ersatzschrift ohne mittlere Stärke: Der aktive Punkt ist nicht breiter als die anderen, der
+    // Wechsel allein ändert also keine Größe.
+    await page.addStyleTag({ content: "nav a { font-weight: 400 !important; }" });
+    await page.evaluate(() => document.fonts.load("400 14px 'Geist Variable'"));
+    await expect.poll(() => cutOff(page)).toEqual([0, 0]);
+    await page.getByRole("link", { name: /^Schreibzeug/ }).click();
+    await expect(page.locator('nav [aria-current="page"]')).toHaveText("Meine Dateien");
+    await expect.poll(() => cutOff(page)).toEqual([0, 0]);
+  });
+
+  test("the navigation lets the neighbours of the current area look in, so there is more to see", async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    /** Wie viel vom Punkt links und rechts neben dem aktiven in der Leiste zu sehen ist. */
+    const neighbours = () =>
+      page.getByRole("navigation", { name: "Bereiche" }).evaluate((bar) => {
+        const view = bar.getBoundingClientRect();
+        const active = bar.querySelector('[aria-current="page"]');
+        return [active?.previousElementSibling, active?.nextElementSibling].map((area) => {
+          const box = area?.getBoundingClientRect();
+          return box ? Math.min(box.right, view.right) - Math.max(box.left, view.left) : 0;
+        });
+      });
+    /** Genug für das Symbol des Nachbarn: 10 px Rand und ein guter Teil der 16 px. */
+    const expectNeighbours = async (label: string) => {
+      await expect.poll(async () => Math.min(...(await neighbours())), label).toBeGreaterThanOrEqual(20);
+      expect(await cutOff(page), label).toEqual([0, 0]);
+    };
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 740 });
+      for (const [path, area] of [
+        ["/shared", "Für mich freigegeben"],
+        ["/trash", "Papierkorb"],
+      ] as const) {
+        await page.goto(path);
+        await expect(page.locator('nav [aria-current="page"]')).toHaveText(area);
+        await page.evaluate(() => document.fonts.ready);
+        await expectNeighbours(`${area}, ${width} px, direkt geöffnet`);
+        // Vom letzten Punkt zurück: Die Leiste kommt von rechts.
+        await page.getByRole("link", { name: "Einstellungen", exact: true }).click();
+        await expect(page.locator('nav [aria-current="page"]')).toHaveText("Einstellungen");
+        await expect.poll(() => cutOff(page)).toEqual([0, 0]);
+        await page.goBack();
+        await expect(page.locator('nav [aria-current="page"]')).toHaveText(area);
+        await expectNeighbours(`${area}, ${width} px, von rechts`);
+      }
+    }
+  });
+
+  test("the navigation shows the start of an area wider than the bar, with text at 200 %", async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/shared");
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    await page.evaluate(() => document.fonts.load("500 28px 'Geist Variable'"));
+    // Mehrere Breiten: Jede Änderung richtet die Leiste neu aus, und der Anfang bleibt dabei zu sehen.
+    for (const width of [361, 362, 363]) {
+      await page.setViewportSize({ width, height: 740 });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+      const [left, right] = (await cutOff(page)) ?? [];
+      expect(left, `Anfang bei ${width} px`).toBe(0);
+      expect(right, "breiter als die Leiste").toBeGreaterThan(0);
+    }
+  });
+
   test("an older version opens with its bar on the screen, its buttons finger-sized", async ({
     page,
   }, testInfo) => {

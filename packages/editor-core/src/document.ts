@@ -205,7 +205,7 @@ export type EditorBinding<
   /** The editor's own events; the shared ones go through reduceCore. */
   reduce: (state: S, event: E) => S;
   /** Engine events that become the editor's own events. */
-  events: (win: W) => Translators<Events, E | CoreEvent>;
+  events: (win: W, api: Api) => Translators<Events, E | CoreEvent>;
   /** Callbacks and commands of this editor: its part of the opened document. */
   setup: (context: KindContext<W, Api, S, E>) => Parts;
   /** What the editor sets once the document is shown (spell check, zoom, …). */
@@ -411,6 +411,20 @@ const startCoEditing = (api: EngineApiBase<CommonEventArgs>): void => {
 };
 
 /**
+ * Öffnet nur zum Ansehen, wie applyMode von web-apps (documenteditor/mobile Main.jsx): Die Engine
+ * lehnt jede Änderung ab. Geteilt liest sie trotzdem mit (common/apiBase.js isLiveViewer), im PDF nur
+ * mit einem eigenen Schalter, den web-apps davor setzt (pdf/api.js isLiveViewer, pdfeditor/main
+ * Main.js); in den anderen Editoren bewirkt er nichts. Was andere vor dem Öffnen geändert haben,
+ * übernimmt das PDF damit nur, wenn schon beim Laden schnell zusammengearbeitet wird (pdf/api.js
+ * _openDocumentEndCallback); sonst wäre kurz der alte Stand zu sehen.
+ */
+const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): void => {
+  if (shared) api.asc_SetFastCollaborative(true);
+  api.asc_setPdfViewer(true);
+  api.asc_setViewMode(true);
+};
+
+/**
  * Opens an Office file in the engine of an already mounted frame. The engine of this build reads
  * only its binary format — its OOXML readers are not part of Euro-Office — so the file is converted
  * with x2t first, and saving converts back. The sequence follows the mobile editors of web-apps
@@ -467,7 +481,7 @@ export const openDocument = <
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
       const stopProgress = followProgress(options.collaboration?.channel, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
-      subscribe(api, binding.events(win), dispatch);
+      subscribe(api, binding.events(win, api), dispatch);
       keepEngineFocus(win, () => api.getFocusElement(), options.phone === true);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
       const shortcuts = createListeners<AppShortcut>();
@@ -526,10 +540,7 @@ export const openDocument = <
       };
 
       base.asc_registerCallback("asc_onGetEditorPermissions", () => {
-        // web-apps applyMode (documenteditor/mobile Main.jsx): a viewer's engine refuses every
-        // change. Shared, it still follows the others' changes: in view mode with fast co-editing
-        // the engine is a live viewer (common/apiBase.js isLiveViewer).
-        if (options.mode === "view") base.asc_setViewMode(true);
+        if (options.mode === "view") startViewing(base, Boolean(options.collaboration));
         api.asc_LoadDocument();
       });
       base.asc_registerCallback("asc_onDocumentContentReady", () => {

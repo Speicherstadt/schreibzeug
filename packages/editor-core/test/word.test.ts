@@ -77,14 +77,17 @@ const testChannel = () => {
   };
 };
 
-const openShared = async () => {
+const openShared = async (options: { mode?: "view" } = {}) => {
   const engine = createFakeEngine();
   Object.assign(engine.window, { URL: { createObjectURL: () => "blob:document" }, Blob, JSON });
   const converter = fakeConverter();
   const relay = testChannel();
   const opening = openWordDocument(
     engine.window,
-    optionsWith(converter.convert, { collaboration: { channel: relay.channel, documentId: "file-1" } }),
+    optionsWith(converter.convert, {
+      ...options,
+      collaboration: { channel: relay.channel, documentId: "file-1" },
+    }),
   );
   await flush();
   engine.api().emit("asc_onDocumentContentReady");
@@ -202,6 +205,13 @@ describe("openWordDocument in a shared session", () => {
       ]),
     );
   });
+
+  it("co-edits fast before a viewer's document loads, so a PDF opens with the others' changes", async () => {
+    const { engine } = await openShared({ mode: "view" });
+    const names = engine.api().calls.map(([name]) => name);
+    const order = ["asc_SetFastCollaborative", "asc_setPdfViewer", "asc_setViewMode", "asc_LoadDocument"];
+    expect(names.filter((name) => order.includes(name)).slice(0, 4)).toEqual(order);
+  });
 });
 
 describe("openWordDocument", () => {
@@ -273,6 +283,9 @@ describe("openWordDocument", () => {
     const names = engine.api().calls.map(([name]) => name);
     expect(names.indexOf("asc_setViewMode")).toBeGreaterThan(-1);
     expect(names.indexOf("asc_setViewMode")).toBeLessThan(names.indexOf("asc_LoadDocument"));
+    // Ein PDF verfolgt die Änderungen anderer nur mit diesem Schalter (pdf/api.js isLiveViewer).
+    expect(engine.api().calls).toContainEqual(["asc_setPdfViewer", true]);
+    expect(names.indexOf("asc_setPdfViewer")).toBeLessThan(names.indexOf("asc_setViewMode"));
   });
 
   it("follows the web-apps sequence: doc info, permissions, load", async () => {
