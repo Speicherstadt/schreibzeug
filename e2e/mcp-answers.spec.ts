@@ -156,9 +156,9 @@ test("a replacement that changes nothing says so and stores no version", async (
     text: "„Gibt es nicht“ kommt im Dokument nicht vor; nichts ersetzt.",
     isError: false,
   });
-  // Als Sonderzeichen fände „^p“ das Ende eines Absatzes und „^#“ jede Ziffer.
-  for (const sign of ["^p", "^#"])
-    expect((await replace(sign, "x")).text).toContain("kommt im Dokument nicht vor; nichts ersetzt.");
+  // Als Sonderzeichen fände „^p“ das Ende eines Absatzes und „^#“ jede Ziffer; über zwei Absätze sucht die Engine nie.
+  for (const text of ["^p", "^#", HELLO.join("\n")])
+    expect((await replace(text, "x")).text).toContain("kommt im Dokument nicht vor; nichts ersetzt.");
   expect(await versions()).toBe(1);
   expect(await paragraphs()).toEqual(HELLO);
 });

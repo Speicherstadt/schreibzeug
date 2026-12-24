@@ -65,8 +65,19 @@ export const replaceText = defineTool({
     "Ersetzt in einem offenen Word-Dokument jedes Vorkommen eines Textes. Die Änderung ist im Editor sichtbar, lässt sich dort rückgängig machen und wird als neue Version gespeichert. Die Antwort nennt, wie oft ersetzt wurde.",
   input: {
     id,
-    search: z.string().min(1).max(1000).describe("Der gesuchte Text, wörtlich"),
-    replace: z.string().max(10_000).describe("Der neue Text, wörtlich"),
+    search: z
+      .string()
+      .min(1)
+      .max(1000)
+      .describe(
+        "Der gesuchte Text, wörtlich und innerhalb eines Absatzes. Tabulator (\\t) und Zeilenumbruch (\\n) als Zeichen; ein Absatzende lässt sich nicht suchen",
+      ),
+    replace: z
+      .string()
+      .max(10_000)
+      .describe(
+        "Der neue Text, wörtlich. \\t wird ein Tabulator, \\n ein Zeilenumbruch im selben Absatz; neue Absätze fügt insert_content ein",
+      ),
     matchCase: z.boolean().default(true).describe("Groß- und Kleinschreibung beachten"),
   },
   writes: true,

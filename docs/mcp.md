@@ -234,10 +234,12 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   global lock until the answer comes; a builder action around it would see that lock and
   undo itself (`private_CheckActionLock`, `StartSelectionLockCheck`). The response counts what was
   replaced, not what was found: matches the tab knows someone else has locked stay, and so does the
-  placeholder of a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself. Both texts are taken as they are written: `^p` or `^#`, which
-  in the search bar stand for the end of a paragraph and any digit (`word/Editor/Search/Pattern.js`), are
-  plain text here, passed on with every `^` doubled. A tab and a line break go on as `^t` and `^l`: the engine
-  finds and sets them only that way.
+  placeholder of a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself.
+  Both texts are taken as they are written: `^p` or `^#`, which in the search bar stand for the end of a
+  paragraph and any digit (`word/Editor/Search/Pattern.js`), are plain text here, passed on with every `^`
+  doubled. A tab and a line break go on as `^t` and `^l`: the engine
+  finds and sets them only that way. The end of a paragraph can be neither found nor set; new paragraphs go in
+  with `insert_content`, and the description of the tool says so.
 - **Cells**: `ApiRange.SetValue` writes every value as text that the sheet reads in its language
   (`checkFormat`, `Range.setValue`); so numbers go in with the document's decimal separator
   (`AscCommon.g_oDefaultCultureInfo`), true and false as `=TRUE()` and
