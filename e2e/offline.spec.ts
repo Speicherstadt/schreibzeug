@@ -126,6 +126,7 @@ const CASES: Case[] = [
       await expect(page.getByRole("button", { name: "Link löschen" })).toBeVisible();
     },
     act: (page) => press(page, "Link löschen"),
+    says: `Link nicht gelöscht: ${UNREACHABLE}`,
   },
   {
     what: "accepting an invitation",
@@ -164,16 +165,19 @@ const CASES: Case[] = [
       const confirm = page.getByRole("dialog").getByRole("button", { name: "Sperren" });
       if (await confirm.count()) await confirm.click();
     },
+    says: `Aktion für Ben Kurz fehlgeschlagen: ${UNREACHABLE}`,
   },
   {
     what: "making someone an admin",
     prepare: openAccounts,
     act: (page, { ben }) => accountMenu(page, ben, "Zum Admin machen"),
+    says: `Aktion für Ben Kurz fehlgeschlagen: ${UNREACHABLE}`,
   },
   {
     what: "making a link to reset a password",
     prepare: openAccounts,
     act: (page, { ben }) => accountMenu(page, ben, "Link zum Zurücksetzen"),
+    says: `Aktion für Ben Kurz fehlgeschlagen: ${UNREACHABLE}`,
   },
   {
     what: "keeping a version",
@@ -390,6 +394,43 @@ test("with the server gone but the network up, no failure waits for the lists", 
   await expect(page.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 3_000 });
 });
 
+test("a failure at an account far down the list is in view together with the button that has the focus", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const begun: Start = {
+    page,
+    browser,
+    baseURL: undefined,
+    ...(await start(page, browser, testInfo, false)),
+  };
+  await openAccounts(begun);
+  // Zwölf Konten, Ben zuletzt.
+  await page.route("**/api/admin/accounts", async (route) => {
+    const list = (await (await route.fetch()).json()) as { id: string; email: string }[];
+    const ben = list.find(({ email }) => email === begun.ben);
+    const others = Array.from({ length: 11 }, (_, at) => ({
+      ...ben,
+      id: `x${at}`,
+      email: `x${at}@example.org`,
+    }));
+    await route.fulfill({ json: [...others, ben] });
+  });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openSettings(page);
+  await expect(page.locator('li[data-account="x0@example.org"]')).toBeVisible();
+  await page.route("**/api/admin/accounts/*/role", (route) => route.fulfill({ status: 500, json: {} }));
+  await accountMenu(page, begun.ben, "Zum Admin machen");
+  const button = page
+    .locator(`li[data-account="${begun.ben}"]`)
+    .getByRole("button", { name: /^Aktionen für/ });
+  const alert = page.getByRole("alert");
+  await expect.soft(alert).toHaveText("Aktion für Ben Kurz fehlgeschlagen: Interner Fehler.");
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(button).toBeFocused();
+  await expect(button).toBeInViewport({ ratio: 1 });
+});
+
 for (const [mode, act] of [
   ["signIn", "Anmelden"],
   ["signUp", "Konto anlegen"],
@@ -571,6 +612,7 @@ test("the list of versions stays when it cannot be loaded again after a failure"
   await page.waitForTimeout(500);
   await expect(page.getByRole("button", { name: "Version 1 behalten" })).toBeEnabled();
   await expect(page.getByRole("alert")).toHaveCount(1);
+  await expect(page.getByRole("dialog").getByRole("status")).toContainText("Liste nicht aktualisiert: ");
 });
 
 test("restoring a version takes the message away that keeping it left", async ({ page }, testInfo) => {
@@ -643,4 +685,70 @@ test("in the settings a failure comes into view", async ({ page }, testInfo) => 
   await page.setViewportSize({ width: 1280, height });
   await create.click();
   await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
+});
+
+test("on a phone the failure comes into view at a person at the lower edge of the dialog", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { id } = await start(page, browser, testInfo, false);
+  await shareWithMore(page, browser, testInfo, id, 8);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openSharing(page);
+  const remove = page.getByRole("button", { name: "Freigabe für Person 5 entfernen", exact: true });
+  // Der Knopf gerade noch am unteren Rand des Dialogs, die Meldung darunter.
+  await remove.evaluate((button) => {
+    const dialog = button.closest("dialog") as HTMLElement;
+    dialog.scrollTop += button.getBoundingClientRect().bottom + 4 - dialog.getBoundingClientRect().bottom;
+  });
+  await expect(remove).toBeInViewport({ ratio: 1 });
+  await goOffline(page);
+  await remove.click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText(`Freigabe für Person 5 nicht entfernt: ${UNREACHABLE}`);
+  await expect(alert).toBeInViewport({ ratio: 1, timeout: 3_000 });
+});
+
+test("on a phone the failure to delete an invite link is in view with the link it is about", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { id } = await start(page, browser, testInfo, false);
+  for (let at = 0; at < 8; at += 1)
+    await page.request.post(`/api/nodes/${id}/invites`, { data: { role: "view", days: 7 } });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openSharing(page);
+  const remove = page.getByRole("button", { name: "Link löschen" }).last();
+  await remove.scrollIntoViewIfNeeded();
+  await goOffline(page);
+  await remove.click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText(`Link nicht gelöscht: ${UNREACHABLE}`);
+  await expect.soft(alert).toBeInViewport({ ratio: 1, timeout: 3_000 });
+  await expect(remove).toBeInViewport({ ratio: 1, timeout: 3_000 });
+});
+
+test("a list of accounts that cannot be loaded does not move the page away from the field in use", async ({
+  page,
+}, testInfo) => {
+  const anna = credentialsFor(testInfo);
+  await signUp(page, anna);
+  runSql([
+    {
+      sql: `insert into account_status (user_id, role) select id, 'admin' from user where email = ?
+            on conflict (user_id) do update set role = 'admin'`,
+      params: [anna.email],
+    },
+  ]);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.route("**/api/admin/accounts", (route) => route.fulfill({ status: 500, json: {} }));
+  await openSettings(page);
+  const field = page.locator('input[type="password"]').first();
+  await field.fill("geheim");
+  await field.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await expect(field).toBeInViewport({ ratio: 1 });
+  // Nach drei Wiederholungen (TanStack Query, `retry`) gilt die Liste als gescheitert; niemand hat etwas ausgelöst.
+  await expect(page.getByRole("region", { name: "Konten" }).getByRole("alert")).toHaveCount(1);
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
 });

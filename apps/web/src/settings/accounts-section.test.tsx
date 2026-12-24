@@ -130,3 +130,25 @@ describe("deleting an account that the server refuses", () => {
     expect(rows()).toEqual(["ada@example.org"]);
   });
 });
+
+describe("an action on an account that fails", () => {
+  it("is said once, also when the list cannot be loaded again, and the list stays", async () => {
+    const lost = () => Promise.reject(new TypeError("Failed to fetch"));
+    const { files } = serverWith({ accounts: [ADA, entry("Ben")], refusal: "account_not_found" });
+    const server = { list: async () => [ADA, entry("Ben")] };
+    Object.assign(files.accounts, {
+      list: () => queryOptions({ queryKey: accountKeys.all, queryFn: () => server.list() }),
+      setRole: lost,
+    });
+    await show(files);
+    server.list = lost;
+    await click(host.querySelector('li[data-account="ben@example.org"] [aria-haspopup="menu"]'));
+    await click(byText('[role="menuitem"]', "Zum Admin machen"));
+
+    const alerts = [...host.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent);
+    expect(alerts).toEqual(["Aktion für Ben fehlgeschlagen: Der Server ist nicht erreichbar."]);
+    expect(rows()).toEqual(["ada@example.org", "ben@example.org"]);
+    const notes = [...host.querySelectorAll('[role="status"]')].map((note) => note.textContent);
+    expect(notes).toContain("Liste nicht aktualisiert: Der Server ist nicht erreichbar.");
+  });
+});
