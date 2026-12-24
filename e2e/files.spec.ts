@@ -275,21 +275,41 @@ test.describe("files", () => {
     expect(list[0]).toMatchObject({ number: 3, author: { name: "Anna Berger", token: false } });
   });
 
-  test("a copy that fails in the editor says so, naming the file and why", async ({ page }, testInfo) => {
+  test("a copy that fails in the editor says so each time, and goes with the next that succeeds", async ({
+    page,
+  }, testInfo) => {
     const errors = collectErrors(page);
     await openOwnFolder(page, testInfo);
     await upload(page, helloDocx, "hello.docx");
-    await openDocument(page, "hello.docx", errors);
+    // Ohne Trennstelle, damit ein langer Name bei 360 px umbrechen muss.
+    const name = `${"Rahmenvertrag_".repeat(8)}.docx`;
+    await rename(page, "hello.docx", name);
+    await openDocument(page, name, errors);
     const unhandled: string[] = [];
     page.on("pageerror", (error) => unhandled.push(error.message));
     await page.route("**/api/files/*/copy", (route) => route.abort("connectionrefused"));
-    await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Kopie erstellen" }).click();
-    await expect
-      .soft(page.getByTestId("editor-notice"))
-      .toHaveText("Kopie von „hello.docx“ fehlgeschlagen: Der Server ist nicht erreichbar.", {
-        timeout: 3_000,
-      });
+    const copy = async () => {
+      await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Kopie erstellen" }).click();
+    };
+    await copy();
+    const failure = page.getByRole("alert");
+    await expect(failure).toHaveText(`Kopie von „${name}“ fehlgeschlagen: Der Server ist nicht erreichbar.`, {
+      timeout: 3_000,
+    });
+    // Derselbe Text noch einmal ist eine neue Meldung, sonst sagte ein Screenreader ihn nicht an.
+    await failure.evaluate((element) => element.setAttribute("data-first", ""));
+    await copy();
+    await expect(page.locator("[data-first]")).toHaveCount(0);
+    await expect(failure).toBeVisible();
+    await page.setViewportSize({ width: 360, height: 740 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.unroute("**/api/files/*/copy");
+    const opened = page.waitForEvent("popup");
+    await copy();
+    await opened;
+    await expect(failure).toHaveCount(0, { timeout: 1_000 });
     expect(unhandled).toEqual([]);
   });
 
