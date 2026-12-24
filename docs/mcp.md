@@ -295,7 +295,8 @@ answer, a job taken back when its time is up, the outline for a read-only token.
 `lock-answer.test.ts` waiting for the relay's answer about locks, `text-search.test.ts` counting what
 was replaced.
 `apps/server/test/agent-hub.test.ts` covers a tab that answers in the five seconds after the hub took the job back.
-`apps/web/src/editor/agent-jobs.test.tsx` covers jobs whose time ran out while the computer slept.
+`apps/web/src/editor/agent-jobs.test.tsx` covers jobs whose time ran out while the computer slept, and
+an approval that stays when an allowed job is taken back.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
 without one, the order of the jobs, “Pause” with jobs still waiting, declining, jobs taken back before
 and after they begin, no version without a change, and the refusal while offline.

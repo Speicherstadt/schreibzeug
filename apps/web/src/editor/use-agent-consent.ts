@@ -23,7 +23,7 @@ export const useAgentConsent = () => {
       asked.current += 1;
       setQuestion(asked.current);
     }
-    if (next === "allowed" || next === "declined") {
+    if (next !== "asking") {
       for (const goOn of waiting.current.keys()) goOn();
       waiting.current.clear();
     }
