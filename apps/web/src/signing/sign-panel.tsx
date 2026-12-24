@@ -102,7 +102,11 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
           aria-disabled={waiting || undefined}
           aria-describedby={waiting ? `${hint}-waiting` : undefined}
           onClick={() => {
-            if (!waiting) setDialog("sign");
+            if (waiting) return;
+            // Kam der Fehler erst nach dem Schließen, steht er noch da; er spräche im leeren Dialog von
+            // einer Zeichnung, die weg ist.
+            sign.reset();
+            setDialog("sign");
           }}
         >
           {m.sign_page_sign()}
