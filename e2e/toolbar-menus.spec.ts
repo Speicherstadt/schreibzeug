@@ -155,6 +155,16 @@ const brokenWords = (menu: Element) =>
     return broken;
   });
 
+/** Einträge, deren Text oder Kürzel rechts über den Eintrag hinausragt. */
+const textPastEdge = (menu: Element) =>
+  [...menu.querySelectorAll("[role^=menuitem]")]
+    .filter((entry) => {
+      const text = document.createRange();
+      text.selectNodeContents(entry);
+      return text.getBoundingClientRect().right > entry.getBoundingClientRect().right + 0.5;
+    })
+    .map((entry) => entry.textContent);
+
 test("with type twice as large a shortcut leaves the words of its entry whole", async ({
   page,
 }, testInfo) => {
@@ -172,6 +182,7 @@ test("with type twice as large a shortcut leaves the words of its entry whole", 
       await page.getByRole("menubar").getByRole("menuitem", { name, exact: true }).click();
       const menu = page.getByRole("menu", { name, exact: true });
       expect.soft(await menu.evaluate(brokenWords), `${name}, ${width} px`).toEqual([]);
+      expect.soft(await menu.evaluate(textPastEdge), `${name}, ${width} px`).toEqual([]);
       await page.keyboard.press("Escape");
     }
   }
