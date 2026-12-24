@@ -80,8 +80,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - **`Button` (`ui/button.tsx`):** Varianten `primary`, `outline`, `ghost`, `toggle` (`aria-pressed`), sichtbarer
   Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`. `primary` hat dazu einen durchsichtigen Rand für
   erzwungene Farben („Barrierefreiheit“).
-  Wo schon ein Umriss oder eine dunkle Fläche das Gewählte zeigt (Ansicht einer Notiz, Farbfeld), steht der Ring
-  innen, auf einer Farbe hell und dunkel zugleich.
+  Zeigt schon ein Umriss oder eine gefüllte Fläche das Gewählte, steht der Ring innen: auf der gewählten Ansicht einer
+  Notiz in der Schriftfarbe der Fläche, auf jedem Farbfeld hell und dunkel zugleich (`ui/focus-ring.ts`).
 - **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
   Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
   und in der E-Rechnung, beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) bleiben 32 px
