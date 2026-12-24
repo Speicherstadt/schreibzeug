@@ -20,6 +20,12 @@ export type SignatureRequestsHandle = {
 /** Ein Vorgang, der angelegt wird: die Eingaben und das vorbereitete Formular, aus dem sie kommen. */
 type Creation = { input: RequestInput; prepared: Prepared };
 
+/**
+ * Ohne Netz gleich scheitern, wie beim Unterschreiben (signing/lost-answer.ts): Sonst wartet, was man
+ * auslöst, und läuft von selbst los, sobald das Netz wieder da ist, auch bei geschlossenem Dialog.
+ */
+const OFFLINE_FAILS = "always";
+
 const CREATE_KEY = ["files", "signature-requests", "create"];
 
 const requestsKey = (fileId: string) => ["files", "signature-requests", fileId] as const;
@@ -73,6 +79,7 @@ export const useSignatureRequests = ({
   });
   const cancel = useMutation({
     mutationFn: (request: SignatureRequest) => api.cancel(request.id),
+    networkMode: OFFLINE_FAILS,
     onSuccess: async () => {
       setNotice(m.signature_request_dialog_cancelled());
       await refresh();
@@ -81,6 +88,7 @@ export const useSignatureRequests = ({
   const download = useMutation({
     mutationFn: async (request: SignatureRequest) =>
       downloadBytes(await api.content(request.id), name, MIME.pdf),
+    networkMode: OFFLINE_FAILS,
   });
   // Was vorher scheiterte, soll nach dem nächsten Schritt nicht mehr dastehen.
   const resetFailures = () => {
@@ -152,13 +160,18 @@ const usePrepare = ({
     mutationFn: async (): Promise<Prepared> => {
       if (!fileId) throw new Error(m.use_signature_requests_no_file());
       if (unsaved && !(await save())) throw new Error(m.use_signature_requests_not_saved());
-      const current = await queryClient.fetchQuery({ ...queries.node(fileId), staleTime: 0 });
+      const current = await queryClient.fetchQuery({
+        ...queries.node(fileId),
+        staleTime: 0,
+        networkMode: OFFLINE_FAILS,
+      });
       const version = current.version ?? 1;
       const bytes = await commands.content(fileId, version);
       const shown = await (await loadPdfSign()).shownPages(bytes);
       if (!shown.ok) throw new Error(shown.error);
       return { version, pages: shown.value };
     },
+    networkMode: OFFLINE_FAILS,
     onSuccess: onPrepared,
   });
 };
@@ -179,8 +192,7 @@ const useCreate = ({
     mutationKey: CREATE_KEY,
     mutationFn: ({ input, prepared: { version } }: Creation) =>
       api.create(fileId ?? "", { ...input, version }),
-    // Ohne Netz gleich scheitern, wie beim Unterschreiben (sign-panel.tsx).
-    networkMode: "always",
+    networkMode: OFFLINE_FAILS,
     onSuccess: onCreated,
   });
   const start = (creation: Creation) => {

@@ -3,13 +3,13 @@ import type { Signing } from "@schreibzeug/files-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { isApiFailure, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { SignatureDialog } from "../editor/signature-dialog";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { DeclineDialog } from "./decline-dialog";
+import { useLostAnswer } from "./lost-answer";
 
 type SignPanelProps = {
   token: string;
@@ -23,46 +23,38 @@ type SignPanelProps = {
 /** So lange wartet der Dialog gesperrt auf die Antwort; danach sagt er, woran man ist, und gibt frei. */
 const ANSWER_WITHIN_MS = 30_000;
 
-/**
- * `overdue`: Was unterwegs ist, braucht länger, als man gesperrt warten soll. `unsure`: Das kam auf dieser
- * Seite schon vor. Auch wenn ein neuer Versuch gleich scheitert, kann der alte noch gelungen sein.
- */
-const useOverdue = ({ isPending, submittedAt }: { isPending: boolean; submittedAt: number }) => {
-  const [late, setLate] = useState<number | null>(null);
+/** Ob etwas schon länger unterwegs ist, als man gesperrt warten soll. */
+const useOverdue = (pending: boolean): boolean => {
+  const [overdue, setOverdue] = useState(false);
   useEffect(() => {
-    if (!isPending) return;
-    const timer = setTimeout(() => setLate(submittedAt), ANSWER_WITHIN_MS);
-    return () => clearTimeout(timer);
-  }, [isPending, submittedAt]);
-  return { overdue: isPending && late === submittedAt, unsure: late !== null };
+    if (!pending) return;
+    const timer = setTimeout(() => setOverdue(true), ANSWER_WITHIN_MS);
+    return () => {
+      clearTimeout(timer);
+      setOverdue(false);
+    };
+  }, [pending]);
+  return overdue;
 };
-
-/** Ob niemand sagt, was aus der Anfrage wurde: Die Verbindung riss ab, oder ein Proxy gab das Warten auf. */
-const isLost = (error: Error): boolean => !isApiFailure(error) || error.status === 504;
-
-/** Der Hinweis, dass die Unterschrift gesetzt sein kann, darf mit der Fehlermeldung nicht verschwinden. */
-const failureOf = (error: Error, unsure: boolean): string =>
-  unsure && isLost(error) ? m.sign_page_connection_lost() : messageOf(error);
 
 /** Das Unterschreiben: `start` sendet nur einmal, solange keine Antwort da ist. */
 const useSign = (token: string, onSigned: () => void) => {
   const { signing: api } = useFiles();
   const queryClient = useQueryClient();
   const mutationKey = ["signing", token, "sign"];
+  const { sending, messageFor } = useLostAnswer(m.sign_page_connection_lost);
   const sign = useMutation({
     mutationKey,
     mutationFn: (strokes: Stroke[]) => api.sign(token, strokes),
     onSuccess: onSigned,
-    // Ohne Netz gleich scheitern: Sonst wartet die Mutation, der Dialog bleibt gesperrt, und unterschrieben
-    // würde von selbst, sobald das Netz wieder da ist (TanStack Query, Network Mode).
-    networkMode: "always",
+    ...sending,
   });
-  const { overdue, unsure } = useOverdue(sign);
+  const overdue = useOverdue(sign.isPending);
   const start = (strokes: Stroke[]) => {
     // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für den zweiten Klick zu spät.
     if (!queryClient.isMutating({ mutationKey })) sign.mutate(strokes);
   };
-  return { sign, overdue, failure: sign.error && failureOf(sign.error, unsure), start };
+  return { sign, overdue, failure: sign.error && messageFor(sign.error), start };
 };
 
 /**
@@ -89,13 +81,13 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
   const [dialog, setDialog] = useState<"sign" | "decline" | null>(null);
   const hint = useId();
   const { sign, overdue, failure, start } = useSign(token, onSigned);
+  const declining = useLostAnswer(m.sign_page_decline_lost);
   // An der Mutation, nicht an `mutate`: Schließt die Person den Dialog, während die Ablehnung
   // unterwegs ist, hängt `reset()` sie ab, doch der Server lehnt trotzdem ab.
   const decline = useMutation({
     mutationFn: (reason: string) => api.decline(token, reason),
     onSuccess: onDeclined,
-    // Ohne Netz gleich scheitern, wie beim Unterschreiben: Sonst lehnt die Seite nach „Abbrechen“ noch ab.
-    networkMode: "always",
+    ...declining.sending,
   });
   const pages = [...new Set(signing.fields.map((field) => field.page))].sort((a, b) => a - b);
   const busy = sign.isPending || decline.isPending;
@@ -194,7 +186,7 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         open={dialog === "decline"}
         requester={signing.requesterName}
         pending={decline.isPending}
-        failure={decline.error ? messageOf(decline.error) : null}
+        failure={decline.error && declining.messageFor(decline.error)}
         onClose={() => {
           decline.reset();
           setDialog(null);

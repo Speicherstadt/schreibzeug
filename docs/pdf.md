@@ -261,14 +261,15 @@ keeping the new one; “Sign and finish” sends the strokes and keeps the dialo
 until the server has them, with the reason if it refuses; while they are on their way it cannot be
 closed, since the server sets the signature all the same. After 30 seconds without an answer it can,
 and says that reloading the page shows whether it was signed; until the answer comes the page sends no
-second one, and a refusal that comes late is shown on the page. If the connection breaks after
-those 30 seconds or a proxy gives up, the failure still says to reload the page, also after another try that fails. On a phone the pad is narrower but keeps
+second one, and a refusal that comes late is shown on the page. If the answer is lost, because the connection breaks or a proxy gives up, the failure says so and
+that reloading the page shows whether it was signed (or declined), also after another try that fails. On a phone the pad is narrower but keeps
 its proportion, so the signature lands in the PDF as drawn; a page button there scrolls to the PDF.
 “Decline …” asks for an optional reason, says
 that the request then ends for everyone, and stays open with the reason until the server has it.
 Afterwards the page says what happened, with the focus on its heading, and nothing else: the link
 no longer holds, and opening it again says so, as does every link that does not hold, with whom to
-ask for a new one. Without a network both dialogs say at once that the server cannot be reached, and nothing is sent later on its own.
+ask for a new one. Without a network both dialogs say at once that the server cannot be reached, and nothing is sent
+later on its own; the same goes for the owner's dialog (requesting, cancelling, downloading).
 
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-light.png#only-light){ width="1280" height="800" loading="lazy" }
 ![The page behind a link to sign: who asks, the pages with the person's fields, sign or decline, and the PDF beside it](screenshots/signing-dark.png#only-dark){ width="1280" height="800" loading="lazy" }
@@ -461,7 +462,7 @@ the PDF is only shared with. `e2e/sign-failure.spec.ts` has the server refuse: w
 signatures, the reason and the button in view on a phone, a tablet and a desktop, the focus kept; when
 signing, both in view at 200 % zoom, no way to close the dialog while the signature is on its way, and
 what happens without a network, when signing and when declining. `e2e/sign-sending.spec.ts` looks at the time in between: a double
-click sends once, the footer covers nothing the keyboard reaches, and no answer at all. `e2e/sign-here.spec.ts` signs on this device: the page of the link
+click sends once, the footer covers nothing the keyboard reaches, a request made or cancelled without a network, a lost answer, and no answer at all. `e2e/sign-here.spec.ts` signs on this device: the page of the link
 in a new tab, without the editor's menus, the signed PDF as a new file with the time of signing in
 /M, the warning above the list, in a request in order the link only for the person whose turn it
 is, the list up to date as soon as the editor's tab is shown again, with what happened in the live
