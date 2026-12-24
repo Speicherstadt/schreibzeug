@@ -23,16 +23,24 @@ describe("the column with the VAT rate", () => {
     },
   );
 
-  it.each(["Umsatzsteuersatz", "Umsatzsteuer-Satz", "MwSt.-Satz", "MwSt Satz", "Satz USt", "Umsatzsteuer %"])(
-    "reads a number under %j",
-    (header) => {
-      const rows = [
-        ["Beschreibung", "Menge", "Einzelpreis", header],
-        ["Buch", "1", "50,00", "7"],
-      ];
-      expect(ratesIn(rows)).toEqual([700]);
-    },
-  );
+  it.each([
+    "Umsatzsteuersatz",
+    "Umsatzsteuer-Satz",
+    "MwSt.-Satz",
+    "MwSt Satz",
+    "Satz USt",
+    "Umsatzsteuer %",
+    "MwSt.-Prozentsatz",
+    "USt (Satz)",
+    "MwSt.-\nSatz",
+    "Umsatzsteuer-\nsatz",
+  ])("reads a number under %j", (header) => {
+    const rows = [
+      ["Beschreibung", "Menge", "Einzelpreis", header],
+      ["Buch", "1", "50,00", "7"],
+    ];
+    expect(ratesIn(rows)).toEqual([700]);
+  });
 
   it.each(["Stundensatz (zzgl. MwSt.)", "Stundensatz zzgl. USt", "Tagessatz inkl. MwSt."])(
     "takes no price under %j for a rate",
@@ -68,5 +76,14 @@ describe("the column with the VAT rate", () => {
     ];
     expect(ratesIn(rowsWith("Steuersatz", "7 %"))).toEqual([700]);
     expect(ratesIn(rowsWith("Gesamt inkl. Umsatzsteuer", "107,00"), "Umsatzsteuer 7 %")).toEqual([700]);
+  });
+
+  it.each(["Einfuhrumsatzsteuer", "Zusatzsteuer"])("is no price under %j", (header) => {
+    const rows = [
+      ["Beschreibung", "Menge", header, "Einzelpreis"],
+      ["Scanner", "1", "38,00", "200,00"],
+    ];
+    const { draft } = draftFromDocument({ body: [{ type: "table", rows }], headers: [], footers: [] });
+    expect(draft.lines[0]?.unitPrice).toBe(200_000_000);
   });
 });
