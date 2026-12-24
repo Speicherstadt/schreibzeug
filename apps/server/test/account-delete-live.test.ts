@@ -206,6 +206,24 @@ describe("a signature in flight", () => {
     ]);
   });
 
+  it("lands where the original is by then, under its new name", async () => {
+    const ben = await steps.person("Ben");
+    const folder = await steps.folder(ben, "Abgelegt");
+    const { file, token } = await steps.signatureRequest(ben, "Vertrag.pdf");
+    const signed = await signWhile(token, () =>
+      steps.call(
+        `/api/nodes/${file.id}`,
+        ben,
+        json("PATCH", { name: "Mietvertrag.pdf", parentId: folder.id }),
+      ),
+    );
+    expect(signed).toEqual({ ok: true, value: { completed: true } });
+    expect((await steps.children(ben, folder.id)).map(({ name }) => name).sort()).toEqual([
+      "Mietvertrag (unterschrieben).pdf",
+      "Mietvertrag.pdf",
+    ]);
+  });
+
   it("is refused when the file is deleted meanwhile", async () => {
     const ben = await steps.person("Ben");
     const { token } = await steps.signatureRequest(ben, "Vertrag.pdf");

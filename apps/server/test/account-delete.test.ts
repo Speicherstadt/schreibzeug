@@ -117,6 +117,15 @@ describe("deleting an account", () => {
       openSignatureRequests: 1,
     });
   });
+
+  it("counts the work of an account that is gone as someone else's", async () => {
+    const ben = await steps.person("Ben");
+    const clara = await steps.person("Clara");
+    await steps.upload(ben, "Von Ben.txt", "ben");
+    await steps.upload(clara, "Von Clara.txt", "clara");
+    await steps.transferTo(ada, clara.id, ben.id);
+    expect(await steps.contents(ada, ben.id)).toMatchObject({ files: 2, withOthers: 1 });
+  });
 });
 
 describe("transferring the files", () => {
@@ -314,6 +323,41 @@ describe("deleting the files", () => {
     expect(await errorCode(reply)).toBe("account_changed");
     expect(nodeExists(later.id)).toBe(true);
     expect(await accountIds()).toContain(ben.id);
+  });
+
+  it("deletes nothing when only a request or someone's work came in, with as many files as before", async () => {
+    const ben = await steps.person("Ben");
+    const clara = await steps.person("Clara");
+    const { file } = await steps.signatureRequest(ben, "Vertrag.pdf");
+    const text = await steps.upload(ben, "Text.txt", "ben");
+    await steps.share(ben, text.id, clara);
+    const changes: Array<() => Promise<Response> | Response> = [
+      () => steps.save(clara, text.id, "clara"),
+      () =>
+        steps.call(
+          `/api/files/${file.id}/signature-requests`,
+          ben,
+          json("POST", {
+            signers: [
+              {
+                name: "Eva",
+                email: "eva@example.org",
+                fields: [{ page: 0, x: 0.5, y: 0.8, width: 0.3, height: 0.08 }],
+              },
+            ],
+            days: 7,
+            version: file.version,
+          }),
+        ),
+    ];
+    for (const change of changes) {
+      const seen = await steps.contents(ada, ben.id);
+      expect((await change()).ok).toBe(true);
+      expect((await steps.contents(ada, ben.id)).files).toBe(seen.files);
+      const reply = await steps.remove(ada, ben.id, { action: "delete", seen });
+      expect(await errorCode(reply)).toBe("account_changed");
+      expect(nodeExists(text.id)).toBe(true);
+    }
   });
 
   it("copes with folders deeper than SQLite follows a foreign key", async () => {
