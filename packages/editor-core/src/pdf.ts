@@ -13,6 +13,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
+import { skipBoundsOfFields } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -311,6 +312,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
+    skipBoundsOfFields(api.getPDFDoc().GetController());
   },
   resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),

@@ -85,9 +85,18 @@ export interface PdfFile {
   ): HTMLCanvasElement | null;
 }
 
+/** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
+export interface PdfSelection {
+  /** `transform` ist die Lage auf der Seite; ein Formularfeld hat keine. */
+  selectedObjects: Array<{ transform?: object }>;
+  /** Der Rahmen um die Auswahl; mit `true` auch, während in einem Objekt getippt wird. */
+  getSelectedObjectsBounds: (inText?: boolean) => object | null;
+}
+
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
+  GetController(): PdfSelection;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).

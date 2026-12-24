@@ -410,6 +410,10 @@ web-apps (`documenteditor/mobile` `Main.jsx`; `common/apiBase.js` `isMobileVersi
   `showKeyboard()` turns on when the finger lifts (`word/Drawing/mobileTouchManager.js`); without the
   mode the keyboard opened and closed again right away. So on a phone `keepFocusOnClick` (`src/frame.ts`)
   leaves finger taps to the engine and only focuses for mouse and pen.
+- After a long press that moves a little, the engine asks where the selection is, to place a menu. A
+  form field of a PDF is selected while it is open but has no place, and the engine failed and only
+  showed the PDF from then on; `src/pdf-selection.ts` leaves form fields out, so it takes the cursor's
+  place (`common/Scrolls/mobileTouchManagerBase.js` `GetContextMenuPosition`).
 - The loop draws every frame (`common/Drawings/WorkEvents.js` `isUseInterval`).
 - Charts and shapes are easier to hit with a finger, you can zoom out to the whole page,
   and the spreadsheet's cell editing opens and closes the keyboard itself (`cell/view/CellEditorView.js`).
