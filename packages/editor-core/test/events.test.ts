@@ -74,6 +74,10 @@ describe("stateEvents", () => {
     expect(events.asc_onEndAction?.(0, DISCONNECT)).toEqual({ type: "connected", value: true });
     expect(events.asc_onStartAction?.(1, 3)).toBeNull();
   });
+
+  it("tells when the engine disconnected for good and stays in view mode", () => {
+    expect(events.asc_onCoAuthoringDisconnect?.(true)).toEqual({ type: "ended" });
+  });
 });
 
 describe("stateEvents for formatting and catalogs", () => {

@@ -199,6 +199,32 @@ test("someone who loses the connection waits, reconnects and edits on", async ({
   expect([...errors, ...benErrors].filter((line) => line.includes("[engine]"))).toEqual([]);
 });
 
+test("wird die Sitzung nach einem Neustart nicht fortgesetzt, sagt es die Statuszeile (#288)", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  // Nach dem Trennen nennt das Relay eine andere Version, wie eine neue Sitzung nach einem Neustart.
+  const links: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    const again = links.push(socket) > 1;
+    server.onMessage((data) => {
+      const message = JSON.parse(String(data));
+      const moved = again && message.type === "schreibzeug:session";
+      socket.send(moved ? JSON.stringify({ ...message, baseVersion: message.baseVersion + 1 }) : data);
+    });
+  });
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await page.getByRole("link", { name: "hello.docx", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const status = page.getByTestId("editor-status");
+  await expect(status).toHaveText("Gespeichert");
+
+  await (links.at(-1) as WebSocketRoute).close();
+  await expect(status).toHaveText("Bearbeiten beendet, bitte die Seite neu laden", { timeout: 15_000 });
+});
+
 test("changes are stored on their own, and everyone sees when they are", async ({
   page,
   browser,

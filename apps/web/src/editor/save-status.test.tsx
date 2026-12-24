@@ -1,0 +1,49 @@
+import { type CoreState, initialCoreState } from "@schreibzeug/editor-core";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { EmbedProvider } from "../embed/bridge";
+import { createEmbed } from "../embed/embed";
+import { documentStatusOf, SaveStatus } from "./save-status";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
+  const host = document.createElement("div");
+  let root: Root;
+  beforeEach(() => {
+    root = createRoot(host);
+  });
+  afterEach(() => act(async () => root.unmount()));
+
+  const show = (state: CoreState, saveFailure: string | null = null) =>
+    act(async () =>
+      root.render(
+        <EmbedProvider embed={createEmbed(undefined)}>
+          <SaveStatus
+            document={documentStatusOf(state)}
+            failure={null}
+            saving={false}
+            saveFailure={saveFailure}
+            readOnly={false}
+          />
+        </EmbedProvider>,
+      ),
+    );
+  const ready: CoreState = { ...initialCoreState, status: "ready" };
+  const ended: CoreState = { ...ready, document: { ...ready.document, ended: true } };
+
+  it("sagt, dass die Seite neu geladen werden muss, statt „Gespeichert“", async () => {
+    await show(ready);
+    expect(host.textContent).toBe("Gespeichert");
+    await show(ended);
+    expect(host.textContent).toBe("Bearbeiten beendet, bitte die Seite neu laden");
+    // Auch am Handy als Text: Sonst bliebe dort nur ein Symbol.
+    expect(host.querySelector(".sr-only")).toBeNull();
+  });
+
+  it("nennt zuerst, warum etwas nicht gespeichert ist", async () => {
+    await show(ended, "Nicht gespeichert: voll");
+    expect(host.textContent).toBe("Nicht gespeichert: voll");
+  });
+});
