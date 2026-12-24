@@ -295,7 +295,8 @@ the engine and finds its heading style and its table again.
 job and its answer, a refusal, only the newest tab of the same person, a tab that does not
 answer, a job taken back when its time is up, the outline for a read-only token.
 `apps/server/test/mcp-give-up.test.ts` has the SDK's client give up over HTTP, with both protocol versions.
-`apps/server/test/mcp-cancel.test.ts` sends cancellations from a foreign origin, with other tokens and with odd numbers.
+`apps/server/test/mcp-cancel.test.ts` sends cancellations from a foreign origin, with other tokens, with odd
+numbers and across protocol versions.
 `packages/editor-core/test/agent.test.ts` covers the scripts' input and responses,
 `lock-answer.test.ts` waiting for the relay's answer about locks, `text-search.test.ts` counting what
 was replaced.
