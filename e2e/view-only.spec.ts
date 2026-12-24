@@ -11,6 +11,7 @@ import {
   signUp,
   upload,
 } from "./app";
+import { violations } from "./axe";
 import { formulaBar, goTo } from "./sheet";
 
 /**
@@ -118,6 +119,25 @@ for (const { name, menu, entry, texts } of [
     await reopen(ben, `/edit/${fileId}`);
     await expectCommentsToRead(ben, texts);
   });
+
+test("a viewer reads that a comment is resolved", async ({ page, browser }, testInfo) => {
+  const fileId = await open(page, testInfo, "hello.docx");
+  await commentOn(page, "Einfügen", /^Kommentar/, COMMENT);
+  await comments(page).getByRole("button", { name: "Als erledigt markieren" }).click();
+  await save(page);
+  const ben = await shareWithViewer(page, browser, testInfo);
+  await reopen(ben, `/edit/${fileId}`);
+  await banner(ben)
+    .getByRole("button", { name: /^Kommentare/ })
+    .click();
+  // In Worten: Den Knopf „Wieder öffnen“, der es beim Bearbeiten sagt, gibt es hier nicht.
+  const card = comments(ben).getByRole("article");
+  await expect.soft(card.getByText("Erledigt", { exact: true })).toBeVisible();
+  for (const theme of ["light", "dark"]) {
+    await ben.evaluate((name) => document.documentElement.setAttribute("data-theme", name), theme);
+    expect.soft(await violations(ben, "aside article"), theme).toEqual([]);
+  }
+});
 
 test("a viewer jumps from a comment to its place in the text", async ({ page, browser }, testInfo) => {
   const fileId = await open(page, testInfo, "hello.docx");
