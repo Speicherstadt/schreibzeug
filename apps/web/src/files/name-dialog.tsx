@@ -1,6 +1,6 @@
 import { nodeNameSchema } from "@schreibzeug/files-api";
 import { useState } from "react";
-import { messageOf } from "../api/client";
+import { fieldProps, type InputError, refusedInput, sendingFailed } from "../api/input-error";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -35,18 +35,21 @@ const selectBaseName = (input: HTMLInputElement) => {
 
 const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialogProps) => {
   const [name, setName] = useState(initialName);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<InputError | null>(null);
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
     const parsed = nodeNameSchema.safeParse(name);
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? m.name_dialog_invalid());
+    if (!parsed.success)
+      return setError(refusedInput(parsed.error.issues[0]?.message ?? m.name_dialog_invalid()));
+    // Sonst bliebe dieselbe Meldung stehen, und ein Screenreader sagte sie beim zweiten Mal nicht an.
+    setError(null);
     setBusy(true);
     try {
       await onSubmit(parsed.data);
       onClose();
     } catch (failure) {
-      setError(messageOf(failure));
+      setError(sendingFailed(failure));
     } finally {
       setBusy(false);
     }
@@ -74,13 +77,12 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialog
             setName(event.target.value);
             setError(null);
           }}
-          aria-invalid={error !== null}
-          aria-describedby={error ? "name-error" : undefined}
+          {...fieldProps(error, "name-error")}
         />
       </label>
       {error && (
         <p id="name-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {error}
+          {error.message}
         </p>
       )}
       <div className="flex justify-end gap-2">

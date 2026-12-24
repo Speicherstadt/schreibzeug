@@ -2,8 +2,8 @@ import { nodeNameSchema } from "@schreibzeug/files-api";
 import { TEMPLATES } from "@schreibzeug/ooxml";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
+import { fieldProps, type InputError, refusedInput, sendingFailed } from "../api/input-error";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -71,7 +71,7 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
   const own = useOwnTemplates(open);
   const [choice, setChoice] = useState<TemplateChoice | null>(null);
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<InputError | null>(null);
   const [busy, setBusy] = useState(false);
 
   const pick = (next: TemplateChoice) => {
@@ -89,7 +89,10 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
   const create = async () => {
     if (!choice) return;
     const parsed = nodeNameSchema.safeParse(fileNameFor(name, formatOf(choice)));
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? m.template_dialog_invalid());
+    if (!parsed.success)
+      return setError(refusedInput(parsed.error.issues[0]?.message ?? m.template_dialog_invalid()));
+    // Sonst bliebe dieselbe Meldung stehen, und ein Screenreader sagte sie beim zweiten Mal nicht an.
+    setError(null);
     setBusy(true);
     try {
       const bytes =
@@ -98,7 +101,7 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
       close();
       await onCreated(created.id);
     } catch (failure) {
-      setError(messageOf(failure));
+      setError(sendingFailed(failure));
     } finally {
       setBusy(false);
     }
@@ -146,13 +149,12 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
               setName(event.target.value);
               setError(null);
             }}
-            aria-invalid={error !== null}
-            aria-describedby={error ? "template-name-error" : undefined}
+            {...fieldProps(error, "template-name-error")}
           />
         </label>
         {error && (
           <p id="template-name-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
-            {error}
+            {error.message}
           </p>
         )}
         <div className="flex justify-end gap-2">
