@@ -8,6 +8,8 @@ export type ToolContext = {
   api: Api;
   /** The web app's origin, e.g. "https://schreibzeug.example.org", for links to open things. */
   origin: string;
+  /** Endet, wenn der Client nicht mehr auf das Werkzeug wartet. */
+  signal?: AbortSignal | undefined;
 };
 
 /** What the person said to a question put through MCP elicitation, or that the client cannot ask. */
@@ -72,7 +74,6 @@ const confirmWith =
 
 /** Registers the tools; expected failures become `isError`, unexpected throws stay internal. */
 export const registerTools = (server: McpServer, options: ToolContext, tools: readonly AnyTool[]): void => {
-  const context: RunContext = { ...options, confirm: confirmWith(server) };
   for (const tool of tools) {
     server.registerTool(
       tool.name,
@@ -87,8 +88,12 @@ export const registerTools = (server: McpServer, options: ToolContext, tools: re
           openWorldHint: tool.grantsAccess ?? false,
         },
       },
-      async (input: unknown) =>
+      // Ab Protokoll 2026-07-28 endet `mcpReq.signal`, wenn der Client die Anfrage abbricht
+      // (basic/utilities/cancellation). Davor sagt er es mit einer eigenen Nachricht, siehe `options.signal`.
+      async (input: unknown, { mcpReq }) =>
         runTool(async () => {
+          const signal = options.signal ? AbortSignal.any([mcpReq.signal, options.signal]) : mcpReq.signal;
+          const context: RunContext = { ...options, signal, confirm: confirmWith(server) };
           const output = await tool.run(context, input as never);
           if (!output.ok) throw toolError(output.message);
           return output.value;

@@ -105,8 +105,16 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, graceMs = GRACE_MS,
       job.finish(reply.ok ? ok(reply.text) : failWith("conflict", { message: reply.text }));
     },
 
-    /** Runs a command in the user's newest tab with the file; without one, says it is not open. */
-    dispatch: (userId: string, fileId: string, command: AgentCommand): Promise<Result<string>> => {
+    /**
+     * Führt einen Auftrag im neuesten Tab der Person mit dieser Datei aus; ohne einen sagt es, dass die
+     * Datei nicht offen ist. Endet `signal`, wartet der Assistent nicht mehr, und der Auftrag geht zurück.
+     */
+    dispatch: (
+      userId: string,
+      fileId: string,
+      command: AgentCommand,
+      signal?: AbortSignal,
+    ): Promise<Result<string>> => {
       const candidates = [...tabs.entries()]
         .filter(([, tab]) => tab.userId === userId && tab.fileId === fileId)
         .sort(([, a], [, b]) => b.since - a.since);
@@ -121,19 +129,20 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, graceMs = GRACE_MS,
             failWith("conflict", { message: `Der Tab hat nicht rechtzeitig geantwortet. ${OUTCOME_OPEN}` }),
           );
         };
-        const timers = [
-          // Nur der Tab weiß, ob er schon begonnen hat; solange er das nicht sagt, bleibt es offen.
-          setTimeout(() => tab.send({ type: "withdraw", id }), timeoutMs),
-          setTimeout(giveUp, timeoutMs + graceMs),
-        ];
+        // Nur der Tab weiß, ob er schon begonnen hat; solange er das nicht sagt, bleibt es offen.
+        const withdraw = () => tab.send({ type: "withdraw", id });
+        const timers = [setTimeout(withdraw, timeoutMs), setTimeout(giveUp, timeoutMs + graceMs)];
         pending.set(id, {
           tabId,
           finish: (result) => {
             for (const timer of timers) clearTimeout(timer);
+            signal?.removeEventListener("abort", withdraw);
             resolve(result);
           },
         });
         tab.send({ type: "job", id, command });
+        if (signal?.aborted) withdraw();
+        else signal?.addEventListener("abort", withdraw);
       });
     },
   };

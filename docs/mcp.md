@@ -204,6 +204,10 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   user and a file goes to that user's tab that joined last, and waits
   up to two minutes for its answer. Then the hub takes the job back (`withdraw`): a tab that has not
   begun it drops it and answers that nothing was changed, one that has gets five more seconds.
+  The hub also takes the job back when the client stops waiting, which the SDK's client does after 60 s by default:
+  from protocol 2026-07-28 it drops the request, before that it sends `notifications/cancelled`, which
+  `apps/server src/mcp-calls.ts` matches to the call by the access token and the request's number. A lost
+  connection alone cancels nothing before 2026-07-28, as the specification says.
   Without a tab the answer is
   `Das Dokument ist gerade in keinem Tab geöffnet.` (the document is not open in any tab right now), and the tool adds the link to open it.
   `POST /api/files/:id/agent` checks “edit”, `GET /api/files/:id/outline` “view”,
@@ -280,6 +284,7 @@ the engine and finds its heading style and its table again.
 `apps/server/test/mcp-edit.test.ts` stands in for the tab at the hub: the link when nothing is open, the
 job and its answer, a refusal, only the newest tab of the same person, a tab that does not
 answer, a job taken back when its time is up, the outline for a read-only token.
+`apps/server/test/mcp-give-up.test.ts` has the SDK's client give up over HTTP, with both protocol versions.
 `packages/editor-core/test/agent.test.ts` covers the scripts' input and responses.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
 without one, the order of the jobs, and jobs taken back before and after they begin.

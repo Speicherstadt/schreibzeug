@@ -98,6 +98,33 @@ for (const end of ["withdrawn", "disconnected"] as const)
     expect(await paragraphs()).toEqual([...HELLO, "Noch einmal"]);
   });
 
+test("a job the client no longer waits for changes nothing, and is done once when repeated", async ({
+  page,
+}, testInfo) => {
+  const { id, call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
+  const token = await writeToken(page.request);
+  const headers = {
+    accept: "application/json, text/event-stream",
+    authorization: `Bearer ${token}`,
+    "mcp-protocol-version": "2025-11-25",
+  };
+  const send = (data: object) => page.request.post("/mcp", { headers, data: { jsonrpc: "2.0", ...data } });
+  const args = { id, markdown: "Von Claude", position: "end" };
+  const waiting = send({ id: 7, method: "tools/call", params: { name: "insert_content", arguments: args } });
+  const question = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
+  await expect(question).toBeVisible();
+  // So sagt ein Client vor Protokoll 2026-07-28 ab, wenn seine Frist um ist.
+  await send({ method: "notifications/cancelled", params: { requestId: 7, reason: "timed out" } });
+  await expect(question).toBeHidden();
+  await waiting;
+  expect(await versions()).toBe(1);
+
+  const again = call("insert_content", { markdown: "Von Claude", position: "end" });
+  await allow(page);
+  expect((await again).isError).toBe(false);
+  expect(await paragraphs()).toEqual([...HELLO, "Von Claude"]);
+});
+
 test("a question that closes does not decline the job that comes right after", async ({ page }, testInfo) => {
   const tabs: WebSocketRoute[] = [];
   const answers: string[] = [];
