@@ -116,6 +116,9 @@
     "packages/editor-core": {
       "name": "@schreibzeug/editor-core",
       "version": "0.0.0",
+      "dependencies": {
+        "@schreibzeug/files-api": "workspace:*",
+      },
       "devDependencies": {
         "happy-dom": "21.0.4",
       },
