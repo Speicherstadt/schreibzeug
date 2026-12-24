@@ -587,6 +587,7 @@
   "account_password_too_long": "The password is too long.",
   "account_user_exists": "There is already an account with this email.",
   "account_failed": "That didn't work. Please try again.",
+  "account_password_unsure": "No answer from the server. Your new password may already be in effect: try it at sign-in before you change it again.",
   "account_reset_link_invalid": "This link is not valid (any more). Please ask for a new one.",
   "account_invalid_current_password": "The current password is not correct.",
   "account_no_password": "This account has no password.",

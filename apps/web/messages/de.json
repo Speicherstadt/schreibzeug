@@ -587,6 +587,7 @@
   "account_password_too_long": "Das Passwort ist zu lang.",
   "account_user_exists": "Mit dieser E-Mail gibt es schon ein Konto.",
   "account_failed": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
+  "account_password_unsure": "Keine Antwort vom Server. Vielleicht gilt das neue Passwort schon: Probiere es bei der Anmeldung aus, bevor du es noch einmal änderst.",
   "account_reset_link_invalid": "Dieser Link gilt nicht (mehr). Bitte frag nach einem neuen.",
   "account_invalid_current_password": "Das aktuelle Passwort stimmt nicht.",
   "account_no_password": "Dieses Konto hat kein Passwort.",

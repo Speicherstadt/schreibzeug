@@ -50,14 +50,24 @@ const fail = (error: AuthError): never => {
 };
 
 /**
- * Better Auths Client wirft, was `fetch` wirft, wenn keine Antwort kommt: einen TypeError mit dem Text des
- * Browsers. Zum Anzeigen wird daraus die Meldung der App. Als Deklaration, `<T>(` läse i18n.test.ts als JSX.
+ * Warum ein neues Passwort nicht bestätigt ist. Kam keine Antwort vom Server (die Verbindung riss ab, oder ein
+ * Proxy antwortete für ihn mit 502 bis 504), kann es trotzdem schon gelten. War der Browser beim Absenden
+ * offline, ging nichts hinaus.
  */
-function answered<T>(request: Promise<T>): Promise<T> {
-  return request.catch((error: unknown) => {
-    throw error instanceof TypeError ? new Error(m.client_unreachable()) : error;
+export const passwordFailure = (error: AuthError | null, online: boolean): string => {
+  const answered = error !== null && (error.status <= 500 || Boolean(error.code));
+  if (answered) return accountMessage(error);
+  return online ? m.account_password_unsure() : m.client_unreachable();
+};
+
+/** Sendet ein neues Passwort; ohne Antwort wirft Better Auths Client den TypeError von `fetch`. */
+const setPassword = async (send: () => Promise<{ error: AuthError | null }>) => {
+  const online = navigator.onLine;
+  const { error } = await send().catch((failure: unknown) => {
+    throw failure instanceof TypeError ? new Error(passwordFailure(null, online)) : failure;
   });
-}
+  if (error) throw new Error(passwordFailure(error, online), { cause: error.code });
+};
 
 /** Ob eine Konto-Anfrage am falschen aktuellen Passwort scheiterte (nicht am Limit oder am Netz). */
 export const isWrongPassword = (error: unknown): boolean =>
@@ -150,16 +160,14 @@ export const createAccount = (baseUrl: string) => {
      * (apps/server src/auth/auth.ts) und gibt diesem ein neues Sitzungs-Cookie.
      */
     changePassword: async (input: { currentPassword: string; newPassword: string }) => {
-      const { error } = await answered(client.changePassword(input));
-      if (error) fail(error);
+      await setPassword(() => client.changePassword(input));
     },
     /**
      * Setzt ein neues Passwort mit einem Link, den ein Admin erzeugt hat (apps/server
      * src/accounts/reset-links.ts); der Link gilt einmal, danach ist das Konto überall abgemeldet.
      */
     resetPassword: async (input: { token: string; newPassword: string }) => {
-      const { error } = await answered(client.resetPassword(input));
-      if (error) fail(error);
+      await setPassword(() => client.resetPassword(input));
     },
     signOut: async () => {
       const { error } = await client.signOut();
