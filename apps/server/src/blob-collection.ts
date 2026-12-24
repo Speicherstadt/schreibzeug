@@ -37,6 +37,8 @@ export const collectBlobs = async (db: Queryable, blobs: BlobStore, now: Date): 
   const listed = await blobs.list();
   // Read after the listing: a row written meanwhile is then seen, a blob stored meanwhile is young.
   const unused = unusedBlobs(listed, usedBlobs(db), now);
-  for (const sha256 of unused) await blobs.remove(sha256);
+  // Bis eines an der Reihe ist, kann es wieder gespeichert sein: `remove` sieht noch einmal nach.
+  const before = new Date(now.getTime() - BLOB_GRACE_MS);
+  for (const sha256 of unused) await blobs.remove(sha256, before);
   return unused.length;
 };
