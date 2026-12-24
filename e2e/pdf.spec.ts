@@ -226,6 +226,52 @@ test("adds a note to a page and draws on it", async ({ page }, testInfo) => {
   expect(engineErrors(errors)).toEqual([]);
 });
 
+/** Ob gerade ein Formularfeld ausgefüllt wird (pdf/src/document.js activeForm); nur für Tests. */
+const isFieldOpen = async (page: Page) =>
+  page
+    .getByTestId("engine-frame")
+    .contentFrame()
+    .locator("body")
+    .evaluate(() => {
+      type Pdf = { activeForm: object | null };
+      const { editor } = (window as unknown as { Asc: { editor: { getPDFDoc(): Pdf } } }).Asc;
+      return Boolean(editor.getPDFDoc().activeForm);
+    });
+
+test("a note taken back leaves the comments as well, and typing goes on", async ({ page }, testInfo) => {
+  const { errors, fileId } = await openFormular(page, testInfo);
+  const comments = page.getByRole("complementary");
+  const count = page.getByRole("button", { name: "Kommentare", exact: true });
+  const history = (name: string) => page.getByRole("button", { name, exact: true }).first().click();
+
+  await tool(page, "Notiz").click();
+  await page.getByLabel("Notiz zur Seite").fill("Bitte prüfen");
+  await comments.getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect(count).toHaveText("1");
+
+  await history("Rückgängig");
+  await expect(count).toHaveText("");
+  await expect(comments.getByText("Bitte prüfen")).toHaveCount(0);
+  await history("Wiederholen");
+  await expect(count).toHaveText("1");
+  await expect(comments.getByText("Bitte prüfen")).toBeVisible();
+  await history("Rückgängig");
+  await expect(count).toHaveText("");
+
+  const field = await onPage(page, 240, 716);
+  // Einen Klick, während die Engine das Rückgängig zeichnet, kann sie verlieren (#291); dann noch einmal.
+  await expect(async () => {
+    await page.mouse.click(field.x, field.y);
+    expect(await isFieldOpen(page)).toBe(true);
+  }).toPass();
+  await page.keyboard.type("Anna Berger");
+  await save(page);
+  const saved = await storedPdf(page, fileId);
+  expect(saved.getForm().getTextField("name").getText()).toBe("Anna Berger");
+  expect(annotations(saved, 0).map((annotation) => annotation.subtype)).not.toContain("Text");
+  expect(engineErrors(errors)).toEqual([]);
+});
+
 for (const { way, start } of [
   { way: "the toolbar with the mouse", start: (page: Page) => tool(page, "Textfeld").click() },
   { way: "the toolbar with the keyboard", start: (page: Page) => tool(page, "Textfeld").press("Enter") },
