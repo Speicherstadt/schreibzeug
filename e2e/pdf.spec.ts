@@ -11,6 +11,7 @@ import {
   PDFString,
 } from "pdf-lib";
 import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
+import { pagePoint } from "./pdf-page";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
 const anhang = join(import.meta.dirname, "../test-files/anhang.pdf");
@@ -58,19 +59,6 @@ const pageText = (content: string): string =>
     )
     .join("");
 
-/**
- * Where a point of the first page (PDF points, origin bottom left, A4) is in the window. The page is
- * fitted to the width right of the engine's page thumbnails (180 px, the frame page), inside the
- * viewer's 20 px margin and left of its 14 px scroll bar (pdf/src/viewer.js).
- */
-const onPage = async (page: Page, x: number, y: number) => {
-  const box = await page.getByTestId("engine-frame").boundingBox();
-  if (!box) throw new Error("The engine frame is not visible.");
-  const left = box.x + 180 + 20;
-  const scale = (box.width - 180 - 40 - 14) / 595;
-  return { x: left + x * scale, y: box.y + 20 + (842 - y) * scale };
-};
-
 /** A button of the PDF toolbar; the menu bar has entries of the same names. */
 const tool = (page: Page, name: string) =>
   page.getByRole("toolbar", { name: "PDF-Werkzeuge" }).getByRole("button", { name, exact: true });
@@ -105,7 +93,7 @@ test("fills in a form field and keeps the PDF a form", async ({ page }, testInfo
   const { errors, fileId } = await openFormular(page, testInfo);
   await page.screenshot({ path: testInfo.outputPath("opened.png") });
 
-  const field = await onPage(page, 240, 716);
+  const field = await pagePoint(page, 240, 716);
   await page.mouse.click(field.x, field.y);
   // Typed at once: no key may go missing while the engine loads the fonts for new characters.
   await page.keyboard.type("Anna Berger");
@@ -125,7 +113,7 @@ test("keeps every key typed into a form field while the app saves on its own", a
   const { errors, fileId } = await openFormular(page, testInfo);
   const text = "Anna Berger, Musterstrasse 12, 20457 Hamburg";
 
-  const field = await onPage(page, 240, 716);
+  const field = await pagePoint(page, 240, 716);
   await page.mouse.click(field.x, field.y);
   // In menschlichem Tempo, 44 Tasten zu 150 ms: rund doppelt so lange, wie die App nach einer
   // Änderung wartet, bevor sie von selbst speichert (AUTOSAVE_DELAY.author, 3 s,
@@ -149,7 +137,7 @@ const addTextBox = async (page: Page) => {
   // Es liegt mitten im sichtbaren Teil der Seite (pdf/src/document.js AddFreeTextAnnot).
   const box = await page.getByTestId("engine-frame").boundingBox();
   if (!box) throw new Error("The engine frame is not visible.");
-  const top = await onPage(page, 595 / 2, 842);
+  const top = await pagePoint(page, 595 / 2, 842);
   await page.mouse.click(top.x, (top.y + box.y + box.height) / 2);
 };
 
@@ -169,7 +157,7 @@ test("keeps every key typed into a text box while the app saves on its own", asy
   // Solange getippt wird, speichert die App nicht von selbst.
   expect(await storedTextBoxes(page, fileId)).toEqual([]);
 
-  const beside = await onPage(page, 500, 800);
+  const beside = await pagePoint(page, 500, 800);
   await page.mouse.click(beside.x, beside.y);
   await expect
     .poll(() => storedTextBoxes(page, fileId), { timeout: 30_000, intervals: [1_000] })
@@ -210,8 +198,8 @@ test("adds a note to a page and draws on it", async ({ page }, testInfo) => {
   await expect(page.getByText("Bitte bis Freitag zurück")).toBeVisible();
 
   await tool(page, "Freihand zeichnen").click();
-  const start = await onPage(page, 100, 500);
-  const end = await onPage(page, 300, 450);
+  const start = await pagePoint(page, 100, 500);
+  const end = await pagePoint(page, 300, 450);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   await page.mouse.move((start.x + end.x) / 2, start.y + 40, { steps: 5 });
@@ -258,7 +246,7 @@ test("a note taken back leaves the comments as well, and typing goes on", async 
   await history("Rückgängig");
   await expect(count).toHaveText("");
 
-  const field = await onPage(page, 240, 716);
+  const field = await pagePoint(page, 240, 716);
   // Einen Klick, während die Engine das Rückgängig zeichnet, kann sie verlieren (#291); dann noch einmal.
   await expect(async () => {
     await page.mouse.click(field.x, field.y);
@@ -318,8 +306,8 @@ test("highlights text with the marker", async ({ page }, testInfo) => {
   const { errors, fileId } = await openFormular(page, testInfo);
 
   await tool(page, "Text hervorheben").click();
-  const from = await onPage(page, 70, 766);
-  const to = await onPage(page, 230, 766);
+  const from = await pagePoint(page, 70, 766);
+  const to = await pagePoint(page, 230, 766);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 8 });
@@ -336,8 +324,8 @@ test("blacks out a heading for good", async ({ page }, testInfo) => {
 
   // The redact tool draws a box over what is to go (pdfeditor RedactTab.js).
   await tool(page, "Schwärzen").click();
-  const from = await onPage(page, 66, 780);
-  const to = await onPage(page, 240, 754);
+  const from = await pagePoint(page, 66, 780);
+  const to = await pagePoint(page, 240, 754);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 8 });

@@ -56,9 +56,10 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 
 - **Dateiverwaltung (`apps/web/src/shell.tsx`):** ab `md` Seitenleiste links (`md:w-60`) mit Marke/Version, Bereichen
   (Dateien, Zuletzt, Geteilt, Papierkorb, Einstellungen), Speicheranzeige (`StorageMeter`) und Kontobox; darunter eine
-  waagerecht scrollbare Navigationsleiste oben, mit der Kontobox als Initialen-Knopf (`AccountMenu`, Menü mit Name und Abmelden) rechts in der Kopfzeile. Inhalt zentriert bis `max-w-5xl` (`p-4 md:p-8`), darüber das
-  Suchfeld (`files/search-field.tsx`, bis `max-w-md`, Taste `/`), auf jeder Seite der Shell
-  gleich, auch über „Einstellungen“.
+  waagerecht scrollbare Navigationsleiste oben, in der der aktive Bereich beim Öffnen, beim Wechsel und nach dem Drehen
+  ganz zu sehen ist und seine Nachbarn hereinschauen, mit der Kontobox als Initialen-Knopf (`AccountMenu`, Menü mit
+  Name und Abmelden) rechts in der Kopfzeile. Inhalt zentriert bis `max-w-5xl` (`p-4 md:p-8`), darüber das Suchfeld
+  (`files/search-field.tsx`, bis `max-w-md`, Taste `/`), auf jeder Seite der Shell gleich, auch über „Einstellungen“.
 - **Editor (`apps/web/src/editor/editor-header.tsx`):** kompakte Kopfzeile mit Zurück, Dateityp-Badge, bearbeitbarem
   Dateinamen, Speicherstatus (`SaveStatus`), Menüleiste (`MenuBar`), Editor-Aktionen (Kommentare, Versionen, Download,
   Teilen) und Werkzeugleiste direkt über dem Dokument-Canvas (unter `sm` zusammen mit Menüleiste und Datei-Aktionen
@@ -116,6 +117,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Punkt der Navigation) einen Rand, ohne dass sich ihre Größe ändert.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
+- Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der
+  Eingabe liegt. Fällt der Server aus, steht nur die Meldung im Dialog (`apps/web/src/api/input-error.ts`).
 - Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. Kopier-Knöpfe sind immer
   `ui/copy-button.tsx`: ein Pflicht-Label, in Listen eines je Eintrag (sonst heißen alle gleich), und Erfolg wie
   Fehler sagt die Live-Region des Knopfes an.
