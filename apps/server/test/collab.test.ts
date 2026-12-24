@@ -873,6 +873,19 @@ describe("collaboration hub", () => {
     expect(Object.keys(hub.session(FILE)?.locks ?? {})).toEqual(["ga"]);
   });
 
+  it("keeps the editor type of a session when a viewer comes back naming another", async () => {
+    const { hub, join } = setup(["anna"], ["ben"]);
+    const a = await join(ANNA);
+    hub.message(a.id, auth("anna", { editorType: 1 }));
+    const b = await join(BEN);
+    hub.message(b.id, auth("ben", { editorType: 1 }));
+    hub.close(b.id);
+    const back = await join(BEN);
+    hub.message(back.id, auth("ben", { editorType: 0, sessionId: b.id, user: { indexUser: 2 } }));
+    expect(back.messages.map((m) => m.type)).toContain("auth");
+    expect(hub.session(FILE)?.editorType).toBe(1);
+  });
+
   it("answers a viewer who comes first in the form of the editor it opened", async () => {
     const { hub, join } = setup(["anna"], ["ben"]);
     const b = await join(BEN);
