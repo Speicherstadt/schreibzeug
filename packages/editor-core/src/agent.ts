@@ -159,6 +159,13 @@ const replacedText = (found: number, replaced: number): AgentOutcome => {
 };
 
 /**
+ * Ob in der Suche „^p“ steht („^^“ ist ein einzelnes „^“, word/Editor/Search/Pattern.js). Beim Ersetzen
+ * bliebe das Absatzende stehen, und der neue Text käme davor (DocumentSearch.js Replace).
+ */
+const findsParagraphEnd = (search: string): boolean =>
+  [...search.matchAll(/\^([\s\S])/g)].some(([, sign]) => sign === "p");
+
+/**
  * Replacing goes the search bar's way (word/api.js asc_replaceText), not the builder's
  * SearchAndReplace: in a shared session ReplaceSearchElement asks the relay for locks and sets the
  * global lock until it answers, and the builder action around it would then see that lock and undo
@@ -170,6 +177,10 @@ const replaceAll = async (
   { search: text, replace, matchCase }: Extract<AgentCommand, { type: "replaceText" }>,
 ): Promise<AgentOutcome> => {
   if (!search || !isTextSearch(search)) return refused("Suchen und Ersetzen geht in diesem Editor nicht.");
+  if (findsParagraphEnd(text))
+    return refused(
+      "„^p“ sucht das Ende eines Absatzes. Die Engine findet es, kann es aber nicht ersetzen; nichts geändert.",
+    );
   const sign = search.notReplaceable(replace);
   if (sign !== null)
     return refused(

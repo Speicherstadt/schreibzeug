@@ -235,7 +235,7 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   replaced, not what was found: matches the tab knows someone else has locked stay, and so does the
   placeholder of a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself, and
   only matches that left a change in the history: the engine finds the end of a paragraph (`^p`), but
-  cannot take it out. A
+  cannot take it out, and would put a new text before it, so a search with `^p` is an error. A
   new text with a sign that can only be searched for, such as `^#` for any digit, is an
   error, because the engine refuses it.
 - **Cells**: `ApiRange.SetValue` writes every value as text that the sheet reads in its language
