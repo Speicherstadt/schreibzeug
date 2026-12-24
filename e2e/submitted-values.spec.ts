@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import { createFolder, credentialsFor, signUp } from "./app";
 import { runSql } from "./database";
 
@@ -59,6 +59,35 @@ test("without a network a password change says so at once, and no password is se
   expect(signIn.ok(), await signIn.text()).toBe(true);
 });
 
+for (const { what, lose } of [
+  { what: "the connection breaks", lose: (route: Route) => route.abort("connectionreset") },
+  // Ein Proxy, der den Server nicht mehr erreicht, antwortet mit einer eigenen Seite.
+  { what: "a proxy gives up", lose: (route: Route) => route.fulfill({ status: 504, body: "<h1>504</h1>" }) },
+])
+  test(`when ${what}, a password change says that the new one may already hold`, async ({
+    page,
+    request,
+  }, testInfo) => {
+    const anna = credentialsFor(testInfo);
+    await signUp(page, anna);
+    await page.goto("/settings");
+    await page.getByLabel("Aktuelles Passwort").fill(anna.password);
+    await page.getByLabel("Neues Passwort", { exact: true }).fill(SENT);
+    await page.getByLabel("Neues Passwort wiederholen").fill(SENT);
+    await page.route("**/api/auth/change-password", async (route) => {
+      expect((await route.fetch()).ok()).toBe(true);
+      await lose(route);
+    });
+    await page.getByRole("button", { name: "Passwort ändern" }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "Keine Antwort vom Server. Vielleicht gilt das neue Passwort schon: Probiere es bei der Anmeldung aus, bevor du es noch einmal änderst.",
+    );
+    const signIn = await request.post("/api/auth/sign-in/email", {
+      data: { email: anna.email, password: SENT },
+    });
+    expect(signIn.ok(), await signIn.text()).toBe(true);
+  });
+
 test("without a network a password reset says so at once, and no password is set later", async ({
   page,
   browser,
@@ -108,8 +137,7 @@ test("an invite link gets the right and the days it was asked for", async ({ pag
   await links.getByRole("button", { name: "Link erstellen" }).click();
   await links.getByRole("combobox").first().selectOption("edit");
   const sent = await sentOnceOnline(page, /\/invites$/);
-  // Geht später überhaupt etwas hinaus, dann das, was abgeschickt wurde.
-  expect(sent.filter((body) => (body as { role: string }).role !== "view")).toEqual([]);
+  expect(sent).toEqual([{ role: "view", days: 7 }]);
 });
 
 test("an access token gets the name and the right it was asked for", async ({ page }, testInfo) => {
@@ -125,10 +153,5 @@ test("an access token gets the name and the right it was asked for", async ({ pa
   await form.getByRole("textbox").fill("Etwas anderes");
   await form.getByRole("combobox").first().selectOption("write");
   const sent = await sentOnceOnline(page, /\/tokens$/);
-  expect(
-    sent.filter((body) => {
-      const { name, scope } = body as { name: string; scope: string };
-      return name !== "Nur lesen" || scope !== "read";
-    }),
-  ).toEqual([]);
+  expect(sent).toEqual([{ name: "Nur lesen", scope: "read", days: 90 }]);
 });
