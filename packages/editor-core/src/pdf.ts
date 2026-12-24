@@ -29,6 +29,7 @@ import {
   type ShapeTool,
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
+import { createPdfFindCommands, type FindCommands } from "./search";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
 
 /** The colours a tool starts with; web-apps lets them be changed the same way. */
@@ -89,6 +90,7 @@ export type PdfEditor = OpenedDocument<PdfState> & {
   signature: SignatureCommands;
   pages: PageCommands;
   view: ViewCommands;
+  search: FindCommands;
   /** Notes on the pages; the engine places a new one on the page in view. */
   comments: CommentCommands;
   /** A right click on a page ("body") or in the page thumbnails ("thumbnails"). */
@@ -254,7 +256,7 @@ export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
 
 type PdfParts = Pick<
   PdfEditor,
-  "commands" | "signature" | "pages" | "view" | "comments" | "onContextMenu" | "typing"
+  "commands" | "signature" | "pages" | "view" | "search" | "comments" | "onContextMenu" | "typing"
 >;
 
 /**
@@ -278,6 +280,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       Number.isFinite(percent) ? { type: "zoom", value: Math.round(percent) } : null,
     asc_onCanUndo: (value) => ({ type: "canUndo", value: Boolean(value) }),
     asc_onCanRedo: (value) => ({ type: "canRedo", value: Boolean(value) }),
+    asc_onSetSearchCurrent: (current, total) => ({ type: "searchCurrent", current, total }),
     asc_onMarkerFormatChanged: (_type, on) => (on ? null : { type: "toolEnded", tools: MARKER_TOOLS }),
     asc_onRedactState: (on) => (on ? null : { type: "toolEnded", tools: ["redact"] }),
     asc_onStartAddShapeChanged: (on) => (on ? null : { type: "toolEnded", tools: SHAPE_TOOLS }),
@@ -290,6 +293,12 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     },
     pages: createPageCommands(win, api),
     view: createViewCommands(api),
+    search: createPdfFindCommands(
+      api,
+      () => new win.AscCommon.CSearchSettings(),
+      () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),
+      () => store.get().search.current >= 0,
+    ),
     typing: () => isTyping(win, api),
     comments: createCommentCommands(
       api,

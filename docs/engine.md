@@ -581,6 +581,15 @@ keydown listener in the frame (`document.ts` `onKey` with `shortcutOf`, exposed 
 the search bar instead of the browser's search. If you may only view, you can search but not
 replace.
 
+A PDF can be searched too, but not replaced in: `pdf/api.js` has `asc_findText` and `asc_endFindText` and no
+`asc_replaceText`. The first search starts at the page in view. If every match is on a page before it, the
+engine counts them without selecting one; `createPdfFindCommands` then goes on from the first one. The
+matches are marked only after `asc_selectSearchingResults(true)`, as in the spreadsheet. Text in
+form fields and notes is not found (`pdf/src/pdfSearch.js` `Search`), and a scan has no text until it is recognized.
+While the engine still reads the text of a long PDF, the bar says “No matches” until it is done; closing the
+bar before then drops the search. On a rotated page the match can stay out of view, because the engine scrolls
+as if the page were upright (`pdf/src/viewer.js` `ToSearchResult`).
+
 ## PDF and printing { #pdf-and-printing }
 
 This build of x2t does not turn a document into a PDF by itself; it writes a PDF from the engine's
@@ -941,13 +950,16 @@ a theme with Office's standard colors and Calibri, 16:9.
 the slides full screen, the way web-apps' preview does (`controller/Viewport.js`
 `onPreviewStart`, mobile `controller/Preview.jsx`). The engine draws the presentation into an element
 of its own page, `#presentation-preview` (`CDemonstrationManager.Start` in
-`slide/Drawing/Transitions.js`), and handles the arrow keys, space bar, clicks and Escape there itself,
-but only while nothing in its page holds the keys (`wrapKeyboard`); so `src/slide-show.ts`
-gives the focus to the frame's window and takes it from the engine's input first. The app puts the frame into
+`slide/Drawing/Transitions.js`), and handles clicks, the arrow keys, space bar and Escape there itself.
+The keys reach it while the frame has the focus and, inside it, either no element (`wrapKeyboard`) or the
+engine's own input (`onKeyDown` in `slide/Drawing/HtmlPage.js`) holds it; so `src/slide-show.ts` gives the
+focus to the frame's window and takes it from any element there. The app puts the frame into
 full screen and starts the presentation as soon as it has the size of the screen
 (`StartDemonstrationFromBeginning`, `StartDemonstrationFromCurrentSlide`). Leaving full screen
 ends the presentation (`EndDemonstration`), and the end of the presentation (`asc_onEndDemonstration`)
-leaves full screen. If you may only view, you can present too.
+leaves full screen. A start while a presentation runs or is starting starts nothing
+(`apps/web/src/editor/use-slide-show.ts`), because the engine listens for its keys once more with every
+start; a running presentation gets the focus back. If you may only view, you can present too.
 
 ## PDFs { #pdfs }
 
