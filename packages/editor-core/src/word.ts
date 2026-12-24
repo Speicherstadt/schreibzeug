@@ -49,6 +49,7 @@ import { createInsertCommands, type InsertCommands } from "./word-insert";
 import { createMailMergeCommands, type MailMergeCommands } from "./word-mail-merge";
 import {
   changeDocumentSizes,
+  changeOnPages,
   createMobileViewCommands,
   documentFontSize,
   type MobileViewCommands,
@@ -98,6 +99,7 @@ const withListRefresh = (commands: TextCommands, refreshList: () => void): TextC
   toggleList: (kind) => commands.toggleList(kind).then(refreshList),
 });
 
+/** A table takes the widths of its columns from the text as laid out (word/Editor/Table.js, Document.js): on the page. */
 const wordCommands = (
   win: WordWindow,
   api: WordEngineApi,
@@ -107,8 +109,19 @@ const wordCommands = (
   const commands = createTextCommands(api, state, win.AscCommon, createEngineColor(win.Asc.asc_CColor));
   return {
     ...withListRefresh(commands, refreshList),
-    // As wide as the text (word/Editor/Document.js controller_AddInlineTable): on the page, not on the screen.
-    insertTable: (columns, rows) => onPages(api, () => commands.insertTable(columns, rows)),
+    insertTable: (columns, rows) => changeOnPages(api, () => commands.insertTable(columns, rows)),
+    addColumn: (where) => changeOnPages(api, () => commands.addColumn(where)),
+    deleteColumn: () => changeOnPages(api, () => commands.deleteColumn()),
+  };
+};
+
+/** The page numbers of a table of contents are those of the pages, which the mobile view does not have. */
+const wordInsertCommands = (win: WordWindow, api: WordEngineApi, focus: () => void): InsertCommands => {
+  const commands = createInsertCommands(api, win.Asc, () => new win.Asc.CTableOfContentsPr(), focus);
+  return {
+    ...commands,
+    tableOfContents: () => changeOnPages(api, commands.tableOfContents),
+    updateTableOfContents: () => changeOnPages(api, commands.updateTableOfContents),
   };
 };
 
@@ -281,7 +294,7 @@ const wordBinding: EditorBinding<
       onLinkOpen: linkOpens.add,
       headerFooter: createHeaderFooterCommands(api, focusEngine),
       mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options)),
-      insert: createInsertCommands(api, win.Asc, () => new win.Asc.CTableOfContentsPr(), focusEngine),
+      insert: wordInsertCommands(win, api, focusEngine),
       layout: createLayoutCommands(api, () => new win.Asc.CDocumentSectionProps(), layoutConstants),
       commands: wordCommands(win, api, store.get, refreshList),
       comments: createCommentCommands(

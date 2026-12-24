@@ -282,6 +282,8 @@ export const createFakeEngine = (): FakeEngine => {
             GetCalculatedTextPr: () => null,
             GetDocPosType: () => 0,
             Controller: { GetCalculatedTextPr: () => null },
+            GetAllParagraphs: () => [],
+            GetAllTables: () => [],
           },
           IsReaderMode: () => false,
           ReaderFontSizes: [12, 14, 16, 18, 22, 28, 36, 48, 72],

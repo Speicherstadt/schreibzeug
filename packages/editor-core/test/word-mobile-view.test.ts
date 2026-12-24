@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   changeDocumentSizes,
+  changeOnPages,
   createMobileViewCommands,
   documentFontSize,
   onPages,
@@ -35,6 +36,8 @@ const fakeApi = (reader = false) => {
           GetCalculatedTextPr: () => null,
           GetDocPosType: () => 0,
           Controller: { GetCalculatedTextPr: () => null },
+          GetAllParagraphs: () => [],
+          GetAllTables: () => [],
           Get_MailMergedDocument: () => null,
           FieldsManager: { GetAllFieldsByType: () => [] },
         },
@@ -83,6 +86,43 @@ describe("mobile view", () => {
     expect(calls).toEqual(["pages", "lay out", "draw", "mobile view"]);
   });
 
+  it("makes a change on the pages, and what it took out forgets their sizes", () => {
+    const { api, calls } = fakeApi(true);
+    const part = (name: string, stays: boolean) => ({
+      IsUseInDocument: () => stays,
+      RecalcCompiledPr: () => calls.push(`forget ${name}`),
+      Recalc_RunsCompiledPr: () => calls.push(`forget runs of ${name}`),
+      Recalc_CompiledPr2: () => calls.push(`forget ${name}`),
+    });
+    const document = Object.assign(api.WordControl.m_oLogicDocument, {
+      GetAllParagraphs: () => [part("old paragraph", false), part("paragraph", true)],
+      GetAllTables: () => [part("old table", false), part("table", true)],
+    });
+    const done = changeOnPages(
+      { ...api, WordControl: { ...api.WordControl, m_oLogicDocument: document } },
+      () => {
+        calls.push("change");
+        return "done";
+      },
+    );
+    expect(done).toBe("done");
+    expect(calls).toEqual([
+      "pages",
+      "lay out",
+      "change",
+      "mobile view",
+      "forget old paragraph",
+      "forget runs of old paragraph",
+      "forget old table",
+    ]);
+  });
+
+  it("makes a change at once where the pages show", () => {
+    const { api, calls } = fakeApi(false);
+    changeOnPages(api, () => calls.push("change"));
+    expect(calls).toEqual(["change"]);
+  });
+
   it("draws at once where the pages show", () => {
     const { api, calls } = fakeApi(false);
     onPages(api, () => calls.push("draw"));
@@ -115,6 +155,8 @@ describe("mobile view", () => {
         Layouts: layouts,
         GetDocPosType: () => 0,
         Controller: { GetCalculatedTextPr: (): { FontSize?: number } => ({}) },
+        GetAllParagraphs: () => [],
+        GetAllTables: () => [],
         GetCalculatedTextPr: (): { FontSize?: number } => {
           const told = new Set(runs.map((run) => run.Get_CompiledPr(false).FontSize));
           return told.size === 1 ? { FontSize: [...told][0] as number } : {};
@@ -189,6 +231,8 @@ describe("mobile view", () => {
           IncreaseDecreaseFontSize: change("size"),
           Add_Tab: change("tab"),
           Remove: change("remove"),
+          ApplyNumPr: change("list"),
+          RemoveNumPr: change("no list"),
         },
       };
       changeDocumentSizes(Paragraph as unknown as Parameters<typeof changeDocumentSizes>[0]);
@@ -219,8 +263,10 @@ describe("mobile view", () => {
       paragraph.IncreaseDecreaseFontSize(0);
       paragraph.Add_Tab(0);
       paragraph.Remove(0);
+      paragraph.ApplyNumPr(0);
+      paragraph.RemoveNumPr(0);
       expect(paragraph.indent).toBe(37.5);
-      expect(calls).toEqual(["indent", "size", "tab", "remove"]);
+      expect(calls).toEqual(["indent", "size", "tab", "remove", "list", "no list"]);
       expect(document.Layout).toBe(layouts.Read);
       // Worked out again for the view, or the paragraph would stay as small as on the page.
       expect(paragraph.laidOut).toBeNull();

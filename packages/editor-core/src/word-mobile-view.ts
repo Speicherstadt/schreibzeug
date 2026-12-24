@@ -15,6 +15,11 @@ export type MobileViewCommands = {
 
 type Layout = { IsReadMode(): boolean };
 
+type InDocument = { IsUseInDocument(): boolean };
+
+/** What keeps the sizes it was laid out with (word/Editor/Paragraph.js, Run.js). */
+type Resizable = InDocument & { RecalcCompiledPr(): void; Recalc_RunsCompiledPr(): void };
+
 type Formatted = {
   /** The formatting of the text at the cursor or of all that is selected; no size where it differs. */
   GetCalculatedTextPr(): { FontSize?: number } | null | undefined;
@@ -25,6 +30,8 @@ export type LaidOutDocument = {
   Layout: Layout;
   Layouts: { Print: Layout };
   GetDocPosType(): number;
+  GetAllParagraphs(options: { All: true }): Resizable[];
+  GetAllTables(): (InDocument & { Recalc_CompiledPr2(): void })[];
   /** What the cursor is in, such as the drawings (word/Editor/DrawingsController.js). */
   Controller: Formatted;
 } & Formatted;
@@ -142,16 +149,46 @@ export const onPages = <T>(api: MobileViewApi, draw: () => T): T => {
   }
 };
 
+/** The paragraph is worked out again before it is laid out or drawn. */
+const forgetSizes = (paragraph: Resizable): void => {
+  paragraph.RecalcCompiledPr();
+  paragraph.Recalc_RunsCompiledPr();
+};
+
+/**
+ * Runs a change that reads widths or page numbers off the laid out document on the pages, also while the
+ * mobile view shows. What the change takes out of the document misses the way back to that view, so its
+ * sizes are forgotten here: Undo would bring it back at those of the page.
+ */
+export const changeOnPages = <T>(api: MobileViewApi, change: () => T): T => {
+  if (!api.WordControl.IsReaderMode()) return change();
+  const document = api.WordControl.m_oLogicDocument;
+  const paragraphs = document.GetAllParagraphs({ All: true });
+  const tables = document.GetAllTables();
+  try {
+    return onPages(api, change);
+  } finally {
+    const isGone = (element: InDocument) => !element.IsUseInDocument();
+    for (const paragraph of paragraphs.filter(isGone)) forgetSizes(paragraph);
+    for (const table of tables.filter(isGone)) table.Recalc_CompiledPr2();
+  }
+};
+
 /** word/Editor/Paragraph.js `Paragraph`, as far as it changes the document by the sizes it is laid out with. */
-type SizedParagraph = {
+type SizedParagraph = Resizable & {
   GetLogicDocument(): LaidOutDocument | null;
-  RecalcCompiledPr(): void;
-  Recalc_RunsCompiledPr(): void;
   IsCursorAtBegin(): boolean;
 };
 
-/** Indent, font size (Ctrl+] and Ctrl+[), Tab, and Backspace, which ends a list or an indent. */
-const SIZE_CHANGES = ["IncreaseDecreaseIndent", "IncreaseDecreaseFontSize", "Add_Tab", "Remove"] as const;
+/** Indent, font size (Ctrl+] and Ctrl+[), Tab, Backspace, which ends a list or an indent, and lists. */
+const SIZE_CHANGES = [
+  "IncreaseDecreaseIndent",
+  "IncreaseDecreaseFontSize",
+  "Add_Tab",
+  "Remove",
+  "ApplyNumPr",
+  "RemoveNumPr",
+] as const;
 
 type SizeChange = (this: SizedParagraph, ...args: unknown[]) => unknown;
 
@@ -170,17 +207,13 @@ export const changeDocumentSizes = ({ prototype }: ParagraphClass): void => {
       if (!document?.Layout?.IsReadMode()) return change.apply(this, args);
       // Backspace changes an indent only at the start of the paragraph; elsewhere it stays as quick as it was.
       if (name === "Remove" && !this.IsCursorAtBegin()) return change.apply(this, args);
-      const forgetSizes = () => {
-        this.RecalcCompiledPr();
-        this.Recalc_RunsCompiledPr();
-      };
       try {
         return forPage(document, () => {
-          forgetSizes();
+          forgetSizes(this);
           return change.apply(this, args);
         });
       } finally {
-        forgetSizes();
+        forgetSizes(this);
       }
     };
   }

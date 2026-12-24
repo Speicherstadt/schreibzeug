@@ -354,9 +354,11 @@ slide list below the slide (`thumbnails-position: bottom`) and its notes hidden 
 The mobile view scales text and indents, and the engine takes these values for the document's own.
 `editor-core` corrects that in `word-mobile-view.ts`: It has the engine work out the font size once more
 for the page (`documentFontSize`), so the toolbar shows and changes the document's size. Where the engine
-reckons the next indent or font size itself (the indent commands, Ctrl+] and Ctrl+[, Tab, and Backspace
-at the start of a paragraph), `changeDocumentSizes` has it reckon for the page meanwhile. A new table is
-put in with the pages laid out, as for a PDF, so that it gets the width of the text on the page.
+reckons the next indent or font size itself (the indent commands, Ctrl+] and Ctrl+[, Tab, Backspace at
+the start of a paragraph, and lists), `changeDocumentSizes` has it reckon for the page meanwhile.
+Commands that read widths or page numbers off the laid out document (a new table, adding and removing
+columns, the table of contents) run with the pages laid out, as a PDF does (`changeOnPages`). Dragging a
+column border still takes the width on the screen.
 
 A right-click in the document makes the engine send `asc_onContextMenu` with a `CContextMenuData`
 (`word/api.js` `sync_ContextMenuCallback`): the point relative to its view element and whether it was in a

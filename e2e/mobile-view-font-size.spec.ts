@@ -266,11 +266,13 @@ test.describe("what is changed on a phone is stored as from the pages", () => {
     await page.getByRole("combobox", { name: "Absatzvorlage" }).selectOption({ label: "Überschrift 1" });
     await tapText(page);
     await page.keyboard.press("Control+Home");
-    await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Inhaltsverzeichnis", exact: true }).click();
-    await save(page);
-    const [first, second] = paragraphTexts(await storedXml(page, openFileId(page)));
-    expect([first, second]).toEqual(["Hallo Schreibzeug1", "Zweiter Absatz mit kursivem Text.1"]);
+    for (const entry of ["Inhaltsverzeichnis", "Inhaltsverzeichnis aktualisieren"]) {
+      await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+      await page.getByRole("menuitem", { name: entry, exact: true }).click();
+      await save(page);
+      const [first, second] = paragraphTexts(await storedXml(page, openFileId(page)));
+      expect([first, second], entry).toEqual(["Hallo Schreibzeug1", "Zweiter Absatz mit kursivem Text.1"]);
+    }
   });
 
   test("what a table replaced comes back at its size", async ({ page }) => {
