@@ -318,7 +318,19 @@ test.describe("on a small phone (360 px)", () => {
     }, testInfo) => {
       await page.emulateMedia({ colorScheme: scheme });
       await signUp(page, credentialsFor(testInfo));
-      // Die Schrift kommt später als die Seite, wie im langsamen Netz: Sie macht die Punkte breiter oder schmaler.
+      // Langsames Netz: Die Schrift kommt nach der Seite, und die Ersatzschrift bis dahin ist schmaler. Mit ihr werden
+      // die Punkte breiter und der aktive ragte wieder heraus.
+      await page.addInitScript(() => {
+        const style = document.createElement("style");
+        style.textContent = `
+          @font-face {
+            font-family: "Schmal";
+            src: local("Liberation Sans"), local("Arial"), local("DejaVu Sans");
+            size-adjust: 70%;
+          }
+          :root { --font-sans: "Geist Variable", "Schmal" !important; }`;
+        document.addEventListener("DOMContentLoaded", () => document.head.append(style));
+      });
       await page.route("**/*.woff2", async (route) => {
         await new Promise((resolve) => setTimeout(resolve, 500));
         await route.continue();

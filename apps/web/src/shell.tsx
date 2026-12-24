@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Clock,
   EllipsisVertical,
@@ -10,7 +10,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useAccount, useUser } from "./account/context";
 import { initialsOf } from "./account/initials";
 import { rootLabel, useFiles } from "./api/context";
@@ -149,6 +149,65 @@ const AccountMenu = () => {
 };
 
 /**
+ * Schiebt den aktiven Punkt ganz in die Leiste, so weit wie nötig, beim Öffnen und bei jedem Wechsel. Nicht mit
+ * `scrollIntoView`: Das kann auch die Seite bewegen. Ab `md` scrollt die Navigation nicht, dort geschieht nichts.
+ */
+const useActiveAreaInView = () => {
+  const bar = useRef<HTMLElement>(null);
+  const pathname = useLocation({ select: (location) => location.pathname });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: der Pfad bestimmt, welcher Punkt aktiv ist
+  useLayoutEffect(() => {
+    const show = () => {
+      const view = bar.current?.getBoundingClientRect();
+      const active = bar.current?.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+      if (!bar.current || !view || !active) return;
+      // Auf ganze Pixel nach außen gerundet, sonst bleibt ein Bruchteil abgeschnitten.
+      bar.current.scrollLeft +=
+        Math.min(0, Math.floor(active.left - view.left)) + Math.max(0, Math.ceil(active.right - view.right));
+    };
+    show();
+    // Die Schrift kommt oft erst danach und ändert die Breite der Punkte.
+    void document.fonts.ready.then(show);
+  }, [pathname]);
+  return bar;
+};
+
+/** The areas of the file pages. On a phone one row that scrolls sideways, not a page wider than the screen. */
+const Areas = () => {
+  const { info } = useFiles();
+  const local = info.mode === "local";
+  const bar = useActiveAreaInView();
+  return (
+    <nav
+      ref={bar}
+      aria-label={m.shell_areas()}
+      className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible"
+    >
+      <NavLink to="/" icon={<FolderClosed size={16} />}>
+        {rootLabel(info)}
+      </NavLink>
+      <NavLink to="/recent" icon={<Clock size={16} />}>
+        {m.shell_recent()}
+      </NavLink>
+      {!local && (
+        <NavLink to="/shared" icon={<Users size={16} />}>
+          {m.shell_shared()}
+        </NavLink>
+      )}
+      {!local && (
+        <NavLink to="/trash" icon={<Trash2 size={16} />}>
+          {m.shell_trash()}
+        </NavLink>
+      )}
+      {/* Also on this computer: the settings hold the language there (settings-page.tsx). */}
+      <NavLink to="/settings" icon={<Settings size={16} />}>
+        {m.shell_settings()}
+      </NavLink>
+    </nav>
+  );
+};
+
+/**
  * The frame of the file pages: the navigation on the left, the page on the right. Files on this
  * computer are nobody else's, and deleting moves them into the system's trash.
  */
@@ -176,32 +235,7 @@ export const Shell = () => {
             {!local && <AccountMenu />}
           </div>
         )}
-        {/* On a phone the areas are one row that scrolls sideways, not a page wider than the screen. */}
-        <nav
-          aria-label={m.shell_areas()}
-          className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible"
-        >
-          <NavLink to="/" icon={<FolderClosed size={16} />}>
-            {rootLabel(info)}
-          </NavLink>
-          <NavLink to="/recent" icon={<Clock size={16} />}>
-            {m.shell_recent()}
-          </NavLink>
-          {!local && (
-            <NavLink to="/shared" icon={<Users size={16} />}>
-              {m.shell_shared()}
-            </NavLink>
-          )}
-          {!local && (
-            <NavLink to="/trash" icon={<Trash2 size={16} />}>
-              {m.shell_trash()}
-            </NavLink>
-          )}
-          {/* Also on this computer: the settings hold the language there (settings-page.tsx). */}
-          <NavLink to="/settings" icon={<Settings size={16} />}>
-            {m.shell_settings()}
-          </NavLink>
-        </nav>
+        <Areas />
         <div className="mt-auto flex flex-col gap-2">
           {import.meta.env.MODE === "demo" && <DemoNotice />}
           {!local && <StorageMeter />}
