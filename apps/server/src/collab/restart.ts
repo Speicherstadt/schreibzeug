@@ -83,6 +83,15 @@ export const startAfter = (
   return session;
 };
 
+/**
+ * Ob der Editor eines Speicherns nicht mehr teilnimmt und seiner Kopie eine Änderung fehlt: Was die
+ * anderen seither geschrieben haben, verdrängte sie, und er selbst holt es nicht mehr nach.
+ */
+const isLeftBehind = ({ participants, changes }: Session, { member, index }: SessionSave): boolean =>
+  member !== undefined &&
+  index < changes.length &&
+  !participants.some(({ connectionId }) => connectionId === member);
+
 /** Ob der Editor eines Speicherns seit dem Neustart in die Sitzung (zurück)gekommen ist. */
 const joinedSince = ({ before, issued }: Session, member: string | undefined): boolean =>
   before === undefined ||
@@ -99,6 +108,8 @@ const joinedSince = ({ before, issued }: Session, member: string | undefined): b
  * nächste Speichern der anderen überschriebe. Ein Editor von vor `SessionSave.member` sagt nicht, ob er
  * zurück ist, und muss neu geladen werden, wie nach jedem Neustart bisher.
  *
+ * Ebenso die eines Editors, der nicht mehr teilnimmt und dem eine Änderung fehlt (`isLeftBehind`).
+ *
  * Ebenso, wenn die offene Sitzung ganz gespeichert ist und nach einem Neustart noch auf ihre
  * Editoren wartet (`awaiting`): Der Kopie kann eine Änderung fehlen, oder sie hält Ungesendetes, das
  * nicht im Protokoll steht. Sobald jemand teilnimmt, der bearbeiten darf, zählt ihr Index wie sonst.
@@ -113,7 +124,7 @@ export const isOld = (
 ): boolean => {
   if (!open) return last?.baseVersion === save.baseVersion;
   if (open.baseVersion !== save.baseVersion) return true;
-  if (!joinedSince(open, save.member)) return true;
+  if (!joinedSince(open, save.member) || isLeftBehind(open, save)) return true;
   if (hasUnsavedChanges(open)) return false;
   const edited = open.participants.some(({ view }) => !view);
   return awaiting || (!edited && save.index < open.changes.length);

@@ -941,7 +941,7 @@
   "save_status_opening": "Opening…",
   "save_status_open_failed": "Couldn't open",
   "save_status_reconnecting": "Connection lost, reconnecting…",
-  "save_status_ended": "Please reload",
+  "save_status_ended": "Reload the page",
   "save_status_ended_editing": ": editing has ended",
   "save_status_ended_viewing": ": connection ended",
   "save_status_read_only": "View only",

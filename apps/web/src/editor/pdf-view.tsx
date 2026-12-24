@@ -151,7 +151,7 @@ export const PdfView = ({
       <EditorHeader
         name={name}
         format="pdf"
-        document={documentStatusOf(state)}
+        document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
         ready={editor !== null}

@@ -47,9 +47,9 @@ export type DocumentStatus = {
 };
 
 /** An engine editor's state as the header shows it. */
-export const documentStatusOf = (state: CoreState): DocumentStatus => ({
+export const documentStatusOf = (state: CoreState, { finished }: { finished: boolean }): DocumentStatus => ({
   status: state.status,
-  modified: hasUnsavedChanges(state),
+  modified: !finished && hasUnsavedChanges(state),
   connected: state.document.connected,
   ended: state.document.ended,
 });

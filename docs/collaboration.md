@@ -154,7 +154,9 @@ DocsCoServer.js `auth` with `getLock(…, true)`). Otherwise it answers with err
 document has to be reopened. If the relay has started a new session at a different version,
 the channel tells the engine that the reconnection failed. In both cases, and whenever the relay
 sends an engine away with `drop`, the engine stays in view mode for good
-(`common/apiBase.js` `setViewModeDisconnect`). Once nothing is left to save, the status line says that
+(`common/apiBase.js` `setViewModeDisconnect`). Its editor saves what is left once, right away, and
+nothing after that; if its copy lacks a change of the others by then, the relay refuses the save with
+409. Once nothing is left to save, the status line says that
 editing has ended and the page has to be reloaded; until then, or if the save is refused, it shows the
 unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
 `close` and may leave its socket open; the relay sends it no more changes, because its editor would
@@ -216,7 +218,8 @@ with that key, and holds the first `n` changes of its log. The file route tells 
 - A save whose copy is known to be old is rejected with 409 before it stores anything, since as
   the newest version it would lose changes: one from a session at another version than the file's
   currently open one, from a session that ended with its log saved, or from one with its log saved
-  that still waits for its editors [after a restart](#restarting-the-server) or, if the copy lacks a
+  that still waits for its editors [after a restart](#restarting-the-server), from an editor that no
+  longer takes part and whose copy lacks a change, or, if the copy lacks a
   change, that no other editor is in. After a server restart the
   relay knows both from the database (an ended session if it ended at most an hour before). A save
   from a session it no longer knows is stored: the editor's copy may be the only one of its changes.
