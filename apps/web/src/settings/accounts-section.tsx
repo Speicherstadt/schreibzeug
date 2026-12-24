@@ -225,7 +225,11 @@ export const AccountsSection = () => {
         {said}
       </p>
       {/* Sonst in der Zeile des Kontos; hat es inzwischen jemand gelöscht, gibt es die nicht mehr. */}
-      {failure && !inList && <Failure className="[overflow-wrap:anywhere]">{failure.text}</Failure>}
+      {failure && !inList && (
+        <Failure within={section} className="[overflow-wrap:anywhere]">
+          {failure.text}
+        </Failure>
+      )}
       {/* Nicht `Failure`: Das Laden hat niemand ausgelöst, die Seite soll dafür nicht springen. */}
       {list.isError && !list.data && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
