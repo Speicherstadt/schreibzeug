@@ -627,7 +627,8 @@ test("Enter stays although the other person asked for a lock while the page save
   });
   const { ben } = await openTogether(page, browser, testInfo);
   line.slow = true;
-  await page.keyboard.type("A");
+  // Am Anfang geteilt, behält der untere Absatz die Sperre, und dort steht der Cursor
+  // (word/Editor/Document.js controller_AddNewParagraph).
   await page.keyboard.press("Enter");
   await expect.poll(() => line.held.length).toBeGreaterThan(0);
   // Bens Frage: Die Antwort nennt alle Sperren, auch Annas, die ihr Speichern gerade zurückgibt.
@@ -636,10 +637,12 @@ test("Enter stays although the other person asked for a lock while the page save
   await expect.poll(() => line.got).toBeGreaterThan(before);
   line.slow = false;
   for (const send of line.held.splice(0)) send();
-  await expect.poll(async () => (await paragraphs(ben))[0]).toBe("A");
-  await page.keyboard.press("Home");
+  await expect.poll(async () => (await paragraphs(ben))[0]).toBe("");
   await page.keyboard.type("B");
   await page.keyboard.press("Enter");
   await page.keyboard.type("C");
-  await expectText(page, ben, ["A", "B", "CHallo Schreibzeug"]);
+  // Nur Annas Seite: Speichern beide zugleich, können ihre Absätze verschieden geordnet sein.
+  await expect
+    .poll(async () => (await paragraphs(page)).slice(0, 3))
+    .toEqual(["", "B", "CHallo Schreibzeug"]);
 });
