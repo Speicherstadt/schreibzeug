@@ -84,6 +84,10 @@ name.
 `apps/web/theme.test.ts` works out the contrast of the colour for errors on every surface it
 appears on, light and dark, and allows no Tailwind `red-*` class in the components.
 
+`e2e/field-errors.spec.ts` checks in three dialogs that an invalid field is described by its message, so
+that it is read out again on coming back to the field, and that the main button has a visible edge in
+forced colours (the contrast mode of the system).
+
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
 
