@@ -161,6 +161,7 @@ describe("creating over MCP", () => {
     [3, 0.335, 101],
     [1, 123_456.789, 12_345_679],
     [0.3333, 300, 9999],
+    [100_000, 1.005, 10_050_000],
   ])("reckons %s × %s € of an e-invoice without rounding either first", async (quantity, unitPrice, net) => {
     const node = await created("einvoice_xml", {
       name: `Rechnung ${quantity} × ${unitPrice}`,
@@ -195,6 +196,24 @@ describe("creating over MCP", () => {
     const tool = tools.find(({ name }) => name === "einvoice_xml");
     expect(JSON.stringify(tool?.inputSchema)).toContain("unitPrice");
     expect(JSON.stringify(tool?.inputSchema)).not.toContain("multipleOf");
+  });
+
+  it.each([
+    [0.1234567, 1],
+    [1, 10_000_000_000],
+    [10_000_000_000, 1],
+  ])("refuses %s × %s €, which it cannot keep exactly", async (quantity, unitPrice) => {
+    const refused = await call(client, "einvoice_xml", {
+      name: "Zu genau oder zu groß",
+      number: "2026-045",
+      issueDate: "2026-10-25",
+      dueDate: "2026-11-08",
+      seller,
+      buyer,
+      lines: [{ description: "Strom", quantity, unitPrice }],
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("Höchstens sechs Nachkommastellen und höchstens 9 Milliarden.");
   });
 
   it("stores small files from the conversation, and only small ones", async () => {

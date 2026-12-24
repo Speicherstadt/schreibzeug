@@ -155,6 +155,19 @@ describe("the e-invoice form", () => {
     expect(priceOf(undefined)).toBe("");
   });
 
+  it("shows a quantity and a price from the document with all six decimals", () => {
+    const line = {
+      description: "x",
+      quantity: 333_333,
+      unit: "C62" as const,
+      unitPrice: 123_456,
+      taxRate: 1900,
+    };
+    const form = formFromDraft({ ...plainDraft, lines: [line] });
+    expect(form.lines[0]).toMatchObject({ quantity: "0,333333", unitPrice: "0,123456" });
+    expect(draftFromForm(form).lines).toEqual([line]);
+  });
+
   it("shows no amount for a line without a quantity or a price", () => {
     const line = {
       description: "x",
