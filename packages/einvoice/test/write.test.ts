@@ -267,6 +267,27 @@ describe("draftProblems", () => {
     expect(fieldsOf({ lines: [] })).toEqual([[]]);
   });
 
+  it("names the field of a due date, a VAT ID, a price and a tax rate that are wrong", () => {
+    const draft = sampleDraft();
+    const [first, ...rest] = draft.lines;
+    if (!first) throw new Error("The sample has no lines.");
+    const wrong = {
+      ...draft,
+      dueDate: "2026-13-01",
+      seller: { ...draft.seller, vatId: "123456789", postcode: "" },
+      buyer: { ...draft.buyer, vatId: "987654321" },
+      lines: [first, { ...first, unitPrice: -1, taxRate: 10_001 }, ...rest],
+    };
+    expect(draftProblems(wrong).map(({ fields }) => fields)).toEqual([
+      ["dueDate"],
+      ["seller.postcode"],
+      ["seller.vatId"],
+      ["buyer.vatId"],
+      ["lines.1.unitPrice"],
+      ["lines.1.taxRate"],
+    ]);
+  });
+
   it("says once that the service period is no date, for both of its ends", () => {
     expect(draftProblems({ ...sampleDraft(), serviceFrom: "gestern", serviceTo: "morgen" })).toEqual([
       { text: "Der Leistungszeitraum ist kein Datum.", fields: ["serviceFrom", "serviceTo"] },
