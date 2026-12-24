@@ -117,7 +117,9 @@ test("without a network ending a request says so, and nothing is sent later", as
   await context.setOffline(true);
   await page.waitForFunction(() => !navigator.onLine);
   await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
-  await expect.soft(dialog.getByRole("alert")).toHaveText("Vorgang abbrechen: Der Server ist nicht erreichbar.");
+  await expect
+    .soft(dialog.getByRole("alert"))
+    .toHaveText("Vorgang abbrechen: Der Server ist nicht erreichbar.");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   const sent: string[] = [];
