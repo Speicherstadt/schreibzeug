@@ -1,6 +1,6 @@
 import type { Archived } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
-import { failureText } from "../api/client";
+import { messageOf } from "../api/client";
 import { type ArchiveSteps, archiveDocument, archiveTexts, extensionOf } from "./archive";
 import { fileMenu } from "./file-menu";
 
@@ -85,14 +85,26 @@ describe("archive texts", () => {
     expect(extensionOf("Notiz")).toBe("");
   });
 
-  it("tell the server's message, or what went wrong here", () => {
-    const failure = Object.assign(new Error("x"), {
+  it("tell the server's message, or what went wrong here, but nothing technical", async () => {
+    const said = (overrides: Partial<ArchiveSteps>) =>
+      archiveDocument(stepsFor(overrides).steps, { pdf: true, original: false }).then(() => "", messageOf);
+    const fails = (error: Error) => () => Promise.reject(error);
+    const refusal = Object.assign(new Error("x"), {
       status: 502,
       error: { kind: "upstream_refused" as const, message: "Das Archiv hat den Zugang abgelehnt." },
     });
-    expect(failureText(failure)).toBe("Das Archiv hat den Zugang abgelehnt.");
-    expect(failureText(new Error("Kein PDF möglich."))).toBe("Kein PDF möglich.");
-    expect(failureText(new TypeError("Failed to fetch"))).not.toContain("fetch");
+    expect(await said({ send: fails(refusal) })).toBe("Das Archiv hat den Zugang abgelehnt.");
+    expect(await said({ unsaved: () => true, save: async () => false })).toBe(
+      "Das Dokument ließ sich nicht speichern. Ins Archiv geht nur, was gespeichert ist.",
+    );
+    expect(await said({ exportPdfA: fails(new Error("The converter returned nothing.")) })).toBe(
+      "Das PDF/A ließ sich nicht erstellen.",
+    );
+    // Die Schriften für das PDF/A kommen vom Server.
+    for (const step of ["newestVersion", "exportPdfA", "send"] as const)
+      expect(await said({ [step]: fails(new TypeError("Failed to fetch")) })).toBe(
+        "Der Server ist nicht erreichbar.",
+      );
   });
 });
 

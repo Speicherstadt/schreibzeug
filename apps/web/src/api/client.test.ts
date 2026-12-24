@@ -1,7 +1,15 @@
 import { folderListingSchema, nodeSchema } from "@schreibzeug/files-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { overwriteGetLocale } from "../paraglide/runtime";
-import { createApiClient, expectBytes, expectJson, expectOk, isApiFailure, messageOf } from "./client";
+import {
+  createApiClient,
+  expectBytes,
+  expectJson,
+  expectOk,
+  isApiFailure,
+  messageOf,
+  ownFailure,
+} from "./client";
 
 const reply = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -76,6 +84,15 @@ describe("messageOf", () => {
 
   it("says the server is unreachable when fetch itself failed", () => {
     expect(messageOf(new TypeError("Failed to fetch"))).toBe("Der Server ist nicht erreichbar.");
+  });
+
+  it("says what the app itself found, but never the raw text of an unexpected error", () => {
+    expect(messageOf(ownFailure("Die Änderungen ließen sich nicht speichern."))).toBe(
+      "Die Änderungen ließen sich nicht speichern.",
+    );
+    const drifted = nodeSchema.safeParse({ ...node, version: "4" }).error;
+    for (const technical of [drifted, new Error("The converter returned nothing."), "x", undefined])
+      expect(messageOf(technical)).toBe("Der Server ist nicht erreichbar.");
   });
 
   it("says an error the server names by its code in the interface's language", async () => {
