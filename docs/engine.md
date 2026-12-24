@@ -326,10 +326,18 @@ comment on a text box from an appended PDF reaches the others, and comes back wi
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.
 
-The engine refuses a new comment while its place is locked, for example because someone else is writing in that
-paragraph, or while the connection is lost. `asc_addComment` then returns `null` in a text document, `false` in
-a spreadsheet and `undefined` in a presentation or a PDF. `add` in `src/comments.ts` returns `null` for all of
-them, and the sidebar keeps the text in its field and says so.
+The engine refuses a new comment while the connection is lost, in a text document also while someone else is
+writing in that paragraph, and in a presentation while someone else has locked the slide. `asc_addComment` then
+returns `null` in a text document, `false` in a spreadsheet and `undefined` in a presentation or a PDF. `add` in
+`src/comments.ts` returns `null` for all of them, and the sidebar keeps the text in its field and says so. Two
+cases need a look of their own:
+
+- On a sheet whose objects are protected, the spreadsheet engine drops the comment without `false`
+  (`cell/model/CellComment.js` `addComment`), so `cellCommentApi` asks `asc_getProtectedSheet()` first. It also
+  drops one on a cell that already has a comment; that text is lost.
+- A PDF engine that takes the text for a selected annotation returns `undefined` too; it is taken if the comments
+  changed. For an annotation with an empty text the engine does not report the change
+  (`pdf/src/annotations/base.js` `SetContents`), so `pdfCommentApi` in `src/pdf-comments.ts` has it reported.
 
 For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
 (`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
@@ -1066,7 +1074,8 @@ E2E specs run the real engine in Chromium:
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
-| `e2e/comment-refused.spec.ts` | a comment the engine refuses, because the paragraph is locked |
+| `e2e/comment-refused.spec.ts`, `e2e/comment-protected-sheet.spec.ts` | a comment the engine refuses: in a locked paragraph, while the engine is held, on a protected sheet |
+| `e2e/pdf-empty-comment.spec.ts` | a comment on a PDF annotation with an empty text |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
 | `e2e/presentation.spec.ts` | the presentation editor and the slide show |
