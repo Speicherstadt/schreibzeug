@@ -424,6 +424,36 @@ test("an answer lost while declining says that it may have been declined", async
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Link nicht gültig");
 });
 
+test("a refusal to sign, closed on its way, goes out once, and a lost answer is said on the page", async ({
+  page,
+}, testInfo) => {
+  await openSignPage(page, testInfo);
+  const cut = Promise.withResolvers<void>();
+  await page.route("**/api/sign/*/decline", async (route) => {
+    await route.fetch();
+    await cut.promise;
+    await route.abort("connectionreset");
+  });
+  const sent = postsTo(page, "/decline");
+  const decline = page.getByRole("button", { name: "Ablehnen …" });
+  await decline.click();
+  const dialog = page.getByRole("dialog", { name: "Ablehnen" });
+  await dialog.getByRole("button", { name: "Ablehnen", exact: true }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.soft(page.getByRole("status").filter({ hasText: "Wird gesendet …" })).toBeVisible();
+  // Noch unterwegs: Ein zweiter Klick öffnet nichts, und der Fokus bleibt auf dem Knopf.
+  await expect.soft(decline).toBeFocused();
+  await decline.click({ force: true });
+  await expect.soft(dialog).toHaveCount(0);
+  cut.resolve();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Der Server ist nicht erreichbar. Ob abgelehnt wurde, zeigt sich nach dem Neuladen der Seite: Wenn ja, gilt der Link nicht mehr.",
+  );
+  expect(sent.length).toBe(1);
+});
+
 test("a refusal that comes after the dialog was closed is said on the page", async ({ page }, testInfo) => {
   const { dialog, finish } = await openSignDialog(page, testInfo);
   const release = await holdPosts(page, "**/api/sign/*/sign");
