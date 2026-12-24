@@ -39,6 +39,10 @@ limits that are described below.
   Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus
   goes back to the button (`src/ui/menu.tsx`).
 - On a phone, buttons in the file list and the entries of menus are at least 44 px high.
+- **Text fields and lists to choose from** have a border of at least 3:1 against the page, the same focus
+  ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
+  Exceptions: the file name in the editor has the ring, but a border only on hover; a spreadsheet's name box
+  and formula bar have neither; the address field on the desktop app's start page has a fainter border.
 - Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
 - The engine's input carries the file's name, so a screen reader says which document
   has focus.
@@ -77,8 +81,9 @@ Ctrl+Alt+Z, that F6 leads out of a document and a spreadsheet and back again, an
 one Tab stop. The other end-to-end tests find elements the way a screen reader does, by role and
 name.
 
-`apps/web/theme.test.ts` works out the contrast of the colour for errors on every surface it
-appears on, light and dark, and allows no Tailwind `red-*` class in the components.
+`apps/web/theme.test.ts` works out the contrast of the colours for errors and warnings on every
+surface they appear on, light and dark, the desktop app's start page included, and allows no Tailwind
+`red-*` or `amber-*` class in the components.
 
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
