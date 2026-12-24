@@ -6,7 +6,7 @@ import { isApiFailure, messageOf } from "../api/client";
  * Proxy, der ihn nicht mehr erreicht oder nicht länger wartet (502 bis 504, 524). Was der Server selbst
  * ablehnt, trägt einen `code`.
  */
-const isLost = (error: Error): boolean =>
+export const isLost = (error: Error): boolean =>
   !isApiFailure(error) || (error.status > 500 && error.error.code === undefined);
 
 /**

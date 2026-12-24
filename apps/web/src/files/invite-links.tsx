@@ -9,8 +9,10 @@ import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
+import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
+import { StaleList } from "../ui/stale-list";
 import { useOneAtATime } from "../ui/use-one-at-a-time";
 import { RoleSelect } from "./role-select";
 
@@ -55,7 +57,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
   const once = useOneAtATime();
   // Nur eine Aktion zugleich, sonst ginge der Fehler der ersten verloren.
   const busy = create.isPending || remove.isPending;
-  const failure = create.error ?? remove.error ?? (links.data ? null : links.error);
+  const failure = create.error ?? (links.data ? null : links.error);
 
   return (
     <section
@@ -94,6 +96,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
           {messageOf(failure)}
         </p>
       )}
+      <StaleList query={links} />
       {links.data && links.data.length > 0 && (
         <ul aria-label={m.invite_links_active()} className="m-0 flex list-none flex-col gap-2 p-0">
           {links.data.map((link, index) => (
@@ -130,6 +133,11 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
                 <X size={15} />
               </Button>
               <span className="w-full text-xs text-[var(--muted-foreground)]">{summaryOf(link)}</span>
+              {remove.isError && remove.variables === link.token && (
+                <Failure className="w-full">
+                  {m.invite_links_delete_failed({ reason: messageOf(remove.error) })}
+                </Failure>
+              )}
             </li>
           ))}
         </ul>

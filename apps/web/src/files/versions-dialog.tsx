@@ -9,6 +9,7 @@ import { formatDayTime, formatSize } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { StaleList } from "../ui/stale-list";
 import { authorLabel, versionParamOf } from "./version-view";
 
 export type VersionsDialogProps = {
@@ -61,6 +62,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
 
   return (
     <div className="flex flex-col gap-3">
+      <StaleList query={versions} />
       <ol
         className="m-0 flex max-h-80 list-none flex-col overflow-y-auto p-0"
         aria-label={m.versions_dialog_list()}

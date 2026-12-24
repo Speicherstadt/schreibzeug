@@ -7,6 +7,8 @@ export const useShareMutation = <A extends unknown[]>(id: string, run: (...args:
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (args: A) => run(...args),
+    // Als `context` der Mutation: ob beim Senden Netz da war, die Anfrage also hinausgegangen sein kann.
+    onMutate: () => navigator.onLine,
     onSuccess: (list) => {
       queryClient.setQueryData(fileKeys.shares(id), list);
       void queryClient.invalidateQueries({ queryKey: fileKeys.all });

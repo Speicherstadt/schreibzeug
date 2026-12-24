@@ -13,6 +13,7 @@ import { Button } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { CopyLine } from "../ui/copy-line";
 import { Failure } from "../ui/failure";
+import { StaleList } from "../ui/stale-list";
 import { type AccountAction, AccountRow } from "./account-row";
 import { DeleteAccountDialog, type DeletePlan, planFor, useDeleteAccount } from "./delete-account-dialog";
 
@@ -205,8 +206,19 @@ export const AccountsSection = () => {
       <p role="status" className="m-0 break-words text-sm">
         {said}
       </p>
-      {run.isError && <Failure>{messageOf(run.error)}</Failure>}
-      {list.isError && !list.data && <Failure>{messageOf(list.error)}</Failure>}
+      {/* Klebt oben, damit in einer langen Liste auch die Zeile, um die es geht, im Bild bleibt. */}
+      {run.isError && (
+        <Failure className="sticky top-0 z-10 bg-[var(--background)] py-1 [overflow-wrap:anywhere]">
+          {m.accounts_section_failed({ name: run.variables.entry.name, reason: messageOf(run.error) })}
+        </Failure>
+      )}
+      {/* Nicht `Failure`: Das Laden hat niemand ausgelöst, die Seite soll dafür nicht springen. */}
+      {list.isError && !list.data && (
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
+          {messageOf(list.error)}
+        </p>
+      )}
+      <StaleList query={list} />
       {/* Solange der Dialog offen ist, steht der Fehler darin. */}
       {!deleting && remove.failure && <Failure>{remove.failure}</Failure>}
       {link && <LinkBox name={link.name} link={link.link} onClose={() => closeLink(link.email)} />}

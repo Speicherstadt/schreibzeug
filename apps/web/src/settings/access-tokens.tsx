@@ -18,6 +18,7 @@ import { CopyLine } from "../ui/copy-line";
 import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
+import { StaleList } from "../ui/stale-list";
 import { useOneAtATime } from "../ui/use-one-at-a-time";
 
 type Days = (typeof TOKEN_DAYS)[number] | null;
@@ -198,6 +199,7 @@ export const AccessTokens = () => {
           {messageOf(list.error)}
         </p>
       )}
+      <StaleList query={list} />
       {list.data && <TokenList list={list.data} />}
     </section>
   );

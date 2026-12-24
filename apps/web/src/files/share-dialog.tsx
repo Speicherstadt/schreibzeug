@@ -9,6 +9,7 @@ import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { StaleList } from "../ui/stale-list";
 import { InviteLinks } from "./invite-links";
 import { RoleSelect } from "./role-select";
 import { ShareRow } from "./share-row";
@@ -89,12 +90,12 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
         )}
       </form>
 
-      {/* Mit einer Liste von vorhin bleibt es bei ihr: Was eben scheiterte, steht dort, wo es geschah. */}
       {shares.isError && !shares.data && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(shares.error)}
         </p>
       )}
+      <StaleList query={shares} />
       {shares.data && shares.data.length === 0 && (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.share_dialog_nobody()}</p>
       )}

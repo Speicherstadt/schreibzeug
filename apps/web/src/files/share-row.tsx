@@ -4,7 +4,9 @@ import { initialsOf } from "../account/initials";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
+import { isLost } from "../signing/lost-answer";
 import { Button, TOUCH_SIZE } from "../ui/button";
+import { Failure } from "../ui/failure";
 import { RoleSelect } from "./role-select";
 import { useShareMutation } from "./use-share-mutation";
 
@@ -24,8 +26,13 @@ export const ShareRow = ({ node, entry }: { node: FileNode; entry: Share }) => {
   const { name } = entry;
   const change = useShareMutation(node.id, (role: ShareRole) => commands.share(node.id, entry.email, role));
   const remove = useShareMutation(node.id, () => commands.unshare(node.id, entry.userId));
+  // Kam keine Antwort, kann das neue Recht schon gelten; „nicht geändert“ wäre dann falsch.
+  const changeFailure = (error: Error) =>
+    change.context && isLost(error)
+      ? m.share_dialog_change_unsure({ name })
+      : m.share_dialog_change_failed({ name, reason: messageOf(error) });
   const failure = change.isError
-    ? m.share_dialog_change_failed({ name, reason: messageOf(change.error) })
+    ? changeFailure(change.error)
     : remove.isError
       ? m.share_dialog_remove_failed({ name, reason: messageOf(remove.error) })
       : null;
@@ -73,11 +80,7 @@ export const ShareRow = ({ node, entry }: { node: FileNode; entry: Share }) => {
           <X size={15} />
         </Button>
       </span>
-      {failure && (
-        <p role="alert" className="m-0 w-full text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
-          {failure}
-        </p>
-      )}
+      {failure && <Failure className="w-full [overflow-wrap:anywhere]">{failure}</Failure>}
     </li>
   );
 };
