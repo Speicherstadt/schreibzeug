@@ -60,7 +60,7 @@ describe("readProgress", () => {
 /*
  * Rückgängig streicht schon gesendete Änderungen aus dem Protokoll. Die Nachrichten sind die des
  * Relays, mitgelesen beim Tippen, Speichern und Rückgängig (#303); `schreibzeug:saved` mit `index: -1`
- * heißt: Die neueste Version enthält Gestrichenes (docs/collaboration.md, „Saving“).
+ * heißt: Die neueste Version enthält Gestrichenes (docs/collaboration.md, „Undo after a save“).
  */
 describe("a log that gets shorter", () => {
   const typedAndSaved = read([

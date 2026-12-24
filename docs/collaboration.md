@@ -150,8 +150,10 @@ engine still holds pass the same check as with a `getLock`: a text lock that som
 else has taken in the meantime stays theirs, and a spreadsheet or slide block that the editor's rule
 refuses ends the restore (“Restore error. Locks not checked.”,
 DocsCoServer.js `auth` with `getLock(…, true)`). Otherwise it answers with error 4004, and the
-document has to be reopened. If the relay has started a new session at a different version,
-the channel tells the engine that the reconnection failed. A session
+document has to be reopened. A refused engine takes no more changes but leaves its socket open. The
+editor then keeps the length of the log its copy holds and saves only until that much is stored. If
+the relay has started a new session at a different version, the channel tells the engine that the
+reconnection failed. A session
 that takes over the IDs of the previous one also starts its user index after their indexes,
 so whoever joins fresh never gets an index a restored engine is still using
 (sdkjs builds its object IDs from it, `common/editorscommon.js` `CIdCounter`).
@@ -251,7 +253,7 @@ the relay cuts the changes it had already taken (`word/Editor/CollaborativeEditi
 `Send_Changes`, `cell/api.js` `_onSaveChanges`; with several people the engine sends the reverse as
 new changes instead). If the newest version holds one of the changes cut, it no longer matches the
 log, even an empty one. The relay then counts nothing as saved and tells everyone right away, with
-the log's length and how often it was cut, which every `schreibzeug:saved` carries:
+the log's length and how often it was cut, as in every `schreibzeug:saved` within the session:
 
 `{"type":"schreibzeug:saved","index":-1,"length":n,"cuts":c}`
 
@@ -262,6 +264,11 @@ message, and the log may be as long as before. For the same reason a save names 
 its copy knew. A copy made before a cut that arrives after it becomes the newest version but may
 hold what was undone, so its index is -1 too, and the next save follows. `length` is there because
 the engine's messages do not always give it (`unLockDocument`, an answer lost with the connection).
+
+A connection outside the session, before its `auth` or refused, gets nothing of what the others
+cause but the index (`src/collab/saved-log.ts` `forOutsider`): its copy may lack changes the length
+counts, and an engine still loading would keep a change that is undone before its `auth`
+(`common/docscoapi.js` `_updateAuthChanges`).
 
 `cuts` is not in the database; after a restart it starts at 0 and the editors take it over when they
 come back. A save whose copy was made before the restart and arrives after it can be misjudged.
