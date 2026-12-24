@@ -10,6 +10,8 @@ export type SearchBarProps = {
   state: SearchState;
   /** "replace" shows the second row; someone who may only look gets "find" only. */
   mode: SearchMode;
+  /** Changes whenever the bar is asked for, also while it is open. */
+  request: number;
   canReplace: boolean;
   onModeChange: (mode: SearchMode) => void;
   onClose: () => void;
@@ -46,7 +48,15 @@ const cancelPending = (pending: RefObject<ReturnType<typeof setTimeout> | null>)
  * while typing; Enter goes to the next match, Shift+Enter to the previous. Closing takes the marks
  * of the matches away.
  */
-export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClose }: SearchBarProps) => {
+export const SearchBar = ({
+  search,
+  state,
+  mode,
+  request,
+  canReplace,
+  onModeChange,
+  onClose,
+}: SearchBarProps) => {
   const [query, setQuery] = useState<SearchQuery>({ text: "", matchCase: false, wholeWords: false });
   const [replacement, setReplacement] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -57,7 +67,7 @@ export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClo
   useEffect(() => {
     input.current?.focus();
     input.current?.select();
-  }, [mode]);
+  }, [request]);
 
   useEffect(() => {
     if (!search) return;
@@ -91,6 +101,7 @@ export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClo
   return (
     <search
       aria-label={m.search_bar_label()}
+      onKeyDown={(event) => event.key === "Escape" && onClose()}
       className="absolute top-3 right-4 z-10 flex w-[min(26rem,calc(100%-2rem))] flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 shadow-lg"
     >
       <div className="flex items-center gap-1">
@@ -102,7 +113,6 @@ export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClo
           onChange={(event) => setQuery({ ...query, text: event.target.value })}
           onKeyDown={(event) => {
             if (event.key === "Enter") go(!event.shiftKey);
-            if (event.key === "Escape") onClose();
           }}
           className={inputClass}
         />
@@ -164,7 +174,6 @@ export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClo
             onChange={(event) => setReplacement(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") replace();
-              if (event.key === "Escape") onClose();
             }}
             className={inputClass}
           />

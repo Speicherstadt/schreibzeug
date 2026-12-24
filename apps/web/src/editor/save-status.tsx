@@ -82,7 +82,7 @@ export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }:
       data-status={status}
       data-modified={modified}
       data-connected={connected}
-      className={`flex ${hasIcon ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !connected || ended ? "text-red-600 dark:text-red-400" : "text-[var(--muted-foreground)]"}`}
+      className={`flex ${hasIcon ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !connected || ended ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`}
     >
       {!connected && !ended && <WifiOff size={12} />}
       {connected && !ended && (status === "loading" || saving) && (

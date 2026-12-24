@@ -248,14 +248,14 @@ const EInvoiceForm = ({
       </Section>
 
       {tried && problems.length > 0 && (
-        <ul role="alert" className="m-0 flex flex-col gap-0.5 pl-4 text-sm text-red-600 dark:text-red-400">
+        <ul role="alert" className="m-0 flex flex-col gap-0.5 pl-4 text-sm text-[var(--danger)]">
           {problems.map((problem) => (
             <li key={problem}>{problem}</li>
           ))}
         </ul>
       )}
       {failure && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}
         </p>
       )}

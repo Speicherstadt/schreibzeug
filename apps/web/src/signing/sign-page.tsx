@@ -7,7 +7,9 @@ import { isApiFailure, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { GuestPdf } from "./guest-pdf";
-import { alertClass, SignPanel } from "./sign-panel";
+import { SignPanel } from "./sign-panel";
+
+const alertClass = "m-0 text-sm text-[var(--danger)]";
 
 export type Done = { kind: "signed" | "declined"; signing: Signing };
 

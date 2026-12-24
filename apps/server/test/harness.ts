@@ -5,7 +5,7 @@ import { createAgentHub } from "../src/agent/hub";
 import { type AppDeps, createApp } from "../src/app";
 import { createAuth } from "../src/auth/auth";
 import type { Bearer } from "../src/auth/bearer";
-import { createBlobStore } from "../src/blobs";
+import { type BlobStore, createBlobStore } from "../src/blobs";
 import { connect, type Database, migrateDatabase } from "../src/db/database";
 import { diskSpace } from "../src/disk";
 import { mcpRoutes } from "../src/mcp";
@@ -34,6 +34,7 @@ export const startServer = async ({
   importTimeoutMs,
   archive,
   archiveTimeoutMs,
+  wrapBlobs = (blobs) => blobs,
   log = () => {},
 }: {
   /** Gets what closes a person's sockets when it signs them out everywhere, as main.ts wires it. */
@@ -51,6 +52,8 @@ export const startServer = async ({
   /** The archive documents are saved to (POST /files/:id/archive). */
   archive?: AppDeps["archive"];
   archiveTimeoutMs?: number;
+  /** Stellt sich vor den Blob-Speicher, für Tests, in denen beim Speichern etwas dazwischenkommt. */
+  wrapBlobs?: (blobs: BlobStore) => BlobStore;
   /** What the server logs; absent: nothing. */
   log?: AppDeps["log"];
 } = {}) => {
@@ -73,7 +76,7 @@ export const startServer = async ({
     ...(bearer ? { bearer: bearer(connection.db, sockets.userSignedOut) } : {}),
     db: connection.db,
     dataDir,
-    blobs: createBlobStore(join(dataDir, "blobs")),
+    blobs: wrapBlobs(createBlobStore(join(dataDir, "blobs"))),
     maxUploadBytes: MAX_UPLOAD_BYTES,
     disk: diskSpace(dataDir),
     pendingShares,

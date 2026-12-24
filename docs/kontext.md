@@ -46,7 +46,8 @@ frame, only when `SCHREIBZEUG_EMBED_ORIGIN` is set, and remembers it for the fra
 - the shell shows no name, no account field and no sign-out (Kontext has those); file pages
   and the editor fill the frame; the editor has **Open in new tab**;
 - light or dark follows Kontext (`data-theme` on `<html>`; without Kontext, `public/theme.js` sets it
-  from the device);
+  from the device); the browser's own controls and a spreadsheet's formula bar in the engine's frame
+  go along through `color-scheme` (`apps/web/src/styles.css`);
 - the server allows embedding in a frame only to itself and this origin: its
   `Content-Security-Policy` ends in `frame-ancestors 'self' <SCHREIBZEUG_EMBED_ORIGIN>`
   (`apps/server/src/security-headers.ts`, [Hardening](installation.md#hardening)); the development

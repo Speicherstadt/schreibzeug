@@ -6,6 +6,7 @@ import type {
 } from "@schreibzeug/editor-core";
 import { type RefObject, useEffect, useState } from "react";
 import { frameToWindow } from "../lib/frame-to-window";
+import { useDocumentFocus } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
 import { moveRegion } from "./regions";
 import { useInsertImage } from "./use-insert-image";
@@ -44,6 +45,8 @@ export const useEditorChrome = (
   const pdf = usePdf(editor, name, notify);
   const insertImage = useInsertImage(editor, readOnly, notify);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; area: ContextMenuArea } | null>(null);
+
+  useDocumentFocus(editor?.focus ?? null);
 
   useShortcuts(editor, {
     find: () => searchBar.open("find"),
