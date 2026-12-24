@@ -44,8 +44,8 @@ export const drawAndFinish = async (page: Page) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Unterschrieben");
 };
 
-/** Öffnet einen frischen Link zum Unterschreiben, dann den Dialog, und zeichnet einen Strich. */
-export const openSignDialog = async (page: Page, testInfo: TestInfo) => {
+/** Öffnet einen frischen Link zum Unterschreiben und wartet, bis das PDF offen ist. */
+export const openSignPage = async (page: Page, testInfo: TestInfo) => {
   await signUp(page, credentialsFor(testInfo));
   const uploaded = await page.request.post("/api/files", {
     multipart: {
@@ -72,6 +72,11 @@ export const openSignDialog = async (page: Page, testInfo: TestInfo) => {
   await expect(page.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
     timeout: 90_000,
   });
+};
+
+/** Öffnet einen frischen Link zum Unterschreiben, dann den Dialog, und zeichnet einen Strich. */
+export const openSignDialog = async (page: Page, testInfo: TestInfo) => {
+  await openSignPage(page, testInfo);
   await page.getByRole("button", { name: "Unterschreiben …" }).click();
   const dialog = page.getByRole("dialog", { name: "Unterschreiben" });
   const pad = await dialog.getByTestId("signature-pad").boundingBox();
