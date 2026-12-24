@@ -104,8 +104,9 @@ export const TrashPage = () => {
   const confirm = (wanted: Asked) => {
     setAsked(null);
     if (wanted === "all") {
-      // Mit der Liste geht auch der Knopf: Der Fokus bleibt auf der Seite, nicht im Nichts.
-      clear.mutate([], { onSuccess: () => section.current?.focus() });
+      // Der Knopf ist solange gesperrt und geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
+      // Nichts, auch wenn es scheitert.
+      clear.mutate([], { onSettled: () => section.current?.focus() });
       return;
     }
     const { node, table } = wanted;
