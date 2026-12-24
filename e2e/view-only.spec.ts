@@ -11,7 +11,7 @@ import {
   signUp,
   upload,
 } from "./app";
-import { formulaBar } from "./sheet";
+import { formulaBar, goTo } from "./sheet";
 
 /**
  * Was eine Person sieht, die nicht bearbeiten darf (#336): mit „Darf ansehen“ geteilt oder in einer
@@ -21,10 +21,24 @@ import { formulaBar } from "./sheet";
 const banner = (page: Page) => page.getByRole("banner");
 const comments = (page: Page) => page.getByRole("complementary", { name: "Kommentare" });
 
+/** Was die Seiten eines Tests melden, auch nach dem Öffnen. */
+const reported: string[][] = [];
+const watch = (page: Page): string[] => {
+  const errors = collectErrors(page);
+  reported.push(errors);
+  return errors;
+};
+test.beforeEach(() => {
+  reported.length = 0;
+});
+test.afterEach(() => {
+  expect(reported.flat().filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
 const open = async (page: Page, testInfo: TestInfo, name: string): Promise<string> => {
   await openOwnFolder(page, testInfo);
   await upload(page, join(import.meta.dirname, "../test-files", name), name);
-  await openDocument(page, name, collectErrors(page));
+  await openDocument(page, name, watch(page));
   await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
   return openFileId(page);
 };
@@ -32,7 +46,11 @@ const open = async (page: Page, testInfo: TestInfo, name: string): Promise<strin
 const COMMENT = ["Bitte prüfen"];
 const ANSWERED = ["Bitte prüfen", "Mache ich"];
 
-type EngineWindow = { editor: { WordControl: { m_dScrollY: number } } };
+type EngineWindow = {
+  editor: { WordControl: { m_dScrollY: number } };
+  Asc: { editor: { wb: { getWorksheet: () => { visibleRange: { r1: number } } } } };
+};
+const engine = (page: Page) => page.getByTestId("engine-frame").contentFrame().locator("body");
 
 /** Ein Kommentar mit den Antworten darauf, gespeichert. */
 const commentOn = async (page: Page, menu: string, entry: RegExp, [text = "", ...answers]: string[]) => {
@@ -82,7 +100,7 @@ const expectCommentsToRead = async (page: Page, texts: string[]) => {
 
 const reopen = async (page: Page, url: string) => {
   await page.goto(url);
-  await expectEditorReady(page, collectErrors(page));
+  await expectEditorReady(page, watch(page));
   await expect(page.getByTestId("editor-status")).toHaveText("Nur ansehen");
 };
 
@@ -101,7 +119,7 @@ for (const { name, menu, entry, texts } of [
     await expectCommentsToRead(ben, texts);
   });
 
-test("a viewer jumps from a comment to its place", async ({ page, browser }, testInfo) => {
+test("a viewer jumps from a comment to its place in the text", async ({ page, browser }, testInfo) => {
   const fileId = await open(page, testInfo, "hello.docx");
   // Nicht am Anfang: Dort steht Bens Cursor schon, und ohne ihn zu bewegen, scrollt die Engine nicht.
   await page.keyboard.press("Control+Home");
@@ -112,17 +130,29 @@ test("a viewer jumps from a comment to its place", async ({ page, browser }, tes
   await reopen(ben, `/edit/${fileId}`);
   await expectCommentsToRead(ben, COMMENT);
   const scrolled = () =>
-    ben
-      .getByTestId("engine-frame")
-      .contentFrame()
-      .locator("body")
-      .evaluate(() => (window as unknown as EngineWindow).editor.WordControl.m_dScrollY);
+    engine(ben).evaluate(() => (window as unknown as EngineWindow).editor.WordControl.m_dScrollY);
   await ben.getByTestId("engine-frame").hover({ position: { x: 400, y: 400 } });
   // Ein Schritt am Mausrad bewegt die Seite um 45 px, egal wie weit.
   for (const _ of Array(6)) await ben.mouse.wheel(0, 100);
   await expect.poll(scrolled).toBe(270);
   await comments(ben).getByRole("article").getByRole("button").click();
   await expect.poll(scrolled).toBeLessThan(200);
+});
+
+test("a viewer jumps from a comment to its cell", async ({ page, browser }, testInfo) => {
+  const fileId = await open(page, testInfo, "preise.xlsx");
+  await commentOn(page, "Einfügen", /^Kommentar/, COMMENT);
+  const ben = await shareWithViewer(page, browser, testInfo);
+  await reopen(ben, `/edit/${fileId}`);
+  await expectCommentsToRead(ben, COMMENT);
+  const firstRow = () =>
+    engine(ben).evaluate(
+      () => (window as unknown as EngineWindow).Asc.editor.wb.getWorksheet().visibleRange.r1,
+    );
+  await goTo(ben, "A200");
+  await expect.poll(firstRow).toBeGreaterThan(100);
+  await comments(ben).getByRole("article").getByRole("button").click();
+  await expect.poll(firstRow).toBeLessThan(20);
 });
 
 test("an older version shows its comments or says there are none", async ({ page }, testInfo) => {
@@ -144,7 +174,8 @@ test("an older version shows its comments or says there are none", async ({ page
   await banner(page)
     .getByRole("button", { name: /^Kommentare/ })
     .click();
-  await expect(comments(page)).toContainText("Noch keine Kommentare");
+  // Ohne den Rat, einen hinzuzufügen: Das geht hier nicht.
+  await expect(comments(page).getByText("Noch keine Kommentare.", { exact: true })).toBeVisible();
 });
 
 /** Wechselt das Blatt mit Maus und Tastatur; mehr geht dort nicht. */
