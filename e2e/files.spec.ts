@@ -313,6 +313,62 @@ test.describe("files", () => {
     expect(unhandled).toEqual([]);
   });
 
+  test("a rename that fails in the editor says why each time, and no message is announced twice", async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await openDocument(page, "hello.docx", errors);
+    await page.route("**/api/files/*/copy", (route) => route.abort("connectionrefused"));
+    await page.route("**/api/nodes/*", (route) =>
+      route.request().method() === "PATCH" ? route.abort("connectionrefused") : route.fallback(),
+    );
+    // Was ein Screenreader hört: jedes neue `role="alert"` und jeder neue Text darin.
+    await page.evaluate(() => {
+      const texts = new Map<Element, string | null>();
+      const heard: string[] = [];
+      Object.assign(window, { heard });
+      new MutationObserver(() => {
+        const alerts = [...document.querySelectorAll("header [role=alert]")];
+        for (const gone of [...texts.keys()].filter((each) => !alerts.includes(each))) texts.delete(gone);
+        for (const alert of alerts) {
+          if (texts.get(alert) !== alert.textContent) heard.push(alert.textContent ?? "");
+          texts.set(alert, alert.textContent);
+        }
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+    const renameTo = async (name: string) => {
+      const title = page.getByRole("textbox", { name: "Dateiname" });
+      await title.fill(name);
+      await title.press("Enter");
+      await expect(title).toHaveValue("hello");
+    };
+    const copyFailed = "Kopie von „hello.docx“ fehlgeschlagen: Der Server ist nicht erreichbar.";
+    const renameFailed = "Der Server ist nicht erreichbar.";
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Kopie erstellen" }).click();
+    await expect.poll(heard).toEqual([copyFailed]);
+    await renameTo("Neu");
+    await expect.poll(heard).toEqual([copyFailed, renameFailed]);
+    await renameTo("Neu");
+    await expect.poll(heard).toEqual([copyFailed, renameFailed, renameFailed]);
+    // Beide stehen da; die zum Umbenennen geht zuerst, und keine kommt dabei noch einmal.
+    const alerts = page.locator("header").getByRole("alert");
+    await expect(alerts).toHaveText([renameFailed, copyFailed]);
+    await expect(alerts).toHaveText([copyFailed]);
+    await expect(alerts).toHaveCount(0, { timeout: 20_000 });
+    expect(await heard()).toEqual([copyFailed, renameFailed, renameFailed]);
+    // Gelingt das Umbenennen, ist die Meldung vom Fehlversuch davor gleich fort.
+    await renameTo("Neu");
+    await expect(alerts).toHaveText([renameFailed]);
+    await page.unroute("**/api/nodes/*");
+    await page.getByRole("textbox", { name: "Dateiname" }).fill("Neu");
+    await page.getByRole("textbox", { name: "Dateiname" }).press("Enter");
+    await expect(alerts).toHaveCount(0, { timeout: 1_000 });
+  });
+
   test("restoring in the version view is named once, and what it does is its description", async ({
     page,
   }, testInfo) => {
