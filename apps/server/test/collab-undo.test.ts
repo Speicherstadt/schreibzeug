@@ -1,0 +1,119 @@
+import type { SessionSave } from "@schreibzeug/files-api";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ANNA, BEN, change, type Journaled, last, startJournaled } from "./journal-harness";
+
+/*
+ * Ein Rückgängig streicht Änderungen aus dem Protokoll, die die Engine schon gesendet hat (sdkjs
+ * word/Editor/CollaborativeEditing.js Send_Changes, cell/api.js _onSaveChanges: `deleteIndex`). Bis
+ * eine Version den neuen Stand enthält, ist er nirgends gespeichert.
+ */
+
+let s: Journaled;
+let file: string;
+beforeEach(async () => {
+  s = await startJournaled();
+  file = s.addFile();
+});
+afterEach(() => s.stop());
+
+/** Was die Engine nach einem Rückgängig sendet: ab `deleteIndex` streichen, dann `changes` anhängen. */
+const undoTo = (deleteIndex: number, changes: string[] = []) => ({ ...change(changes), deleteIndex });
+
+const SAVED = "schreibzeug:saved";
+const saved = (anna: { messages: Array<Record<string, unknown>> }) => last(anna.messages, SAVED);
+
+/** Speichert, was die Seite in diesem Moment über das Protokoll weiß: erst die Kopie, dann `store`. */
+const copyOf = (anna: { key: string; messages: Array<Record<string, unknown>> }, index: number) => {
+  const cuts = saved(anna)?.cuts as number | undefined;
+  return { baseVersion: 5, index, key: anna.key, ...(cuts ? { cuts } : {}) } satisfies SessionSave;
+};
+const store = (version: number, save: SessionSave) => {
+  expect(s.hub.begin(file, save)).toBe(true);
+  s.setAccess(() => ({ version, role: "edit" }));
+  s.hub.stored(file, version, save);
+};
+
+/** Anna hat `changes` getippt und gespeichert (Version 6). */
+const typedAndSaved = async (changes: string[]) => {
+  const anna = await s.join(file, ANNA);
+  s.hub.message(anna.id, change(changes));
+  store(6, copyOf(anna, changes.length));
+  expect(saved(anna)).toEqual({ type: SAVED, index: changes.length });
+  return anna;
+};
+
+describe("Rückgängig nach dem Speichern", () => {
+  it("sagt allen, dass die neueste Version nicht mehr zum Protokoll passt, bis eine sie ersetzt", async () => {
+    const anna = await typedAndSaved(["a1", "a2"]);
+    const ben = await s.join(file, BEN);
+    s.hub.message(anna.id, undoTo(0));
+    expect(last(anna.messages, "unSaveLock")).toMatchObject({ syncChangesIndex: 0 });
+    for (const someone of [anna, ben])
+      expect(saved(someone)).toEqual({ type: SAVED, index: -1, length: 0, cuts: 1 });
+
+    store(7, copyOf(anna, 0));
+    expect(saved(anna)).toEqual({ type: SAVED, index: 0, length: 0, cuts: 1 });
+  });
+
+  it("gilt auch als ungespeichert, wenn in derselben Nachricht gleich viele Änderungen dazukommen", async () => {
+    const anna = await typedAndSaved(["a1", "a2"]);
+    s.hub.message(anna.id, undoTo(0, ["n1", "n2"]));
+    expect(saved(anna)).toEqual({ type: SAVED, index: -1, length: 2, cuts: 1 });
+    store(7, copyOf(anna, 2));
+    expect(saved(anna)).toMatchObject({ index: 2 });
+  });
+
+  it("lässt eine Version gelten, die nur enthält, was stehen bleibt", async () => {
+    const anna = await typedAndSaved(["a1", "a2"]);
+    s.hub.message(anna.id, change(["a3"]));
+    s.hub.message(anna.id, undoTo(2));
+    expect(saved(anna)).toEqual({ type: SAVED, index: 2, length: 2, cuts: 1 });
+  });
+
+  it("sagt nichts, wenn `deleteIndex` nichts streicht: die Engine sendet ihn mit jeder Änderung", async () => {
+    const anna = await typedAndSaved(["a1", "a2"]);
+    const heard = anna.messages.length;
+    s.hub.message(anna.id, undoTo(2, ["a3"]));
+    expect(anna.messages.slice(heard).map(({ type }) => type)).toEqual(["unSaveLock"]);
+    expect(s.hub.session(file)?.savedIndex).toBe(2);
+  });
+
+  it("zählt eine Kopie nicht, die vor dem Rückgängig entstand und danach ankommt", async () => {
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a1", "a2"]));
+    const copy = copyOf(anna, 2);
+    s.hub.message(anna.id, undoTo(0, ["n1", "n2"]));
+    store(6, copy); // die neueste Version hält a1 und a2, das Protokoll n1 und n2
+    expect(saved(anna)).toEqual({ type: SAVED, index: -1, length: 2, cuts: 1 });
+  });
+
+  it("nennt die Länge auch, wenn die Engine ohne Speichern kürzt: `unSaveLock` sagt sie dort nicht", async () => {
+    // Kommt jemand dazu, streicht die Engine mit unLockDocument (common/apiBase.js _unlockDocument).
+    const anna = await typedAndSaved(["a1", "a2"]);
+    s.hub.message(anna.id, { type: "unLockDocument", isSave: false, deleteIndex: 1 });
+    expect(saved(anna)).toEqual({ type: SAVED, index: -1, length: 1, cuts: 1 });
+  });
+
+  it("behält die Sitzung, wenn Anna vor dem Speichern geht, und nimmt ihr spätes Speichern an", async () => {
+    const anna = await typedAndSaved(["a1", "a2"]);
+    s.hub.message(anna.id, undoTo(0));
+    const late = copyOf(anna, 0);
+    s.hub.close(anna.id);
+    expect(s.hub.session(file)?.changes).toEqual([]);
+    // Wer jetzt öffnet, beginnt an der Basisversion ohne a1 und a2, und erfährt, dass zu speichern ist.
+    const ben = await s.join(file, BEN);
+    expect(ben.messages[0]).toMatchObject({ baseVersion: 5 });
+    expect(saved(ben)).toMatchObject({ index: -1, length: 0 });
+    store(7, late);
+    expect(saved(ben)).toMatchObject({ index: 0, length: 0 });
+  });
+
+  it("bleibt über einen Neustart des Servers ungespeichert", async () => {
+    const anna = await typedAndSaved(["a1", "a2"]);
+    s.hub.message(anna.id, undoTo(0));
+    s.restart();
+    const back = await s.comeBack(file, ANNA, anna.id);
+    expect(last(back.messages, "auth")).toMatchObject({ result: 1 });
+    expect(saved(back)).toMatchObject({ index: -1 });
+  });
+});

@@ -33,7 +33,7 @@ const run = (
     ({ session, log }, [connection, data], index) => {
       const step =
         data.type === STORED
-          ? markSaved(session, Number(data.index))
+          ? markSaved(session, { index: Number(data.index) })
           : receive(session, connection, data as { type: string }, NOW + index * 1000);
       return { session: step.session, log: [...log, { connection, out: step.out }] };
     },
@@ -148,7 +148,8 @@ describe("collaboration session", () => {
         },
       ],
     ]);
-    expect(session.savedIndex).toBe(1);
+    // The stored version holds the first c2, which is no longer in the log (OUTDATED).
+    expect(session.savedIndex).toBe(-1);
   });
 
   it("lets a client in with the changes so far, the session and the file to open", () => {

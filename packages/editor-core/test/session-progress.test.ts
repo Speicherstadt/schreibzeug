@@ -16,7 +16,12 @@ const read = (messages: object[], start: SessionProgress = initialProgress) =>
 
 describe("readProgress", () => {
   it("counts the log a newcomer gets, others' changes and its own placed changes", () => {
-    expect(read([{ type: "authChanges", changes: [1, 2] }])).toEqual({ seen: 2, saved: 0, lastAuthor: null });
+    expect(read([{ type: "authChanges", changes: [1, 2] }])).toEqual({
+      seen: 2,
+      saved: 0,
+      cuts: 0,
+      lastAuthor: null,
+    });
     expect(read([{ type: "saveChanges", changes: [], syncChangesIndex: 5 }])).toMatchObject({
       seen: 5,
       lastAuthor: "other",
@@ -46,18 +51,76 @@ describe("readProgress", () => {
   it("keeps the last saved index when a saved message does not fit, and ignores fields it does not know", () => {
     const start = read([{ type: "schreibzeug:saved", index: 4, version: 7 }]);
     expect(start.saved).toBe(4);
-    for (const index of [undefined, "5", -1, 1.5]) {
+    for (const index of [undefined, "5", -2, 1.5]) {
       expect(read([{ type: "schreibzeug:saved", index }], start)).toBe(start);
     }
   });
 });
 
+/*
+ * Rückgängig streicht schon gesendete Änderungen aus dem Protokoll. Die Nachrichten sind die des
+ * Relays, mitgelesen beim Tippen, Speichern und Rückgängig (#303); `schreibzeug:saved` mit `index: -1`
+ * heißt: Die neueste Version enthält Gestrichenes (docs/collaboration.md, „Saving“).
+ */
+describe("a log that gets shorter", () => {
+  const typedAndSaved = read([
+    { type: "unSaveLock", index: 0, syncChangesIndex: 4 },
+    { type: "schreibzeug:saved", index: 4 },
+  ]);
+
+  it("has the undo to save once, and nothing after that", () => {
+    expect(isAhead(typedAndSaved)).toBe(false);
+    const undone = read(
+      [
+        { type: "unSaveLock", index: -1, syncChangesIndex: 0 },
+        { type: "schreibzeug:saved", index: -1, length: 0, cuts: 1 },
+      ],
+      typedAndSaved,
+    );
+    expect(undone).toEqual({ seen: 0, saved: -1, cuts: 1, lastAuthor: "me" });
+    expect(autosaveDelay(undone, false)).toBe(AUTOSAVE_DELAY.author);
+    const stored = read([{ type: "schreibzeug:saved", index: 0, length: 0, cuts: 1 }], undone);
+    expect(autosaveDelay(stored, false)).toBeNull();
+  });
+
+  it("has something to save when as many changes follow the undo: the length stays the same", () => {
+    const retyped = read(
+      [
+        { type: "unSaveLock", index: -1, syncChangesIndex: 4 },
+        { type: "schreibzeug:saved", index: -1, length: 4, cuts: 1 },
+      ],
+      typedAndSaved,
+    );
+    expect(isAhead(retyped)).toBe(true);
+    expect(isAhead(read([{ type: "schreibzeug:saved", index: 4, length: 4, cuts: 1 }], retyped))).toBe(false);
+  });
+
+  it("takes the length from the relay when the engine's own message got lost with the connection", () => {
+    const back = read([{ type: "schreibzeug:saved", index: -1, length: 0, cuts: 1 }], typedAndSaved);
+    expect(back.seen).toBe(0);
+    expect(isAhead(read([{ type: "schreibzeug:saved", index: 0, length: 0, cuts: 1 }], back))).toBe(false);
+  });
+
+  it("follows a shorter log also for others and for a whole log sent anew", () => {
+    const { seen } = typedAndSaved;
+    expect(seen).toBe(4);
+    expect(read([{ type: "saveChanges", changes: [], syncChangesIndex: 1 }], typedAndSaved).seen).toBe(1);
+    expect(read([{ type: "authChanges", changes: [1] }], typedAndSaved).seen).toBe(1);
+  });
+});
+
 describe("autosaveDelay", () => {
-  const ahead = (lastAuthor: SessionProgress["lastAuthor"]) => ({ seen: 3, saved: 1, lastAuthor });
+  const ahead = (lastAuthor: SessionProgress["lastAuthor"]) => ({
+    ...initialProgress,
+    seen: 3,
+    saved: 1,
+    lastAuthor,
+  });
 
   it("has nothing to save when the stored version holds everything and nothing is pending", () => {
-    expect(isAhead({ seen: 2, saved: 2, lastAuthor: "me" })).toBe(false);
-    expect(autosaveDelay({ seen: 2, saved: 2, lastAuthor: "me" }, false)).toBeNull();
+    const stored: SessionProgress = { ...initialProgress, seen: 2, saved: 2, lastAuthor: "me" };
+    expect(isAhead(stored)).toBe(false);
+    expect(autosaveDelay(stored, false)).toBeNull();
   });
 
   it("lets the author of the newest change save first and the others later", () => {

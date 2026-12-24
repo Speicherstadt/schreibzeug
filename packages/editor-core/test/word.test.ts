@@ -107,7 +107,7 @@ describe("openWordDocument in a shared session", () => {
     const { relay, editor } = await openShared();
     relay.relay({ type: "authChanges", changes: ["a", "b"] });
     relay.relay({ type: "unSaveLock", index: 2, syncChangesIndex: 3 });
-    expect(editor.store.get().session).toEqual({ seen: 3, saved: 0, lastAuthor: "me" });
+    expect(editor.store.get().session).toEqual({ seen: 3, saved: 0, cuts: 0, lastAuthor: "me" });
     expect(hasUnsavedChanges(editor.store.get())).toBe(true);
 
     const saved = await editor.save();
@@ -121,6 +121,11 @@ describe("openWordDocument in a shared session", () => {
     expect(hasUnsavedChanges(editor.store.get())).toBe(true);
     relay.relay({ type: "schreibzeug:saved", index: 4 });
     expect(hasUnsavedChanges(editor.store.get())).toBe(false);
+
+    // Nach einem Rückgängig sagt ein Speichern dazu, bis zu welcher Kürzung des Protokolls es reicht.
+    relay.relay({ type: "schreibzeug:saved", index: -1, length: 2, cuts: 1 });
+    expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+    expect((await editor.save()).session).toEqual({ baseVersion: 1, index: 2, key: "key-1", cuts: 1 });
   });
 
   it("turns on fast co-editing once the document is shown, as web-apps does", async () => {

@@ -119,6 +119,13 @@ describe("the header of a save from a shared session", () => {
     expect(sessionSaveOf(`5:40:${key}`)).toEqual({ baseVersion: 5, index: 40, key });
   });
 
+  it("names how often the log was cut, once it was", () => {
+    const save = { baseVersion: 5, index: 40, key, cuts: 2 };
+    expect(sessionSaveHeader(save)).toBe(`5:40:${key}:2`);
+    expect(sessionSaveOf(`5:40:${key}:2`)).toEqual(save);
+    expect(sessionSaveHeader({ ...save, cuts: 0 })).toBe(`5:40:${key}`);
+  });
+
   it("reads the header of an editor from before sessions had a key", () => {
     expect(sessionSaveOf("5:40")).toEqual({ baseVersion: 5, index: 40 });
     expect(sessionSaveHeader({ baseVersion: 5, index: 40 })).toBe("5:40");
