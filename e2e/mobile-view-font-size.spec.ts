@@ -11,7 +11,7 @@ import {
   storedXml,
   upload,
 } from "./app";
-import { partXml } from "./docx";
+import { paragraphTexts, partXml } from "./docx";
 
 /**
  * Die Mobilansicht setzt den Text größer, das Dokument bleibt, wie es ist (word-mobile-view.ts). Was die
@@ -175,16 +175,17 @@ test.describe("what is changed on a phone is stored as from the pages", () => {
     await save(page);
     return [...(await storedXml(page, openFileId(page))).matchAll(pattern)].map(([, value]) => Number(value));
   };
+  const indent = async (page: Page, entry: string) => {
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Format", exact: true }).click();
+    await page.getByRole("menuitem", { name: entry, exact: true }).click();
+  };
+  const COLUMN = /<w:gridCol w:w="(\d+)"/g;
   const INDENT = /<w:ind [^>]*w:left="(\d+)"/g;
 
   test("an indent, by 12.5 mm a step", async ({ page }) => {
-    const step = async (entry: string) => {
-      await page.getByRole("menubar").getByRole("menuitem", { name: "Format", exact: true }).click();
-      await page.getByRole("menuitem", { name: entry, exact: true }).click();
-    };
-    for (let times = 0; times < 3; times += 1) await step("Einzug vergrößern");
+    for (let times = 0; times < 3; times += 1) await indent(page, "Einzug vergrößern");
     expect(await stored(page, INDENT)).toEqual([2126, 2126]);
-    await step("Einzug verkleinern");
+    await indent(page, "Einzug verkleinern");
     expect(await stored(page, INDENT)).toEqual([1417, 1417]);
   });
 
@@ -229,6 +230,66 @@ test.describe("what is changed on a phone is stored as from the pages", () => {
     await page.keyboard.press("Control+End");
     await page.getByRole("toolbar").getByRole("button", { name: "Tabelle", exact: true }).click();
     await page.getByRole("button", { name: "Tabelle 2 × 2", exact: true }).click();
-    expect(await stored(page, /<w:gridCol w:w="(\d+)"/g)).toEqual([4644, 4644]);
+    expect(await stored(page, COLUMN)).toEqual([4644, 4644]);
+  });
+
+  test("the columns of a table, added and removed", async ({ page }) => {
+    const table = page.getByRole("toolbar").getByRole("button", { name: "Tabelle", exact: true });
+    await page.keyboard.press("Control+End");
+    await table.click();
+    await page.getByRole("button", { name: "Tabelle 2 × 2", exact: true }).click();
+    await table.click();
+    await page.getByRole("menuitem", { name: "Spalte rechts einfügen" }).click();
+    expect(await stored(page, COLUMN)).toEqual([4644, 4644, 4644]);
+    await table.click();
+    await page.getByRole("menuitem", { name: "Spalte löschen" }).click();
+    expect(await stored(page, COLUMN)).toEqual([3096, 3096]);
+  });
+
+  test("the indent with Tab", async ({ page }) => {
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    expect(await stored(page, INDENT)).toEqual([1417, 1417]);
+  });
+
+  test("the indent that stays when a list ends on its second level", async ({ page }) => {
+    const numbering = page.getByRole("button", { name: "Nummerierung", exact: true });
+    await numbering.click();
+    await expect(numbering).toHaveAttribute("aria-pressed", "true");
+    await indent(page, "Einzug vergrößern");
+    await numbering.click();
+    await expect(numbering).toHaveAttribute("aria-pressed", "false");
+    expect(await stored(page, INDENT)).toEqual([720, 720]);
+  });
+
+  test("the page numbers of a table of contents", async ({ page }) => {
+    await page.getByRole("combobox", { name: "Absatzvorlage" }).selectOption({ label: "Überschrift 1" });
+    await tapText(page);
+    await page.keyboard.press("Control+Home");
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Inhaltsverzeichnis", exact: true }).click();
+    await save(page);
+    const [first, second] = paragraphTexts(await storedXml(page, openFileId(page)));
+    expect([first, second]).toEqual(["Hallo Schreibzeug1", "Zweiter Absatz mit kursivem Text.1"]);
+  });
+
+  test("what a table replaced comes back at its size", async ({ page }) => {
+    const sizes = async () => {
+      const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+      return frame?.evaluate(() => {
+        type Paragraph = { Content: { Get_CompiledPr?(copy: boolean): { FontSize: number } }[] };
+        const { editor } = window as unknown as {
+          editor: { WordControl: { m_oLogicDocument: { GetAllParagraphs(): Paragraph[] } } };
+        };
+        return editor.WordControl.m_oLogicDocument
+          .GetAllParagraphs()
+          .flatMap(({ Content }) => Content.map((run) => run.Get_CompiledPr?.(false).FontSize));
+      });
+    };
+    const before = await sizes();
+    await page.getByRole("toolbar").getByRole("button", { name: "Tabelle", exact: true }).click();
+    await page.getByRole("button", { name: "Tabelle 2 × 2", exact: true }).click();
+    await page.getByRole("button", { name: "Rückgängig", exact: true }).click();
+    expect(await sizes()).toEqual(before);
   });
 });
