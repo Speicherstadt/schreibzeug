@@ -93,6 +93,11 @@ export interface PdfDocument {
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
    */
   activeForm: { IsInForm(): boolean; GetType(): number } | null;
+  /**
+   * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine; `IsInTextBox` hat nur
+   * das Textfeld (`IsFreeText`): ob darin getippt wird (pdf/src/annotations/freeText.js).
+   */
+  mouseDownAnnot: { IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
   AddAnnotByProps(props: Record<string, unknown>): PdfAnnotation;
   GetPagesCount(): number;
   /**

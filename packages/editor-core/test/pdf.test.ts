@@ -3,7 +3,7 @@ import type { OpenOptions } from "../src/document";
 import {
   createPageCommands,
   createPdfCommands,
-  isFillingInForm,
+  isTyping,
   preloadTypingFonts,
   rgbOf,
   savePdf,
@@ -310,21 +310,31 @@ describe("pages between files", () => {
   });
 });
 
-describe("isFillingInForm", () => {
+describe("isTyping", () => {
   const FIELD_TYPES = { checkbox: 29, text: 30, combobox: 31 };
   const win = { AscPDF: { FIELD_TYPES } } as unknown as PdfWindow;
-  const withForm = (activeForm: unknown) => fakeApi({ getPDFDoc: { activeForm } }).api;
+  const withForm = (activeForm: unknown) => fakeApi({ getPDFDoc: { activeForm, mouseDownAnnot: null } }).api;
+  const withAnnotation = (mouseDownAnnot: unknown) =>
+    fakeApi({ getPDFDoc: { activeForm: null, mouseDownAnnot } }).api;
   const field = (type: number, inForm: boolean) => ({ GetType: () => type, IsInForm: () => inForm });
 
   it("is true while a text field or combo box is being filled in", () => {
-    expect(isFillingInForm(win, withForm(field(FIELD_TYPES.text, true)))).toBe(true);
-    expect(isFillingInForm(win, withForm(field(FIELD_TYPES.combobox, true)))).toBe(true);
+    expect(isTyping(win, withForm(field(FIELD_TYPES.text, true)))).toBe(true);
+    expect(isTyping(win, withForm(field(FIELD_TYPES.combobox, true)))).toBe(true);
   });
 
   it("is false for a field only selected, a check box clicked and without a field", () => {
-    expect(isFillingInForm(win, withForm(field(FIELD_TYPES.text, false)))).toBe(false);
+    expect(isTyping(win, withForm(field(FIELD_TYPES.text, false)))).toBe(false);
     // Ein Kästchen ist beim Klick schon übernommen (pdf/src/document.js OnMouseUpField).
-    expect(isFillingInForm(win, withForm(field(FIELD_TYPES.checkbox, true)))).toBe(false);
-    expect(isFillingInForm(win, withForm(null))).toBe(false);
+    expect(isTyping(win, withForm(field(FIELD_TYPES.checkbox, true)))).toBe(false);
+    expect(isTyping(win, withForm(null))).toBe(false);
+  });
+
+  it("is true while someone types into a text box, false once it is only selected", () => {
+    const textBox = (inTextBox: boolean) => ({ IsFreeText: () => true, IsInTextBox: () => inTextBox });
+    expect(isTyping(win, withAnnotation(textBox(true)))).toBe(true);
+    expect(isTyping(win, withAnnotation(textBox(false)))).toBe(false);
+    // Nur das Textfeld kennt IsInTextBox (pdf/src/annotations/freeText.js), eine Zeichnung nicht.
+    expect(isTyping(win, withAnnotation({ IsFreeText: () => false }))).toBe(false);
   });
 });
