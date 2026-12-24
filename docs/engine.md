@@ -268,7 +268,8 @@ The interface never calls the engine. `editor-core` translates engine events int
 
 `OpenedDocument.runBuilder` runs a script against the engine's Builder API (`word/apiBuilder.js`,
 `cell/apiBuilder.js`, `slide/apiBuilder.js`), via `callCommand` (`common/apiBase.js`), the way plugins
-do it: one action in the history, recalculated once at the end, with the lock check for editing together.
+do it: one action in the history, recalculated once at the end, in a text document with the lock check for
+editing together.
 The MCP server's jobs for an open document use this (`src/agent.ts`, see [the MCP server](mcp.md#editing-in-the-open-tab)).
 The script is evaluated as it is; so it is wrapped in a function to return a value,
 and only plain data comes back (`Asc.checkReturnCommand`).
