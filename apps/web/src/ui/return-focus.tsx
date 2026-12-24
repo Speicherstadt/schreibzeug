@@ -32,6 +32,9 @@ export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
 
 const hasLostFocus = () => document.activeElement === null || document.activeElement === document.body;
 
+/** Der Finger ist der Hauptzeiger: Der Fokus im Dokument öffnete dort die Bildschirmtastatur. */
+const isTouchScreen = () => window.matchMedia("(pointer: coarse)").matches;
+
 /**
  * Gibt den Fokus zurück, wenn etwas über dem Dokument zugeht (Dialog, Suchleiste), damit das Tippen
  * nicht auf der Seite landet (WCAG 2.4.3): an das Element, das ihn vorher hatte, etwa den Knopf in
@@ -48,6 +51,18 @@ export const useReturnFocus = (open: boolean) => {
     if (open) before.current = document.activeElement;
   }, [open]);
 
+  // Die Suchleiste ist nicht modal: Wer zwischendurch ins Dokument geht, war zuletzt dort. Firefox
+  // nennt den Frame erst nach dem `blur` als aktives Element.
+  useEffect(() => {
+    if (!open) return;
+    const onBlur = () =>
+      setTimeout(() => {
+        if (document.activeElement instanceof HTMLIFrameElement) before.current = null;
+      });
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     return () => {
@@ -56,7 +71,7 @@ export const useReturnFocus = (open: boolean) => {
       queueMicrotask(() => {
         if (!focusDocument?.current || !hasLostFocus()) return;
         if (previous instanceof HTMLElement && !(previous instanceof HTMLIFrameElement)) previous.focus();
-        if (hasLostFocus()) focusDocument.current();
+        if (hasLostFocus() && !isTouchScreen()) focusDocument.current();
       });
     };
   }, [open, focusDocument]);

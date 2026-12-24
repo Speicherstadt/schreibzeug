@@ -662,8 +662,9 @@ When the search bar or a dialog closes, the focus goes back to where it was: to 
 it, otherwise into the document through the same `focus()`. The browser does not do that for a
 `<dialog>` opened from the frame, and a menu entry is gone by then. `useReturnFocus`
 (`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is open; the
-editor registers its `focus()` with `useDocumentFocus`, except on a phone, where it would open the
-on-screen keyboard.
+editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document while the
+search bar was open also ends up there. On a touch screen (`pointer: coarse`) only a button gets the focus
+back, because focus in the document would open the on-screen keyboard.
 
 ## Screen reader { #screen-reader }
 

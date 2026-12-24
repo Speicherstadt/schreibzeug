@@ -10,7 +10,6 @@ import { useDocumentFocus } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
 import { moveRegion } from "./regions";
 import { useInsertImage } from "./use-insert-image";
-import { isPhone } from "./use-mobile-view";
 import { usePdf } from "./use-pdf";
 import { useSearchBar } from "./use-search-bar";
 import { useShortcuts } from "./use-shortcuts";
@@ -47,8 +46,7 @@ export const useEditorChrome = (
   const insertImage = useInsertImage(editor, readOnly, notify);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; area: ContextMenuArea } | null>(null);
 
-  // Auf dem Handy nicht: Der Fokus im Dokument öffnete nach jedem Dialog die Bildschirmtastatur.
-  useDocumentFocus(editor && !isPhone() ? editor.focus : null);
+  useDocumentFocus(editor?.focus ?? null);
 
   useShortcuts(editor, {
     find: () => searchBar.open("find"),

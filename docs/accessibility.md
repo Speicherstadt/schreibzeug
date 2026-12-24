@@ -26,7 +26,8 @@ limits that are described below.
   in Word and LibreOffice. In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was.
 - **Closing the search bar or a dialog** puts the focus back where it was: on the button that opened
-  it, otherwise in the document, so typing goes on there.
+  it, otherwise in the document, so typing goes on there (not on a touch screen, where the on-screen
+  keyboard would open).
 - **Toolbars** are one Tab stop each, as the
   [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
   the last button used, the arrow keys, Home and End go along the buttons; lists like
