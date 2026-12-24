@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type AgentCommand, filledRange, runAgentCommand } from "../src/agent";
+import { type AgentCommand, runAgentCommand } from "../src/agent";
+import { filledRange } from "../src/cell-range";
 
 /** A runBuilder that keeps the script and answers with the given value. */
 const answering = (value: unknown) => {
