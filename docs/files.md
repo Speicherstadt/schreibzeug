@@ -171,7 +171,8 @@ hits are shown like the other lists, with where each lies as the second line: fr
 or, for what others shared, from “Shared with me” down to its folder (`path` of
 `GET /search`, `apps/server/src/files/search.ts`, the same path as `GET /nodes` shows).
 A line under the title, which screen readers announce, says how many were found, or that only
-the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed.
+the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed. If the
+hits cannot be loaded again after an action, they stay below the error.
 Without a hit, a note in place of the list says that no name contains the term.
 A path too long for the screen is cut at its start, so the folder stays in view.
 Only names are searched, not what is in the files. The local server of the desktop app has
