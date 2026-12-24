@@ -73,7 +73,13 @@ const setUp = (
     Asc: { c_oAscAsyncActionType: { BlockInteraction: LOCK[0] }, c_oAscAsyncAction: { LoadImage: LOCK[1] } },
     AscCommon: {
       g_oDocumentUrls: { getUrls: () => urls, addUrls: (added: object) => Object.assign(urls, added) },
-      g_specialPasteHelper: { specialPasteData: { images: clipboard.files ?? null }, pasteStart: false },
+      g_specialPasteHelper: {
+        specialPasteData: { images: clipboard.files ?? null },
+        pasteStart: false,
+        Paste_Process_End() {
+          this.pasteStart = false;
+        },
+      },
     },
   };
   const api = {
@@ -366,9 +372,13 @@ describe("while pictures are on their way", () => {
   });
 
   it("ends the lock and says that nothing was pasted when it stays away", async () => {
-    const { paste, locks, missing } = setUp(createStore(), null, {}, true, async () => false);
+    const { win, paste, locks, missing, pasting } = setUp(createStore(), null, {}, true, async () => false);
+    // Die Tabelle verwirft das Eingefügte, ohne das Einfügen zu beenden.
+    win.AscCommon.g_specialPasteHelper.pasteStart = true;
     await paste([png]);
     expect(locks.at(-1)).toBe(`end ${LOCK}`);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(pasting).toEqual([true, false]);
     expect(missing).toEqual([[{ reason: "disconnected" }]]);
   });
 });
