@@ -60,6 +60,14 @@ describe("openKeyboardInFields", () => {
     expect(calls).toEqual([]);
   });
 
+  it("does nothing when the finger scrolls away and comes back to where it started", () => {
+    const { calls, touch } = phone(true);
+    touch("touchstart", [[100, 100]], [[100, 100]]);
+    for (const y of [60, 20, 60, 95]) touch("touchmove", [[100, y]], [[100, y]]);
+    touch("touchend", [], [[100, 95]]);
+    expect(calls).toEqual([]);
+  });
+
   it("forgets a touch the browser cancelled, so the next one may scroll over the field", () => {
     const { calls, touch, tap } = phone(true);
     touch("touchstart", [[100, 100]], [[100, 100]]);

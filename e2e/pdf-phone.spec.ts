@@ -333,6 +333,26 @@ test.describe("on a phone (Android), the rest", () => {
     expect(await engineHasKeys(page)).toBe(false);
   });
 
+  test("a finger that scrolls away and comes back over a field does not open the keyboard", async ({
+    page,
+  }, testInfo) => {
+    await openPdf(page, testInfo);
+    const { x, y } = await onPage(page, NAME_FIELD);
+    const session = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", up = 0) =>
+      session.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y: y - up }],
+      });
+    await touch("touchStart");
+    for (const up of [20, 40, 60, 80]) await touch("touchMove", up);
+    await expect.poll(() => scrolledBy(page)).toBeGreaterThan(40);
+    for (const up of [60, 40, 20, 5]) await touch("touchMove", up);
+    await touch("touchEnd");
+    expect(await openField(page)).toBeUndefined();
+    expect(await engineHasKeys(page)).toBe(false);
+  });
+
   test("a tap into a field takes the keys while pages move with the hand, not while a pen draws", async ({
     page,
   }, testInfo) => {
