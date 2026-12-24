@@ -58,7 +58,6 @@
         color: inherit;
         font: inherit;
         padding: 0 8px;
-        outline: none;
       }
       #formula-sign {
         display: flex;
@@ -78,8 +77,13 @@
         font: inherit;
         line-height: 20px;
         padding: 6px 8px 0;
-        outline: none;
         overflow: hidden;
+      }
+      /* Der Fokusring der App (apps/web/src/ui/focus-ring.ts), nach innen: Die Leiste liegt am oberen Rand des Frames. */
+      #name-box:focus-visible,
+      #ce-cell-content:focus-visible {
+        outline: 2px solid var(--bar-text);
+        outline-offset: -2px;
       }
       #editor_sdk {
         position: absolute;
