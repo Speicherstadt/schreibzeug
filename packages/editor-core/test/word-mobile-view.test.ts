@@ -28,6 +28,7 @@ const fakeApi = (reader = false) => {
           FieldsManager: { GetAllFieldsByType: () => [] },
           SearchEngine: { Replace: () => true },
           CollaborativeEditing: { Get_GlobalLock: () => false },
+          History: { Points: [], Index: -1 },
         },
       },
     },

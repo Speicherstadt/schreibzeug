@@ -5,16 +5,25 @@
  * sagen. Wer wissen will, ob seine Änderung gilt, wartet hier auf die Antwort. Allein hält er die
  * globale Sperre nicht und nimmt auch nach einer Absage nichts zurück. Die Tabelle fragt für ein
  * Builder-Skript gar nicht.
+ *
+ * Bricht die Verbindung ab, hält die Engine die globale Sperre ein weiteres Mal (common/apiBase.js
+ * sync_StartAction; Set_GlobalLock zählt). Zu zweit bleibt die Änderung dann trotz Absage stehen, weil
+ * Document_Undo unter der Sperre nichts tut; allein nimmt sie den letzten Punkt zurück, auch wenn das
+ * inzwischen Getipptes ist. Deshalb zählt der Verlauf, nicht die Absage.
  */
 
 /** Die Engine gibt selbst nach 10 s auf (common/docscoapi.js errorTimeOut); solange sie speichert, fragt sie erst danach. */
 const ANSWER_TIMEOUT_MS = 20_000;
 
 type AskLock = (...args: unknown[]) => void;
+type History = { Points: unknown[]; Index: number };
 type LockApi = {
   CoAuthoringApi: { askLock: AskLock };
+  isLongAction(): boolean;
   /** common/CollaborativeEditingBase.js; nur Text und Präsentation. */
-  WordControl?: { m_oLogicDocument?: { CollaborativeEditing?: { Get_GlobalLock(): boolean } } | null };
+  WordControl?: {
+    m_oLogicDocument?: { CollaborativeEditing?: { Get_GlobalLock(): boolean }; History?: History } | null;
+  };
 };
 
 /** Lässt `run` laufen und gibt jede Sperranfrage der Engine dabei an `askLock`. */
@@ -32,29 +41,46 @@ const withAskLock = async <T>(
   }
 };
 
+/** Die Änderung gilt, die Engine wollte sie zurücknehmen, oder es ist offen, ob sie es noch tut. */
+type Answer = "kept" | "refused" | "open";
+
+/** word/Editor/History.js: Was im Dokument steht, sind die Punkte bis `Index`. */
+const isApplied = ({ Points, Index }: History, point: unknown): boolean => {
+  const at = Points.indexOf(point);
+  return at >= 0 && at <= Index;
+};
+
 /** Was `run` ergab, sobald feststeht, dass es gilt; `undefined`, wenn die Engine es zurückgenommen hat. */
 export const valueIfGranted = async <T>(api: LockApi, run: () => T | Promise<T>): Promise<T | undefined> => {
   const relay = api.CoAuthoringApi;
-  const editing = api.WordControl?.m_oLogicDocument?.CollaborativeEditing;
-  if (!editing) return run();
+  const { CollaborativeEditing: editing, History: history } = api.WordControl?.m_oLogicDocument ?? {};
+  if (!editing || !history) return run();
   const askLock = relay.askLock;
-  const answers: Promise<boolean>[] = [];
+  const answers: Promise<Answer>[] = [];
   const listening: AskLock = (ids, callback) => {
     answers.push(
-      new Promise((resolve, reject) => {
+      new Promise((resolve) => {
         const timer = setTimeout(
-          () => reject(new Error("Ob die Änderung gilt, ist offen: Der Server hat nicht geantwortet.")),
+          () => resolve(editing.Get_GlobalLock() ? "open" : "kept"),
           ANSWER_TIMEOUT_MS,
         );
         askLock.call(relay, ids, (answer: { error?: unknown }) => {
           clearTimeout(timer);
-          const isTakenBack = Boolean(answer.error) && editing.Get_GlobalLock();
+          const isRefused = Boolean(answer.error) && editing.Get_GlobalLock();
           (callback as ((answer: unknown) => void) | undefined)?.(answer);
-          resolve(!isTakenBack);
+          resolve(isRefused ? "refused" : "kept");
         });
       }),
     );
   };
   const value = await withAskLock(relay, listening, run);
-  return (await Promise.all(answers)).every(Boolean) ? value : undefined;
+  const point = history.Points[history.Index];
+  const received = await Promise.all(answers);
+  if (received.includes("open"))
+    throw new Error(
+      "Ob die Änderung gilt, ist offen: Der Server hat nicht geantwortet. Sieh mit outline nach, bevor du den Auftrag wiederholst.",
+    );
+  // Beschäftigt nimmt die Engine die Änderung erst danach zurück (common/apiBase.js checkLongActionCallback).
+  const isTakenBack = received.includes("refused") && (api.isLongAction() || !isApplied(history, point));
+  return isTakenBack ? undefined : value;
 };

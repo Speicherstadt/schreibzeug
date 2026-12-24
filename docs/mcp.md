@@ -223,7 +223,9 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   which becomes the response. A script that throws is caught inside, so the engine still finishes the
   action. In a shared text document the engine changes first and asks the relay for the locks then; if the
   relay refuses, the engine takes the change back. The job waits for that answer (`lock-answer.ts`)
-  and only then says what it did. In a spreadsheet a script asks for no locks: `set_cells` also
+  and only then says what it did. If the connection breaks before the answer, the engine may leave the
+  change in; so the job looks in the history whether it is still there. If nobody answers within 20
+  seconds in a shared document, the error says that it is open and to look at the outline first. In a spreadsheet a script asks for no locks: `set_cells` also
   overwrites a cell someone else has locked.
 - **Replace** uses the search bar's `asc_replaceText`, not the builder's `SearchAndReplace`. In
   a shared session `ReplaceSearchElement` asks the relay for its locks and holds the

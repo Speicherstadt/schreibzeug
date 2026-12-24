@@ -259,6 +259,8 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_getEditorPermissions(): void;
   /** common/docscoapi.js CDocsCoApi: the participants the relay announced. */
   CoAuthoringApi: { getParticipantName(id: string): string; askLock(...args: unknown[]): void };
+  /** common/apiBase.js: ob sie lädt, speichert oder eine Aktion läuft. */
+  isLongAction(): boolean;
   asc_LoadDocument(): void;
   asc_openDocumentFromBytes(data: Uint8Array): void;
   /** apiBase.js: called by onEndLoadDocInfo in offline mode to open the local file. */
@@ -349,6 +351,8 @@ export interface WordEngineApi
       RecalculateAllAtOnce(isFromStart: boolean): void;
       SearchEngine: { Replace(...args: unknown[]): boolean };
       CollaborativeEditing: { Get_GlobalLock(): boolean };
+      /** word/Editor/History.js: die Punkte bis `Index` gelten. */
+      History: { Points: { Items: unknown[] }[]; Index: number };
     };
     /** word/Drawing/HtmlPage.js: whether the mobile view shows (word-mobile-view.ts). */
     IsReaderMode(): boolean;
