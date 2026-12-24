@@ -24,7 +24,7 @@ Auswahlliste, Datumsfeld, Scrollbalken) dem Theme folgen; Komponenten setzen daf
 Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler, zerstörende Aktionen und
 dringende Warnungen (kaum noch Platz) nur `--danger`, für andere Warnungen, die nichts aufhalten, nur `--warning`, keine
 `red-*`- oder `amber-*`-Klassen (geprüft in `apps/web/theme.test.ts`). Die Startseite der Desktop-App
-(`apps/desktop/src/start.css`) lädt `styles.css` nicht; der Test hält ihr `--danger` gleich.
+(`apps/desktop/src/start.css`) lädt `styles.css` nicht; der Test hält ihr `--danger` und `--input` gleich.
 
 | Token | Wofür |
 | --- | --- |
@@ -56,9 +56,10 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 
 - **Dateiverwaltung (`apps/web/src/shell.tsx`):** ab `md` Seitenleiste links (`md:w-60`) mit Marke/Version, Bereichen
   (Dateien, Zuletzt, Geteilt, Papierkorb, Einstellungen), Speicheranzeige (`StorageMeter`) und Kontobox; darunter eine
-  waagerecht scrollbare Navigationsleiste oben, mit der Kontobox als Initialen-Knopf (`AccountMenu`, Menü mit Name und Abmelden) rechts in der Kopfzeile. Inhalt zentriert bis `max-w-5xl` (`p-4 md:p-8`), darüber das
-  Suchfeld (`files/search-field.tsx`, bis `max-w-md`, Taste `/`), auf jeder Seite der Shell
-  gleich, auch über „Einstellungen“.
+  waagerecht scrollbare Navigationsleiste oben, in der der aktive Bereich beim Öffnen, beim Wechsel und nach dem Drehen
+  ganz zu sehen ist und seine Nachbarn hereinschauen, mit der Kontobox als Initialen-Knopf (`AccountMenu`, Menü mit
+  Name und Abmelden) rechts in der Kopfzeile. Inhalt zentriert bis `max-w-5xl` (`p-4 md:p-8`), darüber das Suchfeld
+  (`files/search-field.tsx`, bis `max-w-md`, Taste `/`), auf jeder Seite der Shell gleich, auch über „Einstellungen“.
 - **Editor (`apps/web/src/editor/editor-header.tsx`):** kompakte Kopfzeile mit Zurück, Dateityp-Badge, bearbeitbarem
   Dateinamen, Speicherstatus (`SaveStatus`), Menüleiste (`MenuBar`), Editor-Aktionen (Kommentare, Versionen, Download,
   Teilen) und Werkzeugleiste direkt über dem Dokument-Canvas (unter `sm` zusammen mit Menüleiste und Datei-Aktionen
@@ -74,7 +75,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, auf nativen Elementen:
 
 - **`Button` (`ui/button.tsx`):** Varianten `primary`, `outline`, `ghost`, `toggle` (`aria-pressed`), sichtbarer
-  Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`.
+  Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`. `primary` hat dazu einen durchsichtigen Rand für
+  erzwungene Farben („Barrierefreiheit“).
 - **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
   Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
   und in der E-Rechnung, beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) bleiben 32 px
@@ -110,10 +112,13 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 ## Barrierefreiheit
 
 - Kontrast nach WCAG AA in Hell und Dunkel.
-- Was nur eine Hintergrundfarbe zeigt (Speicherbalken), bekommt bei erzwungenen Farben (`forced-colors:`) eine
-  Systemfarbe und, wo die Grenze zählt, einen Rand; sonst ist es dort unsichtbar.
+- Was nur eine Hintergrundfarbe zeigt, ist bei erzwungenen Farben (Kontrastmodus, `forced-colors:`) unsichtbar. Ein
+  Balken (Speicherbalken) bekommt dort eine Systemfarbe und einen Rand, eine Fläche mit Text (Hauptknopf, aktiver
+  Punkt der Navigation) einen Rand, ohne dass sich ihre Größe ändert.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
+- Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der
+  Eingabe liegt. Fällt der Server aus, steht nur die Meldung im Dialog (`apps/web/src/api/input-error.ts`).
 - Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. Kopier-Knöpfe sind immer
   `ui/copy-button.tsx`: ein Pflicht-Label, in Listen eines je Eintrag (sonst heißen alle gleich), und Erfolg wie
   Fehler sagt die Live-Region des Knopfes an.

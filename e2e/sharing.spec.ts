@@ -14,6 +14,7 @@ import {
   upload,
 } from "./app";
 import { paragraphTexts } from "./docx";
+import { pagePoint } from "./pdf-page";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 
@@ -53,15 +54,16 @@ const share = async (page: Page, name: string, email: string, role: "Darf bearbe
   await dialog.getByRole("button", { name: "Fertig" }).click();
 };
 
-/** Annas test folder, with hello.docx in it, shared with Ben. */
+/** Annas test folder, with one of the test files in it, shared with Ben. */
 const shareFolderWithBen = async (
   page: Page,
   browser: Browser,
   testInfo: TestInfo,
   role: "Darf bearbeiten" | "Darf ansehen",
+  file = "hello.docx",
 ) => {
   const folder = await openOwnFolder(page, testInfo);
-  await upload(page, helloDocx, "hello.docx");
+  await upload(page, join(import.meta.dirname, "../test-files", file), file);
   const ben = await signUpBen(browser, testInfo);
   await page.getByRole("link", { name: "Meine Dateien" }).first().click();
   await share(page, folder, ben.email, role);
@@ -107,6 +109,145 @@ test("a folder shared to look at opens read-only for the other person", async ({
   await page.keyboard.press("Control+Home");
   await page.keyboard.type("Anna schreibt. ");
   await expect.poll(() => documentText(ben.page), { timeout: 30_000 }).toContain("Anna schreibt.");
+});
+
+/**
+ * Was die Engine von einem PDF zeigt: den Text der Formularfelder „name“ und „ort“, ob ein Feld offen
+ * ist, und die Notizen (pdf/src/document.js GetField, activeForm, annots); nur für Tests.
+ */
+const pdfState = async (
+  page: Page,
+): Promise<{ name: string; ort: string; open: boolean; notes: string[]; steps: number }> => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame.evaluate(() => {
+    const win = window as unknown as {
+      Asc: {
+        editor: {
+          getPDFDoc(): {
+            GetField(name: string): { GetValue(): string };
+            activeForm?: object | null;
+            annots: Array<{ GetContents(): string }>;
+          };
+        };
+      };
+      AscCommon: { History: { Points: unknown[] } };
+    };
+    const doc = win.Asc.editor.getPDFDoc();
+    return {
+      name: doc.GetField("name").GetValue(),
+      ort: doc.GetField("ort").GetValue(),
+      open: Boolean(doc.activeForm),
+      notes: doc.annots.map((annot) => annot.GetContents()),
+      steps: win.AscCommon.History.Points.length,
+    };
+  });
+};
+
+/** Klickt auf einen Punkt der ersten Seite eines PDFs. */
+const clickPage = async (page: Page, x: number, y: number) => {
+  const point = await pagePoint(page, x, y);
+  await page.mouse.click(point.x, point.y);
+};
+
+/** Das Feld „name“ in formular.pdf. */
+const clickNameField = (page: Page) => clickPage(page, 240, 716);
+
+/** Das Feld „ort“ darunter. */
+const clickOrtField = (page: Page) => clickPage(page, 240, 698);
+
+/**
+ * Verlässt das Feld: Solange eins offen ist, sendet die Engine nichts (pdf/api.js _autoSaveInner).
+ * Einen Klick gleich nach dem Tippen kann sie verwerfen; dann noch einmal.
+ */
+const leaveField = (page: Page) =>
+  expect(async () => {
+    await clickPage(page, 500, 790);
+    expect((await pdfState(page)).open).toBe(false);
+  }).toPass();
+
+test("someone who may only look at a PDF sees what others fill in and note, and changes nothing", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { folder, ben } = await shareFolderWithBen(page, browser, testInfo, "Darf ansehen", "formular.pdf");
+  await page.getByRole("link", { name: folder, exact: true }).click();
+  const annaErrors = collectErrors(page);
+  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
+  await expectEditorReady(page, annaErrors);
+  // Was vor Ben da ist, bekommt er beim Öffnen aus dem Verlauf der Sitzung.
+  await clickNameField(page);
+  await page.keyboard.type("Anna");
+  await leaveField(page);
+
+  const errors = collectErrors(ben.page);
+  await ben.page.goto(page.url());
+  await expectEditorReady(ben.page, errors);
+  await expect(ben.page.getByTestId("editor-status")).toHaveText("Nur ansehen");
+  await expect.poll(() => pdfState(ben.page)).toMatchObject({ name: "Anna" });
+
+  // Und was danach kommt, ohne neu zu laden.
+  await page.bringToFront();
+  await clickNameField(page);
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("!");
+  await leaveField(page);
+  await page
+    .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+    .getByRole("button", { name: "Notiz", exact: true })
+    .click();
+  await page.getByLabel("Notiz zur Seite").fill("Bitte bis Freitag");
+  await page.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect
+    .poll(() => pdfState(ben.page), { timeout: 30_000 })
+    .toMatchObject({ name: "Anna!", notes: ["Bitte bis Freitag"] });
+
+  // Ben tippt, löscht und nimmt zurück: Nichts davon ändert das PDF, bei ihm nicht und bei Anna nicht.
+  // Auch im Feld „ort“: „name“ trägt bei Ben noch Annas Sperre, solange sie allein bearbeitet; dort
+  // scheiterte das Tippen schon daran.
+  await ben.page.bringToFront();
+  const seen = await pdfState(ben.page);
+  const keys = ["Backspace", "Delete", "Control+A", "Control+B", "Control+Z", "Control+Y", "Alt+Equal"];
+  for (const clickField of [clickNameField, clickOrtField]) {
+    await clickField(ben.page);
+    await ben.page.keyboard.type("Ben");
+    for (const key of keys) await ben.page.keyboard.press(key);
+    await leaveField(ben.page);
+  }
+  expect(await pdfState(ben.page)).toEqual(seen);
+  expect(await pdfState(page)).toMatchObject({ name: "Anna!", notes: ["Bitte bis Freitag"] });
+  expect([...errors, ...annaErrors].filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
+test("someone who only looks at a PDF follows an undo that something new comes right after", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { folder, ben } = await shareFolderWithBen(page, browser, testInfo, "Darf ansehen", "formular.pdf");
+  await page.getByRole("link", { name: folder, exact: true }).click();
+  const annaErrors = collectErrors(page);
+  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
+  await expectEditorReady(page, annaErrors);
+  const errors = collectErrors(ben.page);
+  await ben.page.goto(page.url());
+  await expectEditorReady(ben.page, errors);
+
+  const tool = (name: string) =>
+    page.getByRole("toolbar", { name: "PDF-Werkzeuge" }).getByRole("button", { name, exact: true });
+  await page.bringToFront();
+  await tool("Leere Seite einfügen").click();
+  await expect(ben.page.getByTestId("pdf-position")).toHaveText("Seite 1 von 3");
+
+  // Beides geht in einer Nachricht ans Relay: Die Engine sendet etwa einmal in der Sekunde.
+  await tool("Rückgängig").click();
+  await tool("Notiz").click();
+  await page.getByLabel("Notiz zur Seite").fill("Doch keine Seite");
+  await page.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect
+    .poll(() => pdfState(ben.page), { timeout: 30_000 })
+    .toMatchObject({ notes: ["Doch keine Seite"] });
+  await expect(ben.page.getByTestId("pdf-position")).toHaveText("Seite 1 von 2");
+  expect([...errors, ...annaErrors].filter((line) => line.includes("[engine]"))).toEqual([]);
 });
 
 test("a copy of a file shared from the owner's top level says it landed in one's own files", async ({

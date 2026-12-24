@@ -20,16 +20,17 @@ const openTrash = async (page: Page, testInfo: TestInfo, names: string[]) => {
 const restore = (page: Page, name: string) => page.getByRole("button", { name: `${name} wiederherstellen` });
 
 /** Hält die Antwort auf das Wiederherstellen zurück, bis das Ergebnis aufgerufen wird; sie kommt vom Server oder scheitert. */
-const holdRestore = async (page: Page, id: string | undefined, answer: "server" | "fails") => {
+const holdRestore = async (page: Page, id: string | undefined, answer: "server" | "fails" | "proxy404") => {
   let release = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
   await page.route(`**/api/nodes/${id}/restore`, async (route) => {
     await released;
-    await (answer === "server"
-      ? route.continue()
-      : route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }));
+    if (answer === "server") return route.continue();
+    // Ein 404 ohne unseren Fehler im Inhalt sagt nichts über den Eintrag.
+    if (answer === "proxy404") return route.fulfill({ status: 404, contentType: "text/plain", body: "404" });
+    return route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } });
   });
   return release;
 };
@@ -109,23 +110,60 @@ test.describe("messages of a file list", () => {
     await expect(page.getByRole("alert")).toContainText("„Eins“ nicht wiederhergestellt");
   });
 
-  test("a row that failed and goes later does not pull the focus into the list", async ({
-    page,
-  }, testInfo) => {
-    await page.clock.install();
-    const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
-    (await holdRestore(page, ids.Eins, "fails"))();
-    await restore(page, "Eins").click();
-    await page.getByRole("alert").getByRole("button", { name: "Schließen" }).click();
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
-    // Zurück im Fenster lädt die Liste neu.
-    await page.clock.fastForward(120_000);
-    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-    await expect(row(page, "Eins")).toHaveCount(0);
-    await page.waitForTimeout(300);
-    await expect(restore(page, "Zwei")).not.toBeFocused();
+  test.describe("when the entry was already gone, the focus goes on to the next one", () => {
+    test("restoring", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+      // Wie aus einem anderen Tab.
+      expect((await page.request.delete(`/api/nodes/${ids.Zwei}`)).ok()).toBe(true);
+      await restore(page, "Zwei").press("Enter");
+      await expect(page.getByRole("alert")).toContainText("„Zwei“ nicht wiederhergestellt");
+      await expect(row(page, "Zwei")).toHaveCount(0);
+      await expect(restore(page, "Eins")).toBeFocused();
+    });
+
+    test("deleting for good", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+      expect((await page.request.delete(`/api/nodes/${ids.Zwei}`)).ok()).toBe(true);
+      await page.getByRole("button", { name: "Zwei endgültig löschen" }).press("Enter");
+      await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).press("Enter");
+      await expect(page.getByRole("alert")).toContainText("„Zwei“ nicht gelöscht");
+      await expect(row(page, "Zwei")).toHaveCount(0);
+      await expect(restore(page, "Eins")).toBeFocused();
+    });
+
+    test("moving to the trash", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+      for (const id of Object.values(ids))
+        expect((await page.request.post(`/api/nodes/${id}/restore`)).ok()).toBe(true);
+      await page.goto("/");
+      await expect(row(page, "Eins")).toBeVisible();
+      expect((await page.request.post(`/api/nodes/${ids.Eins}/trash`)).ok()).toBe(true);
+      expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
+      await rowAction(page, "Eins", "In den Papierkorb");
+      await expect(page.getByRole("alert")).toContainText("„Eins“ nicht in den Papierkorb gelegt");
+      await expect(row(page, "Eins")).toHaveCount(0);
+      await expect(row(page, "Zwei").getByRole("link", { name: "Zwei" })).toBeFocused();
+    });
   });
+
+  for (const answer of ["fails", "proxy404"] as const)
+    test(`a row that failed and goes later does not pull the focus into the list (${answer})`, async ({
+      page,
+    }, testInfo) => {
+      await page.clock.install();
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+      (await holdRestore(page, ids.Eins, answer))();
+      await restore(page, "Eins").click();
+      await page.getByRole("alert").getByRole("button", { name: "Schließen" }).click();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
+      // Zurück im Fenster lädt die Liste neu.
+      await page.clock.fastForward(120_000);
+      await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+      await expect(row(page, "Eins")).toHaveCount(0);
+      await page.waitForTimeout(300);
+      await expect(restore(page, "Zwei")).not.toBeFocused();
+    });
 
   test("when two rows leave in one refresh, the focus goes on from the last one used", async ({
     page,
@@ -203,6 +241,37 @@ test.describe("messages of a file list", () => {
     await expect(row(page, "Eins")).toHaveCount(0);
     await expect(row(page, "Zwei")).toHaveCount(0);
     await expect(restore(page, "Drei")).toBeFocused();
+  });
+
+  test("the focus goes to an entry that came meanwhile when the last known one leaves", async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.request.post("/api/folders", { data: { parentId: null, name: "Eins" } });
+    await page.goto("/");
+    await expect(row(page, "Eins")).toBeVisible();
+    // Wie aus einem anderen Tab: Die Liste kennt „Zwei“ erst, wenn sie nach der Aktion neu lädt.
+    expect((await page.request.post("/api/folders", { data: { parentId: null, name: "Zwei" } })).ok()).toBe(
+      true,
+    );
+    await rowAction(page, "Eins", "In den Papierkorb");
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(row(page, "Zwei").getByRole("link", { name: "Zwei" })).toBeFocused();
+  });
+
+  test("leaves the focus alone when the last entry goes and the person is elsewhere", async ({
+    page,
+  }, testInfo) => {
+    const ids = await openTrash(page, testInfo, ["Eins"]);
+    const release = await holdRestore(page, ids.Eins, "server");
+    await restore(page, "Eins").press("Enter");
+    const field = page.getByRole("searchbox", { name: "Dateien suchen" });
+    await field.focus();
+    release();
+    await expect(page.getByTestId("node-table-empty")).toBeVisible();
+    // Der Fokus ginge erst kurz nach der Zeile weg: abwarten, dann muss er noch im Feld sein.
+    await page.waitForTimeout(300);
+    await expect(field).toBeFocused();
   });
 
   test("a long name without spaces stays inside the message on a phone", async ({ page }, testInfo) => {

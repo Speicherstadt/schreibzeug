@@ -151,6 +151,49 @@ describe("collaboration session", () => {
     expect(session.savedIndex).toBe(1);
   });
 
+  it("tells the others what an undo took back before it sends the new changes", () => {
+    const { log } = run([
+      ["a", auth("anna")],
+      ["b", auth("ben", { mode: "view" })],
+      change("a", ["c1", "c2", "c3"]),
+      [
+        "a",
+        {
+          type: "saveChanges",
+          changes: JSON.stringify(["n1", "n2"]),
+          startSaveChanges: true,
+          endSaveChanges: true,
+          deleteIndex: 1,
+        },
+      ],
+    ]);
+    const sent = log[3]?.out.filter(({ to }) => to === "others").map(({ message }) => message);
+    // Von Hand gerechnet: Von drei Änderungen bleibt eine, mit den zwei neuen sind es wieder drei.
+    expect(
+      sent?.map(({ type, changes, changesIndex, endSaveChanges }) => ({
+        type,
+        added: (changes as unknown[]).length,
+        changesIndex,
+        endSaveChanges,
+      })),
+    ).toEqual([
+      { type: "saveChanges", added: 0, changesIndex: 1, endSaveChanges: true },
+      { type: "saveChanges", added: 2, changesIndex: 3, endSaveChanges: true },
+    ]);
+  });
+
+  it("tells the others what an undo took back when someone else joins before it was sent", () => {
+    const { log } = run([
+      ["a", auth("anna")],
+      ["b", auth("ben", { mode: "view" })],
+      change("a", ["c1", "c2", "c3"]),
+      ["a", { type: "unLockDocument", deleteIndex: 1 }],
+    ]);
+    expect(log[3]?.out).toMatchObject([
+      { to: "others", message: { type: "saveChanges", changes: [], changesIndex: 1, endSaveChanges: true } },
+    ]);
+  });
+
   it("lets a client in with the changes so far, the session and the file to open", () => {
     const { session, log } = run([["a", auth("anna")]]);
     expect(types(log[0]?.out ?? [])).toEqual([

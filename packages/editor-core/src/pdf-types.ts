@@ -88,6 +88,8 @@ export interface PdfViewer {
   /** Ruft das nach jedem Zeichnen ab. */
   afterPaintCallbacks: () => void;
   file: PdfFile;
+  /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
+  IsOpenAnnotsInProgress: boolean;
 }
 
 /** pdf/src/file.js `CFile`: the file as drawingfile.wasm reads it. */
@@ -123,6 +125,8 @@ export interface PdfDocument {
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
   mouseDownAnnot: { IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
+  GetAnnotById(id: string): object | undefined;
   AddAnnotByProps(props: Record<string, unknown>): PdfAnnotation;
   GetPagesCount(): number;
   /**

@@ -148,11 +148,19 @@ At the end of a row, *Share* is a button of its own for the owner on a server; e
 for good*. A folder is neither downloaded nor copied. A line above the list
 names the copy, and says when it went into the user's own files because they may not add to the
 folder; moving to the trash and deleting for good are confirmed there too. When a row leaves the list
-this way or by being restored, the focus goes on to the next row.
+this way or by being restored, the focus goes on to the next row, or after the last one to the note that
+stands in place of the empty list.
 
 A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
 alert naming the entry, which stays in view while the list scrolls. It goes when it is closed, an
 action of a row that was started after the failure succeeds, the trash is emptied or another folder is opened.
+
+When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring
+(a version too) in the list fail at once and say so; an open dialog keeps what was typed or chosen, and
+nothing is sent later on its own (`networkMode` of `useFileMutation` in `apps/web/src/api/files.ts`; an
+upload does not go through TanStack Query, `use-upload.ts`).
+Downloading, sharing and keeping a version do not: while the browser is offline they wait without a
+message and go out once the network is back. On this computer and in the demo the list needs no network.
 
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.
@@ -169,6 +177,7 @@ or, for what others shared, from “Shared with me” down to its folder (`path`
 `GET /search`, `apps/server/src/files/search.ts`, the same path as `GET /nodes` shows).
 A line under the title, which screen readers announce, says how many were found, or that only
 the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed.
+Without a hit, a note in place of the list says that no name contains the term.
 A path too long for the screen is cut at its start, so the folder stays in view.
 Only names are searched, not what is in the files. The local server of the desktop app has
 no search; there the field is left out.
@@ -430,9 +439,12 @@ The trash: `apps/server/test/trash.test.ts` (deleting for good: who may, what go
 very deep folders, the time limit) and `e2e/trash.spec.ts` (the question, the focus, emptying, a
 restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus with
 a long list and several requests at once.
+`e2e/files-offline.spec.ts` takes the network away before each action: the message, and nothing sent once
+it is back.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
-of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit).
+of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit, the
+focus after the last one).
 Opening from a link: `apps/server/test/import.test.ts` against a Bun server on a free
 port as the other app (allowed origins, redirects, limits, expired links, names) and
 `e2e/open.spec.ts` with a fake archive (`e2e/fake-archive.ts`), including signing in
