@@ -170,6 +170,27 @@ test("a list that could not load after a failure leaves no message on the next f
   await expect(dialog.getByRole("alert")).toHaveCount(0);
 });
 
+for (const next of ["Neuer Vorgang …", "Bisherigen Stand herunterladen"])
+  test(`once the server is back, „${next}“ also clears the failure of the list`, async ({
+    page,
+  }, testInfo) => {
+    const { dialog, submit } = await openForm(page, testInfo);
+    await submit.click();
+    await expect(dialog.getByTestId("signature-request")).toHaveCount(1);
+    const back = await loseServer(page);
+    await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
+    await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+    await page.waitForTimeout(LIST_GIVES_UP_MS);
+    await back();
+    await dialog.getByRole("button", { name: next }).click();
+    // Zurück in die Liste: Das Formular selbst zeigt ihren Fehler nicht.
+    if (next === "Neuer Vorgang …")
+      await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "Bisherigen Stand herunterladen" })).toBeVisible();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+  });
+
 test("a second try that fails says so again, although the list could not load either", async ({
   page,
 }, testInfo) => {
