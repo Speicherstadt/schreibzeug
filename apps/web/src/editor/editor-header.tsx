@@ -198,15 +198,17 @@ export const EditorHeader = ({
           <span className="hidden items-center gap-2 sm:flex">
             <FileButtons ready={ready} file={file} onDownload={onDownload} />
           </span>
-          <Button
-            variant="ghost"
-            aria-label={m.editor_header_tools()}
-            aria-expanded={toolsOpen}
-            className="sm:hidden"
-            onClick={() => setToolsOpen((open) => !open)}
-          >
-            {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
-          </Button>
+          {/* `data-region`: F6 führt hierher, solange Menüs und Werkzeugleiste zugeklappt sind (regions.ts). */}
+          <div data-region="tools" className="flex sm:hidden">
+            <Button
+              variant="ghost"
+              aria-label={m.editor_header_tools()}
+              aria-expanded={toolsOpen}
+              onClick={() => setToolsOpen((open) => !open)}
+            >
+              {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
+            </Button>
+          </div>
           {!readOnly && !document.failed && <SaveButton disabled={!ready || saving} onClick={save} />}
         </div>
       </div>

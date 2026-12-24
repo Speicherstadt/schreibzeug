@@ -3,9 +3,8 @@ import { type MenuItem, MenuList } from "./menu";
 import { useReturnFocus } from "./return-focus";
 
 export type ContextMenuProps = {
-  /** Where the click was, in the coordinates of the window. */
-  x: number;
-  y: number;
+  /** Where the click was, in the coordinates of the window; `byKeys`: opened by a key, not a click. */
+  at: { x: number; y: number; byKeys: boolean };
   label: string;
   groups: MenuItem[][];
   onClose: () => void;
@@ -16,7 +15,7 @@ export type ContextMenuProps = {
  * closes on a click elsewhere, Escape, or when the window loses focus to the document, which gets the
  * focus back (return-focus.tsx).
  */
-export const ContextMenu = ({ x, y, label, groups, onClose }: ContextMenuProps) => {
+export const ContextMenu = ({ at: { x, y, byKeys }, label, groups, onClose }: ContextMenuProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: x, top: y });
   useReturnFocus(true);
@@ -32,10 +31,13 @@ export const ContextMenu = ({ x, y, label, groups, onClose }: ContextMenuProps) 
   }, [x, y]);
 
   // The first entry takes the focus: keys work in the menu, and the window holds the focus, so a
-  // click back into the document (its frame) blurs the window and closes the menu.
+  // click back into the document (its frame) blurs the window and closes the menu. The ring shows where
+  // it is after a key; the browser cannot tell, as the key went to the frame (regions.ts).
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>("[role^='menuitem']:not(:disabled)")?.focus();
-  }, []);
+    ref.current
+      ?.querySelector<HTMLElement>("[role^='menuitem']:not(:disabled)")
+      ?.focus({ focusVisible: byKeys });
+  }, [byKeys]);
 
   useEffect(() => {
     const onPointer = (event: PointerEvent) => {
