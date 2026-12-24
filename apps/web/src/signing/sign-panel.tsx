@@ -88,6 +88,8 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
   const decline = useMutation({
     mutationFn: (reason: string) => api.decline(token, reason),
     onSuccess: onDeclined,
+    // Ohne Netz gleich scheitern, wie beim Unterschreiben: Sonst lehnt die Seite nach „Abbrechen“ noch ab.
+    networkMode: "always",
   });
   const pages = [...new Set(signing.fields.map((field) => field.page))].sort((a, b) => a - b);
   const busy = sign.isPending || decline.isPending;
