@@ -5,6 +5,7 @@ import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
 import { accepts, endedOf, isOld, restoreLoaded, startAfter } from "./restart";
 import {
   disconnect,
+  giveUpSave,
   hasUnsavedChanges,
   type Incoming,
   licenseMessage,
@@ -104,7 +105,10 @@ type Connection = { fileId: string; user: HubUser; viewer: boolean; send: Send; 
 const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
   session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
 
-/** Warum eine Engine gehen muss, deren Änderung nicht mitgeschrieben werden konnte (journal.ts). */
+/**
+ * Warum eine Engine gehen muss, deren Änderung nicht mitgeschrieben werden konnte (journal.ts): wie bei
+ * vollem Protokoll, mit ihrer Kopie zum Herunterladen.
+ */
 export const NOT_RECORDED = "The change could not be stored on the server. Download the document.";
 
 /**
@@ -166,9 +170,9 @@ export const createHub = ({
     const session = sessions.get(fileId);
     if (!session) return;
     const result = step(session);
-    // Nicht mitgeschrieben: Die Engine geht, wie bei vollem Protokoll, mit ihrer Kopie zum Herunterladen.
     if (!accepts(journal, session, result.session, storedAt.get(fileId) ?? session.baseVersion)) {
       connections.get(from)?.send(dropMessage(ENGINE_CLOSE.drop, NOT_RECORDED));
+      sessions.set(fileId, giveUpSave(session, from));
       return;
     }
     sessions.set(fileId, result.session);

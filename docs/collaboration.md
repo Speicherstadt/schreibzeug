@@ -61,7 +61,8 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | (connection) | `license`: a valid license with editing rights. |
 | `auth` | to the sender `authChanges` (the change log), `auth` (session ID, participants, locks, the user's index) and `documentOpen`; to the others `connectState`. |
 | `auth` with `sessionId` | a reconnection, see below. |
-| `isSaveLock` | `saveLock: false`: the engine may send. |
+| `isSaveLock` | to the sender `saveLock: false` if it may send now, `true` if someone else is saving: the engine asks again on its own. See [One saves at a time](#one-saves-at-a-time). |
+| `unSaveLock` | gives the save lock back; `unSaveLock` (-1) to the sender. |
 | `saveChanges` | to the others `saveChanges` with the new changes; to the sender `unSaveLock` (or `savePartChanges` for part of a longer save). `deleteIndex` discards changes that a reconnected client sends again. |
 | `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text grants everything, spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
 | `unLockDocument` | discards changes from `deleteIndex` on; with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
@@ -108,6 +109,36 @@ The hub (`hub.ts`) keeps one session per file in memory, writes its log to the d
 does the WebSocket upgrade with Hono on Bun. Malformed messages close the socket with code
 4400, an unknown file with 4404, lost access with 4403, an ended sign-in with 4401
 (`src/collab/limits.ts` `SOCKET_CLOSE`).
+
+## One saves at a time { #one-saves-at-a-time }
+
+Before it sends changes, the engine asks for the save lock. When it gets it, it first takes in
+the others' changes and then sends its own (`common/apiBase.js` `_onSaveCallback`). The relay
+gives the lock to one person at a time, as DocsCoServer does (`isSaveLock`, `lockSave`), so every
+change builds on all earlier ones. If two could send at once, both changes would build on the same
+old text, each copy would apply them in a different order, and the paragraphs would end up in a
+different order for each person.
+
+The lock (`src/collab/save-lock.ts`) is free again
+
+- after the last part of `saveChanges`, or when the save had nothing to send (`unLockDocument` with
+  `isSave`) or was given up (`unSaveLock`);
+- when its holder leaves, loses the connection or comes back;
+- when the relay refuses the save (a full log, a failed write to the database, a save too late);
+- 60 seconds after it was given or after the last part of a save (`SAVE_LOCK_MS`, DocsCoServer's
+  `expire.saveLock`). The relay notices this when the next person asks, so an engine that hangs
+  holds the others up for a minute at most;
+- after a restart: it is not in the database.
+
+A save too late is refused with error 4004, like a reconnection after someone else changed the
+document ([Losing the connection](#losing-the-connection)): its engine has to reopen the document,
+because its change builds on a text that is gone. That happens if someone else took over the lock
+after the 60 seconds, or if an engine whose connection broke while it was saving sends the same changes
+again (`common/docscoapi.js` `_reSaveChanges`) after someone else has saved.
+
+Refused engines ask again after about 40 ms (`common/apiBase.js` `_autoSave`), so the lock costs
+little on a fast line. On a slow one its holder keeps it for one round trip, from the relay's yes to
+the changes, and the others' changes arrive that much later.
 
 ## The names over the cursors { #names-over-the-cursors }
 
@@ -254,7 +285,7 @@ for asks the relay, the way it would ask the Document Server
 (`common/CollaborativeEditingBase.js` `SendImagesUrlsFromChanges`:
 `{"type":"rpc","data":{"type":"pathurls","data":["media/<name>"]}}`, answered in
 DocsCoServer.js `startRPC` with storage URLs). The relay answers with the file's image route,
-`/api/files/<id>/media/<name>` (`answerRpc` in `src/collab/session.ts`), so every copy, including
+`/api/files/<id>/media/<name>` (`mediaAnswers` in `src/collab/media-rpc.ts`), so every copy, including
 one that joins later and plays the log, can show the image and write it into the file
 it saves.
 
