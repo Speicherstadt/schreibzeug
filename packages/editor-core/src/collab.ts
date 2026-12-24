@@ -66,7 +66,7 @@ const isOwnMessage = (json: string): boolean => {
 };
 
 /**
- * So viele Versuche in Folge, wieder in eine Sitzung zu kommen, gut eineinhalb Minuten: Ein Update
+ * So viele Versuche in Folge, wieder in eine Sitzung zu kommen, rund 90 Sekunden: Ein Update
  * startet den Server neu, und der Container braucht dafür länger als ein paar Sekunden.
  */
 const RECONNECT_ATTEMPTS = 20;
@@ -145,6 +145,8 @@ export const joinSession = (
     });
 
     const connect = () => {
+      // Die Seite ist verlassen, während ein Versuch schon anstand: Sonst bliebe seine Verbindung offen.
+      if (closed) return;
       socket = createSocket(url);
       socket.onmessage = ({ data }) => {
         if (typeof data !== "string") return;
@@ -174,7 +176,7 @@ export const joinSession = (
           return;
         }
         if (wasOpen) listener?.lost();
-        if (attempt >= RECONNECT_ATTEMPTS || (baseVersion !== null && FINAL_CODES.has(event?.code))) {
+        if (baseVersion !== null && (attempt >= RECONNECT_ATTEMPTS || FINAL_CODES.has(event?.code))) {
           listener?.restarted();
           return;
         }

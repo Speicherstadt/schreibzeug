@@ -91,17 +91,16 @@ export const useDocumentSave = <S extends CoreState>(
       const saved = await editor.save();
       // The upload tells the relay how much of the log it holds (apps/server collab/hub.ts
       // `stored`): in the order the versions are stored, also when the connection dropped meanwhile.
-      await store(saved.bytes, saved.session);
+      await store(saved.bytes, saved.session).catch((error: unknown) => {
+        throw new Error(failureText(error), { cause: error });
+      });
       editor.markSaved(saved);
       return true;
     } catch (error) {
-      // Verbindet er nicht mehr neu, steht der Rest nur in diesem Tab: Neu geladen wäre er weg.
-      const cutOff = error instanceof TypeError && editor.store.get().document.ended;
-      setFailure(
-        cutOff
-          ? m.use_document_save_unreachable()
-          : m.use_document_save_not_saved({ reason: failureText(error) }),
-      );
+      const reason = error instanceof Error ? error.message : String(error);
+      // Endgültig getrennt steht der Rest nur in diesem Tab: Neu geladen wäre er weg.
+      const { ended } = editor.store.get().document;
+      setFailure(ended ? m.use_document_save_ended({ reason }) : m.use_document_save_not_saved({ reason }));
       return false;
     }
   }, [editor, store]);

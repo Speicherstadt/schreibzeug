@@ -49,7 +49,7 @@ export type HubDeps = {
 /**
  * How long a session nobody is in keeps changes no stored version holds, for a client to restore
  * them or the next person to save them; after a restart also one with everything stored, for its
- * editors to go on in it. A client that lost its connection gives up after a few minutes
+ * editors to go on in it. A client that lost its connection gives up after some 90 seconds
  * (editor-core collab.ts); after that the changes would only hold memory.
  */
 export const IDLE_SESSION_MS = 60 * 60 * 1000;

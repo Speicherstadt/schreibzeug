@@ -115,19 +115,22 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
   it.each([
     [new TypeError("Failed to fetch"), "Der Server ist nicht erreichbar."],
     [new Error("HTTP 502"), "HTTP 502"],
-  ])("rät zu einer Kopie, wenn der Rest nicht ankommt: Neu geladen ist er weg (%s)", async (error, reason) => {
-    engine.ended = true;
-    try {
-      store.mockRejectedValue(error);
-      await show(true, false);
-      await act(async () => vi.advanceTimersByTimeAsync(1));
-      expect(saving.failure).toBe(
-        `Nicht gespeichert. Lade eine Kopie herunter, dann die Seite neu. Grund: ${reason}`,
-      );
-    } finally {
-      engine.ended = false;
-    }
-  });
+  ])(
+    "rät zu einer Kopie, wenn der Rest nicht ankommt: Neu geladen ist er weg (%s)",
+    async (error, reason) => {
+      engine.ended = true;
+      try {
+        store.mockRejectedValue(error);
+        await show(true, false);
+        await act(async () => vi.advanceTimersByTimeAsync(1));
+        expect(saving.failure).toBe(
+          `Nicht gespeichert. Lade eine Kopie herunter, dann die Seite neu. Grund: ${reason}`,
+        );
+      } finally {
+        engine.ended = false;
+      }
+    },
+  );
 
   it("versucht es nach einer Ablehnung nicht wieder und nennt sie weiter", async () => {
     store.mockRejectedValue(new Error("Die gemeinsame Sitzung ist vorbei."));
