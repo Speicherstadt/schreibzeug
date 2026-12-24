@@ -896,9 +896,16 @@ export interface SlideEngineApi
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isSelection: boolean): Uint8Array };
     /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, and its cursor. */
     m_oLogicDocument: {
-      GetCurrentController(): { getTargetDocContent(): { IsTextSelectionUse(): boolean } | null } | null;
-      /** Without `addToSelect` a selection ends. */
-      MoveCursorRight(addToSelect: boolean, word: boolean): void;
+      GetCurrentController(): {
+        /** word/Editor/DocumentContent.js: a shape's text or a table's cell. */
+        getTargetDocContent(): {
+          IsTextSelectionUse(): boolean;
+          /** Without `addToSelect` a selection ends; false at the end of the content. */
+          MoveCursorRight(addToSelect: boolean, word: boolean): boolean;
+        } | null;
+      } | null;
+      /** Draws the cursor and the selection as they are now. */
+      Document_UpdateSelectionState(): void;
     };
     /** slide/Drawing/HtmlPage.js: the loop that draws the slides (paint-loop.ts). */
     paintMessageLoop?: PaintLoop;

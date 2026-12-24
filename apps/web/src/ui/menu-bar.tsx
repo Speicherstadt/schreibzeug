@@ -123,7 +123,7 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
                 // Not back to the title: the space bar would open the menu again and pick an entry.
                 const isLeaving = leaveToDocument();
                 setOpen(null);
-                // Without an open document, such as after a failed start, the title is all there is.
+                // Unless the document cannot take it: none is open, or its on-screen keyboard would open.
                 if (!isLeaving && byKeyboard && ref.current?.contains(document.activeElement))
                   barButtons(ref.current)[index]?.focus();
               }}

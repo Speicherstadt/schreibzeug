@@ -184,10 +184,14 @@ const slideBinding: EditorBinding<
         () => new win.Asc.asc_CCommentData(null),
         Date.now,
         // Markierter Text bliebe markiert, und das Weitertippen ersetzte ihn (wie in word.ts, #306).
+        // Im Inhalt, nicht über die Präsentation: Ist eine ganze Tabellenzelle markiert, ginge es in
+        // der nächsten weiter (word/Editor/Table.js MoveCursorRight).
         () => {
           const presentation = api.WordControl.m_oLogicDocument;
-          if (presentation.GetCurrentController()?.getTargetDocContent()?.IsTextSelectionUse())
-            presentation.MoveCursorRight(false, false);
+          const content = presentation.GetCurrentController()?.getTargetDocContent();
+          if (!content?.IsTextSelectionUse()) return;
+          content.MoveCursorRight(false, false);
+          presentation.Document_UpdateSelectionState();
         },
       ),
       view: createViewCommands(api),
