@@ -6,7 +6,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AccountProvider } from "./account/context";
 import { createAccount } from "./api/account";
-import { createApiClient } from "./api/client";
+import { createApiClient, isApiFailure } from "./api/client";
 import { createFiles, FilesProvider, fetchServerInfo } from "./api/context";
 import { inDesktopApp } from "./desktop";
 import { EmbedProvider } from "./embed/bridge";
@@ -14,7 +14,6 @@ import { createEmbed } from "./embed/embed";
 import { belongsInstalled, makeInstallable } from "./installable";
 import { getLocale } from "./paraglide/runtime";
 import { createAppRouter } from "./router";
-import { isSignedOut, retryQuery } from "./session-ended";
 import { DocumentFocusProvider } from "./ui/return-focus";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
@@ -44,14 +43,20 @@ if (belongsInstalled({ info, embedded: embed.embedded, desktop: inDesktopApp() }
  * the sign-in itself would be where it leads back to (#355).
  */
 const onRequestError = (error: unknown) => {
-  if (!isSignedOut(error) || router.state.location.pathname === "/login") return;
+  if (!isApiFailure(error) || error.status !== 401 || router.state.location.pathname === "/login") return;
   queryClient.setQueryData(account.session.queryKey, null);
   void router.navigate({ to: "/login", search: { redirect: router.state.location.href } });
 };
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 10_000, retry: retryQuery } },
+  defaultOptions: { queries: { staleTime: 10_000 } },
   queryCache: new QueryCache({ onError: onRequestError }),
   mutationCache: new MutationCache({ onError: onRequestError }),
+});
+// `onError` of a query comes only after its last retry, seven seconds later: the first refusal is enough.
+// The retries stay as they are: a default `retry` would also repeat what `fetchQuery` asks for once
+// (query-core queryClient.ts fetchQuery).
+queryClient.getQueryCache().subscribe((event) => {
+  if (event.type === "updated" && event.action.type === "failed") onRequestError(event.action.error);
 });
 const router = createAppRouter(
   { queryClient, account, embed, oidc },

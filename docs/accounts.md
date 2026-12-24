@@ -277,8 +277,8 @@ shared, [Links](#links)), `/reset/:token` (a link to reset a password,
 [Managing accounts](#managing-accounts)) and `/sign/:token` (a link to sign a PDF,
 [PDFs](pdf.md#signatures-from-others)) sits under a route that first reads the session and sends
 everyone without a session to `/login?redirect=…` (`src/router.tsx`). A `401`
-on a later request does the same: the request is not repeated, and the sign-in leads back to the page
-that was open (`src/session-ended.ts`). The editor opens documents as the signed-in user;
+on a later request does the same at once, without waiting for the request's retries, and the sign-in
+leads back to the page that was open (`src/main.tsx`). The editor opens documents as the signed-in user;
 the navigation shows the name and the way out. On a phone, where the side menu is a bar, they sit
 behind a button with the person's initials at the right end of the top row (`AccountMenu` in `src/shell.tsx`); it is
 not there in Kontext's frame or when working on this computer, where nobody signs in.

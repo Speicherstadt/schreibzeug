@@ -115,6 +115,8 @@ export const LoginPage = ({
         });
         return;
       }
+      // What the ended session still asked for: its late 401 would open the sign-in again (main.tsx).
+      await queryClient.cancelQueries();
       await queryClient.resetQueries({ queryKey: account.session.queryKey });
       await navigate({ to: target });
     } catch (failure) {
