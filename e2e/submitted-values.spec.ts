@@ -166,7 +166,9 @@ test("when the answer to a reset is lost, the page says so and leads to the sign
   await context.close();
 });
 
-test("an invite link gets the right and the days it was asked for", async ({ page }, testInfo) => {
+test("an invite link asked for without a network is not made later, with another right", async ({
+  page,
+}, testInfo) => {
   await signUp(page, credentialsFor(testInfo));
   await page.goto("/");
   await createFolder(page, "Ablage");
@@ -177,10 +179,12 @@ test("an invite link gets the right and the days it was asked for", async ({ pag
   await links.getByRole("button", { name: "Link erstellen" }).click();
   await links.getByRole("combobox").first().selectOption("edit");
   const sent = await sentOnceOnline(page, /\/invites$/);
-  expect(sent).toEqual([{ role: "view", days: 7 }]);
+  expect(sent).toEqual([]);
 });
 
-test("an access token gets the name and the right it was asked for", async ({ page }, testInfo) => {
+test("an access token asked for without a network is not made later, with another name", async ({
+  page,
+}, testInfo) => {
   await signUp(page, credentialsFor(testInfo));
   await page.goto("/settings");
   const create = page.getByRole("button", { name: "Schlüssel anlegen" });
@@ -193,5 +197,5 @@ test("an access token gets the name and the right it was asked for", async ({ pa
   await form.getByRole("textbox").fill("Etwas anderes");
   await form.getByRole("combobox").first().selectOption("write");
   const sent = await sentOnceOnline(page, /\/tokens$/);
-  expect(sent).toEqual([{ name: "Nur lesen", scope: "read", days: 90 }]);
+  expect(sent).toEqual([]);
 });
