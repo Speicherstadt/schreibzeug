@@ -44,6 +44,26 @@ describe.each([
   });
 });
 
+it.each([
+  ["light", light],
+  ["dark", dark],
+])("the border of a field stands out from the page (%s, WCAG 1.4.11)", (_, tokens) => {
+  expect(contrast(tokens.input, tokens.background)).toBeGreaterThanOrEqual(3);
+  expect(contrast(tokens.input, tokens.muted)).toBeGreaterThanOrEqual(3);
+});
+
+it("every field is an Input, Textarea or Select of ui/, except the file name in the editor", () => {
+  const findings = sourceFiles(src)
+    .map((file) => file.slice(src.length + 1))
+    .filter((file) => !file.startsWith("ui/") && file !== "editor/file-title.tsx")
+    .flatMap((file) =>
+      [...readFileSync(join(src, file), "utf8").matchAll(/<(?:input|textarea|select)\s[\s\S]*?\/?>\n/g)]
+        .filter(([tag]) => !/type="(?:checkbox|radio|file)"/.test(tag))
+        .map(([tag]) => `${file}: ${tag.replace(/\s+/g, " ").slice(0, 60)}`),
+    );
+  expect(findings).toEqual([]);
+});
+
 it("no component sets a red of its own instead of --danger", () => {
   const findings = sourceFiles(src).flatMap((file) =>
     readFileSync(file, "utf8")

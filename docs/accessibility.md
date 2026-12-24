@@ -36,6 +36,8 @@ limits that are described below.
   Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus
   goes back to the button (`src/ui/menu.tsx`).
 - On a phone, buttons in the file list and the entries of menus are at least 44 px high.
+- **Text fields and lists to choose from** have a border of at least 3:1 against the page, the same focus
+  ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
 - Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
 - The engine's input carries the file's name, so a screen reader says which document
   has focus.

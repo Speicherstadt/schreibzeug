@@ -28,6 +28,7 @@ zerstörende Aktionen nur `--danger`, keine `red-*`-Klassen (geprüft in `apps/w
 | `--background`, `--muted` | Seite, ruhige Flächen und Hover |
 | `--foreground`, `--muted-foreground` | Inhalt und Nebentext |
 | `--border` | Linien und Rahmen |
+| `--input` | Rand von Feldern, mindestens 3:1 auf `--background` und `--muted` |
 | `--primary`, `--primary-foreground` | Hauptaktion und Text darauf |
 | `--danger`, `--danger-muted` | Fehlermeldungen, ungültige Felder und zerstörende Aktionen; Fläche einer Warnung |
 | `--docx` / `--docx-muted` | Dokument-Badge (`.docx`, `.odt`, Blau) |
@@ -70,6 +71,11 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 
 - **`Button` (`ui/button.tsx`):** Varianten `primary`, `outline`, `ghost`, `toggle` (`aria-pressed`), sichtbarer
   Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`.
+- **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
+  Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen,
+  beide unter `sm` 44 px; Auswahllisten in Werkzeugleisten (`bar`) und in der Pivot-Leiste (`xs`) bleiben so hoch wie
+  die Knöpfe daneben. Mit `readOnly` ein Feld zum Kopieren. Ein rohes `<input>` nur für Checkbox, Radio, Datei und den Dateinamen im
+  Editor (geprüft in `apps/web/theme.test.ts`).
 - **`Dialog` (`ui/dialog.tsx`):** natives `<dialog>` mit `showModal()` (Fokusfalle, `Escape`, Backdrop vom Browser);
   Breiten `normal` (`26rem`), `wide` (`32rem`, z. B. Teilen) und `large` (`56rem`, z. B. E-Rechnung mit Tabelle).
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)

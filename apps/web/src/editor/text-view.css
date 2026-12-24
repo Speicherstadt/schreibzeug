@@ -171,6 +171,16 @@
   background: var(--background);
   color: var(--foreground);
 }
+.text-editor .cm-panel.cm-search input:not([type="checkbox"]) {
+  border-color: var(--input);
+}
+.text-editor .cm-panel.cm-search input::placeholder {
+  color: var(--muted-foreground);
+}
+.text-editor .cm-panel.cm-search :is(input, button):focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
 .text-editor .cm-searchMatch {
   background: color-mix(in srgb, var(--pptx) 25%, transparent);
 }

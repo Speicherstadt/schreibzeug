@@ -2,9 +2,9 @@ import { UNITS as UNIT_LABELS, type UnitCode } from "@schreibzeug/einvoice/draft
 import { Plus, Trash2 } from "lucide-react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import type { LineForm } from "./e-invoice";
-import { inputClass } from "./e-invoice-fields";
 
 type LinesProps = {
   lines: LineForm[];
@@ -46,17 +46,19 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
               // biome-ignore lint/suspicious/noArrayIndexKey: see above
               <tr key={index}>
                 <td className={cell}>
-                  <input
+                  <Input
                     aria-label={m.e_invoice_lines_description_of(position)}
-                    className={inputClass}
+                    height="sm"
+                    className="w-full"
                     value={line.description}
                     onChange={(event) => update(index, { description: event.target.value })}
                   />
                 </td>
                 <td className={cell}>
-                  <input
+                  <Input
                     aria-label={m.e_invoice_lines_quantity_of(position)}
-                    className={`${inputClass} w-16 text-right`}
+                    height="sm"
+                    className="w-full text-right"
                     inputMode="decimal"
                     value={line.quantity}
                     onChange={(event) => update(index, { quantity: event.target.value })}
@@ -78,9 +80,10 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                   </Select>
                 </td>
                 <td className={cell}>
-                  <input
+                  <Input
                     aria-label={m.e_invoice_lines_unit_price_of(position)}
-                    className={`${inputClass} w-24 text-right`}
+                    height="sm"
+                    className="w-full text-right"
                     inputMode="decimal"
                     value={line.unitPrice}
                     onChange={(event) => update(index, { unitPrice: event.target.value })}
@@ -88,9 +91,10 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                 </td>
                 {showRate && (
                   <td className={cell}>
-                    <input
+                    <Input
                       aria-label={m.e_invoice_lines_vat_of(position)}
-                      className={`${inputClass} w-14 text-right`}
+                      height="sm"
+                      className="w-full text-right"
                       inputMode="decimal"
                       value={line.taxRate}
                       onChange={(event) => update(index, { taxRate: event.target.value })}
