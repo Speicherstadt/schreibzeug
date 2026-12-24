@@ -21,6 +21,7 @@ export const EngineFailedNotice = ({ readOnly, onDownload, onReopen }: EngineFai
   const [failure, setFailure] = useState<string | null>(null);
 
   const downloadCopy = async () => {
+    if (busy) return;
     setBusy(true);
     setFailure(null);
     try {
@@ -33,19 +34,28 @@ export const EngineFailedNotice = ({ readOnly, onDownload, onReopen }: EngineFai
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-[var(--border)] bg-[var(--muted)] px-3 py-2">
+    // `data-region`: F6 führt hierher (regions.ts), am Handy der einzige Weg aus dem Dokument.
+    <div
+      data-region="notice"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-[var(--border)] bg-[var(--muted)] px-3 py-2"
+    >
       <div className="min-w-0 flex-[1_1_16rem] text-sm">
         <p role="alert" className="m-0">
           {readOnly ? m.engine_failed_notice_view() : m.engine_failed_notice_edit()}
         </p>
         {failure && (
-          <p role="alert" className="m-0 mt-1 text-red-600 dark:text-red-400">
+          <p role="alert" className="m-0 mt-1 text-red-700 dark:text-red-400">
             {failure}
           </p>
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button className={TOUCH_SIZE} disabled={busy} onClick={() => void downloadCopy()}>
+        {/* aria-disabled statt disabled: sonst fiele der Fokus auf die Seite (password-section.tsx). */}
+        <Button
+          className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
+          aria-disabled={busy || undefined}
+          onClick={() => void downloadCopy()}
+        >
           {m.engine_failed_notice_copy()}
         </Button>
         {/* Über einer älteren Version ist „Wiederherstellen“ die Hauptaktion (version-bar.tsx). */}

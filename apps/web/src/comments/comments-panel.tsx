@@ -10,11 +10,13 @@ const Composer = ({
   label,
   submit,
   onSubmit,
+  locked,
   autoFocus = false,
 }: {
   label: string;
   submit: string;
   onSubmit: (text: string) => void;
+  locked: boolean;
   autoFocus?: boolean;
 }) => {
   const [text, setText] = useState("");
@@ -23,7 +25,7 @@ const Composer = ({
     if (autoFocus) field.current?.focus();
   }, [autoFocus]);
   const send = () => {
-    if (!text.trim()) return;
+    if (locked || !text.trim()) return;
     onSubmit(text);
     setText("");
   };
@@ -40,6 +42,7 @@ const Composer = ({
         aria-label={label}
         placeholder={label}
         value={text}
+        readOnly={locked}
         rows={2}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
@@ -47,7 +50,7 @@ const Composer = ({
         }}
         className="resize-none rounded-md border border-[var(--border)] bg-[var(--background)] px-2.5 py-2 text-sm outline-none focus:border-[var(--foreground)]"
       />
-      <Button variant="primary" type="submit" disabled={!text.trim()} className="self-end">
+      <Button variant="primary" type="submit" disabled={locked || !text.trim()} className="self-end">
         {submit}
       </Button>
     </form>
@@ -70,10 +73,12 @@ const CommentCard = ({
   comment,
   active,
   commands,
+  locked,
 }: {
   comment: Comment;
   active: boolean;
   commands: CommentCommands;
+  locked: boolean;
 }) => (
   <article
     aria-label={m.comments_panel_comment_by({ author: comment.author || m.comments_panel_unknown() })}
@@ -101,6 +106,7 @@ const CommentCard = ({
         variant="ghost"
         aria-label={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_mark_resolved()}
         title={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_resolved()}
+        disabled={locked}
         onClick={() => commands.setResolved(comment.id, !comment.resolved)}
       >
         {comment.resolved ? <RotateCcw size={15} /> : <Check size={15} />}
@@ -109,6 +115,7 @@ const CommentCard = ({
         variant="ghost"
         aria-label={m.comments_panel_delete_comment()}
         title={m.common_delete()}
+        disabled={locked}
         onClick={() => commands.remove(comment.id)}
       >
         <Trash2 size={15} />
@@ -118,6 +125,7 @@ const CommentCard = ({
       <Composer
         label={m.comments_panel_reply()}
         submit={m.comments_panel_reply()}
+        locked={locked}
         onSubmit={(text) => commands.reply(comment.id, text)}
       />
     )}
@@ -138,6 +146,8 @@ export type CommentsPanelProps = {
   comments: Comment[];
   active: string[];
   commands: CommentCommands | null;
+  /** The engine failed: nothing can be sent any more, but what was written stays to be copied. */
+  locked: boolean;
   /** Show the field for a new comment on the selection, focused. */
   composing: boolean;
   /** What a new comment is on: the selected text, the current slide, the active cell, or the page in view. */
@@ -151,6 +161,7 @@ export const CommentsPanel = ({
   comments,
   active,
   commands,
+  locked,
   composing,
   target = "selection",
   onComposed,
@@ -176,6 +187,7 @@ export const CommentsPanel = ({
           <Composer
             label={COMPOSE_LABELS[target]()}
             submit={m.comments_panel_submit()}
+            locked={locked}
             autoFocus
             onSubmit={(text) => {
               commands.add(text);
@@ -197,6 +209,7 @@ export const CommentsPanel = ({
             comment={comment}
             active={active.includes(comment.id)}
             commands={commands}
+            locked={locked}
           />
         ))}
     </aside>

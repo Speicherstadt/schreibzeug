@@ -72,7 +72,7 @@ export const WordView = ({
   });
   const cursorLabels = useCursorLabels(editor);
   const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
-  const comments = useCommentsPanel(editor, state, readOnly);
+  const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed);
   const mobileView = useMobileView(editor?.mobileView ?? null);
   const [tableDialog, setTableDialog] = useState(false);
   const links = useLinks(editor, readOnly, chrome.notify);
@@ -170,7 +170,7 @@ export const WordView = ({
       </div>
       {eInvoice.dialog}
       <RecipientsDialog
-        open={mailMerge.choosing}
+        open={mailMerge.choosing && !readOnly}
         folderId={folderId}
         onClose={mailMerge.closeChooser}
         onChoose={mailMerge.choose}
@@ -192,8 +192,12 @@ export const WordView = ({
           onClose={chrome.closeMenu}
         />
       )}
-      <LinkDialog draft={links.draft} onClose={links.close} />
-      <Dialog open={tableDialog} title={m.word_view_insert_table()} onClose={() => setTableDialog(false)}>
+      <LinkDialog draft={readOnly ? null : links.draft} onClose={links.close} />
+      <Dialog
+        open={tableDialog && !readOnly}
+        title={m.word_view_insert_table()}
+        onClose={() => setTableDialog(false)}
+      >
         <SizeGrid
           onPick={({ columns, rows }) => {
             editor?.commands.insertTable(columns, rows);

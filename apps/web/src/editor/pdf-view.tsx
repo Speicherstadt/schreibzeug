@@ -89,7 +89,7 @@ export const PdfView = ({
     save: saving.save,
   });
   const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
-  const comments = useCommentsPanel(editor, state, readOnly, "page");
+  const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "page");
   const [signing, setSigning] = useState(false);
   const signature = editor?.signature ?? null;
   const onSign = signature && !readOnly ? () => setSigning(true) : null;
@@ -196,7 +196,11 @@ export const PdfView = ({
       {digitalSigning.dialog}
       {requests.dialog}
       {signature && (
-        <SignatureDialog open={signing} onClose={() => setSigning(false)} onInsert={signature.insert} />
+        <SignatureDialog
+          open={signing && !readOnly}
+          onClose={() => setSigning(false)}
+          onInsert={signature.insert}
+        />
       )}
       {chrome.menuAt && (
         <ContextMenu

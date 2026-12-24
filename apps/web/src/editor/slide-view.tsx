@@ -62,7 +62,7 @@ export const SlideView = ({
   });
   const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
   const present = useSlideShow(editor, container, state.show.running);
-  const comments = useCommentsPanel(editor, state, readOnly, "slide");
+  const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "slide");
 
   const download = async () => {
     const format = savedFormatOf(file.name, "pptx");

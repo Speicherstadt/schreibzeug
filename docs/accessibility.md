@@ -23,7 +23,8 @@ limits that are described below.
   open a menu at its first item, up and down go through it, Home and End to the first
   and last, Escape back to the menu bar (`src/ui/menu-bar.tsx`, `src/ui/menu-keys.ts`).
 - **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as
-  in Word and LibreOffice. In the document, Tab is a tab (a cell, a form field), so
+  in Word and LibreOffice; after the engine failed, the notice stands in for the toolbar
+  ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was.
 - **Closing the search bar or a dialog** puts the focus back in the document, so typing goes on there;
   a button that opened it with the keyboard gets the focus back. On a touch screen that happens only

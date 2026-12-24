@@ -12,12 +12,14 @@ type CommentsView = { comments: Comment[]; activeComments: string[] };
 /**
  * The comments beside a document: the header button with the number of open comments, and the
  * panel, closed, open, or open with the field for a new comment. Someone who may only look reads
- * the comments without answering.
+ * the comments without answering. After the engine failed (`locked`) everything stays to be read and
+ * copied, a comment begun too, but nothing is sent.
  */
 export const useCommentsPanel = (
   editor: CommentsSource | null,
   state: CommentsView,
   readOnly: boolean,
+  locked: boolean,
   target: CommentTarget = "selection",
 ) => {
   const [mode, setMode] = useState<"closed" | "open" | "composing">("closed");
@@ -50,6 +52,7 @@ export const useCommentsPanel = (
         active={state.activeComments}
         commands={readOnly ? null : (editor?.comments ?? null)}
         composing={mode === "composing"}
+        locked={locked}
         target={target}
         onComposed={() => setMode("open")}
         onClose={() => setMode("closed")}

@@ -75,7 +75,7 @@ export const SheetView = ({
     comments: state.comments.filter((comment) => sheetId !== undefined && isOnSheet(comment, sheetId)),
     activeComments: state.activeComments,
   };
-  const comments = useCommentsPanel(editor, sheetComments, readOnly, "cell");
+  const comments = useCommentsPanel(editor, sheetComments, file.readOnly, state.document.failed, "cell");
   const filter = useColumnFilter(editor, container, readOnly);
   // The dropdown dialog with the selection's list when it opened; undefined while closed.
   const [dropdown, setDropdown] = useState<string[] | null | undefined>(undefined);
@@ -172,11 +172,13 @@ export const SheetView = ({
         active={state.activeSheet}
         commands={readOnly ? null : (editor?.sheets ?? null)}
       />
-      {dropdown !== undefined && editor && (
+      {dropdown !== undefined && editor && !readOnly && (
         <DropdownDialog values={dropdown} rules={editor.rules} onClose={() => setDropdown(undefined)} />
       )}
-      {pivotDialog && editor && <PivotDialog pivots={editor.pivots} onClose={() => setPivotDialog(false)} />}
-      {filter.open && (
+      {pivotDialog && editor && !readOnly && (
+        <PivotDialog pivots={editor.pivots} onClose={() => setPivotDialog(false)} />
+      )}
+      {filter.open && !readOnly && (
         <ColumnFilter
           request={filter.open.request}
           x={filter.open.x}
