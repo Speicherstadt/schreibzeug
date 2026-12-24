@@ -14,24 +14,30 @@ import { type TableContext, useTableNotice } from "./table-notice";
 
 const RestoreButton = ({ node }: { node: FileNode }) => {
   const { commands } = useFiles();
+  const table = useTableNotice();
   const restore = useFileMutation(() => commands.restore(node.id));
+  const start = () => {
+    if (restore.isPending) return;
+    // Before the request: once the list has refreshed, this row is gone.
+    table.leaving(node.id);
+    restore.mutateAsync([]).then(table.succeeded, (error) =>
+      table.announce({
+        look: "error",
+        text: m.trash_page_restore_failed({ name: node.name, reason: messageOf(error) }),
+      }),
+    );
+  };
   return (
-    <span className="flex items-center gap-2">
-      {restore.isError && (
-        <span role="alert" className="text-xs text-[var(--danger)]">
-          {messageOf(restore.error)}
-        </span>
-      )}
-      <Button
-        variant="ghost"
-        className={TOUCH_SIZE}
-        aria-label={m.trash_page_restore({ name: node.name })}
-        disabled={restore.isPending}
-        onClick={() => restore.mutate([])}
-      >
-        <RotateCcw size={15} />
-      </Button>
-    </span>
+    <Button
+      variant="ghost"
+      className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
+      aria-label={m.trash_page_restore({ name: node.name })}
+      // Nicht `disabled`: Das nähme dem Knopf den Fokus, der nach einem Fehler hier bleiben soll.
+      aria-disabled={restore.isPending || undefined}
+      onClick={start}
+    >
+      <RotateCcw size={15} />
+    </Button>
   );
 };
 
