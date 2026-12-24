@@ -76,7 +76,7 @@ export const ColumnFilter = ({ request, x, y, onClose }: ColumnFilterProps) => {
     >
       <div className="flex flex-col">
         <Button
-          variant="ghost"
+          variant="toggle"
           className="justify-start"
           aria-pressed={request.sorted === "ascending"}
           onClick={() => sort("ascending")}
@@ -85,7 +85,7 @@ export const ColumnFilter = ({ request, x, y, onClose }: ColumnFilterProps) => {
           {m.column_filter_sort_ascending()}
         </Button>
         <Button
-          variant="ghost"
+          variant="toggle"
           className="justify-start"
           aria-pressed={request.sorted === "descending"}
           onClick={() => sort("descending")}
