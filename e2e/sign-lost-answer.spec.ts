@@ -1,5 +1,13 @@
-import { expect, type Page, test } from "@playwright/test";
-import { doubleClickWhileBusy, openForm, openRequests, openSignDialog, openSignPage } from "./signing";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  doubleClickWhileBusy,
+  openForm,
+  openRequests,
+  openSignDialog,
+  openSignPage,
+  REASON,
+  refuse,
+} from "./signing";
 
 /**
  * Wenn beim Unterschreiben, Ablehnen oder Anfordern keine Antwort kommt oder der Dialog schon zu ist (#296):
@@ -10,6 +18,9 @@ const DECLINE_LOST =
   "Der Server ist nicht erreichbar. Ob abgelehnt wurde, zeigt sich nach dem Neuladen der Seite: Wenn ja, gilt der Link nicht mehr.";
 const SIGN_LOST =
   "Der Server ist nicht erreichbar. Ob unterschrieben wurde, zeigt sich nach dem Neuladen der Seite: Wenn ja, gilt der Link nicht mehr.";
+/** In der Liste steht dabei, was scheiterte: Daneben kann etwas anderes gelungen sein. */
+const CANCEL_FAILED = "Vorgang abbrechen: Der Server ist nicht erreichbar.";
+const DOWNLOAD_FAILED = "Herunterladen: Der Server ist nicht erreichbar.";
 const CREATE_LOST =
   "Der Server ist nicht erreichbar. Ob der Vorgang angelegt wurde, steht in der Liste: Sieh dort nach, bevor du es noch einmal versuchst.";
 
@@ -95,9 +106,68 @@ test("a request that could not be ended is said in the list, not in a form opene
   await page.waitForTimeout(500);
   await expect.soft(dialog.getByRole("alert")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
-  await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  await expect(dialog.getByRole("alert")).toHaveText(CANCEL_FAILED);
   await expect(dialog.getByTestId("signature-request-status")).toHaveText("Offen");
 });
+
+/** Füllt ein weiteres Formular für eine Person aus. */
+const fillAgain = async (dialog: Locator, name: string) => {
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByLabel("Name von Person 1").fill(name);
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("dora@example.org");
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+};
+
+test("the hint after a lost answer belongs to its form, not to the next one", async ({ page }, testInfo) => {
+  const { dialog, submit } = await openForm(page, testInfo);
+  await page.route(
+    "**/signature-requests",
+    async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await route.fetch();
+      await route.abort("connectionreset");
+    },
+    { times: 1 },
+  );
+  await submit.click();
+  await expect(dialog.getByRole("alert")).toHaveText(CREATE_LOST);
+  await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
+  await fillAgain(dialog, "Dora Ernst");
+  await page.context().setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await submit.click();
+  // Diesmal ging nichts hinaus.
+  await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+});
+
+for (const refused of [false, true])
+  test(`a request still on its way leaves the next form alone, ${refused ? "refused" : "created"}`, async ({
+    page,
+  }, testInfo) => {
+    const { dialog, submit } = await openForm(page, testInfo);
+    const filled = Promise.withResolvers<void>();
+    await page.route("**/signature-requests", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await filled.promise;
+      return refused ? refuse(route) : route.continue();
+    });
+    await submit.click();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await openRequests(page);
+    await fillAgain(dialog, "Dora Ernst");
+    await expect.soft(submit).not.toHaveAttribute("aria-disabled", "true");
+    const answered = page.waitForResponse((reply) => reply.request().method() === "POST");
+    filled.resolve();
+    await answered;
+    await page.waitForTimeout(500);
+    // Die Eingaben bleiben, und was aus dem ersten wurde, steht in der Liste.
+    await expect(dialog.getByLabel("Name von Person 1")).toHaveValue("Dora Ernst");
+    await expect.soft(dialog.getByRole("alert")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
+    await expect(dialog.getByTestId("signature-request")).toHaveCount(refused ? 0 : 1);
+    if (refused) await expect(dialog.getByRole("alert")).toHaveText(REASON);
+  });
 
 test("a form prepared after the dialog was closed does not open by itself", async ({ page }, testInfo) => {
   const { dialog } = await openForm(page, testInfo);
@@ -155,7 +225,7 @@ test("without a network a download says so, and nothing is downloaded later", as
   await page.context().setOffline(true);
   await page.waitForFunction(() => !navigator.onLine);
   await dialog.getByRole("button", { name: "Bisherigen Stand herunterladen" }).click();
-  await expect.soft(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  await expect.soft(dialog.getByRole("alert")).toHaveText(DOWNLOAD_FAILED);
   const downloads: string[] = [];
   page.on("download", (download) => downloads.push(download.suggestedFilename()));
   await page.context().setOffline(false);
@@ -195,7 +265,7 @@ test("a list that could not load after a failure leaves no message on the next f
   const back = await loseServer(page);
   await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
   await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  await expect(dialog.getByRole("alert")).toHaveText(CANCEL_FAILED);
   await page.waitForTimeout(LIST_GIVES_UP_MS);
   await back();
   await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
@@ -213,7 +283,7 @@ for (const next of ["Neuer Vorgang …", "Bisherigen Stand herunterladen"])
     const back = await loseServer(page);
     await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
     await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
-    await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+    await expect(dialog.getByRole("alert")).toHaveText(CANCEL_FAILED);
     await page.waitForTimeout(LIST_GIVES_UP_MS);
     await back();
     await dialog.getByRole("button", { name: next }).click();
@@ -234,14 +304,12 @@ test("a second try that fails says so again, although the list could not load ei
   await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
   await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
   const alert = dialog.getByRole("alert");
-  await expect(alert).toHaveText("Der Server ist nicht erreichbar.");
+  await expect(alert).toHaveText(CANCEL_FAILED);
   await page.waitForTimeout(LIST_GIVES_UP_MS);
   // Nur eine neu eingehängte Meldung sagt ein Screenreader noch einmal an (WCAG 4.1.3).
   await alert.evaluate((element) => element.setAttribute("data-before", ""));
   await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
-  await expect(dialog.locator("[role=alert]:not([data-before])")).toHaveText(
-    "Der Server ist nicht erreichbar.",
-  );
+  await expect(dialog.locator("[role=alert]:not([data-before])")).toHaveText(CANCEL_FAILED);
 });
 
 test("a download under way keeps its label when a request is ended", async ({ page }, testInfo) => {

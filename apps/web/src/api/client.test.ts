@@ -157,8 +157,20 @@ describe("failureHere", () => {
     expect(said(refused)).toBe("Inzwischen geändert.");
     // Aus dem Rahmen der Engine kommt ein TypeError, der hier keine Instanz von TypeError ist.
     const fromFrame = Object.assign(new Error("Failed to fetch"), { name: "TypeError" });
-    for (const unanswered of [new TypeError("Failed to fetch"), fromFrame])
+    // So sagen es Chromium, Firefox und Safari, bei `fetch` und beim Nachladen eines Moduls.
+    const words = [
+      "Failed to fetch",
+      "NetworkError when attempting to fetch resource.",
+      "Load failed",
+      "Failed to fetch dynamically imported module: https://example.org/a.js",
+      "error loading dynamically imported module: https://example.org/a.js",
+      "Importing a module script failed.",
+    ];
+    for (const unanswered of [fromFrame, ...words.map((text) => new TypeError(text))])
       expect(said(unanswered)).toBe("Der Server ist nicht erreichbar.");
+    // Ein Programmfehler ist auch ein TypeError, hat aber mit dem Server nichts zu tun.
+    const bug = new TypeError("Cannot read properties of null (reading 'load')");
+    expect(said(bug)).toBe("Das PDF ließ sich nicht erstellen.");
   });
 });
 
