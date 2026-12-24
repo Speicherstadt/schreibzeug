@@ -283,8 +283,9 @@ set this state; that the relay sends an engine away for good is a case of its ow
   only view the file too. “Reload” opens the file again without loading the page; “Download copy”
   gives what this editor holds, with what was still being typed into a cell or a field of a PDF: the
   engine tells the error just before it goes to view mode, and `editor-core` ends that input then
-  (`endInput` in `src/document.ts`). Later the engine would drop it. web-apps advises downloading a
-  copy too, and locks editing (`documenteditor/main` `Main.js`, `EditingError`).
+  (`src/engine-errors.ts`). Later the engine would drop it. Input the engine refuses, such as an
+  unfinished formula, is not in the copy. web-apps advises downloading a copy too, and locks editing
+  (`documenteditor/main` `Main.js`, `EditingError`).
 - The warning before closing the tab stays while something is not saved.
 
 ## Builder scripts { #builder-scripts }
