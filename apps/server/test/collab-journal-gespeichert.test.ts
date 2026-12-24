@@ -294,6 +294,26 @@ describe("eine verlassene Sitzung ohne Neustart", () => {
     expect(s.hub.begin(file, { ...save, member: ben.id })).toBe(true);
   });
 
+  it("nimmt ein laufendes Speichern an, auch wenn inzwischen alle gegangen sind: Sonst hielte keine Version den Text", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    const ben = await s.join(file, BEN);
+    s.hub.message(anna.id, change(["a1"]));
+    // Annas Speichern läuft (nur a1), Ben schreibt noch b1, dann gehen beide.
+    const save = { baseVersion: 5, index: 1, key: anna.key, member: anna.id };
+    s.hub.message(ben.id, change(["b1"]));
+    s.hub.close(anna.id);
+    // Solange Ben da ist, speichert er das ganze Protokoll selbst.
+    expect(s.hub.begin(file, save)).toBe(false);
+    s.hub.close(ben.id);
+    expect(s.hub.begin(file, save)).toBe(true);
+    s.hub.stored(file, 6, save);
+    // b1 bleibt offen: Wer als Nächstes öffnet, bekommt es.
+    expect(s.hub.session(file)).toMatchObject({ savedIndex: 1, changes: [{}, { change: '"b1"' }] });
+    // Eine Kopie, der eine schon gespeicherte Änderung fehlt, verdrängte sie.
+    expect(s.hub.begin(file, { ...save, index: 0 })).toBe(false);
+  });
+
   it("schickt einer Engine, die sich mit „close“ abmeldet, keine Änderungen mehr", async () => {
     const { file, anna, ben } = await savedSession();
     // docscoapi.js `_onDrop` → `disconnect`: Die Engine meldet sich ab, der Socket bleibt offen.
