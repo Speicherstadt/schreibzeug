@@ -101,7 +101,8 @@ const focusAgain = (element: Element | null) => {
  * Main.js onEditComplete); Safari fokussiert angeklickte Knöpfe gar nicht erst.
  * Wer den Fokus inzwischen hat, behält ihn, und ohne offenes Dokument bleibt es beim Browser. Liegt
  * noch ein Dialog darüber, geht er nicht ins Dokument.
- * Die zurückgegebene Funktion lässt ihn beim nächsten Schließen ins Dokument statt auf den Knopf.
+ * Die zurückgegebene Funktion lässt ihn beim nächsten Schließen ins Dokument statt auf den Knopf und
+ * sagt, ob eines offen ist.
  */
 export const useReturnFocus = (open: boolean) => {
   const focusDocument = useContext(DocumentFocus);
@@ -127,7 +128,10 @@ export const useReturnFocus = (open: boolean) => {
     if (!open) return;
     const onBlur = () =>
       setTimeout(() => {
-        if (document.activeElement instanceof HTMLIFrameElement) before.current = focusedElement();
+        if (!(document.activeElement instanceof HTMLIFrameElement)) return;
+        before.current = focusedElement();
+        // Wer später wieder auf dem Knopf steht, kam mit der Tastatur dorthin zurück.
+        clicked.current = null;
       });
     const onKey = (event: KeyboardEvent) => {
       escaped.current = event.key === "Escape";
@@ -165,6 +169,7 @@ export const useReturnFocus = (open: boolean) => {
 
   return () => {
     toDocument.current = true;
+    return Boolean(focusDocument?.current);
   };
 };
 

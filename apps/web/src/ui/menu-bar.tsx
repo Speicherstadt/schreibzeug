@@ -121,8 +121,11 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
               menu={menu}
               onDone={() => {
                 // Not back to the title: the space bar would open the menu again and pick an entry.
-                leaveToDocument();
+                const isLeaving = leaveToDocument();
                 setOpen(null);
+                // Without an open document, such as after a failed start, the title is all there is.
+                if (!isLeaving && byKeyboard && ref.current?.contains(document.activeElement))
+                  barButtons(ref.current)[index]?.focus();
               }}
               focusFirst={byKeyboard}
               onSideways={(step) => {
