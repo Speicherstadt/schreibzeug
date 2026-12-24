@@ -26,7 +26,7 @@ const TabList = ({
   const bar = useRef<HTMLDivElement>(null);
   const selected = useRef<HTMLButtonElement>(null);
   // Nur die Leiste scrollen: `scrollIntoView` bewegte in einem niedrigen Fenster auch die Seite.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderes Blatt, ein anderer Name oder andere Reiter
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderes Blatt oder andere Reiter und Namen
   useEffect(() => {
     const [list, tab] = [bar.current, selected.current];
     if (!list || !tab) return;
@@ -41,7 +41,7 @@ const TabList = ({
     });
     width.observe(list);
     return () => width.disconnect();
-  }, [active, sheets[active]?.name, visible.length]);
+  }, [active, visible.map(({ name }) => name).join("\n")]);
 
   // Nur die Reiter scrollen: Eine scrollende Leiste schnitte das Menü daneben ab.
   return (
