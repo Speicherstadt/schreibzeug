@@ -111,7 +111,7 @@ const numberFormatItems = (
   off: boolean,
 ): MenuItem[] =>
   choiceOf(
-    m.sheet_menus_number_formats(),
+    m.sheet_toolbar_number_format(),
     (Object.keys(NUMBER_FORMAT_LABELS) as NumberFormat[]).map((format) => ({
       label: m.sheet_menus_number_format({ format: NUMBER_FORMAT_LABELS[format] }),
       checked: current === format,

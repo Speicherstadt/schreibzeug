@@ -42,20 +42,24 @@ export const usePageStatus = (text: string) => {
   }, [text, say]);
 };
 
-type Listing = { isPending: boolean; data: { length: number } | undefined };
+type Listing = { isPending: boolean; isFetching: boolean; data: { length: number } | undefined };
 
 /**
  * Was eine Liste sagt, solange `busy` nichts Dringenderes nennt: dass sie lädt, und dass nichts darin ist,
- * wenn sie so aufgeht. Geht der letzte Eintrag erst hier weg, führt die Tabelle den Fokus auf denselben Text
+ * wenn sie so aufgeht. Das entscheidet die erste Antwort des Servers, nicht was die App von vorher weiß.
+ * Geht der letzte Eintrag erst hier weg, führt die Tabelle den Fokus auf denselben Text
  * (table-messages.tsx); zweimal braucht ihn niemand. Nach dem Hochladen wäre „leer“ falsch: Die Liste
  * ist nur noch nicht neu geladen.
  */
 export const useListStatus = (
-  { isPending, data }: Listing,
+  { isPending, isFetching, data }: Listing,
   { loading, empty, busy = "" }: { loading: string; empty: string; busy?: string },
 ) => {
-  const [isSettled, setSettled] = useState(false);
-  if (!isSettled && (busy || data?.length)) setSettled(true);
-  const idle = isPending ? loading : data?.length === 0 && !isSettled ? empty : "";
+  const [opened, setOpened] = useState<"empty" | "filled" | null>(null);
+  const answered = data !== undefined && !isFetching;
+  const isFilled = busy !== "" || (data !== undefined && data.length > 0 && (answered || opened === "empty"));
+  if (opened !== "filled" && isFilled) setOpened("filled");
+  else if (opened === null && answered) setOpened("empty");
+  const idle = isPending ? loading : opened === "empty" && data?.length === 0 ? empty : "";
   usePageStatus(busy || idle);
 };

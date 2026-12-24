@@ -101,7 +101,7 @@ export const textMenus = (context: TextMenuContext): Menu[] => {
         onSelect: () => run(TEXT_COMMANDS.inline(mark)),
       })),
       choiceOf(
-        m.text_menus_block(),
+        m.text_toolbar_block(),
         HEADINGS.map((block) => ({
           label: BLOCK_LABELS[block],
           checked: state.block === block,
