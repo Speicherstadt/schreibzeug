@@ -32,7 +32,7 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    and a recipient's software checks the XML, not the page. `draftProblems` names
    what an invoice needs under EN 16931 and what is missing, before anything is created, and which
    fields it is about: after “Create e-invoice” those are marked, the messages are below their part of
-   the form, and the focus goes to the first, with its message in view. What belongs to no field (such
+   the form, and the focus goes to the first, with its message in view where both fit. What belongs to no field (such
    as an invoice without line items) is at the bottom. The seller's details can be remembered in the
    browser for the next invoice (localStorage).
 4. `facturXml` writes the invoice as Factur-X / ZUGFeRD 2 in the EN 16931 profile (“COMFORT”):
