@@ -419,6 +419,10 @@ web-apps (`documenteditor/mobile` `Main.jsx`; `common/apiBase.js` `isMobileVersi
   arrives, so it is moved beside the canvas. And a word the on-screen keyboard has not confirmed yet is
   taken over when a finger comes down: the engine does that only after it has handled the tap and left
   the field, and then the word was missing in the file or the engine crashed.
+- In every PDF, `src/pdf-paint.ts` keeps a click or tap that comes while the engine draws. The engine
+  puts it off until it has drawn (`canInteract`), but dropped it if the next drawing was already due
+  (`pdf/src/viewer.js` `afterPaintCallbacks`), for example when changing to the next field right after
+  a word was taken over.
 - The loop draws every frame (`common/Drawings/WorkEvents.js` `isUseInterval`).
 - Charts and shapes are easier to hit with a finger, you can zoom out to the whole page,
   and the spreadsheet's cell editing opens and closes the keyboard itself (`cell/view/CellEditorView.js`).

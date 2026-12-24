@@ -14,6 +14,7 @@ import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
+import { keepDeferredClicks } from "./pdf-paint";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -341,6 +342,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     preloadTypingFonts(win, api);
     takeInputOutOfCanvas(api.getFocusElement());
+    keepDeferredClicks(api.getPDFDoc().Viewer);
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

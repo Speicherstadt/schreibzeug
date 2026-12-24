@@ -73,6 +73,10 @@ export interface PdfViewer {
    * `IsEditable` hat nur das Kombifeld: ob man auch frei hineinschreiben darf (pdf/src/forms/combobox.js).
    */
   getPageFieldByMouse(): { GetType(): number; IsReadOnly(): boolean; IsEditable?(): boolean } | null;
+  /** Was nach dem nächsten Zeichnen laufen soll, etwa ein zurückgestellter Klick (pdf-paint.ts). */
+  onAfterPaintCallback: Array<() => void>;
+  /** Ruft das nach jedem Zeichnen ab. */
+  afterPaintCallbacks: () => void;
   file: PdfFile;
 }
 
