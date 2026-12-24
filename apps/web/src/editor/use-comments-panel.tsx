@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CommentsPanel, type CommentTarget } from "../comments/comments-panel";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { useReturnFocus } from "../ui/return-focus";
 
 type CommentsSource = { comments: CommentCommands; resize: () => void };
 
@@ -22,6 +23,9 @@ export const useCommentsPanel = (
 ) => {
   const [mode, setMode] = useState<"closed" | "open" | "composing">("closed");
   const [request, setRequest] = useState(0);
+  // Das Feld für einen neuen Kommentar und die Spalte verschwinden mit dem Fokus darin.
+  useReturnFocus(mode === "composing");
+  useReturnFocus(mode !== "closed");
   const compose = () => {
     setMode("composing");
     setRequest((count) => count + 1);

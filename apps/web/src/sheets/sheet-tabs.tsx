@@ -5,6 +5,7 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { MenuButton } from "../ui/menu";
+import { useClickFocus } from "../ui/return-focus";
 
 export type SheetTabsProps = {
   sheets: SheetTab[];
@@ -17,10 +18,12 @@ export const SheetTabs = ({ sheets, active, commands }: SheetTabsProps) => {
   const [renaming, setRenaming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const disabled = !commands;
+  const clickFocus = useClickFocus();
   const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
 
   return (
     <nav
+      {...clickFocus}
       aria-label={m.sheet_tabs_label()}
       className="flex h-10 shrink-0 items-center gap-1 border-t border-[var(--border)] bg-[var(--background)] px-2"
     >

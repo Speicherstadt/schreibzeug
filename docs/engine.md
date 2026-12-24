@@ -662,7 +662,7 @@ intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web 
 to the toolbar or back into the document (`focus()`, again the engine's input;
 `src/editor/regions.ts`).
 
-When the search bar, a dialog, a menu or a toolbar's panel closes, the focus goes back to where it was:
+When the search bar, a dialog, a menu, a toolbar's panel or the comments close, the focus goes back to where it was:
 to the element in the frame
 that had it (the engine's input, or the sheet's name box, where a reference would otherwise overwrite
 the selected cell), to a button used with the keyboard, otherwise into the document through the same
@@ -674,10 +674,10 @@ The browser does none of this for a `<dialog>` opened from the frame, and a menu
 open; the editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document
 while the search bar was open also ends up there.
 
-Most of a toolbar's buttons and its lists open nothing, so `useToolbarFocus` (same file, on the editor's
-header) gives the focus to the document after a click with the mouse; one that opens a dialog or the
-comments leaves the focus there. Without that the space bar would switch “Bold” off again and letters
-would pick another font in the list. A list left without a choice, or with the same one, keeps the focus,
+Most buttons and lists around the document open nothing, so `useClickFocus` (same file, on the editor's
+header with its toolbar and on the sheet tabs) gives the focus to the document after a click with the mouse; one that opens a dialog or the
+comments leaves the focus there. Without that the space bar would switch “Bold” off again or add another
+sheet, and letters would pick another font in the list. A list left without a choice, or with the same one, keeps the focus,
 because the browser does not tell the page that it closed.
 
 The document does not get the focus while another dialog is still open over it (the engine takes keys

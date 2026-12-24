@@ -10,7 +10,6 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { toolbarItems } from "./roving-toolbar";
 
 type FocusDocument = () => void;
 
@@ -132,13 +131,17 @@ export const useReturnFocus = (open: boolean) => {
   }, [open, focusDocument]);
 };
 
+/** Was ein Knopf aufklappt, und Dialoge: Sie geben den Fokus selbst zurück (`useReturnFocus`). */
+const OPENED = '[role="menu"], [data-panel], [role="dialog"], dialog';
+
 /**
- * Ein Knopf oder eine Liste in einer Werkzeugleiste, mit der Maus bedient, gibt den Fokus ins
- * Dokument: Sonst schaltete die Leertaste beim Weitertippen „Fett“ wieder aus, und Buchstaben
- * wählten in der Liste eine andere Schriftart. Mit der Tastatur bleibt er, wo er ist. Die Handler
- * gehören an das Element um die Leisten; was ein Knopf aufklappt, hat `useReturnFocus`.
+ * Ein Knopf oder eine Liste rund um das Dokument (Kopfzeile, Werkzeugleiste, Blattleiste), mit der
+ * Maus bedient, gibt den Fokus ins Dokument: Sonst schaltete die Leertaste beim Weitertippen „Fett“
+ * wieder aus oder legte noch ein Blatt an, und Buchstaben wählten in der Liste eine andere
+ * Schriftart. Mit der Tastatur bleibt er, wo er ist. Die Handler gehören an das Element um die
+ * Knöpfe.
  */
-export const useToolbarFocus = () => {
+export const useClickFocus = () => {
   const focusDocument = useContext(DocumentFocus);
   const pointed = useRef<EventTarget | null>(null);
   const leave = (control: HTMLElement) =>
@@ -158,8 +161,7 @@ export const useToolbarFocus = () => {
       // Ohne Zeiger, also von der Tastatur oder einem Screenreader, ist `detail` 0 (wie in menu-bar.tsx).
       if (detail === 0) return;
       const button = target instanceof Element ? target.closest("button") : null;
-      const toolbar = button?.closest<HTMLElement>('[role="toolbar"]');
-      if (button && toolbar && toolbarItems(toolbar).includes(button)) leave(button);
+      if (button && !button.closest(OPENED)) leave(button);
     },
     onChange: ({ target }: ChangeEvent<HTMLElement>) => {
       if (target instanceof HTMLSelectElement && target === pointed.current) leave(target);

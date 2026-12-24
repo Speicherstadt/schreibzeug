@@ -1,7 +1,7 @@
 import { act, useEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DocumentFocusProvider, useDocumentFocus, useReturnFocus, useToolbarFocus } from "./return-focus";
+import { DocumentFocusProvider, useClickFocus, useDocumentFocus, useReturnFocus } from "./return-focus";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -180,15 +180,15 @@ describe("useReturnFocus", () => {
 });
 
 const Bar = () => (
-  <div {...useToolbarFocus()}>
-    <div role="toolbar">
-      <button type="button">Fett</button>
+  <div {...useClickFocus()}>
+    <button type="button">Fett</button>
+    <div data-panel>
+      <button type="button">Rot</button>
     </div>
-    <button type="button">Speichern</button>
   </div>
 );
 
-describe("useToolbarFocus", () => {
+describe("useClickFocus", () => {
   const focusDocument = vi.fn();
   const press = async (name: string, by: "mouse" | "key") => {
     focusDocument.mockClear();
@@ -213,8 +213,8 @@ describe("useToolbarFocus", () => {
     expect(focusDocument).not.toHaveBeenCalled();
   });
 
-  it("leaves buttons outside a toolbar alone, and the on-screen keyboard closed", async () => {
-    await press("Speichern", "mouse");
+  it("leaves what a button opened alone, and the on-screen keyboard closed", async () => {
+    await press("Rot", "mouse");
     expect(focusDocument).not.toHaveBeenCalled();
     vi.spyOn(window, "matchMedia").mockImplementation(
       (query) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList,
