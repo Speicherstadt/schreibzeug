@@ -6,6 +6,7 @@ import {
   type SavedDocument,
 } from "@schreibzeug/editor-core";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { failureText } from "../api/client";
 import { m } from "../paraglide/messages";
 
 /** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
@@ -94,8 +95,12 @@ export const useDocumentSave = <S extends CoreState>(
       editor.markSaved(saved);
       return true;
     } catch (error) {
+      // Verbindet er nicht mehr neu, steht der Rest nur in diesem Tab: Neu geladen wäre er weg.
+      const cutOff = error instanceof TypeError && editor.store.get().document.ended;
       setFailure(
-        m.use_document_save_not_saved({ reason: error instanceof Error ? error.message : String(error) }),
+        cutOff
+          ? m.use_document_save_unreachable()
+          : m.use_document_save_not_saved({ reason: failureText(error) }),
       );
       return false;
     }

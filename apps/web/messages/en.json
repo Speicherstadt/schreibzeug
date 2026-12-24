@@ -1028,6 +1028,7 @@
   "use_comments_panel_label": "Comments",
   "use_document_save_engine_failed": "Something went wrong in the editor. Reload the file and try again.",
   "use_document_save_not_saved": "Not saved: {reason}",
+  "use_document_save_unreachable": "Not saved: no connection. Download a copy, then reload the page.",
   "use_file_actions_create_open": "Create and open",
   "use_insert_image_failed": "Couldn't insert the image: {reason}",
   "use_links_not_here": "A link can't be inserted here.",

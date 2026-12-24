@@ -1028,6 +1028,7 @@
   "use_comments_panel_label": "Kommentare",
   "use_document_save_engine_failed": "Im Editor ist ein Fehler aufgetreten. Lade die Datei neu, dann geht es wieder.",
   "use_document_save_not_saved": "Nicht gespeichert: {reason}",
+  "use_document_save_unreachable": "Nicht gespeichert: keine Verbindung. Lade eine Kopie herunter, dann die Seite neu.",
   "use_file_actions_create_open": "Anlegen und öffnen",
   "use_insert_image_failed": "Das Bild konnte nicht eingefügt werden: {reason}",
   "use_links_not_here": "Hier kann kein Link eingefügt werden.",

@@ -10,7 +10,7 @@ export type SocketLike = {
   close: () => void;
   onopen: (() => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
-  onclose: (() => void) | null;
+  onclose: ((event?: { code: number }) => void) | null;
 };
 
 export type CreateSocket = (url: string) => SocketLike;
@@ -18,9 +18,12 @@ export type CreateSocket = (url: string) => SocketLike;
 export type ChannelListener = {
   open: () => void;
   message: (json: string) => void;
-  /** The connection dropped; a reconnect follows. */
+  /** The connection dropped; it tries to reconnect until `open` or `restarted`. */
   lost: () => void;
-  /** The relay started a new session at another version: the document must be opened again. */
+  /**
+   * Das Dokument muss neu geöffnet werden: Das Relay begann eine neue Sitzung an einer anderen Version,
+   * schickte diese Verbindung für immer weg oder blieb unerreichbar.
+   */
   restarted: () => void;
 };
 
@@ -62,6 +65,18 @@ const isOwnMessage = (json: string): boolean => {
   return typeof type === "string" && type.startsWith("schreibzeug:");
 };
 
+/**
+ * So viele Versuche in Folge, wieder in eine Sitzung zu kommen, gut eineinhalb Minuten: Ein Update
+ * startet den Server neu, und der Container braucht dafür länger als ein paar Sekunden.
+ */
+const RECONNECT_ATTEMPTS = 20;
+
+/**
+ * Damit schließt das Relay für immer (apps/server collab/limits.ts SOCKET_CLOSE): Anmeldung beendet,
+ * Zugriff entzogen, Datei nicht gefunden.
+ */
+const FINAL_CODES: ReadonlySet<number | undefined> = new Set([4401, 4403, 4404]);
+
 /** Waits between reconnects, growing to a few seconds. */
 export const reconnectDelay = (attempt: number): number => Math.min(500 * 2 ** attempt, 5_000);
 
@@ -75,7 +90,7 @@ const sessionStart = (json: string): SessionStart | null => {
 
 export type JoinOptions = {
   createSocket?: CreateSocket;
-  /** Gives up after this many failed reconnects in a row. */
+  /** Gives up joining after this many failed attempts; once in a session: RECONNECT_ATTEMPTS. */
   maxAttempts?: number;
   setTimer?: (run: () => void, ms: number) => void;
 };
@@ -88,7 +103,7 @@ export const joinSession = (
   url: string,
   {
     createSocket = (target) => new WebSocket(target) as unknown as SocketLike,
-    maxAttempts = 20,
+    maxAttempts = RECONNECT_ATTEMPTS,
     setTimer = (run, ms) => setTimeout(run, ms),
   }: JoinOptions = {},
 ): Promise<CollabChannel> =>
@@ -150,7 +165,7 @@ export const joinSession = (
         if (listener) deliver(data);
         else pending.push(data);
       };
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         const wasOpen = open;
         open = false;
         if (closed) return;
@@ -159,7 +174,10 @@ export const joinSession = (
           return;
         }
         if (wasOpen) listener?.lost();
-        if (attempt >= maxAttempts) return;
+        if (attempt >= RECONNECT_ATTEMPTS || (baseVersion !== null && FINAL_CODES.has(event?.code))) {
+          listener?.restarted();
+          return;
+        }
         setTimer(connect, reconnectDelay(attempt));
         attempt += 1;
       };

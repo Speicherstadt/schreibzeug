@@ -141,7 +141,11 @@ foreign text cursor only while you are in a text box yourself
 
 ## Losing the connection { #losing-the-connection }
 
-The channel reconnects on its own, with a growing pause of up to five seconds. While the
+The channel reconnects on its own, with a growing pause of up to five seconds, 20 times in a row, so
+for a good minute and a half (`RECONNECT_ATTEMPTS` in `packages/editor-core/src/collab.ts`): an update
+of the server may take that long. Then it gives up, or at once if the relay closed the socket for good
+(4401, 4403, 4404), and the document has to be reopened. If something is not saved then and the server
+is still out of reach, the status line says to download a copy first: the rest is only in this tab. Opening a file gives up after three retries. While the
 connection is gone, the engine starts its `Disconnect` action and accepts no edits
 (`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Connection
 lost” until the action ends. The engine comes back with its old session ID. The relay
