@@ -51,6 +51,12 @@ click selects the field to move it.
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
 
+The answers to a note are annotations of their own in the file. The engine knows a note and its answers by the
+id in `UserData`, so `src/comments.ts` hands it back with every change; without it the note would be stored again
+as an answer. Whether a note is resolved is in its `State`, on a text box, marker or shape in the `State` of its
+answers. The engine doesn't read those back and stores nothing for “reopened”; `src/pdf-notes.ts` makes up for
+both.
+
 ## Signing { #signing }
 
 “Sign” opens a dialog (`apps/web/src/editor/signature-dialog.tsx`) to draw the
