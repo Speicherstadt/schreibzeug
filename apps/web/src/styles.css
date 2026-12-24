@@ -104,19 +104,22 @@ input[type="search"]::-webkit-search-cancel-button {
 
   /*
    * Gewählt, gedrückt oder offen, sonst nur an der Fläche zu sehen. Erkannt am Zustand für Screenreader, damit es
-   * auch für neue Knöpfe gilt. Alles darin mit: Sonst behielte Text in eigener Farbe seine und wäre nicht zu lesen.
+   * auch für neue Knöpfe gilt. Was darin steht, übernimmt die Schriftfarbe, sonst wäre Text in eigener Farbe nicht
+   * zu lesen; eine eigene Fläche hat es nicht, denn `Highlight` kann durchscheinen und würde doppelt so dunkel.
    */
   [aria-pressed="true"],
   [aria-selected="true"],
   [role="menubar"] [aria-expanded="true"],
   label:has(> input[type="radio"].sr-only:checked) {
-    &,
-    & * {
-      forced-color-adjust: none;
-      background-color: Highlight;
-      color: HighlightText;
-    }
+    forced-color-adjust: none;
     border-color: Highlight;
     outline-color: CanvasText;
+    background-color: Highlight;
+    color: HighlightText;
+
+    & * {
+      background-color: transparent;
+      color: inherit;
+    }
   }
 }

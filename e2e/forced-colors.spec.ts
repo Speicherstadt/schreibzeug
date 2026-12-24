@@ -116,10 +116,13 @@ test("the chosen template can be told, its description included", async ({ page 
   const card = (name: RegExp) => page.locator("label").filter({ has: page.getByRole("radio", { name }) });
   await page.getByRole("radio", { name: /^Rechnung/ }).check({ force: true });
   await expectTold(page, card(/^Rechnung/), card(/^Brief/));
-  // Was in der Karte steht, hat dieselben Farben wie sie.
-  const { surface, color } = await paintOf(card(/^Rechnung/));
+  // Was in der Karte steht, hat ihre Schriftfarbe und keine eigene Fläche.
+  const { color } = await paintOf(card(/^Rechnung/));
   const inside = card(/^Rechnung/).locator("span");
-  for (const each of await inside.all()) expect(await paintOf(each)).toMatchObject({ surface, color });
+  for (const each of await inside.all()) {
+    await expect(each).toHaveCSS("color", color);
+    await expect(each).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  }
 });
 
 test("the comment at the cursor can be told", async ({ page }, testInfo) => {

@@ -87,7 +87,9 @@ surface they appear on, light and dark, the desktop app's start page included, a
 
 `e2e/field-errors.spec.ts` checks in three dialogs that an invalid field is described by its message, so
 that it is read out again on coming back to the field, and that main buttons and the current place in the
-navigation have a visible edge in forced colours (the contrast mode of the system).
+navigation have a visible edge in forced colours (the contrast mode of the system). `e2e/forced-colors.spec.ts`
+checks there that what is chosen, pressed or open can be told from the rest and that the colours of the
+palette stay.
 
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
