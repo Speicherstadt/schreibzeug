@@ -98,11 +98,19 @@ const withListRefresh = (commands: TextCommands, refreshList: () => void): TextC
   toggleList: (kind) => commands.toggleList(kind).then(refreshList),
 });
 
-/** A new table is as wide as the text (word/Editor/Document.js controller_AddInlineTable): on the page, not on the screen. */
-const withPageWidth = (api: WordEngineApi, commands: TextCommands): TextCommands => ({
-  ...commands,
-  insertTable: (columns, rows) => onPages(api, () => commands.insertTable(columns, rows)),
-});
+const wordCommands = (
+  win: WordWindow,
+  api: WordEngineApi,
+  state: () => EditorState,
+  refreshList: () => void,
+): TextCommands => {
+  const commands = createTextCommands(api, state, win.AscCommon, createEngineColor(win.Asc.asc_CColor));
+  return {
+    ...withListRefresh(commands, refreshList),
+    // As wide as the text (word/Editor/Document.js controller_AddInlineTable): on the page, not on the screen.
+    insertTable: (columns, rows) => onPages(api, () => commands.insertTable(columns, rows)),
+  };
+};
 
 /**
  * SetPaintFormat sets the painter without telling (word/api.js); the engine reports only that it
@@ -275,13 +283,7 @@ const wordBinding: EditorBinding<
       mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options)),
       insert: createInsertCommands(api, win.Asc, () => new win.Asc.CTableOfContentsPr(), focusEngine),
       layout: createLayoutCommands(api, () => new win.Asc.CDocumentSectionProps(), layoutConstants),
-      commands: withPageWidth(
-        api,
-        withListRefresh(
-          createTextCommands(api, store.get, win.AscCommon, createEngineColor(win.Asc.asc_CColor)),
-          refreshList,
-        ),
-      ),
+      commands: wordCommands(win, api, store.get, refreshList),
       comments: createCommentCommands(
         api,
         () => store.get().comments,
