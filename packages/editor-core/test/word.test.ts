@@ -37,10 +37,10 @@ const optionsWith = (convert: Convert, extra: Partial<Parameters<typeof openWord
   ...extra,
 });
 
-/** Lets the conversion promise settle, so the engine API exists. */
 /** An asc_CSelectedObject of the given c_oAscTypeSelectElement type. */
 const selected = (type: number) => ({ asc_getObjectType: () => type });
 
+/** Lets the conversion promise settle, so the engine API exists. */
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const openReady = async () => {
@@ -240,6 +240,11 @@ describe("openWordDocument", () => {
     expect(editor.store.get().spelling.misspelled).toBeNull();
     editor.spelling.setEnabled(false);
     expect(editor.store.get().spelling.enabled).toBe(false);
+  });
+
+  it("fills the engine's shortcut table once the document is shown, as web-apps does", async () => {
+    const { engine } = await openReady();
+    expect(engine.api().calls.filter(([name]) => name === "asc_resetAllShortcutTypes")).toHaveLength(1);
   });
 
   it("leaves spelling unchecked when switched off", async () => {

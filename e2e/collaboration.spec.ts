@@ -288,8 +288,6 @@ test("two people edit different parts of one slide", async ({ page, browser }, t
   /**
    * Klickt in ein Textfeld der gezeigten Folie (bei einem Anteil ihrer Höhe) und ersetzt seine eine
    * Zeile. Jeder Schritt wartet auf die Engine: Feld in Bearbeitung, Zeile markiert, Text drin.
-   * Pos1 und Umschalt+Ende markieren die Zeile; Strg+A tut in einer Folie nichts, weil die Tabelle
-   * der Tastenkürzel der Engine dort leer ist (#200).
    */
   const replaceText = async (who: Page, heightShare: number, text: string) => {
     await who.bringToFront();
@@ -298,8 +296,7 @@ test("two people edit different parts of one slide", async ({ page, browser }, t
     if (!box) throw new Error("The engine frame is not visible.");
     await frame.click({ position: { x: 260 + (box.width - 260) / 2, y: box.height * heightShare } });
     await expect.poll(() => textBoxState(who)).not.toBeNull();
-    await who.keyboard.press("Home");
-    await who.keyboard.press("Shift+End");
+    await who.keyboard.press("Control+A");
     await expect
       .poll(async () => {
         const state = await textBoxState(who);
