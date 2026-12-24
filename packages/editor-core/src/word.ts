@@ -16,7 +16,7 @@ import {
 } from "./document";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
-import { stateEvents } from "./events";
+import { stateEvents, toFontSize } from "./events";
 import { createHeaderFooterCommands, type HeaderFooterCommands } from "./header-footer";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
 import { createLinkCommands, type HyperlinkProps, type LinkCommands, readLink } from "./links";
@@ -194,11 +194,10 @@ const wordBinding: EditorBinding<
   reduce: (state, event) => reduceEditorState(state, event as EditorEvent),
   events: (win, api) => ({
     ...stateEvents(win.AscCommon, win.Asc.c_oAscAsyncAction.Disconnect),
-    asc_onFontSize: (value) => {
-      if (!Number.isFinite(value)) return null;
-      const size = documentFontSize(win.AscWord.ParaRun, api.WordControl.m_oLogicDocument, value);
-      return size === null ? null : { type: "fontSize", value: size };
-    },
+    asc_onFontSize: (value) => ({
+      type: "fontSize",
+      value: documentFontSize(win.AscWord.ParaRun, api.WordControl.m_oLogicDocument, toFontSize(value)),
+    }),
   }),
   setup: ({ win, api, store, dispatch, options }) => {
     const focusEngine = () => {

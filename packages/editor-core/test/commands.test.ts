@@ -97,7 +97,9 @@ describe("createTextCommands", () => {
   });
 
   it("leaves the step to the engine when several font sizes are selected", () => {
-    const { commands, calls } = setup(reduceEditorState(initialEditorState, { type: "fontSize", value: null }));
+    const { commands, calls } = setup(
+      reduceEditorState(initialEditorState, { type: "fontSize", value: null }),
+    );
     commands.changeFontSize("larger");
     expect(lastCall(calls)).toEqual(["FontSizeIn"]);
     commands.changeFontSize("smaller");

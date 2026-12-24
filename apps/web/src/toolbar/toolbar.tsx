@@ -80,7 +80,6 @@ export const Toolbar = ({
 }: ToolbarProps) => {
   const disabled = !commands || state.status !== "ready";
   const { text, paragraph, catalog, document } = state;
-  const fontSize = text.fontSize ?? 11;
   const run = (command: (commands: TextCommands) => void) => () => commands && command(commands);
 
   const marks: Toggle[] = [
@@ -158,7 +157,7 @@ export const Toolbar = ({
           variant="ghost"
           aria-label={m.toolbar_font_smaller()}
           disabled={disabled}
-          onClick={run((c) => c.setFontSize(fontSize - 1))}
+          onClick={run((c) => c.changeFontSize("smaller"))}
         >
           <Minus size={14} />
         </Button>
@@ -169,7 +168,7 @@ export const Toolbar = ({
           variant="ghost"
           aria-label={m.toolbar_font_larger()}
           disabled={disabled}
-          onClick={run((c) => c.setFontSize(fontSize + 1))}
+          onClick={run((c) => c.changeFontSize("larger"))}
         >
           <Plus size={14} />
         </Button>

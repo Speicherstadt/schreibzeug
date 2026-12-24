@@ -48,8 +48,9 @@ const twoSizes = () => {
 const storedSizes = async (page: Page) => {
   await save(page);
   const xml = await storedXml(page, openFileId(page));
-  return [...xml.matchAll(/<w:r>\s*<w:rPr>(?:(?!<\/w:rPr>).)*<w:sz w:val="(\d+)"/g)].map(
-    ([, half]) => Number(half) / 2,
+  // Hinter jeden Text setzt die Engine einen leeren Lauf; er zählt nicht.
+  return [...xml.matchAll(/<w:r><w:rPr>((?:(?!<\/w:rPr>).)*)<\/w:rPr><w:t/g)].map(
+    ([, properties]) => Number(/<w:sz w:val="(\d+)"/.exec(properties ?? "")?.[1]) / 2,
   );
 };
 

@@ -99,7 +99,7 @@ const sizeAtCursor = (document: LaidOutDocument): number | null => {
 export const documentFontSize = (
   { prototype }: RunClass,
   document: LaidOutDocument,
-  shown: number,
+  shown: number | null,
 ): number | null => {
   if (!document.Layout.IsReadMode()) return shown;
   const keptForView = prototype.Get_CompiledPr;

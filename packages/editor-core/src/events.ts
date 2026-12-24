@@ -83,6 +83,10 @@ export const coreEvents = (disconnectAction: number): Translators<CommonEventArg
   asc_onError: (id) => (id === EDITING_ERROR ? { type: "failed" } : null),
 });
 
+/** null where the selection has several: the text engine then tells undefined, the presentation engine "". */
+export const toFontSize = (told: number | string | undefined): number | null =>
+  typeof told === "number" && Number.isFinite(told) ? told : null;
+
 /** Character formatting, the fonts and the history, told the same by the text and the presentation engine. */
 export const textEvents = (
   constants: AlignConstants & BaselineConstants,
@@ -96,7 +100,7 @@ export const textEvents = (
     type: "fonts",
     value: uniqueSorted(fonts.map((font) => font.asc_getFontName())),
   }),
-  asc_onFontSize: (value) => (Number.isFinite(value) ? { type: "fontSize", value } : null),
+  asc_onFontSize: (value) => ({ type: "fontSize", value: toFontSize(value) }),
   asc_onFontFamily: (family) => ({ type: "fontName", value: family?.asc_getName() || null }),
   asc_onPrAlign: (value) => ({ type: "align", value: toAlign(value, constants) }),
   asc_onSetSearchCurrent: (current, total) => ({ type: "searchCurrent", current, total }),

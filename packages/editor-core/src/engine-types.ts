@@ -88,7 +88,8 @@ export type TextEventArgs = CommonEventArgs & {
   asc_onStrikeout: [isStrikeout: boolean];
   /** sync_TextColor */
   asc_onTextColor: [color: EngineColor];
-  asc_onFontSize: [size: number];
+  /** Without a number when several sizes are selected: undefined (word/api.js) or "" (slide/api.js UpdateTextPr). */
+  asc_onFontSize: [size: number | string | undefined];
   asc_onFontFamily: [family: { asc_getName(): string | null }];
   asc_onPrAlign: [align: number];
   asc_onCanUndo: [canUndo: boolean];
@@ -318,6 +319,9 @@ export interface CharacterApi {
   put_TextPrUnderline(value: boolean): void;
   put_TextPrStrikeout(value: boolean): void;
   put_TextPrFontSize(size: number): void;
+  /** One step larger or smaller for every size in the selection, 11, 12, 14 … (word/Editor/Run.js FontSize_IncreaseDecreaseValue). */
+  FontSizeIn(): void;
+  FontSizeOut(): void;
   put_TextPrFontName(name: string): void;
   put_TextColor(color: EngineColor): void;
   put_PrAlign(align: number): void;
