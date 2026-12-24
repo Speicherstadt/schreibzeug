@@ -13,7 +13,7 @@ import {
 /** Die Blattleiste auf einem schmalen Handy: Das Blatt, das man sieht, steht auch im Bild. */
 test.use({ viewport: { width: 360, height: 740 } });
 
-// 95 %: `scrollIntoView` lässt einen Bruchteil eines Pixels abgeschnitten.
+// 95 %: Am Ende der Leiste bleibt vom gerundeten Scrollen ein Bruchteil eines Pixels übrig.
 test("the tab of the sheet shown is in view, after adding one and after opening", async ({
   page,
 }, testInfo) => {

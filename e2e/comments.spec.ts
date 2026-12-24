@@ -100,7 +100,7 @@ for (const { name, menu, entry, goToLabel, position, here } of [
     name: "vortrag.pptx",
     menu: "Einfügen",
     entry: "Kommentar",
-    goToLabel: "Zur Folie",
+    goToLabel: "Zur Folie springen",
     position: "slide-position",
     here: "Folie 1 von 3",
   },
@@ -108,7 +108,7 @@ for (const { name, menu, entry, goToLabel, position, here } of [
     name: "formular.pdf",
     menu: "Kommentieren",
     entry: "Notiz",
-    goToLabel: "Zur Seite",
+    goToLabel: "Zur Seite springen",
     position: "pdf-position",
     here: "Seite 1 von 2",
   },
@@ -135,6 +135,7 @@ for (const { name, menu, entry, goToLabel, position, here } of [
     await page.getByRole("complementary").getByRole("textbox").fill("Hier");
     await page.keyboard.press("Control+Enter");
     await expect(card).toContainText("Hier");
+    await expect(goTo).toHaveAccessibleDescription("Hier");
     await expect(page.getByTestId(position)).toHaveText(here);
 
     await moveAway();
@@ -177,7 +178,7 @@ test("an empty sheet says that it has no comments, though another sheet has some
   await expect(panel.getByRole("article")).toHaveCount(1);
 
   await page.getByRole("tab").last().click();
-  await expect(panel.getByText("Keine Kommentare auf diesem Blatt.", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Keine Kommentare auf diesem Blatt. Wähle eine Zelle")).toBeVisible();
   await page.getByRole("tab").first().click();
   await expect(panel.getByRole("article")).toHaveCount(1);
 });
