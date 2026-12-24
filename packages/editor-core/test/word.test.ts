@@ -128,6 +128,19 @@ describe("openWordDocument in a shared session", () => {
     expect((await editor.save()).session).toEqual({ baseVersion: 1, index: 2, key: "key-1", cuts: 1 });
   });
 
+  it("saves once after the relay sent it away, also when the log was cut since", async () => {
+    // Der Relay nennt dann -1 (session.ts markSaved); die Kopie weicht ab, noch einmal hilft nicht.
+    const { relay, editor } = await openShared();
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 2 });
+    relay.relay({ type: "error", description: "Restore error. Document modified.", code: 4004 });
+    expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+    const saved = await editor.save();
+    expect(saved.session).toEqual({ baseVersion: 1, index: 2, key: "key-1", cuts: 0 });
+    editor.markSaved(saved);
+    relay.relay({ type: "schreibzeug:saved", index: -1, length: 3, cuts: 1 });
+    expect(hasUnsavedChanges(editor.store.get())).toBe(false);
+  });
+
   it("turns on fast co-editing once the document is shown, as web-apps does", async () => {
     const { engine } = await openShared();
     expect(engine.api().calls).toEqual(

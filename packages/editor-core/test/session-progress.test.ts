@@ -109,6 +109,33 @@ describe("a log that gets shorter", () => {
   });
 });
 
+/*
+ * Nach einem abgelehnten Wiederverbinden (4004) wendet die Engine nichts mehr an, die Verbindung bleibt
+ * aber offen (sdkjs common/docscoapi.js `_onDrop`: `disconnect()` ohne Code trennt den Socket nicht),
+ * und das Relay schickt ihr weiter, was es allen sagt. Mitgelesen: Ben tippt, sein Netz fällt kurz
+ * aus, Anna tippt weiter.
+ */
+describe("a copy the relay has sent away", () => {
+  const typed = read([{ type: "unSaveLock", index: 0, syncChangesIndex: 6 }]);
+  const refused = { type: "error", description: "Restore error. Document modified.", code: 4004 };
+
+  it("never says it holds what others changed meanwhile", () => {
+    const sentAway = read([refused, { type: "schreibzeug:saved", index: 6, length: 13, cuts: 1 }], typed);
+    expect(sentAway).toMatchObject({ seen: 6, cuts: 0 });
+    const heard = read([{ type: "saveChanges", changes: [], syncChangesIndex: 13 }], sentAway);
+    expect(heard).toMatchObject({ seen: 6, cuts: 0 });
+  });
+
+  it("saves what no version holds yet, and nothing after that", () => {
+    const sentAway = read([refused], typed);
+    expect(autosaveDelay(sentAway, false)).toBe(AUTOSAVE_DELAY.author);
+    const stored = read([{ type: "schreibzeug:saved", index: 6, length: 13, cuts: 0 }], sentAway);
+    expect(autosaveDelay(stored, false)).toBeNull();
+    const cut = read([{ type: "schreibzeug:saved", index: -1, length: 12, cuts: 1 }], stored);
+    expect(autosaveDelay(cut, false)).toBeNull();
+  });
+});
+
 describe("autosaveDelay", () => {
   const ahead = (lastAuthor: SessionProgress["lastAuthor"]) => ({
     ...initialProgress,
