@@ -31,6 +31,10 @@ import { useDocumentSave } from "./use-document-save";
 import { useEditorChrome } from "./use-editor-chrome";
 import { useEngineEditor } from "./use-engine-editor";
 
+/** Der Filter einer Spalte, neben ihrem Knopf, solange er offen ist. */
+const OpenColumnFilter = ({ filter: { open, close } }: { filter: ReturnType<typeof useColumnFilter> }) =>
+  open && <ColumnFilter request={open.request} x={open.x} y={open.y} onClose={close} />;
+
 /** A spreadsheet: title and menus, the toolbar above the grid (with the formula bar), the sheets below. */
 export const SheetView = ({
   file,
@@ -178,14 +182,7 @@ export const SheetView = ({
       {pivotDialog && editor && !readOnly && (
         <PivotDialog pivots={editor.pivots} onClose={() => setPivotDialog(false)} />
       )}
-      {filter.open && !readOnly && (
-        <ColumnFilter
-          request={filter.open.request}
-          x={filter.open.x}
-          y={filter.open.y}
-          onClose={filter.close}
-        />
-      )}
+      {!readOnly && <OpenColumnFilter filter={filter} />}
       {chrome.menuAt && (
         <ContextMenu
           x={chrome.menuAt.x}

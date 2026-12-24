@@ -32,6 +32,24 @@ import { useMailMerge } from "./use-mail-merge";
 import { useMobileView } from "./use-mobile-view";
 import { type WordMenuContext, wordContextMenu, wordMenus } from "./word-menus";
 
+type InsertTableDialogProps = {
+  open: boolean;
+  onClose: () => void;
+  onPick: (columns: number, rows: number) => void;
+};
+
+/** „Tabelle einfügen“: ein Klick ins Raster wählt die Größe und schließt den Dialog. */
+const InsertTableDialog = ({ open, onClose, onPick }: InsertTableDialogProps) => (
+  <Dialog open={open} title={m.word_view_insert_table()} onClose={onClose}>
+    <SizeGrid
+      onPick={({ columns, rows }) => {
+        onPick(columns, rows);
+        onClose();
+      }}
+    />
+  </Dialog>
+);
+
 /** A text document: title and menus, the toolbar above the page, comments beside it. */
 export const WordView = ({
   file,
@@ -193,18 +211,11 @@ export const WordView = ({
         />
       )}
       <LinkDialog draft={readOnly ? null : links.draft} onClose={links.close} />
-      <Dialog
+      <InsertTableDialog
         open={tableDialog && !readOnly}
-        title={m.word_view_insert_table()}
         onClose={() => setTableDialog(false)}
-      >
-        <SizeGrid
-          onPick={({ columns, rows }) => {
-            editor?.commands.insertTable(columns, rows);
-            setTableDialog(false);
-          }}
-        />
-      </Dialog>
+        onPick={(columns, rows) => editor?.commands.insertTable(columns, rows)}
+      />
     </div>
   );
 };

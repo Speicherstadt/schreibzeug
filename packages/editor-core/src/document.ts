@@ -13,9 +13,10 @@ import {
 } from "./converter";
 import { type CoreEvent, type CoreState, isCoreEvent, reduceCore } from "./core-state";
 import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } from "./csv";
+import { engineErrorHandler } from "./engine-errors";
 import type { EngineTexts } from "./engine-texts";
 import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
-import { coreEvents, EDITING_ERROR, type Translators } from "./events";
+import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
@@ -255,24 +256,6 @@ const runBuilder = (api: EngineApiBase<CommonEventArgs>, script: string): Promis
       resolve(value);
     });
   });
-
-/** common/errorCodes.js `c_oAscError.Level.Critical`: the document cannot be used. */
-const CRITICAL_ERROR_LEVEL = -1;
-
-/**
- * Nimmt beim Ausfall noch auf, was gerade getippt wird, damit die Kopie es enthält. Nur in diesem
- * Moment geht das: `sendUnhandledError` meldet den Fehler, bevor es auf „nur ansehen“ stellt
- * (common/apiBase.js), und danach verwirft die Engine die Eingabe beim Verlassen des Felds
- * (cell/view/CellEditorView.js close, pdf/src/document.js BlurActiveObject). Scheitert es, muss die
- * Engine trotzdem weiter umstellen können.
- */
-const keepInput = (endInput: () => void): void => {
-  try {
-    endInput();
-  } catch (error) {
-    console.error(error);
-  }
-};
 
 const subscribe = <Events extends CommonEventArgs, Out>(
   api: EngineApiBase<Events>,
@@ -556,10 +539,8 @@ export const openDocument = <
           resolve(opened);
         });
       });
-      base.asc_registerCallback("asc_onError", (id, level) => {
-        if (level === CRITICAL_ERROR_LEVEL) onFailure(`The engine reported error ${id}.`);
-        if (id === EDITING_ERROR) keepInput(() => binding.endInput?.(api));
-      });
+      const endInput = () => binding.endInput?.(api);
+      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput));
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document
