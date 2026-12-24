@@ -8,9 +8,9 @@ import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { formatDayTime } from "../lib/format";
 import { m } from "../paraglide/messages";
-import { Button, TOUCH_SIZE } from "../ui/button";
+import { Button } from "../ui/button";
+import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { CopyLine } from "../ui/copy-line";
-import { Dialog } from "../ui/dialog";
 import { type AccountAction, AccountRow } from "./account-row";
 
 type Chosen = { entry: ManagedAccount; action: AccountAction };
@@ -29,7 +29,7 @@ const doneText = ({ entry: { name }, action }: Chosen): string => {
  * Was erst gefragt wird: Sperren (die Person ist sofort überall abgemeldet) und die eigene
  * Admin-Rolle abgeben (danach sind diese Konten nicht mehr zu sehen).
  */
-const confirmationOf = ({ entry, action }: Chosen, self: boolean) => {
+const confirmationOf = ({ entry, action }: Chosen, self: boolean): Confirmation | null => {
   if (action.kind === "lock" && action.locked)
     return {
       title: m.accounts_section_confirm_lock_title({ name: entry.name }),
@@ -43,37 +43,6 @@ const confirmationOf = ({ entry, action }: Chosen, self: boolean) => {
       confirm: m.accounts_section_confirm_give_up(),
     };
   return null;
-};
-
-const ConfirmDialog = ({
-  chosen,
-  self,
-  onCancel,
-  onConfirm,
-}: {
-  chosen: Chosen | null;
-  self: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) => {
-  const asked = chosen && confirmationOf(chosen, self);
-  return (
-    <Dialog open={Boolean(asked)} title={asked?.title ?? ""} onClose={onCancel}>
-      {asked && (
-        <>
-          <p className="m-0 text-sm text-[var(--muted-foreground)]">{asked.text}</p>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" className={TOUCH_SIZE} onClick={onCancel}>
-              {m.common_cancel()}
-            </Button>
-            <Button variant="primary" className={TOUCH_SIZE} onClick={onConfirm}>
-              {asked.confirm}
-            </Button>
-          </div>
-        </>
-      )}
-    </Dialog>
-  );
 };
 
 /** Der Link, bis er geschlossen wird; beim Erscheinen mit dem Fokus im Feld, zum Kopieren. */
@@ -159,12 +128,12 @@ export const AccountsSection = () => {
         {said}
       </p>
       {run.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(run.error)}
         </p>
       )}
       {list.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(list.error)}
         </p>
       )}
@@ -189,8 +158,7 @@ export const AccountsSection = () => {
         </ul>
       )}
       <ConfirmDialog
-        chosen={asking}
-        self={asking?.entry.id === me.id}
+        asked={asking && confirmationOf(asking, asking.entry.id === me.id)}
         onCancel={() => setAsking(null)}
         onConfirm={() => {
           if (asking) run.mutate(asking);

@@ -17,7 +17,7 @@ export const PageMessage = ({
 }) => (
   <p
     role={tone === "error" ? "alert" : "status"}
-    className={`m-0 py-16 text-center text-sm ${tone === "error" ? "text-red-600 dark:text-red-400" : "text-[var(--muted-foreground)]"}`}
+    className={`m-0 py-16 text-center text-sm ${tone === "error" ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`}
   >
     {children}
   </p>

@@ -141,7 +141,7 @@ export type {
   Revision,
   RevisionKind,
 } from "./review";
-export { createSearchCommands, type SearchCommands, type SearchQuery } from "./search";
+export { createSearchCommands, type FindCommands, type SearchCommands, type SearchQuery } from "./search";
 export {
   AUTOSAVE_DELAY,
   autosaveDelay,

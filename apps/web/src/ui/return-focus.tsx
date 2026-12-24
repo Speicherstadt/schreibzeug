@@ -1,5 +1,8 @@
 import {
+  type ChangeEvent,
   createContext,
+  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
   type RefObject,
   useContext,
@@ -7,6 +10,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { toolbarItems } from "./roving-toolbar";
 
 type FocusDocument = () => void;
 
@@ -38,8 +42,11 @@ const hasLostFocus = () => document.activeElement === null || document.activeEle
  */
 const isHostPageFocused = () => window.parent !== window && !document.hasFocus();
 
-/** Die Engine nimmt Fokus und Tasten in ihrem Frame auch hinter einem modalen Dialog an. */
-const isBehindDialog = () => document.querySelector("dialog:modal") !== null;
+/**
+ * Ob ein modaler Dialog offen ist. Die Engine nimmt Fokus und Tasten in ihrem Frame auch dahinter an,
+ * und die Ordnerseite bekäme, was man auf den Dialog zieht (files/use-upload.ts).
+ */
+export const isBehindDialog = () => document.querySelector("dialog:modal") !== null;
 
 /** Der Finger ist der Hauptzeiger: Der Fokus im Dokument öffnete dort die Bildschirmtastatur. */
 const isTouchScreen = () => window.matchMedia("(pointer: coarse)").matches;
@@ -60,7 +67,7 @@ const focusAgain = (element: Element | null) => {
 };
 
 /**
- * Gibt den Fokus zurück, wenn etwas über dem Dokument zugeht (Dialog, Suchleiste), damit das Tippen
+ * Gibt den Fokus zurück, wenn etwas über dem Dokument zugeht (Dialog, Suchleiste, Menü), damit das Tippen
  * nicht auf der Seite landet (WCAG 2.4.3): an das Element, das ihn vorher hatte, etwa den Knopf in
  * der Werkzeugleiste, sonst ins Dokument. Das Dokument liegt in einem Frame; dorthin gibt der
  * Browser ihn nach einem <dialog> nicht zurück, und ein Menüeintrag ist dann schon weg.
@@ -73,16 +80,16 @@ const focusAgain = (element: Element | null) => {
 export const useReturnFocus = (open: boolean) => {
   const focusDocument = useContext(DocumentFocus);
   const before = useRef<Element | null>(null);
+  const clicked = useRef<HTMLButtonElement | null>(null);
   const escaped = useRef(false);
 
   // Vor jedem useEffect: Dort nimmt sich, was aufgeht, den Fokus.
   useLayoutEffect(() => {
     if (!open) return;
     const active = document.activeElement;
-    // Den Knopf merkte sich sonst auch der <dialog> und gäbe ihm den Fokus selbst zurück.
-    if (focusDocument?.current && isClickedButton(active) && !isTouchScreen()) active.blur();
-    before.current = focusedElement();
-  }, [open, focusDocument]);
+    clicked.current = isClickedButton(active) && !isTouchScreen() ? active : null;
+    before.current = clicked.current ? null : focusedElement();
+  }, [open]);
 
   // Die Suchleiste ist nicht modal: Wer zwischendurch ins Dokument geht, war zuletzt dort. Firefox
   // nennt den Frame erst nach dem `blur` als aktives Element. Escape kommt von einer richtigen
@@ -109,12 +116,16 @@ export const useReturnFocus = (open: boolean) => {
     if (!open) return;
     return () => {
       const previous = before.current;
+      const opener = clicked.current;
       const mayOpenKeyboard = isTouchScreen() && !escaped.current;
       const isInDocument = previous !== null && previous.ownerDocument !== document;
       // Erst wenn der Dialog zu ist, davor nimmt die Seite dahinter keinen Fokus an, und erst nach
       // dem Klick, der ihn schloss: Der Browser setzt den Fokus nach `pointerdown` noch einmal.
       setTimeout(() => {
-        if (!focusDocument?.current || !hasLostFocus() || isHostPageFocused()) return;
+        if (!focusDocument?.current || isHostPageFocused()) return;
+        // Ein <dialog> und ein Menü geben ihn dem Knopf selbst zurück.
+        if (opener && document.activeElement === opener) opener.blur();
+        if (!hasLostFocus()) return;
         if (!isInDocument) focusAgain(previous);
         if (!hasLostFocus() || isBehindDialog() || mayOpenKeyboard) return;
         if (isInDocument) focusAgain(previous);
@@ -122,4 +133,39 @@ export const useReturnFocus = (open: boolean) => {
       });
     };
   }, [open, focusDocument]);
+};
+
+/**
+ * Ein Knopf oder eine Liste in einer Werkzeugleiste, mit der Maus bedient, gibt den Fokus ins
+ * Dokument: Sonst schaltete die Leertaste beim Weitertippen „Fett“ wieder aus, und Buchstaben
+ * wählten in der Liste eine andere Schriftart. Mit der Tastatur bleibt er, wo er ist. Die Handler
+ * gehören an das Element um die Leisten; was ein Knopf aufklappt, hat `useReturnFocus`.
+ */
+export const useToolbarFocus = () => {
+  const focusDocument = useContext(DocumentFocus);
+  const pointed = useRef<EventTarget | null>(null);
+  const leave = (control: HTMLElement) =>
+    setTimeout(() => {
+      const isHere = document.activeElement === control || hasLostFocus();
+      if (!isHere || control.getAttribute("aria-expanded") === "true") return;
+      if (!isHostPageFocused() && !isBehindDialog() && !isTouchScreen()) focusDocument?.current?.();
+    });
+  return {
+    onPointerDownCapture: (event: PointerEvent) => {
+      pointed.current = event.target;
+    },
+    onKeyDownCapture: () => {
+      pointed.current = null;
+    },
+    onClick: ({ target, detail }: MouseEvent) => {
+      // Ohne Zeiger, also von der Tastatur oder einem Screenreader, ist `detail` 0 (wie in menu-bar.tsx).
+      if (detail === 0) return;
+      const button = target instanceof Element ? target.closest("button") : null;
+      const toolbar = button?.closest<HTMLElement>('[role="toolbar"]');
+      if (button && toolbar && toolbarItems(toolbar).includes(button)) leave(button);
+    },
+    onChange: ({ target }: ChangeEvent<HTMLElement>) => {
+      if (target instanceof HTMLSelectElement && target === pointed.current) leave(target);
+    },
+  };
 };

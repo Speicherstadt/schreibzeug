@@ -6,12 +6,9 @@ import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
 import { formatDay, isEditable } from "../lib/format";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, buttonClass } from "../ui/button";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
-
-const linkClass =
-  "inline-flex h-9 items-center justify-center rounded-md px-4 text-sm font-medium no-underline";
 
 const describe = ({ ownerName, nodeName, kind, role }: Invitation): string => {
   const values = { owner: ownerName, name: nodeName };
@@ -60,7 +57,7 @@ export const InvitePage = ({ token }: { token: string }) => {
             <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.invite_page_loading()}</p>
           )}
           {invitation.isError && (
-            <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="m-0 text-sm text-[var(--danger)]">
               {messageOf(invitation.error)}
             </p>
           )}
@@ -85,7 +82,7 @@ export const InvitePage = ({ token }: { token: string }) => {
               {m.invite_page_signed_in_as({ email: session.data.email })}
             </p>
             {accept.isError && (
-              <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+              <p role="alert" className="m-0 text-sm text-[var(--danger)]">
                 {messageOf(accept.error)}
               </p>
             )}
@@ -96,14 +93,14 @@ export const InvitePage = ({ token }: { token: string }) => {
             <Link
               to="/login"
               search={{ redirect: back, invite: token, mode: "signUp" }}
-              className={`${linkClass} bg-[var(--primary)] text-[var(--primary-foreground)]`}
+              className={`${buttonClass("primary")} no-underline`}
             >
               {m.invite_page_sign_up()}
             </Link>
             <Link
               to="/login"
               search={{ redirect: back }}
-              className={`${linkClass} border border-[var(--border)] text-[var(--foreground)]`}
+              className={`${buttonClass("outline")} text-[var(--foreground)] no-underline`}
             >
               {m.invite_page_have_account()}
             </Link>

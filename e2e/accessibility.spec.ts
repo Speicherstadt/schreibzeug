@@ -98,6 +98,47 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
+for (const scheme of ["light", "dark"] as const) {
+  test(`the browser's own controls follow the theme (${scheme})`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/search?q=Rechnung");
+    await expect(page.getByRole("searchbox", { name: "Dateien suchen" })).toHaveValue("Rechnung");
+    const styles = await page.evaluate(() => {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      document.body.append(checkbox);
+      const { colorScheme } = getComputedStyle(document.documentElement);
+      const { accentColor, color } = getComputedStyle(checkbox);
+      const text = getComputedStyle(document.body).color;
+      checkbox.remove();
+      return { colorScheme, accentColor, color, text };
+    });
+    expect(styles.colorScheme).toBe(scheme);
+    expect(styles.accentColor).toBe(styles.text);
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`the file pages keep to WCAG 2.2 AA on a phone, too (${scheme})`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 360, height: 640 });
+    await signUp(page, credentialsFor(testInfo));
+    for (const [path, title] of [
+      ["/", "Meine Dateien"],
+      ["/recent", "Zuletzt"],
+      ["/trash", "Papierkorb"],
+      ["/settings", "Einstellungen"],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+      expect(await violations(page), path).toEqual([]);
+    }
+    // Der Name enthält, was zu sehen ist: Wer „AB“ sagt, trifft den Knopf (WCAG 2.5.3).
+    await expect(page.getByRole("button", { name: "AB, Konto", exact: true })).toBeVisible();
+  });
+}
+
 test("axe judges a dialog opened from a row as it is displayed, not as faded as the row's buttons", async ({
   page,
 }, testInfo) => {
