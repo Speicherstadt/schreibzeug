@@ -223,7 +223,6 @@ x2t reads more than the Office formats, and the file list opens these files too:
   is saved as what it is: x2t reads it into the binary format (`odt → bin`) and writes it back
   (`bin → odt`), as with a .docx (`OpenOptions.openDocument`, `OPEN_DOCUMENT_FORMAT` in
   `src/converter.ts`). “Download” returns the .odt; a spreadsheet can also be downloaded as CSV.
-  In every editor, when the file can't be made, the header says why (`src/editor/use-download.ts`).
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file
@@ -359,6 +358,7 @@ The engine takes target values, not toggles; so a toggle command first reads the
 The editor's title bar carries a menu bar like a desktop office suite (`apps/web/src/ui/menu-bar.tsx`).
 “File” and “Help” are the same in every editor (`src/editor/file-menu.ts`); the editor inserts its
 own menus in between (`src/editor/word-menus.ts`), built from the state and the commands above.
+When “Download” can't make the file, the header says why, in every editor (`src/editor/use-download.ts`).
 The entries follow the desktop editors of web-apps (`documenteditor/main` `Toolbar.js`,
 `DocumentHolder.js`); the keyboard shortcuts shown are the engine's own (`word/Editor/Shortcuts.js`).
 On a phone the document gets the space: the header is one row (back, name, the
