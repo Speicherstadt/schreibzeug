@@ -9,13 +9,14 @@ let host: HTMLDivElement;
 let root: Root;
 let present: ((from: "current" | "beginning") => Promise<void>) | null;
 
-const Show = ({ editor, running }: { editor: Parameters<typeof useSlideShow>[0]; running: boolean }) => {
-  present = useSlideShow(editor, { current: host }, running, true);
+type ShowProps = { editor: Parameters<typeof useSlideShow>[0]; running: boolean; hasSlides?: boolean };
+const Show = ({ editor, running, hasSlides = true }: ShowProps) => {
+  present = useSlideShow(editor, { current: host }, running, hasSlides);
   return null;
 };
 const editorWith = (start: () => void) => {
   const slideShow = { start: vi.fn(start), end: vi.fn(), next: vi.fn(), previous: vi.fn() };
-  return { slideShow, resize: vi.fn() };
+  return { slideShow, resize: vi.fn(), focus: vi.fn() };
 };
 
 beforeEach(() => {
@@ -45,4 +46,27 @@ it("starts in the editor's area where a frame has no full screen", async () => {
   await act(async () => root.render(<Show editor={editor} running={false} />));
   await present?.("current");
   expect(editor.slideShow.start.mock.calls).toEqual([["current"]]);
+});
+
+it("offers no start without slides", async () => {
+  await act(async () =>
+    root.render(<Show editor={editorWith(() => {})} running={false} hasSlides={false} />),
+  );
+  expect(present).toBeNull();
+});
+
+it("gives the document the focus after the show, unless it is outside the frame by then", async () => {
+  const frame = host.appendChild(document.createElement("iframe"));
+  const outside = document.body.appendChild(document.createElement("button"));
+  const editor = editorWith(() => {});
+  const show = (running: boolean) => act(async () => root.render(<Show editor={editor} running={running} />));
+  await show(false);
+  await show(true);
+  outside.focus();
+  await show(false);
+  expect(editor.focus).not.toHaveBeenCalled();
+  await show(true);
+  frame.focus();
+  await show(false);
+  expect(editor.focus).toHaveBeenCalledOnce();
 });

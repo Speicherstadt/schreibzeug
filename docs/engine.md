@@ -959,7 +959,8 @@ start; a running presentation gets the focus back. A key still held from the sta
 “Present”, does nothing until it is released, or its repeats would run through the slides. Without slides
 “Present” is disabled: the engine would return without reporting an end. A tap or click on a slide gives the
 focus to the frame's window, not to the engine's input, which would open the keyboard on a touch screen
-(`src/frame.ts`). If you may only view, you can present too.
+(`src/frame.ts`); on a phone the engine sees to that itself. After the show the document has the focus
+again, except on a touch screen. If you may only view, you can present too.
 
 ## PDFs { #pdfs }
 
@@ -1006,5 +1007,5 @@ E2E specs run the real engine in Chromium:
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
-| `e2e/presentation.spec.ts` | the presentation editor and the slide show |
+| `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |

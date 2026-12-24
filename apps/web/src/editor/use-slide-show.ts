@@ -1,7 +1,8 @@
 import type { SlideShow } from "@schreibzeug/editor-core";
 import { type RefObject, useEffect, useRef } from "react";
+import { isTouchScreen } from "../ui/return-focus";
 
-type ShowSource = { slideShow: SlideShow; resize: () => void };
+type ShowSource = { slideShow: SlideShow; resize: () => void; focus: () => void };
 
 /** Two frames: the browser has given the frame the screen's size by then. */
 const nextLayout = () =>
@@ -46,6 +47,7 @@ export const useSlideShow = (
   hasSlides: boolean,
 ) => {
   const starting = useRef(false);
+  const wasRunning = useRef(false);
 
   useEffect(() => {
     if (!editor) return;
@@ -60,6 +62,17 @@ export const useSlideShow = (
   useEffect(() => {
     if (!running && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   }, [running]);
+
+  // Nach dem Ende hat nur noch der Frame den Fokus, und die Tasten kämen nicht ins Dokument. Wer ihn
+  // inzwischen woanders hat, behält ihn.
+  useEffect(() => {
+    if (running) wasRunning.current = true;
+    else if (wasRunning.current) {
+      wasRunning.current = false;
+      const isInFrame = document.activeElement === container.current?.querySelector("iframe");
+      if (isInFrame && !isTouchScreen()) editor?.focus();
+    }
+  }, [editor, running, container]);
 
   if (!editor || !hasSlides) return null;
   return async (from: "current" | "beginning") => {
