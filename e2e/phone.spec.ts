@@ -356,6 +356,15 @@ test.describe("on a small phone (360 px)", () => {
           area,
         ).toEqual([0, 0, "BODY"]);
       }
+      // Quer passt alles in die Leiste; zurück im Hochformat ist der Punkt wieder ganz zu sehen.
+      await page.setViewportSize({ width: 740, height: 360 });
+      await page.reload();
+      await expect(page.locator('nav [aria-current="page"]')).toHaveText("Einstellungen");
+      // Erst die Schrift, sonst rückte ihr Laden den Punkt nach dem Drehen zurecht.
+      await page.evaluate(() => document.fonts.load("500 14px 'Geist Variable'"));
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+      await page.setViewportSize({ width: 360, height: 740 });
+      await expect.poll(() => cutOff(page), "nach dem Drehen").toEqual([0, 0]);
       // Ein Wechsel, der nicht über die Leiste geht: die Marke führt zurück an den Anfang.
       await page.getByRole("link", { name: /^Schreibzeug/ }).click();
       await expect(page.locator('nav [aria-current="page"]')).toHaveText("Meine Dateien");
