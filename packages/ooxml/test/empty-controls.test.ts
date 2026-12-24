@@ -2,86 +2,114 @@ import { describe, expect, it } from "vitest";
 import { fillControlsBeforeComments } from "../src/empty-controls";
 
 const paragraph = (inner = "") => `<w:p><w:pPr><w:rPr></w:rPr></w:pPr>${inner}</w:p>`;
-const control = (inner: string) =>
-  `<w:sdt><w:sdtPr><w:id w:val="78"/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
-const typed = (type: string, inner = paragraph()) =>
-  `<w:sdt><w:sdtPr><w:id w:val="79"/>${type}</w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
-const filled = (inner = "") =>
-  `<w:sdt><w:sdtPr><w:id w:val="78"/><w:showingPlcHdr/></w:sdtPr><w:sdtContent>${paragraph(`<w:r><w:t xml:space="preserve">${"\u00a0".repeat(4)}</w:t></w:r>${inner}`)}</w:sdtContent></w:sdt>`;
-const HIDDEN = '<w:r><w:rPr><w:vanish/></w:rPr><w:t xml:space="preserve"> </w:t></w:r>';
+const control = (inner: string, properties = "") =>
+  `<w:sdt><w:sdtPr><w:id w:val="78"/>${properties}</w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
 const START = '<w:commentRangeStart w:id="0"/>';
 const END = '<w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r>';
+const COMMENT = paragraph(START + END);
 const TEXT = "<w:r><w:t>Text</w:t></w:r>";
 const IMAGE = "<w:r><w:drawing></w:drawing></w:r>";
-const EMPTY = control(paragraph());
+const NOTE = '<w:r><w:footnoteReference w:id="1"/></w:r>';
+const EMPTY = control(paragraph("<w:r></w:r>"));
+
+const SPACES = `<w:r><w:t xml:space="preserve">${"\u00a0".repeat(4)}</w:t></w:r>`;
+const PLACEHOLDER = control(paragraph(`${SPACES}<w:r></w:r>`), "<w:showingPlcHdr/>");
+/** Ein Zeichen ohne Breite. */
+const MARKER = "<w:r><w:t>\u200b</w:t></w:r>";
+
+const textBox = (inner: string) =>
+  `<w:p><w:r><mc:AlternateContent><mc:Choice><w:txbxContent>${inner}</w:txbxContent></mc:Choice>` +
+  `<mc:Fallback><w:txbxContent>${inner}</w:txbxContent></mc:Fallback></mc:AlternateContent></w:r></w:p>`;
 
 describe("fillControlsBeforeComments", () => {
   it.each([
-    ["a comment that ends in it", (sdt: string) => paragraph(START + TEXT) + sdt, END],
-    ["a comment in an empty paragraph after it", (sdt: string) => sdt + paragraph(START + END), ""],
-    [
-      "a comment further on, still without text",
-      (sdt: string) => sdt + paragraph() + paragraph(START + END),
-      "",
-    ],
-  ])("puts the engine's placeholder into an empty control before %s", (_, around, inside) => {
-    expect(fillControlsBeforeComments(around(control(paragraph(inside))))).toBe(around(filled(inside)));
+    ["directly after it", COMMENT],
+    ["further on, still without text", paragraph() + COMMENT],
+  ])("puts the engine's placeholder into an empty control before a comment %s", (_, after) => {
+    expect(fillControlsBeforeComments(EMPTY + after)).toBe(PLACEHOLDER + after);
   });
 
-  it("fills only the last of several, which is enough", () => {
-    const comment = paragraph(START + END);
-    expect(fillControlsBeforeComments(EMPTY + EMPTY + comment + comment)).toBe(
-      EMPTY + filled() + comment + comment,
+  // Als Platzhalter löschte die Engine das alles, sobald jemand hineinschreibt.
+  it.each([
+    ["the end of a comment", END],
+    ["a picture", IMAGE],
+    ["text only after the comment", START + END + TEXT],
+  ])("puts a character without width into a control with %s", (_, inside) => {
+    expect(fillControlsBeforeComments(control(paragraph(inside)) + COMMENT)).toBe(
+      control(paragraph(MARKER + inside)) + COMMENT,
     );
   });
 
-  // Als Platzhalter verschwände das Bild, sobald jemand hineinschreibt.
-  it.each([
-    ["a picture", IMAGE],
-    ["text only after the comment", START + END + TEXT],
-  ])("puts a hidden space into a control with %s", (_, inside) => {
-    const after = paragraph(START + END);
-    expect(fillControlsBeforeComments(control(paragraph(inside)) + after)).toBe(
-      control(paragraph(HIDDEN + inside)) + after,
+  it("fills only the last of several, which is enough", () => {
+    expect(fillControlsBeforeComments(EMPTY + EMPTY + COMMENT + COMMENT)).toBe(
+      EMPTY + PLACEHOLDER + COMMENT + COMMENT,
     );
   });
 
   it("fills the inner one of nested controls", () => {
-    const after = paragraph(START + END);
-    expect(fillControlsBeforeComments(control(EMPTY) + after)).toBe(control(filled()) + after);
+    expect(fillControlsBeforeComments(control(EMPTY) + COMMENT)).toBe(control(PLACEHOLDER) + COMMENT);
+  });
+
+  it("fills a control in a text box, in both of its versions", () => {
+    expect(fillControlsBeforeComments(textBox(EMPTY + COMMENT))).toBe(textBox(PLACEHOLDER + COMMENT));
+    // Der Absatz um das Textfeld geht danach weiter.
+    const inline = textBox(paragraph(TEXT)).replace(/<\/w:p>$/, `${control("")}</w:p>`);
+    expect(fillControlsBeforeComments(inline + COMMENT)).toBe(inline + COMMENT);
+  });
+
+  it("says that a control is empty only once, and nowhere without properties", () => {
+    const flag = '<w:showingPlcHdr w:val="true" />';
+    expect(fillControlsBeforeComments(control(paragraph(), flag) + COMMENT)).toBe(
+      control(paragraph(SPACES), flag) + COMMENT,
+    );
+    const bare = (inner: string) => `<w:sdt><w:sdtContent>${paragraph(inner)}</w:sdtContent></w:sdt>`;
+    expect(fillControlsBeforeComments(control(paragraph(TEXT)) + bare("") + COMMENT)).toBe(
+      control(paragraph(TEXT)) + bare(MARKER) + COMMENT,
+    );
   });
 
   // Gemessen: Damit öffnet LibreOffice die Datei auch leer. Ihr Wert bleibt, wie er ist.
-  it.each([
-    "<w:date></w:date>",
-    "<w:dropDownList></w:dropDownList>",
-    "<w:comboBox></w:comboBox>",
-    "<w:picture/>",
-    "<w:docPartObj></w:docPartObj>",
-  ])("leaves a control with %s alone, and one before or in it", (type) => {
-    const after = paragraph(START + END);
-    for (const xml of [typed(type) + after, EMPTY + typed(type) + after, typed(type, EMPTY) + after])
-      expect(fillControlsBeforeComments(xml)).toBe(xml);
-    expect(fillControlsBeforeComments(typed(type) + EMPTY + after)).toBe(typed(type) + filled() + after);
-  });
-
-  it.each(['<w:lock w:val="sdtContentLocked"/>', '<w:dataBinding w:xpath="/a"/>'])(
-    "marks a control with %s as empty instead of giving it a value",
-    (property) => {
-      const xml = fillControlsBeforeComments(typed(property) + paragraph(START + END));
-      expect(xml).toContain(`${property}<w:showingPlcHdr/></w:sdtPr>`);
-      expect(fillControlsBeforeComments(xml)).toBe(xml);
+  it.each(["date", "dropDownList", "comboBox", "picture", "docPartObj", "citation", "w14:checkbox"])(
+    "leaves a control of the kind %s alone, and one before or in it",
+    (kind) => {
+      const type = kind.includes(":") ? `<${kind}/>` : `<w:${kind}/>`;
+      const typed = control(paragraph(), type);
+      for (const xml of [typed + COMMENT, EMPTY + typed + COMMENT, control(EMPTY, type) + COMMENT])
+        expect(fillControlsBeforeComments(xml)).toBe(xml);
+      expect(fillControlsBeforeComments(typed + EMPTY + COMMENT)).toBe(typed + PLACEHOLDER + COMMENT);
     },
   );
 
+  // Gemessen: LibreOffice liest das alles wie Text.
+  it.each([
+    ["text", TEXT],
+    ["a tab", "<w:r><w:tab/></w:r>"],
+    ["deleted text", "<w:del><w:r><w:delText>weg</w:delText></w:r></w:del>"],
+    ["a hyphen that keeps the line", "<w:r><w:noBreakHyphen/></w:r>"],
+    ["a footnote", NOTE],
+    ["an endnote", '<w:r><w:endnoteReference w:id="1"/></w:r>'],
+    ["a field", '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'],
+    ["a control within the line", control("")],
+  ])("changes nothing with %s in or after the control", (_, inner) => {
+    for (const xml of [control(paragraph(inner)) + COMMENT, EMPTY + paragraph(inner) + COMMENT])
+      expect(fillControlsBeforeComments(xml)).toBe(xml);
+  });
+
   it.each([
     ["no comment", EMPTY + paragraph(TEXT)],
-    ["text between them", EMPTY + paragraph(TEXT) + paragraph(START + END)],
-    ["the comment before it", paragraph(START + END) + EMPTY],
-    ["text in the control", control(paragraph(TEXT)) + paragraph(START + END)],
+    ["the comment before it", COMMENT + EMPTY],
     ["a comment that only starts after it", EMPTY + paragraph(START + TEXT + END)],
-    ["a control within a line", paragraph(control("")) + paragraph(START + END)],
+    ["a mark before a footnote, which no text may precede", control(paragraph(END + NOTE))],
   ])("changes nothing with %s", (_, xml) => {
     expect(fillControlsBeforeComments(xml)).toBe(xml);
+  });
+
+  it.each([
+    ["the placeholder", EMPTY + COMMENT],
+    ["the character without width", control(paragraph(END))],
+  ])("adds %s only once", (_, xml) => {
+    const once = fillControlsBeforeComments(xml);
+    expect(once).not.toBe(xml);
+    expect(fillControlsBeforeComments(once)).toBe(once);
   });
 });
