@@ -201,7 +201,7 @@ says how often the log had been cut ([Undo after a save](#undo-after-a-save)). T
 
 - The key is random for each session, so two sessions at the same version (one from before an
   hour idle, one after) are told apart. A session an editor can restore into,
-  at the version the previous one stored, keeps that one's key.
+  at the version the previous one stored, keeps that one's key and its number of cuts.
 - Only a save from the open session itself marks its changes as saved; a version saved without
   the header, or from another session, is from outside.
 - A save whose copy is known to be old is rejected with 409 before it stores anything, since as
