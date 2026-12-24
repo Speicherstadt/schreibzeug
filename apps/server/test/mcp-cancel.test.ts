@@ -50,11 +50,11 @@ const headersFor = (token: string | null, version: string): Record<string, strin
 const post = (body: unknown, headers: Record<string, string>) =>
   fetch(`http://localhost:${http.port}/mcp`, { method: "POST", headers, body: JSON.stringify(body) });
 
-const callFor = (fileId: string, id: unknown) => ({
+const callFor = (fileId: string, id: unknown, _meta?: object) => ({
   jsonrpc: "2.0",
   id,
   method: "tools/call",
-  params: { name: "insert_content", arguments: { id: fileId, markdown: "x" } },
+  params: { name: "insert_content", arguments: { id: fileId, markdown: "x" }, _meta },
 });
 const cancel = (requestId?: unknown) => ({
   jsonrpc: "2.0",
@@ -64,10 +64,15 @@ const cancel = (requestId?: unknown) => ({
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Anna wartet auf ihren Aufruf mit dieser Nummer; `attack` läuft, und das hat ihr Tab danach bekommen. */
-const during = async (name: string, id: unknown, attack: (token: string) => Promise<unknown>) => {
+const during = async (
+  name: string,
+  id: unknown,
+  attack: (token: string) => Promise<unknown>,
+  _meta?: object,
+) => {
   const token = await tokenFor(server, anna, "write");
   const tab = await waitingTab(anna, name);
-  const waiting = post(callFor(tab.id, id), headersFor(token, LEGACY));
+  const waiting = post(callFor(tab.id, id, _meta), headersFor(token, LEGACY));
   await expect.poll(() => tab.got).toEqual(["job"]);
   await attack(token);
   await pause(50);
@@ -76,6 +81,8 @@ const during = async (name: string, id: unknown, attack: (token: string) => Prom
   await waiting;
   return got;
 };
+
+const cancelAs = (version: string) => (token: string) => post(cancel(7), headersFor(token, version));
 
 describe("a cancellation from someone else", () => {
   it.each(["https://evil.example", "null"])(
@@ -137,5 +144,24 @@ describe("a cancellation with a strange number", () => {
       for (const requestId of strange) await post([cancel(requestId)], headersFor(token, "2025-03-26"));
     });
     expect(got).toEqual(["job"]);
+  });
+});
+
+describe("which protocol a call or a cancellation belongs to", () => {
+  const key = (name: string) => `io.modelcontextprotocol/${name}`;
+  // Erst `protocolVersion` in `_meta` macht eine Anfrage zu einer nach 2026-07-28; mit den anderen Schlüsseln
+  // allein bleibt sie für das SDK beim alten Protokoll.
+  it.each([
+    { progressToken: 7 },
+    { [key("clientInfo")]: { name: "alt", version: "1" } },
+    { [key("logLevel")]: "info" },
+  ])("takes back the job of an older client that sends %j", async (_meta) => {
+    const got = await during(`Meta ${JSON.stringify(_meta).length}`, 7, cancelAs(LEGACY), _meta);
+    expect(got).toEqual(["job", "withdraw"]);
+  });
+
+  // MCP 2026-07-28, basic/transports/streamable-http: Über HTTP sagt dort nur das Ende der Anfrage ab.
+  it("does not touch an older client's job when the cancellation comes with 2026-07-28", async () => {
+    expect(await during("Neue Absage", 7, cancelAs(MODERN))).toEqual(["job"]);
   });
 });
