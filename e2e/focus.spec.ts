@@ -12,7 +12,7 @@ import {
   upload,
 } from "./app";
 import { callTool, writeToken } from "./mcp";
-import { goTo } from "./sheet";
+import { formulaBar, goTo } from "./sheet";
 
 /**
  * Wohin der Tastaturfokus geht, wenn die Suchleiste oder ein Dialog über dem Dokument zugeht
@@ -46,6 +46,18 @@ const pickFromMenu = async (page: Page, menu: string, entry: string) => {
 
 const searchBar = (page: Page) => page.getByRole("search", { name: "Suchen und ersetzen" });
 const linkDialog = (page: Page) => page.getByRole("dialog", { name: "Link einfügen" });
+
+/** Schaltet den Filter ein und öffnet ihn an der Kopfzelle A1. */
+const openFilter = async (page: Page) => {
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  // Die Engine zeichnet den Knopf in A1 erst etwas nach dem Einschalten (spreadsheet.spec.ts).
+  const filter = page.getByRole("dialog", { name: "Filter" });
+  await expect(async () => {
+    await page.getByTestId("engine-frame").click({ position: FILTER_BUTTON });
+    await expect(filter).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+  return filter;
+};
 
 /**
  * Tippt ohne Klick weiter und sucht den Text in der gespeicherten Datei. Ein <dialog> meldet `close`
@@ -114,13 +126,7 @@ test.describe("typing goes on in the document", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(engineInput(page)).toBeFocused();
 
-    await page.getByRole("button", { name: "Filter", exact: true }).click();
-    // Die Engine zeichnet den Knopf in A1 erst etwas nach dem Einschalten (spreadsheet.spec.ts).
-    const filter = page.getByRole("dialog", { name: "Filter" });
-    await expect(async () => {
-      await page.getByTestId("engine-frame").click({ position: FILTER_BUTTON });
-      await expect(filter).toBeVisible({ timeout: 2_000 });
-    }).toPass({ timeout: 15_000 });
+    const filter = await openFilter(page);
     await page.keyboard.press("Escape");
     await expect(filter).toHaveCount(0);
     await expect(engineInput(page)).toBeFocused();
@@ -212,6 +218,97 @@ test.describe("in a narrow window", () => {
     await upload(page, helloDocx, "hello.docx");
     await openDocument(page, "hello.docx", errors);
     await page.getByTestId("engine-frame").click({ position: { x: 300, y: 210 } });
+    await page.keyboard.press("Control+f");
+    await expect(searchBar(page).getByLabel("Suchen", { exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(engineInput(page)).toBeFocused();
+  });
+});
+
+test.describe("a button clicked with the mouse does not keep the focus", () => {
+  test("typing goes on in the document after the search bar", async ({ page }, testInfo) => {
+    const fileId = await openHello(page, testInfo);
+    const bold = page.getByRole("toolbar").getByRole("button", { name: "Fett", exact: true });
+    await bold.click();
+    await expect(bold).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Control+f");
+    await expect(searchBar(page).getByLabel("Suchen", { exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(engineInput(page)).toBeFocused();
+    await page.keyboard.type("neu wort");
+    // Auf dem Knopf schaltete die Leertaste „Fett“ wieder aus.
+    await expect(bold).toHaveAttribute("aria-pressed", "true");
+    await save(page);
+    expect(await storedXml(page, fileId)).toContain("neu wort");
+  });
+
+  test("typing goes on in the document after the link dialog", async ({ page }, testInfo) => {
+    const fileId = await openHello(page, testInfo);
+    await page.getByRole("toolbar").getByRole("button", { name: "Link einfügen", exact: true }).click();
+    await linkDialog(page).getByLabel("Adresse").fill("https://example.org");
+    await linkDialog(page).getByLabel("Angezeigter Text").fill("Beispiel");
+    await linkDialog(page).getByRole("button", { name: "Einfügen", exact: true }).click();
+    await expect(engineInput(page)).toBeFocused();
+    await page.keyboard.type("neu wort");
+    await expect(linkDialog(page)).toHaveCount(0);
+    await save(page);
+    expect(await storedXml(page, fileId)).toContain("neu wort");
+  });
+});
+
+/** preise.xlsx im Editor. */
+const openPreise = async (page: Page, testInfo: TestInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, preise, "preise.xlsx");
+  await openDocument(page, "preise.xlsx", errors);
+};
+
+test("the spreadsheet's name box gets the focus back after the search, not the cell", async ({
+  page,
+}, testInfo) => {
+  await openPreise(page, testInfo);
+  await goTo(page, "A2");
+  const value = await formulaBar(page).inputValue();
+  expect(value).not.toBe("");
+  const nameBox = page.frameLocator('[data-testid="engine-frame"]').locator("#name-box");
+  await nameBox.click();
+  await page.keyboard.press("Control+f");
+  await expect(searchBar(page).getByLabel("Suchen", { exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(searchBar(page)).toHaveCount(0);
+  await expect(nameBox).toBeFocused();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("D9");
+  await page.keyboard.press("Enter");
+  await expect(nameBox).toHaveValue("D9");
+  await goTo(page, "A2");
+  await expect(formulaBar(page)).toHaveValue(value);
+});
+
+test("a click beside a column's filter leads back into the sheet", async ({ page }, testInfo) => {
+  await openPreise(page, testInfo);
+  await goTo(page, "A1");
+  await openFilter(page);
+  await page.getByTestId("editor-status").click();
+  await expect(page.getByRole("dialog", { name: "Filter" })).toHaveCount(0);
+  await expect(engineInput(page)).toBeFocused();
+});
+
+test.describe("on a tablet", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+
+  test("Escape on a hardware keyboard leads into the document, a tap does not", async ({
+    page,
+  }, testInfo) => {
+    await openHello(page, testInfo);
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+    await page.keyboard.press("Control+f");
+    await expect(searchBar(page).getByLabel("Suchen", { exact: true })).toBeFocused();
+    await searchBar(page).getByRole("button", { name: "Suche schließen" }).tap();
+    await expect(searchBar(page)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(engineInput(page)).not.toBeFocused();
     await page.keyboard.press("Control+f");
     await expect(searchBar(page).getByLabel("Suchen", { exact: true })).toBeFocused();
     await page.keyboard.press("Escape");
