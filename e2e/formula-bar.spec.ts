@@ -9,7 +9,9 @@ import {
   openDocument,
   openFileId,
   openOwnFolder,
+  save,
   signIn,
+  storedDocx,
 } from "./app";
 import { formulaBar, goTo, nameBox } from "./sheet";
 
@@ -74,6 +76,28 @@ const expectCells = async (page: Page, cells: Record<string, string>, timeout = 
     await goTo(page, reference);
     await expect(formulaBar(page), reference).toHaveValue(value, { timeout });
   }
+};
+
+/** Was die gespeicherte Datei in den Zellen des ersten Blatts hat: Formel oder Text. */
+const storedCells = async (page: Page): Promise<Record<string, string>> => {
+  await save(page);
+  const parts = unzipSync(await storedDocx(page, openFileId(page)));
+  const xml = (name: string) => strFromU8(parts[name] ?? new Uint8Array());
+  const strings = [...xml("xl/sharedStrings.xml").matchAll(/<si>([\s\S]*?)<\/si>/g)].map(([, si = ""]) =>
+    [...si.matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map(([, text]) => text).join(""),
+  );
+  const cells = [
+    ...xml("xl/worksheets/sheet1.xml").matchAll(/<c r="([A-Z]+\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g),
+  ];
+  return Object.fromEntries(
+    cells.flatMap(([, reference = "", attributes = "", inner = ""]) => {
+      const formula = inner.match(/<f[^>]*>([^<]*)<\/f>/)?.[1];
+      const value = inner.match(/<v>([^<]*)<\/v>/)?.[1];
+      if (formula !== undefined) return [[reference, `=${formula}`]];
+      if (value === undefined) return [];
+      return [[reference, attributes.includes('t="s"') ? (strings[Number(value)] ?? "") : value]];
+    }),
+  );
 };
 
 test("a click on a cell after one into the formula bar leads the typing into the cell", async ({
@@ -276,6 +300,51 @@ test("a formula that does not hold stays in the formula bar when the name box is
   await expectCells(page, { E14: "=1+2", H19: "" });
 });
 
+test("a formula that does not hold goes on in the formula bar after a click on another cell", async ({
+  page,
+}, testInfo) => {
+  await openSheet(page, testInfo);
+  await clickCell(page, "E14");
+  await formulaBar(page).click();
+  await page.keyboard.type("=1)");
+  await clickCell(page, "H19");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Backspace");
+  await typeLine(page, "+2");
+  await typeLine(page, "Danach");
+  expect(await storedCells(page)).toEqual({ E14: "=1+2", E15: "Danach" });
+});
+
+test("a mistyped reference in the name box does not cost what was typed into the cell", async ({
+  page,
+}, testInfo) => {
+  await openSheet(page, testInfo);
+  await clickCell(page, "E14");
+  await page.keyboard.type("ab");
+  await nameBox(page).click();
+  await nameBox(page).fill("H19x!");
+  await page.keyboard.press("Enter");
+  // Der Bezug wartet markiert auf den nächsten Versuch.
+  await page.keyboard.type("H19");
+  await page.keyboard.press("Enter");
+  await expect(nameBox(page)).toHaveValue("H19");
+  await typeLine(page, "cd");
+  expect(await storedCells(page)).toEqual({ E14: "ab", H19: "cd" });
+});
+
+test("after a menu closed with Escape the typing goes on in the formula bar", async ({ page }, testInfo) => {
+  await openSheet(page, testInfo);
+  await clickCell(page, "E14");
+  await formulaBar(page).click();
+  await page.keyboard.type("Hallo");
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu", { name: "Einfügen" })).toHaveCount(0);
+  await expect.poll(() => focused(page)).toBeTruthy();
+  await typeLine(page, " Welt");
+  expect(await storedCells(page)).toEqual({ E14: "Hallo Welt" });
+});
+
 test("two people use the formula bar of one spreadsheet, and each entry stays", async ({
   page,
   browser,
@@ -347,5 +416,20 @@ test.describe("on a phone", () => {
       await tapCell();
       await expect.poll(fieldWithFocus).toBeNull();
     }
+  });
+
+  test("a cell tapped into a formula in the formula bar joins it, and the typing goes on", async ({
+    page,
+  }, testInfo) => {
+    await openSheet(page, testInfo);
+    const tap = (y: number) => page.getByTestId("engine-frame").tap({ position: { x: 200, y } });
+    await tap(300);
+    await expect(nameBox(page)).toHaveValue("C14");
+    await formulaBar(page).tap();
+    await page.keyboard.type("=1+");
+    await tap(200);
+    await expect(formulaBar(page)).toHaveValue("=1+C8");
+    await typeLine(page, "+2");
+    expect(await storedCells(page)).toEqual({ C14: "=1+C8+2" });
   });
 });
