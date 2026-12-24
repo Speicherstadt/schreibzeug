@@ -284,6 +284,13 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   isDocumentModified(): boolean;
   /** common/apiBase.js, pdf/api.js: whether the engine has changes the relay did not get yet. */
   _haveChanges(): boolean;
+  /** common/apiBase.js: false while the engine sends its changes, until the relay's `unSaveLock`. */
+  readonly canSave: boolean;
+  /**
+   * common/apiBase.js: sends the changes to the relay, as the engine's own autosave does; false when
+   * it cannot right now (it is sending already, a dialog is open, a shape is being dragged).
+   */
+  asc_Save(isAutoSave: boolean): boolean;
   /** Send changes as they happen, instead of when the user saves. */
   asc_SetFastCollaborative(isOn: boolean): void;
   /** common/apiBase.js: seconds between sends of the changes; 0 sends none. */
@@ -751,6 +758,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. */
   asc_closeCellEditor(cancel?: boolean): void;
+  /** cell/api.js: whether someone is typing into a cell or the formula bar. */
+  asc_getCellEditMode(): boolean;
   /** cell/apiDefines.js c_oAscSelectionSortExpand: whether sorting should take the rows around along. */
   asc_sortCellsRangeExpand(): number;
   /** Sorts the selection, or a filtered column by its button's cell id and table name. */

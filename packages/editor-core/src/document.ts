@@ -21,6 +21,7 @@ import { createFrameSocketIO } from "./frame-socket";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
+import { sendPending } from "./send-pending";
 import { holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
 import { createStore, type Store } from "./store";
 import { type AppShortcut, createListeners, shortcutOf } from "./view";
@@ -222,6 +223,11 @@ export type EditorBinding<
    * into the original (pdf.ts). Without it the binary goes back through x2t.
    */
   saveFile?: (api: Api, options: OpenOptions, media: () => Promise<MediaFiles>) => Promise<Uint8Array>;
+  /**
+   * Before a save sends what is pending: whether the editor may send now. A cell being typed into would
+   * be closed; a PDF takes over the open field first, as saving does anyway.
+   */
+  readyToSend?: (api: Api) => boolean;
   /** The file as PDF/A with these fonts, where it is a PDF itself (pdf.ts). */
   pdfA?: (api: Api, options: OpenOptions, fonts: FontFile[], media: MediaFiles) => Promise<Uint8Array>;
 };
@@ -501,12 +507,17 @@ export const openDocument = <
       base.asc_registerCallback("asc_onDocumentModifiedChanged", readModified);
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
+      /** Whether the relay answered when the last save sent what was pending (send-pending.ts). */
+      let answered = true;
 
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
         store,
         save: async () => {
-          const held = heldBy(options.collaboration?.channel, store.get().session, api._haveChanges());
+          const channel = options.collaboration?.channel;
+          const sends = channel && store.get().document.connected && binding.readyToSend?.(api) !== false;
+          answered = !sends || (await sendPending(api, channel));
+          const held = heldBy(channel, store.get().session, api._haveChanges());
           if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
           if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };
           if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
@@ -518,7 +529,10 @@ export const openDocument = <
         markSaved: ({ seen, unsentAt }) => {
           binding.markUnchanged(api);
           dispatch({ type: "stored", seen, unsentAt });
-          readModified();
+          // Solange die Engine sendet, nennt sie sich geändert (word/api.js isDocumentModified). Schweigt
+          // das Relay, bliebe es dabei, und das Autosave legte immer wieder dieselbe Version an.
+          if (answered || api.canSave) readModified();
+          else dispatch({ type: "modified", value: false });
         },
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,

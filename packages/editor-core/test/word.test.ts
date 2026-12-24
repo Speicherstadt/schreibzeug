@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Convert } from "../src/converter";
 import { hasUnsavedChanges } from "../src/core-state";
 import { convertForEngine } from "../src/document";
+import { SEND_TIMEOUT_MS } from "../src/send-pending";
 import { openWordDocument } from "../src/word";
 import { createFakeEngine } from "./fake-engine";
 
@@ -193,6 +194,49 @@ describe("openWordDocument in a shared session", () => {
       relay.relay({ type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 });
       expect(unsaved()).toBe(false);
     });
+  });
+
+  it("lets the engine send before it saves, and names what the relay then has", async () => {
+    const { engine, relay, editor } = await openShared();
+    const api = engine.api();
+    Object.assign(api, { unsent: true, sends: true });
+    const saving = editor.save();
+    expect(api.calls).toContainEqual(["asc_Save", true]);
+    api.unsent = false;
+    api.canSave = true;
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    expect(await saving).toMatchObject({ seen: 4, session: { index: 4 } });
+    expect(await saving).not.toHaveProperty("unsentAt");
+  });
+
+  it("does not wait for a relay it has lost, nor in a document of one's own", async () => {
+    const shared = await openShared();
+    shared.engine.api().unsent = true;
+    shared.engine.api().emit("asc_onStartAction", 0, 20); // c_oAscAsyncAction.Disconnect
+    await shared.editor.save();
+    const alone = await openReady();
+    alone.engine.api().unsent = true;
+    await alone.editor.save();
+    for (const { engine } of [shared, alone])
+      expect(engine.api().calls.some(([name]) => name === "asc_Save")).toBe(false);
+  });
+
+  it("counts as saved also when the relay never answers, instead of saving again and again", async () => {
+    // Solange die Engine sendet, nennt sie sich geändert (word/api.js isDocumentModified).
+    vi.useFakeTimers();
+    try {
+      const opening = openShared();
+      await vi.advanceTimersByTimeAsync(0);
+      const { engine, editor } = await opening;
+      Object.assign(engine.api(), { unsent: true, sends: true, modified: true });
+      engine.api().emit("asc_onDocumentModifiedChanged");
+      const saving = editor.save();
+      await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS);
+      editor.markSaved(await saving);
+      expect(hasUnsavedChanges(editor.store.get())).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("turns on fast co-editing once the document is shown, as web-apps does", async () => {

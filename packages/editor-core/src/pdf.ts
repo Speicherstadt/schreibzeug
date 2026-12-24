@@ -334,6 +334,11 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),
   saveFile: savePdf,
+  // Wie `Save` des Renderers gleich danach (isTyping): Sonst käme der Wert erst nach dem Senden dazu.
+  readyToSend: (api) => {
+    api.getPDFDoc().BlurActiveObject();
+    return true;
+  },
   // The PDF with the changes made, drawn anew by x2t as PDF/A with the fonts the engine drew it with.
   pdfA: async (api, options, fonts, media) => {
     if (!options.writePdfA) throw new Error("A PDF/A needs writePdfA.");

@@ -250,6 +250,15 @@ editor waits until it is left, because saving ends the typing and the keys after
 A save requested while one is running follows it. Every save is
 a version, so a session leaves several versions behind.
 
+Before it takes the copy, a save lets the engine send what the relay does not have yet
+(`packages/editor-core/src/send-pending.ts`, with `asc_Save(true)` like the engine's own autosave) and
+waits for the `unSaveLock`. On its own the engine sends only one to two seconds after the last key; the
+version would then hold changes the log does not count yet, and the same content would be saved
+again right after. A PDF field being typed into is taken over first, as saving does anyway. The save
+does not wait if the connection is lost, if the engine cannot send right now (a dialog is open), or
+while someone is typing into a cell, which sending would close. If the relay does not answer within
+two seconds, it saves anyway.
+
 ### Undo after a save { #undo-after-a-save }
 
 As long as someone edits alone, an undo makes the log shorter: the engine sends a `deleteIndex` and
@@ -280,11 +289,11 @@ An editor loaded before the relay counted cuts sends no `cuts` and skips a messa
 count by their length, and until it is reloaded, it may save again and again after an undo, or in a
 spreadsheet not at all.
 
-The engine sends about a second after the last key (`word/api.js` `_autoSaveInner`), but a save takes
-the copy as it is. If someone types, saves and undoes within that second, the engine sends nothing and
-the relay never hears of it, while the newest version still holds the text. So a copy notes where the
-log stood if it was ahead of it (`unsentAt` in `session-progress.ts`); if the engine then has nothing
-to send and the log has not moved, the document counts as changed and is saved again.
+If a save could not wait for the engine to send ([Saving](#saving)) and someone undoes the change
+before it does, the engine sends nothing and the relay never hears of it, while the newest version
+still holds the text. So a copy notes where the log stood if it was ahead of it (`unsentAt` in
+`session-progress.ts`); if the engine then has nothing to send and the log has not moved, the document
+counts as changed and is saved again.
 
 One case is open: whoever joins in the second between an undo and the engine sending it gets the log
 with the change in it and keeps it in their copy, because the relay does not make them wait

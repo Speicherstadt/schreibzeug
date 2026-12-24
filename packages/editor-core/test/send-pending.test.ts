@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SEND_TIMEOUT_MS, sendPending } from "../src/send-pending";
+
+/** Eine Engine, die sendet wie common/apiBase.js asc_Save: Bis zum `unSaveLock` nimmt sie kein zweites an. */
+const setup = () => {
+  const observers = new Set<(json: string) => void>();
+  const api = {
+    canSave: true,
+    unsent: true,
+    refuses: false,
+    sends: 0,
+    _haveChanges: () => api.unsent,
+    asc_Save: (_isAutoSave: boolean) => {
+      if (!api.canSave || api.refuses) return false;
+      api.canSave = false;
+      api.unsent = false;
+      api.sends += 1;
+      return true;
+    },
+  };
+  const channel = {
+    observe: (observer: (json: string) => void) => {
+      observers.add(observer);
+      return () => observers.delete(observer);
+    },
+  };
+  const relay = (type: string) => {
+    for (const observer of [...observers]) observer(JSON.stringify({ type }));
+    if (type === "unSaveLock") api.canSave = true;
+  };
+  const start = () => {
+    const state = { done: false, answered: null as boolean | null };
+    void sendPending(api, channel).then((answered) => {
+      Object.assign(state, { done: true, answered });
+    });
+    return state;
+  };
+  return { api, observers, relay, start };
+};
+
+/** Lässt laufen, was schon entschieden ist. */
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+describe("sendPending", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("lässt die Engine senden und wartet, bis das Relay die Änderung hat", async () => {
+    const { api, observers, relay, start } = setup();
+    const sending = start();
+    expect(api.sends).toBe(1);
+    relay("saveLock");
+    await settle();
+    expect(sending.done).toBe(false);
+    relay("unSaveLock");
+    await settle();
+    expect(sending).toEqual({ done: true, answered: true });
+    expect(observers.size).toBe(0);
+  });
+
+  it("wartet nicht, wenn nichts offen ist", async () => {
+    const { api, start } = setup();
+    api.unsent = false;
+    const sending = start();
+    await settle();
+    expect(sending.done).toBe(true);
+    expect(api.sends).toBe(0);
+  });
+
+  it("wartet ein laufendes Senden ab und schickt den Rest hinterher", async () => {
+    const { api, relay, start } = setup();
+    api.canSave = false; // das Autosave der Engine war schneller, danach wurde weitergetippt
+    const sending = start();
+    expect(api.sends).toBe(0);
+    relay("unSaveLock");
+    await settle();
+    expect(api.sends).toBe(1);
+    expect(sending.done).toBe(false);
+    relay("unSaveLock");
+    await settle();
+    expect(sending.done).toBe(true);
+  });
+
+  it("wartet ein laufendes Senden auch ab, wenn es schon alles enthält", async () => {
+    const { api, relay, start } = setup();
+    api.asc_Save(true);
+    const sending = start();
+    await settle();
+    expect(sending.done).toBe(false);
+    relay("unSaveLock");
+    await settle();
+    expect(sending.done).toBe(true);
+    expect(api.sends).toBe(1);
+  });
+
+  it("hält niemanden auf, der dabei weitertippt", async () => {
+    const { api, relay, start } = setup();
+    const sending = start();
+    api.unsent = true;
+    relay("unSaveLock");
+    await settle();
+    expect(sending.done).toBe(true);
+    expect(api.sends).toBe(1);
+  });
+
+  it("wartet nicht auf eine Engine, die gerade nicht senden kann", async () => {
+    const { api, start } = setup();
+    api.refuses = true; // ein Dialog ist offen, eine Form wird gezogen (_saveCheck)
+    const sending = start();
+    await settle();
+    expect(sending.done).toBe(true);
+  });
+
+  it("gibt nach der Frist auf, wenn das Relay nicht antwortet", async () => {
+    const { observers, start } = setup();
+    const sending = start();
+    await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS - 1);
+    expect(sending.done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sending).toEqual({ done: true, answered: false });
+    expect(observers.size).toBe(0);
+  });
+});

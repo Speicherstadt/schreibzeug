@@ -257,6 +257,8 @@ const cellBinding: EditorBinding<
   markUnchanged: () => {},
   printCommands: cellPrintCommands,
   sheetText,
+  // Senden schlösse die Zelle (cell/api.js _prepareSave); das Autosave der Engine lässt es dann auch.
+  readyToSend: (api) => !api.asc_getCellEditMode(),
 };
 
 /** Opens an .xlsx in the spreadsheet engine of a frame mounted with kind "cell" (see document.ts). */

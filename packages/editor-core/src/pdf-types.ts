@@ -93,6 +93,8 @@ export interface PdfFile {
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
+  /** pdf/src/document.js: takes over what is typed into the open field or text box and leaves it. */
+  BlurActiveObject(): void;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
