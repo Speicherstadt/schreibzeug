@@ -22,14 +22,22 @@ const withComments = (relationships: string): string =>
       `${end.startsWith("/>") ? ">" : ""}<Relationship Id="rIdComments" Type="${COMMENTS}" Target="comments.xml"/></Relationships>`,
   );
 
-/** Alle Teile zum Packen; Bilder sind es schon, sie noch einmal zu packen kostete Sekunden. */
-const packable = (docx: Uint8Array): Zippable =>
-  Object.fromEntries(
-    Object.entries(unzipSync(docx)).map(([name, bytes]) => [
-      name,
-      name.startsWith("word/media/") ? [bytes, { level: 0 }] : bytes,
-    ]),
+/**
+ * Alle Teile zum Packen. Was sich kaum packen ließ (Fotos), bleibt ungepackt, noch ein Versuch kostete
+ * Sekunden; nicht nach dem Namen, denn ein Bild voller Nullen blähte die Datei auf das Tausendfache.
+ */
+const packable = (docx: Uint8Array): Zippable => {
+  const dense = new Set<string>();
+  const parts = unzipSync(docx, {
+    filter: ({ name, size, originalSize }) => {
+      if (size > originalSize * 0.9) dense.add(name);
+      return true;
+    },
+  });
+  return Object.fromEntries(
+    Object.entries(parts).map(([name, bytes]) => [name, dense.has(name) ? [bytes, { level: 0 }] : bytes]),
   );
+};
 
 /** Die .docx, in der jeder Teil mit Kommentarmarken word/comments.xml findet; sonst dieselben Bytes. */
 export const relateComments = (docx: Uint8Array): Uint8Array => {
@@ -46,7 +54,7 @@ export const relateComments = (docx: Uint8Array): Uint8Array => {
         const bytes = inside[name];
         return { name, xml: bytes ? strFromU8(bytes) : NO_RELATIONSHIPS };
       })
-      .filter(({ xml }) => !xml.includes(`"${COMMENTS}"`))
+      .filter(({ xml }) => !xml.includes(`Type="${COMMENTS}"`))
       .map(({ name, xml }) => [name, strToU8(withComments(xml))]);
     if (added.length === 0 || !inside["word/comments.xml"]) return docx;
     return zipSync({ ...packable(docx), ...Object.fromEntries(added) });
