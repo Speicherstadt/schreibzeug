@@ -56,7 +56,8 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
   return (
     <div className="flex flex-col gap-3">
       <ol
-        className="m-0 flex max-h-80 list-none flex-col overflow-y-auto p-0"
+        // Am Handy links breiter: Dort ragt „Ansehen“ über den Text hinaus, und die Liste schnitte es ab.
+        className="m-0 flex max-h-80 list-none flex-col overflow-y-auto p-0 max-sm:-ml-3.5 max-sm:pl-3.5"
         aria-label={m.versions_dialog_list()}
       >
         {versions.data.map((version) => {
@@ -160,12 +161,12 @@ const VersionSummary = ({
           </span>
         ))}
     </span>
-    {/* Teile ohne Umbruch in sich („1,8 KB“), umgebrochen wird zwischen ihnen. */}
+    {/* Teile ohne Umbruch in sich („1,8 KB“), umgebrochen wird zwischen ihnen; nur ein langer Name bricht auch um. */}
     <span className="flex flex-wrap gap-x-1 text-xs text-[var(--muted-foreground)]">
       {[formatDayTime(version.createdAt), authorLabel(version.author), formatSize(version.size)]
         .filter((part) => part !== null)
         .map((part, index) => (
-          <span key={part} className="whitespace-nowrap">
+          <span key={part} className="min-w-0 [overflow-wrap:anywhere]">
             {index > 0 && "· "}
             {part}
           </span>

@@ -68,7 +68,11 @@ for (const width of [360, 320])
     for (const number of [1, 2, 3]) {
       const covered = await page.locator(`[data-version="${number}"]`).evaluate((item) => {
         const controls = [...item.querySelectorAll("a, button")].map((each) => each.getBoundingClientRect());
-        return [...item.querySelectorAll("span.whitespace-nowrap")]
+        const texts = [...item.querySelectorAll(":scope > span span")].filter(
+          (text) => !text.children.length,
+        );
+        if (texts.length < 3) throw new Error("Zeitpunkt, Autor und Größe fehlen.");
+        return texts
           .filter((text) => {
             const box = text.getBoundingClientRect();
             return controls.some(
