@@ -63,12 +63,17 @@ input {
   padding: 0 0.75rem;
 }
 button {
-  /* Mit erzwungenen Farben (Kontrastmodus) sichtbar; dort fällt die Fläche weg (wie apps/web/src/ui/button.tsx). */
-  border: 1px solid transparent;
+  border: 0;
   background: var(--foreground);
   color: var(--background);
   font-weight: 500;
   cursor: pointer;
+}
+/* Mit erzwungenen Farben (Kontrastmodus) fällt die Fläche weg. Nur dort: Sonst verteilte ein Rand die Zeile neu. */
+@media (forced-colors: active) {
+  button {
+    border: 1px solid;
+  }
 }
 #error {
   color: var(--danger);

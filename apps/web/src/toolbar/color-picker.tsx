@@ -88,8 +88,8 @@ export const ColorPicker = ({ color, disabled, onPick, target = "text" }: ColorP
         <Icon size={16} />
         <span
           aria-hidden
-          className={`-mt-0.5 h-1 w-4 rounded-sm ${KEEPS_COLOR} forced-colors:outline-1 forced-colors:outline-[CanvasText]`}
-          style={{ background: color ?? (target === "text" ? "var(--foreground)" : "transparent") }}
+          className={`-mt-0.5 h-1 w-4 rounded-sm ${target === "text" ? "bg-[var(--foreground)] forced-colors:bg-[CanvasText]" : ""} ${KEEPS_COLOR} forced-colors:outline-1 forced-colors:outline-[CanvasText]`}
+          style={{ background: color ?? undefined }}
         />
       </Button>
       {open && (
