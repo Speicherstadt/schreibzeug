@@ -58,6 +58,61 @@ test("a folder that gets empty here is said once, by the focus", async ({ page }
   expect(await heard(page)).toEqual([]);
 });
 
+const area = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Bereiche" }).getByRole("link", { name, exact: true }).click();
+
+/**
+ * Lässt gelten, dass alles Geladene veraltet ist (main.tsx, `staleTime`), und die Antworten auf sich warten:
+ * Eine Liste zeigt dann zuerst, was sie von vorher weiß.
+ */
+const withOldLists = async (page: Page) => {
+  await page.route(/\/api\/(nodes|trash)/, async (route) => {
+    await new Promise((done) => setTimeout(done, 400));
+    await route.continue();
+  });
+  await page.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 60_000;
+  });
+};
+
+const trashElsewhere = async (page: Page, folderUrl: string) => {
+  const id = new URL(folderUrl).pathname.split("/").at(-1);
+  const listing = await (await page.request.get(`/api/nodes?parent=${id}`)).json();
+  const response = await page.request.post(`/api/nodes/${listing.children[0].id}/trash`);
+  expect(response.ok()).toBe(true);
+};
+
+test("a list that was empty before is not called empty when it no longer is", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, testFile("hello.docx"), "hello.docx");
+  const folderUrl = page.url();
+  await area(page, "Papierkorb");
+  await expect(page.getByTestId("node-table-empty")).toBeVisible();
+  await area(page, "Zuletzt");
+  await expect(row(page, "hello.docx")).toBeVisible();
+  await trashElsewhere(page, folderUrl);
+  await withOldLists(page);
+  await listen(page);
+  await area(page, "Papierkorb");
+  await expect(row(page, "hello.docx")).toBeVisible();
+  expect(await heard(page)).toEqual([]);
+});
+
+test("a list that became empty elsewhere is called empty", async ({ page }, testInfo) => {
+  const folder = await openOwnFolder(page, testInfo);
+  await upload(page, testFile("hello.docx"), "hello.docx");
+  const folderUrl = page.url();
+  await area(page, "Meine Dateien");
+  await expect(row(page, folder)).toBeVisible();
+  await trashElsewhere(page, folderUrl);
+  await withOldLists(page);
+  await listen(page);
+  await page.getByRole("link", { name: folder, exact: true }).click();
+  await expect(page.getByTestId("node-table-empty")).toBeVisible();
+  await expect.poll(() => heard(page)).toEqual([EMPTY]);
+});
+
 test("a menu says which of its entries are a choice", async ({ page }, testInfo) => {
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
