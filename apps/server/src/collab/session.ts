@@ -167,7 +167,8 @@ export const RESTORE_CODE = 4004;
  * session gave out that id: a session that started over (the server restarted, say) has none of
  * the changes the client's copy holds, and anyone joining it would open a different document.
  * And it works only if nobody else changed the document meanwhile: the last change by someone else must be the one the
- * client last saw (`lastOtherSaveTime`, compared in whole seconds like DocsCoServer), and the
+ * client last saw (`lastOtherSaveTime`, exactly the time this relay sent: DocsCoServer compares whole seconds and
+ * so lets in a copy that lacks a change of the same second), and the
  * blocks it held may be taken again. Then it keeps its user id and its locks; otherwise it gets an
  * error and has to open the document again (DocsCoServer.js auth, "Restore error. …").
  */
@@ -187,7 +188,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   const id = `${idOriginal}${indexUser}`;
   const lastOther = [...session.changes].reverse().find((change) => change.user !== id);
   const seen = typeof data.lastOtherSaveTime === "number" ? data.lastOtherSaveTime : 0;
-  if (lastOther && Math.trunc((seen - lastOther.time) / 1000) !== 0) {
+  if (lastOther && seen !== lastOther.time) {
     return {
       session,
       out: [self({ type: "error", description: "Restore error. Document modified.", code: RESTORE_CODE })],
