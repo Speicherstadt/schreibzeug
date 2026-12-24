@@ -21,8 +21,10 @@ Tailwind CSS v4 mit Zinc-Grundpalette in `apps/web/src/styles.css` (dort stehen 
 Farbwerte in Komponenten. Hell als Standard, Dunkelmodus über `<html data-theme="dark">` (vom System oder aus Kontext
 über `embed/bridge.tsx`). `color-scheme` und `accent-color` auf `<html>` lassen native Bedienelemente (Checkbox, Radio,
 Auswahlliste, Datumsfeld, Scrollbalken) dem Theme folgen; Komponenten setzen dafür nichts, außer den Kästchen einer
-Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler und zerstörende Aktionen nur `--danger`, keine
-`red-*`-Klassen (geprüft in `apps/web/theme.test.ts`).
+Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler, zerstörende Aktionen und
+dringende Warnungen (kaum noch Platz) nur `--danger`, für andere Warnungen, die nichts aufhalten, nur `--warning`, keine
+`red-*`- oder `amber-*`-Klassen (geprüft in `apps/web/theme.test.ts`). Die Startseite der Desktop-App
+(`apps/desktop/src/start.css`) lädt `styles.css` nicht; der Test hält ihr `--danger` gleich.
 
 | Token | Wofür |
 | --- | --- |
@@ -31,7 +33,8 @@ Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler und zerst
 | `--border` | Linien und Rahmen |
 | `--input` | Rand von Feldern, mindestens 3:1 auf `--background` und `--muted` |
 | `--primary`, `--primary-foreground` | Hauptaktion und Text darauf |
-| `--danger`, `--danger-muted` | Fehlermeldungen, ungültige Felder und zerstörende Aktionen; Fläche einer Warnung |
+| `--danger`, `--danger-muted` | Fehlermeldungen, ungültige Felder, zerstörende Aktionen und dringende Warnungen (Hinweis auf wenig Platz, Speicherbalken ab 95 %); `--danger-muted` als Fläche dieses Hinweises |
+| `--warning` | Übrige Warnungen, die nichts aufhalten, als Text und als Balken (Speicherbalken ab 80 %) |
 | `--docx` / `--docx-muted` | Dokument-Badge (`.docx`, `.odt`, Blau) |
 | `--xlsx` / `--xlsx-muted` | Tabellen-Badge (`.xlsx`, `.ods`, `.csv`, Grün) |
 | `--pptx` / `--pptx-muted` | Präsentations-Badge (`.pptx`, `.odp`, Orange) |
@@ -101,7 +104,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   geht er nur nach Escape ins Dokument, sonst ginge die Bildschirmtastatur auf; ein angetippter Knopf behält ihn.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, für Kopien auch sichtbar;
-  Fehler darunter als `role="alert"`), Ordner oben. Je Zeile höchstens ein
+  Fehler darunter als `role="alert"`, beim Scrollen oben festgehalten, höchstens `max-h-24` hoch und unter den Menüs; Kopf und Zeilen halten mit `scroll-mt-*` Abstand), Ordner oben. Je Zeile höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
   „Endgültig löschen“), damit die Zeile auf 360 px passt; unter `sm` sind
   die Knöpfe 44 px groß (`TOUCH_SIZE`). Ausgeblendet bis Hover oder Fokus nur bei `(hover: hover)`, auf
@@ -110,6 +113,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 ## Barrierefreiheit
 
 - Kontrast nach WCAG AA in Hell und Dunkel.
+- Was nur eine Hintergrundfarbe zeigt (Speicherbalken), bekommt bei erzwungenen Farben (`forced-colors:`) eine
+  Systemfarbe und, wo die Grenze zählt, einen Rand; sonst ist es dort unsichtbar.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
 - Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. Kopier-Knöpfe sind immer
