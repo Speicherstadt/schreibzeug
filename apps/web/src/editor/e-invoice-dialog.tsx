@@ -129,40 +129,40 @@ const EInvoiceForm = ({
       <Section title={m.e_invoice_dialog_invoice()}>
         <div className="grid grid-cols-6 gap-2">
           <Field
-            className="col-span-2"
+            className="col-span-3 sm:col-span-2"
             label={m.e_invoice_dialog_number()}
             value={form.number}
             onChange={(number) => set({ number })}
           />
           <Field
-            className="col-span-2"
+            className="col-span-3 sm:col-span-2"
             label={m.e_invoice_dialog_issue_date()}
             type="date"
             value={form.issueDate}
             onChange={(issueDate) => set({ issueDate })}
           />
           <Field
-            className="col-span-2"
+            className="col-span-3 sm:col-span-2"
             label={m.e_invoice_dialog_due_date()}
             type="date"
             value={form.dueDate}
             onChange={(dueDate) => set({ dueDate })}
           />
           <Field
-            className="col-span-2"
+            className="col-span-3 sm:col-span-2"
             label={m.e_invoice_dialog_service_from()}
             type="date"
             value={form.serviceFrom}
             onChange={(serviceFrom) => set({ serviceFrom })}
           />
           <Field
-            className="col-span-2"
+            className="col-span-3 sm:col-span-2"
             label={m.e_invoice_dialog_service_to()}
             type="date"
             value={form.serviceTo}
             onChange={(serviceTo) => set({ serviceTo })}
           />
-          <label className="col-span-2 flex flex-col gap-1 text-xs">
+          <label className="col-span-3 sm:col-span-2 flex flex-col gap-1 text-xs">
             <span className="text-[var(--muted-foreground)]">{m.e_invoice_dialog_vat()}</span>
             <Select
               height="sm"

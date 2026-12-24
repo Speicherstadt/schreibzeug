@@ -16,7 +16,10 @@
     "rules": {
       "preset": "recommended",
       "a11y": {
-        "noLabelWithoutControl": { "level": "error", "options": { "inputComponents": ["Select"] } }
+        "noLabelWithoutControl": {
+          "level": "error",
+          "options": { "inputComponents": ["Input", "Select", "Textarea"] }
+        }
       },
       "complexity": {
         "noExcessiveLinesPerFunction": {
