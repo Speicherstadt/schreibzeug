@@ -19,13 +19,13 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
   const show = (
     state: CoreState,
     saveFailure: string | null = null,
-    { saving = false, readOnly = false } = {},
+    { saving = false, readOnly = false, finished = false } = {},
   ) =>
     act(async () =>
       root.render(
         <EmbedProvider embed={createEmbed(undefined)}>
           <SaveStatus
-            document={documentStatusOf(state)}
+            document={documentStatusOf(state, { finished })}
             failure={null}
             saving={saving}
             saveFailure={saveFailure}
@@ -41,7 +41,7 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     await show(ready);
     expect(host.textContent).toBe("Gespeichert");
     await show(ended);
-    expect(host.textContent).toBe("Bitte neu laden: Bearbeiten beendet");
+    expect(host.textContent).toBe("Seite neu laden: Bearbeiten beendet");
     // Auch am Handy als Text, sonst bliebe dort nur ein Symbol; dort nur, was zu tun ist.
     expect(host.querySelector(".sr-only")).toBeNull();
     expect(host.querySelector(".hidden")?.textContent).toBe(": Bearbeiten beendet");
@@ -50,15 +50,19 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
   it("rät erst zum Neuladen, wenn nichts mehr zu speichern ist", async () => {
     await show({ ...ended, document: { ...ended.document, modified: true } });
     expect(host.textContent).toBe("Nicht gespeicherte Änderungen");
+    // Der Rest ist in einer Version; die Engine meldet ihn trotzdem weiter als ungesendet.
+    await show({ ...ended, document: { ...ended.document, modified: true } }, null, { finished: true });
+    expect(host.textContent).toBe("Seite neu laden: Bearbeiten beendet");
+    expect(host.querySelector("[data-modified]")?.getAttribute("data-modified")).toBe("false");
   });
 
   it("bleibt dabei, wenn danach auch der Socket zugeht, und sagt es auch beim Ansehen", async () => {
     // Nach `drop` schließt das Relay den Socket (hub.ts eject), und die Engine beginnt „Disconnect“ erneut.
     await show({ ...ended, document: { ...ended.document, connected: false } });
-    expect(host.textContent).toBe("Bitte neu laden: Bearbeiten beendet");
+    expect(host.textContent).toBe("Seite neu laden: Bearbeiten beendet");
     // Wer nur ansieht, hat nichts bearbeitet.
     await show(ended, null, { readOnly: true });
-    expect(host.textContent).toBe("Bitte neu laden: Verbindung beendet");
+    expect(host.textContent).toBe("Seite neu laden: Verbindung beendet");
     expect(host.querySelector(".hidden")?.textContent).toBe(": Verbindung beendet");
   });
 

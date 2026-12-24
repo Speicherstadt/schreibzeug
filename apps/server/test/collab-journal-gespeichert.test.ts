@@ -263,6 +263,18 @@ describe("eine verlassene Sitzung ohne Neustart", () => {
     expect(s.hub.begin(file, { ...save, index: 2 })).toBe(false);
   });
 
+  it("nimmt von einem Editor, der nicht mehr teilnimmt, nur eine Kopie an, der nichts fehlt", async () => {
+    const { file, anna, ben, save } = await savedSession();
+    s.hub.message(anna.id, { type: "close" });
+    // Ihr Rest darf noch in eine Version, solange er nichts verdrängt.
+    expect(s.hub.begin(file, { ...save, member: anna.id })).toBe(true);
+    s.hub.abandon(file);
+    s.hub.message(ben.id, change(["b2"]));
+    expect(s.hub.begin(file, { ...save, member: anna.id })).toBe(false);
+    // Wer teilnimmt, speichert auch, während die anderen weiterschreiben: Sie speichern danach selbst.
+    expect(s.hub.begin(file, { ...save, member: ben.id })).toBe(true);
+  });
+
   it("schickt einer Engine, die sich mit „close“ abmeldet, keine Änderungen mehr", async () => {
     const { file, anna, ben } = await savedSession();
     // docscoapi.js `_onDrop` → `disconnect`: Die Engine meldet sich ab, der Socket bleibt offen.

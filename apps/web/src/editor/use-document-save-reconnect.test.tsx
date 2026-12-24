@@ -2,19 +2,20 @@ import { type CoreState, initialCoreState, type OpenedDocument } from "@schreibz
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type DocumentSave, useDocumentSave } from "./use-document-save";
+import { useDocumentSave } from "./use-document-save";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const store = vi.fn();
 const editor = {
+  store: { get: () => initialCoreState },
   save: async () => ({ bytes: new Uint8Array(), seen: 0 }),
   markSaved: () => {},
 } as unknown as OpenedDocument<CoreState>;
-let saving: DocumentSave;
+let saving: ReturnType<typeof useDocumentSave>;
 
-const Probe = ({ connected }: { connected: boolean }) => {
-  const document = { ...initialCoreState.document, connected };
+const Probe = ({ connected, ...given }: { connected: boolean; modified?: boolean; ended?: boolean }) => {
+  const document = { ...initialCoreState.document, connected, ...given };
   saving = useDocumentSave(editor, { ...initialCoreState, status: "ready", document }, store);
   return null;
 };
@@ -48,5 +49,47 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
     });
     await show(true);
     expect(saving.failure).toBe("Nicht gespeichert: voll");
+  });
+});
+
+describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
+  let root: Root;
+  // Nicht gesendeter Text hält `modified` auch nach dem Speichern wahr.
+  const show = (ended: boolean, connected = true) =>
+    act(async () => root.render(<Probe connected={connected} modified ended={ended} />));
+  const wait = () => act(async () => vi.advanceTimersByTimeAsync(60_000));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    store.mockReset();
+    root = createRoot(document.createElement("div"));
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  });
+
+  it("speichert den Rest sofort und genau einmal, auch wenn der Socket schon zu ist", async () => {
+    store.mockResolvedValue(undefined);
+    await show(true, false);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(saving.finished).toBe(true);
+    await show(true);
+    await wait();
+    expect(await act(() => saving.save())).toBe(false);
+    expect(store).toHaveBeenCalledTimes(1);
+  });
+
+  it("versucht es nach einer Ablehnung nicht wieder und nennt sie weiter", async () => {
+    store.mockRejectedValue(new Error("Die gemeinsame Sitzung ist vorbei."));
+    await show(true);
+    await wait();
+    await show(true, false);
+    await show(true);
+    await wait();
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(saving.finished).toBe(false);
+    expect(saving.failure).toContain("Die gemeinsame Sitzung ist vorbei.");
   });
 });
