@@ -26,6 +26,7 @@ import {
 import { keys } from "../lib/keys";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { FOCUS_RING_ON_PRIMARY } from "../ui/focus-ring";
 import { Choice } from "./choice";
 
 const Separator = () => <span aria-hidden="true" className="mx-1.5 h-5 w-px bg-[var(--border)]" />;
@@ -71,10 +72,6 @@ export type TextToolbarProps = {
   onLink: () => void;
   onTable: () => void;
 };
-
-/** Der Rahmen um die Ansichten schneidet einen Ring außen ab, und auf der dunklen Fläche wäre er nicht zu sehen. */
-const RING_INSIDE =
-  "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[var(--primary-foreground)]";
 
 /**
  * The row above a Markdown note: it writes Markdown into the text, as typing the marks would, and
@@ -175,7 +172,7 @@ export const TextToolbar = ({
           onClick={() => onMode(entry.mode)}
           className={`h-7 border-l border-[var(--border)] px-3 text-xs first:border-l-0 ${
             mode === entry.mode
-              ? `bg-[var(--primary)] text-[var(--primary-foreground)] ${RING_INSIDE}`
+              ? `bg-[var(--primary)] text-[var(--primary-foreground)] ${FOCUS_RING_ON_PRIMARY}`
               : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
           }`}
         >
