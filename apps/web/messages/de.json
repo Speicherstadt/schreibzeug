@@ -599,6 +599,7 @@
   "comments_panel_reopen": "Wieder öffnen",
   "comments_panel_mark_resolved": "Als erledigt markieren",
   "comments_panel_resolved": "Erledigt",
+  "comments_panel_is_resolved": "Erledigt",
   "comments_panel_delete_comment": "Kommentar löschen",
   "comments_panel_reply": "Antworten",
   "comments_panel_on_selection": "Kommentar zur Auswahl",

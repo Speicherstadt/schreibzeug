@@ -86,7 +86,7 @@ const CommentCard = ({
     aria-label={m.comments_panel_comment_by({ author: comment.author || m.comments_panel_unknown() })}
     data-active={active}
     data-resolved={comment.resolved}
-    className={`flex flex-col gap-3 rounded-lg border p-3 ${active ? "border-[var(--docx)] shadow-sm" : "border-[var(--border)]"} ${comment.resolved ? "opacity-60" : ""}`}
+    className={`flex flex-col gap-3 rounded-lg border p-3 ${active ? "border-[var(--docx)] shadow-sm" : "border-[var(--border)]"}`}
   >
     {comment.quote && (
       <button
@@ -96,6 +96,12 @@ const CommentCard = ({
       >
         {comment.quote}
       </button>
+    )}
+    {comment.resolved && (
+      <p className="m-0 flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
+        <Check size={14} aria-hidden />
+        {m.comments_panel_is_resolved()}
+      </p>
     )}
     <Entry entry={comment} />
     {comment.replies.map((reply) => (
