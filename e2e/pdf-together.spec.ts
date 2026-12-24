@@ -1,31 +1,11 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
-import {
-  collectErrors,
-  credentialsFor,
-  expectEditorReady,
-  openOwnFolder,
-  save,
-  signIn,
-  storedDocx,
-  upload,
-} from "./app";
+import { collectErrors, expectEditorReady, openAs, openOwnFolder, save, storedDocx, upload } from "./app";
 import { pagePoint } from "./pdf-page";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
-
-/** A second editor of the same account on another device (collaboration.spec.ts does the same). */
-const openAs = async (browser: Browser, url: string, testInfo: TestInfo) => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const page = await context.newPage();
-  await signIn(page, credentialsFor(testInfo));
-  const errors = collectErrors(page);
-  await page.goto(url);
-  await expectEditorReady(page, errors);
-  return { page, errors };
-};
 
 /**
  * Der bisher getippte Text eines Formularfelds und ob die Engine auf eine Sperre vom Relay wartet

@@ -86,7 +86,7 @@ const CommentCard = ({
     aria-label={m.comments_panel_comment_by({ author: comment.author || m.comments_panel_unknown() })}
     data-active={active}
     data-resolved={comment.resolved}
-    className={`flex flex-col gap-3 rounded-lg border p-3 ${active ? "border-[var(--docx)] shadow-sm" : "border-[var(--border)]"}`}
+    className={`flex flex-col gap-3 rounded-lg border p-3 ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
   >
     {comment.quote && (
       <button

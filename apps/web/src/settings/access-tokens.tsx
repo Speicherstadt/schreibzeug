@@ -1,5 +1,6 @@
 import {
   type AccessToken,
+  type CreateAccessToken,
   type CreatedAccessToken,
   TOKEN_DAYS,
   type TokenScope,
@@ -53,7 +54,7 @@ const CreateForm = ({ onCreated }: { onCreated: (created: CreatedAccessToken) =>
   const [scope, setScope] = useState<TokenScope>("write");
   const [days, setDays] = useState<Days>(90);
   const create = useMutation({
-    mutationFn: () => tokens.create({ name, scope, days }),
+    mutationFn: (input: CreateAccessToken) => tokens.create(input),
     onSuccess: (created) => {
       onCreated(created);
       void queryClient.invalidateQueries({ queryKey: tokenKeys.all });
@@ -61,7 +62,7 @@ const CreateForm = ({ onCreated }: { onCreated: (created: CreatedAccessToken) =>
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    create.mutate();
+    create.mutate({ name, scope, days });
   };
   return (
     <form onSubmit={submit} className="flex flex-col gap-2">

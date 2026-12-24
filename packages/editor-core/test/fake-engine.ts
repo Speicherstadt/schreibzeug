@@ -28,6 +28,8 @@ export type FakeApi = WordEngineApi & {
   emit: <N extends WordEventName>(name: N, ...args: WordEventArgs[N]) => void;
   nativeFile: string;
   modified: boolean;
+  /** Whether the engine has changes it has not sent (common/apiBase.js _haveChanges). */
+  unsent: boolean;
   /** The numbering format at the cursor (c_oAscNumberingFormat), or null outside a list. */
   numbering: number | null;
 };
@@ -163,6 +165,7 @@ export const createFakeEngine = (): FakeEngine => {
         docInfo,
         nativeFile: "DOCY;v5;4;AAAA",
         modified: false,
+        unsent: false,
         numbering: null,
         AddImageUrl: (urls) => {
           calls.push(["AddImageUrl", urls]);
@@ -351,6 +354,7 @@ export const createFakeEngine = (): FakeEngine => {
         getFocusElement: () => input,
         setSpeechEnabled: record(calls, "setSpeechEnabled"),
         isDocumentModified: () => api.modified,
+        _haveChanges: () => api.unsent,
         asc_setSpellCheck: record(calls, "asc_setSpellCheck"),
         asc_replaceMisspelledWord: record(calls, "asc_replaceMisspelledWord"),
         asc_ignoreMisspelledWord: record(calls, "asc_ignoreMisspelledWord"),
