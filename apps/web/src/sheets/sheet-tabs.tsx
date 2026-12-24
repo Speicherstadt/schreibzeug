@@ -1,6 +1,6 @@
 import type { SheetCommands, SheetTab } from "@schreibzeug/editor-core";
 import { EllipsisVertical, Plus } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -19,6 +19,7 @@ export type SheetTabsProps = {
 export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps) => {
   const [renaming, setRenaming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const problemId = useId();
   const locked = !commands || readOnly;
   const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
 
@@ -82,8 +83,15 @@ export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps
         onRename={(name) => commands?.rename(name) ?? false}
         onClose={() => setRenaming(false)}
       />
-      <Dialog open={problem !== null} title={m.sheet_tabs_delete_title()} onClose={() => setProblem(null)}>
-        <p className="m-0 text-sm">{problem}</p>
+      <Dialog
+        open={problem !== null}
+        title={m.sheet_tabs_delete_title()}
+        describedBy={problemId}
+        onClose={() => setProblem(null)}
+      >
+        <p id={problemId} className="m-0 text-sm">
+          {problem}
+        </p>
         <div className="flex justify-end">
           <Button variant="primary" onClick={() => setProblem(null)}>
             {m.common_ok()}

@@ -19,7 +19,7 @@ export type DialogProps = {
    * Id des Textes, den ein Screenreader beim Öffnen nach dem Titel vorliest: nur für einen kurzen, wie in
    * einer Rückfrage; einen langen Inhalt läse er sonst am Stück.
    */
-  describedBy?: string;
+  describedBy?: string | undefined;
   children: ReactNode;
 };
 
