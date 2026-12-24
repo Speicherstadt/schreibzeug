@@ -71,7 +71,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Breiten `normal` (`26rem`), `wide` (`32rem`, z. B. Teilen) und `large` (`56rem`, z. B. E-Rechnung mit Tabelle).
   Beim Schließen geht der Fokus ins Dokument, mit der Tastatur geöffnet zurück auf den Knopf (`ui/return-focus.tsx`);
   das gilt auch für die Suchleiste.
-  Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“.
+  Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“;
+  gibt es vorher etwas zu wählen, steht es darin, das Umkehrbare zuerst und vorgewählt (Konto löschen,
+  `settings/delete-account-dialog.tsx`).
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
   einer Wahl geht der Fokus zurück auf den `MenuButton`.
