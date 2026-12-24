@@ -7,6 +7,7 @@ import {
   createFolder,
   downloadWithName,
   expectEditorReady,
+  openDocument,
   openOwnFolder,
   rename,
   row,
@@ -272,6 +273,119 @@ test.describe("files", () => {
     await expectEditorReady(page, errors);
     const list = await (await page.request.get(`/api/files/${fileId}/versions`)).json();
     expect(list[0]).toMatchObject({ number: 3, author: { name: "Anna Berger", token: false } });
+  });
+
+  test("a copy that fails in the editor says so each time, and goes with the next that succeeds", async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    // Ohne Trennstelle, damit ein langer Name bei 360 px umbrechen muss.
+    const name = `${"Rahmenvertrag_".repeat(8)}.docx`;
+    await rename(page, "hello.docx", name);
+    await openDocument(page, name, errors);
+    const unhandled: string[] = [];
+    page.on("pageerror", (error) => unhandled.push(error.message));
+    await page.route("**/api/files/*/copy", (route) => route.abort("connectionrefused"));
+    const copy = async () => {
+      await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Kopie erstellen" }).click();
+    };
+    await copy();
+    const failure = page.getByRole("alert");
+    await expect(failure).toHaveText(`Kopie von „${name}“ fehlgeschlagen: Der Server ist nicht erreichbar.`, {
+      timeout: 3_000,
+    });
+    // Derselbe Text noch einmal ist eine neue Meldung, sonst sagte ein Screenreader ihn nicht an.
+    await failure.evaluate((element) => element.setAttribute("data-first", ""));
+    await copy();
+    await expect(page.locator("[data-first]")).toHaveCount(0);
+    await expect(failure).toBeVisible();
+    await page.setViewportSize({ width: 360, height: 740 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.unroute("**/api/files/*/copy");
+    const opened = page.waitForEvent("popup");
+    await copy();
+    await opened;
+    await expect(failure).toHaveCount(0, { timeout: 1_000 });
+    expect(unhandled).toEqual([]);
+  });
+
+  test("a rename that fails in the editor says why each time, and no message is announced twice", async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await openDocument(page, "hello.docx", errors);
+    await page.route("**/api/files/*/copy", (route) => route.abort("connectionrefused"));
+    await page.route("**/api/nodes/*", (route) =>
+      route.request().method() === "PATCH" ? route.abort("connectionrefused") : route.fallback(),
+    );
+    // Was ein Screenreader hört: jedes neue `role="alert"` und jeder neue Text darin.
+    await page.evaluate(() => {
+      const texts = new Map<Element, string | null>();
+      const heard: string[] = [];
+      Object.assign(window, { heard });
+      new MutationObserver(() => {
+        const alerts = [...document.querySelectorAll("header [role=alert]")];
+        for (const gone of [...texts.keys()].filter((each) => !alerts.includes(each))) texts.delete(gone);
+        for (const alert of alerts) {
+          if (texts.get(alert) !== alert.textContent) heard.push(alert.textContent ?? "");
+          texts.set(alert, alert.textContent);
+        }
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+    const renameTo = async (name: string) => {
+      const title = page.getByRole("textbox", { name: "Dateiname" });
+      await title.fill(name);
+      await title.press("Enter");
+      await expect(title).toHaveValue(name);
+    };
+    const copyFailed = "Kopie von „hello.docx“ fehlgeschlagen: Der Server ist nicht erreichbar.";
+    const renameFailed = "Nicht umbenannt: Der Server ist nicht erreichbar.";
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Kopie erstellen" }).click();
+    await expect.poll(heard).toEqual([copyFailed]);
+    await renameTo("Neu");
+    await expect.poll(heard).toEqual([copyFailed, renameFailed]);
+    await renameTo("Neu");
+    await expect.poll(heard).toEqual([copyFailed, renameFailed, renameFailed]);
+    // Beide stehen da; die zum Umbenennen bleibt, bis der Name verworfen ist, und keine kommt dabei noch einmal.
+    const alerts = page.locator("header").getByRole("alert");
+    await expect(alerts).toHaveText([renameFailed, copyFailed]);
+    await expect(alerts).toHaveText([renameFailed], { timeout: 20_000 });
+    await page.getByRole("textbox", { name: "Dateiname" }).press("Escape");
+    await expect(alerts).toHaveCount(0);
+    expect(await heard()).toEqual([copyFailed, renameFailed, renameFailed]);
+    // Gelingt das Umbenennen, ist die Meldung vom Fehlversuch davor gleich fort.
+    await renameTo("Neu");
+    await expect(alerts).toHaveText([renameFailed]);
+    await page.unroute("**/api/nodes/*");
+    await page.getByRole("textbox", { name: "Dateiname" }).fill("Neu");
+    await page.getByRole("textbox", { name: "Dateiname" }).press("Enter");
+    await expect(alerts).toHaveCount(0, { timeout: 1_000 });
+  });
+
+  test("restoring in the version view is named once, and what it does is its description", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    const fileId = await row(page, "hello.docx").getAttribute("data-id");
+    const saved = await page.request.put(`/api/files/${fileId}/content`, { data: await readFile(helloDocx) });
+    expect(saved.ok()).toBe(true);
+    await page.goto(`/edit/${fileId}?version=1`);
+    const restore = page
+      .getByRole("region", { name: "Ältere Version" })
+      .getByRole("button", { name: /^Wiederherstellen/ });
+    await expect(restore).toHaveAccessibleName("Wiederherstellen");
+    await expect(restore).toHaveAccessibleDescription(
+      "Legt eine neue Version mit diesem Inhalt an; die übrigen bleiben.",
+    );
   });
 
   test("the version view says where it is, marks the shown version and finds its way out", async ({

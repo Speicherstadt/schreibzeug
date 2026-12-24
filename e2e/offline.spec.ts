@@ -451,7 +451,7 @@ test("a new name in the title that is not stored stays there with the reason, un
   await upload(page, "test-files/hello.docx", "hello.docx");
   await openDocument(page, "hello.docx", errors);
   const title = page.getByLabel("Dateiname");
-  const notice = page.getByTestId("editor-notice");
+  const notice = page.locator("header").getByRole("alert");
   const backOnline = await loseServer(page);
   await title.fill("Angebot 2026");
   await title.press("Enter");

@@ -13,7 +13,10 @@ export type FileTitleProps = {
   name: string;
   /** Stores a new name; absent when the user may not rename. Rejects with the reason. */
   onRename?: ((name: string) => Promise<unknown>) | undefined;
-  /** Why the name in the field is not stored; null once it is, or the field shows the stored one again. */
+  /**
+   * Why the name in the field is not stored; null once it is, or the field shows the stored one again, and as soon
+   * as the next try starts, so the same reason is a new message.
+   */
   onError: (message: string | null) => void;
 };
 

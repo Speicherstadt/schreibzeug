@@ -64,6 +64,14 @@ export const ButtonLabel = ({ children }: { children: string }) => (
   <span className="sr-only sm:not-sr-only">{children}</span>
 );
 
+/** Je Fehler eine eigene Zeile: Teilten sie sich eine, käme der eine nach dem anderen noch einmal zur Ansage. */
+const Failure = ({ children }: { children: string | null | undefined }) =>
+  children && (
+    <p role="alert" className="m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
+      {children}
+    </p>
+  );
+
 type FileButtonsProps = {
   ready: boolean;
   file: FileActions;
@@ -135,7 +143,6 @@ export const EditorHeader = ({
   const [dialog, setDialog] = useState<"shortcuts" | "about" | null>(null);
   // Bleibt anders als ein Hinweis stehen, solange der Name im Feld nicht gespeichert ist: Sonst sähe er so aus.
   const [renameError, setRenameError] = useState<string | null>(null);
-  const message = notice ?? renameError;
   const [toolsOpen, setToolsOpen] = useState(false);
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
@@ -206,9 +213,11 @@ export const EditorHeader = ({
           <FileButtons ready={ready} file={file} onDownload={onDownload} />
         </div>
       )}
-      {message && (
+      <Failure>{renameError}</Failure>
+      <Failure>{file.failure}</Failure>
+      {notice && (
         <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
-          {message}
+          {notice}
         </p>
       )}
       {!readOnly && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>}
