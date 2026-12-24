@@ -22,28 +22,36 @@ import {
 const testFile = (name: string) => join(import.meta.dirname, "../test-files", name);
 const engineInput = (page: Page) => page.frameLocator('[data-testid="engine-frame"]').locator("#area_id");
 
-/** Hält Anfragen zurück, wie auf einer langsamen Leitung, bis das Ergebnis aufgerufen wird. */
+/**
+ * Hält Anfragen zurück, wie auf einer langsamen Leitung, bis das Ergebnis aufgerufen wird. Das prüft auch, dass
+ * eine wartete: Träfe das Muster nichts, wäre das Dokument womöglich schon vor dem Dialog fertig.
+ */
 const hold = async (page: Page, url: string) => {
   let arrive = () => {};
+  let isHeld = false;
   const arrived = new Promise<void>((resolve) => {
     arrive = resolve;
   });
   await page.route(url, async (route) => {
-    if (route.request().method() === "GET") await arrived;
+    isHeld = true;
+    await arrived;
     await route.continue();
   });
-  return arrive;
+  return async () => {
+    await expect.poll(() => isHeld).toBe(true);
+    arrive();
+  };
 };
 
-/** Öffnet die Datei, deren Inhalt erst kommt, wenn das Ergebnis aufgerufen wird. */
+/** Öffnet die Datei; die Engine und damit das Dokument kommen erst, wenn das Ergebnis aufgerufen wird. */
 const openSlowly = async (page: Page, testInfo: TestInfo, name: string) => {
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   await upload(page, testFile(name), name);
-  const arrive = await hold(page, "**/api/files/*/content");
+  const arrive = await hold(page, "**/sdkjs/*/sdk-all.js*");
   await page.getByRole("link", { name, exact: true }).click();
   return async () => {
-    arrive();
+    await arrive();
     await expectEditorReady(page, errors);
   };
 };
@@ -134,7 +142,7 @@ test.describe("a document that finishes loading behind an open dialog", () => {
     await page.goto(`/edit/${id}?version=1`);
     await pick(page, "Datei", "Versionen …");
     await expect(page.getByRole("dialog")).toBeVisible();
-    arrive();
+    await arrive();
     await expectEditorReady(page, errors);
     expect(await focusStaysInDialog(page)).toBe(true);
     await page.keyboard.press("Escape");
