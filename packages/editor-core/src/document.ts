@@ -13,6 +13,7 @@ import {
 } from "./converter";
 import { type CoreEvent, type CoreState, isCoreEvent, reduceCore } from "./core-state";
 import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } from "./csv";
+import { engineErrorHandler } from "./engine-errors";
 import type { EngineTexts } from "./engine-texts";
 import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
 import { coreEvents, type Translators } from "./events";
@@ -22,6 +23,7 @@ import { valueIfGranted } from "./lock-answer";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
+import { holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
 import { createStore, type Store } from "./store";
 import { type AppShortcut, createListeners, shortcutOf } from "./view";
 
@@ -82,13 +84,15 @@ export type OpenOptions = {
 
 /**
  * An Office file made from the document, and how many of the session's changes it holds. In a
- * shared session, `session` says which (the version it started at and the relay's key) for the
- * upload to tell the relay (files-api SESSION_SAVE_HEADER).
+ * shared session, `session` says which (the version it started at, the relay's key and how often its
+ * log had been cut) for the upload to tell the relay (files-api SESSION_SAVE_HEADER).
  */
 export type SavedDocument = {
   bytes: Uint8Array;
   seen: number;
-  session?: { baseVersion: number; index: number; key: string };
+  session?: { baseVersion: number; index: number; key: string; cuts: number };
+  /** Where the log stood, if the copy also holds changes the engine had not sent yet. */
+  unsentAt?: LogPosition | undefined;
 };
 
 /** What every open document offers, whatever the editor. */
@@ -186,6 +190,14 @@ const csvOf = <Api>(api: Api, sheetText: ((api: Api) => string[][]) | undefined,
   return encodeCsv(sheetText(api), delimiter);
 };
 
+/** Wie das Dokument geöffnet wurde, für das, was ein Editor beim Anzeigen einstellt. */
+const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
+  shared: Boolean(collaboration),
+  spellCheck: spellCheck !== false && mode !== "view",
+  phone: phone === true,
+});
+type OpenedAs = ReturnType<typeof openedAs>;
+
 /** What one editor's engine needs on top of the shared opening flow. */
 export type EditorBinding<
   W extends EngineWindow,
@@ -203,14 +215,20 @@ export type EditorBinding<
   /** The editor's own events; the shared ones go through reduceCore. */
   reduce: (state: S, event: E) => S;
   /** Engine events that become the editor's own events. */
-  events: (win: W) => Translators<Events, E | CoreEvent>;
+  events: (win: W, api: Api) => Translators<Events, E | CoreEvent>;
   /** Callbacks and commands of this editor: its part of the opened document. */
   setup: (context: KindContext<W, Api, S, E>) => Parts;
   /** What the editor sets once the document is shown (spell check, zoom, …). */
-  contentReady: (api: Api, win: W, opened: { shared: boolean; spellCheck: boolean; phone: boolean }) => void;
+  contentReady: (api: Api, win: W, opened: OpenedAs) => void;
   resize: (api: Api) => void;
   /** Marks the current state as saved in the engine, where the editor can. */
   markUnchanged: (api: Api) => void;
+  /**
+   * Schließt ab, was gerade getippt wird und noch nicht im Dokument steht, wie das Verlassen des
+   * Felds: eine Zelle (cell.ts), ein Feld im PDF (pdf.ts). Text und Präsentation nehmen jede Taste
+   * sofort auf.
+   */
+  endInput?: (api: Api) => void;
   /** Every page as drawing commands for a PDF, where the editor can (print.ts). */
   printCommands?: (api: Api) => Uint8Array;
   /** The values the sheet shows, row by row, for a CSV file; spreadsheets only (cell.ts). */
@@ -250,9 +268,6 @@ const runBuilder = (api: EngineApiBase<CommonEventArgs>, script: string): Promis
       resolve(value);
     });
   });
-
-/** common/errorCodes.js `c_oAscError.Level.Critical`: the document cannot be used. */
-const CRITICAL_ERROR_LEVEL = -1;
 
 const subscribe = <Events extends CommonEventArgs, Out>(
   api: EngineApiBase<Events>,
@@ -358,8 +373,16 @@ const insertImage = (
       }
     : null;
 
-/** Which session a save comes from and how much of its log it holds (SavedDocument `session`). */
-const savedFrom = ({ baseVersion, key }: CollabChannel, index: number) => ({ baseVersion, index, key });
+/** How much of the log a save holds, and in a shared session of which one (SavedDocument). */
+const heldBy = (
+  channel: CollabChannel | undefined,
+  { seen, cuts }: SessionProgress,
+  hasUnsent: boolean,
+): Omit<SavedDocument, "bytes"> => ({
+  seen,
+  ...(hasUnsent ? { unsentAt: { seen, cuts } } : {}),
+  ...(channel ? { session: { baseVersion: channel.baseVersion, index: seen, key: channel.key, cuts } } : {}),
+});
 
 /** Feeds the relay's messages into the session progress (session-progress.ts). */
 const followProgress = (channel: CollabChannel | undefined, dispatch: (event: CoreEvent) => void) =>
@@ -398,6 +421,20 @@ const connectEngine = (
 const startCoEditing = (api: EngineApiBase<CommonEventArgs>): void => {
   api.asc_SetFastCollaborative(true);
   api.asc_setAutoSaveGap(1);
+};
+
+/**
+ * Öffnet nur zum Ansehen, wie applyMode von web-apps (documenteditor/mobile Main.jsx): Die Engine
+ * lehnt jede Änderung ab. Geteilt liest sie trotzdem mit (common/apiBase.js isLiveViewer), im PDF nur
+ * mit einem eigenen Schalter, den web-apps davor setzt (pdf/api.js isLiveViewer, pdfeditor/main
+ * Main.js); in den anderen Editoren bewirkt er nichts. Was andere vor dem Öffnen geändert haben,
+ * übernimmt das PDF damit nur, wenn schon beim Laden schnell zusammengearbeitet wird (pdf/api.js
+ * _openDocumentEndCallback); sonst wäre kurz der alte Stand zu sehen.
+ */
+const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): void => {
+  if (shared) api.asc_SetFastCollaborative(true);
+  api.asc_setPdfViewer(true);
+  api.asc_setViewMode(true);
 };
 
 /**
@@ -457,7 +494,7 @@ export const openDocument = <
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
       const stopProgress = followProgress(options.collaboration?.channel, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
-      subscribe(api, binding.events(win), dispatch);
+      subscribe(api, binding.events(win, api), dispatch);
       keepEngineFocus(win, () => api.getFocusElement(), options.phone === true);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
       const shortcuts = createListeners<AppShortcut>();
@@ -470,9 +507,11 @@ export const openDocument = <
       };
       win.addEventListener("keydown", onKey, true);
       // The event carries no value in word and slide; web-apps reads the flag on it.
-      base.asc_registerCallback("asc_onDocumentModifiedChanged", () =>
-        dispatch({ type: "modified", value: api.isDocumentModified() }),
-      );
+      const readModified = () => {
+        const undoneUnsent = holdsUnsent(store.get().session) && !api._haveChanges();
+        dispatch({ type: "modified", value: api.isDocumentModified() || undoneUnsent });
+      };
+      base.asc_registerCallback("asc_onDocumentModifiedChanged", readModified);
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
 
@@ -480,12 +519,7 @@ export const openDocument = <
         ...parts,
         store,
         save: async () => {
-          const seen = store.get().session.seen;
-          const channel = options.collaboration?.channel;
-          const held = {
-            seen,
-            ...(channel ? { session: savedFrom(channel, seen) } : {}),
-          };
+          const held = heldBy(options.collaboration?.channel, store.get().session, api._haveChanges());
           if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
           if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };
           if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
@@ -494,7 +528,11 @@ export const openDocument = <
           return { bytes: saved.bytes, ...held };
         },
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
-        markSaved: () => binding.markUnchanged(api),
+        markSaved: ({ seen, unsentAt }) => {
+          binding.markUnchanged(api);
+          dispatch({ type: "stored", seen, unsentAt });
+          readModified();
+        },
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
@@ -515,10 +553,7 @@ export const openDocument = <
       };
 
       base.asc_registerCallback("asc_onGetEditorPermissions", () => {
-        // web-apps applyMode (documenteditor/mobile Main.jsx): a viewer's engine refuses every
-        // change. Shared, it still follows the others' changes: in view mode with fast co-editing
-        // the engine is a live viewer (common/apiBase.js isLiveViewer).
-        if (options.mode === "view") base.asc_setViewMode(true);
+        if (options.mode === "view") startViewing(base, Boolean(options.collaboration));
         api.asc_LoadDocument();
       });
       base.asc_registerCallback("asc_onDocumentContentReady", () => {
@@ -526,19 +561,18 @@ export const openDocument = <
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).
         queueMicrotask(() => labelEngineInput(api.getFocusElement(), options.title));
-        binding.contentReady(api, win, {
-          shared: Boolean(options.collaboration),
-          spellCheck: options.spellCheck !== false && options.mode !== "view",
-          phone: options.phone === true,
-        });
+        // The engine's shortcut table stays empty unless the UI fills it, so Strg+B or Strg+K did
+        // nothing; web-apps resets it to the defaults once an editor runs (common/main/lib/controller/
+        // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
+        base.asc_resetAllShortcutTypes();
+        binding.contentReady(api, win, openedAs(options));
         settle(() => {
           dispatch({ type: "ready" });
           resolve(opened);
         });
       });
-      base.asc_registerCallback("asc_onError", (id, level) => {
-        if (level === CRITICAL_ERROR_LEVEL) onFailure(`The engine reported error ${id}.`);
-      });
+      const endInput = () => binding.endInput?.(api);
+      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput));
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document

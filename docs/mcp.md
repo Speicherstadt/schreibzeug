@@ -208,7 +208,8 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   up to two minutes for its answer. Then the hub takes the job back (`withdraw`): a tab that has not
   begun it drops it and answers that nothing was changed, one that has gets five more seconds.
   Without a tab the answer is
-  `Das Dokument ist gerade in keinem Tab geöffnet.` (the document is not open in any tab right now), and the tool adds the link to open it.
+  `Das Dokument ist gerade in keinem Tab geöffnet.` (the document is not open in any tab right now), and the tool adds the link to open it. A tab whose engine failed
+  ([The editing engine](engine.md#when-the-engine-fails)) takes no jobs until it is reloaded, so the answer is the same.
   `POST /api/files/:id/agent` checks “edit”, `GET /api/files/:id/outline` “view”,
   so a read-only token may read the outline.
 - **Approval**: the first job that changes something asks the person in the tab (“Claude wants
@@ -218,9 +219,9 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   closes when the last job waiting for it is taken back or the tab loses its connection, so a late “Allow”
   does not carry out a job the hub has taken back. The tab keeps the two minutes itself as well, by the
   clock, in case the network is gone or the computer slept and no message arrives. The next job asks
-  again; a tab that has lost its connection gets none until the document is reopened. If the MCP client gives up before the hub does (the TypeScript
-  SDK waits 60 seconds by default), the hub does not learn of it: an “Allow” within the two minutes still
-  carries the job out.
+  again; a tab that has lost its connection gets none until the document is reopened. If the MCP client
+  gives up before the hub does (the TypeScript SDK waits 60 seconds by default), the hub does not learn of
+  it: an “Allow” within the two minutes still carries the job out.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine can drop a job that comes while it still works on another. Jobs that wait for the same
   approval run once it is given; after “Pause” those still waiting are rejected.
