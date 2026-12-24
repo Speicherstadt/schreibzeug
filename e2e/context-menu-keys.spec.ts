@@ -1,0 +1,144 @@
+import { join } from "node:path";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { collectErrors, expectEditorReady, openDocument, openOwnFolder, save, upload } from "./app";
+import { pagePoint } from "./pdf-page";
+
+/** Umschalt+F10 und Menütaste öffnen das Kontextmenü dort, wo gearbeitet wird (#327, WCAG 2.2, 2.1.1). */
+
+const frame = (page: Page) => page.getByTestId("engine-frame");
+const engineInput = (page: Page) => page.frameLocator('[data-testid="engine-frame"]').locator("#area_id");
+const contextMenu = (page: Page) => page.getByRole("menu", { name: "Kontextmenü" });
+
+const open = async (page: Page, testInfo: TestInfo, name: string) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files", name), name);
+  await openDocument(page, name, errors);
+  return () => errors.filter((line) => line.includes("[engine]"));
+};
+
+/** Wo das Menü mit der Taste aufgeht; danach ist es wieder zu und der Fokus im Dokument. */
+const menuPlace = async (page: Page, key: string) => {
+  await page.keyboard.press(key);
+  await expect(contextMenu(page)).toBeVisible();
+  await expect(contextMenu(page).getByRole("menuitem").first()).toBeFocused();
+  const box = await contextMenu(page).boundingBox();
+  if (!box) throw new Error("The context menu is not visible.");
+  await page.keyboard.press("Escape");
+  await expect(contextMenu(page)).toHaveCount(0);
+  await expect(engineInput(page)).toBeFocused();
+  return { x: box.x, y: box.y };
+};
+
+/** So breit ist die Seitenvorschau eines PDFs (engine/frame/editor/pdf/main/index.html). */
+const THUMBNAILS = 180;
+
+/** Das Menü hat innen einen Rand; so nah am Punkt ist es an ihm. */
+const NEAR = 40;
+
+const expectNear = (place: { x: number; y: number }, point: { x: number; y: number }) => {
+  expect(Math.abs(place.x - point.x), `x ${place.x}, erwartet ${point.x}`).toBeLessThan(NEAR);
+  expect(Math.abs(place.y - point.y), `y ${place.y}, erwartet ${point.y}`).toBeLessThan(NEAR);
+};
+
+for (const key of ["Shift+F10", "ContextMenu"])
+  test.describe(key, () => {
+    for (const { name, at } of [
+      { name: "hello.docx", at: { x: 400, y: 170 } },
+      { name: "vortrag.pptx", at: { x: 100, y: 80 } },
+    ])
+      test(`opens the context menu in ${name}`, async ({ page }, testInfo) => {
+        const engineErrors = await open(page, testInfo, name);
+        await frame(page).click({ position: at });
+        await menuPlace(page, key);
+        expect(engineErrors()).toEqual([]);
+      });
+
+    test("opens it at the active cell of a spreadsheet, also while typing into it", async ({
+      page,
+    }, testInfo) => {
+      const engineErrors = await open(page, testInfo, "umsatz.xlsx");
+      const box = await frame(page).boundingBox();
+      if (!box) throw new Error("The engine frame is not visible.");
+      for (const cell of [
+        { x: 300, y: 200 },
+        { x: 700, y: 400 },
+      ]) {
+        await frame(page).click({ position: cell });
+        // Unter der Zelle: Sie ist breiter als hoch, der Klick lag irgendwo in ihr.
+        const place = await menuPlace(page, key);
+        expect(box.x + cell.x - place.x).toBeGreaterThan(-NEAR);
+        expect(box.x + cell.x - place.x).toBeLessThan(120);
+        expect(Math.abs(place.y - box.y - cell.y)).toBeLessThan(NEAR);
+      }
+      await page.keyboard.type("Neu");
+      const typing = await menuPlace(page, key);
+      expect(Math.abs(typing.y - box.y - 400)).toBeLessThan(NEAR);
+      expect(engineErrors()).toEqual([]);
+    });
+
+    test("opens it in a PDF at the field, the marked text, the page or its thumbnail", async ({
+      page,
+    }, testInfo) => {
+      const engineErrors = await open(page, testInfo, "formular.pdf");
+      const box = await frame(page).boundingBox();
+      if (!box) throw new Error("The engine frame is not visible.");
+      // Nichts ist gewählt: die Mitte der Ansicht, neben der Vorschau.
+      await engineInput(page).focus();
+      expectNear(await menuPlace(page, key), {
+        x: box.x + THUMBNAILS + (box.width - THUMBNAILS) / 2,
+        y: box.y + box.height / 2,
+      });
+
+      // „Auftragsformular“ in der Überschrift, markiert mit Doppelklick.
+      await page
+        .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+        .getByRole("button", { name: "Auswählen", exact: true })
+        .click();
+      const word = await pagePoint(page, 120, 766);
+      await page.mouse.dblclick(word.x, word.y);
+      const marked = await menuPlace(page, key);
+      expect(marked.x).toBeGreaterThan(word.x);
+      expect(Math.abs(marked.y - word.y)).toBeLessThan(NEAR);
+
+      const field = await pagePoint(page, 130, 708);
+      const inField = await pagePoint(page, 240, 716);
+      await page.mouse.click(inField.x, inField.y);
+      expectNear(await menuPlace(page, key), field);
+
+      await frame(page).click({ position: { x: 90, y: 100 } });
+      await page.keyboard.press(key);
+      await expect(contextMenu(page).getByRole("menuitem", { name: "Nach rechts drehen" })).toBeVisible();
+      expect((await contextMenu(page).boundingBox())?.x).toBeLessThan(box.x + THUMBNAILS);
+      expect(engineErrors()).toEqual([]);
+    });
+  });
+
+/** Eine kleine Änderung je Editor, damit es eine Version davor gibt. */
+const CHANGES: Array<{ name: string; change: (page: Page) => Promise<unknown> }> = [
+  { name: "hello.docx", change: (page) => page.keyboard.type("Neu") },
+  { name: "umsatz.xlsx", change: (page) => page.getByRole("button", { name: "Fett", exact: true }).click() },
+  { name: "vortrag.pptx", change: (page) => page.getByRole("button", { name: "Folie duplizieren" }).click() },
+  {
+    name: "formular.pdf",
+    change: (page) => page.getByRole("button", { name: "Seite nach rechts drehen" }).click(),
+  },
+];
+
+for (const { name, change } of CHANGES)
+  test(`does not open it in an older version of ${name}, which is only shown`, async ({ page }, testInfo) => {
+    await open(page, testInfo, name);
+    await frame(page).click({ position: { x: 400, y: 200 } });
+    await change(page);
+    await save(page);
+    const errors = collectErrors(page);
+    await page.goto(`${page.url()}?version=1`);
+    await expectEditorReady(page, errors);
+    await expect(page.getByTestId("editor-status")).toHaveText("Nur ansehen");
+    await frame(page).click({ position: { x: 400, y: 200 } });
+    for (const key of ["Shift+F10", "ContextMenu"]) await page.keyboard.press(key);
+    // Ein Menü käme sofort; F6 danach zeigt, dass die Tasten ankommen.
+    await page.keyboard.press("F6");
+    await expect(engineInput(page)).not.toBeFocused();
+    await expect(contextMenu(page)).toHaveCount(0);
+  });
