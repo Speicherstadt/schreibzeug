@@ -431,6 +431,7 @@ export interface EngineWindow extends Window {
   JSON: JSON;
   URL: typeof URL;
   Blob: typeof Blob;
+  HTMLElement: typeof HTMLElement;
   Asc: {
     asc_CDocInfo: new () => EngineDocInfo;
     asc_CUserInfo: new () => EngineUserInfo;

@@ -1,6 +1,12 @@
 import { Window as HappyWindow } from "happy-dom";
 import { describe, expect, it } from "vitest";
-import { framePath, keepFocusOnClick, keepFocusOnFrameFocus, mountEngineFrame } from "../src/frame";
+import {
+  framePath,
+  keepFocusOnClick,
+  keepFocusOnFrameFocus,
+  leaveFocusToDialog,
+  mountEngineFrame,
+} from "../src/frame";
 import { createStore } from "../src/store";
 
 describe("framePath", () => {
@@ -127,6 +133,24 @@ describe("keepFocusOnFrameFocus", () => {
     const { input, seen } = frame();
     input.dispatchEvent(new FocusEvent("focus"));
     expect(seen).toEqual(["INPUT"]);
+  });
+});
+
+describe("leaveFocusToDialog", () => {
+  it("lässt den Fokus im Frame ruhen, solange über ihm ein modaler Dialog offen ist", () => {
+    const win = new HappyWindow() as unknown as Window & typeof globalThis;
+    const input = win.document.createElement("input");
+    win.document.body.append(input);
+    let isOpen = true;
+    // happy-dom kennt `:modal` nicht.
+    const querySelector = (selector: string) =>
+      isOpen && selector === "dialog:modal" ? document.createElement("dialog") : null;
+    leaveFocusToDialog(win, { querySelector } as Document);
+    input.focus();
+    expect(win.document.activeElement).not.toBe(input);
+    isOpen = false;
+    input.focus({ preventScroll: true });
+    expect(win.document.activeElement).toBe(input);
   });
 });
 

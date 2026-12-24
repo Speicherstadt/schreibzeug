@@ -97,6 +97,24 @@ export const keepFocusOnFrameFocus = (win: Pick<Window, "addEventListener"> & { 
     true,
   );
 
+/**
+ * Lässt den Fokus in einem modalen Dialog über dem Frame. Die Engine holt ihn mit `element.focus()` auf ihr
+ * Eingabefeld, am Ende des Ladens (common/text_input2.js, InitBrowserInputContext, „send focus“) und
+ * immer, wenn sie wieder Tasten will (setInterfaceEnableKeyEvents). Der Dialog macht die Seite dahinter
+ * unbedienbar, das Dokument im Frame aber nicht: Es bekäme die Tasten ungesehen (#437). Der Aufruf bleibt
+ * deshalb solange ohne Wirkung; ist der Dialog zu, gibt die App den Fokus ins Dokument.
+ */
+export const leaveFocusToDialog = (
+  win: { HTMLElement: { prototype: HTMLElement } },
+  page: Pick<Document, "querySelector">,
+): void => {
+  const { prototype } = win.HTMLElement;
+  const { focus } = prototype;
+  prototype.focus = function (options) {
+    if (!page.querySelector("dialog:modal")) focus.call(this, options);
+  };
+};
+
 /** Beides für den Frame eines Editors: der Fokus bei einem Klick und beim Wechsel in den Frame. */
 export const keepEngineFocus = (win: FocusableWindow, input: () => HTMLElement, leaveTouch = false): void => {
   keepFocusOnClick(win, input, leaveTouch);
@@ -128,6 +146,7 @@ export const mountEngineFrame = (container: HTMLElement, options: FrameOptions):
       clearTimeout(timer);
       const win = element.contentWindow;
       if (isEngineLoaded(win, options.kind)) {
+        leaveFocusToDialog(win, element.ownerDocument);
         resolve({ window: win, element, remove });
       } else {
         remove();
