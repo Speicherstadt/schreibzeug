@@ -70,13 +70,13 @@ export const replaceText = defineTool({
       .min(1)
       .max(1000)
       .describe(
-        "Der gesuchte Text, wörtlich und innerhalb eines Absatzes. Tabulator und Zeilenumbruch als echte Zeichen, nicht als Backslash mit Buchstabe; Absatzende, Seiten- und Spaltenumbruch lassen sich nicht suchen",
+        "Der gesuchte Text, wörtlich und innerhalb eines Absatzes, auch mit Tabulator (U+0009) und Zeilenumbruch (U+000A); Absatzende, Seiten- und Spaltenumbruch lassen sich nicht suchen",
       ),
     replace: z
       .string()
       .max(10_000)
       .describe(
-        "Der neue Text, wörtlich. Tabulator und Zeilenumbruch (im selben Absatz) als echte Zeichen, nicht als Backslash mit Buchstabe; in Formeln entfallen beide. Neue Absätze fügt insert_content ein",
+        "Der neue Text, wörtlich, auch mit Tabulator (U+0009) und Zeilenumbruch im selben Absatz (U+000A); in Formeln entfallen beide. Neue Absätze fügt insert_content ein",
       ),
     matchCase: z.boolean().default(true).describe("Groß- und Kleinschreibung beachten"),
   },
