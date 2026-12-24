@@ -10,7 +10,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
-import { type TableContext, useTableNotice } from "./table-notice";
+import { rowFailure, type TableContext, useTableNotice } from "./table-notice";
 
 const RestoreButton = ({ node }: { node: FileNode }) => {
   const { commands } = useFiles();
@@ -19,12 +19,9 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
   const start = () => {
     // Vor der Anfrage: Ist die Liste neu geladen, gibt es diese Zeile nicht mehr.
     table.leaving(node.id);
-    restore.mutateAsync([]).then(table.succeeded, (error) =>
-      table.announce({
-        look: "error",
-        stays: node.id,
-        text: m.trash_page_restore_failed({ name: node.name, reason: messageOf(error) }),
-      }),
+    restore.mutateAsync([]).then(
+      () => table.announce({ look: "shown", text: m.trash_page_restored({ name: node.name }) }),
+      (error) => table.announce(rowFailure(error, node, m.trash_page_restore_failed)),
     );
   };
   return (
@@ -72,7 +69,7 @@ export const TrashPage = () => {
   const { queries, commands } = useFiles();
   const trash = useQuery(queries.trash());
   const [asked, setAsked] = useState<Asked | null>(null);
-  const [emptied, setEmptied] = useState(0);
+  const messages = useRef<TableContext>(null);
   const section = useRef<HTMLElement>(null);
   const deleteOne = useFileMutation(commands.deleteForGood);
   const clear = useFileMutation(commands.emptyTrash);
@@ -80,10 +77,20 @@ export const TrashPage = () => {
   const confirm = (wanted: Asked) => {
     setAsked(null);
     if (wanted === "all") {
-      // Der Knopf geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
-      // Nichts, auch wenn es scheitert.
+      const table = messages.current;
       clear.mutate([], {
-        onSuccess: () => setEmptied((n) => n + 1),
+        onSuccess: () => {
+          table?.succeeded();
+          table?.announce({ look: "said", text: m.trash_page_cleared() });
+        },
+        onError: (error) =>
+          table?.announce({
+            look: "error",
+            back: section,
+            text: m.trash_page_clear_failed({ reason: messageOf(error) }),
+          }),
+        // Der Knopf ist solange gesperrt und geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
+        // Nichts, auch wenn es scheitert.
         onSettled: () => section.current?.focus(),
       });
       return;
@@ -93,12 +100,7 @@ export const TrashPage = () => {
     table.leaving(node.id);
     deleteOne.mutateAsync([node.id]).then(
       () => table.announce({ look: "shown", text: m.trash_page_deleted({ name: node.name }) }),
-      (error) =>
-        table.announce({
-          look: "error",
-          stays: node.id,
-          text: m.trash_page_delete_failed({ name: node.name, reason: messageOf(error) }),
-        }),
+      (error) => table.announce(rowFailure(error, node, m.trash_page_delete_failed)),
     );
   };
 
@@ -117,20 +119,12 @@ export const TrashPage = () => {
           </Button>
         )}
       </PageHeader>
-      <p role="status" className="sr-only">
-        {clear.isSuccess ? m.trash_page_cleared() : ""}
-      </p>
-      {clear.isError && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {messageOf(clear.error)}
-        </p>
-      )}
       {trash.isPending && <PageMessage>{m.trash_page_loading()}</PageMessage>}
       {trash.isError && <PageMessage tone="error">{messageOf(trash.error)}</PageMessage>}
       {trash.data && (
         <NodeTable
           nodes={trash.data}
-          emptied={emptied}
+          messages={messages}
           openable={false}
           actions={(node) => (
             <>

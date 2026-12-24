@@ -6,6 +6,8 @@ import { initialsOf } from "../account/initials";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { fileKeys } from "../api/files";
+import { fieldProps, refusedInput, sendingFailed } from "../api/input-error";
+import { useInputError } from "../api/use-input-error";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -45,7 +47,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
   const shares = useQuery(queries.shares(node.id));
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<ShareRole>("edit");
-  const [error, setError] = useState<string | null>(null);
+  const { error, fail, clear } = useInputError();
   const share = useShareMutation(node.id, (address: string, given: ShareRole) =>
     commands.share(node.id, address, given),
   );
@@ -53,12 +55,14 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
 
   const submit = async () => {
     const parsed = putShareSchema.safeParse({ email, role });
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? m.share_dialog_invalid());
+    if (!parsed.success)
+      return fail(refusedInput(parsed.error.issues[0]?.message ?? m.share_dialog_invalid()));
     try {
       await share.mutateAsync([parsed.data.email, parsed.data.role]);
       setEmail("");
+      clear();
     } catch (failure) {
-      setError(messageOf(failure));
+      fail(sendingFailed(failure));
     }
   };
 
@@ -82,10 +86,9 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
             placeholder="name@example.org"
             onChange={(event) => {
               setEmail(event.target.value);
-              setError(null);
+              clear();
             }}
-            aria-invalid={error !== null}
-            aria-describedby={error ? "share-error" : undefined}
+            {...fieldProps(error, "share-error")}
           />
         </label>
         <div className="flex gap-2">
@@ -95,8 +98,8 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
           </Button>
         </div>
         {error && (
-          <p id="share-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
-            {error}
+          <p key={error.attempt} id="share-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
+            {error.message}
           </p>
         )}
       </form>

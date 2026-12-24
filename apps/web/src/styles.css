@@ -101,4 +101,35 @@ input[type="search"]::-webkit-search-cancel-button {
   input[type="search"]::-webkit-search-cancel-button {
     background: ButtonText;
   }
+
+  /*
+   * Gewählt, gedrückt oder offen, sonst nur an der Fläche zu sehen. Erkannt am Zustand für Screenreader, damit es
+   * auch für neue Knöpfe gilt. Was darin steht, übernimmt die Schriftfarbe, sonst wäre Text in eigener Farbe nicht
+   * zu lesen; eine eigene Fläche hat es nicht, denn `Highlight` kann durchscheinen und würde doppelt so dunkel.
+   */
+  [aria-pressed="true"],
+  [aria-selected="true"],
+  [role="menubar"] [aria-expanded="true"],
+  label:has(> input[type="radio"].sr-only:checked) {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    outline-color: CanvasText;
+    background-color: Highlight;
+    color: HighlightText;
+
+    & * {
+      background-color: transparent;
+      color: inherit;
+    }
+  }
+
+  /*
+   * Blattreiter und die Ansicht einer Notiz haben um sich keinen Platz für einen Fokusring: Er wird abgeschnitten
+   * oder liegt ohne Abstand an der dunklen Fläche. Auf Gewähltem steht er deshalb innen, in der Schriftfarbe.
+   */
+  [aria-selected="true"]:focus-visible,
+  fieldset > [aria-pressed="true"]:focus-visible {
+    outline: 2px solid HighlightText;
+    outline-offset: -4px;
+  }
 }

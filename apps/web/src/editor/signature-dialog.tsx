@@ -273,6 +273,8 @@ const PadFooter = ({
           disabled={!drawn}
           busy={pending}
           aria-busy={pending || undefined}
+          // Bei 320 px passt „Unterschreiben und abschließen“ trotzdem nicht in eine Zeile.
+          className="max-sm:h-auto max-sm:min-h-9 max-sm:py-1.5"
           onClick={onInsert}
         >
           {action}

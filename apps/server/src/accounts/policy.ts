@@ -1,5 +1,5 @@
 /**
- * Die Annahmen aus #153, die der Maintainer noch bestätigt, alle hier aufgezählt; die Einstellungen
+ * Die Entscheidungen aus #153 zu Rolle, Sperre und Link, vom Maintainer bestätigt; die Einstellungen
  * unten sind die, die sich mit einem Wert ändern lassen (docs/accounts.md, „Managing accounts“).
  * Ändert sich eine, ändern sich auch die Texte, die sie nennen (apps/web messages:
  * accounts_section_reset_created, reset_page_hint).

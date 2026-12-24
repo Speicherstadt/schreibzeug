@@ -94,11 +94,16 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                   variant="ghost"
                   aria-label={m.versions_dialog_restore({ number: String(version.number) })}
                   busy={restore.isPending}
-                  onClick={async () => {
-                    const restored = await restore.mutateAsync([version.number]);
-                    onRestored?.(restored);
-                    onClose();
-                  }}
+                  onClick={() =>
+                    restore.mutateAsync([version.number]).then(
+                      (restored) => {
+                        onRestored?.(restored);
+                        onClose();
+                      },
+                      // Steht als `restore.error` unter der Liste.
+                      () => {},
+                    )
+                  }
                 >
                   <RotateCcw size={15} />
                 </Button>

@@ -41,7 +41,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
   const [days, setDays] = useState<Days>(7);
   const refresh = () => queryClient.invalidateQueries({ queryKey: fileKeys.invites(node.id) });
   const create = useMutation({
-    mutationFn: () => commands.createInvite(node.id, { role, days }),
+    mutationFn: (input: { role: ShareRole; days: Days }) => commands.createInvite(node.id, input),
     onSuccess: refresh,
   });
   const remove = useMutation({
@@ -73,7 +73,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
           variant="outline"
           className={`ml-auto ${TOUCH_SIZE}`}
           busy={create.isPending}
-          onClick={() => create.mutate()}
+          onClick={() => create.mutate({ role, days })}
         >
           <Link2 size={15} />
           {m.invite_links_create()}
