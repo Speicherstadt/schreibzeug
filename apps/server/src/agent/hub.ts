@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  AGENT_JOB_TIMEOUT_MS,
   AGENT_NOT_OPEN,
   type AgentCommand,
   type AgentReply,
@@ -30,9 +31,6 @@ type Pending = {
   finish: (result: Result<string>) => void;
 };
 
-/** How long a tab has for a job; the engine is quick, a person may still be asked to agree. */
-export const JOB_TIMEOUT_MS = 120_000;
-
 /** Wie lange ein Tab nach Ablauf noch hat, um zu sagen, ob er den Auftrag schon begonnen hat. */
 const GRACE_MS = 5_000;
 
@@ -46,7 +44,11 @@ const OUTCOME_OPEN =
  * Ist die Frist um, nimmt der Server den Auftrag zurück, damit ein spätes „Erlauben“ nicht ausführt,
  * was für den Assistenten schon gescheitert ist. Behalten werden nur offene Tabs und laufende Aufträge.
  */
-export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, graceMs = GRACE_MS, now = Date.now } = {}) => {
+export const createAgentHub = ({
+  timeoutMs = AGENT_JOB_TIMEOUT_MS,
+  graceMs = GRACE_MS,
+  now = Date.now,
+} = {}) => {
   const tabs = new Map<string, Tab>();
   const pending = new Map<string, Pending>();
 

@@ -83,6 +83,12 @@ export const agentJobSchema = z.object({
 });
 
 /**
+ * Wie lange ein Tab für einen Auftrag hat: Die Engine ist schnell, aber vielleicht wird die Person noch
+ * gefragt. Danach nimmt der Server ihn zurück, und der Tab beginnt ihn auch von sich aus nicht mehr.
+ */
+export const AGENT_JOB_TIMEOUT_MS = 120_000;
+
+/**
  * Die Frist für diesen Auftrag ist um. Hat der Tab ihn noch nicht begonnen, lässt er ihn und antwortet
  * das; sonst antwortet er wie immer, sobald er fertig ist.
  */
