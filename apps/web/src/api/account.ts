@@ -49,6 +49,15 @@ const fail = (error: AuthError): never => {
   throw new Error(accountMessage(error), { cause: error.code });
 };
 
+/**
+ * Better Auths Client wirft, was `fetch` wirft, wenn keine Antwort kommt: einen TypeError mit dem Text des
+ * Browsers. Zum Anzeigen wird daraus die Meldung der App.
+ */
+const answered = <T>(request: Promise<T>): Promise<T> =>
+  request.catch((error: unknown) => {
+    throw error instanceof TypeError ? new Error(m.client_unreachable()) : error;
+  });
+
 /** Ob eine Konto-Anfrage am falschen aktuellen Passwort scheiterte (nicht am Limit oder am Netz). */
 export const isWrongPassword = (error: unknown): boolean =>
   error instanceof Error && error.cause === "INVALID_PASSWORD";
@@ -140,7 +149,7 @@ export const createAccount = (baseUrl: string) => {
      * (apps/server src/auth/auth.ts) und gibt diesem ein neues Sitzungs-Cookie.
      */
     changePassword: async (input: { currentPassword: string; newPassword: string }) => {
-      const { error } = await client.changePassword(input);
+      const { error } = await answered(client.changePassword(input));
       if (error) fail(error);
     },
     /**
@@ -148,7 +157,7 @@ export const createAccount = (baseUrl: string) => {
      * src/accounts/reset-links.ts); der Link gilt einmal, danach ist das Konto überall abgemeldet.
      */
     resetPassword: async (input: { token: string; newPassword: string }) => {
-      const { error } = await client.resetPassword(input);
+      const { error } = await answered(client.resetPassword(input));
       if (error) fail(error);
     },
     signOut: async () => {

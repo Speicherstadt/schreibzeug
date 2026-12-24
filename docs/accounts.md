@@ -58,7 +58,8 @@ new one twice. The page uses Better Auth's `POST /api/auth/change-password`; onl
 person's own password changes, with a session cookie only (neither a personal access token nor a
 token from Kontext will do), and the current password must be right. Guessing is limited like
 signing in: three tries in ten seconds per client. The new password follows the
-same rules as at sign-up (12 to 128 characters).
+same rules as at sign-up (12 to 128 characters). When the server cannot be reached, the change
+fails at once and is not sent later; the same goes for a link to reset the password.
 
 A changed password signs out every other device, whatever the request asks: the server sets
 `revokeOtherSessions` itself (`src/auth/auth.ts`), because whoever changes it because someone else
