@@ -8,19 +8,37 @@ const createEngine = ({ isShared }: { isShared: boolean }) => {
   const answers: ((answer: Answer) => void)[] = [];
   const askLock = (_ids: unknown, callback: unknown) =>
     void answers.push(callback as (typeof answers)[number]);
-  const editing = { isLocked: false, Get_GlobalLock: () => editing.isLocked };
+  /** Ohne Verbindung hält die Engine die globale Sperre ein weiteres Mal (common/apiBase.js sync_StartAction). */
+  const editing = {
+    isLocked: false,
+    isOffline: false,
+    Get_GlobalLock: () => editing.isLocked || editing.isOffline,
+  };
+  /** word/Editor/History.js: Was gilt, sind die Punkte bis `Index`. */
+  const History = { Points: [] as unknown[], Index: -1 };
+  const change = () => {
+    History.Points.push({});
+    History.Index += 1;
+  };
+  const busy = { isLongAction: false };
   const api = {
     CoAuthoringApi: { askLock: askLock as (...args: unknown[]) => void },
-    WordControl: { m_oLogicDocument: { CollaborativeEditing: editing } },
+    WordControl: { m_oLogicDocument: { CollaborativeEditing: editing, History } },
+    isLongAction: () => busy.isLongAction,
   };
   /** Fragt wie OnEnd_CheckLock und hält zu zweit bis zur Antwort die globale Sperre. */
   const ask = (id: string) => {
-    api.CoAuthoringApi.askLock([id], () => {
-      editing.isLocked = false;
+    // Wie OnCallback_AskLock: gibt eine Sperre frei und nimmt den letzten Punkt zurück, wenn dann keine mehr gilt.
+    api.CoAuthoringApi.askLock([id], ({ error }: Answer) => {
+      if (!editing.Get_GlobalLock() || busy.isLongAction) return;
+      if (editing.isLocked) editing.isLocked = false;
+      else editing.isOffline = false;
+      if (error && !editing.Get_GlobalLock()) History.Index -= 1;
     });
     editing.isLocked = isShared;
+    change();
   };
-  return { api, answers, ask, editing };
+  return { api, answers, ask, editing, change, busy };
 };
 
 afterEach(() => vi.useRealTimers());
@@ -68,9 +86,64 @@ describe("valueIfGranted", () => {
     expect(await result).toBe(1);
   });
 
+  it("keeps the value when the connection broke meanwhile and the engine leaves the change", async () => {
+    const { api, answers, ask, editing } = createEngine({ isShared: true });
+    const result = valueIfGranted(api, () => {
+      ask("absatz");
+      return 1;
+    });
+    editing.isOffline = true;
+    answers[0]?.({ error: "Timed out" });
+    expect(await result).toBe(1);
+  });
+
+  it("keeps the value alone when the engine takes back what the person typed after it", async () => {
+    const { api, answers, ask, editing, change } = createEngine({ isShared: false });
+    const result = valueIfGranted(api, () => {
+      ask("absatz");
+      return 1;
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    change();
+    editing.isOffline = true;
+    answers[0]?.({ error: "Timed out" });
+    expect(await result).toBe(1);
+  });
+
+  it("has no value when the engine is busy and takes the change back afterwards", async () => {
+    const { api, answers, ask, busy } = createEngine({ isShared: true });
+    const result = valueIfGranted(api, () => {
+      ask("absatz");
+      return 1;
+    });
+    busy.isLongAction = true;
+    answers[0]?.({ error: "gesperrt" });
+    expect(await result).toBeUndefined();
+  });
+
+  it("keeps the value alone when no answer comes at all", async () => {
+    vi.useFakeTimers();
+    const { api, ask } = createEngine({ isShared: false });
+    const result = valueIfGranted(api, () => {
+      ask("absatz");
+      return 1;
+    });
+    const settled = expect(result).resolves.toBe(1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await settled;
+  });
+
+  it("tells the assistant to look before it repeats a job whose answer is open", async () => {
+    vi.useFakeTimers();
+    const { api, ask } = createEngine({ isShared: true });
+    const failing = expect(valueIfGranted(api, () => ask("a"))).rejects.toThrow("outline");
+    await vi.advanceTimersByTimeAsync(20_000);
+    await failing;
+  });
+
   it("listens to no lock in a spreadsheet, whose scripts ask for none", async () => {
     const askLock = vi.fn();
-    const api = { CoAuthoringApi: { askLock } };
+    const api = { CoAuthoringApi: { askLock }, isLongAction: () => false };
     expect(await valueIfGranted(api, () => api.CoAuthoringApi.askLock(["zelle"]) ?? 1)).toBe(1);
     expect(askLock).toHaveBeenCalledOnce();
   });

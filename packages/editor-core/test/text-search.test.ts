@@ -17,6 +17,7 @@ const createApi = (matches: boolean[]) => {
     asc_endFindText: () => {},
     asc_GetErrorForReplaceString: (text: string) => (text.includes("^#") ? "^#" : null),
     CoAuthoringApi: { askLock: () => {} },
+    isLongAction: () => false,
     WordControl: { m_oLogicDocument: { SearchEngine } },
   };
 };

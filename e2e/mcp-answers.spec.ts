@@ -122,13 +122,16 @@ test("a match in the placeholder of a form field does not count as replaced", as
   expect(await paragraphs()).toEqual(["Name im Schreibzeug", "Hallo Claude", HELLO[1]]);
 });
 
-/** Kappt die Verbindung zum Relay und lässt keine neue zu. */
-const cutter = async (page: Page) => {
+/** Kappt die Verbindung zum Relay und lässt keine neue zu; was `loses` nennt, kommt schon vorher nicht an. */
+const cutter = async (page: Page, loses: (message: string | Buffer) => boolean = () => false) => {
   const links: WebSocketRoute[] = [];
   const state = { isDown: false };
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
     if (state.isDown) return void socket.close();
-    socket.connectToServer();
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (!loses(message)) server.send(message);
+    });
     links.push(socket);
   });
   return async () => {
@@ -213,6 +216,41 @@ test("alone, a change stands even when the relay does not answer for the lock", 
 
 /** Nachrichten des Relays kommen als Text. */
 const isLock = (message: string | Buffer) => String(message).includes('"getLock"');
+
+for (const isShared of [true, false])
+  test(`a change that stays when the connection breaks before the lock is answered counts, ${isShared ? "with someone else there" : "alone, typing on"}`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const asked: unknown[] = [];
+    const cut = await cutter(page, (message) => isLock(message) && asked.push(message) > 0);
+    const { call } = await openForAgent(page, testInfo, "hello.docx");
+    const context = await browser.newContext();
+    if (isShared) {
+      const ben = await context.newPage();
+      await signIn(ben, credentialsFor(testInfo));
+      await ben.goto(page.url());
+      await expectEditorReady(ben, collectErrors(ben));
+      // Aufträge gehen an den Tab, der zuletzt dazukam: Anna lädt neu.
+      await page.reload();
+      await expectEditorReady(page, collectErrors(page));
+      await page.bringToFront();
+    }
+    const answering = call("replace_text", { search: "Schreibzeug", replace: "Claude" });
+    await allow(page);
+    await expect.poll(() => asked.length).toBe(1);
+    if (!isShared) {
+      await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+      await page.keyboard.press("Control+End");
+      await page.keyboard.type(" Weiter");
+    }
+    await cut();
+    // Nach 10 s gibt die Engine die Sperre auf.
+    const { text } = await answering;
+    expect((await call("outline", {})).text).toContain("Hallo Claude");
+    expect(text).toMatch(/^1-mal ersetzt\./);
+    await context.close();
+  });
 
 for (const knows of [true, false])
   test(`a paragraph someone else has locked stays, ${knows ? "known" : "not yet known"} to the tab`, async ({
