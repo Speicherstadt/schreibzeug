@@ -122,4 +122,14 @@ input[type="search"]::-webkit-search-cancel-button {
       color: inherit;
     }
   }
+
+  /*
+   * Blattreiter und die Ansicht einer Notiz haben um sich keinen Platz für einen Fokusring: Er wird abgeschnitten
+   * oder liegt ohne Abstand an der dunklen Fläche. Auf Gewähltem steht er deshalb innen, in der Schriftfarbe.
+   */
+  [aria-selected="true"]:focus-visible,
+  fieldset > [aria-pressed="true"]:focus-visible {
+    outline: 2px solid HighlightText;
+    outline-offset: -4px;
+  }
 }
