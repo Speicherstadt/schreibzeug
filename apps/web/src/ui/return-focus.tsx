@@ -22,9 +22,14 @@ export const DocumentFocusProvider = ({ children }: { children: ReactNode }) => 
   return <DocumentFocus value={focusDocument}>{children}</DocumentFocus>;
 };
 
-/** Der Editor meldet, wie sein Dokument den Fokus bekommt, solange er offen ist. */
+/**
+ * Der Editor meldet, wie sein Dokument den Fokus bekommt, solange er offen ist; `null`, solange es lädt.
+ * Geht währenddessen ein Dialog zu, bekommt das Dokument ihn nach dem Laden: Beim PDF holt die Engine ihn sich
+ * nur, bevor die Seiten da sind, also vielleicht noch hinter dem Dialog (editor-core frame.ts, leaveFocusToDialog).
+ */
 export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
   const current = useContext(DocumentFocus);
+  const isAwaited = useRef(false);
   useEffect(() => {
     if (!current) return;
     current.current = focusDocument;
@@ -32,6 +37,20 @@ export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
       current.current = null;
     };
   }, [current, focusDocument]);
+  useEffect(() => {
+    if (focusDocument) {
+      const mayFocus = hasLostFocus() && !isBehindDialog() && !isHostPageFocused() && !isTouchScreen();
+      if (isAwaited.current && mayFocus) focusDocument();
+      isAwaited.current = false;
+      return;
+    }
+    const onClose = () => {
+      isAwaited.current = true;
+    };
+    // `close` steigt nicht auf, kommt beim Abstieg aber hier vorbei.
+    document.addEventListener("close", onClose, true);
+    return () => document.removeEventListener("close", onClose, true);
+  }, [focusDocument]);
 };
 
 const hasLostFocus = () => document.activeElement === null || document.activeElement === document.body;
