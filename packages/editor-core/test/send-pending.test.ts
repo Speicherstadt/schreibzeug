@@ -24,8 +24,8 @@ const setup = () => {
       return () => observers.delete(observer);
     },
   };
-  const relay = (type: string) => {
-    for (const observer of [...observers]) observer(JSON.stringify({ type }));
+  const relay = (type: string, extra: object = {}) => {
+    for (const observer of [...observers]) observer(JSON.stringify({ type, ...extra }));
     if (type === "unSaveLock") api.canSave = true;
   };
   const start = () => {
@@ -49,7 +49,7 @@ describe("sendPending", () => {
     const { api, observers, relay, start } = setup();
     const sending = start();
     expect(api.sends).toBe(1);
-    relay("saveLock");
+    relay("saveLock", { saveLock: false });
     await settle();
     expect(sending.done).toBe(false);
     relay("unSaveLock");
@@ -109,6 +109,14 @@ describe("sendPending", () => {
     const sending = start();
     await settle();
     expect(sending.done).toBe(true);
+  });
+
+  it("wartet nicht, wenn gerade jemand anderes sendet und das Relay ablehnt", async () => {
+    const { relay, start } = setup();
+    const sending = start();
+    relay("saveLock", { saveLock: true });
+    await settle();
+    expect(sending).toEqual({ done: true, answered: true });
   });
 
   it("gibt nach der Frist auf, wenn das Relay nicht antwortet", async () => {

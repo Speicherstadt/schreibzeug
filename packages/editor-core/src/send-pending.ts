@@ -16,7 +16,10 @@ export type SendingApi = {
   asc_Save(isAutoSave: boolean): boolean;
 };
 
-/** Wartet auf das `unSaveLock`, mit dem das Relay ein Senden abschließt; falsch nach der Frist. */
+/**
+ * Wartet auf das `unSaveLock`, mit dem das Relay ein Senden abschließt, oder darauf, dass es eines ablehnt,
+ * weil gerade jemand anderes sendet (common/docscoapi.js _onSaveLock); falsch nach der Frist.
+ */
 const sendingDone = (channel: Pick<CollabChannel, "observe">, ms: number): Promise<boolean> =>
   new Promise((resolve) => {
     const finish = (done: boolean) => {
@@ -26,7 +29,9 @@ const sendingDone = (channel: Pick<CollabChannel, "observe">, ms: number): Promi
     };
     const timer = setTimeout(() => finish(false), ms);
     const stop = channel.observe((json) => {
-      if ((parseMessage(json) as { type?: unknown } | null)?.type === "unSaveLock") finish(true);
+      const message = parseMessage(json) as { type?: unknown; saveLock?: unknown } | null;
+      const refused = message?.type === "saveLock" && message.saveLock === true;
+      if (message?.type === "unSaveLock" || refused) finish(true);
     });
   });
 
