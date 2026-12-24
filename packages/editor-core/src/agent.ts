@@ -1,5 +1,6 @@
 import type { EditorKind } from "./frame";
-import { isTextSearch, type SearchCommands } from "./search";
+import type { SearchCommands } from "./search";
+import { isTextSearch } from "./text-search";
 
 /*
  * Jobs an assistant gives the open editor (plan "MCP-Server", phase 4), run as scripts against the
@@ -47,9 +48,9 @@ export type AgentOutcome = { ok: true; text: string; unchanged?: true } | { ok: 
 const done = (text: string): AgentOutcome => ({ ok: true, text });
 const refused = (text: string): AgentOutcome => ({ ok: false, text });
 
-/** Die Engine führt nichts aus, solange sie lädt, speichert oder keine Verbindung hat, und nimmt Gesperrtes zurück. */
+/** Die Engine führt nichts aus, solange sie lädt oder speichert, und nimmt Gesperrtes zurück. */
 const NOTHING_DONE =
-  "Die Engine hat den Auftrag nicht ausgeführt, nichts geändert. Sie ist beschäftigt, ohne Verbindung, oder die Stelle ist gesperrt, weil dort gerade jemand schreibt. Versuch es gleich noch einmal.";
+  "Die Engine hat den Auftrag nicht ausgeführt, nichts geändert. Meist ist sie gerade beschäftigt oder die Stelle gesperrt, weil dort jemand schreibt; dann hilft ein neuer Versuch.";
 
 /** What a job runs against: the builder, and the search the editor's search bar uses. */
 export type AgentEngine = { runBuilder: RunBuilder; search?: SearchCommands | null | undefined };
@@ -140,12 +141,18 @@ const paragraphs = input.blocks.map(function (block) {
 paragraphs.forEach(function (paragraph, index) { doc.AddElement(at + index, paragraph); });
 return { inserted: input.blocks.length, at: at + 1 };`;
 
-/** Wie viele der Treffer ersetzt sind; gesperrte lässt die Engine aus (Document.js ReplaceSearchElement). */
+/** Was die Engine stehen lässt (word/Editor/Document.js ReplaceSearchElement, DocumentSearch.js Replace). */
+const LEFT_OUT =
+  "gesperrt, weil dort gerade jemand schreibt, oder der Platzhalter eines Formularfelds (Inhaltssteuerelement)";
+
 const replacedText = (found: number, replaced: number): AgentOutcome => {
-  if (replaced === 0) return refused(NOTHING_DONE);
+  if (replaced === 0)
+    return refused(
+      `Keiner der ${found} Treffer ließ sich ersetzen, nichts geändert. Meist ist die Stelle ${LEFT_OUT}.`,
+    );
   return done(
     replaced < found
-      ? `${replaced} von ${found} Treffern ersetzt. Die übrigen sind gesperrt, meist weil dort gerade jemand schreibt.`
+      ? `${replaced} von ${found} Treffern ersetzt. Die übrigen sind ${LEFT_OUT}.`
       : `${replaced}-mal ersetzt.`,
   );
 };
@@ -169,11 +176,12 @@ const replaceAll = async (
     );
   const query = { text, matchCase, wholeWords: false };
   const count = search.find(query, true);
-  const replaced = count > 0 ? await search.replaceAll(query, replace) : 0;
-  search.end();
-  return count === 0
-    ? { ok: true, unchanged: true, text: `„${text}“ kommt im Dokument nicht vor; nichts ersetzt.` }
-    : replacedText(count, replaced);
+  try {
+    if (count > 0) return replacedText(count, await search.replaceCounted(query, replace));
+    return { ok: true, unchanged: true, text: `„${text}“ kommt im Dokument nicht vor; nichts ersetzt.` };
+  } finally {
+    search.end();
+  }
 };
 
 const wordJob = (command: AgentCommand): Job | AgentOutcome => {
@@ -336,9 +344,9 @@ const JOBS: Partial<Record<EditorKind, (command: AgentCommand) => Job | AgentOut
 export type RunBuilder = (script: string) => Promise<unknown>;
 
 /**
- * The engine evaluates the text as it is; a function around it lets the script return. What it throws
- * is caught inside: the engine would swallow it and never finish the action it started for the
- * script (plugins.js callCommandInternal).
+ * Die Engine wertet den Text aus, wie er ist; mit einer Funktion darum kann das Skript etwas zurückgeben.
+ * Fehler fängt es selbst: Die Engine verschluckt sie sonst und beendet die Aktion nicht, die sie für
+ * das Skript begonnen hat (common/plugins.js callCommandInternal).
  */
 const guarded = (script: string): string =>
   `(function () {\ntry {\n${script}\n} catch (error) {\nreturn { thrown: String((error && error.message) || error) };\n}\n})();`;

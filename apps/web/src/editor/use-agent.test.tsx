@@ -29,29 +29,30 @@ class TestSocket {
 let host: HTMLElement;
 let root: Root;
 
-const stateWith = (modified: boolean): CoreState => ({
+const stateWith = (modified: boolean, connected = true): CoreState => ({
   ...initialCoreState,
   status: "ready",
-  document: { ...initialCoreState.document, modified },
+  document: { ...initialCoreState.document, modified, connected },
 });
 
 type OpenDocument = {
   matches: number;
   modified: boolean;
+  connected?: boolean;
   save?: () => Promise<boolean>;
   /** Hört, welchen neuen Text die Engine einsetzen soll. */
   onReplace?: (replacement: string) => void;
 };
 
 /** Ein offenes Dokument mit so vielen Treffern; ohne `save` scheitert das Speichern. */
-const Open = ({ matches, modified, save = async () => false, onReplace }: OpenDocument) => {
-  const state = stateWith(modified);
+const Open = ({ matches, modified, connected, save = async () => false, onReplace }: OpenDocument) => {
+  const state = stateWith(modified, connected);
   const editor = {
     store: { get: () => state },
     search: {
       find: () => matches,
       replace: () => false,
-      replaceAll: async (_query: unknown, replacement: string) => {
+      replaceCounted: async (_query: unknown, replacement: string) => {
         onReplace?.(replacement);
         return matches;
       },
@@ -256,5 +257,14 @@ describe("a job whose time is up", () => {
     await click("Erlauben");
     expect(replaced).toEqual([]);
     expect(TestSocket.current.replies).toEqual([]);
+  });
+});
+
+describe("a job without the connection to the others", () => {
+  it("changes nothing and says why", async () => {
+    const onReplace = vi.fn();
+    const reply = await replyTo({ matches: 1, modified: false, connected: false, onReplace });
+    expect(reply).toMatchObject({ ok: false, text: expect.stringContaining("keine Verbindung") });
+    expect(onReplace).not.toHaveBeenCalled();
   });
 });

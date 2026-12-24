@@ -19,8 +19,9 @@ export const useAgentConsent = () => {
   }, []);
 
   /**
-   * Asks the person the first time and waits for the answer, which is then in `consentRef`. Is the
-   * last job that waits for it taken back, there is nothing left to agree to, and the question goes.
+   * Fragt die Person beim ersten Mal und wartet auf ihre Antwort, die dann in `consentRef` steht. Wird
+   * der letzte Auftrag zurückgenommen, der darauf wartet, gibt es nichts mehr zu erlauben, und die
+   * Frage verschwindet.
    */
   const answered = useCallback(
     async (withdrawal: AbortSignal): Promise<void> => {

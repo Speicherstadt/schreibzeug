@@ -25,7 +25,11 @@ type Tab = {
   session: string | undefined;
   since: number;
 };
-type Pending = { tabId: string; finish: (result: Result<string>) => void };
+type Pending = {
+  tabId: string;
+  timer: ReturnType<typeof setTimeout>;
+  finish: (result: Result<string>) => void;
+};
 
 /** How long a tab has for a job; the engine is quick, a person may still be asked to agree. */
 export const JOB_TIMEOUT_MS = 120_000;
@@ -39,8 +43,9 @@ const OUTCOME_OPEN =
 /**
  * Jobs for open editors (plan "MCP-Server", phase 4): every tab with a document open for editing
  * says so here, and a job for that user and file goes to the tab that joined last, the one the
- * person most likely looks at. The tab answers with a text or why it did not run. When the time is up,
- * the job is taken back, so that a late consent does not run what the assistant heard failed. Nothing is kept
+ * person most likely looks at. The tab answers with a text or why it did not run. Ist die Frist um,
+ * nimmt der Server den Auftrag zurück, damit ein spätes „Erlauben“ nicht ausführt, was für den
+ * Assistenten schon gescheitert ist. Nothing is kept
  * beyond the open tabs and the jobs underway.
  */
 export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, graceMs = GRACE_MS, now = Date.now } = {}) => {
@@ -118,18 +123,19 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, graceMs = GRACE_MS,
             failWith("conflict", { message: `Der Tab hat nicht rechtzeitig geantwortet. ${OUTCOME_OPEN}` }),
           );
         };
-        // Nur der Tab weiß, ob er schon begonnen hat; solange er das nicht sagt, bleibt es offen.
-        let timer = setTimeout(() => {
-          timer = setTimeout(giveUp, graceMs);
-          tab.send({ type: "withdraw", id });
-        }, timeoutMs);
-        pending.set(id, {
+        const job: Pending = {
           tabId,
+          // Nur der Tab weiß, ob er schon begonnen hat; solange er das nicht sagt, bleibt es offen.
+          timer: setTimeout(() => {
+            job.timer = setTimeout(giveUp, graceMs);
+            tab.send({ type: "withdraw", id });
+          }, timeoutMs),
           finish: (result) => {
-            clearTimeout(timer);
+            clearTimeout(job.timer);
             resolve(result);
           },
-        });
+        };
+        pending.set(id, job);
         tab.send({ type: "job", id, command });
       });
     },

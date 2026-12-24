@@ -38,6 +38,12 @@ export type AgentDeps = {
 
 const baseName = (name: string) => (name.lastIndexOf(".") > 0 ? name.slice(0, name.lastIndexOf(".")) : name);
 
+const NOT_CONNECTED: AgentOutcome = {
+  ok: false,
+  // i18n-ignore: Antwort an den Assistenten
+  text: "Der Tab hat gerade keine Verbindung zum Server und nimmt so lange keine Änderungen an; nichts geändert. Versuch es gleich noch einmal.",
+};
+
 /**
  * Was der Auftrag ergab, wenn das Speichern danach scheiterte: Der Assistent soll es wissen und den
  * Auftrag nicht wiederholen. Der Editor speichert von selbst, sobald es geht (use-document-save.ts).
@@ -81,6 +87,9 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
         // i18n-ignore: a reply to the agent (data, see above)
         return { ok: true, text: `Als „${stored}“ abgelegt.` };
       }
+      // Ohne Verbindung nimmt die Engine jede Änderung zurück, die Tabelle ohne es zu sagen
+      // (cell/model/History.js EndTransaction, cell/api.js _onEndBuilderScript).
+      if (command.type !== "outline" && !editor.store.get().document.connected) return NOT_CONNECTED;
       const outcome = await runAgentCommand(
         { runBuilder: editor.runBuilder, search: editor.search },
         kind,

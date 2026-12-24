@@ -1,5 +1,7 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
   collectErrors,
   credentialsFor,
@@ -20,10 +22,15 @@ import { callTool, writeToken } from "./mcp";
 
 const HELLO = ["Hallo Schreibzeug", "Zweiter Absatz mit kursivem Text."];
 
-const openForAgent = async (page: Page, testInfo: TestInfo, name: string) => {
+const openForAgent = async (
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  path = join(import.meta.dirname, "../test-files", name),
+) => {
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
-  await upload(page, join(import.meta.dirname, "../test-files", name), name);
+  await upload(page, path, name);
   await page.getByRole("link", { name, exact: true }).click();
   await expectEditorReady(page, errors);
   const id = openFileId(page);
@@ -122,32 +129,98 @@ test("a replacement that changes nothing says so and stores no version", async (
   expect(await paragraphs()).toEqual(HELLO);
 });
 
-test("without the connection to the others a job says that it changed nothing", async ({
-  page,
-}, testInfo) => {
+/** hello.docx mit einem leeren Inhaltssteuerelement am Anfang, das diesen Platzhalter zeigt. */
+const withPlaceholder = (text: string): Uint8Array => {
+  const parts = unzipSync(readFileSync(join(import.meta.dirname, "../test-files/hello.docx")));
+  const control = `<w:sdt><w:sdtPr><w:showingPlcHdr/><w:text/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:sdtContent></w:sdt>`;
+  const xml = strFromU8(parts["word/document.xml"] as Uint8Array).replace("<w:body>", `<w:body>${control}`);
+  return zipSync({ ...parts, "word/document.xml": strToU8(xml) });
+};
+
+test("a match in the placeholder of a form field does not count as replaced", async ({ page }, testInfo) => {
+  const path = testInfo.outputPath("formular.docx");
+  writeFileSync(path, withPlaceholder("Name im Schreibzeug"));
+  const { call, paragraphs, versions } = await openForAgent(page, testInfo, "formular.docx", path);
+  const placeholder = call("replace_text", { search: "Name im", replace: "Anna" });
+  await allow(page);
+  const refused = await placeholder;
+  expect(refused.isError, refused.text).toBe(true);
+  expect(refused.text).toContain("nichts geändert");
+  expect(await versions()).toBe(1);
+
+  const some = await call("replace_text", { search: "Schreibzeug", replace: "Claude" });
+  expect(some.isError, some.text).toBe(false);
+  expect(some.text).toMatch(/^1 von 2 Treffern ersetzt\./);
+  expect(await paragraphs()).toEqual(["Name im Schreibzeug", "Hallo Claude", HELLO[1]]);
+});
+
+/** Kappt die Verbindung zum Relay und lässt keine neue zu. */
+const cutter = async (page: Page) => {
   const links: WebSocketRoute[] = [];
-  let isDown = false;
+  const state = { isDown: false };
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
-    if (isDown) return void socket.close();
+    if (state.isDown) return void socket.close();
     socket.connectToServer();
     links.push(socket);
   });
-  const { call } = await openForAgent(page, testInfo, "hello.docx");
-  const first = call("replace_text", { search: "Gibt es nicht", replace: "x" });
-  await allow(page);
-  await first;
+  return async () => {
+    state.isDown = true;
+    await links.at(-1)?.close();
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-connected", "false");
+  };
+};
 
-  isDown = true;
-  await links.at(-1)?.close();
-  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-connected", "false");
-  for (const answer of [
-    await call("replace_text", { search: "Schreibzeug", replace: "Claude" }),
-    await call("insert_content", { markdown: "Neu", position: "end" }),
-  ]) {
-    expect(answer.isError, answer.text).toBe(true);
-    expect(answer.text).toContain("nichts geändert");
-    expect(answer.text).not.toContain("gespeichert");
-  }
+type ToolCall = [tool: string, args: Record<string, unknown>];
+const OFFLINE: { name: string; first: ToolCall; jobs: ToolCall[] }[] = [
+  {
+    name: "hello.docx",
+    first: ["replace_text", { search: "Gibt es nicht", replace: "x" }],
+    jobs: [
+      ["replace_text", { search: "Schreibzeug", replace: "Claude" }],
+      ["insert_content", { markdown: "Neu", position: "end" }],
+    ],
+  },
+  {
+    name: "preise.xlsx",
+    first: ["set_cells", { range: "ZZZ1", values: [["x"]] }],
+    jobs: [["set_cells", { sheet: "Notizen", range: "A3", values: [["Rabatt"]] }]],
+  },
+];
+
+for (const { name, first, jobs } of OFFLINE)
+  test(`without the connection to the others a job in ${name} says that it changed nothing`, async ({
+    page,
+  }, testInfo) => {
+    const cut = await cutter(page);
+    const { call, versions } = await openForAgent(page, testInfo, name);
+    const allowed = call(...first);
+    await allow(page);
+    await allowed;
+    await cut();
+    for (const job of jobs) {
+      const answer = await call(...job);
+      expect(answer.isError, answer.text).toBe(true);
+      expect(answer.text).toContain("nichts geändert");
+      expect(answer.text).not.toContain("gespeichert");
+    }
+    expect(await versions()).toBe(1);
+  });
+
+test("alone, a change stands even when the relay does not answer for the lock", async ({
+  page,
+}, testInfo) => {
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (!isLock(message)) server.send(message);
+    });
+  });
+  const { call, paragraphs } = await openForAgent(page, testInfo, "hello.docx");
+  const answering = call("replace_text", { search: "Schreibzeug", replace: "Claude" });
+  await allow(page);
+  // Die Engine gibt nach 10 s auf (sdkjs common/docscoapi.js errorTimeOut).
+  expect(await answering).toEqual({ text: "1-mal ersetzt.", isError: false });
+  expect(await paragraphs()).toEqual(["Hallo Claude", HELLO[1]]);
 });
 
 /** Nachrichten des Relays kommen als Text. */

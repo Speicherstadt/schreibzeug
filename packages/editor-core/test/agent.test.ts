@@ -28,7 +28,8 @@ const searching = ({
     return matches;
   },
   replace: () => false,
-  replaceAll: async (_query: unknown, replacement: string) => {
+  replaceAll: () => {},
+  replaceCounted: async (_query: unknown, replacement: string) => {
     calls.push(`replaceAll ${replacement}`);
     return replaced;
   },

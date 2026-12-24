@@ -112,15 +112,17 @@ export interface SearchSettings {
   put_WholeWords(wholeWords: boolean): void;
 }
 
-/** Find and replace, named the same in the text and the presentation editor (word/api.js, slide/api.js). */
-export interface SearchApi {
+/** Finding text, named the same in the text, presentation and PDF editor (word/api.js, slide/api.js, pdf/api.js). */
+export interface FindApi {
   /** Selects the next (or previous) match; returns how many there are. */
   asc_findText(settings: SearchSettings, isNext: boolean): number;
+  asc_endFindText(): void;
+}
+
+/** Find and replace, named the same in the text and the presentation editor (word/api.js, slide/api.js). */
+export interface SearchApi extends FindApi {
   /** Replaces the current match, or all; false when there was nothing to replace. */
   asc_replaceText(settings: SearchSettings, replaceWith: string, isReplaceAll: boolean): boolean | undefined;
-  /** word/api.js: das erste Suchzeichen im Text, das sich nur suchen, nicht einsetzen lässt („^#“). */
-  asc_GetErrorForReplaceString?(replaceWith: string): string | null;
-  asc_endFindText(): void;
 }
 
 /** word/api.js `CContextMenuData` (slide/api.js has the same getters). */
@@ -328,6 +330,8 @@ export interface WordEngineApi
     LinkApi,
     MarkingApi,
     CommentApi {
+  /** word/api.js: das erste Suchzeichen im Text, das sich nur suchen, nicht einsetzen lässt; sonst null. */
+  asc_GetErrorForReplaceString(replacement: string): string | null;
   /** word/api.js: the paragraph and character properties at the cursor. */
   get_TextProps(): { get_TextPr(): { get_HighLight(): EngineHighlight } | null };
   SetFontRenderingMode(mode: number): void;
@@ -343,6 +347,8 @@ export interface WordEngineApi
     m_oLogicDocument: MailMergeDocument & {
       /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
       RecalculateAllAtOnce(isFromStart: boolean): void;
+      SearchEngine: { Replace(...args: unknown[]): boolean };
+      CollaborativeEditing: { Get_GlobalLock(): boolean };
     };
     /** word/Drawing/HtmlPage.js: whether the mobile view shows (word-mobile-view.ts). */
     IsReaderMode(): boolean;

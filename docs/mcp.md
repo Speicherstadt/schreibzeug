@@ -185,7 +185,7 @@ returns an error that says what the job did and that open changes are in the doc
 yet: the job must not be repeated, the editor saves them itself as soon as it can. A job
 that changed nothing in a document without open changes keeps its normal answer and stores no version.
 If the engine did not carry the job out, the tool returns an error that says nothing was
-changed: the engine is busy or offline, or someone else has the place locked. If the tab loses
+changed: the tab is offline, the engine is busy, or someone else has the place locked. If the tab loses
 its connection before it answers, or has begun a job and does not finish it in time, the error says that
 the outcome is open: the change may be in the document.
 
@@ -224,14 +224,16 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   `CheckActionLock`; `_onEndBuilderScript`: `Recalculate`, `FinalizeAction`). A job is one
   step in the history. Its input goes in as a JSON literal; it returns plain data,
   which becomes the response. A script that throws is caught inside, so the engine still finishes the
-  action. In a shared session the engine changes first and asks the relay for the locks then; if the relay
-  refuses, the engine takes the change back. The job waits for that answer (`lock-answer.ts`) and
-  only then says what it did.
+  action. In a shared text document the engine changes first and asks the relay for the locks then; if the
+  relay refuses, the engine takes the change back. The job waits for that answer (`lock-answer.ts`)
+  and only then says what it did. In a spreadsheet a script asks for no locks: `set_cells` also
+  overwrites a cell someone else has locked.
 - **Replace** uses the search bar's `asc_replaceText`, not the builder's `SearchAndReplace`. In
   a shared session `ReplaceSearchElement` asks the relay for its locks and holds the
   global lock until the answer comes; a builder action around it would see that lock and
   undo itself (`private_CheckActionLock`, `StartSelectionLockCheck`). The response counts what was
-  replaced (`asc_onReplaceAll`), not what was found: matches someone else has locked stay. A
+  replaced, not what was found: matches someone else has locked stay, and so does the placeholder of
+  a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself. A
   new text with a sign that can only be searched for, such as `^#` for any digit, is an
   error, because the engine refuses it.
 - **Cells**: `ApiRange.SetValue` writes every value as text that the sheet reads in its language
