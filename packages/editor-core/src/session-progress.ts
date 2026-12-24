@@ -63,7 +63,8 @@ export const readProgress = (progress: SessionProgress, json: string): SessionPr
     return own?.type === "schreibzeug:saved" ? storedUpTo(progress, own.index) : progress;
   // The relay's index is the newest version's, which may hold less than an earlier one.
   if (own?.type === "schreibzeug:saved") {
-    return { ...progress, seen: own.length ?? progress.seen, saved: own.index, cuts: own.cuts ?? 0 };
+    const { index: saved, length: seen = progress.seen, cuts = progress.cuts } = own;
+    return { ...progress, seen, saved, cuts };
   }
   const message = parsed as EngineMessage | null;
   switch (message?.type) {

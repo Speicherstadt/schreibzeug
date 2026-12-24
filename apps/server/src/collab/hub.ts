@@ -3,6 +3,7 @@ import { CHANGING, withUser } from "./incoming";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
 import { accepts, endedOf, isOld, restoreLoaded, startAfter } from "./restart";
+import { forOutsider } from "./saved-log";
 import {
   disconnect,
   hasUnsavedChanges,
@@ -109,10 +110,13 @@ export const createHub = ({
     [...connections.entries()].filter(([, connection]) => connection.fileId === fileId);
 
   const deliver = (fileId: string, from: string, out: Outgoing[]) => {
+    const joined = new Set(sessions.get(fileId)?.participants.map(({ connectionId }) => connectionId));
     for (const { to, message } of out) {
       for (const [id, connection] of membersOf(fileId)) {
         const wanted = to === "all" || (to === "self" ? id === from : id !== from);
-        if (wanted) connection.send(message);
+        if (!wanted) continue;
+        const heard = to === "self" || joined.has(id) ? message : forOutsider(message);
+        if (heard) connection.send(heard);
       }
     }
   };

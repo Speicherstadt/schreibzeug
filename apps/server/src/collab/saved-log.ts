@@ -54,3 +54,15 @@ export const savedMessage = ({ savedIndex, changes, cuts }: SavedLog): CollabMes
   length: changes.length,
   cuts,
 });
+
+/**
+ * Was von einer Nachricht an andere eine Verbindung bekommt, die nicht in der Sitzung ist: noch vor
+ * ihrem `auth`, oder abgelehnt (session.ts `restore`). Nichts von sdkjs: Die Engine legte Änderungen
+ * beiseite und spielte sie nach dem `auth` auch dann ein, wenn sie inzwischen gestrichen sind
+ * (common/docscoapi.js _updateAuthChanges). Und nicht, wie lang das Protokoll ist, denn ihre Kopie hat
+ * es nicht; nur den Index, sonst speicherte ein abgelehnter Editor immer wieder.
+ */
+export const forOutsider = (message: Record<string, unknown>): CollabMessage | null =>
+  message.type === "schreibzeug:saved" && typeof message.index === "number"
+    ? { type: "schreibzeug:saved", index: message.index }
+    : null;
