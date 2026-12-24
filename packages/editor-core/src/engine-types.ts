@@ -114,13 +114,17 @@ export interface SearchSettings {
   put_WholeWords(wholeWords: boolean): void;
 }
 
-/** Find and replace, named the same in the text and the presentation editor (word/api.js, slide/api.js). */
-export interface SearchApi {
+/** Finding text, named the same in the text, presentation and PDF editor (word/api.js, slide/api.js, pdf/api.js). */
+export interface FindApi {
   /** Selects the next (or previous) match; returns how many there are. */
   asc_findText(settings: SearchSettings, isNext: boolean): number;
+  asc_endFindText(): void;
+}
+
+/** Find and replace, named the same in the text and the presentation editor (word/api.js, slide/api.js). */
+export interface SearchApi extends FindApi {
   /** Replaces the current match, or all; false when there was nothing to replace. */
   asc_replaceText(settings: SearchSettings, replaceWith: string, isReplaceAll: boolean): boolean | undefined;
-  asc_endFindText(): void;
 }
 
 /** word/api.js `CContextMenuData` (slide/api.js has the same getters). */
