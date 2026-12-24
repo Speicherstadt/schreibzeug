@@ -43,14 +43,10 @@ const onRequestError = (error: unknown) => {
   queryClient.setQueryData(account.session.queryKey, null);
   void router.navigate({ to: "/login", search: { redirect: router.state.location.href } });
 };
+// Auf diesem Computer und in der Demo antwortet die App auch ohne Netz: Nichts wartet darauf.
+const networkMode = info.mode === "local" ? "always" : "online";
 const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 10_000,
-      // Auf diesem Computer und in der Demo antwortet die App auch ohne Netz: Die Listen warten nicht darauf.
-      networkMode: info.mode === "local" ? "always" : "online",
-    },
-  },
+  defaultOptions: { queries: { staleTime: 10_000, networkMode }, mutations: { networkMode } },
   queryCache: new QueryCache({ onError: onRequestError }),
   mutationCache: new MutationCache({ onError: onRequestError }),
 });
