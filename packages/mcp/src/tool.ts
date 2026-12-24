@@ -111,7 +111,7 @@ export const registerTools = (server: McpServer, options: ToolContext, tools: re
         },
       },
       // Ab Protokoll 2026-07-28 endet `mcpReq.signal`, wenn der Client die Anfrage abbricht
-      // (basic/utilities/cancellation). Davor sagt er es mit `notifications/cancelled`, siehe `Calls`.
+      // (basic/patterns/cancellation). Davor sagt er es mit `notifications/cancelled`, siehe `Calls`.
       async (input: unknown, { mcpReq }) =>
         runTool(async () => {
           const run = async (cancelled?: AbortSignal) => {
@@ -123,8 +123,7 @@ export const registerTools = (server: McpServer, options: ToolContext, tools: re
             if (!output.ok) throw toolError(output.message);
             return output.value;
           };
-          // Nur Anfragen ab 2026-07-28 haben einen Umschlag (`_meta`); über HTTP sagt dort allein ihr Ende ab.
-          return calls && !mcpReq.envelope ? calls.track(mcpReq.id, run) : run();
+          return calls ? calls.track(mcpReq.id, run) : run();
         }),
     );
   }
