@@ -116,10 +116,12 @@ so `src/document-scripts.ts` switches all of this off:
 - **JS macros** (text documents, spreadsheets, presentations): `createDocInfo` sets
   `put_IsEnabledMacroses(false)`, which `asc_runMacros` (a click on a shape or button linked to
   a macro) and `asc_runAutostartMacroses` check (`common/apiBase.js`).
-- **Custom functions of a spreadsheet:** the engine evaluates the ones a file brings along when it opens
-  (`cell/api.js` `_openDocumentEndCallback` → `registerCustomFunctionsLibrary`,
-  `cell/api_plugins.js`) without asking the macro switch, and a co-editor's change can
-  set new ones (`SetCustomFunctions`). `withoutCustomFunctions` replaces this method on the API object.
+- **Custom functions of a spreadsheet:** a file can bring some along, and a co-editor's change can
+  set new ones (`cell/api.js` `SetDocumentCustomFunctions`). The engine evaluates them once the user
+  allowed macros, and the library in the browser's storage every time a spreadsheet opens, without
+  asking the macro switch (`cell/api.js` `_openDocumentEndCallback` → `registerCustomFunctionsLibrary`,
+  `cell/api_plugins.js`). `withoutCustomFunctions` replaces this method on the API object; the
+  functions of the file stay in it when it is saved.
 - **JavaScript actions of a PDF** (a field's format, keystroke and calculation scripts,
   link actions): `CActionRunScript` runs them without any switch at all. `silencePdfScripts` makes every
   action run as an empty script, right before the engine reads the PDF (`beforeOpening` wraps
