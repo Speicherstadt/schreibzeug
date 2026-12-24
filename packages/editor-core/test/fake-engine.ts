@@ -148,6 +148,7 @@ export const fakeCommentPlace: CommentDocument = {
   CanAddComment: () => true,
   GetCurrentParagraph: () => null,
   GetDocPosType: () => 0,
+  GetSelectedElementsInfo: () => ({ GetInlineLevelSdt: () => null, GetBlockLevelSdt: () => null }),
   DrawingObjects: { getMajorParaDrawing: () => null },
 };
 
