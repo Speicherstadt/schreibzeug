@@ -19,14 +19,14 @@ import { callTool, writeToken } from "./mcp";
 
 const LONG = `${"Rahmenvertrag_Wartung_".repeat(9)}.docx`;
 
-/** Eine Datei mit drei Versionen: Nummer 1 wird behalten, 3 ist die aktuelle. */
-const uploadVersions = async (page: Page, testInfo: TestInfo, name: string) => {
+/** Eine Datei mit drei Versionen (oder `count`): Nummer 1 wird behalten, die letzte ist die aktuelle. */
+const uploadVersions = async (page: Page, testInfo: TestInfo, name: string, count = 3) => {
   await openOwnFolder(page, testInfo);
   await upload(page, "test-files/hello.docx", "hello.docx");
   const id = await row(page, "hello.docx").getAttribute("data-id");
   const renamed = await page.request.patch(`/api/nodes/${id}`, { data: { name } });
   expect(renamed.ok(), await renamed.text()).toBe(true);
-  for (let version = 2; version <= 3; version += 1) {
+  for (let version = 2; version <= count; version += 1) {
     const data = await readFile("test-files/hello.docx");
     expect((await page.request.put(`/api/files/${id}/content`, { data })).ok()).toBe(true);
   }
@@ -102,6 +102,11 @@ test("the dialog after saving to the archive names a long file without scrolling
   await expect(dialog.getByText("Im Archiv abgelegt.")).toBeVisible({ timeout: 60_000 });
   await page.setViewportSize({ width: 320, height: 740 });
   expect(await overflow(dialog)).toBe(0);
+  // Das Symbol steht am Anfang des Links, nicht in der Mitte seiner Zeilen.
+  const link = dialog.getByRole("link").first();
+  const [text, icon] = [await link.boundingBox(), await link.locator("svg").boundingBox()];
+  expect(text?.height).toBeGreaterThan(40);
+  expect((icon?.y ?? 0) + (icon?.height ?? 0) - (text?.y ?? 0)).toBeLessThanOrEqual(20);
 });
 
 test("the question whether Claude may edit a file with a long name does not scroll sideways", async ({
@@ -158,4 +163,53 @@ test("a long name of an author does not make the list of versions scroll sideway
   await rowAction(page, "hello.docx", "Versionen");
   await expect(page.locator('[data-version="1"]')).toBeVisible();
   expect(await overflow(page.getByRole("dialog"))).toBe(0);
+  // Der Trennpunkt bleibt beim Namen, statt allein in einer Zeile zu stehen.
+  const author = page.locator('[data-version="1"] span', { hasText: /^·\s*Donaudampf/ });
+  const [dot, letter] = await author.evaluate((element) => {
+    const texts = [...element.childNodes].filter((node) => node instanceof Text && node.data);
+    const topOf = (node: Node | undefined) => {
+      const range = document.createRange();
+      if (node) range.setStart(node, 0);
+      if (node) range.setEnd(node, 1);
+      return range.getClientRects()[0]?.top;
+    };
+    return [topOf(texts[0]), topOf(texts[1])];
+  });
+  expect(dot).toBeDefined();
+  expect(dot).toBe(letter);
+});
+
+for (const width of [320, 1280])
+  test(`the list of versions does not cut off the focus ring of a button (${width} px)`, async ({
+    page,
+  }, testInfo) => {
+    await uploadVersions(page, testInfo, "hello.docx");
+    await page.setViewportSize({ width, height: 740 });
+    await rowAction(page, "hello.docx", "Versionen");
+    await expect(page.locator('[data-version="1"]')).toBeVisible();
+    // Der Ring ragt 4 px hinaus: 2 px Abstand und 2 px Linie (ui/button.tsx).
+    const room = await page.getByRole("list", { name: "Versionen" }).evaluate((list) => {
+      const box = list.getBoundingClientRect();
+      const controls = [...list.querySelectorAll("a, button")].map((each) => each.getBoundingClientRect());
+      return Math.min(...controls.flatMap(({ left, right }) => [left - box.left, box.right - right]));
+    });
+    expect(room).toBeGreaterThanOrEqual(4);
+  });
+
+test("on a phone the edge of a long list of versions runs through buttons, so one sees that it goes on", async ({
+  page,
+}, testInfo) => {
+  await uploadVersions(page, testInfo, "hello.docx", 5);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await rowAction(page, "hello.docx", "Versionen");
+  await expect(page.locator('[data-version="1"]')).toBeAttached();
+  const shown = await page.getByRole("list", { name: "Versionen" }).evaluate((list) => {
+    const edge = list.getBoundingClientRect().bottom;
+    return [...list.querySelectorAll("button")]
+      .map((each) => each.getBoundingClientRect())
+      .filter(({ top, bottom }) => top < edge && edge < bottom)
+      .map(({ top }) => edge - top);
+  });
+  // Mindestens das Symbol in der Mitte des 44 px hohen Knopfes ist angeschnitten.
+  expect(Math.max(0, ...shown)).toBeGreaterThanOrEqual(15);
 });
