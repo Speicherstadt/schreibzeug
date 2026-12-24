@@ -91,11 +91,13 @@ export const useSignatureRequests = ({
     networkMode: OFFLINE_FAILS,
   });
   // Was vorher scheiterte, soll nach dem nächsten Schritt nicht mehr dastehen.
+  const steps = [prepare, create, cancel, download];
   const resetFailures = () => {
-    prepare.reset();
-    create.reset();
-    cancel.reset();
-    download.reset();
+    for (const step of steps) step.reset();
+  };
+  // Neben der Liste kann noch etwas anderes laufen, etwa ein Download: Das behält seine Anzeige.
+  const resetFailed = () => {
+    for (const step of steps) if (step.isError) step.reset();
   };
 
   if (!fileId || !owner || !editor) return { open: null, dialog: null };
@@ -125,9 +127,15 @@ export const useSignatureRequests = ({
         }}
         onCreate={(input) => prepared && create.start({ input, prepared })}
         onBack={() => setPrepared(null)}
-        onCancelRequest={(request) => cancel.mutate(request)}
+        onCancelRequest={(request) => {
+          resetFailed();
+          cancel.mutate(request);
+        }}
         cancelling={cancel.isPending ? (cancel.variables?.id ?? null) : null}
-        onDownload={(request) => download.mutate(request)}
+        onDownload={(request) => {
+          resetFailed();
+          download.mutate(request);
+        }}
         downloading={download.isPending ? (download.variables?.id ?? null) : null}
         onNotice={setNotice}
         onClose={() => {
@@ -160,8 +168,12 @@ const usePrepare = ({
     mutationFn: async (): Promise<Prepared> => {
       if (!fileId) throw new Error(m.use_signature_requests_no_file());
       if (unsaved && !(await save())) throw new Error(m.use_signature_requests_not_saved());
+      const node = queries.node(fileId);
+      // Eine Abfrage, die ohne Netz schon wartet (zurück im Tab), gäbe `fetchQuery` nur weiter: Dann wartete
+      // auch das hier (query-core, query.ts, `fetch`).
+      await queryClient.cancelQueries({ queryKey: node.queryKey, exact: true });
       const current = await queryClient.fetchQuery({
-        ...queries.node(fileId),
+        ...node,
         staleTime: 0,
         networkMode: OFFLINE_FAILS,
       });
