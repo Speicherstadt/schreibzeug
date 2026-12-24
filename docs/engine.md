@@ -345,10 +345,13 @@ x2t writes the marks of a comment on text in a header, footer, footnote or endno
 all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes through `repairComments`
 (`packages/ooxml`), which adds it. The standard allows comments in these parts; Word ignores their marks
 ([MS-OI29500, 2.1.316](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/84a35ef3-9c12-4b59-ab4c-4a88f520d06c)).
-`repairComments` also puts the engine's placeholder into an empty content control around paragraphs when a comment
-mark follows it before any other text, because LibreOffice 24.2 does not open such a file either. A control that
-holds only a picture gets a hidden space instead, and date, list and picture controls stay as they are; LibreOffice
-reads those empty.
+LibreOffice 24.2 does not open a .docx either in which a comment mark follows an empty content control around
+paragraphs before any other text. `repairComments` puts the engine's own placeholder into such a control, so it
+still counts as empty. If it holds something without text, such as a comment mark, a picture or a table, it gets
+a character without width instead, because the engine deletes a placeholder with everything around it as soon as
+someone types. Date, list and picture controls, checkboxes, building blocks and citations stay as they are;
+LibreOffice reads those empty. Still unreadable: a mark before a footnote in the control, and a mark in another
+part or outside the text box that the empty control ends.
 An .odt is not repaired: x2t leaves the end of such a comment in a second page style, and LibreOffice fails on it.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
