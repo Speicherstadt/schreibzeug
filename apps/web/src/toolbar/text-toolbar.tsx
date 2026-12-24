@@ -169,7 +169,8 @@ export const TextToolbar = ({
           type="button"
           aria-pressed={mode === entry.mode}
           onClick={() => onMode(entry.mode)}
-          className={`h-7 border-l border-[var(--border)] px-3 text-xs first:border-l-0 ${
+          // Innen, denn die Gruppe schneidet ab, was über ihren Rand ragt.
+          className={`h-7 border-l border-[var(--border)] px-3 text-xs first:border-l-0 focus-visible:-outline-offset-4 focus-visible:outline-2 focus-visible:outline-current ${
             mode === entry.mode
               ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
               : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"

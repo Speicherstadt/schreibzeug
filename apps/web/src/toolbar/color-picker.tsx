@@ -63,6 +63,13 @@ const TARGETS = {
 const KEEPS_COLOR = "forced-color-adjust-none";
 
 /**
+ * Gewählt ist das Farbfeld mit dem Umriss außen, den Tastaturfokus hat das mit dem Ring innen; so ist auch beides
+ * zugleich zu sehen. Der Ring ist hell und dunkel, damit er sich von jeder Farbe abhebt.
+ */
+const SWATCH =
+  "size-6 rounded-sm outline-offset-1 hover:scale-110 aria-pressed:outline-2 aria-pressed:outline-[var(--foreground)] not-aria-pressed:focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--foreground),inset_0_0_0_4px_var(--background)]";
+
+/**
  * A colour button: the icon with a bar in the current colour, opening Word's palette and the
  * colour-less choice ("Automatisch" for text, "Keine Füllung" for a fill).
  */
@@ -116,7 +123,7 @@ export const ColorPicker = ({ color, disabled, onPick, target = "text" }: ColorP
                 title={name}
                 onClick={() => pick(value)}
                 style={{ background: value }}
-                className={`size-6 rounded-sm outline-offset-1 hover:scale-110 aria-pressed:outline-2 aria-pressed:outline-[var(--foreground)] ${KEEPS_COLOR} forced-colors:border forced-colors:border-[CanvasText]`}
+                className={`${SWATCH} ${KEEPS_COLOR} forced-colors:border forced-colors:border-[CanvasText]`}
               />
             ))}
           </div>
