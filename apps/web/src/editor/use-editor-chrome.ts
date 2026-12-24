@@ -29,7 +29,8 @@ export type ChromeSource = {
 /**
  * Ob der Frame gerade einen Tastendruck verarbeitet. Die Engine meldet das Kontextmenü noch während des
  * Ereignisses, das es öffnet, sagt aber nicht, welches das war: nach der Menütaste und Umschalt+F10
- * `keydown` (sdkjs word/Editor/Document.js, cell/view/EventsController.js), sonst ein Zeiger.
+ * `keydown` (sdkjs word/Editor/Document.js, slide/Editor/Format/Presentation.js,
+ * cell/view/EventsController.js), sonst ein Zeiger.
  */
 const isFrameHandlingKey = (container: HTMLElement | null) =>
   container?.querySelector("iframe")?.contentWindow?.event?.type === "keydown";

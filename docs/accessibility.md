@@ -27,8 +27,9 @@ limits that are described below.
   ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was. In a window narrower than 640 px (a phone,
   or 400 % zoom) the menu bar and the toolbar are folded away: F6 then goes to the *Tools* button, which
-  unfolds them, and from there Tab reaches the other buttons of the header. After F6, and in a context menu
-  opened with a key, the focus ring always shows, even if the mouse was used before.
+  unfolds them. From there Tab leads to *Save*, and Shift+Tab to the comments, the file name and *Back*.
+  After F6, and in a context menu opened with a key, the focus ring always shows, even if the mouse was
+  used before.
 - **After the search bar, a dialog, a menu or a toolbar button** the focus is back in the document, so
   typing goes on there; what was used with the keyboard keeps the focus or gets it back. On a touch screen
   the document only gets it after Escape, because the on-screen keyboard would open.

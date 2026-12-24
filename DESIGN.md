@@ -63,8 +63,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 - **Editor (`apps/web/src/editor/editor-header.tsx`):** kompakte Kopfzeile mit Zurück, Dateityp-Badge, bearbeitbarem
   Dateinamen, Speicherstatus (`SaveStatus`), Menüleiste (`MenuBar`), Editor-Aktionen (Kommentare, Versionen, Download,
   Teilen) und Werkzeugleiste direkt über dem Dokument-Canvas (unter `sm` zusammen mit Menüleiste und Datei-Aktionen
-  über „Werkzeuge“ ein-/ausklappbar; zugeklappt führt F6 auf diesen Knopf). Eine ältere Version (`/edit/:id?version=n`) zeigt der Editor schreibgeschützt
-  unter der Versionsleiste (`editor/version-bar.tsx`, `region` „Ältere Version“): Version, Zeitpunkt und Autor,
+  über „Werkzeuge“ ein-/ausklappbar; zugeklappt führt F6 auf diesen Knopf). Eine ältere Version
+  (`/edit/:id?version=n`) zeigt der Editor schreibgeschützt unter der Versionsleiste (`editor/version-bar.tsx`, `region` „Ältere Version“): Version, Zeitpunkt und Autor,
   „Wiederherstellen“ als Hauptaktion, „Zur aktuellen Version“; unter `sm` brechen die Knöpfe unter den Text um.
   Beim Öffnen hat die Leiste den Fokus. Ist die Engine ausgefallen, steht anstelle der Werkzeugleiste ein Hinweis
   (`editor/engine-failed-notice.tsx`, `role="alert"`, auch am Handy) mit „Kopie herunterladen“ und „Neu laden“; die
