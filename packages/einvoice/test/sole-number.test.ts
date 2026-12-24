@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMoney, parseQuantity } from "../src";
+import { parseMoney, parseQuantity, parseRate } from "../src";
 import { soleNumber } from "../src/german";
 
 describe("soleNumber", () => {
@@ -21,6 +21,11 @@ describe("soleNumber", () => {
     "-€ 50,00",
     "\u201150,00 €",
     "—50,00 €",
+    "50,00-€",
+    "./. 50,00 €",
+    "⁒ 50,00 €",
+    "abzgl. 50,00 €",
+    "minus 50,00 €",
   ])("leaves %j open: its minus is not at the number", (text) => {
     expect(soleNumber(text, parseMoney)).toBeUndefined();
   });
@@ -34,6 +39,8 @@ describe("soleNumber", () => {
     "100,00 CHF",
     "2 Mio. €",
     "5 T€",
+    "5 k€",
+    "100 SEK",
     "5 TEUR",
   ])("leaves %j open: it is not that many euros", (text) => {
     expect(soleNumber(text, parseMoney)).toBeUndefined();
@@ -43,7 +50,16 @@ describe("soleNumber", () => {
     expect(soleNumber(text, parseMoney)).toBeUndefined();
   });
 
+  it("takes a percentage for a rate, not for an amount or a quantity", () => {
+    expect(soleNumber("10 %", parseMoney)).toBeUndefined();
+    expect(soleNumber("30 %", parseQuantity)).toBeUndefined();
+    expect(soleNumber("19 %", parseRate)).toBe(1900);
+  });
+
   it.each([
+    ["1.250.- €", 125_000],
+    ["1\u2009234,56 €", 123_456],
+    ["1,50 €/Sek.", 150],
     ["1.234", 123_400],
     ["1.234.567,89", 123_456_789],
     ["1,234,567.89", 123_456_789],
@@ -58,6 +74,13 @@ describe("soleNumber", () => {
     ["80,00 € pro Std.", 8000],
   ])("reads the amount %j", (text, cents) => {
     expect(soleNumber(text, parseMoney)).toBe(cents);
+  });
+
+  it.each([
+    ["30 Sek.", 30_000],
+    ["1 Monteur", 1000],
+  ])("reads the quantity %j", (text, millis) => {
+    expect(soleNumber(text, parseQuantity)).toBe(millis);
   });
 
   it.each(["12 m2", "12m2", "12 m3", "12 cm2"])("reads the 12 of %j", (text) => {

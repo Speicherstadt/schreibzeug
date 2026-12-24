@@ -92,6 +92,22 @@ describe("draftFromDocument", () => {
     expect(lines[1]).toMatchObject({ description: "", quantity: 2000, unitPrice: undefined });
   });
 
+  it("keeps a line without a description that has only a price or only a total", () => {
+    const lines = linesWithTotal(["", "2", "50,00 €", ""], ["", "2", "", "100,00 €"]);
+    expect(lines.map((line) => line.unitPrice)).toEqual([5000, 5000]);
+  });
+
+  it("takes no percentage for a quantity or a price", () => {
+    const lines = linesWithTotal(
+      ["1. Abschlag", "30 %", "10.000,00 €", "3.000,00 €"],
+      ["Rabatt", "1", "10 %", "-50,00 €"],
+    );
+    expect(lines.map(({ quantity, unitPrice }) => [quantity, unitPrice])).toEqual([
+      [undefined, 1_000_000],
+      [1000, -5000],
+    ]);
+  });
+
   it("takes a price it cannot read from the line's total, if that can be read", () => {
     const priceOf = (price: string, total: string) =>
       linesWithTotal(["Beratung", "2", price, total])[0]?.unitPrice;
