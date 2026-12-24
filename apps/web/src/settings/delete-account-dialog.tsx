@@ -141,6 +141,8 @@ const consequenceOf = (self: boolean, provider: string | undefined): string =>
     ...(provider && !self ? [m.delete_account_dialog_provider({ provider })] : []),
   ].join(" ");
 
+const DELETE_KEY = ["admin", "account-delete"];
+
 /**
  * Löscht ein Konto. Der Aufruf gehört der Seite, nicht dem Dialog: Wer ihn vor der Antwort schließt,
  * erfährt sonst nicht, dass es gescheitert ist. Danach zählt der Dialog neu, denn es können andere
@@ -149,13 +151,19 @@ const consequenceOf = (self: boolean, provider: string | undefined): string =>
 export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => void) => {
   const { accounts } = useFiles();
   const queryClient = useQueryClient();
-  return useMutation({
+  const remove = useMutation({
+    mutationKey: DELETE_KEY,
     mutationFn: ({ entry, files }: { entry: ManagedAccount; files: DeleteAccount["files"] }) =>
       accounts.remove(entry.id, files),
     onSuccess: (_value, { entry }) => onDeleted(entry),
     onError: (_error, { entry }) =>
       queryClient.invalidateQueries({ queryKey: accountKeys.contents(entry.id) }),
   });
+  const start = (chosen: { entry: ManagedAccount; files: DeleteAccount["files"] }) => {
+    // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für den zweiten Klick zu spät.
+    if (!queryClient.isMutating({ mutationKey: DELETE_KEY })) remove.mutate(chosen);
+  };
+  return { ...remove, start };
 };
 
 /**
@@ -194,7 +202,7 @@ export const DeleteAccountDialog = ({
       ready={files !== null && !remove.isPending && !contents.isFetching}
       failure={error ? messageOf(error) : undefined}
       onCancel={() => onChange(null)}
-      onConfirm={() => plan && files && remove.mutate({ entry: plan.entry, files })}
+      onConfirm={() => plan && files && remove.start({ entry: plan.entry, files })}
     >
       {!contents.isError && <Contents contents={contents.data} />}
       {plan && contents.data && contents.data.files > 0 && (
