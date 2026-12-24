@@ -1,5 +1,5 @@
 import type { AccountContents, DeleteAccount, ManagedAccount } from "@schreibzeug/files-api";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
 import { accountKeys } from "../api/accounts";
 import { messageOf } from "../api/client";
@@ -154,19 +154,22 @@ const DELETE_KEY = ["admin", "account-delete"];
  * Dateien geworden sein (apps/server src/accounts/delete.ts), und die Liste lädt neu: Ein anderer Admin
  * kann das Konto gelöscht oder das Ziel gesperrt haben.
  */
-export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => void) => {
+export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => Promise<void> | void) => {
   const { accounts } = useFiles();
   const queryClient = useQueryClient();
-  const { mutate, error, isPending, reset } = useMutation({
+  const { mutate, error, reset } = useMutation({
     mutationKey: DELETE_KEY,
     mutationFn: ({ entry, files }: Request) => accounts.remove(entry.id, files),
     onSuccess: (_value, { entry }) => onDeleted(entry),
-    onError: (_error, { entry }) =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: accountKeys.contents(entry.id) }),
-        queryClient.invalidateQueries({ queryKey: accountKeys.all }),
-      ]),
+    // Ohne darauf zu warten: Der Fehler steht gleich da, und bestätigen geht erst mit den neuen Zahlen. Gibt
+    // es das Konto nicht mehr, versucht die Zählung es sonst erst noch sieben Sekunden lang.
+    onError: (_error, { entry }) => {
+      void queryClient.invalidateQueries({ queryKey: accountKeys.contents(entry.id) });
+      void queryClient.invalidateQueries({ queryKey: accountKeys.all });
+    },
   });
+  // Auch einer, der noch läuft, seit die Person die Seite verlassen hat und wiederkam.
+  const isPending = useIsMutating({ mutationKey: DELETE_KEY }) > 0;
   // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für einen zweiten Klick oder ein
   // Escape gleich nach dem ersten zu spät.
   const isRunning = () => queryClient.isMutating({ mutationKey: DELETE_KEY }) > 0;

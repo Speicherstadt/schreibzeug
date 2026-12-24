@@ -1,7 +1,7 @@
 import type { ManagedAccount, ResetLink } from "@schreibzeug/files-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type FocusEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { useUser } from "../account/context";
 import { useSignOut } from "../account/use-sign-out";
 import { accountKeys } from "../api/accounts";
@@ -12,7 +12,6 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { CopyLine } from "../ui/copy-line";
-import { useFocusLater } from "../ui/use-focus-later";
 import { type AccountAction, AccountRow } from "./account-row";
 import { DeleteAccountDialog, type DeletePlan, planFor, useDeleteAccount } from "./delete-account-dialog";
 
@@ -83,9 +82,21 @@ const LinkBox = ({ name, link, onClose }: { name: string; link: ResetLink; onClo
 const activeAdmins = (list: ManagedAccount[]): number =>
   list.filter((entry) => entry.role === "admin" && !entry.locked).length;
 
-/** Ob der Fokus mit dem Konto geht. Wer den Dialog geschlossen hat und anderswo tippt, behält ihn. */
-const isFocusLeaving = (email: string): boolean =>
-  Boolean(document.activeElement?.closest(`dialog, [data-account="${CSS.escape(email)}"]`));
+/**
+ * Hält den Fokus bei den Konten, wenn mit einer Zeile oder dem Dialog geht, was ihn zuletzt hatte: Auch ein
+ * anderer Admin kann das Konto gelöscht haben. Sonst fiele er an die Seite (WCAG 2.4.3); wer inzwischen
+ * anderswo ist, behält ihn. Der Dialog hängt am `body`, meldet seinen Fokus aber wie jedes Portal hierher.
+ */
+const useFocusKept = (section: RefObject<HTMLElement | null>) => {
+  const last = useRef<Element | null>(null);
+  useEffect(() => {
+    if (last.current?.isConnected === false && document.activeElement === document.body)
+      section.current?.focus();
+  });
+  return (event: FocusEvent) => {
+    last.current = event.target;
+  };
+};
 
 const Failure = ({ error }: { error: Error | null }) =>
   error && (
@@ -136,7 +147,7 @@ export const AccountsSection = () => {
   const [asking, setAsking] = useState<Chosen | null>(null);
   const [deleting, setDeleting] = useState<DeletePlan | null>(null);
   const signOut = useSignOut();
-  const focusLater = useFocusLater();
+  const keepFocus = useFocusKept(section);
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: accountKeys.all });
     void queryClient.invalidateQueries({ queryKey: accountKeys.me });
@@ -151,11 +162,10 @@ export const AccountsSection = () => {
     onSuccess: (_value, chosen) => setSaid(doneText(chosen)),
     onSettled: refresh,
   });
-  const remove = useDeleteAccount(({ id, name, email }) => {
-    // Das eigene Konto gibt es nicht mehr: Abmelden räumt das Cookie weg und führt zur Anmeldung.
-    if (id === me.id) return void signOut();
-    // Die Zeile geht mit der Liste; der Fokus bliebe sonst im Nichts.
-    if (isFocusLeaving(email)) focusLater(() => section.current);
+  const remove = useDeleteAccount(({ id, name }) => {
+    // Das eigene Konto gibt es nicht mehr: Abmelden räumt das Cookie weg und führt zur Anmeldung. Bis
+    // dahin gilt es als in Arbeit, sonst böte der Dialog wieder „Abbrechen“ und „Konto löschen“ an.
+    if (id === me.id) return signOut();
     setDeleting(null);
     setSaid(m.accounts_section_deleted_done({ name }));
     refresh();
@@ -180,6 +190,7 @@ export const AccountsSection = () => {
     <section
       ref={section}
       tabIndex={-1}
+      onFocus={keepFocus}
       aria-labelledby={headingId}
       className="flex flex-col gap-3 outline-none"
     >
