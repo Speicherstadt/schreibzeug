@@ -167,26 +167,28 @@ test("the sort order of a column can be told, in forced colours and without", as
   await expectTold(page, chosen, other);
 });
 
-test("the main buttons of the desktop app's start page have an edge", async ({ page }) => {
+test("the main buttons of the desktop app's start page have an edge, only in forced colours", async ({
+  page,
+}) => {
   const desktop = join(import.meta.dirname, "../apps/desktop");
   const read = (name: string) => readFileSync(join(desktop, name), "utf8");
   // Ohne ihr Skript: Es braucht die Desktop-App. Hier zählt nur das Aussehen.
   await page.setContent(read("index.html").replace(/<(link|script)[^>]*>(<\/script>)?/g, ""));
   await page.addStyleTag({ content: read("src/start.css") });
-  const connect = page.getByRole("button", { name: "Connect" });
-  const edge = () =>
-    connect.evaluate((node) => {
-      const { borderTopWidth, borderTopColor, backgroundColor } = getComputedStyle(node);
-      return (
-        borderTopWidth !== "0px" &&
-        borderTopColor !== backgroundColor &&
-        !/^rgba.*, 0\)$/.test(borderTopColor)
-      );
+  await page.locator("#local").evaluate((section) => section.removeAttribute("hidden"));
+  for (const name of ["Open", "Connect"]) {
+    await page.emulateMedia({ forcedColors: "none" });
+    const button = page.getByRole("button", { name, exact: true });
+    // Auch ein durchsichtiger Rand verschöbe hier etwas: „Open“ teilt sich die Zeile mit „Change folder…“.
+    await expect(button).toHaveCSS("border-top-width", "0px");
+    await expect(button).toHaveCSS("height", "36px");
+    await page.emulateMedia({ forcedColors: "active" });
+    await expect(button).toHaveCSS("border-top-width", "1px");
+    await expect(button).toHaveCSS("height", "36px");
+    const [edge, surface] = await button.evaluate((node) => {
+      const { borderTopColor, backgroundColor } = getComputedStyle(node);
+      return [borderTopColor, backgroundColor];
     });
-  const size = await connect.boundingBox();
-  expect(size?.height).toBe(36);
-  expect(await edge()).toBe(false);
-  await page.emulateMedia({ forcedColors: "active" });
-  await expect.poll(edge).toBe(true);
-  expect(await connect.boundingBox()).toEqual(size);
+    expect(edge, name).not.toBe(surface);
+  }
 });
