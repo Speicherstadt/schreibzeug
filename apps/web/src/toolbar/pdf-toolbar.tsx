@@ -50,6 +50,7 @@ export type PdfToolbarProps = {
   commands: PdfCommands | null;
   pages: PageCommands | null;
   onAddNote: () => void;
+  onAddTextBox: () => void;
   /** Opens the signature dialog; null where no picture can be put on the page. */
   onSign: (() => void) | null;
   /** Tells the person why a command did nothing. */
@@ -57,7 +58,15 @@ export type PdfToolbarProps = {
 };
 
 /** History, the tools for a click on the page, notes and text, pages, and blacking out. */
-export const PdfToolbar = ({ state, commands, pages, onAddNote, onSign, notify }: PdfToolbarProps) => {
+export const PdfToolbar = ({
+  state,
+  commands,
+  pages,
+  onAddNote,
+  onAddTextBox,
+  onSign,
+  notify,
+}: PdfToolbarProps) => {
   const off = !commands || state.status !== "ready";
   const { tool, document } = state;
   const pick = (next: PdfTool) => commands?.setTool(tool === next && next !== "select" ? "select" : next);
@@ -101,12 +110,7 @@ export const PdfToolbar = ({ state, commands, pages, onAddNote, onSign, notify }
       <Button variant="ghost" aria-label={m.pdf_toolbar_note()} disabled={off} onClick={onAddNote}>
         <MessageSquarePlus size={16} />
       </Button>
-      <Button
-        variant="ghost"
-        aria-label={m.pdf_toolbar_text_box()}
-        disabled={off}
-        onClick={() => commands?.addTextBox()}
-      >
+      <Button variant="ghost" aria-label={m.pdf_toolbar_text_box()} disabled={off} onClick={onAddTextBox}>
         <Type size={16} />
       </Button>
       <Button

@@ -8,10 +8,14 @@ import { E2E_LOCAL_TOKEN, E2E_LOCAL_URL } from "./local";
  * (src/installable.ts).
  */
 
-/** What the page offers for installing: the linked manifest; and that it registers no service worker. */
+/**
+ * What the page offers for installing: the linked manifest and Safari's icon; and that it registers
+ * no service worker.
+ */
 const offered = (page: Page | Frame) =>
   page.evaluate(async () => ({
     manifest: document.querySelector('link[rel="manifest"]')?.getAttribute("href") ?? null,
+    icon: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href") ?? null,
     workers: (await navigator.serviceWorker.getRegistrations()).length,
   }));
 
@@ -49,7 +53,14 @@ test("a server offers the app to install", async ({ playwright, launchOptions, b
       .toEqual([]);
     await expect.poll(() => page.evaluate(() => (window as { offered?: boolean }).offered)).toBe(true);
     // No service worker: nothing of the server's answers stays in the browser.
-    expect(await offered(page)).toEqual({ manifest: "/manifest.webmanifest", workers: 0 });
+    expect(await offered(page)).toEqual({
+      manifest: "/manifest.webmanifest",
+      icon: "/apple-touch-icon.png",
+      workers: 0,
+    });
+    // Der Server liefert für einen Pfad ohne Datei index.html: erst der Typ zeigt, dass das PNG da ist.
+    const icon = await page.request.get("/apple-touch-icon.png");
+    expect(icon.headers()["content-type"]).toBe("image/png");
   } finally {
     await context.close();
   }
@@ -61,7 +72,7 @@ test("is not offered in Kontext's frame", async ({ page }) => {
   await expect(frame.getByRole("button", { name: "Anmelden mit Kontext" })).toBeVisible();
   const inner = page.frames().find((candidate) => candidate !== page.mainFrame());
   if (!inner) throw new Error("Kontext's page shows no frame");
-  expect(await offered(inner)).toEqual({ manifest: null, workers: 0 });
+  expect(await offered(inner)).toEqual({ manifest: null, icon: null, workers: 0 });
 });
 
 test("is not offered in the desktop app's window", async ({ page }) => {
@@ -70,11 +81,11 @@ test("is not offered in the desktop app's window", async ({ page }) => {
   });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Anmelden" })).toBeVisible();
-  expect(await offered(page)).toEqual({ manifest: null, workers: 0 });
+  expect(await offered(page)).toEqual({ manifest: null, icon: null, workers: 0 });
 });
 
 test("is not offered by the desktop app's local server", async ({ page }) => {
   await page.goto(`${E2E_LOCAL_URL}/api/local/unlock?token=${E2E_LOCAL_TOKEN}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  expect(await offered(page)).toEqual({ manifest: null, workers: 0 });
+  expect(await offered(page)).toEqual({ manifest: null, icon: null, workers: 0 });
 });

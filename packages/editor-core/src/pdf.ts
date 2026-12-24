@@ -93,8 +93,8 @@ export type PdfEditor = OpenedDocument<PdfState> & {
   comments: CommentCommands;
   /** A right click on a page ("body") or in the page thumbnails ("thumbnails"). */
   onContextMenu: (listener: ContextMenuListener) => () => void;
-  /** Ob gerade in ein Formularfeld getippt wird; das Autosave wartet dann (isFillingInForm). */
-  fillingInForm: () => boolean;
+  /** Ob gerade in ein Formular- oder Textfeld getippt wird; das Autosave wartet dann (isTyping). */
+  typing: () => boolean;
 };
 
 /** The annotation type of a marker or shape tool (pdf/src/defines.js ANNOTATIONS_TYPES). */
@@ -221,17 +221,19 @@ export const savePdf = async (
 };
 
 /**
- * Ob gerade ein Text- oder Kombifeld ausgefüllt wird. Speichern beendet das: `Save` des Renderers
- * verlässt zuerst das Feld (pdf/src/viewer.js CHtmlPage.Save → pdf/src/document.js
- * BlurActiveObject), und die Tasten danach gehen ins Leere. Tippen ins Feld ändert auch nichts,
- * worauf das Autosave wartet: Der Wert bleibt im Feld, bis es verlassen wird. Kästchen, Knöpfe und
- * Listen sind beim Klick schon übernommen (pdf/src/document.js OnMouseUpField), bei ihnen schneidet
- * Speichern nichts ab.
+ * Ob gerade ein Text- oder Kombifeld ausgefüllt oder in ein Textfeld zum Anmerken getippt wird.
+ * Speichern beendet das: `Save` des Renderers verlässt zuerst das Feld (pdf/src/viewer.js
+ * CHtmlPage.Save → pdf/src/document.js BlurActiveObject → pdf/src/annotations/freeText.js Blur),
+ * und die Tasten danach gehen ins Leere. Tippen ins Feld ändert auch nichts, worauf das Autosave
+ * wartet: Der Wert bleibt im Feld, bis es verlassen wird. Kästchen, Knöpfe und Listen sind beim
+ * Klick schon übernommen (pdf/src/document.js OnMouseUpField), bei ihnen schneidet Speichern nichts
+ * ab. Dieselben Zustände fragt die Engine ab, wenn sie Text markiert (CPDFDoc.SelectAll).
  */
-export const isFillingInForm = (win: PdfWindow, api: PdfEngineApi): boolean => {
-  const form = api.getPDFDoc().activeForm;
-  const typing = [win.AscPDF.FIELD_TYPES.text, win.AscPDF.FIELD_TYPES.combobox];
-  return form?.IsInForm() === true && typing.includes(form.GetType());
+export const isTyping = (win: PdfWindow, api: PdfEngineApi): boolean => {
+  const { activeForm, mouseDownAnnot } = api.getPDFDoc();
+  const { text, combobox } = win.AscPDF.FIELD_TYPES;
+  const inForm = activeForm?.IsInForm() === true && [text, combobox].includes(activeForm.GetType());
+  return inForm || (mouseDownAnnot?.IsFreeText() === true && mouseDownAnnot.IsInTextBox?.() === true);
 };
 
 /**
@@ -252,7 +254,7 @@ export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
 
 type PdfParts = Pick<
   PdfEditor,
-  "commands" | "signature" | "pages" | "view" | "comments" | "onContextMenu" | "fillingInForm"
+  "commands" | "signature" | "pages" | "view" | "comments" | "onContextMenu" | "typing"
 >;
 
 /**
@@ -288,7 +290,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     },
     pages: createPageCommands(win, api),
     view: createViewCommands(api),
-    fillingInForm: () => isFillingInForm(win, api),
+    typing: () => isTyping(win, api),
     comments: createCommentCommands(
       api,
       () => store.get().comments,
