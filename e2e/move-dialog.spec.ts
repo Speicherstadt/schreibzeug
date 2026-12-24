@@ -217,6 +217,27 @@ test("a move that fails leaves the focus on its button, and a long folder name c
   await expect(here(page)).toBeFocused();
 });
 
+test("a move that fails leaves the focus on its button, also in a folder known from before", async ({
+  page,
+}, testInfo) => {
+  await openDialog(page, testInfo);
+  await press(page, "Ordner Ablage öffnen");
+  await expect(here(page)).toBeEnabled();
+  await press(page, "Eine Ebene höher");
+  // Der Ordner kommt jetzt aus dem Cache und lädt erst nach dem Fehler neu.
+  await press(page, "Ordner Ablage öffnen");
+  await expect(here(page)).toBeEnabled();
+  await page.route("**/api/nodes/*", (route) =>
+    route.request().method() === "PATCH" ? route.abort("connectionrefused") : route.fallback(),
+  );
+  await here(page).focus();
+  const reloaded = page.waitForResponse(LISTINGS);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await reloaded;
+  await expect(here(page)).toBeFocused();
+});
+
 /**
  * Was geschieht, wenn der Dialog vor der Antwort fort ist oder der Eintrag, um den es geht (#429). Die Liste zeigt
  * „eins.docx“, „hello.docx“ und „zwei.docx“; der Fokus soll von hello.docx zu zwei.docx.
