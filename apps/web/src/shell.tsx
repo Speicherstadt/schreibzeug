@@ -1,4 +1,4 @@
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import {
   Clock,
   EllipsisVertical,
@@ -9,7 +9,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useUser } from "./account/context";
 import { initialsOf } from "./account/initials";
 import { useSignOut } from "./account/use-sign-out";
@@ -137,6 +137,75 @@ const AccountMenu = () => {
   );
 };
 
+/** So viele Pixel neben dem aktiven Punkt bleiben frei, damit der Nachbar mit seinem Symbol hereinschaut. */
+const NEIGHBOUR_PEEK = 32;
+
+/**
+ * Schiebt den aktiven Punkt ganz in die Leiste, so weit wie nötig: beim Öffnen, bei jedem Wechsel und wenn sich eine
+ * Breite ändert, weil die Schrift geladen ist oder das Handy gedreht wurde. Ab `md` scrollt die Navigation nicht,
+ * dort geschieht nichts.
+ */
+const useActiveAreaInView = () => {
+  const ref = useRef<HTMLElement>(null);
+  const pathname = useLocation({ select: (location) => location.pathname });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: der Pfad bestimmt, welcher Punkt aktiv ist
+  useLayoutEffect(() => {
+    const bar = ref.current;
+    if (!bar) return;
+    // Meldet sich auch gleich nach dem Anmelden einmal, noch bevor die Seite gezeichnet wird.
+    const sizes = new ResizeObserver(() => {
+      const view = bar.getBoundingClientRect();
+      const active = bar.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+      if (!active) return;
+      // Luft auf beiden Seiten, höchstens so viel, dass der Punkt noch hineinpasst; ein breiterer zeigt seinen Anfang.
+      const room = Math.max(0, Math.min(NEIGHBOUR_PEEK, Math.floor((view.width - active.width) / 2)));
+      // Auf ganze Pixel nach außen gerundet: `scrollIntoView` lässt einen Bruchteil abgeschnitten.
+      bar.scrollLeft += Math.min(
+        Math.floor(active.left - view.left) - room,
+        Math.max(0, Math.ceil(active.right - view.right) + room),
+      );
+    });
+    for (const box of [bar, ...bar.children]) sizes.observe(box);
+    return () => sizes.disconnect();
+  }, [pathname]);
+  return ref;
+};
+
+/** The areas of the file pages. On a phone one row that scrolls sideways, not a page wider than the screen. */
+const Areas = () => {
+  const { info } = useFiles();
+  const local = info.mode === "local";
+  const bar = useActiveAreaInView();
+  return (
+    <nav
+      ref={bar}
+      aria-label={m.shell_areas()}
+      className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible"
+    >
+      <NavLink to="/" icon={<FolderClosed size={16} />}>
+        {rootLabel(info)}
+      </NavLink>
+      <NavLink to="/recent" icon={<Clock size={16} />}>
+        {m.shell_recent()}
+      </NavLink>
+      {!local && (
+        <NavLink to="/shared" icon={<Users size={16} />}>
+          {m.shell_shared()}
+        </NavLink>
+      )}
+      {!local && (
+        <NavLink to="/trash" icon={<Trash2 size={16} />}>
+          {m.shell_trash()}
+        </NavLink>
+      )}
+      {/* Also on this computer: the settings hold the language there (settings-page.tsx). */}
+      <NavLink to="/settings" icon={<Settings size={16} />}>
+        {m.shell_settings()}
+      </NavLink>
+    </nav>
+  );
+};
+
 /**
  * The frame of the file pages: the navigation on the left, the page on the right. Files on this
  * computer are nobody else's, and deleting moves them into the system's trash.
@@ -165,32 +234,7 @@ export const Shell = () => {
             {!local && <AccountMenu />}
           </div>
         )}
-        {/* On a phone the areas are one row that scrolls sideways, not a page wider than the screen. */}
-        <nav
-          aria-label={m.shell_areas()}
-          className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible"
-        >
-          <NavLink to="/" icon={<FolderClosed size={16} />}>
-            {rootLabel(info)}
-          </NavLink>
-          <NavLink to="/recent" icon={<Clock size={16} />}>
-            {m.shell_recent()}
-          </NavLink>
-          {!local && (
-            <NavLink to="/shared" icon={<Users size={16} />}>
-              {m.shell_shared()}
-            </NavLink>
-          )}
-          {!local && (
-            <NavLink to="/trash" icon={<Trash2 size={16} />}>
-              {m.shell_trash()}
-            </NavLink>
-          )}
-          {/* Also on this computer: the settings hold the language there (settings-page.tsx). */}
-          <NavLink to="/settings" icon={<Settings size={16} />}>
-            {m.shell_settings()}
-          </NavLink>
-        </nav>
+        <Areas />
         <div className="mt-auto flex flex-col gap-2">
           {import.meta.env.MODE === "demo" && <DemoNotice />}
           {!local && <StorageMeter />}

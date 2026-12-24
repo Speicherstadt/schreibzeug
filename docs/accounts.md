@@ -143,6 +143,11 @@ three from viewers as well). The web app opens the file read-only
 co-editing the engine is then a live viewer and shows the others' changes
 as they come.
 
+A viewer, and anyone looking at an [older version](files.md#looking-at-a-version), can still read the comments
+and every sheet that is not hidden: the comments panel lists the comments and their replies, without the fields and buttons that
+change them, and in documents and spreadsheets a click on the quoted text or cell goes there; the sheet tabs
+switch between the sheets, without adding, renaming or deleting.
+
 ## Sign-up { #sign-up }
 
 | Variable | Default | |
@@ -352,6 +357,8 @@ revoking of a share, the trash and the marking of an unconfirmed address;
 counts, and the origin check for cookie requests and WebSocket upgrades;
 `e2e/sharing.spec.ts` shares a folder between two accounts: read-only with live changes
 and for editing; and someone without an account follows a link, signs up and accepts it.
+`e2e/view-only.spec.ts` reads comments in all four editors and switches sheets as a viewer; in an older
+version it reads the comments of a document and switches the sheets of a spreadsheet.
 `apps/server/test/invites.test.ts` covers links: reading one without a session, accepting, roles that
 never get weaker, deleting, expiry, the trash and a closed sign-up that only
 a valid link opens and that accepts that link.
