@@ -31,7 +31,9 @@ limits that are described below.
 - **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
   up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
   the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
-  [ARIA dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) suggests.
+  [ARIA dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) suggests. Two more dialogs have
+  such a description: declining to sign, where the focus starts in the field for the reason, and the one for a
+  text file that was changed meanwhile, where it starts on “Save as a copy”, which keeps the text.
 - **Toolbars** are one Tab stop each, as the
   [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
   the last button used, the arrow keys, Home and End go along the buttons; lists like
@@ -94,7 +96,8 @@ errors and of the address field's border and placeholder. It allows no Tailwind
 `e2e/field-errors.spec.ts` checks in three dialogs that an invalid field is described by its message, so
 that it is read out again on coming back to the field, and that main buttons and the current place in the
 navigation have a visible edge in forced colours (the contrast mode of the system). `e2e/trash.spec.ts`,
-`e2e/admin.spec.ts` and `e2e/account-delete.spec.ts` check the description and the focus of the questions.
+`e2e/admin.spec.ts` and `e2e/account-delete.spec.ts` check the description and the focus of the questions,
+`e2e/sign-link.spec.ts` and `e2e/text.spec.ts` those of the two other dialogs.
 
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.

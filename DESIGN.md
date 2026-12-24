@@ -98,9 +98,10 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Fokus bleibt.
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“
   und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader sie beim Öffnen vorlesen
-  kann. Andere Dialoge haben bisher keine; einen langen Inhalt läse er sonst am Stück. Gibt es in einer Rückfrage
-  vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und vorgewählt (Konto löschen,
-  `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft, sagt die untere Zeile es als
+  kann. Ebenso der kurze Text beim Ablehnen einer Unterschrift und, wenn eine Datei inzwischen geändert wurde
+  (`describedBy` an `Dialog`); andere Dialoge haben bisher keine, einen langen Inhalt läse er sonst am Stück.
+  Gibt es in einer Rückfrage vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und
+  vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft, sagt die untere Zeile es als
   `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
