@@ -3,6 +3,7 @@ import {
   type AgentOutcome,
   type CoreState,
   type EditorKind,
+  hasUnsavedChanges,
   type OpenedDocument,
   runAgentCommand,
   type SearchCommands,
@@ -21,7 +22,10 @@ type Consent = "unasked" | "asking" | "allowed" | "stopped" | "declined";
 export type AgentDeps = {
   fileId: string | undefined;
   editor:
-    | (Pick<OpenedDocument<CoreState>, "runBuilder" | "exportPdf"> & { search?: SearchCommands | null })
+    | (Pick<OpenedDocument<CoreState>, "runBuilder" | "exportPdf"> & {
+        store: { get: () => CoreState };
+        search?: SearchCommands | null;
+      })
     | null;
   kind: EditorKind;
   state: Pick<CoreState, "status">;
@@ -101,7 +105,9 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
         command as AgentCommand,
       );
       // A change is stored right away, so it is a version of its own the person can go back to.
-      return outcome.ok && command.type !== "outline" && !(await save()) ? notStored(outcome) : outcome;
+      if (!outcome.ok || command.type === "outline" || (await save())) return outcome;
+      // Änderte der Auftrag nichts und ist auch sonst nichts offen, fehlt auf dem Server nichts.
+      return outcome.unchanged && !hasUnsavedChanges(editor.store.get()) ? outcome : notStored(outcome);
     },
     [editor, kind, name, onCreateFile, save],
   );
@@ -119,7 +125,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
       const { id, command } = parsed.data;
       const reply = (outcome: AgentOutcome) =>
         socket.readyState === WebSocket.OPEN &&
-        socket.send(JSON.stringify({ type: "result", id, ...outcome }));
+        socket.send(JSON.stringify({ type: "result", id, ok: outcome.ok, text: outcome.text }));
       // Reading the outline changes nothing; it needs no consent.
       if (command.type !== "outline" && !(await allowed())) {
         reply({
