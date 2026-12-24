@@ -292,7 +292,9 @@ The engine leaves the commented text selected; in a text document without a sele
 the cursor itself (`word/Editor/Document.js` `AddComment`). Typing on would replace it, in a text document
 together with the comment. So where text is selected, `MoveCursorRight(false, false)` ends the selection: of
 the logic document in a text document, of the text being edited in a presentation, whose logic document would
-lead from a table's fully selected cell into the next one. `asc_RemoveSelection()` would leave a text box.
+lead from a table's fully selected cell into the next one. With several cells selected on a slide there is no
+such text, so it is the table's own, which goes to the end of the last one. `asc_RemoveSelection()` would leave
+a text box.
 
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.
