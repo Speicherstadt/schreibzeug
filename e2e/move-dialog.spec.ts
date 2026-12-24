@@ -238,6 +238,45 @@ test("a move that fails leaves the focus on its button, also in a folder known f
   await expect(here(page)).toBeFocused();
 });
 
+test("a double click moves once", async ({ page }, testInfo) => {
+  await openDialog(page, testInfo);
+  await press(page, "Ordner Ablage öffnen");
+  await expect(here(page)).toBeEnabled();
+  const held: Route[] = [];
+  await page.route("**/api/nodes/*", (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    held.push(route);
+  });
+  await here(page).click();
+  await expect.poll(() => held.length).toBe(1);
+  await expect(here(page)).toHaveAttribute("aria-disabled", "true");
+  await here(page).click({ force: true });
+  await page.waitForTimeout(300);
+  expect(held).toHaveLength(1);
+  await held[0]?.continue();
+  await expect(page.getByTestId("node-table-status")).toHaveText("„hello.docx“ nach „Ablage“ verschoben");
+});
+
+test("opened from the search, a folder that is gone offers no other try, only the way to the top", async ({
+  page,
+}, testInfo) => {
+  await openDialog(page, testInfo);
+  await page.goto("/search?q=hello");
+  const error = {
+    kind: "not_found",
+    code: "not_found",
+    message: "Die Datei oder der Ordner existiert nicht.",
+  };
+  await page.route(LISTINGS, (route) => route.fulfill({ status: 404, json: { error } }));
+  await rowAction(page, "hello.docx", "Verschieben");
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(error.message);
+  await expect(page.getByRole("button", { name: "Noch einmal" })).toHaveCount(0);
+  await page.unroute(LISTINGS);
+  await press(page, "Eine Ebene höher");
+  await expect(target(page)).toHaveText("Meine Dateien");
+  await expect(here(page)).toBeEnabled();
+});
+
 /**
  * Was geschieht, wenn der Dialog vor der Antwort fort ist oder der Eintrag, um den es geht (#429). Die Liste zeigt
  * „eins.docx“, „hello.docx“ und „zwei.docx“; der Fokus soll von hello.docx zu zwei.docx.
@@ -356,6 +395,16 @@ test("a new folder closes its dialog at once, even if the list cannot be loaded 
   await page.route(LISTINGS, (route) => route.abort("connectionrefused"));
   await press(page, "Anlegen");
   await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 2_000 });
+});
+
+test("a new document opens at once, even if the list cannot be loaded again", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await press(page, "Neu");
+  await page.getByRole("menuitem", { name: "Notiz (Markdown)" }).click();
+  await page.getByLabel("Name der Notiz").fill("Merkzettel");
+  await page.route(LISTINGS, (route) => route.abort("connectionrefused"));
+  await press(page, "Anlegen und öffnen");
+  await expect(page).toHaveURL(/\/edit\//, { timeout: 4_000 });
 });
 
 test("opened from the search, every level up is a step, although no folder loads any more", async ({
