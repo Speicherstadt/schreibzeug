@@ -1,7 +1,7 @@
 # PDFs { #pdfs }
 
 Schreibzeug opens a PDF in the engine's PDF editor, in the browser, without a Document Server, and
-saves it back as a PDF. What you can do with it: fill in forms, add notes and
+saves it back as a PDF. What you can do with it: search its text, fill in forms, add notes and
 text boxes, mark up text (highlight, underline, strike through), draw freehand and
 shapes, sign, permanently redact areas, rotate, insert and
 remove pages, append another PDF, save pages as a PDF of their own, print and download.
