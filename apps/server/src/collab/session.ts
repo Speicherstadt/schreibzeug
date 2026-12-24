@@ -7,9 +7,10 @@
  * The messages are the ones sdkjs speaks with the Document Server (sdkjs common/docscoapi.js
  * `_onServerMessage`, server DocService/sources/DocsCoServer.js); docs/collaboration.md lists them.
  */
-import type { CollabMessage } from "@schreibzeug/files-api";
+import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
 import { dropMessage, ENGINE_CLOSE, withinLimits } from "./limits";
 import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "./locks";
+import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
 
 /** Why an engine is sent away whose session's log is full (limits.ts). */
 export const LOG_FULL = "Session log full. Save the document and open it again.";
@@ -55,16 +56,8 @@ export type Session = {
   editorType: number;
   participants: Participant[];
   nextIndexUser: number;
-  /**
-   * How many changes of the log the newest stored version holds: the rest exists only in this
-   * session. OUTDATED when that version holds changes the log no longer has.
-   */
+  /** What a stored version holds of the log (saved-log.ts). */
   savedIndex: number;
-  /**
-   * How often the log was cut (`cutLog`): a save made before a cut holds what is gone, which its
-   * length cannot tell once new changes have taken the place. Not journaled: after a restart the
-   * editors take over the new count with their restore.
-   */
   cuts: number;
   /**
    * The session ids this session gave out (sdkjs keeps the one from its `auth` answer and comes
@@ -72,9 +65,6 @@ export type Session = {
    */
   issued: Issued[];
 };
-
-/** `savedIndex` when the newest version holds changes the log no longer has: even an empty log is ahead. */
-const OUTDATED = -1;
 
 export type Recipient = { to: "self" } | { to: "others" } | { to: "all" };
 export type Outgoing = Recipient & { message: Record<string, unknown> };
@@ -114,43 +104,15 @@ export const sessionMessage = ({ baseVersion, key }: Session): CollabMessage => 
 });
 
 /**
- * Our message telling everyone how much of the log is stored in a version; once the log was cut,
- * also its length, which the engine's messages do not always tell (`unlockDocument`, a lost
- * connection).
- */
-const savedMessage = ({ savedIndex, changes, cuts }: Session): CollabMessage => ({
-  type: "schreibzeug:saved",
-  index: savedIndex,
-  ...(cuts > 0 ? { length: changes.length, cuts } : {}),
-});
-
-/**
  * A client stored the document as a new version holding the first `index` changes of the log (told
  * by its upload, hub.ts `stored`). The newest version is what is stored, so its index counts, also
  * when it is lower than an earlier one's: saves land in the order of their versions. A copy from
  * before the log was last cut holds changes that are gone.
  */
-export const markSaved = (session: Session, { index, cuts = 0 }: { index: number; cuts?: number }): Step => {
-  const savedIndex = cuts === session.cuts ? Math.min(index, session.changes.length) : OUTDATED;
-  const next = { ...session, savedIndex };
+export const markSaved = (session: Session, save: Pick<SessionSave, "index" | "cuts">): Step => {
+  const next = { ...session, savedIndex: savedIndexOf(session, save) };
   return { session: next, out: [{ to: "all", message: savedMessage(next) }] };
 };
-
-/**
- * The log without its changes from `deleteIndex` on. Engines send that for changes they take back
- * with an undo, and for some they send again after a reconnect (sdkjs word/Editor/
- * CollaborativeEditing.js Send_Changes); with most changes it is the log's length and cuts nothing.
- * A stored version that holds one of the changes cut is outdated.
- */
-const cutLog = (session: Session, deleteIndex: unknown): Session =>
-  typeof deleteIndex === "number" && deleteIndex >= 0 && deleteIndex < session.changes.length
-    ? {
-        ...session,
-        changes: session.changes.slice(0, deleteIndex),
-        cuts: session.cuts + 1,
-        savedIndex: deleteIndex < session.savedIndex ? OUTDATED : session.savedIndex,
-      }
-    : session;
 
 /** Tells everyone when a step has cut the log: their editors count along and save. */
 const cutMessages = (before: Session, after: Session): Outgoing[] =>

@@ -1,0 +1,49 @@
+/**
+ * Wie viel vom Protokoll einer Sitzung die neueste gespeicherte Version enthält, auch wenn ein
+ * Rückgängig es kürzt (docs/collaboration.md, „Undo after a save“).
+ */
+import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
+
+/** `savedIndex`, wenn die neueste Version Gestrichenes enthält: Auch ein leeres Protokoll ist ihr voraus. */
+const OUTDATED = -1;
+
+export type SavedLog = {
+  changes: readonly unknown[];
+  /** Wie viele Änderungen die neueste Version enthält, der Rest steht nur in der Sitzung; oder OUTDATED. */
+  savedIndex: number;
+  /**
+   * Wie oft das Protokoll gekürzt wurde: Eine Kopie von vorher enthält Gestrichenes, was ihre Länge
+   * nicht verrät, sobald Neues an der Stelle steht. Nicht im Journal: Nach einem Neustart übernehmen
+   * die Editoren den neuen Stand, wenn sie zurückkommen.
+   */
+  cuts: number;
+};
+
+/** Der `savedIndex` nach dem Speichern einer Kopie (files-api SESSION_SAVE_HEADER). */
+export const savedIndexOf = (log: SavedLog, { index, cuts = 0 }: Pick<SessionSave, "index" | "cuts">) =>
+  cuts === log.cuts ? Math.min(index, log.changes.length) : OUTDATED;
+
+/**
+ * Das Protokoll ohne seine Änderungen ab `deleteIndex`. Engines nehmen damit zurück, was sie schon
+ * gesendet haben, nach einem Rückgängig oder um es nach einem Abbruch neu zu senden (sdkjs
+ * word/Editor/CollaborativeEditing.js Send_Changes); meist ist es die Länge und streicht nichts.
+ */
+export const cutLog = <Log extends SavedLog>(log: Log, deleteIndex: unknown): Log =>
+  typeof deleteIndex === "number" && deleteIndex >= 0 && deleteIndex < log.changes.length
+    ? {
+        ...log,
+        changes: log.changes.slice(0, deleteIndex),
+        cuts: log.cuts + 1,
+        savedIndex: deleteIndex < log.savedIndex ? OUTDATED : log.savedIndex,
+      }
+    : log;
+
+/**
+ * Unsere Nachricht an alle, wie viel gespeichert ist. Nach dem ersten Kürzen auch mit der Länge, die
+ * die Nachrichten von sdkjs nicht immer sagen (session.ts `unlockDocument`, ein Verbindungsabbruch).
+ */
+export const savedMessage = ({ savedIndex, changes, cuts }: SavedLog): CollabMessage => ({
+  type: "schreibzeug:saved",
+  index: savedIndex,
+  ...(cuts > 0 ? { length: changes.length, cuts } : {}),
+});
