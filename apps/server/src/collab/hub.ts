@@ -281,12 +281,7 @@ export const createHub = ({
   // (editor-core collab.ts `restarted`). Was nicht ins Budget passte, bleibt bis zum Ende seiner Wartezeit.
   const loaded = journal.load(now(), idleMs);
   const state = { sessions, storedAt, leftSinceChange, ended, generations, awaiting };
-  // Nur eine ganz gespeicherte, deren Basisversion ausgedünnt ist, endet gleich: Wer die Datei öffnet,
-  // lädt diese Version (docs/collaboration.md) und bekäme 404, solange sie wartet.
-  for (const fileId of restoreLoaded(loaded, state)) {
-    if (!hasVersion(fileId, (sessions.get(fileId) as Session).baseVersion)) awaiting.delete(fileId);
-    settle(fileId);
-  }
+  for (const fileId of restoreLoaded(loaded, state, hasVersion)) settle(fileId);
   for (const unloaded of loaded.unloaded) setTimer(() => journal.discard(unloaded), idleMs);
 
   return {

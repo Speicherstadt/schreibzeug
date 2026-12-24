@@ -43,9 +43,15 @@ export type HubState = {
 
 /**
  * Nach einem Neustart: Was offen war, kommt zurück, als wären alle gerade gegangen; gibt die Dateien
- * der offenen Sitzungen zurück, die nun auf ihre Editoren warten (hub.ts `waitIdle`).
+ * der offenen Sitzungen zurück, die nun auf ihre Editoren warten (hub.ts `settle`). Nur eine ganz
+ * gespeicherte, deren Basisversion ausgedünnt ist, wartet nicht: Wer die Datei öffnet, lädt diese
+ * Version (docs/collaboration.md) und bekäme so lange 404.
  */
-export const restoreLoaded = (loaded: Loaded, state: HubState): string[] => {
+export const restoreLoaded = (
+  loaded: Loaded,
+  state: HubState,
+  hasVersion: (fileId: string, version: number) => boolean,
+): string[] => {
   for (const { fileId, ...last } of loaded.ended) state.ended.set(fileId, last);
   for (const { session, storedAt, whole } of loaded.open) {
     const before = new Set(session.issued.map(({ sessionId }) => sessionId));
@@ -53,7 +59,7 @@ export const restoreLoaded = (loaded: Loaded, state: HubState): string[] => {
     state.storedAt.set(session.fileId, storedAt);
     state.leftSinceChange.set(session.fileId, whole);
     state.generations.set(session.fileId, 1);
-    state.awaiting.add(session.fileId);
+    if (hasVersion(session.fileId, session.baseVersion)) state.awaiting.add(session.fileId);
   }
   return loaded.open.map(({ session }) => session.fileId);
 };
