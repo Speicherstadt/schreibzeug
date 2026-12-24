@@ -9,7 +9,11 @@ const base =
   "disabled:pointer-events-none disabled:opacity-40";
 
 const variants: Record<Variant, string> = {
-  primary: "h-9 px-4 bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90",
+  // Der durchsichtige Rand wird mit erzwungenen Farben (Kontrastmodus) sichtbar; dort fällt die Fläche weg. Mit dem
+  // Innenabstand ergibt er 16 px.
+  primary:
+    "h-9 px-[calc(1rem-1px)] border border-transparent bg-[var(--primary)] text-[var(--primary-foreground)] " +
+    "hover:opacity-90",
   outline: "h-9 px-3 border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)]",
   ghost:
     "h-8 min-w-8 px-2 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]",

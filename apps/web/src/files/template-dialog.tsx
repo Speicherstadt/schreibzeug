@@ -147,10 +147,11 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
               setError(null);
             }}
             aria-invalid={error !== null}
+            aria-describedby={error ? "template-name-error" : undefined}
           />
         </label>
         {error && (
-          <p role="alert" className="m-0 text-sm text-[var(--danger)]">
+          <p id="template-name-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
             {error}
           </p>
         )}
