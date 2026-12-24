@@ -152,6 +152,14 @@ describe("leaveFocusToDialog", () => {
     input.focus({ preventScroll: true });
     expect(win.document.activeElement).toBe(input);
   });
+
+  it("reicht die Optionen von focus() weiter", () => {
+    const calls: unknown[] = [];
+    const prototype = { focus: (options?: FocusOptions) => calls.push(options) } as unknown as HTMLElement;
+    leaveFocusToDialog({ HTMLElement: { prototype } }, { querySelector: () => null } as unknown as Document);
+    prototype.focus({ preventScroll: true });
+    expect(calls).toEqual([{ preventScroll: true }]);
+  });
 });
 
 describe("createStore", () => {
