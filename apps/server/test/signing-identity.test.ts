@@ -9,7 +9,7 @@ import { readConfig } from "../src/config";
 import { connect, migrateDatabase } from "../src/db/database";
 import { loadSigningIdentity, SIGNING_FILE } from "../src/signing/identity";
 
-const disk = vi.hoisted(() => ({ links: true }));
+const disk = vi.hoisted(() => ({ links: true, full: false }));
 vi.mock("node:fs/promises", async (original) => {
   const fs = await original<typeof import("node:fs/promises")>();
   const link: typeof fs.link = async (from, to) => {
@@ -17,7 +17,13 @@ vi.mock("node:fs/promises", async (original) => {
     if (!disk.links) throw Object.assign(new Error("EPERM"), { code: "EPERM" });
     return fs.link(from, to);
   };
-  return { ...fs, link };
+  const copyFile: typeof fs.copyFile = async (from, to, mode) => {
+    if (!disk.full) return fs.copyFile(from, to, mode);
+    // So lässt Bun das Ziel zurück, wenn die Platte beim Kopieren voll wird (auf einem tmpfs gemessen).
+    await fs.writeFile(to, (await fs.readFile(from)).subarray(0, 100), { flag: "wx" });
+    throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+  };
+  return { ...fs, link, copyFile };
 });
 
 /**
@@ -34,6 +40,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   disk.links = true;
+  disk.full = false;
   return rm(dir, { recursive: true, force: true });
 });
 
@@ -83,6 +90,15 @@ describe("the certificate the server signs with", () => {
     expect((await stat(join(dir, SIGNING_FILE))).mode & 0o777).toBe(0o600);
     const second = await load();
     expect(second.ok && second.value.certificate.serialNumber).toBe(first.value.certificate.serialNumber);
+  });
+
+  it("leaves no half one behind when the disk fills up without hard links, so the next start works", async () => {
+    disk.links = false;
+    disk.full = true;
+    expect(await errorOf()).toContain("ENOSPC");
+    expect(await readdir(dir)).toEqual([]);
+    disk.full = false;
+    expect(await errorOf()).toBe("");
   });
 
   it("is one OpenSSL reads: 3072 bits, only for signing, without an end (RFC 5280, 4.1.2.5)", async () => {
