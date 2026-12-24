@@ -32,14 +32,19 @@ export const commentsOfDocument = (win: PdfWindow, api: PdfEngineApi): CommentAp
   };
 };
 
+/** Ein Wert so, wie die Engine ihn aus dem Feld liest (word/Editor/Paragraph.js GetText). */
+const asRead = (value: string | string[]) =>
+  typeof value === "string" ? value.replaceAll("\n", "\r").replaceAll("\t", " ") : value;
+
 /**
  * Ob im offenen Formularfeld etwas steht, das nicht sein Wert ist, obwohl nichts Getipptes mehr
  * zurückzunehmen ist: Die andere Person hat inzwischen in dasselbe Feld geschrieben. Ein Kombifeld nennt
  * seinen Wert nicht immer (pdf/src/forms/combobox.js GetValue).
  */
 const showsAnotherValue = (form: NonNullable<PdfDocument["activeForm"]>): boolean => {
-  const shown = form.GetValue();
-  return form.IsNeedCommit() && shown !== undefined && shown !== (form.GetParentValue() ?? "");
+  if (!form.IsNeedCommit()) return false;
+  const shown = form.GetValue?.();
+  return shown !== undefined && shown !== asRead(form.GetParentValue() ?? "");
 };
 
 /**

@@ -129,8 +129,8 @@ export interface PdfDocument {
     /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
     SetNeedCommit(value: boolean): void;
     IsNeedCommit(): boolean;
-    /** Was im Feld steht, und der Wert, den es im Formular hat. */
-    GetValue(): string | string[] | undefined;
+    /** Was im Feld steht (ein Knopf hat das nicht), und der Wert, den es im Formular hat. */
+    GetValue?(): string | string[] | undefined;
     GetParentValue(): string | string[] | undefined;
   } | null;
   /**
