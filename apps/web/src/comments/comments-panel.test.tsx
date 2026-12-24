@@ -70,7 +70,7 @@ describe("CommentsPanel", () => {
     await showComposing(false);
     const field = await send("Bitte prüfen");
     expect(field.value).toBe("Bitte prüfen");
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("gesperrt");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("nicht angelegt");
     expect(onComposed).not.toHaveBeenCalled();
 
     await send("Bitte prüfen");

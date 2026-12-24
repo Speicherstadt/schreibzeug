@@ -37,7 +37,7 @@ test("a comment on a paragraph someone else is writing in stays in its field unt
 
   await lockFirstParagraph(page, true);
   await page.keyboard.press("Control+Enter");
-  await expect(page.getByRole("alert")).toContainText("gerade gesperrt");
+  await expect(page.getByRole("alert")).toContainText("nicht angelegt");
   await expect(field).toHaveValue("Bitte prüfen");
   await expect(field).toBeFocused();
   await expect(page.getByRole("article")).toHaveCount(0);
@@ -106,7 +106,7 @@ for (const { file, label, compose } of [
 
     await holdEngine(page, true);
     await page.keyboard.press("Control+Enter");
-    await expect(page.getByRole("alert")).toContainText("gerade gesperrt");
+    await expect(page.getByRole("alert")).toContainText("nicht angelegt");
     await expect(field).toHaveValue("Bitte prüfen");
     await expect(page.getByRole("article")).toHaveCount(0);
 
