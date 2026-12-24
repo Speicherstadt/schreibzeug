@@ -39,7 +39,16 @@ describe("readProgress", () => {
   it("leaves the progress as it is for other messages and broken text", () => {
     expect(readProgress(initialProgress, '{"type":"cursor"}')).toBe(initialProgress);
     expect(readProgress(initialProgress, "{")).toBe(initialProgress);
+    expect(readProgress(initialProgress, "null")).toBe(initialProgress);
     expect(read([{ type: "unSaveLock", syncChangesIndex: -1 }])).toBe(initialProgress);
+  });
+
+  it("keeps the last saved index when a saved message does not fit, and ignores fields it does not know", () => {
+    const start = read([{ type: "schreibzeug:saved", index: 4, version: 7 }]);
+    expect(start.saved).toBe(4);
+    for (const index of [undefined, "5", -1, 1.5]) {
+      expect(read([{ type: "schreibzeug:saved", index }], start)).toBe(start);
+    }
   });
 });
 

@@ -20,8 +20,9 @@ den Skill `design-pruefen`; eine neue Regel kommt im selben Pull Request hierher
 Tailwind CSS v4 mit Zinc-Grundpalette in `apps/web/src/styles.css` (dort stehen alle konkreten Werte); keine rohen
 Farbwerte in Komponenten. Hell als Standard, Dunkelmodus über `<html data-theme="dark">` (vom System oder aus Kontext
 über `embed/bridge.tsx`). `color-scheme` und `accent-color` auf `<html>` lassen native Bedienelemente (Checkbox, Radio,
-Auswahlliste, Datumsfeld, Scrollbalken) dem Theme folgen; Komponenten setzen dafür nichts. Für Fehler und
-zerstörende Aktionen nur `--danger`, keine `red-*`-Klassen (geprüft in `apps/web/theme.test.ts`).
+Auswahlliste, Datumsfeld, Scrollbalken) dem Theme folgen; Komponenten setzen dafür nichts, außer den Kästchen einer
+Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler und zerstörende Aktionen nur `--danger`, keine
+`red-*`-Klassen (geprüft in `apps/web/theme.test.ts`).
 
 | Token | Wofür |
 | --- | --- |
@@ -78,6 +79,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Editor (geprüft in `apps/web/theme.test.ts`).
 - **`Dialog` (`ui/dialog.tsx`):** natives `<dialog>` mit `showModal()` (Fokusfalle, `Escape`, Backdrop vom Browser);
   Breiten `normal` (`26rem`), `wide` (`32rem`, z. B. Teilen) und `large` (`56rem`, z. B. E-Rechnung mit Tabelle).
+  Beim Schließen geht der Fokus ins Dokument, mit der Tastatur geöffnet zurück auf den Knopf (`ui/return-focus.tsx`);
+  das gilt auch für die Suchleiste.
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
   einer Wahl geht der Fokus zurück auf den `MenuButton`.

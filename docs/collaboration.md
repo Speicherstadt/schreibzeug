@@ -75,6 +75,13 @@ DocsCoServer does. What it does not do yet: shift other people's range locks whe
 someone inserts or deletes rows or columns (`_recalcLockArray`); their next lock request
 puts them right.
 
+The relay's own messages, `schreibzeug:session` and `schreibzeug:saved`, have one schema for both
+sides (`packages/files-api/src/collab.ts`). During an update an open editor and the relay can be of
+different versions, so fields the editor does not know are fine, and it skips a `schreibzeug:…`
+message that does not fit: the engine never sees it, and the connection and the session go on. A
+skipped `schreibzeug:saved` leaves the last known index in place. Without a `schreibzeug:session`
+that fits, the editor does not open the document or resume after a reconnect.
+
 Anyone who may only view the file joins as a viewer: the hub sets `mode: "view"` in its
 `auth` and ignores whatever would change the document, including the locks a viewer announces when
 reconnecting ([Sharing](accounts.md#sharing)).
@@ -230,9 +237,9 @@ it saves.
 
 When the log is ahead, the author of the newest change saves three seconds later, everyone
 else after fifteen, in case that person has left. Every new change restarts the wait.
-While someone fills in a text field of a PDF form, that person's editor waits until the field is
-left, because saving ends the field and the keys after it would be lost ([PDF](pdf.md)); the
-others save as usual.
+While a text field of a PDF form or a text box on a PDF page is open for typing, that person's
+editor waits until it is left, because saving ends the typing and the keys after it would be lost
+([PDF](pdf.md)); the others save as usual.
 A save requested while one is running follows it. Every save is
 a version, so a session leaves several versions behind.
 

@@ -89,6 +89,7 @@ export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClo
   return (
     <search
       aria-label={m.search_bar_label()}
+      onKeyDown={(event) => event.key === "Escape" && onClose()}
       className="absolute top-3 right-4 z-10 flex w-[min(26rem,calc(100%-2rem))] flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 shadow-lg"
     >
       <div className="flex items-center gap-1">
@@ -100,7 +101,6 @@ export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClo
           onChange={(event) => setQuery({ ...query, text: event.target.value })}
           onKeyDown={(event) => {
             if (event.key === "Enter") go(!event.shiftKey);
-            if (event.key === "Escape") onClose();
           }}
           height="sm"
           className="flex-1"
@@ -163,7 +163,6 @@ export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClo
             onChange={(event) => setReplacement(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") replace();
-              if (event.key === "Escape") onClose();
             }}
             height="sm"
             className="flex-1"
