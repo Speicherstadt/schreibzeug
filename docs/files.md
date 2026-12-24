@@ -156,8 +156,12 @@ alert naming the entry, and so does a failed *Empty trash*. It stays in view whi
 goes when it is closed, when an action of a row (other than *Share* and *Versions*) or *Empty trash* that was
 started after the failure succeeds, or when another folder is opened. Closing it puts the focus on the row it
 was about, or else on the first one, or on the note of an empty list; after a
-failed *Empty trash*, on the trash page as a whole. A failed move says so in its dialog, unless the entry is
-gone by then: the dialog goes with its row.
+failed *Empty trash*, on the trash page as a whole. A failed move or renaming says so in
+its dialog. If the entry is gone by then, or the dialog was already closed, it says so above the list; when the
+entry is gone, the focus goes on to the next row.
+
+The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
+of the list and offers another try; without a network the folder loads by itself once it is back.
 
 When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring
 (a version too) in the list fail at once and say so; an open dialog keeps what was typed or chosen, and

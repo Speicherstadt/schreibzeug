@@ -19,6 +19,9 @@ export type Notice = {
   back?: RefObject<HTMLElement | null>;
 };
 
+/** Ob es den Eintrag nicht mehr gibt, etwa in einem anderen Tab gelöscht; fehlt nur das Ziel, bleibt er. */
+export const isGone = (error: unknown): boolean => isApiFailure(error) && error.error.code === "not_found";
+
 /**
  * Der Fehler einer Zeile. Sie bleibt, außer den Eintrag gibt es hier nicht mehr (`not_found`, etwa in einem anderen
  * Tab gelöscht): Dann geht sie mit der neuen Liste, und der Fokus soll zur nächsten.
@@ -46,6 +49,21 @@ export type TableContext = {
   /** An action of a row, or emptying the trash, went through: an earlier failure no longer applies. */
   succeeded: () => void;
 };
+
+/**
+ * Meldet über der Liste, woran etwas scheiterte, wenn die Liste danach neu lädt: Gibt es den Eintrag nicht mehr,
+ * geht der Fokus zur nächsten Zeile.
+ */
+export const reportFailure =
+  (
+    table: TableContext,
+    node: { id: string; name: string },
+    say: (texts: { name: string; reason: string }) => string,
+  ) =>
+  (error: unknown) => {
+    if (isGone(error)) table.leaving(node.id);
+    table.announce(rowFailure(error, node, say));
+  };
 
 export const TableNotice = createContext<TableContext>({
   list: "folder",

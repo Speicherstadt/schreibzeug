@@ -231,7 +231,7 @@ export const refreshFiles = (queryClient: QueryClient) =>
 
 /**
  * A write that refreshes every file list when it has gone through. It counts as under way until the lists are
- * new, so no button of a row that is about to go works twice; `waitForLists: false` where the dialog closes at once.
+ * new, so no button of a row that is about to go works twice; `waitForLists: false` where a dialog closes with the answer.
  */
 export const useFileMutation = <A extends unknown[], T = FileNode>(
   run: (...args: A) => Promise<T>,

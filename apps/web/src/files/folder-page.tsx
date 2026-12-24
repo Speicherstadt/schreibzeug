@@ -78,6 +78,9 @@ const UploadFailures = ({ failures, onDismiss }: { failures: string[]; onDismiss
   </div>
 );
 
+/** Der Dialog schließt mit der Antwort, nicht erst mit der neuen Liste. */
+const AT_ONCE = { waitForLists: false };
+
 /** One folder: what is in it, and the ways to add to it (new folder, new document, upload, drop). */
 export const FolderPage = ({ folderId }: { folderId: string | null }) => {
   const { queries, commands, info } = useFiles();
@@ -87,9 +90,10 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
   const [creating, setCreating] = useState<Creating>(null);
   const picker = useRef<HTMLInputElement>(null);
   const { upload, state, dragging, dropZone, dismiss } = useUpload(folderId);
-  const createFolder = useFileMutation((name: string) => commands.createFolder(folderId, name));
-  const createFile = useFileMutation((format: BlankFormat, name: string) =>
-    commands.createBlank(folderId, name, format),
+  const createFolder = useFileMutation((name: string) => commands.createFolder(folderId, name), AT_ONCE);
+  const createFile = useFileMutation(
+    (format: BlankFormat, name: string) => commands.createBlank(folderId, name, format),
+    AT_ONCE,
   );
 
   const title = listing.data?.folder?.name ?? rootLabel(info);

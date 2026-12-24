@@ -6,6 +6,7 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { useShown } from "../ui/use-shown";
 
 export type NameDialogProps = {
   open: boolean;
@@ -14,6 +15,8 @@ export type NameDialogProps = {
   initialName: string;
   confirm: string;
   onSubmit: (name: string) => Promise<unknown>;
+  /** Es scheiterte, als der Dialog schon zu war. */
+  onLateFailure?: (failure: unknown) => void;
   onClose: () => void;
 };
 
@@ -34,10 +37,11 @@ const selectBaseName = (input: HTMLInputElement) => {
   input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
 };
 
-const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialogProps) => {
+const NameForm = ({ label, initialName, confirm, onSubmit, onLateFailure, onClose }: NameDialogProps) => {
   const [name, setName] = useState(initialName);
   const { error, fail, clear } = useInputError();
   const [busy, setBusy] = useState(false);
+  const shown = useShown();
 
   const submit = async () => {
     const parsed = nodeNameSchema.safeParse(name);
@@ -46,9 +50,10 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialog
     setBusy(true);
     try {
       await onSubmit(parsed.data);
-      onClose();
+      if (shown.current) onClose();
     } catch (failure) {
-      fail(sendingFailed(failure));
+      if (shown.current) fail(sendingFailed(failure));
+      else onLateFailure?.(failure);
     } finally {
       setBusy(false);
     }
