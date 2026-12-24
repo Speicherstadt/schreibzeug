@@ -5,9 +5,9 @@ import { fail, ok, type Result } from "../result";
 import type { UserId } from "./access";
 
 /*
- * Endgültig löschen, nur aus dem Papierkorb oder mit dem ganzen Konto (`deleteFilesOf`). Mit dem Knoten gehen über die Fremdschlüssel
- * (db/schema.ts, ON DELETE CASCADE) alles darunter, die Versionen, Bilder, Freigaben, Links und
- * Unterschriften-Vorgänge; die Bytes nimmt die nächste Blob-Sammlung mit (blob-collection.ts).
+ * Endgültig löschen, nur aus dem Papierkorb oder mit dem ganzen Konto (`deleteFilesOf`). Mit dem
+ * Knoten gehen über die Fremdschlüssel (db/schema.ts, ON DELETE CASCADE) alles darunter, die Versionen,
+ * Bilder, Freigaben, Links und Unterschriften-Vorgänge; die Bytes nimmt die nächste Blob-Sammlung mit (blob-collection.ts).
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;

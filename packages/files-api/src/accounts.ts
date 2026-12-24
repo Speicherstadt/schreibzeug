@@ -65,11 +65,10 @@ export const deleteAccountSchema = z.object({
  * (schemas.ts nodeNameSchema).
  */
 export const transferFolderName = (person: string, acceptLanguage: string | undefined): string => {
-  const name = person
-    .replace(/[^\p{L}\p{M}\p{N} .,'()&@+_-]/gu, "-")
-    .slice(0, 100)
-    .trim();
-  return prefersEnglish(acceptLanguage) ? `Files of ${name}` : `Dateien von ${name}`;
+  const allowed = person.replace(/[^\p{L}\p{M}\p{N} .,'()&@+_-]/gu, "-");
+  // Nach Zeichen gekürzt, nicht nach UTF-16-Einheiten: So bleibt kein halbes übrig.
+  const name = [...allowed].slice(0, 100).join("");
+  return `${prefersEnglish(acceptLanguage) ? "Files of" : "Dateien von"} ${name}`.trim();
 };
 
 /**

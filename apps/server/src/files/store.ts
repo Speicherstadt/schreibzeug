@@ -13,14 +13,10 @@ const via = ({ viaToken }: repository.SavedVia) => (viaToken ? { viaToken } : {}
 /** How many numbered names (" (2)", " (3)" …) a new file tries before it gives up. */
 export const MAX_NAME_ATTEMPTS = 50;
 
-/** Creates something under its name or, while that is taken, the next numbered one. */
-const numbered = (
-  wanted: string,
-  attempts: number,
-  create: (name: string) => Result<Accessible>,
-): Result<Accessible> => {
+/** Tries again with the next number while the name is taken; `create` makes the name for its attempt. */
+const numbered = (attempts: number, create: (attempt: number) => Result<Accessible>): Result<Accessible> => {
   for (let attempt = 1; ; attempt += 1) {
-    const created = create(numberedName(wanted, attempt));
+    const created = create(attempt);
     if (created.ok || created.error.kind !== "name_taken" || attempt >= attempts) return created;
   }
 };
@@ -58,19 +54,26 @@ export const createNumberedFile = (
   input: { parentId: string | null; name: string; size: number; sha256: string } & repository.SavedVia,
   attempts: number,
 ): Result<Accessible> =>
-  numbered(input.name, attempts, (name) =>
-    repository.createFile(db, user, {
+  numbered(attempts, (attempt) => {
+    const name = numberedName(input.name, attempt);
+    return repository.createFile(db, user, {
       parentId: input.parentId,
       name,
       mime: mimeOf(name),
       size: input.size,
       sha256: input.sha256,
       ...via(input),
-    }),
-  );
+    });
+  });
 
-/** A new folder at the top level of the user's files; a taken name becomes "Name (2)" and so on. */
+/**
+ * A new folder at the top level of the user's files; a taken name becomes "Name (2)" and so on. The
+ * number goes to the end, not before an "extension" as for a file: "Dr. Berger (2)".
+ */
 export const createNumberedFolder = (db: Queryable, user: UserId, name: string): Result<Accessible> =>
-  numbered(name, MAX_NAME_ATTEMPTS, (free) =>
-    repository.createFolder(db, user, { parentId: null, name: free }),
+  numbered(MAX_NAME_ATTEMPTS, (attempt) =>
+    repository.createFolder(db, user, {
+      parentId: null,
+      name: attempt > 1 ? `${name} (${attempt})` : name,
+    }),
   );

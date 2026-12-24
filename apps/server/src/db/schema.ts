@@ -98,11 +98,7 @@ export const versions = sqliteTable(
     sha256: text("sha256").notNull(),
     /** Chosen to keep: thinning out older versions (files/thinning.ts) never drops it. */
     kept: integer("kept", { mode: "boolean" }).notNull().default(false),
-    /**
-     * Wer gespeichert hat; null bei Versionen vor Migration 0008 und wenn das Konto gelöscht ist
-     * (dann steht `author_deleted`, damit die Oberfläche beides unterscheidet; accounts/delete.ts).
-     * Beim gemeinsamen Bearbeiten das Konto, dessen Editor gespeichert hat.
-     */
+    /** Wer gespeichert hat (gemeinsam: wessen Editor); null vor Migration 0008 und bei gelöschtem Konto. */
     authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
     authorDeleted: integer("author_deleted", { mode: "boolean" }).notNull().default(false),
     /** Mit einem persönlichen Zugangsschlüssel gespeichert (MCP-Client, Skript), nicht in der App. */

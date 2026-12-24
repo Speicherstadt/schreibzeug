@@ -9,6 +9,7 @@ import {
   numberedName,
   sessionSaveHeader,
   sessionSaveOf,
+  transferFolderName,
   updateNodeSchema,
 } from "../src";
 
@@ -130,4 +131,17 @@ describe("the header of a save from a shared session", () => {
       expect(sessionSaveOf(header)).toBeNull();
     },
   );
+});
+
+describe("transferFolderName", () => {
+  it("makes a valid folder name out of any account name", () => {
+    expect(transferFolderName("Anna Berger", "de")).toBe("Dateien von Anna Berger");
+    expect(transferFolderName("Anna Berger", "en-US,en")).toBe("Files of Anna Berger");
+    expect(transferFolderName("", undefined)).toBe("Dateien von");
+    for (const name of ['a/b\\c:d*e?f"g<h>i|j\u0007', "𝒜".repeat(300), "  "]) {
+      const folder = transferFolderName(name, undefined);
+      expect(nodeNameSchema.parse(folder)).toBe(folder);
+      expect(folder).not.toMatch(/\p{Cs}/u);
+    }
+  });
 });
