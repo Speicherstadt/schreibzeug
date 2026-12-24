@@ -85,10 +85,37 @@ describe("eine ganz gespeicherte Sitzung nach einem Neustart (#288)", () => {
 
     const back = await s.comeBack(file, ANNA, anna.id);
     // Wieder in der Sitzung darf sie auch speichern, ohne etwas geändert zu haben.
-    expect(s.hub.begin(file, save)).toBe(true);
+    expect(s.hub.begin(file, { ...save, member: back.id })).toBe(true);
     s.hub.abandon(file);
     s.hub.message(back.id, change(["a2"]));
-    expect(s.hub.begin(file, { ...save, index: 3 })).toBe(true);
+    expect(s.hub.begin(file, { ...save, index: 3, member: back.id })).toBe(true);
+  });
+
+  it("nimmt auch danach keine Kopie von vor dem Neustart an: Sie kann Text halten, der nie gesendet wurde", async () => {
+    const { file, anna, ben, save } = await savedSession();
+    s.restart();
+    const benBack = await s.comeBack(file, BEN, ben.id);
+    // Annas Kopie hält das ganze Protokoll und mehr. Bens nächstes Speichern überschriebe das Mehr.
+    expect(s.hub.begin(file, { ...save, member: anna.id })).toBe(false);
+    // Ein Editor, der seine Kennung noch nicht mitschickt, könnte dieselbe Kopie haben.
+    expect(s.hub.begin(file, save)).toBe(false);
+    expect(s.hub.begin(file, { ...save, member: "erfunden" })).toBe(false);
+    s.hub.message(benBack.id, change(["b2"]));
+    expect(s.hub.begin(file, { ...save, member: anna.id })).toBe(false);
+
+    // Ben ist seit dem Neustart dabei: Er speichert, auch wenn seine Verbindung wieder abbricht.
+    s.hub.close(benBack.id);
+    expect(s.hub.begin(file, { ...save, index: 3, member: benBack.id })).toBe(true);
+  });
+
+  it("nimmt aus einer Sitzung mit Ungespeichertem weiter jede Kopie an: Sie kann die einzige sein", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a1"]));
+    s.restart();
+    expect(s.hub.begin(file, { baseVersion: 5, index: 1, key: anna.key, member: anna.id })).toBe(true);
+    s.hub.abandon(file);
+    expect(s.hub.begin(file, { baseVersion: 5, index: 1, key: anna.key })).toBe(true);
   });
 
   it("nimmt auch aus einer Sitzung ohne Änderungen kein Speichern an, solange niemand zurück ist", async () => {

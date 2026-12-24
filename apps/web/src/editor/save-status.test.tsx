@@ -42,8 +42,9 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     expect(host.textContent).toBe("Gespeichert");
     await show(ended);
     expect(host.textContent).toBe("Bitte neu laden: Bearbeiten beendet");
-    // Auch am Handy als Text, sonst bliebe dort nur ein Symbol; was zu tun ist, steht vorn, weil er dort abgeschnitten ist.
+    // Auch am Handy als Text, sonst bliebe dort nur ein Symbol; dort nur, was zu tun ist.
     expect(host.querySelector(".sr-only")).toBeNull();
+    expect(host.querySelector(".hidden")?.textContent).toBe(": Bearbeiten beendet");
   });
 
   it("rät erst zum Neuladen, wenn nichts mehr zu speichern ist", async () => {
@@ -55,8 +56,9 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     // Nach `drop` schließt das Relay den Socket (hub.ts eject), und die Engine beginnt „Disconnect“ erneut.
     await show({ ...ended, document: { ...ended.document, connected: false } });
     expect(host.textContent).toBe("Bitte neu laden: Bearbeiten beendet");
+    // Wer nur ansieht, hat nichts bearbeitet.
     await show(ended, null, { readOnly: true });
-    expect(host.textContent).toBe("Bitte neu laden: Bearbeiten beendet");
+    expect(host.textContent).toBe("Bitte neu laden");
   });
 
   it("wartet, bis ein laufendes Speichern fertig ist", async () => {

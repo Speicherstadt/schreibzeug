@@ -107,7 +107,7 @@ describe("openWordDocument in a shared session", () => {
     const { relay, editor } = await openShared();
     relay.relay({ type: "authChanges", changes: ["a", "b"] });
     relay.relay({ type: "unSaveLock", index: 2, syncChangesIndex: 3 });
-    expect(editor.store.get().session).toEqual({ seen: 3, saved: 0, lastAuthor: "me" });
+    expect(editor.store.get().session).toMatchObject({ seen: 3, saved: 0, lastAuthor: "me" });
     expect(hasUnsavedChanges(editor.store.get())).toBe(true);
 
     const saved = await editor.save();

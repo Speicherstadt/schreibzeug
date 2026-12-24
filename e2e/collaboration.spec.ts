@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
 import { unzipSync } from "fflate";
@@ -216,8 +217,10 @@ test("wird die Sitzung nach einem Neustart nicht fortgesetzt, sagt es die Status
     });
   });
   await openOwnFolder(page, testInfo);
-  await upload(page, helloDocx, "hello.docx");
-  await page.getByRole("link", { name: "hello.docx", exact: true }).click();
+  const name = "Protokoll der Besprechung vom Dezember.docx";
+  const [mimeType, buffer] = ["application/octet-stream", readFileSync(helloDocx)];
+  await page.getByTestId("upload-input").setInputFiles({ name, mimeType, buffer });
+  await page.getByRole("link", { name, exact: true }).click();
   await expectEditorReady(page, errors);
   const status = page.getByTestId("editor-status");
   await expect(status).toHaveText("Gespeichert");
@@ -225,6 +228,11 @@ test("wird die Sitzung nach einem Neustart nicht fortgesetzt, sagt es die Status
   restarted = true;
   await (links.at(-1) as WebSocketRoute).close();
   await expect(status).toHaveText("Bitte neu laden: Bearbeiten beendet", { timeout: 15_000 });
+  // Auf einem schmalen Handy verdrängt der lange Dateiname nicht, was zu tun ist.
+  await page.setViewportSize({ width: 360, height: 700 });
+  const text = page.getByText("Bitte neu laden");
+  await expect(text).toBeInViewport({ ratio: 1 });
+  expect(await text.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 });
 
 test("changes are stored on their own, and everyone sees when they are", async ({
