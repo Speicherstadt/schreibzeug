@@ -113,10 +113,11 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - Kontrast nach WCAG AA in Hell und Dunkel.
 - Was nur eine Hintergrundfarbe zeigt, ist bei erzwungenen Farben (Kontrastmodus, `forced-colors:`) unsichtbar. Ein
   Balken (Speicherbalken) bekommt dort eine Systemfarbe und einen Rand, eine Fläche mit Text (Hauptknopf, aktiver
-  Punkt der Navigation) einen Rand, ohne dass sich ihre Größe ändert. Gewähltes, Gedrücktes und das offene Menü zeigt
-  eine Regel in `apps/web/src/styles.css` mit `Highlight`, erkannt an `aria-pressed`, `aria-selected`, `aria-expanded`
-  in der Menüleiste und an Karten mit verborgenem Radio. Ist die Farbe der Inhalt (Farbauswahl), bleibt sie und bekommt
-  einen Rand.
+  Punkt der Navigation) einen Rand, in `apps/web` ohne dass sich ihre Größe ändert. Gewähltes, Gedrücktes und das
+  offene Menü zeigt eine Regel in `apps/web/src/styles.css` mit `Highlight`, erkannt an `aria-pressed`,
+  `aria-selected`, `aria-expanded` in der Menüleiste und an Karten mit verborgenem Radio. Was keinen dieser Zustände
+  trägt (aktiver Kommentar), bekommt selbst einen Umriss in `Highlight`. Ist die Farbe der Inhalt (Farbauswahl),
+  bleibt sie und bekommt einen Rand.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
 - Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. Kopier-Knöpfe sind immer
