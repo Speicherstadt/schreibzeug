@@ -225,8 +225,9 @@ requests, and asks what should happen to the files:
   name them ([who saved a version](files.md#version-authors)). Editing sessions on the files end at once,
   for everyone, and what no version holds yet is lost. If one of the dialog's numbers (files, those
   others saved in, signature requests, open ones) has changed by the time the admin confirms, nothing is
-  deleted, and the dialog counts again; a new version the account saves itself changes none of them.
-  Without files there is nothing to choose; empty folders go with the account.
+  deleted, and the dialog counts again. A new version the account saves itself does not count, unless it
+  [thins out](files.md#versions) the last one someone else saved. Without files there is nothing to
+  choose; empty folders go with the account.
 
 Either way the account's sessions, password, link to Kontext, personal access tokens and reset links,
 its role, and what others shared with it are gone, and its open editors close. The versions it saved in
