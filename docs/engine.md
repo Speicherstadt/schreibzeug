@@ -288,6 +288,13 @@ in milliseconds and writes both.
 | go to | `asc_selectComment(id)` | – |
 | – | `asc_showComments(false)` on content ready marks commented text | `asc_onShowComment(ids)`, `asc_onHideComment` |
 
+`asc_onChangeCommentData` only updates a comment that is in the list. A PDF needs a closer look
+(`src/pdf-comments.ts`): when a note is undone, the engine reports it as removed
+(`pdf/src/history/documentChanges.js`) and then once more as changed, and it has to stay away; but a
+comment on a text box from an appended PDF reaches the others, and comes back with redo, only as changed
+(both `pdf/src/history/annotsChanges.js`). So there the comment is added if its annotation is in the PDF
+(`GetAnnotById`, `pdf/src/document.js`).
+
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.
 
@@ -305,7 +312,7 @@ and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>
 (`asc_getWorksheetId`), and the sidebar shows the comments of the sheet on display, the way web-apps
 filters them. `asc_showComments(false)` marks commented cells.
 
-All three editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
+All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
 
 `asc_onDocumentModifiedChanged` carries no value (`word/api.js` `SetDocumentModified` sends it
