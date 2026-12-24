@@ -56,11 +56,10 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 
 - **Dateiverwaltung (`apps/web/src/shell.tsx`):** ab `md` Seitenleiste links (`md:w-60`) mit Marke/Version, Bereichen
   (Dateien, Zuletzt, Geteilt, Papierkorb, Einstellungen), Speicheranzeige (`StorageMeter`) und Kontobox; darunter eine
-  waagerecht scrollbare Navigationsleiste oben, in der der aktive Bereich beim Öffnen, beim Wechsel und nach dem
-  Drehen ganz zu sehen ist, mit der Kontobox als Initialen-Knopf (`AccountMenu`, Menü mit Name und Abmelden) rechts in der Kopfzeile.
-  Inhalt zentriert bis `max-w-5xl` (`p-4 md:p-8`), darüber das
-  Suchfeld (`files/search-field.tsx`, bis `max-w-md`, Taste `/`), auf jeder Seite der Shell
-  gleich, auch über „Einstellungen“.
+  waagerecht scrollbare Navigationsleiste oben, in der der aktive Bereich beim Öffnen, beim Wechsel und nach dem Drehen
+  ganz zu sehen ist, mit der Kontobox als Initialen-Knopf (`AccountMenu`, Menü mit Name und Abmelden) rechts in der
+  Kopfzeile. Inhalt zentriert bis `max-w-5xl` (`p-4 md:p-8`), darüber das Suchfeld (`files/search-field.tsx`, bis
+  `max-w-md`, Taste `/`), auf jeder Seite der Shell gleich, auch über „Einstellungen“.
 - **Editor (`apps/web/src/editor/editor-header.tsx`):** kompakte Kopfzeile mit Zurück, Dateityp-Badge, bearbeitbarem
   Dateinamen, Speicherstatus (`SaveStatus`), Menüleiste (`MenuBar`), Editor-Aktionen (Kommentare, Versionen, Download,
   Teilen) und Werkzeugleiste direkt über dem Dokument-Canvas (unter `sm` zusammen mit Menüleiste und Datei-Aktionen
