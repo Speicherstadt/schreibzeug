@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { expect, type Locator, type Page, type Route, type TestInfo, test } from "@playwright/test";
 import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
-import { openRequests, openSignDialog, REASON, refuse } from "./signing";
+import { openRequests, openSignDialog, openSignPage, REASON, refuse } from "./signing";
 
 /**
  * Solange eine Unterschrift oder ein Vorgang unterwegs ist (#275): nichts geht zweimal hinaus, was gesperrt
@@ -135,6 +135,50 @@ test("without a network the form says so, and nothing is sent later", async ({ p
   await context.setOffline(false);
   await page.waitForTimeout(1_000);
   expect(sent).toEqual([]);
+});
+
+test("without a network ending a request says so, and nothing is sent later", async ({
+  page,
+  context,
+}, testInfo) => {
+  const { dialog, submit } = await openForm(page, testInfo);
+  await submit.click();
+  const status = dialog.getByTestId("signature-request-status");
+  await expect(status).toHaveText("Offen");
+  await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
+  await expect.soft(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "DELETE") sent.push(request.url());
+  });
+  await context.setOffline(false);
+  await page.waitForTimeout(2_000);
+  expect(sent).toEqual([]);
+  await openRequests(page);
+  await expect(status).toHaveText("Offen");
+});
+
+test("without a network a new request says so, and its form does not open later", async ({
+  page,
+  context,
+}, testInfo) => {
+  const { dialog } = await openForm(page, testInfo);
+  await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await expect.soft(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await context.setOffline(false);
+  await page.waitForTimeout(2_000);
+  await openRequests(page);
+  await expect(dialog.getByRole("button", { name: "Neuer Vorgang …" })).toBeVisible();
 });
 
 test("a refusal does not say again what was announced before", async ({ page }, testInfo) => {
@@ -281,6 +325,46 @@ for (const { what, lose } of [
     await expect(finish).toBeEnabled();
     await expect(dialog.getByRole("alert")).toHaveText(lost);
   });
+
+test("an answer lost at once does not hide either that the signature was set", async ({
+  page,
+  context,
+}, testInfo) => {
+  const { dialog, finish } = await openSignDialog(page, testInfo);
+  await page.route("**/api/sign/*/sign", async (route) => {
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await finish.click();
+  const lost =
+    "Der Server ist nicht erreichbar. Ob unterschrieben wurde, zeigt sich nach dem Neuladen der Seite: Wenn ja, gilt der Link nicht mehr.";
+  await expect(dialog.getByRole("alert")).toHaveText(lost);
+  // Ohne Netz geht der zweite Versuch sicher nicht hinaus; der erste kann trotzdem gelungen sein.
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await finish.click();
+  await expect(finish).toBeEnabled();
+  await expect(dialog.getByRole("alert")).toHaveText(lost);
+  await context.setOffline(false);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Link nicht gültig");
+});
+
+test("an answer lost while declining says that it may have been declined", async ({ page }, testInfo) => {
+  await openSignPage(page, testInfo);
+  await page.route("**/api/sign/*/decline", async (route) => {
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await page.getByRole("button", { name: "Ablehnen …" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ablehnen" });
+  await dialog.getByRole("button", { name: "Ablehnen", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Der Server ist nicht erreichbar. Ob abgelehnt wurde, zeigt sich nach dem Neuladen der Seite: Wenn ja, gilt der Link nicht mehr.",
+  );
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Link nicht gültig");
+});
 
 test("a refusal that comes after the dialog was closed is said on the page", async ({ page }, testInfo) => {
   const { dialog, finish } = await openSignDialog(page, testInfo);
