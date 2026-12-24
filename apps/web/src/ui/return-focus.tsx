@@ -32,6 +32,15 @@ export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
 
 const hasLostFocus = () => document.activeElement === null || document.activeElement === document.body;
 
+/**
+ * In Kontexts Frame (docs/kontext.md) tippt die Person vielleicht schon auf dessen Seite, wenn ein
+ * Dialog erst mit der Antwort des Servers zugeht; `focus()` holte ihr den Fokus von dort weg.
+ */
+const isHostPageFocused = () => window.parent !== window && !document.hasFocus();
+
+/** Die Engine nimmt Fokus und Tasten in ihrem Frame auch hinter einem modalen Dialog an. */
+const isBehindDialog = () => document.querySelector("dialog:modal") !== null;
+
 /** Der Finger ist der Hauptzeiger: Der Fokus im Dokument öffnete dort die Bildschirmtastatur. */
 const isTouchScreen = () => window.matchMedia("(pointer: coarse)").matches;
 
@@ -40,7 +49,8 @@ const isTouchScreen = () => window.matchMedia("(pointer: coarse)").matches;
  * nicht auf der Seite landet (WCAG 2.4.3): an das Element, das ihn vorher hatte, etwa den Knopf in
  * der Werkzeugleiste, sonst ins Dokument. Das Dokument liegt in einem Frame; dorthin gibt der
  * Browser ihn nach einem <dialog> nicht zurück, und ein Menüeintrag ist dann schon weg.
- * Wer den Fokus inzwischen hat, behält ihn, und ohne offenes Dokument bleibt es beim Browser.
+ * Wer den Fokus inzwischen hat, behält ihn, und ohne offenes Dokument bleibt es beim Browser. Liegt
+ * noch ein Dialog darüber, geht er nicht ins Dokument.
  */
 export const useReturnFocus = (open: boolean) => {
   const focusDocument = useContext(DocumentFocus);
@@ -69,9 +79,9 @@ export const useReturnFocus = (open: boolean) => {
       const previous = before.current;
       // Erst wenn der Dialog wirklich zu ist: Davor nimmt die Seite dahinter keinen Fokus an.
       queueMicrotask(() => {
-        if (!focusDocument?.current || !hasLostFocus()) return;
+        if (!focusDocument?.current || !hasLostFocus() || isHostPageFocused()) return;
         if (previous instanceof HTMLElement && !(previous instanceof HTMLIFrameElement)) previous.focus();
-        if (hasLostFocus() && !isTouchScreen()) focusDocument.current();
+        if (hasLostFocus() && !isBehindDialog() && !isTouchScreen()) focusDocument.current();
       });
     };
   }, [open, focusDocument]);
