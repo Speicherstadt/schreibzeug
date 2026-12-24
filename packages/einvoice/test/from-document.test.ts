@@ -88,14 +88,26 @@ describe("draftFromDocument", () => {
     expect(hasAllNumbers(draft) && totalsOf(draft).net).toBe(net);
   });
 
-  it("takes the unit price from the total to the sixth decimal", () => {
+  /** Der Einzelpreis einer Zeile, deren Gesamtbetrag auch dasteht. */
+  const priceFrom = (quantity: string, price: string, total: string) => {
     const rows = [
-      ["Beschreibung", "Menge", "Gesamt"],
-      ["Flyer", "3", "10,00 €"],
+      ["Beschreibung", "Menge", "Einzelpreis", "Gesamt"],
+      ["Flyer", quantity, price, total],
     ];
-    const { draft } = draftFromDocument({ body: [{ type: "table", rows }], headers: [], footers: [] });
-    expect(draft.lines[0]?.unitPrice).toBe(3_333_333);
-    expect(hasAllNumbers(draft) && totalsOf(draft).net).toBe(1000);
+    const { lines } = draftFromDocument({ body: [{ type: "table", rows }], headers: [], footers: [] }).draft;
+    return lines[0]?.unitPrice;
+  };
+
+  it("takes a missing unit price from the total when it gives that total again", () => {
+    expect(priceFrom("3", "", "10,00 €")).toBe(3_333_333);
+    expect(priceFrom("1", "pauschal", "500,00 €")).toBe(500_000_000);
+    // 100 € / 30000 auf sechs Stellen ergäbe 99,99 €.
+    expect(priceFrom("30000", "", "100,00 €")).toBeUndefined();
+  });
+
+  it("does not replace a unit price it cannot read by one from the total", () => {
+    expect(priceFrom("100000", "0,1234567 €", "12.345,67 €")).toBeUndefined();
+    expect(priceFrom("1000", "0,1234567 €", "123,46 €")).toBeUndefined();
   });
 
   it("takes one for no quantity and for a flat rate, and keeps a price of 0", () => {

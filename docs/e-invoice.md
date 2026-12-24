@@ -25,7 +25,8 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    “Umsatzsteuer 19 %” the rate (and “§ 19 UStG” a small business without VAT),
    “Steuernummer”, “USt-IdNr.”, “IBAN” and “BIC” in the footer the seller's. A template's
    placeholders (“[Nr.]”) count as empty. Nothing is guessed: what isn't found, or can't be read
-   as one number (“1o0”, “50 – 80 €”), stays empty for the dialog. No quantity and a flat rate count as one,
+   as one number (“1o0”, “50 – 80 €”), stays empty for the dialog. A missing unit price comes from the
+   line's total if the two agree again to the cent. No quantity and a flat rate count as one,
    and where the document names no VAT rate the dialog starts from 19 %.
 3. The dialog (`e-invoice-dialog.tsx`) shows this as a form and calculates the totals the way the
    XML will have them. If the document names a total (“Rechnungsbetrag”) that differs from the sum
@@ -77,7 +78,7 @@ the E2E test creates, passed without a single failed assertion. In the CI, the
 `einvoice` job runs Mustang's validator (ZUGFeRD/mustangproject, the open-source library for
 ZUGFeRD) on the PDFs that `e2e/e-invoice.spec.ts` and `e2e/e-invoice-price.spec.ts` create: XML schema and rules, and the
 PDF/A-3 with veraPDF. Then the KoSIT validator (itplr-kosit/validator with the XRechnung
-configuration, scenario “EN16931 (CII)”: schema and EN 16931 rules) checks the XML from that PDF;
+configuration, scenario “EN16931 (CII)”: schema and EN 16931 rules) checks the XML from these PDFs;
 its report is kept when the job fails.
 
 ## Tests { #tests }
@@ -92,8 +93,7 @@ numbers and dates, and the ZUGFeRD PDF (attachment, `/AF`, XMP, info).
 text, headers and footers. `e2e/e-invoice.spec.ts` opens `test-files/rechnung.docx` (the
 filled-in invoice template), checks what the dialog read, completes it, downloads the invoice
 and reads it back; a second test opens a document that isn't an invoice and
-checks what the dialog says is missing. `e2e/e-invoice-price.spec.ts` makes one with a unit price
-below a cent. Others make fields wrong and check that these are marked (in
+checks what the dialog says is missing. Others make fields wrong and check that these are marked (in
 forced colours, too), described by their message and reached by the focus, that no sum is shown while a
 number can't be read, that the focus stays at the line items when one is removed, and that dates are whole on
-a phone.
+a phone. `e2e/e-invoice-price.spec.ts` makes an invoice with a unit price below a cent.

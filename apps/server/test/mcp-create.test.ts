@@ -188,7 +188,13 @@ describe("creating over MCP", () => {
       lines: [{ description: "Strom", quantity: 1, unitPrice: 0.1234567 }],
     });
     expect(refused.isError).toBe(true);
-    expect(refused.text).toContain("unitPrice");
+    expect(refused.text).toContain("sechs Nachkommastellen");
+
+    // Nicht im Schema: Ein Client, der es mit Gleitkomma prüft, lehnte sonst 189.99 ab.
+    const { tools } = await client.listTools();
+    const tool = tools.find(({ name }) => name === "einvoice_xml");
+    expect(JSON.stringify(tool?.inputSchema)).toContain("unitPrice");
+    expect(JSON.stringify(tool?.inputSchema)).not.toContain("multipleOf");
   });
 
   it("stores small files from the conversation, and only small ones", async () => {

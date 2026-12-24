@@ -25,9 +25,16 @@ const party = z.object({
 });
 const unitCodes = Object.keys(UNITS) as [UnitCode, ...UnitCode[]];
 
-/** Höchstens sechs Nachkommastellen, wie der Entwurf sie hält; mehr lehnt das Schema ab, statt zu runden. */
-const exactNumber = z.number().multipleOf(0.000001);
 const micros = (value: number) => Math.round(value * 1e6);
+/**
+ * Höchstens sechs Nachkommastellen, wie der Entwurf sie hält; mehr wird abgelehnt statt gerundet. Nicht als
+ * `multipleOf`: Das stünde im Schema, und ein Client, der es mit Gleitkomma prüft, lehnte 189.99 ab.
+ */
+const exactNumber = z
+  .number()
+  .refine((value) => Number(value.toFixed(6)) === value && Number.isSafeInteger(micros(value)), {
+    error: "Höchstens sechs Nachkommastellen und höchstens 9 Milliarden.",
+  });
 
 export const einvoiceXml = defineTool({
   name: "einvoice_xml",
@@ -53,7 +60,7 @@ export const einvoiceXml = defineTool({
       .array(
         z.object({
           description: z.string(),
-          quantity: exactNumber,
+          quantity: exactNumber.describe("Bis zu sechs Nachkommastellen"),
           unit: z.enum(unitCodes).default("H87"),
           unitPrice: exactNumber.describe("Netto je Einheit in Euro, bis zu sechs Nachkommastellen"),
           taxRate: z.number().min(0).max(100).default(19).describe("Prozent"),

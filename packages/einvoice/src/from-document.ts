@@ -2,6 +2,7 @@ import {
   type DraftParty,
   type DraftSeller,
   isIban,
+  lineAmount,
   type UncheckedDraft,
   type UncheckedLine,
   type UnitCode,
@@ -217,15 +218,25 @@ const quantityOf = (text: string): Micros | undefined => {
   return isOne ? 1_000_000 : soleNumber(stated, parseExact);
 };
 
+/**
+ * Der Einzelpreis; nennt die Zeile keine Zahl dafür, der aus dem Gesamtbetrag, wenn er ihn wieder ergibt.
+ * Ein Preis, der dasteht, aber nicht zu lesen ist, bleibt offen: Der errechnete wäre gerundet.
+ */
+const priceOf = (price: string, total: string, quantity: Micros | undefined): Micros | undefined => {
+  if (/\d/.test(price)) return soleNumber(price, parseExact);
+  const amount = soleNumber(total, parseMoney);
+  if (amount === undefined || !quantity) return undefined;
+  const found = unitPriceOf(amount, quantity);
+  return lineAmount(quantity, found) === amount ? found : undefined;
+};
+
 const linesFromTable = (rows: string[][], columns: Columns, taxRate: number | undefined): UncheckedLine[] =>
   rows.flatMap((row) => {
     if (isSumRow(row, columns)) return [];
     const description = real(row[columns.description]);
     const quantityText = columns.quantity >= 0 ? (row[columns.quantity] ?? "") : "";
     const quantity = quantityOf(quantityText);
-    const price = columns.price >= 0 ? soleNumber(row[columns.price] ?? "", parseExact) : undefined;
-    const total = columns.total >= 0 ? soleNumber(row[columns.total] ?? "", parseMoney) : undefined;
-    const unitPrice = price ?? (total !== undefined && quantity ? unitPriceOf(total, quantity) : undefined);
+    const unitPrice = priceOf(row[columns.price] ?? "", row[columns.total] ?? "", quantity);
     if (!description && unitPrice === undefined) return [];
     return [
       {
