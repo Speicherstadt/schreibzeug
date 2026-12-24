@@ -95,6 +95,24 @@ test("a column without room is still there to sort by, with the keyboard too", a
   await expect(menu).toHaveCount(0);
 });
 
+test("each cell stands under the head of its column, however wide the list", async ({ page }, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await upload(page, helloDocx, NAME);
+  const cells = page.locator("tr[data-id]").getByRole("cell");
+  const actions = "hello.docx teilen Aktionen für hello.docx";
+  for (const [width, heads, row] of [
+    [768, ["Name", /^Aktionen/], [NAME, actions]],
+    [820, ["Name", "Geändert", /^Aktionen/], [NAME, /^Heute, /, actions]],
+    [1280, ["Name", "Geändert", "Größe", /^Aktionen/], [NAME, /^Heute, /, /^1,8.KB$/, actions]],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole("columnheader")).toHaveText([...heads]);
+    await expect(cells, `${width} px`).toHaveCount(row.length);
+    for (const [at, name] of row.entries()) await expect(cells.nth(at)).toHaveAccessibleName(name);
+  }
+});
+
 test("with letters twice as large on a phone the name can still be read and opened", async ({
   page,
 }, testInfo) => {
