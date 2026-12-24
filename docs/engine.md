@@ -674,8 +674,10 @@ never sees files; it looks up every image by its name in `AscCommon.g_oDocumentU
 (`common/editorscommon.js` `DocumentUrls`), which the Document Server fills with download links.
 `src/media.ts` fills it with blob URLs created in the frame (`provideMedia`) after the converter
 has answered, and when saving or printing turns every `media/` entry back into bytes
-(`collectMedia`), including images added while editing. If one does not load, nothing is saved and the message
-says what the server answered (`expectReply`): x2t would take the answer for the image and abort
+(`withMediaOf`), including images added while editing. The map also keeps images that were removed
+again, and only x2t knows which ones the document still needs. So an image that does not load goes to x2t empty:
+if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
+(`expectReply`); if not, saving works. Leaving it out would lose it silently, because x2t skips a missing image
 (`e2e/image-save.spec.ts`).
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
