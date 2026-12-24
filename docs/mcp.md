@@ -201,7 +201,8 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   move; a tab that has lost it is closed with 4403). A job for a
   user and a file goes to that user's tab that joined last, and waits
   up to two minutes for its answer. Without a tab the answer is
-  `Das Dokument ist gerade in keinem Tab geöffnet.` (the document is not open in any tab right now), and the tool adds the link to open it.
+  `Das Dokument ist gerade in keinem Tab geöffnet.` (the document is not open in any tab right now), and the tool adds the link to open it. A tab whose engine failed
+  ([The editing engine](engine.md#when-the-engine-fails)) takes no jobs until it is reloaded, so the answer is the same.
   `POST /api/files/:id/agent` checks “edit”, `GET /api/files/:id/outline` “view”,
   so a read-only token may read the outline.
 - **Approval**: the first job that changes something asks the person in the tab (“Claude wants

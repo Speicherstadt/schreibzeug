@@ -22,6 +22,12 @@ export type DocumentState = {
    * and catches up once it is back.
    */
   connected: boolean;
+  /**
+   * True from the first error the engine did not catch until the file is opened again (events.ts
+   * EDITING_ERROR): it takes no edits, and its copy no longer follows the others, so nothing from it
+   * may become a version. `save` still makes a copy to download.
+   */
+  failed: boolean;
 };
 
 export type EditorStatus = "loading" | "ready" | "error";
@@ -52,6 +58,7 @@ export type CoreEvent =
   | { type: "searchCurrent"; current: number; total: number }
   | { type: "replaced"; count: number }
   | { type: "connected"; value: boolean }
+  | { type: "failed" }
   /** A message from the collaboration relay, as JSON text. */
   | { type: "message"; json: string }
   /** A save of this copy, with the first `seen` changes of the session's log, is stored. */
@@ -64,7 +71,15 @@ export type CoreEvent =
 export const initialCoreState: CoreState = {
   status: "loading",
   error: null,
-  document: { canUndo: false, canRedo: false, modified: false, pages: 0, zoom: null, connected: true },
+  document: {
+    canUndo: false,
+    canRedo: false,
+    modified: false,
+    pages: 0,
+    zoom: null,
+    connected: true,
+    failed: false,
+  },
   session: initialProgress,
   search: { current: -1, total: 0, replaced: null },
   spelling: initialSpellingState,
@@ -80,6 +95,7 @@ const CORE_TYPES: ReadonlySet<string> = new Set([
   "searchCurrent",
   "replaced",
   "connected",
+  "failed",
   "message",
   "stored",
   "ready",
@@ -115,6 +131,8 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
       return { ...state, search: { current: -1, total: 0, replaced: event.count } };
     case "connected":
       return withDocument(state, { connected: event.value });
+    case "failed":
+      return withDocument(state, { failed: true });
     case "message": {
       const session = readProgress(state.session, event.json);
       return session === state.session ? state : { ...state, session };

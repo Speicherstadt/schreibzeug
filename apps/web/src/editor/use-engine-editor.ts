@@ -23,6 +23,8 @@ export type EngineEditorHandle<E extends OpenedDocument<S>, S extends CoreState>
   editor: E | null;
   state: S;
   failure: string | null;
+  /** Nur ansehen: so geöffnet, oder weil die Engine ausgefallen ist (editor-core `failed`). */
+  readOnly: boolean;
 };
 
 /**
@@ -130,5 +132,5 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
   );
   const store = editor?.store ?? idle;
   const state = useSyncExternalStore(store.subscribe, store.get);
-  return { editor, state, failure };
+  return { editor, state, failure, readOnly: file.readOnly || state.document.failed };
 };
