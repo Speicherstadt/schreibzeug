@@ -1,0 +1,104 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { expect, type Page, test } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
+import { shownSlide } from "./slide-show";
+
+/** Womit eine Vorführung startet und wohin danach die Tasten gehen (#395); mehr in presentation.spec.ts. */
+
+const vortrag = join(import.meta.dirname, "../test-files/vortrag.pptx");
+
+/** Dieselbe Präsentation ohne ihre Folien. */
+const withoutSlides = (pptx: Uint8Array): Uint8Array => {
+  const files = unzipSync(new Uint8Array(pptx));
+  const without = (name: string, part: RegExp) => {
+    const bytes = files[name];
+    if (bytes) files[name] = strToU8(strFromU8(bytes).replace(part, ""));
+  };
+  for (const name of Object.keys(files)) if (name.startsWith("ppt/slides/")) delete files[name];
+  without("ppt/presentation.xml", /<p:sldIdLst>.*?<\/p:sldIdLst>/s);
+  without("ppt/_rels/presentation.xml.rels", /<Relationship [^>]*Target="slides\/[^>]*>/g);
+  without("[Content_Types].xml", /<Override [^>]*PartName="\/ppt\/slides\/[^>]*>/g);
+  return zipSync(files);
+};
+
+/** Hält eine Taste wie auf einer richtigen Tastatur: gedrückt, vier Wiederholungen, los. */
+const hold = async (page: Page, key: string) => {
+  for (const _ of Array(5)) {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(120);
+  }
+  await page.keyboard.up(key);
+};
+
+for (const { way, key, isRefused } of [
+  { way: "button", key: "Enter", isRefused: false },
+  { way: "button", key: "Enter", isRefused: true },
+  { way: "button", key: "Space", isRefused: false },
+  { way: "menu", key: "Enter", isRefused: false },
+  { way: "menu", key: "Space", isRefused: true },
+])
+  test(`${key} held on the ${way} shows the first slide, ${isRefused ? "without" : "in"} full screen`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    if (isRefused)
+      await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("Fullscreen refused."));
+      });
+    await openOwnFolder(page, testInfo);
+    await upload(page, vortrag, "vortrag.pptx");
+    await openDocument(page, "vortrag.pptx", errors);
+    if (way === "button") await page.getByRole("button", { name: "Präsentieren" }).focus();
+    else {
+      await page.getByRole("menuitem", { name: "Ansicht", exact: true }).press("Enter");
+      await page.getByRole("menuitem", { name: "Bildschirmpräsentation von Anfang an" }).focus();
+    }
+
+    await hold(page, key);
+    await expect.poll(() => shownSlide(page)).toBe(0);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => shownSlide(page)).toBe(1);
+    await page.keyboard.press("Space");
+    await expect.poll(() => shownSlide(page)).toBe(2);
+    expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+  });
+
+test("a presentation without slides has nothing to present and stays usable", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  const path = testInfo.outputPath("leer.pptx");
+  await writeFile(path, withoutSlides(await readFile(vortrag)));
+  await upload(page, path, "leer.pptx");
+  await openDocument(page, "leer.pptx", errors);
+
+  await expect(page.getByRole("button", { name: "Präsentieren" })).toBeDisabled();
+  await page.getByRole("menuitem", { name: "Ansicht", exact: true }).click();
+  for (const name of [/^Bildschirmpräsentation von Anfang/, /^Bildschirmpräsentation ab/])
+    await expect(page.getByRole("menuitem", { name })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("menuitem", { name: "Folie", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Neue Folie" }).click();
+  await page.getByRole("button", { name: "Präsentieren" }).click();
+  await expect.poll(() => shownSlide(page)).toBe(0);
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("a tap on the slide goes on without opening the keyboard", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await upload(page, vortrag, "vortrag.pptx");
+    await openDocument(page, "vortrag.pptx", collectErrors(page));
+    await page.getByRole("button", { name: "Präsentieren" }).tap();
+    await expect.poll(() => shownSlide(page)).toBe(0);
+    await page.touchscreen.tap(500, 450);
+    await expect.poll(() => shownSlide(page)).toBe(1);
+    // Das Eingabefeld der Engine öffnete die Bildschirmtastatur.
+    await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).not.toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => shownSlide(page)).toBe(2);
+  });
+});
