@@ -6,6 +6,7 @@ import { messageOf, ownFailure } from "../api/client";
 import { useFiles } from "../api/context";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
+import { useLostAnswer } from "../signing/lost-answer";
 import { MIME } from "./opened-file";
 import { type Announcement, type Prepared, RequestDialog } from "./signature-request-dialog";
 import type { RequestInput } from "./signature-request-form";
@@ -72,28 +73,21 @@ export const useSignatureRequests = ({
     },
     onFailed: refreshAfterFailure,
   });
-  const cancel = useMutation({
-    mutationFn: (request: SignatureRequest) => api.cancel(request.id),
-    networkMode: OFFLINE_FAILS,
-    onSuccess: async () => {
-      setNotice(m.signature_request_dialog_cancelled());
-      await refresh();
-    },
-    onError: refreshAfterFailure,
-  });
+  const cancel = useCancel({ requests: requests.data, announce: setNotice, refresh });
   const download = useMutation({
     mutationFn: async (request: SignatureRequest) =>
       downloadBytes(await api.content(request.id), name, MIME.pdf),
     networkMode: OFFLINE_FAILS,
   });
-  // Was vorher scheiterte, soll nach dem nächsten Schritt nicht mehr dastehen.
+  // Was vorher scheiterte, soll nach dem nächsten Schritt nicht mehr dastehen. Was noch läuft, etwa ein
+  // Abbruch, behält seine Anzeige und meldet sich, wenn es scheitert.
   const steps = [prepare, create, cancel, download];
   const resetFailures = () => {
-    for (const step of steps) step.reset();
-  };
-  // Dasselbe in der Liste, auch für die alte Ansage; was dort noch läuft, etwa ein Download, behält seine Anzeige.
-  const clearStand = () => {
     for (const step of steps) if (step.isError) step.reset();
+  };
+  // Dasselbe in der Liste, auch für die alte Ansage.
+  const clearStand = () => {
+    resetFailures();
     setNotice(null);
     retryList();
   };
@@ -102,7 +96,9 @@ export const useSignatureRequests = ({
   // Der Fehler der Liste gehört nicht ins Formular und pausiert, solange ein Schritt läuft: Scheitert auch
   // der, wird die Meldung neu eingehängt und angesagt, obwohl ihr Text derselbe ist.
   const listError = prepared || steps.some((step) => step.isPending) ? null : requests.error;
-  const failure = prepare.error ?? create.error ?? cancel.error ?? download.error ?? listError;
+  const failure = prepare.error ?? cancel.error ?? download.error ?? listError;
+  // Im Formular steht nur, was es selbst betrifft; der Rest steht in der Liste, sobald man zurück ist.
+  const shownFailure = create.failure ?? (failure && !prepared ? messageOf(failure) : null);
   return {
     // Jedes Öffnen fragt neu: Inzwischen kann jemand unterschrieben haben.
     open: () => {
@@ -118,13 +114,13 @@ export const useSignatureRequests = ({
         prepared={prepared}
         preparing={prepare.isPending}
         creating={create.isPending}
-        failure={failure ? messageOf(failure) : null}
+        failure={shownFailure}
         notice={notice}
         editor={editor}
         onStart={() => {
-          resetFailures();
-          setNotice(null);
-          retryList();
+          clearStand();
+          // Ein Vorgang, der noch angelegt wird, sperrte sonst das neue Formular.
+          create.reset();
           // Am Aufruf, nicht an der Mutation: Ist der Dialog zu (`reset`), öffnet sich das Formular nicht mehr.
           prepare.mutate(undefined, { onSuccess: setPrepared });
         }}
@@ -208,6 +204,38 @@ const usePrepare = ({
   });
 };
 
+/**
+ * Bricht einen Vorgang ab. Ging nur die Antwort verloren, weiß es die neu geladene Liste: Dann ist er
+ * abgebrochen, und das wird gesagt, nicht dass der Server nicht erreichbar war.
+ */
+const useCancel = ({
+  requests,
+  announce,
+  refresh,
+}: {
+  requests: SignatureRequest[] | undefined;
+  announce: (text: string) => void;
+  refresh: () => Promise<void>;
+}) => {
+  const { signatureRequests: api } = useFiles();
+  const cancel = useMutation({
+    mutationFn: (request: SignatureRequest) => api.cancel(request.id),
+    networkMode: OFFLINE_FAILS,
+    onSuccess: async () => {
+      announce(m.signature_request_dialog_cancelled());
+      await refresh();
+    },
+    onError: () => void refresh(),
+  });
+  const done =
+    cancel.isError &&
+    Boolean(requests?.some(({ id, status }) => id === cancel.variables.id && status === "cancelled"));
+  useEffect(() => {
+    if (done) announce(m.signature_request_dialog_cancelled());
+  }, [done, announce]);
+  return { ...cancel, error: done ? null : cancel.error };
+};
+
 /** Legt einen Vorgang an, aus einem Formular nur einen, wie oft man auch klickt. */
 const useCreate = ({
   fileId,
@@ -222,13 +250,18 @@ const useCreate = ({
 }) => {
   const { signatureRequests: api } = useFiles();
   const queryClient = useQueryClient();
+  // Ein zweiter Versuch legte einen zweiten Vorgang mit eigenen Links an: erst in der Liste nachsehen.
+  const { sending, messageFor } = useLostAnswer(m.signature_request_dialog_create_lost);
   const create = useMutation({
+    ...sending,
     mutationKey: CREATE_KEY,
     mutationFn: ({ input, prepared: { version } }: Creation) =>
       api.create(fileId ?? "", { ...input, version }),
-    networkMode: OFFLINE_FAILS,
     onSuccess: onCreated,
-    onError: onFailed,
+    onError: (error, creation, online) => {
+      sending.onError(error, creation, online);
+      onFailed();
+    },
   });
   const start = (creation: Creation) => {
     // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für den zweiten Klick zu spät.
@@ -240,7 +273,7 @@ const useCreate = ({
     onStart();
     create.mutate(creation);
   };
-  return { ...create, start };
+  return { ...create, failure: create.error ? messageFor(create.error) : null, start };
 };
 
 /**

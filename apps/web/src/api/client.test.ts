@@ -6,6 +6,7 @@ import {
   expectBytes,
   expectJson,
   expectOk,
+  failureHere,
   isApiFailure,
   messageOf,
   ownFailure,
@@ -140,6 +141,24 @@ describe("messageOf", () => {
     const newer = await failed({ kind: "conflict", code: "from_a_newer_server", message: "Neu." });
     expect(messageOf(newer)).toBe("Neu.");
     expect((newer as Error).message).toBe("Neu.");
+  });
+});
+
+describe("failureHere", () => {
+  const said = (error: unknown) => messageOf(failureHere(error, "Das PDF ließ sich nicht erstellen."));
+
+  it("names the step that failed here, but not over an answer of the server or a missing one", async () => {
+    expect(said(new Error("The converter returned nothing."))).toBe("Das PDF ließ sich nicht erstellen.");
+    expect(said(undefined)).toBe("Das PDF ließ sich nicht erstellen.");
+    expect(said(ownFailure("Nicht gespeichert."))).toBe("Nicht gespeichert.");
+    const refused = await expectOk(
+      reply(409, { error: { kind: "conflict", message: "Inzwischen geändert." } }),
+    ).catch((error: unknown) => error);
+    expect(said(refused)).toBe("Inzwischen geändert.");
+    // Aus dem Rahmen der Engine kommt ein TypeError, der hier keine Instanz von TypeError ist.
+    const fromFrame = Object.assign(new Error("Failed to fetch"), { name: "TypeError" });
+    for (const unanswered of [new TypeError("Failed to fetch"), fromFrame])
+      expect(said(unanswered)).toBe("Der Server ist nicht erreichbar.");
   });
 });
 

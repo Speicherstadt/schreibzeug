@@ -1253,6 +1253,7 @@
   "signature_request_list_confirm_yes": "Yes, cancel",
   "signature_request_list_confirm_no": "No",
   "signature_request_dialog_created": "Request created. Pass on the links below.",
+  "signature_request_dialog_create_lost": "The server cannot be reached. The list shows whether the request was created: look there before you try again.",
   "signature_request_dialog_cancelled": "Request cancelled; its links are no longer valid.",
   "signature_request_dialog_signed": "{name} has signed.",
   "signature_request_dialog_declined": "{name} has declined.",

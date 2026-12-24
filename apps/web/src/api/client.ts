@@ -89,6 +89,19 @@ export const ownFailure = (text: string): OwnFailure =>
 const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof Error && "own" in value;
 
 /**
+ * `fetch` ohne Antwort. Am Namen erkannt: Lädt der Rahmen der Engine etwas nach, ist sein TypeError hier
+ * keine Instanz von `TypeError`.
+ */
+const isUnanswered = (error: unknown): boolean => (error as Error | null | undefined)?.name === "TypeError";
+
+/**
+ * Für einen Schritt in der App, der unterwegs selbst etwas lädt, etwa Schriften für ein PDF: Was der Server
+ * sagte oder nicht beantwortete, bleibt, wie es ist; alles andere heißt `text`.
+ */
+export const failureHere = (error: unknown, text: string): unknown =>
+  isApiFailure(error) || isOwnFailure(error) || isUnanswered(error) ? error : ownFailure(text);
+
+/**
  * Die Meldung zu allem, was eine Anfrage oder ein Schritt darum herum wirft: der Fehler des Servers in der
  * Sprache der Oberfläche (api/errors.ts), in seinen eigenen Worten, wo die App keine dafür hat, oder was die
  * App selbst fand (`ownFailure`). Alles andere gilt als Anfrage ohne Antwort; der rohe Text eines

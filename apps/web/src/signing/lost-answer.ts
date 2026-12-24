@@ -10,7 +10,7 @@ const isLost = (error: Error): boolean =>
   !isApiFailure(error) || (error.status > 500 && error.error.code === undefined);
 
 /**
- * Für das Unterschreiben und Ablehnen über einen Link: Ging die Anfrage hinaus und kam keine Antwort, kann
+ * Für das Unterschreiben und Ablehnen über einen Link und das Anfordern: Ging die Anfrage hinaus und kam keine Antwort, kann
  * der Server sie trotzdem ausgeführt haben. Das sagt dann `lost`, auch noch, wenn ein weiterer Versuch
  * scheitert. War der Browser schon beim Senden offline, ging nichts hinaus, und es bleibt bei der einfachen
  * Meldung.
