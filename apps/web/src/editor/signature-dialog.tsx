@@ -186,61 +186,94 @@ const SignaturePad = ({
         onPointerLeave={end}
         onPointerCancel={end}
       />
-      {/* Unten festgehalten: Bei 200 % Zoom sind Meldung und Knöpfe sonst nicht zugleich zu sehen. Auf noch
-          niedrigeren Bildschirmen nicht, dort bliebe vom Feld nichts übrig. */}
-      <div className="bottom-0 -mx-5 -mb-5 flex flex-col gap-3 bg-[var(--background)] px-5 pt-2 pb-5 [@media(min-height:23rem)]:sticky">
-        {(failure ?? refused) && (
-          <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-            {failure ?? refused}
-          </p>
-        )}
-        {waits && (
-          <p role="status" className="m-0 text-sm text-[var(--muted-foreground)] empty:hidden">
-            {pending ? m.sign_page_sending() : ""}
-          </p>
-        )}
-        {/* On a phone one under the other, so no label has to break inside its button. */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <div className="flex gap-2">
-            <Button
-              variant="ghost"
-              disabled={!drawn}
-              aria-disabled={pending || undefined}
-              className="aria-disabled:opacity-40"
-              onClick={() => {
-                if (!pending) clear();
-              }}
-            >
-              {m.common_delete()}
-            </Button>
-            {stored && (
-              <Button variant="outline" onClick={() => insert(stored)}>
-                {m.signature_dialog_last()}
-              </Button>
-            )}
-          </div>
-          <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
-            <Button
-              variant="ghost"
-              aria-disabled={pending || undefined}
-              className="aria-disabled:opacity-40"
-              onClick={() => {
-                if (!pending) onClose();
-              }}
-            >
-              {m.common_cancel()}
-            </Button>
-            <Button
-              variant="primary"
-              disabled={!drawn}
-              aria-busy={pending || undefined}
-              onClick={() => insert(strokes.current)}
-            >
-              {action}
-            </Button>
-          </div>
-        </div>
-      </div>
+      <PadFooter
+        failure={failure ?? refused}
+        pending={pending}
+        drawn={drawn}
+        action={action}
+        onClear={clear}
+        onStored={stored && (() => insert(stored))}
+        onClose={onClose}
+        onInsert={() => insert(strokes.current)}
+      />
     </div>
   );
 };
+
+type PadFooterProps = {
+  onClose: () => void;
+  /** Wie in `SignatureDialogProps`; undefined, wenn das Einfügen auf keinen Server wartet. */
+  pending: boolean | undefined;
+  failure: string | null;
+  /** Ob etwas gezeichnet ist, das sich löschen und einfügen lässt. */
+  drawn: boolean;
+  action: string;
+  onClear: () => void;
+  /** Fügt die letzte Unterschrift ein; null, wenn es keine gibt. */
+  onStored: (() => void) | null;
+  onInsert: () => void;
+};
+
+/**
+ * Meldung und Knöpfe, unten festgehalten: Bei 200 % Zoom sind sie sonst nicht zugleich zu sehen. Auf noch
+ * niedrigeren Bildschirmen nicht, dort bliebe vom Feld nichts übrig.
+ */
+const PadFooter = ({
+  failure,
+  pending,
+  drawn,
+  action,
+  onClear,
+  onStored,
+  onClose,
+  onInsert,
+}: PadFooterProps) => (
+  <div className="bottom-0 -mx-5 -mb-5 flex flex-col gap-3 bg-[var(--background)] px-5 pt-2 pb-5 [@media(min-height:23rem)]:sticky">
+    {failure && (
+      <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        {failure}
+      </p>
+    )}
+    {pending !== undefined && (
+      <p role="status" className="m-0 text-sm text-[var(--muted-foreground)] empty:hidden">
+        {pending ? m.sign_page_sending() : ""}
+      </p>
+    )}
+    {/* On a phone one under the other, so no label has to break inside its button. */}
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="flex gap-2">
+        <Button
+          variant="ghost"
+          disabled={!drawn}
+          aria-disabled={pending || undefined}
+          className="aria-disabled:opacity-40"
+          onClick={() => {
+            if (!pending) onClear();
+          }}
+        >
+          {m.common_delete()}
+        </Button>
+        {onStored && (
+          <Button variant="outline" onClick={onStored}>
+            {m.signature_dialog_last()}
+          </Button>
+        )}
+      </div>
+      <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
+        <Button
+          variant="ghost"
+          aria-disabled={pending || undefined}
+          className="aria-disabled:opacity-40"
+          onClick={() => {
+            if (!pending) onClose();
+          }}
+        >
+          {m.common_cancel()}
+        </Button>
+        <Button variant="primary" disabled={!drawn} aria-busy={pending || undefined} onClick={onInsert}>
+          {action}
+        </Button>
+      </div>
+    </div>
+  </div>
+);
