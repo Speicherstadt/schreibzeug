@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { finishFailedActions, pdfLinkOpens } from "../src/pdf-actions";
+import { finishFailedActions, pdfLinkOpens, resetKnownFields } from "../src/pdf-actions";
 
 describe("finishFailedActions", () => {
   beforeEach(() => {
@@ -31,26 +31,70 @@ describe("finishFailedActions", () => {
     expect(run(fail)).toEqual({ result: undefined, steps: ["continue"] });
   });
 
-  it("leaves an action alone that worked, or whose turn is already over", () => {
+  it("leaves an action alone that worked", () => {
     expect(run(() => "done")).toEqual({ result: "done", steps: [] });
-    expect(run(fail, { inProgress: false }).steps).toEqual([]);
-    expect(run(fail, { current: false }).steps).toEqual([]);
+  });
+
+  it("hides no error that comes when its turn is already over", () => {
+    expect(() => run(fail, { inProgress: false })).toThrow(TypeError);
+    expect(() => run(fail, { current: false })).toThrow(TypeError);
+  });
+});
+
+describe("resetKnownFields", () => {
+  /** Setzt diese Felder zurück; im PDF gibt es „ort“ und „name“. */
+  const reset = (names: string[], allExcept = false) => {
+    const steps: unknown[] = [];
+    const prototype = {
+      ResetForms: (...args: unknown[]) => steps.push(args),
+      GetField: (name: string) => (["ort", "name"].includes(name) ? {} : null),
+      GetActionsQueue: () => ({ Continue: () => steps.push("continue") }),
+    };
+    resetKnownFields({ AscPDF: { CPDFDoc: { prototype } } } as never);
+    prototype.ResetForms(names, allExcept);
+    return steps;
+  };
+
+  it("resets the fields that are there and leaves out the others", () => {
+    expect(reset(["ort", "fehlt", "name"])).toEqual([[["ort", "name"], false]]);
+  });
+
+  it("goes on when none of them is there, instead of resetting all", () => {
+    expect(reset(["fehlt"])).toEqual(["continue"]);
+  });
+
+  it("leaves „all“ and „all except“ to the engine", () => {
+    expect(reset([])).toEqual([[[], false]]);
+    expect(reset(["fehlt"], true)).toEqual([[["fehlt"], true]]);
   });
 });
 
 describe("pdfLinkOpens", () => {
   type Click = (url: string, open: () => void, decline: () => void) => void;
 
-  /** Klickt auf einen Link und sagt, was gemeldet wurde und was die Engine zur Antwort bekam. */
-  const click = (listener?: (url: string) => void) => {
+  const MOUSE_UP = 0;
+  const MOUSE_ENTER = 2;
+
+  /**
+   * Fragt wie die Engine nach einer Adresse und sagt, was gemeldet wurde und was sie zur Antwort bekam;
+   * ohne `trigger` läuft keine Aktion.
+   */
+  const click = ({ listener, trigger }: { listener?: (url: string) => void; trigger?: number } = {}) => {
     const steps: string[] = [];
     let onClick: Click = () => {};
     const api = {
       asc_registerCallback: (_name: string, callback: Click) => {
         onClick = callback;
       },
+      getPDFDoc: () => ({
+        GetActionsQueue: () => ({
+          IsInProgress: () => trigger !== undefined,
+          curAction: { GetTriggerType: () => trigger },
+        }),
+      }),
     };
-    const onLinkOpen = pdfLinkOpens(api as never);
+    const win = { AscPDF: { PDF_TRIGGERS_TYPES: { MouseUp: MOUSE_UP, MouseDown: 1 } } };
+    const onLinkOpen = pdfLinkOpens(win as never, api as never);
     onLinkOpen((url) => steps.push(url));
     if (listener) onLinkOpen(listener);
     const press = () =>
@@ -63,14 +107,24 @@ describe("pdfLinkOpens", () => {
   };
 
   it("reports the address and never lets the engine open it", () => {
-    const { press, steps } = click();
+    for (const trigger of [undefined, MOUSE_UP]) {
+      const { press, steps } = click(trigger === undefined ? {} : { trigger });
+      press();
+      expect(steps).toEqual(["https://example.org/", "decline"]);
+    }
+  });
+
+  it("reports nothing without a click, such as the mouse passing over a button", () => {
+    const { press, steps } = click({ trigger: MOUSE_ENTER });
     press();
-    expect(steps).toEqual(["https://example.org/", "decline"]);
+    expect(steps).toEqual(["decline"]);
   });
 
   it("answers the engine even when opening fails", () => {
-    const { press, steps } = click(() => {
-      throw new Error("blocked");
+    const { press, steps } = click({
+      listener: () => {
+        throw new Error("blocked");
+      },
     });
     expect(press).toThrow("blocked");
     expect(steps).toEqual(["https://example.org/", "decline"]);

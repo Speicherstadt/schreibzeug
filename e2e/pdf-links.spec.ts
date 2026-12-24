@@ -19,23 +19,31 @@ import { pagePoint } from "./pdf-page";
 const ADDRESS = "https://example.org/";
 
 /** Was ein Klick auslöst, als Aktion der Datei (ISO 32000-1, 12.6.4). */
-type Action = Record<string, string | PDFString | PDFString[]>;
+type Action = { [name: string]: string | PDFString | PDFString[] | Action };
 
 const uri = (address: string): Action => ({ S: "URI", URI: PDFString.of(address) });
 const resetUnknownField: Action = { S: "ResetForm", Fields: [PDFString.of("gibt-es-nicht")] };
 const script: Action = { S: "JavaScript", JS: PDFString.of("app.alert(1);") };
 
-type Clickable = { kind: "link" | "button"; action: Action };
+type Clickable = {
+  kind: "link" | "button";
+  action: Action;
+  /** `A` für den Klick, `AA` für die übrigen Auslöser eines Knopfs, etwa die Maus darüber (12.6.3). */
+  trigger?: "A" | "AA";
+};
 
 /** Ein PDF mit einem Link oder Knopf auf der ersten Seite, geöffnet im Editor. */
-const openWith = async (page: Page, testInfo: TestInfo, { kind, action }: Clickable) => {
+const openWith = async (page: Page, testInfo: TestInfo, { kind, action, trigger = "A" }: Clickable) => {
   const pdf = await PDFDocument.create();
   const sheet = pdf.addPage([595, 842]);
   const place = { x: 72, y: 600, width: 228, height: 40 };
   if (kind === "button") {
     const button = pdf.getForm().createButton("knopf");
     button.addToPage("Los", sheet, place);
-    button.acroField.getWidgets()[0]?.dict.set(PDFName.of("A"), pdf.context.obj(action));
+    button.acroField.getWidgets()[0]?.dict.set(PDFName.of(trigger), pdf.context.obj(action));
+    const field = pdf.getForm().createTextField("ort");
+    field.setText("Hamburg");
+    field.addToPage(sheet, { x: 72, y: 700, width: 200, height: 24 });
   } else {
     const { x, y, width, height } = place;
     const link = { Type: "Annot", Subtype: "Link", Rect: [x, y, x + width, y + height], A: action };
@@ -113,6 +121,47 @@ for (const { name, clickable } of [
     await expectWorking(page);
     expect(opened).toEqual([]);
   });
+
+test("a button does not open its address when the mouse only passes over it", async ({ page }, testInfo) => {
+  const passing = { E: uri(ADDRESS), X: uri(ADDRESS) };
+  await openWith(page, testInfo, { kind: "button", action: passing, trigger: "AA" });
+  const opened: string[] = [];
+  page.context().on("page", (tab) => opened.push(tab.url()));
+  // Ein Klick daneben, damit der Browser einen neuen Tab zuließe.
+  const [beside, over] = [await pagePoint(page, 120, 500), await pagePoint(page, 120, 618)];
+  await page.mouse.click(beside.x, beside.y);
+  await page.mouse.move(over.x, over.y, { steps: 4 });
+  await page.mouse.move(beside.x, beside.y, { steps: 4 });
+  await expectWorking(page);
+  expect(opened).toEqual([]);
+});
+
+/** Was im Formularfeld „ort“ steht, wie die Engine es zeigt. */
+const place = (page: Page) =>
+  page.getByTestId("engine-frame").evaluate((element: HTMLIFrameElement) => {
+    const { Asc } = element.contentWindow as unknown as {
+      Asc: { editor: { getPDFDoc(): { widgets: Array<{ GetFullName(): string; GetValue(): string }> } } };
+    };
+    const { widgets } = Asc.editor.getPDFDoc();
+    return widgets.find((field) => field.GetFullName() === "ort")?.GetValue();
+  });
+
+test("a button resets the fields that are there, also for others and in the file", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const fields = [PDFString.of("ort"), PDFString.of("gibt-es-nicht")];
+  await openWith(page, testInfo, { kind: "button", action: { S: "ResetForm", Fields: fields } });
+  const ben = await openAs(browser, page.url(), testInfo);
+  for (const who of [page, ben.page]) await expect.poll(() => place(who)).toBe("Hamburg");
+  await page.bringToFront();
+  await click(page);
+  for (const who of [page, ben.page]) await expect.poll(() => place(who)).toBe("");
+  await save(page);
+  const stored = await PDFDocument.load(await storedDocx(page, openFileId(page)));
+  expect(stored.getForm().getTextField("ort").getText() ?? "").toBe("");
+  await ben.page.context().close();
+});
 
 test("after a click on a link, changes still reach the others", async ({ page, browser }, testInfo) => {
   await openWith(page, testInfo, { kind: "link", action: uri(ADDRESS) });
