@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
 import {
   collectErrors,
   createFile,
@@ -12,7 +12,7 @@ import {
   upload,
 } from "./app";
 import { callTool, writeToken } from "./mcp";
-import { goTo } from "./sheet";
+import { formulaBar, goTo } from "./sheet";
 
 /**
  * Wohin der Tastaturfokus geht, wenn die Suchleiste oder ein Dialog über dem Dokument zugeht
@@ -202,6 +202,45 @@ test("typing stays out of the document while another dialog is still open over i
   expect(xml).toContain("danach");
   expect(xml).not.toContain("XYZ");
 });
+
+for (const { when, start } of [
+  {
+    when: "before the search opened",
+    start: async (page: Page, box: Locator) => {
+      await box.click();
+      await page.keyboard.press("Control+f");
+    },
+  },
+  {
+    when: "while the search was open",
+    start: async (page: Page, box: Locator) => {
+      await page.keyboard.press("Control+f");
+      await expect(searchBar(page)).toBeVisible();
+      await box.click();
+    },
+  },
+]) {
+  test(`the sheet's name box gets the focus back, clicked ${when}`, async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, preise, "preise.xlsx");
+    await openDocument(page, "preise.xlsx", errors);
+    await goTo(page, "B4");
+    const held = await formulaBar(page).inputValue();
+    expect(held).not.toBe("");
+    const box = page.frameLocator('[data-testid="engine-frame"]').locator("#name-box");
+    await start(page, box);
+    await searchBar(page).getByRole("button", { name: "Suche schließen" }).click();
+    await expect(searchBar(page)).toHaveCount(0);
+    // Ein Bezug fürs Namensfeld überschriebe sonst die ausgewählte Zelle.
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("D9");
+    await page.keyboard.press("Enter");
+    await goTo(page, "B4");
+    await expect(formulaBar(page)).toHaveValue(held);
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
+  });
+}
 
 test.describe("in a narrow window", () => {
   test.use({ viewport: { width: 600, height: 800 } });
