@@ -272,7 +272,7 @@ the document is still opening it reports the critical `ConvertationOpenError` in
 does not open. After `EditingError` it does not start its
 `Disconnect` action, so `document.connected` stays true. Other errors that are not critical do not
 set this state; that the relay sends an engine away for good is a case of its own
-([Collaboration](collaboration.md#losing-the-connection)).
+([Collaboration](collaboration.md#messages)).
 
 `document.failed` is then true until the file is opened again, and the editor becomes view-only:
 
