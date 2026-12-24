@@ -48,6 +48,7 @@ const Open = ({ matches, modified, connected, save = async () => false, onReplac
   const state = stateWith(modified, connected);
   const editor = {
     store: { get: () => state },
+    runBuilder: async () => [{ type: "paragraph", text: "Hallo" }],
     search: {
       find: () => matches,
       replace: () => false,
@@ -85,12 +86,14 @@ const open = (document: OpenDocument) =>
     ),
   );
 
-/** Der Assistent will „Alt“ durch diesen Text ersetzen. */
-const send = (id: string, replace: string) =>
+const sendCommand = (id: string, command: object) =>
   act(async () => {
-    const command = { type: "replaceText", search: "Alt", replace, matchCase: true };
     void TestSocket.current.onmessage?.({ data: JSON.stringify({ type: "job", id, command }) });
   });
+
+/** Der Assistent will „Alt“ durch diesen Text ersetzen. */
+const send = (id: string, replace: string) =>
+  sendCommand(id, { type: "replaceText", search: "Alt", replace, matchCase: true });
 
 const click = (label: string) =>
   act(async () =>
@@ -167,6 +170,18 @@ describe("jobs that come together", () => {
     );
   });
 
+  it("go on after one that broke off", async () => {
+    const save = vi.fn(async () => true).mockRejectedValueOnce(new Error("kaputt"));
+    await open({ matches: 1, modified: false, save });
+    await send("1", "Eins");
+    await send("2", "Zwei");
+    await click("Erlauben");
+    expect(TestSocket.current.replies).toMatchObject([
+      { id: "1", ok: false, text: "kaputt" },
+      { id: "2", ok: true, text: "1-mal ersetzt." },
+    ]);
+  });
+
   it("do not run any more once the person has stopped the assistant", async () => {
     const replaced: string[] = [];
     const { save, finishNext } = slowSave();
@@ -201,5 +216,11 @@ describe("a job without the connection to the others", () => {
     const reply = await replyTo({ matches: 1, modified: false, connected: false, onReplace });
     expect(reply).toMatchObject({ ok: false, text: expect.stringContaining("keine Verbindung") });
     expect(onReplace).not.toHaveBeenCalled();
+  });
+
+  it("still shows the outline, without asking the person", async () => {
+    await open({ matches: 1, modified: false, connected: false });
+    await sendCommand("1", { type: "outline" });
+    expect(TestSocket.current.replies[0]).toMatchObject({ ok: true, text: "1. Hallo" });
   });
 });
