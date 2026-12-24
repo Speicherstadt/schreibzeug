@@ -52,14 +52,14 @@ const barButtons = (bar: HTMLElement) => [...bar.querySelectorAll<HTMLElement>("
  * open switches to it, and a click elsewhere, Escape or a click into the document (the window loses
  * focus to the engine's frame) closes it. With the keyboard as the ARIA menu bar pattern has it:
  * left and right go along the bar (and switch an open menu), Enter, Space or down open a menu at
- * its first entry, Escape and a choice go back to the bar; opened with the mouse, they go back into
- * the document (return-focus.tsx).
+ * its first entry, and Escape goes back to the bar; a choice, and Escape in a menu opened with the
+ * mouse, go into the document (return-focus.tsx).
  */
 export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
   const [open, setOpen] = useState<string | null>(null);
   const [byKeyboard, setByKeyboard] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useReturnFocus(open !== null);
+  const leaveToDocument = useReturnFocus(open !== null);
   const openMenu = (name: string | null, keyboard: boolean) => {
     setByKeyboard(keyboard);
     setOpen(name);
@@ -120,10 +120,9 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
             <MenuPanel
               menu={menu}
               onDone={() => {
+                // Not back to the title: the space bar would open the menu again and pick an entry.
+                leaveToDocument();
                 setOpen(null);
-                // A command may have put the focus where the person types next, such as a footnote.
-                if (byKeyboard && ref.current?.contains(document.activeElement))
-                  barButtons(ref.current)[index]?.focus();
               }}
               focusFirst={byKeyboard}
               onSideways={(step) => {

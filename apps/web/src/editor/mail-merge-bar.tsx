@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Mails, X } from "lucide-react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { useClickFocus } from "../ui/return-focus";
 import type { Recipients } from "./mail-merge";
 
 export type MailMergeBarProps = {
@@ -32,6 +33,7 @@ export const MailMergeBar = ({
 }: MailMergeBarProps) => {
   const [fields = [], ...rows] = recipients.rows;
   const count = rows.length;
+  const clickFocus = useClickFocus();
   return (
     <section
       aria-label={m.mail_merge_bar_label()}
@@ -83,7 +85,7 @@ export const MailMergeBar = ({
           </Button>
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-1">
+      <div {...clickFocus} className="flex flex-wrap items-center gap-1">
         <span className="text-[var(--muted-foreground)]">{m.mail_merge_bar_insert_field()}</span>
         {fields.map((name) => (
           <Button

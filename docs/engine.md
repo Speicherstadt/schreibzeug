@@ -665,7 +665,7 @@ to the toolbar or back into the document (`focus()`, again the engine's input;
 When the search bar, a dialog, a menu, a toolbar's panel, the field for a new comment or the comments
 close, the focus goes back to where it was: to the element in the frame that had it (the engine's input,
 or the sheet's name box, where a reference would otherwise overwrite the selected cell), to a button used
-with the keyboard, otherwise into the document through the same `focus()`. A button clicked with the mouse (not `:focus-visible`) does
+with the keyboard, otherwise into the document through the same `focus()`. A button clicked with the mouse does
 not get it back: the space bar would press it again instead of typing. web-apps, too, returns to the
 document after a dialog (`documenteditor/main` `Main.js`, `onEditComplete`). The browser does none of this
 for a `<dialog>` opened from the frame, and a menu entry is gone by then. `useReturnFocus`
@@ -673,8 +673,12 @@ for a `<dialog>` opened from the frame, and a menu entry is gone by then. `useRe
 editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document while the
 search bar was open also ends up there.
 
+An entry chosen in the menu bar leads into the document with the keyboard as well, also after a dialog it
+opened: on the menu's title the next space bar would open the menu again, and the one after that would pick
+its first entry. Only Escape goes back to the title.
+
 Most buttons and lists around the document open nothing, so `useClickFocus` (same file, on the editor's
-header with its toolbar and on the sheet tabs) gives the focus to the document after a click with the
+header with its toolbar, on the sheet tabs, the comments and the fields of a mail merge) gives the focus to the document after a click with the
 mouse; one that opens a dialog or the field for a comment leaves the focus there. Without that the space
 bar would switch “Bold” off again or add another sheet, and letters would pick another font in the list. A
 list left without a choice, or with the same one, keeps the focus, because the browser does not tell the
