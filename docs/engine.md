@@ -568,8 +568,9 @@ replaced)`; both end up in `state.search`. If nothing matches, it sends nothing,
 that itself.
 
 The search bar searches 300 ms after the last change to the search (typing or an option). Enter and the
-arrows search at once instead, and “Replace” and “Replace all” first run a search that is still waiting,
-because replacing needs a search that has run. The waiting search never runs on top of them.
+arrows search at once instead, and “Replace” and “Replace all” first run a search that is still waiting:
+“Replace” replaces the selected match, and the spreadsheet replaces only what the last search found
+(`cell/view/WorksheetView.js` `replaceCellText`).
 
 The engine does not handle Ctrl+F and Ctrl+H (web-apps opens a panel of its own for them); a
 keydown listener in the frame (`document.ts` `onKey` with `shortcutOf`, exposed as `onShortcut`) and one in the app's window open
