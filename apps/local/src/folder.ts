@@ -146,7 +146,9 @@ export const createFolder = ({ root: rootFolder, ids, trash, versions = new Map(
   const targetFolder = async (parentId: string | null): Promise<Result<string>> => {
     if (parentId === null) return ok("");
     const folder = await findKind(parentId, "folder");
-    return folder.ok ? ok(folder.value.path) : folder;
+    if (folder.ok) return ok(folder.value.path);
+    // Wie der Server: Es fehlt das Ziel, nicht der Eintrag, um den es geht.
+    return folder.error.kind === "not_found" ? fail("not_found", "target_not_found") : folder;
   };
 
   /** True when the name is free, or names `self` (a rename that changes only the case). */

@@ -33,7 +33,9 @@ export const rowFailure = (
 ): Notice => ({
   look: "error",
   text: say({ name, reason: messageOf(error) }),
-  ...(isApiFailure(error) && error.error.kind === "not_found" ? {} : { stays: id }),
+  ...(isApiFailure(error) && error.error.kind === "not_found" && error.error.code !== "target_not_found"
+    ? {}
+    : { stays: id }),
 });
 
 /**

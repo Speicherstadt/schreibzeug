@@ -161,7 +161,7 @@ its dialog. If the entry is gone by then, or the dialog was already closed, it s
 entry is gone, the focus goes on to the next row.
 
 The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
-of the list and offers another try; without a network the folder loads by itself once it is back.
+of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
 
 When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring
 (a version too) in the list fail at once and say so; an open dialog keeps what was typed or chosen, and

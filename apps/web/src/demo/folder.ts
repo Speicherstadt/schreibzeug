@@ -90,7 +90,8 @@ export const createMemoryFolder = ({
   const targetFolder = (parentId: string | null): Result<string | null> => {
     if (parentId === null) return ok(null);
     const folder = findEntry(parentId, "folder");
-    return folder.ok ? ok(folder.value.id) : folder;
+    if (folder.ok) return ok(folder.value.id);
+    return folder.error.kind === "not_found" ? fail("not_found", "target_not_found") : folder;
   };
 
   const add = (parentId: string | null, name: string, bytes: Uint8Array | null): Result<FileNode> => {

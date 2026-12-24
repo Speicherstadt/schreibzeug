@@ -24,6 +24,12 @@ export const MoveDialog = ({ node, open, onClose }: MoveDialogProps) => (
   </Dialog>
 );
 
+/** Der ganze Weg nach oben, damit jede Ebene auch dann ein Schritt ist, wenn danach kein Ordner mehr lädt. */
+const aboveOf = (folder: FileNode, path: readonly FileNode[]): Place =>
+  path
+    .filter(({ id }) => id !== folder.id)
+    .reduce<Place>((parent, { id, name }) => ({ id, name, parent }), { id: null });
+
 /** Geht vom Ordner des Eintrags aus durch den Baum; `here` ist der Name des gezeigten Ordners, leer, solange unbekannt. */
 const useFolderWalk = (start: string | null) => {
   const { queries, info } = useFiles();
@@ -32,12 +38,7 @@ const useFolderWalk = (start: string | null) => {
   const here = place.id === null ? rootLabel(info) : (listing.data?.folder?.name ?? place.name);
   const loaded = listing.data;
   /** Der Ordner darüber: aus der Antwort, sonst der, aus dem man kam; leer, solange keines von beiden da ist. */
-  const above: Place | undefined = loaded
-    ? {
-        id: loaded.folder?.parentId ?? null,
-        name: loaded.path.find(({ id }) => id === loaded.folder?.parentId)?.name,
-      }
-    : place.parent;
+  const above = loaded?.folder ? aboveOf(loaded.folder, loaded.path) : place.parent;
   const into = ({ id, name }: FileNode): Place => ({ id, name, parent: { ...place, name: here } });
   return { folderId: place.id, listing, here, above, into, go: setPlace };
 };

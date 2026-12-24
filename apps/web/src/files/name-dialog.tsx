@@ -23,7 +23,7 @@ export type NameDialogProps = {
 /** Asks for a name, checks it like the server does, and shows the server's answer when it refuses. */
 export const NameDialog = (props: NameDialogProps) => (
   <Dialog open={props.open} title={props.title} onClose={props.onClose}>
-    <NameForm key={props.initialName} {...props} />
+    <NameForm {...props} />
   </Dialog>
 );
 
