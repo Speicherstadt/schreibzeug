@@ -372,6 +372,19 @@ test.describe("on a small phone (360 px)", () => {
     });
   }
 
+  test("the navigation follows a change of area whose names keep their width", async ({ page }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/trash");
+    // Wie mit einer Ersatzschrift ohne mittlere Stärke: Der aktive Punkt ist nicht breiter als die anderen, der
+    // Wechsel allein ändert also keine Größe.
+    await page.addStyleTag({ content: "nav a { font-weight: 400 !important; }" });
+    await page.evaluate(() => document.fonts.load("400 14px 'Geist Variable'"));
+    await expect.poll(() => cutOff(page)).toEqual([0, 0]);
+    await page.getByRole("link", { name: /^Schreibzeug/ }).click();
+    await expect(page.locator('nav [aria-current="page"]')).toHaveText("Meine Dateien");
+    await expect.poll(() => cutOff(page)).toEqual([0, 0]);
+  });
+
   test("an older version opens with its bar on the screen, its buttons finger-sized", async ({
     page,
   }, testInfo) => {
