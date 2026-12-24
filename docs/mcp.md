@@ -245,13 +245,17 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   replaced, not what was found: matches the tab knows someone else has locked stay, and so does the
   placeholder of a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself, and
   only matches that left a change in the history: the engine finds the end of a paragraph (`^p`), but
-  cannot take it out. A
+  cannot take it out, and would put a new text before it, so a search with `^p` is an error. A
   new text with a sign that can only be searched for, such as `^#` for any digit, is an
   error, because the engine refuses it.
 - **Cells**: `ApiRange.SetValue` writes every value as text that the sheet reads in its language
   (`checkFormat`, `Range.setValue`); so numbers go in with the document's decimal separator
   (`AscCommon.g_oDefaultCultureInfo`), true and false as `=TRUE()` and
   `=FALSE()`. A range outside the sheet (beyond `XFD1048576`) is an error.
+  So are a formula the sheet cannot read and a value for a cell that merging has covered:
+  `SetValue` skips the one and overwrites the merged value with the other without saying so. The
+  script (`set-cells.ts`) checks both first and then sets nothing. Formulas need the document's
+  decimal separator too, so a German sheet refuses `=ROUND(1.255,2)`.
 - **Insert** gets paragraphs, not Markdown: `packages/mcp` turns the Markdown into paragraphs with
   `markdownParagraphs` (`packages/ooxml`), so the connection to the engine needs no
   parser. Headings get Word's style “Heading n”, list items their own

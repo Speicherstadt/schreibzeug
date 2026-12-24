@@ -9,6 +9,7 @@ import {
   openFileId,
   openOwnFolder,
   signIn,
+  storedDocx,
   storedXml,
   upload,
 } from "./app";
@@ -138,6 +139,71 @@ test("cells outside the sheet are an error, and the next job goes on", async ({ 
   expect(await versions()).toBe(2);
 });
 
+test("a formula the sheet does not take is an error, and nothing of the job is set", async ({
+  page,
+}, testInfo) => {
+  const { call, versions } = await openForAgent(page, testInfo, "preise.xlsx");
+  const set = (values: unknown[][]) => call("set_cells", { sheet: "Notizen", range: "B2", values });
+  const broken = set([["neu", "=1+"]]);
+  await allow(page);
+  // Das Dokument rechnet deutsch: Mit Punkt ist 1.255 keine Zahl.
+  for (const { answer, formula } of [
+    { answer: await broken, formula: "=1+" },
+    { answer: await set([["neu", "=ROUND(1.255,2)"]]), formula: "=ROUND(1.255,2)" },
+  ]) {
+    expect(answer.isError, answer.text).toBe(true);
+    expect(answer.text).toContain(`„${formula}“ in C2`);
+    expect(answer.text).toContain("nichts geändert");
+  }
+  expect((await call("outline", {})).text).toContain("Blatt „Notizen“: A1");
+  expect(await versions()).toBe(1);
+  expect(await set([["neu", "=ROUND(1,255;2)"]])).toEqual({
+    text: "B2:C2 auf Blatt „Notizen“ gesetzt.",
+    isError: false,
+  });
+});
+
+/** preise.xlsx, in dessen Blatt „Notizen“ B2 bis D2 eine Zelle sind. */
+const withMergedCells = (): Uint8Array => {
+  const parts = unzipSync(readFileSync(join(import.meta.dirname, "../test-files/preise.xlsx")));
+  const path = "xl/worksheets/sheet2.xml";
+  const xml = strFromU8(parts[path] as Uint8Array).replace(
+    "</sheetData>",
+    '</sheetData><mergeCells count="1"><mergeCell ref="B2:D2"/></mergeCells>',
+  );
+  return zipSync({ ...parts, [path]: strToU8(xml) });
+};
+
+/** Der Text einer Zelle in der gespeicherten Datei. */
+const storedCell = async (page: Page, id: string, cell: string): Promise<string | undefined> => {
+  const parts = unzipSync(await storedDocx(page, id));
+  const xml = (path: string) => strFromU8(parts[path] as Uint8Array);
+  const index = new RegExp(`<c r="${cell}"[^>]*><v>(\\d+)</v>`).exec(xml("xl/worksheets/sheet2.xml"))?.[1];
+  const texts = [...xml("xl/sharedStrings.xml").matchAll(/<si>[\s\S]*?<\/si>/g)];
+  return index && texts[Number(index)]?.[0].replace(/<[^>]*>/g, "").trim();
+};
+
+test("merged cells keep their value, and take no second one", async ({ page }, testInfo) => {
+  const path = testInfo.outputPath("verbunden.xlsx");
+  writeFileSync(path, withMergedCells());
+  const { id, call, versions } = await openForAgent(page, testInfo, "verbunden.xlsx", path);
+  const set = (values: unknown[][]) => call("set_cells", { sheet: "Notizen", range: "B2", values });
+  const second = set([["links", "rechts"]]);
+  await allow(page);
+  const refused = await second;
+  expect(refused.isError, refused.text).toBe(true);
+  expect(refused.text).toMatch(/C2.*nichts geändert/);
+  expect(await versions()).toBe(1);
+
+  const title = await set([
+    ["Titel", null, null],
+    ["a", "b", "c"],
+  ]);
+  expect(title).toEqual({ text: "B2:D3 auf Blatt „Notizen“ gesetzt.", isError: false });
+  expect(await storedCell(page, id, "B2")).toBe("Titel");
+  expect(await storedCell(page, id, "D3")).toBe("c");
+});
+
 test("a replacement that changes nothing says so and stores no version", async ({ page }, testInfo) => {
   const { call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
   const replace = (search: string, text: string) => call("replace_text", { search, replace: text });
@@ -165,6 +231,17 @@ test("the end of a paragraph, which the engine finds but cannot take out, does n
   expect(await paragraphs()).toEqual(HELLO);
   expect(answer.isError, answer.text).toBe(true);
   expect(answer.text).toContain("nichts geändert");
+  expect(await versions()).toBe(1);
+});
+
+test("the end of a paragraph is not replaced by text put before it", async ({ page }, testInfo) => {
+  const { call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
+  const joining = call("replace_text", { search: "^p", replace: " | " });
+  await allow(page);
+  const answer = await joining;
+  expect(answer.isError, answer.text).toBe(true);
+  expect(answer.text).toContain("nichts geändert");
+  expect(await paragraphs()).toEqual(HELLO);
   expect(await versions()).toBe(1);
 });
 
