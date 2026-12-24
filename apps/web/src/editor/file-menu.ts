@@ -18,6 +18,8 @@ export type FileActions = {
   onCopy?: (() => void) | undefined;
   onShare?: (() => void) | undefined;
   onShowVersions?: (() => void) | undefined;
+  /** Opens the file again in place, after the engine failed; not in the menu. */
+  onReopen: () => void;
   onClose: () => void;
 };
 

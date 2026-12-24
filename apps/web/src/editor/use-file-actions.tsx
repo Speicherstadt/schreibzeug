@@ -80,6 +80,8 @@ export const useFileActions = ({
     },
     onShare: server && node?.role === "owner" ? () => setDialog("share") : undefined,
     onShowVersions: server && node ? () => setDialog("versions") : undefined,
+    // As after a restored version: the newest state, in a session of its own.
+    onReopen: onRestored,
     onClose,
   };
 

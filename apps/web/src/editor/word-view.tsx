@@ -44,18 +44,18 @@ export const WordView = ({
   folderId = null,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure } = useEngineEditor(
+  const { editor, state, failure, readOnly } = useEngineEditor(
     container,
     file,
     "word",
     openWordDocument,
     initialEditorState,
   );
-  const saving = useDocumentSave(editor, state, onSave, file.readOnly);
+  const saving = useDocumentSave(editor, state, onSave, readOnly);
   const archive = useArchive({
     fileId,
     name,
-    readOnly: file.readOnly,
+    readOnly,
     editor,
     unsaved: hasUnsavedChanges(state),
     save: saving.save,
@@ -65,17 +65,17 @@ export const WordView = ({
     editor,
     kind: "word",
     state,
-    readOnly: file.readOnly,
+    readOnly,
     save: saving.save,
     onCreateFile,
     name,
   });
   const cursorLabels = useCursorLabels(editor);
-  const chrome = useEditorChrome(editor, container, name, file.readOnly, () => void saving.save());
-  const comments = useCommentsPanel(editor, state, file.readOnly);
+  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
+  const comments = useCommentsPanel(editor, state, readOnly);
   const mobileView = useMobileView(editor?.mobileView ?? null);
   const [tableDialog, setTableDialog] = useState(false);
-  const links = useLinks(editor, file.readOnly, chrome.notify);
+  const links = useLinks(editor, readOnly, chrome.notify);
   const eInvoice = useEInvoice(editor, name, chrome.notify);
   const mailMerge = useMailMerge({
     mailMerge: editor?.mailMerge ?? null,
@@ -87,7 +87,7 @@ export const WordView = ({
   // The change at the cursor, beside it while changes are marked (not in "Endgültig" or "Original").
   const [firstRevision] = state.review.atCursor;
   const balloonAt =
-    firstRevision && state.review.display === "markup" && !file.readOnly
+    firstRevision && state.review.display === "markup" && !readOnly
       ? frameToWindow(container.current, firstRevision)
       : null;
 
@@ -136,7 +136,7 @@ export const WordView = ({
         pdf={chrome.pdf}
         archive={archive}
         downloads={chrome.pdf ? [eInvoice.item] : []}
-        menus={file.readOnly ? [] : wordMenus(context)}
+        menus={readOnly ? [] : wordMenus(context)}
         shortcuts={WORD_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
         notice={chrome.notice}
@@ -156,14 +156,14 @@ export const WordView = ({
       />
       {agent.bar}
       {agent.dialog}
-      {mailMerge.bar && <MailMergeBar {...mailMerge.bar} />}
+      {!readOnly && mailMerge.bar && <MailMergeBar {...mailMerge.bar} />}
       <div className="flex min-h-0 flex-1">
         <DocumentArea
           container={container}
           search={editor?.search ?? null}
           searchState={state.search}
           searchBar={chrome.searchBar}
-          readOnly={file.readOnly}
+          readOnly={readOnly}
           cursorLabels={cursorLabels}
         />
         {comments.panel}

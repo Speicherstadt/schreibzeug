@@ -31,7 +31,8 @@ const toWindow = (container: HTMLElement | null, request: ContextMenuRequest) =>
 /**
  * The parts every editor has around its document: short messages, the search bar, PDF and print,
  * inserting an image, the keys Strg+F/H/P and F6, and where a right click asks for the context menu. Someone who may only
- * look gets no context menu and cannot replace.
+ * look, or whose engine failed, gets no context menu and cannot replace; Strg+S then does nothing, not
+ * even the browser's own saving of the page, which would look like a copy of the document.
  */
 export const useEditorChrome = (
   editor: ChromeSource | null,
@@ -52,7 +53,7 @@ export const useEditorChrome = (
     find: () => searchBar.open("find"),
     replace: () => searchBar.open("replace"),
     ...(pdf ? { print: pdf.print } : {}),
-    ...(readOnly ? {} : { save }),
+    save: readOnly ? () => {} : save,
     ...(editor
       ? {
           nextRegion: () => moveRegion(document, 1, editor.focus),
@@ -66,5 +67,13 @@ export const useEditorChrome = (
     return editor.onContextMenu((request) => setMenuAt(toWindow(container.current, request)));
   }, [editor, readOnly, container]);
 
-  return { notice, notify, searchBar, pdf, insertImage, menuAt, closeMenu: () => setMenuAt(null) };
+  return {
+    notice,
+    notify,
+    searchBar,
+    pdf,
+    insertImage,
+    menuAt: readOnly ? null : menuAt,
+    closeMenu: () => setMenuAt(null),
+  };
 };

@@ -18,6 +18,7 @@ import type { MenuItem } from "../ui/menu";
 import { type Menu, MenuBar } from "../ui/menu-bar";
 import { attachRovingToolbars } from "../ui/roving-toolbar";
 import { useNotice } from "../ui/use-notice";
+import { EngineFailedNotice } from "./engine-failed-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
 import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
@@ -39,7 +40,7 @@ export type EditorHeaderProps = {
   /** What the "Datei" menu does with the file on the server. */
   file: FileActions;
   onRename?: ((name: string) => Promise<unknown>) | undefined;
-  onDownload: () => void;
+  onDownload: () => unknown;
   /** A PDF of the document to download or print, where the editor can make one. */
   pdf?: PdfActions;
   /** Further formats to download in ("Datei" menu). */
@@ -104,6 +105,13 @@ const FileButtons = ({ ready, file, onDownload }: FileButtonsProps) => {
     </>
   );
 };
+
+const SaveButton = ({ disabled, onClick }: { disabled: boolean; onClick: () => void }) => (
+  <Button variant="primary" disabled={disabled} onClick={onClick}>
+    <Save size={15} />
+    <ButtonLabel>{m.common_save()}</ButtonLabel>
+  </Button>
+);
 
 /**
  * The top of every editor, as in an office suite: back, the file's name (editable in place) with
@@ -189,12 +197,7 @@ export const EditorHeader = ({
           >
             {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
           </Button>
-          {!readOnly && (
-            <Button variant="primary" disabled={!ready || saving} onClick={save}>
-              <Save size={15} />
-              <ButtonLabel>{m.common_save()}</ButtonLabel>
-            </Button>
-          )}
+          {!readOnly && !document.failed && <SaveButton disabled={!ready || saving} onClick={save} />}
         </div>
       </div>
       {toolsOpen && (
@@ -208,7 +211,11 @@ export const EditorHeader = ({
           {message}
         </p>
       )}
-      {!readOnly && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>}
+      {document.failed ? (
+        <EngineFailedNotice readOnly={readOnly} onDownload={onDownload} onReopen={file.onReopen} />
+      ) : (
+        !readOnly && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>
+      )}
       <ShortcutsDialog open={dialog === "shortcuts"} shortcuts={shortcuts} onClose={() => setDialog(null)} />
       <AboutDialog open={dialog === "about"} onClose={() => setDialog(null)} />
       {archive?.dialog}

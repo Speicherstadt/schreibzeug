@@ -75,7 +75,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
   const execute = useCallback(
     async (command: AgentJobCommand): Promise<AgentOutcome> => {
       // i18n-ignore: replies to the agent are data for the MCP client, not interface texts
-      if (!editor) return { ok: false, text: "Der Editor ist nicht bereit." };
+      if (!editor || readOnly) return { ok: false, text: "Der Editor ist nicht bereit." };
       if (command.type === "exportPdf") {
         if (!editor.exportPdf || !onCreateFile)
           // i18n-ignore: a reply to the agent (data, see above)
@@ -94,7 +94,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
       if (outcome.ok && command.type !== "outline") await save();
       return outcome;
     },
-    [editor, kind, name, onCreateFile, save],
+    [editor, kind, name, onCreateFile, readOnly, save],
   );
 
   // The socket stays while the document is open; the job runs with what is current then.
@@ -136,8 +136,9 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
     return () => socket.close();
   }, [ready, fileId, agentUrl, allowed]);
 
+  // Ist die Engine ausgefallen (readOnly), gibt es nichts mehr zu erlauben oder anzuhalten.
   const bar =
-    consent === "allowed" || consent === "stopped" ? (
+    !readOnly && (consent === "allowed" || consent === "stopped") ? (
       <section
         // i18n-ignore: the assistant's name
         aria-label="Claude"
@@ -163,7 +164,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
 
   const dialog = (
     <Dialog
-      open={consent === "asking"}
+      open={consent === "asking" && !readOnly}
       title={m.use_agent_consent_title()}
       onClose={() => {
         // The dialog also closes after a choice; only closing it while asking declines.

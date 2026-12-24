@@ -1,0 +1,244 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import {
+  collectErrors,
+  createFile,
+  credentialsFor,
+  downloadWithName,
+  expectEditorReady,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  signIn,
+  storedXml,
+  upload,
+} from "./app";
+import { violations } from "./axe";
+import { documentXml, paragraphTexts, partXml } from "./docx";
+import { goTo } from "./sheet";
+
+const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
+const formular = join(import.meta.dirname, "../test-files/formular.pdf");
+
+/** So lange wartet das Autosave höchstens (editor-core AUTOSAVE_DELAY.fallback), dazu etwas Luft. */
+const LONGER_THAN_AUTOSAVE = 19_000;
+
+const engineFrame = async (page: Page) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame;
+};
+
+/**
+ * Ein Fehler im Rahmen der Engine, den niemand fängt: Ihr `window.onerror` meldet ihn als
+ * EditingError und stellt sie auf „nur ansehen“ (sdkjs common/apiBase.js sendUnhandledError).
+ */
+const failEngine = async (page: Page) => {
+  const frame = await engineFrame(page);
+  await frame.evaluate(() => {
+    setTimeout(() => {
+      throw new Error("Absichtlicher Fehler (E2E)");
+    });
+  });
+};
+
+const notice = (page: Page) =>
+  page.getByRole("alert").filter({ hasText: "Im Editor ist ein Fehler aufgetreten" });
+
+const expectFailed = async (page: Page) => {
+  await expect(notice(page)).toBeVisible();
+  await expect(page.getByTestId("editor-status")).toHaveText("Fehler im Editor");
+  await expect(page.getByRole("button", { name: "Speichern", exact: true })).toHaveCount(0);
+};
+
+/** Zählt, wie oft diese Seite von jetzt an eine Version speichert. */
+const countSaves = (page: Page) => {
+  const saves: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && request.url().endsWith("/content")) saves.push(request.url());
+  });
+  return saves;
+};
+
+const reload = async (page: Page, errors: string[]) => {
+  await page.getByRole("button", { name: "Neu laden", exact: true }).click();
+  await expect(notice(page)).toHaveCount(0);
+  await expectEditorReady(page, errors);
+};
+
+const downloadCopy = async (page: Page) => {
+  const { file, name } = await downloadWithName(page, () =>
+    page.getByRole("button", { name: "Kopie herunterladen", exact: true }).click(),
+  );
+  return { name, bytes: new Uint8Array(await readFile(await file.path())) };
+};
+
+const typeAtStart = async (page: Page, text: string) => {
+  await page.bringToFront();
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.type(text);
+};
+
+/** Der erste Absatz in der Engine einer Seite (word/Editor/Paragraph.js GetText); nur für Tests. */
+const firstParagraph = async (page: Page): Promise<string> =>
+  (await engineFrame(page)).evaluate(() => {
+    type Logic = { Content: { GetText(): string }[] };
+    const { editor } = window as unknown as { editor: { WordControl: { m_oLogicDocument: Logic } } };
+    return editor.WordControl.m_oLogicDocument.Content[0]?.GetText() ?? "";
+  });
+
+/**
+ * Tippt am Anfang, bis der Text im Dokument steht: Übernimmt die Engine gerade Änderungen der anderen
+ * Person, verwirft sie Tasten, auch ohne jeden Ausfall (common/CollaborativeEditingBase.js
+ * OnStart_Load_Objects sperrt so lange).
+ */
+const typeUntilThere = (page: Page, text: string) =>
+  expect(async () => {
+    if (!(await firstParagraph(page)).includes(text)) await typeAtStart(page, text);
+    expect(await firstParagraph(page)).toContain(text);
+  }).toPass({ timeout: 20_000 });
+
+const openAs = async (browser: Browser, url: string, testInfo: TestInfo) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await signIn(page, credentialsFor(testInfo));
+  const errors = collectErrors(page);
+  await page.goto(url);
+  await expectEditorReady(page, errors);
+  return page;
+};
+
+test("what the other person types after one's engine failed stays in the newest version", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  const fileId = openFileId(page);
+  const ben = await openAs(browser, page.url(), testInfo);
+  const stored = async () => paragraphTexts(await storedXml(ben, fileId)).join("|");
+
+  await typeAtStart(page, "Anna. ");
+  await failEngine(page);
+  const saves = countSaves(page);
+  await typeUntilThere(ben, "Ben. ");
+  await expect.poll(stored, { timeout: 30_000, intervals: [500] }).toContain("Ben. ");
+  await page.bringToFront();
+  await page.keyboard.press("Control+s");
+  await page.waitForTimeout(LONGER_THAN_AUTOSAVE);
+  expect(await stored()).toContain("Ben. ");
+  expect(saves).toEqual([]);
+  await expectFailed(page);
+
+  // Neu geladen ist Anna wieder dabei: mit Bens Text, und ihr eigener kommt wieder an.
+  await reload(page, errors);
+  await typeUntilThere(page, "Wieder da. ");
+  await expect.poll(stored, { timeout: 30_000, intervals: [500] }).toMatch(/Wieder da\. .*Ben\. /);
+});
+
+test("a spreadsheet stops saving over and over, and the copy has what was typed", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Tabelle", "Kasse");
+  await expectEditorReady(page, errors);
+  await goTo(page, "A1");
+  await page.keyboard.type("Anna");
+  await page.keyboard.press("Enter");
+  await failEngine(page);
+  await expectFailed(page);
+  const saves = countSaves(page);
+  await page.waitForTimeout(8_000);
+  expect(saves).toEqual([]);
+  // Was nicht gespeichert ist, meldet der Browser weiter vor dem Schließen (save-status.tsx).
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+  const copy = await downloadCopy(page);
+  expect(copy.name).toBe("Kasse.xlsx");
+  expect(partXml(copy.bytes, "xl/sharedStrings.xml")).toContain("Anna");
+  await reload(page, errors);
+  await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeVisible();
+});
+
+test("a presentation says that its engine failed and opens again", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Präsentation", "Vortrag");
+  await expectEditorReady(page, errors);
+  await failEngine(page);
+  await expectFailed(page);
+  expect((await downloadCopy(page)).name).toBe("Vortrag.pptx");
+  await reload(page, errors);
+  await expect(page.getByRole("toolbar").first()).toBeVisible();
+});
+
+test("a PDF says that its engine failed and opens again", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  await failEngine(page);
+  await expectFailed(page);
+  const copy = await downloadCopy(page);
+  expect(new TextDecoder("latin1").decode(copy.bytes.slice(0, 5))).toBe("%PDF-");
+  await reload(page, errors);
+  await expect(page.getByRole("toolbar").first()).toBeVisible();
+});
+
+test("the notice works with the keyboard, on a phone and in the dark", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  await typeAtStart(page, "Anna. ");
+  await failEngine(page);
+  await expectFailed(page);
+
+  // Aus dem Dokument führt F6 in die Menüs, Tab von dort zum Hinweis.
+  await page.keyboard.press("F6");
+  await expect(page.getByRole("menuitem", { name: "Datei" })).toBeFocused();
+  const copy = page.getByRole("button", { name: "Kopie herunterladen", exact: true });
+  for (let i = 0; i < 8 && !(await copy.evaluate((button) => button === document.activeElement)); i++)
+    await page.keyboard.press("Tab");
+  await expect(copy).toBeFocused();
+  const download = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  const bytes = new Uint8Array(await readFile(await (await download).path()));
+  expect(paragraphTexts(documentXml(bytes)).join("|")).toContain("Anna. Hallo Schreibzeug");
+
+  expect(await violations(page, "header")).toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  // Erst wenn die Seite umgestellt hat (public/theme.js), laufen die Übergänge, auf die axe wartet.
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  expect(await violations(page, "header")).toEqual([]);
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const name of ["Kopie herunterladen", "Neu laden"]) {
+    const box = await page.getByRole("button", { name, exact: true }).boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= 360 && box.height >= 44, name).toBe(true);
+  }
+});
+
+test("someone who only looks is told as well, and reloads the view", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  const fileId = openFileId(page);
+  await typeAtStart(page, "Neu. ");
+  await expect
+    .poll(async () => paragraphTexts(await storedXml(page, fileId)).join("|"), { timeout: 30_000 })
+    .toContain("Neu. ");
+
+  await page.goto(`/edit/${fileId}?version=1`);
+  await expectEditorReady(page, errors);
+  await failEngine(page);
+  await expect(notice(page)).toContainText("Die Ansicht wird nicht mehr aktualisiert");
+  await expect(notice(page)).not.toContainText("Speichern");
+  await reload(page, errors);
+  await expect(page.getByTestId("editor-status")).toHaveText("Nur ansehen");
+  await expect(page.getByRole("region", { name: "Ältere Version" })).toBeVisible();
+});

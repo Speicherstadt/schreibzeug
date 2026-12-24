@@ -96,7 +96,7 @@ describe("archive texts", () => {
 });
 
 describe("the file menu", () => {
-  const actions = { onNew: () => {}, onCopy: () => {}, onClose: () => {} };
+  const actions = { onNew: () => {}, onCopy: () => {}, onClose: () => {}, onReopen: () => {} };
   const pdf = { downloadPdfA: () => {}, print: () => {} };
   const labels = (archive: Parameters<typeof fileMenu>[5]) =>
     fileMenu(actions, () => {}, pdf, true, [], archive)

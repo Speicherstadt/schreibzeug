@@ -261,6 +261,26 @@ The interface never calls the engine. `editor-core` translates engine events int
 | mark as saved | `SetUnchangedDocument()` | `asc_onDocumentModifiedChanged` |
 | – | – | `asc_onCountPages` |
 | – | – | `asc_onStartAction` / `asc_onEndAction` with `c_oAscAsyncAction.Disconnect`: `document.connected` |
+| – | – | `asc_onError` with `EditingError` (-25): `document.failed` ([below](#when-the-engine-fails)) |
+
+## When the engine fails { #when-the-engine-fails }
+
+The engine listens for errors in its frame that nobody caught (`common/apiBase.js`,
+`window.onerror` and `onunhandledrejection`). After the first one it reports `asc_onError` with
+`EditingError`, leaves the shared session and stays in view mode for good. It does not start its
+`Disconnect` action, so `document.connected` stays true. Every other error that is not critical
+leaves the engine working and changes nothing here.
+
+`document.failed` is then true until the file is opened again, and the editor becomes view-only:
+
+- It stores no version any more, on its own, with “Save” or Ctrl+S, for an assistant, or after text
+  recognition or a digital signature in a PDF. The copy lacks what others typed since, and as the
+  newest version it would take that away from them ([Collaboration](collaboration.md#when-an-engine-fails)).
+- A notice (`apps/web/src/editor/engine-failed-notice.tsx`) takes the toolbar's place, for people who
+  only view the file too. “Reload” opens the file again without loading the page; “Download copy”
+  gives what this editor holds. web-apps gives the same advice (`documenteditor/main` `Main.js`,
+  `EditingError`).
+- The warning before closing the tab stays while something is not saved.
 
 ## Builder scripts { #builder-scripts }
 

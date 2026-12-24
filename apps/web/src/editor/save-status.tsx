@@ -1,5 +1,5 @@
 import { type CoreState, hasUnsavedChanges } from "@schreibzeug/editor-core";
-import { Check, Dot, Eye, LoaderCircle, WifiOff } from "lucide-react";
+import { Check, Dot, Eye, LoaderCircle, TriangleAlert, WifiOff } from "lucide-react";
 import { useEffect } from "react";
 import { useReportUnsaved } from "../embed/bridge";
 import { m } from "../paraglide/messages";
@@ -12,10 +12,20 @@ type StatusFacts = {
   modified: boolean;
   saving: boolean;
   connected: boolean;
+  failed: boolean;
   failure: string | null;
 };
 
-const statusText = ({ status, readOnly, modified, saving, connected, failure }: StatusFacts): string => {
+const statusText = ({
+  status,
+  readOnly,
+  modified,
+  saving,
+  connected,
+  failed,
+  failure,
+}: StatusFacts): string => {
+  if (failed) return m.save_status_engine_failed();
   if (failure) return failure;
   if (status === "loading") return m.save_status_opening();
   if (status === "error") return m.save_status_open_failed();
@@ -41,6 +51,8 @@ export type DocumentStatus = {
   /** Changes the server does not have yet. */
   modified: boolean;
   connected: boolean;
+  /** The engine failed: nothing is edited or saved here until the file is opened again. */
+  failed: boolean;
 };
 
 /** An engine editor's state as the header shows it. */
@@ -48,6 +60,7 @@ export const documentStatusOf = (state: CoreState): DocumentStatus => ({
   status: state.status,
   modified: hasUnsavedChanges(state),
   connected: state.document.connected,
+  failed: state.document.failed,
 });
 
 export type SaveStatusProps = {
@@ -59,35 +72,45 @@ export type SaveStatusProps = {
   readOnly: boolean;
 };
 
-/** What happens to the file: opening, saving, saved, connection lost, or only looking. */
+/** What happens to the file: opening, saving, saved, connection lost, engine failed, or only looking. */
 export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }: SaveStatusProps) => {
   const status: Status = failure ? "error" : document.status;
-  const { connected } = document;
+  const { connected, failed } = document;
+  const working = connected && !failed;
   // What a viewer sees may not be stored yet, but that is for the editors to save.
   const modified = !readOnly && document.modified;
   useLeaveWarning(modified);
   useReportUnsaved(modified);
-  const hasIcon = !failure && !saveFailure && status !== "error";
+  const hasIcon = failed || (!failure && !saveFailure && status !== "error");
   return (
     <span
       data-testid="editor-status"
       data-status={status}
       data-modified={modified}
       data-connected={connected}
-      className={`flex ${hasIcon ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !connected ? "text-red-600 dark:text-red-400" : "text-[var(--muted-foreground)]"}`}
+      className={`flex ${hasIcon ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !working ? "text-red-600 dark:text-red-400" : "text-[var(--muted-foreground)]"}`}
     >
-      {!connected && <WifiOff size={12} />}
-      {connected && (status === "loading" || saving) && <LoaderCircle size={12} className="animate-spin" />}
-      {connected && status === "ready" && readOnly && <Eye size={12} />}
-      {connected && status === "ready" && !readOnly && !saving && !modified && !saveFailure && (
+      {failed && <TriangleAlert size={12} />}
+      {!connected && !failed && <WifiOff size={12} />}
+      {working && (status === "loading" || saving) && <LoaderCircle size={12} className="animate-spin" />}
+      {working && status === "ready" && readOnly && <Eye size={12} />}
+      {working && status === "ready" && !readOnly && !saving && !modified && !saveFailure && (
         <Check size={12} />
       )}
-      {connected && status === "ready" && !readOnly && !saving && modified && !saveFailure && (
+      {working && status === "ready" && !readOnly && !saving && modified && !saveFailure && (
         <Dot size={20} className="-m-1 sm:hidden" />
       )}
       {/* On a phone the icon says it where there is one; the words stay for screen readers. */}
       <span className={hasIcon ? "sr-only sm:not-sr-only" : "truncate"}>
-        {statusText({ status, readOnly, modified, saving, connected, failure: failure ?? saveFailure })}
+        {statusText({
+          status,
+          readOnly,
+          modified,
+          saving,
+          connected,
+          failed,
+          failure: failure ?? saveFailure,
+        })}
       </span>
     </span>
   );

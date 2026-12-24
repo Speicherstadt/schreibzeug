@@ -67,10 +67,19 @@ export type EventTranslators = Translators<WordEventArgs, EditorEvent>;
 const connectionEvent = (disconnect: number, connected: boolean) => (_type: number, id: number) =>
   id === disconnect ? ({ type: "connected", value: connected } as const) : null;
 
+/**
+ * common/errorCodes.js `c_oAscError.ID.EditingError`: an error in the engine's frame that nobody
+ * caught. Only common/apiBase.js `sendUnhandledError` sends it, for the first such error, and then
+ * leaves the session (`asc_coAuthoringDisconnect`) and goes to view mode for good, without a
+ * Disconnect action. After every other error that is not critical the engine goes on.
+ */
+const EDITING_ERROR = -25;
+
 /** What every editor's engine tells the same way. */
 export const coreEvents = (disconnectAction: number): Translators<CommonEventArgs, CoreEvent> => ({
   asc_onStartAction: connectionEvent(disconnectAction, false),
   asc_onEndAction: connectionEvent(disconnectAction, true),
+  asc_onError: (id) => (id === EDITING_ERROR ? { type: "failed" } : null),
 });
 
 /** Character formatting, the fonts and the history, told the same by the text and the presentation engine. */

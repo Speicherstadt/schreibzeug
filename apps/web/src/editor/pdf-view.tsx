@@ -20,7 +20,7 @@ import { SignatureDialog } from "./signature-dialog";
 import { useArchive } from "./use-archive";
 import { useCommentsPanel } from "./use-comments-panel";
 import { useDigitalSigning } from "./use-digital-signing";
-import { useDocumentSave } from "./use-document-save";
+import { replaceUnlessFailed, useDocumentSave } from "./use-document-save";
 import { useEditorChrome } from "./use-editor-chrome";
 import { useEngineEditor } from "./use-engine-editor";
 import { useOcr } from "./use-ocr";
@@ -72,41 +72,41 @@ export const PdfView = ({
   onReplace,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure } = useEngineEditor(
+  const { editor, state, failure, readOnly } = useEngineEditor(
     container,
     file,
     "pdf",
     openPdfDocument,
     initialPdfState,
   );
-  const saving = useDocumentSave(editor, state, onSave, file.readOnly, editor?.typing);
+  const saving = useDocumentSave(editor, state, onSave, readOnly, editor?.typing);
   const archive = useArchive({
     fileId,
     name,
-    readOnly: file.readOnly,
+    readOnly,
     editor,
     unsaved: hasUnsavedChanges(state),
     save: saving.save,
   });
-  const chrome = useEditorChrome(editor, container, name, file.readOnly, () => void saving.save());
-  const comments = useCommentsPanel(editor, state, file.readOnly, "page");
+  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
+  const comments = useCommentsPanel(editor, state, readOnly, "page");
   const [signing, setSigning] = useState(false);
   const signature = editor?.signature ?? null;
-  const onSign = signature && !file.readOnly ? () => setSigning(true) : null;
+  const onSign = signature && !readOnly ? () => setSigning(true) : null;
   const checks = useSignatureChecks(file.bytes);
   const digitalSigning = useDigitalSigning({
     editor,
     bytes: file.bytes,
     modified: state.document.modified,
-    readOnly: file.readOnly,
-    onReplace,
+    readOnly,
+    onReplace: replaceUnlessFailed(editor, onReplace),
   });
   const invoice = useEmbeddedInvoice(file.bytes);
   const ocr = useOcr({
     editor,
     bytes: file.bytes,
-    readOnly: file.readOnly,
-    onReplace,
+    readOnly,
+    onReplace: replaceUnlessFailed(editor, onReplace),
     signed: checks.length > 0,
   });
 
@@ -161,7 +161,7 @@ export const PdfView = ({
         onDownload={download}
         pdf={chrome.pdf && { print: chrome.pdf.print, downloadPdfA: chrome.pdf.downloadPdfA }}
         archive={archive}
-        menus={file.readOnly ? [] : pdfMenus(context)}
+        menus={readOnly ? [] : pdfMenus(context)}
         shortcuts={PDF_SHORTCUTS}
         notice={chrome.notice}
         actions={comments.button}
@@ -186,7 +186,7 @@ export const PdfView = ({
           search={null}
           searchState={state.search}
           searchBar={chrome.searchBar}
-          readOnly={file.readOnly}
+          readOnly={readOnly}
         />
         {comments.panel}
       </div>
