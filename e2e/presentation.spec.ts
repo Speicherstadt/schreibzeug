@@ -261,3 +261,83 @@ test("presents the slides full screen and steps through them with the keys", asy
   ).toBeHidden();
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });
+
+test("“Präsentieren”, clicked again during the show, leaves the keys with it", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  // Ohne Vollbild bleibt der Knopf neben der Vorführung stehen.
+  await page.addInitScript(() => {
+    Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("Fullscreen refused."));
+  });
+  await openOwnFolder(page, testInfo);
+  await upload(page, vortrag, "vortrag.pptx");
+  await openDocument(page, "vortrag.pptx", errors);
+  const present = page.getByRole("button", { name: "Präsentieren" });
+
+  await present.click();
+  await expect.poll(() => shownSlide(page)).toBe(0);
+  await present.click();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => shownSlide(page)).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => shownSlide(page)).toBeNull();
+  expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("“Präsentieren”, tapped again during the show, opens no keyboard over it", async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    // Wie auf dem iPhone, das für Frames kein Vollbild hat.
+    await page.addInitScript(() => {
+      Object.assign(Element.prototype, { requestFullscreen: undefined });
+    });
+    await openOwnFolder(page, testInfo);
+    await upload(page, vortrag, "vortrag.pptx");
+    await openDocument(page, "vortrag.pptx", errors);
+    const present = page.getByRole("button", { name: "Präsentieren" });
+
+    await present.tap();
+    await expect.poll(() => shownSlide(page)).toBe(0);
+    await present.tap();
+    await expect(page.getByTestId("engine-frame")).toBeFocused();
+    // Das Eingabefeld der Engine öffnete die Bildschirmtastatur.
+    await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).not.toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => shownSlide(page)).toBe(1);
+  });
+});
+
+for (const { screen, isRefused } of [
+  { screen: "full screen", isRefused: false },
+  { screen: "a browser that refuses full screen", isRefused: true },
+])
+  test(`a double click on “Präsentieren” starts one show, in ${screen}`, async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    if (isRefused)
+      await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("Fullscreen refused."));
+      });
+    await openOwnFolder(page, testInfo);
+    await upload(page, vortrag, "vortrag.pptx");
+    await openDocument(page, "vortrag.pptx", errors);
+    const present = page.getByRole("button", { name: "Präsentieren" });
+
+    await present.dblclick();
+    await expect.poll(() => shownSlide(page)).toBe(0);
+    await page.keyboard.press("ArrowRight");
+    // Zwei Starts meldeten die Tasten doppelt an: Die Taste sprang über eine Folie (#337).
+    await expect.poll(() => shownSlide(page)).not.toBe(0);
+    expect(await shownSlide(page)).toBe(1);
+
+    await page.keyboard.press("Escape");
+    await expect.poll(() => shownSlide(page)).toBeNull();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+    await present.click();
+    await expect.poll(() => shownSlide(page)).toBe(0);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => shownSlide(page)).toBe(1);
+    expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+  });

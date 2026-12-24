@@ -17,6 +17,7 @@ type Leaving = { id: string; next: readonly string[] };
 export const useTableMessages = (
   shown: readonly FileNode[],
   body: RefObject<HTMLElement | null>,
+  emptyNote: RefObject<HTMLElement | null>,
   emptied = 0,
 ) => {
   const [notice, announce] = useNotice<Notice>();
@@ -30,11 +31,17 @@ export const useTableMessages = (
     setLeaving(leaving.filter(({ id }) => here.has(id)));
     // Only the focus the removed row took with it; one the user put elsewhere meanwhile stays there.
     const lost = !document.activeElement || document.activeElement === document.body;
-    const next = gone.at(-1)?.next.find((id) => here.has(id));
-    if (!next || !lost) return;
+    if (!lost) return;
+    // Kam inzwischen nur Neues dazu (jemand anderes, ein anderer Tab), dann zur ersten Zeile.
+    const next = gone.at(-1)?.next.find((id) => here.has(id)) ?? shown[0]?.id;
+    if (!next) {
+      // Es war der letzte Eintrag: weiter bei dem, was statt der Tabelle dasteht, nicht oben auf der Seite.
+      emptyNote.current?.focus();
+      return;
+    }
     const row = body.current?.querySelector(`tr[data-id="${next}"]`);
     row?.querySelector<HTMLElement>("a, button")?.focus();
-  }, [leaving, shown, body]);
+  }, [leaving, shown, body, emptyNote]);
 
   // Nicht bei jeder leeren Liste: Ging der letzte Eintrag anderswo, soll sein Fehler noch zu lesen sein.
   useEffect(() => {

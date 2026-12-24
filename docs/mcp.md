@@ -185,7 +185,8 @@ returns an error that says what the job did and that open changes are in the doc
 yet: the job must not be repeated, the editor saves them itself as soon as it can. A job
 that changed nothing in a document without open changes keeps its normal answer and stores no version.
 If the engine did not carry the job out, the tool returns an error that says nothing was
-changed: the tab is offline, the engine is busy, or someone else has the place locked. If the tab loses
+changed: the tab is offline or no longer takes changes because the relay ended its session, the engine
+is busy, or someone else has the place locked. If the tab loses
 its connection before it answers, or has begun a job and does not finish it in time, the error says that
 the outcome is open: the change may be in the document.
 
@@ -219,8 +220,8 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   SDK waits 60 seconds by default), the hub does not learn of it: an “Allow” within the two minutes still
   carries the job out.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
-  the engine takes no job while it works on another or saves. Jobs that wait for the same approval
-  run once it is given; after “Pause” those still waiting are rejected.
+  the engine can drop a job that comes while it still works on another. Jobs that wait for the same
+  approval run once it is given; after “Pause” those still waiting are rejected.
 - **The engine** (`packages/editor-core src/agent.ts`): jobs are scripts against the
   engine's builder API (`Api.GetDocument()`, `Api.GetSheet()`, `Api.GetPresentation()`),
   run through its plugin command (`common/apiBase.js callCommand` → `common/plugins.js
@@ -229,15 +230,20 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   step in the history. Its input goes in as a JSON literal; it returns plain data,
   which becomes the response. A script that throws is caught inside, so the engine still finishes the
   action. In a shared text document the engine changes first and asks the relay for the locks then; if the
-  relay refuses, the engine takes the change back. The job waits for that answer (`lock-answer.ts`)
-  and only then says what it did. In a spreadsheet a script asks for no locks: `set_cells` also
+  answer names someone else as the holder, the engine takes the change back. The job waits for that answer
+  (`lock-answer.ts`) and only then says what it did. If the connection breaks before the answer, the engine
+  may leave the change in; so the job checks whether the engine really took it back. If nobody answers
+  within 20 seconds in a shared document, the error says that it is open and to look at the outline first.
+  In a spreadsheet a script asks for no locks: `set_cells` also
   overwrites a cell someone else has locked.
 - **Replace** uses the search bar's `asc_replaceText`, not the builder's `SearchAndReplace`. In
   a shared session `ReplaceSearchElement` asks the relay for its locks and holds the
   global lock until the answer comes; a builder action around it would see that lock and
   undo itself (`private_CheckActionLock`, `StartSelectionLockCheck`). The response counts what was
-  replaced, not what was found: matches someone else has locked stay, and so does the placeholder of
-  a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself. A
+  replaced, not what was found: matches the tab knows someone else has locked stay, and so does the
+  placeholder of a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself, and
+  only matches that left a change in the history: the engine finds the end of a paragraph (`^p`), but
+  cannot take it out. A
   new text with a sign that can only be searched for, such as `^#` for any digit, is an
   error, because the engine refuses it.
 - **Cells**: `ApiRange.SetValue` writes every value as text that the sheet reads in its language
@@ -284,17 +290,21 @@ the engine and finds its heading style and its table again.
 `apps/server/test/mcp-edit.test.ts` stands in for the tab at the hub: the link when nothing is open, the
 job and its answer, a refusal, only the newest tab of the same person, a tab that does not
 answer, a job taken back when its time is up, the outline for a read-only token.
-`packages/editor-core/test/agent.test.ts` covers the scripts' input and responses.
+`packages/editor-core/test/agent.test.ts` covers the scripts' input and responses,
+`lock-answer.test.ts` waiting for the relay's answer about locks, `text-search.test.ts` counting what
+was replaced.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
-without one, the order of the jobs, declining, and jobs taken back before and after they begin.
+without one, the order of the jobs, “Pause” with jobs still waiting, declining, jobs taken back before
+and after they begin, no version without a change, and the refusal while offline.
 `e2e/mcp-edit.spec.ts` runs it with the engine: a document open in two tabs, the
 outline, replace after approval, insert, the first tab gets both through the relay,
 undo takes the insert back, “Pause”, and the answer as soon as no tab is open any more;
 also cells that are set in an open spreadsheet and read back as numbers and as the result of a formula,
 and the error when the server refuses to store the change.
-`e2e/mcp-answers.spec.ts` checks that the answer is what the document holds: jobs that wait for the same
-approval, a place someone has locked, no connection, nothing to replace, and a job taken back or a
-tab disconnected before the approval.
+`e2e/mcp-answers.spec.ts` checks with the engine that an answer matches the document: jobs behind one
+approval, cells outside the sheet, a replacement that changes nothing, a placeholder, no connection,
+no answer about a lock, a paragraph someone else has locked, and a job taken back or a tab disconnected
+before the approval.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
 the token.

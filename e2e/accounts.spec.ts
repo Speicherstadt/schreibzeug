@@ -230,5 +230,5 @@ test("keeps the side menu's sign-out on a desktop and leaves the phone's account
   await signUp(page, credentialsFor(testInfo));
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Abmelden" })).toBeVisible();
-  await expect(page.locator('button[aria-label="Konto"]')).toBeHidden();
+  await expect(page.locator('button[aria-label$="Konto"]')).toBeHidden();
 });

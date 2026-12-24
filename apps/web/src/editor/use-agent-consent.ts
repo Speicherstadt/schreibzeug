@@ -7,6 +7,8 @@ export type Consent = "unasked" | "asking" | "allowed" | "stopped" | "declined";
 export const useAgentConsent = () => {
   const [consent, setConsent] = useState<Consent>("unasked");
   const consentRef = useRef<Consent>("unasked");
+  /** Zählt die Entscheidungen: Was vor „Anhalten“ oder währenddessen kam, läuft auch nach „Wieder zulassen“ nicht. */
+  const decisions = useRef(0);
   /** Die wievielte Rückfrage gerade gestellt ist, und welche davon zu sehen ist. */
   const asked = useRef(0);
   const [question, setQuestion] = useState(0);
@@ -14,6 +16,7 @@ export const useAgentConsent = () => {
 
   const decide = useCallback((next: Consent) => {
     consentRef.current = next;
+    decisions.current += 1;
     setConsent(next);
     if (next === "asking") {
       asked.current += 1;
@@ -54,5 +57,5 @@ export const useAgentConsent = () => {
     if (consentRef.current === "asking" && question === asked.current) decide(choice);
   };
 
-  return { consent, consentRef, question, decide, answer, answered };
+  return { consent, consentRef, decisions, question, decide, answer, answered };
 };
