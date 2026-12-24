@@ -253,6 +253,184 @@ test("an engine that fails meanwhile takes nothing of it, and other fields go on
   await expect(page.getByLabel("Suchen", { exact: true }).first()).toHaveValue("xyz");
 });
 
+test("an engine that fails while it takes what waited says so and takes no more", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben } = await openTogether(page, browser, testInfo);
+  const release = await blockEngine(page, ben);
+  await (await engineFrame(page)).evaluate(() => {
+    type Logic = { AddToParagraph: (item: unknown) => void };
+    const { editor } = window as unknown as { editor: { WordControl: { m_oLogicDocument: Logic } } };
+    editor.WordControl.m_oLogicDocument.AddToParagraph = () => {
+      throw new Error("Absichtlicher Fehler (E2E)");
+    };
+  });
+  await page.keyboard.type("ab");
+  release();
+  // Wie nach jedem Ausfall: nur noch ansehen (common/apiBase.js sendUnhandledError).
+  await expect
+    .poll(async () =>
+      (await engineFrame(page)).evaluate(
+        () => (window as unknown as { Asc: { editor: { isViewMode: boolean } } }).Asc.editor.isViewMode,
+      ),
+    )
+    .toBe(true);
+});
+
+test("searching waits for what was typed before and replaces no match with it", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben } = await openTogether(page, browser, testInfo);
+  const release = await blockEngine(page, ben);
+  await page.keyboard.type("ab");
+  await page.keyboard.press("Control+f");
+  await page.keyboard.type("Schreibzeug");
+  // Die Suche läuft kurz nach dem letzten Zeichen los (search-bar.tsx).
+  await page.waitForTimeout(1000);
+  release();
+  await expectText(page, ben, ["abHallo Schreibzeug"]);
+  await expect(page.getByText("1 von 1", { exact: true })).toBeVisible();
+});
+
+test("cutting deletes nothing once the person has gone on to another field", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben } = await openTogether(page, browser, testInfo);
+  const release = await blockEngine(page, ben);
+  await page.keyboard.type("ab");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Control+x");
+  await page.keyboard.press("Control+f");
+  release();
+  await expectText(page, ben, ["abHallo Schreibzeug"]);
+});
+
+test("words of an input method begun before the changes stay whole and in order", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben } = await openTogether(page, browser, testInfo);
+  const input = await page.context().newCDPSession(page);
+  await input.send("Input.imeSetComposition", { text: "n", selectionStart: 1, selectionEnd: 1 });
+  await expect.poll(async () => (await paragraphs(page))[0]).toBe("nHallo Schreibzeug");
+  const release = await blockEngine(page, ben);
+  await input.send("Input.insertText", { text: "你" });
+  await page.keyboard.press("Enter");
+  await input.send("Input.imeSetComposition", { text: "h", selectionStart: 1, selectionEnd: 1 });
+  await input.send("Input.insertText", { text: "好" });
+  await page.keyboard.type("cd");
+  release();
+  await expectText(page, ben, ["你", "好cdHallo Schreibzeug"]);
+});
+
+test("a word composed while what waited before it is handed over is kept", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben } = await openTogether(page, browser, testInfo);
+  const input = await page.context().newCDPSession(page);
+  const release = await blockEngine(page, ben);
+  await page.keyboard.type("a");
+  // Enter leert das Eingabefeld der Engine; es darf erst kommen, wenn das Wort daraus gelesen ist.
+  await page.keyboard.press("Enter");
+  await input.send("Input.imeSetComposition", { text: "n", selectionStart: 1, selectionEnd: 1 });
+  release();
+  await expect.poll(() => isBlocked(page), { intervals: [50] }).toBe(false);
+  await input.send("Input.insertText", { text: "你" });
+  await page.keyboard.type("b");
+  await expectText(page, ben, ["a", "你bHallo Schreibzeug"]);
+});
+
+test("pasting what was cut just before pastes that, not what the clipboard held", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { ben } = await openTogether(page, browser, testInfo);
+  await page.evaluate(() => navigator.clipboard.writeText("[alt]"));
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await page.keyboard.press("Control+Home");
+  const release = await blockEngine(page, ben);
+  await page.keyboard.type("ab");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Control+x");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Control+v");
+  release();
+  await expectText(page, ben, ["baHallo Schreibzeug"]);
+});
+
+test("text typed right after undoing a saved change is kept", async ({ page, browser }, testInfo) => {
+  await slowRelay(page);
+  const { ben } = await openTogether(page, browser, testInfo);
+  await page.keyboard.type("abc");
+  await expectText(page, ben, ["abcHallo Schreibzeug"]);
+  // Erst wenn die Änderung gespeichert ist, muss die Engine für „Rückgängig“ das Relay fragen.
+  await page.waitForTimeout(3000);
+  await page.keyboard.press("Control+z");
+  await page.keyboard.type("xyz", { delay: 60 });
+  // Wie viel von „abc“ ein Schritt zurücknimmt, bestimmt die Engine.
+  await expect
+    .poll(async () => (await paragraphs(page))[0], { timeout: 10_000 })
+    .toMatch(/^(ab?)?xyzHallo Schreibzeug$/);
+});
+
+/** Hält Antworten des Relays an diese Seite je nach Art zurück, bis `release` sie freigibt. */
+const holdAnswers = async (page: Page) => {
+  const held = new Map<string, (() => void)[]>();
+  const seen: string[] = [];
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      const { type } = JSON.parse(String(message)) as { type: string };
+      seen.push(type);
+      const waiting = held.get(type);
+      if (waiting) waiting.push(() => socket.send(message));
+      else socket.send(message);
+    });
+  });
+  return {
+    hold: (type: string) => held.set(type, []),
+    waiting: (type: string) => held.get(type)?.length ?? 0,
+    release: (type: string) => {
+      const messages = held.get(type) ?? [];
+      held.delete(type);
+      for (const send of messages) send();
+    },
+    seen: (type: string) => seen.filter((each) => each === type).length,
+  };
+};
+
+test("text after Enter waits for the lock although others' changes arrive before it", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay = await holdAnswers(page);
+  const { ben } = await openTogether(page, browser, testInfo);
+  await ben.keyboard.type("B");
+  await expect.poll(async () => (await paragraphs(page)).at(-1)).toMatch(/B$/);
+  // Annas Engine will speichern; solange fragt sie nach keiner Sperre und übernimmt nichts von Ben.
+  relay.hold("saveLock");
+  relay.hold("getLock");
+  await page.keyboard.type("a");
+  await expect.poll(() => relay.waiting("saveLock")).toBe(1);
+  const before = relay.seen("saveChanges");
+  await ben.keyboard.type("C");
+  await expect.poll(() => relay.seen("saveChanges")).toBeGreaterThan(before);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("xy");
+  // Jetzt übernimmt sie Bens Zeichen, speichert und fragt; auf die Antwort wartet sie noch.
+  relay.release("saveLock");
+  await expect.poll(async () => (await paragraphs(page)).at(-1)).toMatch(/BC$/);
+  await expect.poll(() => relay.waiting("getLock")).toBeGreaterThan(0);
+  await page.keyboard.type("z");
+  relay.release("getLock");
+  await expectText(page, ben, ["a", "xyzHallo Schreibzeug"]);
+});
+
 /** Der Text des Textfelds, in dem jemand schreibt (slide GetTargetDocContent); nur für Tests. */
 const textBox = async (page: Page): Promise<string | null> =>
   (await engineFrame(page)).evaluate(() => {
