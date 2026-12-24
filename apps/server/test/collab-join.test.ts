@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createHub, type FileAccess } from "../src/collab/hub";
 import { JOIN_WAIT_MS } from "../src/collab/joining";
 import { ENGINE_CLOSE, SOCKET_CLOSE } from "../src/collab/limits";
+import { RESTORE_CODE } from "../src/collab/session";
 
 /*
  * Wer als Zweiter dazukommt, wartet, bis der Erste umgestellt hat (DocsCoServer.js endAuth,
@@ -166,6 +167,11 @@ describe("wer als Zweiter dazukommt", () => {
     expect(logOf(ben.heard)).toEqual(['"a1"']);
     hub.message(anna.id, switched(0));
     expect(hub.session(FILE)?.changes).toHaveLength(1);
+    // Ihre Engine verbindet sich nach dem `drop` neu, bearbeitet aber nichts mehr: Käme sie zurück in
+    // die Sitzung, wartete der Nächste wieder vergeblich auf sie.
+    const back = await join("anna", { sessionId: anna.id, lastOtherSaveTime: Date.now() });
+    expect(last(back.heard, "error")).toMatchObject({ code: RESTORE_CODE });
+    expect(hub.session(FILE)?.participants.map(({ id }) => id)).toEqual(["ben2"]);
   });
 
   it("lässt den Ersten weiterarbeiten, wenn der Wartende geht", async () => {

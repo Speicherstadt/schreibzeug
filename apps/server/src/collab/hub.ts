@@ -1,10 +1,12 @@
 import type { SessionSave } from "@schreibzeug/files-api";
 import { CHANGING, withUser } from "./incoming";
+import { createJoinWaits } from "./joining";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
 import { accepts, endedOf, isOld, restoreLoaded, startAfter } from "./restart";
 import { forOutsider } from "./saved-log";
 import {
+  admitWaiting,
   disconnect,
   hasUnsavedChanges,
   type Incoming,
@@ -12,7 +14,9 @@ import {
   markSaved,
   type Outgoing,
   receive,
+  revokeId,
   type Session,
+  type Step,
   sessionMessage,
 } from "./session";
 
@@ -63,8 +67,9 @@ const unrefTimer = (run: () => void, ms: number) => {
  */
 const telling = (session: Session | undefined, from: string) => {
   const joined = new Set(session?.participants.map(({ connectionId }) => connectionId));
-  return ({ to, message }: Outgoing, id: string, send: Send): void => {
-    if (to === "self" ? id !== from : to === "others" && id === from) return;
+  return (next: Outgoing, id: string, send: Send): void => {
+    const { to, message } = next;
+    if (to === "one" ? id !== next.id : to === "self" ? id !== from : to === "others" && id === from) return;
     const heard = to === "self" || joined.has(id) ? message : forOutsider(message);
     if (heard) send(heard);
   };
@@ -81,6 +86,9 @@ type Connection = { fileId: string; user: HubUser; viewer: boolean; send: Send; 
  */
 const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
   session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
+
+/** Warum eine Engine gehen muss, auf die jemand vergeblich gewartet hat (joining.ts). */
+export const NO_ANSWER = "Someone else opened the document and this editor did not answer. Reload it.";
 
 /** Warum eine Engine gehen muss, deren Änderung nicht mitgeschrieben werden konnte (journal.ts). */
 export const NOT_RECORDED = "The change could not be stored on the server. Download the document.";
@@ -127,14 +135,10 @@ export const createHub = ({
     for (const next of out) for (const [id, { send }] of membersOf(fileId)) tell(next, id, send);
   };
 
-  const apply = (
-    fileId: string,
-    from: string,
-    step: (session: Session) => { session: Session; out: Outgoing[] },
-  ) => {
+  const apply = (fileId: string, from: string, step: (session: Session) => Step | null) => {
     const session = sessions.get(fileId);
-    if (!session) return;
-    const result = step(session);
+    const result = session && step(session);
+    if (!session || !result) return;
     // Nicht mitgeschrieben: Die Engine geht, wie bei vollem Protokoll, mit ihrer Kopie zum Herunterladen.
     if (!accepts(journal, session, result.session, storedAt.get(fileId) ?? session.baseVersion)) {
       connections.get(from)?.send(dropMessage(ENGINE_CLOSE.drop, NOT_RECORDED));
@@ -142,6 +146,9 @@ export const createHub = ({
     }
     sessions.set(fileId, result.session);
     deliver(fileId, from, result.out);
+    followWaiting(fileId, result.session.waitingFor);
+    // Ein eigener Schritt: Was eben an die anderen ging, haben die Neuen mit dem Protokoll.
+    apply(fileId, "", (current) => admitWaiting(current, now()));
   };
 
   /** How many saves of each file's session are under way (`begin` to `stored` or `abandon`). */
@@ -239,6 +246,11 @@ export const createHub = ({
     leave(connectionId);
     connection.close(socketCode, reason);
   };
+
+  const followWaiting = createJoinWaits(setTimer, (fileId, id) => {
+    apply(fileId, "", (session) => revokeId(session, id));
+    eject(id, ENGINE_CLOSE.drop, SOCKET_CLOSE.noAnswer, NO_ANSWER);
+  });
 
   /** Sends away the connections whose sign-in ended (sdkjs shows "session expired"). */
   const signOut = (which: (connection: Connection) => boolean) => {

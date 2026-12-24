@@ -30,6 +30,25 @@ Everyone opens the same bytes and applies the same changes in the same order, so
 all copies match. A PDF takes the same path, without the conversion: the engine opens
 the PDF itself, and saving writes the changes into it ([PDFs](pdf.md#together)).
 
+### Waiting for the first editor { #waiting-for-the-first-editor }
+
+Whoever edits alone takes back an undo by cutting the log, and the engine sends that only up to two
+seconds later ([Undo after a save](#undo-after-a-save)). Someone who got the log before that would
+keep the undone change in their copy. So the second editor waits, as with DocsCoServer
+(`DocsCoServer.js` `endAuth`, `checkEndAuthLock`): the relay answers their `auth` with `waitAuth`
+and tells the first editor with `connectState` (`waitAuth: true`). That engine switches to
+co-editing (`common/apiBase.js` `_unlockDocument`), cuts what it still has to take back, and says so
+with `unlock` in `unLockDocument` or at the end of a `saveChanges`. Only then does everyone waiting
+get the log (`src/collab/joining.ts`).
+
+- Nobody waits if the last change in the log is not the first editor's: then there is nothing to take
+  back. DocsCoServer always waits. Viewers, reconnecting editors and anyone who joins two or more
+  editors do not wait either.
+- An engine that is there answers within milliseconds. If the first editor leaves, or does not answer
+  within ten seconds (`JOIN_WAIT_MS`), the others get in. One that did not answer, on a sleeping
+  computer for example, is sent away with `drop` and code 4408: a later answer would cut changes the
+  others already have. It cannot restore its session and has to open the document again.
+
 ## The engine side { #the-engine-side }
 
 `sdkjs` talks to the Document Server over socket.io (`common/docscoapi.js`). It takes the
@@ -59,7 +78,7 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | From the engine | The relay answers |
 |---|---|
 | (connection) | `license`: a valid license with editing rights. |
-| `auth` | to the sender `authChanges` (the change log), `auth` (session ID, participants, locks, the user's index) and `documentOpen`; to the others `connectState`. |
+| `auth` | to the sender `authChanges` (the change log), `auth` (session ID, participants, locks, the user's index) and `documentOpen`; to the others `connectState`. A second editor may first get `waitAuth` ([Waiting for the first editor](#waiting-for-the-first-editor)). |
 | `auth` with `sessionId` | a reconnection, see below. |
 | `isSaveLock` | `saveLock: false`: the engine may send. |
 | `saveChanges` | to the others `saveChanges` with the new changes; to the sender `unSaveLock` (or `savePartChanges` for part of a longer save). `deleteIndex` cuts the log there first: the engine takes back changes it has already sent, after an undo, or sends them again after a reconnect. See [Undo after a save](#undo-after-a-save). |
@@ -105,7 +124,8 @@ and the socket closes with 4401.
 The hub (`hub.ts`) keeps one session per file in memory, writes its log to the database
 ([Restarting the server](#restarting-the-server)) and delivers the answers; `routes.ts`
 does the WebSocket upgrade with Hono on Bun. Malformed messages close the socket with code
-4400, an unknown file with 4404, lost access with 4403, an ended sign-in with 4401
+4400, an unknown file with 4404, lost access with 4403, an ended sign-in with 4401, an editor
+someone waited for in vain with 4408
 (`src/collab/limits.ts` `SOCKET_CLOSE`).
 
 ## The names over the cursors { #names-over-the-cursors }
@@ -276,10 +296,6 @@ An editor loaded before the relay counted cuts sends no `cuts` and skips a messa
 count by their length, and until it is reloaded, it may save again and again after an undo, or in a
 spreadsheet not at all.
 
-One case is open: whoever joins in the second between an undo and the engine sending it gets the log
-with the change in it and keeps it in their copy, because the relay does not make them wait
-(DocsCoServer does, `waitAuth`). Their next save brings the undone change back.
-
 ## Restarting the server { #restarting-the-server }
 
 The relay writes every change to a session's log into the database before it takes it, in one
@@ -323,7 +339,7 @@ sessions in memory only.
 locks, `collab-limits.test.ts` the log's upper limit and the end of idle sessions,
 `collab-revocation.test.ts` the closing of sockets when access or the sign-in ends,
 `collab-session-key.test.ts` the key that tells a session's saves from another's,
-`collab-undo.test.ts` a log cut by an undo,
+`collab-undo.test.ts` a log cut by an undo, `collab-join.test.ts` waiting for the first editor,
 `collab-journal.test.ts` the log across a restart (restore, two tabs, cleaning up, the upper
 limit), `collab-journal-absturz.test.ts` a failed write, a hard stop while writing and a backup
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,

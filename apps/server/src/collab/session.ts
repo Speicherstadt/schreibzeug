@@ -8,6 +8,7 @@
  * `_onServerMessage`, server DocService/sources/DocsCoServer.js); docs/collaboration.md lists them.
  */
 import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
+import { hasSwitched, type Waiting, waitsFor } from "./joining";
 import { dropMessage, ENGINE_CLOSE, withinLimits } from "./limits";
 import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "./locks";
 import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
@@ -55,6 +56,9 @@ export type Session = {
   /** Which editor the session's document is in (locks.ts EDITOR_TYPE), from the first `auth`. */
   editorType: number;
   participants: Participant[];
+  /** Wer dazukommt, bevor der einzige Bearbeiter umgestellt hat (joining.ts), und auf wen er wartet. */
+  waiting: Waiting<Participant>[];
+  waitingFor: string | null;
   nextIndexUser: number;
   /** What a stored version holds of the log (saved-log.ts). */
   savedIndex: number;
@@ -66,8 +70,9 @@ export type Session = {
   issued: Issued[];
 };
 
-export type Recipient = { to: "self" } | { to: "others" } | { to: "all" };
-export type Outgoing = Recipient & { message: Record<string, unknown> };
+export type Recipient = { to: "self" } | { to: "others" } | { to: "all" } | { to: "one"; id: string };
+type Message = Record<string, unknown>;
+export type Outgoing = Recipient & { message: Message };
 export type Step = { session: Session; out: Outgoing[] };
 
 /** What a connection sent: sdkjs messages are objects with a `type`. */
@@ -81,6 +86,8 @@ export const createSession = (fileId: string, baseVersion: number, key: string):
   locks: {},
   editorType: EDITOR_TYPE.document,
   participants: [],
+  waiting: [],
+  waitingFor: null,
   nextIndexUser: 1,
   savedIndex: 0,
   cuts: 0,
@@ -136,11 +143,12 @@ export const licenseMessage = (): Record<string, unknown> => ({
 const participantOf = (session: Session, connectionId: string) =>
   session.participants.find((participant) => participant.connectionId === connectionId);
 
-const connectState = (session: Session, now: number): Record<string, unknown> => ({
+/** Wer da ist, auch wer noch wartet: Sonst sähe der Erste ihn wieder gehen und stellte nicht um. */
+const connectState = (session: Session, now: number, waitAuth = false): Record<string, unknown> => ({
   type: "connectState",
   participantsTimestamp: now,
-  participants: session.participants,
-  waitAuth: false,
+  participants: [...session.participants, ...session.waiting.map(({ participant }) => participant)],
+  waitAuth,
 });
 
 type AuthUser = { id?: unknown; username?: unknown };
@@ -236,10 +244,9 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
 };
 
 /**
- * A connection authenticates: it becomes a participant and gets everything it needs to catch up,
- * in DocsCoServer's order: the changes so far (`authChanges`), the session (`auth`), and the file
- * to open (`documentOpen`), whose URL is the one the client put in its own open command, so each
- * client opens the base version it converted itself.
+ * Wer sich zum ersten Mal anmeldet, bekommt einen Platz mit eigenem Index. Kann der einzige Bearbeiter
+ * noch etwas zurücknehmen, wartet er, bis dessen Engine umgestellt hat, wie bei DocsCoServer
+ * (`endAuth`); sonst kommt er gleich hinein.
  */
 export const authenticate = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   if (typeof data.sessionId === "string" && data.sessionId) return restore(session, connectionId, data, now);
@@ -253,41 +260,79 @@ export const authenticate = (session: Session, connectionId: string, data: Incom
     indexUser,
     view: isViewer(data),
   };
+  const openCmd = data.openCmd as { url?: unknown } | undefined;
+  const url = typeof openCmd?.url === "string" ? openCmd.url : null;
   const next: Session = {
     ...session,
     nextIndexUser: indexUser + 1,
-    issued: issue(session, { sessionId: connectionId, account: idOriginal, indexUser }),
-    participants: [...session.participants.filter((p) => p.connectionId !== connectionId), participant],
     // DocsCoServer keeps the editor type per connection; one file is always in one editor.
     editorType: typeof data.editorType === "number" ? data.editorType : session.editorType,
   };
-  const openCmd = data.openCmd as { url?: unknown } | undefined;
-  const out: Outgoing[] = [
-    self({ type: "authChanges", changes: session.changes }),
-    self({
-      type: "auth",
-      result: 1,
-      sessionId: connectionId,
-      sessionTimeConnect: now,
-      participants: next.participants,
-      locks: locksForAuth(session.locks, next.editorType),
-      indexUser,
-      licenseType: 3,
-      ...BUILD,
-    }),
-    others(connectState(next, now)),
-    self(savedMessage(next)),
-  ];
-  if (openCmd && typeof openCmd.url === "string") {
-    out.splice(
-      2,
-      0,
-      self({
-        type: "documentOpen",
-        data: { type: "open", status: "ok", data: { "Editor.bin": openCmd.url } },
-      }),
-    );
+  const waitingFor = waitsFor(session, participant);
+  if (waitingFor === null) {
+    const entry = { participant, url };
+    const seated = seat(next, [entry]);
+    const out = catchUp(seated, entry, now).map(self);
+    return { session: seated, out: [...out, others(connectState(seated, now)), self(savedMessage(seated))] };
   }
+  const waiting = { ...next, waitingFor, waiting: [...next.waiting, { participant, url }] };
+  // Nur der erste Wartende sagt `waitAuth: true`: Ein zweites beantwortet die Engine sofort und ohne
+  // `deleteIndex`, auch wenn ihre erste Antwort noch aussteht (docscoapi.js _onStartCoAuthoring).
+  const first = session.waitingFor === null;
+  return { session: waiting, out: [self({ type: "waitAuth" }), others(connectState(waiting, now, first))] };
+};
+
+/** Macht aus allen in `entries` Teilnehmer, mit der Kennung, mit der sie wiederkommen können. */
+const seat = (session: Session, entries: readonly Waiting<Participant>[]): Session =>
+  entries.reduce(
+    (seated, { participant }) => ({
+      ...seated,
+      issued: issue(seated, {
+        sessionId: participant.connectionId,
+        account: participant.idOriginal,
+        indexUser: participant.indexUser,
+      }),
+      participants: [
+        ...seated.participants.filter(({ connectionId }) => connectionId !== participant.connectionId),
+        participant,
+      ],
+    }),
+    session,
+  );
+
+/**
+ * What a new participant needs to catch up, in DocsCoServer's order: the changes so far
+ * (`authChanges`), the session (`auth`), and the file to open (`documentOpen`), whose URL is the one
+ * the client put in its own open command, so each client opens the base version it converted itself.
+ */
+const catchUp = (session: Session, { participant, url }: Waiting<Participant>, now: number): Message[] => [
+  { type: "authChanges", changes: session.changes },
+  {
+    type: "auth",
+    result: 1,
+    sessionId: participant.connectionId,
+    sessionTimeConnect: now,
+    participants: session.participants,
+    locks: locksForAuth(session.locks, session.editorType),
+    indexUser: participant.indexUser,
+    licenseType: 3,
+    ...BUILD,
+  },
+  ...(url === null
+    ? []
+    : [{ type: "documentOpen", data: { type: "open", status: "ok", data: { "Editor.bin": url } } }]),
+];
+
+/** Lässt alle hinein, die nicht mehr warten müssen; null, wenn es niemanden gibt. */
+export const admitWaiting = (session: Session, now: number): Step | null => {
+  if (session.waitingFor !== null || session.waiting.length === 0) return null;
+  const next = seat({ ...session, waiting: [] }, session.waiting);
+  // Von den Neuen wissen die anderen schon, seit sie warten (`connectState`).
+  const out = session.waiting.flatMap((entry) =>
+    [...catchUp(next, entry, now), savedMessage(next)].map(
+      (message): Outgoing => ({ to: "one", id: entry.participant.connectionId, message }),
+    ),
+  );
   return { session: next, out };
 };
 
@@ -429,15 +474,26 @@ export const cursor = (session: Session, connectionId: string, data: Incoming, n
   };
 };
 
-/** A connection is gone: its locks are freed and the others see it leave. */
+/** Eine Kennung verfällt: Wer damit zurückkommt, muss das Dokument neu öffnen (`restore`). */
+export const revokeId = (session: Session, connectionId: string): Step => ({
+  session: { ...session, issued: session.issued.filter(({ sessionId }) => sessionId !== connectionId) },
+  out: [],
+});
+
+/** A connection is gone: its locks are freed, the others see it leave, and nobody waits for it. */
 export const disconnect = (session: Session, connectionId: string, now: number): Step => {
   const participant = participantOf(session, connectionId);
-  if (!participant) return { session, out: [] };
-  const { locks, released } = releaseLocksOf(session, participant.id, now);
-  const next = {
+  const waiting = session.waiting.filter((entry) => entry.participant.connectionId !== connectionId);
+  if (!participant && waiting.length === session.waiting.length) return { session, out: [] };
+  const { locks, released } = participant
+    ? releaseLocksOf(session, participant.id, now)
+    : { locks: session.locks, released: [] };
+  const next: Session = {
     ...session,
     locks,
     participants: session.participants.filter((p) => p.connectionId !== connectionId),
+    waiting,
+    waitingFor: waiting.length === 0 || session.waitingFor === connectionId ? null : session.waitingFor,
   };
   const out: Outgoing[] = [others(connectState(next, now))];
   if (released.length) out.unshift(others({ type: "releaseLock", locks: released }));
@@ -465,8 +521,16 @@ export const answerRpc = (session: Session, data: Incoming): Step => {
   return { session, out: [self({ type: "rpc", responseKey: data.responseKey, data: answer })] };
 };
 
-/** Every message from a client, by type; types the relay does not need are ignored. */
+/** Every message from a client; the first editor's answer ends the wait for it (joining.ts). */
 export const receive = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
+  const step = answer(session, connectionId, data, now);
+  return session.waitingFor === connectionId && hasSwitched(data)
+    ? { ...step, session: { ...step.session, waitingFor: null } }
+    : step;
+};
+
+/** By type; types the relay does not need are ignored. */
+const answer = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   switch (data.type) {
     case "auth":
       return authenticate(session, connectionId, data, now);
