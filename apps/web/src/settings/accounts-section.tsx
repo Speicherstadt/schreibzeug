@@ -105,10 +105,10 @@ const useFocusKept = (section: RefObject<HTMLElement | null>) => {
   };
 };
 
-const Failure = ({ error }: { error: Error | null }) =>
-  error && (
+const Failure = ({ text }: { text: string | undefined }) =>
+  text && (
     <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-      {messageOf(error)}
+      {text}
     </p>
   );
 
@@ -210,10 +210,10 @@ export const AccountsSection = () => {
       <p role="status" className="m-0 break-words text-sm">
         {said}
       </p>
-      <Failure error={run.error} />
-      <Failure error={list.error} />
+      <Failure text={run.error ? messageOf(run.error) : undefined} />
+      <Failure text={list.error ? messageOf(list.error) : undefined} />
       {/* Solange der Dialog offen ist, steht der Fehler darin. */}
-      <Failure error={deleting ? null : remove.error} />
+      <Failure text={deleting ? undefined : remove.failure} />
       {link && <LinkBox name={link.name} link={link.link} onClose={() => closeLink(link.email)} />}
       {list.isPending && (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_loading()}</p>

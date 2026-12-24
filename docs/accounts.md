@@ -241,6 +241,10 @@ files that stay, transferred or other people's, say “Deleted account”
 (`src/accounts/delete.ts`): if a step fails, nothing has changed. There is no way back but a
 [backup](installation.md#backups), and backups made before still hold everything.
 
+Without a network, deleting fails at once, and the app does not send the request later on its own. If no
+answer comes back, the account may be gone all the same; the message says so, and reloading the page shows
+it.
+
 Deleting does not keep the person out. Whoever signs in through Kontext again, or for whom Kontext
 sends a token, gets a new account: empty, not admin, and with none of the old shares, only what is shared
 with their address from then on or was still waiting for it. Where [sign-up](#sign-up) is open, a new

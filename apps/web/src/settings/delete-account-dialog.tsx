@@ -2,7 +2,7 @@ import type { AccountContents, DeleteAccount, ManagedAccount } from "@schreibzeu
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
 import { accountKeys } from "../api/accounts";
-import { messageOf } from "../api/client";
+import { isApiFailure, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { ConfirmDialog } from "../ui/confirm-dialog";
@@ -148,6 +148,10 @@ const consequenceOf = (email: string, self: boolean, provider: string | undefine
 
 const DELETE_KEY = ["admin", "account-delete"];
 
+/** Ohne Antwort kann es doch geschehen sein: Die Meldung lässt das offen und sagt, woran man es sieht. */
+const failureOf = (error: Error, name: string | undefined): string =>
+  isApiFailure(error) ? messageOf(error) : m.delete_account_dialog_no_answer({ name: name ?? "" });
+
 /**
  * Löscht ein Konto. Der Aufruf gehört der Seite, nicht dem Dialog: Wer ihn vor der Antwort schließt,
  * erfährt sonst nicht, dass es gescheitert ist. Danach zählt der Dialog neu, denn es können andere
@@ -157,9 +161,12 @@ const DELETE_KEY = ["admin", "account-delete"];
 export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => Promise<void> | void) => {
   const { accounts } = useFiles();
   const queryClient = useQueryClient();
-  const { mutate, error, reset } = useMutation({
+  const { mutate, error, variables, reset } = useMutation({
     mutationKey: DELETE_KEY,
     mutationFn: ({ entry, files }: Request) => accounts.remove(entry.id, files),
+    // Ohne Netz gleich scheitern: Sonst wartet die Mutation, und gelöscht würde von selbst, sobald das Netz
+    // wieder da ist, auch nach dem Schließen des Dialogs (TanStack Query, Network Mode).
+    networkMode: "always",
     onSuccess: (_value, { entry }) => onDeleted(entry),
     // Ohne darauf zu warten: Der Fehler steht gleich da, und bestätigen geht erst mit den neuen Zahlen. Gibt
     // es das Konto nicht mehr, versucht die Zählung es sonst erst noch sieben Sekunden lang.
@@ -180,7 +187,8 @@ export const useDeleteAccount = (onDeleted: (entry: ManagedAccount) => Promise<v
   const forget = () => {
     if (!isRunning()) reset();
   };
-  return { start, forget, error, isPending };
+  const failure = error ? failureOf(error, variables?.entry.name) : undefined;
+  return { start, forget, failure, isPending };
 };
 
 /**
@@ -207,7 +215,7 @@ export const DeleteAccountDialog = ({
   const plan = wanted && { ...wanted, to: recipients.some(({ id }) => id === wanted.to) ? wanted.to : "" };
   const contents = useQuery({ ...accounts.contents(plan?.entry.id ?? ""), enabled: plan !== null });
   const files = plan && requestOf(plan, contents.data);
-  const error = remove.error ?? contents.error;
+  const failure = remove.failure ?? (contents.error ? messageOf(contents.error) : undefined);
   /** Ein gelesener Fehler geht mit; auf der Seite steht nur, was erst nach dem Schließen scheitert. */
   const change = (next: DeletePlan | null) => {
     remove.forget();
@@ -224,7 +232,7 @@ export const DeleteAccountDialog = ({
       }
       wide
       ready={files !== null && !remove.isPending && !contents.isFetching}
-      failure={error ? messageOf(error) : undefined}
+      failure={failure}
       pending={remove.isPending ? m.delete_account_dialog_pending() : ""}
       onCancel={() => change(null)}
       onConfirm={() => plan && files && remove.start({ entry: plan.entry, files })}
