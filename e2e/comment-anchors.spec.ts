@@ -7,6 +7,7 @@ import {
   createDocument,
   expectEditorReady,
   insertImageFromMenu,
+  openAs,
   openDocument,
   openFileId,
   openOwnFolder,
@@ -24,25 +25,35 @@ import { solidPng } from "./png";
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-/** hello.docx mit einem leeren Absatz am Anfang, den Lena in einem anderen Programm kommentiert hat. */
-const withForeignComment = (): Buffer => {
+type Files = Record<string, Uint8Array>;
+const edit = (files: Files, name: string, change: (xml: string) => string) => {
+  files[name] = strToU8(change(strFromU8(files[name] as Uint8Array)));
+};
+
+/** hello.docx mit `block` am Anfang. */
+const helloWith = (block: string): Files => {
   const files = unzipSync(readFileSync(join(import.meta.dirname, "../test-files/hello.docx")));
-  const edit = (name: string, change: (xml: string) => string) => {
-    files[name] = strToU8(change(strFromU8(files[name] as Uint8Array)));
-  };
-  edit("word/document.xml", (xml) =>
-    xml.replace(
-      "<w:body>",
-      '<w:body><w:p><w:commentRangeStart w:id="0"/><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:p>',
-    ),
+  edit(files, "word/document.xml", (xml) => xml.replace("<w:body>", `<w:body>${block}`));
+  return files;
+};
+
+const FORMULA =
+  '<w:p><m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>a</m:t></m:r></m:oMath></w:p>';
+const CONTENT_CONTROL =
+  '<w:sdt><w:sdtPr><w:id w:val="78"/></w:sdtPr><w:sdtContent><w:p/></w:sdtContent></w:sdt>';
+
+/** hello.docx mit einem leeren Absatz am Anfang, den Lena in einem anderen Programm kommentiert hat. */
+const withForeignComment = (): Files => {
+  const files = helloWith(
+    '<w:p><w:commentRangeStart w:id="0"/><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:p>',
   );
-  edit("[Content_Types].xml", (xml) =>
+  edit(files, "[Content_Types].xml", (xml) =>
     xml.replace(
       "</Types>",
       '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/></Types>',
     ),
   );
-  edit("word/_rels/document.xml.rels", (xml) =>
+  edit(files, "word/_rels/document.xml.rels", (xml) =>
     xml.replace(
       "</Relationships>",
       `<Relationship Id="rId9" Type="${RELATIONSHIPS}/comments" Target="comments.xml"/></Relationships>`,
@@ -51,7 +62,7 @@ const withForeignComment = (): Buffer => {
   files["word/comments.xml"] = strToU8(
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:comments xmlns:w="${W}"><w:comment w:id="0" w:author="Lena" w:date="2026-10-01T10:00:00Z" w:initials="L"><w:p><w:r><w:t>Hier fehlt etwas</w:t></w:r></w:p></w:comment></w:comments>`,
   );
-  return Buffer.from(zipSync(files));
+  return files;
 };
 
 /** Je Kommentar und Antwort, ob sie eine Stelle im Text hat, und wie viele zum ganzen Dokument gehören. */
@@ -86,6 +97,23 @@ const openEmpty = async (page: Page, testInfo: TestInfo) => {
   return openFileId(page);
 };
 
+/** Öffnet die .docx aus `files`, den Cursor ganz am Anfang. */
+const openFiles = async (page: Page, testInfo: TestInfo, files: Files) => {
+  const path = testInfo.outputPath("lena.docx");
+  writeFileSync(path, zipSync(files));
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, path, "lena.docx");
+  await openDocument(page, "lena.docx", errors);
+  await toStart(page);
+  return openFileId(page);
+};
+const toStart = async (page: Page) => {
+  await page.bringToFront();
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await page.keyboard.press("Control+Home");
+};
+
 /** Kommentiert über das Menü, wo der Cursor steht. */
 const comment = async (page: Page, text: string) => {
   const before = await cards(page).count();
@@ -103,6 +131,13 @@ const PLACES: { place: string; go: (page: Page) => Promise<void> }[] = [
     go: (page) => insertImageFromMenu(page, solidPng(40, 20, [200, 30, 30])),
   },
   { place: "on a text box just put in", go: (page) => pick(page, "Einfügen", "Textfeld") },
+  {
+    place: "in an empty table cell",
+    go: async (page) => {
+      await pick(page, "Einfügen", "Tabelle …");
+      await page.getByRole("button", { name: "Tabelle 2 × 2" }).click();
+    },
+  },
 ];
 
 for (const { place, go } of PLACES)
@@ -115,6 +150,56 @@ for (const { place, go } of PLACES)
     await save(page);
     expect(await storedComments(page, fileId)).toEqual({ placed: [true, true], onDocument: 0 });
   });
+
+test("a new comment in a formula keeps its place", async ({ page }, testInfo) => {
+  const fileId = await openFiles(page, testInfo, helloWith(FORMULA));
+  await page.keyboard.press("ArrowRight");
+  await comment(page, "Hier");
+  await save(page);
+  expect(await storedComments(page, fileId)).toEqual({ placed: [true], onDocument: 0 });
+});
+
+// LibreOffice 24.2 öffnet die Datei nicht, wenn im Steuerelement nur Marken stehen oder ein Bild mit ihnen.
+for (const { place, go } of [
+  { place: "an empty content control", go: async () => {} },
+  {
+    place: "a picture in a content control",
+    go: (page: Page) => insertImageFromMenu(page, solidPng(40, 20, [200, 30, 30])),
+  },
+])
+  test(`a comment on ${place} stays with the whole document`, async ({ page }, testInfo) => {
+    const fileId = await openFiles(page, testInfo, helloWith(CONTENT_CONTROL));
+    await go(page);
+    await comment(page, "Hier fehlt der Name");
+    await save(page);
+    expect(await storedComments(page, fileId)).toEqual({ placed: [], onDocument: 1 });
+  });
+
+test("two people commenting in the same empty paragraph at once both keep their place", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.slow();
+  const fileId = await openFiles(page, testInfo, helloWith("<w:p/>"));
+  const ben = await openAs(browser, page.url(), testInfo);
+  await toStart(ben.page);
+  for (const [window, text] of [
+    [ben.page, "Von Ben"],
+    [page, "Von Anna"],
+  ] as const) {
+    await window.bringToFront();
+    await pick(window, "Einfügen", "Kommentar");
+    await window.getByRole("textbox", { name: "Kommentar zur Auswahl" }).fill(text);
+  }
+  await Promise.all(
+    [page, ben.page].map((window) =>
+      window.getByRole("button", { name: "Kommentieren", exact: true }).click(),
+    ),
+  );
+  for (const window of [page, ben.page]) await expect(cards(window)).toHaveCount(2, { timeout: 30_000 });
+  await save(page);
+  expect(await storedComments(page, fileId)).toEqual({ placed: [true, true], onDocument: 0 });
+});
 
 // Marken dort übergeht Word, und LibreOffice 24.2 öffnet die Datei mit ihnen nicht.
 test("a comment in an empty header stays with the whole document, also when answered", async ({
@@ -139,13 +224,7 @@ test("a comment in an empty header stays with the whole document, also when answ
 test("someone else's comment in an empty paragraph keeps its place when answered and resolved", async ({
   page,
 }, testInfo) => {
-  const path = testInfo.outputPath("lena.docx");
-  writeFileSync(path, withForeignComment());
-  const errors = collectErrors(page);
-  await openOwnFolder(page, testInfo);
-  await upload(page, path, "lena.docx");
-  await openDocument(page, "lena.docx", errors);
-  const fileId = openFileId(page);
+  const fileId = await openFiles(page, testInfo, withForeignComment());
   await page.getByRole("button", { name: "Kommentare" }).click();
   await cards(page).getByRole("textbox", { name: "Antworten" }).fill("Kommt noch");
   await page.keyboard.press("Control+Enter");

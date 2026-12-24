@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { addAtPlace, type CommentDocument } from "../src/comment-place";
 
 type Place = {
-  /** Ob das Element am Cursor einen Kommentar erlaubt, etwa ein Inhaltssteuerelement. */
-  isOpen?: boolean;
+  /** In einem Inhaltssteuerelement in der Zeile oder um ganze Absätze. */
+  control?: "inline" | "block";
   isDrawing?: boolean;
   /** Kopfzeile, Fußzeile oder Notiz. */
   isOutsideMainText?: boolean;
@@ -15,7 +15,7 @@ type Place = {
 
 /** Eine Stelle ohne Text; die Prüfung geht wie in der Engine vom Dokument bis zum Absatz. */
 const emptyPlace = ({
-  isOpen = true,
+  control,
   isDrawing = false,
   isOutsideMainText = false,
   isRefusedOutside = false,
@@ -23,13 +23,14 @@ const emptyPlace = ({
 }: Place) => {
   const selected = { as: isDrawing ? "object" : "nothing" };
   // Wie bei den Klassen der Engine steht die Methode am Prototyp.
-  const paragraph = Object.assign(Object.create({ CanAddComment: () => selected.as === "text" }), {
-    Content: [{ CanAddComment: () => isOpen }],
-    CurPos: { ContentPos: 0 },
-  });
+  const paragraph = Object.create({ CanAddComment: () => selected.as === "text" });
   const document: CommentDocument = {
     CanAddComment: () => !isRefusedOutside && selected.as !== "object" && paragraph.CanAddComment(),
     GetCurrentParagraph: () => paragraph,
+    GetSelectedElementsInfo: () => ({
+      GetInlineLevelSdt: () => (control === "inline" ? {} : null),
+      GetBlockLevelSdt: () => (control === "block" ? {} : null),
+    }),
     GetDocPosType: () => {
       if (isOutsideMainText) return 2;
       return selected.as === "object" ? 3 : 0;
@@ -54,7 +55,9 @@ describe("addAtPlace", () => {
   it.each<[string, Place, string]>([
     ["an empty paragraph", {}, "place"],
     ["a selected picture", { isDrawing: true }, "place"],
-    ["a locked content control", { isOpen: false }, "whole document"],
+    ["an empty content control in a line", { control: "inline" }, "whole document"],
+    ["an empty content control around paragraphs", { control: "block" }, "whole document"],
+    ["a picture in a content control", { control: "block", isDrawing: true }, "whole document"],
     ["a place the engine refuses for another reason", { isRefusedOutside: true }, "whole document"],
     ["an empty header, where other programs stumble over it", { isOutsideMainText: true }, "whole document"],
     ["a paragraph someone else has locked", { isLocked: true }, "whole document"],
