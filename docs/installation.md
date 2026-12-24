@@ -245,10 +245,10 @@ reach the server.
 Back up while the server runs, with the script in the image. It first copies the database
 consistently (SQLite's `VACUUM INTO`, including what is still in `schreibzeug.db-wal`), then exactly
 the blobs that copy refers to, and `auth-secret`. Should collection remove a blob in the meantime
-(its version was thinned out or its file deleted for good, [Files](files.md#versions)), it copies the database again. It writes
-into the data volume, so the volume needs room for a second copy of the data. Then archive the
-copy with a throwaway container, here into the current folder, and remove it from the volume. With
-Compose the volume is called `schreibzeug_schreibzeug-data` (the project name first):
+(its version was thinned out or its file deleted for good, [Files](files.md#versions)), it copies
+the database again. It writes into the data volume, so the volume needs room for a second copy of
+the data. Then archive the copy with a throwaway container, here into the current folder, and remove
+it from the volume. With Compose the volume is called `schreibzeug_schreibzeug-data` (the project name first):
 
 ```bash
 cd /opt/schreibzeug
