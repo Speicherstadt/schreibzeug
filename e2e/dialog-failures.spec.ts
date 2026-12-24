@@ -127,6 +127,24 @@ for (const { name, open } of DIALOGS)
     await expect(alert).toBeVisible();
   });
 
+test("the message goes when sharing works at the second try", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFolder(page, "Angebote");
+  const { dialog, field, send } = await (DIALOGS[3] as (typeof DIALOGS)[number]).open(page);
+  const answers = [
+    { status: 500, body: "" },
+    { status: 200, json: [] },
+  ];
+  await page.route("**/api/**/shares", (route) =>
+    route.request().method() === "GET" ? route.continue() : route.fulfill(answers.shift()),
+  );
+  await send.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await send.click();
+  await expect(field).toHaveValue("");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+});
+
 const expectBlamed = async ({ dialog, field, send }: Asked, typed: string, says: string) => {
   await field.fill(typed);
   await send.click();
