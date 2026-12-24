@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { makeP12 } from "@schreibzeug/pdf-sign/testing";
@@ -178,8 +178,9 @@ describe("the settings for signing", () => {
 });
 
 describe("starting the server", () => {
-  const start = async (env: Record<string, string>) => {
-    const child = Bun.spawn([process.execPath, resolve(import.meta.dirname, "../src/main.ts")], {
+  const command = [process.execPath, resolve(import.meta.dirname, "../src/main.ts")];
+  const start = async (env: Record<string, string>, run = command) => {
+    const child = Bun.spawn(run, {
       env: { ...process.env, NODE_ENV: "test", SCHREIBZEUG_DATA_DIR: dir, ...env },
       stdout: "pipe",
       stderr: "pipe",
@@ -204,5 +205,15 @@ describe("starting the server", () => {
     expect(code).toBe(1);
     expect(output).toContain("SCHREIBZEUG_SIGNING_PASSWORD");
     expect(output).not.toContain(PASSWORD);
+  }, 20_000);
+
+  it("starts again after a first start that broke off while it wrote its certificate", async () => {
+    // Höchstens ein Block je Datei (POSIX ulimit -f): Mitten im Zertifikat ist Schluss, wie bei voller Platte.
+    const cut = await start({ PORT: "39872" }, ["sh", "-c", 'ulimit -f 1; exec "$0" "$1"', ...command]);
+    expect(cut.code).toBe(1);
+    expect(cut.output).toContain("EFBIG");
+    expect(await errorOf()).toBe("");
+    // Vom ersten Versuch bleibt nichts liegen, auch kein Teil des Schlüssels.
+    expect(await readdir(dir)).toEqual([SIGNING_FILE]);
   }, 20_000);
 });
