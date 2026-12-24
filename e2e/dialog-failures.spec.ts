@@ -98,10 +98,43 @@ for (const { name, open } of DIALOGS)
     }
   });
 
+for (const { name, open } of DIALOGS)
+  test(`„${name}“ keeps its message in place until the second answer is there`, async ({
+    page,
+  }, testInfo) => {
+    // Auf dem Handy rutschte der Knopf sonst unter dem Finger weg, und ein Doppelklick traf neben den Dialog.
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Angebote");
+    const { dialog, send } = await open(page);
+    const held: Route[] = [];
+    await page.route("**/api/**", async (route) => {
+      if (route.request().method() === "GET") await route.continue();
+      else if (held.push(route) === 1) await route.fulfill({ status: 500, body: "" });
+    });
+    await send.click();
+    const alert = dialog.getByRole("alert");
+    await expect(alert).toBeVisible();
+    await send.scrollIntoViewIfNeeded();
+    const before = await send.boundingBox();
+    await send.click();
+    await expect.poll(() => held.length).toBe(2);
+    await expect(send).toBeDisabled();
+    await expect.soft(alert).toBeVisible({ timeout: 1_000 });
+    expect.soft(await send.boundingBox()).toEqual(before);
+    await held[1]?.fulfill({ status: 500, body: "" });
+    await expect(send).toBeEnabled();
+    await expect(alert).toBeVisible();
+  });
+
 const expectBlamed = async ({ dialog, field, send }: Asked, typed: string, says: string) => {
   await field.fill(typed);
   await send.click();
   await expect(dialog.getByRole("alert")).toHaveText(says);
+  // Auch hier steht beim zweiten Mal eine neue Meldung da, ob der Server ablehnt oder schon die Prüfung davor.
+  await dialog.getByRole("alert").evaluate((alert) => alert.setAttribute("data-heard", ""));
+  await send.click();
+  await expect.soft(dialog.locator('[role="alert"]:not([data-heard])'), typed).toHaveText(says);
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(field).toHaveAccessibleDescription(says);
   await expect(field).toHaveValue(typed);
