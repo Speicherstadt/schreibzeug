@@ -78,6 +78,36 @@ const Note = ({ children }: { children: string }) => (
   <li className="p-2 text-sm text-[var(--muted-foreground)]">{children}</li>
 );
 
+/** Das Ziel und der Weg nach oben; ohne `onUp` geht er gerade nicht, behält aber den Fokus. */
+const TargetRow = ({
+  id,
+  name,
+  top,
+  onUp,
+}: {
+  id: string;
+  name: string;
+  top: boolean;
+  onUp: (() => void) | undefined;
+}) => (
+  <div className="flex items-center gap-1 text-sm">
+    {!top && (
+      <Button
+        variant="ghost"
+        className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
+        aria-label={m.move_dialog_up()}
+        aria-disabled={!onUp || undefined}
+        onClick={onUp}
+      >
+        <ChevronLeft size={16} />
+      </Button>
+    )}
+    <span id={id} className="min-w-0 font-medium [overflow-wrap:anywhere]" data-testid="move-target">
+      {name}
+    </span>
+  </div>
+);
+
 /** Lädt der Ordner von selbst, geht „Noch einmal“: Lag der Fokus darauf, geht er an die Liste statt auf die Seite. */
 const useFocusAfterRetry = (list: RefObject<HTMLElement | null>, canRetry: boolean) =>
   useEffect(() => {
@@ -143,29 +173,13 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-1 text-sm">
-        {folderId !== null && (
-          <Button
-            variant="ghost"
-            className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
-            aria-label={m.move_dialog_up()}
-            // Ist unbekannt, was darüber liegt, bleibt nach einem Fehler der Weg ganz nach oben.
-            aria-disabled={move.isPending || !(above || unloaded) || undefined}
-            onClick={() => {
-              if (!move.isPending && (above || unloaded)) open(above ?? { id: null });
-            }}
-          >
-            <ChevronLeft size={16} />
-          </Button>
-        )}
-        <span
-          id={targetId}
-          className="min-w-0 font-medium [overflow-wrap:anywhere]"
-          data-testid="move-target"
-        >
-          {here ?? m.move_dialog_unknown_folder()}
-        </span>
-      </div>
+      <TargetRow
+        id={targetId}
+        name={here ?? m.move_dialog_unknown_folder()}
+        // Ist unbekannt, was darüber liegt, bleibt nach einem Fehler der Weg ganz nach oben.
+        onUp={!move.isPending && (above || unloaded) ? () => open(above ?? { id: null }) : undefined}
+        top={folderId === null}
+      />
       <ul
         ref={list}
         tabIndex={-1}

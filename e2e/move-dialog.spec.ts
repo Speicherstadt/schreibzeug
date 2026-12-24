@@ -495,7 +495,9 @@ test("restoring a version that ends after its dialog was closed leaves another d
   await expect(page.getByLabel("Neuer Name")).toHaveValue("halb getippt");
 });
 
-test("a known folder that loads again by itself leaves the focus on the button", async ({ page }, testInfo) => {
+test("a known folder that loads again by itself leaves the focus on the button", async ({
+  page,
+}, testInfo) => {
   await openDialog(page, testInfo);
   await press(page, "Ordner Ablage öffnen");
   await expect(here(page)).toBeEnabled();
