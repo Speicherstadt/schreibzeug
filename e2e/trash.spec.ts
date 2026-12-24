@@ -55,6 +55,35 @@ test.describe("trash", () => {
     await expect(page.getByRole("region", { name: "Papierkorb" })).toBeFocused();
   });
 
+  test("keeps the focus at the list when its last entry leaves", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Eins");
+    await page.getByRole("button", { name: "Aktionen für Eins" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "In den Papierkorb" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("node-table-empty")).toBeFocused();
+    await expect(page.getByTestId("node-table-empty")).toContainText("Dieser Ordner ist leer");
+
+    await page.getByRole("link", { name: "Papierkorb", exact: true }).click();
+    await page.getByRole("button", { name: "Eins endgültig löschen" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("node-table-empty")).toBeFocused();
+    await expect(page.getByTestId("node-table-empty")).toHaveText("Der Papierkorb ist leer.");
+
+    await page.getByRole("link", { name: "Meine Dateien", exact: true }).click();
+    await createFolder(page, "Zwei");
+    await rowAction(page, "Zwei", "In den Papierkorb");
+    await expect(row(page, "Zwei")).toHaveCount(0);
+    await page.getByRole("link", { name: "Papierkorb", exact: true }).click();
+    await page.getByRole("button", { name: "Zwei wiederherstellen" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("node-table-empty")).toBeFocused();
+    await expect(page.getByTestId("node-table-empty")).toHaveText("Der Papierkorb ist leer.");
+  });
+
   test("restores once, however often the button is pressed meanwhile", async ({ page }, testInfo) => {
     await openOwnFolder(page, testInfo);
     await createFolder(page, "Eins");
