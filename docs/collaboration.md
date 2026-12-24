@@ -66,6 +66,7 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text grants everything, spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
 | `unLockDocument` | discards changes from `deleteIndex` on; with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
 | `cursor` | the cursor to the others. |
+| `close` | the person takes no further part, as after a disconnect; the socket stays open. |
 | (the upload of a save) | `schreibzeug:saved` with the index the newest saved version holds, to everyone; see [Saving](#saving). |
 | (disconnect) | `connectState` to the others; the person's locks are released. |
 
@@ -155,8 +156,9 @@ the channel tells the engine that the reconnection failed. In both cases, and wh
 sends an engine away with `drop`, the engine stays in view mode for good
 (`common/apiBase.js` `setViewModeDisconnect`). Once nothing is left to save, the status line says that
 editing has ended and the page has to be reloaded; until then, or if the save is refused, it shows the
-unsaved changes or why they were not saved. An engine refused with 4004 leaves its socket open, but the
-relay sends it no more changes: its editor would count them as part of its copy when it saves. A session
+unsaved changes or why they were not saved. Such an engine leaves its socket open and signs off with
+`close`; the relay sends it no more changes, because its editor would count them as part of its copy
+when it saves. A session
 that takes over the IDs of the previous one also starts its user index after their indexes,
 so whoever joins fresh never gets an index a restored engine is still using
 (sdkjs builds its object IDs from it, `common/editorscommon.js` `CIdCounter`).
@@ -211,7 +213,8 @@ with that key, and holds the first `n` changes of its log. The file route tells 
 - A save whose copy is known to be old is rejected with 409 before it stores anything, since as
   the newest version it would lose changes: one from a session at another version than the file's
   currently open one, from a session that ended with its log saved, or from one with its log saved
-  that still waits for its editors [after a restart](#restarting-the-server). After a server restart the
+  that still waits for its editors [after a restart](#restarting-the-server) or, if the copy lacks a
+  change, that no other editor is in. After a server restart the
   relay knows both from the database (an ended session if it ended at most an hour before). A save
   from a session it no longer knows is stored: the editor's copy may be the only one of its changes.
 - An editor loaded before sessions had a key sends `b:n`; the relay knows its session by the
@@ -264,8 +267,8 @@ holds: if it ended at once, the next one would start at the newer version, and t
 would have to reopen the document. The hour starts anew with every restart. Until someone who may edit
 is in the session, it does not end when a viewer leaves, and once a saved version holds its log, a
 save from it gets 409: the copy may lack a change, or hold text that was never sent. From then on it
-is a session like any other, and ends when the last person leaves with everything saved; whoever comes
-back after that has to reopen the document.
+is a session like any other, and ends when the last person leaves with everything saved; unless its
+log was empty, whoever comes back after that has to reopen the document.
 
 An engine comes back with its session ID and restores its session as in
 [Losing the connection](#losing-the-connection); whoever opens the file gets the whole log in
