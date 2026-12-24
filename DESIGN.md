@@ -98,7 +98,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Fokus bleibt.
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“.
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
-  und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
+  und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` mindestens 44 px hoch; nach
   einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit der
   Maus bedient geht der Fokus nach Menü und Werkzeugleiste ins Dokument, nach dem Kontextmenü immer.
   Ein eigenes Panel unter einem Knopf nutzt `popoverPanel` und als `ref` `keepInWindow` (`ui/use-popover.ts`);
