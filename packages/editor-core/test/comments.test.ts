@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cellCommentApi, createCommentCommands, readComment, writeComment } from "../src/comments";
+import type { CommentApi } from "../src/engine-types";
 import type { Comment } from "../src/state";
 import { fakeCommentData } from "./fake-engine";
 
@@ -45,10 +46,10 @@ describe("comments as data", () => {
 
 describe("adding a comment", () => {
   /** Eine Engine, die auf einen neuen Kommentar mit `answer` antwortet und ihn anlegt oder nicht. */
-  const commandsWith = (answer: string | undefined | false, isAdded: boolean, forCells = false) => {
+  const engine = <T>(answer: T, isAdded = false) => {
     const state: { comments: Comment[] } = { comments: [] };
     const api = {
-      asc_addComment: () => {
+      asc_addComment: (): T => {
         if (isAdded) state.comments = [{ ...comment, id: "c1" }];
         return answer;
       },
@@ -56,30 +57,33 @@ describe("adding a comment", () => {
       asc_removeComment: () => {},
       asc_selectComment: () => {},
     };
-    return createCommentCommands(
-      forCells ? cellCommentApi(api) : { ...api, asc_addComment: () => api.asc_addComment() || undefined },
-      () => state.comments,
-      { id: "u1", name: "Tristan" },
-      fakeCommentData,
+    return { api, state };
+  };
+  const add = ({ api, state }: { api: CommentApi; state: { comments: Comment[] } }) =>
+    createCommentCommands(api, () => state.comments, { id: "u1", name: "Tristan" }, fakeCommentData).add(
+      "Bitte prüfen",
     );
+  const addToCell = (answer: undefined | false) => {
+    const { api, state } = engine(answer);
+    return add({ api: cellCommentApi(api), state });
   };
 
   it("returns the id the engine tells", () => {
-    expect(commandsWith("c1", true).add("Bitte prüfen")).toBe("c1");
+    expect(add(engine("c1", true))).toBe("c1");
   });
 
   it("returns no id for a text the engine took without telling one, such as a reply to a PDF's note", () => {
-    expect(commandsWith(undefined, true).add("Bitte prüfen")).toBe("");
+    expect(add(engine(undefined, true))).toBe("");
   });
 
   // Präsentation und PDF sagen bei einer Ablehnung nur nichts.
   it("returns null when no comment came of it", () => {
-    expect(commandsWith(undefined, false).add("Bitte prüfen")).toBeNull();
+    expect(add(engine(undefined))).toBeNull();
   });
 
   // Zu mehreren legt die Tabelle ihn erst an, wenn der Server die Sperre bestätigt hat.
   it("waits for no comment in the spreadsheet, which refuses with false", () => {
-    expect(commandsWith(undefined, false, true).add("Bitte prüfen")).toBe("");
-    expect(commandsWith(false, false, true).add("Bitte prüfen")).toBeNull();
+    expect(addToCell(undefined)).toBe("");
+    expect(addToCell(false)).toBeNull();
   });
 });

@@ -51,3 +51,49 @@ test("a comment on a paragraph someone else is writing in stays in its field unt
   expect(partXml(await storedDocx(page, fileId), "word/comments.xml")).toContain("Bitte prüfen");
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });
+
+/** Hält die Engine an wie bei unterbrochener Verbindung (common/CollaborativeEditingBase.js), oder lässt sie weiter. */
+const holdEngine = (page: Page, held: boolean) =>
+  page
+    .getByTestId("engine-frame")
+    .contentFrame()
+    .locator("body")
+    .evaluate((_, isHeld) => {
+      const { AscCommon } = window as unknown as {
+        AscCommon: { CollaborativeEditing: { Set_GlobalLock(on: boolean): void } };
+      };
+      AscCommon.CollaborativeEditing.Set_GlobalLock(isHeld);
+    }, held);
+
+const fromMenu = async (page: Page) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Kommentar" }).click();
+};
+const fromToolbar = (page: Page) => page.getByRole("button", { name: "Notiz", exact: true }).click();
+
+for (const { file, label, compose } of [
+  { file: "vortrag.pptx", label: "Kommentar zur Folie", compose: fromMenu },
+  { file: "formular.pdf", label: "Notiz zur Seite", compose: fromToolbar },
+])
+  test(`a comment in ${file} stays in its field while the engine takes none`, async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, join(import.meta.dirname, "../test-files", file), file);
+    await openDocument(page, file, errors);
+    await compose(page);
+    const field = page.getByRole("textbox", { name: label });
+    await field.fill("Bitte prüfen");
+
+    await holdEngine(page, true);
+    await page.keyboard.press("Control+Enter");
+    await expect(page.getByRole("alert")).toContainText("gerade gesperrt");
+    await expect(field).toHaveValue("Bitte prüfen");
+    await expect(page.getByRole("article")).toHaveCount(0);
+
+    await holdEngine(page, false);
+    await page.keyboard.press("Control+Enter");
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await expect(page.getByRole("article")).toContainText("Bitte prüfen");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+  });
