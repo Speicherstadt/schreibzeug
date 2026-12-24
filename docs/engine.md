@@ -291,6 +291,10 @@ in milliseconds and writes both.
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.
 
+For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved" and sends that to
+the others as true, with every reply and every undo; `src/pdf-notes.ts` makes it report `false`
+(`pdf/src/annotations/text.js` `GetAscCommentData`).
+
 The presentation engine speaks the same calls and events (`slide/api.js`, `asc_CCommentDataSlide`,
 exported as `Asc.asc_CCommentData`); a new comment belongs to the current slide, and
 `asc_showComments()` on content ready shows the comment markers on the slides.

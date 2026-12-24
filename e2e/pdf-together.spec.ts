@@ -110,7 +110,16 @@ test("a reply to a note leaves it open for everyone, until someone marks it as r
   await expect(note(ben.page)).toContainText("Ich frage nach");
   for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
 
-  // Auch wenn jemand die Antwort oder das Erledigen zurücknimmt, ist sie bei beiden offen.
+  // Auch für wen, der dazukommt: Das Relay spielt ihm den Verlauf noch einmal ab.
+  await save(page);
+  await ben.page.reload();
+  await expectEditorReady(ben.page, ben.errors);
+  await expect(count(ben.page)).toHaveText("1");
+  await count(ben.page).click();
+  await expect(note(ben.page)).toContainText("Ich frage nach");
+
+  // Und wenn jemand die Antwort oder das Erledigen zurücknimmt.
+  await page.bringToFront();
   await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
   await expect(note(ben.page)).not.toContainText("Ich frage nach");
   for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
@@ -118,12 +127,6 @@ test("a reply to a note leaves it open for everyone, until someone marks it as r
   for (const who of [page, ben.page]) await expect(count(who)).toHaveText("");
   await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
   for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
-
-  // Und für wen, der dazukommt: Das Relay spielt ihm den Verlauf noch einmal ab.
-  await save(page);
-  await page.reload();
-  await expectEditorReady(page, errors);
-  await expect(count(page)).toHaveText("1");
 
   await noteAction(ben.page, "Als erledigt markieren").click();
   for (const who of [page, ben.page]) await expect(count(who)).toHaveText("");
