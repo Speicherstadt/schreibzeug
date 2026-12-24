@@ -30,7 +30,9 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    XML will have them. If the document names a total (“Rechnungsbetrag”) that differs from the sum
    of the line items, it says so: the e-invoice contains the line items as they are in the dialog,
    and a recipient's software checks the XML, not the page. `draftProblems` names
-   what an invoice needs under EN 16931 and what is missing, before anything is created. The
+   what an invoice needs under EN 16931 and what is missing, before anything is created, and which
+   fields it is about: those are marked, the messages are below their part of the form, and the focus
+   goes to the first. What belongs to no field (an invoice without line items) is at the bottom. The
    seller's details can be remembered in the browser for the next invoice (localStorage).
 4. `facturXml` writes the invoice as Factur-X / ZUGFeRD 2 in the EN 16931 profile (“COMFORT”):
    it translates the draft into the EN 16931 invoice model of `@speicherstadt/einvoice`

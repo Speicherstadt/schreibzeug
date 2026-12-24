@@ -144,57 +144,111 @@ const filled = (value: string | undefined) => xmlText(value) !== "";
  */
 const hasCountryPrefix = (vatId: string | undefined) => /^(?:[A-Z]{2}|1A)/.test(compact(xmlText(vatId)));
 
-const partyProblems = (party: DraftParty, who: string): string[] => [
-  ...(filled(party.name) ? [] : [`Name ${who} fehlt.`]),
-  ...(filled(party.street) && filled(party.postcode) && filled(party.city)
-    ? []
-    : [`Anschrift ${who} ist unvollständig (Straße, PLZ, Ort).`]),
-  ...(/^[A-Z]{2}$/.test(party.country) ? [] : [`Land ${who} fehlt (zwei Buchstaben, z. B. DE).`]),
-  ...(!filled(party.vatId) || hasCountryPrefix(party.vatId)
-    ? []
-    : [`USt-IdNr. ${who} beginnt nicht mit dem Länderkürzel (z. B. DE123456789).`]),
-];
+type PartyField = "name" | "street" | "postcode" | "city" | "country" | "vatId";
+type LineField = "description" | "quantity" | "unitPrice" | "taxRate";
+
+/** Ein Feld des Entwurfs, wie ein Formular es zeigt; Positionen nach ihrem Platz, ab 0. */
+export type DraftField =
+  | "number"
+  | "issueDate"
+  | "dueDate"
+  | "serviceFrom"
+  | "serviceTo"
+  | `seller.${PartyField | "taxNumber" | "iban"}`
+  | `buyer.${PartyField}`
+  | `lines.${number}.${LineField}`;
+
+/** Was fehlt oder nicht stimmt, als deutscher Satz, und an welchen Feldern es liegt; an keinem: am Ganzen. */
+export type DraftProblem = { text: string; fields: DraftField[] };
+
+/** Die Meldung, wenn etwas nicht stimmt, sonst keine. */
+const when = (wrong: boolean, text: string, ...fields: DraftField[]): DraftProblem[] =>
+  wrong ? [{ text, fields }] : [];
+
+const partyProblems = (party: DraftParty, at: "seller" | "buyer", who: string): DraftProblem[] => {
+  const address = (["street", "postcode", "city"] as const).filter((field) => !filled(party[field]));
+  return [
+    ...when(!filled(party.name), `Name ${who} fehlt.`, `${at}.name`),
+    ...when(
+      address.length > 0,
+      `Anschrift ${who} ist unvollständig (Straße, PLZ, Ort).`,
+      ...address.map((field) => `${at}.${field}` as const),
+    ),
+    ...when(
+      !/^[A-Z]{2}$/.test(party.country),
+      `Land ${who} fehlt (zwei Buchstaben, z. B. DE).`,
+      `${at}.country`,
+    ),
+    ...when(
+      filled(party.vatId) && !hasCountryPrefix(party.vatId),
+      `USt-IdNr. ${who} beginnt nicht mit dem Länderkürzel (z. B. DE123456789).`,
+      `${at}.vatId`,
+    ),
+  ];
+};
+
+const dateProblems = ({ issueDate, dueDate, serviceFrom, serviceTo }: InvoiceDraft): DraftProblem[] => {
+  const service = Object.entries({ serviceFrom, serviceTo })
+    .filter(([, date]) => date !== undefined && !isDate(date))
+    .map(([field]) => field as "serviceFrom" | "serviceTo");
+  return [
+    ...when(!isDate(issueDate), "Das Rechnungsdatum fehlt.", "issueDate"),
+    ...when(dueDate !== undefined && !isDate(dueDate), "Das Fälligkeitsdatum ist kein Datum.", "dueDate"),
+    ...when(dueDate === undefined, "Das Fälligkeitsdatum fehlt.", "dueDate"),
+    ...when(service.length > 0, "Der Leistungszeitraum ist kein Datum.", ...service),
+    ...when(
+      Boolean(serviceFrom && serviceTo && serviceTo < serviceFrom),
+      "Der Leistungszeitraum endet vor seinem Beginn.",
+      "serviceTo",
+    ),
+  ];
+};
+
+const lineProblems = (line: DraftLine, index: number): DraftProblem[] => {
+  const position = `Position ${index + 1}`;
+  return [
+    ...when(!filled(line.description), `${position} hat keine Beschreibung.`, `lines.${index}.description`),
+    ...when(line.quantity === 0, `${position} hat keine Menge.`, `lines.${index}.quantity`),
+    // BR-27: the item net price (BT-146) is never negative; a discount is an allowance (BG-27).
+    ...when(
+      line.unitPrice < 0,
+      `${position} hat einen negativen Einzelpreis; Rabatte als eigene Position kann Schreibzeug noch nicht schreiben.`,
+      `lines.${index}.unitPrice`,
+    ),
+    ...when(
+      line.taxRate < 0 || line.taxRate > 10_000,
+      `${position} hat keinen gültigen Steuersatz.`,
+      `lines.${index}.taxRate`,
+    ),
+  ];
+};
 
 /**
- * What keeps the draft from being a valid EN 16931 invoice, in German; empty when nothing does.
- * Checked here rather than by the validator, so the dialog can say it before anything is made.
+ * What keeps the draft from being a valid EN 16931 invoice, in German, with the fields it is about;
+ * empty when nothing does. Checked here rather than by the validator, so the dialog can say it before
+ * anything is made.
  */
-export const draftProblems = (draft: InvoiceDraft): string[] => [
-  ...(filled(draft.number) ? [] : ["Die Rechnungsnummer fehlt."]),
-  ...(isDate(draft.issueDate) ? [] : ["Das Rechnungsdatum fehlt."]),
-  ...(draft.dueDate === undefined || isDate(draft.dueDate) ? [] : ["Das Fälligkeitsdatum ist kein Datum."]),
-  ...(draft.dueDate === undefined ? ["Das Fälligkeitsdatum fehlt."] : []),
-  ...(draft.serviceFrom === undefined || isDate(draft.serviceFrom)
-    ? []
-    : ["Der Leistungszeitraum ist kein Datum."]),
-  ...(draft.serviceTo === undefined || isDate(draft.serviceTo)
-    ? []
-    : ["Der Leistungszeitraum ist kein Datum."]),
-  ...(draft.serviceFrom && draft.serviceTo && draft.serviceTo < draft.serviceFrom
-    ? ["Der Leistungszeitraum endet vor seinem Beginn."]
-    : []),
-  ...(/^[A-Z]{3}$/.test(draft.currency) ? [] : ["Die Währung fehlt (drei Buchstaben, z. B. EUR)."]),
-  ...partyProblems(draft.seller, "des Rechnungsstellers"),
-  ...(filled(draft.seller.vatId) || filled(draft.seller.taxNumber)
-    ? []
-    : ["Der Rechnungssteller braucht eine USt-IdNr. oder eine Steuernummer."]),
-  ...(draft.seller.iban === undefined || isIban(draft.seller.iban) ? [] : ["Die IBAN stimmt nicht."]),
-  ...partyProblems(draft.buyer, "des Empfängers"),
-  ...(draft.lines.length > 0 ? [] : ["Die Rechnung hat keine Positionen."]),
-  ...draft.lines.flatMap((line, index) => [
-    ...(filled(line.description) ? [] : [`Position ${index + 1} hat keine Beschreibung.`]),
-    ...(line.quantity === 0 ? [`Position ${index + 1} hat keine Menge.`] : []),
-    // BR-27: the item net price (BT-146) is never negative; a discount is an allowance (BG-27).
-    ...(line.unitPrice < 0
-      ? [
-          `Position ${index + 1} hat einen negativen Einzelpreis; Rabatte als eigene Position kann Schreibzeug noch nicht schreiben.`,
-        ]
-      : []),
-    ...(line.taxRate < 0 || line.taxRate > 10_000
-      ? [`Position ${index + 1} hat keinen gültigen Steuersatz.`]
-      : []),
-  ]),
-  ...(totalsOf(draft).gross < 0
-    ? ["Der Rechnungsbetrag ist negativ; eine Gutschrift kann Schreibzeug noch nicht schreiben."]
-    : []),
+export const draftProblems = (draft: InvoiceDraft): DraftProblem[] => [
+  ...when(!filled(draft.number), "Die Rechnungsnummer fehlt.", "number"),
+  ...dateProblems(draft),
+  ...when(!/^[A-Z]{3}$/.test(draft.currency), "Die Währung fehlt (drei Buchstaben, z. B. EUR)."),
+  ...partyProblems(draft.seller, "seller", "des Rechnungsstellers"),
+  ...when(
+    !filled(draft.seller.vatId) && !filled(draft.seller.taxNumber),
+    "Der Rechnungssteller braucht eine USt-IdNr. oder eine Steuernummer.",
+    "seller.vatId",
+    "seller.taxNumber",
+  ),
+  ...when(
+    draft.seller.iban !== undefined && !isIban(draft.seller.iban),
+    "Die IBAN stimmt nicht.",
+    "seller.iban",
+  ),
+  ...partyProblems(draft.buyer, "buyer", "des Empfängers"),
+  ...when(draft.lines.length === 0, "Die Rechnung hat keine Positionen."),
+  ...draft.lines.flatMap(lineProblems),
+  ...when(
+    totalsOf(draft).gross < 0,
+    "Der Rechnungsbetrag ist negativ; eine Gutschrift kann Schreibzeug noch nicht schreiben.",
+  ),
 ];

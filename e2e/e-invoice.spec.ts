@@ -1,8 +1,9 @@
 import { copyFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
 import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
+import { violations } from "./axe";
 import { readEmbeddedInvoice } from "./einvoice";
 
 const rechnung = join(import.meta.dirname, "../test-files/rechnung.docx");
@@ -100,8 +101,128 @@ test("says what a document that is no invoice lacks", async ({ page }, testInfo)
 
   const dialog = await openDialog(page);
   await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
-  const problems = dialog.getByRole("alert");
-  await expect(problems).toContainText("Die Rechnungsnummer fehlt.");
-  await expect(problems).toContainText("Die Rechnung hat keine Positionen.");
-  await expect(problems).toContainText("Der Rechnungssteller braucht eine USt-IdNr. oder eine Steuernummer.");
+  // Was zu keinem Feld gehört, steht unten; das andere bei seinen Feldern.
+  await expect(dialog.getByRole("alert").getByRole("listitem")).toHaveText([
+    "Die Rechnung hat keine Positionen.",
+  ]);
+  await expect(dialog.getByRole("group", { name: "Rechnung", exact: true })).toContainText(
+    "Die Rechnungsnummer fehlt.",
+  );
+  const seller = dialog.getByRole("group", { name: "Rechnungssteller" });
+  const needed = "Der Rechnungssteller braucht eine USt-IdNr. oder eine Steuernummer.";
+  for (const label of ["USt-IdNr.", "Steuernummer"]) {
+    await expect(seller.getByLabel(label)).toHaveAttribute("aria-invalid", "true");
+    await expect(seller.getByLabel(label)).toHaveAccessibleDescription(needed);
+  }
+  expect(await violations(page, "dialog")).toEqual([]);
+});
+
+/** Der Dialog zur Rechnung, deren Nummer, Ort und zweite Beschreibung fehlen. */
+const openIncomplete = async (page: Page, testInfo: TestInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, rechnung, "rechnung.docx");
+  await openDocument(page, "rechnung.docx", errors);
+  const dialog = await openDialog(page);
+  await dialog.getByLabel("Rechnungsnummer").fill("");
+  await dialog.getByRole("group", { name: "Empfänger" }).getByLabel("Ort").fill("");
+  await dialog.getByLabel("Beschreibung, Position 2").fill("");
+  return dialog;
+};
+
+for (const scheme of ["light", "dark"] as const) {
+  for (const width of [1280, 390]) {
+    test(`marks the fields that lack something and goes to the first (${scheme}, ${width} px)`, async ({
+      page,
+    }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      const dialog = await openIncomplete(page, testInfo);
+      await page.setViewportSize({ width, height: 800 });
+      await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
+
+      const number = dialog.getByLabel("Rechnungsnummer");
+      await expect(number).toBeFocused();
+      await expect(number).toBeInViewport({ ratio: 1 });
+      await expect(number).toHaveAccessibleDescription("Die Rechnungsnummer fehlt.");
+      await expect(dialog.getByText("Die Rechnungsnummer fehlt.")).toBeInViewport({ ratio: 1 });
+      const city = dialog.getByRole("group", { name: "Empfänger" }).getByLabel("Ort");
+      await expect(city).toHaveAccessibleDescription(
+        "Anschrift des Empfängers ist unvollständig (Straße, PLZ, Ort).",
+      );
+      const description = dialog.getByLabel("Beschreibung, Position 2");
+      await expect(description).toHaveAccessibleDescription("Position 2 hat keine Beschreibung.");
+      const marked = dialog.locator('[aria-invalid="true"]');
+      await expect(marked).toHaveCount(3);
+      const danger = scheme === "light" ? "rgb(185, 28, 28)" : "rgb(248, 113, 113)";
+      for (const field of await marked.all()) await expect(field).toHaveCSS("border-top-color", danger);
+      expect(await violations(page, "dialog")).toEqual([]);
+
+      // Ausgefüllt ist ein Feld nicht mehr markiert; der nächste Versuch geht zum nächsten.
+      await number.fill("RE-1");
+      await expect(number).not.toHaveAttribute("aria-invalid", "true");
+      await expect(number).toHaveAccessibleDescription("");
+      await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
+      await expect(city).toBeFocused();
+      await expect(city).toBeInViewport({ ratio: 1 });
+    });
+  }
+}
+
+/** Platz rechts vom Datum: 8 px Innenabstand, das Kalendersymbol (20 px) und 1 px Rand. */
+const CALENDAR = 29;
+
+/** Wie breit ein Datumsfeld sein muss, damit das Symbol nichts vom Datum verdeckt: am Bild eines breiten gemessen. */
+const neededForDate = async (page: Page, date: Locator): Promise<number> => {
+  const WIDE = 260;
+  await date.evaluate((field, width) => {
+    const copy = field.cloneNode() as HTMLInputElement;
+    copy.id = "breites-datum";
+    copy.style.cssText = `position: fixed; left: 8px; top: 8px; width: ${width}px; z-index: 1`;
+    field.after(copy);
+  }, WIDE);
+  const copy = page.locator("#breites-datum");
+  const picture = (await copy.screenshot()).toString("base64");
+  await copy.evaluate((field) => field.remove());
+  const end = await page.evaluate(
+    async ([data, right]) => {
+      const bytes = Uint8Array.from(atob(String(data)), (char) => char.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes]));
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      if (!context) throw new Error("No canvas.");
+      context.drawImage(image, 0, 0);
+      const row = Math.round(image.height / 2) - 6;
+      const { data: rgba } = context.getImageData(0, row, image.width - Number(right), 12);
+      const width = image.width - Number(right);
+      return Math.max(
+        ...Array.from({ length: rgba.length / 4 }, (_, at) =>
+          (rgba[at * 4] ?? 255) < 128 && at % width > 4 ? at % width : 0,
+        ),
+      );
+    },
+    [picture, CALENDAR + 4] as const,
+  );
+  expect(end, "a date in the picture").toBeGreaterThan(50);
+  return end + CALENDAR;
+};
+
+test("shows whole dates and separate labels on a phone", async ({ page }, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const dates = dialog.locator('input[type="date"]');
+    await expect(dates).toHaveCount(4);
+    const needed = await neededForDate(page, dates.first());
+    for (const date of await dates.all()) {
+      expect((await date.boundingBox())?.width, `${width} px`).toBeGreaterThanOrEqual(needed);
+    }
+    const cut = await dialog
+      .getByRole("group", { name: "Rechnung", exact: true })
+      .locator("label > span:first-child")
+      .evaluateAll((labels) =>
+        labels
+          .filter((label) => label.scrollWidth > (label.parentElement?.clientWidth ?? 0))
+          .map((label) => label.textContent),
+      );
+    expect(cut, `${width} px`).toEqual([]);
+  }
 });
