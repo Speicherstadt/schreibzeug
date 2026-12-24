@@ -586,3 +586,59 @@ test("restoring a version takes the message away that keeping it left", async ({
   await expect(page.getByRole("alert")).toHaveCount(0, { timeout: 1_000 });
   await expect(page.getByRole("alert")).toHaveCount(1);
 });
+
+/** Zwei Klicks, bevor React den Knopf sperrt; so schnell ist ein Doppelklick auf einem langsamen Rechner. */
+const clickTwice = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true }).evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+  });
+
+for (const network of ["with", "without"] as const) {
+  test(`a double click makes one access token ${network} a network`, async ({ page }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await openSettings(page);
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && /\/api\/tokens$/.test(request.url())) sent.push(request.url());
+    });
+    if (network === "without") await goOffline(page);
+    await clickTwice(page, "Schlüssel anlegen");
+    await page.waitForTimeout(1_000);
+    await page.context().setOffline(false);
+    await page.waitForTimeout(1_500);
+    expect(sent).toHaveLength(1);
+    const { length } = (await (await page.request.get("/api/tokens")).json()) as unknown[];
+    expect(length).toBe(network === "with" ? 1 : 0);
+  });
+
+  test(`a double click makes one invite link ${network} a network`, async ({ page, browser }, testInfo) => {
+    const { id } = await start(page, browser, testInfo, false);
+    await openSharing(page);
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && /\/invites$/.test(request.url())) sent.push(request.url());
+    });
+    if (network === "without") await goOffline(page);
+    await clickTwice(page, "Link erstellen");
+    await page.waitForTimeout(1_000);
+    await page.context().setOffline(false);
+    await page.waitForTimeout(1_500);
+    expect(sent).toHaveLength(1);
+    const { length } = (await (await page.request.get(`/api/nodes/${id}/invites`)).json()) as unknown[];
+    expect(length).toBe(network === "with" ? 1 : 0);
+  });
+}
+
+test("in the settings a failure comes into view", async ({ page }, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await openSettings(page);
+  await goOffline(page);
+  const create = page.getByRole("button", { name: "Schlüssel anlegen" });
+  // Der Knopf gerade noch am unteren Rand, die Meldung darunter.
+  const box = await create.boundingBox();
+  const height = Math.ceil((box?.y ?? 0) + (box?.height ?? 0)) + 4;
+  await page.setViewportSize({ width: 1280, height });
+  await create.click();
+  await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
+});
