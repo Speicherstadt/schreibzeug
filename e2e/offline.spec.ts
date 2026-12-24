@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import {
   collectErrors,
@@ -441,3 +442,80 @@ for (const { where, width, open, role } of SIGN_OUT)
     await expect(page).toHaveURL(/\/login/);
     await expect(alert).toHaveCount(0);
   });
+
+test("a new name in the title that is not stored stays there with the reason, until it is or is given up", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  const title = page.getByLabel("Dateiname");
+  const notice = page.getByTestId("editor-notice");
+  const backOnline = await loseServer(page);
+  await title.fill("Angebot 2026");
+  await title.press("Enter");
+  await expect.soft(notice).toHaveText(`Nicht umbenannt: ${UNREACHABLE}`, { timeout: 3_000 });
+  await expect.soft(title).toHaveValue("Angebot 2026");
+  // Andere Hinweise gehen nach 6 s; ginge dieser auch, sähe die Datei umbenannt aus.
+  await page.waitForTimeout(7_000);
+  await expect.soft(notice).toHaveText(`Nicht umbenannt: ${UNREACHABLE}`);
+  await title.press("Escape");
+  await expect(title).toHaveValue("hello");
+  await expect(notice).toHaveCount(0);
+
+  await title.fill("Angebot 2026");
+  await title.press("Enter");
+  await expect.soft(notice).toBeVisible();
+  await backOnline();
+  await title.press("Enter");
+  await expect(notice).toHaveCount(0);
+  await expect(title).toHaveValue("Angebot 2026");
+  await page.getByRole("button", { name: "Zurück" }).click();
+  await expect(row(page, "Angebot 2026.docx")).toBeVisible();
+});
+
+const openVersions = async (page: Page, testInfo: TestInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  const id = await row(page, "hello.docx").getAttribute("data-id");
+  const data = await readFile("test-files/hello.docx");
+  const saved = await page.request.put(`/api/files/${id}/content`, { data });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  await page.reload();
+  await rowAction(page, "hello.docx", "Versionen");
+  await expect(page.getByRole("button", { name: "Version 1 wiederherstellen" })).toBeVisible();
+};
+
+test("the list of versions stays when it cannot be loaded again after a failure", async ({
+  page,
+}, testInfo) => {
+  await openVersions(page, testInfo);
+  let lists = 0;
+  await page.route(/\/api\/files\/[^/]+\/versions/, (route) => {
+    if (route.request().method() === "GET") lists += 1;
+    return route.fulfill({ status: 500, json: {} });
+  });
+  await press(page, "Version 1 behalten");
+  // Der erste Versuch und drei Wiederholungen (TanStack Query, `retry`), danach gilt die Liste als gescheitert.
+  await expect.poll(() => lists, { timeout: 15_000 }).toBe(4);
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("button", { name: "Version 1 behalten" })).toBeEnabled();
+  await expect(page.getByRole("alert")).toHaveCount(1);
+});
+
+test("restoring a version takes the message away that keeping it left", async ({ page }, testInfo) => {
+  await openVersions(page, testInfo);
+  await page.route(/\/api\/files\/[^/]+\/versions\/1(\/|$)/, async (route) => {
+    if (route.request().url().endsWith("/restore"))
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await route.fulfill({ status: 500, json: {} });
+  });
+  await press(page, "Version 1 behalten");
+  await expect(page.getByRole("alert")).toBeVisible();
+  const asked = page.waitForRequest((request) => request.url().endsWith("/restore"));
+  await press(page, "Version 1 wiederherstellen");
+  await asked;
+  await expect(page.getByRole("alert")).toHaveCount(0, { timeout: 1_000 });
+  await expect(page.getByRole("alert")).toHaveCount(1);
+});
