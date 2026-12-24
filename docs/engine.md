@@ -352,11 +352,11 @@ slide list below the slide (`thumbnails-position: bottom`) and its notes hidden 
 (`presentationeditor/mobile` `Main.jsx`).
 
 The mobile view scales text and indents, and the engine takes these values for the document's own.
-`editor-core` corrects that in `word-mobile-view.ts`: The font size it reports is divided by the scale
-(`documentFontSize`), so the toolbar shows and changes the document's size. Where the engine reckons the
-next indent or font size itself (the indent commands, Ctrl+] and Ctrl+[, Tab, and Backspace at the start
-of a paragraph), `changeDocumentSizes` has it reckon for the page meanwhile. A new table is put in with
-the pages laid out, as for a PDF, so that it gets the width of the text on the page.
+`editor-core` corrects that in `word-mobile-view.ts`: It has the engine work out the font size once more
+for the page (`documentFontSize`), so the toolbar shows and changes the document's size. Where the engine
+reckons the next indent or font size itself (the indent commands, Ctrl+] and Ctrl+[, Tab, and Backspace
+at the start of a paragraph), `changeDocumentSizes` has it reckon for the page meanwhile. A new table is
+put in with the pages laid out, as for a PDF, so that it gets the width of the text on the page.
 
 A right-click in the document makes the engine send `asc_onContextMenu` with a `CContextMenuData`
 (`word/api.js` `sync_ContextMenuCallback`): the point relative to its view element and whether it was in a

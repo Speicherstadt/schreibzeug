@@ -13,24 +13,25 @@ export type MobileViewCommands = {
   set: (on: boolean) => void;
 };
 
-/** word/Editor/Paragraph/ParaDrawing.js, a picture, shape, group or chart in the text. */
-type Drawing = {
-  IsPicture(): boolean;
-  IsShape(): boolean;
-  IsGroup(): boolean;
-  GetScaleCoefficient(): number;
+type Layout = { IsReadMode(): boolean };
+
+type Formatted = {
+  /** The formatting of the text at the cursor or of all that is selected; no size where it differs. */
+  GetCalculatedTextPr(): { FontSize?: number } | null | undefined;
 };
 
-/** word/Editor/Document.js `CDocument`, as far as it tells how much larger or smaller its view shows the text. */
-export type ScaledDocument = {
+/** word/Editor/Document.js `CDocument`, as far as it goes to lay it out: `Layout` is the view that shows. */
+export type LaidOutDocument = {
+  Layout: Layout;
+  Layouts: { Print: Layout };
   GetDocPosType(): number;
-  GetDrawingObjects(): { getTargetDocContent(): object | null; getMajorParaDrawing(): Drawing | null };
-  GetCurrentParagraph(
-    ignoreSelection: boolean,
-    returnSelected: false,
-    options: { FirstInSelection: true },
-  ): { getLayoutFontSizeCoefficient(): number } | null;
-  GetDocumentLayout(): { GetFontScale(): number };
+  /** What the cursor is in, such as the drawings (word/Editor/DrawingsController.js). */
+  Controller: Formatted;
+} & Formatted;
+
+/** word/Editor/Run.js `ParaRun`, a stretch of text with the same formatting. */
+export type RunClass = {
+  prototype: { Get_CompiledPr(copy: boolean): object; Internal_Compile_Pr(): object };
 };
 
 /** The engine area in CSS pixels and the pixel density the engine draws at. */
@@ -58,39 +59,51 @@ export const readingFontSize = (sizes: readonly number[], { width, pixelRatio }:
   return sizes.reduce((best, size) => (Math.abs(size - wanted) < Math.abs(best - wanted) ? size : best));
 };
 
+/**
+ * Has the engine reckon for the page while the mobile view shows, as it does itself for a moment
+ * (word/Editor/DocumentContentElementBase.js getLayoutScaleCoefficient). Nothing is laid out for that.
+ */
+const forPage = <T>(document: LaidOutDocument, reckon: () => T): T => {
+  const view = document.Layout;
+  document.Layout = document.Layouts.Print;
+  try {
+    return reckon();
+  } finally {
+    document.Layout = view;
+  }
+};
+
 /** docpostype_DrawingObjects (word/Editor/Document.js): the cursor is in a drawing or has selected one. */
 const IN_DRAWING = 3;
 
-/** The drawing selected as a whole, without a cursor in its text; told apart as in Document.js. */
-const selectedDrawing = (document: ScaledDocument): Drawing | null => {
-  const drawings = document.GetDrawingObjects();
-  return document.GetDocPosType() === IN_DRAWING && !drawings.getTargetDocContent()
-    ? drawings.getMajorParaDrawing()
-    : null;
-};
-
-/**
- * How much larger or smaller than in the document the engine lays out the text at the cursor: by the
- * view's scale (word/Editor/Layout/ReadView.js GetFontScale), in a text box by that of the drawing, which
- * is fitted to the screen (word/Editor/Paragraph.js getLayoutFontSizeCoefficient), in a chart not at all.
- */
-const textScale = (document: ScaledDocument): number => {
-  const drawing = selectedDrawing(document);
-  // For a picture the engine tells the text it stands in (CommonController.js getParagraphTextPr).
-  if (drawing && !drawing.IsPicture())
-    return drawing.IsShape() || drawing.IsGroup() ? drawing.GetScaleCoefficient() : 1;
-  const paragraph = document.GetCurrentParagraph(false, false, { FirstInSelection: true });
-  return paragraph?.getLayoutFontSizeCoefficient() ?? document.GetDocumentLayout().GetFontScale();
+/** For a drawing the document itself looks at the text around it (GraphicObjects.js documentUpdateInterfaceState). */
+const sizeAtCursor = (document: LaidOutDocument): number | null => {
+  const at = document.GetDocPosType() === IN_DRAWING ? document.Controller : document;
+  return at.GetCalculatedTextPr()?.FontSize ?? null;
 };
 
 /**
  * The font size in the document for the one the engine tells, which in the mobile view is the size on the
- * screen (word/Editor/Run.js multiplies the scale in). Written back into the document that would change it.
+ * screen; null where the selection has several. Written back into the document the size on the screen
+ * would change it. The engine works it out once more, for the page: how much the view scales differs
+ * between text, text boxes, parts of a chart and the numbers of a list. The text keeps the size it was laid
+ * out with (Run.js Get_CompiledPr), so meanwhile every run is worked out anew, without keeping that.
  */
-export const documentFontSize = (document: ScaledDocument, shown: number): number => {
-  const scale = textScale(document);
-  // The division leaves a rounding error, such as 23.999999999999996.
-  return scale === 1 ? shown : Math.round((shown / scale) * 100) / 100;
+export const documentFontSize = (
+  { prototype }: RunClass,
+  document: LaidOutDocument,
+  shown: number,
+): number | null => {
+  if (!document.Layout.IsReadMode()) return shown;
+  const keptForView = prototype.Get_CompiledPr;
+  prototype.Get_CompiledPr = function () {
+    return this.Internal_Compile_Pr();
+  };
+  try {
+    return forPage(document, () => sizeAtCursor(document));
+  } finally {
+    prototype.Get_CompiledPr = keptForView;
+  }
 };
 
 export const createMobileViewCommands = (
@@ -129,11 +142,9 @@ export const onPages = <T>(api: MobileViewApi, draw: () => T): T => {
   }
 };
 
-type Layout = { IsReadMode(): boolean };
-
 /** word/Editor/Paragraph.js `Paragraph`, as far as it changes the document by the sizes it is laid out with. */
 type SizedParagraph = {
-  GetLogicDocument(): { Layout: Layout; Layouts: { Print: Layout } } | null;
+  GetLogicDocument(): LaidOutDocument | null;
   RecalcCompiledPr(): void;
   Recalc_RunsCompiledPr(): void;
   IsCursorAtBegin(): boolean;
@@ -149,29 +160,27 @@ export type ParagraphClass = { prototype: Record<(typeof SIZE_CHANGES)[number], 
 /**
  * Lets the engine reckon with the document's sizes where it writes them back. It takes the next indent or
  * font size from the paragraph as laid out (Paragraph.js Get_CompiledPr2, Run.js Get_CompiledPr), which in the
- * mobile view is scaled: “larger” made 16 pt out of 11 pt, and an indent of 25 mm shrank to 12.5 mm. Here the
- * paragraph is reckoned for the pages during the change, as the engine itself does for a moment
- * (DocumentContentElementBase.js getLayoutScaleCoefficient); nothing is laid out for that.
+ * mobile view is scaled: “larger” made 16 pt out of 11 pt, and an indent of 25 mm shrank to 12.5 mm.
  */
 export const changeDocumentSizes = ({ prototype }: ParagraphClass): void => {
   for (const name of SIZE_CHANGES) {
     const change = prototype[name];
     prototype[name] = function (...args) {
       const document = this.GetLogicDocument();
-      const view = document?.Layout;
-      if (!document || !view?.IsReadMode()) return change.apply(this, args);
+      if (!document?.Layout?.IsReadMode()) return change.apply(this, args);
       // Backspace changes an indent only at the start of the paragraph; elsewhere it stays as quick as it was.
       if (name === "Remove" && !this.IsCursorAtBegin()) return change.apply(this, args);
-      const reckonFor = (layout: Layout) => {
-        document.Layout = layout;
+      const forgetSizes = () => {
         this.RecalcCompiledPr();
         this.Recalc_RunsCompiledPr();
       };
-      reckonFor(document.Layouts.Print);
       try {
-        return change.apply(this, args);
+        return forPage(document, () => {
+          forgetSizes();
+          return change.apply(this, args);
+        });
       } finally {
-        reckonFor(view);
+        forgetSizes();
       }
     };
   }

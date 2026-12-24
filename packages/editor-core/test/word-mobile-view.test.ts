@@ -30,10 +30,11 @@ const fakeApi = (reader = false) => {
         ReaderFontSizeCur: 2,
         m_oLogicDocument: {
           RecalculateAllAtOnce: () => calls.push("lay out"),
-          GetCurrentParagraph: () => null,
+          Layout: { IsReadMode: () => false },
+          Layouts: { Print: { IsReadMode: () => false } },
+          GetCalculatedTextPr: () => null,
           GetDocPosType: () => 0,
-          GetDrawingObjects: () => ({ getTargetDocContent: () => null, getMajorParaDrawing: () => null }),
-          GetDocumentLayout: () => ({ GetFontScale: () => 1 }),
+          Controller: { GetCalculatedTextPr: () => null },
           Get_MailMergedDocument: () => null,
           FieldsManager: { GetAllFieldsByType: () => [] },
         },
@@ -89,69 +90,79 @@ describe("mobile view", () => {
   });
 
   describe("the document's font size", () => {
-    type Drawing = "picture" | "shape" | "group" | "chart";
-
-    /**
-     * The view scales the text by `view`, the paragraph at the cursor by `paragraph`, drawings by 0.5.
-     * `selected` is a drawing selected as a whole, `last` one that was selected before.
-     */
-    const scaled = (
-      view: number,
-      paragraph: number | null,
-      { selected, last }: { selected?: Drawing; last?: Drawing } = {},
-    ) => {
-      const kind = selected ?? last;
-      const drawing = kind && {
-        IsPicture: () => kind === "picture",
-        IsShape: () => kind === "shape",
-        IsGroup: () => kind === "group",
-        GetScaleCoefficient: () => 0.5,
+    /** Runs keep the size they were laid out with (word/Editor/Run.js); the engine tells one only where all agree. */
+    const engine = (sizes: number[], view: "Print" | "Read" = "Read") => {
+      const layouts = {
+        Print: { scale: 1, IsReadMode: () => false },
+        Read: { scale: 1.375, IsReadMode: () => true },
       };
-      return {
-        GetDocPosType: () => (selected ? 3 : 0),
-        GetDrawingObjects: () => ({
-          getTargetDocContent: () => null,
-          getMajorParaDrawing: () => drawing ?? null,
-        }),
-        GetCurrentParagraph: () =>
-          paragraph === null ? null : { getLayoutFontSizeCoefficient: () => paragraph },
-        GetDocumentLayout: () => ({ GetFontScale: () => view }),
+      type Run = { size: number; kept: { FontSize: number } };
+      const ParaRun = {
+        prototype: {
+          Get_CompiledPr(this: Run) {
+            return this.kept;
+          },
+          Internal_Compile_Pr(this: Run) {
+            return { FontSize: this.size * document.Layout.scale };
+          },
+        },
       };
+      const runs = sizes.map((size) =>
+        Object.assign(Object.create(ParaRun.prototype), { size, kept: { FontSize: size * 1.375 } }),
+      );
+      const document = {
+        Layout: layouts[view],
+        Layouts: layouts,
+        GetDocPosType: () => 0,
+        Controller: { GetCalculatedTextPr: (): { FontSize?: number } => ({}) },
+        GetCalculatedTextPr: (): { FontSize?: number } => {
+          const told = new Set(runs.map((run) => run.Get_CompiledPr(false).FontSize));
+          return told.size === 1 ? { FontSize: [...told][0] as number } : {};
+        },
+      };
+      const sizeOf = (shown: number) =>
+        documentFontSize(ParaRun as unknown as Parameters<typeof documentFontSize>[0], document, shown);
+      return { ParaRun, document, layouts, runs, sizeOf };
     };
 
-    it("takes the mobile view's scale out of what the engine tells", () => {
-      expect(documentFontSize(scaled(1.375, 1.375), 15.125)).toBe(11);
-      expect(documentFontSize(scaled(3, 3), 31.5)).toBe(10.5);
+    it("is worked out for the page, whatever the mobile view shows", () => {
+      expect(engine([11, 11]).sizeOf(15.125)).toBe(11);
+      expect(engine([10.5]).sizeOf(14.4375)).toBe(10.5);
     });
 
-    it("uses the scale of the text box the cursor is in", () => {
-      expect(documentFontSize(scaled(1.375, 0.2083), 24 * 0.2083)).toBe(24);
+    it("is that of the drawing's text where one is selected, not of the text around it", () => {
+      const { document, sizeOf } = engine([11]);
+      document.GetDocPosType = () => 3;
+      document.Controller.GetCalculatedTextPr = () => ({ FontSize: 24 * document.Layout.scale });
+      expect(sizeOf(12)).toBe(24);
     });
 
-    it("uses the drawing's scale where a text box or a group is selected as a whole", () => {
-      expect(documentFontSize(scaled(1.375, 1.375, { selected: "shape" }), 12)).toBe(24);
-      expect(documentFontSize(scaled(1.375, 1.375, { selected: "group" }), 12)).toBe(24);
+    it("is none where the selection has several", () => {
+      expect(engine([11, 20]).sizeOf(15.125)).toBeNull();
     });
 
-    it("uses the text around a selected picture, and none for a chart, whose text is not scaled", () => {
-      expect(documentFontSize(scaled(1.375, 1.375, { selected: "picture" }), 15.125)).toBe(11);
-      expect(documentFontSize(scaled(1.375, 1.375, { selected: "chart" }), 10)).toBe(10);
+    it("leaves the view as it is", () => {
+      const { ParaRun, document, layouts, runs, sizeOf } = engine([11]);
+      const { Get_CompiledPr } = ParaRun.prototype;
+      sizeOf(15.125);
+      expect(document.Layout).toBe(layouts.Read);
+      expect(ParaRun.prototype.Get_CompiledPr).toBe(Get_CompiledPr);
+      expect(runs[0].kept.FontSize).toBe(15.125);
     });
 
-    it("forgets the drawing once the cursor is back in the text", () => {
-      expect(documentFontSize(scaled(1.375, 1.375, { last: "shape" }), 15.125)).toBe(11);
+    it("leaves the view as it is when the engine throws, too", () => {
+      const { ParaRun, document, layouts, sizeOf } = engine([11]);
+      const { Get_CompiledPr } = ParaRun.prototype;
+      document.GetCalculatedTextPr = () => {
+        throw new Error("Engine");
+      };
+      expect(() => sizeOf(15.125)).toThrow("Engine");
+      expect(document.Layout).toBe(layouts.Read);
+      expect(ParaRun.prototype.Get_CompiledPr).toBe(Get_CompiledPr);
     });
 
-    it("falls back to the view's scale where no paragraph is at the cursor", () => {
-      expect(documentFontSize(scaled(1.375, null), 15.125)).toBe(11);
-    });
-
-    it("leaves the size as it is on the pages", () => {
-      expect(documentFontSize(scaled(1, 1), 9.8765)).toBe(9.8765);
-    });
-
-    it("leaves out the rounding error of the scale", () => {
-      expect(documentFontSize(scaled(0.875, 0.875), 11.1 * 0.875)).toBe(11.1);
+    it("is what the engine tells on the pages", () => {
+      expect(engine([11], "Print").sizeOf(9.8765)).toBe(9.8765);
     });
   });
 

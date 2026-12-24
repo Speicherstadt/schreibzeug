@@ -277,10 +277,11 @@ export const createFakeEngine = (): FakeEngine => {
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
-            GetCurrentParagraph: () => null,
+            Layout: { IsReadMode: () => false },
+            Layouts: { Print: { IsReadMode: () => false } },
+            GetCalculatedTextPr: () => null,
             GetDocPosType: () => 0,
-            GetDrawingObjects: () => ({ getTargetDocContent: () => null, getMajorParaDrawing: () => null }),
-            GetDocumentLayout: () => ({ GetFontScale: () => 1 }),
+            Controller: { GetCalculatedTextPr: () => null },
           },
           IsReaderMode: () => false,
           ReaderFontSizes: [12, 14, 16, 18, 22, 28, 36, 48, 72],
@@ -448,7 +449,7 @@ export const createFakeEngine = (): FakeEngine => {
       c_oAscFileType: { DOCX: 0x41, XLSX: 0x101, PPTX: 0x81 },
     },
     // word/Editor/Paragraph.js; what changes it is tested in word-mobile-view.test.ts.
-    AscWord: { Paragraph: { prototype: {} } },
+    AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} } },
     AscCommon: {
       offlineMode: "_offline_",
       align_Right: 0,

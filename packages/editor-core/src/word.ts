@@ -172,10 +172,11 @@ const wordBinding: EditorBinding<
   reduce: (state, event) => reduceEditorState(state, event as EditorEvent),
   events: (win, api) => ({
     ...stateEvents(win.AscCommon, win.Asc.c_oAscAsyncAction.Disconnect),
-    asc_onFontSize: (value) =>
-      Number.isFinite(value)
-        ? { type: "fontSize", value: documentFontSize(api.WordControl.m_oLogicDocument, value) }
-        : null,
+    asc_onFontSize: (value) => {
+      if (!Number.isFinite(value)) return null;
+      const size = documentFontSize(win.AscWord.ParaRun, api.WordControl.m_oLogicDocument, value);
+      return size === null ? null : { type: "fontSize", value: size };
+    },
   }),
   setup: ({ win, api, store, dispatch, options }) => {
     const focusEngine = () => {
