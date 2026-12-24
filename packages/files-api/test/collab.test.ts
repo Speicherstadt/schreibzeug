@@ -12,6 +12,11 @@ describe("collabMessageSchema", () => {
     expect(read(saved)).toEqual(saved);
   });
 
+  it("reads that the newest version no longer fits a log cut by an undo", () => {
+    const outdated = { type: "schreibzeug:saved", index: -1, length: 0, cuts: 1 };
+    expect(read(outdated)).toEqual(outdated);
+  });
+
   it("accepts fields it does not know: a newer server may send more", () => {
     expect(read({ type: "schreibzeug:session", baseVersion: 3, key: "k", region: "eu" })).toMatchObject({
       baseVersion: 3,
@@ -27,7 +32,7 @@ describe("collabMessageSchema", () => {
       { type: "schreibzeug:session", baseVersion: 3 },
       { type: "schreibzeug:session", baseVersion: "3", key: "k" },
       { type: "schreibzeug:saved" },
-      { type: "schreibzeug:saved", index: -1 },
+      { type: "schreibzeug:saved", index: -2 },
       { type: "schreibzeug:saved", index: 1.5 },
       null,
       "schreibzeug:saved",
