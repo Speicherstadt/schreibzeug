@@ -171,6 +171,11 @@ test("someone declines, and the request ends for everyone", async ({ page, brows
   const guest = await guestPage(browser, baseURL);
   await guest.goto(`/sign/${request.signers[1]?.token}`);
   await guest.getByRole("button", { name: "Ablehnen …" }).click();
+  // Der Fokus steht gleich im Feld; die Folgen darüber sind deshalb die Beschreibung des Dialogs (#354).
+  await expect(guest.getByLabel("Grund (freiwillig)")).toBeFocused();
+  await expect(guest.getByRole("dialog", { name: "Ablehnen" })).toHaveAccessibleDescription(
+    "Wenn du ablehnst, endet der Vorgang für alle, und Anna Berger sieht, dass du abgelehnt hast.",
+  );
   await guest.getByLabel("Grund (freiwillig)").fill("Der Preis stimmt nicht.");
   await guest.getByRole("button", { name: "Ablehnen", exact: true }).click();
   await expect(guest.getByTestId("signing-done")).toHaveText(
