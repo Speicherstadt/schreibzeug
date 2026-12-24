@@ -195,7 +195,7 @@ export const createAccount = (baseUrl: string) => {
       await setPassword(() => client.resetPassword(input), m.account_reset_unsure);
     },
     signOut: async () => {
-      const { error } = await client.signOut();
+      const { error } = await client.signOut().catch(unreachable);
       if (error) fail(error);
     },
   };

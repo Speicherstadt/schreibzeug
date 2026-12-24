@@ -879,6 +879,7 @@
   "shell_choose_folder": "Choose folder…",
   "shell_connect_server": "Connect to server…",
   "shell_sign_out": "Sign out",
+  "shell_sign_out_failed": "Still signed in: {reason}",
   "shell_account": "{initials}, Account",
   "shell_areas": "Areas",
   "shell_recent": "Recent",

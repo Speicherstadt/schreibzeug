@@ -879,6 +879,7 @@
   "shell_choose_folder": "Ordner wählen …",
   "shell_connect_server": "Mit Server verbinden …",
   "shell_sign_out": "Abmelden",
+  "shell_sign_out_failed": "Nicht abgemeldet: {reason}",
   "shell_account": "{initials}, Konto",
   "shell_areas": "Bereiche",
   "shell_recent": "Zuletzt",

@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import {
   Clock,
@@ -92,60 +92,75 @@ const Identity = ({ local }: { local: boolean }) => {
   );
 };
 
-/** Ends the session, drops what the last person had loaded and goes to the sign-in page. */
+/** Ends the session, drops what the last person had loaded and goes to the sign-in page; `failed` says why it did not. */
 const useSignOut = () => {
   const account = useAccount();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  return async () => {
-    await account.signOut();
-    queryClient.clear();
-    await navigate({ to: "/login" });
-  };
+  const { mutate, error } = useMutation({
+    mutationFn: account.signOut,
+    onSuccess: () => {
+      queryClient.clear();
+      return navigate({ to: "/login" });
+    },
+  });
+  return { signOut: () => mutate(), failed: error && m.shell_sign_out_failed({ reason: error.message }) };
 };
+
+const SignOutFailure = ({ message, className }: { message: string; className: string }) => (
+  <p role="alert" className={`m-0 text-sm text-[var(--danger)] ${className}`}>
+    {message}
+  </p>
+);
 
 /** Who is signed in, and the way out; on this computer there is nobody to sign out. */
 const AccountBox = () => {
   const user = useUser();
   const local = useFiles().info.mode === "local";
-  const signOut = useSignOut();
+  const { signOut, failed } = useSignOut();
   return (
-    <div className="hidden items-center gap-2 border-t border-[var(--border)] px-1.5 pt-3 md:flex">
-      <Avatar name={user.name} />
-      <Identity local={local} />
-      {inDesktopApp() && <DesktopMenu local={local} />}
-      {!local && (
-        <Button
-          variant="ghost"
-          className={inDesktopApp() ? "" : "ml-auto"}
-          aria-label={m.shell_sign_out()}
-          title={m.shell_sign_out()}
-          onClick={() => void signOut()}
-        >
-          <LogOut size={16} />
-        </Button>
-      )}
-    </div>
+    <>
+      {failed && <SignOutFailure message={failed} className="hidden px-1.5 md:block" />}
+      <div className="hidden items-center gap-2 border-t border-[var(--border)] px-1.5 pt-3 md:flex">
+        <Avatar name={user.name} />
+        <Identity local={local} />
+        {inDesktopApp() && <DesktopMenu local={local} />}
+        {!local && (
+          <Button
+            variant="ghost"
+            className={inDesktopApp() ? "" : "ml-auto"}
+            aria-label={m.shell_sign_out()}
+            title={m.shell_sign_out()}
+            onClick={signOut}
+          >
+            <LogOut size={16} />
+          </Button>
+        )}
+      </div>
+    </>
   );
 };
 
 /** The same on a phone, where the side menu is a bar: the way out hides behind the person's initials. */
 const AccountMenu = () => {
   const user = useUser();
-  const signOut = useSignOut();
+  const { signOut, failed } = useSignOut();
   return (
-    <div className="ml-auto md:hidden">
-      <MenuButton
-        label={m.shell_account({ initials: initialsOf(user.name) })}
-        variant="ghost"
-        touch
-        align="right"
-        header={<Identity local={false} />}
-        groups={[[{ label: m.shell_sign_out(), icon: <LogOut size={16} />, onSelect: () => void signOut() }]]}
-      >
-        <Avatar name={user.name} />
-      </MenuButton>
-    </div>
+    <>
+      <div className="ml-auto md:hidden">
+        <MenuButton
+          label={m.shell_account({ initials: initialsOf(user.name) })}
+          variant="ghost"
+          touch
+          align="right"
+          header={<Identity local={false} />}
+          groups={[[{ label: m.shell_sign_out(), icon: <LogOut size={16} />, onSelect: signOut }]]}
+        >
+          <Avatar name={user.name} />
+        </MenuButton>
+      </div>
+      {failed && <SignOutFailure message={failed} className="mt-2 w-full px-1.5 md:hidden" />}
+    </>
   );
 };
 
@@ -163,7 +178,7 @@ export const Shell = () => {
     <div className="flex h-full min-w-0 flex-col md:flex-row">
       <aside className="flex min-w-0 shrink-0 flex-col gap-4 border-b border-[var(--border)] p-3 md:w-60 md:border-r md:border-b-0">
         {!embedded && (
-          <div className="flex items-center">
+          <div className="flex flex-wrap items-center">
             <Link to="/" className="flex items-center gap-2 px-1.5 text-[var(--foreground)] no-underline">
               <span className="flex size-7 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)]">
                 <PenLine size={16} />
