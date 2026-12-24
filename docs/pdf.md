@@ -51,10 +51,11 @@ click selects the field to move it.
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
 
-While a form field or text box is open, the engine writes into a history of its own that the others do not
-get (`pdf/src/document.js` `SetLocalHistory`). `editor-core` therefore changes and removes comments in the
-document's history, and "undo" goes on there once nothing typed into the field is left; when several people
-edit, it closes a form field for that (`src/pdf-history.ts`).
+While a form's text field or combo box or a text box is open for typing, the engine writes into a history of
+its own that the others do not get (`pdf/src/document.js` `SetLocalHistory`). `editor-core` therefore
+changes and removes comments in the document's history, and “undo” goes on there once nothing typed into
+the field is left; when several people edit, it closes a form field for that, unless someone else has
+written into the same field meanwhile (`src/pdf-history.ts`).
 
 ## Signing { #signing }
 
