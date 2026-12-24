@@ -11,7 +11,7 @@ export type NoticeLook = "said" | "shown" | "error";
 export type Notice = { text: string; look: NoticeLook; stays?: string };
 
 /**
- * Der Fehler einer Zeile. Sie bleibt, außer den Eintrag gibt es hier nicht mehr (404, etwa in einem anderen
+ * Der Fehler einer Zeile. Sie bleibt, außer den Eintrag gibt es hier nicht mehr (`not_found`, etwa in einem anderen
  * Tab gelöscht): Dann geht sie mit der neuen Liste, und der Fokus soll zur nächsten.
  */
 export const rowFailure = (
@@ -21,7 +21,7 @@ export const rowFailure = (
 ): Notice => ({
   look: "error",
   text: say({ name, reason: messageOf(error) }),
-  ...(isApiFailure(error) && error.status === 404 ? {} : { stays: id }),
+  ...(isApiFailure(error) && error.error.kind === "not_found" ? {} : { stays: id }),
 });
 
 /**
