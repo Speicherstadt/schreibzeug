@@ -12,7 +12,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
-import { pagePoint } from "./pdf-page";
+import { pagePoint, typeIntoField } from "./pdf-page";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
 
@@ -25,48 +25,6 @@ const openAs = async (browser: Browser, url: string, testInfo: TestInfo) => {
   await page.goto(url);
   await expectEditorReady(page, errors);
   return { page, errors };
-};
-
-/**
- * Der bisher getippte Text eines Formularfelds und ob die Engine auf eine Sperre vom Relay wartet
- * (pdf/api.js getPDFDoc, pdf/src/document.js GetField, pdf/src/forms/text.js GetValue,
- * common/CollaborativeEditingBase.js Get_GlobalLock); nur für Tests.
- */
-const fieldState = async (page: Page, name: string) => {
-  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
-  if (!frame) throw new Error("No engine frame.");
-  return frame.evaluate((fieldName) => {
-    const doc = (
-      window as unknown as {
-        Asc: {
-          editor: {
-            getPDFDoc(): {
-              GetField(name: string): { GetValue(): string } | null;
-              CollaborativeEditing: { Get_GlobalLock(): boolean };
-            };
-          };
-        };
-      }
-    ).Asc.editor.getPDFDoc();
-    return { text: doc.GetField(fieldName)?.GetValue(), waiting: doc.CollaborativeEditing.Get_GlobalLock() };
-  }, name);
-};
-
-/**
- * Tippt Taste für Taste in das Formularfeld mit dem Fokus. Gemeinsam bearbeitet holt jede Taste die
- * Sperre des Felds vom Relay, und die Engine verwirft jede Taste, die vor der Antwort kommt
- * (word/Editor/CollaborativeEditing.js OnEnd_CheckLock, das pdf/src/CollaborativeEditing.js erbt;
- * docs/pdf.md „Together“); deshalb wartet die nächste Taste, bis die letzte im Feld steht und die
- * Antwort da ist. Es fragt oft nach statt zunehmend seltener, damit die Tasten so schnell folgen,
- * wie das Relay es zulässt.
- */
-const typeIntoField = async (page: Page, name: string, text: string) => {
-  for (const [index, key] of [...text].entries()) {
-    await page.keyboard.type(key);
-    await expect
-      .poll(() => fieldState(page, name), { intervals: [20] })
-      .toEqual({ text: text.slice(0, index + 1), waiting: false });
-  }
 };
 
 const notesOf = (pdf: PDFDocument) =>
