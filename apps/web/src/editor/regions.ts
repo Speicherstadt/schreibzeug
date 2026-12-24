@@ -31,7 +31,9 @@ export const moveRegion = (
   shown: Shown = isShown,
 ): void => {
   const menuBar = root.querySelector<HTMLElement>('[role="menubar"]');
-  const toolbar = [...root.querySelectorAll<HTMLElement>('[role="toolbar"]')].find(shown) ?? null;
+  // Nach einem Ausfall der Engine steht ein Hinweis anstelle der Werkzeugleiste (engine-failed-notice.tsx).
+  const toolbar =
+    [...root.querySelectorAll<HTMLElement>('[role="toolbar"], [data-region="notice"]')].find(shown) ?? null;
   const parts = [
     () => focusPart(menuBar, shown),
     () => focusPart(toolbar, shown),

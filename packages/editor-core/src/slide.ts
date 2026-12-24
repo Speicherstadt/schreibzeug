@@ -14,6 +14,7 @@ import type { EngineWindow, SlideEngineApi, SlideEventArgs, SlideWindow } from "
 import { textEvents } from "./events";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
 import { createSearchCommands, type SearchCommands } from "./search";
+import { restSlideShortcuts } from "./shortcuts";
 import { createDesignCommands, type DesignCommands, readThemes, readTransition } from "./slide-design";
 import { createSlideShow, hideShowElement, SLIDE_SHOW_ELEMENT, type SlideShow } from "./slide-show";
 import { initialSlideState, reduceSlideState, type SlideEvent, type SlideState } from "./slide-state";
@@ -211,6 +212,7 @@ const slideBinding: EditorBinding<
   // web-apps presentationeditor/mobile Main.jsx onDocumentContentReady; spell checking as in the
   // text editor (spelling.ts).
   contentReady: (api, win, { spellCheck, phone }) => {
+    restSlideShortcuts(api, win.Asc);
     api.SetDrawingFreeze(false);
     smoothTouchScrolling(win, { loop: api.WordControl.paintMessageLoop });
     api.asc_setSpellCheck(spellCheck);
