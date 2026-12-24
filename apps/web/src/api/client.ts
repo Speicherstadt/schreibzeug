@@ -80,7 +80,7 @@ export const expectBytes = async (reply: Promise<Reply>): Promise<Uint8Array> =>
   return new Uint8Array(await response.arrayBuffer());
 };
 
-/** What failed in the app itself, not on the server, in words for the person; see `messageOf`. */
+/** Was in der App selbst scheiterte, nicht am Server, in Worten für die Person (`messageOf`). */
 type OwnFailure = Error & { own: true };
 
 export const ownFailure = (text: string): OwnFailure =>
@@ -89,10 +89,10 @@ export const ownFailure = (text: string): OwnFailure =>
 const isOwnFailure = (value: unknown): value is OwnFailure => value instanceof Error && "own" in value;
 
 /**
- * The message to show for anything a request or a step around it threw: the server's error in the
- * interface's language (api/errors.ts), its own words where the app has none for it, or what the app
- * itself found (`ownFailure`). Anything else is taken for a request without an answer: the raw text of an error
- * nobody expected is not for the person.
+ * Die Meldung zu allem, was eine Anfrage oder ein Schritt darum herum wirft: der Fehler des Servers in der
+ * Sprache der Oberfläche (api/errors.ts), in seinen eigenen Worten, wo die App keine dafür hat, oder was die
+ * App selbst fand (`ownFailure`). Alles andere gilt als Anfrage ohne Antwort; der rohe Text eines
+ * unerwarteten Fehlers ist nichts für die Person.
  */
 export const messageOf = (error: unknown): string => {
   if (isApiFailure(error)) return sayError(error.error);

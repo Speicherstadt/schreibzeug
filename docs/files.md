@@ -458,4 +458,4 @@ a free port (the key only in the Authorization header and never in a response or
 in the log, redirects, rejected keys, limits, the original, the kept version),
 `apps/web/src/editor/archive.test.ts` (saving first, the steps, the texts) and
 `e2e/save-to-archive.spec.ts` with the same fake archive (a PDF/A and the original in the archive,
-a rejected key).
+a rejected key, fonts that do not come).

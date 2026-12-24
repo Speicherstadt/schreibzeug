@@ -38,9 +38,12 @@ export type ArchiveSteps = {
   onStep: (step: "saving" | "rendering" | "sending") => void;
 };
 
-/** The fonts come from the server: a TypeError is `fetch` without an answer, anything else failed here. */
+/**
+ * Die Schriften kommen vom Server: Ein TypeError ist `fetch` ohne Antwort, alles andere scheiterte hier.
+ * Am Namen erkannt, denn er kommt aus dem Rahmen der Engine und ist hier keine Instanz von `TypeError`.
+ */
 const refusePdf = (error: unknown): never => {
-  throw error instanceof TypeError ? error : ownFailure(m.archive_no_pdf());
+  throw (error as Error | null)?.name === "TypeError" ? error : ownFailure(m.archive_no_pdf());
 };
 
 /**
