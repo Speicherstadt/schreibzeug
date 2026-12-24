@@ -42,7 +42,7 @@ const rightClick = async (page: Page) => {
   await expect(contextMenu(page)).toBeVisible();
 };
 
-const expectTypingInDocument = async (page: Page, fileId: string, text = "neu wort") => {
+const expectTypingInDocument = async (page: Page, fileId: string, text = "Neu wort") => {
   await expect(engineInput(page)).toBeFocused();
   await page.keyboard.type(text);
   await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");

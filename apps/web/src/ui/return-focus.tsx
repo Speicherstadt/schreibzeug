@@ -1,5 +1,8 @@
 import {
+  type ChangeEvent,
   createContext,
+  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
   type RefObject,
   useContext,
@@ -7,6 +10,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { toolbarItems } from "./roving-toolbar";
 
 type FocusDocument = () => void;
 
@@ -73,16 +77,16 @@ const focusAgain = (element: Element | null) => {
 export const useReturnFocus = (open: boolean) => {
   const focusDocument = useContext(DocumentFocus);
   const before = useRef<Element | null>(null);
+  const clicked = useRef<HTMLButtonElement | null>(null);
   const escaped = useRef(false);
 
   // Vor jedem useEffect: Dort nimmt sich, was aufgeht, den Fokus.
   useLayoutEffect(() => {
     if (!open) return;
     const active = document.activeElement;
-    // Den Knopf merkte sich sonst auch der <dialog> und gäbe ihm den Fokus selbst zurück.
-    if (focusDocument?.current && isClickedButton(active) && !isTouchScreen()) active.blur();
-    before.current = focusedElement();
-  }, [open, focusDocument]);
+    clicked.current = isClickedButton(active) && !isTouchScreen() ? active : null;
+    before.current = clicked.current ? null : focusedElement();
+  }, [open]);
 
   // Die Suchleiste ist nicht modal: Wer zwischendurch ins Dokument geht, war zuletzt dort. Firefox
   // nennt den Frame erst nach dem `blur` als aktives Element. Escape kommt von einer richtigen
@@ -109,12 +113,16 @@ export const useReturnFocus = (open: boolean) => {
     if (!open) return;
     return () => {
       const previous = before.current;
+      const opener = clicked.current;
       const mayOpenKeyboard = isTouchScreen() && !escaped.current;
       const isInDocument = previous !== null && previous.ownerDocument !== document;
       // Erst wenn der Dialog zu ist, davor nimmt die Seite dahinter keinen Fokus an, und erst nach
       // dem Klick, der ihn schloss: Der Browser setzt den Fokus nach `pointerdown` noch einmal.
       setTimeout(() => {
-        if (!focusDocument?.current || !hasLostFocus() || isHostPageFocused()) return;
+        if (!focusDocument?.current || isHostPageFocused()) return;
+        // Ein <dialog> und ein Menü geben ihn dem Knopf selbst zurück.
+        if (opener && document.activeElement === opener) opener.blur();
+        if (!hasLostFocus()) return;
         if (!isInDocument) focusAgain(previous);
         if (!hasLostFocus() || isBehindDialog() || mayOpenKeyboard) return;
         if (isInDocument) focusAgain(previous);
@@ -122,4 +130,37 @@ export const useReturnFocus = (open: boolean) => {
       });
     };
   }, [open, focusDocument]);
+};
+
+/**
+ * Ein Knopf oder eine Liste in einer Werkzeugleiste, mit der Maus bedient, gibt den Fokus ins
+ * Dokument: Sonst schaltete die Leertaste beim Weitertippen „Fett“ wieder aus, und Buchstaben
+ * wählten in der Liste eine andere Schriftart. Mit der Tastatur bleibt er, wo er ist. Die Handler
+ * gehören an das Element um die Leisten; was ein Knopf aufklappt, hat `useReturnFocus`.
+ */
+export const useToolbarFocus = () => {
+  const focusDocument = useContext(DocumentFocus);
+  const pointed = useRef<EventTarget | null>(null);
+  const leave = (control: HTMLElement) =>
+    setTimeout(() => {
+      const isHere = document.activeElement === control || hasLostFocus();
+      if (!isHere || control.getAttribute("aria-expanded") === "true") return;
+      if (!isHostPageFocused() && !isBehindDialog() && !isTouchScreen()) focusDocument?.current?.();
+    });
+  return {
+    onPointerDownCapture: (event: PointerEvent) => {
+      pointed.current = event.target;
+    },
+    onKeyDownCapture: () => {
+      pointed.current = null;
+    },
+    onClick: ({ target }: MouseEvent) => {
+      const button = target instanceof Element ? target.closest("button") : null;
+      const toolbar = button?.closest<HTMLElement>('[role="toolbar"]');
+      if (button && toolbar && pointed.current && toolbarItems(toolbar).includes(button)) leave(button);
+    },
+    onChange: ({ target }: ChangeEvent<HTMLElement>) => {
+      if (target instanceof HTMLSelectElement && target === pointed.current) leave(target);
+    },
+  };
 };

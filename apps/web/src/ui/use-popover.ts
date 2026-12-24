@@ -1,4 +1,5 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { useReturnFocus } from "./return-focus";
 
 /**
  * Open state for a small menu next to its button. It closes on a click elsewhere and on Escape. A
@@ -9,6 +10,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 export const usePopover = (returnTo?: RefObject<HTMLElement | null>) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  useReturnFocus(open);
   const close = useCallback(() => setOpen(false), []);
   const toggle = useCallback(() => setOpen((current) => !current), []);
 

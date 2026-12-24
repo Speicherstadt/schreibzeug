@@ -1,7 +1,7 @@
 import { act, useEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DocumentFocusProvider, useDocumentFocus, useReturnFocus } from "./return-focus";
+import { DocumentFocusProvider, useDocumentFocus, useReturnFocus, useToolbarFocus } from "./return-focus";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -176,5 +176,51 @@ describe("useReturnFocus", () => {
     expect(document.activeElement).toBe(opener);
     expect(focusDocument).not.toHaveBeenCalled();
     dialog.remove();
+  });
+});
+
+const Bar = () => (
+  <div {...useToolbarFocus()}>
+    <div role="toolbar">
+      <button type="button">Fett</button>
+    </div>
+    <button type="button">Speichern</button>
+  </div>
+);
+
+describe("useToolbarFocus", () => {
+  const focusDocument = vi.fn();
+  const press = async (name: string, by: "pointerdown" | "keydown") => {
+    focusDocument.mockClear();
+    await act(async () =>
+      root.render(
+        <DocumentFocusProvider>
+          <Editor focus={focusDocument} />
+          <Bar />
+        </DocumentFocusProvider>,
+      ),
+    );
+    const button = [...host.querySelectorAll("button")].find((found) => found.textContent === name);
+    button?.focus();
+    button?.dispatchEvent(new Event(by, { bubbles: true }));
+    button?.click();
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+
+  it("goes into the document after a click with the mouse, not after a key", async () => {
+    await press("Fett", "pointerdown");
+    expect(focusDocument).toHaveBeenCalledTimes(1);
+    await press("Fett", "keydown");
+    expect(focusDocument).not.toHaveBeenCalled();
+  });
+
+  it("leaves buttons outside a toolbar alone, and the on-screen keyboard closed", async () => {
+    await press("Speichern", "pointerdown");
+    expect(focusDocument).not.toHaveBeenCalled();
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList,
+    );
+    await press("Fett", "pointerdown");
+    expect(focusDocument).not.toHaveBeenCalled();
   });
 });
