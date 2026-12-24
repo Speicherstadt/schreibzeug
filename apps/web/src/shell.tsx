@@ -60,7 +60,8 @@ const NavLink = ({
   <Link
     to={to}
     activeOptions={{ exact: to === "/" }}
-    className="flex h-9 shrink-0 items-center gap-2.5 rounded-md px-2.5 whitespace-nowrap text-sm text-[var(--muted-foreground)] no-underline hover:bg-[var(--muted)] hover:text-[var(--foreground)] data-[status=active]:bg-[var(--muted)] data-[status=active]:font-medium data-[status=active]:text-[var(--foreground)]"
+    // Mit erzwungenen Farben fällt die Fläche weg; dort zeigt ein Rand, wo man ist.
+    className="flex h-9 shrink-0 items-center gap-2.5 rounded-md px-2.5 whitespace-nowrap text-sm text-[var(--muted-foreground)] no-underline hover:bg-[var(--muted)] hover:text-[var(--foreground)] data-[status=active]:bg-[var(--muted)] data-[status=active]:font-medium data-[status=active]:text-[var(--foreground)] forced-colors:data-[status=active]:border forced-colors:data-[status=active]:px-[calc(0.625rem-1px)]"
   >
     {icon}
     {children}
@@ -135,7 +136,7 @@ const AccountMenu = () => {
   return (
     <div className="ml-auto md:hidden">
       <MenuButton
-        label={m.shell_account()}
+        label={m.shell_account({ initials: initialsOf(user.name) })}
         variant="ghost"
         touch
         align="right"

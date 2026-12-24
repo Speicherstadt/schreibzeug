@@ -23,7 +23,7 @@ export const Choice = ({ label, value, options, disabled, onChange, className = 
       value={value ?? ""}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
-      height="sm"
+      height="bar"
       className={className}
     >
       {value === null && <option value="">–</option>}

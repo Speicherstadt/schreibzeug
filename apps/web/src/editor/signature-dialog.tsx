@@ -79,10 +79,13 @@ export type SignatureDialogProps = {
   remember?: boolean;
   /**
    * For an insert that waits on a server (signing through a link): while `pending` the dialog stays
-   * open with the drawing, shows `failure` if it fails, and the caller closes it on success. Without
+   * open with the drawing and cannot be closed, because the signature is set all the same. It shows
+   * `failure` if it fails, and the caller closes it on success. Without
    * it, as in the PDF editor, the dialog closes as soon as the strokes are handed over.
    */
   pending?: boolean;
+  /** Bei `pending`: Der Server antwortet schon lange nicht. Der Dialog sagt es und lässt sich schließen. */
+  overdue?: boolean;
   failure?: string | null;
 };
 
@@ -91,7 +94,13 @@ export type SignatureDialogProps = {
  * this browser. It goes on the page as ink, sharp at any size; it is no digital signature.
  */
 export const SignatureDialog = ({ open, onClose, ...pad }: SignatureDialogProps) => (
-  <Dialog open={open} title={m.signature_dialog_title()} wide onClose={onClose}>
+  <Dialog
+    open={open}
+    title={m.signature_dialog_title()}
+    wide
+    locked={Boolean(pad.pending && !pad.overdue)}
+    onClose={onClose}
+  >
     {open && <SignaturePad onClose={onClose} {...pad} />}
   </Dialog>
 );
@@ -103,6 +112,7 @@ const SignaturePad = ({
   action = m.common_insert(),
   remember = true,
   pending,
+  overdue = false,
   failure: refused = null,
 }: Omit<SignatureDialogProps, "open">) => {
   const waits = pending !== undefined;
@@ -132,6 +142,8 @@ const SignaturePad = ({
   const point = (event: PointerEvent<HTMLCanvasElement>) =>
     padPoint({ x: event.clientX, y: event.clientY }, event.currentTarget.getBoundingClientRect());
   const start = (event: PointerEvent<HTMLCanvasElement>) => {
+    // Was jetzt noch dazukäme, stünde hier, aber nicht im PDF.
+    if (pending) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     drawing.current = true;
     strokes.current.push([point(event)]);
@@ -185,42 +197,105 @@ const SignaturePad = ({
         onPointerLeave={end}
         onPointerCancel={end}
       />
-      {(failure ?? refused) && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {failure ?? refused}
-        </p>
-      )}
-      {waits && (
-        <p role="status" className="m-0 text-sm text-[var(--muted-foreground)] empty:hidden">
-          {pending ? m.sign_page_sending() : ""}
-        </p>
-      )}
-      {/* On a phone one under the other, so no label has to break inside its button. */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex gap-2">
-          <Button variant="ghost" disabled={!drawn} onClick={clear}>
-            {m.common_delete()}
-          </Button>
-          {stored && (
-            <Button variant="outline" onClick={() => insert(stored)}>
-              {m.signature_dialog_last()}
-            </Button>
-          )}
-        </div>
-        <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
-          <Button variant="ghost" onClick={onClose}>
-            {m.common_cancel()}
-          </Button>
-          <Button
-            variant="primary"
-            disabled={!drawn}
-            aria-busy={pending || undefined}
-            onClick={() => insert(strokes.current)}
-          >
-            {action}
-          </Button>
-        </div>
-      </div>
+      <PadFooter
+        failure={failure ?? refused}
+        pending={pending}
+        overdue={overdue}
+        drawn={drawn}
+        action={action}
+        onClear={clear}
+        onStored={stored && (() => insert(stored))}
+        onClose={onClose}
+        onInsert={() => insert(strokes.current)}
+      />
     </div>
   );
 };
+
+type PadFooterProps = {
+  onClose: () => void;
+  /** Wie in `SignatureDialogProps`; undefined, wenn das Einfügen auf keinen Server wartet. */
+  pending: boolean | undefined;
+  overdue: boolean;
+  failure: string | null;
+  /** Ob etwas gezeichnet ist, das sich löschen und einfügen lässt. */
+  drawn: boolean;
+  action: string;
+  onClear: () => void;
+  /** Fügt die letzte Unterschrift ein; null, wenn es keine gibt. */
+  onStored: (() => void) | null;
+  onInsert: () => void;
+};
+
+/**
+ * Meldung und Knöpfe, unten festgehalten: Bei 200 % Zoom sind sie sonst nicht zugleich zu sehen. Auf noch
+ * niedrigeren Bildschirmen nicht, dort bliebe vom Feld nichts übrig.
+ */
+const PadFooter = ({
+  failure,
+  pending,
+  overdue,
+  drawn,
+  action,
+  onClear,
+  onStored,
+  onClose,
+  onInsert,
+}: PadFooterProps) => (
+  <div className="bottom-0 -mx-5 -mb-5 flex flex-col gap-3 bg-[var(--background)] px-5 pt-2 pb-5 [@media(min-height:23rem)]:sticky">
+    {failure && (
+      <p role="alert" className="m-0 text-sm text-[var(--danger)]">
+        {failure}
+      </p>
+    )}
+    {pending !== undefined && (
+      // Leer nur unsichtbar, nicht `hidden`: sonst fehlt die Region im Zugänglichkeitsbaum, wenn der Text kommt.
+      <p role="status" className="m-0 text-sm text-[var(--muted-foreground)] empty:sr-only">
+        {pending ? (overdue ? m.sign_page_no_answer() : m.sign_page_sending()) : ""}
+      </p>
+    )}
+    {/* On a phone one under the other, so no label has to break inside its button. */}
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="flex gap-2">
+        <Button
+          variant="ghost"
+          disabled={!drawn}
+          aria-disabled={pending || undefined}
+          className="aria-disabled:opacity-40"
+          onClick={() => {
+            if (!pending) onClear();
+          }}
+        >
+          {m.common_delete()}
+        </Button>
+        {onStored && (
+          <Button variant="outline" onClick={onStored}>
+            {m.signature_dialog_last()}
+          </Button>
+        )}
+      </div>
+      <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
+        <Button
+          variant="ghost"
+          aria-disabled={(pending && !overdue) || undefined}
+          className="aria-disabled:opacity-40"
+          onClick={() => {
+            if (!pending || overdue) onClose();
+          }}
+        >
+          {m.common_cancel()}
+        </Button>
+        <Button
+          variant="primary"
+          disabled={!drawn}
+          aria-disabled={pending || undefined}
+          aria-busy={pending || undefined}
+          className="aria-disabled:opacity-40"
+          onClick={onInsert}
+        >
+          {action}
+        </Button>
+      </div>
+    </div>
+  </div>
+);

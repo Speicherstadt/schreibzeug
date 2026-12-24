@@ -7,6 +7,7 @@ import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
 import { FileBadge } from "./file-badge";
 import {
   choiceKey,
@@ -138,7 +139,7 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
         </section>
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="font-medium">{m.template_dialog_name()}</span>
-          <input
+          <Input
             value={name}
             disabled={!choice}
             onChange={(event) => {
@@ -146,11 +147,11 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
               setError(null);
             }}
             aria-invalid={error !== null}
-            className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] disabled:opacity-50 aria-invalid:border-red-500"
+            aria-describedby={error ? "template-name-error" : undefined}
           />
         </label>
         {error && (
-          <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+          <p id="template-name-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
             {error}
           </p>
         )}

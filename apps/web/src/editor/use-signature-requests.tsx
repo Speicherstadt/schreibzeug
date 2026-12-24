@@ -17,6 +17,11 @@ export type SignatureRequestsHandle = {
   dialog: ReactNode;
 };
 
+/** Ein Vorgang, der angelegt wird: die Eingaben und das vorbereitete Formular, aus dem sie kommen. */
+type Creation = { input: RequestInput; prepared: Prepared };
+
+const CREATE_KEY = ["files", "signature-requests", "create"];
+
 const requestsKey = (fileId: string) => ["files", "signature-requests", fileId] as const;
 
 /**
@@ -57,9 +62,10 @@ export const useSignatureRequests = ({
   useSettledNotice(requests.data, setNotice);
 
   const prepare = usePrepare({ fileId, unsaved, save, onPrepared: setPrepared });
-  const create = useMutation({
-    mutationFn: (input: RequestInput & { version: number }) => api.create(fileId ?? "", input),
-    onSuccess: async () => {
+  const create = useCreate({
+    fileId,
+    onStart: () => setNotice(null),
+    onCreated: async () => {
       setPrepared(null);
       setNotice(m.signature_request_dialog_created());
       await refresh();
@@ -109,7 +115,7 @@ export const useSignatureRequests = ({
           setNotice(null);
           prepare.mutate();
         }}
-        onCreate={(input) => prepared && create.mutate({ ...input, version: prepared.version })}
+        onCreate={(input) => prepared && create.start({ input, prepared })}
         onBack={() => setPrepared(null)}
         onCancelRequest={(request) => cancel.mutate(request)}
         cancelling={cancel.isPending ? (cancel.variables?.id ?? null) : null}
@@ -155,6 +161,39 @@ const usePrepare = ({
     },
     onSuccess: onPrepared,
   });
+};
+
+/** Legt einen Vorgang an, aus einem Formular nur einen, wie oft man auch klickt. */
+const useCreate = ({
+  fileId,
+  onStart,
+  onCreated,
+}: {
+  fileId: string | undefined;
+  onStart: () => void;
+  onCreated: () => Promise<void>;
+}) => {
+  const { signatureRequests: api } = useFiles();
+  const queryClient = useQueryClient();
+  const create = useMutation({
+    mutationKey: CREATE_KEY,
+    mutationFn: ({ input, prepared: { version } }: Creation) =>
+      api.create(fileId ?? "", { ...input, version }),
+    // Ohne Netz gleich scheitern, wie beim Unterschreiben (sign-panel.tsx).
+    networkMode: "always",
+    onSuccess: onCreated,
+  });
+  const start = (creation: Creation) => {
+    // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für den zweiten Klick zu spät.
+    const sending = queryClient.isMutating({
+      mutationKey: CREATE_KEY,
+      predicate: ({ state }) => (state.variables as Creation | undefined)?.prepared === creation.prepared,
+    });
+    if (sending) return;
+    onStart();
+    create.mutate(creation);
+  };
+  return { ...create, start };
 };
 
 /**

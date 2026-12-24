@@ -21,6 +21,8 @@ export type NodeTableProps<N extends FileNode> = {
   empty: ReactNode;
   /** Which list it is: each remembers its own order in the browser (sort.ts). */
   list: SortList;
+  /** Wie oft die Liste geleert wurde (Papierkorb): Jedes Mal geht die Meldung zu einem Eintrag von vorher. */
+  emptied?: number;
 };
 
 /** The order chosen for `list`, or the server's, and how to choose another one. */
@@ -75,11 +77,13 @@ export const NodeTable = <N extends FileNode>({
   openable = true,
   empty,
   list,
+  emptied,
 }: NodeTableProps<N>) => {
   const [sort, setSort] = useSort(list);
   const body = useRef<HTMLTableSectionElement>(null);
+  const emptyNote = useRef<HTMLDivElement>(null);
   const sorted = sortNodes(nodes, sort);
-  const { notice, failure, dismiss, context } = useTableMessages(sorted, body);
+  const { notice, failure, dismiss, context } = useTableMessages(sorted, body, emptyNote, emptied);
   const onSort = (next: Sort) => {
     setSort(next);
     context.announce({ text: sortedText(next), look: "said" });
@@ -88,9 +92,19 @@ export const NodeTable = <N extends FileNode>({
     <TableNotice.Provider value={context}>
       <TableMessages notice={notice} failure={failure} onDismiss={dismiss} />
       {nodes.length === 0 ? (
-        <div className="py-16 text-center text-sm text-[var(--muted-foreground)]">{empty}</div>
+        <div
+          data-testid="node-table-empty"
+          ref={emptyNote}
+          tabIndex={-1}
+          className="py-16 text-center outline-none text-sm text-[var(--muted-foreground)] [overflow-wrap:anywhere]"
+        >
+          {empty}
+        </div>
       ) : (
-        <table className="w-full table-fixed border-collapse text-sm" data-testid="node-table">
+        <table
+          className="w-full table-fixed border-collapse text-sm [&_:is(a,button)]:scroll-mt-28"
+          data-testid="node-table"
+        >
           <NodeTableHead sort={sort} onSort={onSort} />
           <tbody ref={body}>
             {sorted.map((node) => (

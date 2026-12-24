@@ -3,6 +3,7 @@ import {
   type AgentOutcome,
   type CoreState,
   type EditorKind,
+  hasUnsavedChanges,
   type OpenedDocument,
   runAgentCommand,
   type SearchCommands,
@@ -21,19 +22,32 @@ type Consent = "unasked" | "asking" | "allowed" | "stopped" | "declined";
 export type AgentDeps = {
   fileId: string | undefined;
   editor:
-    | (Pick<OpenedDocument<CoreState>, "runBuilder" | "exportPdf"> & { search?: SearchCommands | null })
+    | (Pick<OpenedDocument<CoreState>, "runBuilder" | "exportPdf"> & {
+        store: { get: () => CoreState };
+        search?: SearchCommands | null;
+      })
     | null;
   kind: EditorKind;
   state: Pick<CoreState, "status">;
   readOnly: boolean;
-  /** Saves the document as a new version, as the save button does. */
-  save: () => Promise<unknown>;
+  /** Saves the document as a new version, as the save button does; resolves with whether it was stored. */
+  save: () => Promise<boolean>;
   /** Stores a new file beside the document (a PDF made from it); resolves with its name. */
   onCreateFile?: ((name: string, bytes: Uint8Array, type: string) => Promise<string>) | undefined;
   name: string;
 };
 
 const baseName = (name: string) => (name.lastIndexOf(".") > 0 ? name.slice(0, name.lastIndexOf(".")) : name);
+
+/**
+ * Was der Auftrag ergab, wenn das Speichern danach scheiterte: Der Assistent soll es wissen und den
+ * Auftrag nicht wiederholen. Der Editor speichert von selbst, sobald es geht (use-document-save.ts).
+ */
+const notStored = ({ text }: AgentOutcome): AgentOutcome => ({
+  ok: false,
+  // i18n-ignore: a reply to the agent (data, see below)
+  text: `${text} Das Speichern ist aber gescheitert: Offene Änderungen stehen im Dokument, sind aber noch nicht gespeichert. Wiederhole den Auftrag nicht; der Editor speichert sie von selbst, sobald es geht. Den Grund sieht die Person in der Statuszeile.`,
+});
 
 /**
  * An assistant's jobs for the open document (plan "MCP-Server", phase 4): the tab takes them over
@@ -91,8 +105,9 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
         command as AgentCommand,
       );
       // A change is stored right away, so it is a version of its own the person can go back to.
-      if (outcome.ok && command.type !== "outline") await save();
-      return outcome;
+      if (!outcome.ok || command.type === "outline" || (await save())) return outcome;
+      // Änderte der Auftrag nichts und ist auch sonst nichts offen, fehlt auf dem Server nichts.
+      return outcome.unchanged && !hasUnsavedChanges(editor.store.get()) ? outcome : notStored(outcome);
     },
     [editor, kind, name, onCreateFile, save],
   );
@@ -110,7 +125,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
       const { id, command } = parsed.data;
       const reply = (outcome: AgentOutcome) =>
         socket.readyState === WebSocket.OPEN &&
-        socket.send(JSON.stringify({ type: "result", id, ...outcome }));
+        socket.send(JSON.stringify({ type: "result", id, ok: outcome.ok, text: outcome.text }));
       // Reading the outline changes nothing; it needs no consent.
       if (command.type !== "outline" && !(await allowed())) {
         reply({

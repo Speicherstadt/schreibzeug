@@ -12,8 +12,9 @@ import { useFiles } from "../api/context";
 import { claudeCommand, tokenKeys } from "../api/tokens";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, TOUCH_SIZE } from "../ui/button";
 import { CopyLine } from "../ui/copy-line";
+import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 
 type Days = (typeof TOKEN_DAYS)[number] | null;
@@ -24,9 +25,6 @@ const SCOPE_TEXT: Record<TokenScope, () => string> = {
 };
 const DAYS_TEXT = (days: Days) =>
   days === null ? m.access_tokens_unlimited() : m.access_tokens_days({ count: String(days) });
-const inputClass =
-  "h-9 min-w-0 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 text-sm outline-none focus:border-[var(--foreground)]";
-
 /** The token just made: shown this once, with the command to connect Claude Code. */
 const NewToken = ({ created, onClose }: { created: CreatedAccessToken; onClose: () => void }) => {
   const { mcpUrl } = useFiles();
@@ -68,11 +66,11 @@ const CreateForm = ({ onCreated }: { onCreated: (created: CreatedAccessToken) =>
   return (
     <form onSubmit={submit} className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
-        <input
+        <Input
           aria-label={m.access_tokens_name()}
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className={`${inputClass} flex-1`}
+          className="flex-1 basis-40"
         />
         <Select
           aria-label={m.access_tokens_scope()}
@@ -98,13 +96,13 @@ const CreateForm = ({ onCreated }: { onCreated: (created: CreatedAccessToken) =>
             </option>
           ))}
         </Select>
-        <Button type="submit" variant="primary" disabled={create.isPending}>
+        <Button type="submit" variant="primary" className={TOUCH_SIZE} disabled={create.isPending}>
           <KeyRound size={15} />
           {m.access_tokens_create()}
         </Button>
       </div>
       {create.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(create.error)}
         </p>
       )}
@@ -158,7 +156,7 @@ const TokenList = ({ list }: { list: AccessToken[] }) => {
         </li>
       ))}
       {revoke.isError && (
-        <li role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <li role="alert" className="text-sm text-[var(--danger)]">
           {messageOf(revoke.error)}
         </li>
       )}
@@ -186,7 +184,7 @@ export const AccessTokens = () => {
         <CreateForm onCreated={setCreated} />
       )}
       {list.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(list.error)}
         </p>
       )}
