@@ -10,7 +10,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
-import { staysAfter, type TableContext, useTableNotice } from "./table-notice";
+import { rowFailure, type TableContext, useTableNotice } from "./table-notice";
 
 const RestoreButton = ({ node }: { node: FileNode }) => {
   const { commands } = useFiles();
@@ -20,13 +20,9 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
     if (restore.isPending) return;
     // Vor der Anfrage: Ist die Liste neu geladen, gibt es diese Zeile nicht mehr.
     table.leaving(node.id);
-    restore.mutateAsync([]).then(table.succeeded, (error) =>
-      table.announce({
-        look: "error",
-        ...staysAfter(error, node.id),
-        text: m.trash_page_restore_failed({ name: node.name, reason: messageOf(error) }),
-      }),
-    );
+    restore
+      .mutateAsync([])
+      .then(table.succeeded, (error) => table.announce(rowFailure(error, node, m.trash_page_restore_failed)));
   };
   return (
     <Button
@@ -97,12 +93,7 @@ export const TrashPage = () => {
     table.leaving(node.id);
     deleteOne.mutateAsync([node.id]).then(
       () => table.announce({ look: "shown", text: m.trash_page_deleted({ name: node.name }) }),
-      (error) =>
-        table.announce({
-          look: "error",
-          ...staysAfter(error, node.id),
-          text: m.trash_page_delete_failed({ name: node.name, reason: messageOf(error) }),
-        }),
+      (error) => table.announce(rowFailure(error, node, m.trash_page_delete_failed)),
     );
   };
 
