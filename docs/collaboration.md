@@ -49,7 +49,8 @@ get the log (`src/collab/joining.ts`).
   editor leaves, or has not answered after 20 seconds (`JOIN_WAIT_MS`), the others get in.
 - An editor that is late (a sleeping computer, say) stays in the session, but gets nothing from the
   others until it answers: its engine would count its `deleteIndex` from the new end of the log, and
-  nobody could tell what it takes back. If it takes nothing back, it then gets what it missed and
+  nobody could tell what it takes back. The relay keeps nothing aside for it, only where in the log it
+  is behind, so a silence of hours costs no memory beyond the log and its upper limit. If it takes nothing back, it then gets what it missed and
   goes on. If it does, the others already have that change, so it is sent away with `drop` and has to
   open the document again; what it had not sent is only in its own copy.
 

@@ -233,6 +233,25 @@ describe("wer als Zweiter dazukommt", () => {
       expect(log()).toEqual(["a1", "a2", "b1", "a3"]);
     });
 
+    it("legt das Relay nichts für ihn zurück, wie lange er auch schweigt: Es zählt nur das Protokoll", async () => {
+      const { hub, anna, ben } = await overdue();
+      const before = hub.session(FILE)?.overdue;
+      const heard = anna.heard.length;
+      for (let i = 0; i < 2_000; i++) {
+        hub.message(ben.id, change([`b${i}`]));
+        hub.message(ben.id, { type: "cursor", cursor: `${i}` });
+      }
+      expect(anna.heard).toHaveLength(heard);
+      expect(hub.session(FILE)?.overdue).toEqual(before); // drei Werte, keine Nachrichten
+      // Das Versäumte kommt aus dem Protokoll, das seine eigene Obergrenze hat (limits.ts LOG_LIMITS).
+      const log = hub.session(FILE)?.changes ?? [];
+      hub.message(anna.id, switched(2));
+      const caughtUp = last(anna.heard, "saveChanges")?.changes as unknown[];
+      expect(caughtUp).toHaveLength(2_001);
+      expect(caughtUp.every((entry, i) => entry === log[i + 2])).toBe(true);
+      expect(hub.session(FILE)?.overdue).toBeNull();
+    });
+
     it("gilt nach seiner Antwort wieder jede Kürzung wie sonst", async () => {
       const { hub, anna, ben, log } = await overdue();
       hub.message(anna.id, switched(2));
