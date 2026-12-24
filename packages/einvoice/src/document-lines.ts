@@ -29,7 +29,9 @@ type Columns = {
   price: number;
   /** Der Gesamtbetrag netto; -1, wenn nur die Steuer oder ein Bruttobetrag dasteht. */
   total: number;
-  /** Alle Spalten mit Beträgen einer Zeile, auch die mit der Steuer und dem Bruttobetrag. */
+  /** Die letzte Spalte neben "Netto", die auch netto sein kann: "Gesamt". */
+  otherTotal: number;
+  /** Woran eine Zeile ohne Beschreibung als Position zu erkennen ist: Preis und Gesamtbetrag, sonst jeder Betrag. */
   amounts: number[];
   rate: number;
   quantityLabel: string;
@@ -37,31 +39,44 @@ type Columns = {
 };
 
 /** "Stundensatz" is a price, "USt-Satz" or "Steuersatz" the VAT rate. */
-const TAX_RATE_COLUMN = /ust|mwst|steuer/i;
+const TAX_LABEL = /(?<!\p{L})(?:ust|mwst)|steuer(?!frei)/iu;
 /** "USt %" oder "USt-Satz"; unter "USt 19 %" stehen dagegen Beträge. */
 const isRateLabel = (label: string): boolean => /%|satz/i.test(label) && !/\d/.test(label);
 
-/** "Brutto", "Gesamt inkl. MwSt.", "USt-Betrag" und "Rabattbetrag" sind kein Nettobetrag, "Betrag ohne USt" ist einer. */
+/** "Einzelpreis", "Stundensatz", "Einzel netto" oder "Netto/Stk". */
+const isPriceLabel = (label: string): boolean =>
+  /preis|einzel|netto\s*(?:\/|je|pro)\s*\p{L}/iu.test(label) ||
+  (/satz/i.test(label) && !TAX_LABEL.test(label));
+
+/** "Gesamt", "Netto", "USt-Betrag" oder "Brutto", aber weder "Gesamtgewicht" noch "Gesamtstunden". */
+const isAmountLabel = (label: string): boolean =>
+  /gesamt|betrag|summe|netto|brutto/i.test(label) && !/gewicht|stunden|(?<!\p{L})kg(?!\p{L})/iu.test(label);
+
+/** "Brutto" oder "Gesamt inkl. MwSt."; "Betrag ohne USt" und "zzgl. USt" sind netto, "USt-Betrag" keins von beiden. */
+const isGrossLabel = (label: string): boolean =>
+  /brutto|inkl\.?\s*$/i.test(label) ||
+  (/inkl|incl|(?<!\p{L})mit(?!\p{L})/iu.test(label) && TAX_LABEL.test(label));
+
+/**
+ * Der Gesamtbetrag einer Position ist ohne Umsatzsteuer und nach Nachlässen (XRechnung 3.0.2, BT-131):
+ * nicht "Brutto", "USt-Betrag" oder "Rabattbetrag", aber "Betrag ohne USt" und "Betrag nach Rabatt".
+ */
 const isNetLabel = (label: string): boolean =>
-  !/brutto|inkl(?!.*rabatt)|^(?:gesamt)?(?:rabatt|nachlass|skonto)/i.test(label) &&
-  (!TAX_RATE_COLUMN.test(label) || /netto|ohne|zzgl|exkl/i.test(label));
+  !isGrossLabel(label) &&
+  !/^(?:gesamt)?(?:rabatt|nachlass|skonto)/i.test(label) &&
+  (!TAX_LABEL.test(label) || /netto|ohne|(?<!\p{L})o\.|zzgl|e[xk][ck]l/iu.test(label));
 
 /** Which columns of a table's header hold what, for a table of invoice lines. */
 export const columnsOf = (header: string[]): Columns | undefined => {
   const find = (pattern: RegExp) => header.findIndex((cell) => pattern.test(cell));
   const description = find(/beschreibung|leistung|bezeichnung|artikel|tätigkeit|text/i);
-  const price = header.findIndex(
-    (cell) => /preis/i.test(cell) || (/satz/i.test(cell) && !TAX_RATE_COLUMN.test(cell)),
-  );
+  const price = header.findIndex((cell, index) => index !== description && isPriceLabel(cell));
   // The price column first: "Stundensatz" names hours too, but is the price of one.
   const quantity = header.findIndex(
     (cell, index) => index !== price && /menge|anzahl|stunden|std\.?|stk/i.test(cell),
   );
   const amounts = header.flatMap((cell, index) =>
-    ![description, price, quantity].includes(index) &&
-    /gesamt|betrag|summe|netto(?!\s?gewicht)|brutto(?!\s?gewicht)/i.test(cell)
-      ? [index]
-      : [],
+    ![description, price, quantity].includes(index) && isAmountLabel(cell) ? [index] : [],
   );
   if (description < 0 || (price < 0 && amounts.length === 0)) return undefined;
   const label = (at: number) => header[at] ?? "";
@@ -70,7 +85,7 @@ export const columnsOf = (header: string[]): Columns | undefined => {
   const total = nets.findLast((index) => /netto/i.test(label(index))) ?? nets.at(-1) ?? -1;
   const others = [description, quantity, price, total];
   const taxColumns = header.flatMap((cell, index) =>
-    !others.includes(index) && TAX_RATE_COLUMN.test(cell) ? [index] : [],
+    !others.includes(index) && TAX_LABEL.test(cell) && !isGrossLabel(cell) ? [index] : [],
   );
   const rate = taxColumns.find((index) => isRateLabel(header[index] ?? "")) ?? taxColumns[0] ?? -1;
   return {
@@ -78,7 +93,8 @@ export const columnsOf = (header: string[]): Columns | undefined => {
     quantity,
     price,
     total,
-    amounts,
+    otherTotal: nets.findLast((index) => index !== total) ?? -1,
+    amounts: price < 0 && total < 0 ? amounts : [price, total],
     rate,
     quantityLabel: label(quantity),
     rateLabel: label(rate),
@@ -124,6 +140,15 @@ const priceOf = (price: string, total: string, quantity: Micros | undefined): Mi
   return lineAmount(quantity, found) === amount ? found : undefined;
 };
 
+/** Ohne Einzelpreis: Ergibt Menge × "Netto" genau "Gesamt", ist "Netto" schon der Einzelpreis. */
+const priceTextOf = (row: string[], columns: Columns, quantity: Micros | undefined): string => {
+  const net = row[columns.total] ?? "";
+  if (columns.price >= 0 || quantity === undefined) return row[columns.price] ?? "";
+  const price = soleNumber(net, parseExact);
+  const total = soleNumber(row[columns.otherTotal] ?? "", parseMoney);
+  return price !== undefined && lineAmount(quantity, price) === total ? net : "";
+};
+
 /** Der Widerspruch, wenn Menge × Einzelpreis auf den Cent etwas anderes ergibt als der Gesamtbetrag der Zeile. */
 const conflictOf = (
   quantity: Micros | undefined,
@@ -132,8 +157,7 @@ const conflictOf = (
 ): PriceConflict | undefined => {
   const total = soleNumber(text, parseMoney);
   if (quantity === undefined || unitPrice === undefined || total === undefined) return undefined;
-  const computed = lineAmount(quantity, unitPrice);
-  return computed === total ? undefined : { unitPrice, computed, total };
+  return lineAmount(quantity, unitPrice) === total ? undefined : { quantity, unitPrice, total };
 };
 
 /** Der Satz aus der Spalte dafür; steht dort ein Betrag, gilt der des Dokuments. */
@@ -153,12 +177,13 @@ export const linesFromTable = (
     const description = real(row[columns.description]);
     const quantityText = columns.quantity >= 0 ? (row[columns.quantity] ?? "") : "";
     const quantity = quantityOf(quantityText);
-    const totalText = row[columns.total] ?? "";
-    const unitPrice = priceOf(row[columns.price] ?? "", totalText, quantity);
+    const priceText = priceTextOf(row, columns, quantity);
+    const totalText = row[columns.price < 0 && priceText ? columns.otherTotal : columns.total] ?? "";
+    const unitPrice = priceOf(priceText, totalText, quantity);
     // Welche der Zahlen stimmt, weiß das Programm nicht ("je Hundert", ein Rabatt): Der Preis bleibt offen.
     const conflict = conflictOf(quantity, unitPrice, totalText);
     // Ein Betrag, der sich nicht lesen lässt, ist trotzdem eine Position; ohne sie fehlte er still.
-    const hasAmount = [columns.price, ...columns.amounts].some((at) => /\d/.test(row[at] ?? ""));
+    const hasAmount = columns.amounts.some((at) => /\d/.test(row[at] ?? ""));
     if (!description && !hasAmount) return [];
     return [
       {

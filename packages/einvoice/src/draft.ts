@@ -80,8 +80,8 @@ export type UncheckedLine = Omit<DraftLine, "quantity" | "unitPrice" | "taxRate"
   conflict?: PriceConflict | undefined;
 };
 
-/** Menge × Einzelpreis (`computed`) und der Gesamtbetrag (`total`) einer Zeile im Dokument, die nicht passen. */
-export type PriceConflict = { unitPrice: Micros; computed: Cents; total: Cents };
+/** Was in einer Zeile des Dokuments steht, wenn Menge × Einzelpreis nicht den Gesamtbetrag ergibt. */
+export type PriceConflict = { quantity: Micros; unitPrice: Micros; total: Cents };
 
 /** Der Entwurf vor der Prüfung (`draftProblems`); geschrieben wird nur einer, dessen Zahlen alle da sind. */
 export type UncheckedDraft = Omit<InvoiceDraft, "lines"> & { lines: UncheckedLine[] };
@@ -244,12 +244,10 @@ const euros = (value: number, decimals = 2) =>
 const openPriceText = (conflict: PriceConflict | undefined): string => {
   if (!conflict)
     return " hat keinen lesbaren Einzelpreis (z. B. 1.234,50; höchstens sechs Nachkommastellen).";
-  const [price, computed, total] = [
-    euros(conflict.unitPrice / 1e6, 6),
-    euros(conflict.computed / 100),
-    euros(conflict.total / 100),
-  ];
-  return `: Im Dokument stehen ${price} als Einzelpreis und ${total} als Gesamtbetrag; mit der Menge ergäben sich ${computed}. Bitte den richtigen Einzelpreis eintragen.`;
+  const { quantity, unitPrice, total } = conflict;
+  const price = euros(unitPrice / 1e6, 6);
+  const count = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 6 }).format(quantity / 1e6);
+  return `: Im Dokument stehen ${price} als Einzelpreis und ${euros(total / 100)} als Gesamtbetrag, aber ${count} × ${price} sind ${euros(lineAmount(quantity, unitPrice) / 100)}. Bitte den Preis für eine Einheit eintragen, nach Abzug von Rabatt.`;
 };
 
 const lineProblems = (line: UncheckedLine, index: number): DraftProblem[] => {

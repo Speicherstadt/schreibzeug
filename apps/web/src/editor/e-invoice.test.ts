@@ -169,7 +169,7 @@ describe("the e-invoice form", () => {
   });
 
   it("says why a price is open only while its field is empty", () => {
-    const conflict = { unitPrice: 5_000_000, computed: 125_000, total: 1250 };
+    const conflict = { quantity: 250_000_000, unitPrice: 5_000_000, total: 1250 };
     const lines = [
       {
         description: "Schrauben",

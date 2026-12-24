@@ -23,11 +23,19 @@ const HEADER = ["Beschreibung", "Menge", "Einzelpreis", "Gesamt"];
 
 describe("a line whose price contradicts its total", () => {
   it.each([
-    ["je Hundert", HEADER, ["Schrauben", "250", "5,00 € je Hundert", "12,50 €"], "1.250,00 €", "12,50 €"],
+    [
+      "je Hundert",
+      HEADER,
+      ["Schrauben", "250", "5,00 € je Hundert", "12,50 €"],
+      "250",
+      "1.250,00 €",
+      "12,50 €",
+    ],
     [
       "Preis je 100 Stück",
       ["Beschreibung", "Menge", "Preis je 100 Stück", "Gesamt"],
       ["Schrauben", "250", "5,00 €", "12,50 €"],
+      "250",
       "1.250,00 €",
       "12,50 €",
     ],
@@ -35,6 +43,7 @@ describe("a line whose price contradicts its total", () => {
       "Rabatt",
       ["Beschreibung", "Menge", "Einzelpreis", "Rabatt", "Gesamt"],
       ["Buch", "3", "5,00 €", "10 %", "13,50 €"],
+      "3",
       "15,00 €",
       "13,50 €",
     ],
@@ -42,13 +51,14 @@ describe("a line whose price contradicts its total", () => {
       "Stundensatz ohne Menge",
       ["Leistung", "Stundensatz", "Betrag"],
       ["3 Stunden Beratung", "5,00 €", "15,00 €"],
+      "1",
       "5,00 €",
       "15,00 €",
     ],
-  ])("leaves the price open and says why (%s)", (_, header, row, computed, total) => {
+  ])("leaves the price open and says why (%s)", (_, header, row, quantity, computed, total) => {
     expect(netOf(header, row)).toBeUndefined();
     expect(priceProblems(header, row)).toEqual([
-      `Position 1: Im Dokument stehen 5,00 € als Einzelpreis und ${total} als Gesamtbetrag; mit der Menge ergäben sich ${computed}. Bitte den richtigen Einzelpreis eintragen.`,
+      `Position 1: Im Dokument stehen 5,00 € als Einzelpreis und ${total} als Gesamtbetrag, aber ${quantity} × 5,00 € sind ${computed}. Bitte den Preis für eine Einheit eintragen, nach Abzug von Rabatt.`,
     ]);
   });
 
@@ -126,4 +136,76 @@ describe("the column with a line's net total", () => {
       expect(lines.map(({ unitPrice }) => unitPrice)).toEqual([undefined, undefined]);
     },
   );
+
+  it.each([
+    "Gesamt (o. MwSt.)",
+    "Gesamt excl. MwSt.",
+    "Betrag (steuerfrei)",
+    "Summe inkl. Material",
+    "Betrag August",
+  ])("may be %j", (column) =>
+    expect(netOf(["Beschreibung", "Menge", column], ["Buch", "2", "50,00 €"])).toBe(5000),
+  );
+
+  it("is no weight and no number of hours", () => {
+    const priced = ["Beschreibung", "Menge", "Einzelpreis", "Gesamtpreis"];
+    for (const column of ["Gesamtgewicht", "Netto-Gewicht", "Netto (kg)", "Gesamtstunden"]) {
+      expect(priceProblems([...priced, column], ["Buch", "2", "50,00 €", "100,00 €", "7,5"]), column).toEqual(
+        [],
+      );
+      expect(netOf(["Beschreibung", "Menge", column, "Gesamt"], ["Buch", "2", "5", "100,00 €"]), column).toBe(
+        10_000,
+      );
+    }
+    const weights = [
+      ["Artikel", "Brutto (kg)"],
+      ["Buch", "7,5"],
+    ];
+    const lines = [HEADER, ["Buch", "2", "50,00 €", "100,00 €"]];
+    const body = [weights, lines].map((rows) => ({ type: "table" as const, rows }));
+    expect(draftFromDocument({ body, headers: [], footers: [] }).draft.lines).toHaveLength(1);
+    expect(draftFromDocument({ body, headers: [], footers: [] }).draft.lines[0]?.unitPrice).toBe(50_000_000);
+  });
+
+  it("does not make a line of sums without a label", () => {
+    const header = ["Beschreibung", "Menge", "Einzelpreis", "Netto", "Brutto"];
+    const { lines } = draftOf(
+      header,
+      ["Buch", "2", "25,00 €", "50,00 €", "59,50 €"],
+      ["", "", "", "", "59,50 €"],
+    );
+    expect(lines).toHaveLength(1);
+  });
+});
+
+describe("a net column that is the unit price", () => {
+  it.each([
+    ["Einzel netto", "Gesamt"],
+    ["Einzelbetrag netto", "Gesamtbetrag"],
+    ["Netto/Stk", "Gesamt"],
+    ["Netto je Stück", "Gesamt"],
+    ["Netto", "Gesamt"],
+  ])("%s, %s", (net, total) => {
+    expect(netOf(["Beschreibung", "Menge", net, total], ["Buch", "2", "50,00 €", "100,00 €"])).toBe(10_000);
+  });
+});
+
+it("looks for the price beside a description such as “Einzelleistung”", () => {
+  const header = ["Einzelleistung", "Menge", "Preis", "Gesamt"];
+  expect(netOf(header, ["Beratung", "2", "60,00 €", "100,00 €"])).toBeUndefined();
+});
+
+describe("the VAT rate beside a gross amount", () => {
+  const rateIn = (header: string[], row: string[]) => draftOf(header, row).lines[0]?.taxRate;
+  const priced = ["Beschreibung", "Menge", "Einzelpreis"];
+
+  it("comes from its own column, never from the amount", () => {
+    expect(
+      rateIn([...priced, "Gesamt inkl. MwSt.", "MwSt."], ["Buch", "2", "50,00 €", "107,00 €", "7 %"]),
+    ).toBe(700);
+    expect(rateIn([...priced, "Gesamt inkl. Umsatzsteuer"], ["Buch", "1", "50,00", "59,50"])).toBe(1900);
+    expect(
+      rateIn([...priced, "Gesamt mit Umsatzsteuer", "USt %"], ["Buch", "1", "50,00", "53,50", "7"]),
+    ).toBe(700);
+  });
 });

@@ -31,11 +31,13 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
       than six decimals stays empty.
     - A unit price that doesn't fit the line's total stays empty (quantity × price differs by a cent or more,
       as with “5,00 € je Hundert”, “Preis je 100 Stück” or a discount per line). After “Create e-invoice” the
-      message at the field names the price and both amounts, until a price is entered. Which of them is right
-      isn't guessed.
+      message at the field names the price, the total and the quantity, until something is entered. Which of
+      them is right isn't guessed. Without a net total in the line there is nothing to compare, and the price
+      is taken as it is.
     - The line's total is a net amount: a “Netto” column goes before “Gesamt”, and columns with the VAT
-      (“USt-Betrag”), a gross amount (“Brutto”, “Gesamt inkl. MwSt.”) or a discount (“Rabattbetrag”) don't count.
-      With only a gross amount and no unit price, the price stays empty.
+      (“USt-Betrag”), a gross amount (“Brutto”, “Gesamt inkl. MwSt.”), a discount (“Rabattbetrag”), a weight
+      or hours don't count. With only a gross amount and no unit price, the price stays empty. “Netto” is the
+      unit price if quantity × “Netto” gives exactly “Gesamt”.
     - No quantity and a flat rate count as one.
     - Where the document names no VAT rate, the dialog starts from 19 %. One it names (“Umsatzsteuer: 7 %”,
       “USt (7.0 %)”, “MwSt.-Satz 7 %”, “zzgl. 7 % USt”) applies to every line item without a rate of its own.
