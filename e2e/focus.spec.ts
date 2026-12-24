@@ -159,3 +159,32 @@ test("a button that opened the search or a dialog with the keyboard gets the foc
   await page.keyboard.press("Escape");
   await expect(link).toBeFocused();
 });
+
+test("the search bar returns to the document when someone went there in between", async ({
+  page,
+}, testInfo) => {
+  const fileId = await openHello(page, testInfo);
+  await page.getByRole("toolbar").getByRole("button", { name: "Fett", exact: true }).click();
+  await page.keyboard.press("Control+f");
+  await expect(searchBar(page).getByLabel("Suchen", { exact: true })).toBeFocused();
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await expect(engineInput(page)).toBeFocused();
+  await searchBar(page).getByRole("button", { name: "Suche schließen" }).click();
+  await expectTypingInDocument(page, fileId);
+});
+
+test.describe("in a narrow window", () => {
+  test.use({ viewport: { width: 600, height: 800 } });
+
+  test("typing goes on in the document as well", async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await openDocument(page, "hello.docx", errors);
+    await page.getByTestId("engine-frame").click({ position: { x: 300, y: 210 } });
+    await page.keyboard.press("Control+f");
+    await expect(searchBar(page).getByLabel("Suchen", { exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(engineInput(page)).toBeFocused();
+  });
+});

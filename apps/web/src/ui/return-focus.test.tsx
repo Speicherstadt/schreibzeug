@@ -43,6 +43,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   opener.remove();
+  vi.restoreAllMocks();
 });
 
 describe("useReturnFocus", () => {
@@ -94,5 +95,37 @@ describe("useReturnFocus", () => {
     await show(false);
     expect(document.activeElement).toBe(document.body);
     expect(focusDocument).not.toHaveBeenCalled();
+  });
+
+  it("forgets the button once someone went into the document while the search bar stayed open", async () => {
+    const focusDocument = vi.fn();
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    await show(false, focusDocument);
+    opener.focus();
+    await show(true, focusDocument);
+    frame.focus();
+    window.dispatchEvent(new Event("blur"));
+    await new Promise((resolve) => setTimeout(resolve));
+    host.querySelector("input")?.focus();
+    await show(false, focusDocument);
+    frame.remove();
+    expect(document.activeElement).not.toBe(opener);
+    expect(focusDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not open the on-screen keyboard on a touch screen, but gives a button its focus back", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList,
+    );
+    const focusDocument = vi.fn();
+    await show(false, focusDocument);
+    await show(true, focusDocument);
+    await show(false, focusDocument);
+    expect(focusDocument).not.toHaveBeenCalled();
+    opener.focus();
+    await show(true, focusDocument);
+    await show(false, focusDocument);
+    expect(document.activeElement).toBe(opener);
   });
 });
