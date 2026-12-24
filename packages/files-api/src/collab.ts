@@ -4,8 +4,9 @@ import { z } from "zod";
  * Die eigenen Nachrichten des Relays an die Editoren (`schreibzeug:…`), neben denen von sdkjs auf
  * demselben WebSocket (docs/collaboration.md): apps/server src/collab sendet sie,
  * packages/editor-core liest sie. Während eines Updates können beide Seiten verschieden alt sein.
- * Deshalb bleiben unbekannte Felder erlaubt. Eine Nachricht, die nicht passt, übergeht der Editor;
- * ein Feld strenger zu prüfen oder ein neues zu verlangen trennt also ältere Server ab.
+ * Deshalb bleiben unbekannte Felder erlaubt, und die Prüfung eines Feldes wird nicht strenger: Eine
+ * Nachricht, die nicht passt, übergeht der Editor. Ohne `schreibzeug:session` öffnet er dann nicht,
+ * ohne `schreibzeug:saved` hält er die Sitzung für ungespeichert und speichert immer wieder.
  */
 export const collabMessageSchema = z.discriminatedUnion("type", [
   /** Zuerst auf jeder Verbindung: die Version, an der die Sitzung begann, und ihr Schlüssel. */
