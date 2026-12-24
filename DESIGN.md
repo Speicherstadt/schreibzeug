@@ -114,7 +114,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
   „Endgültig löschen“), damit die Zeile auf 360 px passt. Welche Spalten da sind, richtet sich nach dem
   Platz der Liste (`@container`), nicht nach dem Fenster, damit neben der Seitenleiste Platz für den Namen bleibt: Unter
-  `@xl` fehlt „Größe“, unter `@lg` auch „Geändert“, und das Menü zum Sortieren steht da; unter `@max-3xs` (große Schrift
+  `@2xl` fehlt „Größe“, unter `@lg` auch „Geändert“, und das Menü zum Sortieren steht da; unter `@3xs` (große Schrift
   am Handy) stehen die Knöpfe der Zeile untereinander. Unter `sm` sind
   die Knöpfe 44 px groß (`TOUCH_SIZE`). Ausgeblendet bis Hover oder Fokus nur bei `(hover: hover)`, auf
   Touch-Geräten immer sichtbar.

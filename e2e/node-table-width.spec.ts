@@ -1,3 +1,4 @@
+import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import { credentialsFor, rowAction, signUp, upload } from "./app";
@@ -31,11 +32,11 @@ const withFilesInEveryList = async (page: Page, browser: Browser, testInfo: Test
 };
 
 /** Wie viel vom Namen in seiner Zelle zu sehen ist, von 0 bis 1. */
-const visibleShare = (page: Page) =>
+const visibleShare = (page: Page, text = NAME) =>
   page
     .locator("tr[data-id]")
     .first()
-    .getByText(NAME, { exact: true })
+    .getByText(text, { exact: true })
     .evaluate((name) => {
       const cell = name.closest("td")?.getBoundingClientRect();
       const { left, right } = name.getBoundingClientRect();
@@ -53,6 +54,20 @@ test("every list shows the whole of a short name, however wide the window", asyn
       await page.setViewportSize({ width, height: 900 });
       await expect.poll(() => visibleShare(page), `${path}, ${width} px`).toBeGreaterThan(0.99);
     }
+  }
+});
+
+test("a column only shows up once a name of the usual length fits beside it", async ({ page }, testInfo) => {
+  const name = "Angebot Muster AG.docx";
+  const path = testInfo.outputPath(name);
+  copyFileSync(helloDocx, path);
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await upload(page, path, name);
+  // Je kurz vor und nach den Breiten, an denen eine Spalte dazukommt.
+  for (const width of [540, 608, 880, 900, 970, 980]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => visibleShare(page, name), `${width} px`).toBeGreaterThan(0.99);
   }
 });
 

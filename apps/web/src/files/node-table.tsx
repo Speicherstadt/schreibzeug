@@ -148,7 +148,7 @@ const NodeRow = <N extends FileNode>({
     <td className="hidden py-2 text-[var(--muted-foreground)] @lg:table-cell">
       {formatChanged(node.trashedAt ?? node.updatedAt)}
     </td>
-    <td className="hidden py-2 text-right text-[var(--muted-foreground)] tabular-nums @xl:table-cell">
+    <td className="hidden py-2 text-right text-[var(--muted-foreground)] tabular-nums @2xl:table-cell">
       {node.kind === "folder" ? "–" : formatSize(node.size)}
     </td>
     <td className="py-2 pr-2">

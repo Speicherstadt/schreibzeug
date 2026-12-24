@@ -109,11 +109,11 @@ export const NodeTableHead = ({ sort, onSort }: HeadProps) => (
         column="size"
         sort={sort}
         onSort={onSort}
-        className="hidden w-24 text-right @xl:table-cell"
+        className="hidden w-24 text-right @2xl:table-cell"
       />
       <th className="w-28 py-1 pr-2 @max-3xs:w-16">
         <span className="sr-only">{m.node_table_actions()}</span>
-        <span className="flex justify-end font-normal text-[var(--foreground)] @xl:hidden">
+        <span className="flex justify-end font-normal text-[var(--foreground)] @2xl:hidden">
           <SortMenu sort={sort} onSort={onSort} />
         </span>
       </th>
