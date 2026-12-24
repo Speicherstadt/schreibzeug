@@ -127,7 +127,7 @@ describe("editing in the open tab over MCP", () => {
     const tab = server.agent.join(annaId, file.id, () => {});
     expect(await call(client, "outline", { id: file.id })).toEqual({
       isError: true,
-      text: "Der Tab hat nicht rechtzeitig geantwortet. Ob er den Auftrag ausgeführt hat, ist offen: Sieh im Dokument nach, bei einem PDF im Ordner daneben, bevor du ihn wiederholst.",
+      text: "Der Tab hat nicht rechtzeitig geantwortet. Ob er den Auftrag ausgeführt hat, ist offen. Ruf zuerst outline auf, das wartet auf ihn, und sieh dann mit read_… nach; bis dahin zeigt das den alten Stand. Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.",
     });
     server.agent.leave(tab);
   });
@@ -179,7 +179,9 @@ describe("editing in the open tab over MCP", () => {
     const tab = server.agent.join(annaId, file.id, () => queueMicrotask(() => server.agent.leave(tab)));
     const { isError, text } = await call(client, "replace_text", { id: file.id, search: "a", replace: "b" });
     expect(isError).toBe(true);
-    expect(text).toMatch(/^Der Tab mit dem Dokument ist nicht mehr verbunden\. Ob er/);
+    expect(text).toBe(
+      "Der Tab mit dem Dokument ist nicht mehr verbunden. Ob er den Auftrag ausgeführt hat, ist offen. Bitte die Person, das Dokument neu zu laden, sobald es gespeichert ist, und sieh dann mit outline und read_… nach. Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.",
+    );
   });
 
   it("lets a read-only token see the outline but no tool that edits", async () => {

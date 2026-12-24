@@ -188,7 +188,9 @@ If the engine did not carry the job out, the tool returns an error that says not
 changed: the tab is offline or no longer takes changes because the relay ended its session, the engine
 is busy, or someone else has the place locked. If the tab loses
 its connection before it answers, or has begun a job and does not finish it in time, the error says that
-the outcome is open: the change may be in the document.
+the outcome is open and how to find out: `outline` waits for a job that is still running, while the
+`read_…` tools read the stored file and show the old state until then; a tab that is no longer connected
+has to be reloaded first.
 
 ```
 MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent hub (src/agent/hub.ts)
@@ -218,9 +220,9 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   bar says “Claude may edit this document.” with “Pause”; while paused, the tab rejects every
   job until “Allow again”. Reading the outline needs no approval. A question nobody answers
   closes when the last job waiting for it is taken back or the tab loses its connection, so a late “Allow”
-  does not carry out a job the hub has taken back. The tab keeps the two minutes itself as well, in case
-  the network is gone and no message arrives. The next job asks again; a tab that has lost its connection
-  gets none until the document is reopened.
+  does not carry out a job the hub has taken back. The tab keeps the two minutes itself as well, by the
+  clock, in case the network is gone or the computer slept and no message arrives. The next job asks
+  again; a tab that has lost its connection gets none until the document is reopened.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine can drop a job that comes while it still works on another. Jobs that wait for the same
   approval run once it is given; after “Pause” those still waiting are rejected.
@@ -296,6 +298,9 @@ answer, a job taken back when its time is up, the outline for a read-only token.
 `packages/editor-core/test/agent.test.ts` covers the scripts' input and responses,
 `lock-answer.test.ts` waiting for the relay's answer about locks, `text-search.test.ts` counting what
 was replaced.
+`apps/server/test/agent-hub.test.ts` covers a tab that answers in the five seconds after the hub took the job back.
+`apps/web/src/editor/agent-jobs.test.tsx` covers jobs whose time ran out while the computer slept, and
+an approval that stays when an allowed job is taken back.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
 without one, the order of the jobs, “Pause” with jobs still waiting, declining, jobs taken back before
 and after they begin, no version without a change, and the refusal while offline.
