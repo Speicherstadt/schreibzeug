@@ -56,6 +56,13 @@ const openNameField = (page: Page) =>
     expect((await fieldState(page)).open).toBe("name");
   }).toPass();
 
+/** Verlässt das offene Feld mit einem Klick daneben. */
+const leaveField = (page: Page) =>
+  expect(async () => {
+    await clickPage(page, 300, 610);
+    expect((await fieldState(page)).open).toBeNull();
+  }).toPass();
+
 /** Tippt in „name“; jede Taste wartet auf die Sperre vom Relay (pdf-together.spec.ts typeIntoField). */
 const typeIntoName = async (page: Page, before: string, text: string) => {
   for (const [index, key] of [...text].entries()) {
@@ -198,10 +205,7 @@ test("undo takes back the value of a field that is open again, and the field goe
   const { ben, engineErrors, fileId } = await openTogether(page, browser, testInfo);
   await openNameField(page);
   await typeIntoName(page, "", "Anna");
-  await expect(async () => {
-    await clickPage(page, 300, 610);
-    expect((await fieldState(page)).open).toBeNull();
-  }).toPass();
+  await leaveField(page);
   await expect.poll(async () => (await fieldState(ben)).name).toBe("Anna");
   await openNameField(page);
 
@@ -213,4 +217,109 @@ test("undo takes back the value of a field that is open again, and the field goe
   const form = (await PDFDocument.load(await storedDocx(page, fileId))).getForm();
   expect(form.getTextField("name").getText()).toBe("Berta");
   expect(engineErrors()).toEqual([]);
+});
+
+test("undo goes on after someone joins, with a field still open", async ({ page, browser }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const fileId = page.url().split("/").at(-1) as string;
+  await openNameField(page);
+  await typeIntoName(page, "", "Anna");
+  await leaveField(page);
+  // Im Tempo einer Person: Die Engine sendet dazwischen, auch solange niemand sonst da ist.
+  await page.waitForTimeout(1_000);
+  await addNote(page, "Stimmt der Ort?");
+  await page.waitForTimeout(1_000);
+  await openNameField(page);
+  await page.keyboard.press("End");
+  await page.waitForTimeout(1_000);
+  await cardAction(page, "Kommentar löschen").click();
+  await expect(card(page)).toHaveCount(0);
+  await history(page, "Rückgängig").click();
+  await expect(card(page)).toHaveCount(1);
+  expect((await fieldState(page)).open).toBe("name");
+
+  const ben = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  await signIn(ben, credentialsFor(testInfo));
+  const benErrors = collectErrors(ben);
+  await ben.goto(page.url());
+  await expectEditorReady(ben, benErrors);
+  await page.waitForTimeout(1_000);
+  await page.bringToFront();
+  // Zurück: die Notiz, dann der Wert des Felds.
+  await expect(async () => {
+    if (await history(page, "Rückgängig").isEnabled())
+      await history(page, "Rückgängig").click({ timeout: 500 });
+    expect((await fieldState(ben)).name).toBe("");
+  }).toPass({ intervals: [1_000], timeout: 15_000 });
+  await page.waitForTimeout(3_000);
+  expect(await fieldState(page)).toEqual({ open: null, name: "", waiting: false });
+  await openNameField(page);
+  await typeIntoName(page, "", "Berta");
+  await save(page);
+  const form = (await PDFDocument.load(await storedDocx(page, fileId))).getForm();
+  expect(form.getTextField("name").getText()).toBe("Berta");
+  expect([...errors, ...benErrors].filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
+test("a refused deletion leaves what was typed into the open field", async ({ page, browser }, testInfo) => {
+  // Annas Nachrichten vom Relay lassen sich anhalten: So löscht Ben die Notiz, bevor sie davon hört.
+  const held: Array<() => void> = [];
+  const line = { slow: false };
+  await page.routeWebSocket(/.*/, (socket) => {
+    const relay = socket.connectToServer();
+    relay.onMessage((message) => {
+      if (line.slow) held.push(() => socket.send(message));
+      else socket.send(message);
+    });
+  });
+  const { ben } = await openTogether(page, browser, testInfo);
+  await addNote(page, "Stimmt der Ort?");
+  await expect(card(ben)).toHaveCount(1);
+  await openNameField(page);
+  await typeIntoName(page, "", "Ann");
+  await page.waitForTimeout(1_000);
+  line.slow = true;
+  await cardAction(ben, "Kommentar löschen").click();
+  await cardAction(page, "Kommentar löschen").click();
+  await page.waitForTimeout(300);
+  line.slow = false;
+  for (const deliver of held.splice(0)) deliver();
+  await expect(card(page)).toHaveCount(0);
+  await page.waitForTimeout(1_000);
+  expect(await fieldState(page)).toMatchObject({ open: "name", name: "Ann", waiting: false });
+});
+
+test("after undo both see the same value when the other one wrote into the open field", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, fileId } = await openTogether(page, browser, testInfo);
+  await addNote(page, "Stimmt der Ort?");
+  await expect(card(ben)).toHaveCount(1);
+  await openNameField(page);
+  await typeIntoName(page, "", "An");
+  await page.waitForTimeout(1_000);
+  await ben.bringToFront();
+  await openNameField(ben);
+  await typeIntoName(ben, "", "Ben");
+  await leaveField(ben);
+  await expect.poll(async () => (await fieldState(page)).name).toBe("Ben");
+  await page.bringToFront();
+  for (let step = 0; step < 3; step++) {
+    await history(page, "Rückgängig").click();
+    await page.waitForTimeout(1_000);
+  }
+  await leaveField(page);
+  await page.waitForTimeout(1_500);
+  const values = [(await fieldState(page)).name, (await fieldState(ben)).name];
+  await save(page);
+  const form = (await PDFDocument.load(await storedDocx(page, fileId))).getForm();
+  expect({ anna: values[0], file: form.getTextField("name").getText() }).toEqual({
+    anna: values[1],
+    file: values[1],
+  });
 });
