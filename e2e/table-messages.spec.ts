@@ -221,6 +221,21 @@ test.describe("messages of a file list", () => {
     await expect(row(page, "Zwei").getByRole("link", { name: "Zwei" })).toBeFocused();
   });
 
+  test("leaves the focus alone when the last entry goes and the person is elsewhere", async ({
+    page,
+  }, testInfo) => {
+    const ids = await openTrash(page, testInfo, ["Eins"]);
+    const release = await holdRestore(page, ids.Eins, "server");
+    await restore(page, "Eins").press("Enter");
+    const field = page.getByRole("searchbox", { name: "Dateien suchen" });
+    await field.focus();
+    release();
+    await expect(page.getByTestId("node-table-empty")).toBeVisible();
+    // Der Fokus ginge erst kurz nach der Zeile weg: abwarten, dann muss er noch im Feld sein.
+    await page.waitForTimeout(300);
+    await expect(field).toBeFocused();
+  });
+
   test("a long name without spaces stays inside the message on a phone", async ({ page }, testInfo) => {
     const name = "Jahresabschluss_2026_Entwurf_final_ueberarbeitet_Steuerberatung.docx";
     const ids = await openTrash(page, testInfo, [name]);
