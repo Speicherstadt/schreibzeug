@@ -38,6 +38,7 @@ import { textsOf } from "./engine-texts";
 import type { CellEngineApi, CellEventArgs, CellWindow, EngineWindow } from "./engine-types";
 import { uniqueSorted } from "./events";
 import { mobileConfig } from "./paint-loop";
+import { takeBackRefusedCells } from "./refused-cell";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
 import {
@@ -196,6 +197,7 @@ const cellBinding: EditorBinding<
     api.asc_registerCallback("asc_onActiveSheetChanged", refreshSheets);
     // The tabs and the active cell as the document opens; the events above follow the changes.
     api.asc_registerCallback("asc_onDocumentContentReady", () => {
+      takeBackRefusedCells(api.wb, win.AscCommon.History);
       refreshSheets();
       dispatch({
         type: "cell",

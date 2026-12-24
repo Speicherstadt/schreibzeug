@@ -9,7 +9,7 @@
  */
 import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
 import { dropMessage, ENGINE_CLOSE, withinLimits } from "./limits";
-import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "./locks";
+import { EDITOR_TYPE, type Locks, locksForAuth, refusal, tryLocks } from "./locks";
 import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
 
 /** Why an engine is sent away whose session's log is full (limits.ts). */
@@ -296,8 +296,13 @@ export const getLock = (session: Session, connectionId: string, data: Incoming, 
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
   const blocks = Array.isArray(data.block) && !isViewer(data) ? data.block : [];
-  const locks = acquireLocks(session.locks, blocks, participant.id, now, session.editorType);
-  return { session: { ...session, locks }, out: [{ to: "all", message: { type: "getLock", locks } }] };
+  const granted = tryLocks(session.locks, blocks, participant.id, now, session.editorType);
+  const locks = granted ?? session.locks;
+  const refused = granted ? [] : refusal(locks, blocks, participant.id, now, session.editorType);
+  return {
+    session: { ...session, locks },
+    out: [{ to: "all", message: { type: "getLock", locks } }, ...refused.map(self)],
+  };
 };
 
 const releaseLocksOf = (session: Session, userId: string, now: number) => {

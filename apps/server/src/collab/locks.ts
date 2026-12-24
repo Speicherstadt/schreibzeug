@@ -84,39 +84,20 @@ const sheetBlocksCollide = (next: SheetBlock, old: SheetBlock): boolean => {
   }
 };
 
-type Check = (all: Locks, added: Locks, blocks: unknown[], user: string) => boolean;
+/** Ob die Blöcke neben den Sperren der anderen (`theirs`) vergeben werden dürfen. */
+type Check = (theirs: Lock[], blocks: unknown[]) => boolean;
 
-/** DocsCoServer _checkLockExcel: whether all the blocks asked for may be taken. */
-const checkSheetLocks: Check = (all, added, blocks, user) => {
-  if (blocks.length === 0) return false;
-  for (const raw of blocks) {
+/** DocsCoServer _checkLockExcel. */
+const checkSheetLocks: Check = (theirs, blocks) =>
+  blocks.every((raw) => {
     const block = raw as SheetBlock;
-    for (const [key, lock] of Object.entries(all)) {
-      if (added[key]) continue;
+    return theirs.every((lock) => {
       const held = (lock.block ?? null) as SheetBlock | null;
-      // The same user asking again for the same object: nothing new.
-      if (
-        lock.user === user &&
-        held &&
-        block.sheetId === held.sheetId &&
-        block.type === SHEET_LOCK.Object &&
-        held.type === SHEET_LOCK.Object &&
-        held.rangeOrObjectId === block.rangeOrObjectId
-      ) {
-        return false;
-      }
-      if (block.type === SHEET_LOCK.Sheet && held?.type === SHEET_LOCK.Sheet) {
-        // Someone else holding a sheet blocks every sheet lock (so nobody deletes all sheets).
-        if (lock.user !== user) return false;
-        if (block.sheetId === held.sheetId) return false;
-        continue;
-      }
-      if (lock.user === user || !held || block.sheetId !== held.sheetId) continue;
-      if (sheetBlocksCollide(block, held)) return false;
-    }
-  }
-  return true;
-};
+      // Someone else holding a sheet blocks every sheet lock (so nobody deletes all sheets).
+      if (block.type === SHEET_LOCK.Sheet && held?.type === SHEET_LOCK.Sheet) return false;
+      return !held || block.sheetId !== held.sheetId || !sheetBlocksCollide(block, held);
+    });
+  });
 
 /** DocsCoServer comparePresentationBlock. */
 const slideBlocksCollide = (next: SlideBlock, old: SlideBlock): boolean => {
@@ -135,16 +116,10 @@ const slideBlocksCollide = (next: SlideBlock, old: SlideBlock): boolean => {
 };
 
 /** DocsCoServer _checkLockPresentation. */
-const checkSlideLocks: Check = (all, added, blocks, user) => {
-  if (blocks.length === 0) return false;
-  for (const raw of blocks) {
-    for (const [key, lock] of Object.entries(all)) {
-      if (added[key] || lock.user === user || !lock.block) continue;
-      if (slideBlocksCollide(raw as SlideBlock, lock.block as SlideBlock)) return false;
-    }
-  }
-  return true;
-};
+const checkSlideLocks: Check = (theirs, blocks) =>
+  blocks.every((raw) =>
+    theirs.every((lock) => !lock.block || !slideBlocksCollide(raw as SlideBlock, lock.block as SlideBlock)),
+  );
 
 /** DocsCoServer _checkLockWord: text documents grant every lock. */
 const checkTextLocks: Check = () => true;
@@ -155,10 +130,17 @@ const CHECKS: Record<number, Check> = {
   [EDITOR_TYPE.presentation]: checkSlideLocks,
 };
 
+const checkFor = (editorType: number): Check => CHECKS[editorType] ?? checkTextLocks;
+
+const locksOfOthers = (locks: Locks, user: string): Lock[] =>
+  Object.values(locks).filter((lock) => lock.user !== user);
+
 /**
- * DocsCoServer getLock: blocks nobody holds yet are added (Redis "NX", per key). When some were
- * held already, the editor's check decides; if it refuses, the new ones are taken back and this
- * returns null. A block held already keeps its holder either way.
+ * Wie getLock von DocsCoServer: Die Regel des Editors entscheidet, ob es alle Blöcke gibt oder keinen
+ * (dann null). Ein schon vergebener behält seinen Halter.
+ *
+ * Anders als dort gilt die Regel immer, nicht nur, wenn eine der Kennungen schon vergeben ist: Eine
+ * Tabelle gibt jeder Anfrage eine neue, und so bekämen zwei dieselbe Zelle (#390).
  */
 export const tryLocks = (
   locks: Locks,
@@ -167,27 +149,34 @@ export const tryLocks = (
   now: number,
   editorType: number,
 ): Locks | null => {
-  const asked: Locks = Object.fromEntries(
-    blocks.map((block) => [lockKey(block), { time: now, user, block }]),
-  );
-  const added = Object.fromEntries(Object.entries(asked).filter(([key]) => !(key in locks)));
-  const all = { ...locks, ...added };
-  const conflicts = Object.keys(asked).length !== Object.keys(added).length;
-  const check = CHECKS[editorType] ?? checkTextLocks;
-  return conflicts && !check(all, added, blocks, user) ? null : all;
+  if (!checkFor(editorType)(locksOfOthers(locks, user), blocks)) return null;
+  const asked = blocks.map((block) => [lockKey(block), { time: now, user, block }]);
+  return { ...Object.fromEntries(asked), ...locks };
 };
 
 /**
- * The locks after a `getLock`: when the check refuses, everything stays as it was. Either way
- * everyone gets all locks, and the client sees from the owner whether it got its own.
+ * Was eine Engine hört, deren Blöcke abgelehnt sind. In der Liste für alle sucht sie die Kennung ihres
+ * ersten Blocks und verwirft die Eingabe, wenn jemand anderes ihn hält; fehlt sie, wartet sie zehn
+ * Sekunden, und bis dahin gilt die Eingabe (sdkjs common/docscoapi.js `_onGetLock`, `errorTimeOut`).
+ * DocsCoServer lässt sie warten. Hier steht der Block kurz unter dem Namen dessen, der ihn verhindert,
+ * und wird gleich wieder frei, damit er nach dessen Speichern nicht gesperrt bleibt.
  */
-export const acquireLocks = (
+export const refusal = (
   locks: Locks,
   blocks: unknown[],
   user: string,
   now: number,
   editorType: number,
-): Locks => tryLocks(locks, blocks, user, now, editorType) ?? locks;
+): Record<string, unknown>[] => {
+  const [block] = blocks;
+  const holder = locksOfOthers(locks, user).find((lock) => !checkFor(editorType)([lock], blocks));
+  if (!holder || lockKey(block) in locks) return [];
+  const lock: Lock = { time: now, user: holder.user, block };
+  return [
+    { type: "getLock", locks: { [lockKey(block)]: lock } },
+    { type: "releaseLock", locks: [{ ...lock, changes: null }] },
+  ];
+};
 
 /** How `auth` hands over the locks: a map for text documents, a list otherwise (DocsCoServer sendAuthInfo). */
 export const locksForAuth = (locks: Locks, editorType: number): Locks | Lock[] =>
