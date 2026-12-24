@@ -169,6 +169,9 @@
       // validator it is built for
       matchPackageNames: ["itplr-kosit/validator", "itplr-kosit/validator-configuration-xrechnung"],
       groupName: "KoSIT validator and XRechnung configuration",
+      // The configuration's major is the year: without this, its first release of a year would get a
+      // pull request of its own, apart from a validator minor or patch
+      separateMajorMinor: false,
       prBodyNotes: [
         "Set the SHA-256 of both files in the \"KoSIT validator\" step of `ci.yml` (each GitHub release shows it next to the file); the einvoice job fails until then. Before merging, read the changelogs of the [validator](https://github.com/itplr-kosit/validator/blob/main/CHANGELOG.md) and the [configuration](https://github.com/itplr-kosit/validator-configuration-xrechnung/blob/master/CHANGELOG.md). A new XRechnung version (3.0.2 in the configuration's file name) has to be changed there by hand. If the job turns red on an invoice, packages/einvoice is what needs fixing, not the validator.",
       ],
