@@ -425,6 +425,8 @@ for (const { where, width, open, role } of SIGN_OUT)
       await page.getByRole(role, { name: "Abmelden" }).click();
     };
     const alert = page.getByRole("alert");
+    // Erst wenn die Seite steht: Ohne Netz lüde sie nicht zu Ende.
+    await expect(page.getByRole("button", { name: "Neuer Ordner" })).toBeVisible();
     await goOffline(page);
     await signOut();
     await expect(alert).toHaveText(`Nicht abgemeldet: ${UNREACHABLE}`, { timeout: 3_000 });
