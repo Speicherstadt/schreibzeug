@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { credentialsFor, row, signUp } from "./app";
+import { credentialsFor, row, rowAction, signUp } from "./app";
 
 /** Legt Ordner über die API in den Papierkorb (der letzte steht oben), öffnet ihn und gibt die Ids zurück. */
 const openTrash = async (page: Page, testInfo: TestInfo, names: string[]) => {
@@ -34,29 +34,122 @@ const holdRestore = async (page: Page, id: string | undefined, answer: "server" 
   return release;
 };
 
+/** Geht rückwärts durch die Tabelle; was dabei den Fokus bekam und unter der Meldung lag (WCAG 2.4.11). */
+const coveredOnTheWayBack = async (page: Page, steps: number) => {
+  const covered: string[] = [];
+  for (let step = 0; step < steps; step += 1) {
+    await page.keyboard.press("Shift+Tab");
+    const found = await page.evaluate(() => {
+      const focused = document.activeElement?.closest("table") ? document.activeElement : null;
+      const alert = document.querySelector('[role="alert"]')?.getBoundingClientRect();
+      const box = focused?.getBoundingClientRect();
+      if (!focused || !alert || !box || box.top >= alert.bottom || box.bottom <= alert.top) return null;
+      return focused.getAttribute("aria-label") ?? focused.textContent;
+    });
+    if (found) covered.push(found);
+  }
+  return covered;
+};
+
 test.describe("messages of a file list", () => {
-  test("a failure in a row far down is in view, and hides no row that has the focus", async ({
+  for (const [what, width, name] of [
+    ["on a desktop", 1280, "Ordner 00"],
+    ["on a phone", 360, "Ordner 00"],
+    ["on a phone, with a very long name", 360, `${"Protokoll der Mitgliederversammlung ".repeat(6)}.docx`],
+  ] as const) {
+    test(`a failure in a row far down is in view and hides nothing that has the focus (${what})`, async ({
+      page,
+    }, testInfo) => {
+      const others = Array.from({ length: 20 }, (_, at) => `Ordner ${String(at + 1).padStart(2, "0")}`);
+      const ids = await openTrash(page, testInfo, [name, ...others]);
+      await page.setViewportSize({ width, height: 640 });
+      (await holdRestore(page, ids[name], "fails"))();
+      const button = page.locator(`tr[data-id="${ids[name]}"]`).getByRole("button").first();
+      await button.focus();
+      await page.keyboard.press("Enter");
+      const alert = page.getByRole("alert");
+      await expect(alert).toContainText("nicht wiederhergestellt");
+      await expect(alert).toBeInViewport({ ratio: 1 });
+      // Zwei Knöpfe je Zeile, dann der Tabellenkopf.
+      expect(await coveredOnTheWayBack(page, 46)).toEqual([]);
+    });
+  }
+
+  for (const width of [1280, 360]) {
+    test(`a failure does not cover the menu “Neu” (${width} px)`, async ({ page }, testInfo) => {
+      await signUp(page, credentialsFor(testInfo));
+      const made = await page.request.post("/api/folders", { data: { parentId: null, name: "Eins" } });
+      const { id } = (await made.json()) as { id: string };
+      await page.route(`**/api/nodes/${id}/trash`, (route) =>
+        route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }),
+      );
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/");
+      await rowAction(page, "Eins", "In den Papierkorb");
+      await expect(page.getByRole("alert")).toBeVisible();
+      await page.getByRole("button", { name: "Neu", exact: true }).click();
+      const covered = await page.getByRole("menu").evaluate((menu) =>
+        [...menu.querySelectorAll('[role="menuitem"]')]
+          .filter((item) => {
+            const { x, y, width, height } = item.getBoundingClientRect();
+            return !item.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+          })
+          .map((item) => item.textContent),
+      );
+      expect(covered).toEqual([]);
+    });
+  }
+
+  test("says so when the only entry was already gone", async ({ page }, testInfo) => {
+    const ids = await openTrash(page, testInfo, ["Eins"]);
+    // Wie aus einem anderen Tab.
+    expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
+    await restore(page, "Eins").click();
+    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("„Eins“ nicht wiederhergestellt");
+  });
+
+  test("a row that failed and goes later does not pull the focus into the list", async ({
     page,
   }, testInfo) => {
-    const names = Array.from({ length: 30 }, (_, at) => `Ordner ${String(at + 1).padStart(2, "0")}`);
-    const ids = await openTrash(page, testInfo, names);
-    (await holdRestore(page, ids["Ordner 01"], "fails"))();
-    await restore(page, "Ordner 01").focus();
-    await page.keyboard.press("Enter");
-    const alert = page.getByRole("alert");
-    await expect(alert).toContainText("„Ordner 01“ nicht wiederhergestellt");
-    await expect(alert).toBeInViewport({ ratio: 1 });
+    await page.clock.install();
+    const ids = await openTrash(page, testInfo, ["Eins", "Zwei"]);
+    (await holdRestore(page, ids.Eins, "fails"))();
+    await restore(page, "Eins").click();
+    await page.getByRole("alert").getByRole("button", { name: "Schließen" }).click();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
+    // Zurück im Fenster lädt die Liste neu.
+    await page.clock.fastForward(120_000);
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(restore(page, "Zwei")).not.toBeFocused();
+  });
 
-    // Rückwärts durch die Liste: Was den Fokus bekommt, liegt nie unter der Meldung (WCAG 2.4.11).
-    for (let step = 0; step < 50; step += 1) {
-      await page.keyboard.press("Shift+Tab");
-      const covered = await page.evaluate(() => {
-        const focused = document.activeElement?.closest("tbody") && document.activeElement;
-        const box = document.querySelector('[role="alert"]')?.getBoundingClientRect();
-        return Boolean(focused && box && focused.getBoundingClientRect().top < box.bottom);
-      });
-      expect(covered, `Schritt ${step}`).toBe(false);
+  test("when two rows leave in one refresh, the focus goes on from the last one used", async ({
+    page,
+  }, testInfo) => {
+    await openTrash(page, testInfo, ["Eins", "Zwei", "Drei", "Vier"]);
+    let refresh = () => {};
+    const ready = new Promise<void>((resolve) => {
+      refresh = resolve;
+    });
+    await page.route("**/api/trash", async (route) => {
+      await ready;
+      // Eine Anfrage, die eine spätere abgelöst hat, gibt es dann nicht mehr.
+      await route.continue().catch(() => {});
+    });
+    for (const name of ["Vier", "Eins"]) {
+      const restored = page.waitForResponse((response) => response.url().endsWith("/restore"));
+      await restore(page, name).press("Enter");
+      await restored;
     }
+    await page.waitForTimeout(200);
+    refresh();
+    await expect(row(page, "Vier")).toHaveCount(0);
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(restore(page, "Zwei")).toBeFocused();
   });
 
   test("a success that began before a failure does not take its message away", async ({ page }, testInfo) => {
