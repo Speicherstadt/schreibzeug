@@ -59,14 +59,6 @@ const historySteps = async (page: Page): Promise<number> =>
         .length,
   );
 
-/** Ob die Engine auf eine Sperre vom Relay wartet (common/CollaborativeEditingBase.js); nur für Tests. */
-const isWaitingForLock = async (page: Page): Promise<boolean> =>
-  (await engineFrame(page)).evaluate(() =>
-    (
-      window as unknown as { AscCommon: { CollaborativeEditing: { Get_GlobalLock(): boolean } } }
-    ).AscCommon.CollaborativeEditing.Get_GlobalLock(),
-  );
-
 /**
  * Wirft im Frame einen Fehler, den niemand fängt: Die Engine trennt darauf die Verbindung und stellt
  * auf „nur ansehen“ (common/apiBase.js sendUnhandledError), auch bei jemandem, der bearbeiten darf.
@@ -214,6 +206,37 @@ test.describe("PDF", () => {
     await page.mouse.click(box.x + 200 + x * scale, box.y + 20 + (842 - y) * scale);
   };
 
+  /**
+   * Welches Formularfeld ausgefüllt wird, ob eins ausgewählt ist, und ob die Engine auf eine Sperre vom
+   * Relay wartet (pdf/src/document.js, pdf/src/GraphicObjects.js, common/CollaborativeEditingBase.js);
+   * nur für Tests.
+   */
+  const formState = async (page: Page) =>
+    (await engineFrame(page)).evaluate(() => {
+      type Doc = {
+        activeForm: { GetFullName(): string } | null;
+        GetController(): { selectedObjects: Array<{ IsForm(): boolean }> };
+        CollaborativeEditing: { Get_GlobalLock(): boolean };
+      };
+      const doc = (window as unknown as { Asc: { editor: { getPDFDoc(): Doc } } }).Asc.editor.getPDFDoc();
+      return {
+        filling: doc.activeForm?.GetFullName() ?? null,
+        selected: doc.GetController().selectedObjects.some((object) => object.IsForm()),
+        waiting: doc.CollaborativeEditing.Get_GlobalLock(),
+      };
+    });
+
+  /**
+   * Klickt, bis das Feld ausgefüllt wird (null: bis keins mehr ausgefüllt wird und das Relay geantwortet
+   * hat). Solange die Engine zeichnet oder auf eine Sperre wartet, verwirft sie Klicks
+   * (pdf/src/viewer.js canInteract).
+   */
+  const clickUntilFilling = async (page: Page, name: string | null, x: number, y: number) =>
+    expect(async () => {
+      await clickPage(page, x, y);
+      expect(await formState(page)).toMatchObject({ filling: name, waiting: false });
+    }).toPass({ intervals: [100] });
+
   /** Das Feld „name“ in formular.pdf. */
   const clickNameField = (page: Page) => clickPage(page, 240, 716);
 
@@ -269,17 +292,16 @@ test.describe("PDF", () => {
 
   test("the keys for bold leave a field usable that Strg+Y selected again", async ({ page }, testInfo) => {
     const { errors, fileId } = await open(page, testInfo, "formular.pdf");
-    await clickNameField(page);
+    await clickUntilFilling(page, "name", 240, 716);
     await page.keyboard.type("Anna");
-    await clickEmptyPage(page);
-    // Bis das Relay die Sperre des Felds bestätigt, verwirft die Engine den nächsten Klick.
-    await expect.poll(() => isWaitingForLock(page)).toBe(false);
-    await clickPage(page, 240, 698);
-    // Danach ist kein Feld mehr aktiv, „ort“ aber noch ausgewählt (pdf/src/document.js DoRedo).
+    await clickUntilFilling(page, null, 500, 800);
+    await clickUntilFilling(page, "ort", 240, 698);
     await page.keyboard.press("Control+Z");
     await page.keyboard.press("Control+Y");
+    // Kein Feld wird mehr ausgefüllt, „ort“ ist aber noch ausgewählt (pdf/src/document.js DoRedo).
+    await expect.poll(() => formState(page)).toEqual({ filling: null, selected: true, waiting: false });
     await page.keyboard.press("Control+B");
-    await clickPage(page, 240, 698);
+    await clickUntilFilling(page, "ort", 240, 698);
     await page.keyboard.type("Kiel");
     await page.keyboard.press("Tab");
     await save(page);
