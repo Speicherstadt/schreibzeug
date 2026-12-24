@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { m } from "../paraglide/messages";
+import { FOCUS_RING } from "../ui/focus-ring";
 
 /** "Angebot.docx" → ["Angebot", ".docx"]: people rename the part before the extension. */
 export const splitExtension = (name: string): [string, string] => {
@@ -51,7 +52,7 @@ export const FileTitle = ({ name, onRename, onError }: FileTitleProps) => {
           requestAnimationFrame(() => (event.target as HTMLInputElement).blur());
         }
       }}
-      className="-mx-1 min-w-0 max-w-full truncate rounded-md [field-sizing:content] border border-transparent bg-transparent px-1 text-[15px] font-semibold outline-none hover:border-[var(--border)] focus:border-[var(--foreground)]"
+      className={`-mx-1 min-w-0 max-w-full truncate rounded-md [field-sizing:content] border border-transparent bg-transparent px-1 text-[15px] font-semibold hover:border-[var(--input)] ${FOCUS_RING}`}
     />
   );
 };
