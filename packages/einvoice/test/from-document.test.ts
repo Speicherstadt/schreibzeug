@@ -105,9 +105,52 @@ describe("draftFromDocument", () => {
     expect(priceFrom("30000", "", "100,00 €")).toBeUndefined();
   });
 
-  it("does not replace a unit price it cannot read by one from the total", () => {
+  it("does not replace a unit price with too many decimals by one from the total", () => {
     expect(priceFrom("100000", "0,1234567 €", "12.345,67 €")).toBeUndefined();
     expect(priceFrom("1000", "0,1234567 €", "123,46 €")).toBeUndefined();
+  });
+
+  /** Die Positionen einer Tabelle mit Gesamtspalte. */
+  const linesWithTotal = (...lines: string[][]) => {
+    const rows = [["Beschreibung", "Menge", "Einzelpreis", "Gesamt"], ...lines];
+    return draftFromDocument({ body: [{ type: "table", rows }], headers: [], footers: [] }).draft.lines;
+  };
+
+  it("does not join the numbers of two paragraphs in one cell", () => {
+    expect(lineFrom("4\n2", "189,00\n95,00")).toEqual([undefined, undefined]);
+  });
+
+  it("keeps a line without a description whose price it cannot read", () => {
+    const lines = linesWithTotal(
+      ["Scanner", "4", "189,00 €", "756,00 €"],
+      ["", "2", "1'234,50 €", "2'469,00 €"],
+      ["", "", "", ""],
+    );
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatchObject({ description: "", quantity: 2_000_000, unitPrice: undefined });
+  });
+
+  it("keeps a line without a description that has only a price or only a total", () => {
+    const lines = linesWithTotal(["", "2", "50,00 €", ""], ["", "2", "", "100,00 €"]);
+    expect(lines.map((line) => line.unitPrice)).toEqual([50_000_000, 50_000_000]);
+  });
+
+  it("takes no percentage for a quantity or a price", () => {
+    const lines = linesWithTotal(
+      ["1. Abschlag", "30 %", "10.000,00 €", "3.000,00 €"],
+      ["Rabatt", "1", "10 %", "-50,00 €"],
+    );
+    expect(lines.map(({ quantity, unitPrice }) => [quantity, unitPrice])).toEqual([
+      [undefined, 10_000_000_000],
+      [1_000_000, -50_000_000],
+    ]);
+  });
+
+  it("takes a price it cannot read from the line's total, if that can be read", () => {
+    const priceOf = (price: string, total: string) =>
+      linesWithTotal(["Beratung", "2", price, total])[0]?.unitPrice;
+    expect(priceOf("nach Absprache", "2.469,00 €")).toBe(1_234_500_000);
+    expect(priceOf("", "1'234,50 €")).toBeUndefined();
   });
 
   it("takes one for no quantity and for a flat rate, and keeps a price of 0", () => {

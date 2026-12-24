@@ -162,6 +162,17 @@ export const BankFields = ({
   </div>
 );
 
+/** Ein Betrag; fehlt er noch, hört man statt des Strichs, warum. */
+export const Amount = ({ text }: { text: string }) =>
+  text === NO_AMOUNT ? (
+    <span className="relative">
+      <span aria-hidden="true">{NO_AMOUNT}</span>
+      <span className="sr-only">{m.e_invoice_dialog_no_amount()}</span>
+    </span>
+  ) : (
+    text
+  );
+
 /** Was die Positionen ergeben; `null`, solange dafür eine Zahl fehlt. */
 export const TotalsList = ({ totals }: { totals: Totals | null }) => (
   <dl
@@ -169,10 +180,16 @@ export const TotalsList = ({ totals }: { totals: Totals | null }) => (
     aria-label={m.e_invoice_dialog_totals()}
   >
     <dt className="text-[var(--muted-foreground)]">{m.e_invoice_dialog_net()}</dt>
-    <dd className="m-0 text-right">{totals ? money(totals.net, "EUR") : NO_AMOUNT}</dd>
+    <dd className="m-0 text-right">
+      <Amount text={totals ? money(totals.net, "EUR") : NO_AMOUNT} />
+    </dd>
     <dt className="text-[var(--muted-foreground)]">{m.e_invoice_dialog_vat()}</dt>
-    <dd className="m-0 text-right">{totals ? money(totals.tax, "EUR") : NO_AMOUNT}</dd>
+    <dd className="m-0 text-right">
+      <Amount text={totals ? money(totals.tax, "EUR") : NO_AMOUNT} />
+    </dd>
     <dt className="font-medium">{m.e_invoice_dialog_gross()}</dt>
-    <dd className="m-0 text-right font-medium">{totals ? money(totals.gross, "EUR") : NO_AMOUNT}</dd>
+    <dd className="m-0 text-right font-medium">
+      <Amount text={totals ? money(totals.gross, "EUR") : NO_AMOUNT} />
+    </dd>
   </dl>
 );

@@ -219,11 +219,13 @@ const quantityOf = (text: string): Micros | undefined => {
 };
 
 /**
- * Der Einzelpreis; nennt die Zeile keine Zahl dafür, der aus dem Gesamtbetrag, wenn er ihn wieder ergibt.
- * Ein Preis, der dasteht, aber nicht zu lesen ist, bleibt offen: Der errechnete wäre gerundet.
+ * Der Einzelpreis; fehlt er oder lässt er sich nicht lesen, der aus dem Gesamtbetrag, wenn er ihn auf den Cent
+ * wieder ergibt. Hat er nur zu viele Nachkommastellen, bleibt er offen: Der errechnete wäre gerundet.
  */
 const priceOf = (price: string, total: string, quantity: Micros | undefined): Micros | undefined => {
-  if (/\d/.test(price)) return soleNumber(price, parseExact);
+  const stated = soleNumber(price, parseExact);
+  const isTooExact = stated === undefined && soleNumber(price, parseMoney) !== undefined;
+  if (stated !== undefined || isTooExact) return stated;
   const amount = soleNumber(total, parseMoney);
   if (amount === undefined || !quantity) return undefined;
   const found = unitPriceOf(amount, quantity);
@@ -237,7 +239,9 @@ const linesFromTable = (rows: string[][], columns: Columns, taxRate: number | un
     const quantityText = columns.quantity >= 0 ? (row[columns.quantity] ?? "") : "";
     const quantity = quantityOf(quantityText);
     const unitPrice = priceOf(row[columns.price] ?? "", row[columns.total] ?? "", quantity);
-    if (!description && unitPrice === undefined) return [];
+    // Ein Betrag, der sich nicht lesen lässt, ist trotzdem eine Position; ohne sie fehlte er still.
+    const hasAmount = [columns.price, columns.total].some((at) => /\d/.test(row[at] ?? ""));
+    if (!description && !hasAmount) return [];
     return [
       {
         description: description ?? "",
