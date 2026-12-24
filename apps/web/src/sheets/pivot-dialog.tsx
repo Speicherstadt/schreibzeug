@@ -3,6 +3,7 @@ import { useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
 
 type PivotDialogProps = { pivots: PivotCommands; onClose: () => void };
 
@@ -26,7 +27,7 @@ export const PivotDialog = ({ pivots, onClose }: PivotDialogProps) => {
       >
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="font-medium">{m.pivot_dialog_source()}</span>
-          <input
+          <Input
             autoFocus
             value={source}
             onChange={(event) => {
@@ -34,7 +35,7 @@ export const PivotDialog = ({ pivots, onClose }: PivotDialogProps) => {
               setInvalid(false);
             }}
             aria-invalid={invalid}
-            className="rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 font-mono text-sm outline-none focus:border-[var(--foreground)]"
+            className="font-mono"
           />
         </label>
         {invalid && (
