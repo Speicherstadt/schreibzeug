@@ -38,6 +38,27 @@ test.describe("storage", () => {
     await expect(page.getByRole("alert")).toContainText("Auf dem Server ist kaum noch Platz: 300 MB frei.");
   });
 
+  test("the bar takes the colour of its level", async ({ page }, testInfo) => {
+    const GB = 1024 ** 3;
+    const disk = { free: 0, total: 100 * GB };
+    await page.route("**/api/storage", (route) =>
+      route.fulfill({ json: { usage: { files: 0, versions: 0, trash: 0 }, disk, uploadLimit: 1024 } }),
+    );
+    await page.emulateMedia({ colorScheme: "light" });
+    await signUp(page, credentialsFor(testInfo));
+    // --primary, --warning ab 80 % und --danger ab 95 % (docs/files.md, DESIGN.md).
+    for (const [free, colour] of [
+      [50, "rgb(9, 9, 11)"],
+      [13, "rgb(180, 83, 9)"],
+      [3, "rgb(185, 28, 28)"],
+    ] as const) {
+      disk.free = free * GB;
+      await page.goto("/settings");
+      const bar = page.getByRole("region", { name: "Speicher" }).getByTestId("disk-bar");
+      await expect(bar.locator("div")).toHaveCSS("background-color", colour);
+    }
+  });
+
   test("the bar can be told from its track in forced colours", async ({ page }, testInfo) => {
     await page.emulateMedia({ forcedColors: "active" });
     await signUp(page, credentialsFor(testInfo));
