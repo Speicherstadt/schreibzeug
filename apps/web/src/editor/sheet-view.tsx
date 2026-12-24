@@ -1,4 +1,10 @@
-import { hasUnsavedChanges, initialSheetState, isOnSheet, openSheetDocument } from "@schreibzeug/editor-core";
+import {
+  hasUnsavedChanges,
+  initialSheetState,
+  isOnSheet,
+  openSheetDocument,
+  type SheetEditor,
+} from "@schreibzeug/editor-core";
 import { useEffect, useRef, useState } from "react";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
@@ -34,6 +40,10 @@ import { useEngineEditor } from "./use-engine-editor";
 /** Der Filter einer Spalte, neben ihrem Knopf, solange er offen ist. */
 const OpenColumnFilter = ({ filter: { open, close } }: { filter: ReturnType<typeof useColumnFilter> }) =>
   open && <ColumnFilter request={open.request} x={open.x} y={open.y} onClose={close} />;
+
+/** Der Dialog für eine neue Pivot-Tabelle. */
+const NewPivot = ({ editor, onClose }: { editor: SheetEditor | null; onClose: () => void }) =>
+  editor && <PivotDialog pivots={editor.pivots} onClose={onClose} />;
 
 /** A spreadsheet: title and menus, the toolbar above the grid (with the formula bar), the sheets below. */
 export const SheetView = ({
@@ -179,9 +189,7 @@ export const SheetView = ({
       {dropdown !== undefined && editor && !readOnly && (
         <DropdownDialog values={dropdown} rules={editor.rules} onClose={() => setDropdown(undefined)} />
       )}
-      {pivotDialog && editor && !readOnly && (
-        <PivotDialog pivots={editor.pivots} onClose={() => setPivotDialog(false)} />
-      )}
+      {pivotDialog && !readOnly && <NewPivot editor={editor} onClose={() => setPivotDialog(false)} />}
       {!readOnly && <OpenColumnFilter filter={filter} />}
       {chrome.menuAt && (
         <ContextMenu
