@@ -89,4 +89,10 @@ describe("the VAT rate in the text", () => {
     const { draft } = draftFromDocument({ body, headers: [], footers: [p("Umsatzsteuer 7 %")] });
     expect(draft.lines[0]?.taxRate).toBe(700);
   });
+
+  it("is looked for in a long list of percentages without growing slow", () => {
+    const start = performance.now();
+    rateWith("7 % und ".repeat(10_000));
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
 });

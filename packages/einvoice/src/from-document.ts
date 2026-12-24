@@ -9,6 +9,7 @@ import {
   unitPriceOf,
 } from "./draft";
 import { addDays, DATE_PATTERN, parseDate, parseExact, parseMoney, parseRate, soleNumber } from "./german";
+import { statedRate } from "./stated-rate";
 import type { BasisPoints, Cents, Micros } from "./types";
 
 /*
@@ -63,19 +64,6 @@ const DUE = new RegExp(
   "i",
 );
 const DUE_IN_DAYS = /(?:innerhalb\s+(?:von\s+)?|binnen\s+)(\d{1,3})\s+Tag/i;
-/** Umsatzsteuer als eigenes Wort, nicht die USt-IdNr. */
-const VAT = "(?<!\\p{L})(?:Umsatzsteuer|USt|MwSt|Mehrwertsteuer)(?!-?\\s?Id)\\.?";
-/** Ein Satz bis 99,99 mit seinem Prozentzeichen, nie ab der Mitte einer Zahl ("7.0 %" ist nicht 0 %). */
-const PERCENT = "(?<![\\d.,])(\\d{1,2}(?:[.,]\\d{1,2})?)\\s*%";
-/** "2 % Skonto" ist kein Steuersatz, in "7 % Skonto 2 %" gehört der Nachlass dagegen zur zweiten Zahl. */
-const NOT_VAT = "(?!\\s*(?:Skonto|\\p{L}*rabatt|Nachlass|Anzahlung)(?![^%\\d,;]{0,15}[\\d.,]{1,5}\\s?%))";
-/** "Umsatzsteuer: 7 %", "USt (7 %)", "USt · 7 %" (Tabelle), "Mehrwertsteuer von 7 %", "7 % gesetzl. USt". */
-const TAX_RATE = new RegExp(
-  `${VAT}(?:-(?:Satz|Betrag))?[\\s:(·]*(?:(?:in\\s+Höhe\\s+)?von\\s+|derzeit\\s+)?${PERCENT}${NOT_VAT}|${PERCENT}[\\s(]*(?:gesetzl(?:\\.|iche[rn]?)\\s*)?${VAT}`,
-  "giu",
-);
-/** Umsatzsteuer und nicht weit davon ein Prozentzeichen, das kein Nachlass ist: ein Satz, lesbar oder nicht. */
-const NAMED_RATE = new RegExp(`${VAT}[^%]{0,30}%${NOT_VAT}|%${NOT_VAT}[^%]{0,30}${VAT}`, "iu");
 const SMALL_BUSINESS = /§\s*19\s*UStG|Kleinunternehmer/i;
 const TOTAL = /Rechnungsbetrag|Gesamtbetrag|Summe\s+brutto|Bruttobetrag|Gesamtsumme|Endbetrag|zu\s+zahlen/i;
 /** After a space only digits go on ("DE 123 456 789"), so the next word is not taken along. */
@@ -193,10 +181,11 @@ type Columns = {
   rateLabel: string;
 };
 
-/** "Stundensatz" is a price, "USt-Satz" or "Steuersatz" the VAT rate. */
-const TAX_RATE_COLUMN = /ust|mwst|steuer/i;
-/** "USt %" oder "USt-Satz"; unter "USt 19 %" stehen dagegen Beträge. */
-const isRateLabel = (label: string): boolean => /%|satz/i.test(label) && !/\d/.test(label);
+/** "Stundensatz" is a price, "USt-Satz" or "Steuersatz" the VAT rate; "Baustelle" and "Muster" are neither. */
+const TAX_RATE_COLUMN = /(?<!\p{L})(?:ust|mwst|(?:umsatz|mehrwert)?steuer)/iu;
+/** "USt %" oder "USt-Satz"; unter "USt 19 %", "Umsatzsteuer" und "Stundensatz zzgl. USt" stehen Beträge. */
+const isRateLabel = (label: string): boolean =>
+  /%|^satz|(?:ust|mwst|steuer)\.?[-\s]?satz/i.test(label) && !/\d/.test(label);
 
 /** Which columns of a table's header hold what, for a table of invoice lines. */
 const columnsOf = (header: string[]): Columns | undefined => {
@@ -215,8 +204,12 @@ const columnsOf = (header: string[]): Columns | undefined => {
   const taxColumns = header.flatMap((cell, index) =>
     !others.includes(index) && TAX_RATE_COLUMN.test(cell) ? [index] : [],
   );
-  const rate = taxColumns.find((index) => isRateLabel(header[index] ?? "")) ?? taxColumns[0] ?? -1;
   const label = (at: number) => header[at] ?? "";
+  const rate =
+    taxColumns.find((index) => isRateLabel(label(index))) ??
+    taxColumns.find((index) => !/betrag/i.test(label(index))) ??
+    taxColumns[0] ??
+    -1;
   return {
     description,
     quantity,
@@ -308,19 +301,6 @@ const party = <T extends DraftParty>(base: T, found: FoundAddress | undefined): 
   postcode: real(found?.postcode) ?? base.postcode,
   city: real(found?.city) ?? base.city,
 });
-
-/**
- * Der Steuersatz, den das Dokument nennt: 19 %, wenn es keinen nennt; offen, wenn es mehrere sind oder er
- * sich nicht lesen lässt, damit keine Position still einen falschen bekommt.
- */
-const statedRate = (texts: string[]): BasisPoints | undefined => {
-  const found = texts.flatMap((text) =>
-    [...text.matchAll(TAX_RATE)].map((match) => parseRate(match[1] ?? match[2] ?? "")),
-  );
-  const [rate, ...others] = new Set(found);
-  if (rate === undefined) return texts.some((text) => NAMED_RATE.test(text)) ? undefined : 1900;
-  return others.length === 0 ? rate : undefined;
-};
 
 /** The invoice the document's text describes, as far as it can be read. */
 export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
