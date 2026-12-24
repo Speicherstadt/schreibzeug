@@ -56,7 +56,10 @@ export const ConfirmDialog = ({
               variant="primary"
               className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
               aria-disabled={!ready || undefined}
-              onClick={() => ready && onConfirm()}
+              // Der zweite Klick eines Doppelklicks und ein gehaltenes Enter bestätigen nicht noch einmal: Nach einer
+              // schnellen Ablehnung stünde da schon etwas anderes, das noch niemand gelesen hat.
+              onKeyDown={(event) => event.repeat && event.preventDefault()}
+              onClick={({ detail }) => ready && detail <= 1 && onConfirm()}
             >
               {asked.confirm}
             </Button>
