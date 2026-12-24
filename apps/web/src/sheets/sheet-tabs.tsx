@@ -11,7 +11,7 @@ export type SheetTabsProps = {
   sheets: SheetTab[];
   active: number;
   commands: SheetCommands | null;
-  /** Sheets to look at: switching between them, and nothing else. */
+  /** Nur ansehen: Blätter wechseln, sonst nichts. */
   readOnly: boolean;
 };
 

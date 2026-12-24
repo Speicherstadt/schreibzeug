@@ -147,7 +147,7 @@ export type CommentsPanelProps = {
   comments: Comment[];
   active: string[];
   commands: CommentCommands | null;
-  /** Comments to read: no answering, resolving, deleting and no new one. */
+  /** Nur lesen: ohne Antworten, Erledigen, Löschen und neue Kommentare. */
   readOnly: boolean;
   /** Show the field for a new comment on the selection, focused. */
   composing: boolean;
@@ -203,7 +203,7 @@ export const CommentsPanel = ({
       {ordered.length === 0 && !composing && (
         <p className="m-0 flex flex-col items-center gap-2 py-10 text-center text-sm text-[var(--muted-foreground)]">
           <MessageSquare size={20} aria-hidden />
-          {m.comments_panel_empty()}
+          {readOnly ? m.comments_panel_empty_read_only() : m.comments_panel_empty()}
         </p>
       )}
       {commands &&

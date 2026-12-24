@@ -609,6 +609,7 @@
   "comments_panel_close": "Close comments",
   "comments_panel_submit": "Comment",
   "comments_panel_empty": "No comments yet. Select text and choose “Add comment”.",
+  "comments_panel_empty_read_only": "No comments yet.",
   "file_badge_document": "Document",
   "file_badge_spreadsheet": "Spreadsheet",
   "file_badge_presentation": "Presentation",
