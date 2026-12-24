@@ -40,6 +40,7 @@ import { uniqueSorted } from "./events";
 import { mobileConfig } from "./paint-loop";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
+import type { Comment } from "./state";
 import {
   type ContextMenuListener,
   type ContextMenuRequest,
@@ -118,14 +119,17 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
 /**
  * Erledigte Kommentare markiert die Engine in ihren Zellen nicht, und zu dem, was sie nicht markiert,
  * springt sie auch nicht (cell/model/CellComment.js selectComment, _checkHidden). Für den Sprung zeigt
- * sie sie kurz.
+ * sie sie kurz. Nur für sie: `asc_showComments` zeichnet das Blatt neu, und die Zelle, die
+ * `selectComment` eingefärbt hat, verlöre ihre Farbe (cell/view/WorkbookView.js showComments).
  */
 const selectingResolved = (
   api: Pick<CellEngineApi, "asc_showComments">,
+  getComments: () => Comment[],
   commands: CommentCommands,
 ): CommentCommands => ({
   ...commands,
   select: (id) => {
+    if (!getComments().find((comment) => comment.id === id)?.resolved) return commands.select(id);
     api.asc_showComments(true);
     commands.select(id);
     api.asc_showComments(false);
@@ -251,6 +255,7 @@ const cellBinding: EditorBinding<
       sheets: createSheetCommands(api, store.get),
       comments: selectingResolved(
         api,
+        () => store.get().comments,
         createCommentCommands(
           api,
           () => store.get().comments,
