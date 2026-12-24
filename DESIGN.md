@@ -19,7 +19,10 @@ den Skill `design-pruefen`; eine neue Regel kommt im selben Pull Request hierher
 
 Tailwind CSS v4 mit Zinc-Grundpalette in `apps/web/src/styles.css` (dort stehen alle konkreten Werte); keine rohen
 Farbwerte in Komponenten. Hell als Standard, Dunkelmodus über `<html data-theme="dark">` (vom System oder aus Kontext
-über `embed/bridge.tsx`).
+über `embed/bridge.tsx`). `color-scheme` und `accent-color` auf `<html>` lassen native Bedienelemente (Checkbox, Radio,
+Auswahlliste, Datumsfeld, Scrollbalken) dem Theme folgen; Komponenten setzen dafür nichts, außer den Kästchen einer
+Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler und zerstörende Aktionen nur `--danger`, keine
+`red-*`-Klassen (geprüft in `apps/web/theme.test.ts`).
 
 | Token | Wofür |
 | --- | --- |
@@ -27,6 +30,7 @@ Farbwerte in Komponenten. Hell als Standard, Dunkelmodus über `<html data-theme
 | `--foreground`, `--muted-foreground` | Inhalt und Nebentext |
 | `--border` | Linien und Rahmen |
 | `--primary`, `--primary-foreground` | Hauptaktion und Text darauf |
+| `--danger`, `--danger-muted` | Fehlermeldungen, ungültige Felder und zerstörende Aktionen; Fläche einer Warnung |
 | `--docx` / `--docx-muted` | Dokument-Badge (`.docx`, `.odt`, Blau) |
 | `--xlsx` / `--xlsx-muted` | Tabellen-Badge (`.xlsx`, `.ods`, `.csv`, Grün) |
 | `--pptx` / `--pptx-muted` | Präsentations-Badge (`.pptx`, `.odp`, Orange) |
@@ -80,7 +84,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“.
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
-  einer Wahl geht der Fokus zurück auf den `MenuButton`.
+  einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit der
+  Maus bedient geht der Fokus nach Menü und Werkzeugleiste ins Dokument, nach dem Kontextmenü immer.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, für Kopien auch sichtbar;
   Fehler darunter als `role="alert"`), Ordner oben. Je Zeile höchstens ein

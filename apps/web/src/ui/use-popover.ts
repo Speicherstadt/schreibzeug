@@ -1,14 +1,17 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { useReturnFocus } from "./return-focus";
 
 /**
  * Open state for a small menu next to its button. It closes on a click elsewhere and on Escape. A
  * click into the document lands in the engine's iframe and never reaches this document; the window
  * losing focus stands for it. With `returnTo`, Escape puts the focus back there (the button that
- * opened it), as it would otherwise fall to the page when the menu goes.
+ * opened it), as it would otherwise fall to the page when the menu goes. Over an open document
+ * return-focus.tsx decides: opened with the mouse, the focus goes into the document.
  */
 export const usePopover = (returnTo?: RefObject<HTMLElement | null>) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  useReturnFocus(open);
   const close = useCallback(() => setOpen(false), []);
   const toggle = useCallback(() => setOpen((current) => !current), []);
 

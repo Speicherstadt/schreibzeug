@@ -98,6 +98,27 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
+for (const scheme of ["light", "dark"] as const) {
+  test(`the browser's own controls follow the theme (${scheme})`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/search?q=Rechnung");
+    await expect(page.getByRole("searchbox", { name: "Dateien suchen" })).toHaveValue("Rechnung");
+    const styles = await page.evaluate(() => {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      document.body.append(checkbox);
+      const { colorScheme } = getComputedStyle(document.documentElement);
+      const { accentColor, color } = getComputedStyle(checkbox);
+      const text = getComputedStyle(document.body).color;
+      checkbox.remove();
+      return { colorScheme, accentColor, color, text };
+    });
+    expect(styles.colorScheme).toBe(scheme);
+    expect(styles.accentColor).toBe(styles.text);
+  });
+}
+
 test("axe judges a dialog opened from a row as it is displayed, not as faded as the row's buttons", async ({
   page,
 }, testInfo) => {
