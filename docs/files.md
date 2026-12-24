@@ -155,6 +155,10 @@ A failed copy, download, move to the trash, restore or deletion for good shows a
 alert naming the entry, which stays in view while the list scrolls. It goes when it is closed, an
 action of a row that was started after the failure succeeds, the trash is emptied or another folder is opened.
 
+Without a network, creating, renaming, moving, copying, deleting and restoring (a version too) fail at once
+with “The server cannot be reached.”; an open dialog keeps what was typed or chosen, and nothing is sent
+later on its own (`useFileMutation` in `apps/web/src/api/files.ts`).
+
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.
 
