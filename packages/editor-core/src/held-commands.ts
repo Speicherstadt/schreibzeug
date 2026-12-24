@@ -23,6 +23,11 @@ const MOVING = [
 /** Eine Präsentation hat davon nur einen Teil. */
 export type MovingApi = { [Name in (typeof MOVING)[number]]?: (...args: never[]) => void };
 
+const waitingIn = new WeakMap<object, () => boolean>();
+
+/** Ob Getipptes wartet; eine Suche fände jetzt noch nichts (text-search.ts). */
+export const hasHeldInput = (api: object): boolean => waitingIn.get(api)?.() ?? false;
+
 /**
  * Lässt Suche und Befehle warten, bis da ist, was davor getippt wurde (held-input.ts): Sie versetzen
  * die Auswahl, und der Text ersetzte sonst die Fundstelle oder gleich das ganze Dokument.
@@ -32,6 +37,7 @@ export const holdCommands = (
   hasWaiting: () => boolean,
   later: (run: () => void) => void,
 ): void => {
+  waitingIn.set(api, hasWaiting);
   const inTurn = (run: () => void) => (hasWaiting() ? later(run) : run());
   for (const name of MOVING) {
     const command = api[name];

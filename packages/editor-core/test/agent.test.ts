@@ -34,6 +34,7 @@ const searching = ({
     return replaced;
   },
   notReplaceable: (replacement: string) => (replacement.includes("^#") ? "^#" : null),
+  isWaiting: () => false,
   end: () => calls.push("end"),
 });
 

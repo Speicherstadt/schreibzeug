@@ -1,4 +1,5 @@
 import type { SearchApi, SearchSettings } from "./engine-types";
+import { hasHeldInput } from "./held-commands";
 import { valueIfGranted } from "./lock-answer";
 import { createSearchCommands, type SearchCommands, type SearchQuery } from "./search";
 
@@ -23,6 +24,8 @@ export type TextSearchCommands = SearchCommands & {
   replaceCounted: (query: SearchQuery, replacement: string) => Promise<number>;
   /** Das erste Zeichen im neuen Text, nach dem sich nur suchen lässt („^#“ ist jede Ziffer); sonst null. */
   notReplaceable: (replacement: string) => string | null;
+  /** Ob die Suche wartet, bis Getipptes im Dokument steht; so lange fände sie nichts. */
+  isWaiting: () => boolean;
 };
 
 export const isTextSearch = (search: SearchCommands): search is TextSearchCommands =>
@@ -70,5 +73,6 @@ export const createTextSearchCommands = (
       return (await valueIfGranted(api, () => countReplaced(logicDocument, replaceAll))) ?? 0;
     },
     notReplaceable: (replacement) => api.asc_GetErrorForReplaceString(replacement),
+    isWaiting: () => hasHeldInput(api),
   };
 };

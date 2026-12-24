@@ -186,6 +186,7 @@ const replaceAll = async (
     return refused(
       `Der neue Text enthält „${sign}“. Danach kann die Engine nur suchen, einsetzen kann sie es nicht; nichts geändert.`,
     );
+  if (search.isWaiting()) return refused(NOTHING_DONE);
   const query = { text, matchCase, wholeWords: false };
   const count = search.find(query, true);
   try {
