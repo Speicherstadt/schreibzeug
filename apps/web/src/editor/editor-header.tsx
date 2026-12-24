@@ -65,6 +65,14 @@ export const ButtonLabel = ({ children }: { children: string }) => (
   <span className="sr-only sm:not-sr-only">{children}</span>
 );
 
+/** Je Fehler eine eigene Zeile: Teilten sie sich eine, käme der eine nach dem anderen noch einmal zur Ansage. */
+const Failure = ({ children }: { children: string | null | undefined }) =>
+  children && (
+    <p role="alert" className="m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
+      {children}
+    </p>
+  );
+
 type FileButtonsProps = {
   ready: boolean;
   file: FileActions;
@@ -105,14 +113,6 @@ const FileButtons = ({ ready, file, onDownload }: FileButtonsProps) => {
     </>
   );
 };
-
-/** Je Fehler eine eigene Zeile: Teilten sie sich eine, käme der eine nach dem anderen noch einmal zur Ansage. */
-const Failure = ({ children }: { children: string | null | undefined }) =>
-  children && (
-    <p role="alert" className="m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
-      {children}
-    </p>
-  );
 
 /**
  * The top of every editor, as in an office suite: back, the file's name (editable in place) with
@@ -213,13 +213,13 @@ export const EditorHeader = ({
           <FileButtons ready={ready} file={file} onDownload={onDownload} />
         </div>
       )}
+      <Failure>{renameError}</Failure>
+      <Failure>{file.failure}</Failure>
       {notice && (
         <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
           {notice}
         </p>
       )}
-      <Failure>{renameError}</Failure>
-      <Failure>{file.failure}</Failure>
       {!readOnly && <div className={toolsOpen ? "" : "hidden sm:block"}>{toolbar}</div>}
       <ShortcutsDialog open={dialog === "shortcuts"} shortcuts={shortcuts} onClose={() => setDialog(null)} />
       <AboutDialog open={dialog === "about"} onClose={() => setDialog(null)} />
