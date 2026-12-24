@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
-import { fieldProps, type InputError, refusedInput, sendingFailed } from "../api/input-error";
+import { fieldProps, refusedInput, sendingFailed } from "../api/input-error";
+import { useInputError } from "../api/use-input-error";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -27,7 +28,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
   const shares = useQuery(queries.shares(node.id));
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<ShareRole>("edit");
-  const [error, setError] = useState<InputError | null>(null);
+  const { error, fail, clear } = useInputError();
   const share = useShareMutation(node.id, (address: string, given: ShareRole) =>
     commands.share(node.id, address, given),
   );
@@ -35,14 +36,13 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
   const submit = async () => {
     const parsed = putShareSchema.safeParse({ email, role });
     if (!parsed.success)
-      return setError(refusedInput(parsed.error.issues[0]?.message ?? m.share_dialog_invalid()));
-    // Sonst bliebe dieselbe Meldung stehen, und ein Screenreader sagte sie beim zweiten Mal nicht an.
-    setError(null);
+      return fail(refusedInput(parsed.error.issues[0]?.message ?? m.share_dialog_invalid()));
     try {
       await share.mutateAsync([parsed.data.email, parsed.data.role]);
       setEmail("");
+      clear();
     } catch (failure) {
-      setError(sendingFailed(failure));
+      fail(sendingFailed(failure));
     }
   };
 
@@ -66,7 +66,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
             placeholder="name@example.org"
             onChange={(event) => {
               setEmail(event.target.value);
-              setError(null);
+              clear();
             }}
             {...fieldProps(error, "share-error")}
           />
@@ -83,7 +83,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
           </Button>
         </div>
         {error && (
-          <p id="share-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
+          <p key={error.attempt} id="share-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
             {error.message}
           </p>
         )}
