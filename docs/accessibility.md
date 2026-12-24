@@ -25,9 +25,9 @@ limits that are described below.
 - **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as
   in Word and LibreOffice. In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was.
-- **Closing the search bar or a dialog** puts the focus back in the document, so typing goes on there;
-  a button that opened it with the keyboard gets the focus back. On a touch screen that happens only
-  after Escape, because the on-screen keyboard would open.
+- **After the search bar, a dialog, a menu or a toolbar button** the focus is back in the document, so
+  typing goes on there; what was used with the keyboard keeps the focus or gets it back. On a touch screen
+  the document only gets it after Escape, because the on-screen keyboard would open.
 - **Toolbars** are one Tab stop each, as the
   [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
   the last button used, the arrow keys, Home and End go along the buttons; lists like

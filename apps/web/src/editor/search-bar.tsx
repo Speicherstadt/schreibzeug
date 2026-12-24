@@ -11,6 +11,8 @@ export type SearchBarProps = {
   state: SearchState;
   /** "replace" shows the second row; someone who may only look gets "find" only. */
   mode: SearchMode;
+  /** Changes whenever the bar is asked for, also while it is open. */
+  request: number;
   canReplace: boolean;
   onModeChange: (mode: SearchMode) => void;
   onClose: () => void;
@@ -44,7 +46,15 @@ const cancelPending = (pending: RefObject<ReturnType<typeof setTimeout> | null>)
  * while typing; Enter goes to the next match, Shift+Enter to the previous. Closing takes the marks
  * of the matches away.
  */
-export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClose }: SearchBarProps) => {
+export const SearchBar = ({
+  search,
+  state,
+  mode,
+  request,
+  canReplace,
+  onModeChange,
+  onClose,
+}: SearchBarProps) => {
   const [query, setQuery] = useState<SearchQuery>({ text: "", matchCase: false, wholeWords: false });
   const [replacement, setReplacement] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -55,7 +65,7 @@ export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClo
   useEffect(() => {
     input.current?.focus();
     input.current?.select();
-  }, [mode]);
+  }, [request]);
 
   useEffect(() => {
     if (!search) return;
