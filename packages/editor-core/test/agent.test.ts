@@ -190,4 +190,17 @@ describe("jobs for the open editor", () => {
     expect(await set([[1], [2]])).toMatchObject({ ok: false });
     expect(await set([[1]])).toMatchObject({ ok: true });
   });
+
+  it.each([
+    [{ error: "formula", row: 1, column: 27, separator: "," }, /„=1\+“ in AB2 .*nichts geändert.*„,“/],
+    [{ error: "merged", row: 1, column: 27 }, /^AB2 .*verbunden.*nichts geändert/],
+  ])("names the cell the sheet did not take: %o", async (value, text) => {
+    expect(
+      await runAgentCommand({ runBuilder: answering(value).run }, "cell", {
+        type: "setCells",
+        range: "AA2",
+        values: [["x", "=1+"]],
+      }),
+    ).toMatchObject({ ok: false, text: expect.stringMatching(text) });
+  });
 });
