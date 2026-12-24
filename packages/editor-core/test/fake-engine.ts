@@ -1,3 +1,4 @@
+import type { CommentDocument } from "../src/comment-place";
 import type {
   EngineColor,
   EngineColorConstructor,
@@ -142,6 +143,14 @@ export const FakeSearchSettings = function FakeSearchSettings(): FakeSearchSetti
   };
 } as unknown as new () => SearchSettings;
 
+/** Was comment-place.ts am Dokument liest, mit Text am Cursor. */
+export const fakeCommentPlace: CommentDocument = {
+  CanAddComment: () => true,
+  GetCurrentParagraph: () => null,
+  GetDocPosType: () => 0,
+  DrawingObjects: { getMajorParaDrawing: () => null },
+};
+
 export const createFakeEngine = (): FakeEngine => {
   let current: FakeApi | null = null;
   const events = new EventTarget();
@@ -280,6 +289,7 @@ export const createFakeEngine = (): FakeEngine => {
             },
           },
           m_oLogicDocument: {
+            ...fakeCommentPlace,
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),

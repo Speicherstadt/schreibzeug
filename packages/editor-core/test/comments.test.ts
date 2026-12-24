@@ -36,9 +36,9 @@ describe("comments as data", () => {
     expect(readComment("c1", data, BERLIN_SUMMER).time).toBe(NOON_UTC);
   });
 
-  it("treats an empty quote as a comment at the cursor", () => {
-    const data = fakeCommentData();
-    data.asc_putQuoteText("");
-    expect(readComment("c1", data).quote).toBeNull();
+  it.each(["", null])("tells a place without text from the whole document (%j)", (quote) => {
+    const data = writeComment(fakeCommentData, { ...comment, quote });
+    expect(data.asc_getQuoteText()).toBe(quote);
+    expect(readComment("c1", data).quote).toBe(quote);
   });
 });

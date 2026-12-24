@@ -1,3 +1,4 @@
+import type { CommentDocument } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
@@ -352,10 +353,11 @@ export interface WordEngineApi
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isPrint: boolean): Uint8Array };
     /** word/Editor/Document.js `CDocument`, as far as a mail merge and the mobile view read it. */
-    m_oLogicDocument: MailMergeDocument & {
-      /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
-      RecalculateAllAtOnce(isFromStart: boolean): void;
-    };
+    m_oLogicDocument: MailMergeDocument &
+      CommentDocument & {
+        /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
+        RecalculateAllAtOnce(isFromStart: boolean): void;
+      };
     /** word/Drawing/HtmlPage.js: whether the mobile view shows (word-mobile-view.ts). */
     IsReaderMode(): boolean;
     /** word/Drawing/HtmlPage.js: the mobile view's font sizes and which one it lays the text out at. */

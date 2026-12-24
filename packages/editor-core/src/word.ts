@@ -1,6 +1,7 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
-import { type CommentCommands, createCommentCommands } from "./comments";
+import { addAtPlace } from "./comment-place";
+import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
   type CursorLabelListener,
   cursorLabelSource,
@@ -32,6 +33,7 @@ import {
   useDedicatedSpellWorker,
 } from "./spelling";
 import {
+  type Comment,
   type EditorEvent,
   type EditorState,
   initialEditorState,
@@ -103,6 +105,25 @@ const withPainterState = (commands: MarkingCommands, report: (on: boolean) => vo
     report(on);
   },
 });
+
+/** Ein neuer Kommentar behält seine Stelle auch dort, wo kein Text steht (comment-place.ts). */
+const commentsFor = (
+  win: WordWindow,
+  api: WordEngineApi,
+  getComments: () => Comment[],
+  author: CommentAuthor,
+): CommentCommands => {
+  const commands = createCommentCommands(
+    api,
+    getComments,
+    author,
+    () => new win.Asc.asc_CCommentDataWord(null),
+  );
+  return {
+    ...commands,
+    add: (text) => addAtPlace(api.WordControl.m_oLogicDocument, () => commands.add(text)),
+  };
+};
 
 /** The spell checker of a text or presentation editor, on as the options say (document.ts). */
 export const spellingFor = (
@@ -260,12 +281,7 @@ const wordBinding: EditorBinding<
         createTextCommands(api, store.get, win.AscCommon, createEngineColor(win.Asc.asc_CColor)),
         refreshList,
       ),
-      comments: createCommentCommands(
-        api,
-        () => store.get().comments,
-        options.user,
-        () => new win.Asc.asc_CCommentDataWord(null),
-      ),
+      comments: commentsFor(win, api, () => store.get().comments, options.user),
     };
   },
   contentReady: (api, win, { shared, spellCheck }) => {
