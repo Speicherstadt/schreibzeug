@@ -12,18 +12,22 @@ const Composer = ({
   onSubmit,
   locked,
   autoFocus = false,
+  request = 0,
 }: {
   label: string;
   submit: string;
   onSubmit: (text: string) => void;
   locked: boolean;
   autoFocus?: boolean;
+  /** Changes whenever the field is asked for, also while it is open; with `autoFocus` it gets the focus. */
+  request?: number;
 }) => {
   const [text, setText] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: focus whenever the field is asked for again
   useEffect(() => {
     if (autoFocus) field.current?.focus();
-  }, [autoFocus]);
+  }, [autoFocus, request]);
   const send = () => {
     if (locked || !text.trim()) return;
     onSubmit(text);
@@ -150,6 +154,8 @@ export type CommentsPanelProps = {
   locked: boolean;
   /** Show the field for a new comment on the selection, focused. */
   composing: boolean;
+  /** Changes whenever a new comment is asked for, so its field gets the focus again. */
+  request: number;
   /** What a new comment is on: the selected text, the current slide, the active cell, or the page in view. */
   target?: CommentTarget;
   onComposed: () => void;
@@ -163,6 +169,7 @@ export const CommentsPanel = ({
   commands,
   locked,
   composing,
+  request,
   target = "selection",
   onComposed,
   onClose,
@@ -189,6 +196,7 @@ export const CommentsPanel = ({
             submit={m.comments_panel_submit()}
             locked={locked}
             autoFocus
+            request={request}
             onSubmit={(text) => {
               commands.add(text);
               onComposed();

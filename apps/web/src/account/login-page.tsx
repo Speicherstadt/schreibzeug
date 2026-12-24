@@ -64,7 +64,7 @@ const ProviderSignIn = ({ name, redirect }: { name: string; redirect: string | u
         {m.login_page_sign_in_with({ name })}
       </Button>
       {error && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
@@ -166,7 +166,7 @@ export const LoginPage = ({
             autoComplete={signingUp ? "new-password" : "current-password"}
           />
           {error && (
-            <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="m-0 text-sm text-[var(--danger)]">
               {error}
             </p>
           )}

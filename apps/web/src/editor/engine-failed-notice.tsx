@@ -44,7 +44,7 @@ export const EngineFailedNotice = ({ readOnly, onDownload, onReopen }: EngineFai
           {readOnly ? m.engine_failed_notice_view() : m.engine_failed_notice_edit()}
         </p>
         {failure && (
-          <p role="alert" className="m-0 mt-1 text-red-700 dark:text-red-400">
+          <p role="alert" className="m-0 mt-1 text-[var(--danger)]">
             {failure}
           </p>
         )}

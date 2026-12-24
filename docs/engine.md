@@ -687,7 +687,8 @@ intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web 
 to the toolbar or back into the document (`focus()`, again the engine's input;
 `src/editor/regions.ts`).
 
-When the search bar or a dialog closes, the focus goes back to where it was: to the element in the frame
+When the search bar, a dialog, a menu or a toolbar's panel closes, the focus goes back to where it was:
+to the element in the frame
 that had it (the engine's input, or the sheet's name box, where a reference would otherwise overwrite
 the selected cell), to a button used with the keyboard, otherwise into the document through the same
 `focus()`. A button clicked with the mouse
@@ -697,6 +698,12 @@ The browser does none of this for a `<dialog>` opened from the frame, and a menu
 `useReturnFocus` (`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is
 open; the editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document
 while the search bar was open also ends up there.
+
+Most of a toolbar's buttons and its lists open nothing, so `useToolbarFocus` (same file, on the editor's
+header) gives the focus to the document after a click with the mouse; one that opens a dialog or the
+comments leaves the focus there. Without that the space bar would switch “Bold” off again and letters
+would pick another font in the list. A list left without a choice, or with the same one, keeps the focus,
+because the browser does not tell the page that it closed.
 
 The document does not get the focus while another dialog is still open over it (the engine takes keys
 behind a modal dialog, too), and in Kontext's frame nothing does while the person is on Kontext's page. On a

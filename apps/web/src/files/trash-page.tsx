@@ -18,7 +18,7 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
   return (
     <span className="flex items-center gap-2">
       {restore.isError && (
-        <span role="alert" className="text-xs text-red-600 dark:text-red-400">
+        <span role="alert" className="text-xs text-[var(--danger)]">
           {messageOf(restore.error)}
         </span>
       )}
@@ -111,7 +111,7 @@ export const TrashPage = () => {
         {clear.isSuccess ? m.trash_page_cleared() : ""}
       </p>
       {clear.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(clear.error)}
         </p>
       )}
