@@ -186,7 +186,7 @@ In a presentation, letters and Backspace get through in the last two cases
 (`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not.
 
 `packages/editor-core/src/held-input.ts` holds the input back at the engine's hidden input and hands it
-over afterwards in the same order: keys as keys, text as text, a paste with its data. The browser still
+over afterwards in the same order: keys as keys, text as text. The browser still
 decides which text a key writes, so keyboard layouts, input methods and on-screen keyboards keep
 working. Whatever would move the selection waits its turn as well, or the text would end up at another
 place or replace what is selected: clicks and taps (`held-presses.ts`), a search, and commands such as
@@ -198,9 +198,9 @@ A text document holds the global lock in “Final”, “Original” and the pre
 asking the relay, until the person leaves them; nothing is held there. When the connection is lost or the
 engine only shows the document, as after a failure, what waited is dropped.
 
-Copy and cut take their turn, too, but a browser allows them only shortly after the key and while the
-document has the focus; if it refuses, nothing is copied or cut. A paste after them gets what they
-copied: the browser read the clipboard before (`packages/editor-core/src/held-clipboard.ts`).
+Cutting and pasting are dropped meanwhile, as the engine does: both depend on the clipboard at the moment of
+the key, and handed over later they could bring its old content into the document. Copying takes its turn;
+if the browser refuses it by then, nothing is copied.
 
 ## Saving { #saving }
 
@@ -337,5 +337,5 @@ editing; a change is saved without anyone pressing “Save”; two people fill
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
-an input method, copy and paste, undo, clicks, a search, commands that move the selection, a phone,
+an input method, the clipboard, undo, clicks, a search, commands that move the selection, a phone,
 another field, and an engine that fails; in a presentation, keys and “Select all”.
