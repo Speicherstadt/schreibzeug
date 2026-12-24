@@ -1,6 +1,7 @@
 import type { Stroke } from "@schreibzeug/editor-core";
 import { type RefObject, useId } from "react";
 import { m } from "../paraglide/messages";
+import { Input } from "../ui/input";
 import { PAD, PEN, padStyle } from "./drawing-pad";
 
 type TypedNameProps = {
@@ -29,18 +30,19 @@ export const TypedName = ({ name, onName, strokes, problem, input, locked }: Typ
         <label htmlFor={id} className="font-medium">
           {m.signature_dialog_name()}
         </label>
-        {/* Am Handy 16 px, sonst vergrößert Safari die Seite. */}
-        <input
+        <Input
           ref={input}
           id={id}
           value={name}
-          readOnly={locked}
+          // Nicht `readOnly`: So sieht ein Feld zum Kopieren aus, und der Name spränge beim Senden um.
+          aria-readonly={locked || undefined}
           autoComplete="name"
           spellCheck={false}
           aria-invalid={problem !== null || undefined}
           aria-describedby={problem ? `${id}-problem` : undefined}
-          onChange={(event) => onName(event.target.value)}
-          className="h-11 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-base outline-none focus:border-[var(--foreground)] sm:h-9 sm:text-sm"
+          onChange={(event) => {
+            if (!locked) onName(event.target.value);
+          }}
         />
         {problem && (
           <p id={`${id}-problem`} role="alert" className="m-0 text-sm text-[var(--danger)]">

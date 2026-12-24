@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatChanged } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { Textarea } from "../ui/input";
 
 /** A text field with a send button; Ctrl/⌘+Enter sends, as in most comment boxes. */
 const Composer = ({
@@ -39,7 +40,7 @@ const Composer = ({
         send();
       }}
     >
-      <textarea
+      <Textarea
         ref={field}
         aria-label={label}
         placeholder={label}
@@ -49,7 +50,7 @@ const Composer = ({
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
         }}
-        className="resize-none rounded-md border border-[var(--border)] bg-[var(--background)] px-2.5 py-2 text-sm outline-none focus:border-[var(--foreground)]"
+        className="resize-none"
       />
       <Button variant="primary" type="submit" disabled={!text.trim()} className="self-end">
         {submit}

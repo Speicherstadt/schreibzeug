@@ -4,12 +4,10 @@ import { type FormEvent, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
 
 /** The signing code (node-forge) loads when someone signs or a PDF has signatures, not with the app. */
 export const loadPdfSign = () => import("@schreibzeug/pdf-sign");
-
-const inputClass =
-  "h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)]";
 
 const dateTime = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" });
 
@@ -70,8 +68,7 @@ const SigningForm = ({ onClose, onSign }: Omit<DigitalSignatureDialogProps, "ope
       </label>
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{m.digital_signature_password()}</span>
-        <input
-          className={inputClass}
+        <Input
           type="password"
           autoComplete="off"
           value={password}
@@ -80,8 +77,7 @@ const SigningForm = ({ onClose, onSign }: Omit<DigitalSignatureDialogProps, "ope
       </label>
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{m.digital_signature_reason()}</span>
-        <input
-          className={inputClass}
+        <Input
           value={reason}
           placeholder={m.digital_signature_reason_placeholder()}
           onChange={(event) => setReason(event.target.value)}
@@ -89,11 +85,7 @@ const SigningForm = ({ onClose, onSign }: Omit<DigitalSignatureDialogProps, "ope
       </label>
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{m.digital_signature_location()}</span>
-        <input
-          className={inputClass}
-          value={location}
-          onChange={(event) => setLocation(event.target.value)}
-        />
+        <Input value={location} onChange={(event) => setLocation(event.target.value)} />
       </label>
       {failure && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
