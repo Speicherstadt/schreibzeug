@@ -231,6 +231,44 @@ test("once the network is back, the next step takes the old failure away", async
   await expect(dialog.getByRole("alert")).toHaveCount(0);
 });
 
+test("on a phone the failure is in view beside the list, without what succeeded before, and covers nothing", async ({
+  page,
+  context,
+}, testInfo) => {
+  const { dialog, submit } = await openForm(page, testInfo);
+  await submit.click();
+  const notice = dialog.getByTestId("signature-request-notice");
+  await expect(notice).toHaveText("Vorgang angelegt. Gib die Links unten weiter.");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await dialog.evaluate((element) => element.scrollTo({ top: 0 }));
+  await dialog.getByRole("button", { name: "Bisherigen Stand herunterladen" }).click();
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toHaveText("Der Server ist nicht erreichbar.");
+  // Gleich: Nach 6 s liefe die alte Ansage von selbst ab.
+  await expect.soft(notice).toBeEmpty({ timeout: 500 });
+  await expect.soft(alert).toBeInViewport({ ratio: 1 });
+  // Was Tab erreicht, liegt nicht unter der festgehaltenen Zeile.
+  await dialog.evaluate((element) => element.scrollTo({ top: 0 }));
+  const covered: string[] = [];
+  for (let step = 0; step < 8; step += 1) {
+    await page.keyboard.press("Tab");
+    const name = await dialog.evaluate((element) => {
+      const focused = document.activeElement;
+      const footer = element.querySelector("[data-testid=signature-requests-footer]");
+      // Auch der Dialog selbst bekommt den Fokus, weil er scrollt.
+      if (!focused?.closest("[data-testid=signature-request], a") || !footer) return null;
+      const { left, right, bottom } = focused.getBoundingClientRect();
+      return footer.contains(document.elementFromPoint((left + right) / 2, bottom - 2))
+        ? focused.getAttribute("aria-label") || focused.textContent
+        : null;
+    });
+    if (name) covered.push(name);
+  }
+  expect(covered).toEqual([]);
+});
+
 test("a refusal does not say again what was announced before", async ({ page }, testInfo) => {
   const { dialog, submit } = await openForm(page, testInfo);
   await dialog.getByRole("button", { name: "Person hinzufügen" }).click();
