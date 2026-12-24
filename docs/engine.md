@@ -654,8 +654,10 @@ in a session get it is described under [Collaboration](collaboration.md#saving).
 
 In the text editor the engine leaves the new picture selected, as after a click on one. Typing then only
 took the selection away and dropped the letter, in a text box all of them (`common/Drawings/CommonController.js`
-`applyDocContentFunction`). `src/word-picture.ts` puts the cursor behind the picture first, so typing, Enter
-and breaks go on there. Pasted text and text from an input method go in front of the picture, where the engine puts them.
+`applyTextFunction`). `src/word-picture.ts` puts the cursor behind the picture first, so typing, Enter and
+line, page and column breaks go on there; a section break does nothing while a picture is selected
+(`word/Editor/Document.js` `AddSectionBreak`). Pasted text and text from an input method go in front of the
+picture, where the engine puts them.
 
 ## Keyboard focus { #keyboard-focus }
 
