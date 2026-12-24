@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
 import {
   collectErrors,
   createFile,
@@ -8,9 +8,11 @@ import {
   openFileId,
   openOwnFolder,
   save,
+  storedDocx,
   storedXml,
   upload,
 } from "./app";
+import { partXml } from "./docx";
 
 /**
  * Wohin der Tastaturfokus nach Menüs und Werkzeugleiste geht (WCAG 2.2, 2.4.3; #285): mit der Maus
@@ -184,6 +186,77 @@ test("with the keyboard, the focus goes back to the button", async ({ page }, te
   await expect(page.getByRole("toolbar").first().locator("button:focus")).toHaveCount(1);
 });
 
+/** Wählt in der Menüleiste nur mit der Tastatur. */
+const pickWithKeys = async (page: Page, menu: string, entry: RegExp) => {
+  const goTo = async (target: Locator, key: string) => {
+    for (let i = 0; i < 60 && !(await target.evaluate((found) => found === document.activeElement)); i++)
+      await page.keyboard.press(key);
+  };
+  await page.keyboard.press("F6");
+  await goTo(menuTitle(page, menu), "ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await goTo(page.getByRole("menu", { name: menu }).getByRole("menuitem", { name: entry }), "ArrowDown");
+  await page.keyboard.press("Enter");
+};
+
+test.describe("an entry of the menu bar chosen with the keyboard", () => {
+  test("keeps the focus where the command put it", async ({ page }, testInfo) => {
+    const fileId = await open(page, testInfo, "hello.docx");
+    await pickWithKeys(page, "Einfügen", /^Fußnote/);
+    await expect(engineInput(page)).toBeFocused();
+    await page.keyboard.type("Quelle");
+    await save(page);
+    expect(partXml(await storedDocx(page, fileId), "word/footnotes.xml")).toContain("Quelle");
+  });
+
+  test("gets the focus back after the dialog it opened", async ({ page }, testInfo) => {
+    await open(page, testInfo, "hello.docx");
+    await pickWithKeys(page, "Einfügen", /^Link/);
+    await expect(page.getByRole("dialog").getByLabel("Adresse")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menuTitle(page, "Einfügen")).toBeFocused();
+  });
+});
+
+test("Escape after moving to another menu with the mouse leads into the document", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo, "hello.docx");
+  await menuTitle(page, "Datei").click();
+  await menuTitle(page, "Format").hover();
+  await expect(page.getByRole("menu", { name: "Format" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(engineInput(page)).toBeFocused();
+});
+
+for (const { way, ask } of [
+  { way: "the toolbar", ask: (page: Page) => tool(page, "Kommentar hinzufügen").click() },
+  {
+    way: "the context menu",
+    ask: async (page: Page) => {
+      await rightClick(page);
+      await contextMenu(page).getByRole("menuitem", { name: "Kommentar" }).click();
+    },
+  },
+])
+  test(`a second comment from ${way} goes into its field, not over the selection`, async ({
+    page,
+  }, testInfo) => {
+    const fileId = await open(page, testInfo, "hello.docx");
+    const field = page.getByRole("complementary").getByRole("textbox");
+    await ask(page);
+    await expect(field).toBeFocused();
+    await frame(page).click({ position: { x: 400, y: 210 } });
+    await expect(engineInput(page)).toBeFocused();
+    await page.keyboard.press("Control+a");
+    await ask(page);
+    await expect(field).toBeFocused();
+    await page.keyboard.type("Stimmt das");
+    await expect(field).toHaveValue("Stimmt das");
+    expect(await storedXml(page, fileId)).toContain("Hallo Schreibzeug");
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
+  });
+
 test("a font picked with the mouse leads into the document, one picked with the keyboard stays", async ({
   page,
 }, testInfo) => {
@@ -199,15 +272,12 @@ test("a font picked with the mouse leads into the document, one picked with the 
   await expect(font).toBeFocused();
 });
 
-for (const { keys, field } of [
-  { keys: "Control+f", field: "Suchen" },
-  { keys: "Control+h", field: "Suchen" },
-])
+for (const keys of ["Control+f", "Control+h"])
   test(`${keys} with the search bar open goes back to the search, with its text selected`, async ({
     page,
   }, testInfo) => {
     await open(page, testInfo, "hello.docx");
-    const input = page.getByRole("search").getByLabel(field, { exact: true });
+    const input = page.getByRole("search").getByLabel("Suchen", { exact: true });
     await page.keyboard.press(keys);
     await input.fill("Hallo");
     await frame(page).click({ position: { x: 640, y: 210 } });
