@@ -181,6 +181,20 @@ test("a replacement that changes nothing says so and stores no version", async (
   expect(await paragraphs()).toEqual(HELLO);
 });
 
+test("the end of a paragraph, which the engine finds but cannot take out, does not count", async ({
+  page,
+}, testInfo) => {
+  const { call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
+  // „^p“ sucht wie in der Suchleiste nach dem Absatzende.
+  const joining = call("replace_text", { search: "^p", replace: "" });
+  await allow(page);
+  const answer = await joining;
+  expect(await paragraphs()).toEqual(HELLO);
+  expect(answer.isError, answer.text).toBe(true);
+  expect(answer.text).toContain("nichts geändert");
+  expect(await versions()).toBe(1);
+});
+
 /** hello.docx mit einem leeren Inhaltssteuerelement am Anfang, das diesen Platzhalter zeigt. */
 const withPlaceholder = (text: string): Uint8Array => {
   const parts = unzipSync(readFileSync(join(import.meta.dirname, "../test-files/hello.docx")));
@@ -206,13 +220,28 @@ test("a match in the placeholder of a form field does not count as replaced", as
   expect(await paragraphs()).toEqual(["Name im Schreibzeug", "Hallo Claude", HELLO[1]]);
 });
 
-/** Kappt die Verbindung zum Relay und lässt keine neue zu. */
-const cutter = async (page: Page) => {
+/**
+ * Kappt die Verbindung zum Relay und lässt keine neue zu. Was `loses` nennt, kommt schon vorher nicht an;
+ * eine Antwort des Relays kommt erst nach `delays`.
+ */
+const cutter = async (
+  page: Page,
+  loses: (message: string | Buffer) => boolean = () => false,
+  delays: (message: string | Buffer) => Promise<void> | undefined = () => undefined,
+) => {
   const links: WebSocketRoute[] = [];
   const state = { isDown: false };
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
     if (state.isDown) return void socket.close();
-    socket.connectToServer();
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (!loses(message)) server.send(message);
+    });
+    server.onMessage((message) => {
+      const delay = delays(message);
+      if (delay) void delay.then(() => socket.send(message));
+      else socket.send(message);
+    });
     links.push(socket);
   });
   return async () => {
@@ -221,6 +250,26 @@ const cutter = async (page: Page) => {
     await expect(page.getByTestId("editor-status")).toHaveAttribute("data-connected", "false");
   };
 };
+
+test("a sheet the relay has dropped for good says that it changed nothing", async ({ page }, testInfo) => {
+  const links: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    socket.connectToServer();
+    links.push(socket);
+  });
+  const { call, versions } = await openForAgent(page, testInfo, "preise.xlsx");
+  const allowed = call("set_cells", { range: "ZZZ1", values: [["x"]] });
+  await allow(page);
+  await allowed;
+  // Wie das Relay eine Verbindung beendet (apps/server src/collab/limits.ts dropMessage).
+  links.at(-1)?.send(JSON.stringify({ type: "drop", code: 4007, description: "Protokoll voll" }));
+  await page.waitForTimeout(1_000);
+  const answer = await call("set_cells", { sheet: "Notizen", range: "B7", values: [["Rabatt"]] });
+  expect((await call("outline", {})).text).toMatch(/Blatt „Notizen“[^:]*: A1$/);
+  expect(answer.isError, answer.text).toBe(true);
+  expect(answer.text).toContain("nichts geändert");
+  expect(await versions()).toBe(1);
+});
 
 type ToolCall = [tool: string, args: Record<string, unknown>];
 const OFFLINE: { name: string; first: ToolCall; jobs: ToolCall[] }[] = [
@@ -277,6 +326,64 @@ test("alone, a change stands even when the relay does not answer for the lock", 
 
 /** Nachrichten des Relays kommen als Text. */
 const isLock = (message: string | Buffer) => String(message).includes('"getLock"');
+
+for (const { when, isShared, isSaving } of [
+  { when: "with someone else there", isShared: true, isSaving: false },
+  { when: "with someone else there, already sent", isShared: true, isSaving: true },
+  { when: "alone, typing on", isShared: false, isSaving: false },
+])
+  test(`a change that stays when the connection breaks before the lock is answered counts, ${when}`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const asked: unknown[] = [];
+    // Das Relay lässt ein Speichern erst zu, wenn der Auftrag gelaufen ist: Dann geht dessen Änderung mit.
+    const saves: (() => void)[] = [];
+    let holdsSaves = false;
+    const cut = await cutter(
+      page,
+      (message) => isLock(message) && asked.push(message) > 0,
+      (message) =>
+        holdsSaves && String(message).includes('"saveLock"')
+          ? new Promise((resolve) => saves.push(resolve))
+          : undefined,
+    );
+    const { call } = await openForAgent(page, testInfo, "hello.docx");
+    const context = await browser.newContext();
+    if (isShared) {
+      const ben = await context.newPage();
+      await signIn(ben, credentialsFor(testInfo));
+      await ben.goto(page.url());
+      await expectEditorReady(ben, collectErrors(ben));
+      // Aufträge gehen an den Tab, der zuletzt dazukam: Anna lädt neu.
+      await page.reload();
+      await expectEditorReady(page, collectErrors(page));
+      await page.bringToFront();
+    }
+    const typeOn = async () => {
+      await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+      await page.keyboard.press("Control+End");
+      await page.keyboard.type(" Weiter");
+    };
+    holdsSaves = isSaving;
+    if (isSaving) {
+      await typeOn();
+      await expect.poll(() => saves.length).toBeGreaterThan(0);
+    }
+    const answering = call("replace_text", { search: "Schreibzeug", replace: "Claude" });
+    await allow(page);
+    if (isSaving) await page.waitForTimeout(1_000);
+    holdsSaves = false;
+    for (const goOn of saves) goOn();
+    await expect.poll(() => asked.length).toBe(1);
+    if (!isShared) await typeOn();
+    await cut();
+    // Nach 10 s gibt die Engine die Sperre auf.
+    const { text } = await answering;
+    expect((await call("outline", {})).text).toContain("Hallo Claude");
+    expect(text).toMatch(/^1-mal ersetzt\./);
+    await context.close();
+  });
 
 for (const knows of [true, false])
   test(`a paragraph someone else has locked stays, ${knows ? "known" : "not yet known"} to the tab`, async ({

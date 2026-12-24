@@ -63,9 +63,9 @@ const notStored = ({ text }: AgentOutcome): AgentOutcome => ({
  */
 export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreateFile, name }: AgentDeps) => {
   const { agentUrl, info } = useFiles();
-  const { consent, consentRef, question, decide, answer, answered } = useAgentConsent();
+  const { consent, consentRef, decisions, question, decide, answer, answered } = useAgentConsent();
   const [working, setWorking] = useState(false);
-  /** Endet mit dem letzten Auftrag: Während einer läuft oder speichert, nimmt die Engine keinen an. */
+  /** Endet mit dem letzten Auftrag: Während einer noch läuft, kann die Engine den nächsten verwerfen. */
   const lastJob = useRef<Promise<void>>(Promise.resolve());
   const ready =
     editor !== null &&
@@ -113,6 +113,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
     return takeJobs({
       url: agentUrl(fileId),
       consent: () => consentRef.current,
+      decisions: () => decisions.current,
       answered,
       inTurn: (run) => {
         lastJob.current = lastJob.current.then(run);
@@ -128,7 +129,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
         }
       },
     });
-  }, [ready, fileId, agentUrl, answered, consentRef]);
+  }, [ready, fileId, agentUrl, answered, consentRef, decisions]);
 
   const bar =
     consent === "allowed" || consent === "stopped" ? (
