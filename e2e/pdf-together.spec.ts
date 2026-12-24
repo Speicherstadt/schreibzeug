@@ -1,37 +1,11 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
-import {
-  collectErrors,
-  credentialsFor,
-  expectEditorReady,
-  openOwnFolder,
-  save,
-  signIn,
-  storedDocx,
-  upload,
-} from "./app";
+import { collectErrors, expectEditorReady, openAs, openOwnFolder, save, storedDocx, upload } from "./app";
+import { pagePoint } from "./pdf-page";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
-
-/** A second editor of the same account on another device (collaboration.spec.ts does the same). */
-const openAs = async (browser: Browser, url: string, testInfo: TestInfo) => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const page = await context.newPage();
-  await signIn(page, credentialsFor(testInfo));
-  const errors = collectErrors(page);
-  await page.goto(url);
-  await expectEditorReady(page, errors);
-  return { page, errors };
-};
-
-const fieldPoint = async (page: Page, x: number, y: number) => {
-  const box = await page.getByTestId("engine-frame").boundingBox();
-  if (!box) throw new Error("The engine frame is not visible.");
-  const scale = (box.width - 180 - 40 - 14) / 595;
-  return { x: box.x + 200 + x * scale, y: box.y + 20 + (842 - y) * scale };
-};
 
 /**
  * Der bisher getippte Text eines Formularfelds und ob die Engine auf eine Sperre vom Relay wartet
@@ -81,6 +55,61 @@ const notesOf = (pdf: PDFDocument) =>
     .filter((dict) => dict.lookup(PDFName.of("Subtype")) === PDFName.of("Text"))
     .map((dict) => (dict.lookup(PDFName.of("Contents")) as PDFString | undefined)?.decodeText());
 
+test("a reply to a note leaves it open for everyone, until someone marks it as resolved", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const ben = await openAs(browser, page.url(), testInfo);
+  const comments = (who: Page) => who.getByRole("complementary");
+  const note = (who: Page) => comments(who).getByRole("article");
+  const count = (who: Page) => who.getByRole("button", { name: "Kommentare", exact: true });
+  const noteAction = (who: Page, name: string) => note(who).getByRole("button", { name, exact: true });
+  await count(ben.page).click();
+
+  await page.bringToFront();
+  await page
+    .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+    .getByRole("button", { name: "Notiz", exact: true })
+    .click();
+  await page.getByLabel("Notiz zur Seite").fill("Stimmt der Ort?");
+  await comments(page).getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect(count(ben.page)).toHaveText("1");
+
+  await note(page).getByRole("textbox").fill("Ich frage nach");
+  await noteAction(page, "Antworten").click();
+  await expect(note(ben.page)).toContainText("Ich frage nach");
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
+
+  // Auch für wen, der dazukommt: Das Relay spielt ihm den Verlauf noch einmal ab.
+  await save(page);
+  await ben.page.reload();
+  await expectEditorReady(ben.page, ben.errors);
+  await expect(count(ben.page)).toHaveText("1");
+  await count(ben.page).click();
+  await expect(note(ben.page)).toContainText("Ich frage nach");
+
+  // Und wenn jemand die Antwort oder das Erledigen zurücknimmt.
+  await page.bringToFront();
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  await expect(note(ben.page)).not.toContainText("Ich frage nach");
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
+  await noteAction(page, "Als erledigt markieren").click();
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("");
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
+
+  await noteAction(ben.page, "Als erledigt markieren").click();
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("");
+  await noteAction(ben.page, "Wieder öffnen").click();
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
+  expect([...errors, ...ben.errors].filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
 test("two people fill in and comment the same PDF and both changes are kept", async ({
   page,
   browser,
@@ -95,7 +124,7 @@ test("two people fill in and comment the same PDF and both changes are kept", as
   const ben = await openAs(browser, url, testInfo);
 
   await page.bringToFront();
-  const field = await fieldPoint(page, 240, 716);
+  const field = await pagePoint(page, 240, 716);
   await page.mouse.click(field.x, field.y);
   await typeIntoField(page, "name", "Anna Berger");
   await page.mouse.click(field.x, field.y + 250);

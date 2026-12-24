@@ -2,7 +2,7 @@ import type { BlankFormat, FileNode } from "@schreibzeug/files-api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { isApiFailure } from "../api/client";
+import { isApiFailure, messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
 import { NameDialog } from "../files/name-dialog";
@@ -10,6 +10,7 @@ import { NEW_FILES } from "../files/new-files";
 import { ShareDialog } from "../files/share-dialog";
 import { VersionsDialog } from "../files/versions-dialog";
 import { m } from "../paraglide/messages";
+import { useNotice } from "../ui/use-notice";
 import type { FileActions } from "./file-menu";
 
 /** Opens a file in a new tab, so the open document stays where it is. */
@@ -56,6 +57,8 @@ export const useFileActions = ({
   const openCreated = useOpenCreated();
   const [dialog, setDialog] = useState<Dialog>(null);
   const close = () => setDialog(null);
+  // Länger als ein Hinweis: Man wartet auf den neuen Tab oder schreibt schon weiter.
+  const [failure, sayFailure] = useNotice(15_000);
 
   const createNew = async (format: BlankFormat, name: string) => {
     const parentId = node && node.role !== "view" ? node.parentId : null;
@@ -73,13 +76,22 @@ export const useFileActions = ({
     onNew: (format) => setDialog(format),
     onCopy: () => {
       if (!node) return;
-      void commands.copy(node.id).then(async (copy) => {
-        await refreshFiles(queryClient);
-        openCreated(copy.id);
-      });
+      // Leeren, damit derselbe Fehler beim nächsten Mal eine neue Meldung ist und angesagt wird.
+      sayFailure(null);
+      void commands.copy(node.id).then(
+        async (copy) => {
+          await refreshFiles(queryClient);
+          openCreated(copy.id);
+        },
+        (error: unknown) =>
+          sayFailure(m.node_actions_copy_failed({ name: node.name, reason: messageOf(error) })),
+      );
     },
+    failure,
     onShare: server && node?.role === "owner" ? () => setDialog("share") : undefined,
     onShowVersions: server && node ? () => setDialog("versions") : undefined,
+    // As after a restored version: the newest state, in a session of its own.
+    onReopen: onRestored,
     onClose,
   };
 
