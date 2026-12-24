@@ -4,13 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { messageOf, ownFailure } from "../api/client";
 import { useFiles } from "../api/context";
-import { sayRefusal } from "../api/errors";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
-import { loadPdfSign } from "./digital-signature";
 import { MIME } from "./opened-file";
 import { type Announcement, type Prepared, RequestDialog } from "./signature-request-dialog";
 import type { RequestInput } from "./signature-request-form";
+import { pagesOf } from "./signed-pages";
 
 export type SignatureRequestsHandle = {
   /** „Unterschriften anfordern …“; null, wo es das nicht gibt (lokal, ohne Eigentum, ohne Ansicht). */
@@ -171,16 +170,6 @@ const useRequestList = (openFile: string | undefined, opened: boolean) => {
     if (requests.isError) void refresh();
   };
   return { requests, refresh, retryList };
-};
-
-/** Die Seiten, wie ein Leser sie zeigt; ein PDF, das sich gar nicht lesen lässt, meldet pdf-sign als Ausnahme. */
-const pagesOf = async (bytes: Uint8Array): Promise<Prepared["pages"]> => {
-  const { shownPages } = await loadPdfSign();
-  const shown = await shownPages(bytes).catch(() => {
-    throw ownFailure(m.use_signature_requests_unreadable());
-  });
-  if (!shown.ok) throw ownFailure(sayRefusal(shown));
-  return shown.value;
 };
 
 /**
