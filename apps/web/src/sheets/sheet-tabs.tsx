@@ -142,10 +142,11 @@ const RenameForm = ({
             setError(null);
           }}
           aria-invalid={error !== null}
+          aria-describedby={error ? "sheet-name-error" : undefined}
         />
       </label>
       {error && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
+        <p id="sheet-name-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
