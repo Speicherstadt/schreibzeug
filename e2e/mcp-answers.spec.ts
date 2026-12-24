@@ -138,6 +138,26 @@ const cutter = async (page: Page) => {
   };
 };
 
+test("a sheet the relay has dropped for good says that it changed nothing", async ({ page }, testInfo) => {
+  const links: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    socket.connectToServer();
+    links.push(socket);
+  });
+  const { call, versions } = await openForAgent(page, testInfo, "preise.xlsx");
+  const allowed = call("set_cells", { range: "ZZZ1", values: [["x"]] });
+  await allow(page);
+  await allowed;
+  // Wie das Relay eine Verbindung beendet (apps/server src/collab/limits.ts dropMessage).
+  links.at(-1)?.send(JSON.stringify({ type: "drop", code: 4007, description: "Protokoll voll" }));
+  await page.waitForTimeout(1_000);
+  const answer = await call("set_cells", { sheet: "Notizen", range: "B7", values: [["Rabatt"]] });
+  expect((await call("outline", {})).text).toMatch(/Blatt „Notizen“[^:]*: A1$/);
+  expect(answer.isError, answer.text).toBe(true);
+  expect(answer.text).toContain("nichts geändert");
+  expect(await versions()).toBe(1);
+});
+
 type ToolCall = [tool: string, args: Record<string, unknown>];
 const OFFLINE: { name: string; first: ToolCall; jobs: ToolCall[] }[] = [
   {
