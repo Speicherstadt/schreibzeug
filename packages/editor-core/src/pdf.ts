@@ -13,6 +13,7 @@ import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
+import { guardCopy } from "./pdf-copy";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -327,6 +328,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     preloadTypingFonts(win, api);
+    guardCopy(win, api);
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

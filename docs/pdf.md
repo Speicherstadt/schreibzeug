@@ -427,6 +427,17 @@ run; so a field that another program formats by script shows its raw value; the
 scripts are kept in the saved PDF
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
 
+## Copying { #copying }
+
+`src/pdf-copy.ts` wraps the engine's copy function (`pdf/api.js` `asc_CheckCopy`), which cutting uses too:
+
+- **In a form field** it asks for the plain text only. For its HTML and internal copy the engine would draw the
+  field and stop with an error, and nothing would reach the clipboard. A password field gives nothing, as in a
+  browser.
+- **After an error** it switches the history back to what it was. The engine copies with its history off and
+  cannot copy a highlight, an underline or a strikeout; the history stayed off, and what was written next was
+  neither saved nor sent to the others. Copying such a mark still puts nothing on the clipboard.
+
 ## Together { #together }
 
 Several people edit a PDF at the same time, like an Office file: the PDF view opens
@@ -453,6 +464,7 @@ the end of the file and thousands of nonsensical /ByteRange entries, and signs t
 with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
 and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
+`e2e/pdf-copy.spec.ts` copies and cuts in form fields, copies marks and pages, and checks what is saved after it;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone

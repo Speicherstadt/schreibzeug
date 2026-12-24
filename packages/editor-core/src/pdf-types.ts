@@ -72,6 +72,8 @@ export interface PdfViewer {
   /** The part of the page in view, as fractions of its width and height. */
   getViewingRect(page: number): { x: number; y: number; r: number; b: number };
   file: PdfFile;
+  /** Die Vorschau der Seiten (pdf/src/thumbnails.js); `isInFocus`, wenn Tasten dort gelten. */
+  thumbnails?: { isInFocus: boolean };
   /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
   IsOpenAnnotsInProgress: boolean;
 }
@@ -95,9 +97,10 @@ export interface PdfDocument {
   Viewer: PdfViewer;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
-   * es ausgefüllt wird (pdf/src/forms/base/base.js).
+   * es ausgefüllt wird (pdf/src/forms/base/base.js). `IsPassword` haben nur Textfelder
+   * (pdf/src/forms/text.js).
    */
-  activeForm: { IsInForm(): boolean; GetType(): number } | null;
+  activeForm: { IsInForm(): boolean; GetType(): number; IsPassword?(): boolean } | null;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
@@ -132,6 +135,8 @@ export interface PdfRenderer {
 }
 
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi, FindApi {
+  /** Legt das Ausgewählte in diesen Formaten (`c_oAscClipboardDataFormat`) in die Zwischenablage. */
+  asc_CheckCopy(clipboard: unknown, formats: number): void;
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;
   /** common/apiBase.js: marks all matches, or takes the marks away. */
@@ -187,8 +192,16 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
 
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
-  /** common/editorscommon.js CreateGUID: the name of a new annotation. */
-  AscCommon: EngineWindow["AscCommon"] & { CreateGUID(): string };
+  AscCommon: EngineWindow["AscCommon"] & {
+    /** common/editorscommon.js: the name of a new annotation. */
+    CreateGUID(): string;
+    /** word/Editor/History.js: der Verlauf nimmt nur auf, solange der Zähler 0 ist. */
+    History: { TurnOffHistory: number };
+    /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
+    g_oTableId: { m_bTurnOff: boolean };
+    /** common/clipboard_base.js */
+    c_oAscClipboardDataFormat: { Text: number };
+  };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
