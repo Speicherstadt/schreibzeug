@@ -7,7 +7,7 @@ import { useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
 import { formatDayTime, formatSize } from "../lib/format";
 import { m } from "../paraglide/messages";
-import { Button, buttonClass } from "../ui/button";
+import { Button, buttonClass, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { authorLabel, versionParamOf } from "./version-view";
 
@@ -31,7 +31,7 @@ export const VersionsDialog = ({ file, open, onClose, onRestored }: VersionsDial
 );
 
 /** Ein Link, der wie die Knöpfe daneben aussieht, mit demselben Fokusring. */
-const ICON_LINK = buttonClass("ghost");
+const ICON_LINK = `${buttonClass("ghost")} ${TOUCH_SIZE}`;
 
 const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "open">) => {
   const { queries, commands } = useFiles();
@@ -65,7 +65,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
             <li
               key={version.id}
               data-version={version.number}
-              className="flex items-center gap-3 border-b border-[var(--border)] py-2 last:border-b-0"
+              className="flex items-center gap-3 border-b border-[var(--border)] py-2 last:border-b-0 max-sm:flex-wrap max-sm:gap-x-1 max-sm:gap-y-0"
             >
               <VersionSummary version={version} current={current} shown={version.number === shown} />
               <VersionLinks
@@ -77,6 +77,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
               {file.role !== "view" && (
                 <Button
                   variant="ghost"
+                  className={TOUCH_SIZE}
                   aria-label={
                     version.kept
                       ? m.versions_dialog_unkeep({ number: String(version.number) })
@@ -92,6 +93,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
               {!current && file.role !== "view" && (
                 <Button
                   variant="ghost"
+                  className={TOUCH_SIZE}
                   aria-label={m.versions_dialog_restore({ number: String(version.number) })}
                   disabled={restore.isPending}
                   onClick={() =>
@@ -142,7 +144,8 @@ const VersionSummary = ({
   current: boolean;
   shown: boolean;
 }) => (
-  <span className="flex min-w-0 flex-1 flex-col">
+  // Auf dem Handy eine Zeile für sich, die Knöpfe darunter.
+  <span className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
     <span className="text-sm font-medium">
       {m.versions_dialog_version({ number: String(version.number) })}
       {[
@@ -197,7 +200,8 @@ const VersionLinks = ({
         onClick={onView}
         aria-label={m.versions_dialog_view({ number: String(number) })}
         {...(shown ? { "aria-current": "page" as const } : {})}
-        className={ICON_LINK}
+        // Am Handy steht das Symbol unter dem Anfang des Textes.
+        className={`${ICON_LINK} max-sm:-ml-3.5`}
       >
         <Eye size={15} />
       </Link>
