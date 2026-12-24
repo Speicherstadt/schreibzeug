@@ -83,6 +83,29 @@ test("creating a folder keeps the focus on the button", async ({ page }, testInf
   await expect(row(page, "Eins")).toHaveCount(0);
 });
 
+test("a held Enter creates one link, not one after the other", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFolder(page, "Eins");
+  await page.getByRole("button", { name: "Eins teilen" }).click();
+  const dialog = page.getByRole("dialog");
+  const button = dialog.getByRole("button", { name: "Link erstellen" });
+  const links = dialog.getByRole("list", { name: "Aktive Links" }).getByRole("listitem");
+  await button.focus();
+  await page.keyboard.down("Enter");
+  await expect(links).toHaveCount(1);
+  await expect(button).toBeEnabled();
+  // Die Antwort ist da, die Taste noch unten: Jedes weitere `down` ist eine Wiederholung.
+  for (const _ of Array(5)) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  // Neu gedrückt sendet sie wieder; mehr als diese zwei Links gibt es nicht.
+  await expect(button).toBeEnabled();
+  await page.keyboard.press("Enter");
+  await expect(links).toHaveCount(2);
+  await expect(button).toBeEnabled();
+  await page.waitForLoadState("networkidle");
+  await expect(links).toHaveCount(2);
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(colorScheme, () => {
     test.use({ colorScheme });

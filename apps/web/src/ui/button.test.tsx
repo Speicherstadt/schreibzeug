@@ -61,6 +61,28 @@ describe("Button", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  /** Ob der Browser aus der gehaltenen Enter-Taste noch einen Klick machte. */
+  const repeatsClick = async () => {
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => button().dispatchEvent(event));
+    return !event.defaultPrevented;
+  };
+
+  it("sends once for a held Enter, also when the answer is there before the key is up", async () => {
+    await show(<Button busy={false}>Link erstellen</Button>);
+    expect(await repeatsClick()).toBe(false);
+  });
+
+  it("repeats with a held Enter where nothing is sent", async () => {
+    await show(<Button>Einzug vergrößern</Button>);
+    expect(await repeatsClick()).toBe(true);
+  });
+
   it("keeps an `aria-disabled` of the caller, who then says why nothing happens", async () => {
     await show(<Button aria-disabled>Unterschreiben</Button>);
     expect(button().getAttribute("aria-disabled")).toBe("true");

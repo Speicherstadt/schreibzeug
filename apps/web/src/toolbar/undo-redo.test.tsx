@@ -55,6 +55,18 @@ describe("undo and redo in a toolbar", () => {
     expect(tool("Rückgängig").disabled).toBe(true);
   });
 
+  it("goes on undoing while Enter is held", async () => {
+    await show(true);
+    const held = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => tool("Rückgängig").dispatchEvent(held));
+    expect(held.defaultPrevented).toBe(false);
+  });
+
   it("keeps the focus when only the window loses it", async () => {
     await show(true);
     act(() => tool("Rückgängig").focus());
