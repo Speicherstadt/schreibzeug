@@ -21,8 +21,10 @@ import {
   versionSchema,
 } from "@schreibzeug/files-api";
 import {
+  type FetchQueryOptions,
   keepPreviousData,
   type QueryClient,
+  type QueryKey,
   queryOptions,
   useMutation,
   useQueryClient,
@@ -226,6 +228,19 @@ export const fileCommands = (api: ApiClient) => ({
 });
 
 export type FileCommands = ReturnType<typeof fileCommands>;
+
+/**
+ * Fragt jetzt ab, was der Server sagt, mitten in einem Ablauf, der danach etwas sendet. Ohne Netz scheitert das
+ * gleich: `fetchQuery` allein wartete, gäbe auch eine schon wartende Abfrage nur weiter (query-core, query.ts,
+ * `fetch`), und der Ablauf liefe von selbst weiter, sobald das Netz wieder da ist.
+ */
+export async function askNow<T, K extends QueryKey>(
+  queryClient: QueryClient,
+  options: FetchQueryOptions<T, Error, T, K>,
+): Promise<T> {
+  await queryClient.cancelQueries({ queryKey: options.queryKey, exact: true });
+  return queryClient.fetchQuery({ ...options, staleTime: 0, networkMode: "always" });
+}
 
 export const refreshFiles = (queryClient: QueryClient) =>
   queryClient.invalidateQueries({ queryKey: fileKeys.all });

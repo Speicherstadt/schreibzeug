@@ -51,7 +51,9 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
     onSuccess: refresh,
     onError: () => void refresh(),
   });
-  const failure = create.error ?? remove.error ?? links.error;
+  // Nur eine Aktion zugleich, sonst ginge der Fehler der ersten verloren.
+  const busy = create.isPending || remove.isPending;
+  const failure = create.error ?? remove.error ?? (links.data ? null : links.error);
 
   return (
     <section
@@ -75,7 +77,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
         <Button
           variant="outline"
           className={`ml-auto ${TOUCH_SIZE}`}
-          disabled={create.isPending}
+          disabled={busy}
           onClick={() => {
             remove.reset();
             create.mutate({ role, days });
@@ -117,7 +119,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
                 variant="ghost"
                 className={TOUCH_SIZE}
                 aria-label={m.invite_links_delete()}
-                disabled={remove.isPending}
+                disabled={busy}
                 onClick={() => {
                   create.reset();
                   remove.mutate(link.token);

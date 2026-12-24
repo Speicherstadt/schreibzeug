@@ -146,13 +146,15 @@ export const createAccount = (baseUrl: string) => {
       errorCallbackURL: string;
       silent?: boolean;
     }) => {
-      const { error } = await client.signIn.social({
-        // apps/server src/auth/auth.ts OIDC_PROVIDER
-        provider: "oidc",
-        callbackURL: input.callbackURL,
-        errorCallbackURL: input.errorCallbackURL,
-        ...(input.silent ? { additionalParams: { prompt: "none" } } : {}),
-      });
+      const { error } = await client.signIn
+        .social({
+          // apps/server src/auth/auth.ts OIDC_PROVIDER
+          provider: "oidc",
+          callbackURL: input.callbackURL,
+          errorCallbackURL: input.errorCallbackURL,
+          ...(input.silent ? { additionalParams: { prompt: "none" } } : {}),
+        })
+        .catch(unreachable);
       if (error) fail(error);
     },
     /**
@@ -162,12 +164,14 @@ export const createAccount = (baseUrl: string) => {
      * confirmed: the password proves the account, the provider the address.
      */
     linkProvider: async (input: { callbackURL: string; errorCallbackURL: string }) => {
-      const { error } = await client.linkSocial({
-        // apps/server src/auth/auth.ts OIDC_PROVIDER
-        provider: "oidc",
-        callbackURL: input.callbackURL,
-        errorCallbackURL: input.errorCallbackURL,
-      });
+      const { error } = await client
+        .linkSocial({
+          // apps/server src/auth/auth.ts OIDC_PROVIDER
+          provider: "oidc",
+          callbackURL: input.callbackURL,
+          errorCallbackURL: input.errorCallbackURL,
+        })
+        .catch(unreachable);
       if (error) fail(error);
     },
     /**

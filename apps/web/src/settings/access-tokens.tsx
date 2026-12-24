@@ -127,50 +127,53 @@ const summaryOf = (token: AccessToken): string =>
       : m.access_tokens_no_expiry(),
   ].join(" · ");
 
-const TokenList = ({ list }: { list: AccessToken[] }) => {
+/** Ein Schlüssel und das Widerrufen; scheitert es, steht es in seiner Zeile. */
+const TokenRow = ({ token }: { token: AccessToken }) => {
   const { tokens } = useFiles();
   const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: tokenKeys.all });
   const revoke = useMutation({
-    mutationFn: (id: string) => tokens.revoke(id),
-    // Nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Liste.
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: tokenKeys.all });
-    },
+    mutationFn: () => tokens.revoke(token.id),
+    // Bis die Liste neu ist, bleibt der Knopf gesperrt: Ein zweites Widerrufen schlüge fehl, obwohl es gelang.
+    onSuccess: refresh,
+    // Hier nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Liste.
+    onError: () => void refresh(),
   });
-  if (list.length === 0) {
-    return <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.access_tokens_none()}</p>;
-  }
+  const { name } = token;
   return (
-    <ul aria-label={m.access_tokens_yours()} className="m-0 flex list-none flex-col gap-1 p-0">
-      {list.map((token) => (
-        <li
-          key={token.id}
-          data-token={token.name}
-          className="flex items-center gap-2 border-b border-[var(--border)] py-2"
-        >
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-sm font-medium">{token.name}</span>
-            <span className="text-xs text-[var(--muted-foreground)]">{summaryOf(token)}</span>
-          </span>
-          <Button
-            variant="ghost"
-            aria-label={m.access_tokens_revoke_name({ name: token.name })}
-            title={m.access_tokens_revoke()}
-            disabled={revoke.isPending}
-            onClick={() => revoke.mutate(token.id)}
-          >
-            <X size={15} />
-          </Button>
-        </li>
-      ))}
+    <li data-token={name} className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] py-2">
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm font-medium">{name}</span>
+        <span className="text-xs text-[var(--muted-foreground)]">{summaryOf(token)}</span>
+      </span>
+      <Button
+        variant="ghost"
+        aria-label={m.access_tokens_revoke_name({ name })}
+        title={m.access_tokens_revoke()}
+        disabled={revoke.isPending}
+        onClick={() => revoke.mutate()}
+      >
+        <X size={15} />
+      </Button>
       {revoke.isError && (
-        <li role="alert" className="text-sm text-[var(--danger)]">
-          {messageOf(revoke.error)}
-        </li>
+        <p role="alert" className="m-0 w-full text-sm text-[var(--danger)] [overflow-wrap:anywhere]">
+          {m.access_tokens_revoke_failed({ name, reason: messageOf(revoke.error) })}
+        </p>
       )}
-    </ul>
+    </li>
   );
 };
+
+const TokenList = ({ list }: { list: AccessToken[] }) =>
+  list.length === 0 ? (
+    <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.access_tokens_none()}</p>
+  ) : (
+    <ul aria-label={m.access_tokens_yours()} className="m-0 flex list-none flex-col gap-1 p-0">
+      {list.map((token) => (
+        <TokenRow key={token.id} token={token} />
+      ))}
+    </ul>
+  );
 
 /**
  * Personal access tokens: with one, Claude Code and other MCP clients work in Schreibzeug as the
@@ -191,7 +194,7 @@ export const AccessTokens = () => {
       ) : (
         <CreateForm onCreated={setCreated} />
       )}
-      {list.isError && (
+      {list.isError && !list.data && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(list.error)}
         </p>

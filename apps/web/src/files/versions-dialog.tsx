@@ -41,15 +41,18 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
   const client = useQueryClient();
   const keep = useMutation({
     mutationFn: ([number, kept]: [number, boolean]) => commands.keepVersion(file.id, number, kept),
-    // Nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Liste.
-    onSettled: () => {
+    onSuccess: () => client.invalidateQueries({ queryKey: queries.versions(file.id).queryKey }),
+    // Hier nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Liste.
+    onError: () => {
       void client.invalidateQueries({ queryKey: queries.versions(file.id).queryKey });
     },
   });
+  // Nur eine Aktion zugleich, sonst ginge der Fehler der ersten verloren.
+  const busy = keep.isPending || restore.isPending;
 
   if (versions.isPending)
     return <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.versions_dialog_loading()}</p>;
-  if (versions.isError)
+  if (versions.isError && !versions.data)
     return (
       <p role="alert" className="m-0 text-sm text-[var(--danger)]">
         {messageOf(versions.error)}
@@ -86,7 +89,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                       : m.versions_dialog_keep({ number: String(version.number) })
                   }
                   aria-pressed={version.kept}
-                  disabled={keep.isPending}
+                  disabled={busy}
                   onClick={() => {
                     restore.reset();
                     keep.mutate([version.number, !version.kept]);
@@ -99,8 +102,9 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                 <Button
                   variant="ghost"
                   aria-label={m.versions_dialog_restore({ number: String(version.number) })}
-                  disabled={restore.isPending}
-                  onClick={() =>
+                  disabled={busy}
+                  onClick={() => {
+                    keep.reset();
                     restore.mutateAsync([version.number]).then(
                       (restored) => {
                         onRestored?.(restored);
@@ -108,8 +112,8 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                       },
                       // Steht als `restore.error` unter der Liste.
                       () => {},
-                    )
-                  }
+                    );
+                  }}
                 >
                   <RotateCcw size={15} />
                 </Button>
