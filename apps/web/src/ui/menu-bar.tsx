@@ -75,7 +75,8 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
       if (event.key !== "Escape") return;
       const index = menus.findIndex((menu) => menu.label === open);
       close();
-      if (ref.current?.contains(document.activeElement)) barButtons(ref.current)[index]?.focus();
+      if (byKeyboard && ref.current?.contains(document.activeElement))
+        barButtons(ref.current)[index]?.focus();
     };
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -85,7 +86,7 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("blur", close);
     };
-  }, [open, menus]);
+  }, [open, menus, byKeyboard]);
 
   return (
     <div ref={ref} role="menubar" aria-label={label} className="flex flex-wrap items-center">
@@ -120,7 +121,9 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
               menu={menu}
               onDone={() => {
                 setOpen(null);
-                if (byKeyboard && ref.current) barButtons(ref.current)[index]?.focus();
+                // A command may have put the focus where the person types next, such as a footnote.
+                if (byKeyboard && ref.current?.contains(document.activeElement))
+                  barButtons(ref.current)[index]?.focus();
               }}
               focusFirst={byKeyboard}
               onSideways={(step) => {

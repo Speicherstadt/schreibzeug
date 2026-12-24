@@ -674,9 +674,10 @@ The browser does none of this for a `<dialog>` opened from the frame, and a menu
 open; the editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document
 while the search bar was open also ends up there.
 
-A toolbar's plain buttons and lists open nothing, so `useToolbarFocus` (same file, on the editor's header)
-gives the focus to the document after a click with the mouse: otherwise the space bar would switch “Bold”
-off again and letters would pick another font in the list. A list left without a choice keeps the focus,
+Most of a toolbar's buttons and its lists open nothing, so `useToolbarFocus` (same file, on the editor's
+header) gives the focus to the document after a click with the mouse; one that opens a dialog or the
+comments leaves the focus there. Without that the space bar would switch “Bold” off again and letters
+would pick another font in the list. A list left without a choice, or with the same one, keeps the focus,
 because the browser does not tell the page that it closed.
 
 The document does not get the focus while another dialog is still open over it (the engine takes keys

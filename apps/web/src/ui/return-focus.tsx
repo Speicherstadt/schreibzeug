@@ -64,7 +64,7 @@ const focusAgain = (element: Element | null) => {
 };
 
 /**
- * Gibt den Fokus zurück, wenn etwas über dem Dokument zugeht (Dialog, Suchleiste), damit das Tippen
+ * Gibt den Fokus zurück, wenn etwas über dem Dokument zugeht (Dialog, Suchleiste, Menü), damit das Tippen
  * nicht auf der Seite landet (WCAG 2.4.3): an das Element, das ihn vorher hatte, etwa den Knopf in
  * der Werkzeugleiste, sonst ins Dokument. Das Dokument liegt in einem Frame; dorthin gibt der
  * Browser ihn nach einem <dialog> nicht zurück, und ein Menüeintrag ist dann schon weg.
@@ -154,10 +154,12 @@ export const useToolbarFocus = () => {
     onKeyDownCapture: () => {
       pointed.current = null;
     },
-    onClick: ({ target }: MouseEvent) => {
+    onClick: ({ target, detail }: MouseEvent) => {
+      // Ohne Zeiger, also von der Tastatur oder einem Screenreader, ist `detail` 0 (wie in menu-bar.tsx).
+      if (detail === 0) return;
       const button = target instanceof Element ? target.closest("button") : null;
       const toolbar = button?.closest<HTMLElement>('[role="toolbar"]');
-      if (button && toolbar && pointed.current && toolbarItems(toolbar).includes(button)) leave(button);
+      if (button && toolbar && toolbarItems(toolbar).includes(button)) leave(button);
     },
     onChange: ({ target }: ChangeEvent<HTMLElement>) => {
       if (target instanceof HTMLSelectElement && target === pointed.current) leave(target);

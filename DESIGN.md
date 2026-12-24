@@ -73,8 +73,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   das gilt auch für die Suchleiste.
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
-  einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt für Menüs, Kontextmenü und jede Leiste: mit der
-  Tastatur bedient bleibt oder kehrt der Fokus auf den Knopf, mit der Maus geht er ins Dokument.
+  einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit der
+  Maus bedient geht der Fokus nach Menü und Werkzeugleiste ins Dokument, nach dem Kontextmenü immer.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, für Kopien auch sichtbar;
   Fehler darunter als `role="alert"`), Ordner oben. Je Zeile höchstens ein

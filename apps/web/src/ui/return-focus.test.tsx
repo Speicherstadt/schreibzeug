@@ -190,7 +190,7 @@ const Bar = () => (
 
 describe("useToolbarFocus", () => {
   const focusDocument = vi.fn();
-  const press = async (name: string, by: "pointerdown" | "keydown") => {
+  const press = async (name: string, by: "mouse" | "key") => {
     focusDocument.mockClear();
     await act(async () =>
       root.render(
@@ -202,25 +202,24 @@ describe("useToolbarFocus", () => {
     );
     const button = [...host.querySelectorAll("button")].find((found) => found.textContent === name);
     button?.focus();
-    button?.dispatchEvent(new Event(by, { bubbles: true }));
-    button?.click();
+    button?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: by === "mouse" ? 1 : 0 }));
     await new Promise((resolve) => setTimeout(resolve));
   };
 
   it("goes into the document after a click with the mouse, not after a key", async () => {
-    await press("Fett", "pointerdown");
+    await press("Fett", "mouse");
     expect(focusDocument).toHaveBeenCalledTimes(1);
-    await press("Fett", "keydown");
+    await press("Fett", "key");
     expect(focusDocument).not.toHaveBeenCalled();
   });
 
   it("leaves buttons outside a toolbar alone, and the on-screen keyboard closed", async () => {
-    await press("Speichern", "pointerdown");
+    await press("Speichern", "mouse");
     expect(focusDocument).not.toHaveBeenCalled();
     vi.spyOn(window, "matchMedia").mockImplementation(
       (query) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList,
     );
-    await press("Fett", "pointerdown");
+    await press("Fett", "mouse");
     expect(focusDocument).not.toHaveBeenCalled();
   });
 });
