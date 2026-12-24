@@ -1,7 +1,7 @@
 import type { SlideShow } from "@schreibzeug/editor-core";
 import { type RefObject, useEffect, useRef } from "react";
 
-type ShowSource = { slideShow: SlideShow; resize: () => void };
+type ShowSource = { slideShow: SlideShow; resize: () => void; focus: () => void };
 
 /** Two frames: the browser has given the frame the screen's size by then. */
 const nextLayout = () =>
@@ -12,9 +12,10 @@ const nextLayout = () =>
  * it has the screen's size, as web-apps starts it after the window resized (controller/Viewport.js
  * onPreviewStart). Leaving full screen (Escape in the browser) ends the show, and the end of the
  * show (Escape or a click after the last slide, in the engine) leaves full screen.
- * A second start while one runs or is under way is ignored: the engine listens for its keys once
+ * A second start while one runs or is under way starts nothing: the engine listens for its keys once
  * more with every start (sdkjs slide/Drawing/Transitions.js Start → wrapKeyboard), so after a double
- * click each key went two slides on (#337).
+ * click each key went two slides on (#337). Without full screen the button stays in reach and takes
+ * the focus; the running show gets it back.
  */
 export const useSlideShow = (
   editor: ShowSource | null,
@@ -22,8 +23,6 @@ export const useSlideShow = (
   running: boolean,
 ) => {
   const starting = useRef(false);
-  const isRunning = useRef(running);
-  isRunning.current = running;
 
   useEffect(() => {
     if (!editor) return;
@@ -41,14 +40,18 @@ export const useSlideShow = (
 
   if (!editor) return null;
   return async (from: "current" | "beginning") => {
-    if (starting.current || isRunning.current) return;
+    if (starting.current) return;
+    if (running) return editor.focus();
     starting.current = true;
-    const frame = container.current?.querySelector("iframe");
-    // Without full screen (a browser that refuses it) the show fills the editor's area.
-    await frame?.requestFullscreen().catch(() => {});
-    await nextLayout();
-    editor.resize();
-    editor.slideShow.start(from);
-    starting.current = false;
+    try {
+      const frame = container.current?.querySelector("iframe");
+      // Without full screen (a browser that refuses it or has none for frames) the show fills the editor's area.
+      await frame?.requestFullscreen?.().catch(() => {});
+      await nextLayout();
+      editor.resize();
+      editor.slideShow.start(from);
+    } finally {
+      starting.current = false;
+    }
   };
 };
