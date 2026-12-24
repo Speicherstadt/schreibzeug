@@ -56,8 +56,10 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
   return (
     <div className="flex flex-col gap-3">
       <ol
-        // Am Handy links breiter: Dort ragt „Ansehen“ über den Text hinaus, und die Liste schnitte es ab.
-        className="m-0 flex max-h-80 list-none flex-col overflow-y-auto p-0 max-sm:-ml-3.5 max-sm:pl-3.5"
+        // Die Liste schneidet ab, was über sie hinausragt: rechts 4 px Platz für den Fokusring, am Handy links
+        // dazu für „Ansehen“. Dort geht die Unterkante durch die Knöpfe der vierten Version, damit man sieht,
+        // dass es weitergeht.
+        className="m-0 -mr-1 flex max-h-80 list-none flex-col overflow-y-auto p-0 pr-1 max-sm:-ml-4.5 max-sm:max-h-90 max-sm:pl-4.5"
         aria-label={m.versions_dialog_list()}
       >
         {versions.data.map((version) => {
@@ -167,7 +169,8 @@ const VersionSummary = ({
         .filter((part) => part !== null)
         .map((part, index) => (
           <span key={part} className="min-w-0 [overflow-wrap:anywhere]">
-            {index > 0 && "· "}
+            {/* Geschützt, damit der Punkt nicht allein in einer Zeile steht. */}
+            {index > 0 && "·\u00a0"}
             {part}
           </span>
         ))}
