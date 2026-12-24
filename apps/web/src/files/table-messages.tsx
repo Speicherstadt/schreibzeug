@@ -1,11 +1,13 @@
 import type { FileNode } from "@schreibzeug/files-api";
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { useNotice } from "../ui/use-notice";
 import type { SortList } from "./sort";
 import type { Notice, TableContext } from "./table-notice";
 
+/** `id`: jede Bestätigung ist neu, auch mit demselben Text wie die davor. */
+type Confirmed = Notice & { id: number };
 /** `row`: der Eintrag, um den es geht; keiner, wenn es die ganze Liste betrifft. */
 type Failure = { text: string; id: number; row: string | undefined };
 /** Eine Zeile, die gleich geht, und wohin der Fokus dann soll: die folgenden, dann die davor. */
@@ -16,7 +18,7 @@ const focusRow = (body: HTMLElement | null, id: string, options?: FocusOptions) 
 
 /**
  * The messages of one table and where the focus goes when a row leaves it. A failure stays until
- * it is closed or the next action succeeds, and each one is a new alert (`id`), so the same text
+ * it is closed or the next action succeeds, and each message is a new one (`id`), so the same text
  * twice is heard twice.
  */
 export const useTableMessages = (
@@ -25,7 +27,8 @@ export const useTableMessages = (
   body: RefObject<HTMLElement | null>,
   emptyNote: RefObject<HTMLElement | null>,
 ) => {
-  const [notice, announce] = useNotice<Notice>();
+  const [notice, confirm] = useNotice<Confirmed>();
+  const confirmed = useRef(0);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
 
@@ -58,7 +61,8 @@ export const useTableMessages = (
         return;
       }
       if (next.look === "shown") settle();
-      announce(next);
+      confirmed.current += 1;
+      confirm({ ...next, id: confirmed.current });
     },
     succeeded: settle,
     leaving: (id) => {
@@ -88,7 +92,7 @@ export const TableMessages = ({
   failure,
   onDismiss,
 }: {
-  notice: Notice | null;
+  notice: Confirmed | null;
   failure: Failure | null;
   onDismiss: (options?: FocusOptions) => void;
 }) => (
@@ -102,7 +106,8 @@ export const TableMessages = ({
           : "sr-only"
       }
     >
-      {notice?.text ?? ""}
+      {/* Die Zeile selbst bleibt dieselbe, nur ihr Inhalt ist neu: Sonst hört ein Screenreader nichts. */}
+      {notice && <span key={notice.id}>{notice.text}</span>}
     </p>
     {failure && (
       <div
