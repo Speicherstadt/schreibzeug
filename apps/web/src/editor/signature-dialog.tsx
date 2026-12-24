@@ -1,13 +1,11 @@
 import type { Stroke } from "@schreibzeug/editor-core";
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
+import { DrawingPad, PAD } from "../signature/drawing-pad";
+import { TypedName } from "../signature/typed-name";
+import { fitToPad, type TypedSignature, typedSignature } from "../signature/typed-signature";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
-
-/** The drawing area in CSS pixels; drawn at the screen's pixel density so the strokes stay sharp. */
-const WIDTH = 440;
-const HEIGHT = 160;
-const INK = "#1e3a8a";
 
 /** Where the last signature is kept in this browser, to sign the next PDF with one click. */
 const STORAGE_KEY = "schreibzeug:signature";
@@ -38,38 +36,13 @@ const storeSignature = (strokes: Stroke[]): void => {
   }
 };
 
-/**
- * Where the pointer is, in the pad's own pixels: on a narrow screen the pad is shown smaller than it
- * draws (in the same proportion, `aspect-ratio`), so the point is scaled back, or the ink would land
- * beside the finger.
- */
-export const padPoint = (
-  client: { x: number; y: number },
-  box: { left: number; top: number; width: number; height: number },
-) => ({
-  x: ((client.x - box.left) * WIDTH) / box.width,
-  y: ((client.y - box.top) * HEIGHT) / box.height,
-});
-
-/** Draws strokes into the canvas, scaled from the size they were drawn at. */
-const paint = (context: CanvasRenderingContext2D, strokes: Stroke[]) => {
-  for (const stroke of strokes) {
-    const [first, ...rest] = stroke;
-    if (!first) continue;
-    context.beginPath();
-    context.moveTo(first.x, first.y);
-    for (const point of rest) context.lineTo(point.x, point.y);
-    context.stroke();
-  }
-};
-
 export type SignatureDialogProps = {
   open: boolean;
   onClose: () => void;
   /** Puts the strokes as ink on the page in view. */
   onInsert: (strokes: Stroke[]) => void;
-  /** What the dialog says above the pad, and on its button; the PDF editor's by default. */
-  intro?: string;
+  /** What the dialog says above the pad, for drawing and typing, and on its button; the PDF editor's by default. */
+  intro?: { draw: string; type: string };
   action?: string;
   /**
    * Whether the last signature of this browser is offered and the new one kept (the default). Not
@@ -90,7 +63,7 @@ export type SignatureDialogProps = {
 };
 
 /**
- * A signature to put on a PDF: drawn with the mouse, a pen or a finger, or the last one used in
+ * A signature to put on a PDF: drawn with the mouse, a pen or a finger, typed, or the last one used in
  * this browser. It goes on the page as ink, sharp at any size; it is no digital signature.
  */
 export const SignatureDialog = ({ open, onClose, ...pad }: SignatureDialogProps) => (
@@ -105,10 +78,91 @@ export const SignatureDialog = ({ open, onClose, ...pad }: SignatureDialogProps)
   </Dialog>
 );
 
+type Mode = "draw" | "type";
+const MODES: { mode: Mode; label: () => string }[] = [
+  { mode: "draw", label: m.signature_dialog_draw },
+  { mode: "type", label: m.signature_dialog_type },
+];
+
+type ModeChoiceProps = {
+  mode: Mode;
+  onMode: (mode: Mode) => void;
+  /** Solange gesendet wird: Zu sehen bleibt, was unterwegs ist. */
+  locked: boolean | undefined;
+};
+
+/** Zeichnen oder tippen: native Radios, also mit den Pfeiltasten; am Handy so hoch wie ein Finger. */
+const ModeChoice = ({ mode, onMode, locked }: ModeChoiceProps) => (
+  <fieldset
+    disabled={locked}
+    className="m-0 flex gap-1 self-start rounded-md border border-[var(--border)] p-1 disabled:opacity-40"
+  >
+    <legend className="sr-only">{m.signature_dialog_mode()}</legend>
+    {MODES.map((option) => (
+      <label
+        key={option.mode}
+        className="flex h-8 cursor-pointer items-center rounded px-3 text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] has-[:checked]:bg-[var(--border)] has-[:checked]:text-[var(--foreground)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--foreground)] max-sm:h-11"
+      >
+        <input
+          type="radio"
+          name="signature-mode"
+          className="sr-only"
+          checked={mode === option.mode}
+          onChange={() => onMode(option.mode)}
+        />
+        {option.label()}
+      </label>
+    ))}
+  </fieldset>
+);
+
+/** Warum aus dem getippten Namen keine Unterschrift wird, oder null. */
+const problemOf = ({ missing, tooLong }: TypedSignature): string | null => {
+  if (missing.length > 0) return m.signature_dialog_missing({ characters: missing.join(" ") });
+  return tooLong ? m.signature_dialog_too_long() : null;
+};
+
+/** Was eingefügt würde, gezeichnet oder getippt; beides bleibt beim Wechsel stehen. */
+const useSignature = () => {
+  const [mode, setMode] = useState<Mode>("draw");
+  const drawing = useRef<Stroke[]>([]);
+  // Der Schlüssel des Felds: Ein neuer leert es.
+  const [round, setRound] = useState(0);
+  const [drawn, setDrawn] = useState(false);
+  const [name, setName] = useState("");
+  const typed = useMemo(() => {
+    const signature = typedSignature(name);
+    const problem = problemOf(signature);
+    return { problem, strokes: problem ? [] : fitToPad(signature.strokes, PAD) };
+  }, [name]);
+  const input = useRef<HTMLInputElement>(null);
+  const clear = () => {
+    if (mode === "type") {
+      setName("");
+      // „Löschen“ wird damit gesperrt; der Fokus fiele sonst auf die Seite.
+      input.current?.focus();
+      return;
+    }
+    drawing.current = [];
+    setDrawn(false);
+    setRound(round + 1);
+  };
+  return {
+    mode,
+    setMode,
+    clear,
+    pad: { key: round, strokes: drawing, onDrawn: () => setDrawn(true), hidden: mode !== "draw" },
+    typed: { name, onName: setName, input, ...typed },
+    ready: mode === "draw" ? drawn : typed.strokes.length > 0,
+    clearable: mode === "draw" ? drawn : name !== "",
+    strokes: () => (mode === "draw" ? drawing.current : typed.strokes),
+  };
+};
+
 const SignaturePad = ({
   onClose,
   onInsert,
-  intro = m.signature_dialog_intro(),
+  intro = { draw: m.signature_dialog_intro(), type: m.signature_dialog_type_intro() },
   action = m.common_insert(),
   remember = true,
   pending,
@@ -116,63 +170,18 @@ const SignaturePad = ({
   failure: refused = null,
 }: Omit<SignatureDialogProps, "open">) => {
   const waits = pending !== undefined;
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const strokes = useRef<Stroke[]>([]);
-  const drawing = useRef(false);
-  const [drawn, setDrawn] = useState(false);
+  const signature = useSignature();
+  const { key: round, ...pad } = signature.pad;
   const [stored] = useState(() => (remember ? readStoredSignature() : null));
   const [failure, setFailure] = useState<string | null>(null);
 
-  const context = () => canvas.current?.getContext("2d") ?? null;
-
-  useEffect(() => {
-    const element = canvas.current;
-    const pen = element?.getContext("2d");
-    if (!element || !pen) return;
-    const ratio = window.devicePixelRatio || 1;
-    element.width = WIDTH * ratio;
-    element.height = HEIGHT * ratio;
-    pen.scale(ratio, ratio);
-    pen.lineWidth = 2.5;
-    pen.lineCap = "round";
-    pen.lineJoin = "round";
-    pen.strokeStyle = INK;
-  }, []);
-
-  const point = (event: PointerEvent<HTMLCanvasElement>) =>
-    padPoint({ x: event.clientX, y: event.clientY }, event.currentTarget.getBoundingClientRect());
-  const start = (event: PointerEvent<HTMLCanvasElement>) => {
-    // Was jetzt noch dazukäme, stünde hier, aber nicht im PDF.
-    if (pending) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drawing.current = true;
-    strokes.current.push([point(event)]);
-  };
-  const move = (event: PointerEvent<HTMLCanvasElement>) => {
-    const stroke = strokes.current.at(-1);
-    const pen = context();
-    if (!drawing.current || !stroke || !pen) return;
-    stroke.push(point(event));
-    paint(pen, [stroke.slice(-2)]);
-    setDrawn(true);
-  };
-  const end = () => {
-    drawing.current = false;
-  };
-  const clear = () => {
-    const element = canvas.current;
-    context()?.clearRect(0, 0, element?.width ?? 0, element?.height ?? 0);
-    strokes.current = [];
-    setDrawn(false);
-  };
-
-  const insert = (signature: Stroke[]) => {
+  const insert = (strokes: Stroke[]) => {
     // Not `disabled` while sending: a disabled button would drop the focus to the page.
     if (pending) return;
     setFailure(null);
     try {
-      onInsert(signature);
-      if (remember) storeSignature(signature);
+      onInsert(strokes);
+      if (remember) storeSignature(strokes);
       if (!waits) onClose();
     } catch (error) {
       setFailure(
@@ -183,30 +192,21 @@ const SignaturePad = ({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="m-0 text-sm text-[var(--muted-foreground)]">{intro}</p>
-      <canvas
-        ref={canvas}
-        aria-label={m.signature_dialog_pad()}
-        data-testid="signature-pad"
-        // Narrower on a phone, but in proportion: a circle stays a circle in the PDF.
-        style={{ width: "100%", maxWidth: WIDTH, aspectRatio: `${WIDTH} / ${HEIGHT}`, touchAction: "none" }}
-        className="rounded-md border border-[var(--border)] bg-white"
-        onPointerDown={start}
-        onPointerMove={move}
-        onPointerUp={end}
-        onPointerLeave={end}
-        onPointerCancel={end}
-      />
+      <ModeChoice mode={signature.mode} onMode={signature.setMode} locked={pending} />
+      <p className="m-0 text-sm text-[var(--muted-foreground)]">{intro[signature.mode]}</p>
+      <DrawingPad key={round} {...pad} locked={pending} />
+      {signature.mode === "type" && <TypedName {...signature.typed} locked={pending} />}
       <PadFooter
         failure={failure ?? refused}
         pending={pending}
         overdue={overdue}
-        drawn={drawn}
+        ready={signature.ready}
+        clearable={signature.clearable}
         action={action}
-        onClear={clear}
+        onClear={signature.clear}
         onStored={stored && (() => insert(stored))}
         onClose={onClose}
-        onInsert={() => insert(strokes.current)}
+        onInsert={() => insert(signature.strokes())}
       />
     </div>
   );
@@ -218,8 +218,10 @@ type PadFooterProps = {
   pending: boolean | undefined;
   overdue: boolean;
   failure: string | null;
-  /** Ob etwas gezeichnet ist, das sich löschen und einfügen lässt. */
-  drawn: boolean;
+  /** Ob es eine Unterschrift zum Einfügen gibt, gezeichnet oder getippt. */
+  ready: boolean;
+  /** Ob etwas zu löschen ist; auch ein Name, aus dem keine Unterschrift wird. */
+  clearable: boolean;
   action: string;
   onClear: () => void;
   /** Fügt die letzte Unterschrift ein; null, wenn es keine gibt. */
@@ -235,7 +237,8 @@ const PadFooter = ({
   failure,
   pending,
   overdue,
-  drawn,
+  ready,
+  clearable,
   action,
   onClear,
   onStored,
@@ -259,7 +262,7 @@ const PadFooter = ({
       <div className="flex gap-2">
         <Button
           variant="ghost"
-          disabled={!drawn}
+          disabled={!clearable}
           aria-disabled={pending || undefined}
           className="aria-disabled:opacity-40"
           onClick={() => {
@@ -287,7 +290,7 @@ const PadFooter = ({
         </Button>
         <Button
           variant="primary"
-          disabled={!drawn}
+          disabled={!ready}
           aria-disabled={pending || undefined}
           aria-busy={pending || undefined}
           className="aria-disabled:opacity-40"
