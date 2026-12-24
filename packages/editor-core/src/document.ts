@@ -19,6 +19,7 @@ import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from 
 import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
+import { valueIfGranted } from "./lock-answer";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
@@ -540,7 +541,7 @@ export const openDocument = <
             ? fileExport(api, options, win, documentMedia, saveFile, binding.pdfA)
             : pdfExport(win, api, binding.printCommands, options.renderPdf, snapshot),
         insertImage: insertImage(urls, base, options.images),
-        runBuilder: (script) => runBuilder(base, script),
+        runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
         focus: () => api.getFocusElement().focus(),
         close: () => {

@@ -25,7 +25,7 @@ import { readListKind } from "./lists";
 import { createMarkingCommands, type MarkingCommands, readHighlight } from "./marking";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
 import { createReviewCommands, type ReviewCommands, readRevision, trackingOf } from "./review";
-import { createSearchCommands, type SearchCommands } from "./search";
+import type { SearchCommands } from "./search";
 import {
   connectSpelling,
   limitSpellLanguages,
@@ -39,6 +39,7 @@ import {
   reduceEditorState,
   type WordEvent,
 } from "./state";
+import { createTextSearchCommands } from "./text-search";
 import {
   type ContextMenuListener,
   contextMenuSource,
@@ -226,7 +227,7 @@ const wordBinding: EditorBinding<
         width: win.innerWidth,
         pixelRatio: win.devicePixelRatio,
       })),
-      search: createSearchCommands(
+      search: createTextSearchCommands(
         api,
         () => new win.AscCommon.CSearchSettings(),
         () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),

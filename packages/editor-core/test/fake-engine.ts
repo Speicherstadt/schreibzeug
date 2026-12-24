@@ -273,6 +273,7 @@ export const createFakeEngine = (): FakeEngine => {
           return true;
         },
         asc_endFindText: record(calls, "asc_endFindText"),
+        asc_GetErrorForReplaceString: () => null,
         // common/docscoapi.js getParticipantName, from the relay's participant list.
         CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
         asc_enterText: record(calls, "asc_enterText"),
@@ -286,6 +287,9 @@ export const createFakeEngine = (): FakeEngine => {
           m_oLogicDocument: {
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
+            SearchEngine: { Replace: () => true },
+            CollaborativeEditing: { Get_GlobalLock: () => false },
+            History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
           },
           IsReaderMode: () => false,
