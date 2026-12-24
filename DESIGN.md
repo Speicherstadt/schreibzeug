@@ -83,6 +83,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Schrift. Ein rohes `<input>` nur für Checkbox, Radio, Datei und den Dateinamen im Editor (geprüft in
   `apps/web/theme.test.ts`). Suche und „Gehe zu Zeile“ in Notizen und Textdateien (CodeMirror) bilden das in
   `editor/text-view.css` nach.
+  Zellbezug und Formelleiste der Tabelle stehen in der Rahmenseite der Engine; ihr Ring liegt innen.
 - **`Dialog` (`ui/dialog.tsx`):** natives `<dialog>` mit `showModal()` (Fokusfalle, `Escape`, Backdrop vom Browser);
   Breiten `normal` (`26rem`), `wide` (`32rem`, z. B. Teilen) und `large` (`56rem`, z. B. E-Rechnung mit Tabelle).
   Er hängt am `body`, damit er offen und bedienbar bleibt, wenn sich die Zeile dahinter verschiebt; solange er offen
