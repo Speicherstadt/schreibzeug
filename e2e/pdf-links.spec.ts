@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { devices, expect, type Page, type TestInfo, test } from "@playwright/test";
-import { type LiteralObject, PDFDocument, PDFName, PDFString } from "pdf-lib";
+import { PDFDocument, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
   expectEditorReady,
@@ -19,11 +19,13 @@ import { pagePoint } from "./pdf-page";
 const ADDRESS = "https://example.org/";
 
 /** Was ein Klick auslöst, als Aktion der Datei (ISO 32000-1, 12.6.4). */
-const uri = (address: string): LiteralObject => ({ S: "URI", URI: PDFString.of(address) });
-const resetUnknownField: LiteralObject = { S: "ResetForm", Fields: [PDFString.of("gibt-es-nicht")] };
-const script: LiteralObject = { S: "JavaScript", JS: PDFString.of("app.alert(1);") };
+type Action = Record<string, string | PDFString | PDFString[]>;
 
-type Clickable = { kind: "link" | "button"; action: LiteralObject };
+const uri = (address: string): Action => ({ S: "URI", URI: PDFString.of(address) });
+const resetUnknownField: Action = { S: "ResetForm", Fields: [PDFString.of("gibt-es-nicht")] };
+const script: Action = { S: "JavaScript", JS: PDFString.of("app.alert(1);") };
+
+type Clickable = { kind: "link" | "button"; action: Action };
 
 /** Ein PDF mit einem Link oder Knopf auf der ersten Seite, geöffnet im Editor. */
 const openWith = async (page: Page, testInfo: TestInfo, { kind, action }: Clickable) => {
