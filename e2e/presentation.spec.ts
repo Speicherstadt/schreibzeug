@@ -283,6 +283,33 @@ test("“Präsentieren”, clicked again during the show, leaves the keys with i
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });
 
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("“Präsentieren”, tapped again during the show, opens no keyboard over it", async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    // Wie auf dem iPhone, das für Frames kein Vollbild hat.
+    await page.addInitScript(() => {
+      Object.assign(Element.prototype, { requestFullscreen: undefined });
+    });
+    await openOwnFolder(page, testInfo);
+    await upload(page, vortrag, "vortrag.pptx");
+    await openDocument(page, "vortrag.pptx", errors);
+    const present = page.getByRole("button", { name: "Präsentieren" });
+
+    await present.tap();
+    await expect.poll(() => shownSlide(page)).toBe(0);
+    await present.tap();
+    await expect(page.getByTestId("engine-frame")).toBeFocused();
+    // Das Eingabefeld der Engine öffnete die Bildschirmtastatur.
+    await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).not.toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => shownSlide(page)).toBe(1);
+  });
+});
+
 for (const { screen, isRefused } of [
   { screen: "full screen", isRefused: false },
   { screen: "a browser that refuses full screen", isRefused: true },
