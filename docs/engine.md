@@ -340,6 +340,12 @@ and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>
 (`asc_getWorksheetId`), and the sidebar shows the comments of the sheet on display, the way web-apps
 filters them. `asc_showComments(false)` marks commented cells.
 
+x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
+.docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at
+all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes through `relateComments`
+(`packages/ooxml`), which adds it. Word does not show comments in these parts
+([MS-OI29500, 2.1.315](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/64b95366-980f-4c75-9519-b745345ded9a)).
+
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
 
@@ -1056,6 +1062,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
+| `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
 | `e2e/presentation.spec.ts` | the presentation editor and the slide show |
