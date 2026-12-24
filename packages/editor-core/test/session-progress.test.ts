@@ -106,6 +106,18 @@ describe("a log that gets shorter", () => {
     expect(read([{ type: "schreibzeug:saved", index: 5 }], start)).toMatchObject({ seen: 4, cuts: 1 });
   });
 
+  it("leaves saving an undo to its author when it reaches someone who just joined", () => {
+    // Ben bekommt das ganze Protokoll, gleich danach streicht Annas Engine (unLockDocument, common/apiBase.js
+    // _unlockDocument). Seine Kopie enthält das Gestrichene noch: Speicherte er so früh wie Anna, käme es
+    // zurück, sobald seine Version nach ihrer landet.
+    const joined = read([
+      { type: "authChanges", changes: [1, 2, 3, 4] },
+      { type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 },
+    ]);
+    const cut = read([{ type: "schreibzeug:saved", index: -1, length: 0, cuts: 1 }], joined);
+    expect(autosaveDelay(cut, false)).toBe(AUTOSAVE_DELAY.fallback);
+  });
+
   it("follows a shorter log also for others and for a whole log sent anew", () => {
     const { seen } = typedAndSaved;
     expect(seen).toBe(4);
