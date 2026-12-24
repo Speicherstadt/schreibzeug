@@ -98,7 +98,7 @@ export const MailMergeBar = ({
         ))}
       </div>
       {missing.length > 0 && (
-        <p role="alert" className="m-0 text-amber-700 dark:text-amber-400">
+        <p role="alert" className="m-0 text-[var(--warning)]">
           {m.mail_merge_bar_missing({ fields: missing.map((name) => `«${name}»`).join(", ") })}
         </p>
       )}

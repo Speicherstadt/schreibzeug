@@ -183,10 +183,9 @@ export const PdfView = ({
       <div className="flex min-h-0 flex-1">
         <DocumentArea
           container={container}
-          search={null}
+          search={editor?.search ?? null}
           searchState={state.search}
           searchBar={chrome.searchBar}
-          readOnly={file.readOnly}
         />
         {comments.panel}
       </div>

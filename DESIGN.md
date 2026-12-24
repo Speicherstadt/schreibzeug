@@ -21,8 +21,10 @@ Tailwind CSS v4 mit Zinc-Grundpalette in `apps/web/src/styles.css` (dort stehen 
 Farbwerte in Komponenten. Hell als Standard, Dunkelmodus über `<html data-theme="dark">` (vom System oder aus Kontext
 über `embed/bridge.tsx`). `color-scheme` und `accent-color` auf `<html>` lassen native Bedienelemente (Checkbox, Radio,
 Auswahlliste, Datumsfeld, Scrollbalken) dem Theme folgen; Komponenten setzen dafür nichts, außer den Kästchen einer
-Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler und zerstörende Aktionen nur `--danger`, keine
-`red-*`-Klassen (geprüft in `apps/web/theme.test.ts`).
+Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler, zerstörende Aktionen und
+dringende Warnungen (kaum noch Platz) nur `--danger`, für andere Warnungen, die nichts aufhalten, nur `--warning`, keine
+`red-*`- oder `amber-*`-Klassen (geprüft in `apps/web/theme.test.ts`). Die Startseite der Desktop-App
+(`apps/desktop/src/start.css`) lädt `styles.css` nicht; der Test hält ihr `--danger` und `--input` gleich.
 
 | Token | Wofür |
 | --- | --- |
@@ -31,7 +33,8 @@ Aufgabenliste in Notizen (`--md`, `editor/text-view.css`). Für Fehler und zerst
 | `--border` | Linien und Rahmen |
 | `--input` | Rand von Feldern, mindestens 3:1 auf `--background` und `--muted` |
 | `--primary`, `--primary-foreground` | Hauptaktion und Text darauf |
-| `--danger`, `--danger-muted` | Fehlermeldungen, ungültige Felder und zerstörende Aktionen; Fläche einer Warnung |
+| `--danger`, `--danger-muted` | Fehlermeldungen, ungültige Felder, zerstörende Aktionen und dringende Warnungen (Hinweis auf wenig Platz, Speicherbalken ab 95 %); `--danger-muted` als Fläche dieses Hinweises |
+| `--warning` | Übrige Warnungen, die nichts aufhalten, als Text und als Balken (Speicherbalken ab 80 %) |
 | `--docx` / `--docx-muted` | Dokument-Badge (`.docx`, `.odt`, Blau) |
 | `--xlsx` / `--xlsx-muted` | Tabellen-Badge (`.xlsx`, `.ods`, `.csv`, Grün) |
 | `--pptx` / `--pptx-muted` | Präsentations-Badge (`.pptx`, `.odp`, Orange) |
@@ -71,7 +74,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, auf nativen Elementen:
 
 - **`Button` (`ui/button.tsx`):** Varianten `primary`, `outline`, `ghost`, `toggle` (`aria-pressed`), sichtbarer
-  Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`.
+  Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`. `primary` hat dazu einen durchsichtigen Rand für
+  erzwungene Farben („Barrierefreiheit“).
 - **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
   Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
   und in der E-Rechnung, beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) bleiben 32 px
@@ -98,7 +102,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Maus bedient geht der Fokus nach Menü und Werkzeugleiste ins Dokument, nach dem Kontextmenü immer.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, für Kopien auch sichtbar;
-  Fehler darunter als `role="alert"`), Ordner oben. Je Zeile höchstens ein
+  Fehler darunter als `role="alert"`, beim Scrollen oben festgehalten, höchstens `max-h-24` hoch und unter den Menüs; Kopf und Zeilen halten mit `scroll-mt-*` Abstand), Ordner oben. Je Zeile höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
   „Endgültig löschen“), damit die Zeile auf 360 px passt; unter `sm` sind
   die Knöpfe 44 px groß (`TOUCH_SIZE`). Ausgeblendet bis Hover oder Fokus nur bei `(hover: hover)`, auf
@@ -107,6 +111,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 ## Barrierefreiheit
 
 - Kontrast nach WCAG AA in Hell und Dunkel.
+- Was nur eine Hintergrundfarbe zeigt, ist bei erzwungenen Farben (Kontrastmodus, `forced-colors:`) unsichtbar. Ein
+  Balken (Speicherbalken) bekommt dort eine Systemfarbe und einen Rand, eine Fläche mit Text (Hauptknopf, aktiver
+  Punkt der Navigation) einen Rand, ohne dass sich ihre Größe ändert.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
 - Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. Kopier-Knöpfe sind immer
