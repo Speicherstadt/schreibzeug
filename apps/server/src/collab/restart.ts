@@ -48,7 +48,8 @@ export type HubState = {
 export const restoreLoaded = (loaded: Loaded, state: HubState): string[] => {
   for (const { fileId, ...last } of loaded.ended) state.ended.set(fileId, last);
   for (const { session, storedAt, whole } of loaded.open) {
-    state.sessions.set(session.fileId, session);
+    const before = new Set(session.issued.map(({ sessionId }) => sessionId));
+    state.sessions.set(session.fileId, hasUnsavedChanges(session) ? session : { ...session, before });
     state.storedAt.set(session.fileId, storedAt);
     state.leftSinceChange.set(session.fileId, whole);
     state.generations.set(session.fileId, 1);
@@ -82,13 +83,23 @@ export const startAfter = (
   return session;
 };
 
+/** Ob der Editor eines Speicherns seit dem Neustart in die Sitzung (zurück)gekommen ist. */
+const joinedSince = ({ before, issued }: Session, member: string | undefined): boolean =>
+  before === undefined ||
+  (member !== undefined && !before.has(member) && issued.some(({ sessionId }) => sessionId === member));
+
 /**
  * Ob die Kopie eines Speicherns sicher alt ist: Eine Sitzung an einer anderen Version ist offen, oder
  * die, aus der sie kommt, endete mit gespeichertem Protokoll (`last`). Ohne beides (die Sitzung
  * endete vor mehr als einer Stunde und der Server startete neu, oder die lokale App ohne Journal
  * startete neu) kann die Kopie des Editors die einzige seiner Änderungen sein.
  *
- * Alt ist sie auch, wenn die offene Sitzung ganz gespeichert ist und nach einem Neustart noch auf ihre
+ * Alt ist sie auch, wenn die Sitzung beim Neustart ganz gespeichert war und ihr Editor seither nicht
+ * wieder beigetreten ist (`joinedSince`): Sie kann Text halten, der nie gesendet wurde und den das
+ * nächste Speichern der anderen überschriebe. Ein Editor von vor `SessionSave.member` sagt nicht, ob er
+ * zurück ist, und muss neu geladen werden, wie nach jedem Neustart bisher.
+ *
+ * Ebenso, wenn die offene Sitzung ganz gespeichert ist und nach einem Neustart noch auf ihre
  * Editoren wartet (`awaiting`): Der Kopie kann eine Änderung fehlen, oder sie hält Ungesendetes, das
  * nicht im Protokoll steht. Sobald jemand teilnimmt, der bearbeiten darf, zählt ihr Index wie sonst.
  * Nimmt niemand sonst teil, der bearbeiten darf, ist aus einer ganz gespeicherten Sitzung auch eine
@@ -102,6 +113,7 @@ export const isOld = (
 ): boolean => {
   if (!open) return last?.baseVersion === save.baseVersion;
   if (open.baseVersion !== save.baseVersion) return true;
+  if (!joinedSince(open, save.member)) return true;
   if (hasUnsavedChanges(open)) return false;
   const edited = open.participants.some(({ view }) => !view);
   return awaiting || (!edited && save.index < open.changes.length);

@@ -87,7 +87,7 @@ export type OpenOptions = {
 export type SavedDocument = {
   bytes: Uint8Array;
   seen: number;
-  session?: { baseVersion: number; index: number; key: string };
+  session?: { baseVersion: number; index: number; key: string; member?: string | undefined };
 };
 
 /** What every open document offers, whatever the editor. */
@@ -358,7 +358,12 @@ const insertImage = (
     : null;
 
 /** Which session a save comes from and how much of its log it holds (SavedDocument `session`). */
-const savedFrom = ({ baseVersion, key }: CollabChannel, index: number) => ({ baseVersion, index, key });
+const savedFrom = ({ baseVersion, key }: CollabChannel, { seen, member }: CoreState["session"]) => ({
+  baseVersion,
+  index: seen,
+  key,
+  member,
+});
 
 /** Feeds the relay's messages into the session progress (session-progress.ts). */
 const followProgress = (channel: CollabChannel | undefined, dispatch: (event: CoreEvent) => void) =>
@@ -479,11 +484,12 @@ export const openDocument = <
         ...parts,
         store,
         save: async () => {
-          const seen = store.get().session.seen;
+          const progress = store.get().session;
+          const { seen } = progress;
           const channel = options.collaboration?.channel;
           const held = {
             seen,
-            ...(channel ? { session: savedFrom(channel, seen) } : {}),
+            ...(channel ? { session: savedFrom(channel, progress) } : {}),
           };
           if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
           if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };

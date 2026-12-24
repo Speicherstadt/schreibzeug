@@ -14,12 +14,23 @@ export type SessionProgress = {
   saved: number;
   /** Who made the newest change this copy knows of. */
   lastAuthor: "me" | "other" | null;
+  /**
+   * Die Kennung aus dem letzten Beitritt, den das Relay angenommen hat; ein Speichern nennt sie
+   * (files-api `SessionSave`). Eine abgewiesene Wiederverbindung bringt keine neue.
+   */
+  member?: string;
 };
 
 export const initialProgress: SessionProgress = { seen: 0, saved: 0, lastAuthor: null };
 
 /** What we read of sdkjs's own messages; ours have a schema (files-api collab.ts). */
-type EngineMessage = { type?: unknown; changes?: unknown; syncChangesIndex?: unknown };
+type EngineMessage = {
+  type?: unknown;
+  changes?: unknown;
+  syncChangesIndex?: unknown;
+  result?: unknown;
+  sessionId?: unknown;
+};
 
 const count = (value: unknown): number | null =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
@@ -36,6 +47,10 @@ export const readProgress = (progress: SessionProgress, json: string): SessionPr
   if (own?.type === "schreibzeug:saved") return { ...progress, saved: own.index };
   const message = parsed as EngineMessage | null;
   switch (message?.type) {
+    case "auth":
+      return message.result === 1 && typeof message.sessionId === "string"
+        ? { ...progress, member: message.sessionId }
+        : progress;
     case "authChanges": {
       const seen = Array.isArray(message.changes) ? message.changes.length : progress.seen;
       return { ...progress, seen: Math.max(progress.seen, seen) };

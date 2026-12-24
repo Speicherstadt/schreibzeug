@@ -62,6 +62,11 @@ export type Session = {
    * back with it after a lost connection): a restore with another one belongs to an ended session.
    */
   issued: Issued[];
+  /**
+   * Nach einem Neustart, wenn eine Version das Protokoll ganz hielt: die Kennungen von vorher. Eine
+   * Kopie, deren Editor seither nicht wieder beigetreten ist, gilt als alt (restart.ts `isOld`).
+   */
+  before?: ReadonlySet<string>;
 };
 
 export type Recipient = { to: "self" } | { to: "others" } | { to: "all" };

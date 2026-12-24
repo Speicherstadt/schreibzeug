@@ -205,6 +205,9 @@ saves everyone's changes. The saving editor sends the header
 with that key, and holds the first `n` changes of its log. The file route tells the relay
 (`hub.ts` `stored`), even if the editor's connection has dropped in the meantime.
 
+- Beside it, `x-schreibzeug-session-member` names the ID the relay gave the editor when it last joined
+  (`auth`). It tells a copy from before [a restart](#restarting-the-server) from one whose editor has
+  come back; a refused reconnection gives no new ID.
 - The key is random for each session, so two sessions at the same version (one from before an
   hour idle, one after) are told apart. A session an editor can restore into,
   at the version the previous one stored, keeps that one's key.
@@ -266,9 +269,12 @@ each waits up to an hour for its editors (`IDLE_SESSION_MS`), also one whose log
 holds: if it ended at once, the next one would start at the newer version, and the open editors
 would have to reopen the document. The hour starts anew with every restart. Until someone who may edit
 is in the session, it does not end when a viewer leaves, and once a saved version holds its log, a
-save from it gets 409: the copy may lack a change, or hold text that was never sent. From then on it
-is a session like any other, and ends when the last person leaves with everything saved; unless its
-log was empty, whoever comes back after that has to reopen the document.
+save from it gets 409: the copy may lack a change, or hold text that was never sent. If a saved version
+held the log at the restart already, a save gets 409 for good unless its editor has joined since: the
+others' next save would overwrite what only its copy holds. An editor loaded before it sent its ID
+gets 409 too and has to reload. In everything else it is from then on a session like any other, and
+ends when the last person leaves with everything saved; unless its log was empty, whoever comes back
+after that has to reopen the document.
 
 An engine comes back with its session ID and restores its session as in
 [Losing the connection](#losing-the-connection); whoever opens the file gets the whole log in
