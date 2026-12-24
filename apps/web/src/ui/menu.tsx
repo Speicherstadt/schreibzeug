@@ -14,6 +14,8 @@ export type MenuItem = {
   disabled?: boolean;
   /** A setting that is on: a check mark in front. */
   checked?: boolean;
+  /** One of several of which only one holds: what they choose (menu-choice.ts). */
+  choice?: string;
 };
 
 const itemClass = (danger: boolean | undefined) =>
@@ -21,7 +23,7 @@ const itemClass = (danger: boolean | undefined) =>
 
 /** One entry: an action, or a setting with a check mark when `checked` is given. */
 const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone: () => void }) => {
-  const { label, onSelect, danger, icon, shortcut, disabled, checked } = item;
+  const { label, onSelect, danger, icon, shortcut, disabled, checked, choice } = item;
   const select = () => {
     onSelect();
     onDone();
@@ -37,19 +39,12 @@ const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone:
       {shortcut && <span className="pl-6 text-xs text-[var(--muted-foreground)]">{shortcut}</span>}
     </>
   );
-  return checked === undefined ? (
-    <button type="button" role="menuitem" disabled={disabled} onClick={select} className={itemClass(danger)}>
-      {content}
-    </button>
-  ) : (
-    <button
-      type="button"
-      role="menuitemcheckbox"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={select}
-      className={itemClass(danger)}
-    >
+  const role =
+    checked === undefined
+      ? { role: "menuitem" }
+      : { role: choice === undefined ? "menuitemcheckbox" : "menuitemradio", "aria-checked": checked };
+  return (
+    <button type="button" {...role} disabled={disabled} onClick={select} className={itemClass(danger)}>
       {content}
     </button>
   );
@@ -106,6 +101,7 @@ export const MenuList = ({
         .map((group, index) => (
           <div
             key={group[0]?.label ?? index}
+            {...(group[0]?.choice === undefined ? {} : { role: "group", "aria-label": group[0].choice })}
             className={`flex flex-col ${index > 0 ? "mt-1 border-t border-[var(--border)] pt-1" : ""}`}
           >
             {group.map((item) => (

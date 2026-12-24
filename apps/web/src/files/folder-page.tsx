@@ -15,6 +15,7 @@ import { NEW_FILE_GROUPS, NEW_FILES } from "./new-files";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
+import { useListStatus } from "./page-status";
 import { TemplateDialog } from "./template-dialog";
 import { useUpload } from "./use-upload";
 
@@ -78,6 +79,13 @@ const UploadFailures = ({ failures, onDismiss }: { failures: string[]; onDismiss
   </div>
 );
 
+const uploadingText = (running: number): string => {
+  if (running === 0) return "";
+  return running === 1
+    ? m.folder_page_uploading_one()
+    : m.folder_page_uploading_other({ count: String(running) });
+};
+
 /** One folder: what is in it, and the ways to add to it (new folder, new document, upload, drop). */
 export const FolderPage = ({ folderId }: { folderId: string | null }) => {
   const { queries, commands, info } = useFiles();
@@ -90,6 +98,12 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
   const createFolder = useFileMutation((name: string) => commands.createFolder(folderId, name));
   const createFile = useFileMutation((format: BlankFormat, name: string) =>
     commands.createBlank(folderId, name, format),
+  );
+
+  const uploading = uploadingText(state.running);
+  useListStatus(
+    { isPending: listing.isPending, data: listing.data?.children },
+    { loading: m.folder_page_loading(), empty: m.folder_page_empty(), busy: uploading },
   );
 
   const title = listing.data?.folder?.name ?? rootLabel(info);
@@ -153,13 +167,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
         <Breadcrumb path={listing.data.path} shared={role !== "owner"} root={rootLabel(info)} />
       )}
 
-      {state.running > 0 && (
-        <p role="status" className="m-0 text-sm text-[var(--muted-foreground)]">
-          {state.running === 1
-            ? m.folder_page_uploading_one()
-            : m.folder_page_uploading_other({ count: String(state.running) })}
-        </p>
-      )}
+      {uploading && <p className="m-0 text-sm text-[var(--muted-foreground)]">{uploading}</p>}
       {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={dismiss} />}
 
       {listing.isPending && <PageMessage>{m.folder_page_loading()}</PageMessage>}

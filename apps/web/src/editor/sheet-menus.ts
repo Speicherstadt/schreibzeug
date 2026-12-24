@@ -17,6 +17,7 @@ import { m } from "../paraglide/messages";
 import { NUMBER_FORMAT_LABELS } from "../toolbar/sheet-toolbar";
 import type { MenuItem } from "../ui/menu";
 import type { Menu } from "../ui/menu-bar";
+import { choiceOf } from "../ui/menu-choice";
 import { clipboardItems, searchItems, zoomGroups } from "./common-menus";
 
 /** What the menus of the spreadsheet work with; null while the document opens. */
@@ -87,18 +88,37 @@ export const chartItems = (
 ): MenuItem[] => {
   const { charts, onChartFailure } = context;
   const selected = context.state.data.chart;
-  return (Object.keys(CHART_LABELS) as ChartKind[]).map((kind) => ({
-    label: m.sheet_menus_chart({ kind: CHART_LABELS[kind] }),
-    disabled: off || !charts,
-    ...(selected ? { checked: selected === kind } : {}),
-    onSelect: () => {
-      if (!charts) return;
-      if (selected) return charts.changeKind(kind);
-      const failure = charts.insert(kind);
-      if (failure) onChartFailure(failure);
-    },
-  }));
+  const items = (Object.keys(CHART_LABELS) as ChartKind[]).map(
+    (kind): MenuItem => ({
+      label: m.sheet_menus_chart({ kind: CHART_LABELS[kind] }),
+      disabled: off || !charts,
+      ...(selected ? { checked: selected === kind } : {}),
+      onSelect: () => {
+        if (!charts) return;
+        if (selected) return charts.changeKind(kind);
+        const failure = charts.insert(kind);
+        if (failure) onChartFailure(failure);
+      },
+    }),
+  );
+  return selected ? choiceOf(m.sheet_menus_chart_kind(), items) : items;
 };
+
+/** How the cell shows its number, for "Format". */
+const numberFormatItems = (
+  current: SheetState["cell"]["numberFormat"],
+  commands: CellCommands | null,
+  off: boolean,
+): MenuItem[] =>
+  choiceOf(
+    m.sheet_menus_number_formats(),
+    (Object.keys(NUMBER_FORMAT_LABELS) as NumberFormat[]).map((format) => ({
+      label: m.sheet_menus_number_format({ format: NUMBER_FORMAT_LABELS[format] }),
+      checked: current === format,
+      disabled: off,
+      onSelect: () => commands?.setNumberFormat(format),
+    })),
+  );
 
 /** Sorting the selection: in "Daten" and in the context menu. */
 const sortItems = (data: DataCommands | null, off: boolean): MenuItem[] => [
@@ -266,7 +286,7 @@ export const sheetMenus = (context: SheetMenuContext): Menu[] => {
             onSelect: run((c) => c.toggleStrikeout()),
           },
         ],
-        [
+        choiceOf(m.common_menus_alignment(), [
           {
             label: m.sheet_menus_align_left(),
             checked: cell.align === "left",
@@ -285,7 +305,7 @@ export const sheetMenus = (context: SheetMenuContext): Menu[] => {
             disabled: off,
             onSelect: run((c) => c.setAlign("right")),
           },
-        ],
+        ]),
         [
           {
             label: m.sheet_menus_wrap_text(),
@@ -299,12 +319,7 @@ export const sheetMenus = (context: SheetMenuContext): Menu[] => {
             onSelect: run((c) => c.toggleMerge()),
           },
         ],
-        (Object.keys(NUMBER_FORMAT_LABELS) as NumberFormat[]).map((format) => ({
-          label: m.sheet_menus_number_format({ format: NUMBER_FORMAT_LABELS[format] }),
-          checked: cell.numberFormat === format,
-          disabled: off,
-          onSelect: run((c) => c.setNumberFormat(format)),
-        })),
+        numberFormatItems(cell.numberFormat, commands, off),
         conditionalItems(context.rules, off),
       ],
     },
