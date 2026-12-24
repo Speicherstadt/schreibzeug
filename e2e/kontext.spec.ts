@@ -80,6 +80,7 @@ test("shows itself in Kontext's frame, signed in without a question", async ({ p
   // Kontext's theme, its back button and links, its sign-out.
   await tell(page, { type: "theme", theme: "dark" });
   await expect(frame.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(frame.locator("html")).toHaveCSS("color-scheme", "dark");
   await tell(page, { type: "navigate", path: "/recent" });
   await expect(frame.getByRole("heading", { name: "Zuletzt" })).toBeVisible();
   await expect
@@ -89,6 +90,28 @@ test("shows itself in Kontext's frame, signed in without a question", async ({ p
   await tell(page, { type: "logout" });
   await expect.poll(() => received(page)).toContainEqual({ source: "schreibzeug", type: "signed-out" });
   await expect(frame.getByRole("heading", { name: "Anmelden" })).toBeVisible();
+});
+
+test("a spreadsheet's formula bar follows Kontext's theme, not the device's", async ({ page }, testInfo) => {
+  // Ohne Playwrights Vorgabe: Eine emulierte Farbe gilt in jedem Frame, egal was der äußere sagt.
+  await page.emulateMedia({ colorScheme: null });
+  await signInAtKontext(page, emailFor(testInfo.title));
+  await page.goto(`${E2E_KONTEXT_URL}/host`);
+  const frame = page.frameLocator("iframe[title=Dokumente]");
+  await frame.getByRole("button", { name: "Neu", exact: true }).click();
+  await frame.getByRole("menuitem", { name: "Tabelle" }).click();
+  await frame.getByLabel("Name der Tabelle").fill("Theme");
+  await frame.getByRole("button", { name: "Anlegen und öffnen" }).click();
+  // Die Leiste liegt im Frame der Engine und kennt nur prefers-color-scheme; das folgt dort dem
+  // color-scheme des einbettenden Elements (CSS Color Adjustment 1, „Effects of the Used Color Scheme“).
+  const bar = frame.frameLocator('[data-testid="engine-frame"]').locator("#formula-bar");
+  await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  await tell(page, { type: "theme", theme: "light" });
+  await expect(bar).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await tell(page, { type: "theme", theme: "dark" });
+  await expect(bar).toHaveCSS("background-color", "rgb(9, 9, 11)");
 });
 
 test("shows the sign-in page in the frame when nobody is signed in at Kontext", async ({ page }) => {

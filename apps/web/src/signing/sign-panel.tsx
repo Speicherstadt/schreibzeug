@@ -11,7 +11,7 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { DeclineDialog } from "./decline-dialog";
 
-export const alertClass = "m-0 text-sm text-red-600 dark:text-red-400";
+export const alertClass = "m-0 text-sm text-[var(--danger)]";
 
 type SignPanelProps = {
   token: string;

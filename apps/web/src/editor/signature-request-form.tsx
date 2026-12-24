@@ -150,7 +150,7 @@ export const RequestForm = ({
       </div>
       <FormFooter id={id} days={days} onDays={setDays} pending={pending} onCancel={onCancel} />
       {failure && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}
         </p>
       )}

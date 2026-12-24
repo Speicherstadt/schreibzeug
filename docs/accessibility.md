@@ -74,6 +74,9 @@ reads out a selection in German, is remembered and responds to Ctrl+Alt+Z, that 
 a document and a spreadsheet and back again, and that a toolbar is one Tab stop. The other
 end-to-end tests find elements the way a screen reader does, by role and name.
 
+`apps/web/theme.test.ts` works out the contrast of the colour for errors on every surface it
+appears on, light and dark, and allows no other red in the code.
+
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
 

@@ -56,7 +56,7 @@ export const OpenPage = ({ url, name }: { url: string | undefined; name: string 
           ) : (
             <div role="alert" className="flex flex-col gap-1 text-sm">
               <p className="m-0 font-medium">{m.open_page_failed()}</p>
-              <p className="m-0 text-red-600 dark:text-red-400">{failure}</p>
+              <p className="m-0 text-[var(--danger)]">{failure}</p>
             </div>
           )}
         </div>

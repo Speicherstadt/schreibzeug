@@ -110,7 +110,7 @@ export const ResetPage = ({ token }: { token: string }) => {
               {reset.isPending ? m.reset_page_submitting() : m.reset_page_submit()}
             </Button>
             {error && (
-              <p id={errorId} role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+              <p id={errorId} role="alert" className="m-0 text-sm text-[var(--danger)]">
                 {error}
               </p>
             )}

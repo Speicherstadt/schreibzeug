@@ -15,7 +15,7 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
   return (
     <span className="flex items-center gap-2">
       {restore.isError && (
-        <span role="alert" className="text-xs text-red-600 dark:text-red-400">
+        <span role="alert" className="text-xs text-[var(--danger)]">
           {messageOf(restore.error)}
         </span>
       )}

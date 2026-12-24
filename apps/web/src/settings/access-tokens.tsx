@@ -104,7 +104,7 @@ const CreateForm = ({ onCreated }: { onCreated: (created: CreatedAccessToken) =>
         </Button>
       </div>
       {create.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(create.error)}
         </p>
       )}
@@ -158,7 +158,7 @@ const TokenList = ({ list }: { list: AccessToken[] }) => {
         </li>
       ))}
       {revoke.isError && (
-        <li role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <li role="alert" className="text-sm text-[var(--danger)]">
           {messageOf(revoke.error)}
         </li>
       )}
@@ -186,7 +186,7 @@ export const AccessTokens = () => {
         <CreateForm onCreated={setCreated} />
       )}
       {list.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(list.error)}
         </p>
       )}

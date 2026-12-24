@@ -98,6 +98,43 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
+for (const scheme of ["light", "dark"] as const) {
+  test(`the browser's own controls follow the theme (${scheme})`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/search?q=Rechnung");
+    await expect(page.getByRole("searchbox", { name: "Dateien suchen" })).toHaveValue("Rechnung");
+    const styles = await page.evaluate(() => {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      document.body.append(checkbox);
+      const { colorScheme } = getComputedStyle(document.documentElement);
+      const { accentColor, color } = getComputedStyle(checkbox);
+      const text = getComputedStyle(document.body).color;
+      checkbox.remove();
+      return { colorScheme, accentColor, color, text };
+    });
+    expect(styles.colorScheme).toBe(scheme);
+    expect(styles.accentColor).toBe(styles.text);
+    // Das × zum Leeren malt Chromium blau, unabhängig von accent-color: kein Bildpunkt im Feld darf es sein.
+    const field = page.getByRole("searchbox", { name: "Dateien suchen" });
+    const picture = (await field.screenshot()).toString("base64");
+    const colourful = await page.evaluate(async (data) => {
+      const image = await createImageBitmap(
+        new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))]),
+      );
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      if (!context) throw new Error("No canvas.");
+      context.drawImage(image, 0, 0);
+      const { data: rgba } = context.getImageData(0, 0, image.width, image.height);
+      return Array.from({ length: rgba.length / 4 }, (_, at) => rgba.subarray(at * 4, at * 4 + 3)).filter(
+        (rgb) => Math.max(...rgb) - Math.min(...rgb) > 40,
+      ).length;
+    }, picture);
+    expect(colourful).toBe(0);
+  });
+}
+
 test("axe judges a dialog opened from a row as it is displayed, not as faded as the row's buttons", async ({
   page,
 }, testInfo) => {

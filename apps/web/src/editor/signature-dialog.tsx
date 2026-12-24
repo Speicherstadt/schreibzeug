@@ -186,7 +186,7 @@ const SignaturePad = ({
         onPointerCancel={end}
       />
       {(failure ?? refused) && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure ?? refused}
         </p>
       )}
