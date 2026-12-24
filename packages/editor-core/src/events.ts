@@ -71,6 +71,7 @@ const connectionEvent = (disconnect: number, connected: boolean) => (_type: numb
 export const coreEvents = (disconnectAction: number): Translators<CommonEventArgs, CoreEvent> => ({
   asc_onStartAction: connectionEvent(disconnectAction, false),
   asc_onEndAction: connectionEvent(disconnectAction, true),
+  asc_onCoAuthoringDisconnect: () => ({ type: "ended" }),
 });
 
 /** Character formatting, the fonts and the history, told the same by the text and the presentation engine. */

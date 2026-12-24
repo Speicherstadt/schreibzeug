@@ -5,9 +5,8 @@
  * Nachricht steht ganz darin oder gar nicht. DocsCoServer hält sein Protokoll ebenso in einer
  * Datenbank (DocsCoServer.js `saveChanges` über `sqlBase.insertChangesPromise`).
  *
- * Beim Start lädt der Hub die offenen Sitzungen wieder; niemand ist verbunden, also endet eine,
- * deren Protokoll eine gespeicherte Version ganz hält, gleich (hub.ts `settle`), und übrig bleibt
- * nur, was Editoren zum Wiederherstellen brauchen. Geladen wird höchstens LOAD_BUDGET, die
+ * Beim Start lädt der Hub die offenen Sitzungen wieder; niemand ist verbunden, also wartet jede auf
+ * ihre Editoren, bis ihre Wartezeit abläuft (hub.ts `waitIdle`). Geladen wird höchstens LOAD_BUDGET, die
  * zuletzt geänderten Sitzungen zuerst; die übrigen bleiben in der Datenbank, bis ihre Wartezeit
  * abläuft, und ihre Editoren öffnen das Dokument neu. Sperren schreibt der Hub nicht mit: Wer
  * zurückkommt, meldet seine Blöcke im `auth` wieder an (session.ts `restore`).

@@ -42,8 +42,7 @@ export type HubState = {
 
 /**
  * Nach einem Neustart: Was offen war, kommt zurück, als wären alle gerade gegangen; gibt die Dateien
- * der offenen Sitzungen zurück, für `settle`. Eine Sitzung, deren Protokoll eine Version ganz hält,
- * endet dort gleich; die anderen warten auf ihre Editoren.
+ * der offenen Sitzungen zurück, die nun auf ihre Editoren warten (hub.ts `waitIdle`).
  */
 export const restoreLoaded = (loaded: Loaded, state: HubState): string[] => {
   for (const { fileId, ...last } of loaded.ended) state.ended.set(fileId, last);

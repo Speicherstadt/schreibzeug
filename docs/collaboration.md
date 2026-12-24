@@ -93,8 +93,8 @@ every open connection (`hub.ts` `revalidate`, via `src/sockets.ts`). Anyone who 
 lost the file, and an editor who may now only view it, is sent out, the way
 DocsCoServer drops a connection whose rights have changed: the engine gets `drop`
 with the sdkjs code `accessDeny` and stops reconnecting, the connection leaves the
-session right away, and the socket closes with 4403. The editor shows the engine's error; opened
-again, the document comes as the role now allows. The job socket of the
+session right away, and the socket closes with 4403. The status line says that editing has ended;
+opened again, the document comes as the role now allows. The job socket of the
 [MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
 
 A connection also ends with the sign-in session it was opened with: on sign-out, a
@@ -151,7 +151,10 @@ else has taken in the meantime stays theirs, and a spreadsheet or slide block th
 refuses ends the restore (“Restore error. Locks not checked.”,
 DocsCoServer.js `auth` with `getLock(…, true)`). Otherwise it answers with error 4004, and the
 document has to be reopened. If the relay has started a new session at a different version,
-the channel tells the engine that the reconnection failed. A session
+the channel tells the engine that the reconnection failed. In both cases, and whenever the relay
+sends an engine away with `drop`, the engine stays in view mode for good
+(`common/apiBase.js` `setViewModeDisconnect`), and the status line says that editing has ended and
+the page has to be reloaded. A session
 that takes over the IDs of the previous one also starts its user index after their indexes,
 so whoever joins fresh never gets an index a restored engine is still using
 (sdkjs builds its object IDs from it, `common/editorscommon.js` `CIdCounter`).
@@ -252,9 +255,10 @@ and `collab_changes`). DocsCoServer keeps its log in a database as well
 gets a change the database lacks. If the write fails (a full disk, say), the change is not taken:
 the engine gets `drop`, as with a full log, and keeps its copy to download; the others go on.
 
-On start, the hub loads the sessions that were open, as if everyone had left at that moment: a
-session whose log a saved version holds ends at once, the others wait an hour for their editors
-(`IDLE_SESSION_MS`). An engine comes back with its session ID and restores its session as in
+On start, the hub loads the sessions that were open, as if everyone had left at that moment, and
+each waits up to an hour for its editors (`IDLE_SESSION_MS`), also one whose log a saved version
+holds: if it ended at once, the next one would start at the newer version, and the open editors
+would have to reopen the document. An engine comes back with its session ID and restores its session as in
 [Losing the connection](#losing-the-connection); whoever opens the file gets the whole log in
 `authChanges`; a save from the session counts as its own, one from a session at an older version
 gets 409.
@@ -287,13 +291,14 @@ locks, `collab-limits.test.ts` the log's upper limit and the end of idle session
 `collab-revocation.test.ts` the closing of sockets when access or the sign-in ends,
 `collab-session-key.test.ts` the key that tells a session's saves from another's,
 `collab-journal.test.ts` the log across a restart (restore, two tabs, cleaning up, the upper
-limit), `collab-journal-absturz.test.ts` a failed write, a hard stop while writing and a backup
+limit), `collab-journal-gespeichert.test.ts` the same for a session with everything saved,
+`collab-journal-absturz.test.ts` a failed write, a hard stop while writing and a backup
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
 `packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
-editing; a change is saved without anyone pressing “Save”; two people fill
+editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.

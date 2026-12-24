@@ -12,13 +12,16 @@ type StatusFacts = {
   modified: boolean;
   saving: boolean;
   connected: boolean;
+  ended: boolean;
   failure: string | null;
 };
 
-const statusText = ({ status, readOnly, modified, saving, connected, failure }: StatusFacts): string => {
+const statusText = (facts: StatusFacts): string => {
+  const { status, readOnly, modified, saving, connected, ended, failure } = facts;
   if (failure) return failure;
   if (status === "loading") return m.save_status_opening();
   if (status === "error") return m.save_status_open_failed();
+  if (ended) return m.save_status_ended();
   if (!connected) return m.save_status_reconnecting();
   if (readOnly) return m.save_status_read_only();
   if (saving) return m.save_status_saving();
@@ -41,6 +44,8 @@ export type DocumentStatus = {
   /** Changes the server does not have yet. */
   modified: boolean;
   connected: boolean;
+  /** Der Editor nimmt nichts mehr an, bis die Seite neu geladen ist (editor-core `ended`). */
+  ended: boolean;
 };
 
 /** An engine editor's state as the header shows it. */
@@ -48,6 +53,7 @@ export const documentStatusOf = (state: CoreState): DocumentStatus => ({
   status: state.status,
   modified: hasUnsavedChanges(state),
   connected: state.document.connected,
+  ended: state.document.ended,
 });
 
 export type SaveStatusProps = {
@@ -59,35 +65,43 @@ export type SaveStatusProps = {
   readOnly: boolean;
 };
 
-/** What happens to the file: opening, saving, saved, connection lost, or only looking. */
+/** What happens to the file: opening, saving, saved, connection lost or ended, or only looking. */
 export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }: SaveStatusProps) => {
   const status: Status = failure ? "error" : document.status;
-  const { connected } = document;
+  const { connected, ended } = document;
   // What a viewer sees may not be stored yet, but that is for the editors to save.
   const modified = !readOnly && document.modified;
   useLeaveWarning(modified);
   useReportUnsaved(modified);
-  const hasIcon = !failure && !saveFailure && status !== "error";
+  const hasIcon = !failure && !saveFailure && !ended && status !== "error";
   return (
     <span
       data-testid="editor-status"
       data-status={status}
       data-modified={modified}
       data-connected={connected}
-      className={`flex ${hasIcon ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !connected ? "text-red-600 dark:text-red-400" : "text-[var(--muted-foreground)]"}`}
+      className={`flex ${hasIcon ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !connected || ended ? "text-red-600 dark:text-red-400" : "text-[var(--muted-foreground)]"}`}
     >
-      {!connected && <WifiOff size={12} />}
-      {connected && (status === "loading" || saving) && <LoaderCircle size={12} className="animate-spin" />}
-      {connected && status === "ready" && readOnly && <Eye size={12} />}
-      {connected && status === "ready" && !readOnly && !saving && !modified && !saveFailure && (
-        <Check size={12} />
+      {!connected && !ended && <WifiOff size={12} />}
+      {connected && !ended && (status === "loading" || saving) && (
+        <LoaderCircle size={12} className="animate-spin" />
       )}
-      {connected && status === "ready" && !readOnly && !saving && modified && !saveFailure && (
+      {connected && !ended && status === "ready" && readOnly && <Eye size={12} />}
+      {hasIcon && connected && status === "ready" && !readOnly && !saving && !modified && <Check size={12} />}
+      {hasIcon && connected && status === "ready" && !readOnly && !saving && modified && (
         <Dot size={20} className="-m-1 sm:hidden" />
       )}
       {/* On a phone the icon says it where there is one; the words stay for screen readers. */}
       <span className={hasIcon ? "sr-only sm:not-sr-only" : "truncate"}>
-        {statusText({ status, readOnly, modified, saving, connected, failure: failure ?? saveFailure })}
+        {statusText({
+          status,
+          readOnly,
+          modified,
+          saving,
+          connected,
+          ended,
+          failure: failure ?? saveFailure,
+        })}
       </span>
     </span>
   );

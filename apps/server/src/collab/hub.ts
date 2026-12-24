@@ -237,10 +237,12 @@ export const createHub = ({
     }
   };
 
-  // Nach einem Neustart; was nicht ins Budget passte, bleibt bis zum Ende seiner Wartezeit.
+  // Nach einem Neustart warten alle auf ihre Editoren, auch eine ganz gespeicherte: Endete sie gleich,
+  // begänne die nächste an der neuen Version, und ihre Editoren müssten das Dokument neu öffnen
+  // (editor-core collab.ts `restarted`). Was nicht ins Budget passte, bleibt bis zum Ende seiner Wartezeit.
   const loaded = journal.load(now(), idleMs);
   for (const fileId of restoreLoaded(loaded, { sessions, storedAt, leftSinceChange, ended, generations }))
-    settle(fileId);
+    waitIdle(fileId);
   for (const unloaded of loaded.unloaded) setTimer(() => journal.discard(unloaded), idleMs);
 
   return {

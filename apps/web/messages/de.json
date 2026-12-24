@@ -930,6 +930,7 @@
   "save_status_opening": "Öffnet …",
   "save_status_open_failed": "Fehler beim Öffnen",
   "save_status_reconnecting": "Verbindung unterbrochen, verbindet neu …",
+  "save_status_ended": "Bearbeiten beendet, bitte die Seite neu laden",
   "save_status_read_only": "Nur ansehen",
   "save_status_saving": "Speichert …",
   "save_status_unsaved": "Nicht gespeicherte Änderungen",
