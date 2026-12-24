@@ -127,7 +127,7 @@ describe("editing in the open tab over MCP", () => {
     const tab = server.agent.join(annaId, file.id, () => {});
     expect(await call(client, "outline", { id: file.id })).toEqual({
       isError: true,
-      text: "Der Tab hat nicht rechtzeitig geantwortet. Ob er den Auftrag ausgeführt hat, ist offen: Sieh im Dokument nach, bei einem PDF im Ordner daneben, bevor du ihn wiederholst.",
+      text: "Der Tab hat nicht rechtzeitig geantwortet. Ob er den Auftrag ausgeführt hat, ist offen. Ruf zuerst outline auf: Läuft er noch, wartet das auf ihn; bis dahin zeigen die Werkzeuge read_… den alten Stand. Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.",
     });
     server.agent.leave(tab);
   });
