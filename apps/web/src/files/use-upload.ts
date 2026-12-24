@@ -3,6 +3,7 @@ import { type DragEvent, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { refreshFiles } from "../api/files";
+import { isBehindDialog } from "../ui/dialog";
 
 export type UploadState = { running: number; failures: string[] };
 
@@ -35,11 +36,14 @@ export const useUpload = (parentId: string | null) => {
     await refreshFiles(queryClient);
   };
 
+  // Über einem Dialog kommt nichts an: Seine Ereignisse steigen in React bis hierher auf. Der Browser
+  // darf die Datei trotzdem nicht selbst öffnen, sonst wäre die Seite weg.
   const dropZone = {
     onDragOver: (event: DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
-      setDragging(true);
+      if (isBehindDialog()) event.dataTransfer.dropEffect = "none";
+      else setDragging(true);
     },
     onDragLeave: (event: DragEvent) => {
       if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
@@ -49,7 +53,7 @@ export const useUpload = (parentId: string | null) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
       setDragging(false);
-      void upload([...event.dataTransfer.files]);
+      if (!isBehindDialog()) void upload([...event.dataTransfer.files]);
     },
   };
 

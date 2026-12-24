@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 export type DialogProps = {
   open: boolean;
@@ -13,7 +14,8 @@ export type DialogProps = {
 
 /**
  * A modal on the native <dialog>: focus trap, Escape and the backdrop come from the browser, so the
- * dialog stays accessible without a library.
+ * dialog stays accessible without a library. It hangs on the body: moved with a row that the list
+ * sorts anew, an open one would no longer be modal, and nothing would close it.
  */
 const widths = {
   normal: "w-[min(26rem,calc(100%-2rem))]",
@@ -31,7 +33,7 @@ export const Dialog = ({ open, title, onClose, wide = false, large = false, chil
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  return (
+  return createPortal(
     // biome-ignore lint/a11y/useKeyWithClickEvents: the click closes on the backdrop; the keyboard closes with Escape, which <dialog> handles
     <dialog
       ref={ref}
@@ -48,6 +50,10 @@ export const Dialog = ({ open, title, onClose, wide = false, large = false, chil
           {children}
         </div>
       )}
-    </dialog>
+    </dialog>,
+    document.body,
   );
 };
+
+/** Ob gerade ein modaler Dialog die Seite dahinter sperrt. */
+export const isBehindDialog = (): boolean => document.querySelector("dialog:modal") !== null;
