@@ -250,6 +250,8 @@ const writeStep = (db: Queryable, writes: Writes, { row, from, cut, changes, ids
 
 /** Die Sitzung endete mit gespeichertem Protokoll: nur noch, was eine Wiederherstellung braucht. */
 const writeEnd = (db: Queryable, fileId: string, ended: Ended, now: number) => {
+  // Mit der Datei ging auch die Zeile, während die Sitzung wartete: Es gibt nichts mehr festzuhalten.
+  if (!db.select().from(collabSessions).where(eq(collabSessions.fileId, fileId)).get()) return;
   db.delete(collabChanges).where(eq(collabChanges.fileId, fileId)).run();
   db.delete(collabSessionIds).where(eq(collabSessionIds.fileId, fileId)).run();
   db.update(collabSessions)
