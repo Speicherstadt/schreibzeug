@@ -25,8 +25,9 @@ const Over = ({ open }: { open: boolean }) => {
   return open ? <Field /> : null;
 };
 
-const show = (open: boolean, focusDocument?: () => void) =>
-  act(async () =>
+/** Rendert und wartet, bis der Fokus zurück ist: Er kommt erst nach dem Klick, der etwas schloss. */
+const show = async (open: boolean, focusDocument?: () => void) => {
+  await act(async () =>
     root.render(
       <DocumentFocusProvider>
         {focusDocument && <Editor focus={focusDocument} />}
@@ -34,6 +35,17 @@ const show = (open: boolean, focusDocument?: () => void) =>
       </DocumentFocusProvider>,
     ),
   );
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+};
+
+/** happy-dom unterscheidet Maus und Tastatur nicht: der Knopf wie nach einem Mausklick. */
+const clickWithMouse = () => {
+  const matches = opener.matches.bind(opener);
+  vi.spyOn(opener, "matches").mockImplementation(
+    (selector) => selector !== ":focus-visible" && matches(selector),
+  );
+  opener.focus();
+};
 
 beforeEach(() => {
   document.body.append(host, opener);
@@ -127,5 +139,29 @@ describe("useReturnFocus", () => {
     await show(true, focusDocument);
     await show(false, focusDocument);
     expect(document.activeElement).toBe(opener);
+  });
+
+  it("goes into the document when the button was clicked with the mouse", async () => {
+    const focusDocument = vi.fn();
+    await show(false, focusDocument);
+    clickWithMouse();
+    await show(true, focusDocument);
+    await show(false, focusDocument);
+    expect(document.activeElement).not.toBe(opener);
+    expect(focusDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays with a clicked button inside a dialog that is still open", async () => {
+    const focusDocument = vi.fn();
+    const dialog = document.createElement("dialog");
+    dialog.append(opener);
+    document.body.append(dialog);
+    await show(false, focusDocument);
+    clickWithMouse();
+    await show(true, focusDocument);
+    await show(false, focusDocument);
+    expect(document.activeElement).toBe(opener);
+    expect(focusDocument).not.toHaveBeenCalled();
+    dialog.remove();
   });
 });

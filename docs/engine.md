@@ -658,15 +658,20 @@ intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web 
 to the toolbar or back into the document (`focus()`, again the engine's input;
 `src/editor/regions.ts`).
 
-When the search bar or a dialog closes, the focus goes back to where it was: to the button that opened
-it, otherwise into the document through the same `focus()`. The browser does not do that for a
-`<dialog>` opened from the frame, and a menu entry is gone by then. `useReturnFocus`
-(`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is open; the
-editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document while the
-search bar was open also ends up there. The document does not get the focus while another dialog is still
-open over it (the engine takes keys behind a modal dialog, too), and in Kontext's frame nothing does while
-the person is on Kontext's page. On a touch screen (`pointer: coarse`) only a button gets the focus
-back, because focus in the document would open the on-screen keyboard.
+When the search bar or a dialog closes, the focus goes back to where it was: to the element in the frame
+that had it (the engine's input, the spreadsheet's name box), to a button used with the keyboard,
+otherwise into the document through the same `focus()`. A button clicked with the mouse
+(not `:focus-visible`) does not get it back: the space bar would press it again instead of typing.
+web-apps, too, returns to the document after a dialog (`documenteditor/main` `Main.js`, `onEditComplete`).
+The browser does none of this for a `<dialog>` opened from the frame, and a menu entry is gone by then.
+`useReturnFocus` (`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is
+open; the editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document
+while the search bar was open also ends up there.
+
+The document does not get the focus while another dialog is still open over it (the engine takes keys
+behind a modal dialog, too), and in Kontext's frame nothing does while the person is on Kontext's page. On a
+touch screen (`pointer: coarse`) it only gets the focus after Escape, which takes a real keyboard; otherwise
+the on-screen keyboard would open. A tapped button keeps the focus there.
 
 ## Screen reader { #screen-reader }
 
