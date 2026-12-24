@@ -290,6 +290,8 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   asc_setAutoSaveGap(seconds: number): void;
   /** word/api.js, cell/api.js, slide/api.js: true makes the document read-only. */
   asc_setViewMode(isViewMode: boolean): void;
+  /** pdf/api.js: ein PDF nur zum Ansehen; common/apiBase.js: sonst ohne Wirkung. */
+  asc_setPdfViewer(isPdfViewer: boolean): void;
   /** common/apiBase.js: the engine's default keyboard shortcuts, anew. */
   asc_resetAllShortcutTypes(): void;
   /**
