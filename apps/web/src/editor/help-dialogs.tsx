@@ -109,7 +109,12 @@ export const AboutDialog = ({ open, onClose }: { open: boolean; onClose: () => v
     <p className="m-0 text-sm">{m.help_dialogs_about_text()}</p>
     <p className="m-0 text-sm">
       {m.help_dialogs_source_code()}{" "}
-      <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="text-[var(--foreground)] underline">
+      <a
+        href={SOURCE_URL}
+        target="_blank"
+        rel="noreferrer"
+        className="break-normal text-[var(--foreground)] underline"
+      >
         {SOURCE_URL.replace("https://", "")}
       </a>
     </p>
