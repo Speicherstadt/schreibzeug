@@ -466,7 +466,7 @@ const saveInTurn = (session: Session, connectionId: string, data: Incoming, now:
   const user = participantOf(session, connectionId)?.id;
   if (user === undefined) return { session, out: [] };
   const late = { log: session.changes, again: data.reSave === 2, now };
-  if (parseChanges(data.changes).length > 0 && savesTooLate(session.saveLock, user, late))
+  if (savesTooLate(session.saveLock, user, late) && parseChanges(data.changes).length > 0)
     return { session: giveUpSave(session, connectionId), out: [self(MODIFIED)] };
   const step = saveChanges(session, connectionId, data, now);
   // A full log takes nothing and leaves the session as it was: the save is over.

@@ -4,6 +4,7 @@ import { type Journal, NO_JOURNAL } from "../src/collab/journal";
 import { LOG_LIMITS } from "../src/collab/limits";
 import { SAVE_LOCK_MS } from "../src/collab/save-lock";
 import { createSession, disconnect, RESTORE_CODE, receive, type Session } from "../src/collab/session";
+import { ANNA, BEN, last, startJournaled } from "./journal-harness";
 
 const NOW = 1_800_000_000_000;
 type Data = { type: string } & Record<string, unknown>;
@@ -115,6 +116,19 @@ describe("save lock", () => {
     hub.message(anna, save(["x"]));
     hub.message(ben, ASK);
     expect(heard.findLast(({ type }) => type === "saveLock")).toEqual({ type: "saveLock", saveLock: false });
+  });
+
+  it("is free after a restart of the server", async () => {
+    const server = await startJournaled();
+    const file = server.addFile();
+    const anna = await server.join(file, ANNA);
+    const ben = await server.join(file, BEN);
+    server.hub.message(anna.id, ASK);
+    server.restart();
+    const back = await server.comeBack(file, BEN, ben.id);
+    server.hub.message(back.id, ASK);
+    expect(last(back.messages, "saveLock")?.saveLock).toBe(false);
+    await server.stop();
   });
 
   it("does not answer someone who takes no part", () => {

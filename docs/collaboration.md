@@ -138,7 +138,11 @@ again (`common/docscoapi.js` `_reSaveChanges`) after someone else has saved.
 
 Refused engines ask again after about 40 ms (`common/apiBase.js` `_autoSave`), so the lock costs
 little on a fast line. On a slow one its holder keeps it for one round trip, from the relay's yes to
-the changes, and the others' changes arrive that much later.
+the changes, and the others wait that much longer.
+
+The lock orders what the relay gets, not what an engine has not sent yet. If two people start typing in
+the same paragraph at the same moment, or add sheets to a spreadsheet, the engine applies the other's
+change after its own unsent one, and the copies can still differ until the page is reloaded.
 
 ## The names over the cursors { #names-over-the-cursors }
 
@@ -354,6 +358,7 @@ sessions in memory only.
 locks, `collab-limits.test.ts` the log's upper limit and the end of idle sessions,
 `collab-revocation.test.ts` the closing of sockets when access or the sign-in ends,
 `collab-session-key.test.ts` the key that tells a session's saves from another's,
+`collab-save-lock.test.ts` who may save when,
 `collab-journal.test.ts` the log across a restart (restore, two tabs, cleaning up, the upper
 limit), `collab-journal-gespeichert.test.ts` the same for a session with everything saved,
 `collab-journal-ausgeduennt.test.ts` the same once its starting version has been thinned out,
@@ -362,6 +367,8 @@ while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
 `packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
+`e2e/save-order.spec.ts` lets two and three people type lines at the same time, each in their own
+browser, and compares all copies and the file.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
 editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill
