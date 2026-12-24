@@ -217,7 +217,9 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   bar says “Claude may edit this document.” with “Pause”; while paused, the tab rejects every
   job until “Allow again”. Reading the outline needs no approval. A question nobody answers
   closes when the last job waiting for it is taken back or the tab loses its connection, so a late “Allow”
-  does not carry out what the assistant heard failed. The next job the tab gets asks again.
+  does not carry out a job the hub has taken back. The tab keeps the two minutes itself as well, in case
+  the network is gone and no message arrives. The next job asks again; a tab that has lost its connection
+  gets none until the document is reopened.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine takes no job while it works on another or saves. Jobs that wait for the same approval
   run once it is given; after “Pause” those still waiting are rejected.
@@ -287,7 +289,7 @@ answer, a job taken back when its time is up, the outline for a read-only token.
 `apps/server/test/mcp-give-up.test.ts` has the SDK's client give up over HTTP, with both protocol versions.
 `packages/editor-core/test/agent.test.ts` covers the scripts' input and responses.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
-without one, the order of the jobs, and jobs taken back before and after they begin.
+without one, the order of the jobs, declining, and jobs taken back before and after they begin.
 `e2e/mcp-edit.spec.ts` runs it with the engine: a document open in two tabs, the
 outline, replace after approval, insert, the first tab gets both through the relay,
 undo takes the insert back, “Pause”, and the answer as soon as no tab is open any more;

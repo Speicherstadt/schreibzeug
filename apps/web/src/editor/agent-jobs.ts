@@ -1,5 +1,5 @@
 import type { AgentOutcome } from "@schreibzeug/editor-core";
-import { type AgentCommand, agentRequestSchema } from "@schreibzeug/files-api";
+import { AGENT_JOB_TIMEOUT_MS, type AgentCommand, agentRequestSchema } from "@schreibzeug/files-api";
 import type { Consent } from "./use-agent-consent";
 
 // Antworten an den Assistenten sind Daten für den MCP-Client, keine Texte der Oberfläche.
@@ -48,6 +48,9 @@ export const takeJobs = ({ url, consent, answered, inTurn, execute }: AgentJobs)
     const { id, command } = request;
     const withdrawal = new AbortController();
     notBegun.set(id, withdrawal);
+    // Reißt das Netz unbemerkt ab, kommt weder `withdraw` noch das Ende der Verbindung an. Hat der
+    // Auftrag schon begonnen, tut das nichts mehr.
+    setTimeout(() => withdraw(id), AGENT_JOB_TIMEOUT_MS);
     // Reading the outline changes nothing; it needs no consent.
     const needsConsent = command.type !== "outline";
     if (needsConsent) await answered(withdrawal.signal);
