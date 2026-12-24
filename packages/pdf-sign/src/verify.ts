@@ -40,7 +40,9 @@ const dictionaryString = (dictionary: string, key: string): string | null => {
 const dictionaryDate = (dictionary: string): Date | null => {
   const text = dictionaryString(dictionary, "M");
   try {
-    return text === null ? null : PDFString.of(text).decodeDate();
+    const date = text === null ? null : PDFString.of(text).decodeDate();
+    // pdf-lib gibt für einen 13. Monat ein ungültiges Date; beim Formatieren würfe es.
+    return date && !Number.isNaN(date.getTime()) ? date : null;
   } catch {
     return null;
   }
