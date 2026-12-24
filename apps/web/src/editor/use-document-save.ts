@@ -18,21 +18,25 @@ export type DocumentSave = {
  * Ist die Engine endgültig getrennt (editor-core `ended`), speichert der Editor einmal, was noch offen
  * ist, und dann nichts mehr: Seine Kopie bekommt keine Änderungen der anderen, und ungesendeter Text
  * bliebe für ihn immer offen. Fehlt ihr schon etwas, lehnt der Server ab (collab/restart.ts `isOld`).
+ * Scheitert der Versuch, versucht er es nicht von selbst wieder (`tried`), aber von Hand geht es: Der
+ * Fehler kann vorübergehen (volle Platte, kein Netz), und der Rest steht sonst nur in diesem Tab.
  */
 const useLastSave = (ended: boolean, saveOnce: () => Promise<boolean>) => {
   const over = useRef(ended);
   over.current = ended;
-  const tried = useRef(false);
+  const kept = useRef(false);
+  const [tried, setTried] = useState(false);
   const [finished, setFinished] = useState(false);
   const attempt = useCallback(async (): Promise<boolean> => {
     if (!over.current) return saveOnce();
-    if (tried.current) return false;
-    tried.current = true;
+    if (kept.current) return false;
     const stored = await saveOnce();
+    kept.current = stored;
+    setTried(true);
     setFinished(stored);
     return stored;
   }, [saveOnce]);
-  return { attempt, finished };
+  return { attempt, tried, finished };
 };
 
 /**
@@ -78,7 +82,7 @@ export const useDocumentSave = <S extends CoreState>(
   }, [editor, store]);
 
   const { connected, ended } = state.document;
-  const { attempt, finished } = useLastSave(ended, saveOnce);
+  const { attempt, tried, finished } = useLastSave(ended, saveOnce);
 
   // A save asked for while one runs follows it, so it holds what was typed meanwhile.
   const save = useCallback(async () => {
@@ -100,7 +104,7 @@ export const useDocumentSave = <S extends CoreState>(
     if (connected && !ended) setFailure(null);
   }, [connected, ended]);
 
-  const ready = !readOnly && state.status === "ready" && (connected || ended);
+  const ready = !readOnly && state.status === "ready" && (ended ? !tried : connected);
   const delay = autosaveDelay(state.session, state.document.modified);
   const wait = delay === null ? null : ended ? 0 : failure ? AUTOSAVE_DELAY.fallback : delay;
 

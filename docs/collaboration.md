@@ -155,7 +155,7 @@ document has to be reopened. If the relay has started a new session at a differe
 the channel tells the engine that the reconnection failed. In both cases, and whenever the relay
 sends an engine away with `drop`, the engine stays in view mode for good
 (`common/apiBase.js` `setViewModeDisconnect`). Its editor saves what is left once, right away, and
-nothing after that; if its copy lacks a change of the others by then, the relay refuses the save with
+nothing after that, unless that save failed and the person saves by hand; if its copy lacks a change of the others by then, the relay refuses the save with
 409. Once nothing is left to save, the status line says that
 editing has ended and the page has to be reloaded; until then, or if the save is refused, it shows the
 unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
