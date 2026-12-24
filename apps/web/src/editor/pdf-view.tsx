@@ -29,6 +29,7 @@ import { useDigitalSigning } from "./use-digital-signing";
 import { replaceUnlessFailed, useDocumentSave } from "./use-document-save";
 import { useEditorChrome } from "./use-editor-chrome";
 import { useEngineEditor } from "./use-engine-editor";
+import { useLinkOpening } from "./use-links";
 import { useOcr } from "./use-ocr";
 import { usePageFiles } from "./use-page-files";
 import { useSignatureRequests } from "./use-signature-requests";
@@ -105,6 +106,7 @@ export const PdfView = ({
     save: saving.save,
   });
   const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
+  useLinkOpening(editor);
   const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "page");
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
   const checks = useSignatureChecks(file.bytes);

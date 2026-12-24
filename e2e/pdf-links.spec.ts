@@ -74,7 +74,7 @@ const expectWorking = async (page: Page) => {
   await page.getByRole("button", { name: "Seite nach rechts drehen" }).click();
   await save(page);
   expect(await rotation(page)).toBe(90);
-  await page.keyboard.press("Control+z");
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
   await save(page);
   expect(await rotation(page)).toBe(0);
 };
@@ -126,7 +126,7 @@ test("after a click on a link, changes still reach the others", async ({ page, b
       return Asc.editor.getPDFDoc().Viewer.file.pages[0]?.Rotate;
     });
   await expect.poll(turnedForBen).toBe(90);
-  await ben.close();
+  await ben.page.context().close();
 });
 
 test("opens links in an older version as well, which is only shown", async ({ page }, testInfo) => {

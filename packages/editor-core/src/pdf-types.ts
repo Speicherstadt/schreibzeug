@@ -44,7 +44,22 @@ export type PdfEventArgs = CommonEventArgs &
     /** pdf/api.js: drawing a shape annotation started or ended. */
     asc_onStartAddShapeChanged: [on: boolean];
     asc_onContextMenu: [data: PdfContextMenuArgs];
+    /** Ein Klick auf einen Link; die Engine wartet, bis eine der beiden Antworten kommt (pdf-actions.ts). */
+    asc_onOpenLinkPdfForm: [url: string, open: () => void, decline: () => void];
   };
+
+/** pdf/src/forms/formActions.js: was ein Klick auf einen Link oder Knopf auslöst. */
+export interface PdfAction {
+  Do(...args: unknown[]): unknown;
+}
+
+/** pdf/src/document.js `CActionQueue`: arbeitet die Aktionen eines Klicks nacheinander ab. */
+export interface PdfActionQueue {
+  curAction: PdfAction | null;
+  IsInProgress(): boolean;
+  /** Beginnt die nächste Aktion oder beendet die Warteschlange. */
+  Continue(): void;
+}
 
 /** common/apiCommon.js `asc_CStroke`: the pen of a shape or ink annotation. */
 export interface EngineStroke {
@@ -93,6 +108,7 @@ export interface PdfFile {
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
+  GetActionsQueue(): PdfActionQueue;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
@@ -248,5 +264,10 @@ export interface PdfWindow extends EngineWindow {
     CAnnotationText: { prototype: { GetAscCommentData(): EngineCommentData | undefined } };
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
-  };
+  } & Partial<
+    Record<
+      "CActionGoTo" | "CActionNamed" | "CActionURI" | "CActionHideShow" | "CActionReset",
+      { prototype: PdfAction }
+    >
+  >;
 }

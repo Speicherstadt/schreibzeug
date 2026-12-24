@@ -433,6 +433,12 @@ run; so a field that another program formats by script shows its raw value; the
 scripts are kept in the saved PDF
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
 
+A click on a link, or on a button with an address, opens http, https and mailto addresses in a new tab, as in
+a text document; other addresses open nothing. The engine asks with `asc_onOpenLinkPdfForm` and sends and
+saves nothing until it gets an answer. The answer is always “don't open”, because the engine itself would open
+any address; the app opens it (`src/pdf-actions.ts` `pdfLinkOpens`). An action that fails, such as resetting a
+field that doesn't exist, would stop it the same way, so `finishFailedActions` ends it.
+
 ## Together { #together }
 
 Several people edit a PDF at the same time, like an Office file: the PDF view opens

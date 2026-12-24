@@ -11,6 +11,7 @@ import { beforeOpening, silencePdfScripts } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
+import { finishFailedActions, pdfLinkOpens } from "./pdf-actions";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
 import { reportOpenNotes } from "./pdf-notes";
@@ -96,6 +97,8 @@ export type PdfEditor = OpenedDocument<PdfState> & {
   comments: CommentCommands;
   /** A right click on a page ("body") or in the page thumbnails ("thumbnails"). */
   onContextMenu: (listener: ContextMenuListener) => () => void;
+  /** Ein Klick auf einen Link; wer zuhört, öffnet die Adresse. */
+  onLinkOpen: (listener: (url: string) => void) => () => void;
   /** Ob gerade in ein Formular- oder Textfeld getippt wird; das Autosave wartet dann (isTyping). */
   typing: () => boolean;
 };
@@ -267,7 +270,15 @@ export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
 
 type PdfParts = Pick<
   PdfEditor,
-  "commands" | "signature" | "pages" | "view" | "search" | "comments" | "onContextMenu" | "typing"
+  | "commands"
+  | "signature"
+  | "pages"
+  | "view"
+  | "search"
+  | "comments"
+  | "onContextMenu"
+  | "onLinkOpen"
+  | "typing"
 >;
 
 /**
@@ -277,11 +288,14 @@ type PdfParts = Pick<
  */
 const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState, PdfEvent, PdfParts> = {
   format: EDITOR_FORMAT.pdf,
-  createApi: (win, options) =>
-    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
+  createApi: (win, options) => {
+    const api = new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) });
+    return beforeOpening(api, () => {
       silencePdfScripts(win);
       reportOpenNotes(win);
-    }),
+      finishFailedActions(win, api);
+    });
+  },
   initialState: initialPdfState,
   reduce: reducePdfState,
   events: (_win, api) => ({
@@ -321,6 +335,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     onContextMenu: contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
       thumbnails: win.Asc.c_oAscPdfContextMenuTypes.Thumbnails,
     }),
+    onLinkOpen: pdfLinkOpens(api),
   }),
   // Commenting, not editing the page content: web-apps opens a PDF this way (pdfeditor Main.js,
   // isPDFAnnotate → asc_setRestriction(View)). Annotations, form filling and page operations work;
