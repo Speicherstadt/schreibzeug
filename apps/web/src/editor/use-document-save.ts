@@ -43,11 +43,11 @@ const useLastSave = (ended: boolean, saveOnce: () => Promise<boolean>) => {
 };
 
 /**
- * Saving by hand and on its own. In a shared session the changes live only in the relay's memory
- * until someone stores them, so the editor saves a few seconds after the last change: the author
+ * Saving by hand and on its own. In a shared session no version holds the changes
+ * until someone saves, so the editor saves a few seconds after the last change: the author
  * of the newest change first, everyone else later if that did not happen (editor-core
- * session-progress.ts). After a failed save it tries again at the slower pace. A document opened
- * read-only is never saved.
+ * session-progress.ts). After a failed save it tries again at the slower pace, unless the engine
+ * is disconnected for good (`useLastSave`). A document opened read-only is never saved.
  */
 export const useDocumentSave = <S extends CoreState>(
   editor: OpenedDocument<S> | null,

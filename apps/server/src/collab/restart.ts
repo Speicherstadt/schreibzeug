@@ -123,13 +123,14 @@ const joinedSince = (session: Session, member: string | undefined): boolean => {
  * Alt ist sie auch, wenn die Sitzung beim Neustart ganz gespeichert war und ihr Editor seither nicht
  * wieder beigetreten ist (`joinedSince`): Sie kann Text halten, der nie gesendet wurde und den das
  * nächste Speichern der anderen überschriebe. Ein Editor von vor `SessionSave.member` sagt nicht, ob er
- * zurück ist, und muss neu geladen werden, wie nach jedem Neustart bisher.
+ * zurück ist, und muss neu geladen werden, wie bisher, wenn beim Neustart alles gespeichert war.
  *
  * Ebenso die eines Editors, der nicht mehr teilnimmt und dem eine Änderung fehlt (`isLeftBehind`).
  *
  * Ebenso, wenn die offene Sitzung ganz gespeichert ist und nach einem Neustart noch auf ihre
  * Editoren wartet (`awaiting`): Der Kopie kann eine Änderung fehlen, oder sie hält Ungesendetes, das
- * nicht im Protokoll steht. Sobald jemand teilnimmt, der bearbeiten darf, zählt ihr Index wie sonst.
+ * nicht im Protokoll steht. Sobald jemand teilnimmt, der bearbeiten darf, zählt ihr Index wie sonst,
+ * außer die Sitzung war schon beim Neustart ganz gespeichert (`joinedSince`).
  * Nimmt niemand sonst teil, der bearbeiten darf, ist aus einer ganz gespeicherten Sitzung auch eine
  * Kopie alt, der eine Änderung fehlt: Niemand speicherte das ganze Protokoll danach noch einmal.
  */

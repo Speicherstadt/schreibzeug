@@ -10,8 +10,9 @@ export const SESSION_SAVE_HEADER = "x-schreibzeug-session-save";
 
 /**
  * Daneben, wer speichert: die Kennung, die das Relay dem Editor bei seinem letzten Beitritt gab
- * (`auth`). Daran erkennt es nach einem Neustart eine Kopie von vorher. Ein eigener Kopf, weil ein
- * älterer Server ihn übergeht, einen längeren SESSION_SAVE_HEADER aber für keinen hielte.
+ * (`auth`). Daran erkennt es, ob der Editor noch teilnimmt, und nach einem Neustart eine Kopie von
+ * vorher. Ein eigener Kopf, weil ein älterer Server ihn übergeht, einen längeren SESSION_SAVE_HEADER
+ * aber für keinen hielte.
  */
 const SESSION_MEMBER_HEADER = "x-schreibzeug-session-member";
 
@@ -24,8 +25,8 @@ export type SessionSave = { baseVersion: number; index: number; key?: string; me
 /** What a server asks of its relay for a save from a shared session (apps/server collab/hub.ts). */
 export type SessionSaves = {
   /**
-   * The save starts: whether it comes from the file's session open now (a copy of one that is gone
-   * is old). Each begun save ends with `stored` or `abandon`.
+   * The save starts: false when its copy is known to be old (apps/server collab/restart.ts `isOld`).
+   * Each save begun with true ends with `stored` or `abandon`.
    */
   begin: (fileId: string, save: SessionSave) => boolean;
   /** The save was stored as `version`. */

@@ -94,7 +94,7 @@ every open connection (`hub.ts` `revalidate`, via `src/sockets.ts`). Anyone who 
 lost the file, and an editor who may now only view it, is sent out, the way
 DocsCoServer drops a connection whose rights have changed: the engine gets `drop`
 with the sdkjs code `accessDeny` and stops reconnecting, the connection leaves the
-session right away, and the socket closes with 4403. The status line says that editing has ended
+session right away, and the socket closes with 4403. The status line says that the page has to be reloaded
 ([Losing the connection](#losing-the-connection)); opened again, the document comes as the role now
 allows. The job socket of the [MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
 
@@ -154,10 +154,12 @@ DocsCoServer.js `auth` with `getLock(…, true)`). Otherwise it answers with err
 document has to be reopened. If the relay has started a new session at a different version,
 the channel tells the engine that the reconnection failed. In both cases, and whenever the relay
 sends an engine away with `drop`, the engine stays in view mode for good
-(`common/apiBase.js` `setViewModeDisconnect`). Its editor saves what is left once, right away, and
-nothing after that, unless that save failed and the person saves by hand; if its copy lacks a change of the others by then, the relay refuses the save with
-409. Once nothing is left to save, the status line says that
-editing has ended and the page has to be reloaded; until then, or if the save is refused, it shows the
+(`common/apiBase.js` `setViewModeDisconnect`). Its editor saves what is left once, right away. If
+that fails, the person can save by hand; once it is stored, nothing more is saved. The relay refuses
+the save with 409 if it knows the copy to be old ([Saving](#saving)): always after a new session at a
+different version, otherwise mostly because it lacks a change of the others. Once nothing is left to
+save, the status line says that the page has to be reloaded and, except on a phone, that editing (for a
+viewer: the connection) has ended; until then, or if the save fails, it shows the
 unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
 `close` and may leave its socket open; the relay sends it no more changes, because its editor would
 count them as part of its copy when it saves. A session
@@ -208,21 +210,27 @@ with that key, and holds the first `n` changes of its log. The file route tells 
 (`hub.ts` `stored`), even if the editor's connection has dropped in the meantime.
 
 - Beside it, `x-schreibzeug-session-member` names the ID the relay gave the editor when it last joined
-  (`auth`). It tells a copy from before [a restart](#restarting-the-server) from one whose editor has
-  come back; a refused reconnection gives no new ID.
+  (`auth`). It tells whether the editor still takes part, and a copy from before
+  [a restart](#restarting-the-server) from one whose editor has come back; a refused reconnection gives no new ID.
 - The key is random for each session, so two sessions at the same version (one from before an
   hour idle, one after) are told apart. A session an editor can restore into,
   at the version the previous one stored, keeps that one's key.
 - Only a save from the open session itself marks its changes as saved; a version saved without
   the header, or from another session, is from outside.
 - A save whose copy is known to be old is rejected with 409 before it stores anything, since as
-  the newest version it would lose changes: one from a session at another version than the file's
-  currently open one, from a session that ended with its log saved, or from one with its log saved
-  that still waits for its editors [after a restart](#restarting-the-server), from an editor that no
-  longer takes part and whose copy lacks a change, or, if the copy lacks a
-  change, that no other editor is in. After a server restart the
-  relay knows both from the database (an ended session if it ended at most an hour before). A save
-  from a session it no longer knows is stored: the editor's copy may be the only one of its changes.
+  the newest version it would lose changes:
+    - one from a session at another version than the file's currently open one, or from a session that
+      ended with its log saved;
+    - one from a session with its log saved that still waits for its editors
+      [after a restart](#restarting-the-server); if its log was saved at the restart already, also
+      later, from any editor that has not joined since;
+    - one from an editor that no longer takes part and whose copy lacks a change; once nobody who may
+      edit is in the session, only if a saved version holds that change: the session waits with the
+      others, and if nobody comes back, the copy is all that stays.
+
+  After a server restart the relay knows the open and the ended sessions from the database (an ended
+  one if it ended at most an hour before). Otherwise a save from a session it no longer knows is
+  stored: the editor's copy may be the only one of its changes.
 - An editor loaded before sessions had a key sends `b:n`; the relay knows its session by the
   version alone.
 
@@ -272,14 +280,15 @@ each waits up to an hour for its editors (`IDLE_SESSION_MS`), also one whose log
 holds: if it ended at once, the next one would start at the newer version, and the open editors
 would have to reopen the document. Only one with everything saved whose starting version has been
 [thinned out](files.md#versions) ends at once: whoever opens the file would load that version and get
-a 404 for as long as the session waits. The hour starts anew with every restart. Until someone who may edit
-is in the session, it does not end when a viewer leaves, and once a saved version holds its log, a
-save from it gets 409: the copy may lack a change, or hold text that was never sent. If a saved version
-held the log at the restart already, a save gets 409 for good unless its editor has joined since: the
-others' next save would overwrite what only its copy holds. An editor loaded before it sent its ID
-gets 409 too and has to reload. In everything else it is from then on a session like any other, and
-ends when the last person leaves with everything saved; unless its log was empty, whoever comes back
-after that has to reopen the document.
+a 404 for as long as the session waits. The hour starts anew with every restart.
+
+Until someone who may edit is in the session, it does not end when a viewer leaves, and once a saved
+version holds its log, a save from it gets 409: the copy may lack a change, or hold text that was never
+sent. After that it is a session like any other, and ends when the last person leaves with everything
+saved; unless its log was empty, whoever comes back later has to reopen the document. One exception
+stays: if a saved version held the log at the restart already, an editor that has not joined since gets
+409 as long as the session is open, because the others' next save would overwrite what only its copy
+holds. So does an editor from before editors sent their ID; it has to reload.
 
 An engine comes back with its session ID and restores its session as in
 [Losing the connection](#losing-the-connection); whoever opens the file gets the whole log in
