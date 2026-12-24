@@ -100,14 +100,22 @@ export const useSignatureRequests = ({
   const resetFailures = () => {
     for (const step of steps) step.reset();
   };
+  // Scheiterte auch die Liste, soll ihre Meldung nicht wiederkommen, wenn der Server längst wieder da ist.
+  const retryList = () => {
+    if (requests.isError) void refresh();
+  };
   // Dasselbe in der Liste, auch für die alte Ansage; was dort noch läuft, etwa ein Download, behält seine Anzeige.
   const clearStand = () => {
     for (const step of steps) if (step.isError) step.reset();
     setNotice(null);
+    retryList();
   };
 
   if (!fileId || !owner || !editor) return { open: null, dialog: null };
-  const failure = prepare.error ?? create.error ?? cancel.error ?? download.error ?? requests.error;
+  // Der Fehler der Liste gehört nicht ins Formular und pausiert, solange ein Schritt läuft: Scheitert auch
+  // der, wird die Meldung neu eingehängt und angesagt, obwohl ihr Text derselbe ist.
+  const listError = prepared || steps.some((step) => step.isPending) ? null : requests.error;
+  const failure = prepare.error ?? create.error ?? cancel.error ?? download.error ?? listError;
   return {
     // Jedes Öffnen fragt neu: Inzwischen kann jemand unterschrieben haben.
     open: () => {
@@ -129,6 +137,7 @@ export const useSignatureRequests = ({
         onStart={() => {
           resetFailures();
           setNotice(null);
+          retryList();
           // Am Aufruf, nicht an der Mutation: Ist der Dialog zu (`reset`), öffnet sich das Formular nicht mehr.
           prepare.mutate(undefined, { onSuccess: setPrepared });
         }}

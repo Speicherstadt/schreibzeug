@@ -127,8 +127,8 @@ const Requests = ({
     if (focusNew) start.current?.focus();
   }, []);
   return (
-    // Der Abstand hält, was den Fokus bekommt, über der festgehaltenen Zeile.
-    <div className="flex flex-col gap-4 [&_:is(a,button,input)]:scroll-mb-28">
+    // Der Abstand hält, was den Fokus bekommt, über der festgehaltenen Zeile, auch mit einer langen Meldung.
+    <div className="flex flex-col gap-4 [&_:is(a,button,input)]:scroll-mb-64">
       <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_intro()}</p>
       {requests === null ? (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_dialog_loading()}</p>

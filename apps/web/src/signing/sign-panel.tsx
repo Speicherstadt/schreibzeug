@@ -20,10 +20,10 @@ type SignPanelProps = {
   onDeclined: () => void;
 };
 
-/** So lange wartet der Dialog gesperrt auf die Antwort; danach sagt er, woran man ist, und gibt frei. */
+/** So lange heißt es nur, dass gesendet wird; danach steht da, woran man ist, und ein gesperrter Dialog gibt frei. */
 const ANSWER_WITHIN_MS = 30_000;
 
-/** Ob etwas schon länger unterwegs ist, als man gesperrt warten soll. */
+/** Ob etwas schon länger unterwegs ist, als man ohne Auskunft warten soll. */
 const useOverdue = (pending: boolean): boolean => {
   const [overdue, setOverdue] = useState(false);
   useEffect(() => {
@@ -74,7 +74,8 @@ const useDecline = (token: string, onDeclined: () => void) => {
   const start = (reason: string) => {
     if (!queryClient.isMutating({ mutationKey })) decline.mutate(reason);
   };
-  return { decline, failure: decline.error && messageFor(decline.error), start };
+  const overdue = useOverdue(decline.isPending);
+  return { decline, overdue, failure: decline.error && messageFor(decline.error), start };
 };
 
 /**
@@ -103,10 +104,16 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
   const [dialog, setDialog] = useState<"sign" | "decline" | null>(null);
   const hint = useId();
   const { sign, overdue, failure, start } = useSign(token, onSigned);
-  const { decline, failure: declineFailure, start: startDecline } = useDecline(token, onDeclined);
+  const {
+    decline,
+    overdue: declineOverdue,
+    failure: declineFailure,
+    start: startDecline,
+  } = useDecline(token, onDeclined);
   const pages = [...new Set(signing.fields.map((field) => field.page))].sort((a, b) => a - b);
   const busy = sign.isPending || decline.isPending;
-  const underWay = overdue ? m.sign_page_no_answer() : decline.isPending ? m.sign_page_sending() : "";
+  const declining = declineOverdue ? m.sign_page_decline_no_answer() : m.sign_page_sending();
+  const underWay = overdue ? m.sign_page_no_answer() : decline.isPending ? declining : "";
   // Der Reihe nach: Erst wenn alle davor unterschrieben haben (der Server prüft das noch einmal).
   const waiting = signing.waitingFor > 0;
 
