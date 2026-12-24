@@ -293,6 +293,23 @@ test.describe("find and replace", () => {
     expect(await storedXml(page, fileId)).toContain("Hallo Ordner");
   });
 
+  test("replaces all right after typing, before the search has run", async ({ page }, testInfo) => {
+    const { fileId } = await openHello(page, testInfo);
+    await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+    await page.keyboard.press("Control+h");
+    const bar = page.getByRole("search", { name: "Suchen und ersetzen" });
+    await bar.getByLabel("Ersetzen durch").fill("Ordner");
+    await bar.getByLabel("Suchen", { exact: true }).fill("Schreibzeug");
+    await bar.getByRole("button", { name: "Alle ersetzen" }).click();
+    await expect(bar.getByTestId("search-result")).toHaveText("1 ersetzt");
+    // The waiting search would have overwritten it with "Keine Treffer" after 300 ms.
+    await page.waitForTimeout(600);
+    await expect(bar.getByTestId("search-result")).toHaveText("1 ersetzt");
+
+    await save(page);
+    expect(await storedXml(page, fileId)).toContain("Hallo Ordner");
+  });
+
   test("opens from the edit menu", async ({ page }, testInfo) => {
     await openHello(page, testInfo);
     await pick(page, "Bearbeiten", "Suchen");

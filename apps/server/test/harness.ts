@@ -7,7 +7,7 @@ import { createAgentHub } from "../src/agent/hub";
 import { type AppDeps, createApp } from "../src/app";
 import { createAuth } from "../src/auth/auth";
 import type { Bearer } from "../src/auth/bearer";
-import { createBlobStore } from "../src/blobs";
+import { type BlobStore, createBlobStore } from "../src/blobs";
 import { connect, type Database, migrateDatabase } from "../src/db/database";
 import { diskSpace } from "../src/disk";
 import { mcpRoutes } from "../src/mcp";
@@ -45,6 +45,7 @@ export const startServer = async ({
   archive,
   archiveTimeoutMs,
   serverSignature,
+  wrapBlobs = (blobs) => blobs,
   log = () => {},
 }: {
   /** Gets what closes a person's sockets when it signs them out everywhere, as main.ts wires it. */
@@ -64,6 +65,8 @@ export const startServer = async ({
   archiveTimeoutMs?: number;
   /** How the server signs after each signature; absent: with a certificate of its own. */
   serverSignature?: ServerSignature;
+  /** Stellt sich vor den Blob-Speicher, für Tests, in denen beim Speichern etwas dazwischenkommt. */
+  wrapBlobs?: (blobs: BlobStore) => BlobStore;
   /** What the server logs; absent: nothing. */
   log?: AppDeps["log"];
 } = {}) => {
@@ -87,7 +90,7 @@ export const startServer = async ({
     ...(bearer ? { bearer: bearer(connection.db, sockets.userSignedOut) } : {}),
     db: connection.db,
     dataDir,
-    blobs: createBlobStore(join(dataDir, "blobs")),
+    blobs: wrapBlobs(createBlobStore(join(dataDir, "blobs"))),
     serverSignature: signature,
     maxUploadBytes: MAX_UPLOAD_BYTES,
     disk: diskSpace(dataDir),

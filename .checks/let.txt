@@ -75,7 +75,6 @@
 1 packages/editor-core/src/frame-socket.ts let stopListening
 1 packages/editor-core/src/prefetch.ts let stopped
 1 packages/editor-core/src/print.ts let i
-1 packages/editor-core/src/session-progress.ts let message
 1 packages/editor-core/src/spelling.ts let current
 1 packages/editor-core/src/store.ts let state
 1 packages/einvoice/src/draft.ts let rest

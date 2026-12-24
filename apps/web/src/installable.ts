@@ -1,13 +1,19 @@
 /**
- * Schreibzeug from a server of its own as an app of the browser (a PWA): own window, icon in the
- * dock or start menu. The manifest (public/manifest.webmanifest) is only linked where nothing else
- * is the installed app: not in Kontext's frame (Kontext is), not in the desktop app (it is one) and
- * not on its local server or in the demo (`/api/info` says "local" there).
+ * Schreibzeug von einem eigenen Server als App des Browsers (eine PWA): eigenes Fenster, Symbol im
+ * Dock oder Startmenü. Das Manifest (public/manifest.webmanifest) und das Symbol für Safari werden nur
+ * dort verlinkt, wo nichts anderes die installierte App ist: nicht in Kontexts Rahmen (das ist
+ * Kontext), nicht in der Desktop-App (sie ist eine) und nicht auf ihrem lokalen Server oder in der
+ * Demo (`/api/info` sagt dort "local").
  *
- * No service worker: Chromium offers to install with a manifest alone ("we have removed the
- * requirement to have a service worker", developer.chrome.com/blog/update-install-criteria; the
- * prompt and the address bar's icon follow in current versions, e2e/install.spec.ts), Safari never
- * asked for one, and without one nothing of the server's answers stays in the browser.
+ * Safari nimmt für den Home-Bildschirm den Link `apple-touch-icon` auf ein PNG
+ * (developer.apple.com/library/archive/documentation/AppleApplications/Reference/SafariWebContent/
+ * ConfiguringWebApplications/ConfiguringWebApplications.html, „Specifying a Webpage Icon for Web
+ * Clip“). Die Kachel ist `favicon.svg` ohne Rand und runde Ecken.
+ *
+ * Kein Service Worker: Chromium bietet das Installieren schon mit dem Manifest an („we have removed
+ * the requirement to have a service worker“, developer.chrome.com/blog/update-install-criteria; die
+ * Nachfrage und das Symbol in der Adressleiste folgen in aktuellen Versionen, e2e/install.spec.ts),
+ * Safari hat nie einen verlangt, und ohne ihn bleibt nichts von den Antworten des Servers im Browser.
  */
 import type { ServerInfo } from "@schreibzeug/files-api";
 
@@ -16,9 +22,14 @@ export type InstallContext = { info: ServerInfo; embedded: boolean; desktop: boo
 export const belongsInstalled = ({ info, embedded, desktop }: InstallContext): boolean =>
   info.mode === "server" && !embedded && !desktop;
 
-export const makeInstallable = (doc: Document): void => {
+const addLink = (doc: Document, rel: string, href: string): void => {
   const link = doc.createElement("link");
-  link.rel = "manifest";
-  link.href = "/manifest.webmanifest";
+  link.rel = rel;
+  link.href = href;
   doc.head.append(link);
+};
+
+export const makeInstallable = (doc: Document): void => {
+  addLink(doc, "manifest", "/manifest.webmanifest");
+  addLink(doc, "apple-touch-icon", "/apple-touch-icon.png");
 };

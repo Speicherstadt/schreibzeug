@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import AxeBuilder from "@axe-core/playwright";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { degrees, PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import {
@@ -11,6 +10,7 @@ import {
   openOwnFolder,
   upload,
 } from "./app";
+import { violations } from "./axe";
 import { drawAndFinish, openRequests } from "./signing";
 
 /**
@@ -182,25 +182,19 @@ test("cancelling a request ends its links", async ({ page, browser, baseURL }, t
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Link nicht gültig");
 });
 
-const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-const violations = async (page: Page) =>
-  (await new AxeBuilder({ page }).include("dialog").withTags(WCAG).analyze()).violations.map(
-    ({ id, nodes }) => `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`,
-  );
-
 for (const scheme of ["light", "dark"] as const) {
   test(`the dialog keeps to WCAG 2.2 AA as far as axe checks (${scheme})`, async ({ page }, testInfo) => {
     test.setTimeout(180_000);
     await page.emulateMedia({ colorScheme: scheme });
     await openPdf(page, testInfo, formular, "formular.pdf");
     await openRequests(page);
-    expect(await violations(page), "list").toEqual([]);
+    expect(await violations(page, "dialog"), "list").toEqual([]);
     await page.getByRole("button", { name: "Neuer Vorgang …" }).click();
     await page.getByRole("button", { name: "Feld hinzufügen" }).click();
-    expect(await violations(page), "form").toEqual([]);
+    expect(await violations(page, "dialog"), "form").toEqual([]);
     // Auf dem Handy: dieselbe Prüfung, mit Zielgröße der Knöpfe (2.5.8).
     await page.setViewportSize({ width: 390, height: 844 });
-    expect(await violations(page), "form on a phone").toEqual([]);
+    expect(await violations(page, "dialog"), "form on a phone").toEqual([]);
   });
 }
 
@@ -355,7 +349,7 @@ test("asks for signatures in order, the second person signs once the first has",
   await expect(dialog.getByRole("status").filter({ hasText: "Dora" })).toHaveText(
     "Dora Engel steht jetzt an Stelle 1.",
   );
-  expect(await violations(page), "form in order").toEqual([]);
+  expect(await violations(page, "dialog"), "form in order").toEqual([]);
   await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
 
   const request = dialog.getByTestId("signature-request");

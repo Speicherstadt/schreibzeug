@@ -26,7 +26,7 @@ export const useDocumentSave = <S extends CoreState>(
   state: S,
   store: (bytes: Uint8Array, session?: SavedDocument["session"]) => Promise<unknown>,
   readOnly = false,
-  /** Ob Speichern jetzt das Tippen abschneiden würde (PDF: `fillingInForm`). */
+  /** Ob Speichern jetzt das Tippen abschneiden würde (PDF: `typing`). */
   busy?: () => boolean,
 ): DocumentSave & {
   /** Resolves with whether the document was stored; a failure shows as `failure`. */
@@ -76,8 +76,8 @@ export const useDocumentSave = <S extends CoreState>(
   useEffect(() => {
     if (!ready || saving || wait === null) return;
     let timer: ReturnType<typeof setTimeout>;
-    // Würde Speichern das Tippen abschneiden (ein PDF-Formularfeld wird ausgefüllt, editor-core
-    // pdf.ts isFillingInForm), wartet es eine weitere Runde; ist das Feld verlassen, wird gespeichert.
+    // Würde Speichern das Tippen abschneiden (in ein Formular- oder Textfeld eines PDFs, editor-core
+    // pdf.ts isTyping), wartet es eine weitere Runde; ist das Feld verlassen, wird gespeichert.
     const saveWhenFree = () => {
       if (busy?.()) timer = setTimeout(saveWhenFree, wait);
       else void save();

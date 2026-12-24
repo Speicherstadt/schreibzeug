@@ -113,6 +113,7 @@ const configSchema = z.object({
   OIDC_CLIENT_SECRET: z.string().min(1).optional(),
   OIDC_NAME: z.string().min(1).default("Kontext"),
   SCHREIBZEUG_VERSIONS: z.enum(["thin", "all"]).default("thin"),
+  SCHREIBZEUG_TRASH_DAYS: z.coerce.number().int().min(0).max(36_500).default(0),
   SCHREIBZEUG_IMPORT_ORIGINS: originList,
   SCHREIBZEUG_ARCHIVE_URL: archiveUrl,
   SCHREIBZEUG_ARCHIVE_TOKEN: archiveToken,
@@ -171,6 +172,8 @@ export type Config = {
   oidc: OidcConfig | undefined;
   /** "thin": older versions are thinned out with age (files/thinning.ts); "all": every one stays. */
   versionPolicy: "thin" | "all";
+  /** Nach so vielen Tagen löscht der Server, was im Papierkorb liegt (files/trash.ts); 0: nie. */
+  trashDays: number;
   /** The origins whose links `POST /api/files/import` may fetch (files/import.ts); empty: none. */
   importOrigins: string[];
   /** Absent: saving to an archive is not offered. */
@@ -235,6 +238,7 @@ export const readConfig = (env: Record<string, string | undefined>) => {
     embedOrigin: value.SCHREIBZEUG_EMBED_ORIGIN && new URL(value.SCHREIBZEUG_EMBED_ORIGIN).origin,
     oidc,
     versionPolicy: value.SCHREIBZEUG_VERSIONS,
+    trashDays: value.SCHREIBZEUG_TRASH_DAYS,
     importOrigins: value.SCHREIBZEUG_IMPORT_ORIGINS,
     archive:
       value.SCHREIBZEUG_ARCHIVE_URL && value.SCHREIBZEUG_ARCHIVE_TOKEN

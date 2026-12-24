@@ -38,6 +38,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  api.sign.mockReset();
   act(() => root.unmount());
   host.remove();
 });
@@ -49,13 +50,13 @@ const click = (selector: string) =>
 
 const settled = (check: () => void) => act(async () => vi.waitFor(check));
 
-const openDialog = () =>
-  act(async () => {
-    [...host.querySelectorAll("button")].find((button) => button.textContent === "Unterschreiben …")?.click();
-  });
+const openButton = () =>
+  [...host.querySelectorAll("button")].find((button) => button.textContent === "Unterschreiben …");
 
-/** Die Person schickt ihre Unterschrift ab und schließt den Dialog, bevor der Server ablehnt. */
-const failAfterClosing = async (code: string) => {
+const openDialog = () => act(async () => openButton()?.click());
+
+/** Die Person schickt ihre Unterschrift ab und schließt den Dialog; `refuse` ist die späte Antwort. */
+const closeWhileSending = async () => {
   const sending = Promise.withResolvers<never>();
   api.sign.mockReturnValue(sending.promise);
   await act(async () =>
@@ -73,15 +74,20 @@ const failAfterClosing = async (code: string) => {
   );
   await openDialog();
   await click("[data-testid=send]");
-  await settled(() => expect(host.querySelector('[role="status"]')?.textContent).toBe("Wird gesendet …"));
+  await settled(() => expect(openButton()?.getAttribute("aria-disabled")).toBe("true"));
   await click("[data-testid=cancel]");
-  await act(async () => {
-    sending.reject(
-      Object.assign(new Error(), { status: 500, error: { kind: "internal", code, message: "" } }),
-    );
-  });
-  await settled(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
+  const refuse = async (code: string) => {
+    await act(async () => {
+      sending.reject(
+        Object.assign(new Error(), { status: 500, error: { kind: "internal", code, message: "" } }),
+      );
+    });
+    await settled(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
+  };
+  return { refuse };
 };
+
+const failAfterClosing = async (code: string) => (await closeWhileSending()).refuse(code);
 
 it("speaks to the signer on the page too, when the dialog was closed while sending", async () => {
   await failAfterClosing("signing_certificate_expired");
@@ -96,4 +102,17 @@ it("opens an empty dialog without the old failure, which speaks of a drawing tha
   await openDialog();
   expect(host.querySelector("[data-testid=send]")).not.toBeNull();
   expect(host.querySelector("[data-testid=failure]")?.textContent).toBe("");
+});
+
+it("stays shut while the signature is on its way, so that no second one is sent, and still says how it ended", async () => {
+  const { refuse } = await closeWhileSending();
+  await openDialog();
+  // Ein `reset()` hier gäbe den Knopf frei, obwohl der Server noch unterschreibt, und die Antwort ginge verloren.
+  expect(host.querySelector("[data-testid=send]")).toBeNull();
+  expect(openButton()?.getAttribute("aria-disabled")).toBe("true");
+  expect(api.sign).toHaveBeenCalledTimes(1);
+  await refuse("no_timestamp");
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    "Das Unterschreiben hat gerade nicht geklappt. Bitte versuche es gleich noch einmal.",
+  );
 });

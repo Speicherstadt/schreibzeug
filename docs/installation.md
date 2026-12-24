@@ -147,8 +147,8 @@ People can install Schreibzeug from their server like an app, with a window and 
 the dock or start menu of its own, without the [desktop app](desktop.md): in Chrome or Edge with
 “Install Schreibzeug” in the address bar, in Safari on macOS with “Share → Add to Dock”
 ([Apple](https://support.apple.com/guide/safari/use-web-apps-ibrw9e991864/mac)), on iPhone
-and iPad with “Share → Add to Home Screen”. Firefox can do this only on Windows, from version
-143, by pinning the page to the taskbar
+and iPad with “Share → Add to Home Screen”. In Safari the app gets the Schreibzeug icon. Firefox
+can do this only on Windows, from version 143, by pinning the page to the taskbar
 ([release notes](https://www.firefox.com/en-US/firefox/143.0/releasenotes/)), not when installed
 from the Microsoft Store.
 
@@ -185,6 +185,7 @@ All settings are environment variables (`apps/server/src/config.ts`); the image 
 | `SCHREIBZEUG_SIGNING_PASSWORD` | – | The password of that file, a secret |
 | `SCHREIBZEUG_TSA_URL` | – | The address of a timestamp service (RFC 3161), asked for every signature of the server; without it there is no timestamp |
 | `SCHREIBZEUG_VERSIONS` | `thin` | `thin`: older versions are thinned out with age, kept ones stay ([Versions](files.md#versions)); `all`: every save is kept as a version |
+| `SCHREIBZEUG_TRASH_DAYS` | `0` | After how many days the server deletes what is in the trash for good, in every account ([Trash](files.md#trash)); `0`: never |
 
 ## The certificate for signed PDFs { #signing-certificate }
 
@@ -278,10 +279,10 @@ reach the server.
 Back up while the server runs, with the script in the image. It first copies the database
 consistently (SQLite's `VACUUM INTO`, including what is still in `schreibzeug.db-wal`), then exactly
 the blobs that copy refers to, `auth-secret` and `signing-certificate.p12`. Should collection remove a blob in the meantime
-(its version was thinned out, [Files](files.md#versions)), it copies the database again. It writes
-into the data volume, so the volume needs room for a second copy of the data. Then archive the
-copy with a throwaway container, here into the current folder, and remove it from the volume. With
-Compose the volume is called `schreibzeug_schreibzeug-data` (the project name first):
+(its version was thinned out or its file deleted for good, [Files](files.md#versions)), it copies
+the database again. It writes into the data volume, so the volume needs room for a second copy of
+the data. Then archive the copy with a throwaway container, here into the current folder, and remove
+it from the volume. With Compose the volume is called `schreibzeug_schreibzeug-data` (the project name first):
 
 ```bash
 cd /opt/schreibzeug

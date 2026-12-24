@@ -1,4 +1,4 @@
-import type { SessionSave } from "@schreibzeug/files-api";
+import { collabMessageSchema, type SessionSave } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
 import { createHub } from "../src/collab/hub";
 
@@ -56,6 +56,20 @@ describe("the key of a shared session", () => {
     hub.stored(FILE, 7, bens);
     expect(hub.session(FILE)?.savedIndex).toBe(3);
     expect(ben.messages.at(-1)).toEqual({ type: "schreibzeug:saved", index: 3 });
+  });
+
+  it("reaches the editor in messages that fit the shared schema, field for field", async () => {
+    const { hub, join } = setup();
+    const { id, messages, key } = await join();
+    hub.message(id, change(["a1"]));
+    hub.stored(FILE, 6, saveOf(key, 1));
+    const own = messages.filter(({ type }) => String(type).startsWith("schreibzeug:"));
+    expect(own).toEqual([
+      { type: "schreibzeug:session", baseVersion: 5, key },
+      { type: "schreibzeug:saved", index: 0 },
+      { type: "schreibzeug:saved", index: 1 },
+    ]);
+    expect(own.map((message) => collabMessageSchema.parse(message))).toEqual(own);
   });
 
   it("is new for every session, and stays with one an editor can restore into", async () => {

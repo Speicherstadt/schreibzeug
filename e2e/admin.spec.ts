@@ -1,6 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { credentialsFor, signIn, signUp } from "./app";
+import { violations } from "./axe";
 import { runSql } from "./database";
 
 /**
@@ -17,12 +17,6 @@ const makeAdmin = (email: string) =>
       params: [email],
     },
   ]);
-
-const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-const violations = async (page: Page) => {
-  const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
-  return violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`);
-};
 
 /** Eine zweite Person in einem eigenen Browser, angemeldet. */
 const otherPerson = async (browser: Browser, email: string, name: string) => {

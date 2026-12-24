@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { collectErrors, denyClipboard, openDocument, openOwnFolder, upload } from "./app";
+import { violations } from "./axe";
 import { openRequests } from "./signing";
 
 /**
@@ -67,14 +67,6 @@ test("keeps the focus in the dialog at every step, and says what happened", asyn
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
 });
 
-const violations = async (page: Page) =>
-  (
-    await new AxeBuilder({ page })
-      .include("dialog")
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze()
-  ).violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`);
-
 test("keeps sending in view, names what a copy button copies, and keeps a link with its button", async ({
   page,
 }, testInfo) => {
@@ -125,7 +117,7 @@ test("keeps sending in view, names what a copy button copies, and keeps a link w
   ).toBeLessThan(8);
   expect(errors).toEqual([]);
   await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
-  expect(await violations(page), "list with a request and the question").toEqual([]);
+  expect(await violations(page, "dialog"), "list with a request and the question").toEqual([]);
   await dialog.getByRole("button", { name: "Nein" }).click();
 
   // Am Handy: der Link und sein Knopf in einer Zeile.
@@ -135,7 +127,7 @@ test("keeps sending in view, names what a copy button copies, and keeps a link w
   expect(
     Math.abs((link?.y ?? 0) + (link?.height ?? 0) / 2 - ((copy?.y ?? 0) + (copy?.height ?? 0) / 2)),
   ).toBeLessThan(4);
-  expect(await violations(page), "list on a phone").toEqual([]);
+  expect(await violations(page, "dialog"), "list on a phone").toEqual([]);
 });
 
 test("puts the added field of a second person beside the first person's, not on it", async ({
