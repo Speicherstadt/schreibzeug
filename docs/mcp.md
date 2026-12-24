@@ -230,8 +230,10 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   which becomes the response. A script that throws is caught inside, so the engine still finishes the
   action. In a shared text document the engine changes first and asks the relay for the locks then; if the
   relay refuses, the engine takes the change back. The job waits for that answer (`lock-answer.ts`)
-  and only then says what it did. In a spreadsheet a script asks for no locks: `set_cells` also
-  overwrites a cell someone else has locked.
+  and only then says what it did. In a spreadsheet a script asks for no locks, so `set_cells` first gets
+  the lock for its range as the engine's own commands do (`cell-lock.ts`). If someone is typing in one of the
+  cells, it changes nothing and says so: filling only the free cells would leave the assistant to find
+  out which ones are missing.
 - **Replace** uses the search bar's `asc_replaceText`, not the builder's `SearchAndReplace`. In
   a shared session `ReplaceSearchElement` asks the relay for its locks and holds the
   global lock until the answer comes; a builder action around it would see that lock and
@@ -295,6 +297,8 @@ and the error when the server refuses to store the change.
 `e2e/mcp-answers.spec.ts` checks that the answer is what the document holds: jobs that wait for the same
 approval, a place someone has locked, no connection, nothing to replace, a job taken back or a
 tab disconnected before the approval, and a tab that comes back after a break.
+`e2e/mcp-cells-together.spec.ts` sets cells while someone else types in one of them, before and during the job;
+both editors and the file hold the same afterwards.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
 the token.

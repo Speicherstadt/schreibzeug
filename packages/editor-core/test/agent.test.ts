@@ -13,6 +13,9 @@ const answering = (value: unknown) => {
   };
 };
 
+/** Niemand anderes schreibt in der Tabelle. */
+const free = async () => true;
+
 /** Die Suche mit so vielen Treffern, von denen sich so viele ersetzen lassen (sonst alle). */
 const searching = ({
   matches,
@@ -95,7 +98,7 @@ describe("jobs for the open editor", () => {
     expect(filledRange("B2", [[1, 2, 3], [4]])).toBe("B2:D3");
     expect(filledRange("Z9:AA10", [["a", "b"]])).toBe("Z9:AA9");
     const engine = answering({ sheet: "Preise", range: "A1:B1" });
-    const result = await runAgentCommand({ runBuilder: engine.run }, "cell", {
+    const result = await runAgentCommand({ runBuilder: engine.run, lockCells: free }, "cell", {
       type: "setCells",
       range: "A1",
       values: [[1, "=A1*2"]],
@@ -132,7 +135,7 @@ describe("jobs for the open editor", () => {
     ["cell", { type: "setCells", range: "A1", values: [[1]] }],
   ] as const)("says that the %s engine did nothing when it answers nothing: %o", async (editor, command) => {
     const answer = await runAgentCommand(
-      { runBuilder: answering(undefined).run },
+      { runBuilder: answering(undefined).run, lockCells: free },
       editor,
       command as unknown as AgentCommand,
     );
@@ -177,15 +180,39 @@ describe("jobs for the open editor", () => {
   it.each(["ZZZ1", "XFE5", "A0", "A9999999"])("refuses %s, which no sheet has", async (range) => {
     const engine = answering({ sheet: "Preise", range });
     expect(
-      await runAgentCommand({ runBuilder: engine.run }, "cell", { type: "setCells", range, values: [[1]] }),
+      await runAgentCommand({ runBuilder: engine.run, lockCells: free }, "cell", {
+        type: "setCells",
+        range,
+        values: [[1]],
+      }),
     ).toMatchObject({ ok: false, text: expect.stringContaining("XFD1048576") });
+    expect(engine.scripts).toEqual([]);
+  });
+
+  it("asks for the cells it fills and leaves them alone when someone has one of them", async () => {
+    const engine = answering({ sheet: "Preise", range: "B2:C2" });
+    const asked: unknown[] = [];
+    const lockCells = async (sheet: string | undefined, range: string) => {
+      asked.push([sheet, range]);
+      return false;
+    };
+    const command: AgentCommand = { type: "setCells", sheet: "Preise", range: "B2", values: [[1, 2]] };
+    expect(await runAgentCommand({ runBuilder: engine.run, lockCells }, "cell", command)).toMatchObject({
+      ok: false,
+      text: expect.stringMatching(/^In B2:C2 schreibt gerade jemand anderes; nichts geändert\./),
+    });
+    expect(asked).toEqual([["Preise", "B2:C2"]]);
     expect(engine.scripts).toEqual([]);
   });
 
   it("refuses values that reach beyond the sheet, and takes its last cell", async () => {
     const engine = answering({ sheet: "Preise", range: "XFD1048576:XFD1048576" });
     const set = (values: number[][]) =>
-      runAgentCommand({ runBuilder: engine.run }, "cell", { type: "setCells", range: "XFD1048576", values });
+      runAgentCommand({ runBuilder: engine.run, lockCells: free }, "cell", {
+        type: "setCells",
+        range: "XFD1048576",
+        values,
+      });
     expect(await set([[1, 2]])).toMatchObject({ ok: false });
     expect(await set([[1], [2]])).toMatchObject({ ok: false });
     expect(await set([[1]])).toMatchObject({ ok: true });

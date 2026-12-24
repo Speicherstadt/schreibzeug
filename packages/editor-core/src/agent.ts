@@ -1,3 +1,4 @@
+import type { LockCells } from "./cell-lock";
 import type { EditorKind } from "./frame";
 import type { SearchCommands } from "./search";
 import { isTextSearch } from "./text-search";
@@ -53,14 +54,24 @@ const NOTHING_DONE =
   "Die Engine hat den Auftrag nicht ausgeführt, nichts geändert. Meist ist sie gerade beschäftigt oder die Stelle gesperrt, weil dort jemand schreibt; dann hilft ein neuer Versuch.";
 
 /** What a job runs against: the builder, and the search the editor's search bar uses. */
-export type AgentEngine = { runBuilder: RunBuilder; search?: SearchCommands | null | undefined };
+export type AgentEngine = {
+  runBuilder: RunBuilder;
+  search?: SearchCommands | null | undefined;
+  /** Nur die Tabelle; im Text fragt die Engine auch für ein Skript nach den Sperren. */
+  lockCells?: LockCells | undefined;
+};
 
 /**
  * A script and how its return value becomes the answer, or a job done with the editor's own
  * commands where a script cannot do it.
  */
 type Job =
-  | { script: string; answer: (value: unknown) => AgentOutcome }
+  | {
+      script: string;
+      answer: (value: unknown) => AgentOutcome;
+      /** Die Zellen, die das Skript ändert. */
+      cells?: { sheet: string | undefined; range: string };
+    }
   | { direct: (engine: AgentEngine) => Promise<AgentOutcome> };
 
 /** The input as a literal the script starts with; JSON is valid JavaScript. */
@@ -229,6 +240,9 @@ export const filledRange = (range: string, values: unknown[][]): string => {
   return `${letters}${top}:${columnName(left + width - 1)}${top + values.length - 1}`;
 };
 
+const cellsLocked = (range: string): string =>
+  `In ${range} schreibt gerade jemand anderes; nichts geändert. Versuch es gleich noch einmal oder nimm einen anderen Bereich.`;
+
 /** Die letzte Zelle eines Blatts (common/SerializeCommonWordExcel.js gc_nMaxCol, gc_nMaxRow). */
 const LAST_CELL = "XFD1048576";
 
@@ -288,6 +302,7 @@ const cellJob = (command: AgentCommand): Job | AgentOutcome => {
           `${target} liegt außerhalb des Blatts, es reicht von A1 bis ${LAST_CELL}; nichts geändert.`,
         );
       return {
+        cells: { sheet: command.sheet, range: target },
         script: withInput({ ...command, target }, CELL_SET),
         answer: (value) => {
           const result = value as { sheet: string; range: string } | { error: "sheet" | "protected" };
@@ -363,6 +378,8 @@ export const runAgentCommand = async (
   if ("ok" in job) return job;
   try {
     if ("direct" in job) return await job.direct(engine);
+    if (job.cells && !(await engine.lockCells?.(job.cells.sheet, job.cells.range)))
+      return refused(cellsLocked(job.cells.range));
     const value = await engine.runBuilder(guarded(job.script));
     if (value === undefined) return refused(NOTHING_DONE);
     const { thrown } = value as { thrown?: string };

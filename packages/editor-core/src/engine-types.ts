@@ -748,6 +748,12 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   wb: {
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
+    /** cell/view/WorksheetView.js: ein Blatt, so weit cell-lock.ts es braucht. */
+    getWorksheet(index: number): {
+      model: { getRange2(range: string): { bbox: object } };
+      collaborativeEditing: { getGlobalLock(): boolean };
+      _isLockedCells(range: object, type: null, callback: (isGranted: boolean) => void): void;
+    };
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. */
   asc_closeCellEditor(cancel?: boolean): void;

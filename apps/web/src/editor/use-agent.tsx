@@ -1,5 +1,6 @@
 import {
   type AgentCommand,
+  type AgentEngine,
   type AgentOutcome,
   type CoreState,
   type EditorKind,
@@ -24,6 +25,7 @@ export type AgentDeps = {
     | (Pick<OpenedDocument<CoreState>, "runBuilder" | "exportPdf"> & {
         store: { get: () => CoreState };
         search?: SearchCommands | null;
+        lockCells?: AgentEngine["lockCells"];
       })
     | null;
   kind: EditorKind;
@@ -91,7 +93,7 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
       // (cell/model/History.js EndTransaction, cell/api.js _onEndBuilderScript).
       if (command.type !== "outline" && !editor.store.get().document.connected) return NOT_CONNECTED;
       const outcome = await runAgentCommand(
-        { runBuilder: editor.runBuilder, search: editor.search },
+        { runBuilder: editor.runBuilder, search: editor.search, lockCells: editor.lockCells },
         kind,
         command as AgentCommand,
       );
