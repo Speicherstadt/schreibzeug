@@ -735,7 +735,9 @@ The engine also takes the focus on its own: at the end of loading (`common/text_
 `InitBrowserInputContext`) and whenever it wants keys again (`setInterfaceEnableKeyEvents`). A modal
 `<dialog>` makes the page behind it inert, but not the document in the frame, which would get what is typed
 unseen. So `leaveFocusToDialog` (`src/frame.ts`) makes `focus()` on the frame's elements do nothing while a modal
-dialog is open over it; once that closes, the focus goes back as after any dialog.
+dialog is open over it; once that closes, the focus goes back as after any dialog. If it closes while
+the document still loads, `useDocumentFocus` gives the document the focus once it is there, except on a touch
+screen: for a PDF the engine takes the focus only before the pages are there, when the dialog may still be open.
 
 In Kontext's frame nothing gets the focus while the person is on Kontext's page. On a
 touch screen (`pointer: coarse`) the document only gets the focus after Escape, which takes a real keyboard; otherwise
