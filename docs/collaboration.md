@@ -156,9 +156,9 @@ the channel tells the engine that the reconnection failed. In both cases, and wh
 sends an engine away with `drop`, the engine stays in view mode for good
 (`common/apiBase.js` `setViewModeDisconnect`). Once nothing is left to save, the status line says that
 editing has ended and the page has to be reloaded; until then, or if the save is refused, it shows the
-unsaved changes or why they were not saved. Such an engine leaves its socket open and signs off with
-`close`; the relay sends it no more changes, because its editor would count them as part of its copy
-when it saves. A session
+unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
+`close` and may leave its socket open; the relay sends it no more changes, because its editor would
+count them as part of its copy when it saves. A session
 that takes over the IDs of the previous one also starts its user index after their indexes,
 so whoever joins fresh never gets an index a restored engine is still using
 (sdkjs builds its object IDs from it, `common/editorscommon.js` `CIdCounter`).
