@@ -52,6 +52,11 @@ const pasteAndHold = async (page: Page, at: Place, end: "continue" | "abort" = "
 
 const inserting = (page: Page) => page.getByRole("status").filter({ hasText: "Bilder werden eingefügt …" });
 
+const chooseFromMenu = async (page: Page) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Bild …" }).click();
+};
+
 const dropHtml = async (page: Page, html: string) =>
   (await engineFrame(page)).evaluate((text) => {
     const { Asc, editor } = window as unknown as Record<"Asc" | "editor", { HtmlElement: HTMLElement }> & {
@@ -85,11 +90,7 @@ for (const { kind, text } of EDITORS) {
     const uploaded = page.waitForResponse(
       (reply) => reply.request().method() === "POST" && reply.url().endsWith("/media"),
     );
-    const choose = async () => {
-      await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
-      await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Bild …" }).click();
-    };
-    await chooseImage(page, choose, blue);
+    await chooseImage(page, () => chooseFromMenu(page), blue);
     await uploaded;
     await page.waitForTimeout(500);
     const said = await page.getByTestId("editor-notice").filter({ hasText: "nicht eingefügt" }).count();
@@ -138,6 +139,23 @@ for (const { kind, text } of EDITORS) {
     resolve();
     await takesInput(page);
     await expect(inserting(page)).toHaveCount(0);
+  });
+}
+
+for (const { kind, text } of EDITORS) {
+  test(`${kind} – “Bild …” chosen meanwhile is stored too when going back`, async ({ page }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    const fileId = openFileId(page);
+    const go = await pasteAndHold(page, text);
+    const uploaded = page.waitForResponse(
+      (reply) => reply.request().method() === "POST" && reply.url().endsWith("/media"),
+    );
+    await chooseImage(page, () => chooseFromMenu(page), blue);
+    await uploaded;
+    await page.getByRole("button", { name: "Zurück" }).click();
+    go();
+    await expect(frame(page)).toHaveCount(0, { timeout: 20_000 });
+    expect(await storedMedia(page, fileId)).toContainEqual(blue);
   });
 }
 
