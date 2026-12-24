@@ -20,7 +20,8 @@
 
 import type { SearchApi } from "./engine-types";
 import { type Clipboard, clipboardKey, copyOf, isPaste, lastCopy, mayWriteClipboard } from "./held-clipboard";
-import { holdSearch } from "./held-search";
+import { holdCommands, type MovingApi } from "./held-commands";
+import { holdPresses } from "./held-presses";
 import { followRelayLock, type GlobalLock, type RelayApi } from "./relay-lock";
 
 /** common/text_input2.js: das Eingabefeld der Engine und was sie von seinem Text schon kennt. */
@@ -54,6 +55,7 @@ export type HeldInputFonts = {
 };
 
 type Api = HeldInputApi &
+  MovingApi &
   RelayApi & {
     getFocusElement(): HTMLElement;
     Copy(): boolean | undefined;
@@ -80,7 +82,7 @@ type Held =
   | { type: "composed"; value: string; fontsAsked?: boolean }
   | { type: "paste"; data: DataTransfer }
   | { type: "copy" | "cut" }
-  /** Ein Befehl der Oberfläche, der die Auswahl versetzt. */
+  /** Ein Befehl oder Klick, der die Auswahl versetzt. */
   | { type: "command"; run: () => void };
 
 type Queue = {
@@ -293,7 +295,8 @@ const createQueue = (win: InputWindow, api: Api): Queue => {
 export const holdInput = (win: InputWindow, api: Api): void => {
   const queue = createQueue(win, api);
   const state = { composing: false };
-  holdSearch(api, queue.hasWaiting, (run) => queue.push({ type: "command", run }));
+  const runLater = (run: () => void) => queue.push({ type: "command", run });
+  holdCommands(api, queue.hasWaiting, runLater);
   /** Was die Engine vom Text im Eingabefeld kennt oder mit „composed“ noch bekommt. */
   const known = (input: TextInput) => queue.composed() ?? input.Text;
 
@@ -315,18 +318,17 @@ export const holdInput = (win: InputWindow, api: Api): void => {
       true,
     );
   // Auch ohne Sperre: Eine Komposition kann vor ihr beginnen und nach ihr enden.
-  const follow = (name: "compositionstart" | "compositionend", isComposing: boolean) =>
-    win.addEventListener(
-      name,
-      () => {
-        state.composing = isComposing;
-        queue.setComposing(isComposing);
-      },
-      true,
-    );
-
-  follow("compositionstart", true);
-  follow("compositionend", false);
+  const setComposing = (isComposing: boolean) => {
+    state.composing = isComposing;
+    queue.setComposing(isComposing);
+  };
+  win.addEventListener("compositionstart", () => setComposing(true), true);
+  win.addEventListener("compositionend", () => setComposing(false), true);
+  // Auf Android leert die Engine ihr Feld, wenn der Finger mitten im Wort tippt oder wischt
+  // (common/Scrolls/mobileTouchManagerBase.js checkPointerMultiTouchRemove); dann meldet der Browser kein Ende.
+  const endLostWord = (isComposing: boolean) => state.composing && !isComposing && setComposing(false);
+  win.addEventListener("keydown", (event) => endLostWord(isComposingKey(event)), true);
+  win.addEventListener("input", (event) => endLostWord((event as InputEvent).isComposing), true);
   intercept(
     "keydown",
     (event) => {
@@ -355,16 +357,5 @@ export const holdInput = (win: InputWindow, api: Api): void => {
     if (event.clipboardData) queue.push({ type: "paste", data: copyOf(event.clipboardData) });
     event.preventDefault();
   });
-  // Ein Klick versetzte den Cursor, bevor da ist, was davor getippt wurde. Während sie Änderungen
-  // übernimmt, weist die Engine ihn selbst ab (word/Drawing/HtmlPage.js).
-  for (const name of ["pointerdown", "mousedown"] as const)
-    win.addEventListener(
-      name,
-      (event) => {
-        if (!queue.hasWaiting()) return;
-        event.stopImmediatePropagation();
-        event.preventDefault();
-      },
-      true,
-    );
+  holdPresses(win, queue.hasWaiting, runLater);
 };
