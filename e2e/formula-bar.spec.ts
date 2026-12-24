@@ -1,5 +1,13 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { collectErrors, createFile, expectEditorReady, openOwnFolder } from "./app";
+import {
+  collectErrors,
+  createFile,
+  credentialsFor,
+  expectEditorReady,
+  openFileId,
+  openOwnFolder,
+  signIn,
+} from "./app";
 import { formulaBar, goTo, nameBox } from "./sheet";
 
 /**
@@ -32,13 +40,13 @@ const typeLine = async (page: Page, text: string) => {
 };
 
 /** Was in den Zellen steht, gelesen, wenn alles getippt ist. */
-const expectCells = async (page: Page, cells: Record<string, string>) => {
+const expectCells = async (page: Page, cells: Record<string, string>, timeout = 15_000) => {
   for (const [reference, value] of Object.entries(cells)) {
     // Erst woandershin: Ein Sprung auf die ausgewählte Zelle ließe stehen, was nur in der Leiste steht.
     await goTo(page, "A1");
     await expect(formulaBar(page)).toHaveValue("");
     await goTo(page, reference);
-    await expect(formulaBar(page), reference).toHaveValue(value);
+    await expect(formulaBar(page), reference).toHaveValue(value, { timeout });
   }
 };
 
@@ -143,4 +151,100 @@ test("on another sheet the typing goes into the cell clicked there", async ({ pa
   await expectCells(page, { H19: "Zwei" });
   await page.getByRole("tab", { name: "Tabelle1" }).click();
   await expectCells(page, { E14: "Hallo", H19: "" });
+});
+
+test("a click into the edited cell itself goes on with the typing there", async ({ page }, testInfo) => {
+  await openSheet(page, testInfo);
+  await clickCell(page, "E14");
+  await formulaBar(page).click();
+  await page.keyboard.type("Hallo");
+  await clickCell(page, "E14");
+  await expect.poll(() => focused(page)).not.toBe("ce-cell-content");
+  await page.keyboard.press("End");
+  await typeLine(page, " Welt");
+  await typeLine(page, "Zwei");
+  await expectCells(page, { E14: "Hallo Welt", E15: "Zwei" });
+});
+
+test("someone who may only look moves on with the arrow keys after a click on a cell", async ({
+  page,
+}, testInfo) => {
+  await openSheet(page, testInfo);
+  const fileId = openFileId(page);
+  const saved = await page.request.get(`/api/files/${fileId}/content`);
+  expect((await page.request.put(`/api/files/${fileId}/content`, { data: await saved.body() })).ok()).toBe(
+    true,
+  );
+  const errors = collectErrors(page);
+  await page.goto(`/edit/${fileId}?version=1`);
+  await expect(page.getByRole("region", { name: "Ältere Version" })).toBeVisible();
+  await expectEditorReady(page, errors);
+  for (const field of [formulaBar(page), nameBox(page)]) {
+    await field.click();
+    await clickCell(page, "E14");
+    await expect(nameBox(page)).toHaveValue("E14");
+    await page.keyboard.press("ArrowDown");
+    await expect(nameBox(page)).toHaveValue("E15");
+    await clickCell(page, "H19");
+  }
+});
+
+test("two people use the formula bar of one spreadsheet, and each entry stays", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openSheet(page, testInfo);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "de-DE" });
+  const ben = await context.newPage();
+  await signIn(ben, credentialsFor(testInfo));
+  const errors = collectErrors(ben);
+  await ben.goto(page.url());
+  await expectEditorReady(ben, errors);
+  // Zu zweit wartet die Engine vor dem Übernehmen auf die Sperre der Zelle.
+  for (const [who, cell, name] of [
+    [page, "E14", "Anna"],
+    [ben, "H19", "Ben"],
+  ] as const) {
+    await who.bringToFront();
+    await clickCell(who, cell);
+    await formulaBar(who).click();
+    await typeLine(who, `${name} 1`);
+    await typeLine(who, `${name} 2`);
+  }
+  const cells = { E14: "Anna 1", E15: "Anna 2", H19: "Ben 1", H20: "Ben 2" };
+  for (const who of [page, ben]) {
+    await who.bringToFront();
+    await expect(async () => expectCells(who, cells, 1_000)).toPass({ timeout: 45_000 });
+  }
+  await context.close();
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true });
+
+  test("no field has the focus once the bar is done, so the keyboard on the screen closes", async ({
+    page,
+  }, testInfo) => {
+    await openSheet(page, testInfo);
+    const tapCell = () => page.getByTestId("engine-frame").tap({ position: { x: 200, y: 200 } });
+    /** Ein Feld mit Fokus hält die Bildschirmtastatur offen. */
+    const fieldWithFocus = () =>
+      formulaBar(page).evaluate((bar) => {
+        const active = bar.ownerDocument.activeElement;
+        return active?.matches("input, textarea, [contenteditable=true]") ? active.id : null;
+      });
+    for (const key of ["Enter", "Escape"]) {
+      await formulaBar(page).tap();
+      await expect.poll(fieldWithFocus).toBe("ce-cell-content");
+      await page.keyboard.type("Hallo");
+      await page.keyboard.press(key);
+      await expect.poll(fieldWithFocus, key).toBeNull();
+    }
+    for (const field of [formulaBar(page), nameBox(page)]) {
+      await field.tap();
+      await expect.poll(fieldWithFocus).not.toBeNull();
+      await tapCell();
+      await expect.poll(fieldWithFocus).toBeNull();
+    }
+  });
 });

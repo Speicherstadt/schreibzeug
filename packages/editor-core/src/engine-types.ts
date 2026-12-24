@@ -653,6 +653,8 @@ export type CellEventArgs = CommonEventArgs & {
   asc_onCanRedoChanged: [canRedo: boolean];
   /** cell/view/WorkbookView.js: the zoom as a factor, 1 for 100 %. */
   asc_onZoomChanged: [zoom: number];
+  /** cell/api.js: where a cell is edited, or that it no longer is (c_oAscCellEditorState). */
+  asc_onEditCell: [state: number];
   /** A right click in the grid, with the mouse event (cell/view/WorkbookView.js onContextMenu). */
   asc_onContextMenu: [event: { clientX: number; clientY: number } | undefined, type?: number];
   /** common/apiBase.js sync_setSearchCurrent, called by WorkbookView.js. */
@@ -742,6 +744,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   asc_selectSearchingResults(show: boolean): void;
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
+    /** cell/view/CellEditorView.js: true while a cell is edited in the formula bar. */
+    cellEditor: { isTopLineActive: boolean };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
   };
@@ -797,6 +801,8 @@ export interface CellWindow extends EngineWindow {
   Asc: EngineWindow["Asc"] & {
     spreadsheet_api: new (config: Record<string, unknown>) => CellEngineApi;
     asc_CCommentData: new () => CellCommentData;
+    /** cell/apiDefines.js: what asc_onEditCell reports. */
+    c_oAscCellEditorState: { editEnd: number; editInCell: number };
     c_oAscMergeOptions: { Disabled: number; None: number; Merge: number; MergeCenter: number };
     c_oAscInsertOptions: { InsertColumns: number; InsertRows: number };
     c_oAscDeleteOptions: { DeleteColumns: number; DeleteRows: number };

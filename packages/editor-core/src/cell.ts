@@ -12,6 +12,7 @@ import {
   readSheetData,
   toFilterRequest,
 } from "./cell-data";
+import { FORMULA_INPUT_ID, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
 import { readCellFormat } from "./cell-format";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
 import { createRuleCommands, type RuleCommands } from "./cell-rules";
@@ -69,9 +70,6 @@ export type SheetEditor = OpenedDocument<SheetState> & {
 /** German regional format: decimal comma, "." between thousands, ";" between function arguments. */
 const GERMAN_LCID = 0x0407;
 
-/** The formula bar's input in the frame page (engine/frame/editor/cell/main/index.html). */
-const FORMULA_INPUT_ID = "ce-cell-content";
-const NAME_BOX_ID = "name-box";
 /** The element around the grid's canvas, where filter buttons are measured from (cell/view). */
 const GRID_ID = "ws-canvas-outer";
 /** When to read the frozen panes again after freezing waits for its lock (cell-data.ts). */
@@ -177,6 +175,7 @@ const cellBinding: EditorBinding<
   }),
   setup: ({ win, api, store, dispatch, options }) => {
     const showReference = connectNameBox(win, api);
+    returnFocusToSheet(win, api, options.phone === true);
     api.asc_registerCallback("asc_onSelectionNameChanged", (name) => {
       const reference = typeof name === "string" ? name : name.asc_getName();
       showReference(reference);
