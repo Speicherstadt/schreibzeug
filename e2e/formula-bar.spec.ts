@@ -1,9 +1,12 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { xlsx } from "@schreibzeug/ooxml";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
   collectErrors,
   createFile,
   credentialsFor,
   expectEditorReady,
+  openDocument,
   openFileId,
   openOwnFolder,
   signIn,
@@ -15,8 +18,31 @@ import { formulaBar, goTo, nameBox } from "./sheet";
  * oder eine andere Zelle angeklickt, geht die nächste Eingabe in die ausgewählte Zelle.
  */
 
-/** Zellen einer neuen Tabelle bei 100 %, im Frame. */
-const CELLS = { E14: { x: 300, y: 300 }, H19: { x: 500, y: 400 } } as const;
+/** Mitten in Zellen einer neuen Tabelle bei 100 %, im Frame; am Rand trifft jeder Browser eine andere. */
+const CELLS = { E14: { x: 290, y: 310 }, H19: { x: 480, y: 410 } } as const;
+
+/** Eine leere Tabelle mit Blattschutz, in der nur H19 frei ist (ISO/IEC 29500-1, 18.3.1.85 und 18.8.33). */
+const lockedSheet = (): Uint8Array => {
+  const parts = unzipSync(xlsx([{ name: "Gesperrt", rows: [] }]));
+  const edit = (name: string, from: RegExp, to: string) => {
+    const xml = strFromU8(parts[name] ?? new Uint8Array());
+    if (!from.test(xml)) throw new Error(`${name} has no ${from}`);
+    return { [name]: strToU8(xml.replace(from, to)) };
+  };
+  return zipSync({
+    ...parts,
+    ...edit(
+      "xl/styles.xml",
+      /<cellXfs count="6">([\s\S]*)<\/cellXfs>/,
+      '<cellXfs count="7">$1<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyProtection="1"><protection locked="0"/></xf></cellXfs>',
+    ),
+    ...edit(
+      "xl/worksheets/sheet1.xml",
+      /<sheetData>[\s\S]*<\/sheetData>/,
+      '<sheetData><row r="19"><c r="H19" s="6"/></row></sheetData><sheetProtection sheet="1"/>',
+    ),
+  });
+};
 
 const openSheet = async (page: Page, testInfo: TestInfo) => {
   const errors = collectErrors(page);
@@ -188,6 +214,49 @@ test("someone who may only look moves on with the arrow keys after a click on a 
     await clickCell(page, "H19");
   }
 });
+
+test("a reference typed in the name box takes over what was typed in the formula bar", async ({
+  page,
+}, testInfo) => {
+  await openSheet(page, testInfo);
+  await clickCell(page, "E14");
+  await formulaBar(page).click();
+  await page.keyboard.type("ab");
+  await nameBox(page).click();
+  await nameBox(page).fill("H19");
+  await page.keyboard.press("Enter");
+  await expect(nameBox(page)).toHaveValue("H19");
+  await typeLine(page, "Test");
+  await expectCells(page, { E14: "ab", H19: "Test" });
+});
+
+for (const { way, leave } of [
+  { way: "with a click", leave: (page: Page) => clickCell(page, "H19") },
+  { way: "through the name box", leave: (page: Page) => goTo(page, "H19") },
+]) {
+  test(`after a click into the bar on a locked cell, left ${way}, the next cell takes the whole text`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await page.getByTestId("upload-input").setInputFiles({
+      name: "gesperrt.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: Buffer.from(lockedSheet()),
+    });
+    await openDocument(page, "gesperrt.xlsx", errors);
+    await clickCell(page, "E14");
+    await formulaBar(page).click();
+    // Nichts zu bearbeiten: Der Fokus geht gleich zurück, die Pfeiltasten gehen weiter.
+    await expect.poll(() => focused(page)).not.toBe("ce-cell-content");
+    await page.keyboard.press("ArrowDown");
+    await expect(nameBox(page)).toHaveValue("E15");
+    await leave(page);
+    await expect(nameBox(page)).toHaveValue("H19");
+    await typeLine(page, "Test");
+    await expectCells(page, { H19: "Test" });
+  });
+}
 
 test("two people use the formula bar of one spreadsheet, and each entry stays", async ({
   page,
