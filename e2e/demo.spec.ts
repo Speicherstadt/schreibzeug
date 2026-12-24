@@ -60,6 +60,13 @@ test.describe("the demo without a server", () => {
     );
   });
 
+  test("needs no network: a new folder is in the list at once", async ({ page }) => {
+    await page.goto("");
+    await expect(row(page, "Angebot.docx")).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await createFolder(page, "Neu hier");
+  });
+
   test("edits the offer and keeps the change in the page, also when it is opened again", async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto("");

@@ -34,18 +34,18 @@ export const SlideView = ({
   onCreateFile,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure } = useEngineEditor(
+  const { editor, state, failure, readOnly } = useEngineEditor(
     container,
     file,
     "slide",
     openPresentation,
     initialSlideState,
   );
-  const saving = useDocumentSave(editor, state, onSave, file.readOnly);
+  const saving = useDocumentSave(editor, state, onSave, readOnly);
   const archive = useArchive({
     fileId,
     name,
-    readOnly: file.readOnly,
+    readOnly,
     editor,
     unsaved: hasUnsavedChanges(state),
     save: saving.save,
@@ -55,14 +55,14 @@ export const SlideView = ({
     editor,
     kind: "slide",
     state,
-    readOnly: file.readOnly,
+    readOnly,
     save: saving.save,
     onCreateFile,
     name,
   });
-  const chrome = useEditorChrome(editor, container, name, file.readOnly, () => void saving.save());
+  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
   const present = useSlideShow(editor, container, state.show.running, state.document.pages > 0);
-  const comments = useCommentsPanel(editor, state, file.readOnly, "slide");
+  const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "slide");
 
   const download = async () => {
     const format = savedFormatOf(file.name, "pptx");
@@ -97,7 +97,7 @@ export const SlideView = ({
         onDownload={download}
         pdf={chrome.pdf}
         archive={archive}
-        menus={file.readOnly ? [] : slideMenus(context)}
+        menus={readOnly ? [] : slideMenus(context)}
         shortcuts={SLIDE_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
         notice={chrome.notice}

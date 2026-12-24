@@ -19,6 +19,7 @@ import { EditorHeader } from "./editor-header";
 import { tableColumnHeading } from "./engine-texts";
 import type { FileActions } from "./file-menu";
 import { LinkDialog } from "./link-dialog";
+import type { DocumentStatus } from "./save-status";
 import { TEXT_SHORTCUTS, textMenus } from "./text-menus";
 import { useTextEditor } from "./use-text-editor";
 import type { TextFile } from "./use-text-file";
@@ -42,6 +43,14 @@ export type TextViewProps = {
 };
 
 const MIME = { markdown: "text/markdown", plain: "text/plain" } as const;
+
+/** Eine Textdatei hat keine Sitzung, die abreißen, und keine Engine, die ausfallen könnte. */
+const textStatus = (isOpen: boolean, modified: boolean): DocumentStatus => ({
+  status: isOpen ? "ready" : "loading",
+  modified,
+  connected: true,
+  failed: false,
+});
 
 /** Where the cursor is and what the file keeps of its form: encoding and line endings. */
 const StatusBar = ({
@@ -147,7 +156,7 @@ export const TextView = ({
       <EditorHeader
         name={name}
         format={markdown ? "md" : "txt"}
-        document={{ status: editor ? "ready" : "loading", modified: state.modified, connected: true }}
+        document={textStatus(editor !== null, state.modified)}
         failure={null}
         saving={saving}
         ready={editor !== null}
