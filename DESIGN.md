@@ -133,6 +133,7 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   `Highlight` gefüllt, der Fokusring darin steht in `HighlightText`.
 - Jede Seite nennt sich im Tab, das Besondere zuerst: „Papierkorb – Schreibzeug“, im Editor der Dateiname
   (`usePageTitle`, `ui/document-title.ts`). Dateiseiten bekommen das von `PageHeader`.
+  Die Gastseite zum Unterschreiben nennt nur sich, nicht die App (`useDocumentTitle`).
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
 - Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der

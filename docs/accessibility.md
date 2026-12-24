@@ -17,7 +17,7 @@ limits that are described below.
 
 - Every button without text has a name (“Bold”, “Comments”), icons next to text are hidden from
   screen readers, and messages like “Saved” or an error are read out
-  (`role="status"`, `role="alert"`). The page is marked up as German.
+  (`role="status"`, `role="alert"`). The page is marked up in the language of the interface.
 - **The tab** is named after the page (“Trash – Schreibzeug”), in an editor after the file, so tabs can be told
   apart and a screen reader says where one is (`src/ui/document-title.ts`).
 - **Menu bar** following the [ARIA menu bar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/):
