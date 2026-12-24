@@ -1,4 +1,4 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { credentialsFor, row, signUp } from "./app";
 import { violations } from "./axe";
 import { runSql } from "./database";
@@ -194,6 +194,68 @@ test("whoever went on elsewhere keeps the focus when the account is gone", async
   await page.keyboard.type("nung");
   await expect(search).toHaveValue("Rechnung");
 });
+
+/** Der zweite Klick kommt erst, wenn der Server schon abgelehnt und der Dialog neu gezählt hat. */
+const twice = [
+  {
+    how: "a double click",
+    press: async (page: Page, confirm: Locator, counted: () => Promise<void>) => {
+      const box = await confirm.boundingBox();
+      if (!box) throw new Error("The button is not there");
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down({ clickCount: 1 });
+      await page.mouse.up({ clickCount: 1 });
+      await counted();
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
+    },
+  },
+  {
+    how: "holding Enter",
+    press: async (page: Page, confirm: Locator, counted: () => Promise<void>) => {
+      await confirm.focus();
+      await page.keyboard.down("Enter");
+      await counted();
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+    },
+  },
+];
+for (const { how, press } of twice)
+  test(`${how} does not confirm numbers nobody has read`, async ({ page, browser }, testInfo) => {
+    const admin = credentialsFor(testInfo);
+    await signUp(page, admin);
+    makeAdmin(admin.email);
+    const benEmail = `ben-${admin.email}`;
+    const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+    // So niedrig, dass der Dialog das Fenster füllt: Der Knopf steht unten fest und rückt mit der Meldung nicht weg.
+    await page.setViewportSize({ width: 360, height: 480 });
+    await page.goto("/settings");
+    await askToDelete(page, benEmail);
+    const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+    await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
+    const more = await ben.page.request.post("/api/files", {
+      multipart: { file: { name: "Zwei.txt", mimeType: "text/plain", buffer: Buffer.from("zwei") } },
+    });
+    expect(more.ok()).toBe(true);
+    const answers: number[] = [];
+    page.on("response", (reply) => {
+      if (/\/api\/admin\/accounts\/[^/]+\/delete$/.test(reply.url())) answers.push(reply.status());
+    });
+
+    const confirm = dialog.getByRole("button", { name: "Alles löschen" });
+    await press(page, confirm, async () => {
+      await expect(dialog.getByRole("status").first()).toContainText("Dateien: 2");
+      await expect(confirm).toBeEnabled();
+    });
+    await page.waitForLoadState("networkidle");
+    expect(answers).toEqual([409]);
+    await expect(accountRow(page, benEmail)).toHaveCount(1);
+    // Ein neuer, eigener Klick bestätigt die neuen Zahlen.
+    await confirm.click();
+    await expect(accountRow(page, benEmail)).toHaveCount(0);
+    await ben.context.close();
+  });
 
 test("a failure still shows when the dialog was closed before the answer", async ({
   page,
