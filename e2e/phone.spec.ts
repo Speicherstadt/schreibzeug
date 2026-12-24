@@ -389,6 +389,7 @@ test.describe("on a small phone (360 px)", () => {
     await rowAction(page, "hello (Kopie).docx", "In den Papierkorb");
     await page.goto("/trash");
     await expectFingerSized(page.getByRole("button", { name: "hello (Kopie).docx wiederherstellen" }));
+    await expectFingerSized(page.getByRole("button", { name: "hello (Kopie).docx endgültig löschen" }));
     await expectFitsTheScreen(page, 360);
   });
 });
