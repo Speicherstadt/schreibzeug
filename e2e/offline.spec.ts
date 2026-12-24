@@ -871,3 +871,48 @@ test("with text at 200 % a failure at an account with a long name leaves its but
   await expect(button).toBeFocused();
   expect(await focusIsFree(page)).toBe(true);
 });
+
+for (const moved of [false, true])
+  test(`when the account is gone, the failure ${moved ? "leaves the page at the field in use" : "comes into view"}`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const begun: Start = {
+      page,
+      browser,
+      baseURL: undefined,
+      ...(await start(page, browser, testInfo, false)),
+    };
+    await openAccounts(begun);
+    // Zwanzig Konten und Ben zuletzt; nach der Aktion kommt die Liste ohne ihn, aber erst, wenn der Test es sagt.
+    const list = Promise.withResolvers<void>();
+    let gone = false;
+    await page.route("**/api/admin/accounts", async (route) => {
+      const stored = (await (await route.fetch()).json()) as { email: string }[];
+      const ben = stored.find(({ email }) => email === begun.ben);
+      const others = Array.from({ length: 20 }, (_, at) => ({
+        ...ben,
+        id: `x${at}`,
+        email: `x${at}@example.org`,
+      }));
+      if (gone) await list.promise;
+      await route.fulfill({ json: gone ? others : [...others, ben] });
+    });
+    await page.route("**/api/admin/accounts/*/role", (route) => {
+      gone = true;
+      const error = { kind: "not_found", code: "account_not_found", message: "Gone." };
+      return route.fulfill({ status: 404, json: { error } });
+    });
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openSettings(page);
+    await accountMenu(page, begun.ben, "Zum Admin machen");
+    const alert = page.getByRole("alert");
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    const field = page.getByLabel("Aktuelles Passwort");
+    if (moved) await field.click();
+    list.resolve();
+    await expect(page.locator(`li[data-account="${begun.ben}"]`)).toHaveCount(0);
+    await expect(alert).toHaveText("Aktion für Ben Kurz fehlgeschlagen: Dieses Konto gibt es nicht.");
+    if (moved) await expect(field).toBeFocused();
+    await expect(moved ? field : alert).toBeInViewport({ ratio: 1, timeout: 3_000 });
+  });
