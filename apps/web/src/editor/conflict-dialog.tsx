@@ -20,8 +20,13 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, onClose }: Conflict
   const textId = useId();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const close = () => {
+    // Der Dialog bleibt eingebunden: Beim nächsten Öffnen stünde die alte Meldung sonst noch da.
+    setFailure(null);
+    onClose();
+  };
   return (
-    <Dialog open={open} title={m.conflict_dialog_title()} describedBy={textId} onClose={onClose}>
+    <Dialog open={open} title={m.conflict_dialog_title()} describedBy={textId} onClose={close}>
       <p id={textId} className="m-0 text-sm text-[var(--muted-foreground)]">
         {m.conflict_dialog_text()}
       </p>
