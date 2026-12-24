@@ -92,12 +92,43 @@ test("deleting the files too counts them again when there are more by then", asy
   expect(more.ok()).toBe(true);
 
   const confirm = dialog.getByRole("button", { name: "Alles löschen" });
-  await confirm.click();
+  await confirm.focus();
+  await page.keyboard.press("Enter");
   await expect(dialog.getByRole("alert")).toContainText("Das Konto hat inzwischen andere Dateien");
   await expect(dialog.getByRole("status")).toContainText("Dateien: 2");
-  await confirm.click();
+  // Wer mit der Tastatur bestätigt hat, steht weiter auf dem Knopf.
+  await expect(confirm).toBeFocused();
+  await expect(confirm).toBeEnabled();
+  await page.keyboard.press("Enter");
   await expect(accountRow(page, benEmail)).toHaveCount(0);
   await ben.context.close();
+});
+
+test("a failure still shows when the dialog was closed before the answer", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  const answered = Promise.withResolvers<void>();
+  await page.route("**/api/admin/accounts/*/delete", async (route) => {
+    await answered.promise;
+    await route.fulfill({ status: 500, json: { error: { kind: "internal", message: "kaputt" } } });
+  });
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
+  await dialog.getByRole("button", { name: "Alles löschen" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  answered.resolve();
+  await expect(accountsSection(page).getByRole("alert")).toHaveText("kaputt");
+  await expect(accountRow(page, benEmail)).toBeVisible();
 });
 
 test("an admin deletes their own account and lands on the sign-in page", async ({ page }, testInfo) => {

@@ -6,7 +6,7 @@ import { deleteAccount } from "../src/accounts/delete";
 import { createToken } from "../src/auth/tokens";
 import { BLOB_GRACE_MS, collectBlobs } from "../src/blob-collection";
 import { createBlobStore } from "../src/blobs";
-import { accountStatus, nodes, shares, versions } from "../src/db/schema";
+import { accountStatus, nodes, pendingShares, shares, versions } from "../src/db/schema";
 import { dump, errorCode, json, type Person, type Steps, stepsOn, tablesNaming } from "./account-harness";
 import { startServer, type TestServer } from "./harness";
 
@@ -192,6 +192,36 @@ describe("transferring the files", () => {
     const [folder] = await steps.children(clara);
     expect(folder?.name).toMatch(/^Dateien von A-B- -C- - x+$/);
     expect(folder?.name.length).toBeLessThanOrEqual(255);
+  });
+
+  it("numbers the folder at its end, also after a name with a dot", async () => {
+    const clara = await steps.person("Clara");
+    for (const name of ["Dr. Anna Berger", "Dr. Anna Berger"]) {
+      const anna = await steps.person(name);
+      await steps.upload(anna, "Datei.txt", "x");
+      await steps.transferTo(ada, anna.id, clara.id);
+    }
+    expect((await steps.children(clara)).map(({ name }) => name).sort()).toEqual([
+      "Dateien von Dr. Anna Berger",
+      "Dateien von Dr. Anna Berger (2)",
+    ]);
+  });
+
+  it("drops a share that still waited for the new owner's address", async () => {
+    const ben = await steps.person("Ben");
+    const clara = await steps.person("Clara");
+    const file = await steps.upload(ben, "Datei.txt", "x");
+    const waiting = { nodeId: file.id, role: "edit" } as const;
+    server.db
+      .insert(pendingShares)
+      .values([
+        { ...waiting, email: clara.email },
+        { ...waiting, email: "spaeter@example.org" },
+      ])
+      .run();
+    await steps.transferTo(ada, ben.id, clara.id);
+    const left = server.db.select().from(pendingShares).where(eq(pendingShares.nodeId, file.id)).all();
+    expect(left.map(({ email }) => email)).toEqual(["spaeter@example.org"]);
   });
 
   it("names the folder in the admin's language", async () => {
