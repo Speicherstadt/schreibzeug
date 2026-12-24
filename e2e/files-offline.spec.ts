@@ -163,6 +163,8 @@ for (const { what, prepare, act, says } of CASES)
     const id = await openFiles(page, testInfo);
     await prepare(page, id);
     await goOffline(page);
+    const unhandled: string[] = [];
+    page.on("pageerror", (error) => unhandled.push(error.message));
     await act(page);
     await expect.soft(page.getByRole("alert").filter({ hasText: says })).toBeVisible({ timeout: 3_000 });
     const dialog = page.getByRole("dialog");
@@ -180,6 +182,7 @@ for (const { what, prepare, act, says } of CASES)
     // Auf eine Anfrage, die nicht kommen soll, lässt sich nur eine Weile warten.
     await page.waitForTimeout(2_000);
     expect(sent).toEqual([]);
+    expect(unhandled).toEqual([]);
   });
 
 test("what was typed stays, and once the network is back it works", async ({ page }, testInfo) => {
