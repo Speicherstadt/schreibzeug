@@ -58,7 +58,8 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     expect(host.textContent).toBe("Bitte neu laden: Bearbeiten beendet");
     // Wer nur ansieht, hat nichts bearbeitet.
     await show(ended, null, { readOnly: true });
-    expect(host.textContent).toBe("Bitte neu laden");
+    expect(host.textContent).toBe("Bitte neu laden: Verbindung beendet");
+    expect(host.querySelector(".hidden")?.textContent).toBe(": Verbindung beendet");
   });
 
   it("wartet, bis ein laufendes Speichern fertig ist", async () => {

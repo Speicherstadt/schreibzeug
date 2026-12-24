@@ -67,7 +67,9 @@ export type SaveStatusProps = {
 const EndedText = ({ readOnly }: { readOnly: boolean }) => (
   <>
     {m.save_status_ended()}
-    {!readOnly && <span className="hidden sm:inline">{m.save_status_ended_editing()}</span>}
+    <span className="hidden sm:inline">
+      {readOnly ? m.save_status_ended_viewing() : m.save_status_ended_editing()}
+    </span>
   </>
 );
 
