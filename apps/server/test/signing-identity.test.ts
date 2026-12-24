@@ -3,11 +3,22 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { makeP12 } from "@schreibzeug/pdf-sign/testing";
 import { openssl } from "@schreibzeug/pdf-sign/testing/openssl";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { backup } from "../src/backup";
 import { readConfig } from "../src/config";
 import { connect, migrateDatabase } from "../src/db/database";
 import { loadSigningIdentity, SIGNING_FILE } from "../src/signing/identity";
+
+const disk = vi.hoisted(() => ({ links: true }));
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  const link: typeof fs.link = async (from, to) => {
+    // link(2): EPERM, wenn das Dateisystem keine Hardlinks kennt, etwa exFAT.
+    if (!disk.links) throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+    return fs.link(from, to);
+  };
+  return { ...fs, link };
+});
 
 /**
  * Womit der Server signiert: die PKCS#12-Datei aus der Konfiguration, sonst ein selbst signiertes
@@ -21,7 +32,10 @@ let dir: string;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "schreibzeug-signing-"));
 });
-afterEach(() => rm(dir, { recursive: true, force: true }));
+afterEach(() => {
+  disk.links = true;
+  return rm(dir, { recursive: true, force: true });
+});
 
 const configured = async (p12: Uint8Array, password = PASSWORD) => {
   const path = join(dir, "firma.p12");
@@ -59,6 +73,16 @@ describe("the certificate the server signs with", () => {
       serialNumber,
       serialNumber,
     ]);
+  });
+
+  it("is made on a file system without hard links too, with the same mode and nothing left over", async () => {
+    disk.links = false;
+    const first = await load();
+    if (!first.ok) throw new Error(first.error);
+    expect(await readdir(dir)).toEqual([SIGNING_FILE]);
+    expect((await stat(join(dir, SIGNING_FILE))).mode & 0o777).toBe(0o600);
+    const second = await load();
+    expect(second.ok && second.value.certificate.serialNumber).toBe(first.value.certificate.serialNumber);
   });
 
   it("is one OpenSSL reads: 3072 bits, only for signing, without an end (RFC 5280, 4.1.2.5)", async () => {
