@@ -13,6 +13,7 @@ import type {
   EngineThemeInfo,
 } from "./slide-design";
 import type { SlideShowApi } from "./slide-show";
+import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
 /**
@@ -897,6 +898,8 @@ export interface SlideEngineApi
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isSelection: boolean): Uint8Array };
     /** slide/Drawing/HtmlPage.js: the loop that draws the slides (paint-loop.ts). */
     paintMessageLoop?: PaintLoop;
+    /** Fehlt nur in den Tests von `editor-core` (slide-thumbnails.ts). */
+    Thumbnails?: SlideThumbnails;
     /** slide/Drawing/HtmlPage.js: allows the notes pane, which the mobile mode switches off (slide.ts). */
     setNotesEnable?(enabled: boolean): void;
   };

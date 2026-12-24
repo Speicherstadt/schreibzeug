@@ -900,6 +900,10 @@ notes”) come from the `translate` map the API is created with (`OpenOptions.te
 them in the interface language (`apps/web/src/editor/engine-texts.ts`); without them the engine shows its
 own English (`common/editorscommon.js` `CTranslateManager.getValue` returns the key).
 
+In a narrow frame, such as beside the comments on a phone, the engine works out a negative width for the
+thumbnails, draws them all the same (`CThumbnailsManager.onCheckUpdate` in `slide/Drawing/DrawingDocument.js`)
+and does not come back. `src/slide-thumbnails.ts` leaves out that step until there is room.
+
 Character formatting is named and reported exactly as in the text editor, so both share
 `createCharacterCommands` and `textEvents` (`put_TextPrBold`, `asc_onBold`, …).
 
@@ -1009,5 +1013,5 @@ E2E specs run the real engine in Chromium:
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
-| `e2e/presentation.spec.ts` | the presentation editor and the slide show |
+| `e2e/presentation.spec.ts`, `e2e/presentation-narrow.spec.ts` | the presentation editor and the slide show; a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |
