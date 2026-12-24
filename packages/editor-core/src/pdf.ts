@@ -13,6 +13,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
+import { commentsOfDocument, undoBehindField } from "./pdf-history";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -291,7 +292,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     view: createViewCommands(api),
     typing: () => isTyping(win, api),
     comments: createCommentCommands(
-      api,
+      commentsOfDocument(win, api),
       () => store.get().comments,
       options.user,
       () => new win.Asc.asc_CCommentDataWord(null),
@@ -308,6 +309,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     preloadTypingFonts(win, api);
+    undoBehindField(win, api.getPDFDoc());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

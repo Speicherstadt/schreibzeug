@@ -85,9 +85,23 @@ export interface PdfFile {
   ): HTMLCanvasElement | null;
 }
 
+/** Ein Verlauf der Engine (common/HistoryCommon.js, pdf/src/history.js). */
+export interface PdfHistory {
+  Can_Undo(): boolean;
+}
+
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
+  /** Der Verlauf, den auch die anderen bekommen, und der des offenen Felds (pdf-history.ts). */
+  History: PdfHistory;
+  LocalHistory: PdfHistory;
+  /** Schreibt wieder in den gemeinsamen Verlauf und leert den des Felds. */
+  SetGlobalHistory(): void;
+  /** Zu zweit: ob von den schon gesendeten eigenen Schritten einer zurückzunehmen ist. */
+  CollaborativeEditing: { CanUndo(): boolean };
+  /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
+  DoUndo(): void;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
@@ -173,7 +187,11 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
   /** common/editorscommon.js CreateGUID: the name of a new annotation. */
-  AscCommon: EngineWindow["AscCommon"] & { CreateGUID(): string };
+  AscCommon: EngineWindow["AscCommon"] & {
+    CreateGUID(): string;
+    /** Der Verlauf, in den die Engine gerade schreibt: der des Dokuments oder der des offenen Felds. */
+    History: PdfHistory;
+  };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
