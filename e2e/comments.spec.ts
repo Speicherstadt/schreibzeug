@@ -3,6 +3,11 @@ import { expect, test } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
 import { documentXml, partXml } from "./docx";
+import { goTo } from "./sheet";
+
+type CellWindow = {
+  Asc: { editor: { wb: { getWorksheet: () => { visibleRange: { r1: number } } } } };
+};
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 
@@ -181,4 +186,33 @@ test("an empty sheet says that it has no comments, though another sheet has some
   await expect(panel.getByText("Keine Kommentare auf diesem Blatt. Wähle eine Zelle")).toBeVisible();
   await page.getByRole("tab").first().click();
   await expect(panel.getByRole("article")).toHaveCount(1);
+});
+
+test("leads to the cell of a comment, also of a resolved one", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
+  await openDocument(page, "preise.xlsx", collectErrors(page));
+  await goTo(page, "B2");
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Kommentar", exact: true }).click();
+  await page.getByRole("textbox", { name: "Kommentar zur Zelle" }).fill("Preis von 2025?");
+  await page.keyboard.press("Control+Enter");
+  const card = page.getByRole("article", { name: "Kommentar von Anna Berger" });
+  const firstRow = () =>
+    page
+      .getByTestId("engine-frame")
+      .contentFrame()
+      .locator("body")
+      .evaluate(() => (window as unknown as CellWindow).Asc.editor.wb.getWorksheet().visibleRange.r1);
+  const jumps = async () => {
+    await goTo(page, "A200");
+    await expect.poll(firstRow).toBeGreaterThan(100);
+    await card.getByRole("button", { name: "B2" }).click();
+    await expect.poll(firstRow).toBeLessThan(20);
+  };
+
+  await jumps();
+  await card.getByRole("button", { name: "Als erledigt markieren" }).click();
+  await expect(card).toHaveAttribute("data-resolved", "true");
+  await jumps();
 });
