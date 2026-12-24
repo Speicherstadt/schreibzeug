@@ -202,7 +202,7 @@ test("two people commenting in the same empty paragraph at once both keep their 
 });
 
 // Marken dort übergeht Word, und LibreOffice 24.2 öffnet die Datei mit ihnen nicht.
-test("a comment in an empty header stays with the whole document, also when answered", async ({
+test("a comment in an empty header stays with the whole document, also when answered and resolved", async ({
   page,
 }, testInfo) => {
   const fileId = await openEmpty(page, testInfo);
@@ -217,6 +217,9 @@ test("a comment in an empty header stays with the whole document, also when answ
   await cards(page).getByRole("textbox", { name: "Antworten" }).fill("Kommt noch");
   await page.keyboard.press("Control+Enter");
   await expect(cards(page)).toContainText("Kommt noch");
+  await save(page);
+  expect(await storedComments(page, fileId)).toEqual({ placed: [], onDocument: 2 });
+  await cards(page).getByRole("button", { name: "Als erledigt markieren" }).click();
   await save(page);
   expect(await storedComments(page, fileId)).toEqual({ placed: [], onDocument: 2 });
 });

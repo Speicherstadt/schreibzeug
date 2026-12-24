@@ -24,8 +24,10 @@ const emptyPlace = ({
   const selected = { as: isDrawing ? "object" : "nothing" };
   // Wie bei den Klassen der Engine steht die Methode am Prototyp.
   const paragraph = Object.create({ CanAddComment: () => selected.as === "text" });
-  const document: CommentDocument = {
+  const engineCheck = {
     CanAddComment: () => !isRefusedOutside && selected.as !== "object" && paragraph.CanAddComment(),
+  };
+  const document: CommentDocument = Object.assign(Object.create(engineCheck), {
     GetCurrentParagraph: () => paragraph,
     GetSelectedElementsInfo: () => ({
       GetInlineLevelSdt: () => (control === "inline" ? {} : null),
@@ -42,7 +44,7 @@ const emptyPlace = ({
         },
       }),
     },
-  };
+  });
   /** Wo der Kommentar landet (word/Editor/Document.js AddComment, word/api.js asc_addComment). */
   const add = () => {
     if (!document.CanAddComment()) return "whole document";
@@ -61,10 +63,16 @@ describe("addAtPlace", () => {
     ["a place the engine refuses for another reason", { isRefusedOutside: true }, "whole document"],
     ["an empty header, where other programs stumble over it", { isOutsideMainText: true }, "whole document"],
     ["a paragraph someone else has locked", { isLocked: true }, "whole document"],
+    [
+      "a picture in a paragraph someone else has locked",
+      { isDrawing: true, isLocked: true },
+      "whole document",
+    ],
   ])("comments on %s", (_place, place, expected) => {
     const { document, paragraph, add } = emptyPlace(place);
     expect(addAtPlace(document, add)).toBe(expected);
     expect(Object.hasOwn(paragraph, "CanAddComment")).toBe(false);
+    expect(Object.hasOwn(document, "CanAddComment")).toBe(false);
   });
 
   it("leaves the engine's own check as it was when adding fails", () => {
