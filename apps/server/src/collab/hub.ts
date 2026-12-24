@@ -68,6 +68,13 @@ type Connection = { fileId: string; user: HubUser; viewer: boolean; send: Send; 
 const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
   session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
 
+/** Zählt um eins herunter; bei null fällt der Eintrag weg. */
+const countDown = (counts: Map<string, number>, key: string) => {
+  const left = (counts.get(key) ?? 0) - 1;
+  if (left > 0) counts.set(key, left);
+  else counts.delete(key);
+};
+
 /** Warum eine Engine gehen muss, deren Änderung nicht mitgeschrieben werden konnte (journal.ts). */
 export const NOT_RECORDED = "The change could not be stored on the server. Download the document.";
 
@@ -136,11 +143,7 @@ export const createHub = ({
 
   /** How many saves of each file's session are under way (`begin` to `stored` or `abandon`). */
   const saving = new Map<string, number>();
-  const saveDone = (fileId: string) => {
-    const left = (saving.get(fileId) ?? 0) - 1;
-    if (left > 0) saving.set(fileId, left);
-    else saving.delete(fileId);
-  };
+  const saveDone = (fileId: string) => countDown(saving, fileId);
 
   /** Of each session nobody is in, what cancels its wait (`waitIdle`). */
   const idleTimers = new Map<string, () => void>();
