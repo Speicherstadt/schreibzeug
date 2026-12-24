@@ -241,6 +241,7 @@
   "spelling_menus_ignore": "Ignore",
   "spelling_menus_ignore_all": "Ignore all",
   "common_menus_clipboard_hint": "The browser only allows this from the keyboard: {keys}.",
+  "common_menus_clipboard_hint_touch": "The browser only allows this with a keyboard attached: {keys}.",
   "common_menus_find_replace": "Find and replace",
   "common_menus_zoom_in": "Zoom in",
   "common_menus_zoom_out": "Zoom out",

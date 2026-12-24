@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedXml, upload } from "./app";
+import { pagePoint } from "./pdf-page";
 import { formulaBar, goTo } from "./sheet";
 
 /**
@@ -41,6 +42,9 @@ const chooseFromMenu = async (page: Page, entry: string) => {
   await page.getByRole("menubar").getByRole("menuitem", { name: "Bearbeiten", exact: true }).click();
   await page.getByRole("menuitem", { name: new RegExp(`^${entry}`) }).click();
 };
+
+const pdfTool = (page: Page, name: string) =>
+  page.getByRole("toolbar", { name: "PDF-Werkzeuge" }).getByRole("button", { name, exact: true });
 
 /** Markiert die erste Zeile von hello.docx, „Hallo Schreibzeug“. */
 const markFirstLine = async (page: Page) => {
@@ -115,6 +119,37 @@ test("copy in the menu of a presentation puts the marked text in the clipboard",
   await expect.poll(() => pasted(page)).toBe("Lagerverwaltung");
 });
 
+test("copy in the menu of a PDF puts text marked on the page in the clipboard", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo, "formular.pdf");
+  await pdfTool(page, "Auswählen").click();
+  // Ein Doppelklick markiert das Wort: die Überschrift „Auftragsformular“ (test-files/make.ts).
+  const title = await pagePoint(page, 120, 766);
+  await page.mouse.dblclick(title.x, title.y);
+  await chooseFromMenu(page, "Kopieren");
+  await expect.poll(() => pasted(page)).toBe("Auftragsformular");
+});
+
+test("copy and cut in the menu work in a PDF's text box", async ({ page }, testInfo) => {
+  await open(page, testInfo, "formular.pdf");
+  await pdfTool(page, "Textfeld").click();
+  // Es liegt mitten im sichtbaren Teil der Seite (pdf/src/document.js AddFreeTextAnnot).
+  const box = await page.getByTestId("engine-frame").boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  const top = await pagePoint(page, 595 / 2, 842);
+  await page.mouse.click(top.x, (top.y + box.y + box.height) / 2);
+  await page.keyboard.type("Anna Berger", { delay: 150 });
+  for (const _ of "Berger") await page.keyboard.press("Shift+ArrowLeft");
+  await chooseFromMenu(page, "Kopieren");
+  await expect.poll(() => pasted(page)).toBe("Berger");
+  await page.mouse.click(top.x, (top.y + box.y + box.height) / 2);
+  await page.keyboard.press("End");
+  for (const _ of "erger") await page.keyboard.press("Shift+ArrowLeft");
+  await chooseFromMenu(page, "Ausschneiden");
+  await expect.poll(() => pasted(page)).toBe("erger");
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true });
 
@@ -132,5 +167,16 @@ test.describe("on a phone", () => {
     });
     expect(field).toBe(false);
     await expect.poll(() => pasted(page)).not.toBe("vorher");
+  });
+
+  test("paste in the menu says that it takes a keyboard", async ({ page }, testInfo) => {
+    await open(page, testInfo, "preise.xlsx");
+    await page.getByRole("button", { name: "Werkzeuge" }).tap();
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Bearbeiten", exact: true }).tap();
+    await page
+      .getByRole("menu", { name: "Bearbeiten" })
+      .getByRole("menuitem", { name: /^Einfügen/ })
+      .tap();
+    await expect(page.getByText("nur mit einer angeschlossenen Tastatur")).toBeVisible();
   });
 });

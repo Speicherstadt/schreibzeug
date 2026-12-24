@@ -241,6 +241,7 @@
   "spelling_menus_ignore": "Ignorieren",
   "spelling_menus_ignore_all": "Alle ignorieren",
   "common_menus_clipboard_hint": "Der Browser erlaubt das nur über die Tastatur: {keys}.",
+  "common_menus_clipboard_hint_touch": "Der Browser erlaubt das nur mit einer angeschlossenen Tastatur: {keys}.",
   "common_menus_find_replace": "Suchen und ersetzen",
   "common_menus_zoom_in": "Vergrößern",
   "common_menus_zoom_out": "Verkleinern",
