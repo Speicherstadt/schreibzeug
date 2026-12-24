@@ -45,7 +45,8 @@ export const createTimestamp =
       const reply = readTimestampReply(bytes, signature, nonce);
       return reply.ok ? reply.value : failed(reply.reason);
     } catch (error) {
-      // Verbindung, Name, TLS, Frist. Nur die Art des Fehlers: Seine Meldung kann die Adresse nennen.
-      return failed(error instanceof Error ? error.name : "error");
+      // Verbindung, Name, TLS, Frist. Nur Code oder Art des Fehlers: Seine Meldung kann die Adresse nennen.
+      const { code, name } = error as { code?: unknown; name?: unknown };
+      return failed(String(typeof code === "string" ? code : name));
     }
   };

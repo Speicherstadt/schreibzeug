@@ -196,7 +196,7 @@ export const readSignedData = (contentInfo: Asn1): SignedData => {
 
 /**
  * Ob das signierte Attribut signing-certificate-v2 ein anderes Zertifikat nennt als das vorgelegte:
- * Zum selben Schlüssel kann es ein zweites auf einen anderen Namen geben (RFC 5035, 1). Ohne das
+ * Zum selben Schlüssel kann es ein zweites auf einen anderen Namen geben (RFC 5035, 2). Ohne das
  * Attribut, oder mit einem anderen Hash als SHA-256, ist nichts bekannt, also false.
  */
 export const namesOtherCertificate = ({ attributes, certificate }: SignerInfo): boolean => {

@@ -180,6 +180,19 @@ describe("the server's signature", () => {
     if (hasPdfsig) expect(pdfsig(changed)).toContain("Digest Mismatch");
   });
 
+  it("shows something appended later as not covered: the signed bytes are still what was signed", async () => {
+    const request = await newRequest("Angehängt.pdf", SIGNERS.slice(0, 1));
+    await sign(request, 0);
+    const extended = await addInkSignature(await pdfOf(request), [field(1)], {
+      strokes: STROKES,
+      author: "Jemand",
+      date: new Date(),
+    });
+    if (!extended.ok) throw new Error(extended.error);
+    expect(checkSignatures(extended.value)).toMatchObject([{ intact: true, coversWholeFile: false }]);
+    if (hasPdfsig) expect(pdfsig(extended.value)).toContain("Not total document signed");
+  });
+
   it("covers what was signed before the update, in a request that was open then", async () => {
     const request = await newRequest("Vor dem Update.pdf");
     // Wie die Version davor: Annas Striche im PDF, ohne Signatur des Servers.
@@ -274,7 +287,7 @@ describe("a timestamp service (SCHREIBZEUG_TSA_URL)", () => {
         return answer(request);
       },
     });
-    const url = `http://127.0.0.1:${service.port}/tsr?key=geheimer-schluessel`;
+    const url = `http://ich:geheimes-passwort@127.0.0.1:${service.port}/tsr?key=geheimer-schluessel`;
     stamping = createServerSignature({
       identity: await identityFrom("Mit Zeitstempel"),
       timestamp: createTimestamp({ url, timeoutMs: 300, log }),
@@ -287,7 +300,11 @@ describe("a timestamp service (SCHREIBZEUG_TSA_URL)", () => {
     await withSignature(stamping, async () => {
       const contentType: (string | null)[] = [];
       answer = (request) => {
-        contentType.push(request.method, request.headers.get("content-type"));
+        contentType.push(
+          request.method,
+          request.headers.get("content-type"),
+          request.headers.get("authorization"),
+        );
         return granted(request);
       };
       const before = asked;
@@ -295,7 +312,8 @@ describe("a timestamp service (SCHREIBZEUG_TSA_URL)", () => {
       expect(asked).toBe(before);
       expect((await sign(request, 0)).status).toBe(200);
       expect(asked).toBe(before + 1);
-      expect(contentType).toEqual(["POST", "application/timestamp-query"]);
+      const basic = `Basic ${Buffer.from("ich:geheimes-passwort").toString("base64")}`;
+      expect(contentType).toEqual(["POST", "application/timestamp-query", basic]);
       const pdf = await pdfOf(request);
       expect(checkSignatures(pdf)).toMatchObject([{ intact: true, coversWholeFile: true }]);
       // id-aa-timeStampToken (1.2.840.113549.1.9.16.2.14) in /Contents.
@@ -326,10 +344,38 @@ describe("a timestamp service (SCHREIBZEUG_TSA_URL)", () => {
         await expectNothingRecorded(request, 0);
         expect(logged.at(-1)).toContain(reason);
       }
-      expect(logged.join("\n")).not.toMatch(/geheimer-schluessel|127\.0\.0\.1/);
+      expect(logged.join("\n")).not.toMatch(/geheim|127\.0\.0\.1/);
       answer = granted;
       expect((await sign(request, 0)).status).toBe(200);
     });
+  });
+});
+
+describe("the server's log", () => {
+  it("says why a PDF could not be signed, also when the timestamp does not fit into its place", async () => {
+    // 20 KB, die sich als ASN.1 lesen lassen: ein OCTET STRING. Der Platz hat 16 KB.
+    const huge = Uint8Array.from([0x04, 0x82, 0x50, 0x00, ...new Uint8Array(0x5000)]);
+    const signature = createServerSignature({
+      identity: await identityFrom("Zu groß"),
+      timestamp: async () => huge,
+      log,
+    });
+    const refused = await signature.sign(formular, { reason: "", date: new Date() });
+    expect(refused).toMatchObject({ ok: false, error: { code: "signature_does_not_fit" } });
+    expect(logged.at(-1)).toContain("signature_does_not_fit");
+  });
+
+  it("tells a refused connection from an unknown name, without the address", async () => {
+    const reasonFor = async (url: string) => {
+      expect(await createTimestamp({ url, log })(Uint8Array.from([1]))).toBeNull();
+      return logged.at(-1);
+    };
+    const closed = Bun.serve({ port: 0, fetch: () => new Response() });
+    const { port } = closed;
+    await closed.stop(true);
+    const refused = await reasonFor(`http://127.0.0.1:${port}/geheim`);
+    expect(refused).toMatch(/ConnectionRefused|ECONNREFUSED/);
+    expect(refused).not.toMatch(/geheim|127\.0\.0\.1/);
   });
 });
 

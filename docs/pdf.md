@@ -301,11 +301,12 @@ so the bytes before stay as they are and every earlier digital signature stays v
 ### The server's signature { #server-signature }
 
 After each person's signature the server signs the PDF with a certificate of its own, as a further
-incremental update (`apps/server/src/signing/server-signature.ts`): the signatures before stay
-valid, and any later change to the PDF makes a reader show the signature as invalid. The reason
-names whose signature it follows (“Nach der Unterschrift von Anna Berger”). It says that the PDF
-has not changed since; it does not say who the person was, and the certificate is the server's, not
-theirs.
+incremental update (`apps/server/src/signing/server-signature.ts`); the signatures before stay
+valid. Whoever changes signed bytes later makes the signature invalid. Something appended later, as
+a further incremental update, leaves it valid, but readers show that it no longer covers the whole
+file (`pdfsig`: “Not total document signed”; Schreibzeug: “The PDF was extended after signing”).
+The reason names whose signature it follows (“Nach der Unterschrift von Anna Berger”). It does not
+prove who the person was, and the certificate is the server's, not theirs.
 
 - **The certificate** is the PKCS#12 file the operator sets up, otherwise a self-signed one the
   server makes on its first start and keeps in its data folder
@@ -314,8 +315,10 @@ theirs.
   “Schreibzeug”.
 - **A timestamp** (RFC 3161) goes in only with `SCHREIBZEUG_TSA_URL`. Without it, the time in the
   signature is the server's own clock. The server checks what the service must have stamped, the
-  nonce and the service's signature (2.2), RSA (PKCS#1 v1.5) or ECDSA; whether its certificate can
-  be trusted is up to whoever reads the PDF.
+  nonce, the service's signature (RSA with PKCS#1 v1.5, or ECDSA) and its certificate against the one it
+  names (2.2; not one named only by SHA-1); whether that can be trusted is up to whoever reads the PDF. If
+  several people sign at the same moment, a signature set again on the other's result asks for a
+  further stamp.
 - **If the server cannot sign**, because its certificate has expired or the timestamp service does
   not answer within 10 seconds or not as it must, nothing is recorded: the person reads why, the
   dialog keeps the drawing, and the link still holds for another try. A PDF without the signature,
@@ -350,8 +353,8 @@ What the result shows and what it does not:
 - The server keeps the SHA-256 of the frozen PDF and of the signed one, and when each person
   signed. No view shows the checksums yet; the API gives the SHA-256 of each version of a file
   (`GET /files/:id/versions`), the signed file's among them. A reader learns nothing of them.
-- A reader recognizes a later change by the [server's signature](#server-signature), which then
-  shows as invalid.
+- A reader recognizes a later change by the [server's signature](#server-signature): changed bytes
+  make it invalid, and something appended is shown as not covered.
 - The name of the person is the one the owner typed in. Signed on the owner's device, nothing tells
   the owner's hand from the person's: the PDF shows a drawing, not an identity. The level is the
   simple electronic signature named above, not a qualified one.
@@ -511,7 +514,7 @@ the blobs kept from collection, and how often a link and an address may ask
 signature is being put into the PDF (the file goes into the trash, the request is cancelled or
 declined, the same link signs twice, the last two people sign at once) and migration 0006 over a
 database that already holds files; `test/server-signature.test.ts` the server's signature after each
-person's, a changed byte, a request from before it, an expired certificate and a timestamp service
+person's, a changed byte, something appended, a request from before it, an expired certificate and a timestamp service
 that fails in every way; `test/signing-identity.test.ts` where the certificate comes from, its
 file mode, the backup and a start with a wrong password;
 `packages/pdf-sign/test/ink.test.ts` puts a drawn signature into fields (positions worked out by

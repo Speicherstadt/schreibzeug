@@ -81,18 +81,15 @@ const archiveName = z.preprocess(
   z.string().trim().min(1).max(60, "SCHREIBZEUG_ARCHIVE_NAME takes at most 60 characters.").optional(),
 );
 
-/** fetch refuses an address with a name and password in it; a key in the path or query is fine. */
-const isFetchable = (value: string) => {
-  const url = URL.parse(value);
-  return url !== null && /^https?:$/.test(url.protocol) && !url.username && !url.password;
-};
+// Die Adresse kann einen Zugang enthalten (Name und Passwort, ein Schlüssel): Die Meldung wiederholt sie nie.
+const isHttpAddress = (value: string) => /^https?:$/.test(URL.parse(value)?.protocol ?? "");
 
 const tsaUrl = z.preprocess(
   unsetIfEmpty,
   z
     .string()
-    .refine(isFetchable, {
-      message: "SCHREIBZEUG_TSA_URL takes an http(s) address, without a name and password in it.",
+    .refine(isHttpAddress, {
+      message: "SCHREIBZEUG_TSA_URL takes an http(s) address such as https://tsa.example.org/tsr.",
     })
     .optional(),
 );
@@ -145,11 +142,11 @@ export type ArchiveConfig = {
   name: string | undefined;
 };
 
-/** The certificate the server signs with after each person's signature (signing/identity.ts). */
+/** Das Zertifikat, mit dem der Server nach jeder Unterschrift signiert (signing/identity.ts). */
 export type SigningConfig = {
-  /** The path of a PKCS#12 file. */
+  /** Der Pfad einer PKCS#12-Datei. */
   p12: string;
-  /** Its password, a secret; empty when the file has none. */
+  /** Ihr Passwort, ein Geheimnis; leer, wenn sie keins hat. */
   password: string;
 };
 
@@ -178,9 +175,9 @@ export type Config = {
   importOrigins: string[];
   /** Absent: saving to an archive is not offered. */
   archive: ArchiveConfig | undefined;
-  /** Absent: main.ts keeps a self-signed certificate in the data folder. */
+  /** Fehlt es, legt der Server ein selbst signiertes im Datenordner an. */
   signing: SigningConfig | undefined;
-  /** The timestamp service (RFC 3161) asked for each of the server's signatures; absent: no timestamps. */
+  /** Der Zeitstempeldienst (RFC 3161) für jede Signatur des Servers; ohne ihn kein Zeitstempel. */
   tsaUrl: string | undefined;
 };
 

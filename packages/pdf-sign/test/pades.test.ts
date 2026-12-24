@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import forge from "node-forge";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -116,6 +116,30 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
     expect(checkSignatures(await sign(anna))).toMatchObject([
       { signer: "Anna Berger", signedAt: date, intact: true, coversWholeFile: true, problem: null },
     ]);
+  });
+
+  it("still reads the signatures from before, adbe.pkcs7.detached with signing-time, here from OpenSSL", async () => {
+    // Beide Namen sind gleich lang, also bleibt /ByteRange richtig.
+    const text = latin1(await sign(anna)).replace("/ETSI.CAdES.detached", "/adbe.pkcs7.detached");
+    const pdf = Uint8Array.from(text, (char) => char.charCodeAt(0));
+    const { data, start, end } = partsOf(pdf);
+    const dir = tempDir();
+    writeFileSync(join(dir, "data"), data);
+    writeFileSync(join(dir, "anna.pem"), forge.pki.certificateToPem(anna.certificate));
+    writeFileSync(join(dir, "anna.key"), forge.pki.privateKeyToPem(anna.key));
+    const before = Math.floor(Date.now() / 1000) * 1000;
+    openssl(
+      dir,
+      ...["cms", "-sign", "-binary", "-md", "sha256", "-in", "data", "-outform", "DER", "-out", "sig.der"],
+      ...["-signer", "anna.pem", "-inkey", "anna.key"],
+    );
+    const hex = readFileSync(join(dir, "sig.der")).toString("hex");
+    pdf.set(new TextEncoder().encode(hex.padEnd(end - start - 2, "0")), start + 1);
+    const [check] = checkSignatures(pdf);
+    expect(check).toMatchObject({ signer: "Anna Berger", intact: true, coversWholeFile: true });
+    // Die Zeit kommt aus dem signierten Attribut, nicht aus /M (24.12.2026, 10:15).
+    expect(check?.signedAt?.getTime()).toBeGreaterThanOrEqual(before);
+    expect(check?.signedAt).not.toEqual(date);
   });
 
   it("does not take another certificate for the same key: the signed attribute names the right one", async () => {

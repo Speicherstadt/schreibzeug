@@ -195,7 +195,8 @@ server makes a self-signed certificate with the name “Schreibzeug” and keeps
 expire. PDF programs call its owner unknown.
 
 With a certificate of your own, PDF programs show your name; whether they trust it depends on who
-issued it. Mount the PKCS#12 file (RSA) read-only and readable by uid 1000, for example:
+issued it. The PKCS#12 file needs an RSA key and RSA certificates in its chain (others are left
+out), and a password in ASCII. Mount it read-only and readable by uid 1000, for example:
 
 ```bash
   -v /etc/schreibzeug/company.p12:/run/secrets/company.p12:ro \
@@ -211,7 +212,8 @@ issued it. Mount the PKCS#12 file (RSA) read-only and readable by uid 1000, for 
   before keep their signature.
 - **`SCHREIBZEUG_TSA_URL`** adds a timestamp by an independent service to every signature. While
   the service does not answer, no one can sign; people keep their drawing and try again. The service
-  gets a hash, never the PDF.
+  gets a hash, never the PDF. A name and password for it go into the address
+  (`https://name:password@…`); the address never appears in the log.
 
 ## Behind a reverse proxy { #behind-a-reverse-proxy }
 

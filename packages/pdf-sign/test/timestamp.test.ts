@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { checkSignatures, readIdentity, type SigningIdentity, signPdf } from "../src";
@@ -77,6 +77,32 @@ describe("a timestamp (RFC 3161)", () => {
     expect(reasonOf(Uint8Array.from([0x30, 5, 0x30, 3, 2, 1, 2]), signature, query.nonce)).toBe("status 2");
     expect(reasonOf(new TextEncoder().encode("<html>"), signature, query.nonce)).toBe("unreadable");
     expect(reasonOf(new Uint8Array(), signature, query.nonce)).toBe("unreadable");
+  });
+
+  it("rejects a token that comes with another certificate for the service's key (RFC 3161, 2.2)", () => {
+    const query = timestampQuery(signature);
+    const reply = Buffer.from(rsa.reply(query.der));
+    const certificateOf = (file: string) => {
+      openssl(rsa.dir, "x509", "-in", file, "-outform", "DER", "-out", "certificate.der");
+      return readFileSync(join(rsa.dir, "certificate.der"));
+    };
+    const own = certificateOf("tsa.pem");
+    // Dieselbe Seriennummer, derselbe Name und Schlüssel, nur eine andere Laufzeit: gleich lang.
+    const serial = openssl(rsa.dir, "x509", "-in", "tsa.pem", "-noout", "-serial").trim().split("=")[1];
+    openssl(
+      rsa.dir,
+      ...["req", "-x509", "-key", "tsa.key", "-out", "other.pem", "-days", "100", "-config", "tsa.cnf"],
+      ...["-extensions", "tsa_ext", "-set_serial", `0x${serial}`],
+    );
+    const other = certificateOf("other.pem");
+    expect(other).toHaveLength(own.length);
+    const at = reply.indexOf(own);
+    expect(at).toBeGreaterThan(0);
+    other.copy(reply, at);
+    expect(readTimestampReply(new Uint8Array(reply), signature, query.nonce)).toEqual({
+      ok: false,
+      reason: "certificate",
+    });
   });
 
   it("goes into the signature of a PDF, which stays valid and is then no larger than its place", async () => {

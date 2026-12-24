@@ -3,7 +3,8 @@ import { fail, failWith, ok, type Result } from "../result";
 
 /**
  * Die Signatur des Servers nach jeder Unterschrift einer Person (#81, Schritt 3): als inkrementelles
- * Update, frühere bleiben gültig, und jede spätere Änderung des PDFs macht sie ungültig (#106).
+ * Update, frühere bleiben gültig. Ändert jemand danach signierte Bytes, ist sie ungültig (#106); hängt
+ * jemand etwas an, bleibt sie gültig, deckt aber nicht mehr die ganze Datei ab, und Leser zeigen das.
  *
  * Kann der Server nicht signieren, gibt es kein PDF, sondern einen Grund: Die Unterschrift ist dann
  * nicht festgehalten, die Person sieht das und kann es mit demselben Link noch einmal versuchen. Ein
@@ -44,7 +45,10 @@ export const createServerSignature = ({ identity, timestamp, log }: ServerSignat
     }
     const signed = await signPdf(pdf, identity, details);
     if (signed.ok) return signed;
-    return failWith(signed.code === "no_timestamp" ? "upstream_failed" : "invalid", {
+    const noTimestamp = signed.code === "no_timestamp";
+    // Warum es keinen Zeitstempel gab, steht schon im Protokoll (timestamp.ts).
+    if (!noTimestamp) log(`[signing] Not signed: ${signed.code}`);
+    return failWith(noTimestamp ? "upstream_failed" : "invalid", {
       message: signed.error,
       code: signed.code,
     });

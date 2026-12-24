@@ -25,7 +25,7 @@ import { bindSignInSession, openSockets } from "./sockets";
 export type AppDeps = FilesDeps & {
   auth: Auth;
   dataDir: string;
-  /** Signs a PDF after each person's signature (signing/server-signature.ts). */
+  /** Signiert ein PDF nach jeder Unterschrift einer Person (signing/server-signature.ts). */
   serverSignature: ServerSignature;
   /** What the web app needs to know before signing in (sign-in through Kontext, the frame). */
   info?: ServerInfo;

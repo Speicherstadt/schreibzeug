@@ -14,7 +14,7 @@ import {
   toDer,
 } from "./asn1";
 import { fromBinary, toBinary } from "./bytes";
-import { readSignedData, type SignerInfo, sha256Algorithm } from "./cms";
+import { namesOtherCertificate, readSignedData, type SignerInfo, sha256Algorithm } from "./cms";
 
 /**
  * Zeitstempel nach RFC 3161: die Anfrage an den Dienst und die Prüfung seiner Antwort. Das Holen über
@@ -86,6 +86,7 @@ const checkReply = (reply: Uint8Array, signature: Uint8Array, nonce: string): Ti
     .find((field) => !isTagged(field, 0) && field.type === forge.asn1.Type.INTEGER);
   if (!answered || forge.util.bytesToHex(content(answered)) !== nonce) return refused("nonce");
   if (!isSigned(tstInfo, signer)) return refused("signature");
+  if (namesOtherCertificate(signer)) return refused("certificate");
   return { ok: true, value: fromBinary(toDer(token)) };
 };
 
@@ -97,7 +98,8 @@ const imprintWithoutParameters = (algorithm: Asn1, hash: Asn1): Asn1 =>
 
 /**
  * Prüft die Antwort (TimeStampResp, 2.4.2), wie es die anfragende Seite muss (2.2): Status, was
- * gestempelt ist, die Nonce und die Signatur des Dienstes. Nicht geprüft wird, ob man dem Zertifikat
+ * gestempelt ist, die Nonce, die Signatur des Dienstes und ob sein Zertifikat das ist, das er signiert
+ * nennt; nennt er es nur mit SHA-1 (ESSCertID, vor RFC 5816), bleibt das offen. Nicht geprüft wird, ob man dem Zertifikat
  * trauen kann; das entscheidet, wer das PDF liest. Gibt das TimeStampToken als DER.
  */
 export const readTimestampReply = (

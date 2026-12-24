@@ -32,7 +32,7 @@ const loadConfigured = async ({ p12, password }: SigningConfig): Promise<Loaded>
     ok: false,
     error:
       read.code === "wrong_password"
-        ? "SCHREIBZEUG_SIGNING_PASSWORD does not open the file SCHREIBZEUG_SIGNING_P12 names."
+        ? "SCHREIBZEUG_SIGNING_PASSWORD does not open the file SCHREIBZEUG_SIGNING_P12 names. Characters beyond ASCII can fail even in the right password; export the file again with another one."
         : `SCHREIBZEUG_SIGNING_P12 has to be a PKCS#12 file with an RSA key and its certificate (${read.code}).`,
   };
 };

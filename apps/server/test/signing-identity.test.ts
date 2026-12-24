@@ -137,6 +137,7 @@ describe("the settings for signing", () => {
     expect(
       readConfig({ SCHREIBZEUG_SIGNING_P12: "", SCHREIBZEUG_SIGNING_PASSWORD: "", SCHREIBZEUG_TSA_URL: "" }),
     ).toMatchObject({ ok: true, value: { signing: undefined, tsaUrl: undefined } });
+    expect(readConfig({ SCHREIBZEUG_TSA_URL: "https://ich:geheim@tsa.example.org" }).ok).toBe(true);
     // Eine Datei ohne Passwort gibt es; ein Passwort ohne Datei ist halb eingerichtet.
     expect(readConfig({ SCHREIBZEUG_SIGNING_P12: "firma.p12" })).toMatchObject({
       ok: true,
@@ -144,15 +145,11 @@ describe("the settings for signing", () => {
     });
   });
 
-  it("refuses a password without a file and an address fetch would refuse, never naming the value", () => {
+  it("refuses a password without a file and an address that is not http(s), never naming the value", () => {
     const half = readConfig({ SCHREIBZEUG_SIGNING_PASSWORD: PASSWORD });
     expect(half.ok ? "" : half.error).toContain("SCHREIBZEUG_SIGNING_P12");
     expect(half.ok ? "" : half.error).not.toContain(PASSWORD);
-    for (const wrong of [
-      "timestamp.example.org",
-      "ftp://tsa.example.org",
-      "https://ich:geheim@tsa.example.org",
-    ]) {
+    for (const wrong of ["timestamp.example.org/geheim", "ftp://ich:geheim@tsa.example.org"]) {
       const config = readConfig({ SCHREIBZEUG_TSA_URL: wrong });
       expect(config.ok ? "" : config.error).toContain("SCHREIBZEUG_TSA_URL");
       expect(config.ok ? "" : config.error).not.toContain("geheim");
