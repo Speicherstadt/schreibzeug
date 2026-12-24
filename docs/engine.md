@@ -637,7 +637,7 @@ two ways (`apps/web/src/editor/print-pages.ts`):
 
 Ctrl+P is another key the engine leaves to its interface; it goes to the same place as
 Ctrl+F (`onShortcut`), as does Ctrl+S, which saves through the app (the engine's own `asc_Save` would
-talk to the Document Server). The document's images go along as `media/`, as described below.
+talk to the Document Server) and does nothing in a file that is view-only or whose engine failed. The document's images go along as `media/`, as described below.
 
 ## Images { #images }
 
