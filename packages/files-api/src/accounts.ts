@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { prefersEnglish } from "./errors";
 
 /**
  * Was ein Konto auf dem Server darf: „admin“ verwaltet die Konten (sperren, Rolle, Link zum
@@ -33,6 +34,45 @@ export const setAccountRoleSchema = z.object({ role: accountRoleSchema });
 export const setAccountLockSchema = z.object({ locked: z.boolean() });
 
 /**
+ * Was zu einem Konto gehört (`GET /api/admin/accounts/:id/contents`): Der Dialog nennt es, bevor ein
+ * Admin das Konto löscht.
+ */
+export const accountContentsSchema = z.object({
+  /** Dateien, der Papierkorb eingeschlossen. */
+  files: z.number().int().nonnegative(),
+  /** Davon die, in denen auch andere gespeichert haben: Beim Löschen verlieren sie ihre Arbeit mit. */
+  withOthers: z.number().int().nonnegative(),
+  signatureRequests: z.number().int().nonnegative(),
+  /** Davon offen: Jemand könnte noch unterschreiben. */
+  openSignatureRequests: z.number().int().nonnegative(),
+});
+
+/**
+ * Ein Konto löschen (`POST /api/admin/accounts/:id/delete`), und wohin mit seinen Dateien: an ein
+ * anderes Konto, oder endgültig weg. Dann sagt `seen`, was der Dialog genannt hat; ist es inzwischen
+ * anders, löscht der Server nichts.
+ */
+export const deleteAccountSchema = z.object({
+  files: z.discriminatedUnion("action", [
+    z.object({ action: z.literal("transfer"), to: z.string().min(1).max(64) }),
+    z.object({ action: z.literal("delete"), seen: accountContentsSchema }),
+  ]),
+});
+
+/**
+ * Der Ordner, in dem die Dateien eines gelöschten Kontos beim neuen Eigentümer liegen, in der Sprache
+ * wie `copyMarkOf` (errors.ts). Ein Kontoname darf enthalten, was ein Ordnername nicht darf
+ * (schemas.ts nodeNameSchema).
+ */
+export const transferFolderName = (person: string, acceptLanguage: string | undefined): string => {
+  const name = person
+    .replace(/[^\p{L}\p{M}\p{N} .,'()&@+_-]/gu, "-")
+    .slice(0, 100)
+    .trim();
+  return prefersEnglish(acceptLanguage) ? `Files of ${name}` : `Dateien von ${name}`;
+};
+
+/**
  * Ein Link zum Zurücksetzen des Passworts, den der Admin selbst weitergibt: das Token für
  * `/reset/<token>` in der App, einmal gültig bis `expiresAt`.
  */
@@ -44,4 +84,6 @@ export const resetLinkSchema = z.object({
 export type AccountRole = z.infer<typeof accountRoleSchema>;
 export type Me = z.infer<typeof meSchema>;
 export type ManagedAccount = z.infer<typeof managedAccountSchema>;
+export type AccountContents = z.infer<typeof accountContentsSchema>;
+export type DeleteAccount = z.infer<typeof deleteAccountSchema>;
 export type ResetLink = z.infer<typeof resetLinkSchema>;
