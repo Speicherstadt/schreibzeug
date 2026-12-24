@@ -93,12 +93,6 @@ export interface PdfDocument {
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
    */
   activeForm: { IsInForm(): boolean; GetType(): number } | null;
-  /**
-   * Was auf den Seiten ausgewählt ist (pdf/src/GraphicObjects.js); `IsForm` haben Felder,
-   * Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
-   * drawings/drawingPrototype.js).
-   */
-  GetController(): { selectedObjects: Array<{ IsForm(): boolean }> };
   AddAnnotByProps(props: Record<string, unknown>): PdfAnnotation;
   GetPagesCount(): number;
   /**
@@ -112,6 +106,12 @@ export interface PdfDocument {
   MergePagesBinary(position: number, pdf: Uint8Array): void;
   /** These pages, from 0, as a PDF of their own with the changes made to them; base64 unless false. */
   GetPagesBinary(pages: number[], base64: false): Uint8Array;
+  /**
+   * Was auf den Seiten ausgewählt ist (pdf/src/GraphicObjects.js); `IsForm` haben Felder,
+   * Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
+   * drawings/drawingPrototype.js).
+   */
+  GetController(): { selectedObjects: Array<{ IsForm(): boolean }> };
 }
 
 /** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
