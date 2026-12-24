@@ -244,8 +244,8 @@ files that stay, transferred or other people's, say “Deleted account”
 [backup](installation.md#backups), and backups made before still hold everything.
 
 Without a network, deleting fails at once, and the app does not send the request later on its own. If no
-answer comes back, the account may be gone all the same; the message says so, and reloading the page shows
-it.
+answer comes back, or a proxy answers in the server's place (HTTP 502 to 504), the account may be gone all the
+same; the message says so, and reloading the page shows it.
 
 Deleting does not keep the person out. Whoever signs in through Kontext again, or for whom Kontext
 sends a token, gets a new account: empty, not admin, and with none of the old shares, only what is shared
