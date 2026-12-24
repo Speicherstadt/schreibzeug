@@ -397,3 +397,47 @@ for (const [mode, act] of [
     await page.locator("form").getByRole("button", { name: act, exact: true }).click();
     await expect(page.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 3_000 });
   });
+
+/** Abmelden steht am Desktop unten in der Seitenleiste, am Handy im Menü hinter den Initialen. */
+const SIGN_OUT = [
+  { where: "on a desktop", width: 1280, open: async (_page: Page) => {}, role: "button" },
+  {
+    where: "on a phone",
+    width: 360,
+    open: (page: Page) => page.getByRole("button", { name: /, Konto$/ }).click(),
+    role: "menuitem",
+  },
+] as const;
+
+for (const { where, width, open, role } of SIGN_OUT)
+  test(`signing out that fails says so ${where}, and the session stays`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 740 });
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    const signOut = async () => {
+      await open(page);
+      await page.getByRole(role, { name: "Abmelden" }).click();
+    };
+    const alert = page.getByRole("alert");
+    await goOffline(page);
+    await signOut();
+    await expect(alert).toHaveText(`Nicht abgemeldet: ${UNREACHABLE}`, { timeout: 3_000 });
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const sent = writesTo(page, /\/sign-out$/);
+    await page.context().setOffline(false);
+    await page.waitForFunction(() => navigator.onLine);
+    await page.waitForTimeout(2_000);
+    expect(sent).toEqual([]);
+
+    // Auch wenn der Server antwortet, aber gestört ist.
+    await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500, json: {} }));
+    await signOut();
+    await expect(alert).toHaveText(
+      "Nicht abgemeldet: Das hat nicht geklappt. Bitte versuche es noch einmal.",
+    );
+    await page.unroute("**/api/auth/sign-out");
+    await signOut();
+    await expect(page).toHaveURL(/\/login/);
+    await expect(alert).toHaveCount(0);
+  });
