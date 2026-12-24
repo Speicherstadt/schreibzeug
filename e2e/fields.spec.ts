@@ -67,6 +67,9 @@ for (const scheme of ["light", "dark"] as const) {
 test("fields are 44 px high on a phone", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signUp(page, credentialsFor(testInfo));
+  await page.goto("/settings");
+  // Unter 16 px zoomt Safari auf dem iPhone beim Antippen in die Seite.
+  await expect(page.getByLabel("Aktuelles Passwort")).toHaveCSS("font-size", "16px");
   for (const open of [openShareDialog, (at: Page) => at.goto("/settings")]) {
     await open(page);
     await expect.poll(async () => (await fieldsOf(page)).length).toBeGreaterThan(3);
