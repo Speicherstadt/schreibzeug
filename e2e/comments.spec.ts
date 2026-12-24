@@ -94,3 +94,71 @@ test("comments on a cell, answers it and keeps it in the .xlsx", async ({ page }
   expect(parts).toContain("Preis von 2025?");
   expect(parts).toContain("Ja, noch alt");
 });
+
+for (const { name, menu, entry, goToLabel, position, here } of [
+  {
+    name: "vortrag.pptx",
+    menu: "Einfügen",
+    entry: "Kommentar",
+    goToLabel: "Zur Folie",
+    position: "slide-position",
+    here: "Folie 1 von 3",
+  },
+  {
+    name: "formular.pdf",
+    menu: "Kommentieren",
+    entry: "Notiz",
+    goToLabel: "Zur Seite",
+    position: "pdf-position",
+    here: "Seite 1 von 2",
+  },
+])
+  test(`leads from a comment to its place in ${name}, also only to look at`, async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, join(import.meta.dirname, "../test-files", name), name);
+    await openDocument(page, name, errors);
+    const fileId = openFileId(page);
+    const frame = page.getByTestId("engine-frame");
+    const card = page.getByRole("article", { name: "Kommentar von Anna Berger" });
+    const goTo = card.getByRole("button", { name: goToLabel, exact: true });
+    const moveAway = async () => {
+      await frame.hover({ position: { x: 400, y: 300 } });
+      await expect(async () => {
+        for (const _ of Array(10)) await page.mouse.wheel(0, 100);
+        await expect(page.getByTestId(position)).not.toHaveText(here, { timeout: 500 });
+      }).toPass();
+    };
+
+    await page.getByRole("menubar").getByRole("menuitem", { name: menu, exact: true }).click();
+    await page.getByRole("menuitem", { name: entry, exact: true }).click();
+    await page.getByRole("complementary").getByRole("textbox").fill("Hier");
+    await page.keyboard.press("Control+Enter");
+    await expect(card).toContainText("Hier");
+    await expect(page.getByTestId(position)).toHaveText(here);
+
+    await moveAway();
+    await goTo.click();
+    await expect(page.getByTestId(position)).toHaveText(here);
+    await moveAway();
+    await goTo.press("Enter");
+    await expect(page.getByTestId(position)).toHaveText(here);
+    await save(page);
+
+    // Eine ältere Version öffnet nur zum Ansehen; dafür kommt eine neuere darüber.
+    const versions = await page.request.get(`/api/files/${fileId}/versions`);
+    const commented = Math.max(
+      ...((await versions.json()) as { number: number }[]).map(({ number }) => number),
+    );
+    const first = await page.request.get(`/api/files/${fileId}/content?version=1`);
+    await page.goto("about:blank");
+    const stored = await page.request.put(`/api/files/${fileId}/content`, { data: await first.body() });
+    expect(stored.ok()).toBe(true);
+    await page.goto(`/edit/${fileId}?version=${commented}`);
+    await expect(page.getByTestId("editor-status")).toHaveText("Nur ansehen");
+    await page.getByRole("button", { name: "Kommentare", exact: true }).click();
+    await moveAway();
+    await goTo.click();
+    await expect(page.getByTestId(position)).toHaveText(here);
+    expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+  });
