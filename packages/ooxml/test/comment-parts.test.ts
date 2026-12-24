@@ -47,8 +47,22 @@ describe("relateComments", () => {
       pack({ "word/header1.xml": MARK, "word/comments.xml": "<w:comments/>", ...rels }),
     );
     expect(read(docx, "word/_rels/header1.xml.rels")).toMatch(
-      /^<\?xml .*Target="comments\.xml".*<\/Relationships>$/,
+      /^<\?xml [^>]*><Relationships [^<>]*><Relationship [^<>]* Target="comments\.xml"\/><\/Relationships>$/,
     );
+  });
+
+  it("relates every part with a comment, not only the first", () => {
+    const parts = ["header1", "header2", "header3", "footer1", "footnotes", "endnotes"];
+    const docx = relateComments(
+      pack({
+        ...Object.fromEntries(parts.map((part) => [`word/${part}.xml`, MARK])),
+        "word/comments.xml": "<w:comments/>",
+      }),
+    );
+    const related = parts.filter((part) =>
+      read(docx, `word/_rels/${part}.xml.rels`).includes('Target="comments.xml"'),
+    );
+    expect(related).toEqual(parts);
   });
 
   it.each<[string, Record<string, string>]>([
