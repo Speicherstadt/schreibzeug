@@ -1,0 +1,132 @@
+import { readFile } from "node:fs/promises";
+import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
+import {
+  collectErrors,
+  expectEditorReady,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  row,
+  rowAction,
+  upload,
+} from "./app";
+import { E2E_ARCHIVE_NAME } from "./archive";
+import { callTool, writeToken } from "./mcp";
+
+/** Lange Namen ohne Leerstelle in Dialogen, und die Zeilen im Dialog „Versionen“ (#388, ui/dialog.tsx). */
+
+const LONG = `${"Rahmenvertrag_Wartung_".repeat(9)}.docx`;
+
+/** Eine Datei mit drei Versionen: Nummer 1 wird behalten, 3 ist die aktuelle. */
+const uploadVersions = async (page: Page, testInfo: TestInfo, name: string) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  const id = await row(page, "hello.docx").getAttribute("data-id");
+  const renamed = await page.request.patch(`/api/nodes/${id}`, { data: { name } });
+  expect(renamed.ok(), await renamed.text()).toBe(true);
+  for (let version = 2; version <= 3; version += 1) {
+    const data = await readFile("test-files/hello.docx");
+    expect((await page.request.put(`/api/files/${id}/content`, { data })).ok()).toBe(true);
+  }
+  await page.reload();
+};
+
+/** Wie weit der Dialog oder eine Liste darin breiter ist als ihr Platz. */
+const overflow = (dialog: Locator) =>
+  dialog.evaluate((element) =>
+    Math.max(
+      ...[element, ...element.querySelectorAll("ol, ul")].map((box) => box.scrollWidth - box.clientWidth),
+    ),
+  );
+
+for (const width of [360, 320])
+  test(`no dialog of the file list scrolls sideways for a long name (${width} px)`, async ({
+    page,
+  }, testInfo) => {
+    await uploadVersions(page, testInfo, LONG);
+    await page.setViewportSize({ width, height: 740 });
+    for (const action of ["Umbenennen", "Verschieben", "Versionen"]) {
+      await rowAction(page, LONG, action);
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("heading")).toBeVisible();
+      if (action === "Versionen") await expect(page.locator('[data-version="1"]')).toBeVisible();
+      expect.soft(await overflow(dialog), action).toBe(0);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
+  });
+
+for (const width of [360, 320])
+  test(`in the list of versions no text runs under a button (${width} px)`, async ({ page }, testInfo) => {
+    await uploadVersions(page, testInfo, "hello.docx");
+    await page.setViewportSize({ width, height: 740 });
+    await rowAction(page, "hello.docx", "Versionen");
+    await page.getByRole("button", { name: "Version 1 behalten" }).click();
+    await expect(page.locator('[data-version="1"]')).toContainText("behalten");
+    for (const number of [1, 2, 3]) {
+      const covered = await page.locator(`[data-version="${number}"]`).evaluate((item) => {
+        const controls = [...item.querySelectorAll("a, button")].map((each) => each.getBoundingClientRect());
+        return [...item.querySelectorAll("span.whitespace-nowrap")]
+          .filter((text) => {
+            const box = text.getBoundingClientRect();
+            return controls.some(
+              (each) =>
+                box.left < each.right &&
+                each.left < box.right &&
+                box.top < each.bottom &&
+                each.top < box.bottom,
+            );
+          })
+          .map((text) => text.textContent);
+      });
+      expect.soft(covered, `Version ${number}`).toEqual([]);
+    }
+  });
+
+test("the dialog after saving to the archive names a long file without scrolling sideways", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await uploadVersions(page, testInfo, LONG);
+  await openDocument(page, LONG, errors);
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+  await page.getByRole("menuitem", { name: `In ${E2E_ARCHIVE_NAME} ablegen …` }).click();
+  const dialog = page.getByRole("dialog", { name: `In ${E2E_ARCHIVE_NAME} ablegen` });
+  await dialog.getByRole("button", { name: "Ablegen", exact: true }).click();
+  await expect(dialog.getByText("Im Archiv abgelegt.")).toBeVisible({ timeout: 60_000 });
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(await overflow(dialog)).toBe(0);
+});
+
+test("the question whether Claude may edit a file with a long name does not scroll sideways", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await uploadVersions(page, testInfo, LONG);
+  await openDocument(page, LONG, errors);
+  await expectEditorReady(page, errors);
+  const token = await writeToken(page.request);
+  const asked = callTool(page.request, token, "replace_text", {
+    id: openFileId(page),
+    search: "Schreibzeug",
+    replace: "Claude",
+  });
+  const dialog = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(await overflow(dialog)).toBe(0);
+  await dialog.getByRole("button", { name: "Ablehnen" }).click();
+  await asked;
+});
+
+test("on a phone the buttons in the list of versions are a finger's size", async ({ page }, testInfo) => {
+  await uploadVersions(page, testInfo, "hello.docx");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await rowAction(page, "hello.docx", "Versionen");
+  await expect(page.locator('[data-version="1"]')).toBeVisible();
+  for (const control of await page.locator("[data-version]").locator("a, button").all()) {
+    const box = await control.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+  }
+});
