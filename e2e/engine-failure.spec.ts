@@ -291,6 +291,8 @@ test("a dialog for editing makes way for the notice, and a comment begun stays t
   await expect(notice(page)).toBeVisible();
   await expect(draft).toHaveValue("Mein langer Kommentar");
   await expect(draft).toHaveAttribute("readonly");
+  await draft.press("Control+Enter");
+  await expect(draft).toHaveValue("Mein langer Kommentar");
   await expect(page.getByRole("button", { name: "Kommentieren", exact: true })).toBeDisabled();
 });
 

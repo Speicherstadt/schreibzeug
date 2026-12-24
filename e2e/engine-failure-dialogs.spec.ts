@@ -5,8 +5,9 @@ import { makeP12 } from "@schreibzeug/pdf-sign/testing";
 import { collectErrors, openDocument, openFileId, openOwnFolder, storedXml, upload } from "./app";
 import { E2E_ARCHIVE_NAME } from "./archive";
 import { paragraphTexts } from "./docx";
-import { countSaves, expectFailed, failEngine } from "./engine-failure";
+import { countSaves, expectFailed, failEngine, notice } from "./engine-failure";
 import { callTool, writeToken } from "./mcp";
+import { goTo } from "./sheet";
 import { openRequests } from "./signing";
 
 /**
@@ -14,7 +15,7 @@ import { openRequests } from "./signing";
  * oder ablegen (docs/engine.md, „When the engine fails“).
  */
 
-const open = async (page: Page, testInfo: TestInfo, name: "hello.docx" | "formular.pdf") => {
+const open = async (page: Page, testInfo: TestInfo, name: "hello.docx" | "formular.pdf" | "umsatz.xlsx") => {
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   await upload(page, join(import.meta.dirname, "../test-files", name), name);
@@ -88,3 +89,27 @@ test("an assistant's job that waits for the person's consent changes nothing", a
   expect(saves).toEqual([]);
   expect(paragraphTexts(await storedXml(page, id))[0]).toBe("Hallo Schreibzeug");
 });
+
+const pick = async (page: Page, menu: string, entry: string) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name: menu, exact: true }).click();
+  await page.getByRole("menuitem", { name: entry, exact: true }).click();
+};
+
+for (const { file, menu, entry, title } of [
+  { file: "hello.docx", menu: "Einfügen", entry: "Tabelle …", title: "Tabelle einfügen" },
+  { file: "umsatz.xlsx", menu: "Einfügen", entry: "Pivot-Tabelle …", title: "Pivot-Tabelle einfügen" },
+  { file: "umsatz.xlsx", menu: "Daten", entry: "Dropdown-Liste …", title: "Dropdown-Liste" },
+  { file: "formular.pdf", menu: "Kommentieren", entry: "Unterschreiben …", title: "Unterschreiben" },
+] as const) {
+  test(`the dialog „${title}“ makes way for the notice`, async ({ page }, testInfo) => {
+    await open(page, testInfo, file);
+    if (file === "umsatz.xlsx") await goTo(page, "B3");
+    await pick(page, menu, entry);
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog).toBeVisible();
+    await failEngine(page);
+    await editorFailed(page);
+    await expect(dialog).toHaveCount(0);
+    await expect(notice(page)).toBeVisible();
+  });
+}

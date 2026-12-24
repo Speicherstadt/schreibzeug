@@ -34,6 +34,14 @@ describe("EngineFailedNotice", () => {
     expect(alerts()).toHaveLength(1);
   });
 
+  it("makes one copy however often it is pressed", async () => {
+    const onDownload = vi.fn(() => new Promise<void>(() => {}));
+    await show(onDownload);
+    await click("Kopie herunterladen");
+    await click("Kopie herunterladen");
+    expect(onDownload).toHaveBeenCalledTimes(1);
+  });
+
   it("opens the file again on „Neu laden“ only", async () => {
     const onReopen = vi.fn();
     await show(() => {}, onReopen);
