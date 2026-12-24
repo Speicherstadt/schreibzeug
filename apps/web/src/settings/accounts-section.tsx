@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useUser } from "../account/context";
+import { useSignOut } from "../account/use-sign-out";
 import { accountKeys } from "../api/accounts";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
@@ -11,9 +12,12 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { CopyLine } from "../ui/copy-line";
+import { useFocusLater } from "../ui/use-focus-later";
 import { type AccountAction, AccountRow } from "./account-row";
+import { DeleteAccountDialog, type DeletePlan, planFor } from "./delete-account-dialog";
 
-type Chosen = { entry: ManagedAccount; action: AccountAction };
+/** Was gleich oder nach einer Rückfrage läuft; das Löschen fragt in einem eigenen Dialog. */
+type Chosen = { entry: ManagedAccount; action: Exclude<AccountAction, { kind: "delete" }> };
 
 const doneText = ({ entry: { name }, action }: Chosen): string => {
   if (action.kind === "lock")
@@ -79,9 +83,16 @@ const LinkBox = ({ name, link, onClose }: { name: string; link: ResetLink; onClo
 const activeAdmins = (list: ManagedAccount[]): number =>
   list.filter((entry) => entry.role === "admin" && !entry.locked).length;
 
+const Failure = ({ error }: { error: Error | null }) =>
+  error && (
+    <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+      {messageOf(error)}
+    </p>
+  );
+
 /**
- * Die Konten des Servers, nur für Admins (#153): sperren und entsperren, die Admin-Rolle weitergeben,
- * einen Link zum Zurücksetzen des Passworts erzeugen, den der Admin selbst weitergibt.
+ * Die Konten des Servers, nur für Admins (#153): sperren und entsperren, löschen, die Admin-Rolle
+ * weitergeben, einen Link zum Zurücksetzen des Passworts erzeugen, den der Admin selbst weitergibt.
  */
 export const AccountsSection = () => {
   const { accounts } = useFiles();
@@ -93,6 +104,13 @@ export const AccountsSection = () => {
   const section = useRef<HTMLElement>(null);
   const [link, setLink] = useState<{ name: string; email: string; link: ResetLink } | null>(null);
   const [asking, setAsking] = useState<Chosen | null>(null);
+  const [deleting, setDeleting] = useState<DeletePlan | null>(null);
+  const signOut = useSignOut();
+  const focusLater = useFocusLater();
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: accountKeys.all });
+    void queryClient.invalidateQueries({ queryKey: accountKeys.me });
+  };
   const run = useMutation({
     mutationFn: async ({ entry, action }: Chosen) => {
       if (action.kind === "lock") return accounts.setLocked(entry.id, action.locked);
@@ -101,11 +119,17 @@ export const AccountsSection = () => {
     },
     onMutate: () => setSaid(""),
     onSuccess: (_value, chosen) => setSaid(doneText(chosen)),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: accountKeys.all });
-      void queryClient.invalidateQueries({ queryKey: accountKeys.me });
-    },
+    onSettled: refresh,
   });
+  const deleted = ({ id, name }: ManagedAccount) => {
+    // Das eigene Konto gibt es nicht mehr: Abmelden räumt das Cookie weg und führt zur Anmeldung.
+    if (id === me.id) return void signOut();
+    // Die Zeile geht mit der Liste; der Fokus bliebe sonst im Nichts.
+    focusLater(() => section.current);
+    setDeleting(null);
+    setSaid(m.accounts_section_deleted_done({ name }));
+    refresh();
+  };
   /** Der Fokus geht zurück an das Menü der Zeile, aus dem der Link kam, nicht an die Seite. */
   const closeLink = (email: string) => {
     section.current
@@ -113,11 +137,20 @@ export const AccountsSection = () => {
       ?.focus();
     setLink(null);
   };
-  const act = (chosen: Chosen) =>
-    confirmationOf(chosen, chosen.entry.id === me.id) ? setAsking(chosen) : run.mutate(chosen);
+  const act = (entry: ManagedAccount, action: AccountAction) => {
+    if (action.kind === "delete") return setDeleting(planFor(entry));
+    const chosen = { entry, action };
+    if (confirmationOf(chosen, entry.id === me.id)) setAsking(chosen);
+    else run.mutate(chosen);
+  };
   const admins = activeAdmins(list.data ?? []);
   return (
-    <section ref={section} aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section
+      ref={section}
+      tabIndex={-1}
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3 outline-none"
+    >
       <div className="flex flex-col gap-1">
         <h2 id={headingId} className="m-0 text-base font-semibold">
           {m.accounts_section_title()}
@@ -127,16 +160,8 @@ export const AccountsSection = () => {
       <p role="status" className="m-0 text-sm">
         {said}
       </p>
-      {run.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {messageOf(run.error)}
-        </p>
-      )}
-      {list.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {messageOf(list.error)}
-        </p>
-      )}
+      <Failure error={run.error} />
+      <Failure error={list.error} />
       {link && <LinkBox name={link.name} link={link.link} onClose={() => closeLink(link.email)} />}
       {list.isPending && (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_loading()}</p>
@@ -151,7 +176,7 @@ export const AccountsSection = () => {
                 key={entry.id}
                 entry={entry}
                 state={{ self, lastAdmin, busy: run.isPending }}
-                act={(action) => act({ entry, action })}
+                act={(action) => act(entry, action)}
               />
             );
           })}
@@ -164,6 +189,13 @@ export const AccountsSection = () => {
           if (asking) run.mutate(asking);
           setAsking(null);
         }}
+      />
+      <DeleteAccountDialog
+        plan={deleting}
+        recipients={(list.data ?? []).filter(({ id, locked }) => id !== deleting?.entry.id && !locked)}
+        self={deleting?.entry.id === me.id}
+        onChange={setDeleting}
+        onDeleted={deleted}
       />
     </section>
   );

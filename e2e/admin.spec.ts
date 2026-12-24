@@ -1,22 +1,12 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { credentialsFor, signIn, signUp } from "./app";
 import { violations } from "./axe";
-import { runSql } from "./database";
+import { accountRow, choose, makeAdmin } from "./managed-accounts";
 
 /**
  * Konten verwalten (#153, docs/accounts.md „Managing accounts“): Ein Admin sperrt und entsperrt,
  * gibt die Rolle weiter und erzeugt einen Link zum Zurücksetzen, den die Person einmal benutzt.
  */
-
-/** Macht das Konto zum Admin; im E2E-Lauf ist das erste Konto irgendein Test. */
-const makeAdmin = (email: string) =>
-  runSql([
-    {
-      sql: `insert into account_status (user_id, role) select id, 'admin' from user where email = ?
-            on conflict (user_id) do update set role = 'admin'`,
-      params: [email],
-    },
-  ]);
 
 /** Eine zweite Person in einem eigenen Browser, angemeldet. */
 const otherPerson = async (browser: Browser, email: string, name: string) => {
@@ -24,16 +14,6 @@ const otherPerson = async (browser: Browser, email: string, name: string) => {
   const page = await context.newPage();
   await signUp(page, { name, email, password: "geheim-genug" });
   return { context, page };
-};
-
-const accountRow = (page: Page, email: string) =>
-  page.getByRole("region", { name: "Konten" }).locator(`li[data-account="${email}"]`);
-
-const choose = async (page: Page, email: string, action: string) => {
-  await accountRow(page, email)
-    .getByRole("button", { name: /^Aktionen für/ })
-    .click();
-  await page.getByRole("menuitem", { name: action }).click();
 };
 
 test("an admin locks and unlocks an account and passes on the role", async ({ page, browser }, testInfo) => {
