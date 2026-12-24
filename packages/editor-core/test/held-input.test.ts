@@ -60,7 +60,6 @@ const engineOf = (
     getFocusElement: () => field,
     asc_enterText: (codes: number[]) => log.push(`Text ${textOf(codes)}`),
     Copy: () => Boolean(log.push("Kopieren")),
-    Cut: () => Boolean(log.push("Ausschneiden")),
     asc_findText: () => log.push("Suchen"),
     asc_replaceText: () => Boolean(log.push("Ersetzen")),
     asc_endFindText: () => {
@@ -260,10 +259,9 @@ describe("holdInput", () => {
     engine.press("c", "", { ctrlKey: true });
     expect(engine.log).toEqual(["Strg+c"]);
     engine.press("a", "a");
-    engine.press("c", "", { ctrlKey: true });
-    engine.press("x", "", { metaKey: true });
+    engine.press("c", "", { metaKey: true });
     await engine.answer();
-    expect(engine.log).toEqual(["Strg+c", "a", "Text a", "Kopieren", "Ausschneiden"]);
+    expect(engine.log).toEqual(["Strg+c", "a", "Text a", "Kopieren"]);
   });
 
   it("takes Strg+Alt+V for the shortcut it is, not for a paste", async () => {
@@ -494,23 +492,47 @@ describe("holdInput", () => {
     expect(engine.log).toEqual(["Enter", "1", "Text 1"]);
   });
 
-  it("knows Strg+Einfg and Umschalt+Entf as copy and cut", async () => {
+  it("knows Strg+Einfg as copy", async () => {
     engine.askRelay();
     engine.press("Insert", "", { ctrlKey: true });
     expect(engine.log).toEqual(["Strg+Insert"]);
-    engine.press("Delete", "", { shiftKey: true });
+    engine.press("a", "a");
     engine.press("Insert", "", { ctrlKey: true });
     await engine.answer();
-    expect(engine.log).toEqual(["Strg+Insert", "Ausschneiden", "Kopieren"]);
+    expect(engine.log).toEqual(["Strg+Insert", "a", "Text a", "Kopieren"]);
   });
 
-  it("cuts nothing when the browser would refuse the clipboard", async () => {
-    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  it("drops cutting and pasting, whichever keys or menu they come from", async () => {
+    const reached: string[] = [];
+    for (const name of ["cut", "paste"]) engine.field.addEventListener(name, () => reached.push(name));
     await engine.setBusy(true);
-    engine.press("x", "", { ctrlKey: true });
+    engine.press("a", "a");
+    const keys = [
+      engine.press("x", "", { ctrlKey: true }),
+      engine.press("v", "", { metaKey: true }),
+      engine.press("Delete", "", { shiftKey: true }),
+      engine.press("Insert", "", { shiftKey: true }),
+      engine.press("м", "", { ctrlKey: true, code: "KeyV", keyCode: 86 }),
+    ];
+    // Verhindert, sonst machte der Browser ein `cut` oder `paste` daraus.
+    expect(keys.map((event) => event.defaultPrevented)).toEqual(keys.map(() => true));
+    // Aus dem Menü des Browsers kommen sie ohne Taste.
+    for (const name of ["cut", "paste"]) {
+      const event = new Event(name, { bubbles: true, cancelable: true });
+      engine.field.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    }
+    engine.press("b", "b");
     await engine.setBusy(false);
-    expect(engine.log).toEqual([]);
-    hasFocus.mockRestore();
+    expect(engine.log).toEqual(["a", "Text a", "b", "Text b"]);
+    expect(reached).toEqual([]);
+  });
+
+  it("leaves Strg+Umschalt+C to the engine", async () => {
+    await engine.setBusy(true);
+    engine.press("C", "", { ctrlKey: true, shiftKey: true });
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Strg+C"]);
   });
 
   it("lets the engine know at once that a key was released", () => {
@@ -561,13 +583,10 @@ describe("holdInput", () => {
     expect(engine.log).toEqual(["a", "Text a"]);
   });
 
-  it("knows copy and paste on a keyboard that writes Cyrillic", async () => {
+  it("knows copy on a keyboard that writes Cyrillic", async () => {
     await engine.setBusy(true);
-    const paste = engine.press("м", "", { ctrlKey: true, code: "KeyV", keyCode: 86 });
     engine.press("с", "", { ctrlKey: true, code: "KeyC", keyCode: 67 });
     await engine.setBusy(false);
-    // Nur wenn niemand die Taste verhindert, macht der Browser ein `paste` daraus.
-    expect(paste.defaultPrevented).toBe(false);
     expect(engine.log).toEqual(["Kopieren"]);
   });
 

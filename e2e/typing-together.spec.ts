@@ -185,12 +185,8 @@ test("nothing waits in a view that takes no text", async ({ page, browser }, tes
   await expectText(page, ben, ["cHallo Schreibzeug"]);
 });
 
-test("text without keys, input methods and pasting wait as well", async ({ page, browser }, testInfo) => {
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+test("text without keys and input methods wait as well", async ({ page, browser }, testInfo) => {
   const { ben } = await openTogether(page, browser, testInfo);
-  await page.evaluate(() => navigator.clipboard.writeText("[eingefügt]"));
-  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
-  await page.keyboard.press("Control+Home");
   const release = await blockEngine(page, ben);
   const input = await page.context().newCDPSession(page);
   // Emoji-Auswahl, Diktat, Bildschirmtastatur ohne Wortvorschläge: Text ohne Taste.
@@ -201,11 +197,10 @@ test("text without keys, input methods and pasting wait as well", async ({ page,
   await input.send("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 });
   await input.send("Input.imeSetComposition", { text: "你", selectionStart: 1, selectionEnd: 1 });
   await input.send("Input.insertText", { text: "你好" });
-  await page.keyboard.press("Control+v");
   await page.keyboard.type("z");
   expect(await isBlocked(page)).toBe(true);
   release();
-  await expectText(page, ben, ["abc", "你好[eingefügt]zHallo Schreibzeug"]);
+  await expectText(page, ben, ["abc", "你好zHallo Schreibzeug"]);
 });
 
 test("a word still being composed when the changes are in is finished as usual", async ({
@@ -308,20 +303,6 @@ test("searching waits for what was typed before and replaces no match with it", 
   await expect(page.getByText("1 von 1", { exact: true })).toBeVisible();
 });
 
-test("cutting deletes nothing once the person has gone on to another field", async ({
-  page,
-  browser,
-}, testInfo) => {
-  const { ben } = await openTogether(page, browser, testInfo);
-  const release = await blockEngine(page, ben);
-  await page.keyboard.type("ab");
-  await page.keyboard.press("Shift+ArrowLeft");
-  await page.keyboard.press("Control+x");
-  await page.keyboard.press("Control+f");
-  release();
-  await expectText(page, ben, ["abHallo Schreibzeug"]);
-});
-
 test("words of an input method begun before the changes stay whole and in order", async ({
   page,
   browser,
@@ -358,7 +339,7 @@ test("a word composed while what waited before it is handed over is kept", async
   await expectText(page, ben, ["a", "你bHallo Schreibzeug"]);
 });
 
-test("pasting what was cut just before pastes that, not what the clipboard held", async ({
+test("cutting and pasting are dropped meanwhile, and nothing old gets into the document", async ({
   page,
   browser,
 }, testInfo) => {
@@ -373,8 +354,37 @@ test("pasting what was cut just before pastes that, not what the clipboard held"
   await page.keyboard.press("Control+x");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Control+v");
+  // Ohne den Fokus lehnt der Browser die Zwischenablage ab.
+  await page.keyboard.press("Control+f");
   release();
-  await expectText(page, ben, ["baHallo Schreibzeug"]);
+  await expectText(page, ben, ["abHallo Schreibzeug"]);
+});
+
+test("copying takes its turn, and pasting works again afterwards", async ({ page, browser }, testInfo) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { ben } = await openTogether(page, browser, testInfo);
+  await page.evaluate(() => navigator.clipboard.writeText("[alt]"));
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await page.keyboard.press("Control+Home");
+  const release = await blockEngine(page, ben);
+  // Erst ohne Auswahl: Das lässt die Zwischenablage, wie sie ist.
+  await page.keyboard.press("Control+c");
+  await page.keyboard.press("Control+v");
+  await page.keyboard.type("ab");
+  release();
+  await expectText(page, ben, ["abHallo Schreibzeug"]);
+  await page.keyboard.press("Control+v");
+  await expectText(page, ben, ["ab[alt]Hallo Schreibzeug"]);
+
+  // Mit Auswahl.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("cd");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Control+c");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("d");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Control+v");
+  await expectText(page, ben, ["ab[alt]", "cddHallo Schreibzeug"]);
 });
 
 test("text typed right after undoing a saved change is kept", async ({ page, browser }, testInfo) => {
