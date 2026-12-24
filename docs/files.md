@@ -147,13 +147,14 @@ At the end of a row, *Share* is a button of its own for the owner on a server; e
 *Versions* and *Move to the trash*. In the trash a row has two buttons instead, *Restore* and *Delete
 for good*. A folder is neither downloaded nor copied. A line above the list
 names the copy, and says when it went into the user's own files because they may not add to the
-folder; moving to the trash and deleting for good are confirmed there too. When a row leaves the list
-this way or by being restored, the focus goes on to the next row, or after the last one to the note that
+folder; moving to another folder or to the trash, restoring and deleting for good are confirmed there too.
+When a row leaves the list this way, the focus goes on to the next row, or after the last one to the note that
 the list is empty.
 
 A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
-alert naming the entry, which stays in view while the list scrolls. It goes when it is closed, an
+alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls. It goes when it is closed, an
 action of a row that was started after the failure succeeds, the trash is emptied or another folder is opened.
+Closing it puts the focus on the row it was about, or else on the first one. A failed move says so in its dialog.
 
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.

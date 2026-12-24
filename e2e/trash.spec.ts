@@ -36,7 +36,9 @@ test.describe("trash", () => {
     await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
   });
 
-  test("keeps the focus on the page when emptying fails", async ({ page }, testInfo) => {
+  test("says so above the table when emptying fails, and keeps the focus on the page", async ({
+    page,
+  }, testInfo) => {
     await openOwnFolder(page, testInfo);
     await createFolder(page, "Eins");
     await rowAction(page, "Eins", "In den Papierkorb");
@@ -50,9 +52,21 @@ test.describe("trash", () => {
 
     await page.getByRole("button", { name: "Papierkorb leeren" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Papierkorb leeren" }).click();
-    await expect(page.getByRole("alert")).toHaveText("Gestört.");
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("Papierkorb nicht geleert: Gestört.");
     await expect(row(page, "Eins")).toBeVisible();
     await expect(page.getByRole("region", { name: "Papierkorb" })).toBeFocused();
+
+    await alert.getByRole("button", { name: "Schließen" }).press("Enter");
+    await expect(alert).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Eins wiederherstellen" })).toBeFocused();
+
+    await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Papierkorb leeren" }).click();
+    await expect(alert).toHaveCount(1);
+    await page.getByRole("button", { name: "Eins wiederherstellen" }).click();
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(alert).toHaveCount(0);
   });
 
   test("keeps the focus at the list when its last entry leaves", async ({ page }, testInfo) => {

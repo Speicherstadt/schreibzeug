@@ -17,6 +17,20 @@ const openTrash = async (page: Page, testInfo: TestInfo, names: string[]) => {
   return ids;
 };
 
+/** Legt Ordner über die API an, öffnet „Meine Dateien“ und gibt die Ids zurück. */
+const openFolder = async (page: Page, testInfo: TestInfo, names: string[]) => {
+  await signUp(page, credentialsFor(testInfo));
+  const ids: Record<string, string> = {};
+  for (const name of names) {
+    const made = await page.request.post("/api/folders", { data: { parentId: null, name } });
+    expect(made.ok(), await made.text()).toBe(true);
+    ids[name] = ((await made.json()) as { id: string }).id;
+  }
+  await page.goto("/");
+  await expect(row(page, names[0] ?? "")).toBeVisible();
+  return ids;
+};
+
 const restore = (page: Page, name: string) => page.getByRole("button", { name: `${name} wiederherstellen` });
 
 /** Hält die Antwort auf das Wiederherstellen zurück, bis das Ergebnis aufgerufen wird; sie kommt vom Server oder scheitert. */
@@ -226,5 +240,103 @@ test.describe("messages of a file list", () => {
     await page.keyboard.up("Enter");
     await expect(row(page, "Drei")).toHaveCount(0);
     await expect(page.locator("tr[data-node]")).toHaveCount(2);
+  });
+
+  test("confirms each restored entry above the table, the last one too", async ({ page }, testInfo) => {
+    await openTrash(page, testInfo, ["Eins", "Zwei"]);
+    const status = page.getByTestId("node-table-status");
+    for (const name of ["Eins", "Zwei"]) {
+      await restore(page, name).click();
+      await expect(row(page, name)).toHaveCount(0);
+      await expect(status).toHaveText(`„${name}“ wiederhergestellt`);
+      await expect(status).not.toHaveClass(/sr-only/);
+    }
+  });
+
+  test.describe("closing a failure with the keyboard", () => {
+    const close = (page: Page) => page.getByRole("alert").getByRole("button", { name: "Schließen" });
+
+    test("goes back to its row in the trash", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins", "Zwei", "Drei"]);
+      (await holdRestore(page, ids.Eins, "fails"))();
+      await restore(page, "Eins").press("Enter");
+      await close(page).press("Enter");
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      await expect(restore(page, "Eins")).toBeFocused();
+    });
+
+    test("goes back to its row in a folder", async ({ page }, testInfo) => {
+      await openFolder(page, testInfo, ["Eins", "Zwei"]);
+      await page.route("**/api/nodes/*/trash", (route) => route.fulfill({ status: 500, body: "kaputt" }));
+      await rowAction(page, "Zwei", "In den Papierkorb");
+      await close(page).press("Enter");
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Zwei", exact: true })).toBeFocused();
+    });
+
+    test("goes to the note of an empty list", async ({ page }, testInfo) => {
+      const ids = await openTrash(page, testInfo, ["Eins"]);
+      expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
+      await restore(page, "Eins").click();
+      await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+      await close(page).press("Enter");
+      await expect(page.getByTestId("node-table-empty")).toBeFocused();
+    });
+  });
+
+  test.describe("moving an entry to another folder", () => {
+    /** Mit der Tastatur; ohne Ziel eine Ebene hinauf. */
+    const move = async (page: Page, name: string, into?: string) => {
+      await page.getByRole("button", { name: `Aktionen für ${name}`, exact: true }).press("Enter");
+      await page.getByRole("menuitem", { name: "Verschieben" }).press("Enter");
+      const dialog = page.getByRole("dialog");
+      const target = into ? `Ordner ${into} öffnen` : "Eine Ebene höher";
+      await dialog.getByRole("button", { name: target, exact: true }).press("Enter");
+      await dialog.getByRole("button", { name: "Hierher verschieben" }).press("Enter");
+    };
+
+    test("says where it went and keeps the focus at the list", async ({ page }, testInfo) => {
+      await openFolder(page, testInfo, ["Ablage", "Eins", "Zwei"]);
+      const status = page.getByTestId("node-table-status");
+      await move(page, "Eins", "Ablage");
+      await expect(row(page, "Eins")).toHaveCount(0);
+      await expect(status).toHaveText("„Eins“ nach „Ablage“ verschoben");
+      await expect(page.getByRole("link", { name: "Zwei", exact: true })).toBeFocused();
+
+      await page.getByRole("link", { name: "Ablage", exact: true }).click();
+      await move(page, "Eins");
+      await expect(page.getByTestId("node-table-empty")).toBeFocused();
+      await expect(status).toHaveText("„Eins“ nach „Meine Dateien“ verschoben");
+    });
+
+    test("in the search the row stays, and so does the focus", async ({ page }, testInfo) => {
+      await openFolder(page, testInfo, ["Ablage", "Eins"]);
+      await page.goto("/search?q=eins");
+      await move(page, "Eins", "Ablage");
+      await expect(page.getByTestId("node-table-status")).toHaveText("„Eins“ nach „Ablage“ verschoben");
+      await expect(page.getByRole("button", { name: "Aktionen für Eins", exact: true })).toBeFocused();
+    });
+
+    test("a move that fails says so in the dialog, and nothing above the list", async ({
+      page,
+    }, testInfo) => {
+      const ids = await openFolder(page, testInfo, ["Ablage", "Eins"]);
+      await page.route(`**/api/nodes/${ids.Eins}`, (route) =>
+        route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }),
+      );
+      await move(page, "Eins", "Ablage");
+      await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Gestört.");
+      await expect(page.getByTestId("node-table-status")).toHaveText("");
+    });
+
+    test("long names stay inside the page on a phone", async ({ page }, testInfo) => {
+      const long = "Jahresabschluss_2026_Entwurf_final_ueberarbeitet_Steuerberatung";
+      await openFolder(page, testInfo, ["Ablage_fuer_abgeschlossene_Geschaeftsjahre_und_Pruefungen", long]);
+      await page.setViewportSize({ width: 360, height: 640 });
+      await move(page, long, "Ablage_fuer_abgeschlossene_Geschaeftsjahre_und_Pruefungen");
+      const status = page.getByTestId("node-table-status");
+      await expect(status).toContainText("verschoben");
+      expect(await status.evaluate((line) => line.scrollWidth - line.clientWidth)).toBeLessThanOrEqual(0);
+    });
   });
 });

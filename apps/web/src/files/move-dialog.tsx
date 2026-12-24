@@ -21,10 +21,15 @@ export const MoveDialog = ({ node, open, onClose }: MoveDialogProps) => (
 
 const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
   const { queries, commands, info } = useFiles();
-  const { succeeded } = useTableNotice();
+  const table = useTableNotice();
   const [folderId, setFolderId] = useState<string | null>(node.parentId);
   const listing = useQuery(queries.folder(folderId));
-  const move = useFileMutation((parentId: string | null) => commands.update(node.id, { parentId }));
+  const move = useFileMutation(async (parentId: string | null) => {
+    const moved = await commands.update(node.id, { parentId });
+    // Erst wenn es gelang, aber bevor die Liste neu lädt. In Suche und „Zuletzt“ bleibt die Zeile stehen.
+    if (table.list === "folder") table.leaving(node.id);
+    return moved;
+  });
 
   const parentOfShown = listing.data?.folder?.parentId ?? null;
   // A folder cannot go into itself; it is left out of the choices.
@@ -79,11 +84,18 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         <Button
           variant="primary"
           disabled={folderId === node.parentId || move.isPending}
-          onClick={async () => {
-            await move.mutateAsync([folderId]);
-            succeeded();
-            onClose();
-          }}
+          onClick={() =>
+            move.mutateAsync([folderId]).then(
+              () => {
+                table.announce({
+                  look: "shown",
+                  text: m.move_dialog_moved({ name: node.name, place: here }),
+                });
+                onClose();
+              },
+              () => {}, // Den Fehler zeigt der Dialog (`move.isError`).
+            )
+          }
         >
           {m.move_dialog_move_here()}
         </Button>
