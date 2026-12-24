@@ -37,6 +37,7 @@ test("without a network a folder that cannot be loaded says so, and loads once i
   await expect
     .soft(page.getByRole("dialog").getByRole("alert"))
     .toHaveText("Keine Verbindung. Der Ordner lädt, sobald sie wieder da ist.", { timeout: 3_000 });
+  await expect(page.getByRole("button", { name: "Noch einmal" })).toHaveCount(0);
   await expect.soft(target(page)).toHaveText("Ablage");
   await expect(here(page)).toBeDisabled();
   expect.soft(await focusInDialog(page)).toBeTruthy();
@@ -492,4 +493,66 @@ test("restoring a version that ends after its dialog was closed leaves another d
   await restored;
   await page.waitForTimeout(1_000);
   await expect(page.getByLabel("Neuer Name")).toHaveValue("halb getippt");
+});
+
+test("a known folder that loads again by itself leaves the focus on the button", async ({ page }, testInfo) => {
+  await openDialog(page, testInfo);
+  await press(page, "Ordner Ablage öffnen");
+  await expect(here(page)).toBeEnabled();
+  await press(page, "Eine Ebene höher");
+  await press(page, "Ordner Ablage öffnen");
+  await expect(here(page)).toBeEnabled();
+  await here(page).focus();
+  // Nach 10 s gilt die Liste als alt (staleTime), dann lädt sie, sobald man ins Fenster zurückkommt.
+  await page.waitForTimeout(10_500);
+  await page.route(LISTINGS, async (route) => {
+    await new Promise((done) => setTimeout(done, 300));
+    await route.continue();
+  });
+  const reloaded = page.waitForResponse(LISTINGS);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await reloaded;
+  await expect(here(page)).toBeEnabled();
+  await expect(here(page)).toBeFocused({ timeout: 2_000 });
+});
+
+test("opened from the search, a folder that loads once the network is back leaves the focus in the dialog", async ({
+  page,
+}, testInfo) => {
+  await openDialog(page, testInfo);
+  await press(page, "Ordner Ablage öffnen");
+  await expect(here(page)).toBeEnabled();
+  await here(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goto("/search?q=hello");
+  await expect(row(page, "hello.docx")).toBeVisible();
+  await page.context().setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await rowAction(page, "hello.docx", "Verschieben");
+  const up = page.getByRole("button", { name: "Eine Ebene höher" });
+  await expect(up).toBeEnabled();
+  await up.focus();
+  await page.route(LISTINGS, async (route) => {
+    await new Promise((done) => setTimeout(done, 300));
+    await route.continue();
+  });
+  await page.context().setOffline(false);
+  await expect(target(page)).toHaveText("Ablage");
+  await expect(up).toBeEnabled();
+  expect(await focusInDialog(page)).toBeTruthy();
+});
+
+test("a folder that loads by itself leaves the focus where it is, unless it was on “Noch einmal”", async ({
+  page,
+}, testInfo) => {
+  await openDialog(page, testInfo);
+  await page.route(LISTINGS, (route) => route.abort("connectionrefused"));
+  await press(page, "Ordner Ablage öffnen");
+  await expect(page.getByRole("button", { name: "Noch einmal" })).toBeVisible();
+  const cancel = page.getByRole("button", { name: "Abbrechen" });
+  await cancel.focus();
+  await page.unroute(LISTINGS);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("button", { name: "Ordner Belege öffnen" })).toBeVisible();
+  await expect(cancel).toBeFocused({ timeout: 2_000 });
 });
