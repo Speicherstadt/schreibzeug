@@ -34,4 +34,23 @@ test.describe("trash", () => {
     await page.reload();
     await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
   });
+
+  test("keeps the focus on the page when emptying fails", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Eins");
+    await rowAction(page, "Eins", "In den Papierkorb");
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await page.getByRole("link", { name: "Papierkorb", exact: true }).click();
+    await page.route("**/api/trash", (route) =>
+      route.request().method() === "DELETE"
+        ? route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } })
+        : route.fallback(),
+    );
+
+    await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Papierkorb leeren" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Gestört.");
+    await expect(row(page, "Eins")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Papierkorb" })).toBeFocused();
+  });
 });
