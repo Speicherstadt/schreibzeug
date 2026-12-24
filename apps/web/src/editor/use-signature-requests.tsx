@@ -65,9 +65,12 @@ export const useSignatureRequests = ({
     refetchOnWindowFocus: "always",
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: requestsKey(fileId ?? "") });
+  // Ging nur die Antwort verloren, hat der Server es trotzdem getan: Die Liste zeigt, was gilt. Nicht darauf
+  // warten, sonst käme die Meldung erst nach den Versuchen der Liste.
+  const refreshAfterFailure = () => void refresh();
   useSettledNotice(requests.data, setNotice);
 
-  const prepare = usePrepare({ fileId, unsaved, save, onPrepared: setPrepared });
+  const prepare = usePrepare({ fileId, unsaved, save });
   const create = useCreate({
     fileId,
     onStart: () => setNotice(null),
@@ -76,6 +79,7 @@ export const useSignatureRequests = ({
       setNotice(m.signature_request_dialog_created());
       await refresh();
     },
+    onFailed: refreshAfterFailure,
   });
   const cancel = useMutation({
     mutationFn: (request: SignatureRequest) => api.cancel(request.id),
@@ -84,6 +88,7 @@ export const useSignatureRequests = ({
       setNotice(m.signature_request_dialog_cancelled());
       await refresh();
     },
+    onError: refreshAfterFailure,
   });
   const download = useMutation({
     mutationFn: async (request: SignatureRequest) =>
@@ -124,7 +129,8 @@ export const useSignatureRequests = ({
         onStart={() => {
           resetFailures();
           setNotice(null);
-          prepare.mutate();
+          // Am Aufruf, nicht an der Mutation: Ist der Dialog zu (`reset`), öffnet sich das Formular nicht mehr.
+          prepare.mutate(undefined, { onSuccess: setPrepared });
         }}
         onCreate={(input) => prepared && create.start({ input, prepared })}
         onBack={() => setPrepared(null)}
@@ -142,6 +148,7 @@ export const useSignatureRequests = ({
         onClose={() => {
           setOpened(false);
           setPrepared(null);
+          prepare.reset();
         }}
       />
     ),
@@ -156,12 +163,10 @@ const usePrepare = ({
   fileId,
   unsaved,
   save,
-  onPrepared,
 }: {
   fileId: string | undefined;
   unsaved: boolean;
   save: () => Promise<boolean>;
-  onPrepared: (prepared: Prepared) => void;
 }) => {
   const { queries, commands } = useFiles();
   const queryClient = useQueryClient();
@@ -185,7 +190,6 @@ const usePrepare = ({
       return { version, pages: shown.value };
     },
     networkMode: OFFLINE_FAILS,
-    onSuccess: onPrepared,
   });
 };
 
@@ -194,10 +198,12 @@ const useCreate = ({
   fileId,
   onStart,
   onCreated,
+  onFailed,
 }: {
   fileId: string | undefined;
   onStart: () => void;
   onCreated: () => Promise<void>;
+  onFailed: () => void;
 }) => {
   const { signatureRequests: api } = useFiles();
   const queryClient = useQueryClient();
@@ -207,6 +213,7 @@ const useCreate = ({
       api.create(fileId ?? "", { ...input, version }),
     networkMode: OFFLINE_FAILS,
     onSuccess: onCreated,
+    onError: onFailed,
   });
   const start = (creation: Creation) => {
     // `isMutating` gilt sofort, `isPending` erst nach dem nächsten Rendern: für den zweiten Klick zu spät.
