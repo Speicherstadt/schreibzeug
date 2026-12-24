@@ -103,7 +103,8 @@ test("a spreadsheet's formula bar follows Kontext's theme, not the device's", as
   await frame.getByLabel("Name der Tabelle").fill("Theme");
   await frame.getByRole("button", { name: "Anlegen und öffnen" }).click();
   // Die Leiste liegt im Frame der Engine und kennt nur prefers-color-scheme; das folgt dort dem
-  // color-scheme des einbettenden Elements (CSS Color Adjustment 1, „Effects of the Used Color Scheme“).
+  // color-scheme des einbettenden Elements (CSS Color Adjustment 1, Editor's Draft, § 2.1 „Opting Into
+  // a Preferred Color Scheme“; in der veröffentlichten Fassung steht der Satz noch nicht).
   const bar = frame.frameLocator('[data-testid="engine-frame"]').locator("#formula-bar");
   await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
     timeout: 90_000,
