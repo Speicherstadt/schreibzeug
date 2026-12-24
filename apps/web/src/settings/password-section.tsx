@@ -23,6 +23,8 @@ const ChangeForm = () => {
     mutationFn: ({ current, next }: Pick<typeof EMPTY, "current" | "next">) =>
       account.changePassword({ currentPassword: current, newPassword: next }),
     networkMode: "always",
+    // Die übergebenen Passwörter blieben sonst nach dem Verlassen der Seite noch fünf Minuten im Mutation-Cache.
+    gcTime: 0,
     onSuccess: () => setValues(EMPTY),
     // Nur ein falsches aktuelles Passwort führt in sein Feld; nach Limit oder Netzfehler bleibt der Fokus.
     onError: (error) => {
