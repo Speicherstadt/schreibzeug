@@ -458,3 +458,84 @@ test("resolving, answering and deleting a comment with the mouse lead back into 
   await expect(panel.getByRole("article")).toHaveCount(0);
   await expectTypingInDocument(page, fileId, " drei");
 });
+
+test("typing after a comment goes on in the text box it is on", async ({ page }, testInfo) => {
+  const fileId = await open(page, testInfo, "hello.docx");
+  await menuTitle(page, "Einfügen").click();
+  await page.getByRole("menuitem", { name: "Textfeld", exact: true }).click();
+  await page.keyboard.type("Im Feld");
+  await tool(page, "Kommentar hinzufügen").click();
+  await page.getByRole("complementary").getByRole("textbox").fill("Bitte prüfen");
+  await page.keyboard.press("Control+Enter");
+  await expect(engineInput(page)).toBeFocused();
+  await page.keyboard.type("Neu wort");
+  await save(page);
+  const box = /<w:txbxContent>[\s\S]*?<\/w:txbxContent>/.exec(await storedXml(page, fileId))?.[0];
+  expect(box).toContain("Im ");
+  expect(box).toContain("Feld");
+  expect(box).toContain("Neu wort");
+});
+
+test("typing after a comment in a presentation keeps the selected text", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, testFile("vortrag.pptx"), "vortrag.pptx");
+  await openDocument(page, "vortrag.pptx", errors);
+  const fileId = openFileId(page);
+  const box = await frame(page).boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  // In den Titel, wie editTitle in presentation.spec.ts.
+  await frame(page).click({ position: { x: 260 + (box.width - 260) / 2, y: box.height * 0.4 } });
+  await page.keyboard.press("Control+a");
+  await menuTitle(page, "Einfügen").click();
+  await page.getByRole("menuitem", { name: "Kommentar" }).click();
+  await page.getByRole("complementary").getByRole("textbox").fill("Bitte prüfen");
+  await page.keyboard.press("Control+Enter");
+  await expect(engineInput(page)).toBeFocused();
+  await page.keyboard.type("Neu wort");
+  await save(page);
+  const slide = partXml(await storedDocx(page, fileId), "ppt/slides/slide1.xml");
+  expect(slide).toContain("Neu wort");
+  expect(slide).toContain("Lagerverwaltung");
+});
+
+for (const { way, leave } of [
+  {
+    way: "a menu",
+    leave: async (page: Page) => {
+      await menuTitle(page, "Format").click();
+      await page.keyboard.press("Escape");
+    },
+  },
+  {
+    way: "a dialog",
+    leave: async (page: Page) => {
+      await menuTitle(page, "Hilfe").click();
+      await page.getByRole("menuitem", { name: /^Über/ }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.keyboard.press("Escape");
+    },
+  },
+  {
+    way: "the colours",
+    leave: async (page: Page) => {
+      await tool(page, "Füllfarbe").click();
+      await page.keyboard.press("Escape");
+    },
+  },
+])
+  test(`Escape from ${way} leads back into the formula bar of a cell being typed`, async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo, "preise.xlsx");
+    await goTo(page, "H30");
+    await formulaBar(page).click();
+    await page.keyboard.type("Anfang");
+    await leave(page);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("IFRAME");
+    await page.keyboard.type("Ende");
+    await page.keyboard.press("Enter");
+    await goTo(page, "H30");
+    await expect(formulaBar(page)).toHaveValue("AnfangEnde");
+  });
