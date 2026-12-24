@@ -63,6 +63,23 @@ test("a folder the server fails to load says why, offers another try and a way b
   expect(await focusInDialog(page)).toBeTruthy();
 });
 
+test("a folder that loads by itself takes “Noch einmal” away, but not the focus out of the dialog", async ({
+  page,
+}, testInfo) => {
+  await openDialog(page, testInfo);
+  await page.route(LISTINGS, (route) => route.abort("connectionrefused"));
+  await press(page, "Ordner Ablage öffnen");
+  const retry = page.getByRole("button", { name: "Noch einmal" });
+  await expect(retry).toBeVisible();
+  await page.unroute(LISTINGS);
+  await page.keyboard.press("Tab");
+  await expect(retry).toBeFocused();
+  // Zurück im Fenster lädt TanStack Query von selbst noch einmal.
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("button", { name: "Ordner Belege öffnen" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Ablage" })).toBeFocused();
+});
+
 test("while a folder loads the target is its name, and one level up leads to where it lies", async ({
   page,
 }, testInfo) => {
