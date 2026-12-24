@@ -295,7 +295,8 @@ set this state; that the relay sends an engine away for good is a case of its ow
 
 `OpenedDocument.runBuilder` runs a script against the engine's Builder API (`word/apiBuilder.js`,
 `cell/apiBuilder.js`, `slide/apiBuilder.js`), via `callCommand` (`common/apiBase.js`), the way plugins
-do it: one action in the history, recalculated once at the end, with the lock check for editing together.
+do it: one action in the history, recalculated once at the end, in a text document with the lock check for
+editing together.
 The MCP server's jobs for an open document use this (`src/agent.ts`, see [the MCP server](mcp.md#editing-in-the-open-tab)).
 The script is evaluated as it is; so it is wrapped in a function to return a value,
 and only plain data comes back (`Asc.checkReturnCommand`).
@@ -324,6 +325,11 @@ comment on a text box from an appended PDF reaches the others, and comes back wi
 
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.
+
+For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
+(`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
+(`common/Drawings/Metafile.js` `WriteBool`): a reply, or undoing a change to the note, could mark it as
+resolved for them. So `src/pdf-notes.ts` makes the engine report `false`.
 
 The presentation engine speaks the same calls and events (`slide/api.js`, `asc_CCommentDataSlide`,
 exported as `Asc.asc_CCommentData`); a new comment belongs to the current slide, and
