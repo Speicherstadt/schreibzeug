@@ -72,10 +72,10 @@ const unescapeXml = (text: string): string =>
     .replace(/&amp;/g, "&");
 
 /**
- * Gelöschtes samt Bindestrichen und Tabulatoren darin; ein leeres <w:del/> meint nur die Absatzmarke. Ohne
- * Ende gilt es bis zum Schluss: Sonst suchte jedes offene <w:del> den ganzen Rest ab.
+ * Gelöschtes samt Bindestrichen und Tabulatoren darin, ohne Ende bis zum Schluss; ein leeres <w:del/> meint nur
+ * die Absatzmarke. Die Attribute werden ganz gelesen, denn im Namen des Autors darf ein ">" stehen.
  */
-const DELETED = /<w:del(?=[\s>])[^>]*(?<!\/)>[\s\S]*?(?:<\/w:del>|$)/g;
+const DELETED = /<w:del(?=[\s>])(?:[^<>"']|"[^"<]*"|'[^'<]*')*(?<!\/)>[\s\S]*?(?:<\/w:del>|$)/g;
 
 /** Was als leeres Element im Text steht. */
 const CHARACTERS: Record<string, string> = { tab: "\t", br: "\n", cr: "\n", noBreakHyphen: "-" };
@@ -121,7 +121,7 @@ export const blocksOf = (part: string, headings: Map<string, number> = new Map()
     else if (tag === "numId" && paragraph !== null)
       listLevel = valAttribute(whole) === "0" ? undefined : (listLevel ?? 0);
     else if (character !== undefined) {
-      if (paragraph !== null) paragraph += character;
+      if (paragraph !== null && !closing) paragraph += character;
     } else if (tag === "p") {
       if (selfClosing) finishParagraph("");
       else if (closing) {

@@ -87,6 +87,7 @@ describe("docx text", () => {
 
   it("keeps a non-breaking hyphen, and leaves out an optional one", () => {
     expect(textOf("<w:r><w:noBreakHyphen/><w:t>50,00 €</w:t></w:r>")).toBe("-50,00 €");
+    expect(textOf("<w:r><w:noBreakHyphen></w:noBreakHyphen><w:t>50,00 €</w:t></w:r>")).toBe("-50,00 €");
     expect(textOf("<w:r><w:t>E</w:t><w:noBreakHyphen/><w:t>Mail</w:t></w:r>")).toBe("E-Mail");
     expect(textOf("<w:r><w:t>Rech</w:t><w:softHyphen/><w:t>nung</w:t></w:r>")).toBe("Rechnung");
   });
@@ -106,6 +107,16 @@ describe("docx text", () => {
   it("leaves out a deleted hyphen, tab or break, but not what follows it", () => {
     const deleted = "<w:del><w:r><w:noBreakHyphen/><w:tab/><w:br/><w:delText>40</w:delText></w:r></w:del>";
     expect(textOf(`${deleted}<w:r><w:t>50,00 €</w:t></w:r>`)).toBe("50,00 €");
+    // Der Name dessen, der gelöscht hat, darf in XML ein ">" enthalten, auch als "/>".
+    for (const author of ["A&gt;B", "Max &lt;m@example.org>", "A/>B"]) {
+      const by = `w:author="${author}" w:id="1"`;
+      expect(textOf(`${deleted.replace("<w:del>", `<w:del ${by}>`)}<w:r><w:t>50,00 €</w:t></w:r>`)).toBe(
+        "50,00 €",
+      );
+      expect(textOf(`<w:pPr><w:rPr><w:del ${by}/></w:rPr></w:pPr><w:r><w:t>50,00 €</w:t></w:r>`)).toBe(
+        "50,00 €",
+      );
+    }
     // Ein leeres <w:del/> sagt nur, dass die Absatzmarke gelöscht ist.
     const mark = "<w:pPr><w:rPr><w:del/></w:rPr></w:pPr>";
     expect(textOf(`${mark}<w:r><w:noBreakHyphen/><w:t>50,00 €</w:t></w:r>`)).toBe("-50,00 €");
