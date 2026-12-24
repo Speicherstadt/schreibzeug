@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  cellContextMenuAt,
   cellPrintCommands,
   createCellSearchCommands,
   createCellViewCommands,
@@ -114,6 +115,12 @@ describe("spreadsheet context menu and print", () => {
   it("places the menu where the mouse was in the frame", () => {
     expect(toCellContextMenuRequest({ clientX: 40, clientY: 70 })).toEqual({ x: 40, y: 70, area: "body" });
     expect(toCellContextMenuRequest(undefined)).toBeNull();
+  });
+
+  it("places the menu below the active cell when a key opens it", () => {
+    const rect = { asc_getX: () => 30, asc_getY: () => 40, asc_getWidth: () => 80, asc_getHeight: () => 20 };
+    const api = { asc_getActiveCellCoord: () => rect };
+    expect(cellContextMenuAt(api, { left: 5, top: 7 })).toEqual({ x: 35, y: 67, area: "body" });
   });
 
   it("draws the pages a print would have", () => {

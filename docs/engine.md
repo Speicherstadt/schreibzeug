@@ -385,6 +385,12 @@ header or footer. `editor-core` adds the position of the view element in the fra
 web app adds the position of the frame in the window and shows its own menu there, the way web-apps does
 (`DocumentHolder.js` `showPopupMenu`). If you may only view, you get no context menu.
 
+Shift+F10 and the menu key open it too. In text and presentations the engine does that itself, at the cursor or
+the selected object. In the spreadsheet it knows only the menu key and passes no point, in a PDF neither key;
+there `onContextMenuKey` (`src/view.ts`) takes them: below the active cell (`cellContextMenuAt`), and in a PDF
+below the field or annotation, at the end of the marked text, on the selected thumbnail, or in the middle of
+the view (`src/pdf-context-menu.ts`).
+
 “Help” contains the editor's keyboard shortcuts, the switch for the engine's screen reader support
 ([Accessibility](accessibility.md)) and “About Schreibzeug” with the license and the link to the
 running source code that the AGPL requires (`src/editor/help-dialogs.tsx`).

@@ -74,6 +74,7 @@ export interface PdfViewer {
   file: PdfFile;
   /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
   IsOpenAnnotsInProgress: boolean;
+  thumbnails?: PdfThumbnails;
 }
 
 /** pdf/src/file.js `CFile`: the file as drawingfile.wasm reads it. */
@@ -88,6 +89,28 @@ export interface PdfFile {
     noCache: boolean,
     background: number,
   ): HTMLCanvasElement | null;
+  /** Ob Text der Seite markiert ist, und seine Zeilen je Seite, als vier Ecken mit x und y. */
+  isSelectionUse(): boolean;
+  getSelectionQuads(): Array<{ page: number; quads: PdfQuad[] }>;
+}
+
+/** Oben links, oben rechts, unten links, unten rechts, je x und y (pdf/src/file.js). */
+export type PdfQuad = [number, number, number, number, number, number, number, number];
+
+/** Ein Feld oder eine Anmerkung auf einer Seite (pdf/src/forms/base/base.js, annotations/base.js). */
+export interface PdfPlaced {
+  /** Links, oben, rechts, unten, in den Maßen der Seite. */
+  GetRect(): [left: number, top: number, right: number, bottom: number];
+  GetPage(): number;
+}
+
+/** Die Seitenvorschau (pdf/src/thumbnails.js `CDocument`); Maße in Gerätepixeln. */
+export interface PdfThumbnails {
+  /** Ob zuletzt in sie geklickt wurde. */
+  isInFocus?: boolean;
+  scrollY: number;
+  getSelectedPages(): number[];
+  getDrawingPage(page: number): { pageRect: { x: number; y: number } } | null;
 }
 
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
@@ -97,13 +120,13 @@ export interface PdfDocument {
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
    */
-  activeForm: { IsInForm(): boolean; GetType(): number } | null;
+  activeForm: (PdfPlaced & { IsInForm(): boolean; GetType(): number }) | null;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
-  mouseDownAnnot: { IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  mouseDownAnnot: (PdfPlaced & { IsFreeText(): boolean; IsInTextBox?(): boolean }) | null;
   /** Verlässt das Formular- oder Textfeld und übernimmt, was darin steht. */
   BlurActiveObject(): void;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
@@ -145,6 +168,8 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   /** common/apiBase.js: marks all matches, or takes the marks away. */
   asc_selectSearchingResults(show: boolean): void;
   getPDFDoc(): PdfDocument;
+  /** pdf/api.js: meldet ein Kontextmenü (`asc_onContextMenu`) an diesem Punkt der Ansicht. */
+  sync_ContextMenuCallback(data: { Type: number; X_abs: number; Y_abs: number }): void;
   getDocumentRenderer(): PdfRenderer;
   getCountPages(): number;
   getCurrentPage(): number;
@@ -214,7 +239,11 @@ export type PdfShortcut =
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
   /** common/editorscommon.js CreateGUID: the name of a new annotation. */
-  AscCommon: EngineWindow["AscCommon"] & { CreateGUID(): string };
+  AscCommon: EngineWindow["AscCommon"] & {
+    CreateGUID(): string;
+    /** common/browser.js: Gerätepixel je CSS-Pixel. */
+    AscBrowser: { retinaPixelRatio: number };
+  };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
@@ -223,7 +252,7 @@ export interface PdfWindow extends EngineWindow {
     c_oAscStrokeType: { STROKE_COLOR: number };
     /** common/commonDefines.js `c_oDashType` */
     c_oDashType: { solid: number };
-    c_oAscPdfContextMenuTypes: { Thumbnails: number };
+    c_oAscPdfContextMenuTypes: { Common: number; Thumbnails: number };
     /** word/apiDefines.js, das der PDF-Editor mitbenutzt (configs/word.json) */
     c_oAscDocumentShortcutType: Record<PdfShortcut, number>;
     /** common/commonDefines.js */
@@ -244,6 +273,8 @@ export interface PdfWindow extends EngineWindow {
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
     FIELD_TYPES: { text: number; combobox: number };
     FREE_TEXT_INTENT_TYPE: { freeText: number };
+    /** pdf/src/document.js: ein Punkt einer Seite, ab der Ecke der Ansicht. */
+    GetGlobalCoordsByPageCoords(x: number, y: number, page: number): { X: number; Y: number };
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
   };

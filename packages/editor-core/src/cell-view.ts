@@ -100,6 +100,23 @@ export const toCellContextMenuRequest = (event: { clientX: number; clientY: numb
   event ? ({ x: event.clientX, y: event.clientY, area: "body" } satisfies ContextMenuRequest) : null;
 
 /**
+ * Das Kontextmenü mit der Tastatur: unter der aktiven Zelle, bei einem gewählten Bild oder Diagramm an
+ * ihm (cell/api.js asc_getActiveCellCoord, ab der Ecke des Gitters). Die Engine gibt bei der Menütaste
+ * nur das Tastenereignis weiter, das keinen Punkt hat (cell/view/EventsController.js).
+ */
+export const cellContextMenuAt = (
+  api: Pick<CellEngineApi, "asc_getActiveCellCoord">,
+  grid: { left: number; top: number },
+): ContextMenuRequest => {
+  const cell = api.asc_getActiveCellCoord();
+  return {
+    x: grid.left + cell.asc_getX(),
+    y: grid.top + cell.asc_getY() + cell.asc_getHeight(),
+    area: "body",
+  };
+};
+
+/**
  * The active sheet as drawing commands for a PDF, as cell/api.js `_downloadAs` makes them for a
  * PDF: the pages it would print (WorkbookView.js calcPagesPrint) drawn by the PDF printer
  * (printSheets).

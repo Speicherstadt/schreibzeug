@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { clampZoom, createListeners, createViewCommands, toContextMenuRequest } from "../src/view";
+import {
+  clampZoom,
+  createListeners,
+  createViewCommands,
+  onContextMenuKey,
+  toContextMenuRequest,
+} from "../src/view";
 import { createFakeEngine } from "./fake-engine";
 
 const setup = () => {
@@ -38,6 +44,43 @@ describe("toContextMenuRequest", () => {
   it("tells a click in a header or footer apart", () => {
     expect(toContextMenuRequest(data(1), null, { headerFooter: 1 }).area).toBe("headerFooter");
     expect(toContextMenuRequest(data(1), null, { thumbnails: 1 }).area).toBe("thumbnails");
+  });
+});
+
+describe("onContextMenuKey", () => {
+  /** Drückt die Taste und sagt, ob das Menü aufging und ob die Engine sie noch bekam. */
+  const press = (init: Partial<KeyboardEvent>) => {
+    const done: string[] = [];
+    const win = {
+      addEventListener: (_type: string, listener: (event: KeyboardEvent) => void) =>
+        listener({
+          ctrlKey: false,
+          metaKey: false,
+          altKey: false,
+          shiftKey: false,
+          preventDefault: () => done.push("not the browser"),
+          stopPropagation: () => done.push("not the engine"),
+          ...init,
+        } as KeyboardEvent),
+    };
+    onContextMenuKey(win as never, () => done.push("open"));
+    return done;
+  };
+
+  it("opens the menu with Umschalt+F10 and the menu key, instead of the engine and the browser", () => {
+    const opened = ["not the browser", "not the engine", "open"];
+    expect(press({ key: "F10", shiftKey: true })).toEqual(opened);
+    expect(press({ key: "ContextMenu" })).toEqual(opened);
+  });
+
+  it("leaves other keys alone", () => {
+    for (const init of [
+      { key: "F10" },
+      { key: "ContextMenu", shiftKey: true },
+      { key: "F10", shiftKey: true, ctrlKey: true },
+      { key: "a" },
+    ])
+      expect(press(init)).toEqual([]);
   });
 });
 

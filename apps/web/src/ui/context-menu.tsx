@@ -44,11 +44,18 @@ export const ContextMenu = ({ x, y, label, groups, onClose }: ContextMenuProps) 
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
+    // Unter Windows meldet die Menütaste ihr Kontextmenü beim Loslassen, dann schon am Eintrag mit dem
+    // Fokus: Ohne das öffnete sich das Menü des Browsers über diesem.
+    const onNativeMenu = (event: MouseEvent) => {
+      if (ref.current?.contains(event.target as Node)) event.preventDefault();
+    };
     document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("contextmenu", onNativeMenu);
     document.addEventListener("keydown", onKey);
     window.addEventListener("blur", onClose);
     return () => {
       document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("contextmenu", onNativeMenu);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("blur", onClose);
     };

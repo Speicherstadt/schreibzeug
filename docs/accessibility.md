@@ -26,6 +26,8 @@ limits that are described below.
   in Word and LibreOffice; after the engine failed, the notice stands in for the toolbar
   ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was.
+- **Shift+F10 and the menu key** open the context menu in every editor, where the cursor, the cell or the
+  selection is; the first item has the focus, and Escape leads back into the document.
 - **After the search bar, a dialog, a menu or a toolbar button** the focus is back in the document, so
   typing goes on there; what was used with the keyboard keeps the focus or gets it back. On a touch screen
   the document only gets it after Escape, because the on-screen keyboard would open.

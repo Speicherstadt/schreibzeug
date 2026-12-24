@@ -623,17 +623,20 @@ export interface EngineAutoFilterValue {
   asc_setVisible(visible: boolean): void;
 }
 
+/** common/commonDefines.js `asc_CRect`: ein Rechteck im Gitter, in CSS-Pixeln. */
+export interface EngineCellRect {
+  asc_getX(): number;
+  asc_getY(): number;
+  asc_getWidth(): number;
+  asc_getHeight(): number;
+}
+
 /** cell/model/autofilters.js asc_CAutoFilterObject: what asc_onSetAFDialog hands over. */
 export interface EngineAutoFilterObject {
   asc_getCellId(): string;
   asc_getDisplayName(): string;
   /** The filter button, relative to the grid's canvas. */
-  asc_getCellCoord(): {
-    asc_getX(): number;
-    asc_getY(): number;
-    asc_getWidth(): number;
-    asc_getHeight(): number;
-  };
+  asc_getCellCoord(): EngineCellRect;
   asc_getValues(): EngineAutoFilterValue[];
   /** common/commonDefines.js c_oAscSortOptions, or something else when not sorted. */
   asc_getSortState(): number | null;
@@ -744,6 +747,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   asc_Paste(): boolean | undefined;
   /** The zoom as a factor, 1 for 100 %. */
   asc_getZoom(): number;
+  /** Die aktive Zelle, oder ein gewähltes Objekt als Punkt, ab der Ecke des Gitters. */
+  asc_getActiveCellCoord(): EngineCellRect;
   asc_setZoom(zoom: number): void;
   /** The number of matches; selects the next (or previous) one. */
   asc_findText(options: CellFindOptions): number | null;

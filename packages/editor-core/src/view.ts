@@ -81,6 +81,24 @@ export const contextMenuSource = (
 };
 
 /**
+ * Ruft `open` bei Umschalt+F10 und Menütaste, für Editoren, deren Engine die Tasten nicht oder ohne
+ * brauchbaren Punkt meldet (cell/view/EventsController.js, pdf/src/document.js). In Text und Präsentation
+ * öffnet sie das Menü selbst am Cursor oder am gewählten Objekt.
+ */
+export const onContextMenuKey = (win: Pick<Window, "addEventListener">, open: () => void): void =>
+  win.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key !== (event.shiftKey ? "F10" : "ContextMenu")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      open();
+    },
+    true,
+  );
+
+/**
  * Keys the engine leaves to its UI (word/Editor/Shortcuts.js OpenFindDialog, OpenFindAndReplaceMenu,
  * PrintPreviewAndPrint): Strg+F searches, Strg+H replaces, Strg+P prints.
  */

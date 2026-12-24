@@ -13,6 +13,7 @@ import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
+import { openPdfContextMenu } from "./pdf-context-menu";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -30,7 +31,13 @@ import {
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { removePdfShortcuts } from "./shortcuts";
-import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
+import {
+  type ContextMenuListener,
+  contextMenuSource,
+  createViewCommands,
+  onContextMenuKey,
+  type ViewCommands,
+} from "./view";
 
 /** The colours a tool starts with; web-apps lets them be changed the same way. */
 export const DEFAULT_TOOL_COLORS: Record<MarkerTool | ShapeTool | "draw", PdfColor> = {
@@ -328,6 +335,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
+    onContextMenuKey(win, () => openPdfContextMenu(win, api));
     preloadTypingFonts(win, api);
     api.asc_showComments();
     api.Resize();
