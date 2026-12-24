@@ -29,12 +29,12 @@ export type ResizeApi = {
 };
 
 /**
- * Passt das PDF an den Rahmen an und lässt „Verkleinern“ bei der Seitenbreite enden. Unter 50 % springt
+ * Passt das PDF an den Rahmen an und lässt „Verkleinern“ bei der ganzen Seite enden. Unter 50 % springt
  * es auf den kleinsten je gemeldeten Zoom (word/Drawing/HtmlPage.js `zoom_Out`), nach den Kommentaren am
  * Handy also auf 5 %. Bei Textdokumenten vergisst die Engine ihn beim Anpassen (dort `OnResize`), beim
  * PDF nicht (pdf/api.js `Resize`).
  */
 export const resizePdf = (api: ResizeApi): void => {
   api.Resize();
-  api.WordControl.m_nZoomValueMin = Math.round(api.getDocumentRenderer().calculateZoomToWidth() * 100);
+  api.WordControl.m_nZoomValueMin = Math.round(api.getDocumentRenderer().calculateZoomToHeight() * 100);
 };
