@@ -98,8 +98,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   und gibt frei. In hohen Dialogen, die auf einen Server warten, stehen Knöpfe und Fehlermeldung zusammen in einer
   unten festgehaltenen Zeile, ab `23rem` Fensterhöhe; was darüber den Fokus bekommt, hält mit `scroll-mb-*` Abstand
   zu ihr. Ein Knopf, der sendet, wird dort und in „Verschieben“ `aria-disabled` (`aria-disabled:opacity-40`), nicht
-  `disabled`, damit der Fokus bleibt. Schließt ein Dialog mit der Antwort, prüft er mit `useShown`
-  (`ui/use-shown.ts`), ob er noch offen ist: Eine späte Antwort schließt keinen anderen Dialog.
+  `disabled`, damit der Fokus bleibt. „Verschieben“, der Namensdialog und „Versionen“ prüfen mit `useShown`
+  (`ui/use-shown.ts`), ob sie noch offen sind: Ihre späte Antwort schließt keinen anderen Dialog.
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“;
   gibt es vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und vorgewählt (Konto löschen,
   `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft, sagt die untere Zeile es als
