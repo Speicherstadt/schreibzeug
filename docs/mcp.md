@@ -293,6 +293,9 @@ outline, replace after approval, insert, the first tab gets both through the rel
 undo takes the insert back, “Pause”, and the answer as soon as no tab is open any more;
 also cells that are set in an open spreadsheet and read back as numbers and as the result of a formula,
 and the error when the server refuses to store the change.
+`e2e/mcp-answers.spec.ts` checks with the engine that an answer matches the document: jobs behind one
+approval, cells outside the sheet, a replacement that changes nothing, a placeholder, no connection,
+no answer about a lock, and a paragraph someone else has locked.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
 the token.
