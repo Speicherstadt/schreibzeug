@@ -229,6 +229,27 @@ test("tells a wrong field from a right one in forced colours", async ({ page }, 
   expect(await city("Empfänger").evaluate(border)).not.toBe(await city("Rechnungssteller").evaluate(border));
 });
 
+for (const width of [1280, 360]) {
+  test(`shows the message together with the field it is about (${width} px)`, async ({ page }, testInfo) => {
+    const dialog = await openIncomplete(page, testInfo);
+    await dialog.getByLabel("Rechnungsnummer").fill("RE-1");
+    await page.setViewportSize({ width, height: 640 });
+    // Der Name steht oben in seinem Teil, die Meldung unter dessen letztem Feld.
+    for (const [group, message] of [
+      ["Rechnungssteller", "Name des Rechnungsstellers fehlt."],
+      ["Empfänger", "Name des Empfängers fehlt."],
+    ] as const) {
+      const name = dialog.getByRole("group", { name: group }).getByLabel("Name");
+      await name.fill("");
+      await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
+      await expect(name).toBeFocused();
+      await expect(name).toBeInViewport({ ratio: 1 });
+      await expect(dialog.getByText(message)).toBeInViewport({ ratio: 1 });
+      await name.fill("Muster GmbH");
+    }
+  });
+}
+
 /** Platz rechts vom Datum: 8 px Innenabstand, das Kalendersymbol (20 px) und 1 px Rand. */
 const CALENDAR = 29;
 
