@@ -191,4 +191,43 @@ describe("an action on an account that fails", () => {
     expect(rows()).toEqual(["ada@example.org"]);
     expect(alerts()).toEqual([]);
   });
+
+  it("says why when the account is gone meanwhile", async () => {
+    const state = { accounts: [ADA, entry("Ben")], refusal: "account_not_found" as const };
+    const { files } = serverWith(state);
+    Object.assign(files.accounts, {
+      setRole: async () => {
+        // Ein anderer Admin hat Ben inzwischen gelöscht.
+        state.accounts = [ADA];
+        throw Object.assign(new Error(), { status: 404, error: apiError("not_found", "account_not_found") });
+      },
+    });
+    await show(files);
+    await click(host.querySelector('li[data-account="ben@example.org"] [aria-haspopup="menu"]'));
+    await click(byText('[role="menuitem"]', "Zum Admin machen"));
+    expect(rows()).toEqual(["ada@example.org"]);
+    expect(host.textContent).toContain("Aktion für Ben fehlgeschlagen: Dieses Konto gibt es nicht.");
+  });
+
+  it("is taken back as soon as the next action starts, deleting too", async () => {
+    const { files } = serverWith({ accounts: [ADA, entry("Ben")], refusal: "account_not_found" });
+    Object.assign(files.accounts, { setRole: lost });
+    await show(files);
+    await click(host.querySelector('li[data-account="ben@example.org"] [aria-haspopup="menu"]'));
+    await click(byText('[role="menuitem"]', "Zum Admin machen"));
+    expect(alerts()).toHaveLength(1);
+    await askToDelete("ben@example.org");
+    expect(rows()).toHaveLength(2);
+    expect(alerts()).toEqual([]);
+  });
+
+  it("does not call a list that never came out of date", async () => {
+    const { files } = serverWith({ accounts: [], refusal: "account_not_found" });
+    Object.assign(files.accounts, {
+      list: () => queryOptions({ queryKey: accountKeys.all, queryFn: lost }),
+    });
+    await show(files);
+    expect(alerts()).toEqual(["Der Server ist nicht erreichbar."]);
+    expect(host.textContent).not.toContain("Liste nicht aktualisiert");
+  });
 });
