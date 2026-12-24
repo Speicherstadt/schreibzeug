@@ -2,8 +2,9 @@ import { nodeNameSchema } from "@schreibzeug/files-api";
 import { TEMPLATES } from "@schreibzeug/ooxml";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
+import { fieldProps, refusedInput, sendingFailed } from "../api/input-error";
+import { useInputError } from "../api/use-input-error";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -71,25 +72,26 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
   const own = useOwnTemplates(open);
   const [choice, setChoice] = useState<TemplateChoice | null>(null);
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const { error, fail, clear } = useInputError();
   const [busy, setBusy] = useState(false);
 
   const pick = (next: TemplateChoice) => {
     setChoice(next);
     setName(choiceName(next));
-    setError(null);
+    clear();
   };
 
   const close = () => {
     setChoice(null);
-    setError(null);
+    clear();
     onClose();
   };
 
   const create = async () => {
     if (!choice) return;
     const parsed = nodeNameSchema.safeParse(fileNameFor(name, formatOf(choice)));
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? m.template_dialog_invalid());
+    if (!parsed.success)
+      return fail(refusedInput(parsed.error.issues[0]?.message ?? m.template_dialog_invalid()));
     setBusy(true);
     try {
       const bytes =
@@ -98,7 +100,7 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
       close();
       await onCreated(created.id);
     } catch (failure) {
-      setError(messageOf(failure));
+      fail(sendingFailed(failure));
     } finally {
       setBusy(false);
     }
@@ -144,14 +146,19 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
             disabled={!choice}
             onChange={(event) => {
               setName(event.target.value);
-              setError(null);
+              clear();
             }}
-            aria-invalid={error !== null}
+            {...fieldProps(error, "template-name-error")}
           />
         </label>
         {error && (
-          <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-            {error}
+          <p
+            key={error.attempt}
+            id="template-name-error"
+            role="alert"
+            className="m-0 text-sm text-[var(--danger)]"
+          >
+            {error.message}
           </p>
         )}
         <div className="flex justify-end gap-2">

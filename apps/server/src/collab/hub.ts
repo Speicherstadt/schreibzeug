@@ -3,6 +3,7 @@ import { CHANGING, withUser } from "./incoming";
 import { type Ended, type Journal, NO_JOURNAL } from "./journal";
 import { dropMessage, ENGINE_CLOSE, SOCKET_CLOSE } from "./limits";
 import { accepts, endedOf, isOld, restoreLoaded, startAfter } from "./restart";
+import { forOutsider } from "./saved-log";
 import {
   disconnect,
   hasUnsavedChanges,
@@ -78,17 +79,17 @@ const createWaits = (setTimer: NonNullable<HubDeps["setTimer"]>, ms: number) => 
 };
 
 /**
- * Wer eine Nachricht aus dem Schritt von `from` bekommt. Was andere auslösen, bekommt nur, wer
- * teilnimmt: Eine abgewiesene Engine übernimmt nichts mehr, lässt ihren Socket aber offen
- * (docscoapi.js `_onDrop`). Zählte ihr Editor fremde Änderungen mit, speicherte er seine alte Kopie als
- * eine, die sie hält. Unsere eigenen Nachrichten bekommen alle.
+ * Sendet einer Verbindung, was sie von einer Nachricht aus dem Schritt von `from` bekommt: was andere
+ * auslösen, ganz nur, wer in der Sitzung ist (saved-log.ts `forOutsider`). Eine abgewiesene Engine
+ * lässt ihren Socket offen, übernimmt aber nichts mehr (docscoapi.js `_onDrop`): Zählte ihr Editor
+ * fremde Änderungen mit, speicherte er seine alte Kopie als eine, die sie hält.
  */
-const reachOf = (session: Session | undefined, from: string) => {
-  const taking = new Set(session?.participants.map(({ connectionId }) => connectionId));
-  return ({ to, message }: Outgoing, id: string): boolean => {
-    if (to === "self") return id === from;
-    if (to === "others" && id === from) return false;
-    return taking.has(id) || String(message.type).startsWith("schreibzeug:");
+const telling = (session: Session | undefined, from: string) => {
+  const joined = new Set(session?.participants.map(({ connectionId }) => connectionId));
+  return ({ to, message }: Outgoing, id: string, send: Send): void => {
+    if (to === "self" ? id !== from : to === "others" && id === from) return;
+    const heard = to === "self" || joined.has(id) ? message : forOutsider(message);
+    if (heard) send(heard);
   };
 };
 
@@ -103,6 +104,13 @@ type Connection = { fileId: string; user: HubUser; viewer: boolean; send: Send; 
  */
 const isFrom = (session: { baseVersion: number; key: string } | undefined, save: SessionSave) =>
   session?.baseVersion === save.baseVersion && (save.key === undefined || save.key === session.key);
+
+/** Zählt um eins herunter; bei null fällt der Eintrag weg. */
+const countDown = (counts: Map<string, number>, key: string) => {
+  const left = (counts.get(key) ?? 0) - 1;
+  if (left > 0) counts.set(key, left);
+  else counts.delete(key);
+};
 
 /** Warum eine Engine gehen muss, deren Änderung nicht mitgeschrieben werden konnte (journal.ts). */
 export const NOT_RECORDED = "The change could not be stored on the server. Download the document.";
@@ -152,10 +160,8 @@ export const createHub = ({
     [...connections.entries()].filter(([, connection]) => connection.fileId === fileId);
 
   const deliver = (fileId: string, from: string, out: Outgoing[]) => {
-    const reaches = reachOf(sessions.get(fileId), from);
-    for (const next of out) {
-      for (const [id, { send }] of membersOf(fileId)) if (reaches(next, id)) send(next.message);
-    }
+    const tell = telling(sessions.get(fileId), from);
+    for (const next of out) for (const [id, { send }] of membersOf(fileId)) tell(next, id, send);
   };
 
   const apply = (
@@ -178,11 +184,7 @@ export const createHub = ({
 
   /** How many saves of each file's session are under way (`begin` to `stored` or `abandon`). */
   const saving = new Map<string, number>();
-  const saveDone = (fileId: string) => {
-    const left = (saving.get(fileId) ?? 0) - 1;
-    if (left > 0) saving.set(fileId, left);
-    else saving.delete(fileId);
-  };
+  const saveDone = (fileId: string) => countDown(saving, fileId);
 
   /** Of each session nobody is in, its wait (`waitIdle`). */
   const idle = createWaits(setTimer, idleMs);
@@ -344,6 +346,15 @@ export const createHub = ({
       await Promise.all(checks);
     },
 
+    /**
+     * Die Datei gibt es nicht mehr (accounts/delete.ts): Ihre Sitzung endet sofort, auch mit
+     * Änderungen, die keine Version hält. Wer noch verbunden ist, geht mit dem nächsten `revalidate`.
+     */
+    forget: (fileId: string) => {
+      ended.delete(fileId);
+      end(fileId);
+    },
+
     /** A sign-in session ended (signed out, revoked): its connections are sent away. */
     closeSession: (sessionId: string) => signOut(({ user }) => user.session === sessionId),
 
@@ -370,7 +381,7 @@ export const createHub = ({
       saveDone(fileId);
       if (!isFrom(sessions.get(fileId), save)) return;
       storedAt.set(fileId, version);
-      apply(fileId, "", (session) => markSaved(session, save.index));
+      apply(fileId, "", (session) => markSaved(session, save));
     },
 
     /** A save begun stored nothing (it failed). */

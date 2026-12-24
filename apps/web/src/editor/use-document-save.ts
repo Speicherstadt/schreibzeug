@@ -11,6 +11,20 @@ import { m } from "../paraglide/messages";
 /** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
 const BUSY_RETRY_MS = 1_000;
 
+/**
+ * Storing a file made from the document as the newest version (OCR, digital signature), as long as
+ * the engine has not failed; both take a while, so it is asked once the file is made.
+ */
+export const replaceUnlessFailed = (
+  editor: { store: { get: () => CoreState } } | null,
+  onReplace: ((bytes: Uint8Array) => Promise<void>) | undefined,
+) =>
+  onReplace &&
+  (async (bytes: Uint8Array): Promise<void> => {
+    if (editor?.store.get().document.failed) throw new Error(m.use_document_save_engine_failed());
+    await onReplace(bytes);
+  });
+
 export type DocumentSave = {
   save: () => Promise<unknown>;
   saving: boolean;
@@ -47,7 +61,9 @@ const useLastSave = (ended: boolean, saveOnce: () => Promise<boolean>) => {
  * until someone saves, so the editor saves a few seconds after the last change: the author
  * of the newest change first, everyone else later if that did not happen (editor-core
  * session-progress.ts). After a failed save it tries again at the slower pace, unless the engine
- * is disconnected for good (`useLastSave`). A document opened read-only is never saved.
+ * is disconnected for good (`useLastSave`). A document opened read-only is never saved, nor one whose
+ * engine failed (core-state.ts `failed`): its copy lacks what the others typed since, and as the
+ * newest version it would take that away from them.
  */
 export const useDocumentSave = <S extends CoreState>(
   editor: OpenedDocument<S> | null,
@@ -67,7 +83,8 @@ export const useDocumentSave = <S extends CoreState>(
   const running = useRef<Promise<boolean> | null>(null);
 
   const saveOnce = useCallback(async (): Promise<boolean> => {
-    if (!editor) return false;
+    // Read from the store, not from `state`: a save may have waited here for the one before it.
+    if (!editor || editor.store.get().document.failed) return false;
     setFailure(null);
     try {
       const saved = await editor.save();

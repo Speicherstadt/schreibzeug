@@ -1,4 +1,3 @@
-import { commentEvents } from "./comment-state";
 import { type CommentCommands, createCommentCommands } from "./comments";
 import type { MediaFiles } from "./converter";
 import {
@@ -13,6 +12,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
+import { pdfCommentEvents } from "./pdf-comments";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -28,6 +28,8 @@ import {
   type ShapeTool,
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
+import { createPdfFindCommands, type FindCommands } from "./search";
+import { removePdfShortcuts } from "./shortcuts";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
 
 /** The colours a tool starts with; web-apps lets them be changed the same way. */
@@ -88,6 +90,7 @@ export type PdfEditor = OpenedDocument<PdfState> & {
   signature: SignatureCommands;
   pages: PageCommands;
   view: ViewCommands;
+  search: FindCommands;
   /** Notes on the pages; the engine places a new one on the page in view. */
   comments: CommentCommands;
   /** A right click on a page ("body") or in the page thumbnails ("thumbnails"). */
@@ -195,7 +198,17 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
     append: (pdf, where) => {
       const doc = api.getPDFDoc();
       const position = where === "end" ? api.getCountPages() : api.getCurrentPage() + 1;
-      doc.DoAction(() => doc.MergePagesBinary(position, pdf), win.AscDFH.historydescription_Pdf_AddPage, doc);
+      try {
+        doc.DoAction(
+          () => doc.MergePagesBinary(position, pdf),
+          win.AscDFH.historydescription_Pdf_AddPage,
+          doc,
+        );
+      } finally {
+        // Bricht das Einlesen der Anmerkungen ab (#344), bliebe das stehen, und die Engine meldete keine
+        // neuen Kommentare mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
+        doc.Viewer.IsOpenAnnotsInProgress = false;
+      }
     },
     extract: () => api.getPDFDoc().GetPagesBinary(selected(), false),
     render: (page, dpi) => renderPage(api.getPDFDoc().Viewer.file, page, dpi),
@@ -253,7 +266,7 @@ export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
 
 type PdfParts = Pick<
   PdfEditor,
-  "commands" | "signature" | "pages" | "view" | "comments" | "onContextMenu" | "typing"
+  "commands" | "signature" | "pages" | "view" | "search" | "comments" | "onContextMenu" | "typing"
 >;
 
 /**
@@ -269,14 +282,15 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     ),
   initialState: initialPdfState,
   reduce: reducePdfState,
-  events: () => ({
-    ...commentEvents(),
+  events: (_win, api) => ({
+    ...pdfCommentEvents(api),
     asc_onCountPages: (count) => ({ type: "pages", value: count }),
     asc_onCurrentPage: (page) => ({ type: "currentPage", value: page }),
     asc_onZoomChange: (percent) =>
       Number.isFinite(percent) ? { type: "zoom", value: Math.round(percent) } : null,
     asc_onCanUndo: (value) => ({ type: "canUndo", value: Boolean(value) }),
     asc_onCanRedo: (value) => ({ type: "canRedo", value: Boolean(value) }),
+    asc_onSetSearchCurrent: (current, total) => ({ type: "searchCurrent", current, total }),
     asc_onMarkerFormatChanged: (_type, on) => (on ? null : { type: "toolEnded", tools: MARKER_TOOLS }),
     asc_onRedactState: (on) => (on ? null : { type: "toolEnded", tools: ["redact"] }),
     asc_onStartAddShapeChanged: (on) => (on ? null : { type: "toolEnded", tools: SHAPE_TOOLS }),
@@ -289,6 +303,12 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     },
     pages: createPageCommands(win, api),
     view: createViewCommands(api),
+    search: createPdfFindCommands(
+      api,
+      () => new win.AscCommon.CSearchSettings(),
+      () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),
+      () => store.get().search.current >= 0,
+    ),
     typing: () => isTyping(win, api),
     comments: createCommentCommands(
       api,
@@ -307,6 +327,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   // the width.
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
+    removePdfShortcuts(api, win.Asc);
     preloadTypingFonts(win, api);
     api.asc_showComments();
     api.Resize();
@@ -314,6 +335,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   },
   resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),
+  endInput: (api) => api.getPDFDoc().BlurActiveObject(),
   saveFile: savePdf,
   // The PDF with the changes made, drawn anew by x2t as PDF/A with the fonts the engine drew it with.
   pdfA: async (api, options, fonts, media) => {

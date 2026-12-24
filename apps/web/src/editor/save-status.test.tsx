@@ -47,6 +47,15 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     expect(host.querySelector(".hidden")?.textContent).toBe(": Bearbeiten beendet");
   });
 
+  it("sagt, dass der Editor ausgefallen ist, auch wenn die Engine sich dabei trennt", async () => {
+    // Bei einem Ausfall meldet sich die Engine selbst ab (common/apiBase.js sendUnhandledError).
+    await show({ ...ended, document: { ...ended.document, failed: true } });
+    expect(host.textContent).not.toContain("Bearbeiten beendet");
+    const failed = host.textContent;
+    await show({ ...ready, document: { ...ready.document, failed: true } });
+    expect(host.textContent).toBe(failed);
+  });
+
   it("rät erst zum Neuladen, wenn nichts mehr zu speichern ist", async () => {
     await show({ ...ended, document: { ...ended.document, modified: true } });
     expect(host.textContent).toBe("Nicht gespeicherte Änderungen");

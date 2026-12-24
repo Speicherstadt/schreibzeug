@@ -94,6 +94,40 @@ test.describe("search", () => {
     await expect(page.getByTestId("search-status")).toHaveText("Nichts gefunden.");
   });
 
+  test("does not say that nothing matches while the search after an empty one loads", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Rechnung");
+    await page.goto("/search?q=xq4711");
+    const empty = page.getByTestId("node-table-empty");
+    await expect(empty).toHaveText("Kein Name enthält „xq4711“.");
+
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/api/search?q=Rechnung*", async (route) => {
+      await answered;
+      await route.continue();
+    });
+    await page.getByRole("searchbox", { name: "Dateien suchen" }).fill("Rechnung");
+    await expect(page.getByTestId("search-status")).toHaveText("Sucht …");
+    await expect(empty).not.toContainText("Rechnung");
+    answer();
+    await expect(row(page, "Rechnung")).toBeVisible();
+  });
+
+  test("a long term without spaces stays inside the page on a phone", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await page.setViewportSize({ width: 360, height: 640 });
+    const term = "Jahresabschluss_2026_Entwurf_final_ueberarbeitet_Steuerberatung.docx";
+    await page.goto(`/search?q=${term}`);
+    const empty = page.getByTestId("node-table-empty");
+    await expect(empty).toHaveText(`Kein Name enthält „${term}“.`);
+    expect(await empty.evaluate((note) => note.scrollWidth - note.clientWidth)).toBe(0);
+  });
+
   test("Enter searches at once; an input method searches only what was confirmed", async ({
     page,
   }, testInfo) => {
@@ -139,5 +173,45 @@ test.describe("search", () => {
     await page.goto(`/search?q=${encodeURIComponent("2026")}`);
     await page.getByRole("link", { name: "Steuer 2026", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Steuer 2026");
+  });
+
+  test("keeps the focus at the list when its last hit goes to the trash", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Lieferschein");
+    await page.goto("/search?q=lieferschein");
+    await page.getByRole("button", { name: "Aktionen für Lieferschein" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "In den Papierkorb" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("search-status")).toHaveText("Nichts gefunden.");
+    await expect(page.getByTestId("node-table-empty")).toBeFocused();
+    await expect(page.getByTestId("node-table-empty")).toHaveText("Kein Name enthält „lieferschein“.");
+    // Die Bestätigung steht in der Zeile über der Tabelle und ginge sonst mit ihr verloren.
+    await expect(page.getByTestId("node-table-status")).toContainText("Lieferschein");
+  });
+
+  test("keeps the hits and the confirmation when they cannot be loaded again after an action", async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFolder(page, "Lieferschein 1");
+    await createFolder(page, "Lieferschein 2");
+    await page.goto("/search?q=lieferschein");
+    await expect(row(page, "Lieferschein 2")).toBeVisible();
+    await page.route("**/api/search?*", (route) =>
+      route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }),
+    );
+    await rowAction(page, "Lieferschein 1", "In den Papierkorb");
+    await expect(page.getByText("Gestört.")).toBeVisible();
+    await expect(row(page, "Lieferschein 2")).toBeVisible();
+    await expect(page.getByTestId("node-table-status")).toHaveText(
+      "„Lieferschein 1“ in den Papierkorb gelegt",
+    );
+
+    // Ein neuer Begriff, der scheitert, zeigt nicht die Treffer des alten.
+    await page.getByRole("searchbox", { name: "Dateien suchen" }).fill("Rechnung");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Rechnung");
+    await expect(page.getByText("Gestört.")).toBeVisible();
+    await expect(row(page, "Lieferschein 2")).toHaveCount(0);
   });
 });

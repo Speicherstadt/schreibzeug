@@ -42,6 +42,10 @@ describe.each([
   it.each(["background", "muted", "danger-muted"])("is readable as text on --%s", (surface) => {
     expect(contrast(tokens.danger, tokens[surface])).toBeGreaterThanOrEqual(4.5);
   });
+
+  it("stands out as a bar from its track (WCAG 1.4.11)", () => {
+    expect(contrast(tokens.danger, tokens.border)).toBeGreaterThanOrEqual(3);
+  });
 });
 
 describe.each([
@@ -53,7 +57,7 @@ describe.each([
   });
 
   it("stands out as a bar from its track (WCAG 1.4.11)", () => {
-    expect(contrast(tokens.warning, tokens.muted)).toBeGreaterThanOrEqual(3);
+    expect(contrast(tokens.warning, tokens.border)).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -69,6 +73,18 @@ describe("the start page of the desktop app", () => {
     expect(own?.danger).toBe(tokens.danger);
     expect(contrast(own?.danger, own?.background)).toBeGreaterThanOrEqual(4.5);
     expect(page).toMatch(/#error \{\s*color: var\(--danger\);/);
+  });
+
+  it.each([
+    ["light", inLight, light],
+    ["dark", inDark, dark],
+  ])("gives the address field the same border and a readable placeholder (%s)", (_, own, tokens) => {
+    expect(own?.input).toBe(tokens.input);
+    expect(contrast(own?.input, own?.background)).toBeGreaterThanOrEqual(3);
+    expect(page).toMatch(/\ninput \{\s*border: 1px solid var\(--input\);/);
+    // `--muted` ist dort die Farbe des Nebentexts, nicht wie in apps/web die einer Fläche.
+    expect(contrast(own?.muted, own?.background)).toBeGreaterThanOrEqual(4.5);
+    expect(page).toMatch(/input::placeholder \{\s*color: var\(--muted\);/);
   });
 });
 

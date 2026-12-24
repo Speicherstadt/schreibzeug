@@ -19,7 +19,7 @@ import { chooseToLoad } from "./load-choice";
 import { createSession, type Issued, type Session, type StoredChange } from "./session";
 
 /** Die letzte Sitzung einer Datei, die mit ganz gespeichertem Protokoll endete (hub.ts `ended`). */
-export type Ended = { ids: Issued[]; version: number; baseVersion: number; key: string };
+export type Ended = { ids: Issued[]; version: number; baseVersion: number; key: string; cuts: number };
 
 /** Eine beim Start geladene offene Sitzung; `whole`: die Kennungen, deren Kopie das ganze Protokoll hat. */
 export type Restored = { session: Session; storedAt: number; whole: string[] };
@@ -150,7 +150,7 @@ const loadEnded = (db: Queryable, rows: SessionRow[], now: number, maxAge: numbe
       return [];
     }
     const { fileId, storedVersion: version, baseVersion, key } = row;
-    return [{ fileId, ids: issuedOf(idsOf(db, fileId)), version, baseVersion, key }];
+    return [{ fileId, ids: issuedOf(idsOf(db, fileId)), version, baseVersion, key, cuts: 0 }];
   });
 
 const loadOpen = (db: Queryable, rows: SessionRow[], budget: LoadBudget) => {

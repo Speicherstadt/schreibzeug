@@ -23,7 +23,8 @@ limits that are described below.
   open a menu at its first item, up and down go through it, Home and End to the first
   and last, Escape back to the menu bar (`src/ui/menu-bar.tsx`, `src/ui/menu-keys.ts`).
 - **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as
-  in Word and LibreOffice. In the document, Tab is a tab (a cell, a form field), so
+  in Word and LibreOffice; after the engine failed, the notice stands in for the toolbar
+  ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was.
 - **After the search bar, a dialog, a menu or a toolbar button** the focus is back in the document, so
   typing goes on there; what was used with the keyboard keeps the focus or gets it back. On a touch screen
@@ -42,7 +43,7 @@ limits that are described below.
 - **Text fields and lists to choose from** have a border of at least 3:1 against the page, the same focus
   ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
   Exceptions: the file name in the editor has the ring, but a border only on hover; a spreadsheet's name box
-  and formula bar have neither; the address field on the desktop app's start page has a fainter border.
+  and formula bar have neither.
 - Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
 - The engine's input carries the file's name, so a screen reader says which document
   has focus.
@@ -71,9 +72,10 @@ The words around the text (“selected”, “empty cell”, “slide”) follow
 
 ## How it is checked { #how-it-is-checked }
 
-`e2e/accessibility.spec.ts` checks sign-in, the file list, the search and every editor
+`e2e/accessibility.spec.ts` checks sign-in, the file list, the search, the settings and every editor
 (document, spreadsheet, presentation, note) with
-[axe-core](https://github.com/dequelabs/axe-core) against the WCAG 2.2 AA rules, light and dark;
+[axe-core](https://github.com/dequelabs/axe-core) against the WCAG 2.2 AA rules, light and dark, and at
+the width of a phone the file list, *Recent*, the trash and the settings;
 a single violation makes it fail. Every axe check of the interface goes through `e2e/axe.ts`,
 which waits until animations have ended. The spec also goes through the menu bar with the keyboard
 and checks that screen reader support reads out a selection in German, is remembered and responds to
@@ -81,9 +83,24 @@ Ctrl+Alt+Z, that F6 leads out of a document and a spreadsheet and back again, an
 one Tab stop. The other end-to-end tests find elements the way a screen reader does, by role and
 name.
 
-`apps/web/theme.test.ts` works out the contrast of the colours for errors and warnings on every
-surface they appear on, light and dark, the desktop app's start page included, and allows no Tailwind
+`apps/web/theme.test.ts` works out the contrast, light and dark, of the colours for errors and warnings
+on every surface they appear on and of the border of fields; on the desktop app's start page, of the
+errors and of the address field's border and placeholder. It allows no Tailwind
 `red-*` or `amber-*` class in the components.
+
+`e2e/field-errors.spec.ts` checks in three dialogs that an invalid field is described by its message, so
+that it is read out again on coming back to the field, and that main buttons and the current place in the
+navigation have a visible edge in forced colours (the contrast mode of the system). `e2e/forced-colors.spec.ts`
+checks there that what is chosen, pressed or open can be told from the rest, that the focus on the chosen
+sheet and view can be seen, that the colours of the palette stay and that the main buttons of the desktop
+app's start page have an edge.
+
+`e2e/forced-colors-content.spec.ts` checks in forced colours that the signature pad keeps its white
+surface under the dark ink, that matches in a note, the caret and what is selected in them and the bullets of a list
+are visible, and that the size chosen for a new table can be told from the rest, as can the focus in it.
+
+`e2e/dialog-failures.spec.ts` checks the dialogs for names and for sharing when the server fails: the message is
+there, and again after a second try, but the field is marked as invalid only when what was typed is the reason.
 
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.

@@ -7,8 +7,9 @@ import { useDocumentSave } from "./use-document-save";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const store = vi.fn();
+const engine = { failed: false };
 const editor = {
-  store: { get: () => initialCoreState },
+  store: { get: () => ({ ...initialCoreState, document: { ...initialCoreState.document, ...engine } }) },
   save: async () => ({ bytes: new Uint8Array(), seen: 0 }),
   markSaved: () => {},
 } as unknown as OpenedDocument<CoreState>;
@@ -85,6 +86,19 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
     // Es ist gespeichert, also sagt es das auch, ohne noch einmal zu speichern (archive.ts fragt danach).
     expect(await act(() => saving.save())).toBe(true);
     expect(store).toHaveBeenCalledTimes(1);
+  });
+
+  it("speichert nichts, wenn die Engine ausgefallen ist: Ihrer Kopie fehlt, was andere schrieben", async () => {
+    engine.failed = true;
+    try {
+      await show(true);
+      await wait();
+      expect(await act(() => saving.save())).toBe(false);
+      expect(store).not.toHaveBeenCalled();
+      expect(saving.finished).toBe(false);
+    } finally {
+      engine.failed = false;
+    }
   });
 
   it("versucht es nach einer Ablehnung nicht wieder und nennt sie weiter", async () => {
