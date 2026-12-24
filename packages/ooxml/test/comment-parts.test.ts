@@ -11,6 +11,13 @@ const MARK = '<w:r><w:commentReference w:id="0"/></w:r>';
 
 const pack = (parts: Record<string, string>) =>
   zipSync(Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)])));
+/** Wie ein Teil in der Datei liegt: 0 ungepackt, 8 gepackt (APPNOTE.TXT, 4.4.5). */
+const STORED = 0;
+const methodOf = (docx: Uint8Array, part: string) => {
+  const methods = new Map<string, number>();
+  unzipSync(docx, { filter: ({ name, compression }) => !methods.set(name, compression) });
+  return methods.get(part);
+};
 const read = (docx: Uint8Array, name: string) => strFromU8(unzipSync(docx)[name] ?? new Uint8Array());
 
 describe("relateComments", () => {
@@ -64,18 +71,44 @@ describe("relateComments", () => {
   });
 
   // Schon gepackte Bilder noch einmal zu packen, hielte das Speichern sekundenlang auf.
-  it("stores images as they are", () => {
-    const image = new Uint8Array(10_000).fill(7);
+  it("stores images that did not pack as they are", () => {
+    const photo = crypto.getRandomValues(new Uint8Array(10_000));
     const docx = relateComments(
       zipSync({
         "word/header1.xml": strToU8(MARK),
         "word/comments.xml": strToU8("<w:comments/>"),
-        "word/media/image1.png": image,
+        "word/media/image1.jpg": photo,
       }),
     );
     expect(read(docx, "word/_rels/header1.xml.rels")).toContain('Target="comments.xml"');
-    expect(unzipSync(docx)["word/media/image1.png"]).toEqual(image);
-    expect(docx.length).toBeGreaterThan(image.length);
+    expect(unzipSync(docx)["word/media/image1.jpg"]).toEqual(photo);
+    expect(methodOf(docx, "word/media/image1.jpg")).toBe(STORED);
+  });
+
+  // x2t gibt den Inhalt von Bildern unverändert weiter: 60 MB Nullen hinter einem kleinen Bild sind gepackt 60 KB.
+  it("keeps a file small whose image packs well", () => {
+    const docx = pack({
+      "word/header1.xml": MARK,
+      "word/comments.xml": "<w:comments/>",
+      "word/media/image1.png": "\0".repeat(1_000_000),
+    });
+    const related = relateComments(docx);
+    expect(read(related, "word/_rels/header1.xml.rels")).toContain('Target="comments.xml"');
+    expect(related.length).toBeLessThan(docx.length * 2);
+  });
+
+  it("does not take a link to the address of the relationship type for the relationship", () => {
+    const link = `<Relationship Id="rId1" Type="${TYPE}/hyperlink" Target="${TYPE}/comments" TargetMode="External"/>`;
+    const docx = relateComments(
+      pack({
+        "word/header1.xml": MARK,
+        "word/comments.xml": "<w:comments/>",
+        "word/_rels/header1.xml.rels": relationships(link),
+      }),
+    );
+    const rels = read(docx, "word/_rels/header1.xml.rels");
+    expect(rels).toContain(link);
+    expect(rels).toContain('Target="comments.xml"');
   });
 
   // Die Grenze gilt für fremde Dateien; hier bliebe die Datei sonst still ohne Beziehung. Das Bild liegt ungepackt
