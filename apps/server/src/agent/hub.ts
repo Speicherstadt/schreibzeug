@@ -31,7 +31,7 @@ type Pending = {
   finish: (result: Result<string>) => void;
 };
 
-/** Wie lange ein Tab nach Ablauf noch hat, um zu sagen, ob er den Auftrag schon begonnen hat. */
+/** Wie lange ein Tab nach Ablauf noch hat, um einen schon begonnenen Auftrag fertig zu beantworten. */
 const GRACE_MS = 5_000;
 
 const OUTCOME_OPEN =
@@ -124,7 +124,7 @@ export const createAgentHub = ({
           );
         };
         const timers = [
-          // Nur der Tab weiß, ob er schon begonnen hat; solange er das nicht sagt, bleibt es offen.
+          // Nur der Tab weiß, ob er schon begonnen hat; antwortet er auch in der Nachfrist nicht, bleibt es offen.
           setTimeout(() => tab.send({ type: "withdraw", id }), timeoutMs),
           setTimeout(giveUp, timeoutMs + graceMs),
         ];

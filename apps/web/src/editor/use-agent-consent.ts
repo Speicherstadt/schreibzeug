@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from "react";
 /** Whether the person let an assistant work in this document, in this tab. */
 export type Consent = "unasked" | "asking" | "allowed" | "stopped" | "declined";
 
-/** Fragt die Person einmal je Dokument und Tab, ob ein Assistent darin arbeiten darf. */
+/** Fragt die Person, ob ein Assistent im Dokument arbeiten darf; ihre Antwort gilt je Dokument und Tab. */
 export const useAgentConsent = () => {
   const [consent, setConsent] = useState<Consent>("unasked");
   const consentRef = useRef<Consent>("unasked");
