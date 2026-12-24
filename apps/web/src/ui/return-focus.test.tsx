@@ -126,6 +126,24 @@ describe("useReturnFocus", () => {
     expect(focusDocument).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves it on the button the mouse opened with, once the keyboard closes there", async () => {
+    const focusDocument = vi.fn();
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    await show(false, focusDocument);
+    clickWithMouse();
+    await show(true, focusDocument);
+    // Die Kommentarspalte bleibt offen, während im Dokument getippt wird; später geht es mit Tab zurück.
+    frame.focus();
+    window.dispatchEvent(new Event("blur"));
+    await new Promise((resolve) => setTimeout(resolve));
+    opener.focus();
+    await show(false, focusDocument);
+    frame.remove();
+    expect(document.activeElement).toBe(opener);
+    expect(focusDocument).not.toHaveBeenCalled();
+  });
+
   it("does not open the on-screen keyboard on a touch screen, but gives a button its focus back", async () => {
     vi.spyOn(window, "matchMedia").mockImplementation(
       (query) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList,

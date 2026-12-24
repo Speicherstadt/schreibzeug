@@ -56,6 +56,8 @@ test("merges a letter with Word's merge fields and a table of recipients into on
   await bar.getByRole("button", { name: "Nächster Empfänger" }).click();
   await expect(bar.getByRole("status")).toHaveText("Empfänger 2 von 3");
   await bar.getByRole("button", { name: "Vorschau beenden" }).click();
+  // Der Knopf verschwindet mit dem Fokus; weitergetippt wird im Brief.
+  await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).toBeFocused();
 
   await bar.getByRole("button", { name: "Serienbrief erstellen" }).click();
   await expect(page.getByText("3 Briefe als „einladung – Serienbrief.docx“ gespeichert.")).toBeVisible({
