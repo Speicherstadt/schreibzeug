@@ -7,8 +7,9 @@ import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { fileKeys } from "../api/files";
 import { m } from "../paraglide/messages";
-import { Button } from "../ui/button";
+import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
 import { InviteLinks } from "./invite-links";
 import { RoleSelect } from "./role-select";
 
@@ -72,7 +73,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
       >
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="font-medium">{m.share_dialog_email()}</span>
-          <input
+          <Input
             type="email"
             // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this address
             autoFocus
@@ -85,12 +86,16 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
             }}
             aria-invalid={error !== null}
             aria-describedby={error ? "share-error" : undefined}
-            className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-[var(--danger)]"
           />
         </label>
         <div className="flex gap-2">
           <RoleSelect value={role} label={m.share_dialog_role()} onChange={setRole} />
-          <Button variant="primary" type="submit" className="ml-auto" disabled={share.isPending}>
+          <Button
+            variant="primary"
+            type="submit"
+            className={`ml-auto ${TOUCH_SIZE}`}
+            disabled={share.isPending}
+          >
             {m.share_dialog_share()}
           </Button>
         </div>
@@ -139,6 +144,7 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
               />
               <Button
                 variant="ghost"
+                className={TOUCH_SIZE}
                 aria-label={m.share_dialog_remove({ name: entry.name })}
                 disabled={unshare.isPending}
                 onClick={() => unshare.mutate([entry.userId])}

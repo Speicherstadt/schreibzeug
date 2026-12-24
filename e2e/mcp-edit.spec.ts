@@ -141,3 +141,47 @@ test("an MCP client fills cells of an open spreadsheet", async ({ page }, testIn
   expect(read.content[0]?.text).toContain("| 3 | Rabatt | 0,05 |");
   expect(read.content[0]?.text).toContain("| 4 | Summe | 3 |");
 });
+
+test("an MCP client learns that its change is not stored", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await page.getByRole("link", { name: "hello.docx", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const fileId = openFileId(page);
+  const token = await writeToken(page.request);
+  const content = /\/api\/files\/[^/]+\/content$/;
+  await page.route(content, (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({
+          status: 507,
+          json: { error: { kind: "invalid", message: "Kein Speicherplatz mehr." } },
+        })
+      : route.continue(),
+  );
+
+  const replacing = callTool(page.request, token, "replace_text", {
+    id: fileId,
+    search: "Schreibzeug",
+    replace: "Claude",
+  });
+  await page.getByRole("button", { name: "Erlauben" }).click();
+  const replaced = await replacing;
+  expect(replaced.isError).toBe(true);
+  expect(replaced.content[0]?.text).toMatch(/^1-mal ersetzt\. Das Speichern ist aber gescheitert/);
+  // Ohne Treffer gibt es keine Änderung; die Antwort behauptet auch keine.
+  const missed = await callTool(page.request, token, "replace_text", {
+    id: fileId,
+    search: "Gibt es nicht",
+    replace: "X",
+  });
+  expect(missed.isError).toBe(true);
+  expect(missed.content[0]?.text).toMatch(/nichts ersetzt\. Das Speichern ist aber gescheitert/);
+  expect(paragraphTexts(await storedXml(page, fileId))[0]).toBe("Hallo Schreibzeug");
+
+  // Wie es die Antwort sagt: Der Editor versucht es selbst wieder, ohne neuen Auftrag.
+  await page.unroute(content);
+  await expect
+    .poll(async () => paragraphTexts(await storedXml(page, fileId))[0], { timeout: 30_000 })
+    .toBe("Hallo Claude");
+});
