@@ -352,7 +352,8 @@ a character without width instead, because the engine deletes a placeholder with
 someone types. Date, list and picture controls, checkboxes, building blocks and citations stay as they are;
 LibreOffice reads those empty. Still unreadable: a mark before a footnote in the control, and a mark in another
 part or outside the text box that the empty control ends.
-An .odt is not repaired: x2t leaves the end of such a comment in a second page style, and LibreOffice fails on it.
+An .odt with a comment in a header or footer is not repaired: x2t leaves the end of the comment in a second page
+style, and LibreOffice fails on it; in notes it opens.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).

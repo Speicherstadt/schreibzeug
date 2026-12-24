@@ -27,14 +27,22 @@ const withComments = (relationships: string): string =>
       `${end.startsWith("/>") ? ">" : ""}<Relationship Id="rIdComments" Type="${COMMENTS}" Target="comments.xml"/></Relationships>`,
   );
 
-/** Alle Teile zum Packen; Bilder sind es schon, sie noch einmal zu packen kostete Sekunden. */
-const packable = (docx: Uint8Array): Zippable =>
-  Object.fromEntries(
-    Object.entries(unzipSync(docx)).map(([name, bytes]) => [
-      name,
-      name.startsWith("word/media/") ? [bytes, { level: 0 }] : bytes,
-    ]),
+/**
+ * Alle Teile zum Packen. Was sich kaum packen ließ (Fotos), bleibt ungepackt, noch ein Versuch kostete
+ * Sekunden; nicht nach dem Namen, denn ein Bild voller Nullen blähte die Datei auf das Tausendfache.
+ */
+const packable = (docx: Uint8Array): Zippable => {
+  const dense = new Set<string>();
+  const parts = unzipSync(docx, {
+    filter: ({ name, size, originalSize }) => {
+      if (size > originalSize * 0.9) dense.add(name);
+      return true;
+    },
+  });
+  return Object.fromEntries(
+    Object.entries(parts).map(([name, bytes]) => [name, dense.has(name) ? [bytes, { level: 0 }] : bytes]),
   );
+};
 
 const hasComments = (docx: Uint8Array): boolean =>
   COMMENTS_PART in unzipSync(docx, { filter: ({ name }) => name === COMMENTS_PART });
@@ -42,7 +50,7 @@ const hasComments = (docx: Uint8Array): boolean =>
 /** Der Teil und seine Beziehungen, soweit sie sich ändern, als neue Einträge der .docx. */
 const repaired = (part: string, xml: string, relationships: string): [string, string][] => {
   const filled = fillControlsBeforeComments(xml);
-  const isRelated = part === DOCUMENT || relationships.includes(`"${COMMENTS}"`);
+  const isRelated = part === DOCUMENT || relationships.includes(`Type="${COMMENTS}"`);
   return [
     ...(filled === xml ? [] : [[part, filled] satisfies [string, string]]),
     ...(isRelated ? [] : [[relationshipsOf(part), withComments(relationships)] satisfies [string, string]]),
