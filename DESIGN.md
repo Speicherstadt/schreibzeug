@@ -120,12 +120,13 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   `aria-selected`, `aria-expanded` in der Menüleiste und an Karten mit verborgenem Radio. Was keinen dieser Zustände
   trägt (aktiver Kommentar), bekommt selbst einen Umriss in `Highlight`. Ist die Farbe der Inhalt (Farbauswahl),
   bleibt sie und bekommt einen Rand.
+- Inhalte bei erzwungenen Farben: Auch das Unterschriftenfeld behält seine Farbe, die weiße Fläche unter der dunklen
+  Tinte (`forced-color-adjust: none`, Rand in `CanvasText`). In Notizen und Textdateien (CodeMirror) nehmen Suchtreffer
+  und die übrigen Vorkommen eines markierten Worts Fläche und Schrift aus einem Paar statt eines Rands: `Mark` und
+  `MarkText`, der aktuelle Treffer `Highlight` und `HighlightText`. Der gewählte Bereich einer Tabellengröße ist mit
+  `Highlight` gefüllt, der Fokusring darin steht in `HighlightText`.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
-- Inhalte bei erzwungenen Farben: Was seine Farbe braucht (die weiße Fläche unter der Tinte im Unterschriftenfeld),
-  behält sie mit `forced-color-adjust: none` und bekommt einen Rand in `CanvasText`. Treffer im Text nehmen Fläche und
-  Schrift aus einem Paar: `Mark` und `MarkText`, der aktuelle Treffer `Highlight` und `HighlightText`. Der gewählte
-  Bereich einer Tabellengröße ist mit `Highlight` gefüllt, der Fokusring darin steht in `HighlightText`.
 - Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der
   Eingabe liegt. Fällt der Server aus, steht nur die Meldung im Dialog (`apps/web/src/api/input-error.ts`).
 - Kurze Rückmeldungen (z. B. Zwischenablage) über `useNotice` ohne Fokusverlust. Kopier-Knöpfe sind immer
