@@ -310,6 +310,37 @@ test.describe("messages of a file list", () => {
     }
   });
 
+  test("confirms the second of two entries with the same name as well", async ({ page }, testInfo) => {
+    await openTrash(page, testInfo, ["Eins"]);
+    // Wiederhergestellt vertragen sich beide nur in verschiedenen Ordnern.
+    const create = async (parentId: string | null, name: string) => {
+      const made = await page.request.post("/api/folders", { data: { parentId, name } });
+      expect(made.ok(), await made.text()).toBe(true);
+      return ((await made.json()) as { id: string }).id;
+    };
+    const second = await create(await create(null, "Ablage"), "Eins");
+    expect((await page.request.post(`/api/nodes/${second}/trash`)).ok()).toBe(true);
+    await page.reload();
+    await expect(row(page, "Eins")).toHaveCount(2);
+    const status = page.getByTestId("node-table-status");
+    await restore(page, "Eins").first().click();
+    await expect(row(page, "Eins")).toHaveCount(1);
+    await expect(status).toHaveText("„Eins“ wiederhergestellt");
+    // Ein Screenreader liest vor, was sich in der Zeile ändert, nicht was gleich bleibt.
+    const heard = await status.evaluateHandle((line) => {
+      const texts: string[] = [];
+      new MutationObserver(() => texts.push(line.textContent)).observe(line, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+      return texts;
+    });
+    await restore(page, "Eins").click();
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect.poll(() => heard.jsonValue()).toContain("„Eins“ wiederhergestellt");
+  });
+
   test.describe("closing a failure with the keyboard", () => {
     const close = (page: Page) => page.getByRole("alert").getByRole("button", { name: "Schließen" });
 
