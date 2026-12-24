@@ -59,6 +59,14 @@ const historySteps = async (page: Page): Promise<number> =>
         .length,
   );
 
+/** Ob die Engine auf eine Sperre vom Relay wartet (common/CollaborativeEditingBase.js); nur für Tests. */
+const isWaitingForLock = async (page: Page): Promise<boolean> =>
+  (await engineFrame(page)).evaluate(() =>
+    (
+      window as unknown as { AscCommon: { CollaborativeEditing: { Get_GlobalLock(): boolean } } }
+    ).AscCommon.CollaborativeEditing.Get_GlobalLock(),
+  );
+
 test.describe("presentation", () => {
   /** Klickt in den Titel der gezeigten Folie (presentation.spec.ts editTitle). */
   const clickTitle = async (page: Page) => {
@@ -219,6 +227,26 @@ test.describe("PDF", () => {
     await page.keyboard.press("Tab");
     await save(page);
     expect(await fieldsIn(page, fileId)).toEqual({ name: "Anna Berger", ort: "" });
+    expect(engineErrors(errors)).toEqual([]);
+  });
+
+  test("the keys for bold leave a field usable that Strg+Y selected again", async ({ page }, testInfo) => {
+    const { errors, fileId } = await open(page, testInfo, "formular.pdf");
+    await clickNameField(page);
+    await page.keyboard.type("Anna");
+    await clickEmptyPage(page);
+    // Bis das Relay die Sperre des Felds bestätigt, verwirft die Engine den nächsten Klick.
+    await expect.poll(() => isWaitingForLock(page)).toBe(false);
+    await clickPage(page, 240, 698);
+    // Danach ist kein Feld mehr aktiv, „ort“ aber noch ausgewählt (pdf/src/document.js DoRedo).
+    await page.keyboard.press("Control+Z");
+    await page.keyboard.press("Control+Y");
+    await page.keyboard.press("Control+B");
+    await clickPage(page, 240, 698);
+    await page.keyboard.type("Kiel");
+    await page.keyboard.press("Tab");
+    await save(page);
+    expect(await fieldsIn(page, fileId)).toEqual({ name: "Anna", ort: "Kiel" });
     expect(engineErrors(errors)).toEqual([]);
   });
 
