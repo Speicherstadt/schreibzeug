@@ -79,6 +79,7 @@ export const RequestForm = ({
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (pending) return;
     setTried(true);
     const first = problems.findIndex(Boolean);
     if (first < 0) return onSubmit({ signers, days, ordered: ordered && signers.length > 1 });
@@ -148,12 +149,14 @@ export const RequestForm = ({
           />
         )}
       </div>
-      <FormFooter id={id} days={days} onDays={setDays} pending={pending} onCancel={onCancel} />
-      {failure && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {failure}
-        </p>
-      )}
+      <FormFooter
+        id={id}
+        days={days}
+        onDays={setDays}
+        pending={pending}
+        failure={failure}
+        onCancel={onCancel}
+      />
       <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.sign_page_level()}</p>
     </form>
   );
@@ -201,6 +204,8 @@ type FormFooterProps = {
   days: Days;
   onDays: (days: Days) => void;
   pending: boolean;
+  /** Warum der Server ablehnte: über den Knöpfen, damit man es beim Absenden sieht. */
+  failure: string | null;
   onCancel: () => void;
 };
 
@@ -208,11 +213,16 @@ type FormFooterProps = {
  * Wie lange die Links gelten, Abbrechen und Absenden: am unteren Rand des Dialogs festgehalten, damit
  * man sie unter einer hohen Seite nicht erst suchen muss.
  */
-const FormFooter = ({ id, days, onDays, pending, onCancel }: FormFooterProps) => (
+const FormFooter = ({ id, days, onDays, pending, failure, onCancel }: FormFooterProps) => (
   <div
     data-testid="signature-request-footer"
     className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--background)] px-5 py-3"
   >
+    {failure && (
+      <p role="alert" className="m-0 w-full text-sm text-red-600 dark:text-red-400">
+        {failure}
+      </p>
+    )}
     <label htmlFor={`${id}-days`} className="text-sm">
       {m.signature_request_form_valid()}
     </label>
@@ -227,7 +237,8 @@ const FormFooter = ({ id, days, onDays, pending, onCancel }: FormFooterProps) =>
     <Button variant="ghost" onClick={onCancel}>
       {m.common_cancel()}
     </Button>
-    <Button type="submit" variant="primary" disabled={pending}>
+    {/* Nicht `disabled` beim Senden: sonst fiele der Fokus auf die Seite. */}
+    <Button type="submit" variant="primary" aria-disabled={pending || undefined}>
       {m.signature_request_form_submit()}
     </Button>
   </div>

@@ -79,7 +79,8 @@ export type SignatureDialogProps = {
   remember?: boolean;
   /**
    * For an insert that waits on a server (signing through a link): while `pending` the dialog stays
-   * open with the drawing, shows `failure` if it fails, and the caller closes it on success. Without
+   * open with the drawing and cannot be closed, because the signature is set all the same. It shows
+   * `failure` if it fails, and the caller closes it on success. Without
    * it, as in the PDF editor, the dialog closes as soon as the strokes are handed over.
    */
   pending?: boolean;
@@ -91,7 +92,7 @@ export type SignatureDialogProps = {
  * this browser. It goes on the page as ink, sharp at any size; it is no digital signature.
  */
 export const SignatureDialog = ({ open, onClose, ...pad }: SignatureDialogProps) => (
-  <Dialog open={open} title={m.signature_dialog_title()} wide onClose={onClose}>
+  <Dialog open={open} title={m.signature_dialog_title()} wide locked={pad.pending ?? false} onClose={onClose}>
     {open && <SignaturePad onClose={onClose} {...pad} />}
   </Dialog>
 );
@@ -185,40 +186,49 @@ const SignaturePad = ({
         onPointerLeave={end}
         onPointerCancel={end}
       />
-      {(failure ?? refused) && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {failure ?? refused}
-        </p>
-      )}
-      {waits && (
-        <p role="status" className="m-0 text-sm text-[var(--muted-foreground)] empty:hidden">
-          {pending ? m.sign_page_sending() : ""}
-        </p>
-      )}
-      {/* On a phone one under the other, so no label has to break inside its button. */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex gap-2">
-          <Button variant="ghost" disabled={!drawn} onClick={clear}>
-            {m.common_delete()}
-          </Button>
-          {stored && (
-            <Button variant="outline" onClick={() => insert(stored)}>
-              {m.signature_dialog_last()}
+      {/* Unten festgehalten: Bei 200 % Zoom sind Meldung und Knöpfe sonst nicht zugleich zu sehen. */}
+      <div className="sticky bottom-0 -mx-5 -mb-5 flex flex-col gap-3 bg-[var(--background)] px-5 pt-2 pb-5">
+        {(failure ?? refused) && (
+          <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+            {failure ?? refused}
+          </p>
+        )}
+        {waits && (
+          <p role="status" className="m-0 text-sm text-[var(--muted-foreground)] empty:hidden">
+            {pending ? m.sign_page_sending() : ""}
+          </p>
+        )}
+        {/* On a phone one under the other, so no label has to break inside its button. */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex gap-2">
+            <Button variant="ghost" disabled={!drawn} onClick={clear}>
+              {m.common_delete()}
             </Button>
-          )}
-        </div>
-        <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
-          <Button variant="ghost" onClick={onClose}>
-            {m.common_cancel()}
-          </Button>
-          <Button
-            variant="primary"
-            disabled={!drawn}
-            aria-busy={pending || undefined}
-            onClick={() => insert(strokes.current)}
-          >
-            {action}
-          </Button>
+            {stored && (
+              <Button variant="outline" onClick={() => insert(stored)}>
+                {m.signature_dialog_last()}
+              </Button>
+            )}
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
+            <Button
+              variant="ghost"
+              aria-disabled={pending || undefined}
+              onClick={() => {
+                if (!pending) onClose();
+              }}
+            >
+              {m.common_cancel()}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!drawn}
+              aria-busy={pending || undefined}
+              onClick={() => insert(strokes.current)}
+            >
+              {action}
+            </Button>
+          </div>
         </div>
       </div>
     </div>

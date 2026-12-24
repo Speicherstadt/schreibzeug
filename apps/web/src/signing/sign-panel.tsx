@@ -109,22 +109,13 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         <Button variant="outline" disabled={busy} onClick={() => setDialog("decline")}>
           {m.sign_page_decline()}
         </Button>
-        {/* Immer da, damit ein Screenreader das Senden ansagt (WCAG 4.1.3). */}
-        <p role="status" className="m-0 text-sm text-[var(--muted-foreground)] empty:hidden">
-          {sign.isPending ? m.sign_page_sending() : ""}
-        </p>
-        {sign.error && (
-          <p role="alert" className={alertClass}>
-            {messageOf(sign.error)}
-          </p>
-        )}
       </div>
       <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.sign_page_level()}</p>
       <SignatureDialog
         open={dialog === "sign"}
         onClose={() => {
-          // Ein alter Fehler soll beim nächsten Öffnen nicht mehr dastehen; was unterwegs ist, bleibt.
-          if (!sign.isPending) sign.reset();
+          // Ein alter Fehler soll beim nächsten Öffnen nicht mehr dastehen.
+          sign.reset();
           setDialog(null);
         }}
         onInsert={(strokes) => sign.mutate(strokes)}
