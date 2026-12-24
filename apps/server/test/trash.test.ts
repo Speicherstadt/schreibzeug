@@ -44,6 +44,29 @@ const trashNames = async (cookie: string) =>
     .map((node) => node.name)
     .sort();
 const exists = (id: string) => server.db.select().from(nodes).where(eq(nodes.id, id)).get() !== undefined;
+/** Ein Ordner im Papierkorb mit `depth` Ebenen, direkt in der Datenbank: Über die API dauert es zu lange. */
+const deepTrash = (email: string, depth: number, trashedAt: Date): string => {
+  const owner = server.db.select().from(user).where(eq(user.email, email)).get();
+  if (!owner) throw new Error("no account");
+  const ids = Array.from({ length: depth }, () => crypto.randomUUID());
+  server.db.transaction((tx) => {
+    ids.forEach((id, level) => {
+      tx.insert(nodes)
+        .values({
+          id,
+          kind: "folder",
+          ownerId: owner.id,
+          parentId: ids[level - 1] ?? null,
+          name: `Ebene ${level}`,
+          nameKey: `ebene ${level}`,
+          trashedAt,
+          trashRoot: level === 0,
+        })
+        .run();
+    });
+  });
+  return ids[0] as string;
+};
 const trashedAgo = (id: string, ms: number) =>
   server.db
     .update(nodes)
@@ -155,6 +178,50 @@ describe("deleting for good", () => {
     expect(await trashNames(other)).toEqual(["Fremd.txt"]);
   });
 
+  // SQLite bricht einen Fremdschlüssel nach 1000 Ebenen ab (SQLITE_MAX_TRIGGER_DEPTH).
+  it("deletes folders nested deeper than a foreign key follows", async () => {
+    const cookie = await server.signUp("TDeep");
+    const one = deepTrash("tdeep@example.org", 1100, new Date());
+    const status = (await remove(cookie, one)).status;
+    const another = deepTrash("tdeep@example.org", 1100, new Date());
+    const cleared = (await call("/api/trash", cookie, { method: "DELETE" })).status;
+    expect([status, cleared]).toEqual([200, 200]);
+    expect(exists(one) || exists(another)).toBe(false);
+    const { usage } = storageSchema.parse(await (await call("/api/storage", cookie)).json());
+    expect(usage).toEqual({ files: 0, versions: 0, trash: 0 });
+  });
+
+  it("answers 404 for an image whose file is deleted while its bytes are stored", async () => {
+    let meanwhile = async () => {};
+    const slow = await startServer({
+      wrapBlobs: (blobs) => ({
+        ...blobs,
+        put: async (bytes) => {
+          const sha256 = await blobs.put(bytes);
+          await meanwhile();
+          return sha256;
+        },
+      }),
+    });
+    try {
+      const cookie = await slow.signUp("TSlow");
+      const ask = (path: string, init: RequestInit) =>
+        slow.app.request(path, { ...init, headers: { cookie, ...init.headers } });
+      const file = nodeSchema.parse(
+        await (
+          await ask("/api/files/blank", json("POST", { name: "Brief", parentId: null, format: "docx" }))
+        ).json(),
+      );
+      meanwhile = async () => {
+        await ask(`/api/nodes/${file.id}/trash`, { method: "POST" });
+        await ask(`/api/nodes/${file.id}`, { method: "DELETE" });
+      };
+      expect((await ask(`/api/files/${file.id}/media`, { method: "POST", body: PNG })).status).toBe(404);
+    } finally {
+      await slow.stop();
+    }
+  });
+
   it("refuses a token that may only read", async () => {
     const cookie = await server.signUp("TToken");
     const file = await upload(cookie, "Notiz.txt", "x");
@@ -189,5 +256,17 @@ describe("the trash's expiry", () => {
     expect(expireTrash(server.db, 30, new Date())).toBe(1);
     expect(await trashNames(cookie)).toEqual(["Jung.txt"]);
     expect(exists(active.id)).toBe(true);
+  });
+
+  it("goes on for everyone when one account nested its folders very deep", async () => {
+    await server.signUp("TDigger");
+    const cookie = await server.signUp("TNeighbour");
+    const old = await upload(cookie, "Alt.txt", "1");
+    await trash(cookie, old.id);
+    trashedAgo(old.id, 31 * DAY);
+    const deep = deepTrash("tdigger@example.org", 1100, new Date(Date.now() - 31 * DAY));
+
+    expect(expireTrash(server.db, 30, new Date())).toBe(2);
+    expect(exists(old.id) || exists(deep)).toBe(false);
   });
 });
