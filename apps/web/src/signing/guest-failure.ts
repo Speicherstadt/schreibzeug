@@ -10,12 +10,17 @@ const NOTHING_RECORDED: ReadonlySet<string | undefined> = new Set([
   "signing_certificate_expired",
 ]);
 
+const codeOf = (error: unknown) => (isApiFailure(error) ? error.error.code : undefined);
+
 /**
  * Warum eine Unterschrift nicht ankam, für jemanden ohne Konto: ohne das Zertifikat des Servers, das nur
- * dessen Verwaltung erneuern kann, und mit dem, was bleibt.
+ * dessen Verwaltung erneuern kann.
  */
-export const sayToSigner = (error: unknown): string => {
-  const code = isApiFailure(error) ? error.error.code : undefined;
-  const said = code === "signing_certificate_expired" ? m.sign_page_cannot_sign() : messageOf(error);
-  return NOTHING_RECORDED.has(code) ? `${said} ${m.sign_page_kept()}` : said;
-};
+export const reasonForSigner = (error: unknown): string =>
+  codeOf(error) === "signing_certificate_expired" ? m.sign_page_cannot_sign() : messageOf(error);
+
+/** Dasselbe im offenen Dialog, mit dem, was bleibt; ist er zu, ist die Zeichnung weg. */
+export const sayToSigner = (error: unknown): string =>
+  NOTHING_RECORDED.has(codeOf(error))
+    ? `${reasonForSigner(error)} ${m.sign_page_kept()}`
+    : reasonForSigner(error);

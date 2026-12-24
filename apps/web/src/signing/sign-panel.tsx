@@ -10,7 +10,7 @@ import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { DeclineDialog } from "./decline-dialog";
-import { sayToSigner } from "./guest-failure";
+import { reasonForSigner, sayToSigner } from "./guest-failure";
 
 export const alertClass = "m-0 text-sm text-red-600 dark:text-red-400";
 
@@ -116,7 +116,7 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         </p>
         {sign.error && (
           <p role="alert" className={alertClass}>
-            {messageOf(sign.error)}
+            {reasonForSigner(sign.error)}
           </p>
         )}
       </div>
