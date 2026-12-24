@@ -83,8 +83,6 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
   const table = useTableNotice();
   const { folderId, listing, here, above, into, go } = useFolderWalk(node.parentId);
   const unloaded = !listing.data && (listing.isError || listing.fetchStatus === "paused");
-  // Aus dem Cache kann der Ordner noch heißen wie vor dem Umbenennen: einmal neu laden, dann gilt der Name.
-  const refreshing = listing.isFetching && !listing.isFetchedAfterMount;
   const move = useFileMutation(
     async (parentId: string | null) => {
       const moved = await commands.update(node.id, { parentId });
@@ -94,6 +92,9 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
     },
     { waitForLists: false },
   );
+  // Aus dem Cache kann der Ordner noch heißen wie vor dem Umbenennen: einmal neu laden, dann gilt der Name.
+  // Nach einem Fehler laden die Listen auch neu; das sperrt den Knopf nicht, sonst verlöre er den Fokus.
+  const refreshing = move.isIdle && listing.isFetching && !listing.isFetchedAfterMount;
   const targetId = useId();
   const list = useRef<HTMLUListElement>(null);
   /** Der Knopf, der dorthin führt, geht mit der alten Liste: Der Fokus geht an die neue, die nach dem Ordner heißt. */
