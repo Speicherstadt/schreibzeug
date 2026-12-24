@@ -83,8 +83,10 @@ test("the focus stays in the dialog from folder to folder, down and up", async (
   await page.keyboard.press("Enter");
   await expect(target(page)).toHaveText("Ablage");
   await expect.poll(() => focusInDialog(page)).toBeTruthy();
+  const inside = page.getByRole("button", { name: "Ordner Belege öffnen" });
+  await expect(inside).toBeVisible();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Ordner Belege öffnen" })).toBeFocused();
+  await expect(inside).toBeFocused();
   // Bis ganz nach oben; dort ist der Knopf fort.
   const up = page.getByRole("button", { name: "Eine Ebene höher" });
   while (await up.count()) {

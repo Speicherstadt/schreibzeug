@@ -482,7 +482,7 @@ test.describe("messages of a file list", () => {
         route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }),
       );
       await move(page, "Eins", "Ablage");
-      await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Gestört.");
+      await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Nicht verschoben: Gestört.");
       await expect(page.getByTestId("node-table-status")).toHaveText("");
     });
 

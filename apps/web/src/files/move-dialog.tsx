@@ -23,15 +23,61 @@ export const MoveDialog = ({ node, open, onClose }: MoveDialogProps) => (
   </Dialog>
 );
 
+/** Geht vom Ordner des Eintrags aus durch den Baum; `here` ist der Name des gezeigten Ordners, leer, solange unbekannt. */
+const useFolderWalk = (start: string | null) => {
+  const { queries, info } = useFiles();
+  const [place, setPlace] = useState<Place>({ id: start });
+  const listing = useQuery(queries.folder(place.id));
+  const here = place.id === null ? rootLabel(info) : (listing.data?.folder?.name ?? place.name);
+  const above = (): Place => {
+    const parentId = listing.data?.folder?.parentId;
+    if (parentId === undefined || parentId === place.parent?.id) return place.parent ?? { id: null };
+    return { id: parentId };
+  };
+  const into = ({ id, name }: FileNode): Place => ({ id, name, parent: { ...place, name: here } });
+  return { folderId: place.id, listing, here, above, into, go: setPlace };
+};
+
+/** Statt der Liste, wenn der Ordner sich nicht laden lässt. */
+const Unloaded = ({ error, onRetry }: { error: Error | null; onRetry: () => void }) => (
+  <li className="flex flex-col items-start gap-2 p-2 text-sm">
+    <p role="alert" className="m-0 text-[var(--danger)]">
+      {error ? messageOf(error) : m.client_unreachable()}
+    </p>
+    {/* Ohne Netz wartet die Abfrage (TanStack Query, Network Mode); sie lädt von selbst, sobald es wieder da ist. */}
+    {error && (
+      <Button variant="outline" className={TOUCH_SIZE} onClick={onRetry}>
+        {m.move_dialog_retry()}
+      </Button>
+    )}
+  </li>
+);
+
+const FolderRow = ({ name, disabled, onOpen }: { name: string; disabled: boolean; onOpen: () => void }) => (
+  <li>
+    <button
+      type="button"
+      aria-label={m.move_dialog_open_folder({ name })}
+      disabled={disabled}
+      onClick={onOpen}
+      className="flex h-9 max-sm:h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)]"
+    >
+      <Folder size={16} className="shrink-0 text-[var(--muted-foreground)]" aria-hidden />
+      <span className="flex-1 truncate">{name}</span>
+      <ChevronRight size={14} className="text-[var(--muted-foreground)]" aria-hidden />
+    </button>
+  </li>
+);
+
+const Note = ({ children }: { children: string }) => (
+  <li className="p-2 text-sm text-[var(--muted-foreground)]">{children}</li>
+);
+
 const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
-  const { queries, commands, info } = useFiles();
+  const { commands } = useFiles();
   const table = useTableNotice();
-  const [place, setPlace] = useState<Place>({ id: node.parentId });
-  const folderId = place.id;
-  const listing = useQuery(queries.folder(folderId));
-  // Ohne Netz wartet die Abfrage (TanStack Query, Network Mode); sie lädt von selbst, sobald es wieder da ist.
-  const offline = listing.fetchStatus === "paused";
-  const unloaded = !listing.data && (listing.isError || offline);
+  const { folderId, listing, here, above, into, go } = useFolderWalk(node.parentId);
+  const unloaded = !listing.data && (listing.isError || listing.fetchStatus === "paused");
   // Aus dem Cache kann der Ordner noch heißen wie vor dem Umbenennen: einmal neu laden, dann gilt der Name.
   const refreshing = listing.isFetching && !listing.isFetchedAfterMount;
   const move = useFileMutation(
@@ -43,25 +89,27 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
     },
     { waitForLists: false },
   );
-
   const targetId = useId();
   const list = useRef<HTMLUListElement>(null);
   /** Der Knopf, der dorthin führt, geht mit der alten Liste: Der Fokus geht an die neue, die nach dem Ordner heißt. */
-  const go = (next: Place) => {
+  const open = (next: Place) => {
     move.reset();
-    setPlace(next);
+    go(next);
     list.current?.focus();
   };
-  const above = (): Place => {
-    const parentId = listing.data?.folder?.parentId;
-    if (parentId === undefined || parentId === place.parent?.id) return place.parent ?? { id: null };
-    return { id: parentId };
-  };
+  const moveHere = () =>
+    move.mutateAsync([folderId]).then(
+      () => {
+        const text = m.move_dialog_moved({ name: node.name, place: here ?? "" });
+        table.announce({ look: "shown", text });
+        onClose();
+      },
+      () => {}, // Den Fehler zeigt der Dialog (`move.isError`).
+    );
   // A folder cannot go into itself; it is left out of the choices.
   const folders = (listing.data?.children ?? []).filter(
     (child) => child.kind === "folder" && child.id !== node.id,
   );
-  const here = folderId === null ? rootLabel(info) : (listing.data?.folder?.name ?? place.name);
 
   return (
     <div className="flex flex-col gap-3">
@@ -72,7 +120,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
             className={TOUCH_SIZE}
             aria-label={m.move_dialog_up()}
             disabled={move.isPending}
-            onClick={() => go(above())}
+            onClick={() => open(above())}
           >
             <ChevronLeft size={16} />
           </Button>
@@ -88,44 +136,23 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         className={`m-0 flex max-h-64 min-h-24 list-none flex-col overflow-y-auto rounded-md border border-[var(--border)] p-1 ${FOCUS_RING}`}
       >
         {unloaded && (
-          <li className="flex flex-col items-start gap-2 p-2 text-sm">
-            <p role="alert" className="m-0 text-[var(--danger)]">
-              {offline ? m.client_unreachable() : messageOf(listing.error)}
-            </p>
-            {!offline && (
-              <Button
-                variant="outline"
-                className={TOUCH_SIZE}
-                onClick={() => {
-                  void listing.refetch();
-                  list.current?.focus();
-                }}
-              >
-                {m.move_dialog_retry()}
-              </Button>
-            )}
-          </li>
+          <Unloaded
+            error={listing.error}
+            onRetry={() => {
+              void listing.refetch();
+              list.current?.focus();
+            }}
+          />
         )}
-        {listing.isPending && !unloaded && (
-          <li className="p-2 text-sm text-[var(--muted-foreground)]">{m.move_dialog_loading()}</li>
-        )}
-        {listing.data && folders.length === 0 && (
-          <li className="p-2 text-sm text-[var(--muted-foreground)]">{m.move_dialog_no_subfolders()}</li>
-        )}
+        {listing.isPending && !unloaded && <Note>{m.move_dialog_loading()}</Note>}
+        {listing.data && folders.length === 0 && <Note>{m.move_dialog_no_subfolders()}</Note>}
         {folders.map((folder) => (
-          <li key={folder.id}>
-            <button
-              type="button"
-              aria-label={m.move_dialog_open_folder({ name: folder.name })}
-              disabled={move.isPending}
-              onClick={() => go({ id: folder.id, name: folder.name, parent: { ...place, name: here } })}
-              className="flex h-9 max-sm:h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)]"
-            >
-              <Folder size={16} className="shrink-0 text-[var(--muted-foreground)]" aria-hidden />
-              <span className="flex-1 truncate">{folder.name}</span>
-              <ChevronRight size={14} className="text-[var(--muted-foreground)]" aria-hidden />
-            </button>
-          </li>
+          <FolderRow
+            key={folder.id}
+            name={folder.name}
+            disabled={move.isPending}
+            onOpen={() => open(into(folder))}
+          />
         ))}
       </ul>
       {move.isError && (
@@ -140,20 +167,9 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         <Button
           variant="primary"
           className={TOUCH_SIZE}
-          // Ohne geladenen Ordner stünde hier und in der Bestätigung „Meine Dateien“ statt seines Namens.
+          // Ohne geladenen Ordner stünde sein Name noch nicht fest, der hier und in der Bestätigung steht.
           disabled={!listing.data || refreshing || folderId === node.parentId || move.isPending}
-          onClick={() =>
-            move.mutateAsync([folderId]).then(
-              () => {
-                table.announce({
-                  look: "shown",
-                  text: m.move_dialog_moved({ name: node.name, place: here ?? "" }),
-                });
-                onClose();
-              },
-              () => {}, // Den Fehler zeigt der Dialog (`move.isError`).
-            )
-          }
+          onClick={() => void moveHere()}
         >
           {m.move_dialog_move_here()}
         </Button>
