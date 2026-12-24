@@ -18,15 +18,14 @@ import {
   type LucideIcon,
   Minus,
   Quote,
-  Redo2,
   Strikethrough,
   Table,
-  Undo2,
 } from "lucide-react";
 import { keys } from "../lib/keys";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Choice } from "./choice";
+import { UndoRedo } from "./undo-redo";
 
 const Separator = () => <span aria-hidden="true" className="mx-1.5 h-5 w-px bg-[var(--border)]" />;
 
@@ -92,22 +91,7 @@ export const TextToolbar = ({
     aria-label={m.toolbar_formatting()}
     className="flex flex-wrap items-center gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--muted)] p-1"
   >
-    <Button
-      variant="ghost"
-      aria-label={m.common_undo()}
-      disabled={disabled || !state.canUndo}
-      onClick={onUndo}
-    >
-      <Undo2 size={16} />
-    </Button>
-    <Button
-      variant="ghost"
-      aria-label={m.common_redo()}
-      disabled={disabled || !state.canRedo}
-      onClick={onRedo}
-    >
-      <Redo2 size={16} />
-    </Button>
+    <UndoRedo history={state} disabled={disabled} onUndo={onUndo} onRedo={onRedo} />
     <Separator />
     <Choice
       label={m.text_toolbar_block()}
