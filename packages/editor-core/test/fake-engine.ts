@@ -366,6 +366,7 @@ export const createFakeEngine = (): FakeEngine => {
         SetCollaborativeMarksShowType: record(calls, "SetCollaborativeMarksShowType"),
         asc_setAutoSaveGap: record(calls, "asc_setAutoSaveGap"),
         asc_setViewMode: record(calls, "asc_setViewMode"),
+        asc_setPdfViewer: record(calls, "asc_setPdfViewer"),
         SetUnchangedDocument: () => {
           calls.push(["SetUnchangedDocument"]);
           api.modified = false;
