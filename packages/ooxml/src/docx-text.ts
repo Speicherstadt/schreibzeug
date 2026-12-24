@@ -16,10 +16,20 @@ export type DocxContent = { body: DocxBlock[]; headers: DocxBlock[]; footers: Do
 /*
  * WordprocessingML (ECMA-376 Part 1): text is in <w:t> inside runs inside paragraphs <w:p>;
  * tables are <w:tbl> → rows <w:tr> → cells <w:tc>, whose content is paragraphs again (17.4).
- * <w:tab/> and <w:br/>/<w:cr/> are a tab and a line break. Deleted text (<w:delText>) and
- * field codes (<w:instrText>) are not text a reader sees, so they are left out.
+ * <w:tab/> and <w:br/>/<w:cr/> are a tab and a line break. <w:noBreakHyphen/> is a "-" (U+002D) at which
+ * no line breaks (17.3.3.18); without it a discount "-50,00 €" read as 50,00 €. Not text a reader sees, so
+ * left out: what is deleted (<w:del>, <w:delText>), field codes (<w:instrText>) and <w:softHyphen/>, which
+ * only shows where a line breaks (17.3.3.29).
  */
-const TOKEN = /<(\/?)w:(p|tbl|tr|tc|t|tab|br|cr|pStyle|ilvl|numId)(?=[\s/>])[^>]*?(\/?)>/g;
+const TOKEN = /<(\/?)w:(p|tbl|tr|tc|t|tab|br|cr|noBreakHyphen|sym|pStyle|ilvl|numId)(?=[\s/>])[^>]*?(\/?)>/g;
+
+/**
+ * Was ein <w:sym> (17.3.3.30) als Text heißt: Welches Zeichen gemeint ist, sagt nur die Schrift. Gelesen wird
+ * allein das Minus von „Symbol“ (2D, auch als F02D; unicode.org, ADOBE/symbol.txt), als "-" wie das der
+ * Tastatur, damit ein Betrag sein Vorzeichen behält. Alles andere, meist Bilder und Aufzählungszeichen, fällt weg.
+ */
+const symbolText = (tag: string): string =>
+  /\sw:font="Symbol"/.test(tag) && /\sw:char="(?:F0|00)?2D"/i.test(tag) ? "-" : "";
 
 /** The value of an element's w:val attribute. */
 const valAttribute = (tag: string): string | undefined => /\sw:val="([^"]*)"/.exec(tag)?.[1];
@@ -61,10 +71,20 @@ const unescapeXml = (text: string): string =>
     .replace(/&#x([\da-f]+);/gi, (_, code: string) => String.fromCodePoint(Number.parseInt(code, 16)))
     .replace(/&amp;/g, "&");
 
+/**
+ * Gelöschtes samt Bindestrichen und Tabulatoren darin; ein leeres <w:del/> meint nur die Absatzmarke. Ohne
+ * Ende gilt es bis zum Schluss: Sonst suchte jedes offene <w:del> den ganzen Rest ab.
+ */
+const DELETED = /<w:del(?=[\s>])[^>]*(?<!\/)>[\s\S]*?(?:<\/w:del>|$)/g;
+
+/** Was als leeres Element im Text steht. */
+const CHARACTERS: Record<string, string> = { tab: "\t", br: "\n", cr: "\n", noBreakHyphen: "-" };
+
 type Table = { rows: string[][]; cell: string[] | null };
 
 /** The blocks of one part (document.xml, a header, a footer); `headings` from `headingStyles`. */
-export const blocksOf = (xml: string, headings: Map<string, number> = new Map()): DocxBlock[] => {
+export const blocksOf = (part: string, headings: Map<string, number> = new Map()): DocxBlock[] => {
+  const xml = part.replace(DELETED, "");
   const blocks: DocxBlock[] = [];
   const tables: Table[] = [];
   let paragraph: string | null = null;
@@ -91,6 +111,7 @@ export const blocksOf = (xml: string, headings: Map<string, number> = new Map())
   for (const match of xml.matchAll(TOKEN)) {
     const [whole, closing, tag, selfClosing] = match;
     const at = match.index ?? 0;
+    const character = tag === "sym" ? symbolText(whole) : CHARACTERS[tag ?? ""];
     if (tag === "t") {
       if (closing && textFrom >= 0 && paragraph !== null) paragraph += unescapeXml(xml.slice(textFrom, at));
       textFrom = closing || selfClosing ? -1 : at + whole.length;
@@ -99,9 +120,9 @@ export const blocksOf = (xml: string, headings: Map<string, number> = new Map())
     // A numbering of 0 takes a list away (17.9.18); without <w:ilvl> an item is on level 0.
     else if (tag === "numId" && paragraph !== null)
       listLevel = valAttribute(whole) === "0" ? undefined : (listLevel ?? 0);
-    else if (tag === "tab" && paragraph !== null) paragraph += "\t";
-    else if ((tag === "br" || tag === "cr") && paragraph !== null) paragraph += "\n";
-    else if (tag === "p") {
+    else if (character !== undefined) {
+      if (paragraph !== null) paragraph += character;
+    } else if (tag === "p") {
       if (selfClosing) finishParagraph("");
       else if (closing) {
         finishParagraph(paragraph ?? "");

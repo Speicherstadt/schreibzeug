@@ -80,6 +80,37 @@ describe("docx text", () => {
     expect(blocksOf(xml)).toEqual([{ type: "paragraph", text: "neu" }]);
   });
 
+  const textOf = (run: string) => {
+    const [block] = blocksOf(`<w:body ${W}><w:p>${run}</w:p></w:body>`);
+    return block?.type === "paragraph" ? block.text : undefined;
+  };
+
+  it("keeps a non-breaking hyphen, and leaves out an optional one", () => {
+    expect(textOf("<w:r><w:noBreakHyphen/><w:t>50,00 €</w:t></w:r>")).toBe("-50,00 €");
+    expect(textOf("<w:r><w:t>E</w:t><w:noBreakHyphen/><w:t>Mail</w:t></w:r>")).toBe("E-Mail");
+    expect(textOf("<w:r><w:t>Rech</w:t><w:softHyphen/><w:t>nung</w:t></w:r>")).toBe("Rechnung");
+  });
+
+  it.each(["F02D", "f02d", "002D"])(
+    "reads the minus of the font Symbol (%s), and no other symbol",
+    (char) => {
+      const symbol = (font: string, code: string) => `<w:r><w:sym w:font="${font}" w:char="${code}"/></w:r>`;
+      const amount = "<w:r><w:t>50,00 €</w:t></w:r>";
+      expect(textOf(symbol("Symbol", char) + amount)).toBe("-50,00 €");
+      // Dieselbe Stelle in einer anderen Schrift ist ein anderes Zeichen, etwa ein Bild.
+      expect(textOf(symbol("Wingdings", char) + amount)).toBe("50,00 €");
+      expect(textOf(symbol("Symbol", "F0B7") + amount)).toBe("50,00 €");
+    },
+  );
+
+  it("leaves out a deleted hyphen, tab or break, but not what follows it", () => {
+    const deleted = "<w:del><w:r><w:noBreakHyphen/><w:tab/><w:br/><w:delText>40</w:delText></w:r></w:del>";
+    expect(textOf(`${deleted}<w:r><w:t>50,00 €</w:t></w:r>`)).toBe("50,00 €");
+    // Ein leeres <w:del/> sagt nur, dass die Absatzmarke gelöscht ist.
+    const mark = "<w:pPr><w:rPr><w:del/></w:rPr></w:pPr>";
+    expect(textOf(`${mark}<w:r><w:noBreakHyphen/><w:t>50,00 €</w:t></w:r>`)).toBe("-50,00 €");
+  });
+
   it("reads a package with its headers and footers", () => {
     const part = (body: string) => `<w:hdr ${W}>${body}</w:hdr>`;
     const bytes = zipSync({
