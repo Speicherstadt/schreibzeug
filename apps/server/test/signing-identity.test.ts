@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { makeP12 } from "@schreibzeug/pdf-sign/testing";
@@ -47,6 +47,18 @@ describe("the certificate the server signs with", () => {
     const second = await load();
     expect(second.ok && second.value.certificate.serialNumber).toBe(first.value.certificate.serialNumber);
     expect(await readFile(file)).toEqual(bytes);
+  });
+
+  it("is the same for two servers that start for the first time at once", async () => {
+    const loaded = await Promise.all([load(), load(), load()]);
+    const kept = await load();
+    if (!kept.ok) throw new Error(kept.error);
+    const { serialNumber } = kept.value.certificate;
+    expect(loaded.map((one) => one.ok && one.value.certificate.serialNumber)).toEqual([
+      serialNumber,
+      serialNumber,
+      serialNumber,
+    ]);
   });
 
   it("is one OpenSSL reads: 3072 bits, only for signing, without an end (RFC 5280, 4.1.2.5)", async () => {
@@ -105,6 +117,14 @@ describe("the certificate the server signs with", () => {
     await writeFile(join(dir, SIGNING_FILE), "halb geschrieben");
     expect(await errorOf()).toContain(SIGNING_FILE);
     expect(await readFile(join(dir, SIGNING_FILE), "utf8")).toBe("halb geschrieben");
+  });
+
+  it("says so when the one in the data folder cannot be read at all", async () => {
+    // Ein Ordner an seiner Stelle; nach einer Wiederherstellung ohne chown wäre es EACCES, als root nicht nachstellbar.
+    await mkdir(join(dir, SIGNING_FILE));
+    const error = await errorOf();
+    expect(error).toContain(SIGNING_FILE);
+    expect(error).toContain("EISDIR");
   });
 
   it("goes into the backup with its mode, like the secret of the sessions", async () => {
