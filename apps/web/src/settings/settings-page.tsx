@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { useAccount } from "../account/context";
 import { useFiles } from "../api/context";
 import { PageHeader } from "../files/page";
@@ -16,20 +17,37 @@ const AdminSections = () => {
   return me.data?.role === "admin" ? <AccountsSection /> : null;
 };
 
+/** Was von einer Abfrage zählt, damit ein Abschnitt seine Höhe hat. */
+type Loading = Pick<UseQueryResult, "isFetched" | "failureCount" | "fetchStatus">;
+
 /**
- * Was unter „Speicher“ steht, erst, wenn alles darüber seine Höhe hat: Sonst rutscht es beim Laden unter dem
- * Finger weg. Nach einem ersten Fehlschlag wartet es nicht länger.
+ * Zeigt Abschnitte erst, wenn alles darüber seine Höhe hat: Sonst rutschen sie beim Laden unter dem Finger weg. Bis
+ * dahin sind sie nur unsichtbar, nicht ausgehängt: Eingaben bleiben, und die Seite ist lang genug für den Sprung zu
+ * „Speicher“. Nach dem ersten Fehlschlag und ohne Netz wartet niemand länger.
  */
+const ShownAfter = ({ above, children }: { above: Loading[]; children: ReactNode }) => {
+  const waiting = above.some(
+    ({ isFetched, failureCount, fetchStatus }) =>
+      !isFetched && failureCount === 0 && fetchStatus !== "paused",
+  );
+  return <div className={waiting ? "invisible contents" : "contents"}>{children}</div>;
+};
+
 const SectionsBelowStorage = () => {
   const { queries, tokens } = useFiles();
   const { hasPassword } = useAccount();
-  const above = [useQuery(queries.storage()), useQuery(hasPassword), useQuery(tokens.list())];
-  if (above.some(({ isPending, failureCount }) => isPending && failureCount === 0)) return null;
+  const storage = useQuery(queries.storage());
+  const password = useQuery(hasPassword);
+  const tokenList = useQuery(tokens.list());
   return (
     <>
-      <PasswordSection />
-      <AccessTokens />
-      <AdminSections />
+      <ShownAfter above={[storage, password]}>
+        <PasswordSection />
+        <AccessTokens />
+      </ShownAfter>
+      <ShownAfter above={[storage, password, tokenList]}>
+        <AdminSections />
+      </ShownAfter>
     </>
   );
 };
