@@ -658,15 +658,16 @@ intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web 
 to the toolbar or back into the document (`focus()`, again the engine's input;
 `src/editor/regions.ts`).
 
-When the search bar or a dialog closes, the focus goes back to where it was: to the button that opened
-it, otherwise into the document through the same `focus()`. The browser does not do that for a
-`<dialog>` opened from the frame, and a menu entry is gone by then. `useReturnFocus`
+When the search bar or a dialog closes, the focus goes back to where it was: to the button that opened it
+or to the field in the engine's frame that had it (the sheet's name box, where a reference would otherwise
+overwrite the selected cell), otherwise into the document through the same `focus()`. The browser does not
+do that for a `<dialog>` opened from the frame, and a menu entry is gone by then. `useReturnFocus`
 (`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is open; the
 editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document while the
 search bar was open also ends up there. The document does not get the focus while another dialog is still
 open over it (the engine takes keys behind a modal dialog, too), and in Kontext's frame nothing does while
-the person is on Kontext's page. On a touch screen (`pointer: coarse`) only a button gets the focus
-back, because focus in the document would open the on-screen keyboard.
+the person is on Kontext's page. On a touch screen (`pointer: coarse`) only a button gets the focus back,
+because focus in the document would open the on-screen keyboard.
 
 ## Screen reader { #screen-reader }
 
