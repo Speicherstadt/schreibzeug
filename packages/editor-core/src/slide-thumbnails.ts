@@ -11,9 +11,9 @@ export type SlideThumbnails = {
 
 /**
  * Lässt die Engine keine Miniaturen zeichnen, für die kein Platz ist. In einem schmalen Rahmen, etwa
- * am Handy neben den Kommentaren, berechnet sie eine negative Breite und zeichnet trotzdem, bei jedem
- * Durchlauf neu, weil das Bild nie die verlangte Größe hat; die Seite antwortet dann nicht mehr
- * (#419). Mit mehr Platz holt die Engine es von selbst nach.
+ * am Handy neben den Kommentaren, berechnet sie eine negative Breite und zeichnet trotzdem. Schon ein
+ * Durchlauf kann dann viele Sekunden im Zeichnen der Schrift hängen, und er wiederholt sich, weil das
+ * Bild nie die verlangte Größe hat (#419). Mit mehr Platz holt die Engine es von selbst nach.
  */
 export const skipThumbnailsWithoutRoom = (thumbnails: SlideThumbnails): void => {
   const draw = thumbnails.onCheckUpdate.bind(thumbnails);
