@@ -91,6 +91,9 @@ errors and of the address field's border and placeholder. It allows no Tailwind
 that it is read out again on coming back to the field, and that main buttons and the current place in the
 navigation have a visible edge in forced colours (the contrast mode of the system).
 
+`e2e/dialog-failures.spec.ts` checks the dialogs for names and for sharing when the server fails: the message is
+there, and again after a second try, but the field is marked as invalid only when what was typed is the reason.
+
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
 

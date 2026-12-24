@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import { FOCUS_RING } from "../ui/focus-ring";
 
@@ -12,7 +13,8 @@ export type FileTitleProps = {
   name: string;
   /** Stores a new name; absent when the user may not rename. Rejects with the reason. */
   onRename?: ((name: string) => Promise<unknown>) | undefined;
-  onError: (message: string) => void;
+  /** Why it failed; null as soon as the next try starts, so the same reason is a new message. */
+  onError: (message: string | null) => void;
 };
 
 /**
@@ -30,11 +32,12 @@ export const FileTitle = ({ name, onRename, onError }: FileTitleProps) => {
   const commit = async () => {
     const next = draft.trim();
     if (!next || next === base) return setDraft(base);
+    onError(null);
     try {
       await onRename(`${next}${extension}`);
     } catch (error) {
       setDraft(base);
-      onError(error instanceof Error ? error.message : String(error));
+      onError(messageOf(error));
     }
   };
   return (
