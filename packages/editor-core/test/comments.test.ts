@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readComment, writeComment } from "../src/comments";
+import { createCommentCommands, readComment, writeComment } from "../src/comments";
 import type { Comment } from "../src/state";
 import { fakeCommentData } from "./fake-engine";
 
@@ -40,5 +40,25 @@ describe("comments as data", () => {
     const data = fakeCommentData();
     data.asc_putQuoteText("");
     expect(readComment("c1", data).quote).toBeNull();
+  });
+});
+
+describe("adding a comment", () => {
+  // Word meldet eine Ablehnung mit null, die Tabelle mit false; eine angenommene meldet sie ohne ID.
+  it.each<[string, string | null | undefined | false, boolean]>([
+    ["the text editor takes it", "comment-1", true],
+    ["the text editor refuses it", null, false],
+    ["the spreadsheet takes it", undefined, true],
+    ["the spreadsheet refuses it", false, false],
+  ])("tells whether %s", (_, answer, taken) => {
+    const api = {
+      asc_addComment: () => answer,
+      asc_changeComment: () => {},
+      asc_removeComment: () => {},
+      asc_selectComment: () => {},
+      asc_showComments: () => {},
+    };
+    const commands = createCommentCommands(api, () => [], { id: "u1", name: "Tristan" }, fakeCommentData);
+    expect(commands.add("Bitte prüfen") !== null).toBe(taken);
   });
 });

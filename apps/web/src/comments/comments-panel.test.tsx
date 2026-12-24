@@ -10,6 +10,8 @@ let root: Root;
 
 const commands = { add: vi.fn(), reply: vi.fn(), setResolved: vi.fn(), remove: vi.fn(), select: vi.fn() };
 
+const onComposed = vi.fn();
+
 const showComposing = (readOnly: boolean) =>
   act(async () =>
     root.render(
@@ -21,13 +23,26 @@ const showComposing = (readOnly: boolean) =>
         locked={false}
         composing
         request={1}
-        onComposed={() => {}}
+        onComposed={onComposed}
         onClose={() => {}}
       />,
     ),
   );
 
+/** Schreibt einen Kommentar in das offene Feld und schickt ihn mit dem Knopf ab. */
+const send = async (text: string) => {
+  const field = host.querySelector("textarea");
+  if (!field) throw new Error("Kein Feld für einen Kommentar.");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => host.querySelector("form")?.requestSubmit());
+  return field;
+};
+
 beforeEach(() => {
+  vi.clearAllMocks();
   document.body.append(host);
   root = createRoot(host);
 });
@@ -45,5 +60,19 @@ describe("CommentsPanel", () => {
   it("has no field for a new comment for someone who may only look, even when one is asked for", async () => {
     await showComposing(true);
     expect(host.querySelectorAll("textarea")).toHaveLength(0);
+  });
+
+  it("keeps the text and says why when the engine refuses a new comment, until it takes it", async () => {
+    commands.add.mockReturnValueOnce(null).mockReturnValueOnce("comment-1");
+    await showComposing(false);
+    const field = await send("Bitte prüfen");
+    expect(field.value).toBe("Bitte prüfen");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("noch einmal");
+    expect(onComposed).not.toHaveBeenCalled();
+
+    await send("Bitte prüfen");
+    expect(commands.add).toHaveBeenLastCalledWith("Bitte prüfen");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(onComposed).toHaveBeenCalledOnce();
   });
 });
