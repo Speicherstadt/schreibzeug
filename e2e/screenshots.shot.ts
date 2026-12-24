@@ -169,7 +169,7 @@ test.beforeEach(async ({ page }, testInfo) => {
     await route.fulfill({ response, json });
   });
   // The sign-in, the invitation and the signing page are what someone without a session sees.
-  if (["login", "invitation", "signing"].includes(testInfo.title)) return;
+  if (["login", "invitation", "signing", "signature-dialog"].includes(testInfo.title)) return;
   const { email, password } = ACCOUNT;
   expect((await page.request.post("/api/auth/sign-in/email", { data: { email, password } })).ok()).toBe(true);
 });
@@ -255,6 +255,17 @@ for (const scheme of schemes) {
       // As in the editor: the engine draws its pages after "ready".
       await page.waitForTimeout(2_000);
       await shoot(page, "signing", scheme);
+    });
+
+    test("signature-dialog", async ({ page }) => {
+      await fixAppTime(page, NOW);
+      await page.goto(`/sign/${SIGN_TOKEN}`);
+      await expect(page.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
+        timeout: 90_000,
+      });
+      await page.waitForTimeout(2_000);
+      await page.getByRole("button", { name: "Sign…" }).click();
+      await shoot(page, "signature-dialog", scheme);
     });
 
     test("signing-phone", async ({ page }) => {
