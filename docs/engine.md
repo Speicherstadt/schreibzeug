@@ -266,8 +266,10 @@ The interface never calls the engine. `editor-core` translates engine events int
 ## When the engine fails { #when-the-engine-fails }
 
 The engine listens for errors in its frame that nobody caught (`common/apiBase.js`,
-`window.onerror` and `onunhandledrejection`). After the first one it reports `asc_onError` with
-`EditingError`, leaves the shared session and stays in view mode for good. It does not start its
+`window.onerror` and `onunhandledrejection`). After the first one in an open document it reports
+`asc_onError` with `EditingError`, leaves the shared session and stays in view mode for good. While
+the document is still opening it reports the critical `ConvertationOpenError` instead, and the file
+does not open. After `EditingError` it does not start its
 `Disconnect` action, so `document.connected` stays true. Other errors that are not critical do not
 set this state; that the relay sends an engine away for good is a case of its own
 ([Collaboration](collaboration.md#losing-the-connection)).
