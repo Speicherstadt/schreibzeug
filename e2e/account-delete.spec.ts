@@ -568,6 +568,36 @@ test.describe("on a phone", () => {
   });
 });
 
+test("in a narrow window with text at 200 % the label stays inside the button, and nothing scrolls sideways", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  const confirm = dialog.getByRole("button", { name: "Übertragen und löschen" });
+  await expect(confirm).toBeVisible();
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    const beyond = await confirm.evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const [text, box] = [range.getBoundingClientRect(), button.getBoundingClientRect()];
+      return Math.max(box.top - text.top, text.bottom - box.bottom);
+    });
+    expect.soft(beyond, `Beschriftung, ${width} px`).toBeLessThanOrEqual(0);
+    const sideways = await dialog.evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect.soft(sideways, `waagerecht, ${width} px`).toBe(0);
+  }
+});
+
 test("deleting for good says that versions, shares and links go too", async ({ page, browser }, testInfo) => {
   const admin = credentialsFor(testInfo);
   await signUp(page, admin);

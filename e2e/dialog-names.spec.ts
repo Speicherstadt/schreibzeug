@@ -275,3 +275,84 @@ test("“Über Schreibzeug” does not break the address of the source code insi
   expect(await splitWords(dialog)).toEqual([]);
   expect(await overflow(dialog)).toBe(0);
 });
+
+for (const width of [320, 1280])
+  for (const key of ["Tab", "Shift+Tab"])
+    test(`with ${key} through a long list of versions the focus ring is whole (${width} px)`, async ({
+      page,
+    }, testInfo) => {
+      await uploadVersions(page, testInfo, "hello.docx", 6);
+      await page.setViewportSize({ width, height: 740 });
+      await rowAction(page, "hello.docx", "Versionen");
+      await expect(page.locator('[data-version="1"]')).toBeAttached();
+      const controls = page.getByRole("list", { name: "Versionen" }).locator("a, button");
+      await (key === "Tab" ? controls.first() : controls.last()).focus();
+      const cut: string[] = [];
+      for (let step = (await controls.count()) - 1; step > 0; step -= 1) {
+        await page.keyboard.press(key);
+        const { name, room } = await page.locator(":focus").evaluate((element) => {
+          const [box, list] = [
+            element.getBoundingClientRect(),
+            element.closest("ol")?.getBoundingClientRect(),
+          ];
+          if (!list) throw new Error("Der Fokus steht nicht in der Liste.");
+          return {
+            name: element.getAttribute("aria-label"),
+            room: Math.min(box.top - list.top, list.bottom - box.bottom),
+          };
+        });
+        if (room < 4) cut.push(`${name}: ${room} px`);
+      }
+      expect(cut).toEqual([]);
+    });
+
+test("“Über Schreibzeug” keeps the address of the source code within the text, also at 200 %", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Hilfe", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Über Schreibzeug" }).click();
+  const link = page.getByRole("dialog", { name: "Über Schreibzeug" }).getByRole("link");
+  await page.setViewportSize({ width: 320, height: 740 });
+  const beyond = () =>
+    link.evaluate(
+      (element) =>
+        element.getBoundingClientRect().right - (element.parentElement?.getBoundingClientRect().right ?? 0),
+    );
+  expect.soft(await beyond(), "100 %").toBeLessThanOrEqual(0.5);
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  expect.soft(await beyond(), "200 %").toBeLessThanOrEqual(0.5);
+  expect.soft(await overflow(page.getByRole("dialog")), "200 %").toBe(0);
+});
+
+test("in the e-invoice no label runs into the next one at 200 % on a phone", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, "test-files/rechnung.docx", "rechnung.docx");
+  await openDocument(page, "rechnung.docx", errors);
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Als E-Rechnung (ZUGFeRD) …" }).click();
+  const dialog = page.getByRole("dialog", { name: "Als E-Rechnung (ZUGFeRD)" });
+  await expect(dialog.getByLabel("Rechnungsnummer")).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  const beyond = await dialog.evaluate((element) => {
+    const labels = [...element.querySelectorAll("fieldset label > span:first-child")].map((label) => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      return { name: label.textContent, box: range.getBoundingClientRect() };
+    });
+    return labels.flatMap(({ name, box }) =>
+      labels
+        .filter(
+          ({ box: next }) =>
+            box.left < next.left && next.left < box.right && box.top < next.bottom && next.top < box.bottom,
+        )
+        .map((next) => `${name} auf ${next.name}: ${Math.round(box.right - next.box.left)} px`),
+    );
+  });
+  expect(beyond).toEqual([]);
+});
