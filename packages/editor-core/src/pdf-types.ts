@@ -10,6 +10,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
+import type { FittingZoom } from "./pdf-zoom";
 
 /**
  * The part of the PDF editor's API that Schreibzeug uses, typed by hand like engine-types.ts. The
@@ -122,7 +123,7 @@ export interface PdfDocument {
 }
 
 /** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
-export interface PdfRenderer {
+export interface PdfRenderer extends FittingZoom {
   /** The changes since the file was opened, as x2t reads them ("%PDF" + changes), or null. */
   Save(): Uint8Array | null;
   /** What waits until the text of all pages is read (findText, unshowTextMessage); null when nothing does. */

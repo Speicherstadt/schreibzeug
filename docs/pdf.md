@@ -37,6 +37,10 @@ and pages rotated, inserted and removed; the page content and the form's fields 
 as they are. Without it, the editor is the form designer: every field shows its name, and a
 click selects the field to move it.
 
+A page fills the width of the frame, less a margin of 40 px. In a frame that narrow, such as beside the
+comments on a phone, the engine's zoom became zero, and drawing a page without size threw an error that
+took the editor with it. `packages/editor-core/src/pdf-zoom.ts` keeps that zoom at 5 % or more.
+
 ## The tools { #the-tools }
 
 | Tool | Engine call (pdf/api.js) |
@@ -507,6 +511,7 @@ checks the saved text layer and that a second pass has nothing to do;
 `apps/web/src/editor/ocr.test.ts` the pass over the pages. `e2e/pdf-a.spec.ts` downloads a
 text document and an edited PDF as PDF/A and checks the conformance in the
 XMP metadata, the output intent and that every font is embedded with a ToUnicode table.
+`e2e/pdf-narrow.spec.ts` squeezes the frame beside the comments.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF. `e2e/pdf.spec.ts` works its way through the app with
 `test-files/formular.pdf`: rotate a page and insert one, fill in both fields

@@ -28,6 +28,7 @@ import {
   type ShapeTool,
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
+import { keepPagesVisible } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
 
@@ -327,6 +328,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     preloadTypingFonts(win, api);
+    keepPagesVisible(api.getDocumentRenderer());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
