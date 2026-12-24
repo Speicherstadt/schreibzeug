@@ -24,8 +24,9 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    table with a description and a price column the line items (without their total rows),
    “Umsatzsteuer 19 %” the rate (and “§ 19 UStG” a small business without VAT),
    “Steuernummer”, “USt-IdNr.”, “IBAN” and “BIC” in the footer the seller's. A template's
-   placeholders (“[Nr.]”) count as empty. Nothing is guessed: what isn't found stays empty for
-   the dialog.
+   placeholders (“[Nr.]”) count as empty. Nothing is guessed: what isn't found, or can't be read
+   as one number (“1o0”, “50 – 80 €”), stays empty for the dialog. No quantity and a flat rate count as one,
+   and where the document names no VAT rate the dialog starts from 19 %.
 3. The dialog (`e-invoice-dialog.tsx`) shows this as a form and calculates the totals the way the
    XML will have them. If the document names a total (“Rechnungsbetrag”) that differs from the sum
    of the line items, it says so: the e-invoice contains the line items as they are in the dialog,
@@ -34,7 +35,7 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    fields it is about: after “Create e-invoice” those are marked, the messages are below their part of
    the form, and the focus goes to the first, with its message in view where both fit. What belongs to
    no field (such as an invoice without line items) is at the bottom. A quantity, a unit price or a
-   VAT rate that is empty or can't be read (“abc”, “1o0”) is one of these: it never counts as 0, and
+   VAT rate that is empty or can't be read (“abc”, “1o0”, “,50”) is one of these: it never counts as 0, and
    until it is corrected the dialog shows “–” instead of the sums. A 0 that someone enters is a 0, except
    as a quantity. The seller's details can be remembered in the browser for the next invoice (localStorage).
 4. `facturXml` writes the invoice as Factur-X / ZUGFeRD 2 in the EN 16931 profile (“COMFORT”):

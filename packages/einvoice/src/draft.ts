@@ -223,10 +223,8 @@ const dateProblems = (draft: UncheckedDraft): DraftProblem[] => {
   ];
 };
 
-const lineProblems = (line: UncheckedLine, index: number, taxMode: TaxMode): DraftProblem[] => {
-  const { quantity, unitPrice } = line;
-  // Ein Kleinunternehmer weist keine Umsatzsteuer aus; ein Satz ist dort weder nötig noch zu sehen.
-  const taxRate = taxMode === "small-business" ? 0 : line.taxRate;
+const lineProblems = (line: UncheckedLine, index: number): DraftProblem[] => {
+  const { quantity, unitPrice, taxRate } = line;
   const position = `Position ${index + 1}`;
   return [
     ...when(!filled(line.description), `${position} hat keine Beschreibung.`, `lines.${index}.description`),
@@ -278,7 +276,7 @@ export const draftProblems = (draft: UncheckedDraft): DraftProblem[] => [
   ),
   ...partyProblems(draft.buyer, "buyer", "des Empfängers"),
   ...when(draft.lines.length === 0, "Die Rechnung hat keine Positionen."),
-  ...draft.lines.flatMap((line, index) => lineProblems(line, index, draft.taxMode)),
+  ...draft.lines.flatMap(lineProblems),
   ...when(
     hasAllNumbers(draft) && totalsOf(draft).gross < 0,
     "Der Rechnungsbetrag ist negativ; eine Gutschrift kann Schreibzeug noch nicht schreiben.",

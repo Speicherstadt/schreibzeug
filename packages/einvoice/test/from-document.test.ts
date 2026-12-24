@@ -50,22 +50,33 @@ const filledTemplate = (): DocumentText => ({
 });
 
 describe("draftFromDocument", () => {
-  it("leaves a price it cannot read empty, and keeps one of 0", () => {
-    const { draft } = draftFromDocument({
-      body: [
-        {
-          type: "table",
-          rows: [
-            ["Beschreibung", "Menge", "Einzelpreis"],
-            ["Beratung", "1", "nach Absprache"],
-            ["Zugabe", "1", "0,00 €"],
-          ],
-        },
-      ],
-      headers: [],
-      footers: [],
-    });
-    expect(draft.lines.map(({ unitPrice }) => unitPrice)).toEqual([undefined, 0]);
+  /** Menge und Einzelpreis, wie sie aus einer Zeile des Dokuments gelesen werden. */
+  const lineFrom = (quantity: string, price: string) => {
+    const rows = [
+      ["Beschreibung", "Menge", "Einzelpreis"],
+      ["Beratung", quantity, price],
+    ];
+    const [line] = draftFromDocument({ body: [{ type: "table", rows }], headers: [], footers: [] }).draft
+      .lines;
+    return [line?.quantity, line?.unitPrice];
+  };
+
+  it.each(["nach Absprache", "1o0", "- 100", "50 – 80 €", "1'234.50"])(
+    "leaves the price %j open",
+    (price) => {
+      expect(lineFrom("1", price)).toEqual([1000, undefined]);
+    },
+  );
+
+  it.each(["nach Aufwand", "1o0", "- 5", "2:30"])("leaves the quantity %j open", (quantity) => {
+    expect(lineFrom(quantity, "10,00")).toEqual([undefined, 1000]);
+  });
+
+  it("takes one for no quantity and for a flat rate, and keeps a price of 0", () => {
+    for (const quantity of ["", "[Menge]", "pauschal"])
+      expect(lineFrom(quantity, "0,00 €"), quantity).toEqual([1000, 0]);
+    expect(lineFrom("2,5 m2", "12,50 €/m2")).toEqual([2500, 1250]);
+    expect(lineFrom("0.250", "10,00")).toEqual([250, 1000]);
   });
 
   it("reads the filled-in invoice template", () => {
@@ -180,8 +191,8 @@ describe("draftFromDocument", () => {
         iban: "DE02 1203 0000 0000 2020 51",
       },
       lines: [
-        { description: "Webdesign", quantity: 12000, unit: "HUR", unitPrice: 6000, taxRate: 0 },
-        { description: "Hosting September", quantity: 1000, unitPrice: 1500, taxRate: 0 },
+        { description: "Webdesign", quantity: 12000, unit: "HUR", unitPrice: 6000, taxRate: undefined },
+        { description: "Hosting September", quantity: 1000, unitPrice: 1500, taxRate: undefined },
       ],
     });
   });

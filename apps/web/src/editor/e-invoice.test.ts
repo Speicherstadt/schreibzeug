@@ -92,7 +92,7 @@ describe("the e-invoice form", () => {
     return draftFromForm({ ...formFromDraft(plainDraft), lines: [line], taxMode }).lines[0];
   };
 
-  it.each(["", " ", "abc", "1o0", "5x3", "- 5", "−5"])(
+  it.each(["", " ", "abc", "1o0", "5x3", "- 5", "−5", "50-", ",50", ".50", "1½", "1'234.50"])(
     "leaves %j unread instead of taking it for a number",
     (text) => {
       expect(lineWith({ quantity: text })?.quantity).toBeUndefined();
@@ -110,6 +110,8 @@ describe("the e-invoice form", () => {
     ["1.234,50 €", 123_450],
     ["EUR 50,- ", 5000],
     ["-5", -500],
+    ["12,50 €/m2", 1250],
+    ["0.250", 25],
   ])("reads the price %j", (text, cents) => {
     expect(lineWith({ unitPrice: text })?.unitPrice).toBe(cents);
   });

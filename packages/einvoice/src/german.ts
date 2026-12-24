@@ -5,9 +5,11 @@ import type { Cents, Millis } from "./types";
  * "23. Oktober 2026". Each parser gives undefined for text it cannot read.
  */
 
+const NUMBER = /-?\d[\d.,\s]*/;
+
 /** "1.234,5" or "1234.50" → 1234.5 as a decimal string "1234.5"; the last , or . is the decimal mark. */
 const decimalText = (text: string): string | undefined => {
-  const match = /-?\d[\d.,\s]*/.exec(text.replace(/ /g, " "));
+  const match = NUMBER.exec(text.replace(/ /g, " "));
   if (!match) return undefined;
   const raw = match[0].replace(/\s/g, "").replace(/[.,]$/, "");
   const negative = raw.startsWith("-");
@@ -15,8 +17,9 @@ const decimalText = (text: string): string | undefined => {
   const lastComma = digits.lastIndexOf(",");
   const lastDot = digits.lastIndexOf(".");
   const mark = Math.max(lastComma, lastDot);
-  // "1.234" is a thousand in German; a dot followed by exactly three digits and no comma is a separator.
-  const isThousands = lastComma < 0 && lastDot >= 0 && /^\d{1,3}(\.\d{3})+$/.test(digits);
+  // "1.234" is a thousand in German; a dot followed by exactly three digits and no comma is a separator,
+  // except after a leading 0 ("0.250").
+  const isThousands = lastComma < 0 && lastDot >= 0 && /^[1-9]\d{0,2}(\.\d{3})+$/.test(digits);
   const [whole, fraction] =
     mark < 0 || isThousands
       ? [digits.replace(/[.,]/g, ""), ""]
@@ -51,6 +54,23 @@ export const parseQuantity = (text: string): Millis | undefined => {
 export const parseRate = (text: string): number | undefined => {
   const decimal = decimalText(text);
   return decimal === undefined ? undefined : scaled(decimal, 2);
+};
+
+/**
+ * Liest Text, der nur eine Zahl meint ("1.234,50 €", "19 %", "50,- €", "12,50 €/m2"), mit einem der Parser oben.
+ * Die nehmen die erste Zahl, die sie finden; steht noch eine da ("1o0", "1'234.50"), ein Komma oder ein loses
+ * Minus davor (",50", "- 5"), ein Minus dahinter ("50-") oder ein Bruch, wäre es eine andere, als gemeint ist.
+ */
+export const soleNumber = (text: string, parse: (text: string) => number | undefined): number | undefined => {
+  const plain = text.replace(/\b([kcdm]?m)[23]\b/g, "$1");
+  const [before = "", after = "", ...more] = plain.split(NUMBER);
+  const found = NUMBER.exec(plain)?.[0].trimEnd() ?? "";
+  const isUnclear =
+    more.length > 0 ||
+    /[-−–]|[.,]$/.test(before) ||
+    /[¼-¾⅐-⅞]/.test(after) ||
+    (/^[-−–]/.test(after) && !/[.,]$/.test(found));
+  return isUnclear ? undefined : parse(plain);
 };
 
 const MONTHS = [

@@ -8,7 +8,6 @@ import {
   quantity,
   readInvoiceXml,
   SMALL_BUSINESS_NOTE,
-  type TaxMode,
   totalsOf,
   type UncheckedLine,
 } from "../src";
@@ -291,8 +290,8 @@ describe("draftProblems", () => {
   });
 
   it("names a quantity, a price and a tax rate that could not be read, and takes 0 as given", () => {
-    const problemsWith = (patch: Partial<UncheckedLine>, taxMode: TaxMode = "regular") => {
-      const draft = { ...sampleDraft(), taxMode };
+    const problemsWith = (patch: Partial<UncheckedLine>) => {
+      const draft = sampleDraft();
       return draftProblems({
         ...draft,
         lines: draft.lines.map((line) => ({ ...line, ...patch })).slice(0, 1),
@@ -308,7 +307,6 @@ describe("draftProblems", () => {
       { text: "Position 1 hat keinen gültigen Steuersatz.", fields: ["lines.0.taxRate"] },
     ]);
     expect(problemsWith({ unitPrice: 0, taxRate: 0 })).toEqual([]);
-    expect(problemsWith({ taxRate: undefined }, "small-business")).toEqual([]);
   });
 
   it("marks only the start when one day of service, given once, is no date", () => {
