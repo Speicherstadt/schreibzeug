@@ -10,6 +10,10 @@
  * sync_StartAction; Set_GlobalLock zählt). Zu zweit bleibt die Änderung dann trotz Absage stehen, weil
  * Document_Undo unter der Sperre nichts tut; allein nimmt sie den letzten Punkt zurück, auch wenn das
  * inzwischen Getipptes ist. Deshalb zählt der Verlauf, nicht die Absage.
+ *
+ * Läuft gerade ein Speichern, geht die Änderung mit, und die Sperre fragt die Engine erst danach
+ * (common/docscoapi.js askLock). Zu zweit ist der Verlauf dann leer (CollaborativeEditing.js Send_Changes);
+ * zurück nimmt die Engine Gesendetes nur, wenn sie das mit `forceSaveUndoRequest` vormerkt (Document_Undo).
  */
 
 /** Die Engine gibt selbst nach 10 s auf (common/docscoapi.js errorTimeOut); solange sie speichert, fragt sie erst danach. */
@@ -20,6 +24,8 @@ type History = { Points: unknown[]; Index: number };
 type LockApi = {
   CoAuthoringApi: { askLock: AskLock };
   isLongAction(): boolean;
+  /** common/apiBase.js: Das nächste Speichern nimmt die zuletzt gesendete eigene Änderung zurück. */
+  forceSaveUndoRequest?: boolean;
   /** common/CollaborativeEditingBase.js; nur Text und Präsentation. */
   WordControl?: {
     m_oLogicDocument?: { CollaborativeEditing?: { Get_GlobalLock(): boolean }; History?: History } | null;
@@ -67,8 +73,10 @@ export const valueIfGranted = async <T>(api: LockApi, run: () => T | Promise<T>)
         askLock.call(relay, ids, (answer: { error?: unknown }) => {
           clearTimeout(timer);
           const isRefused = Boolean(answer.error) && editing.Get_GlobalLock();
+          const isSent = history.Points.length === 0;
           (callback as ((answer: unknown) => void) | undefined)?.(answer);
-          resolve(isRefused ? "refused" : "kept");
+          const isLeft = isSent && !api.isLongAction() && !api.forceSaveUndoRequest;
+          resolve(isRefused && !isLeft ? "refused" : "kept");
         });
       }),
     );
