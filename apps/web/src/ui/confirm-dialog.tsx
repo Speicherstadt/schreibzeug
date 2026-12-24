@@ -62,7 +62,8 @@ export const ConfirmDialog = ({
                 {pending}
               </p>
             )}
-            <div className="flex justify-end gap-2">
+            {/* Mit großer Schrift stehen die Knöpfe untereinander, statt sich zu überdecken. */}
+            <div className="flex flex-wrap justify-end gap-2">
               <Button variant="ghost" className={TOUCH_SIZE} onClick={onCancel}>
                 {pending ? m.common_close() : m.common_cancel()}
               </Button>
