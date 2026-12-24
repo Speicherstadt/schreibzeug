@@ -13,6 +13,7 @@ import {
 } from "./converter";
 import { type CoreEvent, type CoreState, isCoreEvent, reduceCore } from "./core-state";
 import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } from "./csv";
+import { engineErrorHandler } from "./engine-errors";
 import type { EngineTexts } from "./engine-texts";
 import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
 import { coreEvents, type Translators } from "./events";
@@ -189,6 +190,14 @@ const csvOf = <Api>(api: Api, sheetText: ((api: Api) => string[][]) | undefined,
   return encodeCsv(sheetText(api), delimiter);
 };
 
+/** Wie das Dokument geöffnet wurde, für das, was ein Editor beim Anzeigen einstellt. */
+const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
+  shared: Boolean(collaboration),
+  spellCheck: spellCheck !== false && mode !== "view",
+  phone: phone === true,
+});
+type OpenedAs = ReturnType<typeof openedAs>;
+
 /** What one editor's engine needs on top of the shared opening flow. */
 export type EditorBinding<
   W extends EngineWindow,
@@ -210,10 +219,16 @@ export type EditorBinding<
   /** Callbacks and commands of this editor: its part of the opened document. */
   setup: (context: KindContext<W, Api, S, E>) => Parts;
   /** What the editor sets once the document is shown (spell check, zoom, …). */
-  contentReady: (api: Api, win: W, opened: { shared: boolean; spellCheck: boolean; phone: boolean }) => void;
+  contentReady: (api: Api, win: W, opened: OpenedAs) => void;
   resize: (api: Api) => void;
   /** Marks the current state as saved in the engine, where the editor can. */
   markUnchanged: (api: Api) => void;
+  /**
+   * Schließt ab, was gerade getippt wird und noch nicht im Dokument steht, wie das Verlassen des
+   * Felds: eine Zelle (cell.ts), ein Feld im PDF (pdf.ts). Text und Präsentation nehmen jede Taste
+   * sofort auf.
+   */
+  endInput?: (api: Api) => void;
   /** Every page as drawing commands for a PDF, where the editor can (print.ts). */
   printCommands?: (api: Api) => Uint8Array;
   /** The values the sheet shows, row by row, for a CSV file; spreadsheets only (cell.ts). */
@@ -258,9 +273,6 @@ const runBuilder = (api: EngineApiBase<CommonEventArgs>, script: string): Promis
       resolve(value);
     });
   });
-
-/** common/errorCodes.js `c_oAscError.Level.Critical`: the document cannot be used. */
-const CRITICAL_ERROR_LEVEL = -1;
 
 const subscribe = <Events extends CommonEventArgs, Out>(
   api: EngineApiBase<Events>,
@@ -562,19 +574,18 @@ export const openDocument = <
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).
         queueMicrotask(() => labelEngineInput(api.getFocusElement(), options.title));
-        binding.contentReady(api, win, {
-          shared: Boolean(options.collaboration),
-          spellCheck: options.spellCheck !== false && options.mode !== "view",
-          phone: options.phone === true,
-        });
+        // The engine's shortcut table stays empty unless the UI fills it, so Strg+B or Strg+K did
+        // nothing; web-apps resets it to the defaults once an editor runs (common/main/lib/controller/
+        // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
+        base.asc_resetAllShortcutTypes();
+        binding.contentReady(api, win, openedAs(options));
         settle(() => {
           dispatch({ type: "ready" });
           resolve(opened);
         });
       });
-      base.asc_registerCallback("asc_onError", (id, level) => {
-        if (level === CRITICAL_ERROR_LEVEL) onFailure(`The engine reported error ${id}.`);
-      });
+      const endInput = () => binding.endInput?.(api);
+      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput));
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document

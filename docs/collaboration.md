@@ -169,6 +169,19 @@ index. The engine prefixes every object it creates with its index
 (`common/editorscommon.js` `CIdCounter`), so two people with one index would create objects with
 the same IDs.
 
+## When an engine fails { #when-an-engine-fails }
+
+After an error it did not catch, an engine leaves the session on its own
+([The editing engine](engine.md#when-the-engine-fails)): it takes no more changes from the others and
+sends none, while its WebSocket stays open and `session-progress.ts` keeps counting the others'
+changes as seen. That editor therefore saves nothing any more. The others go on and save as usual.
+The relay still counts the person as taking part until they reload or leave, so a cell range or a
+slide object their engine had locked stays locked for the others until then.
+What the relay already had is in the log, so it is there again after “Reload”, and the editor opened
+then saves it. If the person leaves instead and nobody who may edit is in the session, nobody saves
+it: once the last viewer has left too, the log waits an hour ([Saving](#saving)), in the desktop app
+only as long as the app runs. What had not reached the relay is only in the copy the person can download.
+
 ## Saving { #saving }
 
 The session lives in the server's memory, and its log in the database as well
@@ -357,3 +370,5 @@ each other's text; one loses its connection, waits until it comes back, and keep
 editing; a change is saved without anyone pressing “Save”; two people fill
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
+`e2e/engine-failure.spec.ts` lets one person's engine fail: what the other types afterwards stays in
+the newest version, and every editor shows the notice, gives the copy and opens the file again.
