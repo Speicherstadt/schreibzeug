@@ -116,8 +116,8 @@ export interface PdfThumbnails {
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
-  /** Alle Formularfelder, durch die Tab führt; versteckte überspringt die Engine. */
-  widgets: Array<{ IsHidden(): boolean }>;
+  /** Alle Formularfelder, durch die Tab führt. */
+  widgets: readonly unknown[];
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).

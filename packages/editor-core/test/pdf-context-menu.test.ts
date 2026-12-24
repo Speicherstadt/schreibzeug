@@ -83,10 +83,10 @@ describe("openPdfContextMenu", () => {
 });
 
 describe("leaveThumbnailsWithTab", () => {
-  /** Ob die Vorschau nach der Taste noch gilt, bei diesen Feldern im PDF. */
-  const after = (init: Partial<KeyboardEvent>, hidden: boolean[]) => {
+  /** Ob die Vorschau nach der Taste noch gilt, bei so vielen Feldern im PDF. */
+  const after = (init: Partial<KeyboardEvent>, fields: number) => {
     const thumbnails = { isInFocus: true };
-    const widgets = hidden.map((value) => ({ IsHidden: () => value }));
+    const widgets = Array.from({ length: fields });
     const api = { getPDFDoc: () => ({ widgets, Viewer: { thumbnails } }) };
     const win = {
       addEventListener: (_type: string, listener: (event: KeyboardEvent) => void) =>
@@ -97,14 +97,13 @@ describe("leaveThumbnailsWithTab", () => {
   };
 
   it("leaves them for a field, forwards and backwards", () => {
-    expect(after({ key: "Tab" }, [true, false])).toBe(false);
-    expect(after({ key: "Tab", shiftKey: true }, [false])).toBe(false);
+    expect(after({ key: "Tab" }, 2)).toBe(false);
+    expect(after({ key: "Tab", shiftKey: true }, 1)).toBe(false);
   });
 
   it("stays when there is no field to go to, or with another key", () => {
-    expect(after({ key: "Tab" }, [])).toBe(true);
-    expect(after({ key: "Tab" }, [true])).toBe(true);
-    expect(after({ key: "Tab", ctrlKey: true }, [false])).toBe(true);
-    expect(after({ key: "Delete" }, [false])).toBe(true);
+    expect(after({ key: "Tab" }, 0)).toBe(true);
+    expect(after({ key: "Tab", ctrlKey: true }, 1)).toBe(true);
+    expect(after({ key: "Delete" }, 1)).toBe(true);
   });
 });

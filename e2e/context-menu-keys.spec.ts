@@ -1,12 +1,15 @@
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
   expectEditorReady,
   insertImageFromMenu,
   openDocument,
+  openFileId,
   openOwnFolder,
   save,
+  storedDocx,
   upload,
 } from "./app";
 import { pagePoint } from "./pdf-page";
@@ -203,8 +206,19 @@ for (const deviceScaleFactor of [1, 2])
     });
   });
 
-for (const { way, enter } of [
-  { way: "Tab into a field", enter: (page: Page) => page.keyboard.press("Tab") },
+/** Was die Textfelder der gespeicherten Datei enthalten. */
+const textBoxes = async (page: Page) => {
+  const pdf = await PDFDocument.load(await storedDocx(page, openFileId(page)));
+  const annots = pdf.getPage(0).node.Annots()?.asArray() ?? [];
+  return annots
+    .map((ref) => pdf.context.lookup(ref, PDFDict))
+    .filter((annot) => annot.get(PDFName.of("Subtype")) === PDFName.of("FreeText"))
+    .map((annot) => annot.lookup(PDFName.of("Contents"), PDFString, PDFHexString).decodeText());
+};
+
+for (const { way, enter, text } of [
+  // Nach Tab löscht Entf in der Engine kein Zeichen, auch ohne die Vorschau; die Seite bleibt aber stehen.
+  { way: "Tab into a field", enter: (page: Page) => page.keyboard.press("Tab"), text: null },
   {
     way: "a new text box",
     enter: (page: Page) =>
@@ -212,6 +226,7 @@ for (const { way, enter } of [
         .getByRole("toolbar", { name: "PDF-Werkzeuge" })
         .getByRole("button", { name: "Textfeld", exact: true })
         .click(),
+    text: "allo",
   },
 ])
   test(`works on the page again after ${way}, not on the page chosen in the thumbnails`, async ({
@@ -229,11 +244,12 @@ for (const { way, enter } of [
     await page.keyboard.type("Hallo");
     expect((await menuPlace(page, "Shift+F10")).x).toBeGreaterThan(view.x + THUMBNAILS);
 
-    // Aus demselben Grund löschte Entf hier die ganze Seite statt eines Zeichens.
+    // Aus demselben Grund löschte Entf hier die ganze Seite.
     await page.keyboard.press("Home");
     await page.keyboard.press("Delete");
     await save(page);
     await expect(page.getByTestId("pdf-position")).toHaveText("Seite 1 von 2");
+    if (text) expect(await textBoxes(page)).toEqual([text]);
     expect(engineErrors()).toEqual([]);
   });
 

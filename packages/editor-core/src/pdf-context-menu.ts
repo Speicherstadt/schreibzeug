@@ -62,7 +62,7 @@ export const leaveThumbnailsWithTab = (win: Pick<Window, "addEventListener">, ap
     "keydown",
     (event) => {
       if (event.key !== "Tab" || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (api.getPDFDoc().widgets.some((field) => !field.IsHidden())) leaveThumbnails(api);
+      if (api.getPDFDoc().widgets.length > 0) leaveThumbnails(api);
     },
     true,
   );
