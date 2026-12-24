@@ -74,6 +74,18 @@ describe("keepDeferredClicks", () => {
     expect(mouse).toEqual({ X: 10, Y: 20 });
   });
 
+  it("leaves a click that does not wait where the engine has it, even if the mouse has moved on", () => {
+    // Lädt die Schrift des Felds noch, ruft die Engine den Klick später mit seiner Stelle ab
+    // (pdf/src/document.js OnMouseDown, checkFieldFont).
+    const { doc, done, mouse, waiting, viewer } = pdf();
+    waiting.push(() => done.push("other"));
+    viewer.afterPaintCallbacks();
+    Object.assign(mouse, { X: 300, Y: 400 });
+    doc.OnMouseDown(10, 20, mouse);
+    doc.OnMouseUp(10, 20, mouse);
+    expect(done).toEqual(["other", "down 10,20", "up 10,20"]);
+  });
+
   it("keeps the place in the window while a page just added has not been drawn", () => {
     const { done, mouse, view, waiting, viewer } = pdf();
     Object.assign(viewer, {
