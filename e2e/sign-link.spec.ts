@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import AxeBuilder from "@axe-core/playwright";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { collectErrors, credentialsFor, signUp } from "./app";
+import { violations } from "./axe";
 
 /**
  * Unterschreiben über einen Link, ohne Konto (docs/pdf.md, „Signatures from others“): Die Person,
@@ -205,15 +205,9 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(guest.getByTestId("signing-document")).toHaveAttribute("data-status", "ready", {
       timeout: 90_000,
     });
-    const check = async () =>
-      (
-        await new AxeBuilder({ page: guest })
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-          .analyze()
-      ).violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`);
-    expect(await check(), "page").toEqual([]);
+    expect(await violations(guest), "page").toEqual([]);
     await guest.getByRole("button", { name: "Ablehnen …" }).click();
-    expect(await check(), "decline").toEqual([]);
+    expect(await violations(guest), "decline").toEqual([]);
   });
 }
 
