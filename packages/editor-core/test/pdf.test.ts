@@ -334,7 +334,12 @@ describe("isTyping", () => {
     const textBox = (inTextBox: boolean) => ({ IsFreeText: () => true, IsInTextBox: () => inTextBox });
     expect(isTyping(win, withAnnotation(textBox(true)))).toBe(true);
     expect(isTyping(win, withAnnotation(textBox(false)))).toBe(false);
-    // Nur das Textfeld kennt IsInTextBox (pdf/src/annotations/freeText.js), eine Zeichnung nicht.
+  });
+
+  it("is false for other annotations, also a shape that says it is in its text box", () => {
     expect(isTyping(win, withAnnotation({ IsFreeText: () => false }))).toBe(false);
+    // Formen erben IsInTextBox (pdf/src/drawings/drawingPrototype.js); wahr heißt dort: Beschriftung offen.
+    const shape = { IsFreeText: () => false, IsInTextBox: () => true };
+    expect(isTyping(win, withAnnotation(shape))).toBe(false);
   });
 });
