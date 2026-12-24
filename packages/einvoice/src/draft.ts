@@ -189,9 +189,10 @@ const partyProblems = (party: DraftParty, at: "seller" | "buyer", who: string): 
 
 const dateProblems = (draft: InvoiceDraft): DraftProblem[] => {
   const { issueDate, dueDate, serviceFrom, serviceTo } = draft;
-  const service = (["serviceFrom", "serviceTo"] as const).filter(
-    (field) => draft[field] !== undefined && !isDate(draft[field]),
-  );
+  // Ein einzelner Tag steht in beiden; das Formular zeigt ihn nur als Anfang.
+  const ends =
+    serviceTo === serviceFrom ? (["serviceFrom"] as const) : (["serviceFrom", "serviceTo"] as const);
+  const service = ends.filter((field) => draft[field] !== undefined && !isDate(draft[field]));
   return [
     ...when(!isDate(issueDate), "Das Rechnungsdatum fehlt.", "issueDate"),
     ...when(dueDate !== undefined && !isDate(dueDate), "Das Fälligkeitsdatum ist kein Datum.", "dueDate"),
