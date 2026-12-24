@@ -2,6 +2,7 @@ import type { ScreenReaderEvent } from "./screen-reader";
 import {
   initialProgress,
   isAhead,
+  type OwnSave,
   ownSaveStored,
   readProgress,
   type SessionProgress,
@@ -54,7 +55,7 @@ export type CoreEvent =
   /** A message from the collaboration relay, as JSON text. */
   | { type: "message"; json: string }
   /** A save of this copy, with the first `seen` changes of the session's log, is stored. */
-  | { type: "stored"; seen: number }
+  | ({ type: "stored" } & OwnSave)
   | { type: "ready" }
   | { type: "error"; message: string }
   | SpellingEvent
@@ -119,7 +120,7 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
       return session === state.session ? state : { ...state, session };
     }
     case "stored": {
-      const session = ownSaveStored(state.session, event.seen);
+      const session = ownSaveStored(state.session, event);
       return session === state.session ? state : { ...state, session };
     }
     case "ready":

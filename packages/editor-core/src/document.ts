@@ -21,7 +21,7 @@ import { createFrameSocketIO } from "./frame-socket";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
-import type { SessionProgress } from "./session-progress";
+import { holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
 import { createStore, type Store } from "./store";
 import { type AppShortcut, createListeners, shortcutOf } from "./view";
 
@@ -89,6 +89,8 @@ export type SavedDocument = {
   bytes: Uint8Array;
   seen: number;
   session?: { baseVersion: number; index: number; key: string; cuts: number };
+  /** Where the log stood, if the copy also holds changes the engine had not sent yet. */
+  unsentAt?: LogPosition | undefined;
 };
 
 /** What every open document offers, whatever the editor. */
@@ -362,10 +364,12 @@ const insertImage = (
 const heldBy = (
   channel: CollabChannel | undefined,
   { seen, cuts }: SessionProgress,
-): Omit<SavedDocument, "bytes"> =>
-  channel
-    ? { seen, session: { baseVersion: channel.baseVersion, index: seen, key: channel.key, cuts } }
-    : { seen };
+  hasUnsent: boolean,
+): Omit<SavedDocument, "bytes"> => ({
+  seen,
+  ...(hasUnsent ? { unsentAt: { seen, cuts } } : {}),
+  ...(channel ? { session: { baseVersion: channel.baseVersion, index: seen, key: channel.key, cuts } } : {}),
+});
 
 /** Feeds the relay's messages into the session progress (session-progress.ts). */
 const followProgress = (channel: CollabChannel | undefined, dispatch: (event: CoreEvent) => void) =>
@@ -476,9 +480,11 @@ export const openDocument = <
       };
       win.addEventListener("keydown", onKey, true);
       // The event carries no value in word and slide; web-apps reads the flag on it.
-      base.asc_registerCallback("asc_onDocumentModifiedChanged", () =>
-        dispatch({ type: "modified", value: api.isDocumentModified() }),
-      );
+      const readModified = () => {
+        const undoneUnsent = holdsUnsent(store.get().session) && !api._haveChanges();
+        dispatch({ type: "modified", value: api.isDocumentModified() || undoneUnsent });
+      };
+      base.asc_registerCallback("asc_onDocumentModifiedChanged", readModified);
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
 
@@ -486,7 +492,7 @@ export const openDocument = <
         ...parts,
         store,
         save: async () => {
-          const held = heldBy(options.collaboration?.channel, store.get().session);
+          const held = heldBy(options.collaboration?.channel, store.get().session, api._haveChanges());
           if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
           if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };
           if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
@@ -495,9 +501,10 @@ export const openDocument = <
           return { bytes: saved.bytes, ...held };
         },
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
-        markSaved: ({ seen }) => {
+        markSaved: ({ seen, unsentAt }) => {
           binding.markUnchanged(api);
-          dispatch({ type: "stored", seen });
+          dispatch({ type: "stored", seen, unsentAt });
+          readModified();
         },
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,

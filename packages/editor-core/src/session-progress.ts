@@ -25,7 +25,18 @@ export type SessionProgress = {
    * sonst gälte ihr Speichern für Änderungen anderer, die ihre Kopie nicht hat.
    */
   sentAway?: true;
+  /**
+   * Where the log stood when the newest version stored from here was made, if that also holds
+   * changes the engine had not sent then.
+   */
+  unsentAt?: LogPosition | undefined;
 };
+
+/** How long the log is, and how often it has been cut. */
+export type LogPosition = { seen: number; cuts: number };
+
+/** What a save of this copy held (document.ts SavedDocument). */
+export type OwnSave = { seen: number; unsentAt?: LogPosition | undefined };
 
 export const initialProgress: SessionProgress = { seen: 0, saved: 0, cuts: 0, lastAuthor: null };
 
@@ -45,8 +56,10 @@ const storedUpTo = (progress: SessionProgress, index: number): SessionProgress =
  * Ein eigenes Speichern mit den ersten `seen` Änderungen ist angekommen. Sonst sagt das Relay, was es
  * wert ist; für eine weggeschickte Kopie sagt es das nicht immer, und sie speicherte immer wieder.
  */
-export const ownSaveStored = (progress: SessionProgress, seen: number): SessionProgress =>
-  progress.sentAway ? storedUpTo(progress, seen) : progress;
+export const ownSaveStored = (progress: SessionProgress, { seen, unsentAt }: OwnSave): SessionProgress => {
+  const next = progress.sentAway ? storedUpTo(progress, seen) : progress;
+  return next.unsentAt === unsentAt ? next : { ...next, unsentAt };
+};
 
 /**
  * Reads one message from the relay. The counts are the ones DocsCoServer sends and the relay
@@ -91,6 +104,14 @@ export const readProgress = (progress: SessionProgress, json: string): SessionPr
 
 /** Whether the session holds changes no stored version has. */
 export const isAhead = (progress: SessionProgress): boolean => progress.seen > progress.saved;
+
+/**
+ * Whether the log has not moved since a version was stored from here with changes it does not have.
+ * If the engine has nothing left to send then, an undo took them back before they were sent: the
+ * relay never hears of it, and only this editor knows that the version is out of date.
+ */
+export const holdsUnsent = ({ seen, cuts, unsentAt }: SessionProgress): boolean =>
+  unsentAt?.seen === seen && unsentAt.cuts === cuts;
 
 /** Waits before saving on its own: the newest author saves first, the others only if it does not. */
 export const AUTOSAVE_DELAY = { author: 3_000, fallback: 15_000 } as const;
