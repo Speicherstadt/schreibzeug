@@ -77,11 +77,16 @@ export type UncheckedLine = Omit<DraftLine, "quantity" | "unitPrice" | "taxRate"
   unitPrice: Micros | undefined;
   taxRate: BasisPoints | undefined;
   /** Warum der Preis offen ist, obwohl das Dokument einen nennt. */
-  conflict?: PriceConflict | undefined;
+  openPrice?: OpenPrice | undefined;
 };
 
-/** Was in einer Zeile des Dokuments steht, wenn Menge × Einzelpreis nicht den Gesamtbetrag ergibt. */
-export type PriceConflict = { quantity: Micros; unitPrice: Micros; total: Cents };
+/**
+ * Was in der Zeile des Dokuments steht: Menge × Einzelpreis ergeben nicht den Gesamtbetrag (`conflict`), oder der
+ * Preis enthält Umsatzsteuer (`gross`).
+ */
+export type OpenPrice =
+  | { reason: "conflict"; quantity: Micros; unitPrice: Micros; total: Cents }
+  | { reason: "gross"; unitPrice: Micros | undefined };
 
 /** Der Entwurf vor der Prüfung (`draftProblems`); geschrieben wird nur einer, dessen Zahlen alle da sind. */
 export type UncheckedDraft = Omit<InvoiceDraft, "lines"> & { lines: UncheckedLine[] };
@@ -240,18 +245,24 @@ const euros = (value: number, decimals = 2) =>
     maximumFractionDigits: decimals,
   }).format(value);
 
-/** Warum der Einzelpreis fehlt: Er passt nicht zum Gesamtbetrag der Zeile, oder er ist nicht zu lesen. */
-const openPriceText = (conflict: PriceConflict | undefined): string => {
-  if (!conflict)
-    return " hat keinen lesbaren Einzelpreis (z. B. 1.234,50; höchstens sechs Nachkommastellen).";
-  const { quantity, unitPrice, total } = conflict;
+/** Warum der Einzelpreis fehlt: Er passt nicht zum Gesamtbetrag, ist brutto oder nicht zu lesen. */
+const openPriceText = (open: OpenPrice | undefined): string => {
+  if (!open) return " hat keinen lesbaren Einzelpreis (z. B. 1.234,50; höchstens sechs Nachkommastellen).";
+  if (open.reason === "gross") {
+    const found =
+      open.unitPrice === undefined
+        ? "steht nur ein Preis"
+        : `stehen ${euros(open.unitPrice / 1e6, 6)} als Einzelpreis`;
+    return `: Im Dokument ${found} mit Umsatzsteuer. Bitte den Nettopreis für eine Einheit eintragen.`;
+  }
+  const { quantity, unitPrice, total } = open;
   const price = euros(unitPrice / 1e6, 6);
   const count = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 6 }).format(quantity / 1e6);
   return `: Im Dokument stehen ${price} als Einzelpreis und ${euros(total / 100)} als Gesamtbetrag, aber ${count} × ${price} sind ${euros(lineAmount(quantity, unitPrice) / 100)}. Bitte den Preis für eine Einheit eintragen, nach Abzug von Rabatt.`;
 };
 
 const lineProblems = (line: UncheckedLine, index: number): DraftProblem[] => {
-  const { quantity, unitPrice, taxRate, conflict } = line;
+  const { quantity, unitPrice, taxRate, openPrice } = line;
   const position = `Position ${index + 1}`;
   return [
     ...when(!filled(line.description), `${position} hat keine Beschreibung.`, `lines.${index}.description`),
@@ -261,7 +272,7 @@ const lineProblems = (line: UncheckedLine, index: number): DraftProblem[] => {
       `${position} hat keine lesbare Menge (z. B. 2,5; höchstens sechs Nachkommastellen).`,
       `lines.${index}.quantity`,
     ),
-    ...when(unitPrice === undefined, `${position}${openPriceText(conflict)}`, `lines.${index}.unitPrice`),
+    ...when(unitPrice === undefined, `${position}${openPriceText(openPrice)}`, `lines.${index}.unitPrice`),
     // BR-27: the item net price (BT-146) is never negative; a discount is an allowance (BG-27).
     ...when(
       unitPrice !== undefined && unitPrice < 0,

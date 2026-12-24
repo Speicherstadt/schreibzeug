@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { draftProblems } from "../src/draft";
+import { draftFromDocument } from "../src/from-document";
+
+/** Der Entwurf aus einer Tabelle mit einer Position und diesen Zeilen darunter. */
+const draftOf = (header: string[], row: string[], ...texts: string[]) => {
+  const paragraphs = texts.map((text) => ({ type: "paragraph" as const, text }));
+  const body = [{ type: "table" as const, rows: [header, row] }, ...paragraphs];
+  return draftFromDocument({ body, headers: [], footers: [] }).draft;
+};
+
+const priceOf = (header: string[], row: string[], ...texts: string[]) =>
+  draftOf(header, row, ...texts).lines[0]?.unitPrice;
+
+const problemOf = (header: string[], row: string[], ...texts: string[]) =>
+  draftProblems(draftOf(header, row, ...texts))
+    .filter(({ fields }) => fields.includes("lines.0.unitPrice"))
+    .map(({ text }) => text.replace(/\u00a0/g, " "));
+
+const priced = (label: string) => ["Beschreibung", "Menge", label, "Gesamt"];
+const BOOKS = ["Buch", "2", "59,50 €", "119,00 €"];
+const WITH_PRICE =
+  "Position 1: Im Dokument stehen 59,50 € als Einzelpreis mit Umsatzsteuer. Bitte den Nettopreis für eine Einheit eintragen.";
+const WITHOUT_PRICE =
+  "Position 1: Im Dokument steht nur ein Preis mit Umsatzsteuer. Bitte den Nettopreis für eine Einheit eintragen.";
+
+describe("a price with VAT in the document", () => {
+  it.each([
+    "Einzelpreis inkl. MwSt.",
+    "Einzelpreis brutto",
+    "Bruttopreis",
+    "Preis (inkl. 19 % MwSt.)",
+    "Preis einschl. USt",
+    "Preis mit Umsatzsteuer",
+  ])("stays open under %j, and the message says why", (label) => {
+    expect(priceOf(priced(label), BOOKS)).toBeUndefined();
+    expect(problemOf(priced(label), BOOKS)).toEqual([WITH_PRICE]);
+  });
+
+  it.each([
+    "Alle Preise inkl. 19 % MwSt.",
+    "Die Preise verstehen sich in Euro einschließlich der gesetzlichen Umsatzsteuer.",
+    "Einzelpreise inkl. USt",
+    "Alle Preise sind Bruttopreise.",
+  ])("stays open when the document says so: %j", (text) => {
+    expect(problemOf(priced("Einzelpreis"), BOOKS, text)).toEqual([WITH_PRICE]);
+    expect(problemOf(["Beschreibung", "Gesamt"], ["Buch", "119,00 €"], text)).toEqual([WITHOUT_PRICE]);
+    // Die Überschrift ist genauer als der Satz.
+    expect(priceOf(priced("Einzelpreis netto"), BOOKS, text)).toBe(59_500_000);
+  });
+
+  it.each([
+    "Rechnungsbetrag inkl. 19 % MwSt. 141,61 €",
+    "Alle Preise zzgl. MwSt.",
+    "Alle Preise netto, der Rechnungsbetrag inkl. 19 % MwSt.",
+    "Preise ohne Umsatzsteuer; Versand inkl. MwSt.",
+    "Alle Preise inkl. Versand",
+    "Alle Preise inkl. Versand, zzgl. MwSt.",
+    "Der Preis inkl. MwSt. beträgt 141,61 €",
+  ])("is not what %j means", (text) => {
+    expect(priceOf(priced("Einzelpreis"), BOOKS, text)).toBe(59_500_000);
+  });
+
+  it("gives way to a net price beside it, in either order", () => {
+    const net = (header: string[], cells: string[]) =>
+      priceOf(["Beschreibung", "Menge", ...header, "Gesamt netto"], ["Buch", "2", ...cells, "100,00 €"]);
+    expect(net(["Preis brutto", "Preis netto"], ["59,50 €", "50,00 €"])).toBe(50_000_000);
+    expect(net(["Preis netto", "Preis brutto"], ["50,00 €", "59,50 €"])).toBe(50_000_000);
+    // "Gesamtpreis" ist kein Preis für eine Einheit.
+    const totals = ["Beschreibung", "Menge", "Einzelpreis brutto", "Gesamtpreis netto"];
+    expect(priceOf(totals, ["Buch", "2", "59,50 €", "100,00 €"])).toBeUndefined();
+  });
+
+  it("is the net price too for a small business, and when it is 0", () => {
+    const note = "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.";
+    expect(priceOf(priced("Einzelpreis brutto"), BOOKS, note)).toBe(59_500_000);
+    expect(priceOf(priced("Einzelpreis"), BOOKS, note, "Alle Preise inkl. MwSt.")).toBe(59_500_000);
+    expect(priceOf(priced("Einzelpreis brutto"), ["Porto", "1", "0,00 €", "0,00 €"])).toBe(0);
+  });
+
+  it("is named as such where only a gross total stands", () => {
+    const header = ["Beschreibung", "Menge", "Gesamt inkl. MwSt."];
+    expect(problemOf(header, ["Buch", "2", "119,00 €"])).toEqual([WITHOUT_PRICE]);
+  });
+});

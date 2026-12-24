@@ -1,6 +1,6 @@
 import {
   lineAmount,
-  type PriceConflict,
+  type OpenPrice,
   type TaxMode,
   type UncheckedDraft,
   type UncheckedLine,
@@ -27,7 +27,7 @@ export type LineForm = {
   unitPrice: string;
   taxRate: string;
   /** Warum der Preis aus dem Dokument nicht übernommen ist; gilt, solange das Feld leer ist. */
-  conflict?: PriceConflict | undefined;
+  openPrice?: OpenPrice | undefined;
 };
 
 export type PartyForm = {
@@ -120,7 +120,7 @@ export const formFromDraft = (draft: UncheckedDraft): InvoiceForm => ({
     unit: line.unit,
     unitPrice: textOf(line.unitPrice, priceText),
     taxRate: textOf(line.taxRate, rateText),
-    conflict: line.conflict,
+    openPrice: line.openPrice,
   })),
 });
 
@@ -162,7 +162,7 @@ export const draftFromForm = (form: InvoiceForm): UncheckedDraft => ({
     unit: line.unit,
     unitPrice: soleNumber(line.unitPrice, parseExact),
     taxRate: form.taxMode === "small-business" ? 0 : soleNumber(line.taxRate, parseRate),
-    conflict: line.unitPrice.trim() === "" ? line.conflict : undefined,
+    openPrice: line.unitPrice.trim() === "" ? line.openPrice : undefined,
   })),
   taxMode: form.taxMode,
 });
