@@ -10,6 +10,8 @@ const DECLINE_LOST =
   "Der Server ist nicht erreichbar. Ob abgelehnt wurde, zeigt sich nach dem Neuladen der Seite: Wenn ja, gilt der Link nicht mehr.";
 const SIGN_LOST =
   "Der Server ist nicht erreichbar. Ob unterschrieben wurde, zeigt sich nach dem Neuladen der Seite: Wenn ja, gilt der Link nicht mehr.";
+const CREATE_LOST =
+  "Der Server ist nicht erreichbar. Ob der Vorgang angelegt wurde, steht in der Liste: Sieh dort nach, bevor du es noch einmal versuchst.";
 
 test("a decline whose answer is lost after the dialog was closed is said on the page", async ({
   page,
@@ -45,7 +47,8 @@ test("a request whose answer is lost is in the list all the same", async ({ page
     await route.abort("connectionreset");
   });
   await submit.click();
-  await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  // Ein zweiter Versuch legte einen zweiten Vorgang mit eigenen Links an (#363).
+  await expect.soft(dialog.getByRole("alert")).toHaveText(CREATE_LOST);
   await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
   await expect(dialog.getByTestId("signature-request")).toHaveCount(1);
 });
@@ -62,8 +65,38 @@ test("a request ended although the answer is lost is not shown as open", async (
   });
   await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
   await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
   await expect(status).toHaveText("Abgebrochen");
+  // Die Liste weiß es: „nicht erreichbar“ daneben widerspräche ihr, und ein Screenreader hört, was gilt.
+  await expect.soft(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(dialog.getByTestId("signature-request-notice")).toHaveText(
+    "Vorgang abgebrochen; seine Links gelten nicht mehr.",
+  );
+});
+
+test("a request that could not be ended is said in the list, not in a form opened meanwhile", async ({
+  page,
+}, testInfo) => {
+  const { dialog, submit } = await openForm(page, testInfo);
+  await submit.click();
+  await expect(dialog.getByTestId("signature-request-status")).toHaveText("Offen");
+  const opened = Promise.withResolvers<void>();
+  await page.route("**/api/signature-requests/*", async (route) => {
+    if (route.request().method() !== "DELETE") return route.continue();
+    await opened.promise;
+    await route.abort("connectionrefused");
+  });
+  await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
+  await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await expect(dialog.getByLabel("Name von Person 1")).toBeVisible();
+  const failed = page.waitForEvent("requestfailed", (request) => request.method() === "DELETE");
+  opened.resolve();
+  await failed;
+  await page.waitForTimeout(500);
+  await expect.soft(dialog.getByRole("alert")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  await expect(dialog.getByTestId("signature-request-status")).toHaveText("Offen");
 });
 
 test("a form prepared after the dialog was closed does not open by itself", async ({ page }, testInfo) => {
