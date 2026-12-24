@@ -4,7 +4,7 @@ import { type PictureDocument, typeBehindPictures } from "../src/word-picture";
 type Drawing = PictureDocument["DrawingObjects"]["selectedObjects"][number];
 
 /** Ein Dokument mit dieser Auswahl; `calls` hält fest, was die Engine der Reihe nach tut. */
-const fakeDocument = (drawings: ("Bild" | "Form")[], cropSelection?: object) => {
+const fakeDocument = (drawings: ("Bild" | "Form")[]) => {
   const calls: string[] = [];
   const selectedObjects = drawings.map(
     (kind): Drawing => ({
@@ -13,7 +13,7 @@ const fakeDocument = (drawings: ("Bild" | "Form")[], cropSelection?: object) => 
     }),
   );
   const document: PictureDocument = {
-    DrawingObjects: { selectedObjects, selection: { cropSelection } },
+    DrawingObjects: { selectedObjects },
     RemoveSelection: () => {
       calls.push("abgewählt");
       selectedObjects.length = 0;
@@ -22,6 +22,7 @@ const fakeDocument = (drawings: ("Bild" | "Form")[], cropSelection?: object) => 
       calls.push(`Text ${value}`);
       return true;
     },
+    AddToParagraph: () => calls.push("Zeichen"),
     AddNewParagraph: () => calls.push("Absatz"),
   };
   typeBehindPictures(document);
@@ -42,11 +43,23 @@ describe("typing with a drawing selected", () => {
     expect(calls).toEqual(["abgewählt", "dahinter", "Absatz"]);
   });
 
+  it("puts a line break behind a picture, but formatting on it", () => {
+    const { calls, document } = fakeDocument(["Bild"]);
+    document.AddToParagraph({});
+    document.AddToParagraph({ IsBreak: () => true });
+    expect(calls).toEqual(["Zeichen", "abgewählt", "dahinter", "Zeichen"]);
+  });
+
+  it("keeps the selection when nothing was typed", () => {
+    const { calls, document } = fakeDocument(["Bild"]);
+    document.EnterText([]);
+    expect(calls).toEqual(["Text "]);
+  });
+
   it.each([
     ["nothing", fakeDocument([])],
     ["a shape, which takes the text itself", fakeDocument(["Form"])],
     ["several pictures", fakeDocument(["Bild", "Bild"])],
-    ["a picture being cropped", fakeDocument(["Bild"], {})],
   ])("leaves the engine to it with %s selected", (_, { calls, document }) => {
     document.EnterText("N");
     expect(calls).toEqual(["Text N"]);
