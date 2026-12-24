@@ -35,13 +35,15 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    fields it is about: after “Create e-invoice” those are marked, the messages are below their part of
    the form, and the focus goes to the first, with its message in view where both fit. What belongs to
    no field (such as an invoice without line items) is at the bottom. A quantity, a unit price or a
-   VAT rate that is empty or can't be read (“abc”, “1o0”, “,50”) is one of these: it never counts as 0, and
+   VAT rate that is empty or can't be read (“abc”, “1o0”, “,50”, or more than six decimals) is one of these: it never counts as 0, and
    until it is corrected the dialog shows “–” instead of the sums. A 0 that someone enters is a 0, except
    as a quantity. The seller's details can be remembered in the browser for the next invoice (localStorage).
 4. `facturXml` writes the invoice as Factur-X / ZUGFeRD 2 in the EN 16931 profile (“COMFORT”):
    it translates the draft into the EN 16931 invoice model of `@speicherstadt/einvoice`
    (`factur-x.ts`), and the package's `ciiXml` writes UN/CEFACT CII D16B from it, as it does for
-   Haben. The amounts are calculated in cents as whole numbers, the VAT once per
+   Haben. The unit price and the quantity keep up to six decimals (EN 16931 sets no limit for them; more is
+   refused, not rounded), and each line's amount is rounded to cents. From there on the amounts are calculated
+   in cents as whole numbers, the VAT once per
    rate from its taxable amount (BR-CO-17). Regular VAT is category S (Z at 0 %);
    a small business is E with the exemption reason that § 19 UStG requires, and its
    tax number becomes the seller's identifier where there is no VAT ID (BR-CO-26). The payment
@@ -73,7 +75,7 @@ from the CEN validation artifacts (ConnectingEurope/eInvoicing-EN16931: `cii/sch
 single service date, without a bank account, with a line item at 0 % and a note, and the invoice
 the E2E test creates, passed without a single failed assertion. In the CI, the
 `einvoice` job runs Mustang's validator (ZUGFeRD/mustangproject, the open-source library for
-ZUGFeRD) on the PDF that `e2e/e-invoice.spec.ts` creates: XML schema and rules, and the
+ZUGFeRD) on the PDFs that `e2e/e-invoice.spec.ts` and `e2e/e-invoice-price.spec.ts` create: XML schema and rules, and the
 PDF/A-3 with veraPDF. Then the KoSIT validator (itplr-kosit/validator with the XRechnung
 configuration, scenario “EN16931 (CII)”: schema and EN 16931 rules) checks the XML from that PDF;
 its report is kept when the job fails.
@@ -90,7 +92,8 @@ numbers and dates, and the ZUGFeRD PDF (attachment, `/AF`, XMP, info).
 text, headers and footers. `e2e/e-invoice.spec.ts` opens `test-files/rechnung.docx` (the
 filled-in invoice template), checks what the dialog read, completes it, downloads the invoice
 and reads it back; a second test opens a document that isn't an invoice and
-checks what the dialog says is missing. Others make fields wrong and check that these are marked (in
+checks what the dialog says is missing. `e2e/e-invoice-price.spec.ts` makes one with a unit price
+below a cent. Others make fields wrong and check that these are marked (in
 forced colours, too), described by their message and reached by the focus, that no sum is shown while a
 number can't be read, that the focus stays at the line items when one is removed, and that dates are whole on
 a phone.

@@ -26,6 +26,15 @@ const created = async (name: string, args: Record<string, unknown>) => {
 
 const readBack = async (tool: string, id: string) => (await call(client, tool, { id })).text;
 
+const seller = {
+  name: "Schreibzeug GmbH",
+  street: "Hauptstr. 1",
+  postcode: "77815",
+  city: "Bühl",
+  vatId: "DE123456789",
+};
+const buyer = { name: "Musterhandel KG", street: "Marktplatz 2", postcode: "76530", city: "Baden-Baden" };
+
 describe("creating over MCP", () => {
   it("writes a Word document from Markdown", async () => {
     const node = await created("create_document", {
@@ -115,14 +124,6 @@ describe("creating over MCP", () => {
   });
 
   it("writes an e-invoice as Factur-X XML, after checking it", async () => {
-    const seller = {
-      name: "Schreibzeug GmbH",
-      street: "Hauptstr. 1",
-      postcode: "77815",
-      city: "Bühl",
-      vatId: "DE123456789",
-    };
-    const buyer = { name: "Musterhandel KG", street: "Marktplatz 2", postcode: "76530", city: "Baden-Baden" };
     const incomplete = await call(client, "einvoice_xml", {
       name: "Rechnung",
       number: "",
@@ -152,6 +153,42 @@ describe("creating over MCP", () => {
       ok: true,
       value: { number: "2026-042", net: 37800, tax: 7182, gross: 44982 },
     });
+  });
+
+  it.each([
+    [1000, 0.125, 12_500],
+    [1000, 0.004, 400],
+    [3, 0.335, 101],
+    [1, 123_456.789, 12_345_679],
+    [0.3333, 300, 9999],
+  ])("reckons %s × %s € of an e-invoice without rounding either first", async (quantity, unitPrice, net) => {
+    const node = await created("einvoice_xml", {
+      name: `Rechnung ${quantity} × ${unitPrice}`,
+      number: "2026-043",
+      issueDate: "2026-10-25",
+      dueDate: "2026-11-08",
+      seller,
+      buyer,
+      lines: [{ description: "Schrauben", quantity, unitPrice }],
+    });
+    const xml = await (
+      await server.app.request(`/api/files/${node.id}/content`, { headers: { cookie: anna } })
+    ).text();
+    expect(readInvoiceXml(xml)).toMatchObject({ ok: true, value: { net } });
+  });
+
+  it("refuses a unit price with more decimals than it can keep, instead of rounding it", async () => {
+    const refused = await call(client, "einvoice_xml", {
+      name: "Zu genau",
+      number: "2026-044",
+      issueDate: "2026-10-25",
+      dueDate: "2026-11-08",
+      seller,
+      buyer,
+      lines: [{ description: "Strom", quantity: 1, unitPrice: 0.1234567 }],
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("unitPrice");
   });
 
   it("stores small files from the conversation, and only small ones", async () => {

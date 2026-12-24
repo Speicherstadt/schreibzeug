@@ -1,4 +1,4 @@
-import type { InvoiceDraft } from "@schreibzeug/einvoice/draft";
+import { hasAllNumbers, type InvoiceDraft, totalsOf } from "@schreibzeug/einvoice/draft";
 import { describe, expect, it } from "vitest";
 import {
   draftFromForm,
@@ -29,7 +29,7 @@ const plainDraft: InvoiceDraft = {
   currency: "EUR",
   seller: { ...seller, vatId: undefined },
   buyer: { name: "B", street: "S 1", postcode: "12345", city: "O", country: "DE" },
-  lines: [{ description: "x", quantity: 1000, unit: "C62", unitPrice: 100, taxRate: 1900 }],
+  lines: [{ description: "x", quantity: 1_000_000, unit: "C62", unitPrice: 1_000_000, taxRate: 1900 }],
   taxMode: "regular",
 };
 
@@ -74,7 +74,13 @@ describe("the e-invoice form", () => {
       buyer: { country: "DE" },
       buyerReference: undefined,
       lines: [
-        { description: "Einrichtung", quantity: 2500, unit: "HUR", unitPrice: 109550, taxRate: 1900 },
+        {
+          description: "Einrichtung",
+          quantity: 2_500_000,
+          unit: "HUR",
+          unitPrice: 1_095_500_000,
+          taxRate: 1900,
+        },
         { description: "", quantity: undefined, unit: "C62", unitPrice: undefined, taxRate: 700 },
       ],
     });
@@ -104,16 +110,33 @@ describe("the e-invoice form", () => {
   it.each([
     ["0", 0],
     ["0,00", 0],
-    ["1.234,50", 123_450],
-    ["1,234.50", 123_450],
-    ["1234.5", 123_450],
-    ["1.234,50 €", 123_450],
-    ["EUR 50,- ", 5000],
-    ["-5", -500],
-    ["12,50 €/m2", 1250],
-    ["0.250", 25],
-  ])("reads the price %j", (text, cents) => {
-    expect(lineWith({ unitPrice: text })?.unitPrice).toBe(cents);
+    ["1.234,50", 1_234_500_000],
+    ["1,234.50", 1_234_500_000],
+    ["1234.5", 1_234_500_000],
+    ["1.234,50 €", 1_234_500_000],
+    ["EUR 50,- ", 50_000_000],
+    ["-5", -5_000_000],
+    ["12,50 €/m2", 12_500_000],
+    ["0.250", 250_000],
+    ["0,123456", 123_456],
+  ])("reads the price %j", (text, micros) => {
+    expect(lineWith({ unitPrice: text })?.unitPrice).toBe(micros);
+  });
+
+  it.each([
+    ["1000", "0,125", 12_500],
+    ["1000", "0,004", 400],
+    ["3", "0,335", 101],
+    ["0,3333", "300", 9999],
+  ])("reckons %s × %s € without rounding either first", (quantity, unitPrice, net) => {
+    const line = { ...emptyLine(), description: "x", quantity, unitPrice };
+    const draft = draftFromForm({ ...formFromDraft(plainDraft), lines: [line] });
+    expect(hasAllNumbers(draft) && totalsOf(draft).net).toBe(net);
+  });
+
+  it("asks again for more than six decimals of a price or a quantity instead of rounding them", () => {
+    expect(lineWith({ unitPrice: "0,1234567" })?.unitPrice).toBeUndefined();
+    expect(lineWith({ quantity: "0,1234567" })?.quantity).toBeUndefined();
   });
 
   it("reads a rate of 0 % and one with its sign, and needs none for a small business", () => {
@@ -127,6 +150,7 @@ describe("the e-invoice form", () => {
     const priceOf = (unitPrice: number | undefined) =>
       formFromDraft({ ...plainDraft, lines: line ? [{ ...line, unitPrice }] : [] }).lines[0]?.unitPrice;
     expect(priceOf(0)).toBe("0,00");
+    expect(priceOf(125_000)).toBe("0,125");
     expect(priceOf(undefined)).toBe("");
   });
 

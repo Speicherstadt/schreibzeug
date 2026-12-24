@@ -7,7 +7,7 @@ import { defineTool } from "../tool";
 
 /*
  * An e-invoice as Factur-X XML (CII, EN 16931), from the invoice's data. The amounts are given as a
- * person states them (euros, percent) and kept as integers (cents, basis points, thousandths), as
+ * person states them (euros, percent) and kept as integers (millionths, basis points), as
  * packages/einvoice reckons; draftProblems checks what EN 16931 needs before anything is written.
  * The PDF/A-3 with the XML inside needs the engine (phase 4); the XML alone is what XRechnung and
  * many portals take.
@@ -25,7 +25,9 @@ const party = z.object({
 });
 const unitCodes = Object.keys(UNITS) as [UnitCode, ...UnitCode[]];
 
-const cents = (euros: number) => Math.round(euros * 100);
+/** Höchstens sechs Nachkommastellen, wie der Entwurf sie hält; mehr lehnt das Schema ab, statt zu runden. */
+const exactNumber = z.number().multipleOf(0.000001);
+const micros = (value: number) => Math.round(value * 1e6);
 
 export const einvoiceXml = defineTool({
   name: "einvoice_xml",
@@ -51,9 +53,9 @@ export const einvoiceXml = defineTool({
       .array(
         z.object({
           description: z.string(),
-          quantity: z.number(),
+          quantity: exactNumber,
           unit: z.enum(unitCodes).default("H87"),
-          unitPrice: z.number().describe("Netto je Einheit in Euro"),
+          unitPrice: exactNumber.describe("Netto je Einheit in Euro, bis zu sechs Nachkommastellen"),
           taxRate: z.number().min(0).max(100).default(19).describe("Prozent"),
         }),
       )
@@ -69,9 +71,9 @@ export const einvoiceXml = defineTool({
       taxMode: smallBusiness ? "small-business" : "regular",
       lines: lines.map((line) => ({
         description: line.description,
-        quantity: Math.round(line.quantity * 1000),
+        quantity: micros(line.quantity),
         unit: line.unit,
-        unitPrice: cents(line.unitPrice),
+        unitPrice: micros(line.unitPrice),
         taxRate: Math.round(line.taxRate * 100),
       })),
     } satisfies InvoiceDraft;

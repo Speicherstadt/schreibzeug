@@ -1,5 +1,5 @@
 import { parseDate } from "./german";
-import type { BasisPoints, Cents, Millis } from "./types";
+import type { BasisPoints, Cents, Micros } from "./types";
 import { compact, xmlText } from "./xml-text";
 
 /*
@@ -28,10 +28,10 @@ export type UnitCode = keyof typeof UNITS;
 
 export type DraftLine = {
   description: string;
-  quantity: Millis;
+  quantity: Micros;
   unit: UnitCode;
   /** Net price of one unit. */
-  unitPrice: Cents;
+  unitPrice: Micros;
   taxRate: BasisPoints;
 };
 
@@ -73,8 +73,8 @@ export type InvoiceDraft = {
 
 /** Eine Position, wie jemand sie ausfüllt: Was fehlt oder sich nicht lesen lässt, ist keine 0, sondern offen. */
 export type UncheckedLine = Omit<DraftLine, "quantity" | "unitPrice" | "taxRate"> & {
-  quantity: Millis | undefined;
-  unitPrice: Cents | undefined;
+  quantity: Micros | undefined;
+  unitPrice: Micros | undefined;
   taxRate: BasisPoints | undefined;
 };
 
@@ -88,19 +88,24 @@ export const hasAllNumbers = (draft: UncheckedDraft): draft is InvoiceDraft =>
       quantity !== undefined && unitPrice !== undefined && taxRate !== undefined,
   );
 
-/** a × b / 1000, rounded half away from zero, in integers: quantity in thousandths × price. */
-export const lineAmount = (quantity: Millis, unitPrice: Cents): Cents => {
-  const product = BigInt(quantity) * BigInt(unitPrice);
-  const sign = product < 0n ? -1n : 1n;
-  return Number(sign * ((sign * product + 500n) / 1000n));
+/** Ganzzahlig geteilt, die Hälfte von null weg gerundet: Mit Gleitkomma läge 3 × 0,335 knapp neben 1,005. */
+const divided = (dividend: bigint, divisor: bigint): number => {
+  const isNegative = dividend < 0n !== divisor < 0n;
+  const [top, bottom] = [dividend < 0n ? -dividend : dividend, divisor < 0n ? -divisor : divisor];
+  const rounded = (top + bottom / 2n) / bottom;
+  return Number(isNegative ? -rounded : rounded);
 };
 
+/** Der Einzelpreis zu einem Betrag, auf sechs Nachkommastellen; `quantity` ist nicht 0. */
+export const unitPriceOf = (total: Cents, quantity: Micros): Micros =>
+  divided(BigInt(total) * 10_000_000_000n, BigInt(quantity));
+
+/** Menge × Einzelpreis, erst hier auf Cent gerundet (BT-131, BR-DEC-23). */
+export const lineAmount = (quantity: Micros, unitPrice: Micros): Cents =>
+  divided(BigInt(quantity) * BigInt(unitPrice), 10_000_000_000n);
+
 /** base × rate, the rate in hundredths of a percent, rounded half away from zero. */
-const taxOf = (base: Cents, rate: BasisPoints): Cents => {
-  const product = BigInt(base) * BigInt(rate);
-  const sign = product < 0n ? -1n : 1n;
-  return Number(sign * ((sign * product + 5000n) / 10000n));
-};
+const taxOf = (base: Cents, rate: BasisPoints): Cents => divided(BigInt(base) * BigInt(rate), 10_000n);
 
 /** UNTDID 5305: E for § 19, else S, or Z for a line at 0 %. */
 export const taxCategory = (mode: TaxMode, rate: BasisPoints): "S" | "Z" | "E" =>
@@ -231,12 +236,12 @@ const lineProblems = (line: UncheckedLine, index: number): DraftProblem[] => {
     ...when(quantity === 0, `${position} hat keine Menge.`, `lines.${index}.quantity`),
     ...when(
       quantity === undefined,
-      `${position} hat keine lesbare Menge (z. B. 2,5).`,
+      `${position} hat keine lesbare Menge (z. B. 2,5; höchstens sechs Nachkommastellen).`,
       `lines.${index}.quantity`,
     ),
     ...when(
       unitPrice === undefined,
-      `${position} hat keinen lesbaren Einzelpreis (z. B. 1.234,50).`,
+      `${position} hat keinen lesbaren Einzelpreis (z. B. 1.234,50; höchstens sechs Nachkommastellen).`,
       `lines.${index}.unitPrice`,
     ),
     // BR-27: the item net price (BT-146) is never negative; a discount is an allowance (BG-27).
