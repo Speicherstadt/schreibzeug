@@ -106,12 +106,14 @@ const indexOf = ({ issued }: Session, member: string): number | undefined =>
  * und kommt niemand, ist die Kopie die einzige, die bleibt. Der Index aus einer Sitzung mit einem
  * anderen Schlüssel sagt über dieses Protokoll nichts.
  */
-const isLeftBehind = (session: Session, { member, index, key }: SessionSave): boolean => {
+const isLeftBehind = (session: Session, { member, index, key, cuts }: SessionSave): boolean => {
   const { participants, changes, savedIndex } = session;
   if (member === undefined || (key !== undefined && key !== session.key)) return false;
   const indexUser = indexOf(session, member);
   if (participants.some((participant) => participant.indexUser === indexUser)) return false;
-  return index < (participants.some(({ view }) => !view) ? changes.length : savedIndex);
+  const needed = participants.some(({ view }) => !view) ? changes.length : savedIndex;
+  // Seit der Kopie ist das Protokoll gekürzt (saved-log.ts `cuts`): Ihre Länge sagt nicht, was ihr fehlt.
+  return cuts !== undefined && cuts !== session.cuts ? needed > 0 : index < needed;
 };
 
 /** Ob der Editor eines Speicherns seit dem Neustart in die Sitzung (zurück)gekommen ist. */
