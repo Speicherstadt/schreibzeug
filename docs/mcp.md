@@ -214,6 +214,10 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   job until “Allow again”. Reading the outline needs no approval. A question nobody answers
   closes when the last job waiting for it is taken back or the tab loses its connection, so a late “Allow”
   does not carry out what the assistant heard failed; the next job asks again.
+- **After a break** the tab connects again on its own, after 0.5 s, then waiting twice as long each
+  time, up to 30 s. Approval and “Pause” stay as they were. It does not come back when the server sent it away
+  (4401 signed out, 4403 access lost, 4404 unknown file). A tab that comes back counts as the one that
+  joined last.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine takes no job while it works on another or saves. Jobs that wait for the same approval
   run once it is given; after “Pause” those still waiting are rejected.

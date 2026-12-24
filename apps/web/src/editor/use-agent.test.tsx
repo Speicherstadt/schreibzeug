@@ -13,12 +13,15 @@ const files = { agentUrl: () => "ws://test/agent", info: { mode: "server" } } as
 class TestSocket {
   static readonly OPEN = 1;
   static current: TestSocket;
+  static opened = 0;
   readyState = TestSocket.OPEN;
   onmessage: ((event: { data: string }) => Promise<void>) | null = null;
-  onclose: (() => void) | null = null;
+  onopen: (() => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
   replies: unknown[] = [];
   constructor() {
     TestSocket.current = this;
+    TestSocket.opened += 1;
   }
   send(text: string) {
     this.replies.push(JSON.parse(text));
@@ -108,6 +111,7 @@ const replyTo = async (document: OpenDocument) => {
 
 beforeEach(() => {
   vi.stubGlobal("WebSocket", TestSocket);
+  TestSocket.opened = 0;
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -252,7 +256,7 @@ describe("a job whose time is up", () => {
     const replaced = await opened();
     await send("1", "Eins");
     TestSocket.current.readyState = 3;
-    await act(async () => TestSocket.current.onclose?.());
+    await act(async () => TestSocket.current.onclose?.({ code: 1006 }));
     expect(isAsking()).toBe(false);
     await click("Erlauben");
     expect(replaced).toEqual([]);
@@ -266,5 +270,69 @@ describe("a job without the connection to the others", () => {
     const reply = await replyTo({ matches: 1, modified: false, connected: false, onReplace });
     expect(reply).toMatchObject({ ok: false, text: expect.stringContaining("keine Verbindung") });
     expect(onReplace).not.toHaveBeenCalled();
+  });
+});
+
+describe("the tab's connection", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const breakOff = (code = 1006) =>
+    act(async () => {
+      TestSocket.current.readyState = 3;
+      TestSocket.current.onclose?.({ code });
+    });
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  const document = { matches: 1, modified: false, save: async () => true };
+
+  it("comes back after a break and goes on with the consent it had", async () => {
+    await replyTo(document);
+    await breakOff();
+    await wait(500);
+    expect(TestSocket.opened).toBe(2);
+    await send("2", "Neu");
+    expect(TestSocket.current.replies).toMatchObject([{ id: "2", ok: true }]);
+  });
+
+  it("stays stopped after a break", async () => {
+    await replyTo(document);
+    await click("Anhalten");
+    await breakOff();
+    await wait(500);
+    await send("2", "Neu");
+    expect(TestSocket.current.replies).toMatchObject([
+      { id: "2", ok: false, text: expect.stringContaining("angehalten") },
+    ]);
+  });
+
+  it("waits longer each time, up to 30 s, and starts over once it was open", async () => {
+    await open(document);
+    for (const pause of [500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
+      const before = TestSocket.opened;
+      await breakOff();
+      await wait(pause - 1);
+      expect(TestSocket.opened).toBe(before);
+      await wait(1);
+      expect(TestSocket.opened).toBe(before + 1);
+    }
+    await act(async () => TestSocket.current.onopen?.());
+    await breakOff();
+    await wait(500);
+    expect(TestSocket.opened).toBe(10);
+  });
+
+  it.each([4401, 4403, 4404])("does not come back when the server sends it away with %i", async (code) => {
+    await open(document);
+    await breakOff(code);
+    await wait(60_000);
+    expect(TestSocket.opened).toBe(1);
+  });
+
+  it("does not come back once the document is closed", async () => {
+    await open(document);
+    await breakOff();
+    await act(async () => root.render(null));
+    await wait(60_000);
+    expect(TestSocket.opened).toBe(1);
   });
 });

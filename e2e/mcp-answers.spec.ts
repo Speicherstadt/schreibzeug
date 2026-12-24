@@ -98,6 +98,23 @@ for (const end of ["withdrawn", "disconnected"] as const)
     expect(await paragraphs()).toEqual([...HELLO, "Noch einmal"]);
   });
 
+test("after a break the open tab takes jobs again, without asking anew", async ({ page }, testInfo) => {
+  const links: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/api\/agent\//, (tab) => {
+    tab.connectToServer();
+    links.push(tab);
+  });
+  const { call, paragraphs } = await openForAgent(page, testInfo, "hello.docx");
+  const first = call("replace_text", { search: "Hallo", replace: "Guten Tag" });
+  await allow(page);
+  expect((await first).isError).toBe(false);
+  await links.at(-1)?.close();
+  await expect.poll(async () => (await call("outline", {})).isError).toBe(false);
+  const again = await call("replace_text", { search: "Schreibzeug", replace: "Claude" });
+  expect(again).toEqual({ text: "1-mal ersetzt.", isError: false });
+  expect(await paragraphs()).toEqual(["Guten Tag Claude", HELLO[1]]);
+});
+
 test("cells outside the sheet are an error, and the next job goes on", async ({ page }, testInfo) => {
   const { call, versions } = await openForAgent(page, testInfo, "preise.xlsx");
   const set = (range: string, values: unknown[][] = [["Rabatt"]]) =>

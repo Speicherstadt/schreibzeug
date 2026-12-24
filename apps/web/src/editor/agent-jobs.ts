@@ -26,8 +26,12 @@ type AgentJobs = {
   execute: (command: AgentCommand) => Promise<AgentOutcome>;
 };
 
-/** Nimmt Aufträge über den WebSocket des Tabs an und beantwortet sie; gibt zurück, was das beendet. */
-export const takeJobs = ({ url, consent, answered, inTurn, execute }: AgentJobs): (() => void) => {
+/** Nimmt Aufträge über eine Verbindung an und beantwortet sie; gibt zurück, was das beendet. */
+const serve = (
+  { url, consent, answered, inTurn, execute }: AgentJobs,
+  onOpen: () => void,
+  onClose: (code: number) => void,
+): (() => void) => {
   const socket = new WebSocket(url);
   /** Aufträge, die noch nicht begonnen haben, mit dem, was sie zurücknimmt. */
   const notBegun = new Map<string, AbortController>();
@@ -61,9 +65,46 @@ export const takeJobs = ({ url, consent, answered, inTurn, execute }: AgentJobs)
   const withdrawAll = () => {
     for (const id of [...notBegun.keys()]) withdraw(id);
   };
-  socket.onclose = withdrawAll;
+  socket.onopen = onOpen;
+  socket.onclose = ({ code }) => {
+    withdrawAll();
+    onClose(code);
+  };
   return () => {
     withdrawAll();
     socket.close();
+  };
+};
+
+/** Mit 44xx schickt der Server den Tab endgültig weg (apps/server/src/collab/limits.ts SOCKET_CLOSE). */
+const isFinal = (code: number) => code >= 4400 && code < 4500;
+
+/** Die Pause vor dem nächsten Versuch: 0,5 s, dann jedes Mal doppelt so lang, höchstens 30 s. */
+const pauseBefore = (attempt: number) => Math.min(500 * 2 ** attempt, 30_000);
+
+/**
+ * Nimmt Aufträge für das offene Dokument an und verbindet sich nach einer Unterbrechung neu, bis der
+ * Server den Tab wegschickt oder das Zurückgegebene es beendet.
+ */
+export const takeJobs = (jobs: AgentJobs): (() => void) => {
+  const link = { attempt: 0, isEnded: false, end: () => {} };
+  const connect = () => {
+    link.end = serve(
+      jobs,
+      () => {
+        link.attempt = 0;
+      },
+      (code) => {
+        if (link.isEnded || isFinal(code)) return;
+        const timer = setTimeout(connect, pauseBefore(link.attempt));
+        link.attempt += 1;
+        link.end = () => clearTimeout(timer);
+      },
+    );
+  };
+  connect();
+  return () => {
+    link.isEnded = true;
+    link.end();
   };
 };
