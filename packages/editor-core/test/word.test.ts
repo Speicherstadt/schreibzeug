@@ -221,6 +221,23 @@ describe("openWordDocument in a shared session", () => {
       expect(engine.api().calls.some(([name]) => name === "asc_Save")).toBe(false);
   });
 
+  it("sends nothing from an engine that has failed, but still gives a copy to download", async () => {
+    const { engine, editor } = await openShared();
+    Object.assign(engine.api(), { unsent: true, sends: true });
+    engine.api().emit("asc_onError", -25, 0); // common/errorCodes.js EditingError
+    expect((await editor.save()).bytes).toEqual(savedDocx);
+    expect(engine.api().calls.some(([name]) => name === "asc_Save")).toBe(false);
+  });
+
+  it("gives no copy to store if the engine fails while it sends", async () => {
+    const { engine, relay, editor } = await openShared();
+    Object.assign(engine.api(), { unsent: true, sends: true });
+    const saving = editor.save();
+    engine.api().emit("asc_onError", -25, 0);
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    await expect(saving).rejects.toThrow("The engine failed.");
+  });
+
   it("counts as saved also when the relay never answers, instead of saving again and again", async () => {
     // Solange die Engine sendet, nennt sie sich geändert (word/api.js isDocumentModified).
     vi.useFakeTimers();

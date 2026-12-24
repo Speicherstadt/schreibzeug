@@ -22,7 +22,7 @@ import { createFrameSocketIO } from "./frame-socket";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
-import { sendPending } from "./send-pending";
+import { createSender } from "./send-pending";
 import { holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
 import { createStore, type Store } from "./store";
 import { type AppShortcut, createListeners, shortcutOf } from "./view";
@@ -519,16 +519,14 @@ export const openDocument = <
       base.asc_registerCallback("asc_onDocumentModifiedChanged", readModified);
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
-      /** Whether the relay answered when the last save sent what was pending (send-pending.ts). */
-      let answered = true;
+      const { channel } = options.collaboration ?? {};
+      const sender = createSender(api, channel, () => store.get().document, binding.readyToSend);
 
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
         store,
         save: async () => {
-          const channel = options.collaboration?.channel;
-          const sends = channel && store.get().document.connected && binding.readyToSend?.(api) !== false;
-          answered = !sends || (await sendPending(api, channel));
+          await sender.send();
           const held = heldBy(channel, store.get().session, api._haveChanges());
           if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
           if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };
@@ -541,10 +539,8 @@ export const openDocument = <
         markSaved: ({ seen, unsentAt }) => {
           binding.markUnchanged(api);
           dispatch({ type: "stored", seen, unsentAt });
-          // Solange die Engine sendet, nennt sie sich geändert (word/api.js isDocumentModified). Schweigt
-          // das Relay, bliebe es dabei, und das Autosave legte immer wieder dieselbe Version an.
-          if (answered || api.canSave) readModified();
-          else dispatch({ type: "modified", value: false });
+          if (sender.waiting()) dispatch({ type: "modified", value: false });
+          else readModified();
         },
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,

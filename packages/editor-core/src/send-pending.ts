@@ -5,6 +5,7 @@
  * gespeichert.
  */
 import { type CollabChannel, parseMessage } from "./collab";
+import type { CoreState } from "./core-state";
 
 /** Wie lange das Speichern höchstens darauf wartet; danach speichert es wie ohne Bestätigung. */
 export const SEND_TIMEOUT_MS = 2_000;
@@ -43,4 +44,32 @@ export const sendPending = async (
   // Läuft schon ein Senden, zählt das Protokoll es noch nicht; was danach getippt wurde, fehlt darin.
   if (!api.canSave && !(await sendingDone(channel, SEND_TIMEOUT_MS))) return false;
   return !api._haveChanges() || !api.asc_Save(true) || sendingDone(channel, SEND_TIMEOUT_MS);
+};
+
+/** Was ein Dokument zum Senden vor dem Speichern braucht; allein, ohne `channel`, gibt es nichts zu senden. */
+export const createSender = <Api extends SendingApi>(
+  api: Api,
+  channel: Pick<CollabChannel, "observe"> | undefined,
+  document: () => Pick<CoreState["document"], "connected" | "failed">,
+  readyToSend: ((api: Api) => boolean) | undefined,
+) => {
+  let answered = true;
+  return {
+    /**
+     * Fällt die Engine dabei aus, fehlt ihrer Kopie, was die anderen seither schreiben: Als neueste
+     * Version nähme sie es ihnen weg (docs/collaboration.md, „When an engine fails“).
+     */
+    send: async (): Promise<void> => {
+      answered = true;
+      const { connected, failed } = document();
+      if (!channel || !connected || failed || readyToSend?.(api) === false) return;
+      answered = await sendPending(api, channel);
+      if (document().failed) throw new Error("The engine failed.");
+    },
+    /**
+     * Ob die Engine noch auf ein Relay wartet, das schweigt. Sie nennt sich so lange geändert (word/api.js
+     * isDocumentModified); glaubte man ihr, legte das Autosave immer wieder dieselbe Version an.
+     */
+    waiting: (): boolean => !answered && !api.canSave,
+  };
 };
