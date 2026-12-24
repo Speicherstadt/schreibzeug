@@ -134,7 +134,7 @@ const versionOf = async (page: Page, fileId: string): Promise<number> => {
   return Number(response.headers()["x-schreibzeug-version"]);
 };
 
-const button = (page: Page, name: "Rückgängig" | "Wiederholen") =>
+const button = (page: Page, name: "Rückgängig" | "Wiederholen" | "Speichern") =>
   page.getByRole("button", { name, exact: true }).click();
 
 /** Der Text steht in der neuesten Version (oder nicht mehr), und der Editor sagt „Gespeichert“. */
@@ -193,6 +193,22 @@ for (const editor of [word, sheet, slides, pdf]) {
     await expectQuiet(page, fileId);
     expect(await versionOf(page, fileId)).toBe(version + 1);
     expect(engineErrors(errors)).toEqual([]);
+  });
+}
+
+for (const editor of [word, sheet, pdf]) {
+  test(`${editor.name}, Rückgängig gleich nach dem Speichern, bevor die Engine gesendet hat`, async ({
+    page,
+  }, testInfo) => {
+    const { fileId, has } = await typed(editor, page, testInfo);
+    // Die Engine sendet erst eine Sekunde nach der letzten Taste (sdkjs common/apiBase.js
+    // intervalWaitAutoSave). Ist sie auf einem langsamen Rechner schneller, greift der Fall darüber.
+    const stored = page.waitForResponse((response) => response.request().method() === "PUT");
+    await button(page, "Speichern");
+    await stored;
+    await button(page, "Rückgängig");
+    await expectStored(page, async () => !(await has("Weg")));
+    await expectQuiet(page, fileId);
   });
 }
 
