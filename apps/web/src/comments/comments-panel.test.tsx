@@ -18,6 +18,7 @@ const showComposing = (readOnly: boolean) =>
         active={[]}
         commands={commands}
         readOnly={readOnly}
+        locked={false}
         composing
         request={1}
         onComposed={() => {}}

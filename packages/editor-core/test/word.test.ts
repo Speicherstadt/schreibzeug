@@ -37,10 +37,10 @@ const optionsWith = (convert: Convert, extra: Partial<Parameters<typeof openWord
   ...extra,
 });
 
-/** Lets the conversion promise settle, so the engine API exists. */
 /** An asc_CSelectedObject of the given c_oAscTypeSelectElement type. */
 const selected = (type: number) => ({ asc_getObjectType: () => type });
 
+/** Lets the conversion promise settle, so the engine API exists. */
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const openReady = async () => {
@@ -322,6 +322,11 @@ describe("openWordDocument", () => {
     expect(editor.store.get().spelling.misspelled).toBeNull();
     editor.spelling.setEnabled(false);
     expect(editor.store.get().spelling.enabled).toBe(false);
+  });
+
+  it("fills the engine's shortcut table once the document is shown, as web-apps does", async () => {
+    const { engine } = await openReady();
+    expect(engine.api().calls.filter(([name]) => name === "asc_resetAllShortcutTypes")).toHaveLength(1);
   });
 
   it("leaves spelling unchecked when switched off", async () => {
@@ -678,6 +683,16 @@ describe("openWordDocument", () => {
     engine.api().emit("asc_onError", 3, 0);
     engine.api().emit("asc_onDocumentContentReady");
     await expect(opening).resolves.toBeDefined();
+  });
+
+  it("stays failed after an error the engine did not catch, and still gives a copy", async () => {
+    const { editor, engine } = await openReady();
+    engine.api().emit("asc_onError", 3, 0);
+    expect(editor.store.get().document.failed).toBe(false);
+    engine.api().emit("asc_onError", -25, 0);
+    engine.api().emit("asc_onEndAction", 0, 20);
+    expect(editor.store.get()).toMatchObject({ status: "ready", document: { failed: true } });
+    expect((await editor.save()).bytes.length).toBeGreaterThan(0);
   });
 
   it("gives up when the document does not open in time", async () => {
