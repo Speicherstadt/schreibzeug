@@ -100,11 +100,13 @@ describe("archive texts", () => {
     expect(await said({ exportPdfA: fails(new Error("The converter returned nothing.")) })).toBe(
       "Das PDF/A ließ sich nicht erstellen.",
     );
-    // Die Schriften für das PDF/A kommen vom Server.
     for (const step of ["newestVersion", "exportPdfA", "send"] as const)
       expect(await said({ [step]: fails(new TypeError("Failed to fetch")) })).toBe(
         "Der Server ist nicht erreichbar.",
       );
+    // Die Schriften lädt der Rahmen der Engine, und dessen TypeError ist hier keine Instanz von TypeError.
+    const fromFrame = Object.assign(new Error("Failed to fetch"), { name: "TypeError" });
+    expect(await said({ exportPdfA: fails(fromFrame) })).toBe("Der Server ist nicht erreichbar.");
   });
 });
 
