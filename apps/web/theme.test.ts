@@ -53,7 +53,7 @@ describe.each([
   });
 
   it("stands out as a bar from its track (WCAG 1.4.11)", () => {
-    expect(contrast(tokens.warning, tokens.muted)).toBeGreaterThanOrEqual(3);
+    expect(contrast(tokens.warning, tokens.border)).toBeGreaterThanOrEqual(3);
   });
 });
 
