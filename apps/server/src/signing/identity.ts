@@ -1,6 +1,6 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { constants, copyFile, link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { setTimeout } from "node:timers/promises";
 import { makeSelfSigned, readIdentity, type SigningIdentity } from "@schreibzeug/pdf-sign";
 import type { SigningConfig } from "../config";
 
@@ -39,14 +39,19 @@ const loadConfigured = async ({ p12, password }: SigningConfig): Promise<Loaded>
 };
 
 /**
- * Die Datei, die ein zweiter Server im selben Augenblick angelegt hat. Vielleicht schreibt er noch:
- * Lesbar ist sie erst ganz, also bis zu zwei Sekunden darauf warten.
+ * Legt die Datei an, wenn es sie noch nicht gibt, und nur ganz: erst unter einem anderen Namen
+ * geschrieben, dann verlinkt. So bleibt nach einem Absturz oder bei voller Platte kein halbes Zertifikat
+ * liegen, und ein zweiter Server, der zugleich startet, liest nie eins. `link` überschreibt nichts, anders
+ * als `rename`; wo das Dateisystem keine Links kennt, wird kopiert.
  */
-const readOther = async (file: string, attempts = 40): Promise<Uint8Array> => {
-  const bytes = new Uint8Array(await readFile(file));
-  if (attempts === 0 || (await readIdentity(bytes, NO_PASSWORD)).ok) return bytes;
-  await setTimeout(50);
-  return readOther(file, attempts - 1);
+const createWhole = async (file: string, bytes: Uint8Array): Promise<void> => {
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, bytes, { mode: 0o600, flag: "wx" });
+    await link(temporary, file).catch(() => copyFile(temporary, file, constants.COPYFILE_EXCL));
+  } finally {
+    await rm(temporary, { force: true });
+  }
 };
 
 const readOrMake = async (file: string, now: Date): Promise<Uint8Array> => {
@@ -58,11 +63,12 @@ const readOrMake = async (file: string, now: Date): Promise<Uint8Array> => {
   const made = makeSelfSigned(NAME, NO_PASSWORD, now);
   await mkdir(dirname(file), { recursive: true });
   try {
-    await writeFile(file, made, { mode: 0o600, flag: "wx" });
+    await createWhole(file, made);
     return made;
   } catch (error) {
     if (codeOf(error) !== "EEXIST") throw error;
-    return readOther(file);
+    // Ein zweiter Server war im selben Augenblick schneller; beide nehmen seins.
+    return new Uint8Array(await readFile(file));
   }
 };
 
