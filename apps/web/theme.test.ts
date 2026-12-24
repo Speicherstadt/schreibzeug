@@ -52,14 +52,38 @@ it.each([
   expect(contrast(tokens.input, tokens.muted)).toBeGreaterThanOrEqual(3);
 });
 
+/** Die rohen Textfelder und Auswahllisten in einem Quelltext, ohne Checkbox, Radio und Dateiauswahl. */
+const rawFields = (source: string): string[] =>
+  [...source.matchAll(/<(?:input|textarea|select)\s[\s\S]*?\/?>\n/g)]
+    .map(([tag]) => tag)
+    .filter((tag) => !/type="(?:checkbox|radio|file)"/.test(tag));
+
+it.each([
+  [
+    "on lines of its own",
+    "<input\n  value={name}\n  onChange={(event) => setName(event.target.value)}\n/>\n",
+  ],
+  [
+    "as the last thing in a file",
+    'export const Field = (props: Props) => <input className="h-9" {...props} />;\n',
+  ],
+  ["returned", "const Field = () => {\n  return <input value={name} />;\n};\n"],
+  [
+    "in a condition before a checkbox",
+    '{open && <input value={name} />}\n<input type="checkbox" checked={on} />\n',
+  ],
+])("a raw field is found: %s", (_, source) => {
+  expect(rawFields(source)).toHaveLength(1);
+});
+
 it("every field is an Input, Textarea or Select of ui/, except the file name in the editor", () => {
   const findings = sourceFiles(src)
     .map((file) => file.slice(src.length + 1))
     .filter((file) => !file.startsWith("ui/") && file !== "editor/file-title.tsx")
     .flatMap((file) =>
-      [...readFileSync(join(src, file), "utf8").matchAll(/<(?:input|textarea|select)\s[\s\S]*?\/?>\n/g)]
-        .filter(([tag]) => !/type="(?:checkbox|radio|file)"/.test(tag))
-        .map(([tag]) => `${file}: ${tag.replace(/\s+/g, " ").slice(0, 60)}`),
+      rawFields(readFileSync(join(src, file), "utf8")).map(
+        (tag) => `${file}: ${tag.replace(/\s+/g, " ").slice(0, 60)}`,
+      ),
     );
   expect(findings).toEqual([]);
 });
