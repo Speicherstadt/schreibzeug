@@ -74,7 +74,7 @@ const connectionEvent = (disconnect: number, connected: boolean) => (_type: numb
  * Disconnect action. Other errors that are not critical say nothing about the engine itself: after
  * most it goes on, and one the relay sent away for good (`setViewModeDisconnect`) is a case of its own.
  */
-const EDITING_ERROR = -25;
+export const EDITING_ERROR = -25;
 
 /** What every editor's engine tells the same way. */
 export const coreEvents = (disconnectAction: number): Translators<CommonEventArgs, CoreEvent> => ({

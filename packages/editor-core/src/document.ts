@@ -15,7 +15,7 @@ import { type CoreEvent, type CoreState, isCoreEvent, reduceCore } from "./core-
 import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } from "./csv";
 import type { EngineTexts } from "./engine-texts";
 import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
-import { coreEvents, type Translators } from "./events";
+import { coreEvents, EDITING_ERROR, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
 import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
@@ -210,6 +210,12 @@ export type EditorBinding<
   resize: (api: Api) => void;
   /** Marks the current state as saved in the engine, where the editor can. */
   markUnchanged: (api: Api) => void;
+  /**
+   * Schließt ab, was gerade getippt wird und noch nicht im Dokument steht, wie das Verlassen des
+   * Felds: eine Zelle (cell.ts), ein Feld im PDF (pdf.ts). Text und Präsentation nehmen jede Taste
+   * sofort auf.
+   */
+  endInput?: (api: Api) => void;
   /** Every page as drawing commands for a PDF, where the editor can (print.ts). */
   printCommands?: (api: Api) => Uint8Array;
   /** The values the sheet shows, row by row, for a CSV file; spreadsheets only (cell.ts). */
@@ -252,6 +258,21 @@ const runBuilder = (api: EngineApiBase<CommonEventArgs>, script: string): Promis
 
 /** common/errorCodes.js `c_oAscError.Level.Critical`: the document cannot be used. */
 const CRITICAL_ERROR_LEVEL = -1;
+
+/**
+ * Nimmt beim Ausfall noch auf, was gerade getippt wird, damit die Kopie es enthält. Nur in diesem
+ * Moment geht das: `sendUnhandledError` meldet den Fehler, bevor es auf „nur ansehen“ stellt
+ * (common/apiBase.js), und danach verwirft die Engine die Eingabe beim Verlassen des Felds
+ * (cell/view/CellEditorView.js close, pdf/src/document.js BlurActiveObject). Scheitert es, muss die
+ * Engine trotzdem weiter umstellen können.
+ */
+const keepInput = (endInput: () => void): void => {
+  try {
+    endInput();
+  } catch (error) {
+    console.error(error);
+  }
+};
 
 const subscribe = <Events extends CommonEventArgs, Out>(
   api: EngineApiBase<Events>,
@@ -537,6 +558,7 @@ export const openDocument = <
       });
       base.asc_registerCallback("asc_onError", (id, level) => {
         if (level === CRITICAL_ERROR_LEVEL) onFailure(`The engine reported error ${id}.`);
+        if (id === EDITING_ERROR) keepInput(() => binding.endInput?.(api));
       });
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
