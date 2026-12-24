@@ -1,4 +1,4 @@
-import type { CellEngineApi, CellFindOptions, CellWindow } from "./engine-types";
+import type { CellEngineApi, CellFindOptions, CellWindow, ClipboardWindow } from "./engine-types";
 import type { SearchCommands } from "./search";
 import { type ContextMenuRequest, clampZoom, clipboardOf, type ViewCommands } from "./view";
 
@@ -11,7 +11,7 @@ const currentPercent = (api: CellEngineApi) => Math.round(api.asc_getZoom() * 10
  * Clipboard and zoom of the spreadsheet (cell/api.js asc_Copy, asc_Cut, asc_Paste; asc_getZoom and
  * asc_setZoom take a factor, 1 for 100 %). A sheet has no page to fit.
  */
-export const createCellViewCommands = (api: CellEngineApi, win: Pick<Window, "focus">): ViewCommands => ({
+export const createCellViewCommands = (api: CellEngineApi, win: ClipboardWindow): ViewCommands => ({
   clipboard: clipboardOf(win, {
     copy: () => api.asc_Copy(),
     cut: () => api.asc_Cut(),

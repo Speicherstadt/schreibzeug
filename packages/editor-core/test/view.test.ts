@@ -1,12 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { clampZoom, createListeners, createViewCommands, toContextMenuRequest } from "../src/view";
+import {
+  clampZoom,
+  clipboardOf,
+  createListeners,
+  createViewCommands,
+  toContextMenuRequest,
+} from "../src/view";
 import { createFakeEngine } from "./fake-engine";
 
 const setup = () => {
   const engine = createFakeEngine();
   const api = new engine.window.Asc.asc_docs_api({});
   const { calls } = engine.api();
-  return { commands: createViewCommands(api, { focus: () => calls.push(["focus"]) }), calls };
+  return {
+    commands: createViewCommands(api, {
+      focus: () => calls.push(["focus"]),
+      navigator: {},
+      AscCommon: {},
+    }),
+    calls,
+  };
 };
 
 describe("view commands", () => {
@@ -24,6 +37,27 @@ describe("view commands", () => {
       "focus",
       "Paste",
     ]);
+  });
+
+  it.each([
+    { browser: "does not know the permission", query: () => Promise.reject(new TypeError()), during: true },
+    {
+      browser: "denies it",
+      query: () => Promise.resolve({ state: "denied" } as PermissionStatus),
+      during: false,
+    },
+  ])("copies with navigator.clipboard unless refused: the browser $browser", async ({ query, during }) => {
+    const g_clipboardBase = { canUseNewCopy: false };
+    const seen: boolean[] = [];
+    const copy = () => seen.push(g_clipboardBase.canUseNewCopy) > 0;
+    const clipboard = clipboardOf(
+      { focus: () => {}, navigator: { permissions: { query } }, AscCommon: { g_clipboardBase } },
+      { copy, cut: copy, paste: copy },
+    );
+    await Promise.resolve();
+    clipboard("copy");
+    expect(seen).toEqual([during]);
+    expect(g_clipboardBase.canUseNewCopy, "Strg+C behält den Weg der Engine").toBe(false);
   });
 
   it("zooms within the range the menus offer", () => {

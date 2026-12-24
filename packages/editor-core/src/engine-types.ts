@@ -449,6 +449,7 @@ export interface EngineWindow extends Window {
   AscCommon: {
     /** common/commonDefines.js `offlineMode`: a document URL that switches off the server connection. */
     offlineMode: string;
+    g_clipboardBase?: ClipboardBase;
     /** common/CollaborativeEditingBase.js: how long the name over another's cursor stays (cursor-labels.ts). */
     FOREIGN_CURSOR_LABEL_HIDETIME?: number;
     /** common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts). */
@@ -511,6 +512,17 @@ export interface WordWindow extends EngineWindow {
 export interface EngineField {
   Get_Argument(index: number): string | undefined;
 }
+
+/** common/clipboard_base.js `CClipboardBase`; `canUseNewCopy`: whether it writes with `navigator.clipboard`. */
+export interface ClipboardBase {
+  canUseNewCopy: boolean | null;
+}
+
+/** What copying from a menu needs of the frame's window (view.ts). */
+export type ClipboardWindow = Pick<Window, "focus"> & {
+  navigator: { permissions?: Pick<Permissions, "query"> };
+  AscCommon: { g_clipboardBase?: ClipboardBase };
+};
 
 /** word/Editor/Document.js `CDocument`, as a mail merge uses it. */
 export interface MailMergeDocument {

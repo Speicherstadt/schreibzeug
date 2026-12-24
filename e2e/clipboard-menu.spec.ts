@@ -129,19 +129,32 @@ for (const name of ["preise.xlsx", "vortrag.pptx", "formular.pdf"])
     await expect(engineInput(page)).toBeFocused();
   });
 
-test("copy in the menu of a spreadsheet puts the cell in the clipboard, and what is marked in the formula bar", async ({
-  page,
-}, testInfo) => {
-  await open(page, testInfo, "preise.xlsx");
-  await goTo(page, "A2");
-  await chooseFromMenu(page, "Kopieren");
-  await expect.poll(() => pasted(page)).toBe("Barcode-Scanner");
-  await formulaBar(page).click();
-  await page.keyboard.press("End");
-  for (const _ of "Scanner") await page.keyboard.press("Shift+ArrowLeft");
-  await chooseFromMenu(page, "Kopieren");
-  await expect.poll(() => pasted(page)).toBe("Scanner");
-});
+/** Wie Firefox und Safari: Sie schreiben mit `navigator.clipboard`, lehnen aber die Frage nach dem Recht ab. */
+const withoutClipboardPermission = (page: Page) =>
+  page.addInitScript(() => {
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (asked) =>
+      asked.name === ("clipboard-write" as PermissionName) ? Promise.reject(new TypeError()) : query(asked);
+  });
+
+for (const { browser, prepare } of [
+  { browser: "this browser", prepare: async () => {} },
+  { browser: "a browser that does not know the permission", prepare: withoutClipboardPermission },
+])
+  test(`copy in the menu of a spreadsheet puts the cell in the clipboard, and what is marked in the formula bar, in ${browser}`, async ({
+    page,
+  }, testInfo) => {
+    await prepare(page);
+    await open(page, testInfo, "preise.xlsx");
+    await goTo(page, "A2");
+    await chooseFromMenu(page, "Kopieren");
+    await expect.poll(() => pasted(page)).toBe("Barcode-Scanner");
+    await formulaBar(page).click();
+    await page.keyboard.press("End");
+    for (const _ of "Scanner") await page.keyboard.press("Shift+ArrowLeft");
+    await chooseFromMenu(page, "Kopieren");
+    await expect.poll(() => pasted(page)).toBe("Scanner");
+  });
 
 test("copy in the menu of a presentation puts the marked text in the clipboard", async ({
   page,

@@ -406,6 +406,7 @@ export const createFakeEngine = (): FakeEngine => {
   const blobs = new Map<string, Uint8Array>();
   const documentUrls: Record<string, string> = {};
   const window = {
+    navigator: {},
     devicePixelRatio: 2,
     focus: () => {},
     URL: {

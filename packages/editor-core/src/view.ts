@@ -1,4 +1,4 @@
-import type { ContextMenuArgs, ViewApi } from "./engine-types";
+import type { ClipboardWindow, ContextMenuArgs, ViewApi } from "./engine-types";
 
 /** What the clipboard commands do; the engine names them the same in every editor. */
 export type ClipboardAction = "copy" | "cut" | "paste";
@@ -27,6 +27,31 @@ export const clampZoom = (percent: number): number =>
   Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(percent)));
 
 /**
+ * Firefox und Safari schreiben mit `navigator.clipboard`, kennen aber den Namen `clipboard-write` nicht und lehnen die
+ * Frage danach ab. Die Engine hält das für ein Verbot (common/clipboard_base.js Check_Copy_New) und nimmt
+ * `execCommand`: Der setzt ihr Eingabefeld in den Fokus, kopiert aus der Formelzeile die ganze Zelle statt der
+ * Markierung und in Safari gar nichts. Nur wo der Browser ausdrücklich nein sagt, bleibt es dabei.
+ */
+const withAsyncCopy = (win: ClipboardWindow) => {
+  let isUnknown = false;
+  win.navigator.permissions?.query({ name: "clipboard-write" as PermissionName }).catch(() => {
+    isUnknown = true;
+  });
+  return <T>(action: () => T): T => {
+    const engine = win.AscCommon.g_clipboardBase;
+    if (!isUnknown || !engine) return action();
+    const before = engine.canUseNewCopy;
+    engine.canUseNewCopy = true;
+    try {
+      return action();
+    } finally {
+      // Strg+C bekommt vom Browser selbst ein Ereignis und braucht den Umweg nicht.
+      engine.canUseNewCopy = before;
+    }
+  };
+};
+
+/**
  * Führt eine Aktion der Zwischenablage aus, wie die Engine sie im jeweiligen Editor nennt. Paste may read the
  * clipboard asynchronously and returns undefined then; only an explicit false means refused.
  * Vorher bekommt der Frame den Fokus: Nach einem Klick ins Menü liegt er auf der Seite, der Browser lässt nur das
@@ -34,18 +59,19 @@ export const clampZoom = (percent: number): number =>
  * Ablehnung (common/clipboard_base.js Copy_New); „Ausschneiden“ löschte den Text trotzdem. Zurück zur Eingabe der
  * Engine bringt ihn die Oberfläche, wenn das Menü zugeht.
  */
-export const clipboardOf =
-  (
-    win: Pick<Window, "focus">,
-    actions: Record<ClipboardAction, () => boolean | undefined>,
-  ): ViewCommands["clipboard"] =>
-  (action) => {
+export const clipboardOf = (
+  win: ClipboardWindow,
+  actions: Record<ClipboardAction, () => boolean | undefined>,
+): ViewCommands["clipboard"] => {
+  const run = withAsyncCopy(win);
+  return (action) => {
     win.focus();
-    return actions[action]() !== false;
+    return run(actions[action]) !== false;
   };
+};
 
 /** word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. */
-export const createViewCommands = (api: ViewApi, win: Pick<Window, "focus">): ViewCommands => ({
+export const createViewCommands = (api: ViewApi, win: ClipboardWindow): ViewCommands => ({
   clipboard: clipboardOf(win, { copy: () => api.Copy(), cut: () => api.Cut(), paste: () => api.Paste() }),
   zoomIn: () => api.zoomIn(),
   zoomOut: () => api.zoomOut(),
