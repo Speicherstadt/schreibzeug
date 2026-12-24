@@ -48,6 +48,7 @@ import {
 import { createInsertCommands, type InsertCommands } from "./word-insert";
 import { createMailMergeCommands, type MailMergeCommands } from "./word-mail-merge";
 import { createMobileViewCommands, type MobileViewCommands, onPages } from "./word-mobile-view";
+import { typeBehindPictures } from "./word-picture";
 
 export type OpenWordOptions = OpenOptions;
 
@@ -276,6 +277,7 @@ const wordBinding: EditorBinding<
     // resets it to the defaults once the editor runs (common/main/lib/controller/Shortcuts.js →
     // common/apiBase.js asc_resetAllShortcutTypes, word/Editor/Shortcuts.js c_oAscDefaultShortcuts).
     api.asc_resetAllShortcutTypes();
+    typeBehindPictures(api.WordControl.m_oLogicDocument);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
     api.asc_showComments(false);
