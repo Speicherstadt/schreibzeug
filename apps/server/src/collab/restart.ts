@@ -85,12 +85,17 @@ export const startAfter = (
 
 /**
  * Ob der Editor eines Speicherns nicht mehr teilnimmt und seiner Kopie eine Änderung fehlt: Was die
- * anderen seither geschrieben haben, verdrängte sie, und er selbst holt es nicht mehr nach.
+ * anderen seither geschrieben haben, verdrängte sie, und er selbst holt es nicht mehr nach. Ist niemand
+ * mehr da, der bearbeiten darf, zählt nur, was schon eine Version hält: Mit dem Rest wartet die Sitzung,
+ * und kommt niemand, ist die Kopie die einzige, die bleibt.
  */
-const isLeftBehind = ({ participants, changes }: Session, { member, index }: SessionSave): boolean =>
-  member !== undefined &&
-  index < changes.length &&
-  !participants.some(({ connectionId }) => connectionId === member);
+const isLeftBehind = (
+  { participants, changes, savedIndex }: Session,
+  { member, index }: SessionSave,
+): boolean => {
+  if (member === undefined || participants.some(({ connectionId }) => connectionId === member)) return false;
+  return index < (participants.some(({ view }) => !view) ? changes.length : savedIndex);
+};
 
 /** Ob der Editor eines Speicherns seit dem Neustart in die Sitzung (zurück)gekommen ist. */
 const joinedSince = ({ before, issued }: Session, member: string | undefined): boolean =>
