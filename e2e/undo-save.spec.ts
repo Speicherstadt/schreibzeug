@@ -113,13 +113,17 @@ const pdf: Editor = {
       const scale = (width - 180 - 40 - 14) / 595;
       return [200 + 240 * scale, 20 + (842 - 716) * scale];
     };
-    // Gleich nach einem Rückgängig nimmt die Engine den Klick ins Feld nicht immer an.
+    // Gleich nach einem Rückgängig nimmt die Engine einen Klick nicht immer an, weder ins Feld noch
+    // hinaus. Bliebe der Cursor darin, wartete das Autosave (editor-core pdf.ts isTyping).
     await expect(async () => {
       await clickEngine(page, ({ width }) => field(width));
       expect(await isInField(page)).toBe(true);
     }).toPass();
     await page.keyboard.type(text);
-    await clickEngine(page, ({ width }) => [field(width)[0], field(width)[1] + 200]);
+    await expect(async () => {
+      await clickEngine(page, ({ width }) => [field(width)[0], field(width)[1] + 200]);
+      expect(await isInField(page)).toBe(false);
+    }).toPass();
   },
   stored: async (page, fileId) =>
     (await PDFDocument.load(await storedDocx(page, fileId))).getForm().getTextField("name").getText() ?? "",
