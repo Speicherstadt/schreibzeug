@@ -2,7 +2,18 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
+import {
+  collectErrors,
+  createFile,
+  expectEditorReady,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedDocx,
+  upload,
+} from "./app";
+import { partXml } from "./docx";
 import { shownSlide } from "./slide-show";
 
 /** Womit eine Vorführung startet und wohin danach die Tasten gehen (#395); mehr in presentation.spec.ts. */
@@ -130,6 +141,31 @@ test("Enter held past the end of the show adds no slides", async ({ page }, test
   await expect(position).toHaveText("Folie 3 von 3");
   await page.keyboard.press("Enter");
   await expect(position).toHaveText("Folie 4 von 4");
+});
+
+test("the space bar that ends the show types nothing into the title", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Präsentation", "Vortrag");
+  await expectEditorReady(page, collectErrors(page));
+  const fileId = openFileId(page);
+  const frame = page.getByTestId("engine-frame");
+  const box = await frame.boundingBox();
+  if (!box) throw new Error("No engine frame.");
+  // Der Titel steht in der Mitte der Folie, links davon liegt die Folienleiste.
+  await frame.click({ position: { x: 260 + (box.width - 260) / 2, y: box.height * 0.4 } });
+  await page.keyboard.press("Control+A");
+  await page.keyboard.type("Mein Vortrag");
+  await page.getByRole("button", { name: "Präsentieren" }).click();
+  await expect.poll(() => shownSlide(page)).toBe(0);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => shownSlide(page)).toBe(1);
+
+  await page.keyboard.press("Space");
+  await expect(input(page)).toBeFocused();
+  await page.keyboard.type("!");
+  await save(page);
+  const slide = partXml(await storedDocx(page, fileId), "ppt/slides/slide1.xml");
+  expect(slide.match(/<a:t>[^<]*<\/a:t>/g)).toEqual(["<a:t>Mein Vortrag!</a:t>"]);
 });
 
 test.describe("on a touch screen", () => {

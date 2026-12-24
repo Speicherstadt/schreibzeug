@@ -70,3 +70,11 @@ it("gives the document the focus after the show, unless it is outside the frame 
   await show(false);
   expect(editor.focus).toHaveBeenCalledOnce();
 });
+
+it("leaves the focus alone while no show has run", async () => {
+  const frame = host.appendChild(document.createElement("iframe"));
+  const editor = editorWith(() => {});
+  frame.focus();
+  await act(async () => root.render(<Show editor={editor} running={false} />));
+  expect(editor.focus).not.toHaveBeenCalled();
+});
