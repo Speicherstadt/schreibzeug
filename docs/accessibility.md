@@ -39,7 +39,9 @@ limits that are described below.
   Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus
   goes back to the button (`src/ui/menu.tsx`).
 - On a phone, buttons in the file list and the entries of menus are at least 44 px high.
-- A menu opens inside the window, also at 320 px and after a phone is turned (`apps/web/src/ui/use-popover.ts`).
+- A menu under its button never runs past the left or right edge of the window, also at 320 px and after a phone is
+  turned; with type twice as large, its entries wrap (`src/ui/use-popover.ts`). A long menu can still run past the
+  bottom of a small window.
 - **Text fields and lists to choose from** have a border of at least 3:1 against the page, the same focus
   ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
   Exceptions: the file name in the editor has the ring, but a border only on hover; a spreadsheet's name box
