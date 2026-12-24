@@ -13,7 +13,7 @@ import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
-import { reportOpenNotes } from "./pdf-notes";
+import { addAnswersLast, reportOpenNotes, reportResolvedAnswers, saveReopenedNotes } from "./pdf-notes";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -281,6 +281,9 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
       silencePdfScripts(win);
       reportOpenNotes(win);
+      reportResolvedAnswers(win);
+      saveReopenedNotes(win);
+      addAnswersLast(win);
     }),
   initialState: initialPdfState,
   reduce: reducePdfState,

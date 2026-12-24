@@ -41,4 +41,17 @@ describe("comments as data", () => {
     data.asc_putQuoteText("");
     expect(readComment("c1", data).quote).toBeNull();
   });
+
+  it("gives the engine back what it knows a comment and its replies by, and nothing for a new reply", () => {
+    const data = fakeCommentData();
+    data.asc_putUserData("1_7");
+    const answer = fakeCommentData();
+    answer.asc_putUserData("1_9");
+    data.asc_addReply(answer);
+    data.asc_addReply(fakeCommentData());
+    const { id: _, ...comment } = readComment("1_7", data);
+    const written = writeComment(fakeCommentData, comment);
+    expect(written.asc_getUserData()).toBe("1_7");
+    expect([0, 1].map((index) => written.asc_getReply(index).asc_getUserData())).toEqual(["1_9", ""]);
+  });
 });

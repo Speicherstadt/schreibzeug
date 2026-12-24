@@ -65,6 +65,37 @@ export interface PdfAnnotation {
   SetInkPoints(paths: number[][]): void;
 }
 
+/** pdf/src/annotations/text.js: eine Notiz oder Antwort (pdf-notes.ts). */
+export interface PdfAnswer {
+  GetAscCommentData(): EngineCommentData | undefined;
+  /** `TEXT_ANNOT_STATE`, undefined ohne Stand. */
+  GetState(): number | undefined;
+  SetState(state: number): void;
+}
+
+/** pdf/src/annotations: die Klassen mit eigenen Methoden für Kommentare; Markierungen erben von Base. */
+export type PdfAnsweredKind =
+  | "Base"
+  | "FreeText"
+  | "Line"
+  | "Square"
+  | "Circle"
+  | "Ink"
+  | "Polygon"
+  | "PolyLine"
+  | "Stamp";
+
+/** pdf/src/annotations/base.js: eine Anmerkung mit ihren Antworten (pdf-notes.ts). */
+export interface PdfAnswered {
+  GetReplies(): PdfAnswer[];
+  /** Ob ihr Text der Kommentar ist; bei Textfeld und beschrifteter Linie ist es die erste Antwort. */
+  IsUseContentAsComment(): boolean;
+  /** Legt aus den Kommentardaten eine Antwort an, an dieser Stelle unter den Antworten im Kommentar. */
+  AddReplyByCommentData(data: object, index?: number): void;
+  /** Ihr Kommentar mit allen Antworten, undefined ohne einen. */
+  GetAscCommentData(): EngineCommentData | undefined;
+}
+
 /** pdf/src/viewer.js `CHtmlPage`, as far as placing a stamp reads it. */
 export interface PdfViewer {
   currentPage: number;
@@ -234,7 +265,7 @@ export interface PdfWindow extends EngineWindow {
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
-  AscPDF: {
+  AscPDF: Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {
     ANNOTATIONS_TYPES: Record<
       "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
       number
@@ -245,7 +276,11 @@ export interface PdfWindow extends EngineWindow {
     FIELD_TYPES: { text: number; combobox: number };
     FREE_TEXT_INTENT_TYPE: { freeText: number };
     /** pdf/src/annotations/text.js: eine Notiz; ohne Text meldet sie nichts. */
-    CAnnotationText: { prototype: { GetAscCommentData(): EngineCommentData | undefined } };
+    CAnnotationText: { prototype: PdfAnswer };
+    /** pdf/src/annotations/text.js: der Stand einer Notiz; „erledigt“ heißen Accepted und Completed. */
+    TEXT_ANNOT_STATE: Record<"Accepted" | "Completed" | "None" | "Unknown", number>;
+    /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
+    ReadAnnotReplyJSON(answered: PdfAnswered, reply: { State?: number }): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
   };

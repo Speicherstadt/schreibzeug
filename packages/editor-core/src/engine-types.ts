@@ -45,6 +45,8 @@ export interface EngineCommentData {
   asc_getUserName(): string;
   asc_getSolved(): boolean;
   asc_getGuid(): string;
+  /** Freier Platz für das Programm, das die Datei schreibt; im PDF die Kennung der Notiz oder Antwort. */
+  asc_getUserData(): string;
   asc_getRepliesCount(): number;
   asc_getReply(index: number): EngineCommentData;
   asc_putText(text: string): void;
@@ -55,6 +57,7 @@ export interface EngineCommentData {
   asc_putUserName(name: string): void;
   asc_putSolved(solved: boolean): void;
   asc_putGuid(guid: string): void;
+  asc_putUserData(tag: string): void;
   asc_addReply(reply: EngineCommentData): void;
 }
 

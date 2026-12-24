@@ -18,12 +18,16 @@ const readTime = (data: EngineCommentData, offsetMs: number): number => {
   return time ? Number.parseInt(time, 10) + offsetMs : 0;
 };
 
-const readEntry = (data: EngineCommentData, offsetMs: number): CommentEntry => ({
-  authorId: data.asc_getUserId(),
-  author: data.asc_getUserName(),
-  text: data.asc_getText(),
-  time: readTime(data, offsetMs),
-});
+const readEntry = (data: EngineCommentData, offsetMs: number): CommentEntry => {
+  const tag = data.asc_getUserData();
+  return {
+    authorId: data.asc_getUserId(),
+    author: data.asc_getUserName(),
+    text: data.asc_getText(),
+    time: readTime(data, offsetMs),
+    ...(tag && { tag }),
+  };
+};
 
 export const readComment = (id: string, data: EngineCommentData, offsetMs = timezoneOffsetMs()): Comment => ({
   id,
@@ -44,12 +48,15 @@ const writeEntry = (data: EngineCommentData, entry: CommentEntry, offsetMs: numb
   data.asc_putOnlyOfficeTime(String(entry.time));
   data.asc_putUserId(entry.authorId);
   data.asc_putUserName(entry.author);
+  if (entry.tag) data.asc_putUserData(entry.tag);
   return data;
 };
 
 /**
  * A whole comment as the engine takes it. asc_changeComment replaces the comment, so every change
- * (a reply, resolving) sends all of it again, replies included.
+ * (a reply, resolving) sends all of it again, replies included. Im PDF hält die Engine jeden Eintrag ohne
+ * seine Kennung für neu: Die Notiz stand dann noch einmal als Antwort in der Datei, die Antworten
+ * verkehrt herum (pdf/src/annotations/base.js EditCommentData, #405).
  */
 export const writeComment = (
   create: CommentDataFactory,
