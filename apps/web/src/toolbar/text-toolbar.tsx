@@ -72,6 +72,10 @@ export type TextToolbarProps = {
   onTable: () => void;
 };
 
+/** Der Rahmen um die Ansichten schneidet einen Ring außen ab, und auf der dunklen Fläche wäre er nicht zu sehen. */
+const RING_INSIDE =
+  "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[var(--primary-foreground)]";
+
 /**
  * The row above a Markdown note: it writes Markdown into the text, as typing the marks would, and
  * switches between the live view, source and preview side by side, and source alone.
@@ -171,7 +175,7 @@ export const TextToolbar = ({
           onClick={() => onMode(entry.mode)}
           className={`h-7 border-l border-[var(--border)] px-3 text-xs first:border-l-0 ${
             mode === entry.mode
-              ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+              ? `bg-[var(--primary)] text-[var(--primary-foreground)] ${RING_INSIDE}`
               : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
           }`}
         >
