@@ -98,3 +98,21 @@ export const paste = async (page: Page, at: { x: number; y: number }) => {
   await page.keyboard.press("Control+v");
   await takesInput(page);
 };
+
+/** Zieht eine Datei in das Dokument; Playwright kann das aus dem Betriebssystem nicht. */
+export const dropFile = async (page: Page, name: string, type: string) =>
+  (await engineFrame(page)).evaluate(
+    ([fileName, mime, bytes]) => {
+      const { Asc, editor } = window as unknown as Record<"Asc" | "editor", { HtmlElement: HTMLElement }> & {
+        Asc: { editor?: { HtmlElement: HTMLElement } };
+      };
+      const target = (Asc.editor ?? editor).HtmlElement;
+      for (const event of ["dragover", "drop"]) {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File([new Uint8Array(bytes)], fileName, { type: mime }));
+        const at = { clientX: 700, clientY: 300, bubbles: true, cancelable: true };
+        target.dispatchEvent(new DragEvent(event, { ...at, dataTransfer }));
+      }
+    },
+    [name, type, [...logo]] as const,
+  );

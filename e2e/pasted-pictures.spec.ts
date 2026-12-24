@@ -26,8 +26,8 @@ import {
   copyFromWebsite,
   copyHtml,
   copyPicture,
+  dropFile,
   EDITORS,
-  engineFrame,
   frame,
   knownPictures,
   LOGO_URL,
@@ -46,24 +46,6 @@ const storedText = async (page: Page, fileId: string, parts: RegExp): Promise<st
     .filter(([name]) => parts.test(name))
     .map(([, bytes]) => strFromU8(bytes))
     .join("");
-
-/** Zieht eine Datei in das Dokument; Playwright kann das aus dem Betriebssystem nicht. */
-const dropFile = async (page: Page, name: string, type: string) =>
-  (await engineFrame(page)).evaluate(
-    ([fileName, mime, bytes]) => {
-      const { Asc, editor } = window as unknown as Record<"Asc" | "editor", { HtmlElement: HTMLElement }> & {
-        Asc: { editor?: { HtmlElement: HTMLElement } };
-      };
-      const target = (Asc.editor ?? editor).HtmlElement;
-      for (const event of ["dragover", "drop"]) {
-        const dataTransfer = new DataTransfer();
-        dataTransfer.items.add(new File([new Uint8Array(bytes)], fileName, { type: mime }));
-        const at = { clientX: 700, clientY: 300, bubbles: true, cancelable: true };
-        target.dispatchEvent(new DragEvent(event, { ...at, dataTransfer }));
-      }
-    },
-    [name, type, [...logo]] as const,
-  );
 
 const openAgain = async (browser: Browser, url: string, testInfo: TestInfo): Promise<Page> => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -273,7 +255,7 @@ test("an older version takes no picture and says why", async ({ page }, testInfo
   await page.goto(`${page.url()}?version=1`);
   await expectEditorReady(page, collectErrors(page));
   await dropFile(page, "logo.png", "image/png");
-  await expect(page.getByTestId("editor-notice")).toContainText("Du darfst das nur ansehen.");
+  await expect(page.getByTestId("editor-notice")).toContainText("Hier lässt sich nichts einfügen");
 });
 
 test("someone who may only look pastes nothing, and their editor still works", async ({
@@ -295,7 +277,7 @@ test("someone who may only look pastes nothing, and their editor still works", a
   await copyPicture(viewer);
   await paste(viewer, EDITORS[0].text);
   await dropFile(viewer, "logo.png", "image/png");
-  await expect(viewer.getByTestId("editor-notice")).toContainText("Du darfst das nur ansehen.");
+  await expect(viewer.getByTestId("editor-notice")).toContainText("Hier lässt sich nichts einfügen");
   expect(await knownPictures(viewer)).toBe(0);
 
   // Was andere schreiben, kommt weiter an.

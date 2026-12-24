@@ -19,3 +19,15 @@ it("calls a picture nobody could store by the server's reason", () => {
     "Der Server ist nicht erreichbar.",
   );
 });
+
+it("says a way on that works for a picture from another page", () => {
+  expect(missingImagesText([{ reason: "foreign" }])).toBe(
+    `${FOREIGN} Speichere das Bild und nimm „Einfügen → Bild …“.`,
+  );
+});
+
+it("says that the document takes nothing where one may only look", () => {
+  expect(missingImagesText([{ reason: "readOnly" }])).toBe(
+    "Hier lässt sich nichts einfügen: Das Dokument ist nur zum Ansehen offen.",
+  );
+});

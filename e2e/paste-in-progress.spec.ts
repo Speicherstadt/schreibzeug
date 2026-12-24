@@ -1,0 +1,179 @@
+import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
+import {
+  chooseImage,
+  collectErrors,
+  expectEditorReady,
+  openFileId,
+  save,
+  storedDocx,
+  storedMedia,
+} from "./app";
+import {
+  copyHtml,
+  dropFile,
+  EDITORS,
+  engineFrame,
+  frame,
+  LOGO_URL,
+  openNew,
+  takesInput,
+} from "./pasted-pictures";
+import { solidPng } from "./png";
+
+/** Was geschieht, während die Bilder eines Einfügens noch unterwegs sind (pasted-images.ts, #379). */
+
+const blue = solidPng(30, 30, [0, 0, 200]);
+const BOTH = /Davor[\s\S]*Danach/;
+const PARTS = /^(word\/document|ppt\/slides\/slide1|xl\/sharedStrings)\.xml$/;
+type Place = { x: number; y: number };
+
+const storedText = async (page: Page, fileId: string) =>
+  Object.entries(unzipSync(await storedDocx(page, fileId)))
+    .filter(([name]) => PARTS.test(name))
+    .map(([, bytes]) => strFromU8(bytes))
+    .join("");
+
+/** Fügt Text mit Bild ein und hält das Hochladen dieses ersten Bildes auf; `go` lässt es weiter. */
+const pasteAndHold = async (page: Page, at: Place, end: "continue" | "abort" = "continue") => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const held = [promise];
+  await page.route("**/api/files/*/media", async (route) => {
+    const first = held.pop();
+    await first;
+    await (first && end === "abort" ? route.abort() : route.continue()).catch(() => {});
+  });
+  await copyHtml(page, `<p>Davor</p><p><img src="${LOGO_URL}" width="60" height="40"></p><p>Danach</p>`);
+  await frame(page).click({ position: at });
+  await page.keyboard.press("Control+v");
+  await expect.poll(() => held.length).toBe(0);
+  return resolve;
+};
+
+const inserting = (page: Page) => page.getByRole("status").filter({ hasText: "Bilder werden eingefügt …" });
+
+const dropHtml = async (page: Page, html: string) =>
+  (await engineFrame(page)).evaluate((text) => {
+    const { Asc, editor } = window as unknown as Record<"Asc" | "editor", { HtmlElement: HTMLElement }> & {
+      Asc: { editor?: { HtmlElement: HTMLElement } };
+    };
+    for (const event of ["dragover", "drop"]) {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData("text/html", text);
+      const at = { clientX: 700, clientY: 300, bubbles: true, cancelable: true };
+      (Asc.editor ?? editor).HtmlElement.dispatchEvent(new DragEvent(event, { ...at, dataTransfer }));
+    }
+  }, html);
+
+for (const { kind, text } of EDITORS) {
+  test(`${kind} – content dropped meanwhile leaves the pasted content and the editor alone`, async ({
+    page,
+  }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    const go = await pasteAndHold(page, text);
+    const picture = `data:image/png;base64,${Buffer.from(blue).toString("base64")}`;
+    await dropHtml(page, `<p>Gezogen</p><img src="${picture}">`);
+    go();
+    await takesInput(page);
+    await save(page);
+    expect(await storedText(page, openFileId(page))).toMatch(BOTH);
+  });
+
+  test(`${kind} – “Bild …” meanwhile goes in or says that it did not`, async ({ page }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    const go = await pasteAndHold(page, text);
+    const uploaded = page.waitForResponse(
+      (reply) => reply.request().method() === "POST" && reply.url().endsWith("/media"),
+    );
+    const choose = async () => {
+      await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+      await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Bild …" }).click();
+    };
+    await chooseImage(page, choose, blue);
+    await uploaded;
+    await page.waitForTimeout(500);
+    const said = await page.getByTestId("editor-notice").filter({ hasText: "nicht eingefügt" }).count();
+    go();
+    await takesInput(page);
+    await page.waitForTimeout(1000);
+    await save(page);
+    if (said === 0) expect(await storedMedia(page, openFileId(page))).toContainEqual(blue);
+  });
+
+  test(`${kind} – going back meanwhile does not lose the pasted content`, async ({ page }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    const fileId = openFileId(page);
+    const go = await pasteAndHold(page, text);
+    await page.getByRole("button", { name: "Zurück" }).click();
+    await page.waitForTimeout(500);
+    go();
+    await page.getByRole("link", { name: /^Ziel/ }).click();
+    await expectEditorReady(page, collectErrors(page));
+    await expect.poll(() => storedText(page, fileId)).toMatch(BOTH);
+  });
+}
+
+for (const { kind, text } of EDITORS) {
+  test(`${kind} – says that pictures are on their way for as long as nothing can be typed`, async ({
+    page,
+  }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    const goOn = await pasteAndHold(page, text);
+    await expect(inserting(page)).toBeVisible();
+    // Länger als eine kurze Meldung steht (use-notice.ts).
+    await page.waitForTimeout(6500);
+    await expect(inserting(page)).toBeVisible();
+    goOn();
+    await takesInput(page);
+    await expect(inserting(page)).toHaveCount(0);
+
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await page.route("**/api/files/*/media", async (route) => {
+      await promise;
+      await route.continue();
+    });
+    await dropFile(page, "logo.png", "image/png");
+    await expect(inserting(page)).toBeVisible();
+    resolve();
+    await takesInput(page);
+    await expect(inserting(page)).toHaveCount(0);
+  });
+}
+
+test("Dokument – the browser's back button meanwhile does not lose the pasted content", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo, "Dokument");
+  const fileId = openFileId(page);
+  const go = await pasteAndHold(page, EDITORS[0].text);
+  await page.evaluate(() => history.back());
+  await page.waitForTimeout(500);
+  go();
+  await expect(frame(page)).toHaveCount(0);
+  await expect.poll(() => storedText(page, fileId)).toMatch(BOTH);
+});
+
+test("Tabelle – a connection lost meanwhile does not lose the pasted text", async ({ page }, testInfo) => {
+  const links: WebSocketRoute[] = [];
+  const net = { down: false };
+  await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+    if (net.down) return void socket.close();
+    socket.connectToServer();
+    links.push(socket);
+  });
+  await openNew(page, testInfo, "Tabelle");
+  const go = await pasteAndHold(page, EDITORS[2].text, "abort");
+  const status = page.getByTestId("editor-status");
+  net.down = true;
+  await links.at(-1)?.close();
+  await expect(status).toHaveAttribute("data-connected", "false");
+  go();
+  await expect(page.getByTestId("editor-notice")).toContainText("Das Bild konnte nicht eingefügt werden");
+  net.down = false;
+  await expect(status).toHaveAttribute("data-connected", "true", { timeout: 20_000 });
+  await takesInput(page);
+  await page.waitForTimeout(1000);
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect.poll(() => storedText(page, openFileId(page))).toMatch(BOTH);
+});
