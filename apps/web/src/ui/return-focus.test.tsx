@@ -151,6 +151,19 @@ describe("useReturnFocus", () => {
     expect(focusDocument).toHaveBeenCalledTimes(1);
   });
 
+  it("gives a tapped button the focus back on a touch screen, where the document does not get it", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList,
+    );
+    const focusDocument = vi.fn();
+    await show(false, focusDocument);
+    clickWithMouse();
+    await show(true, focusDocument);
+    await show(false, focusDocument);
+    expect(document.activeElement).toBe(opener);
+    expect(focusDocument).not.toHaveBeenCalled();
+  });
+
   it("stays with a clicked button inside a dialog that is still open", async () => {
     const focusDocument = vi.fn();
     const dialog = document.createElement("dialog");
