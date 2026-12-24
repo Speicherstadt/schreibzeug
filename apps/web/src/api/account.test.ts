@@ -66,6 +66,16 @@ describe("passwordFailure", () => {
     expect(isUnsurePassword(failure(null, false))).toBe(false);
   });
 
+  it("knows from the answer of a proxy that the request went out, even if the browser called itself offline", () => {
+    expect(isUnsurePassword(failure({ status: 504 }, false))).toBe(true);
+  });
+
+  it("says that the new password may hold when the session is gone", () => {
+    expect(failure({ code: "UNAUTHORIZED", status: 401 }).message).toBe(
+      "Du bist nicht mehr angemeldet. Vielleicht gilt das neue Passwort schon: Melde dich damit an, sonst mit dem alten.",
+    );
+  });
+
   it("keeps what the server itself answers", () => {
     const wrong = { code: "INVALID_PASSWORD", status: 400 };
     for (const online of [true, false]) {

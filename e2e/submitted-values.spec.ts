@@ -1,6 +1,7 @@
 import { type Browser, expect, type Page, type Route, test } from "@playwright/test";
 import { createFolder, credentialsFor, signUp } from "./app";
 import { runSql } from "./database";
+import { startLossyProxy } from "./lossy-proxy";
 
 /**
  * Was die App sendet, ist, was abgeschickt wurde, nicht, was danach in den Feldern steht (#386): Ohne Netz
@@ -9,6 +10,16 @@ import { runSql } from "./database";
 
 const UNREACHABLE = "Der Server ist nicht erreichbar.";
 const SENT = "erstes-neues-passwort";
+const UNSURE =
+  "Keine Antwort vom Server. Vielleicht gilt das neue Passwort schon: Melde dich ab und mit dem neuen wieder an. Klappt das nicht, gilt noch das alte.";
+const SIGNED_OUT =
+  "Du bist nicht mehr angemeldet. Vielleicht gilt das neue Passwort schon: Melde dich damit an, sonst mit dem alten.";
+
+const fillChange = async (page: Page, current: string) => {
+  await page.getByLabel("Aktuelles Passwort").fill(current);
+  await page.getByLabel("Neues Passwort", { exact: true }).fill(SENT);
+  await page.getByLabel("Neues Passwort wiederholen").fill(SENT);
+};
 
 const goOffline = async (page: Page) => {
   // Braucht einen Rechner mit Netz: Ist Chromium schon vorher offline, kommt kein `offline`.
@@ -71,29 +82,54 @@ for (const { what, lose } of [
     const anna = credentialsFor(testInfo);
     await signUp(page, anna);
     await page.goto("/settings");
-    await page.getByLabel("Aktuelles Passwort").fill(anna.password);
-    await page.getByLabel("Neues Passwort", { exact: true }).fill(SENT);
-    await page.getByLabel("Neues Passwort wiederholen").fill(SENT);
+    await fillChange(page, anna.password);
     await page.route("**/api/auth/change-password", async (route) => {
       expect((await route.fetch()).ok()).toBe(true);
       await lose(route);
     });
     await page.getByRole("button", { name: "Passwort ändern" }).click();
-    await expect(page.getByRole("alert")).toHaveText(
-      "Keine Antwort vom Server. Vielleicht gilt das neue Passwort schon: Melde dich ab und mit dem neuen wieder an. Klappt das nicht, gilt noch das alte.",
-    );
+    await expect(page.getByRole("alert")).toHaveText(UNSURE);
     // Der Server hat die Sitzung beendet, das neue Cookie ging mit der Antwort verloren.
     await page.unroute("**/api/auth/change-password");
     await page.context().clearCookies();
     await page.getByRole("button", { name: "Passwort ändern" }).click();
-    await expect(page.getByRole("alert")).toHaveText(
-      "Du bist nicht mehr angemeldet. Bitte melde dich neu an.",
-    );
+    await expect(page.getByRole("alert")).toHaveText(SIGNED_OUT);
     const signIn = await request.post("/api/auth/sign-in/email", {
       data: { email: anna.email, password: SENT },
     });
     expect(signIn.ok(), await signIn.text()).toBe(true);
   });
+
+test("when the network goes while a password change is under way, the message says that it may hold", async ({
+  page,
+}, testInfo) => {
+  const anna = credentialsFor(testInfo);
+  await signUp(page, anna);
+  await page.goto("/settings");
+  await fillChange(page, anna.password);
+  await page.route("**/api/auth/change-password", async (route) => {
+    expect((await route.fetch()).ok()).toBe(true);
+    await goOffline(page);
+    await route.abort("internetdisconnected");
+  });
+  await page.getByRole("button", { name: "Passwort ändern" }).click();
+  await expect(page.getByRole("alert")).toHaveText(UNSURE);
+});
+
+test("when the browser repeats a password change by itself, the message still says that it may hold", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  const anna = credentialsFor(testInfo);
+  await signUp(page, anna);
+  const proxy = await startLossyProxy(baseURL ?? "", "/change-password");
+  await page.goto(`${proxy.url}/settings`);
+  await fillChange(page, anna.password);
+  await page.getByRole("button", { name: "Passwort ändern" }).click();
+  await expect(page.getByRole("alert")).toHaveText(SIGNED_OUT);
+  expect(proxy.answers).toEqual([200, 401]);
+  proxy.stop();
+});
 
 /** Eine Person ohne Sitzung auf der Seite hinter einem Link zum Zurücksetzen, das Passwort schon eingegeben. */
 const openReset = async (
@@ -163,6 +199,26 @@ test("when the answer to a reset is lost, the page says so and leads to the sign
   await guest.getByLabel("Passwort").fill(SENT);
   await guest.getByRole("button", { name: "Anmelden", exact: true }).click();
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Meine Dateien");
+  await context.close();
+});
+
+test("when the browser repeats a reset by itself, the page still leads to the sign-in", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const { guest, context, next } = await openReset(page, browser, baseURL, testInfo);
+  const proxy = await startLossyProxy(baseURL ?? "", "/reset-password");
+  await guest.goto(`${proxy.url}${new URL(guest.url()).pathname}`);
+  await next.fill(SENT);
+  await guest.getByLabel("Neues Passwort wiederholen").fill(SENT);
+  await guest.getByRole("button", { name: "Passwort festlegen" }).click();
+  await expect(guest.getByRole("alert")).toHaveText(
+    "Dieser Link gilt nicht (mehr). Hast du damit gerade ein Passwort festgelegt, melde dich damit an. Sonst frag nach einem neuen.",
+  );
+  await expect(guest.getByRole("link", { name: "Zur Anmeldung" })).toBeVisible();
+  expect(proxy.answers).toEqual([200, 400]);
+  proxy.stop();
   await context.close();
 });
 
