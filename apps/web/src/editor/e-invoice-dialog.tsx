@@ -87,7 +87,7 @@ const EInvoiceForm = ({
 
   return (
     <ProblemsProvider value={{ id, problems: tries > 0 ? problems : [] }}>
-      <div ref={body} className="flex flex-col gap-5">
+      <div ref={body} className="flex flex-col gap-5 [&_:is(label,input)]:scroll-my-8">
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.e_invoice_dialog_intro()}</p>
 
         <Section title={m.e_invoice_dialog_invoice()}>
