@@ -10,7 +10,7 @@ type Engine = { win: EngineWindow; api: EngineApiBase<CommonEventArgs> };
 /** Wie oft nachgesehen wird, ob die Engine fertig ist; sie meldet es nicht. */
 const POLL_MS = 50;
 
-/** common/GlobalLoaders.js `ImageLoadStatus.Loading` */
+/** common/Drawings/Externals.js `ImageLoadStatus.Loading` */
 const IMAGE_LOADING = 0;
 
 /** So lange nach der Übergabe an die Engine gilt ein Einfügen höchstens noch als unterwegs. */
