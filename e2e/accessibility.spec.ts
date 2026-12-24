@@ -53,6 +53,9 @@ for (const scheme of ["light", "dark"] as const) {
       true,
     );
     await page.reload();
+    await expect(row(page, "Barrierefrei Dokument.docx")).toBeVisible();
+    // Mit Dateien und vor dem Dialog: Was hinter einem modalen Dialog liegt, prüft axe nicht.
+    expect(await violations(page), "list").toEqual([]);
     await rowAction(page, "Barrierefrei Dokument.docx", "Versionen");
     await expect(page.getByRole("list", { name: "Versionen" }).getByRole("listitem")).toHaveCount(2);
     expect(await violations(page), "versions").toEqual([]);
