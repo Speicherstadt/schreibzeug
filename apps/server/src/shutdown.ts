@@ -14,7 +14,8 @@ const POLL_MS = 50;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * Erfüllt beim ersten SIGINT oder SIGTERM. Jedes weitere ändert nichts: Ein Strg+C im Terminal kommt
+ * Erfüllt beim ersten SIGINT oder SIGTERM. Am Anfang des Starts aufgerufen: Als erster Prozess im
+ * Container überginge der Server ein Signal, für das er noch nichts angemeldet hat. Jedes weitere ändert nichts: Ein Strg+C im Terminal kommt
  * oft doppelt an (direkt und über den aufrufenden Prozess), und das Herunterfahren ist ohnehin begrenzt.
  */
 export const stopSignal = (): Promise<void> =>
@@ -23,8 +24,15 @@ export const stopSignal = (): Promise<void> =>
     process.on("SIGTERM", () => resolve());
   });
 
-const waitForSaves = async (hub: Pick<Hub, "awaitsSave">, until: number): Promise<void> => {
-  while (hub.awaitsSave() && Date.now() < until) await sleep(POLL_MS);
+const waitForSaves = async (
+  hub: Pick<Hub, "announceClosing" | "awaitsSave">,
+  until: number,
+): Promise<void> => {
+  hub.announceClosing();
+  while (hub.awaitsSave() && Date.now() < until) {
+    await sleep(POLL_MS);
+    hub.announceClosing(); // auch wer sich inzwischen verbunden hat
+  }
 };
 
 type Shutdown = {
@@ -42,7 +50,6 @@ type Shutdown = {
  * offenen WebSockets nie zurück (gemessen mit Bun 1.4.5).
  */
 export const shutDown = async ({ server, hub, closeOthers, graceMs = SAVE_GRACE_MS }: Shutdown) => {
-  hub.announceClosing();
   await waitForSaves(hub, Date.now() + graceMs);
   hub.closeAll();
   closeOthers?.();

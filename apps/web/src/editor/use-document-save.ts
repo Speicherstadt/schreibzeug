@@ -1,20 +1,49 @@
 import {
   AUTOSAVE_DELAY,
   autosaveDelay,
+  type CollabChannel,
   type CoreState,
+  hasUnsavedChanges,
   type OpenedDocument,
   type SavedDocument,
 } from "@schreibzeug/editor-core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
+import type { OpenedFile } from "./opened-file";
 
 /** Wie oft nachgesehen wird, ob ein Textfeld verlassen ist, wenn es eilt (der Server fährt herunter). */
 const BUSY_POLL_MS = 500;
+
+/** Fährt der Server herunter, liegt mindestens so viel zwischen zwei Speichern: Jedes ist eine Version. */
+const CLOSING_PAUSE_MS = 1_000;
 
 export type DocumentSave = {
   save: () => Promise<unknown>;
   saving: boolean;
   failure: string | null;
+};
+
+export type SaveOptions = {
+  readOnly?: boolean | undefined;
+  /** Ob Speichern jetzt das Tippen abschneiden würde (PDF: `typing`). */
+  busy?: (() => boolean) | undefined;
+  /** Die Sitzung, wenn das Dokument eine hat. */
+  channel?: Pick<CollabChannel, "answerClosing"> | undefined;
+};
+
+export const saveOptionsOf = (file: OpenedFile, busy?: () => boolean): SaveOptions => ({
+  readOnly: file.readOnly,
+  busy,
+  channel: file.collaboration?.channel,
+});
+
+/** Sagt dem Server, der herunterfährt, ob hier noch etwas offen ist: So lange wartet er kurz. */
+const useClosingAnswer = (state: CoreState, saving: boolean, channel: SaveOptions["channel"]) => {
+  const asked = state.session.closing && state.document.connected;
+  const pending = saving || hasUnsavedChanges(state);
+  useEffect(() => {
+    if (asked) channel?.answerClosing(pending);
+  }, [asked, pending, channel]);
 };
 
 /**
@@ -28,9 +57,7 @@ export const useDocumentSave = <S extends CoreState>(
   editor: OpenedDocument<S> | null,
   state: S,
   store: (bytes: Uint8Array, session?: SavedDocument["session"]) => Promise<unknown>,
-  readOnly = false,
-  /** Ob Speichern jetzt das Tippen abschneiden würde (PDF: `typing`). */
-  busy?: () => boolean,
+  { readOnly = false, busy, channel }: SaveOptions = {},
 ): DocumentSave & {
   /** Resolves with whether the document was stored; a failure shows as `failure`. */
   save: () => Promise<boolean>;
@@ -38,10 +65,15 @@ export const useDocumentSave = <S extends CoreState>(
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const running = useRef<Promise<boolean> | null>(null);
+  const savedAt = useRef(Number.NEGATIVE_INFINITY);
+  const closing = useRef(false);
+  closing.current = state.session.closing;
+  useClosingAnswer(state, saving, readOnly ? undefined : channel);
 
   const saveOnce = useCallback(async (): Promise<boolean> => {
     if (!editor) return false;
     setFailure(null);
+    savedAt.current = Date.now();
     try {
       const saved = await editor.save();
       // The upload tells the relay how much of the log it holds (apps/server collab/hub.ts
@@ -50,6 +82,8 @@ export const useDocumentSave = <S extends CoreState>(
       editor.markSaved(saved);
       return true;
     } catch (error) {
+      // Der Server ist schon weg: Das sagt die Statuszeile, und wieder verbunden wird gespeichert.
+      if (closing.current) return false;
       setFailure(
         m.use_document_save_not_saved({ reason: error instanceof Error ? error.message : String(error) }),
       );
@@ -85,7 +119,8 @@ export const useDocumentSave = <S extends CoreState>(
       if (busy?.()) timer = setTimeout(saveWhenFree, Math.max(wait, BUSY_POLL_MS));
       else void save();
     };
-    timer = setTimeout(saveWhenFree, wait);
+    const pause = closing.current ? savedAt.current + CLOSING_PAUSE_MS - Date.now() : 0;
+    timer = setTimeout(saveWhenFree, Math.max(wait, pause));
     return () => clearTimeout(timer);
   }, [ready, saving, wait, save, busy, state.session.seen]);
 

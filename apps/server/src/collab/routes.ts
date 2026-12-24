@@ -53,7 +53,8 @@ export const collabRoutes = ({ hub, upgradeWebSocket }: { hub: Hub; upgradeWebSo
             ws.close(CLOSE.badMessage, "Not a message");
             return;
           }
-          hub.message(id, data);
+          if (data.type === "schreibzeug:closing") hub.answerClosing(id, data);
+          else hub.message(id, data);
         },
         onClose: async () => {
           const id = await connectionId;

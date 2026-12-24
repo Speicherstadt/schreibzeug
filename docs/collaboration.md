@@ -137,7 +137,8 @@ foreign text cursor only while you are in a text box yourself
 ## Losing the connection { #losing-the-connection }
 
 The channel reconnects on its own, with a growing pause of up to five seconds, for about a minute
-and a half. While the
+and a half. After that, or when the relay closed the socket for good (4401, 4403, 4404), the editor
+stops trying, and the status line asks to reload the page. While the
 connection is gone, the engine starts its `Disconnect` action and accepts no edits
 (`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Connection
 lost” until the action ends. The engine comes back with its old session ID. The relay
@@ -254,17 +255,23 @@ On SIGTERM or SIGINT, as with every update, the server gives the open editors ti
 
 1. The hub sends everyone `{"type":"schreibzeug:closing"}`. An editor whose session is ahead of the
    saved file saves at once if it made the newest change; the others follow after 1.5 seconds if
-   that did not happen. Someone who may only view saves nothing. While someone types in a text field
-   of a PDF, that editor waits, as with every autosave ([Saving](#saving)).
-2. The server goes on answering for up to five seconds, and only while a session with an editor in
-   it has changes no version holds. Docker and Podman wait ten seconds before they kill it.
-3. Then it closes the sockets with code 1001, lets running requests finish (two seconds at most)
-   and closes the database. A second signal changes nothing.
+   that did not happen. While someone goes on typing, it saves at most once a second. Someone who
+   may only view saves nothing. While someone types in a text field of a PDF, that editor waits, as
+   with every autosave ([Saving](#saving)).
+2. Each editor answers `{"type":"schreibzeug:closing","pending":true}` as long as it has something
+   left, also text its engine has not sent yet, and `false` once it has not. The server goes on
+   taking requests while an editor has something left, or a session with an editor in it has changes
+   no version holds, for five seconds at most. An editor that does not know the message does not
+   answer; after a second only the session's log counts for it.
+3. Then the server closes the sockets with code 1001, lets running requests finish (two seconds at
+   most) and closes the database. Docker and Podman wait ten seconds before they kill it. A second
+   signal changes nothing.
 
 The status line then says “Server is restarting” instead of “Connection lost”, and the editor
 reconnects as after any lost connection. What was not saved in time is in the log and survives the
-restart. An editor that does not know the message yet saves at its own pace. The desktop app's local
-server shuts down the same way when it gets a signal; the app itself ends it without one.
+restart; what the engine had not sent yet, it sends once it is back. The desktop app's local server
+shuts down the same way on a signal, or when its stdin closes because the app crashed; it has no
+log in a database. When the app quits, it ends that server at once.
 
 ## Restarting the server { #restarting-the-server }
 

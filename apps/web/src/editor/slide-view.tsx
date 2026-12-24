@@ -18,7 +18,7 @@ import { type SlideMenuContext, slideContextMenu, slideMenus } from "./slide-men
 import { useAgent } from "./use-agent";
 import { useArchive } from "./use-archive";
 import { useCommentsPanel } from "./use-comments-panel";
-import { useDocumentSave } from "./use-document-save";
+import { saveOptionsOf, useDocumentSave } from "./use-document-save";
 import { useEditorChrome } from "./use-editor-chrome";
 import { useEngineEditor } from "./use-engine-editor";
 import { useSlideShow } from "./use-slide-show";
@@ -41,7 +41,7 @@ export const SlideView = ({
     openPresentation,
     initialSlideState,
   );
-  const saving = useDocumentSave(editor, state, onSave, file.readOnly);
+  const saving = useDocumentSave(editor, state, onSave, saveOptionsOf(file));
   const archive = useArchive({
     fileId,
     name,

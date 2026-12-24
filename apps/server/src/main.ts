@@ -22,6 +22,7 @@ import { shutDown, stopSignal } from "./shutdown";
 import { openSockets } from "./sockets";
 import { webRoutes } from "./web";
 
+const stopping = stopSignal();
 const config = readConfig(process.env);
 if (!config.ok) {
   console.error(`Invalid configuration:\n${config.error}`);
@@ -134,7 +135,7 @@ const server = Bun.serve({
 });
 console.log(`Schreibzeug server on http://localhost:${server.port}`);
 
-await stopSignal();
+await stopping;
 await shutDown({ server, hub, closeOthers: agent.closeAll });
 close();
 process.exit(0);

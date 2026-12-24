@@ -20,7 +20,7 @@ import { SignatureDialog } from "./signature-dialog";
 import { useArchive } from "./use-archive";
 import { useCommentsPanel } from "./use-comments-panel";
 import { useDigitalSigning } from "./use-digital-signing";
-import { useDocumentSave } from "./use-document-save";
+import { saveOptionsOf, useDocumentSave } from "./use-document-save";
 import { useEditorChrome } from "./use-editor-chrome";
 import { useEngineEditor } from "./use-engine-editor";
 import { useOcr } from "./use-ocr";
@@ -66,7 +66,7 @@ export const PdfView = ({
     openPdfDocument,
     initialPdfState,
   );
-  const saving = useDocumentSave(editor, state, onSave, file.readOnly, editor?.typing);
+  const saving = useDocumentSave(editor, state, onSave, saveOptionsOf(file, editor?.typing));
   const archive = useArchive({
     fileId,
     name,

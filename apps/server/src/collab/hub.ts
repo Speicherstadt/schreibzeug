@@ -288,7 +288,7 @@ export const createHub = ({
     /** The connection's socket closed. */
     close: leave,
 
-    ...closingOf({ connections, sessions, saving }),
+    ...closingOf({ connections, sessions, saving, now }),
 
     /**
      * Checks every open connection against the files again, after something may have changed who

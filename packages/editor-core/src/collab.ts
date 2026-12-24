@@ -3,14 +3,14 @@
  * document, JSON text both ways. It reconnects on its own; what sdkjs makes of a reconnect is up
  * to sdkjs (frame-socket.ts hands it the events socket.io would fire).
  */
-import { type CollabMessage, collabMessageSchema } from "@schreibzeug/files-api";
+import { type ClosingAnswer, type CollabMessage, collabMessageSchema } from "@schreibzeug/files-api";
 
 export type SocketLike = {
   send: (data: string) => void;
   close: () => void;
   onopen: (() => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
-  onclose: (() => void) | null;
+  onclose: ((event?: { code: number }) => void) | null;
 };
 
 export type CreateSocket = (url: string) => SocketLike;
@@ -20,7 +20,10 @@ export type ChannelListener = {
   message: (json: string) => void;
   /** The connection dropped; a reconnect follows. */
   lost: () => void;
-  /** The relay started a new session at another version: the document must be opened again. */
+  /**
+   * The document must be opened again: the relay started a new session at another version, sent this
+   * connection away for good, or stayed out of reach.
+   */
   restarted: () => void;
 };
 
@@ -30,6 +33,8 @@ export type CollabChannel = {
   /** The relay's key of the session: a save sends it along (files-api SESSION_SAVE_HEADER). */
   key: string;
   send: (json: string) => void;
+  /** Sagt dem Server, der herunterfährt, ob hier noch etwas offen ist (files-api ClosingAnswer). */
+  answerClosing: (pending: boolean) => void;
   /**
    * The engine's listener: gets sdkjs's messages only, not ours (`schreibzeug:…`). Messages that came
    * before it are replayed to it.
@@ -67,6 +72,12 @@ const isOwnMessage = (json: string): boolean => {
  * startet den Server neu, und der Container braucht dafür länger als ein paar Sekunden.
  */
 const RECONNECT_ATTEMPTS = 20;
+
+/**
+ * Damit schließt das Relay für immer (apps/server collab/limits.ts SOCKET_CLOSE): Anmeldung beendet,
+ * Zugriff entzogen, Datei nicht gefunden.
+ */
+const FINAL_CODES: ReadonlySet<number | undefined> = new Set([4401, 4403, 4404]);
 
 /** Waits between reconnects, growing to a few seconds. */
 export const reconnectDelay = (attempt: number): number => Math.min(500 * 2 ** attempt, 5_000);
@@ -117,6 +128,8 @@ export const joinSession = (
       baseVersion: version,
       key,
       send: (json) => socket.send(json),
+      answerClosing: (pending) =>
+        socket.send(JSON.stringify({ type: "schreibzeug:closing", pending } satisfies ClosingAnswer)),
       listen: (next) => {
         listener = next;
         if (open) next.open();
@@ -156,7 +169,7 @@ export const joinSession = (
         if (listener) deliver(data);
         else pending.push(data);
       };
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         const wasOpen = open;
         open = false;
         if (closed) return;
@@ -165,7 +178,10 @@ export const joinSession = (
           return;
         }
         if (wasOpen) listener?.lost();
-        if (attempt >= RECONNECT_ATTEMPTS) return;
+        if (attempt >= RECONNECT_ATTEMPTS || (baseVersion !== null && FINAL_CODES.has(event?.code))) {
+          listener?.restarted();
+          return;
+        }
         setTimer(connect, reconnectDelay(attempt));
         attempt += 1;
       };

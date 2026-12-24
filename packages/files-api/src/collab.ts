@@ -18,3 +18,11 @@ export const collabMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("schreibzeug:closing") }),
 ]);
 export type CollabMessage = z.infer<typeof collabMessageSchema>;
+
+/**
+ * Was der Editor auf `schreibzeug:closing` antwortet, und noch einmal, sobald es sich ändert: ob bei
+ * ihm etwas offen ist, auch Text, den die Engine noch nicht gesendet hat. Ein älterer Editor
+ * antwortet nicht.
+ */
+export const closingAnswerSchema = z.object({ type: z.literal("schreibzeug:closing"), pending: z.boolean() });
+export type ClosingAnswer = z.infer<typeof closingAnswerSchema>;
