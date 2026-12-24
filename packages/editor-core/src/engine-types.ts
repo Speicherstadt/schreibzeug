@@ -282,6 +282,8 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   setSpeechEnabled(isEnabled: boolean): void;
   /** Whether there are changes not yet saved or, in co-editing, not yet sent. */
   isDocumentModified(): boolean;
+  /** common/apiBase.js, pdf/api.js: whether the engine has changes the relay did not get yet. */
+  _haveChanges(): boolean;
   /** Send changes as they happen, instead of when the user saves. */
   asc_SetFastCollaborative(isOn: boolean): void;
   /** common/apiBase.js: seconds between sends of the changes; 0 sends none. */
