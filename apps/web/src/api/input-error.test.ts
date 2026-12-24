@@ -35,3 +35,11 @@ it("marks and describes the field only for an error about what was typed", () =>
   for (const other of [null, sendingFailed(failure(500))])
     expect(fieldProps(other, "name-error")).toEqual({ "aria-invalid": false, "aria-describedby": undefined });
 });
+
+it("blames it when the server's check of the form refuses it, which has no code", () => {
+  const refused = Object.assign(new Error(), {
+    status: 400,
+    error: { kind: "invalid" as const, message: "Der Name ist zu lang." },
+  });
+  expect(sendingFailed(refused)).toEqual({ input: true, message: "Der Name ist zu lang." });
+});

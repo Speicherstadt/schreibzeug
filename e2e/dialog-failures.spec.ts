@@ -1,5 +1,6 @@
+import { join } from "node:path";
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
-import { createFolder, openOwnFolder, rowAction } from "./app";
+import { createFolder, openOwnFolder, rowAction, upload } from "./app";
 
 /**
  * Antwortet der Server nicht, liegt es nicht an der Eingabe (#359): Die Meldung steht im Dialog, das Feld bleibt
@@ -87,6 +88,10 @@ for (const { name, open } of DIALOGS)
       await expect.soft(field, how).not.toHaveAttribute("aria-invalid", "true");
       await expect.soft(field, how).toHaveAccessibleDescription("");
       await expect(field, how).toHaveValue(value);
+      // Scheitert es noch einmal genauso, steht eine neue Meldung da; dieselbe sagte ein Screenreader nicht an.
+      await dialog.getByRole("alert").evaluate((alert) => alert.setAttribute("data-heard", ""));
+      await send.click();
+      await expect.soft(dialog.locator('[role="alert"]:not([data-heard])'), how).toHaveText(says);
       await page.unroute("**/api/**");
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
@@ -108,12 +113,14 @@ test("a name that is taken or not allowed, and an unknown address, stay with the
   await openOwnFolder(page, testInfo);
   await createFolder(page, "Angebote");
   await createFolder(page, "Belege");
-  const [folder, renaming, , sharing] = DIALOGS;
+  await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
+  const [folder, renaming, template, sharing] = DIALOGS;
   const taken = "In diesem Ordner gibt es schon etwas mit diesem Namen.";
   for (const [each, typed, says] of [
     [folder, "Belege", taken],
     [folder, "a/b", "Der Name enthält ein unzulässiges Zeichen."],
     [renaming, "Belege", taken],
+    [template, "hello", taken],
     [sharing, "niemand@example.org", "Kein Konto mit dieser E-Mail."],
   ] as const) {
     if (!each) throw new Error("No such dialog.");
@@ -122,4 +129,22 @@ test("a name that is taken or not allowed, and an unknown address, stay with the
     await page.keyboard.press("Escape");
     await expect(asked.dialog).toHaveCount(0);
   }
+});
+
+test("a name that is only too long with its extension stays with its field", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await page.getByRole("button", { name: "Neu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Dokument" }).click();
+  const dialog = page.getByRole("dialog");
+  // Mit „.docx“ sind es 257 Zeichen. Das merkt erst der Server, und seine Antwort hat keinen Code.
+  await expectBlamed(
+    {
+      dialog,
+      field: dialog.getByLabel("Name des Dokuments"),
+      send: dialog.getByRole("button", { name: "Anlegen und öffnen" }),
+      value: "",
+    },
+    "a".repeat(252),
+    "Der Name ist zu lang.",
+  );
 });
