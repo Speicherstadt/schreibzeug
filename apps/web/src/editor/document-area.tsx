@@ -1,4 +1,4 @@
-import type { CursorLabel, SearchCommands, SearchState } from "@schreibzeug/editor-core";
+import type { CursorLabel, FindCommands, SearchCommands, SearchState } from "@schreibzeug/editor-core";
 import type { RefObject } from "react";
 import { CursorLabels } from "./cursor-labels";
 import { SearchBar } from "./search-bar";
@@ -7,10 +7,9 @@ import type { useSearchBar } from "./use-search-bar";
 export type DocumentAreaProps = {
   /** The element the engine's frame is mounted in. */
   container: RefObject<HTMLDivElement | null>;
-  search: SearchCommands | null;
+  search: SearchCommands | FindCommands | null;
   searchState: SearchState;
   searchBar: ReturnType<typeof useSearchBar>;
-  readOnly: boolean;
   /** The names over the others' cursors in a shared document. */
   cursorLabels?: readonly CursorLabel[];
 };
@@ -24,7 +23,6 @@ export const DocumentArea = ({
   search,
   searchState,
   searchBar,
-  readOnly,
   cursorLabels = [],
 }: DocumentAreaProps) => (
   <div className="relative min-h-0 min-w-0 flex-1">
@@ -35,7 +33,7 @@ export const DocumentArea = ({
         search={search}
         state={searchState}
         mode={searchBar.mode}
-        canReplace={!readOnly}
+        canReplace={searchBar.canReplace}
         onModeChange={searchBar.open}
         onClose={searchBar.close}
       />

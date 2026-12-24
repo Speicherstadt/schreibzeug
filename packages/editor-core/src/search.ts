@@ -1,17 +1,50 @@
-import type { SearchApi, SearchSettings } from "./engine-types";
+import type { FindApi, SearchApi, SearchSettings } from "./engine-types";
 
 /** What to look for. */
 export type SearchQuery = { text: string; matchCase: boolean; wholeWords: boolean };
 
-/** Find and replace (the "Suchen und ersetzen" bar). */
-export type SearchCommands = {
+/** Finding text, all a PDF offers. */
+export type FindCommands = {
   /** Selects the next or previous match and returns how many there are. */
   find: (query: SearchQuery, forward: boolean) => number;
+  /** Takes the marks of the matches away again. */
+  end: () => void;
+};
+
+/** Find and replace (the "Suchen und ersetzen" bar). */
+export type SearchCommands = FindCommands & {
   /** Replaces the selected match and goes to the next; false when there was none. */
   replace: (query: SearchQuery, replacement: string) => boolean;
   replaceAll: (query: SearchQuery, replacement: string) => void;
-  /** Takes the marks of the matches away again. */
-  end: () => void;
+};
+
+const settingsMaker =
+  (newSettings: () => SearchSettings) =>
+  ({ text, matchCase, wholeWords }: SearchQuery): SearchSettings => {
+    const settings = newSettings();
+    settings.put_Text(text);
+    settings.put_MatchCase(matchCase);
+    settings.put_WholeWords(wholeWords);
+    return settings;
+  };
+
+const createFindCommands = (
+  api: FindApi,
+  newSettings: () => SearchSettings,
+  noMatches: () => void,
+): FindCommands => {
+  const settingsFor = settingsMaker(newSettings);
+  return {
+    find: (query, forward) => {
+      const total = query.text ? api.asc_findText(settingsFor(query), forward) : 0;
+      if (total === 0) noMatches();
+      return total;
+    },
+    end: () => {
+      api.asc_endFindText();
+      noMatches();
+    },
+  };
 };
 
 /**
@@ -28,27 +61,39 @@ export const createSearchCommands = (
   newSettings: () => SearchSettings,
   noMatches: () => void,
 ): SearchCommands => {
-  const settingsFor = ({ text, matchCase, wholeWords }: SearchQuery) => {
-    const settings = newSettings();
-    settings.put_Text(text);
-    settings.put_MatchCase(matchCase);
-    settings.put_WholeWords(wholeWords);
-    return settings;
-  };
+  const settingsFor = settingsMaker(newSettings);
   return {
-    find: (query, forward) => {
-      const total = query.text ? api.asc_findText(settingsFor(query), forward) : 0;
-      if (total === 0) noMatches();
-      return total;
-    },
+    ...createFindCommands(api, newSettings, noMatches),
     replace: (query, replacement) =>
       query.text ? api.asc_replaceText(settingsFor(query), replacement, false) !== false : false,
     replaceAll: (query, replacement) => {
       if (query.text) api.asc_replaceText(settingsFor(query), replacement, true);
     },
-    end: () => {
-      api.asc_endFindText();
+  };
+};
+
+/**
+ * Finding in a PDF (pdf/api.js `asc_findText`, `asc_endFindText`), which has no `asc_replaceText`.
+ * The first search starts at the page in view. With every match on a page before it, the engine
+ * counts them but selects none and does not say so (pdf/src/document.js GetSearchElementId gives an
+ * id past the last match); the search then goes on from the first one. While the engine still reads
+ * the text of a long PDF, it answers 0 and reports the match once it is done (pdf/src/viewer.js
+ * findText).
+ */
+export const createPdfFindCommands = (
+  api: FindApi & { asc_SelectSearchElement(id: number): void },
+  newSettings: () => SearchSettings,
+  noMatches: () => void,
+  hasMatch: () => boolean,
+): FindCommands => {
+  const { find, end } = createFindCommands(api, newSettings, noMatches);
+  return {
+    find: (query, forward) => {
       noMatches();
+      const total = find(query, forward);
+      if (total > 0 && !hasMatch()) api.asc_SelectSearchElement(0);
+      return total;
     },
+    end,
   };
 };

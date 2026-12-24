@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { initialCoreState, reduceCore } from "../src/core-state";
 import { stateEvents } from "../src/events";
-import { createSearchCommands } from "../src/search";
+import { createPdfFindCommands, createSearchCommands } from "../src/search";
 import { shortcutOf } from "../src/view";
 import { createFakeEngine } from "./fake-engine";
 
@@ -102,5 +102,52 @@ describe("shortcutOf", () => {
     expect(shortcutOf(key("F6", { shiftKey: true }))).toBe("previousRegion");
     expect(shortcutOf(key("F6", { ctrlKey: true }))).toBeNull();
     expect(shortcutOf(key("F6", { altKey: true }))).toBeNull();
+  });
+});
+
+describe("finding in a PDF", () => {
+  /** pdf/api.js: counts the matches; selects one only when it is on or after the page in view. */
+  const setupPdf = (total: number, selects: boolean) => {
+    const engine = createFakeEngine();
+    const selected: { current: number | null } = { current: 7 };
+    const api = {
+      asc_findText: vi.fn(() => {
+        if (total > 0 && selects) selected.current = 0;
+        return total;
+      }),
+      asc_endFindText: vi.fn(),
+      asc_SelectSearchElement: vi.fn((id: number) => {
+        selected.current = id;
+      }),
+    };
+    const search = createPdfFindCommands(
+      api,
+      () => new engine.window.AscCommon.CSearchSettings(),
+      () => {
+        selected.current = null;
+      },
+      () => selected.current !== null,
+    );
+    return { api, search, selected };
+  };
+
+  it("leaves the match the engine selected", () => {
+    const { api, search, selected } = setupPdf(2, true);
+    expect(search.find(query, true)).toBe(2);
+    expect(selected.current).toBe(0);
+    expect(api.asc_SelectSearchElement).not.toHaveBeenCalled();
+  });
+
+  it("goes on from the first match when every match is before the page in view", () => {
+    const { search, selected } = setupPdf(2, false);
+    expect(search.find(query, true)).toBe(2);
+    expect(selected.current).toBe(0);
+  });
+
+  it("selects nothing without a match, and forgets the one before", () => {
+    const { api, search, selected } = setupPdf(0, true);
+    expect(search.find(query, true)).toBe(0);
+    expect(selected.current).toBeNull();
+    expect(api.asc_SelectSearchElement).not.toHaveBeenCalled();
   });
 });

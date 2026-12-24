@@ -9,6 +9,7 @@ export const useSearchBar = (canReplace: boolean) => {
   useReturnFocus(mode !== null);
   return {
     mode,
+    canReplace,
     open: (next: SearchMode) => setMode(next === "replace" && !canReplace ? "find" : next),
     close: () => setMode(null),
   };
