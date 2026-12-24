@@ -14,6 +14,7 @@ const editor: ChromeSource = {
   onContextMenu: () => () => {},
   insertImage: null,
   focus: () => {},
+  search: { find: () => 0, end: () => {} },
 };
 
 const Probe = ({ readOnly, save }: { readOnly: boolean; save: () => void }) => {

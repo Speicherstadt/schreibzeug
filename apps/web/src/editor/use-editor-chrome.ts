@@ -3,6 +3,8 @@ import type {
   ContextMenuArea,
   ContextMenuListener,
   ContextMenuRequest,
+  FindCommands,
+  SearchCommands,
 } from "@schreibzeug/editor-core";
 import { type RefObject, useEffect, useState } from "react";
 import { frameToWindow } from "../lib/frame-to-window";
@@ -21,6 +23,7 @@ export type ChromeSource = {
   onContextMenu: (listener: ContextMenuListener) => () => void;
   insertImage: ((bytes: Uint8Array) => Promise<void>) | null;
   focus: () => void;
+  search: SearchCommands | FindCommands;
 };
 
 const toWindow = (container: HTMLElement | null, request: ContextMenuRequest) => ({
@@ -30,9 +33,10 @@ const toWindow = (container: HTMLElement | null, request: ContextMenuRequest) =>
 
 /**
  * The parts every editor has around its document: short messages, the search bar, PDF and print,
- * inserting an image, the keys Strg+F/H/P and F6, and where a right click asks for the context menu. Someone who may only
- * look, or whose engine failed, gets no context menu and cannot replace; Strg+S then does nothing, not
- * even the browser's own saving of the page, which would look like a copy of the document.
+ * inserting an image, the keys Strg+F/H/P and F6, and where a right click asks for the context menu.
+ * Someone who may only look, or whose engine failed, gets no context menu and cannot replace; Strg+S
+ * then does nothing, not even the browser's own saving of the page, which would look like a copy of
+ * the document. In a PDF nobody can replace, it only finds.
  */
 export const useEditorChrome = (
   editor: ChromeSource | null,
@@ -42,7 +46,7 @@ export const useEditorChrome = (
   save: () => void,
 ) => {
   const [notice, notify] = useNotice();
-  const searchBar = useSearchBar(!readOnly);
+  const searchBar = useSearchBar(!readOnly && editor !== null && "replace" in editor.search);
   const pdf = usePdf(editor, name, notify);
   const insertImage = useInsertImage(editor, readOnly, notify);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; area: ContextMenuArea } | null>(null);

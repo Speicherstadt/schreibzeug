@@ -181,7 +181,6 @@ export const WordView = ({
           search={editor?.search ?? null}
           searchState={state.search}
           searchBar={chrome.searchBar}
-          readOnly={readOnly}
           cursorLabels={cursorLabels}
         />
         {comments.panel}

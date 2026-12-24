@@ -180,7 +180,12 @@ it as an upload from the interface would (`POST /api/files`; `append_rows` saves
 
 Whatever changes an existing document runs where the engine is: in the browser tab that has the
 document open. The person sees the change and can undo it, and whoever is editing along
-gets it through the relay; it is saved right away as a new version.
+gets it through the relay; it is saved right away as a new version. If saving fails, the tool
+returns an error that says what the job did and that open changes are in the document but not stored
+yet: the job must not be repeated, the editor saves them itself as soon as it can. A job
+that changed nothing in a document without open changes keeps its normal answer. If the tab loses
+its connection before it answers, the error only says that the tab was closed or did not answer in
+time; the change may be in the document all the same.
 
 ```
 MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent hub (src/agent/hub.ts)
@@ -260,10 +265,13 @@ the engine and finds its heading style and its table again.
 job and its answer, a refusal, only the newest tab of the same person, a tab that does not
 answer, the outline for a read-only token.
 `packages/editor-core/test/agent.test.ts` covers the scripts' input and responses.
+`apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
+without one.
 `e2e/mcp-edit.spec.ts` runs it with the engine: a document open in two tabs, the
 outline, replace after approval, insert, the first tab gets both through the relay,
 undo takes the insert back, “Pause”, and the answer as soon as no tab is open any more;
-also cells that are set in an open spreadsheet and read back as numbers and as the result of a formula.
+also cells that are set in an open spreadsheet and read back as numbers and as the result of a formula,
+and the error when the server refuses to store the change.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
 the token.

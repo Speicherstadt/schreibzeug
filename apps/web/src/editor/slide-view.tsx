@@ -120,7 +120,6 @@ export const SlideView = ({
           search={editor?.search ?? null}
           searchState={state.search}
           searchBar={chrome.searchBar}
-          readOnly={readOnly}
         />
         {comments.panel}
       </div>
