@@ -217,7 +217,10 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
 - **After a break** the tab connects again on its own, after 0.5 s, then waiting twice as long each
   time, up to 30 s. Approval and “Pause” stay as they were. It does not come back when the server sent it away
   (4401 signed out, 4403 access lost, 4404 unknown file). A tab that comes back counts as the one that
-  joined last.
+  joined last. Someone who signed out during the break gets a refusal, so the tab tries on every 30 s. The
+  channel for editing together gives up after three tries, about 3.5 s ([Losing the
+  connection](collaboration.md#losing-the-connection)): after a longer break the assistant can read the outline but
+  change nothing until the page is reloaded, and the error says so.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine takes no job while it works on another or saves. Jobs that wait for the same approval
   run once it is given; after “Pause” those still waiting are rejected.

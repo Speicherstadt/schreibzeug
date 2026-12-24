@@ -41,7 +41,7 @@ const baseName = (name: string) => (name.lastIndexOf(".") > 0 ? name.slice(0, na
 const NOT_CONNECTED: AgentOutcome = {
   ok: false,
   // i18n-ignore: Antwort an den Assistenten
-  text: "Der Tab hat gerade keine Verbindung zum Server und nimmt so lange keine Änderungen an; nichts geändert. Versuch es gleich noch einmal.",
+  text: "Der Tab hat gerade keine Verbindung zum Server und nimmt so lange keine Änderungen an; nichts geändert. Versuch es einmal später; bleibt es dabei, muss die Person die Seite neu laden.",
 };
 
 /**

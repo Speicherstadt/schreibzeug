@@ -354,6 +354,20 @@ describe("the tab's connection", () => {
     expect(TestSocket.opened).toBe(1);
   });
 
+  it("does not come back when the document closes while it is connected", async () => {
+    // Der Browser meldet das Ende erst nach `close()`.
+    const close = vi.spyOn(TestSocket.prototype, "close").mockImplementation(function (this: TestSocket) {
+      setTimeout(() => this.onclose?.({ code: 1005 }));
+    });
+    await open(document);
+    await act(async () => TestSocket.current.onopen?.());
+    await act(async () => root.render(null));
+    await wait(60_000);
+    expect(close).toHaveBeenCalledOnce();
+    expect(TestSocket.opened).toBe(1);
+    close.mockRestore();
+  });
+
   it("does not come back once the document is closed", async () => {
     await open(document);
     await breakOff();

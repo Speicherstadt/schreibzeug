@@ -26,12 +26,15 @@ type AgentJobs = {
   execute: (command: AgentCommand) => Promise<AgentOutcome>;
 };
 
-/** Nimmt Aufträge über eine Verbindung an und beantwortet sie; gibt zurück, was das beendet. */
+/**
+ * Nimmt Aufträge über eine Verbindung an und beantwortet sie, bis sie abreißt oder `ended` sie beendet.
+ * `onClose` hört, mit welchem Code sie endete und ob sie je stand.
+ */
 const serve = (
   { url, consent, answered, inTurn, execute }: AgentJobs,
-  onOpen: () => void,
-  onClose: (code: number) => void,
-): (() => void) => {
+  ended: AbortSignal,
+  onClose: (code: number, wasOpen: boolean) => void,
+): void => {
   const socket = new WebSocket(url);
   /** Aufträge, die noch nicht begonnen haben, mit dem, was sie zurücknimmt. */
   const notBegun = new Map<string, AbortController>();
@@ -65,14 +68,21 @@ const serve = (
   const withdrawAll = () => {
     for (const id of [...notBegun.keys()]) withdraw(id);
   };
-  socket.onopen = onOpen;
-  socket.onclose = ({ code }) => {
-    withdrawAll();
-    onClose(code);
-  };
-  return () => {
+  const end = () => {
     withdrawAll();
     socket.close();
+  };
+  ended.addEventListener("abort", end);
+  const closed =
+    (wasOpen: boolean) =>
+    ({ code }: { code: number }) => {
+      withdrawAll();
+      ended.removeEventListener("abort", end);
+      onClose(code, wasOpen);
+    };
+  socket.onclose = closed(false);
+  socket.onopen = () => {
+    socket.onclose = closed(true);
   };
 };
 
@@ -87,24 +97,15 @@ const pauseBefore = (attempt: number) => Math.min(500 * 2 ** attempt, 30_000);
  * Server den Tab wegschickt oder das Zurückgegebene es beendet.
  */
 export const takeJobs = (jobs: AgentJobs): (() => void) => {
-  const link = { attempt: 0, isEnded: false, end: () => {} };
-  const connect = () => {
-    link.end = serve(
-      jobs,
-      () => {
-        link.attempt = 0;
-      },
-      (code) => {
-        if (link.isEnded || isFinal(code)) return;
-        const timer = setTimeout(connect, pauseBefore(link.attempt));
-        link.attempt += 1;
-        link.end = () => clearTimeout(timer);
-      },
-    );
+  const ended = new AbortController();
+  const connect = (attempt: number) => {
+    if (ended.signal.aborted) return;
+    serve(jobs, ended.signal, (code, wasOpen) => {
+      if (ended.signal.aborted || isFinal(code)) return;
+      const failed = wasOpen ? 0 : attempt;
+      setTimeout(() => connect(failed + 1), pauseBefore(failed));
+    });
   };
-  connect();
-  return () => {
-    link.isEnded = true;
-    link.end();
-  };
+  connect(0);
+  return () => ended.abort();
 };
