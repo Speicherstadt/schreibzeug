@@ -11,6 +11,8 @@ type TypedNameProps = {
   /** Warum aus diesem Namen keine Unterschrift wird; null, wenn eine wird. */
   problem: string | null;
   input: RefObject<HTMLInputElement | null>;
+  /** Solange gesendet wird: Zu sehen bleibt, was unterwegs ist. */
+  locked: boolean | undefined;
 };
 
 /**
@@ -19,7 +21,7 @@ type TypedNameProps = {
  * mit Lücke gibt es nicht, und kein `maxLength` schneidet den Namen still ab.
  * Enter schließt nichts ab; über einen Link wäre das endgültig.
  */
-export const TypedName = ({ name, onName, strokes, problem, input }: TypedNameProps) => {
+export const TypedName = ({ name, onName, strokes, problem, input, locked }: TypedNameProps) => {
   const id = useId();
   return (
     <div className="flex flex-col gap-3" style={{ maxWidth: PAD.width }}>
@@ -32,6 +34,7 @@ export const TypedName = ({ name, onName, strokes, problem, input }: TypedNamePr
           ref={input}
           id={id}
           value={name}
+          readOnly={locked}
           autoComplete="name"
           spellCheck={false}
           aria-invalid={problem !== null || undefined}
@@ -40,7 +43,7 @@ export const TypedName = ({ name, onName, strokes, problem, input }: TypedNamePr
           className="h-11 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-base outline-none focus:border-[var(--foreground)] sm:h-9 sm:text-sm"
         />
         {problem && (
-          <p id={`${id}-problem`} role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+          <p id={`${id}-problem`} role="alert" className="m-0 text-sm text-[var(--danger)]">
             {problem}
           </p>
         )}

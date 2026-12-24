@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { collectErrors, credentialsFor, openDocument, openOwnFolder, signUp, upload } from "./app";
+import { violations } from "./axe";
+import { REASON, refuse } from "./signing";
 
 /**
  * Die Unterschrift tippen statt zeichnen (docs/pdf.md, „Signing“): Der Name wird zu Strichen und geht
@@ -130,6 +131,38 @@ test("a name without letters in the script says so and is not signed with a gap"
   await expect(finish).toBeDisabled();
 });
 
+test("while the typed signature is on its way, the dialog shows what was sent, and a refusal frees it", async ({
+  page,
+}, testInfo) => {
+  await openLink(page, testInfo);
+  await page.getByRole("button", { name: "Unterschreiben …" }).click();
+  const dialog = page.getByRole("dialog", { name: "Unterschreiben" });
+  await dialog.getByText("Tippen", { exact: true }).click();
+  const name = dialog.getByLabel("Name", { exact: true });
+  await name.fill("Zoë");
+  const answer = Promise.withResolvers<void>();
+  await page.route("**/api/sign/*/sign", async (route) => {
+    await answer.promise;
+    await refuse(route);
+  });
+  await dialog.getByRole("button", { name: "Unterschreiben und abschließen" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Wird gesendet …");
+  // Was jetzt noch dazukäme, stünde im Dialog, aber nicht im PDF.
+  await name.focus();
+  await page.keyboard.type("Müller");
+  await dialog.getByRole("button", { name: "Löschen" }).click({ force: true });
+  await dialog.getByText("Zeichnen", { exact: true }).click({ force: true });
+  await expect(name).toHaveValue("Zoë");
+  await expect(dialog.getByRole("radio", { name: "Tippen" })).toBeChecked();
+  answer.resolve();
+
+  await expect(dialog.getByRole("alert")).toHaveText(REASON);
+  await name.fill("Zoë Müller");
+  await expect(name).toHaveValue("Zoë Müller");
+  await dialog.getByText("Zeichnen", { exact: true }).click();
+  await expect(dialog.getByTestId("signature-pad")).toBeVisible();
+});
+
 for (const scheme of ["light", "dark"] as const) {
   test.describe(`typing (${scheme})`, () => {
     test.use({ colorScheme: scheme });
@@ -140,11 +173,7 @@ for (const scheme of ["light", "dark"] as const) {
       await dialog.getByText("Tippen", { exact: true }).click();
       for (const text of ["Zoë", "Zoë 王"]) {
         await dialog.getByLabel("Name", { exact: true }).fill(text);
-        const { violations } = await new AxeBuilder({ page })
-          .include("dialog")
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-          .analyze();
-        expect(violations).toEqual([]);
+        expect(await violations(page, "dialog")).toEqual([]);
       }
     });
   });

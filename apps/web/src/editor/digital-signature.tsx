@@ -96,7 +96,7 @@ const SigningForm = ({ onClose, onSign }: Omit<DigitalSignatureDialogProps, "ope
         />
       </label>
       {failure && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}
         </p>
       )}
@@ -147,16 +147,13 @@ export const SignatureNotice = ({ checks, modified }: SignatureNoticeProps) => {
         const { ok, text } = describeSignature(check);
         const Icon = ok ? ShieldCheck : ShieldAlert;
         return (
-          <p
-            key={text}
-            className={`m-0 flex items-center gap-2 ${ok ? "" : "text-red-600 dark:text-red-400"}`}
-          >
+          <p key={text} className={`m-0 flex items-center gap-2 ${ok ? "" : "text-[var(--danger)]"}`}>
             <Icon size={14} />
             {text}
           </p>
         );
       })}
-      {modified && <p className="m-0 text-red-600 dark:text-red-400">{m.digital_signature_modified()}</p>}
+      {modified && <p className="m-0 text-[var(--danger)]">{m.digital_signature_modified()}</p>}
     </div>
   );
 };

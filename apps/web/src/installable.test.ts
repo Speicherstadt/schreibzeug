@@ -19,7 +19,8 @@ describe("installing the app from the browser", () => {
 
 describe("makeInstallable", () => {
   afterEach(() => {
-    for (const link of document.querySelectorAll('link[rel="manifest"]')) link.remove();
+    for (const link of document.querySelectorAll('link[rel="manifest"], link[rel="apple-touch-icon"]'))
+      link.remove();
   });
 
   it("links the manifest once", () => {
@@ -27,5 +28,12 @@ describe("makeInstallable", () => {
     const links = document.querySelectorAll('link[rel="manifest"]');
     expect(links).toHaveLength(1);
     expect(links[0]?.getAttribute("href")).toBe("/manifest.webmanifest");
+  });
+
+  it("links the icon for Safari's home screen once", () => {
+    makeInstallable(document);
+    const links = document.querySelectorAll('link[rel="apple-touch-icon"]');
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute("href")).toBe("/apple-touch-icon.png");
   });
 });

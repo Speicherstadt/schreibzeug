@@ -12,6 +12,7 @@ import {
   type Outgoing,
   receive,
   type Session,
+  sessionMessage,
 } from "./session";
 
 /** Sends one message to one connection. */
@@ -266,7 +267,7 @@ export const createHub = ({
       sessions.set(fileId, session);
       const connectionId = crypto.randomUUID();
       connections.set(connectionId, { fileId, user, viewer: allowed.role === "view", send, close });
-      send({ type: "schreibzeug:session", baseVersion: session.baseVersion, key: session.key });
+      send(sessionMessage(session));
       send(licenseMessage());
       return connectionId;
     },

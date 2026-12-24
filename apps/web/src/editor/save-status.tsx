@@ -74,7 +74,7 @@ export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }:
       data-status={status}
       data-modified={modified}
       data-connected={connected}
-      className={`flex ${hasIcon ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !connected ? "text-red-600 dark:text-red-400" : "text-[var(--muted-foreground)]"}`}
+      className={`flex ${hasIcon ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !connected ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`}
     >
       {!connected && <WifiOff size={12} />}
       {connected && (status === "loading" || saving) && <LoaderCircle size={12} className="animate-spin" />}

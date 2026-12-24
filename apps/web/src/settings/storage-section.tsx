@@ -30,7 +30,7 @@ export const StorageSection = () => {
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.storage_section_hint()}</p>
       </div>
       {storage.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {messageOf(storage.error)}
         </p>
       )}

@@ -40,10 +40,12 @@ type DrawingPadProps = {
   onDrawn: () => void;
   /** Ausgeblendet statt entfernt: So übersteht die Zeichnung einen Blick auf „Tippen“. */
   hidden: boolean;
+  /** Solange gesendet wird: Was jetzt noch dazukäme, stünde hier, aber nicht im PDF. */
+  locked: boolean | undefined;
 };
 
 /** Das Feld, in dem man mit Maus, Stift oder Finger unterschreibt. */
-export const DrawingPad = ({ strokes, onDrawn, hidden }: DrawingPadProps) => {
+export const DrawingPad = ({ strokes, onDrawn, hidden, locked }: DrawingPadProps) => {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
 
@@ -64,6 +66,7 @@ export const DrawingPad = ({ strokes, onDrawn, hidden }: DrawingPadProps) => {
   const point = (event: PointerEvent<HTMLCanvasElement>) =>
     padPoint({ x: event.clientX, y: event.clientY }, event.currentTarget.getBoundingClientRect());
   const start = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (locked) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     drawing.current = true;
     strokes.current.push([point(event)]);

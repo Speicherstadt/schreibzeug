@@ -190,6 +190,26 @@ test.describe("menus of the spreadsheet", () => {
     );
   });
 
+  test("replaces all in the sheet right after typing, before the search has run", async ({
+    page,
+  }, testInfo) => {
+    const fileId = await openPreise(page, testInfo);
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Bearbeiten", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Suchen und ersetzen" }).click();
+    const bar = page.getByRole("search", { name: "Suchen und ersetzen" });
+    await bar.getByLabel("Ersetzen durch").fill("printer");
+    await bar.getByLabel("Suchen", { exact: true }).fill("drucker");
+    await bar.getByRole("button", { name: "Alle ersetzen" }).click();
+    await expect(bar.getByTestId("search-result")).toHaveText("1 ersetzt");
+    // The waiting search would have overwritten it with "Keine Treffer" after 300 ms.
+    await page.waitForTimeout(600);
+    await expect(bar.getByTestId("search-result")).toHaveText("1 ersetzt");
+    await save(page);
+    expect(await partXml(await storedDocx(page, fileId), "xl/sharedStrings.xml")).toContain(
+      "Etikettenprinter",
+    );
+  });
+
   test("opens its own menu on a right click in the grid", async ({ page }, testInfo) => {
     await openPreise(page, testInfo);
     await page.getByTestId("engine-frame").click({ position: { x: 300, y: 200 }, button: "right" });
