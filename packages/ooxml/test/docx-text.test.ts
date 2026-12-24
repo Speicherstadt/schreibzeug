@@ -126,6 +126,14 @@ describe("docx text", () => {
     expect(textOf(`${mark}<w:r><w:noBreakHyphen/><w:t>50,00 €</w:t></w:r>`)).toBe("-50,00 €");
   });
 
+  it("finds the end of a deletion with a space in its end tag, a deletion inside, or a very long tag", () => {
+    const hyphen = "<w:r><w:noBreakHyphen/></w:r>";
+    const amount = "<w:r><w:t>50,00 €</w:t></w:r>";
+    expect(textOf(`<w:del>${hyphen}</w:del >${hyphen}${amount}`)).toBe("-50,00 €");
+    expect(textOf(`<w:del><w:del>${hyphen}</w:del>${hyphen}</w:del>${amount}`)).toBe("50,00 €");
+    expect(textOf(`<w:del${" ".repeat(2_000_000)}>${hyphen}</w:del>${amount}`)).toBe("50,00 €");
+  });
+
   describe("a field (17.16.18)", () => {
     const char = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
     const code = (text: string) => `<w:r><w:instrText xml:space="preserve">${text}</w:instrText></w:r>`;
