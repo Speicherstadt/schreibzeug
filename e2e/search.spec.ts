@@ -118,6 +118,16 @@ test.describe("search", () => {
     await expect(row(page, "Rechnung")).toBeVisible();
   });
 
+  test("a long term without spaces stays inside the page on a phone", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await page.setViewportSize({ width: 360, height: 640 });
+    const term = "Jahresabschluss_2026_Entwurf_final_ueberarbeitet_Steuerberatung.docx";
+    await page.goto(`/search?q=${term}`);
+    const empty = page.getByTestId("node-table-empty");
+    await expect(empty).toHaveText(`Kein Name enthält „${term}“.`);
+    expect(await empty.evaluate((note) => note.scrollWidth - note.clientWidth)).toBe(0);
+  });
+
   test("Enter searches at once; an input method searches only what was confirmed", async ({
     page,
   }, testInfo) => {
