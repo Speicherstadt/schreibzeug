@@ -223,7 +223,8 @@ requests, and asks what should happen to the files:
   others created or saved in the account's folders belongs to the account ([Sharing](#sharing)) and
   goes with it; the dialog says in how many files others have saved. Open editors on the files close.
   If the account has more or fewer files than the dialog said by the time the admin confirms, nothing
-  is deleted, and the dialog counts again.
+  is deleted, and the dialog counts again. Without files there is nothing to choose; empty folders go
+  with the account.
 
 Either way the account's sessions, password, link to Kontext, personal access tokens and reset links,
 its role, and what others shared with it are gone, and its open editors close. In other people's
@@ -295,7 +296,9 @@ What is left to whoever runs the server:
   It also unlocks the account.
 - **Erasing a person's data** (GDPR (DSGVO) Art. 17): an admin
   [deletes the account](#deleting-an-account), and everyone deletes their own files for good
-  [from the trash](files.md#trash). Left to the operator are backups made before, what the person wrote
+  [from the trash](files.md#trash). A file the account had open keeps the account's random id, without
+  name or address, in its [editing session](collaboration.md#restarting-the-server) until the next one
+  or a restart replaces it. Left to the operator are backups made before, what the person wrote
   into other people's documents, shares still waiting for their address, and people asked to sign a PDF
   without an account ([PDFs](pdf.md#signatures-from-others)): their name, email address, status, times
   and reason for declining stay in `signature_signers`, their signature in the request's PDF, also
@@ -329,7 +332,8 @@ locked account with its session, a new sign-in, a personal access token, a token
 an open editor, the last admin giving up the role, a reset link used twice or too late, and
 migration 0010; `e2e/admin.spec.ts` locks, unlocks, passes on the role and resets a password
 through a link in the app. `apps/server/test/account-delete.test.ts` covers deleting an account: what
-is transferred and what goes, that no table still names the account, that a failing step changes
+is transferred and what goes, that no table still names the account (the editing sessions above
+excepted), that a failing step changes
 nothing, and two admins deleting each other; `account-delete-live.test.ts` does it with editors open,
 a signature being written and the person coming back through Kontext, and
 `e2e/account-delete.spec.ts` in the app. The server tests
