@@ -1,6 +1,7 @@
 import type { Archived } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
-import { type ArchiveSteps, archiveDocument, archiveFailureText, archiveTexts, extensionOf } from "./archive";
+import { failureText } from "../api/client";
+import { type ArchiveSteps, archiveDocument, archiveTexts, extensionOf } from "./archive";
 import { fileMenu } from "./file-menu";
 
 const ARCHIVED: Archived = {
@@ -89,9 +90,9 @@ describe("archive texts", () => {
       status: 502,
       error: { kind: "upstream_refused" as const, message: "Das Archiv hat den Zugang abgelehnt." },
     });
-    expect(archiveFailureText(failure)).toBe("Das Archiv hat den Zugang abgelehnt.");
-    expect(archiveFailureText(new Error("Kein PDF möglich."))).toBe("Kein PDF möglich.");
-    expect(archiveFailureText(new TypeError("Failed to fetch"))).not.toContain("fetch");
+    expect(failureText(failure)).toBe("Das Archiv hat den Zugang abgelehnt.");
+    expect(failureText(new Error("Kein PDF möglich."))).toBe("Kein PDF möglich.");
+    expect(failureText(new TypeError("Failed to fetch"))).not.toContain("fetch");
   });
 });
 

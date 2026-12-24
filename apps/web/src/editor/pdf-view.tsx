@@ -94,19 +94,20 @@ export const PdfView = ({
   const signature = editor?.signature ?? null;
   const onSign = signature && !readOnly ? () => setSigning(true) : null;
   const checks = useSignatureChecks(file.bytes);
+  const replace = replaceUnlessFailed(editor, onReplace);
   const digitalSigning = useDigitalSigning({
     editor,
     bytes: file.bytes,
     modified: state.document.modified,
     readOnly,
-    onReplace: replaceUnlessFailed(editor, onReplace),
+    onReplace: replace,
   });
   const invoice = useEmbeddedInvoice(file.bytes);
   const ocr = useOcr({
     editor,
     bytes: file.bytes,
     readOnly,
-    onReplace: replaceUnlessFailed(editor, onReplace),
+    onReplace: replace,
     signed: checks.length > 0,
   });
 
