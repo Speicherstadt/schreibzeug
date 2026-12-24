@@ -69,6 +69,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`.
 - **`Dialog` (`ui/dialog.tsx`):** natives `<dialog>` mit `showModal()` (Fokusfalle, `Escape`, Backdrop vom Browser);
   Breiten `normal` (`26rem`), `wide` (`32rem`, z. B. Teilen) und `large` (`56rem`, z. B. E-Rechnung mit Tabelle).
+  Beim Schließen geht der Fokus ins Dokument, mit der Tastatur geöffnet zurück auf den Knopf (`ui/return-focus.tsx`);
+  das gilt auch für die Suchleiste.
   `locked` sperrt das Schließen, solange etwas unterwegs ist, das sich nicht zurückholen lässt und dessen Fehlschlag
   Eingaben kosten würde (die gezeichnete Unterschrift), höchstens 30 Sekunden; dann sagt der Dialog, woran man ist,
   und gibt frei. In hohen Dialogen, die auf einen Server warten, stehen Knöpfe und Fehlermeldung zusammen in einer

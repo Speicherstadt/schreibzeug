@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { frameToWindow } from "../lib/frame-to-window";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { useReturnFocus } from "../ui/return-focus";
 
 /** An empty cell's value, as Excel lists it. */
 const EMPTY = m.column_filter_empty;
@@ -146,5 +147,6 @@ export const useColumnFilter = (
     if (!editor || readOnly) return;
     return editor.onFilter((request) => setOpen({ request, ...frameToWindow(container.current, request) }));
   }, [editor, readOnly, container]);
+  useReturnFocus(open !== null);
   return { open, close: () => setOpen(null) };
 };

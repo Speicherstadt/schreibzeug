@@ -3,6 +3,7 @@
  * document, JSON text both ways. It reconnects on its own; what sdkjs makes of a reconnect is up
  * to sdkjs (frame-socket.ts hands it the events socket.io would fire).
  */
+import { type CollabMessage, collabMessageSchema } from "@schreibzeug/files-api";
 
 export type SocketLike = {
   send: (data: string) => void;
@@ -39,36 +40,37 @@ export type CollabChannel = {
   close: () => void;
 };
 
-const SESSION = "schreibzeug:session";
-
-/** The `type` of a relay message, or null for anything else. */
-export const messageType = (json: string): string | null => {
+/** What a relay message says, or null for broken text. */
+export const parseMessage = (json: string): unknown => {
   try {
-    const value = JSON.parse(json) as { type?: unknown };
-    return typeof value?.type === "string" ? value.type : null;
+    return JSON.parse(json);
   } catch {
     return null;
   }
 };
 
-/** Our own messages; sdkjs never sees them. */
-const isOwnMessage = (json: string): boolean => messageType(json)?.startsWith("schreibzeug:") ?? false;
+/** Eine unserer Nachrichten, oder null für jede andere und für eine, die nicht zum Schema passt. */
+export const collabMessage = (message: unknown): CollabMessage | null =>
+  collabMessageSchema.safeParse(message).data ?? null;
+
+/**
+ * Unsere eigenen Nachrichten; sdkjs sieht sie nie. Es zählt der Name, nicht das Schema: Auch eine
+ * Nachricht, die nur ein neuerer Server kennt, geht die Engine nichts an.
+ */
+const isOwnMessage = (json: string): boolean => {
+  const type = (parseMessage(json) as { type?: unknown } | null)?.type;
+  return typeof type === "string" && type.startsWith("schreibzeug:");
+};
 
 /** Waits between reconnects, growing to a few seconds. */
 export const reconnectDelay = (attempt: number): number => Math.min(500 * 2 ** attempt, 5_000);
 
-type SessionStart = { baseVersion: number; key: string };
+type SessionStart = Extract<CollabMessage, { type: "schreibzeug:session" }>;
 
 /** The relay's `schreibzeug:session` message, or null for anything else. */
 const sessionStart = (json: string): SessionStart | null => {
-  try {
-    const value = JSON.parse(json) as { type?: unknown; baseVersion?: unknown; key?: unknown };
-    return value.type === SESSION && typeof value.baseVersion === "number" && typeof value.key === "string"
-      ? { baseVersion: value.baseVersion, key: value.key }
-      : null;
-  } catch {
-    return null;
-  }
+  const message = collabMessage(parseMessage(json));
+  return message?.type === "schreibzeug:session" ? message : null;
 };
 
 export type JoinOptions = {

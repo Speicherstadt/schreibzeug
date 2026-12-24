@@ -21,10 +21,11 @@ editing page picks the PDF view (`apps/web/src/editor/pdf-view.tsx`).
 bytes; there is no conversion. On save it asks the editor for its changes
 since opening and has x2t write them into this file (`savePdf`); so every save is
 a whole PDF and a new version on the server, as with Office files. A PDF without
-changes is saved as it is. Saving leaves the form field being filled in (`CHtmlPage.Save` →
-`BlurActiveObject`), so while a text field or combo box is active for typing (`isFillingInForm`),
-this person's editor does not save on its own; it saves once the field is left. A check box,
-button or list is taken over on the click and does not hold the save back. “File → Download” downloads this PDF;
+changes is saved as it is. Saving leaves the form field or text box being typed into (`CHtmlPage.Save` →
+`BlurActiveObject`), so while a form's text field or combo box or a text box annotation is active for
+typing (`isTyping`), this person's editor does not save on its own; it saves once the field or box is
+left. “Save” and Ctrl+S save at once and end the typing. A check box, button or list is taken over on
+the click and does not hold the save back. “File → Download” downloads this PDF;
 “Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
 
@@ -44,7 +45,7 @@ click selects the field to move it.
 | highlight, underline, strike through | `SetMarkerFormat(ANNOTATIONS_TYPES.Highlight …, true, opacity, r, g, b)`, off: `SetMarkerFormat(undefined, false)`; the engine ends it with `asc_onMarkerFormatChanged` |
 | freehand | `asc_StartDrawInk(pen)`, off: `asc_StopInkDrawer()` |
 | rectangle, ellipse, line | `StartAddAnnot(ANNOTATIONS_TYPES.Square …, pen, true)`, off: `StartAddAnnot("", undefined, false)`; ended: `asc_onStartAddShapeChanged(false)` |
-| text box | `AddFreeTextAnnot(FREE_TEXT_INTENT_TYPE.freeText)` on the visible page |
+| text box | `AddFreeTextAnnot(FREE_TEXT_INTENT_TYPE.freeText)` on the visible page; the document gets the focus, so typing goes into the new box |
 | note | `asc_addComment(data)`: the comments panel, as in the other editors; a note is a text annotation on the visible page |
 | redact | `SetRedactTool(true)` draws boxes; `ApplyRedact()` removes what lies beneath them from the page (`drawingfile.wasm` `RedactPage`), and on save the page is written without it. The older versions of the file still contain the original, and anyone allowed to open the file may open them too ([Files](files.md)): share a redacted PDF as a new file (download it or save the pages separately) |
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |

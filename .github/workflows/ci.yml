@@ -259,9 +259,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ matrix.shard }}
+          # Wurzelverzeichnis, nicht e2e/: Begründung in browsers.yml
           path: |
-            e2e/playwright-report
-            e2e/test-results
+            playwright-report
+            test-results
           retention-days: 7
 
   # The e-invoice the E2E tests made, checked by Mustang (ZUGFeRD/mustangproject): the Factur-X XML
