@@ -64,7 +64,9 @@ export const readProgress = (progress: SessionProgress, json: string): SessionPr
   // The relay's index is the newest version's, which may hold less than an earlier one.
   if (own?.type === "schreibzeug:saved") {
     const { index: saved, length: seen = progress.seen, cuts = progress.cuts } = own;
-    return { ...progress, seen, saved, cuts };
+    // Kürzer, ohne dass vorher eine Änderung kam: Das Rückgängig ist von jemandem, der schon da war.
+    const lastAuthor = seen < progress.seen ? (progress.lastAuthor ?? "other") : progress.lastAuthor;
+    return { ...progress, seen, saved, cuts, lastAuthor };
   }
   const message = parsed as EngineMessage | null;
   switch (message?.type) {
