@@ -9,7 +9,7 @@ import {
   unitPriceOf,
 } from "./draft";
 import { addDays, DATE_PATTERN, parseDate, parseExact, parseMoney, parseRate, soleNumber } from "./german";
-import type { Cents, Micros } from "./types";
+import type { BasisPoints, Cents, Micros } from "./types";
 
 /*
  * What a Word invoice says, read from its text for the e-invoice dialog to start from. The patterns
@@ -63,8 +63,18 @@ const DUE = new RegExp(
   "i",
 );
 const DUE_IN_DAYS = /(?:innerhalb\s+(?:von\s+)?|binnen\s+)(\d{1,3})\s+Tag/i;
-const TAX_RATE =
-  /(?:Umsatzsteuer|USt\.?|MwSt\.?|Mehrwertsteuer)\s*(\d{1,2}(?:,\d+)?)\s*%|(\d{1,2}(?:,\d+)?)\s*%\s*(?:USt|MwSt|Umsatzsteuer|Mehrwertsteuer)/i;
+/** Umsatzsteuer als eigenes Wort, nicht die USt-IdNr. */
+const VAT = "(?<!\\p{L})(?:Umsatzsteuer|USt|MwSt|Mehrwertsteuer)(?!-?\\s?Id)\\.?";
+/** Ein Satz bis 99,99 mit seinem Prozentzeichen, nie ab der Mitte einer Zahl ("7.0 %" ist nicht 0 %). */
+const PERCENT = "(?<![\\d.,])(\\d{1,2}(?:[.,]\\d{1,2})?)\\s*%";
+/** "Umsatzsteuer: 7 %", "USt (7 %)", "MwSt.-Satz 7 %", "Mehrwertsteuer von 7 %" und "zzgl. 7 % USt". */
+const TAX_RATE = new RegExp(
+  `${VAT}(?:-(?:Satz|Betrag))?[\\s:(]*(?:von\\s+)?${PERCENT}|${PERCENT}[\\s(]*${VAT}`,
+  "giu",
+);
+/** Umsatzsteuer und nicht weit davon ein Prozentzeichen, das kein Nachlass ist: ein Satz, lesbar oder nicht. */
+const NOT_VAT = "(?!\\s*(?:Skonto|Rabatt|Nachlass))";
+const NAMED_RATE = new RegExp(`${VAT}[^%]{0,30}%${NOT_VAT}|%${NOT_VAT}[^%]{0,30}${VAT}`, "iu");
 const SMALL_BUSINESS = /§\s*19\s*UStG|Kleinunternehmer/i;
 const TOTAL = /Rechnungsbetrag|Gesamtbetrag|Summe\s+brutto|Bruttobetrag|Gesamtsumme|Endbetrag|zu\s+zahlen/i;
 /** After a space only digits go on ("DE 123 456 789"), so the next word is not taken along. */
@@ -172,7 +182,15 @@ const UNIT_WORDS: Array<[RegExp, UnitCode]> = [
 const unitOf = (text: string): UnitCode => UNIT_WORDS.find(([pattern]) => pattern.test(text))?.[1] ?? "C62";
 
 /** The columns of a table of invoice lines; the quantity's header may name the unit ("Stunden"). */
-type Columns = { description: number; quantity: number; price: number; total: number; quantityLabel: string };
+type Columns = {
+  description: number;
+  quantity: number;
+  price: number;
+  total: number;
+  rate: number;
+  quantityLabel: string;
+  rateLabel: string;
+};
 
 /** "Stundensatz" is a price, "USt-Satz" or "Steuersatz" the VAT rate. */
 const TAX_RATE_COLUMN = /ust|mwst|steuer/i;
@@ -190,7 +208,18 @@ const columnsOf = (header: string[]): Columns | undefined => {
   );
   const total = header.findLastIndex((cell) => /gesamt|betrag|summe|netto/i.test(cell));
   if (description < 0 || (price < 0 && total < 0)) return undefined;
-  return { description, quantity, price, total, quantityLabel: header[quantity] ?? "" };
+  const others = [description, quantity, price, total];
+  const rate = header.findIndex((cell, index) => !others.includes(index) && TAX_RATE_COLUMN.test(cell));
+  const label = (at: number) => header[at] ?? "";
+  return {
+    description,
+    quantity,
+    price,
+    total,
+    rate,
+    quantityLabel: label(quantity),
+    rateLabel: label(rate),
+  };
 };
 
 /** The words a sum's label is made of: "Summe", "Netto", "USt", "Betrag", … */
@@ -232,6 +261,13 @@ const priceOf = (price: string, total: string, quantity: Micros | undefined): Mi
   return lineAmount(quantity, found) === amount ? found : undefined;
 };
 
+/** Der Satz aus der Spalte dafür; in einer ohne Prozent stehen Beträge, dann gilt der des Dokuments. */
+const rateOf = (row: string[], { rate, rateLabel }: Columns, documentRate: BasisPoints | undefined) => {
+  const stated = real(row[rate]);
+  const isRate = /%|satz/i.test(rateLabel) || stated?.includes("%");
+  return stated && isRate ? soleNumber(stated, parseRate) : documentRate;
+};
+
 const linesFromTable = (rows: string[][], columns: Columns, taxRate: number | undefined): UncheckedLine[] =>
   rows.flatMap((row) => {
     if (isSumRow(row, columns)) return [];
@@ -248,7 +284,7 @@ const linesFromTable = (rows: string[][], columns: Columns, taxRate: number | un
         quantity,
         unit: unitOf(`${quantityText} ${columns.quantityLabel}`),
         unitPrice,
-        taxRate,
+        taxRate: rateOf(row, columns, taxRate),
       },
     ];
   });
@@ -262,6 +298,19 @@ const party = <T extends DraftParty>(base: T, found: FoundAddress | undefined): 
   postcode: real(found?.postcode) ?? base.postcode,
   city: real(found?.city) ?? base.city,
 });
+
+/**
+ * Der Steuersatz, den das Dokument nennt: 19 %, wenn es keinen nennt; offen, wenn es mehrere sind oder er
+ * sich nicht lesen lässt, damit keine Position still einen falschen bekommt.
+ */
+const statedRate = (texts: string[]): BasisPoints | undefined => {
+  const found = texts.flatMap((text) =>
+    [...text.matchAll(TAX_RATE)].map((match) => parseRate(match[1] ?? match[2] ?? "")),
+  );
+  const [rate, ...others] = new Set(found);
+  if (rate === undefined) return texts.some((text) => NAMED_RATE.test(text)) ? undefined : 1900;
+  return others.length === 0 ? rate : undefined;
+};
 
 /** The invoice the document's text describes, as far as it can be read. */
 export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
@@ -289,9 +338,8 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
     (issueDate && dueInDays ? addDays(issueDate, Number(dueInDays)) : undefined);
 
   const smallBusiness = all.some((text) => SMALL_BUSINESS.test(text));
-  const rateMatch = first(all, (text) => TAX_RATE.exec(text) ?? undefined);
   // Bei § 19 steht im Dokument kein Satz; wer im Dialog doch Umsatzsteuer wählt, gibt ihn an.
-  const taxRate = smallBusiness ? undefined : (parseRate(rateMatch?.[1] ?? rateMatch?.[2] ?? "") ?? 1900);
+  const taxRate = smallBusiness ? undefined : statedRate(all);
 
   const tables = document.body.flatMap((block) => (block.type === "table" ? [block.rows] : []));
   const lines =

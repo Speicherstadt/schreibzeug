@@ -30,8 +30,10 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
       quantity can be read and the result gives the same total again to the cent. One that only has more
       than six decimals stays empty.
     - No quantity and a flat rate count as one.
-    - Where no VAT rate is recognized (“Umsatzsteuer 7 %” is, “Umsatzsteuer: 7 %” is not), the dialog starts
-      from 19 %. For a small business the rate stays empty, to be entered by whoever switches to regular VAT.
+    - Where the document names no VAT rate, the dialog starts from 19 %. One it names (“Umsatzsteuer: 7 %”,
+      “USt (7.0 %)”, “MwSt.-Satz 7 %”, “zzgl. 7 % USt”) applies to every line item without a rate of its own in a
+      column such as “USt” (with a percent sign in the cell or the heading, or “Satz” in the heading). Several
+      different rates, or one that can't be read, stay empty. For a small business the rate stays empty, to be entered by whoever switches to regular VAT.
     - The country isn't read: it starts as Germany, the seller's as remembered.
 3. The dialog (`e-invoice-dialog.tsx`) shows this as a form and calculates the totals the way the
    XML will have them. If the document names a total (“Rechnungsbetrag”) that differs from the sum

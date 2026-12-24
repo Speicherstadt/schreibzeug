@@ -160,6 +160,80 @@ describe("draftFromDocument", () => {
     expect(lineFrom("0.250", "10,00")).toEqual([250_000, 10_000_000]);
   });
 
+  /** Der Steuersatz einer Position, wenn unter der Tabelle diese Zeilen stehen. */
+  const rateWith = (...texts: string[]) => {
+    const rows = [
+      ["Beschreibung", "Menge", "Einzelpreis"],
+      ["Buch", "1", "100,00"],
+    ];
+    const body = [{ type: "table" as const, rows }, ...texts.map(p)];
+    return draftFromDocument({ body, headers: [], footers: [] }).draft.lines[0]?.taxRate;
+  };
+
+  it.each([
+    ["Umsatzsteuer 7 %", 700],
+    ["zzgl. 7 % USt", 700],
+    ["7,0 % MwSt", 700],
+    ["USt. 7 %", 700],
+    ["zzgl. 7.0 % MwSt", 700],
+    ["7.7 % MwSt", 770],
+    ["Umsatzsteuer 7.0 %", 700],
+    ["Umsatzsteuer: 7 %", 700],
+    ["USt (7 %)", 700],
+    ["zzgl. 7 % (USt)", 700],
+    ["USt-Satz 7 %", 700],
+    ["MwSt.-Satz: 7 %", 700],
+    ["USt-Betrag 7 %", 700],
+    ["Mehrwertsteuer von 7 %", 700],
+    ["Umsatzsteuer 0 %", 0],
+    ["Preise zzgl. MwSt., bei Zahlung in 10 Tagen 2 % Skonto", 1900],
+    ["USt-IdNr. DE123456789, 50 % Anzahlung", 1900],
+    ["Eine robuste 7 % Lösung", 1900],
+  ])("reads the VAT rate in %j", (text, rate) => {
+    expect(rateWith(text)).toBe(rate);
+  });
+
+  it.each([
+    "Umsatzsteuer 1.234 %",
+    "ermäßigte Umsatzsteuer: sieben %",
+    "7 % ermäßigter Satz der USt",
+    "USt 100 %",
+  ])("leaves a VAT rate open that it cannot read: %j", (text) => {
+    expect(rateWith(text)).toBeUndefined();
+  });
+
+  it("leaves the VAT rate open when the document states several", () => {
+    expect(rateWith("Umsatzsteuer 19 %", "Umsatzsteuer 7 %")).toBeUndefined();
+    expect(rateWith("zzgl. 7 % USt", "Umsatzsteuer 7,0 %")).toBe(700);
+    expect(rateWith("Umsatzsteuer 19 % auf 100,00 €, 7 % USt auf 50,00 €")).toBeUndefined();
+  });
+
+  it("starts from 19 % only when the document states no rate, and without one under § 19 UStG", () => {
+    expect(rateWith("Vielen Dank")).toBe(1900);
+    expect(rateWith("Gemäß § 19 UStG ohne Umsatzsteuer")).toBeUndefined();
+  });
+
+  /** Die Steuersätze der Positionen aus einer Tabelle mit dieser Spalte. */
+  const ratesOf = (header: string, cells: string[], ...texts: string[]) => {
+    const rows = [
+      ["Beschreibung", "Menge", header, "Einzelpreis"],
+      ...cells.map((cell) => ["Buch", "1", cell, "100,00 €"]),
+    ];
+    const body = [{ type: "table" as const, rows }, ...texts.map(p)];
+    return draftFromDocument({ body, headers: [], footers: [] }).draft.lines.map(({ taxRate }) => taxRate);
+  };
+
+  it("reads each line's rate from a column for it", () => {
+    expect(ratesOf("USt", ["7 %", "19 %", "7.0 %"])).toEqual([700, 1900, 700]);
+    expect(ratesOf("USt %", ["7", "19"])).toEqual([700, 1900]);
+    expect(ratesOf("MwSt.-Satz", ["7", "", "ermäßigt"], "Umsatzsteuer 19 %")).toEqual([700, 1900, undefined]);
+    expect(ratesOf("USt", ["7 %", "19 %"], "Umsatzsteuer 7 %", "Umsatzsteuer 19 %")).toEqual([700, 1900]);
+  });
+
+  it("takes no amount of VAT for a rate", () => {
+    expect(ratesOf("USt", ["7,00 €", "19,00"], "Umsatzsteuer 7 %")).toEqual([700, 700]);
+  });
+
   it("reads the filled-in invoice template", () => {
     expect(draftFromDocument(filledTemplate())).toEqual({
       draft: {
