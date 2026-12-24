@@ -14,7 +14,11 @@ type Leaving = { id: string; next: readonly string[] };
  * it is closed or the next action succeeds, and each one is a new alert (`id`), so the same text
  * twice is heard twice.
  */
-export const useTableMessages = (shown: readonly FileNode[], body: RefObject<HTMLElement | null>) => {
+export const useTableMessages = (
+  shown: readonly FileNode[],
+  body: RefObject<HTMLElement | null>,
+  emptied = 0,
+) => {
   const [notice, announce] = useNotice<Notice>();
   const [failure, setFailure] = useState<Failure | null>(null);
   const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
@@ -32,16 +36,17 @@ export const useTableMessages = (shown: readonly FileNode[], body: RefObject<HTM
     row?.querySelector<HTMLElement>("a, button")?.focus();
   }, [leaving, shown, body]);
 
-  // Eine leere Liste (geleerter Papierkorb) nimmt die Meldung mit; eine, die danach kommt, bleibt.
+  // Nicht bei jeder leeren Liste: Ging der letzte Eintrag anderswo, soll sein Fehler noch zu lesen sein.
   useEffect(() => {
-    if (shown.length === 0) setFailure(null);
-  }, [shown.length]);
+    if (emptied > 0) setFailure(null);
+  }, [emptied]);
 
   // Nur die Meldung, die beim Start der Aktion schon dastand: Ein Fehler, der erst danach kam, bleibt.
   const settle = () => setFailure((current) => (current === failure ? null : current));
   const context: TableContext = {
     announce: (next) => {
       if (next.look === "error") {
+        if (next.stays) setLeaving((last) => last.filter(({ id }) => id !== next.stays));
         setFailure((last) => ({ text: next.text, id: (last?.id ?? 0) + 1 }));
         return;
       }
@@ -60,8 +65,9 @@ export const useTableMessages = (shown: readonly FileNode[], body: RefObject<HTM
 
 /**
  * The line above the table: always there, so a screen reader hears each change (WCAG 4.1.3). Eine
- * Fehlermeldung haftet beim Scrollen oben, damit man sie auch von einer Zeile weit unten aus sieht;
- * die Zeilen halten dafür mit `scroll-mt` Abstand (node-table.tsx).
+ * Fehlermeldung haftet beim Scrollen oben, damit man sie auch von einer Zeile weit unten aus sieht.
+ * Was in der Tabelle den Fokus bekommt, hält mit `scroll-mt-28` Abstand (node-table.tsx); `max-h-24` hält
+ * sie darunter. `z-1` liegt über der Tabelle, aber unter den Menüs (ui/use-popover.ts).
  */
 export const TableMessages = ({
   notice,
@@ -84,7 +90,7 @@ export const TableMessages = ({
       <div
         key={failure.id}
         role="alert"
-        className="sticky top-2 z-10 flex items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)]"
+        className="sticky top-2 z-1 flex max-h-24 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)]"
       >
         <span className="min-w-0 [overflow-wrap:anywhere]">{failure.text}</span>
         <Button variant="ghost" className={`shrink-0 ${TOUCH_SIZE}`} onClick={onDismiss}>

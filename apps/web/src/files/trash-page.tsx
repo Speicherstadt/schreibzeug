@@ -23,6 +23,7 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
     restore.mutateAsync([]).then(table.succeeded, (error) =>
       table.announce({
         look: "error",
+        stays: node.id,
         text: m.trash_page_restore_failed({ name: node.name, reason: messageOf(error) }),
       }),
     );
@@ -75,6 +76,7 @@ export const TrashPage = () => {
   const { queries, commands } = useFiles();
   const trash = useQuery(queries.trash());
   const [asked, setAsked] = useState<Asked | null>(null);
+  const [emptied, setEmptied] = useState(0);
   const section = useRef<HTMLElement>(null);
   const deleteOne = useFileMutation(commands.deleteForGood);
   const clear = useFileMutation(commands.emptyTrash);
@@ -84,7 +86,10 @@ export const TrashPage = () => {
     if (wanted === "all") {
       // Der Knopf ist solange gesperrt und geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
       // Nichts, auch wenn es scheitert.
-      clear.mutate([], { onSettled: () => section.current?.focus() });
+      clear.mutate([], {
+        onSuccess: () => setEmptied((n) => n + 1),
+        onSettled: () => section.current?.focus(),
+      });
       return;
     }
     const { node, table } = wanted;
@@ -95,6 +100,7 @@ export const TrashPage = () => {
       (error) =>
         table.announce({
           look: "error",
+          stays: node.id,
           text: m.trash_page_delete_failed({ name: node.name, reason: messageOf(error) }),
         }),
     );
@@ -128,6 +134,7 @@ export const TrashPage = () => {
       {trash.data && (
         <NodeTable
           nodes={trash.data}
+          emptied={emptied}
           openable={false}
           actions={(node) => (
             <>
