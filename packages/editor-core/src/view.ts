@@ -33,13 +33,13 @@ export const clampZoom = (percent: number): number =>
  * Markierung und in Safari gar nichts. Nur wo der Browser ausdrücklich nein sagt, bleibt es dabei.
  */
 const withAsyncCopy = (win: ClipboardWindow) => {
-  let isUnknown = false;
+  const permission = { isUnknown: false };
   win.navigator.permissions?.query({ name: "clipboard-write" as PermissionName }).catch(() => {
-    isUnknown = true;
+    permission.isUnknown = true;
   });
   return <T>(action: () => T): T => {
     const engine = win.AscCommon.g_clipboardBase;
-    if (!isUnknown || !engine) return action();
+    if (!permission.isUnknown || !engine) return action();
     const before = engine.canUseNewCopy;
     engine.canUseNewCopy = true;
     try {
