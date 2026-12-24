@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type MenuItem, MenuList } from "./menu";
+import { useReturnFocus } from "./return-focus";
 
 export type ContextMenuProps = {
   /** Where the click was, in the coordinates of the window. */
@@ -12,11 +13,13 @@ export type ContextMenuProps = {
 
 /**
  * A menu at the point of a right click. It moves left or up when it would leave the window, and
- * closes on a click elsewhere, Escape, or when the window loses focus to the document.
+ * closes on a click elsewhere, Escape, or when the window loses focus to the document, which gets the
+ * focus back (return-focus.tsx).
  */
 export const ContextMenu = ({ x, y, label, groups, onClose }: ContextMenuProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: x, top: y });
+  useReturnFocus(true);
 
   useLayoutEffect(() => {
     const box = ref.current?.getBoundingClientRect();

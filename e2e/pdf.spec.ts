@@ -236,6 +236,16 @@ for (const { way, start } of [
       await page.getByRole("menuitem", { name: "Textfeld", exact: true }).click();
     },
   },
+  {
+    way: "the menu with the keyboard",
+    start: async (page: Page) => {
+      await page
+        .getByRole("menubar")
+        .getByRole("menuitem", { name: "Kommentieren", exact: true })
+        .press("ArrowDown");
+      await page.getByRole("menuitem", { name: "Textfeld", exact: true }).press("Enter");
+    },
+  },
 ]) {
   test(`types into a new text box right away, from ${way}`, async ({ page }, testInfo) => {
     const { errors, fileId } = await openFormular(page, testInfo);

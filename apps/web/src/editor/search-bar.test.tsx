@@ -27,6 +27,7 @@ const show = (search: SearchCommands, onClose = () => {}) =>
         search={search}
         state={idle}
         mode="replace"
+        request={1}
         canReplace
         onModeChange={() => {}}
         onClose={onClose}

@@ -88,9 +88,9 @@ const askToDelete = async (email: string) => {
   await click(host.querySelector(`li[data-account="${email}"] [aria-haspopup="menu"]`));
   await click(byText('[role="menuitem"]', "Konto löschen …"));
 };
-const recipients = () => [...host.querySelectorAll("select option")].map((option) => option.textContent);
+const recipients = () => [...document.querySelectorAll("select option")].map((option) => option.textContent);
 const choose = async (id: string) => {
-  const select = host.querySelector("select") as HTMLSelectElement;
+  const select = document.querySelector("select") as HTMLSelectElement;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(select, id);
     select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -111,7 +111,7 @@ describe("deleting an account that the server refuses", () => {
     state.accounts = [ADA, entry("Ben"), entry("Clara", { locked: true }), entry("Dora")];
     await click(byText("button", "Übertragen und löschen"));
 
-    expect(host.querySelector('dialog [role="alert"]')?.textContent).toContain("Wähle ein anderes");
+    expect(document.querySelector('dialog [role="alert"]')?.textContent).toContain("Wähle ein anderes");
     expect(recipients()).toEqual(["Konto wählen", "Ada (ada@example.org)", "Dora (dora@example.org)"]);
     await click(byText("button", "Übertragen und löschen"));
     expect(remove).toHaveBeenCalledTimes(1);
@@ -126,7 +126,7 @@ describe("deleting an account that the server refuses", () => {
     state.accounts = [ADA];
     await click(byText("button", "Übertragen und löschen"));
 
-    expect(host.querySelector('dialog [role="alert"]')?.textContent).toBe("Dieses Konto gibt es nicht.");
+    expect(document.querySelector('dialog [role="alert"]')?.textContent).toBe("Dieses Konto gibt es nicht.");
     expect(rows()).toEqual(["ada@example.org"]);
   });
 });
