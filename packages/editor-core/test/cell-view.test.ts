@@ -117,10 +117,41 @@ describe("spreadsheet context menu and print", () => {
     expect(toCellContextMenuRequest(undefined)).toBeNull();
   });
 
-  it("places the menu below the active cell when a key opens it", () => {
-    const rect = { asc_getX: () => 30, asc_getY: () => 40, asc_getWidth: () => 80, asc_getHeight: () => 20 };
-    const api = { asc_getActiveCellCoord: () => rect };
-    expect(cellContextMenuAt(api, { left: 5, top: 7 })).toEqual({ x: 35, y: 67, area: "body" });
+  it("has no place for it when a key opened it", () => {
+    expect(toCellContextMenuRequest({})).toBeNull();
+  });
+
+  describe("opened with a key", () => {
+    const grid = { left: 5, top: 7, width: 800, height: 400 };
+    const menuAt = (x: number, y: number, width: number, height: number, pixelRatio = 1) =>
+      cellContextMenuAt(
+        {
+          asc_getActiveCellCoord: () => ({
+            asc_getX: () => x,
+            asc_getY: () => y,
+            asc_getWidth: () => width,
+            asc_getHeight: () => height,
+          }),
+        },
+        grid,
+        pixelRatio,
+      );
+
+    it("is below the active cell, whatever the device pixels", () => {
+      expect(menuAt(30, 40, 80, 20)).toEqual({ x: 35, y: 67, area: "body" });
+      expect(menuAt(30, 40, 80, 20, 2)).toEqual({ x: 35, y: 67, area: "body" });
+    });
+
+    it("is at a chosen object, whose place the engine gives in device pixels", () => {
+      expect(menuAt(300, 200, 0, 0, 2)).toEqual({ x: 155, y: 107, area: "body" });
+    });
+
+    it("is in the middle of the grid when the cell is out of view", () => {
+      const middle = { x: 405, y: 207, area: "body" };
+      expect(menuAt(30, -3097, 80, 20)).toEqual(middle);
+      expect(menuAt(30, 900, 80, 20)).toEqual(middle);
+      expect(menuAt(-200, 40, 80, 20)).toEqual(middle);
+    });
   });
 
   it("draws the pages a print would have", () => {

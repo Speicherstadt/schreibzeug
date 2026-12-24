@@ -63,7 +63,7 @@ describe("onContextMenuKey", () => {
           ...init,
         } as KeyboardEvent),
     };
-    onContextMenuKey(win as never, () => done.push("open"));
+    onContextMenuKey(win as never, () => done.push("open"), ["name-box"]);
     return done;
   };
 
@@ -73,12 +73,13 @@ describe("onContextMenuKey", () => {
     expect(press({ key: "ContextMenu" })).toEqual(opened);
   });
 
-  it("leaves other keys alone", () => {
+  it("leaves other keys alone, and the text fields that are not the document", () => {
     for (const init of [
       { key: "F10" },
       { key: "ContextMenu", shiftKey: true },
       { key: "F10", shiftKey: true, ctrlKey: true },
       { key: "a" },
+      { key: "F10", shiftKey: true, target: { id: "name-box" } as unknown as EventTarget },
     ])
       expect(press(init)).toEqual([]);
   });

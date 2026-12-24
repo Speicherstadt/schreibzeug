@@ -1,7 +1,17 @@
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { collectErrors, expectEditorReady, openDocument, openOwnFolder, save, upload } from "./app";
+import {
+  collectErrors,
+  expectEditorReady,
+  insertImageFromMenu,
+  openDocument,
+  openOwnFolder,
+  save,
+  upload,
+} from "./app";
 import { pagePoint } from "./pdf-page";
+import { solidPng } from "./png";
+import { formulaBar, goTo } from "./sheet";
 
 /** Umschalt+F10 und Menütaste öffnen das Kontextmenü dort, wo gearbeitet wird (#327, WCAG 2.2, 2.1.1). */
 
@@ -113,6 +123,126 @@ for (const key of ["Shift+F10", "ContextMenu"])
       expect(engineErrors()).toEqual([]);
     });
   });
+
+test("leaves the name box and the formula bar of a spreadsheet alone", async ({ page }, testInfo) => {
+  const engineErrors = await open(page, testInfo, "umsatz.xlsx");
+  await goTo(page, "B3");
+  const before = await formulaBar(page).inputValue();
+  const nameBox = page.frameLocator('[data-testid="engine-frame"]').locator("#name-box");
+  for (const key of ["Shift+F10", "ContextMenu"]) {
+    await nameBox.fill("D1");
+    await page.keyboard.press(key);
+    await expect(nameBox).toBeFocused();
+    // Getippt wird weiter der Zellbezug, nicht die Zelle.
+    await page.keyboard.type("5");
+    await expect(nameBox).toHaveValue("D15");
+    await page.keyboard.press("Enter");
+    await goTo(page, "B3");
+    await expect(formulaBar(page)).toHaveValue(before);
+  }
+  await formulaBar(page).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+F10");
+  await page.keyboard.type("7");
+  await expect(formulaBar(page)).toHaveValue(`${before}7`);
+  await expect(contextMenu(page)).toHaveCount(0);
+  expect(engineErrors()).toEqual([]);
+});
+
+test("opens it in the middle of the grid when the active cell is out of view", async ({ page }, testInfo) => {
+  const engineErrors = await open(page, testInfo, "umsatz.xlsx");
+  const box = await frame(page).boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  // Erst eine Zelle weit unten macht das Blatt lang genug zum Wegrollen.
+  await goTo(page, "A150");
+  await page.keyboard.type("Ende");
+  await page.keyboard.press("Enter");
+  await goTo(page, "B2");
+  await page.mouse.move(box.x + 400, box.y + 300);
+  // Je Ereignis rollt die Engine drei Zeilen.
+  for (let turn = 0; turn < 8; turn++) await page.mouse.wheel(0, 100);
+  const cellTop = () =>
+    frame(page).evaluate((element: HTMLIFrameElement) => {
+      const { Asc } = element.contentWindow as unknown as {
+        Asc: { editor: { asc_getActiveCellCoord(): { asc_getY(): number } } };
+      };
+      return Asc.editor.asc_getActiveCellCoord().asc_getY();
+    });
+  await expect.poll(cellTop).toBeLessThan(-100);
+  for (const key of ["Shift+F10", "ContextMenu", "Shift+ContextMenu"]) {
+    const place = await menuPlace(page, key);
+    expect(place.x).toBeGreaterThan(box.x + box.width / 4);
+    expect(place.y).toBeGreaterThan(box.y + box.height / 4);
+  }
+  expect(engineErrors()).toEqual([]);
+});
+
+for (const deviceScaleFactor of [1, 2])
+  test.describe(`at ${deviceScaleFactor} device pixels per pixel`, () => {
+    test.use({ deviceScaleFactor });
+
+    test("opens it at the chosen image of a spreadsheet", async ({ page }, testInfo) => {
+      const engineErrors = await open(page, testInfo, "umsatz.xlsx");
+      await goTo(page, "D8");
+      const cell = await menuPlace(page, "Shift+F10");
+      // Das Bild kommt an die aktive Zelle, sein Menü geht also fast an derselben Stelle auf.
+      await insertImageFromMenu(page, solidPng(200, 100, [30, 160, 60]));
+      await expect
+        .poll(() =>
+          frame(page).evaluate((element: HTMLIFrameElement) => {
+            const { Asc } = element.contentWindow as unknown as {
+              Asc: { editor: { asc_getActiveCellCoord(): { asc_getWidth(): number } } };
+            };
+            return Asc.editor.asc_getActiveCellCoord().asc_getWidth();
+          }),
+        )
+        .toBe(0);
+      const image = await menuPlace(page, "Shift+F10");
+      expectNear(image, cell);
+      expect(engineErrors()).toEqual([]);
+    });
+  });
+
+test("opens it in a PDF at the text box or field in use, also after a click on a thumbnail", async ({
+  page,
+}, testInfo) => {
+  const engineErrors = await open(page, testInfo, "formular.pdf");
+  const pageItem = contextMenu(page).getByRole("menuitem", { name: "Nach rechts drehen" });
+  const expectPageMenu = async (shown: boolean) => {
+    await page.keyboard.press("Shift+F10");
+    await expect(contextMenu(page)).toBeVisible();
+    const box = await contextMenu(page).boundingBox();
+    const view = await frame(page).boundingBox();
+    if (!box || !view) throw new Error("The context menu is not visible.");
+    expect(box.x < view.x + THUMBNAILS).toBe(shown);
+    await expect(pageItem).toHaveCount(shown ? 1 : 0);
+    await page.keyboard.press("Escape");
+    await expect(engineInput(page)).toBeFocused();
+  };
+  const clickThumbnail = async () => {
+    await frame(page).click({ position: { x: 90, y: 100 } });
+    await expect(engineInput(page)).toBeFocused();
+  };
+
+  await clickThumbnail();
+  await expectPageMenu(true);
+  await page.keyboard.press("Tab");
+  await expectPageMenu(false);
+
+  await clickThumbnail();
+  await page
+    .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+    .getByRole("button", { name: "Textfeld", exact: true })
+    .click();
+  await page.keyboard.type("Hallo");
+  await expectPageMenu(false);
+  // Aus demselben Grund löschte Entf hier die ganze Seite statt eines Zeichens.
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Delete");
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
+  await expect(page.getByTestId("pdf-position")).toHaveText("Seite 1 von 2");
+  expect(engineErrors()).toEqual([]);
+});
 
 /** Eine kleine Änderung je Editor, damit es eine Version davor gibt. */
 const CHANGES: Array<{ name: string; change: (page: Page) => Promise<unknown> }> = [
