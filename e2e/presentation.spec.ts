@@ -262,6 +262,27 @@ test("presents the slides full screen and steps through them with the keys", asy
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });
 
+test("“Präsentieren”, clicked again during the show, leaves the keys with it", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  // Ohne Vollbild bleibt der Knopf neben der Vorführung stehen.
+  await page.addInitScript(() => {
+    Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("Fullscreen refused."));
+  });
+  await openOwnFolder(page, testInfo);
+  await upload(page, vortrag, "vortrag.pptx");
+  await openDocument(page, "vortrag.pptx", errors);
+  const present = page.getByRole("button", { name: "Präsentieren" });
+
+  await present.click();
+  await expect.poll(() => shownSlide(page)).toBe(0);
+  await present.click();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => shownSlide(page)).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => shownSlide(page)).toBeNull();
+  expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
 for (const { screen, isRefused } of [
   { screen: "full screen", isRefused: false },
   { screen: "a browser that refuses full screen", isRefused: true },
