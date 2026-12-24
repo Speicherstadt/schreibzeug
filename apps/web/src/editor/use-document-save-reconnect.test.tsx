@@ -92,4 +92,16 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
     expect(saving.finished).toBe(false);
     expect(saving.failure).toContain("Die gemeinsame Sitzung ist vorbei.");
   });
+
+  it("speichert nach einem Fehler noch einmal, wenn jemand es verlangt: Der Rest steht sonst nur hier", async () => {
+    // Das Relay schickt die Engine auch weg, wenn die Platte voll ist (hub.ts `accepts`): Dann scheitert der eine Versuch.
+    store.mockRejectedValueOnce(new Error("Der Speicher ist voll.")).mockResolvedValue(undefined);
+    await show(true);
+    await wait();
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(await act(() => saving.save())).toBe(true);
+    expect(store).toHaveBeenCalledTimes(2);
+    expect(saving.finished).toBe(true);
+    expect(saving.failure).toBeNull();
+  });
 });
