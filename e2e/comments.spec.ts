@@ -162,3 +162,22 @@ for (const { name, menu, entry, goToLabel, position, here } of [
     await expect(page.getByTestId(position)).toHaveText(here);
     expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
   });
+
+test("an empty sheet says that it has no comments, though another sheet has some", async ({
+  page,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
+  await openDocument(page, "preise.xlsx", collectErrors(page));
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Kommentar", exact: true }).click();
+  await page.getByRole("textbox", { name: "Kommentar zur Zelle" }).fill("Preis von 2025?");
+  await page.keyboard.press("Control+Enter");
+  const panel = page.getByRole("complementary", { name: "Kommentare" });
+  await expect(panel.getByRole("article")).toHaveCount(1);
+
+  await page.getByRole("tab").last().click();
+  await expect(panel.getByText("Keine Kommentare auf diesem Blatt.", { exact: true })).toBeVisible();
+  await page.getByRole("tab").first().click();
+  await expect(panel.getByRole("article")).toHaveCount(1);
+});
