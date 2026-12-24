@@ -58,25 +58,28 @@ export const parseRate = (text: string): number | undefined => {
 
 /** Eine Zahl, deren Trenner passen: Tausender zu dritt, alle gleich, höchstens ein Dezimalzeichen. */
 const WELL_FORMED =
-  /^-?(?:\d+(?:[.,]\d*)?|[1-9]\d{0,2}(?:(?:\.\d{3})+(?:,\d*)?|(?:,\d{3})+\.\d*|(?:[ \u00a0\u2009\u202f]\d{3})+(?:[.,]\d*)?))$/;
+  /^-?(?:\d+(?:[.,]\d*)?|[1-9]\d{0,2}(?:(?:\.\d{3})+(?:,\d*|\.)?|(?:,\d{3})+\.\d*|(?:[ \u00a0\u2009\u202f]\d{3})+(?:[.,]\d*)?))$/;
 
 /** Bindestrich, geschützter Bindestrich, Gedankenstriche, Minuszeichen: alles, was ein Minus sein kann. */
 const DASH = "[-\u2010-\u2015\u2212]";
-const DASH_BEFORE = new RegExp(DASH);
+/** Ein Minus vor der Zahl, auch als "./." oder "abzgl.": Aus einem Rabatt darf kein Aufschlag werden. */
+const MINUS_BEFORE = new RegExp(`${DASH}|\\./\\.|⁒|(?<!\\p{L})(?:abzgl|abzüglich|minus)(?!\\p{L})`, "iu");
 const DASH_AROUND = new RegExp(`^${DASH}|${DASH}\\s*$`);
 /** Die Striche in "50,- €" stehen für null Cent. */
 const NO_CENTS = new RegExp(`^${DASH}+`);
 
 /** Cent, tausend, Millionen und fremde Währungen: Die Zahl davor sind nicht so viele Euro. */
 const NOT_EUROS =
-  /[$£¥¢]|(?<!\p{L})(?:ct|cents?|tsd|mio|mrd|[tk](?:€|eur)|usd|chf|gbp|pln|czk|dkk|sek|nok|huf)(?!\p{L})/iu;
+  /[$£¥¢]|(?<!\p{L})(?:ct|cents?|tsd|mio|mrd|[tk](?:€|eur)|usd|chf|gbp|pln|czk|dkk|nok)(?!\p{L})/iu;
+/** Nur groß geschrieben: "Sek." sind Sekunden. */
+const KRONOR = /(?<!\p{L})SEK(?!\p{L})/u;
 
 /**
  * Liest Text, der nur eine Zahl meint ("1.234,50 €", "19 %", "50,- €", "12,50 €/m2"), mit einem der Parser oben.
  * Die nehmen die erste Zahl, die sie finden. Offen bleibt, was eine andere meinen kann: eine zweite Zahl ("1o0",
  * "1'234.50"), Trenner, die nicht passen ("1,234,567", zwei Absätze), ein Komma davor (",50"), ein Minus, das nicht
- * an der Zahl steht ("- 5", "50,00 €-"), ein Bruch, eine andere Einheit als Euro oder mehr Stellen, als sich
- * rechnen lassen.
+ * an der Zahl steht ("- 5", "50,00 €-"), ein Bruch, eine andere Einheit als Euro, Prozent außer beim Steuersatz
+ * oder mehr Stellen, als sich rechnen lassen.
  */
 export const soleNumber = (text: string, parse: (text: string) => number | undefined): number | undefined => {
   const plain = text.replace(/(?<![a-z])([kcdm]?m)[23]\b/g, "$1");
@@ -87,7 +90,9 @@ export const soleNumber = (text: string, parse: (text: string) => number | undef
     more.length > 0 ||
     !WELL_FORMED.test(found) ||
     NOT_EUROS.test(plain) ||
-    DASH_BEFORE.test(before) ||
+    KRONOR.test(plain) ||
+    (parse !== parseRate && plain.includes("%")) ||
+    MINUS_BEFORE.test(before) ||
     /[.,]$/.test(before) ||
     /[¼-¾⅐-⅞]/.test(after) ||
     DASH_AROUND.test(rest);
