@@ -165,27 +165,33 @@ the same IDs.
 
 ## Typing while the engine is busy { #typing-while-the-engine-is-busy }
 
-In a shared text document or presentation the engine takes no input for a moment, again and again,
-and drops what is typed then:
+In a shared text document or presentation the engine repeatedly takes no input for a moment and drops
+what is typed then:
 
 - **While it applies the others' changes**, until the fonts and images they need are loaded
   (`common/CollaborativeEditingBase.js` `Apply_Changes`; `common/text_input2.js` `onKeyDown`). That is a
   few milliseconds, but the first time it loads four font files of 18 MB in total, and again whenever
   someone picks a font not loaded yet.
 - **While it waits for a lock from the relay**, for example after Enter or “Bold”
-  (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`), for as long as the answer takes.
+  (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`), for as long as the answer takes. Others'
+  changes may arrive in between; the lock lasts until the answer.
+- **While undo waits for a save**, when the change to undo is already with the relay
+  (`word/Editor/Document.js` `Document_Undo`, `forceSaveUndoRequest`).
 
 `packages/editor-core/src/held-input.ts` holds the input back at the engine's hidden input and hands it
 over afterwards in the same order: keys as keys, text as text, a paste with its data. The browser still
-decides which text a key writes, so keyboard layouts, input methods and on-screen keyboards work as
-before. While input is held, a click in the document is ignored, as the engine does while it applies
-changes; otherwise the text would end up at another place. If the person has gone on to another field,
-the focus stays there.
+decides which text a key writes, so keyboard layouts, input methods and on-screen keyboards keep
+working. While input is held, a click in the document is ignored and a search waits; otherwise the text
+would end up at another place or replace the match. If the person has gone on to another field, the focus
+stays there.
 
-Only a lock asked for at the relay counts. The engine sets the same lock in “Final”, “Original” and the
-preview of a mail merge until the person leaves them, and nothing is held there. When the connection is
-lost or the engine only shows the document, what waited is dropped. Copy and cut take their turn, too,
-but a browser allows them only shortly after the key; if it refuses, nothing is copied or cut.
+The engine sets the same lock in “Final”, “Original” and the preview of a mail merge until the person
+leaves them, and nothing is held there. When the connection is lost or the engine only shows the
+document, what waited is dropped; so it is when the engine fails while it takes the input.
+
+Copy and cut take their turn, too, but a browser allows them only shortly after the key; if it refuses,
+nothing is copied or cut. A paste after them gets what they copied: the browser read the clipboard
+before (`packages/editor-core/src/held-clipboard.ts`).
 
 ## Saving { #saving }
 
@@ -315,11 +321,11 @@ limit), `collab-journal-absturz.test.ts` a failed write, a hard stop while writi
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
-`packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
+`packages/editor-core/test` the channel, the socket stand-in, the counting of saves and the held input.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
 editing; a change is saved without anyone pressing “Save”; two people fill
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
-an input method, a paste, another field, and an engine that fails.
+an input method, copy and paste, undo, a search, another field, and an engine that fails.
