@@ -148,6 +148,27 @@ test.describe("a document that finishes loading behind an open dialog", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
+
+  test("the PDF gets the focus when the dialog closes before the pages are there", async ({
+    page,
+  }, testInfo) => {
+    // Beim PDF legt die Engine ihr Eingabefeld an und holt den Fokus, bevor sie die Seiten zeichnen kann; erst
+    // danach meldet der Editor, wohin der Fokus nach einem Dialog geht.
+    const showPages = await hold(page, "**/sdkjs/pdf/src/engine/drawingfile.wasm*");
+    const finish = await openSlowly(page, testInfo, "formular.pdf");
+    await pick(page, "Hilfe", "Über Schreibzeug");
+    const finished = finish();
+    await engineInput(page).waitFor({ state: "attached" });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await showPages();
+    await finished;
+    await expect(page.getByTestId("engine-frame")).toBeFocused();
+    // Bild ab blättert, ohne dass vorher jemand ins Dokument klickt.
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("PageDown");
+    await expect(page.getByTestId("pdf-position")).toHaveText("Seite 2 von 2");
+  });
 });
 
 for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
