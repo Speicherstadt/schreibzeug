@@ -135,6 +135,7 @@ export const PdfView = ({
     pages: editor?.pages ?? null,
     view: editor?.view ?? null,
     onClipboardRefused: (action) => chrome.notify(clipboardHint(action)),
+    onFind: () => chrome.searchBar.open("find"),
     onAddNote: comments.compose,
     onAddTextBox: addTextBox,
     onSign,
