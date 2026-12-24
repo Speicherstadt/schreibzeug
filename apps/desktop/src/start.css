@@ -75,6 +75,12 @@ button {
   font-weight: 500;
   cursor: pointer;
 }
+/* Mit erzwungenen Farben (Kontrastmodus) fällt die Fläche weg. Nur dort: Sonst verteilte ein Rand die Zeile neu. */
+@media (forced-colors: active) {
+  button {
+    border: 1px solid;
+  }
+}
 #error {
   color: var(--danger);
 }
