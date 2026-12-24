@@ -19,6 +19,12 @@ export type SessionProgress = {
   cuts: number;
   /** Who made the newest change this copy knows of. */
   lastAuthor: "me" | "other" | null;
+  /**
+   * Das Relay hat die Engine weggeschickt (4004, `drop`): Sie wendet nichts mehr an, hört aber weiter
+   * zu (sdkjs common/docscoapi.js `_onDrop` trennt den Socket nicht). `seen` und `cuts` bleiben stehen,
+   * sonst gälte ihr Speichern für Änderungen anderer, die ihre Kopie nicht hat.
+   */
+  sentAway?: true;
 };
 
 export const initialProgress: SessionProgress = { seen: 0, saved: 0, cuts: 0, lastAuthor: null };
@@ -28,6 +34,19 @@ type EngineMessage = { type?: unknown; changes?: unknown; syncChangesIndex?: unk
 
 const count = (value: unknown): number | null =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+
+/** Für eine weggeschickte Kopie nur nach oben: Was das Protokoll danach verliert, ändert an ihr nichts. */
+const storedUpTo = (progress: SessionProgress, index: number): SessionProgress => ({
+  ...progress,
+  saved: Math.max(progress.saved, index),
+});
+
+/**
+ * Ein eigenes Speichern mit den ersten `seen` Änderungen ist angekommen. Sonst sagt das Relay, was es
+ * wert ist; für eine weggeschickte Kopie sagt es das nicht immer, und sie speicherte immer wieder.
+ */
+export const ownSaveStored = (progress: SessionProgress, seen: number): SessionProgress =>
+  progress.sentAway ? storedUpTo(progress, seen) : progress;
 
 /**
  * Reads one message from the relay. The counts are the ones DocsCoServer sends and the relay
@@ -40,12 +59,17 @@ const count = (value: unknown): number | null =>
 export const readProgress = (progress: SessionProgress, json: string): SessionProgress => {
   const parsed = parseMessage(json);
   const own = collabMessage(parsed);
+  if (progress.sentAway)
+    return own?.type === "schreibzeug:saved" ? storedUpTo(progress, own.index) : progress;
   // The relay's index is the newest version's, which may hold less than an earlier one.
   if (own?.type === "schreibzeug:saved") {
     return { ...progress, seen: own.length ?? progress.seen, saved: own.index, cuts: own.cuts ?? 0 };
   }
   const message = parsed as EngineMessage | null;
   switch (message?.type) {
+    case "error":
+    case "drop":
+      return { ...progress, sentAway: true };
     case "authChanges":
       return Array.isArray(message.changes) ? { ...progress, seen: message.changes.length } : progress;
     case "saveChanges": {

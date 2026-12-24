@@ -358,13 +358,14 @@ const insertImage = (
       }
     : null;
 
-/** Which session a save comes from and how much of its log it holds (SavedDocument `session`). */
-const savedFrom = ({ baseVersion, key }: CollabChannel, { seen, cuts }: SessionProgress) => ({
-  baseVersion,
-  index: seen,
-  key,
-  cuts,
-});
+/** How much of the log a save holds, and in a shared session of which one (SavedDocument). */
+const heldBy = (
+  channel: CollabChannel | undefined,
+  { seen, cuts }: SessionProgress,
+): Omit<SavedDocument, "bytes"> =>
+  channel
+    ? { seen, session: { baseVersion: channel.baseVersion, index: seen, key: channel.key, cuts } }
+    : { seen };
 
 /** Feeds the relay's messages into the session progress (session-progress.ts). */
 const followProgress = (channel: CollabChannel | undefined, dispatch: (event: CoreEvent) => void) =>
@@ -485,12 +486,7 @@ export const openDocument = <
         ...parts,
         store,
         save: async () => {
-          const progress = store.get().session;
-          const channel = options.collaboration?.channel;
-          const held = {
-            seen: progress.seen,
-            ...(channel ? { session: savedFrom(channel, progress) } : {}),
-          };
+          const held = heldBy(options.collaboration?.channel, store.get().session);
           if (file.format === "csv") return { bytes: csvOf(api, binding.sheetText, file.delimiter), ...held };
           if (saveFile) return { bytes: await saveFile(api, options, documentMedia), ...held };
           if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
@@ -499,7 +495,10 @@ export const openDocument = <
           return { bytes: saved.bytes, ...held };
         },
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
-        markSaved: () => binding.markUnchanged(api),
+        markSaved: ({ seen }) => {
+          binding.markUnchanged(api);
+          dispatch({ type: "stored", seen });
+        },
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.

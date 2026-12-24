@@ -1,5 +1,11 @@
 import type { ScreenReaderEvent } from "./screen-reader";
-import { initialProgress, isAhead, readProgress, type SessionProgress } from "./session-progress";
+import {
+  initialProgress,
+  isAhead,
+  ownSaveStored,
+  readProgress,
+  type SessionProgress,
+} from "./session-progress";
 import { initialSpellingState, type SpellingEvent, type SpellingState } from "./spelling";
 
 /** What every open document has, whatever the editor. */
@@ -47,6 +53,8 @@ export type CoreEvent =
   | { type: "connected"; value: boolean }
   /** A message from the collaboration relay, as JSON text. */
   | { type: "message"; json: string }
+  /** A save of this copy, with the first `seen` changes of the session's log, is stored. */
+  | { type: "stored"; seen: number }
   | { type: "ready" }
   | { type: "error"; message: string }
   | SpellingEvent
@@ -72,6 +80,7 @@ const CORE_TYPES: ReadonlySet<string> = new Set([
   "replaced",
   "connected",
   "message",
+  "stored",
   "ready",
   "error",
   "spellCheck",
@@ -107,6 +116,10 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
       return withDocument(state, { connected: event.value });
     case "message": {
       const session = readProgress(state.session, event.json);
+      return session === state.session ? state : { ...state, session };
+    }
+    case "stored": {
+      const session = ownSaveStored(state.session, event.seen);
       return session === state.session ? state : { ...state, session };
     }
     case "ready":
