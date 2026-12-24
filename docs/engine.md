@@ -663,10 +663,11 @@ The engine looks up every key press in a table that is empty until its interface
 does so in every editor as soon as the document is shown, with the defaults (`asc_resetAllShortcutTypes`, as
 web-apps' `Shortcuts.js` does); only the actions in `c_oAscUnlockedShortcutActionTypes` get a key
 (`word/Editor/Shortcuts.js`, which PDFs share, `slide/Editor/Shortcuts.js`, `cell/model/Shortcuts.js`).
-Ctrl+F, Ctrl+H, Ctrl+P, Ctrl+S and F6 never get there: the app takes them first (`shortcutOf`).
+Ctrl+F, Ctrl+H, Ctrl+P, Ctrl+S and F6 don't get there: the app takes them first (`shortcutOf`), by the
+letter, so not on a keyboard set to another script, such as Cyrillic.
 
-`src/shortcuts.ts` takes some out again, because the engine runs them where they are not allowed or
-where it fails on them:
+`src/shortcuts.ts` takes some out again or lets them rest, because the engine runs them where they are not
+allowed or where it fails on them:
 
 - **PDF:** Alt+= would put a formula on the page, whose content is to stay as it is. In a form field the
   engine throws an error on bold, alignment, indents and the like and disconnects. So indents, which
@@ -674,6 +675,9 @@ where it fails on them:
   selected; they still format the text of a text box.
 - **Presentation, only viewed:** Ctrl+Alt+E (€) and Ctrl+E (centered).
 - **Spreadsheet, only viewed:** F9 and Shift+F9 (recalculate).
+
+“Only viewed” is what the engine says at each key press (`canEdit`): after an error of its own it
+disconnects and only shows the document, also to someone who may edit it.
 
 ## Screen reader { #screen-reader }
 
