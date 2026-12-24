@@ -46,6 +46,9 @@ const chooseFromMenu = async (page: Page, entry: string) => {
 const pdfTool = (page: Page, name: string) =>
   page.getByRole("toolbar", { name: "PDF-Werkzeuge" }).getByRole("button", { name, exact: true });
 
+/** Das Eingabefeld der Engine, an das die Tasten gehen. */
+const engineInput = (page: Page) => page.frameLocator('[data-testid="engine-frame"]').locator("#area_id");
+
 /** Markiert die erste Zeile von hello.docx, „Hallo Schreibzeug“. */
 const markFirstLine = async (page: Page) => {
   await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
@@ -105,10 +108,12 @@ for (const { way, choose } of [
     await markFirstLine(page);
     await choose(page, "Ausschneiden");
     // Ohne auf etwas zu klicken: Wer ausschneidet, schreibt gleich weiter.
+    await expect(engineInput(page)).toBeFocused();
     await page.keyboard.type("Neuer Anfang", { delay: 30 });
     await page.keyboard.press("Shift+Home");
     await expect.poll(() => markedText(page)).toBe("Neuer Anfang");
     await choose(page, "Kopieren");
+    await expect(engineInput(page)).toBeFocused();
     await page.keyboard.type("Ersetzt", { delay: 30 });
     await save(page);
     const xml = await storedXml(page, openFileId(page));
@@ -121,7 +126,7 @@ for (const name of ["preise.xlsx", "vortrag.pptx", "formular.pdf"])
     await open(page, testInfo, name);
     await page.getByTestId("engine-frame").click({ position: { x: 640, y: 300 } });
     await chooseFromMenu(page, "Kopieren");
-    await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).toBeFocused();
+    await expect(engineInput(page)).toBeFocused();
   });
 
 test("copy in the menu of a spreadsheet puts the cell in the clipboard, and what is marked in the formula bar", async ({

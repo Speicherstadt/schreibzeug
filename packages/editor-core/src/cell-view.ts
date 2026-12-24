@@ -1,6 +1,6 @@
 import type { CellEngineApi, CellFindOptions, CellWindow } from "./engine-types";
 import type { SearchCommands } from "./search";
-import { type ContextMenuRequest, clampZoom, type ViewCommands } from "./view";
+import { type ContextMenuRequest, clampZoom, clipboardOf, type ViewCommands } from "./view";
 
 /** The zoom steps the spreadsheet goes through with "Vergrößern" and "Verkleinern". */
 const ZOOM_STEPS = [25, 50, 75, 100, 125, 150, 200, 300, 400, 500];
@@ -9,14 +9,14 @@ const currentPercent = (api: CellEngineApi) => Math.round(api.asc_getZoom() * 10
 
 /**
  * Clipboard and zoom of the spreadsheet (cell/api.js asc_Copy, asc_Cut, asc_Paste; asc_getZoom and
- * asc_setZoom take a factor, 1 for 100 %). A sheet has no page to fit. The frame gets the focus first (view.ts).
+ * asc_setZoom take a factor, 1 for 100 %). A sheet has no page to fit.
  */
 export const createCellViewCommands = (api: CellEngineApi, win: Pick<Window, "focus">): ViewCommands => ({
-  clipboard: (action) => {
-    win.focus();
-    const done = action === "copy" ? api.asc_Copy() : action === "cut" ? api.asc_Cut() : api.asc_Paste();
-    return done !== false;
-  },
+  clipboard: clipboardOf(win, {
+    copy: () => api.asc_Copy(),
+    cut: () => api.asc_Cut(),
+    paste: () => api.asc_Paste(),
+  }),
   zoomIn: () => {
     const now = currentPercent(api);
     api.asc_setZoom((ZOOM_STEPS.find((step) => step > now) ?? now) / 100);
