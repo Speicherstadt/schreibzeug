@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import { FOCUS_RING } from "../ui/focus-ring";
@@ -28,22 +28,29 @@ export type FileTitleProps = {
 export const FileTitle = ({ name, onRename, onError }: FileTitleProps) => {
   const [base, extension] = splitExtension(name);
   const [draft, setDraft] = useState(base);
+  // Der gespeicherte Name rückt nach, außer im Feld steht schon etwas anderes, das noch nicht gespeichert ist.
+  const shown = useRef(base);
   useEffect(() => {
-    setDraft(base);
-    onError(null);
-  }, [base, onError]);
+    const before = shown.current;
+    shown.current = base;
+    setDraft((typed) => (typed === before || typed.trim() === base ? base : typed));
+  }, [base]);
+  // Nur der letzte Versuch meldet sich: Ein früherer, der später scheitert, sagt nichts über den Namen im Feld.
+  const attempt = useRef(0);
 
   if (!onRename) {
     return <h1 className="m-0 truncate text-[15px] font-semibold">{base}</h1>;
   }
   const commit = async () => {
     const next = draft.trim();
+    attempt.current += 1;
+    const mine = attempt.current;
     onError(null);
     if (!next || next === base) return setDraft(base);
     try {
       await onRename(`${next}${extension}`);
     } catch (error) {
-      onError(m.file_title_failed({ reason: messageOf(error) }));
+      if (mine === attempt.current) onError(m.file_title_failed({ reason: messageOf(error) }));
     }
   };
   return (

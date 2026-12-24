@@ -142,25 +142,44 @@ const AccountBox = () => {
 };
 
 /** The same on a phone, where the side menu is a bar: the way out hides behind the person's initials. */
-const AccountMenu = () => {
+const AccountMenu = ({ signOut }: { signOut: () => void }) => {
   const user = useUser();
+  return (
+    <div className="ml-auto md:hidden">
+      <MenuButton
+        label={m.shell_account({ initials: initialsOf(user.name) })}
+        variant="ghost"
+        touch
+        align="right"
+        header={<Identity local={false} />}
+        groups={[[{ label: m.shell_sign_out(), icon: <LogOut size={16} />, onSelect: signOut }]]}
+      >
+        <Avatar name={user.name} />
+      </MenuButton>
+    </div>
+  );
+};
+
+/** The app's name, on a phone with the account beside it; why signing out failed stands in a row of its own. */
+const Masthead = ({ local }: { local: boolean }) => {
   const { signOut, failed } = useSignOut();
   return (
-    <>
-      <div className="ml-auto md:hidden">
-        <MenuButton
-          label={m.shell_account({ initials: initialsOf(user.name) })}
-          variant="ghost"
-          touch
-          align="right"
-          header={<Identity local={false} />}
-          groups={[[{ label: m.shell_sign_out(), icon: <LogOut size={16} />, onSelect: signOut }]]}
-        >
-          <Avatar name={user.name} />
-        </MenuButton>
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center">
+        <Link to="/" className="flex items-center gap-2 px-1.5 text-[var(--foreground)] no-underline">
+          <span className="flex size-7 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)]">
+            <PenLine size={16} />
+          </span>
+          {/* i18n-ignore: the product name */}
+          <span className="text-[15px] font-semibold tracking-tight">Schreibzeug</span>
+          <span className="text-xs text-[var(--muted-foreground)]" data-testid="app-version">
+            {`v${import.meta.env.APP_VERSION}`}
+          </span>
+        </Link>
+        {!local && <AccountMenu signOut={signOut} />}
       </div>
-      {failed && <SignOutFailure message={failed} className="mt-2 w-full px-1.5 md:hidden" />}
-    </>
+      {failed && <SignOutFailure message={failed} className="px-1.5 md:hidden" />}
+    </div>
   );
 };
 
@@ -246,21 +265,7 @@ export const Shell = () => {
   return (
     <div className="flex h-full min-w-0 flex-col md:flex-row">
       <aside className="flex min-w-0 shrink-0 flex-col gap-4 border-b border-[var(--border)] p-3 md:w-60 md:border-r md:border-b-0">
-        {!embedded && (
-          <div className="flex flex-wrap items-center">
-            <Link to="/" className="flex items-center gap-2 px-1.5 text-[var(--foreground)] no-underline">
-              <span className="flex size-7 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)]">
-                <PenLine size={16} />
-              </span>
-              {/* i18n-ignore: the product name */}
-              <span className="text-[15px] font-semibold tracking-tight">Schreibzeug</span>
-              <span className="text-xs text-[var(--muted-foreground)]" data-testid="app-version">
-                {`v${import.meta.env.APP_VERSION}`}
-              </span>
-            </Link>
-            {!local && <AccountMenu />}
-          </div>
-        )}
+        {!embedded && <Masthead local={local} />}
         <Areas />
         <div className="mt-auto flex flex-col gap-2">
           {import.meta.env.MODE === "demo" && <DemoNotice />}
