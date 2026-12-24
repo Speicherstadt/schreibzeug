@@ -28,18 +28,37 @@ class TestSocket {
 let host: HTMLElement;
 let root: Root;
 
-const stateWith = (modified: boolean): CoreState => ({
+const stateWith = (modified: boolean, connected = true): CoreState => ({
   ...initialCoreState,
   status: "ready",
-  document: { ...initialCoreState.document, modified },
+  document: { ...initialCoreState.document, modified, connected },
 });
 
-/** Ein offenes Dokument mit so vielen Treffern, dessen Speichern scheitert. */
-const Unsaveable = ({ matches, modified }: { matches: number; modified: boolean }) => {
-  const state = stateWith(modified);
+type OpenDocument = {
+  matches: number;
+  modified: boolean;
+  connected?: boolean;
+  save?: () => Promise<boolean>;
+  /** Hört, welchen neuen Text die Engine einsetzen soll. */
+  onReplace?: (replacement: string) => void;
+};
+
+/** Ein offenes Dokument mit so vielen Treffern; ohne `save` scheitert das Speichern. */
+const Open = ({ matches, modified, connected, save = async () => false, onReplace }: OpenDocument) => {
+  const state = stateWith(modified, connected);
   const editor = {
     store: { get: () => state },
-    search: { find: () => matches, replace: () => false, replaceAll: () => {}, end: () => {} },
+    runBuilder: async () => [{ type: "paragraph", text: "Hallo" }],
+    search: {
+      find: () => matches,
+      replace: () => false,
+      replaceCounted: async (_query: unknown, replacement: string) => {
+        onReplace?.(replacement);
+        return matches;
+      },
+      notReplaceable: () => null,
+      end: () => {},
+    },
   } as unknown as AgentDeps["editor"];
   const { bar, dialog } = useAgent({
     fileId: "datei",
@@ -47,7 +66,7 @@ const Unsaveable = ({ matches, modified }: { matches: number; modified: boolean 
     kind: "word",
     state,
     readOnly: false,
-    save: async () => false,
+    save,
     name: "hello.docx",
   });
   return (
@@ -58,23 +77,34 @@ const Unsaveable = ({ matches, modified }: { matches: number; modified: boolean 
   );
 };
 
-/** Was der Assistent auf „Suchen und Ersetzen“ hört, nachdem die Person es erlaubt hat. */
-const replyTo = async (document: { matches: number; modified: boolean }) => {
-  await act(async () =>
+const open = (document: OpenDocument) =>
+  act(async () =>
     root.render(
       <FilesProvider files={files}>
-        <Unsaveable {...document} />
+        <Open {...document} />
       </FilesProvider>,
     ),
   );
-  const command = { type: "replaceText", search: "Alt", replace: "Neu", matchCase: true };
-  await act(async () => {
-    void TestSocket.current.onmessage?.({ data: JSON.stringify({ type: "job", id: "1", command }) });
+
+const sendCommand = (id: string, command: object) =>
+  act(async () => {
+    void TestSocket.current.onmessage?.({ data: JSON.stringify({ type: "job", id, command }) });
   });
-  const allow = [...window.document.querySelectorAll("button")].find(
-    ({ textContent }) => textContent === "Erlauben",
+
+/** Der Assistent will „Alt“ durch diesen Text ersetzen. */
+const send = (id: string, replace: string) =>
+  sendCommand(id, { type: "replaceText", search: "Alt", replace, matchCase: true });
+
+const click = (label: string) =>
+  act(async () =>
+    [...document.querySelectorAll("button")].find(({ textContent }) => textContent === label)?.click(),
   );
-  await act(async () => allow?.click());
+
+/** Was der Assistent auf „Suchen und Ersetzen“ hört, nachdem die Person es erlaubt hat. */
+const replyTo = async (document: OpenDocument) => {
+  await open(document);
+  await send("1", "Neu");
+  await click("Erlauben");
   return TestSocket.current.replies[0];
 };
 
@@ -112,5 +142,107 @@ describe("a job whose save fails", () => {
       ok: false,
       text: expect.stringMatching(/^1-mal ersetzt\. Das Speichern ist aber gescheitert/),
     });
+  });
+});
+
+describe("jobs that come together", () => {
+  /** Ein Speichern, das erst endet, wenn der Test es sagt. */
+  const slowSave = () => {
+    const finish: (() => void)[] = [];
+    const save = () => new Promise<boolean>((resolve) => finish.push(() => resolve(true)));
+    return { save, finishNext: () => act(async () => finish.shift()?.()) };
+  };
+
+  it("run one after the other in the order they came, each saved before the next", async () => {
+    const replaced: string[] = [];
+    const { save, finishNext } = slowSave();
+    await open({ matches: 1, modified: false, save, onReplace: (text) => replaced.push(text) });
+    for (const text of ["Eins", "Zwei", "Drei"]) await send(text, text);
+    await click("Erlauben");
+    expect(replaced).toEqual(["Eins"]);
+    await finishNext();
+    expect(replaced).toEqual(["Eins", "Zwei"]);
+    await finishNext();
+    await finishNext();
+    expect(replaced).toEqual(["Eins", "Zwei", "Drei"]);
+    expect(TestSocket.current.replies).toMatchObject(
+      ["Eins", "Zwei", "Drei"].map((id) => ({ id, ok: true, text: "1-mal ersetzt." })),
+    );
+  });
+
+  it("go on after one that broke off", async () => {
+    const save = vi.fn(async () => true).mockRejectedValueOnce(new Error("kaputt"));
+    await open({ matches: 1, modified: false, save });
+    await send("1", "Eins");
+    await send("2", "Zwei");
+    await click("Erlauben");
+    expect(TestSocket.current.replies).toMatchObject([
+      { id: "1", ok: false, text: "kaputt" },
+      { id: "2", ok: true, text: "1-mal ersetzt." },
+    ]);
+  });
+
+  it("do not run any more once the person has stopped the assistant", async () => {
+    const replaced: string[] = [];
+    const { save, finishNext } = slowSave();
+    await open({ matches: 1, modified: false, save, onReplace: (text) => replaced.push(text) });
+    await send("1", "Eins");
+    await send("2", "Zwei");
+    await click("Erlauben");
+    await click("Anhalten");
+    await finishNext();
+    expect(replaced).toEqual(["Eins"]);
+    expect(TestSocket.current.replies[1]).toMatchObject({
+      ok: false,
+      text: expect.stringContaining("angehalten"),
+    });
+  });
+
+  it.each([
+    ["came before the person stopped the assistant", ["Zwei", "Anhalten"]],
+    ["came while the assistant was stopped", ["Anhalten", "Zwei"]],
+  ])("do not run after “Allow again” when they %s", async (_, steps) => {
+    const replaced: string[] = [];
+    const { save, finishNext } = slowSave();
+    await open({ matches: 1, modified: false, save, onReplace: (text) => replaced.push(text) });
+    await send("Eins", "Eins");
+    await click("Erlauben");
+    for (const step of steps) await (step === "Anhalten" ? click(step) : send(step, step));
+    await click("Wieder zulassen");
+    await finishNext();
+    expect(replaced).toEqual(["Eins"]);
+    expect(TestSocket.current.replies[1]).toMatchObject({
+      id: "Zwei",
+      ok: false,
+      text: expect.stringContaining("angehalten"),
+    });
+    await send("Drei", "Drei");
+    expect(replaced).toEqual(["Eins", "Drei"]);
+  });
+});
+
+describe("a job that changes nothing", () => {
+  it("stores no version, unless earlier changes are open", async () => {
+    const save = vi.fn(async () => true);
+    await replyTo({ matches: 0, modified: false, save });
+    expect(save).not.toHaveBeenCalled();
+    await open({ matches: 0, modified: true, save });
+    await send("2", "Neu");
+    expect(save).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a job without the connection to the others", () => {
+  it("changes nothing and says why", async () => {
+    const onReplace = vi.fn();
+    const reply = await replyTo({ matches: 1, modified: false, connected: false, onReplace });
+    expect(reply).toMatchObject({ ok: false, text: expect.stringContaining("keine Verbindung") });
+    expect(onReplace).not.toHaveBeenCalled();
+  });
+
+  it("still shows the outline, without asking the person", async () => {
+    await open({ matches: 1, modified: false, connected: false });
+    await sendCommand("1", { type: "outline" });
+    expect(TestSocket.current.replies[0]).toMatchObject({ ok: true, text: "1. Hallo" });
   });
 });
