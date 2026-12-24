@@ -9,7 +9,7 @@ import { m } from "../paraglide/messages";
 import { GuestPdf } from "./guest-pdf";
 import { SignPanel } from "./sign-panel";
 
-const alertClass = "m-0 text-sm text-red-600 dark:text-red-400";
+const alertClass = "m-0 text-sm text-[var(--danger)]";
 
 export type Done = { kind: "signed" | "declined"; signing: Signing };
 

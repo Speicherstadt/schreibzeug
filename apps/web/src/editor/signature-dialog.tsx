@@ -244,7 +244,7 @@ const PadFooter = ({
 }: PadFooterProps) => (
   <div className="bottom-0 -mx-5 -mb-5 flex flex-col gap-3 bg-[var(--background)] px-5 pt-2 pb-5 [@media(min-height:23rem)]:sticky">
     {failure && (
-      <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+      <p role="alert" className="m-0 text-sm text-[var(--danger)]">
         {failure}
       </p>
     )}

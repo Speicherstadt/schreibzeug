@@ -254,7 +254,7 @@ const FormFooter = ({ id, days, onDays, pending, failure, onCancel }: FormFooter
     className="bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--background)] px-5 py-3 [@media(min-height:23rem)]:sticky"
   >
     {failure && (
-      <p role="alert" className="m-0 w-full text-sm text-red-600 dark:text-red-400">
+      <p role="alert" className="m-0 w-full text-sm text-[var(--danger)]">
         {failure}
       </p>
     )}
