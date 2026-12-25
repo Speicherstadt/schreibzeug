@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -15,6 +15,7 @@ import {
 } from "./app";
 import { E2E_ARCHIVE_NAME } from "./archive";
 import { callTool, writeToken } from "./mcp";
+import { test } from "./test";
 
 /** Lange Namen ohne Leerstelle in Dialogen, und die Zeilen im Dialog „Versionen“ (#388, ui/dialog.tsx). */
 

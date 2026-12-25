@@ -10,6 +10,18 @@
 import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
 import { dropMessage, ENGINE_CLOSE, withinLimits } from "./limits";
 import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "./locks";
+import { mediaAnswers } from "./media-rpc";
+import {
+  afterSave,
+  freeSaveLock,
+  leaveSaveLock,
+  NO_SAVE_LOCK,
+  refuseSave,
+  returnToSaveLock,
+  type SaveLock,
+  savesTooLate,
+  takeSaveLock,
+} from "./save-lock";
 import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
 
 /** Why an engine is sent away whose session's log is full (limits.ts). */
@@ -52,6 +64,8 @@ export type Session = {
   key: string;
   changes: StoredChange[];
   locks: Locks;
+  /** Wer gerade Änderungen senden darf; nicht im Journal, nach einem Neustart hält sie niemand. */
+  saveLock: SaveLock;
   /** Which editor the session's document is in (locks.ts EDITOR_TYPE), from the `auth` of its editors. */
   editorType: number;
   participants: Participant[];
@@ -84,6 +98,7 @@ export const createSession = (fileId: string, baseVersion: number, key: string):
   key,
   changes: [],
   locks: {},
+  saveLock: NO_SAVE_LOCK,
   editorType: EDITOR_TYPE.document,
   participants: [],
   nextIndexUser: 1,
@@ -108,14 +123,24 @@ export const sessionMessage = ({ baseVersion, key }: Session): CollabMessage => 
   key,
 });
 
+/** Ein Speichern mit dem, was seine Kopie wirklich hat: bei einer abgelehnten Engine weniger (`refuseSave`). */
+export const asHeld = <Save extends Pick<SessionSave, "index" | "member">>(
+  { issued, saveLock }: Session,
+  save: Save,
+): Save => {
+  const from = issued.find(({ sessionId }) => sessionId === save.member);
+  const held = from && saveLock.refused[`${from.account}${from.indexUser}`];
+  return held === undefined ? save : { ...save, index: Math.min(save.index, held) };
+};
+
 /**
  * A client stored the document as a new version holding the first `index` changes of the log (told
  * by its upload, hub.ts `stored`). The newest version is what is stored, so its index counts, also
  * when it is lower than an earlier one's: saves land in the order of their versions. A copy from
  * before the log was last cut holds changes that are gone.
  */
-export const markSaved = (session: Session, save: Pick<SessionSave, "index" | "cuts">): Step => {
-  const next = { ...session, savedIndex: savedIndexOf(session, save) };
+export const markSaved = (session: Session, save: Pick<SessionSave, "index" | "cuts" | "member">): Step => {
+  const next = { ...session, savedIndex: savedIndexOf(session, asHeld(session, save)) };
   return { session: next, out: [{ to: "all", message: savedMessage(next) }] };
 };
 
@@ -175,6 +200,9 @@ const lockingTypeOf = (session: Session, data: Incoming): number =>
 /** DocsCoServer's code for a session that cannot be restored (Common/sources/constants.js RESTORE_CODE). */
 export const RESTORE_CODE = 4004;
 
+/** Die Antwort an eine Engine, deren Kopie eine fremde Änderung fehlt: Sie muss das Dokument neu öffnen. */
+const MODIFIED = { type: "error", description: "Restore error. Document modified.", code: RESTORE_CODE };
+
 /**
  * A client that lost its connection comes back with its old session id. That works only if this
  * session gave out that id: a session that started over (the server restarted, say) has none of
@@ -201,11 +229,9 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   const id = `${idOriginal}${indexUser}`;
   const lastOther = [...session.changes].reverse().find((change) => change.user !== id);
   const seen = typeof data.lastOtherSaveTime === "number" ? data.lastOtherSaveTime : 0;
-  if (lastOther && seen !== lastOther.time) {
-    return {
-      session,
-      out: [self({ type: "error", description: "Restore error. Document modified.", code: RESTORE_CODE })],
-    };
+  // Auch eine, deren Speichern schon abgelehnt wurde: Sie hat es vielleicht nicht mehr gehört.
+  if ((lastOther && seen !== lastOther.time) || id in session.saveLock.refused) {
+    return { session, out: [self(MODIFIED)] };
   }
   const participant: Participant = {
     connectionId,
@@ -231,6 +257,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
     ...session,
     issued: issue(session, { sessionId: connectionId, account: idOriginal, indexUser }),
     locks,
+    saveLock: returnToSaveLock(session.saveLock, id, session.changes.length),
     editorType,
     participants: [...session.participants.filter((p) => p.id !== id), participant],
   };
@@ -264,6 +291,7 @@ export const authenticate = (session: Session, connectionId: string, data: Incom
   if (typeof data.sessionId === "string" && data.sessionId) return restore(session, connectionId, data, now);
   const { idOriginal, username } = readUser(data);
   const indexUser = session.nextIndexUser;
+  const replaced = participantOf(session, connectionId);
   const participant: Participant = {
     connectionId,
     id: `${idOriginal}${indexUser}`,
@@ -277,6 +305,7 @@ export const authenticate = (session: Session, connectionId: string, data: Incom
     nextIndexUser: indexUser + 1,
     issued: issue(session, { sessionId: connectionId, account: idOriginal, indexUser }),
     participants: [...session.participants.filter((p) => p.connectionId !== connectionId), participant],
+    saveLock: replaced ? leaveSaveLock(session.saveLock, replaced.id) : session.saveLock,
     editorType: lockingTypeOf(session, data),
   };
   const openCmd = data.openCmd as { url?: unknown } | undefined;
@@ -421,11 +450,20 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
         // Spreadsheets send how rows and columns moved, for the others to follow (DocsCoServer saveChanges).
         excelAdditionalInfo: data.excelAdditionalInfo,
       }),
+      // DocsCoServer tells only the others. But a `getLock` answer sent before this save arrived names the
+      // saver's lock again after its engine dropped it, and its next Enter there would be refused.
+      ...(released.length ? [self({ type: "releaseLock", locks: released })] : []),
       self({ type: "unSaveLock", index: changesIndex, time: now, syncChangesIndex: changes.length }),
       ...cutMessages(session, next),
     ],
   };
 };
+
+/** Lehnt ab, was eine Engine auf einem alten Stand sendet: Sie muss das Dokument neu öffnen (save-lock.ts `refuseSave`). */
+const refuse = (session: Session, user: string): Step => ({
+  session: { ...session, saveLock: refuseSave(session.saveLock, user) },
+  out: [self(MODIFIED)],
+});
 
 /** The answer to a save that ended without changes: the client may send again (DocsCoServer unSaveLock). */
 const SAVE_UNLOCKED = { type: "unSaveLock", index: -1, time: -1, syncChangesIndex: -1 };
@@ -439,7 +477,14 @@ const SAVE_UNLOCKED = { type: "unSaveLock", index: -1, time: -1, syncChangesInde
 export const unlockDocument = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
-  const kept = cutLog(session, data.deleteIndex);
+  const cut = cutLog(session, data.deleteIndex);
+  const dropped = session.changes.slice(cut.changes.length);
+  // Hat inzwischen jemand anderes gespeichert, bleibt es. Nahm sie dabei etwas zurück, fehlt ihrer Kopie,
+  // worauf es aufbaut; sonst nannte sie nur das Ende ihrer eigenen Änderungen (GetDeleteIndex) und macht weiter.
+  const overtaken = dropped.some(({ user }) => user !== participant.id);
+  if (overtaken && dropped.some(({ user }) => user === participant.id))
+    return refuse(session, participant.id);
+  const kept = overtaken ? session : cut;
   const { locks, released } = data.releaseLocks
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
@@ -452,6 +497,46 @@ export const unlockDocument = (session: Session, connectionId: string, data: Inc
   }
   if (data.isSave) out.push(self(SAVE_UNLOCKED));
   return { session: { ...kept, locks }, out: [...out, ...cutMessages(session, kept)] };
+};
+
+/** Ob die Engine jetzt senden darf (DocsCoServer isSaveLock): immer nur eine (save-lock.ts). */
+const askToSave = (session: Session, connectionId: string, now: number): Step => {
+  const participant = participantOf(session, connectionId);
+  if (!participant) return { session, out: [] };
+  const saveLock = takeSaveLock(session.saveLock, participant.id, session.changes.length, now);
+  return {
+    session: saveLock ? { ...session, saveLock } : session,
+    out: [self({ type: "saveLock", saveLock: saveLock === null })],
+  };
+};
+
+/** Die Engine speichert nicht mehr: Jemand anderes darf (save-lock.ts). */
+export const giveUpSave = (session: Session, connectionId: string): Session => {
+  const participant = participantOf(session, connectionId);
+  return participant ? { ...session, saveLock: freeSaveLock(session.saveLock, participant.id) } : session;
+};
+
+/**
+ * `saveChanges` unter der Speichersperre. Kommt es zu spät, wird es abgelehnt, und die Engine muss das
+ * Dokument neu öffnen: In ihrer Kopie stünden die Änderungen in anderer Reihenfolge als bei allen
+ * anderen. Eines, das nichts ändert und nichts kürzt (`deleteIndex`, ein Rückgängig), gilt immer; so
+ * meldet sich die Engine auch ungefragt, nachdem sie fremde Änderungen übernommen hat.
+ *
+ * Bekommt sie 60 s lang keine Antwort, sendet sie dasselbe ungefragt noch einmal (`reSave` 1, sdkjs
+ * common/docscoapi.js `saveChanges`). Das Erste kam auf derselben Verbindung vorher an, die Antwort ist
+ * unterwegs: Reißt die Verbindung dabei ab, verwirft die Engine diese Frist (`_onServerClose`).
+ */
+const saveInTurn = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
+  const user = participantOf(session, connectionId)?.id;
+  if (user === undefined || data.reSave === 1) return { session, out: [] };
+  const late = { log: session.changes, again: data.reSave === 2, now };
+  const cuts = Boolean(data.startSaveChanges) && cutLog(session, data.deleteIndex) !== session;
+  if ((cuts || parseChanges(data.changes).length > 0) && savesTooLate(session.saveLock, user, late))
+    return refuse(session, user);
+  const step = saveChanges(session, connectionId, data, now);
+  // Ein volles Protokoll nimmt nichts an und lässt die Sitzung, wie sie war: Das Speichern ist zu Ende.
+  const last = Boolean(data.endSaveChanges) || step.session === session;
+  return { ...step, session: { ...step.session, saveLock: afterSave(session.saveLock, user, last, now) } };
 };
 
 /** Where someone's cursor is, for everyone else (DocsCoServer `sendDataCursor`). */
@@ -479,32 +564,12 @@ export const disconnect = (session: Session, connectionId: string, now: number):
   const next = {
     ...session,
     locks,
+    saveLock: leaveSaveLock(session.saveLock, participant.id),
     participants: session.participants.filter((p) => p.connectionId !== connectionId),
   };
   const out: Outgoing[] = [others(connectState(next, now))];
   if (released.length) out.unshift(others({ type: "releaseLock", locks: released }));
   return { session: next, out };
-};
-
-const MEDIA_PREFIX = "media/";
-
-/**
- * Where an engine loads an image that reached it by name inside someone's change
- * (common/CollaborativeEditingBase.js SendImagesUrlsFromChanges: an rpc of type "pathurls" with
- * "media/<name>" paths). The Document Server answers with signed storage URLs
- * (DocsCoServer.js startRPC, canvasservice.js commandPathUrls); here the image route of the file
- * serves them (apps/server src/files/routes.ts), relative to the engine's own origin.
- */
-export const answerRpc = (session: Session, data: Incoming): Step => {
-  const request = data.data as { type?: unknown; data?: unknown } | undefined;
-  if (request?.type !== "pathurls" || !Array.isArray(request.data)) return { session, out: [] };
-  const urls = request.data.map((path) =>
-    typeof path === "string" && path.startsWith(MEDIA_PREFIX)
-      ? `/api/files/${session.fileId}/media/${encodeURIComponent(path.slice(MEDIA_PREFIX.length))}`
-      : "",
-  );
-  const answer = { type: "pathurls", status: "ok", data: urls };
-  return { session, out: [self({ type: "rpc", responseKey: data.responseKey, data: answer })] };
 };
 
 /** Every message from a client, by type; types the relay does not need are ignored. */
@@ -515,19 +580,24 @@ export const receive = (session: Session, connectionId: string, data: Incoming, 
     case "getLock":
       return getLock(session, connectionId, data, now);
     case "saveChanges":
-      return saveChanges(session, connectionId, data, now);
+      return saveInTurn(session, connectionId, data, now);
     case "unLockDocument":
-      return unlockDocument(session, connectionId, data, now);
+      return unlockDocument(
+        data.isSave ? giveUpSave(session, connectionId) : session,
+        connectionId,
+        data,
+        now,
+      );
     case "cursor":
       return cursor(session, connectionId, data, now);
     case "isSaveLock":
-      // One relay process orders all saves, so nobody has to wait for another's save.
-      return { session, out: [self({ type: "saveLock", saveLock: false })] };
+      return askToSave(session, connectionId, now);
     case "unSaveLock":
-      // A client giving up a save without changes; -1 everywhere, as DocsCoServer answers.
-      return { session, out: [self(SAVE_UNLOCKED)] };
+      // Die Engine gibt ein Speichern auf; überall -1, wie DocsCoServer antwortet. Sie hört es auch, wenn
+      // jemand anderes übernommen hat: Sonst fragte sie alle zehn Sekunden wieder.
+      return { session: giveUpSave(session, connectionId), out: [self(SAVE_UNLOCKED)] };
     case "rpc":
-      return answerRpc(session, data);
+      return { session, out: mediaAnswers(session.fileId, data).map(self) };
     case "close":
       // The engine is done for good and leaves its socket open (docscoapi.js `disconnect`): it takes no
       // further part (DocsCoServer closeDocument).

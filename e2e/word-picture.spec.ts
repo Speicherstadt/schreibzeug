@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -14,6 +14,7 @@ import {
   upload,
 } from "./app";
 import { solidPng } from "./png";
+import { test } from "./test";
 
 /** Tippen neben einem ausgewählten Bild: Die Engine verschluckte das erste Zeichen (#372). */
 

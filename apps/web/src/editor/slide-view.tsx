@@ -60,7 +60,7 @@ export const SlideView = ({
     onCreateFile,
     name,
   });
-  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
+  const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
   const present = useSlideShow(editor, container, state.show.running, state.document.pages > 0);
   const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "slide");
 
@@ -100,7 +100,7 @@ export const SlideView = ({
         menus={readOnly ? [] : slideMenus(context)}
         shortcuts={SLIDE_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
-        notice={chrome.notice}
+        {...chrome.messages}
         actions={
           <>
             {comments.button}

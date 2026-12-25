@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { xlsx } from "@schreibzeug/ooxml";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
@@ -14,6 +14,7 @@ import {
   storedDocx,
 } from "./app";
 import { formulaBar, goTo, nameBox } from "./sheet";
+import { test } from "./test";
 
 /**
  * Wohin getippt wird, nachdem die Leiste der Tabelle benutzt wurde (#399): Ist die Bearbeitung einer Zelle zu Ende
