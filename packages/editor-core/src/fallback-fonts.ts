@@ -1,6 +1,8 @@
 /**
- * Welche Ersatzschriften die Engine vormerkt. Sie lädt eine, sobald in der Schrift des Textes ein Zeichen fehlt
- * (common/libfont/character.js), auch für Zeichen, die niemand sieht oder geschrieben hat.
+ * Welche Ersatzschriften die Engine vormerkt und dann lädt: zu jedem Zeichen im Text die seines Bereichs, ob die
+ * Schrift des Textes es hat oder nicht (common/libfont/character.js getFontBySymbol), beim Messen nur, wenn es dort
+ * fehlt (common/libfont/textmeasurer.js GetFontBySymbol). Das trifft auch Zeichen, die niemand sieht oder
+ * geschrieben hat.
  */
 
 /** common/libfont/character.js `CSymbolRange`. */
