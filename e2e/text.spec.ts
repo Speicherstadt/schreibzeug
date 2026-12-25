@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { collectErrors, createFile, openFileId, openOwnFolder, row, storedDocx } from "./app";
 
 /** The text editor's content, where typing goes. */
@@ -22,6 +22,40 @@ const uploadAndOpen = async (page: Page, name: string, bytes: Uint8Array) => {
   await expect(row(page, name)).toBeVisible();
   await page.getByRole("link", { name, exact: true }).click();
   await expect(text(page)).toBeVisible();
+};
+
+/** Ein Text, dessen Datei inzwischen jemand gespeichert hat, und seine Kopie, auf deren Antwort er wartet. */
+const copyOnTheWay = async (page: Page, testInfo: TestInfo) => {
+  await openOwnFolder(page, testInfo);
+  await uploadAndOpen(page, "Geteilt.md", new TextEncoder().encode("Anfang\n"));
+  await expect(text(page)).toContainText("Anfang");
+  const elsewhere = await page.request.put(`/api/files/${openFileId(page)}/content`, { data: "Von nebenan" });
+  expect(elsewhere.ok()).toBe(true);
+  await text(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("Von hier");
+  const dialog = page.getByRole("dialog", { name: "Inzwischen geändert" });
+  await expect(dialog).toBeVisible();
+
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/api/files*", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await gate.promise;
+    await route.continue();
+  });
+  const isCopy = (method: string, url: string) => method === "POST" && url.includes("/api/files");
+  const asked = page.waitForRequest((request) => isCopy(request.method(), request.url()));
+  const answered = page.waitForResponse((response) => isCopy(response.request().method(), response.url()));
+  await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
+  await asked;
+  return {
+    dialog,
+    /** Lässt die Kopie ankommen und wartet, bis die Seite die Antwort hat. */
+    answerCopy: async () => {
+      gate.resolve();
+      expect((await answered).ok()).toBe(true);
+    },
+  };
 };
 
 test.describe("text files", () => {
@@ -161,6 +195,41 @@ test.describe("text files", () => {
     await page.getByRole("button", { name: "Speichern", exact: true }).click();
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("what is typed while a copy is still being saved stays in the editor", async ({ page }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" und danach");
+    const original = openFileId(page);
+    await answerCopy();
+
+    await expect(page.getByTestId("editor-notice")).toHaveText(
+      "„Geteilt (Kopie).md“ ist angelegt, aber ohne das, was du danach getippt hast.",
+    );
+    expect(openFileId(page)).toBe(original);
+    await expect(text(page)).toHaveText("AnfangVon hier und danach");
+
+    // Der Konflikt besteht weiter; die nächste Kopie enthält alles und öffnet sich wie immer.
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
+    await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie 2)");
+    expect(await stored(page, openFileId(page))).toBe("Anfang\nVon hier und danach");
+    expect(await stored(page, original)).toBe("Von nebenan");
+  });
+
+  test("a copy saved after the person left the file does not call them back", async ({ page }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await page.goBack();
+    await expect(row(page, "Geteilt.md")).toBeVisible();
+    await answerCopy();
+    await expect(row(page, "Geteilt (Kopie).md")).toBeVisible();
+    await expect(page).not.toHaveURL(/\/edit\//);
   });
 
   test("asks before one window's save overwrites another's, and keeps the text as a copy", async ({
