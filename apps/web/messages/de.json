@@ -854,6 +854,7 @@
   "access_tokens_revoke_unsure": "Keine Antwort vom Server: „{name}“ ist vielleicht schon widerrufen.",
   "access_tokens_revoke": "Widerrufen",
   "access_tokens_title": "Zugangsschlüssel",
+  "access_tokens_not_loaded": "Deine Schlüssel sind nicht geladen: {reason}",
   "access_tokens_hint": "Damit arbeiten Claude Code und andere MCP-Programme in Schreibzeug, mit deinen Rechten. Jede Änderung wird eine neue Version; „Nur lesen“ erlaubt keine Änderungen.",
   "storage_section_title": "Speicher",
   "storage_section_hint": "Was deine Dateien belegen. Den Platz auf dem Server teilen sich alle Konten.",
