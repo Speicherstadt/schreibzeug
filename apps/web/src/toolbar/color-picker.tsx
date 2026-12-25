@@ -2,6 +2,7 @@ import type { TextColor } from "@schreibzeug/editor-core";
 import { Baseline, Check, Highlighter, PaintBucket } from "lucide-react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { FOCUS_RING_ON_COLOR } from "../ui/focus-ring";
 import { popoverPanel, usePopover } from "../ui/use-popover";
 
 /** Word's ten standard colours, so a colour picked here is one Word users know. */
@@ -116,7 +117,7 @@ export const ColorPicker = ({ color, disabled, onPick, target = "text" }: ColorP
                 title={name}
                 onClick={() => pick(value)}
                 style={{ background: value }}
-                className={`size-6 rounded-sm outline-offset-1 hover:scale-110 aria-pressed:outline-2 aria-pressed:outline-[var(--foreground)] ${KEEPS_COLOR} forced-colors:border forced-colors:border-[CanvasText]`}
+                className={`size-6 rounded-sm outline-offset-1 hover:scale-110 aria-pressed:outline-2 aria-pressed:outline-[var(--foreground)] ${FOCUS_RING_ON_COLOR} ${KEEPS_COLOR} forced-colors:border forced-colors:border-[CanvasText]`}
               />
             ))}
           </div>

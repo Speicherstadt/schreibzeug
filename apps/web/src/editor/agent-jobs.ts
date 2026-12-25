@@ -49,8 +49,15 @@ type AgentJobs = {
   execute: (command: AgentCommand) => Promise<AgentOutcome>;
 };
 
-/** Nimmt Aufträge über den WebSocket des Tabs an und beantwortet sie; gibt zurück, was das beendet. */
-export const takeJobs = ({ url, consent, decisions, answered, inTurn, execute }: AgentJobs): (() => void) => {
+/**
+ * Nimmt Aufträge über eine Verbindung an und beantwortet sie, bis sie abreißt oder `ended` sie beendet.
+ * `onClose` hört, mit welchem Code sie endete und ob sie je stand.
+ */
+const serve = (
+  { url, consent, decisions, answered, inTurn, execute }: AgentJobs,
+  ended: AbortSignal,
+  onClose: (code: number, wasOpen: boolean) => void,
+): void => {
   const socket = new WebSocket(url);
   /** Aufträge, die noch nicht begonnen haben, mit dem, was sie zurücknimmt. */
   const notBegun = new Map<string, AbortController>();
@@ -105,9 +112,44 @@ export const takeJobs = ({ url, consent, decisions, answered, inTurn, execute }:
   const withdrawAll = () => {
     for (const id of [...notBegun.keys()]) withdraw(id);
   };
-  socket.onclose = withdrawAll;
-  return () => {
+  const end = () => {
     withdrawAll();
     socket.close();
   };
+  ended.addEventListener("abort", end);
+  const closed =
+    (wasOpen: boolean) =>
+    ({ code }: { code: number }) => {
+      withdrawAll();
+      ended.removeEventListener("abort", end);
+      onClose(code, wasOpen);
+    };
+  socket.onclose = closed(false);
+  socket.onopen = () => {
+    socket.onclose = closed(true);
+  };
+};
+
+/** Mit 44xx schickt der Server den Tab endgültig weg (apps/server/src/collab/limits.ts SOCKET_CLOSE). */
+const isFinal = (code: number) => code >= 4400 && code < 4500;
+
+/** Die Pause vor dem nächsten Versuch: 0,5 s, dann jedes Mal doppelt so lang, höchstens 30 s. */
+const pauseBefore = (attempt: number) => Math.min(500 * 2 ** attempt, 30_000);
+
+/**
+ * Nimmt Aufträge für das offene Dokument an und verbindet sich nach einer Unterbrechung neu, bis der
+ * Server den Tab wegschickt oder das Zurückgegebene es beendet.
+ */
+export const takeJobs = (jobs: AgentJobs): (() => void) => {
+  const ended = new AbortController();
+  const connect = (attempt: number) => {
+    if (ended.signal.aborted) return;
+    serve(jobs, ended.signal, (code, wasOpen) => {
+      if (ended.signal.aborted || isFinal(code)) return;
+      const failed = wasOpen ? 0 : attempt;
+      setTimeout(() => connect(failed + 1), pauseBefore(failed));
+    });
+  };
+  connect(0);
+  return () => ended.abort();
 };
