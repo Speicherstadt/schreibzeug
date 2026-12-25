@@ -659,8 +659,8 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
   [demo](development.md#the-demo) an inserted one too, the engine would write the URL itself: the picture
   became a black area, and at one used as a bullet the PDF broke off. So `namePicturesInCommands`
   (`src/print.ts`) gives it the name first. Not an SVG, which crashes x2t: it stays black, and as a bullet it is
-  left out. If x2t still stops, at a damaged picture for instance, the pages are drawn once more without
-  these names, so the PDF comes with black areas; if that fails too, the first error is told;
+  left out. If x2t still stops although every picture loaded, at a damaged one for instance, the pages are
+  drawn once more without these names, so the PDF comes with black areas; if that fails too, the first error is told;
 - the fonts the document was drawn with, in `m_sFontDir`: the font files the
   engine loaded (`AscCommon.g_font_loader`, status 0 or 1), fetched again from its font folder
   (the browser has them in its cache) and with the obfuscation of their first 32 bytes undone,

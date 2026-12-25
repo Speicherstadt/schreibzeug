@@ -188,9 +188,9 @@ test("a picture used as a bullet shows when printed, and so do the slides after 
   expect(pages).toBe(3);
 });
 
-// An manchen Bildern bricht x2t ab, an einem SVG immer („memory access out of bounds“); EMF und WMF macht es beim
-// Öffnen einer Präsentation oder Tabelle selbst dazu. Das PDF kommt trotzdem. Neben einem SVG erscheinen auch die
-// anderen Bilder, neben einem beschädigten bleiben sie schwarz.
+// An manchen Bildern bricht x2t ab, an einem SVG immer („memory access out of bounds“); aus EMF und WMF
+// macht es beim Öffnen oft selbst eins. Das PDF kommt trotzdem. Neben einem SVG erscheinen auch die anderen Bilder,
+// neben einem beschädigten bleiben sie schwarz.
 for (const [title, name, picture, othersShow] of [
   ["an SVG", "svg", SVG, true],
   ["a PNG that is cut off", "halb", { ...PNG, bytes: PNG.bytes.slice(0, 60) }, false],
