@@ -7,6 +7,8 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+## 0.1.40 – 2026-12-25
+
 - **Editing together**: what you type while someone else edits the same document or presentation is no
   longer dropped, everyone sees the lines in the same order, and two replies written to one comment at
   the same moment both stay. What you typed into a cell stays when the connection breaks for a moment.
