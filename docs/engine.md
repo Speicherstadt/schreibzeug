@@ -772,7 +772,8 @@ with the keyboard, otherwise into the document through the same `focus()`. A but
 does not get it back: the space bar would press it again instead of typing. web-apps, too, returns to the
 document after a dialog (`documenteditor/main` `Main.js`, `onEditComplete`). The browser does none of this
 for a `<dialog>` opened from the frame, and a menu entry is gone by then. `useReturnFocus`
-(`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is open; the
+(`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is open (the menu
+bar's clicked button lets go of the focus while it still loads, too, see below); the
 editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document while the
 search bar was open also ends up there.
 
