@@ -12,9 +12,10 @@ import {
   storedDocx,
   upload,
 } from "./app";
+import { cuttableConnection } from "./connection";
 import { pagePoint } from "./pdf-page";
 import { solidPng } from "./png";
-import { formulaBar, goTo } from "./sheet";
+import { formulaBar, goTo, nameBox } from "./sheet";
 
 /** Umschalt+F10 und Menütaste öffnen das Kontextmenü dort, wo gearbeitet wird (#327, WCAG 2.2, 2.1.1). */
 
@@ -126,6 +127,68 @@ for (const key of ["Shift+F10", "ContextMenu"])
       expect(engineErrors()).toEqual([]);
     });
   });
+
+/** Was in A2 bis A4 steht. */
+const firstColumn = async (page: Page) => {
+  const texts: string[] = [];
+  for (const cell of ["A2", "A3", "A4"]) {
+    await goTo(page, cell);
+    texts.push(await formulaBar(page).inputValue());
+  }
+  return texts;
+};
+
+// Beim Rechtsklick verlässt schon der Klick die Zelle; mit der Taste ist sie noch offen, wenn das Menü handelt.
+for (const { entry, after } of [
+  { entry: "Zeile löschen", after: ["Etikettendrucker", "Regaletiketten", "Gesamt"] },
+  { entry: "Zeile einfügen", after: ["", "Neu", "Etikettendrucker"] },
+])
+  test(`“${entry}” while typing into a cell overwrites no other row`, async ({ page }, testInfo) => {
+    const engineErrors = await open(page, testInfo, "preise.xlsx");
+    await goTo(page, "A2");
+    await page.keyboard.type("Neu");
+    await page.keyboard.press("Shift+F10");
+    await contextMenu(page).getByRole("menuitem", { name: entry }).click();
+    await expect(engineInput(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    expect(await firstColumn(page)).toEqual(after);
+    expect(engineErrors()).toEqual([]);
+  });
+
+test("sorting from the context menu while typing into a cell loses no other row", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo, "preise.xlsx");
+  const before = await firstColumn(page);
+  await goTo(page, "A2");
+  await page.keyboard.type("Neu");
+  await page.keyboard.press("Shift+F10");
+  await contextMenu(page).getByRole("menuitem", { name: "Absteigend sortieren" }).click();
+  await expect(engineInput(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  const after = await firstColumn(page);
+  await goTo(page, "A5");
+  const all = [...after, await formulaBar(page).inputValue()];
+  expect(all).toEqual(expect.arrayContaining(["Neu", ...before.slice(1)]));
+});
+
+test("stays at the cell its context menu is open for when the connection comes back", async ({
+  page,
+}, testInfo) => {
+  const connection = await cuttableConnection(page);
+  await open(page, testInfo, "preise.xlsx");
+  await goTo(page, "A2");
+  await page.keyboard.type("Neu");
+  await connection.cut();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Shift+F10");
+  await expect(contextMenu(page)).toBeVisible();
+  await connection.restore();
+  await contextMenu(page).getByRole("menuitem", { name: "Zeile löschen" }).click();
+  await expect(engineInput(page)).toBeFocused();
+  await expect(nameBox(page)).toHaveValue("A2");
+  expect(await firstColumn(page)).toEqual(["Etikettendrucker", "Regaletiketten", "Gesamt"]);
+});
 
 test("leaves the name box and the formula bar of a spreadsheet alone", async ({ page }, testInfo) => {
   const engineErrors = await open(page, testInfo, "umsatz.xlsx");
