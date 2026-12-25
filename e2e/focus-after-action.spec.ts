@@ -1,0 +1,162 @@
+import { join } from "node:path";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import {
+  collectErrors,
+  createFile,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedXml,
+  upload,
+} from "./app";
+
+/**
+ * Wo der Fokus steht, wenn ein Feld oder Knopf nach der Aktion verschwindet oder sich sperrt (#376): Dateiname,
+ * Sprechblase einer Änderung und Kommentarspalte. Menüs, Leisten und Dialoge: focus-menus.spec.ts.
+ */
+
+const frame = (page: Page) => page.getByTestId("engine-frame");
+const engineInput = (page: Page) => page.frameLocator('[data-testid="engine-frame"]').locator("#area_id");
+const panel = (page: Page) => page.getByRole("complementary");
+const title = (page: Page) => page.getByLabel("Dateiname");
+
+const open = async (page: Page, testInfo: TestInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  await frame(page).click({ position: { x: 300, y: 210 } });
+  return openFileId(page);
+};
+
+const menu = async (page: Page, name: string, entry: string) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name, exact: true }).click();
+  await page.getByRole("menu", { name }).locator("[role^=menuitem]").filter({ hasText: entry }).click();
+};
+
+const expectTypingArrives = async (page: Page, fileId: string) => {
+  await page.keyboard.type("Weiter");
+  await save(page);
+  expect(await storedXml(page, fileId)).toContain("Weiter");
+};
+
+const paragraphs = (xml: string) => xml.match(/<w:p[ >]/g)?.length;
+
+test("typing goes on in the document after renaming with Enter, which adds no line there", async ({
+  page,
+}, testInfo) => {
+  const fileId = await open(page, testInfo);
+  const before = paragraphs(await storedXml(page, fileId));
+  await title(page).fill("umbenannt");
+  await page.keyboard.press("Enter");
+  await expectTypingArrives(page, fileId);
+  expect(paragraphs(await storedXml(page, fileId))).toBe(before);
+  await expect(title(page)).toHaveValue("umbenannt");
+});
+
+test("typing goes on in the document after Escape in the name, which stays", async ({ page }, testInfo) => {
+  const fileId = await open(page, testInfo);
+  await title(page).fill("umbenannt");
+  await page.keyboard.press("Escape");
+  await expect(engineInput(page)).toBeFocused();
+  await expectTypingArrives(page, fileId);
+  await expect(title(page)).toHaveValue("hello");
+});
+
+test("typing goes on in a note after renaming with Enter", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Notiz (Markdown)", "Notiz");
+  const text = page.getByTestId("text-editor").locator(".cm-content");
+  await text.click();
+  await page.keyboard.type("Eins");
+  await title(page).fill("umbenannt");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(" zwei");
+  await expect(text).toHaveText("Eins zwei");
+});
+
+for (const button of ["Änderung annehmen", "Änderung ablehnen"])
+  for (const { way, press } of [
+    { way: "the mouse", press: (page: Page) => page.getByRole("button", { name: button }).click() },
+    { way: "Enter", press: (page: Page) => page.getByRole("button", { name: button }).press("Enter") },
+  ])
+    test(`typing goes on in the document after „${button}“ with ${way}`, async ({ page }, testInfo) => {
+      const fileId = await open(page, testInfo);
+      await menu(page, "Überprüfen", "Änderungen nachverfolgen");
+      await frame(page).click({ position: { x: 400, y: 260 } });
+      await page.keyboard.press("Control+Home");
+      await page.keyboard.type("Neu ");
+      await page.keyboard.press("ArrowLeft");
+      await press(page);
+      await expect(page.getByRole("region", { name: "Änderung" })).toHaveCount(0);
+      await expect(engineInput(page)).toBeFocused();
+      await expectTypingArrives(page, fileId);
+    });
+
+const addComment = async (page: Page, text: string) => {
+  await menu(page, "Einfügen", "Kommentar");
+  await panel(page).getByRole("textbox").first().fill(text);
+  await page.keyboard.press("Control+Enter");
+  await expect(panel(page).getByText(text)).toBeVisible();
+};
+const card = (page: Page, text: string) => panel(page).getByRole("article").filter({ hasText: text });
+
+test("deleting comments with the keyboard leads to the next card, after the last to closing", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo);
+  for (const text of ["Eins", "Zwei", "Drei"]) await addComment(page, text);
+  const texts = await panel(page).getByRole("article").locator("p").allInnerTexts();
+  expect(texts).toHaveLength(3);
+  const [first = "", second = "", third = ""] = texts;
+  const remove = (text: string) => card(page, text).getByRole("button", { name: "Kommentar löschen" });
+
+  await remove(second).press("Enter");
+  await expect(card(page, third)).toBeFocused();
+  await expect(card(page, third)).toHaveCSS("outline-style", "solid");
+  // Von der Karte geht es mit Tab zu ihren eigenen Knöpfen.
+  await page.keyboard.press("Tab");
+  await expect(card(page, third).locator(":focus")).toHaveCount(1);
+
+  await remove(third).press("Space");
+  await expect(card(page, first)).toBeFocused();
+  await remove(first).press("Enter");
+  await expect(panel(page).getByRole("button", { name: "Kommentare schließen" })).toBeFocused();
+});
+
+test("answering with the keyboard leads back into the field for the next answer", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo);
+  await addComment(page, "Bitte prüfen");
+  await panel(page).getByRole("textbox").fill("Mache ich");
+  await panel(page).getByRole("button", { name: "Antworten" }).press("Enter");
+  await expect(panel(page).getByText("Mache ich")).toBeVisible();
+  await expect(panel(page).getByRole("textbox")).toBeFocused();
+  await expect(panel(page).getByRole("textbox")).toHaveValue("");
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true });
+
+  test("renaming with Enter puts no field in focus, which would open the keyboard", async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo);
+    await title(page).tap();
+    await title(page).fill("umbenannt");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).toBeFocused();
+    await expect(title(page)).toHaveValue("umbenannt");
+  });
+
+  test("answering with a keyboard leads to the card, not into the field", async ({ page }, testInfo) => {
+    await open(page, testInfo);
+    await page.getByRole("button", { name: "Werkzeuge" }).tap();
+    await addComment(page, "Bitte prüfen");
+    await panel(page).getByRole("textbox").fill("Mache ich");
+    await panel(page).getByRole("button", { name: "Antworten" }).press("Enter");
+    await expect(card(page, "Bitte prüfen")).toBeFocused();
+  });
+});
