@@ -11,6 +11,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
+import { pagePoint } from "./pdf-page";
 import { test } from "./test";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
@@ -52,23 +53,24 @@ test("a text box keeps its text in the file when the other person saves", async 
   expect(await storedTexts(page)).toEqual(["Ort"]);
 });
 
-test("a text box has its text in the file after undo and redo", async ({ page }, testInfo) => {
+test("a text box has the text it shows in the file after undo and redo", async ({ page }, testInfo) => {
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   await upload(page, formular, "formular.pdf");
   await openDocument(page, "formular.pdf", errors);
   await writeTextBox(page);
-  // Wie viele Schritte es sind, entscheidet die Engine.
-  const clickToTheEnd = async (name: string) => {
-    const button = page.getByRole("button", { name, exact: true }).first();
-    await expect(button).toBeEnabled();
-    await expect(async () => {
-      if (await button.isEnabled()) await button.click({ timeout: 1_000 });
-      await expect(button).toBeDisabled({ timeout: 300 });
-    }).toPass();
-  };
-  await clickToTheEnd("Rückgängig");
-  await clickToTheEnd("Wiederholen");
+  // Erst der Klick daneben trägt den Text ein (pdf/src/annotations/freeText.js Blur); vorher nähme
+  // „Rückgängig“ nur das Getippte zurück.
+  const beside = await pagePoint(page, 560, 820);
+  await page.mouse.click(beside.x, beside.y);
+  await save(page);
+  expect(await storedTexts(page)).toEqual(["Ort"]);
+
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  await save(page);
+  expect(await storedTexts(page)).toEqual([""]);
+
+  await page.getByRole("button", { name: "Wiederholen", exact: true }).first().click();
   await save(page);
   expect(await storedTexts(page)).toEqual(["Ort"]);
 });
