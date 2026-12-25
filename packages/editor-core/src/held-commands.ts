@@ -32,6 +32,7 @@ type Holding = {
   hasWaiting: () => boolean;
   later: (run: () => void) => void;
   isQueued: () => boolean;
+  isPending: () => boolean;
 };
 
 const holdingIn = new WeakMap<object, Holding>();
@@ -41,6 +42,9 @@ export const hasHeldInput = (api: object): boolean => holdingIn.get(api)?.hasWai
 
 /** Ob schon Tasten warten, nicht nur Text, den die Formelleiste noch aufnimmt. */
 export const hasQueuedInput = (api: object): boolean => holdingIn.get(api)?.isQueued() ?? false;
+
+/** Ob noch etwas an die Engine geht, auch ohne Verbindung: Dann ist es Text für die offene Zelle (held-input.ts). */
+export const hasPendingInput = (api: object): boolean => holdingIn.get(api)?.isPending() ?? false;
 
 /**
  * Tut etwas erst, wenn da ist, was davor getippt wurde. So warten die Befehle der Tabelle, die eine Zelle schließen
@@ -62,8 +66,9 @@ export const holdCommands = (
   hasWaiting: () => boolean,
   later: (run: () => void) => void,
   isQueued: () => boolean = hasWaiting,
+  isPending: () => boolean = isQueued,
 ): void => {
-  holdingIn.set(api, { hasWaiting, later, isQueued });
+  holdingIn.set(api, { hasWaiting, later, isQueued, isPending });
   const inTurn = (run: () => void) => (hasWaiting() ? later(run) : run());
   for (const name of MOVING) {
     const command = api[name];

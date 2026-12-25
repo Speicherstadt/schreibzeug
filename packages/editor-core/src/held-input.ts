@@ -104,6 +104,8 @@ export type Queue = {
   isOpen: () => boolean;
   /** Ob etwas wartet, das noch an die Engine geht; nicht mehr, während es das tut. */
   hasWaiting: () => boolean;
+  /** Ob etwas wartet, auch ohne Verbindung. */
+  isPending: () => boolean;
   /** Was im Eingabefeld steht, sobald die Engine das wartende Wort bekommt; null, wenn keins wartet. */
   composed: () => string | null;
   push: (held: Held) => void;
@@ -251,6 +253,7 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
     isOpen: () => !state.replaying && !isClosed() && queue.length === 0 && !isBlocked(),
     isHolding: () => !state.replaying && !isClosed() && (queue.length > 0 || isBlocked()),
     hasWaiting: () => !state.replaying && queue.length > 0 && !isClosed(),
+    isPending: () => queue.length > 0,
     composed: () => queue.find((held) => held.type === "composed")?.value ?? null,
     push: (held) => queue.push(held),
     write: (change) => {
@@ -276,7 +279,7 @@ export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null):
   const isLoadingText = () =>
     queue.isHolding() && Boolean(win.AscFonts.FontPickerByCharacter.CallbackObj._callback);
   const hasWaiting = () => queue.hasWaiting() || isLoadingText();
-  holdCommands(api, hasWaiting, runLater, queue.hasWaiting);
+  holdCommands(api, hasWaiting, runLater, queue.hasWaiting, queue.isPending);
   /** Was die Engine vom Text im Eingabefeld kennt oder mit „composed“ noch bekommt. */
   const known = (input: TextInput) => queue.composed() ?? input.Text;
 
