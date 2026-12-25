@@ -1,16 +1,20 @@
 import { strFromU8 } from "fflate";
 import { MAX_LENGTH } from "./odt-comment-marks";
+import { type AreaKind, areasWithoutRoom, withOwnAreas, withoutAreas } from "./odt-page-areas";
 import { canReturnToPageStyle } from "./odt-page-styles";
 import { ATTRIBUTES, attribute, unquoted } from "./odt-tags";
+import { type OdtParts, withoutPageMarks, withTitlePages } from "./odt-title-pages";
 import { withParts } from "./repack";
 import { boundedUnzip } from "./unzip";
 
 /*
  * Kopf- und Fußzeilen jedes Abschnitts einer .odt (#571). Ein Abschnitt ist in OpenDocument eine Seitenvorlage
- * (`style:master-page`) mit einem Seitenformat (`style:page-layout`). x2t verliert sie an zwei Stellen:
+ * (`style:master-page`) mit einem Seitenformat (`style:page-layout`). x2t verliert sie an vier Stellen:
  *
  * - Beim Lesen sind zwei Seitenvorlagen mit demselben Format ein Abschnitt (core OdfFile/Reader/Format/
  *   text_elements.cpp); überall gilt dann die Kopfzeile der letzten.
+ * - Läuft der Text einer Titelseite weiter, bekommt auch sie die Kopfzeile der Folgeseiten (odt-title-pages.ts).
+ * - Eine Seitenvorlage ohne Kopfzeile erbt die der vorigen (odt-page-areas.ts).
  * - Beim Schreiben bekommt ein Abschnitt mit Kopf- und Fußzeile sie nur, wenn `w:titlePg` („erste Seite anders“)
  *   dasteht, auch ausgeschaltet; sonst nur der letzte (core OdfFile/Writer/Converter/DocxConverter.cpp).
  */
@@ -105,9 +109,9 @@ const pageStartsIn = (content: string, styles: string): number => {
  */
 const ODD_NAME = /(?:style:name|style-name|page-name)\s*=\s*(?:"[^"<]*[&\t\r\n]|'[^'<]*[&\t\r\n])/;
 /** Anderes als UTF-8 läse die Suche falsch. */
-const OTHER_ENCODING = /\0|^\ufeff?<\?xml\s[^>]*encoding\s*=\s*["'](?!utf-8["'])/i;
+export const OTHER_ENCODING = /\0|^\ufeff?<\?xml\s[^>]*encoding\s*=\s*["'](?!utf-8["'])/i;
 /** An so langen Tags geben die Ausdrücke in Safari still auf, statt zu treffen. */
-const HUGE_TAG = /<[^<]{100000}/;
+export const HUGE_TAG = /<[^<]{100000}/;
 const isUnclear = (xml: string): boolean =>
   HUGE_TAG.test(xml) || OPAQUE.test(xml) || OTHER_ENCODING.test(xml) || ODD_NAME.test(xml);
 
@@ -128,23 +132,31 @@ const wouldRepeatComments = (styles: string, content: string): boolean =>
   styles.includes("<office:annotation") &&
   (Math.max(styles.length, content.length) > MAX_LENGTH || canReturnToPageStyle(content, styles));
 
-/** `styles.xml`, mit der alle Abschnitte im Editor ankommen; dieselbe, wenn es nichts zu trennen gibt oder nicht geht. */
-export const withSeparateSections = (styles: string, content: string): string => {
-  const separated = separateLayouts(styles);
-  return separated === styles ||
-    isUnclear(content) ||
-    isUnclear(styles) ||
-    wouldRepeatComments(styles, content) ||
-    !canBeSaved(content, styles)
-    ? styles
-    : separated;
+/** Die beiden Teile, mit denen alle Abschnitte im Editor ankommen; dieselben, wenn es nichts zu ändern gibt oder nicht geht. */
+export const withSeparateSections = (parts: OdtParts): OdtParts => {
+  if (isUnclear(parts.content) || isUnclear(parts.styles)) return parts;
+  // Ein Kommentar in einer Kopfzeile darf nur in einem Abschnitt stehen; hier kämen welche dazu.
+  const hasComments = parts.styles.includes("<office:annotation");
+  const titled = hasComments ? parts : withTitlePages(parts);
+  const complete = hasComments ? parts.styles : withOwnAreas(titled.styles);
+  const styles = separateLayouts(complete);
+  // Ohne eigenes Format wäre eine neue Titelseite kein Abschnitt für sich.
+  const isJoined = titled !== parts && styles === complete;
+  return isJoined || wouldRepeatComments(parts.styles, parts.content) || !canBeSaved(titled.content, styles)
+    ? parts
+    : { content: complete === titled.styles ? titled.content : withoutPageMarks(titled), styles };
 };
 
 /**
  * Eine .docx auf dem Weg zur .odt und je Abschnitt, ob seine erste Seite wirklich anders ist: `undefined`, wenn er
- * keine Seitenvorlage bekommt, und leer, wenn nichts zu ändern ist.
+ * keine Seitenvorlage bekommt, und leer, wenn nichts zu ändern ist. `withoutRoom`: seine Kopf- und Fußzeilen, für die
+ * auf der Seite kein Platz ist; fehlt, wenn es keine gibt.
  */
-export type SectionHeaders = { docx: Uint8Array; firstPages: (boolean | undefined)[] };
+export type SectionHeaders = {
+  docx: Uint8Array;
+  firstPages: (boolean | undefined)[];
+  withoutRoom?: AreaKind[][];
+};
 
 /** Wie viele Spalten x2t in einem Abschnitt zählt (core DocxConverter.cpp, `compare`). */
 const columnsOf = (section = ""): number => {
@@ -167,7 +179,9 @@ const isInText = (section: string, previous?: string): boolean =>
 export const withSectionHeaders = (docx: Uint8Array): SectionHeaders => {
   const document = partOf(docx, DOCUMENT).replace(SECTION_CHANGE, "");
   const found = [...document.matchAll(SECTION)];
-  if (found.length < 2) return { docx, firstPages: [] };
+  const roomless = found.map(([xml]) => areasWithoutRoom(xml));
+  const areas = roomless.some((kinds) => kinds.length > 0) ? { withoutRoom: roomless } : {};
+  if (found.length < 2) return { docx, firstPages: [], ...areas };
   const [header, footer] = [document.indexOf("<w:headerReference "), document.indexOf("<w:footerReference ")];
   const bothSince = header < 0 || footer < 0 ? document.length : Math.max(header, footer);
   const sections = found.map(({ 0: xml, index }, at) => {
@@ -180,7 +194,7 @@ export const withSectionHeaders = (docx: Uint8Array): SectionHeaders => {
   const firstPages = sections.map((xml, at) =>
     isInText(xml, sections[at - 1]) ? undefined : TITLE_PAGE.test(xml),
   );
-  if (sections.every((xml, at) => xml === found[at]?.[0])) return { docx, firstPages };
+  if (sections.every((xml, at) => xml === found[at]?.[0])) return { docx, firstPages, ...areas };
   const parts = boundedUnzip(docx);
   const headers = Object.entries(parts).filter(([name]) => HEADER_PART.test(name));
   const length = headers.reduce((sum, [, bytes]) => sum + bytes.length, 0);
@@ -188,25 +202,41 @@ export const withSectionHeaders = (docx: Uint8Array): SectionHeaders => {
   if (length * found.length > MAX_WORK) return { docx, firstPages: [] };
   const next = sections.values();
   const complete = document.replace(SECTION, (xml) => next.next().value ?? xml);
-  return { docx: withParts(docx, { [DOCUMENT]: complete }, parts), firstPages };
+  return { docx: withParts(docx, { [DOCUMENT]: complete }, parts), firstPages, ...areas };
 };
 
-/** Die .odt ohne die leeren ersten Seiten, die x2t auch zu einem ausgeschalteten `w:titlePg` schreibt. */
+/**
+ * Die .odt ohne die leeren ersten Seiten, die x2t auch zu einem ausgeschalteten `w:titlePg` schreibt, und ohne leere
+ * Kopf- und Fußzeilen, für die im Editor kein Platz war.
+ */
 export const withoutEmptyFirstPages = (
   odt: Uint8Array,
   firstPages: SectionHeaders["firstPages"],
+  withoutRoom: AreaKind[][] = [],
 ): Uint8Array => {
-  if (firstPages.length === 0) return odt;
+  if (firstPages.length === 0 && withoutRoom.length === 0) return odt;
   const styles = partOf(odt, STYLES);
-  const expected = firstPages.filter((it) => it !== undefined);
+  // Ein einziger Abschnitt hat keine `firstPages`, x2t schreibt aber auch zu ihm eine Vorlage.
+  const expected =
+    firstPages.length === 0
+      ? [...withoutRoom.keys()]
+      : [...firstPages.keys()].filter((at) => firstPages[at] !== undefined);
   const pages = [...styles.matchAll(SECTION_PAGE)]
     .map(([, name = ""]) => name)
     .filter((it) => it !== "Standard");
-  if (expected.includes(true) && pages.length !== expected.length)
+  const isComplete = pages.length === expected.length;
+  if (firstPages.includes(true) && !isComplete)
     throw new Error(`The .odt has ${pages.length} page styles for ${expected.length} sections.`);
-  const isFirst = new Map(pages.map((name, at) => [name, expected[at]]));
+  const isFirst = new Map(pages.map((name, at) => [name, firstPages[expected[at] ?? -1]]));
   const cleaned = styles.replace(SECTION_PAGE, (page, name: string) =>
-    (name === "Standard" ? firstPages.at(-1) : isFirst.get(name)) ? page : page.replace(FIRST_PAGE, ""),
+    firstPages.length === 0 || (name === "Standard" ? firstPages.at(-1) : isFirst.get(name))
+      ? page
+      : page.replace(FIRST_PAGE, ""),
   );
-  return cleaned === styles ? odt : withParts(odt, { [STYLES]: cleaned }, boundedUnzip(odt));
+  const areas = new Map([
+    ...(isComplete ? pages.map((name, at) => [name, withoutRoom[expected[at] ?? -1] ?? []] as const) : []),
+    ["Standard", withoutRoom.at(-1) ?? []] as const,
+  ]);
+  const complete = withoutAreas(cleaned, areas);
+  return complete === styles ? odt : withParts(odt, { [STYLES]: complete }, boundedUnzip(odt));
 };

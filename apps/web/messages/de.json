@@ -992,6 +992,7 @@
   "link_dialog_edit_title": "Link bearbeiten",
   "link_dialog_insert_title": "Link einfügen",
   "link_dialog_address": "Adresse",
+  "link_dialog_invalid": "Bitte eine Web- oder E-Mail-Adresse angeben, z. B. https://example.org.",
   "link_dialog_text": "Angezeigter Text",
   "link_dialog_change": "Ändern",
   "mail_merge_bar_label": "Serienbrief",

@@ -17,13 +17,13 @@ const blockStyle = attribute("(?:text|table):style-name");
 
 /** Eine Formatvorlage; `page` "" heißt ausdrücklich keine Seitenvorlage. */
 type Style = { page: string | undefined; parent: string };
-type Styles = ReadonlyMap<string, Style>;
+export type Styles = ReadonlyMap<string, Style>;
 
 /** Namen gelten nur je Familie: Eine Zeichenvorlage darf heißen wie eine Absatzvorlage. */
-const keyOf = (family = "", name = "") => `${family} ${name}`;
+export const keyOf = (family = "", name = "") => `${family} ${name}`;
 
 /** Die Seitenvorlage, die ein Absatz mit dieser Formatvorlage beginnt, auch von ihren Eltern. */
-const pageOf = (styles: Styles, key: string, depth = 0): string | undefined => {
+export const pageOf = (styles: Styles, key: string, depth = 0): string | undefined => {
   const style = depth > MAX_DEPTH ? undefined : styles.get(key);
   return style?.page ?? (style && pageOf(styles, style.parent, depth + 1));
 };
@@ -35,13 +35,8 @@ const lastFrom = (nextOf: (page: string) => string, page: string, depth = 0): st
   return depth > MAX_DEPTH ? undefined : lastFrom(nextOf, next, depth + 1);
 };
 
-/**
- * Ob der Text zu einer Seitenvorlage zurückkehren kann, etwa hoch, quer, hoch. x2t macht daraus mehrere Abschnitte mit
- * derselben Kopf- und Fußzeile, auch nach einem bloßen Seitenumbruch. Wo genau, ist von hier nicht sicher zu sagen.
- * Nein heißt es deshalb nur, wenn der Text mit einer Vorlage beginnt, etwa der für die Titelseite, und dann bei der
- * bleibt, die am Ende auf sie folgt.
- */
-export const canReturnToPageStyle = (content: string, styles: string): boolean => {
+/** Die Formatvorlagen aus `styles.xml` und `content.xml`, nach `keyOf`. */
+export const stylesIn = (content: string, styles: string): Styles => {
   const styleOf = new Map<string, Style>();
   for (const xml of [styles, content])
     for (const [, attributes = ""] of xml.matchAll(STYLE)) {
@@ -51,6 +46,17 @@ export const canReturnToPageStyle = (content: string, styles: string): boolean =
         parent: keyOf(family, unquoted(parentName(attributes))),
       });
     }
+  return styleOf;
+};
+
+/**
+ * Ob der Text zu einer Seitenvorlage zurückkehren kann, etwa hoch, quer, hoch. x2t macht daraus mehrere Abschnitte mit
+ * derselben Kopf- und Fußzeile, auch nach einem bloßen Seitenumbruch. Wo genau, ist von hier nicht sicher zu sagen.
+ * Nein heißt es deshalb nur, wenn der Text mit einer Vorlage beginnt, etwa der für die Titelseite, und dann bei der
+ * bleibt, die am Ende auf sie folgt.
+ */
+export const canReturnToPageStyle = (content: string, styles: string): boolean => {
+  const styleOf = stylesIn(content, styles);
   const following = new Map(
     [...styles.matchAll(PAGE_STYLE)].map(([, attributes = ""]) => [
       unquoted(styleName(attributes)) ?? "",
