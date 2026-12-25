@@ -144,9 +144,9 @@ foreign text cursor only while you are in a text box yourself
 
 ## Losing the connection { #losing-the-connection }
 
-The channel reconnects on its own, with a growing pause of up to five seconds, 20 times in a row, so
-for some 90 seconds (`RECONNECT_ATTEMPTS` in `packages/editor-core/src/collab.ts`): an update
-of the server may take that long. Then it gives up, or at once if the relay closed the socket for good
+The channel reconnects on its own, with a growing pause of up to five seconds, 20 times in a row
+(`RECONNECT_ATTEMPTS` in `packages/editor-core/src/collab.ts`). The pauses add up to some 90 seconds, and
+the attempts themselves come on top: an update of the server may take that long. Then it gives up, or at once if the relay closed the socket for good
 (4401, 4403, 4404), and the document has to be reopened. If the rest cannot be saved
 then, the status line says to download a copy first: it is only in this tab. Opening a file gives up
 after three retries. While the connection is gone, the engine starts its `Disconnect` action and accepts no edits

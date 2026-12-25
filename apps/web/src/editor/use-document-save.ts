@@ -122,15 +122,17 @@ export const useDocumentSave = <S extends CoreState>(
     return stored;
   }, [attempt]);
 
-  // Ein Fehler aus der Zeit ohne Verbindung sagt nichts mehr: Der Editor ist zurück, und was noch zu
-  // speichern ist, speichert er gleich. Lehnt der Server wieder ab, steht es wieder da.
-  useEffect(() => {
-    if (connected && !ended) setFailure(null);
-  }, [connected, ended]);
-
   const ready = !readOnly && state.status === "ready" && (ended ? !tried : connected);
   const delay = autosaveDelay(state.session, state.document.modified);
   const wait = delay === null ? null : ended ? 0 : failure ? AUTOSAVE_DELAY.fallback : delay;
+  const allSaved = delay === null;
+
+  // Ein Fehler aus der Zeit ohne Verbindung sagt nichts mehr, wenn der Editor zurück ist: Was noch zu
+  // speichern ist, speichert er gleich, und lehnt der Server wieder ab, steht es wieder da. Ebenso, wenn
+  // er aufgibt und alles gespeichert ist: Sonst verdeckte der Fehler, dass nur neu laden hilft.
+  useEffect(() => {
+    if (ended ? allSaved : connected) setFailure(null);
+  }, [connected, ended, allSaved]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new change starts the wait again
   useEffect(() => {
