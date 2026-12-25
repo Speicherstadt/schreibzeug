@@ -43,7 +43,7 @@ const currentTable = (document: UndoDocument | null | undefined): Table | null =
   return document?.GetCurrentTable?.() ?? (isTable(onSlide) ? onSlide : null);
 };
 
-/** Die Tabelle, in der eine Auswahl von außerhalb anfängt oder aufhört. */
+/** Die Tabelle, in der eine Auswahl von außerhalb anfängt oder aufhört; eine in einem Inhaltssteuerelement nicht. */
 const reachedTable = (content: TextContent | null | undefined): Table | null => {
   if (!content?.Selection?.Use) return null;
   const { StartPos, EndPos } = content.Selection;

@@ -386,7 +386,9 @@ gone now, as after inserting a column in a text or on a slide, it can throw: `Se
 (`word/Editor/Table.js`) takes the column's number for a row's, and the table may have fewer rows. It then
 keeps the request, and the next save takes back one more change. So `editor-core` drops a selection that reaches into
 a table before every such undo and clears the request even after an error. Whoever formats cells and undoes it
-has to select them again. If the cursor ends up in a cell that a vertically merged one covers, it moves to the
+has to select them again. One gap is left: if the table is inside a content control and the selection starts
+outside the table, the error still comes, and the person who undid sees the removed column until the table
+changes; no text is lost. If the cursor ends up in a cell that a vertically merged one covers, it moves to the
 visible one, or nobody would see what is typed next.
 
 ## When an engine fails { #when-an-engine-fails }
