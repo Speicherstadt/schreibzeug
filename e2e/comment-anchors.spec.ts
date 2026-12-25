@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
   collectErrors,
@@ -17,6 +17,7 @@ import {
 } from "./app";
 import { engineFrame } from "./engine-failure";
 import { solidPng } from "./png";
+import { test } from "./test";
 
 /**
  * Kommentare, neben denen kein Text steht (#423). Ohne Stelle im Text legt die Engine sie in
