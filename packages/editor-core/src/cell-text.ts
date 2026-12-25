@@ -10,20 +10,25 @@ export type CellTextEditor = {
  * Lässt Zeichen über U+FFFF heil, etwa Emojis und seltene chinesische Schriftzeichen (#539). `EnterText` macht
  * jedes einzeln mit `String.fromCharCode` zu Text und schneidet es dabei ab: Aus 😀 wurde ein unlesbares Zeichen,
  * aus 𠮷 ein tamilisches. Alles andere rechnet der Editor mit ganzen Codepoints; hier bekommt er sie.
+ *
+ * `_addChars` wird nur einmal ersetzt: Für „Rückgängig“ merkt sich der Editor die Methode selbst und überspringt
+ * den Schritt, wenn sie später eine andere ist (`_performAction`).
  */
 export const keepWholeCharacters = (editor: CellTextEditor): void => {
   const enterText = editor.EnterText.bind(editor);
   const addChars = editor._addChars.bind(editor);
+  /** Was `EnterText` gerade einfügt; erst danach kommt ein Vorschlag, und nur „Rückgängig“ nennt eine Stelle. */
+  const typed: number[] = [];
+  editor._addChars = (text, ...rest) => {
+    const code = rest.length === 0 ? typed.shift() : undefined;
+    return addChars(code === undefined ? text : String.fromCodePoint(code), ...rest);
+  };
   editor.EnterText = (codes) => {
-    const typed = [codes].flat();
-    editor._addChars = (text, ...rest) => {
-      const code = typed.shift();
-      return addChars(code === undefined ? text : String.fromCodePoint(code), ...rest);
-    };
+    typed.push(...[codes].flat());
     try {
       return enterText(codes);
     } finally {
-      editor._addChars = addChars;
+      typed.length = 0;
     }
   };
 };
