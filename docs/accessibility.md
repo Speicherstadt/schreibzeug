@@ -37,6 +37,12 @@ limits that are described below.
   ([#298](https://github.com/Speicherstadt/schreibzeug/issues/298)) or a comment's *Delete*; an entry chosen
   in the menu bar leads into the document with the keyboard, too. On a touch screen the document only gets
   the focus after Escape, because the on-screen keyboard would open.
+- **Menu entries of which only one holds**, such as the alignment, the zoom or how a list is sorted, are a named
+  group of `menuitemradio`; switches like bold are `menuitemcheckbox`, as
+  are superscript and subscript, which stand next to them (`src/ui/menu-choice.ts`).
+- **File pages** say that they load, that a folder or list is empty and how many files are uploading in one
+  `role="status"` line of the frame, which stays when the page changes (`src/files/page-status.tsx`); the search has
+  a line of its own.
 - **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
   up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
   the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
@@ -126,6 +132,9 @@ there, and again after a second try, but the field is marked as invalid only whe
 
 `e2e/trash.spec.ts`, `e2e/admin.spec.ts` and `e2e/account-delete.spec.ts` check the description and the focus of
 the questions, `e2e/sign-link.spec.ts` and `e2e/text.spec.ts` those of the two other dialogs.
+
+`e2e/announcements.spec.ts` checks that loading, an empty list and an upload are said in a line that is there
+before its text, and that the menu *View* of a PDF names its choices.
 
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
