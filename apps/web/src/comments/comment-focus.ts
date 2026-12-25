@@ -8,7 +8,13 @@ const isFromKeyboard = ({ detail }: MouseEvent) => detail === 0;
 /** Nur solange sie den Fokus hat, ist die Karte fokussierbar: Sonst bekäme sie ihn auch nach einem Klick auf den Text. */
 const focusCard = (card: HTMLElement) => {
   card.tabIndex = -1;
-  card.addEventListener("blur", () => card.removeAttribute("tabindex"), { once: true });
+  const release = () => {
+    // Nur das Fenster hat den Fokus verloren: Ohne `tabindex` stünde er danach nirgends.
+    if (document.activeElement === card) return;
+    card.removeAttribute("tabindex");
+    card.removeEventListener("blur", release);
+  };
+  card.addEventListener("blur", release);
   card.focus();
 };
 
