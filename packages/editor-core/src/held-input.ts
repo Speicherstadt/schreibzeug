@@ -388,6 +388,10 @@ export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null):
   // In die Leiste erst, wenn nichts mehr für die Zelle wartet: Sonst käme es an den Cursor, den der Klick dort setzt.
   const isOwnField = (target: EventTarget | null) =>
     target === bar ? !queue.hasWaiting() : target !== api.getFocusElement() && isField(target);
-  holdPresses(win, hasWaiting, runLater, isOwnField, () => rememberView(api));
+  holdPresses(win, hasWaiting, runLater, isOwnField, () => {
+    // Was danach getippt wird, gehört zur geklickten Zelle, nicht in den Zellbezug.
+    if (isField(win.document.activeElement)) api.getFocusElement().focus();
+    return rememberView(api);
+  });
   if (bar) holdFormulaBar(win, queue, bar, isLoadingText, api);
 };

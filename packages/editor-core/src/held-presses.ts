@@ -25,8 +25,8 @@ export const holdPresses = (
   later: (run: () => void) => void,
   /** Felder, die der Browser selbst bedient: Ein nachgereichter Klick setzte dort weder Fokus noch Cursor. */
   isOwnField: (target: EventTarget | null) => boolean,
-  /** Merkt sich die Ansicht, in der geklickt wird, und stellt sie für den nachgereichten Klick wieder her. */
-  rememberView: () => () => void,
+  /** Was beim Klick schon geschieht; das Ergebnis stellt für den nachgereichten die Ansicht von jetzt wieder her. */
+  onHeld: () => () => void,
 ): void => {
   const state: { down: PointerEvent | null; isHeld: boolean; replaying: boolean } = {
     down: null,
@@ -66,7 +66,7 @@ export const holdPresses = (
     stop(event);
     if (!isTapOrClick(down, event)) return;
     if (!hasWaiting()) return replay(down, event);
-    const showView = rememberView();
+    const showView = onHeld();
     later(() => {
       showView();
       replay(down, event);
