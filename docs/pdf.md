@@ -53,6 +53,8 @@ click selects the field to move it.
 
 The engine starts with the hand (`pdf/src/viewer.js` `onDocumentReady`), the toolbar with “select”; so
 `contentReady` sets “select” when a PDF opens, also when it is only shown and has no toolbar.
+While text is marked, the engine scrolls on when the mouse leaves the pages. After a double click it would keep doing
+so until the next single click; `src/pdf-autoscroll.ts` lets it scroll only while the mouse button is down.
 
 ## Signing { #signing }
 
