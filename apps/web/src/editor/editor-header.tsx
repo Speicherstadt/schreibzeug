@@ -239,7 +239,11 @@ export const EditorHeader = ({
       <Failure key={downloading.failure?.attempt}>{downloading.failure?.message}</Failure>
       <PastingNotice pasting={document.pasting} leaving={leaving} />
       {notice && (
-        <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
+        <p
+          role="status"
+          data-testid="editor-notice"
+          className="m-0 text-xs break-words text-[var(--muted-foreground)]"
+        >
           {notice}
         </p>
       )}
