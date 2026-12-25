@@ -1,0 +1,157 @@
+import { join } from "node:path";
+import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { collectErrors, expectEditorReady, openAs, openDocument, openOwnFolder, save, upload } from "./app";
+import { pagePoint } from "./pdf-page";
+
+/** Antworten von zwei Personen auf denselben Kommentar: Jede ändert nur ihre eigene (#511). */
+
+const insertComment = async (page: Page) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Kommentar" }).click();
+};
+
+const tool = (page: Page, name: string) =>
+  page.getByRole("toolbar", { name: "PDF-Werkzeuge" }).getByRole("button", { name, exact: true });
+
+type Editor = {
+  editor: string;
+  file: string;
+  /** Beginnt einen Kommentar. */
+  begin: (page: Page) => Promise<void>;
+  finish?: (page: Page) => Promise<void>;
+};
+
+const EDITORS: Editor[] = [
+  {
+    editor: "text document",
+    file: "hello.docx",
+    begin: async (page: Page) => {
+      await page.getByRole("button", { name: "Alles auswählen" }).click();
+      await insertComment(page);
+    },
+  },
+  { editor: "spreadsheet", file: "preise.xlsx", begin: insertComment },
+  { editor: "presentation", file: "vortrag.pptx", begin: insertComment },
+  { editor: "PDF", file: "formular.pdf", begin: (page: Page) => tool(page, "Notiz").click() },
+  {
+    editor: "PDF, on a text box,",
+    file: "formular.pdf",
+    begin: async (page: Page) => {
+      await tool(page, "Textfeld").click();
+      await tool(page, "Notiz").click();
+    },
+    // Ein Klick daneben schließt das Textfeld; solange es offen ist, geht nichts an die anderen.
+    finish: async (page: Page) => {
+      const beside = await pagePoint(page, 300, 300);
+      await page.mouse.click(beside.x, beside.y);
+    },
+  },
+];
+
+const card = (page: Page) => page.getByRole("complementary").getByRole("article");
+const texts = (page: Page) => card(page).locator("p");
+const openComments = (page: Page) => page.getByRole("button", { name: "Kommentare", exact: true }).click();
+
+const write = (page: Page, text: string) => card(page).getByRole("textbox", { name: "Antworten" }).fill(text);
+const send = (page: Page) => card(page).getByRole("button", { name: "Antworten", exact: true }).click();
+
+const answer = async (from: Page, text: string, other: Page) => {
+  await from.bringToFront();
+  await write(from, text);
+  await send(from);
+  for (const page of [from, other]) await expect(texts(page).last()).toHaveText(text);
+};
+
+/** Solange die Engine speichert oder auf eine Sperre wartet, übergeht sie „Rückgängig“ (word/Editor/Document.js Document_Undo). */
+const canUndo = async (page: Page) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  await expect
+    .poll(() =>
+      frame.evaluate(() => {
+        type Editing = { Get_GlobalLock?(): boolean };
+        const { editor } = (
+          window as unknown as {
+            Asc: {
+              editor: {
+                canSave: boolean;
+                WordControl?: { m_oLogicDocument?: { CollaborativeEditing?: Editing } };
+              };
+            };
+          }
+        ).Asc;
+        return (
+          editor.canSave && !editor.WordControl?.m_oLogicDocument?.CollaborativeEditing?.Get_GlobalLock?.()
+        );
+      }),
+    )
+    .toBe(true);
+};
+
+/** Anna und Ben haben dieselbe Datei offen, mit einem Kommentar „Frage“ von Anna. */
+const askTogether = async (
+  anna: Page,
+  browser: Browser,
+  testInfo: TestInfo,
+  { file, begin, finish }: Editor,
+) => {
+  const errors = collectErrors(anna);
+  await openOwnFolder(anna, testInfo);
+  await upload(anna, join(import.meta.dirname, "../test-files", file), file);
+  await openDocument(anna, file, errors);
+  const ben = await openAs(browser, anna.url(), testInfo);
+  await openComments(ben.page);
+  await anna.bringToFront();
+  await begin(anna);
+  await anna.getByRole("complementary").getByRole("textbox").fill("Frage");
+  await anna.getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await finish?.(anna);
+  for (const page of [anna, ben.page]) await expect(texts(page)).toHaveText(["Frage"]);
+
+  /** Beide sehen das, und es steht so auch in der Datei. */
+  const expectForAll = async (thread: string[]) => {
+    for (const page of [anna, ben.page]) await expect(texts(page)).toHaveText(thread);
+    await anna.bringToFront();
+    await save(anna);
+    const url = anna.url();
+    for (const page of [anna, ben.page]) await page.goto("/");
+    await anna.goto(url);
+    await expectEditorReady(anna, errors);
+    await openComments(anna);
+    await expect(texts(anna)).toHaveText(thread);
+    expect([...errors, ...ben.errors].filter((line) => line.includes("[engine]"))).toEqual([]);
+  };
+  return { ben: ben.page, expectForAll };
+};
+
+for (const editor of EDITORS) {
+  test(`undoing an answer in a ${editor.editor} leaves the later one of someone else`, async ({
+    page: anna,
+    browser,
+  }, testInfo) => {
+    const { ben, expectForAll } = await askTogether(anna, browser, testInfo, editor);
+    await answer(anna, "Von Anna", ben);
+    await answer(ben, "Von Ben", anna);
+
+    await anna.bringToFront();
+    await canUndo(anna);
+    await anna.getByRole("button", { name: "Rückgängig" }).click();
+    for (const page of [anna, ben]) await expect(texts(page)).toHaveText(["Frage", "Von Ben"]);
+    await expectForAll(["Frage", "Von Ben"]);
+  });
+
+  test(`two answers at the same moment in a ${editor.editor} both stay`, async ({
+    page: anna,
+    browser,
+  }, testInfo) => {
+    const { ben, expectForAll } = await askTogether(anna, browser, testInfo, editor);
+    await write(anna, "Von Anna");
+    await write(ben, "Von Ben");
+    await Promise.all([send(anna), send(ben)]);
+    for (const page of [anna, ben]) {
+      await expect(card(page)).toContainText("Von Anna");
+      await expect(card(page)).toContainText("Von Ben");
+    }
+    await expectForAll(await texts(anna).allTextContents());
+  });
+}
