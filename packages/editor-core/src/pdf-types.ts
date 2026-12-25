@@ -10,7 +10,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
-import type { PdfContentsChange } from "./pdf-contents";
+import type { PdfContentsChange, PdfTextBox } from "./pdf-contents";
 import type { FittingZoom, ResizeApi } from "./pdf-zoom";
 
 /**
@@ -383,6 +383,7 @@ export interface PdfWindow extends EngineWindow {
     TEXT_ANNOT_STATE_MODEL: { Marked: number; Review: number };
     /** pdf/src/annotations/text.js: Notiz und Antwort; ohne Text meldet sie nichts. */
     CAnnotationText: { prototype: PdfNote & { GetAscCommentData(): EngineCommentData | undefined } };
+    CAnnotationFreeText: { prototype: PdfTextBox };
     CPDFDoc: {
       prototype: {
         /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */

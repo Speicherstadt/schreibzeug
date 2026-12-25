@@ -11,6 +11,15 @@ export interface PdfContentsChange {
   private_SetValue(value: string | undefined): void;
 }
 
+/** pdf/src/annotations/freeText.js `CAnnotationFreeText` */
+export interface PdfTextBox {
+  GetContents(): string | undefined;
+  /** Der Text zum Tippen (word/Editor/DocumentContent.js). */
+  GetDocContent(): { GetSelectedText(clear: boolean, options: { ParaSeparator: string }): string };
+  /** Verlässt das Textfeld und trägt ein, was darin steht. */
+  Blur(): void;
+}
+
 /**
  * Der Text einer Anmerkung beim Rückgängig, beim Wiederholen und bei den anderen; die Engine setzt ihn dort
  * auf einem eigenen Weg (pdf/src/history/annotsChanges.js CChangesPDFAnnotContents) mit zwei Lücken:
@@ -32,5 +41,34 @@ export const completeContents = (win: PdfWindow, api: Pick<PdfEngineApi, "getPDF
     setValue.call(this, value);
     if (!annotation.IsUseContentAsComment()) annotation._contents = value;
     else if (wasEmpty && value) api.getPDFDoc().CheckComment(annotation);
+  };
+};
+
+/** Zeilenumbrüche, wie sie Programme in den Text einer Anmerkung schreiben. */
+const withSameBreaks = (text: string | undefined) => text?.replace(/\r\n|\n/g, "\r");
+
+/**
+ * Lässt die Engine die Zeilen eines Textfelds in `Contents` trennen, mit CR wie in `RC`. Verlässt man es,
+ * liest sie den Text ohne Umbrüche (pdf/src/annotations/freeText.js Blur): Aus zwei Zeilen wurde ein Wort,
+ * auch in Dateien aus anderen Programmen. Trennt so eine Datei anders, bleibt es dabei, solange der Text
+ * derselbe ist; sonst wäre schon das Verlassen eine Änderung.
+ */
+export const keepLines = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
+  const textBox = AscPDF.CAnnotationFreeText.prototype;
+  const blur = textBox.Blur;
+  textBox.Blur = function () {
+    const content = this.GetDocContent();
+    const read = content.GetSelectedText;
+    content.GetSelectedText = (clear, options) => {
+      // Auch hinter dem letzten Absatz steht einer.
+      const text = read.call(content, clear, { ...options, ParaSeparator: "\r" }).replace(/\r$/, "");
+      const before = this.GetContents();
+      return before !== undefined && withSameBreaks(before) === text ? before : text;
+    };
+    try {
+      blur.call(this);
+    } finally {
+      content.GetSelectedText = read;
+    }
   };
 };

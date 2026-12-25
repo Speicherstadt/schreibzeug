@@ -13,7 +13,7 @@ import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
-import { completeContents } from "./pdf-contents";
+import { completeContents, keepLines } from "./pdf-contents";
 import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
@@ -287,6 +287,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       readForeignReplies(win);
       reportOpenNotes(win);
       completeContents(win, api);
+      keepLines(win);
     });
   },
   initialState: initialPdfState,
