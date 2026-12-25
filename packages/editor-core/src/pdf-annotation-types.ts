@@ -1,4 +1,5 @@
 import type { PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
+import type { PdfPlaced } from "./pdf-place-types";
 
 /** pdf/src/annotations/base.js and ink.js: the calls an ink signature needs (pdf-signature.ts). */
 export interface PdfAnnotation {
@@ -15,9 +16,10 @@ export interface PdfAnnotation {
  * ist (pdf/src/annotations/freeText.js); Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js),
  * Notizen keine.
  */
-export interface PdfClickedAnnotation {
+export interface PdfClickedAnnotation extends PdfPlaced {
   IsTextMarkup(): boolean;
   IsFreeText(): boolean;
+  IsLink(): boolean;
   IsInTextBox?(): boolean;
   GetContents(): string | undefined;
 }

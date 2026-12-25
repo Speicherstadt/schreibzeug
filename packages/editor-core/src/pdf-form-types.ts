@@ -1,7 +1,9 @@
+import type { PdfPlaced } from "./pdf-place-types";
+
 /** Was Formularfelder im PDF-Editor brauchen, von Hand getippt wie pdf-types.ts. */
 
 /** Das Formularfeld, in das geklickt wurde oder in das man mit Tab kam. */
-export interface PdfOpenForm {
+export interface PdfOpenForm extends PdfPlaced {
   IsInForm(): boolean;
   GetType(): number;
   IsPassword?(): boolean;

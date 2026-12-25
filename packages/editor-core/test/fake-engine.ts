@@ -547,6 +547,7 @@ export const createFakeEngine = (): FakeEngine => {
     AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, CTable: { prototype: {} } },
     AscCommon: {
       offlineMode: "_offline_",
+      AscBrowser: { retinaPixelRatio: 1 },
       align_Right: 0,
       align_Left: 1,
       align_Center: 2,
