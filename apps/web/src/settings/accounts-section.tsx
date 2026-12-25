@@ -7,11 +7,14 @@ import { useSignOut } from "../account/use-sign-out";
 import { accountKeys } from "../api/accounts";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
+import { mayHaveWorked, sentOnline } from "../api/lost";
 import { formatDayTime } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { CopyLine } from "../ui/copy-line";
+import { Failure } from "../ui/failure";
+import { StaleList } from "../ui/stale-list";
 import { type AccountAction, AccountRow } from "./account-row";
 import { DeleteAccountDialog, type DeletePlan, planFor, useDeleteAccount } from "./delete-account-dialog";
 
@@ -105,22 +108,26 @@ const useFocusKept = (section: RefObject<HTMLElement | null>) => {
   };
 };
 
-const Failure = ({ text }: { text: string | undefined }) =>
-  text && (
-    <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-      {text}
-    </p>
-  );
+/** Welche Aktion an welchem Konto scheiterte, und was darüber zu sagen ist. */
+const failureOfRun = (run: { variables: Chosen; error: Error; context: boolean | undefined }) => {
+  const { id, name } = run.variables.entry;
+  const text = mayHaveWorked(run)
+    ? m.accounts_section_unsure({ name })
+    : m.accounts_section_failed({ name, reason: messageOf(run.error) });
+  return { id, text };
+};
 
 const AccountList = ({
   list,
   me,
   busy,
+  failureOf,
   act,
 }: {
   list: ManagedAccount[];
   me: string;
   busy: boolean;
+  failureOf: (entry: ManagedAccount) => string | null;
   act: (entry: ManagedAccount, action: AccountAction) => void;
 }) => (
   <ul className="m-0 flex list-none flex-col p-0">
@@ -130,7 +137,7 @@ const AccountList = ({
         <AccountRow
           key={entry.id}
           entry={entry}
-          state={{ self: entry.id === me, lastAdmin, busy }}
+          state={{ self: entry.id === me, lastAdmin, busy, failure: failureOf(entry) }}
           act={(action) => act(entry, action)}
         />
       );
@@ -165,7 +172,10 @@ export const AccountsSection = () => {
       if (action.kind === "role") return accounts.setRole(entry.id, action.admin ? "admin" : "user");
       setLink({ name: entry.name, email: entry.email, link: await accounts.resetLink(entry.id) });
     },
-    onMutate: () => setSaid(""),
+    onMutate: () => {
+      setSaid("");
+      return sentOnline();
+    },
     onSuccess: (_value, chosen) => setSaid(doneText(chosen)),
     onSettled: refresh,
   });
@@ -187,6 +197,7 @@ export const AccountsSection = () => {
   const act = (entry: ManagedAccount, action: AccountAction) => {
     if (action.kind === "delete") {
       remove.forget();
+      run.reset();
       setSaid("");
       return setDeleting(planFor(entry));
     }
@@ -194,6 +205,8 @@ export const AccountsSection = () => {
     if (confirmationOf(chosen, entry.id === me.id)) setAsking(chosen);
     else run.mutate(chosen);
   };
+  const failure = run.isError ? failureOfRun(run) : null;
+  const inList = list.data?.some(({ id }) => id === failure?.id);
   return (
     <section
       ref={section}
@@ -211,16 +224,33 @@ export const AccountsSection = () => {
       <p role="status" className="m-0 break-words text-sm">
         {said}
       </p>
-      <Failure text={run.error ? messageOf(run.error) : undefined} />
-      <Failure text={list.error ? messageOf(list.error) : undefined} />
+      {/* Sonst in der Zeile des Kontos; hat es inzwischen jemand gelöscht, gibt es die nicht mehr. */}
+      {failure && !inList && (
+        <Failure within={section} className="[overflow-wrap:anywhere]">
+          {failure.text}
+        </Failure>
+      )}
+      {/* Nicht `Failure`: Das Laden hat niemand ausgelöst, die Seite soll dafür nicht springen. */}
+      {list.isError && !list.data && (
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
+          {messageOf(list.error)}
+        </p>
+      )}
+      <StaleList query={list} />
       {/* Solange der Dialog offen ist, steht der Fehler darin. */}
-      <Failure text={deleting ? undefined : remove.failure} />
+      {!deleting && remove.failure && <Failure>{remove.failure}</Failure>}
       {link && <LinkBox name={link.name} link={link.link} onClose={() => closeLink(link.email)} />}
       {list.isPending && (
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_loading()}</p>
       )}
       {list.data && (
-        <AccountList list={list.data} me={me.id} busy={run.isPending || remove.isPending} act={act} />
+        <AccountList
+          list={list.data}
+          me={me.id}
+          busy={run.isPending || remove.isPending}
+          failureOf={({ id }) => (id === failure?.id ? failure.text : null)}
+          act={act}
+        />
       )}
       <ConfirmDialog
         asked={asking && confirmationOf(asking, asking.entry.id === me.id)}

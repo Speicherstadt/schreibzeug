@@ -143,7 +143,7 @@ export const WordView = ({
       <EditorHeader
         name={name}
         format="docx"
-        document={documentStatusOf(state)}
+        document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
         ready={editor !== null}
@@ -202,8 +202,7 @@ export const WordView = ({
       )}
       {chrome.menuAt && (
         <ContextMenu
-          x={chrome.menuAt.x}
-          y={chrome.menuAt.y}
+          at={chrome.menuAt}
           label={m.word_view_context_menu()}
           groups={wordContextMenu(context)}
           onClose={chrome.closeMenu}

@@ -27,8 +27,9 @@ const searching = ({
   replaced?: number;
   calls?: string[];
 }) => ({
-  find: (query: { text: string }) => {
-    calls.push(`find ${query.text}`);
+  find: () => matches,
+  count: (query: { text: string }) => {
+    calls.push(`count ${query.text}`);
     return matches;
   },
   replace: () => false,
@@ -37,7 +38,7 @@ const searching = ({
     calls.push(`replaceAll ${replacement}`);
     return replaced;
   },
-  notReplaceable: (replacement: string) => (replacement.includes("^#") ? "^#" : null),
+  isWaiting: () => false,
   end: () => calls.push("end"),
 });
 
@@ -65,7 +66,7 @@ describe("jobs for the open editor", () => {
       ok: true,
       text: "2-mal ersetzt.",
     });
-    expect(calls).toEqual(["find Alt", "replaceAll Neu", "end"]);
+    expect(calls).toEqual(["count Alt", "replaceAll Neu", "end"]);
     expect(builder.scripts).toEqual([]);
     expect(
       (await runAgentCommand({ runBuilder: builder.run, search: search(0) }, "word", command)).text,
@@ -163,11 +164,11 @@ describe("jobs for the open editor", () => {
   });
 
   it("counts what was replaced, not what was found", async () => {
-    const replace = (matches: number, replaced: number, text = "Neu") =>
+    const replace = (matches: number, replaced: number) =>
       runAgentCommand(
         { runBuilder: answering(undefined).run, search: searching({ matches, replaced }) },
         "word",
-        { type: "replaceText", search: "Alt", replace: text, matchCase: true },
+        { type: "replaceText", search: "Alt", replace: "Neu", matchCase: true },
       );
     expect(await replace(3, 2)).toMatchObject({
       ok: true,
@@ -177,7 +178,6 @@ describe("jobs for the open editor", () => {
       ok: false,
       text: expect.stringContaining("nichts geändert"),
     });
-    expect(await replace(3, 3, "a^#b")).toMatchObject({ ok: false, text: expect.stringContaining("„^#“") });
   });
 
   it.each(["ZZZ1", "XFE5", "A0", "A9999999"])("refuses %s, which no sheet has", async (range) => {
@@ -238,18 +238,31 @@ describe("jobs for the open editor", () => {
   });
 
   it.each([
-    ["^p", false],
-    ["Ende.^p", false],
-    ["^^p", true],
-    ["^t", true],
-  ])("searches for %s: %s, since no text can take the place of a paragraph's end", async (search, ok) => {
+    ["^p", "^^p"],
+    ["Ende.^p", "Ende.^^p"],
+    ["^^p", "^^^^p"],
+    ["2^", "2^^"],
+    ["Name:\t^t", "Name:^t^^t"],
+    ["a\nb\r\nc\rd", "a^lb^lc^ld"],
+  ])("takes %j as it is written, not as a sign of the engine", async (written, forEngine) => {
     const calls: string[] = [];
-    const answer = await runAgentCommand(
-      { runBuilder: answering(undefined).run, search: searching({ matches: 1, calls }) },
-      "word",
-      { type: "replaceText", search, replace: "x", matchCase: true },
-    );
-    expect(answer.ok, answer.text).toBe(ok);
-    expect(calls.length > 0).toBe(ok);
+    const replace = (search: string, text: string, matches: number) =>
+      runAgentCommand(
+        { runBuilder: answering(undefined).run, search: searching({ matches, calls }) },
+        "word",
+        { type: "replaceText", search, replace: text, matchCase: true },
+      );
+    expect(await replace(written, "x", 1)).toMatchObject({ ok: true });
+    expect(await replace("x", written, 1)).toMatchObject({ ok: true });
+    expect(calls).toEqual([
+      `count ${forEngine}`,
+      "replaceAll x",
+      "end",
+      "count x",
+      `replaceAll ${forEngine}`,
+      "end",
+    ]);
+    // Die Antwort nennt den Text des Assistenten.
+    expect((await replace(written, "x", 0)).text).toContain(`„${written}“ kommt im Dokument nicht vor`);
   });
 });
