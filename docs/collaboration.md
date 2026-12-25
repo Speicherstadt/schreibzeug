@@ -195,8 +195,8 @@ what is typed then:
   few milliseconds, but the first time it loads four font files of 18 MB in total, and again whenever
   someone picks a font not loaded yet.
 - **While it loads a font for a character typed**, such as the first „ or €
-  (`common/text_input2.js` `checkTextInput`). That happens to one person alone, too: every file is edited in a
-  session.
+  (`common/text_input2.js` `checkTextInput`). That happens to one person alone, too: every text
+  document and presentation is edited in a session.
 - **While it waits for a lock from the relay**, for example after Enter or “Bold”
   (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`): it holds its global lock until the answer,
   even if others' changes arrive in between.
