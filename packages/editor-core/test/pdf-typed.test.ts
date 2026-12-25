@@ -16,6 +16,9 @@ const typingInto = ({
   const steps: string[] = [];
   class Field {
     text = "Anna";
+    /** Was die Engine zuletzt als Text gesetzt hat; Getipptes steht nur im Inhalt (pdf/src/forms/text.js). */
+    _displayValue = "";
+    _useDisplayValue = !needsCommit;
     value = "";
     needCommit = needsCommit;
     cursor = 0;
@@ -105,6 +108,16 @@ describe("keepTyped", () => {
     // Danach setzt die Engine Text wieder selbst, etwa nach Escape.
     field.UpdateDisplayValue?.("Ben");
     expect(field.text).toBe("Ben");
+  });
+
+  it("gives undo after leaving the other person's text, but only where something has been typed", () => {
+    const typed = typingInto();
+    typed.receive();
+    expect(typed.field._displayValue).toBe("Ben");
+    // Sonst hielte die Engine den fremden Wert schon für gezeigt.
+    const open = typingInto({ needsCommit: false, hasSteps: false });
+    open.receive();
+    expect(open.field._displayValue).toBe("");
   });
 
   it("does not close the open field because of what someone else chooses or removes", () => {

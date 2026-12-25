@@ -183,6 +183,28 @@ test("undo and Escape lead to what the other person wrote, and the file has it t
   expect(errors()).toEqual([]);
 });
 
+for (const { kind, field, value } of [
+  { kind: "a text field", field: TEXT, value: "Ben" },
+  { kind: "a combo box", field: COMBO, value: "Blau" },
+])
+  test(`undo after leaving ${kind} shows everyone what the other person wrote`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { ben, errors } = await openTogether(page, browser, testInfo);
+    await openField(page, field);
+    await typeIntoField(page, field.name, "Anna");
+    await fillIn(ben, field, value);
+    await save(ben);
+    await page.waitForTimeout(1_000);
+    await click(page, EMPTY);
+    for (const who of [page, ben]) await expectText(who, field, "Anna");
+    // Der Wert war danach wieder der fremde, der gezeigte Text aber der von davor, hier also leer.
+    await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+    for (const who of [page, ben]) await expectText(who, field, value);
+    expect(errors()).toEqual([]);
+  });
+
 test("an option someone else chooses waits until the typing is undone or taken over", async ({
   page,
   browser,
