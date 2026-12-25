@@ -67,7 +67,7 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | `auth` with `sessionId` | a reconnection, see below. |
 | `isSaveLock` | `saveLock: false`: the engine may send. |
 | `saveChanges` | to the others `saveChanges` with the new changes; to the sender `unSaveLock` (or `savePartChanges` for part of a longer save). `deleteIndex` cuts the log there first: the engine takes back changes it has already sent, after an undo, or sends them again after a reconnect. The others first get a `saveChanges` without changes and with the shorter length, because a viewer's engine takes back only after it has added the changes of a message (`common/docscoapi.js` `_updateChanges`). See [Undo after a save](#undo-after-a-save). |
-| `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text grants everything, spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
+| `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text refuses nothing, but a block keeps its holder, and the engine of anyone else reads that as a refusal (`common/docscoapi.js` `_onGetLock`); spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
 | `unLockDocument` | cuts the log at `deleteIndex` (an undo not sent yet when someone else joins); with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
 | `cursor` | the cursor to the others. |
 | (the upload of a save, a cut of the log) | `schreibzeug:saved` with the index the newest saved version holds, to everyone; see [Saving](#saving). |
@@ -137,6 +137,19 @@ Presentations have no name labels: the presentation engine keeps no position for
 label (its `Update_ForeignCursorPosition` does not call `Add_ForeignCursorXY`), and it shows a
 foreign text cursor only while you are in a text box yourself
 (`common/Drawings/CommonController.js` `drawingsUpdateForeignCursor`).
+
+## Comments { #comments }
+
+The engine sends a comment whole, answers included, as it was before a change and after it, and puts the new state
+in. So of two answers written at the same moment one was lost, and undoing an answer took the later ones of others
+with it. `src/comment-changes.ts` (`packages/editor-core`) applies only the difference between the two states to the
+comment as it is now, in all four editors, for changes of others as well as for undo. It recognises an answer by its
+ID in a PDF, elsewhere by person and text, and puts answers in the order of their time.
+
+Two more things got in the way: the engine drops someone else's change to a comment while an own one is not sent yet
+(`common/CollaborativeEditingBase.js` `private_AddOverallChange`), and refuses or takes back, without a word, a change
+to a comment whose lock someone else holds. Both are off for changes to comments. Adding and removing one works as
+before.
 
 ## Losing the connection { #losing-the-connection }
 
