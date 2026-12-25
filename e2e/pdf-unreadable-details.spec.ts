@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { PDFArray, type PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
   openAs,
@@ -34,13 +34,17 @@ const pdfWith = async (annotation: Record<string, unknown>) => {
   return pdf.save();
 };
 
+/** Die zweite Anmerkung, wie sie in der Datei steht. */
+const annotationIn = async (file: Uint8Array) => {
+  const pdf = await PDFDocument.load(file);
+  return pdf.getPage(0).node.lookup(PDFName.of("Annots"), PDFArray).lookup(1, PDFDict);
+};
+
 /** Was in der zweiten Anmerkung unter diesem Schlüssel steht; Text ohne seine Kodierung. */
 const detailIn = async (file: Uint8Array, keys: string[]) => {
-  const pdf = await PDFDocument.load(file);
-  const annotations = pdf.getPage(0).node.lookup(PDFName.of("Annots"), PDFArray);
   const found = keys.reduce<unknown>(
     (dict, key) => (dict as PDFDict).lookup(PDFName.of(key)),
-    annotations.lookup(1),
+    await annotationIn(file),
   );
   return found instanceof PDFString || found instanceof PDFHexString ? found.decodeText() : String(found);
 };
@@ -57,6 +61,16 @@ const openForeign = async (page: Page, testInfo: TestInfo, pdf: Uint8Array) => {
   await openDocument(page, "fremd.pdf", errors);
   await page.getByRole("button", { name: "Kommentare", exact: true }).click();
   return () => errors.filter((line) => line.includes("[engine]"));
+};
+
+/** Eine neue Notiz, damit es etwas zu speichern gibt. */
+const addNote = async (page: Page) => {
+  await page
+    .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+    .getByRole("button", { name: "Notiz", exact: true })
+    .click();
+  await page.getByLabel("Notiz zur Seite").fill("Neu");
+  await page.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
 };
 
 /** Ein Stempel ohne Aussehen, den die Engine beim Lesen nachzeichnen will. */
@@ -94,12 +108,7 @@ for (const { name, annotation, detail } of [
     const engineErrors = await openForeign(page, testInfo, original);
     await expect(cards(page).locator("p")).toHaveText(["Davor", "Dazwischen", "Danach"]);
 
-    await page
-      .getByRole("toolbar", { name: "PDF-Werkzeuge" })
-      .getByRole("button", { name: "Notiz", exact: true })
-      .click();
-    await page.getByLabel("Notiz zur Seite").fill("Neu");
-    await page.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
+    await addNote(page);
     await save(page);
     const saved = await storedDocx(page, openFileId(page));
     expect(await detailIn(saved, detail)).toBe(await detailIn(original, detail));
@@ -120,5 +129,26 @@ test("an answer reaches the others although the engine could not load its stamps
   await after(page).getByRole("textbox").fill("Antwort von Anna");
   await after(page).getByRole("button", { name: "Antworten", exact: true }).click();
   await expect(after(ben.page)).toContainText("Antwort von Anna");
+  expect(engineErrors()).toEqual([]);
+});
+
+test("a stamp the engine could not draw is not saved as an empty one", async ({ page }, testInfo) => {
+  // So schreibt die Engine einen Stempel beim Kopieren: ohne Aussehen, der Platz steht in OMetadata
+  // (pdf/src/annotations/base.js WriteToBinaryBase). Mit einem leeren Aussehen zeichnete ihn niemand mehr.
+  await page.route("**/annotations/stamps/**", (route) => route.abort());
+  const inRect = [72, 142, 72, 82, 240, 82, 240, 142];
+  const engineErrors = await openForeign(
+    page,
+    testInfo,
+    await pdfWith({
+      ...stampNamed("SB_Draft"),
+      OMetadata: PDFString.of(JSON.stringify({ isOO: true, InRect: inRect })),
+    }),
+  );
+  await addNote(page);
+  await save(page);
+  const stamp = await annotationIn(await storedDocx(page, openFileId(page)));
+  expect(stamp.has(PDFName.of("AP"))).toBe(false);
+  expect(String(stamp.lookup(PDFName.of("Rect")))).toBe("[ 72 700 240 760 ]");
   expect(engineErrors()).toEqual([]);
 });
