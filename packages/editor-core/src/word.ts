@@ -122,7 +122,8 @@ const commentsFor = (
   );
   return {
     ...commands,
-    add: (text) => addAtPlace(api.WordControl.m_oLogicDocument, () => commands.add(text)),
+    add: (text) =>
+      addAtPlace(api.WordControl.m_oLogicDocument, win.AscCommon.ParaComment, () => commands.add(text)),
   };
 };
 

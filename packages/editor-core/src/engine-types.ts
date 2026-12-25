@@ -1,4 +1,4 @@
-import type { CommentDocument } from "./comment-place";
+import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
@@ -514,7 +514,10 @@ export interface WordWindow extends EngineWindow {
   /** word/Editor/Paragraph/ComplexFields/types.js */
   AscWord: { fieldtype_MERGEFIELD: number };
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
-  AscCommon: EngineWindow["AscCommon"] & { CMobileDelegateEditor?: MobileScrollDelegate };
+  AscCommon: EngineWindow["AscCommon"] & {
+    CMobileDelegateEditor?: MobileScrollDelegate;
+    ParaComment: CommentMarkConstructor;
+  };
 }
 
 /** A field of the document (word/Editor/Field.js `ParaField`). */
