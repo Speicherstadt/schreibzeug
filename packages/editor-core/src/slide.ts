@@ -12,12 +12,14 @@ import {
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, SlideEngineApi, SlideEventArgs, SlideWindow } from "./engine-types";
 import { textEvents } from "./events";
+import { holdInput } from "./held-input";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
 import { createSearchCommands, type SearchCommands } from "./search";
 import { restSlideShortcuts } from "./shortcuts";
 import { createDesignCommands, type DesignCommands, readThemes, readTransition } from "./slide-design";
 import { createSlideShow, hideShowElement, SLIDE_SHOW_ELEMENT, type SlideShow } from "./slide-show";
 import { initialSlideState, reduceSlideState, type SlideEvent, type SlideState } from "./slide-state";
+import { skipThumbnailsWithoutRoom } from "./slide-thumbnails";
 import { limitSpellLanguages, type SpellingCommands, useDedicatedSpellWorker } from "./spelling";
 import type { ListKind } from "./state";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
@@ -198,7 +200,7 @@ const slideBinding: EditorBinding<
           presentation.Document_UpdateSelectionState();
         },
       ),
-      view: createViewCommands(api),
+      view: createViewCommands(api, win),
       search: createSearchCommands(
         api,
         () => new win.AscCommon.CSearchSettings(),
@@ -221,8 +223,10 @@ const slideBinding: EditorBinding<
   },
   // web-apps presentationeditor/mobile Main.jsx onDocumentContentReady; spell checking as in the
   // text editor (spelling.ts).
-  contentReady: (api, win, { spellCheck, phone }) => {
+  contentReady: (api, win, { shared, spellCheck, phone }) => {
     restSlideShortcuts(api, win.Asc);
+    if (shared) holdInput(win, api);
+    if (api.WordControl.Thumbnails) skipThumbnailsWithoutRoom(api.WordControl.Thumbnails);
     api.SetDrawingFreeze(false);
     smoothTouchScrolling(win, { loop: api.WordControl.paintMessageLoop });
     api.asc_setSpellCheck(spellCheck);
