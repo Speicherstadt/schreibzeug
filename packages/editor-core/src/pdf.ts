@@ -15,6 +15,7 @@ import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
 import { reportOpenNotes } from "./pdf-notes";
 import { readForeignReplies } from "./pdf-replies";
+import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -336,6 +337,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
+    skipBoundsWithoutPlace(api.getPDFDoc().GetController());
   },
   resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),

@@ -75,6 +75,8 @@ export interface PdfAnnotationInfo {
   RefTo?: number | undefined;
   /** `TEXT_ANNOT_STATE_MODEL` */
   StateModel?: number;
+  /** Was die Engine beim Speichern zu ihren eigenen Anmerkungen ablegt (`OMetadata`), als JSON. */
+  meta?: string | undefined;
 }
 
 /** Millisekunden seit 1970, auch als Text, oder ein Datum, wie es in der Datei steht („D:2026…“). */
@@ -82,8 +84,6 @@ export type PdfNoteTime = string | number | undefined;
 
 /** pdf/src/annotations/text.js, base.js: die Datumsangaben einer Notiz oder Antwort. */
 export interface PdfNote {
-  /** Ohne Text meldet sie nichts. */
-  GetAscCommentData(): EngineCommentData | undefined;
   SetCreationDate(time: PdfNoteTime): void;
   SetModDate(time: PdfNoteTime): void;
   /** Mit `true` so, wie es in die Datei kommt. */
@@ -123,9 +123,22 @@ export interface PdfFile {
   ): HTMLCanvasElement | null;
 }
 
+/** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
+export interface PdfSelection {
+  /**
+   * `IsForm` haben Felder, Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
+   * drawings/drawingPrototype.js); `transform` ist die Lage auf der Seite, nicht jedes Objekt hat eine
+   * (pdf-selection.ts).
+   */
+  selectedObjects: Array<{ IsForm(): boolean; transform?: object }>;
+  /** Der Rahmen um die Auswahl; mit `true` auch, während in einem Objekt getippt wird. */
+  getSelectedObjectsBounds: (inText?: boolean) => object | null;
+}
+
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
   Viewer: PdfViewer;
+  GetController(): PdfSelection;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
    * es ausgefüllt wird (pdf/src/forms/base/base.js).
@@ -154,12 +167,6 @@ export interface PdfDocument {
   MergePagesBinary(position: number, pdf: Uint8Array): void;
   /** These pages, from 0, as a PDF of their own with the changes made to them; base64 unless false. */
   GetPagesBinary(pages: number[], base64: false): Uint8Array;
-  /**
-   * Was auf den Seiten ausgewählt ist (pdf/src/GraphicObjects.js); `IsForm` haben Felder,
-   * Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
-   * drawings/drawingPrototype.js).
-   */
-  GetController(): { selectedObjects: Array<{ IsForm(): boolean }> };
 }
 
 /** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
@@ -281,8 +288,8 @@ export interface PdfWindow extends EngineWindow {
     ParsePDFDate(date: string | undefined): { getTime(): number | undefined } | null;
     /** pdf/src/annotations/text.js: der Prüfstatus einer Notiz, in der Datei selbst eine Antwort. */
     TEXT_ANNOT_STATE_MODEL: { Marked: number; Review: number };
-    /** pdf/src/annotations/text.js: Notiz und Antwort. */
-    CAnnotationText: { prototype: PdfNote };
+    /** pdf/src/annotations/text.js: Notiz und Antwort; ohne Text meldet sie nichts. */
+    CAnnotationText: { prototype: PdfNote & { GetAscCommentData(): EngineCommentData | undefined } };
     CPDFDoc: {
       prototype: {
         /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */

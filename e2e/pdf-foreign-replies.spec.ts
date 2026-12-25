@@ -263,3 +263,36 @@ test("keeps the replies at a note with a state of its own and hides a mark witho
   await expect(thread(page, "Frage")).toHaveText(["Erledigt", "Frage", "Antwort"]);
   expect(problems()).toEqual([]);
 });
+
+for (const how of ["opening", "appending"])
+  test(`lists all notes and new ones after ${how} a PDF with broken data of the engine`, async ({
+    page,
+  }, testInfo) => {
+    const broken = await pdfWith((add) => {
+      add(note("Notiz davor", 760, DATES));
+      add(note("Kaputte Notiz", 680, { ...DATES, OMetadata: PDFString.of("{kaputt") }));
+      add(note("Notiz danach", 600, DATES));
+    });
+    const first = how === "opening" ? broken : await pdfWith((add) => add(note("Schon da", 760, DATES)));
+    const { problems, fileId } = await openForeign(page, testInfo, first);
+    if (how === "appending") {
+      const path = testInfo.outputPath("kaputt.pdf");
+      await writeFile(path, broken);
+      await page.getByTestId("append-pdf-input").setInputFiles(path);
+      await expect(page.getByTestId("pdf-position")).toHaveText(/von 2$/);
+    }
+    await expect(cards(page).filter({ hasText: "Notiz danach" })).toHaveCount(1);
+    await addNote(page, "Neue Notiz");
+    await save(page);
+    const pdf = await PDFDocument.load(await storedDocx(page, fileId));
+    const annots = pdf.getPages().flatMap(({ node }) => node.Annots()?.asArray() ?? []);
+    const texts = annots.map((ref) =>
+      (
+        pdf.context.lookup(ref, PDFDict).lookup(PDFName.of("Contents")) as PDFString | undefined
+      )?.decodeText(),
+    );
+    expect(texts).toEqual(
+      expect.arrayContaining(["Notiz davor", "Kaputte Notiz", "Notiz danach", "Neue Notiz"]),
+    );
+    expect(problems()).toEqual([]);
+  });

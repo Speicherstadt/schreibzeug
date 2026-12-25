@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readForeignReplies } from "../src/pdf-replies";
 
-type Info = { type: number; AP: { i: number }; RefTo?: number; StateModel?: number };
+type Info = { type: number; AP: { i: number }; RefTo?: number; StateModel?: number; meta?: string };
 type Reply = { CreationDate?: string; LastModified?: string; Contents?: string; StateModel?: number };
 
 const TEXT = 0;
@@ -131,6 +131,20 @@ describe("the order of replies", () => {
       [2, undefined],
       [3, 2],
     ]);
+  });
+});
+
+describe("the engine's own data on an annotation", () => {
+  it("is left out when it is broken, so that reading goes on, and kept otherwise", () => {
+    const { AscPDF, read } = fakeEngine();
+    const meta = '{"isOO":true}';
+    const infos = ["{broken", meta, undefined].map((value, i) => ({
+      type: TEXT,
+      AP: { i },
+      ...(value && { meta: value }),
+    }));
+    new AscPDF.CPDFDoc().private_AddAnnotsByInfo(infos);
+    expect(read.map((info) => info.meta)).toEqual([undefined, meta, undefined]);
   });
 });
 
