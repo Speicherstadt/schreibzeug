@@ -17,11 +17,12 @@ const IMAGE_LOADING = 0;
 const SETTLE_LIMIT_MS = 30_000;
 
 /**
- * So lange danach wartet sie höchstens auf die Antwort zu den Sperren. Lehnt die Tabelle ein Einfügen ab,
- * etwa weil jemand in der Zelle schreibt, lässt sie `pasteStart` für immer stehen (cell/view/WorksheetView.js
- * `setSelectionInfo`).
+ * So lange danach gilt ein Einfügen höchstens noch: etwas länger, als die Engine auf die Antwort zu den
+ * Sperren wartet (common/docscoapi.js `errorTimeOut`, 10 s). Eine Grenze braucht es, weil die Tabelle
+ * `pasteStart` für immer stehen lässt, wenn sie ein Einfügen ablehnt, etwa weil jemand in der Zelle schreibt
+ * (cell/view/WorksheetView.js `setSelectionInfo`).
  */
-const PASTE_END_LIMIT_MS = 5_000;
+const PASTE_END_LIMIT_MS = 12_000;
 
 const until = async (holds: () => boolean, limitMs: number): Promise<void> => {
   const end = Date.now() + limitMs;
@@ -42,12 +43,18 @@ export const callEngine = (win: EngineWindow, call: () => void): void => {
 
 /**
  * Merkt sich, wie lange ein Einfügen dauert, und sagt es weiter. Mit der Antwort auf die Bilder ist es
- * nicht zu Ende: Die Engine lädt sie noch und fragt zu zweit nach den Sperren, bis dahin gilt
- * `pasteStart` (common/clipboard_base.js `Paste_Process_End`).
+ * nicht zu Ende: Die Engine lädt sie noch und fragt zu zweit nach den Sperren. Bis dahin gilt `pasteStart`
+ * (common/clipboard_base.js `Paste_Process_End`), beim Ziehen in Texte und beim Einfügen in Präsentationen
+ * nur ihre globale Sperre (word/Editor/CollaborativeEditing.js `OnEnd_CheckLock`).
  */
 export const trackPasting = ({ win, api }: Engine, tell: (pasting: boolean) => void) => {
   const running = new Set<object>();
-  const isPasted = () => !(api.isLongAction() || win.AscCommon.g_specialPasteHelper?.pasteStart === true);
+  const isPasted = () =>
+    !(
+      api.isLongAction() ||
+      win.AscCommon.g_specialPasteHelper?.pasteStart ||
+      win.AscCommon.CollaborativeEditing?.Get_GlobalLock?.()
+    );
   const isLoading = (url: string) => api.ImageLoader?.map_image_index[url]?.Status === IMAGE_LOADING;
   /**
    * Beginnt ein Einfügen; das Ergebnis aufgerufen, ist alles übergeben. `images` sind Bilder für

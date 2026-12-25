@@ -721,7 +721,8 @@ and the lock ends. The editor says why images are missing (`onImagesMissing`,
 `apps/web/src/editor/use-missing-images.ts`).
 
 Until then nothing pasted is in the document, and the engine takes no input. `src/pasting.ts` keeps this time
-in the store as `document.pasting`, until the engine has put everything in place:
+in the store as `document.pasting`, until the engine has put everything in place. In a shared session it asks the
+relay for the locks before that and waits up to 10 seconds for the answer; `document.pasting` waits 2 seconds longer:
 
 - After a moment the header says that images are being inserted and typing has to wait
   (`apps/web/src/editor/pasting-notice.tsx`).
@@ -1136,7 +1137,7 @@ E2E specs run the real engine in Chromium:
 |---|---|
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
-| `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
+| `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |

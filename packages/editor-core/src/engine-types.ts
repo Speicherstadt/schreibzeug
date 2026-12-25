@@ -473,8 +473,11 @@ export interface EngineWindow extends Window {
     offlineMode: string;
     /** common/CollaborativeEditingBase.js: how long the name over another's cursor stays (cursor-labels.ts). */
     FOREIGN_CURSOR_LABEL_HIDETIME?: number;
-    /** common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts). */
-    CollaborativeEditing?: ForeignCursors;
+    /**
+     * common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts), and
+     * whether the engine waits for an answer about locks (pasting.ts; the spreadsheet always says no).
+     */
+    CollaborativeEditing?: ForeignCursors & { Get_GlobalLock?(): boolean };
     align_Right: number;
     align_Left: number;
     align_Center: number;

@@ -14,7 +14,7 @@ export type PastingNoticeProps = {
 
 /**
  * Sagt, warum das Dokument gerade nichts annimmt oder sich noch nicht schließt, bei schlechter Verbindung
- * bis zu einer Minute lang. Die Live-Region bleibt immer da, sonst sagte ein Screenreader den Text nicht
+ * im schlimmsten Fall über eine Minute lang. Die Live-Region bleibt immer da, sonst sagte ein Screenreader den Text nicht
  * an (WCAG 4.1.3).
  */
 export const PastingNotice = ({ pasting, leaving }: PastingNoticeProps) => {
