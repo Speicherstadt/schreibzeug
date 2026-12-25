@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { readStampsWithoutDrawing, skipUnreadableDetails } from "../src/pdf-unreadable";
+import {
+  MOST_REREAD,
+  readDespiteUnreadable,
+  readStampsWithoutDrawing,
+  saveDespiteUnreadable,
+  skipUnreadableDetails,
+} from "../src/pdf-unreadable";
 
 type Info = Record<string, unknown>;
 
@@ -52,6 +58,68 @@ describe("skipUnreadableDetails", () => {
     const { reads, read } = reading(needed);
     expect(() => read(POLYGON, "doc")).toThrow(needed);
     expect(reads.every((info) => info[needed] !== undefined)).toBe(true);
+  });
+});
+
+describe("a file with very many unreadable annotations", () => {
+  it("tries the known details first, and gives up after a fixed number", () => {
+    const { reads, read } = reading("LE");
+    for (const _ of Array.from({ length: MOST_REREAD })) read({ ...POLYGON }, "doc");
+    expect(reads.length).toBe(2 * MOST_REREAD);
+    expect(() => read(POLYGON, "doc")).toThrow("LE");
+    expect(reads.length).toBe(2 * MOST_REREAD + 1);
+  });
+});
+
+describe("saveDespiteUnreadable", () => {
+  const NOTE: Info = { type: 0, page: 0, rect: {}, AP: { i: 7 } };
+
+  /** Ein Fenster, in das die Engine NOTE liest; `failing` lässt das Lesen ins Dokument oder aus der Datei scheitern. */
+  const windowWith = () => {
+    const failing = { document: false, file: false };
+    const prototype = {
+      CreateStampRender: () => null,
+      private_AddAnnotsByInfo: (_infos: Info[]) => {
+        if (failing.document) throw new Error("document");
+      },
+    };
+    const nativeFile = {
+      getAnnotationsInfo: (): Info[] => {
+        if (failing.file) throw new Error("file");
+        return [];
+      },
+    };
+    const save = () => nativeFile.getAnnotationsInfo();
+    const renderer = { file: { nativeFile }, Save: save, SaveForSplit: save };
+    const win = {
+      AscCommon: historyOf().AscCommon,
+      AscPDF: {
+        CPDFDoc: { prototype },
+        CAnnotationStamp: { prototype: { SetRenderStructure: () => {} } },
+        ReadAnnotFromJSON: () => ({}),
+      },
+    } as never;
+    readDespiteUnreadable(win);
+    saveDespiteUnreadable(win, { getDocumentRenderer: () => renderer } as never);
+    return { failing, renderer, nativeFile, open: () => prototype.private_AddAnnotsByInfo([NOTE]) };
+  };
+
+  it("takes what was read on opening if the file cannot be read again, and only while saving", () => {
+    const { failing, renderer, nativeFile, open } = windowWith();
+    open();
+    expect(renderer.Save()).toEqual([]);
+    failing.file = true;
+    expect(renderer.Save()).toEqual([NOTE]);
+    expect(renderer.SaveForSplit()).toEqual([NOTE]);
+    expect(() => nativeFile.getAnnotationsInfo()).toThrow("file");
+  });
+
+  it("does not take annotations that never came into the document: they would be deleted", () => {
+    const { failing, renderer, open } = windowWith();
+    failing.document = true;
+    expect(open).toThrow("document");
+    failing.file = true;
+    expect(() => renderer.Save()).toThrow("file");
   });
 });
 

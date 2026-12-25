@@ -162,3 +162,32 @@ test("a stamp the engine can draw is saved with its drawing", async ({ page }, t
   expect(drawing instanceof PDFStream && drawing.getContentsSize()).toBeGreaterThan(0);
   expect(engineErrors()).toEqual([]);
 });
+
+test("saves although the engine cannot read the annotations of the file again", async ({
+  page,
+}, testInfo) => {
+  await openForeign(page, testInfo, await pdfWith({ Subtype: "Square" }));
+  await expect(cards(page)).toHaveCount(3);
+  // An manchen Links auf eine fehlende Seite scheitert sie erst beim Speichern, aber nicht in jedem Lauf.
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  await frame?.evaluate(() => {
+    type Viewer = { file: { nativeFile: { getAnnotationsInfo(): unknown } } };
+    const { Asc } = window as unknown as { Asc: { editor: { getDocumentRenderer(): Viewer } } };
+    Asc.editor.getDocumentRenderer().file.nativeFile.getAnnotationsInfo = () => {
+      throw new Error("Absicht");
+    };
+  });
+  await cards(page)
+    .filter({ hasText: "Davor" })
+    .getByRole("button", { name: "Kommentar löschen", exact: true })
+    .click();
+  await addNote(page);
+  await save(page);
+  const pdf = await PDFDocument.load(await storedDocx(page, openFileId(page)));
+  const annotations = pdf.getPage(0).node.lookup(PDFName.of("Annots"), PDFArray);
+  const texts = annotations.asArray().map((ref) => {
+    const text = pdf.context.lookup(ref, PDFDict).lookup(PDFName.of("Contents"));
+    return text instanceof PDFString || text instanceof PDFHexString ? text.decodeText() : undefined;
+  });
+  expect(texts.filter(Boolean)).toEqual(["Dazwischen", "Danach", "Neu"]);
+});
