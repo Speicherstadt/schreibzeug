@@ -52,6 +52,22 @@ for (const file of ["hello.docx", "preise.xlsx", "vortrag.pptx"])
     expect(await storedMedia(page, openFileId(page))).toContainEqual(image);
   });
 
+test("without a network a new image does not hide the reason in the browser's words", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  await insertImageFromMenu(page, solidPng(120, 60, [200, 30, 40]));
+  await page.context().setOffline(true);
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page.getByTestId("save-notice")).toContainText("Nicht gespeichert");
+  await expect(page.getByTestId("save-notice")).toContainText("Der Server ist nicht erreichbar.");
+  await page.context().setOffline(false);
+  await save(page);
+});
+
 for (const file of ["hello.docx", "preise.xlsx", "vortrag.pptx"])
   test(`a removed image in ${file} that no longer loads does not keep it from being saved`, async ({
     page,
