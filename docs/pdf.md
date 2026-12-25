@@ -43,6 +43,16 @@ takes a missing text as empty, completes a partial date with the defaults of 7.9
 one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
 `Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
+A polygon or polyline without a whole point (`Vertices`, required by Table 178) stops the engine while
+drawing (`pdf/src/annotations/polygon.js`, `polyLine.js` `RefillGeometry`), and the PDF does not open.
+`src/pdf-shapes.ts` gives it one point at the corner of its frame, so that its comment is listed and stays in
+the file. If the shape has an appearance stream (`AP`), that is what one sees, and the shape stays in the file as it is
+until someone changes it; otherwise nothing is drawn, and the save writes that point too (`base.js`
+`IsNeedWriteOnSave`). A cloudy border (`BE`) fails on a repeated first point as well (`circle.js`
+`generateCloudyGeometry`), so repeated points are left out. Its strength (`I`)
+is optional; with none, the engine never finishes drawing a polygon or rectangle, so it is read as 0.5.
+`e2e/pdf-foreign-shapes.spec.ts` checks it.
+
 When someone deletes the comment on a marker or shape, the engine leaves its text out of the save, and the old
 one stayed in the file (`pdf/src/annotations/base.js` `RemoveComment`, `WriteToBinaryBase`).
 `src/pdf-removed-comments.ts` writes an empty text over every one that is still in the file, also on pages someone else
@@ -503,12 +513,14 @@ be removed; the toolbar says so.
 
 ## Typing into forms { #typing-into-forms }
 
-The editor looks up a font for every new character and loads it while you type. Until it is there,
-a form field accepts no keys (`pdf/src/document.js` `getTextController` →
-`checkFieldFont`), so with fast typing the second key got lost. When a PDF
-opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
-English texts and loads them, as the first key would. For a line break the engine
-looked for a font as well and loaded a Korean one of 9 MB, so `skipFontsForControlCharacters` has it look for none.
+The editor looks up a font for every new character and loads it while you type. Until it is there, the engine
+drops every further key (`common/text_input2.js` `checkTextInput`, `onKeyDown`), so with fast typing the second
+key got lost. When a PDF opens, `preloadTypingFonts` has the font selection collect the fonts for the characters
+of German and English texts and loads them, as the first key would; any other character that needs a font still
+costs the keys after it. For a line break and to measure a space, the engine looked for Korean fonts as well, and
+the form field could drop the one key at which it noticed (`pdf/src/document.js` `getTextController` →
+`checkFieldFont`). `skipFontsForControlCharacters` and [`skipFontsForMeasuring`](engine.md#opening-fast-on-a-phone-too)
+have it look for none.
 Tab jumps to the next field.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
@@ -642,6 +654,9 @@ two people in the PDF and on a rectangle; it checks the order, text, state and p
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.
+`e2e/pdf-lines.spec.ts` types across the first line break in a field and the
+first space in one that does not scroll, while fonts load slowly, `e2e/pdf-search.spec.ts` finds text with
+Ctrl+F and goes from match to match.
 `e2e/pdf-note-page.spec.ts` checks which page a note is saved on, on an emulated phone and in
 windows of two widths, also for a note from the context menu and after a click
 on a link. `e2e/pdf-long-press.spec.ts` holds a finger on a text
