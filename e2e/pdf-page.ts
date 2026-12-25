@@ -85,6 +85,19 @@ type PdfPoint = readonly [x: number, y: number];
 /** Ein Formularfeld: sein Name und ein Punkt darin, in PDF-Punkten. */
 export type Field = { name: string; at: PdfPoint };
 
+/** Was im Feld steht, offen oder nicht, auch bevor es übernommen ist (pdf/src/forms/text.js GetValue). */
+export const textIn = async (page: Page, { name }: Field) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  return frame?.evaluate((fieldName) => {
+    type Widget = { GetFullName(): string; GetValue(): string | undefined };
+    const { editor } = (window as unknown as { Asc: { editor: { getPDFDoc(): { widgets: Widget[] } } } }).Asc;
+    return editor
+      .getPDFDoc()
+      .widgets.find((widget) => widget.GetFullName() === fieldName)
+      ?.GetValue();
+  }, name);
+};
+
 /** Solange die Engine noch zeichnet, geht ein Klick verloren; das gilt für die ganze Seite, nicht für ein Feld. */
 export const click = async (page: Page, [x, y]: PdfPoint) => {
   await expect.poll(async () => (await fieldState(page, "")).clickable).toBe(true);

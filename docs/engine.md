@@ -280,6 +280,28 @@ x2t reads more than the Office formats, and the file list opens these files too:
   value. This also opens files saved before and forms from LibreOffice. The value the form is reset to is lost with the
   next save, and x2t leaves out fields in headers and footers when it opens the file, so they are missing in the editor
   and after the next save. An .ods or .odp with such a field still does not open.
+  x2t loses the comments on the slides of an .odp (`packages/ooxml/src/odp-comments.ts`,
+  [#593](https://github.com/Speicherstadt/schreibzeug/issues/593)): it reads only `officeooo:annotation`, as LibreOffice
+  writes them, but writes `office:annotation` (`OdfFile/Reader/Format/office_annotation.cpp`). When reading, it also
+  puts their text unescaped into the XML of the .pptx in between, so after an `&` or `<` the rest and the slide's
+  other comments are gone, joins paragraphs without a break, cuts characters beyond U+FFFF, and moves a comment on
+  the notes page to the next slide, where LibreOffice does not show it at all. Before opening, `prepareOdp` writes the
+  comments so that x2t reads them whole and on their slide. When writing, x2t divides their place by ten where it was
+  multiplied by eight (`OdfFile/Writer/Converter/PptxConverter.cpp`); `repairOdpComments` puts them back and writes
+  them as LibreOffice does. That also tells apart files saved before: `prepareOdp` corrects the place only of a comment
+  exactly as x2t writes it, not of one another program saved again. A break that is lost in such a file stays lost,
+  a reply becomes a comment of its own, and “Resolved” is not saved. A file with XML comments, CDATA or a document type
+  stays as it is.
+  x2t breaks characters beyond U+FFFF, such as emoji and rare Chinese characters, when it reads an .odt, .ods or .odp
+  (`packages/ooxml/src/odf-characters.ts`): it writes the text into the Office file in between with `utf8::utf16to8`,
+  which expects UTF-16 and takes only the lower 16 bits of each character (`OdfFile/Reader/Converter/oox_package.cpp`).
+  So U+1F600 became U+F600, for good after the next save, and a file with a character such as U+2D800, whose lower
+  16 bits are half a surrogate pair, did not open. Before opening, each such character is written as two whose lower
+  16 bits are its UTF-16 halves (U+1D83D and U+1DE00), and x2t puts them together. This relies on that fault: once x2t
+  writes them itself, `odf-characters.ts` has to go, and `e2e/odf-characters.spec.ts` fails until it does. As before,
+  they break in the letters of a drop cap, in a cell's list of more than 255 characters, in a link to a file beside the
+  document (`Folder/😀.odt`), in a file with CDATA and in one of more than 128 MB unpacked, and what an earlier version
+  has saved broken stays broken.
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file
@@ -1495,6 +1517,8 @@ E2E specs run the real engine in Chromium:
 | `e2e/comments-together.spec.ts` | two people answer a comment, at the same moment and with an undo in between, and answering, resolving and deleting while the engine takes no edits, in all four editors |
 | `e2e/comments-undone.spec.ts` | an answer undone before it is sent, or written while an undo waits for the relay |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
+| `e2e/odf-characters.spec.ts` | emoji and rare characters in the text of an .odt, .ods and .odp through two saves |
+| `e2e/odp-comments.spec.ts` | the comments on slides of an .odp from LibreOffice and from an earlier version through two saves, and on slides that are moved or deleted |
 | `e2e/slide-move-comments.spec.ts` | the comments of slides that are moved, alone and for two, or deleted |
 | `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |

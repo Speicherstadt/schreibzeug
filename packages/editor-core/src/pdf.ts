@@ -46,6 +46,7 @@ import {
   SHAPE_TOOLS,
   type ShapeTool,
 } from "./pdf-state";
+import { keepTyped } from "./pdf-typed";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { canWriteWhereTapped, isTyping, preloadTypingFonts } from "./pdf-typing";
 import { undoOwnAppend } from "./pdf-undo-append";
@@ -372,6 +373,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     recordOnlyOwnSteps(api.getPDFDoc());
     forgetUndoneSteps(api.getPDFDoc());
     undoOwnAppend(win.AscDFH, api.getPDFDoc());
+    keepTyped(api.getPDFDoc());
     removeCommentsInFile(win, api);
     saveDespiteUnreadable(win, api);
     api.asc_showComments();
