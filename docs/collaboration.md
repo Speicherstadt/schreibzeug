@@ -144,12 +144,13 @@ The engine sends a comment whole, answers included, as it was before a change an
 in. So of two answers written at the same moment one was lost, and undoing an answer took the later ones of others
 with it. `src/comment-changes.ts` (`packages/editor-core`) applies only the difference between the two states to the
 comment as it is now, in all four editors, for changes of others as well as for undo. It recognises an answer by its
-ID in a PDF, elsewhere by person and text, and puts answers in the order of their time.
+ID in a PDF, elsewhere by person and text. A change of others goes below the own ones not sent yet, so everyone ends
+up with the order of the relay. The time does not decide: clocks differ.
 
 Two more things got in the way: the engine drops someone else's change to a comment while an own one is not sent yet
 (`common/CollaborativeEditingBase.js` `private_AddOverallChange`), and refuses or takes back, without a word, a change
-to a comment whose lock someone else holds. Both are off for changes to comments. Adding and removing one works as
-before.
+to a comment whose lock someone else holds. Both are off for changes to comments. Whoever deletes a comment
+also takes an answer with it that someone writes at the same moment.
 
 ## Losing the connection { #losing-the-connection }
 
