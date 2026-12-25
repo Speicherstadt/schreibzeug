@@ -3,6 +3,8 @@ import type { FittingZoom } from "./pdf-zoom";
 
 /** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
 export interface PdfRenderer extends FittingZoom {
+  /** Legt den markierten Text der Seite in `Text` ab und gibt ihn als HTML zurück. */
+  Copy(selected: { Text: string }): string;
   /** The changes since the file was opened, as x2t reads them ("%PDF" + changes), or null. */
   Save(): Uint8Array | null;
   /** Dasselbe für Seiten, die ein eigenes PDF werden (pdf/src/document.js GetPagesBinary). */

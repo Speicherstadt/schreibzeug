@@ -70,6 +70,11 @@ click selects the field to move it.
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
 
+The engine starts with the hand (`pdf/src/viewer.js` `onDocumentReady`), the toolbar with “select”; so
+`contentReady` sets “select” when a PDF opens, also when it is only shown and has no toolbar.
+While text is marked, the engine scrolls on when the mouse leaves the pages. After a double click it would keep doing
+so until the next single click; `src/pdf-autoscroll.ts` lets it scroll only while the mouse button is down.
+
 The answers to a note are annotations of their own in the file. The engine knows a note and its answers by the
 id in `UserData`, so `src/comments.ts` hands it back with every change; without it the note would be stored again
 as an answer. The engine would number new answers on its own, differently for each person, and could then take
@@ -502,7 +507,9 @@ The editor looks up a font for every new character and loads it while you type. 
 a form field accepts no keys (`pdf/src/document.js` `getTextController` →
 `checkFieldFont`), so with fast typing the second key got lost. When a PDF
 opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
-English texts and loads them, as the first key would. Tab jumps to the next field.
+English texts and loads them, as the first key would. For a line break the engine
+looked for a font as well and loaded a Korean one of 9 MB, so `skipFontsForControlCharacters` has it look for none.
+Tab jumps to the next field.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
 run; so a field that another program formats by script shows its raw value; the
