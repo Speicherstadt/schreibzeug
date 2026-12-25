@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CommentsPanel, type CommentTarget } from "../comments/comments-panel";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { useReturnFocus } from "../ui/return-focus";
 
 type CommentsSource = { comments: CommentCommands; resize: () => void };
 
@@ -12,16 +13,21 @@ type CommentsView = { comments: Comment[]; activeComments: string[] };
 /**
  * The comments beside a document: the header button with the number of open comments, and the
  * panel, closed, open, or open with the field for a new comment. Someone who may only look reads
- * the comments without answering.
+ * the comments without answering. After the engine failed (`locked`) everything stays to be read and
+ * copied, a comment begun too, but nothing is sent.
  */
 export const useCommentsPanel = (
   editor: CommentsSource | null,
   state: CommentsView,
   readOnly: boolean,
+  locked: boolean,
   target: CommentTarget = "selection",
 ) => {
   const [mode, setMode] = useState<"closed" | "open" | "composing">("closed");
   const [request, setRequest] = useState(0);
+  // Das Feld für einen neuen Kommentar und die Spalte verschwinden mit dem Fokus darin.
+  useReturnFocus(mode === "composing");
+  useReturnFocus(mode !== "closed");
   const compose = () => {
     setMode("composing");
     setRequest((count) => count + 1);
@@ -53,8 +59,10 @@ export const useCommentsPanel = (
       <CommentsPanel
         comments={state.comments}
         active={state.activeComments}
-        commands={readOnly ? null : (editor?.comments ?? null)}
+        commands={editor?.comments ?? null}
+        readOnly={readOnly}
         composing={mode === "composing"}
+        locked={locked}
         request={request}
         target={target}
         onComposed={() => setMode("open")}

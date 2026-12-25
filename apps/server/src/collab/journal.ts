@@ -5,21 +5,21 @@
  * Nachricht steht ganz darin oder gar nicht. DocsCoServer hält sein Protokoll ebenso in einer
  * Datenbank (DocsCoServer.js `saveChanges` über `sqlBase.insertChangesPromise`).
  *
- * Beim Start lädt der Hub die offenen Sitzungen wieder; niemand ist verbunden, also endet eine,
- * deren Protokoll eine gespeicherte Version ganz hält, gleich (hub.ts `settle`), und übrig bleibt
- * nur, was Editoren zum Wiederherstellen brauchen. Geladen wird höchstens LOAD_BUDGET, die
- * zuletzt geänderten Sitzungen zuerst; die übrigen bleiben in der Datenbank, bis ihre Wartezeit
- * abläuft, und ihre Editoren öffnen das Dokument neu. Sperren schreibt der Hub nicht mit: Wer
- * zurückkommt, meldet seine Blöcke im `auth` wieder an (session.ts `restore`).
+ * Beim Start lädt der Hub die offenen Sitzungen wieder; niemand ist verbunden, also wartet jede auf
+ * ihre Editoren, bis ihre Wartezeit abläuft (hub.ts `waitIdle`). Geladen wird höchstens
+ * LOAD_BUDGET, die Sitzungen mit ungespeicherten Änderungen zuerst, darin die zuletzt geänderten; die
+ * übrigen bleiben in der Datenbank, bis ihre Wartezeit abläuft, und ihre Editoren öffnen das Dokument
+ * neu. Sperren schreibt der Hub nicht mit: Wer zurückkommt, meldet seine Blöcke im `auth` wieder an (session.ts `restore`).
  */
 import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Database, Queryable } from "../db/database";
 import { collabChanges, collabSessionIds, collabSessions } from "../db/schema";
 import { LOAD_BUDGET, type LoadBudget } from "./limits";
+import { chooseToLoad } from "./load-choice";
 import { createSession, type Issued, type Session, type StoredChange } from "./session";
 
 /** Die letzte Sitzung einer Datei, die mit ganz gespeichertem Protokoll endete (hub.ts `ended`). */
-export type Ended = { ids: Issued[]; version: number; baseVersion: number; key: string };
+export type Ended = { ids: Issued[]; version: number; baseVersion: number; key: string; cuts: number };
 
 /** Eine beim Start geladene offene Sitzung; `whole`: die Kennungen, deren Kopie das ganze Protokoll hat. */
 export type Restored = { session: Session; storedAt: number; whole: string[] };
@@ -150,51 +150,19 @@ const loadEnded = (db: Queryable, rows: SessionRow[], now: number, maxAge: numbe
       return [];
     }
     const { fileId, storedVersion: version, baseVersion, key } = row;
-    return [{ fileId, ids: issuedOf(idsOf(db, fileId)), version, baseVersion, key }];
+    return [{ fileId, ids: issuedOf(idsOf(db, fileId)), version, baseVersion, key, cuts: 0 }];
   });
 
-/**
- * Je Datei mit Protokoll seine Größe und die Zeit seiner letzten Änderung, ohne die Änderungen zu
- * laden. Bytes in UTF-8, nie weniger als LOG_LIMITS: `length()` zählt ein Emoji einmal, UTF-16 zweimal.
- */
-const sizesOf = (db: Queryable) =>
-  new Map(
-    db
-      .select({
-        fileId: collabChanges.fileId,
-        changes: sql<number>`count(*)`,
-        bytes: sql<number>`sum(length(cast(${collabChanges.change} as blob)))`,
-        latest: sql<number>`max(${collabChanges.time})`,
-      })
-      .from(collabChanges)
-      .groupBy(collabChanges.fileId)
-      .all()
-      .map((size) => [size.fileId, size]),
-  );
-
-/**
- * Die offenen Sitzungen, die zuletzt geänderten zuerst, solange sie ins Budget passen; eine, die
- * nicht mehr passt, wird übersprungen, damit ein übergroßes Protokoll die anderen nicht aufhält.
- */
 const loadOpen = (db: Queryable, rows: SessionRow[], budget: LoadBudget) => {
-  const sizes = sizesOf(db);
-  const candidates = rows
-    .filter((row) => row.endedAt === null)
-    .map((row) => ({ row, changes: 0, bytes: 0, latest: 0, ...sizes.get(row.fileId) }))
-    .sort((a, b) => b.latest - a.latest || a.row.fileId.localeCompare(b.row.fileId));
-  const open: Restored[] = [];
-  const unloaded: Unloaded[] = [];
-  const used = { changes: 0, bytes: 0 };
-  for (const { row, changes, bytes } of candidates) {
-    if (used.changes + changes > budget.changes || used.bytes + bytes > budget.bytes) {
-      unloaded.push({ fileId: row.fileId, key: row.key });
-      continue;
-    }
-    used.changes += changes;
-    used.bytes += bytes;
-    open.push(restoredOf(db, row));
-  }
-  return { open, unloaded };
+  const { load, skip } = chooseToLoad(
+    db,
+    rows.filter((row) => row.endedAt === null),
+    budget,
+  );
+  return {
+    open: load.map((row) => restoredOf(db, row)),
+    unloaded: skip.map(({ fileId, key }): Unloaded => ({ fileId, key })),
+  };
 };
 
 const loadAll = (db: Queryable, now: number, maxAge: number, budget: LoadBudget): Loaded => {
@@ -282,6 +250,8 @@ const writeStep = (db: Queryable, writes: Writes, { row, from, cut, changes, ids
 
 /** Die Sitzung endete mit gespeichertem Protokoll: nur noch, was eine Wiederherstellung braucht. */
 const writeEnd = (db: Queryable, fileId: string, ended: Ended, now: number) => {
+  // Mit der Datei ging auch die Zeile, während die Sitzung wartete: Es gibt nichts mehr festzuhalten.
+  if (!db.select().from(collabSessions).where(eq(collabSessions.fileId, fileId)).get()) return;
   db.delete(collabChanges).where(eq(collabChanges.fileId, fileId)).run();
   db.delete(collabSessionIds).where(eq(collabSessionIds.fileId, fileId)).run();
   db.update(collabSessions)
@@ -326,7 +296,18 @@ export const createJournal = (
       attempt("loading", () => {
         loaded = loadAll(db, now, maxAge, loadBudget);
       });
-      for (const { session, storedAt } of loaded.open) written.set(session.fileId, rowOf(session, storedAt));
+      for (const { session, storedAt } of loaded.open) {
+        written.set(session.fileId, rowOf(session, storedAt));
+        // Alle sind gegangen, auch in der Datenbank: Wer nicht zurückkommt, dem fehlt, was ab jetzt
+        // dazukommt, und zählte sonst nach dem nächsten Neustart wieder als ganz (`restoredOf`).
+        attempt("recording the departures of a restart", () =>
+          db
+            .update(collabSessionIds)
+            .set({ leftAt: session.changes.length })
+            .where(and(eq(collabSessionIds.fileId, session.fileId), isNull(collabSessionIds.leftAt)))
+            .run(),
+        );
+      }
       return loaded;
     },
 

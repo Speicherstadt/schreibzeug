@@ -11,8 +11,8 @@ export type VersionEntry = VersionRow & { author?: VersionAuthor };
  * Hängt an jede Version, wer gespeichert hat. Den Namen sieht nur, wem er auch sonst begegnet:
  * die Person selbst und alle, solange das Konto die Datei noch öffnen darf (beim gemeinsamen
  * Bearbeiten steht er über dem Cursor, der Eigentümer sieht ihn unter „Teilen“). Wer keinen Zugriff
- * mehr hat, bleibt namenlos. Versionen ohne Autor (vor Migration 0008, gelöschtes Konto) bleiben
- * ohne.
+ * mehr hat, bleibt namenlos. Bei einem gelöschten Konto steht nur, dass es das nicht mehr gibt;
+ * Versionen von vor Migration 0008 bleiben ohne Autor.
  */
 export const withAuthors = (
   db: Queryable,
@@ -30,6 +30,7 @@ export const withAuthors = (
       .map(({ id, name }) => [id, name]),
   );
   return rows.map((row) => {
+    if (row.authorDeleted) return { ...row, author: { deleted: true, token: row.viaToken } };
     if (!row.authorId) return row;
     const name = visible.get(row.authorId);
     return { ...row, author: name === undefined ? { token: row.viaToken } : { name, token: row.viaToken } };

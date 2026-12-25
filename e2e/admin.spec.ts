@@ -1,22 +1,13 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
-import { credentialsFor, signIn, signUp } from "./app";
+import { type Browser, expect } from "@playwright/test";
+import { credentialsFor, expectQuestion, signIn, signUp } from "./app";
 import { violations } from "./axe";
-import { runSql } from "./database";
+import { accountRow, choose, makeAdmin } from "./managed-accounts";
+import { test } from "./test";
 
 /**
  * Konten verwalten (#153, docs/accounts.md „Managing accounts“): Ein Admin sperrt und entsperrt,
  * gibt die Rolle weiter und erzeugt einen Link zum Zurücksetzen, den die Person einmal benutzt.
  */
-
-/** Macht das Konto zum Admin; im E2E-Lauf ist das erste Konto irgendein Test. */
-const makeAdmin = (email: string) =>
-  runSql([
-    {
-      sql: `insert into account_status (user_id, role) select id, 'admin' from user where email = ?
-            on conflict (user_id) do update set role = 'admin'`,
-      params: [email],
-    },
-  ]);
 
 /** Eine zweite Person in einem eigenen Browser, angemeldet. */
 const otherPerson = async (browser: Browser, email: string, name: string) => {
@@ -24,16 +15,6 @@ const otherPerson = async (browser: Browser, email: string, name: string) => {
   const page = await context.newPage();
   await signUp(page, { name, email, password: "geheim-genug" });
   return { context, page };
-};
-
-const accountRow = (page: Page, email: string) =>
-  page.getByRole("region", { name: "Konten" }).locator(`li[data-account="${email}"]`);
-
-const choose = async (page: Page, email: string, action: string) => {
-  await accountRow(page, email)
-    .getByRole("button", { name: /^Aktionen für/ })
-    .click();
-  await page.getByRole("menuitem", { name: action }).click();
 };
 
 test("an admin locks and unlocks an account and passes on the role", async ({ page, browser }, testInfo) => {
@@ -52,7 +33,10 @@ test("an admin locks and unlocks an account and passes on the role", async ({ pa
   // Sperren fragt erst nach; „Abbrechen“ lässt alles, wie es war.
   await choose(page, benEmail, "Sperren");
   const confirm = page.getByRole("dialog", { name: "Ben Kurz sperren?" });
-  await expect(confirm).toBeVisible();
+  await expectQuestion(
+    confirm,
+    "Ben Kurz ist sofort überall abgemeldet und kommt nicht mehr herein, bis du das Konto entsperrst. Was Ben Kurz geteilt hat, bleibt für die anderen nutzbar.",
+  );
   await confirm.getByRole("button", { name: "Abbrechen" }).click();
   await expect(confirm).toBeHidden();
   // Der Fokus kommt zurück an das Menü der Zeile, die Tastatur geht dort weiter.
@@ -118,6 +102,10 @@ test("an admin locks and unlocks an account and passes on the role", async ({ pa
   // Die eigene Rolle abzugeben fragt erst nach; danach sind die Konten weg.
   await choose(page, admin.email, "Admin-Rolle entziehen");
   const giveUp = page.getByRole("dialog", { name: "Admin-Rolle abgeben?" });
+  await expectQuestion(
+    giveUp,
+    "Danach kannst du keine Konten mehr verwalten, bis dich ein anderer Admin wieder dazu macht.",
+  );
   await giveUp.getByRole("button", { name: "Abgeben" }).click();
   await expect(page.getByRole("region", { name: "Konten" })).toHaveCount(0);
   await ben.context.close();
@@ -179,7 +167,7 @@ test("a link to reset the password works once", async ({ page, browser }, testIn
   await again.getByLabel("Neues Passwort wiederholen").fill("noch-ein-passwort!");
   await again.getByRole("button", { name: "Passwort festlegen" }).click();
   await expect(again.getByRole("alert")).toHaveText(
-    "Dieser Link gilt nicht (mehr). Bitte frag nach einem neuen.",
+    "Dieser Link gilt nicht (mehr). Hast du damit gerade ein Passwort festgelegt, melde dich damit an. Sonst frag nach einem neuen.",
   );
   // Keine Sackgasse: von hier zur Anmeldung.
   await again.getByRole("link", { name: "Zur Anmeldung" }).click();

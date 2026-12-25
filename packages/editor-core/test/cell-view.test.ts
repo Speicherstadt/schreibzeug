@@ -62,13 +62,19 @@ const FindOptions = function FindOptions() {
   };
 };
 const win = {
-  Asc: { asc_CFindOptions: FindOptions, c_oAscFindLookIn: { Formulas: 1, Value: 2 } },
+  Asc: {
+    asc_CFindOptions: FindOptions,
+    c_oAscFindLookIn: { Formulas: 1, Value: 2 },
+    Range: function Range(...cells: number[]) {
+      return { cells };
+    },
+  },
 } as unknown as CellWindow;
 
 describe("spreadsheet view commands", () => {
   it("steps the zoom through fixed percentages, as a factor", () => {
     const { api, calls } = fakeApi(1);
-    const view = createCellViewCommands(api);
+    const view = createCellViewCommands(api, { focus: () => {}, navigator: {}, AscCommon: {} });
     view.zoomIn();
     expect(calls.at(-1)).toEqual(["asc_setZoom", 1.25]);
     view.zoomOut();
@@ -80,7 +86,7 @@ describe("spreadsheet view commands", () => {
   });
 
   it("reports when the browser refused the clipboard", () => {
-    const view = createCellViewCommands(fakeApi().api);
+    const view = createCellViewCommands(fakeApi().api, { focus: () => {}, navigator: {}, AscCommon: {} });
     expect(view.clipboard("copy")).toBe(true);
     expect(view.clipboard("paste")).toBe(false);
   });
@@ -96,6 +102,30 @@ describe("spreadsheet search", () => {
     expect(calls.at(-1)).toEqual([
       "asc_findText",
       { findWhat: "Preis", matchCase: false, wholeCell: true, lookIn: 2, scanForward: false },
+    ]);
+  });
+
+  it("marks and scrolls to a match, but selects nothing, while a cell has to stay open", () => {
+    const { api, calls } = fakeApi();
+    const note =
+      (name: string) =>
+      (...args: unknown[]) =>
+        void calls.push([name, ...args]);
+    const matches = { Count: 3, Elements: { 1: { col: 2, row: 40 } }, SetCurrent: note("SetCurrent") };
+    Object.assign(api, { asc_closeCellEditor: () => false });
+    Object.assign(api.wb, {
+      Search: () => matches,
+      GetSearchElementId: (isNext: boolean) => (isNext ? 1 : null),
+      getWorksheet: () => ({ _scrollToRange: note("_scrollToRange") }),
+      cellEditor: { move: note("move") },
+    });
+    const search = createCellSearchCommands(api, win, () => {});
+    expect(search.find({ text: "Preis", matchCase: false, wholeWords: false }, true)).toBe(3);
+    expect(calls).toEqual([
+      ["asc_selectSearchingResults", true],
+      ["SetCurrent", 1],
+      ["_scrollToRange", { cells: [2, 40, 2, 40] }],
+      ["move"],
     ]);
   });
 

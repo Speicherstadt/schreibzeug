@@ -6,6 +6,7 @@ import { createJournal } from "../src/collab/journal";
 import { LOAD_BUDGET } from "../src/collab/limits";
 import { connect, migrateDatabase } from "../src/db/database";
 import { nameKey, nodes } from "../src/db/schema";
+import { letIn } from "./switching";
 
 /**
  * Ein Hub mit mitgeschriebenem Protokoll auf einer echten SQLite-Datei, wie in main.ts. `restart`
@@ -84,6 +85,7 @@ export const startJournaled = async ({ loadBudget }: { loadBudget?: number } = {
   const joinAs = async (fileId: string, user: HubUser) => {
     const opened = await open(fileId, user);
     hub.message(opened.id, { type: "auth", user: { id: user.id }, openCmd: { url: `blob:${user.id}` } });
+    letIn(hub, fileId);
     return opened;
   };
 
@@ -97,6 +99,7 @@ export const startJournaled = async ({ loadBudget }: { loadBudget?: number } = {
       lastOtherSaveTime: NOW,
       ...extra,
     });
+    letIn(hub, fileId);
     return opened;
   };
 

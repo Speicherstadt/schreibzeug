@@ -1,3 +1,4 @@
+import { forgetCopiedImages } from "@schreibzeug/editor-core";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
@@ -117,6 +118,8 @@ const loginRoute = createRoute({
   }),
   beforeLoad: async ({ context }) => {
     if (await context.queryClient.ensureQueryData(context.account.session)) throw redirect({ to: "/" });
+    // Hierher führt jedes Ende einer Sitzung, auch ohne Abmelden; die Seite lädt dabei nicht neu.
+    forgetCopiedImages();
   },
   component: () => {
     const { redirect, invite, mode, error } = loginRoute.useSearch();
