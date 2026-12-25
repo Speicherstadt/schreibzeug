@@ -65,11 +65,9 @@ test("a picture pasted into a file goes in with what is typed next", async ({ pa
   await copyPicture(page);
   await paste(page, EDITORS[0].text);
   await expect.poll(() => knownPictures(page)).toBe(1);
-  // Erst Enter: Das erste Zeichen nach einem ausgewählten Bild geht verloren (#372).
-  await page.keyboard.press("Enter");
   await page.keyboard.type("danach");
   const fileId = openFileId(page);
-  await expect.poll(() => storedXml(page, fileId), { timeout: 20_000 }).toContain("anach");
+  await expect.poll(() => storedXml(page, fileId), { timeout: 20_000 }).toContain("danach");
   expect(await storedMedia(page, fileId)).toHaveLength(1);
 });
 
@@ -111,8 +109,7 @@ for (const { kind, text, picture, parts } of EDITORS) {
     await page.keyboard.type("Weiter geht es");
     await page.keyboard.press("Enter");
     await save(page);
-    // Ohne das erste Zeichen, siehe oben (#372).
-    expect(await storedText(page, openFileId(page), parts)).toContain("eiter geht es");
+    expect(await storedText(page, openFileId(page), parts)).toContain("Weiter geht es");
     expect(await storedMedia(page, openFileId(page))).toHaveLength(1);
   });
 
