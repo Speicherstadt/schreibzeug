@@ -17,7 +17,9 @@ export interface PdfContentsChange {
  * - Auch hier meldet sie einen Kommentar nicht, dessen Text leer war. Er stünde leer in der Liste, und jede
  *   Antwort, die ihn ganz zurückschickt, löschte den Text (#542).
  * - Beim Textfeld und bei einer Linie mit Beschriftung schreibt sie den Text an die Änderung statt an die
- *   Anmerkung. Er fehlte in der Datei, sobald die andere Person speichert (#612).
+ *   Anmerkung. Beim Textfeld fehlte er in der Datei, sobald die andere Person speichert, und nach dem
+ *   Rückgängig stand dort noch der alte (#612). Bei der Linie schreibt die Engine die Beschriftung selbst in
+ *   die Datei (pdf/src/annotations/line.js GetContents); betroffen ist sie nur, wenn die leer ist.
  */
 export const completeContents = (win: PdfWindow, api: Pick<PdfEngineApi, "getPDFDoc">): void => {
   const { changesFactory, historyitem_Pdf_Annot_Contents } = win.AscDFH;
