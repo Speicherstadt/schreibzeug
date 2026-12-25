@@ -53,12 +53,14 @@ const othersApplied = async (api: SendingApi, until: number): Promise<void> => {
 export const sendPending = async (
   api: SendingApi,
   channel: Pick<CollabChannel, "observe">,
+  isReady: () => boolean = () => true,
 ): Promise<boolean> => {
   const until = Date.now() + SEND_TIMEOUT_MS;
   const done = () => sendingDone(channel, until - Date.now());
   // Läuft schon ein Senden, zählt das Protokoll es noch nicht; was danach getippt wurde, fehlt darin.
   if (!api.canSave && !(await done())) return false;
-  if (api._haveChanges() && api.asc_Save(true) && !(await done())) return false;
+  // Beim Warten kann jemand eine Zelle geöffnet haben (`isReady`): Senden schlösse sie mitten im Tippen.
+  if (api._haveChanges() && isReady() && api.asc_Save(true) && !(await done())) return false;
   await othersApplied(api, until);
   return true;
 };
@@ -82,8 +84,9 @@ export const sendBeforeSave = async <Api extends SendingApi>(
   },
 ): Promise<void> => {
   const { connected, ended, failed } = store.get().document;
-  if (!channel || !connected || ended || failed || readyToSend?.(api) === false) return;
-  if (!(await sendPending(api, channel))) dispatch({ type: "silent" });
+  const isReady = () => readyToSend?.(api) !== false;
+  if (!channel || !connected || ended || failed || !isReady()) return;
+  if (!(await sendPending(api, channel, isReady))) dispatch({ type: "silent" });
   if (store.get().document.failed) throw new Error("The engine failed.");
 };
 
