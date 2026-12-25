@@ -14,6 +14,7 @@ import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { savePdfA } from "./pdf-a";
 import { finishFailedActions, pdfLinkOpens, resetKnownFields } from "./pdf-actions";
+import { type AppendNotices, createAppendQueue } from "./pdf-append";
 import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./pdf-comments";
@@ -48,6 +49,7 @@ import {
 import { keepTyped } from "./pdf-typed";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { canWriteWhereTapped, isTyping, preloadTypingFonts } from "./pdf-typing";
+import { undoOwnAppend } from "./pdf-undo-append";
 import { readDespiteUnreadable, saveDespiteUnreadable } from "./pdf-unreadable";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
@@ -77,8 +79,11 @@ export type PageCommands = {
   remove: () => boolean;
   /** A blank page before or after the page in view. */
   addBlank: (where: "before" | "after") => void;
-  /** Puts the pages of another PDF after the page in view, or at the end. */
-  append: (pdf: Uint8Array, where: "after" | "end") => void;
+  /**
+   * Puts the pages of another PDF after the page in view, or at the end; once nobody else is doing so
+   * (pdf-append.ts).
+   */
+  append: (pdf: Uint8Array, where: "after" | "end", notices?: AppendNotices) => void;
   /** The selected pages as a PDF of their own, with what was changed on them. */
   extract: () => Uint8Array;
   /**
@@ -214,6 +219,18 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
     const pages = api.getSelectedPages();
     return pages.length > 0 ? [...pages].sort((a, b) => a - b) : [api.getCurrentPage()];
   };
+  const whenFree = createAppendQueue(win, api);
+  const append = (pdf: Uint8Array, where: "after" | "end") => {
+    const doc = api.getPDFDoc();
+    const position = where === "end" ? api.getCountPages() : api.getCurrentPage() + 1;
+    try {
+      doc.DoAction(() => doc.MergePagesBinary(position, pdf), win.AscDFH.historydescription_Pdf_AddPage, doc);
+    } finally {
+      // Zur Sicherheit: Bliebe das nach einem Fehler stehen, meldete die Engine keine neuen Kommentare
+      // mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
+      doc.Viewer.IsOpenAnnotsInProgress = false;
+    }
+  };
   return {
     selected,
     rotate: (direction = "right") => api.asc_RotatePage(direction === "right" ? 90 : -90, selected()),
@@ -224,21 +241,7 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
       return true;
     },
     addBlank: (where) => api.asc_AddPage(api.getCurrentPage() + (where === "after" ? 1 : 0)),
-    append: (pdf, where) => {
-      const doc = api.getPDFDoc();
-      const position = where === "end" ? api.getCountPages() : api.getCurrentPage() + 1;
-      try {
-        doc.DoAction(
-          () => doc.MergePagesBinary(position, pdf),
-          win.AscDFH.historydescription_Pdf_AddPage,
-          doc,
-        );
-      } finally {
-        // Zur Sicherheit: Bliebe das nach einem Fehler stehen, meldete die Engine keine neuen Kommentare
-        // mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
-        doc.Viewer.IsOpenAnnotsInProgress = false;
-      }
-    },
+    append: (pdf, where, notices) => whenFree(() => append(pdf, where), notices),
     extract: () => api.getPDFDoc().GetPagesBinary(selected(), false),
     render: (page, dpi) => renderPage(api.getPDFDoc().Viewer.file, page, dpi),
     goTo: (page) => api.goToPage(page),
@@ -371,6 +374,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     forgetUndoneSteps(api.getPDFDoc());
     fillFormsWithoutWaiting(win, api.getPDFDoc());
     keepRelayOrder(win, api.getPDFDoc());
+    undoOwnAppend(win.AscDFH, api.getPDFDoc());
     keepTyped(api.getPDFDoc());
     removeCommentsInFile(win, api);
     saveDespiteUnreadable(win, api);

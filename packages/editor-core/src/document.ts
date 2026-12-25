@@ -1,4 +1,5 @@
 import { retryBlockedUndo } from "./blocked-undo";
+import { followModified, type OpenInput, type Position, readWithText, withOpenInput } from "./cell-saving";
 import type { CollabChannel } from "./collab";
 import {
   type ApplyPdfChanges,
@@ -35,7 +36,7 @@ import type { ResizeOptions } from "./pdf-zoom";
 import { fontsForPdf, namePicturesInCommands } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
-import { heldIndex, holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
+import { heldIndex, type LogPosition, type SessionProgress } from "./session-progress";
 import { createStore, type Store, waitFor } from "./store";
 import { type AppShortcut, createListeners, followShortcuts } from "./view";
 
@@ -107,13 +108,18 @@ export type SavedDocument = {
   session?: { baseVersion: number; index: number; key: string; cuts: number; member?: string | undefined };
   /** Where the log stood, if the copy also holds changes the engine had not sent yet. */
   unsentAt?: LogPosition | undefined;
+  /** Was die Kopie bei offener Zelle hat (cell-saving.ts). */
+  position?: Position | undefined;
 };
 
 /** What every open document offers, whatever the editor. */
 export type OpenedDocument<S extends CoreState> = {
   store: Store<S>;
-  /** The document as an Office file: the engine's binary, converted in the browser. */
-  save: () => Promise<SavedDocument>;
+  /**
+   * The document as an Office file: the engine's binary, converted in the browser. With what is typed
+   * into an open cell, except when it saves on its own (`auto`).
+   */
+  save: (options?: { auto?: boolean }) => Promise<SavedDocument>;
   /** The copy from `save` is stored: "modified" turns false until the next change. */
   markSaved: (saved: SavedDocument) => void;
   /**
@@ -264,8 +270,8 @@ export type EditorBinding<
    * into the original (pdf.ts). Without it the binary goes back through x2t.
    */
   saveFile?: (api: Api, options: OpenOptions, withMedia: WithMedia) => Promise<Uint8Array>;
-  /** Whether the editor may send now, before a save: a cell being typed into would be closed. */
-  readyToSend?: (api: Api) => boolean;
+  /** Ein Feld, das ein Speichern nicht schließen soll, auch nicht durch Senden davor: eine Zelle (cell-saving.ts). */
+  openInput?: (win: W, api: Api) => OpenInput;
   /**
    * Wo eine Kopie das Tippen abschneidet (pdf.ts isTyping): Das Speichern nimmt sie schon vor dem Senden,
    * samt dem offenen Feld, und bleibt dabei, wenn danach wieder jemand tippt (send-pending.ts).
@@ -562,15 +568,26 @@ const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): voi
   api.asc_setViewMode(true);
 };
 
+/** Die Kopien zum Speichern und zum Herunterladen, mit dem Text des offenen Felds (cell-saving.ts). */
+const copiesOf = <Held, Csv>(
+  input: OpenInput | undefined,
+  { held, file, csv, ...sending }: Parameters<typeof copyAfterSending<Held>>[0] & { csv: () => Csv },
+) => ({
+  save: ({ auto = false } = {}) =>
+    copyAfterSending({ ...sending, ...withOpenInput(input?.copying, auto, { held, file }) }),
+  exportAs: async () => readWithText(input, csv),
+});
+
 /** Was nach dem Hochladen einer Kopie gilt: angekommen, oder niemand weiß es (OpenedDocument). */
 const savedMarks = (
   store: { get: () => CoreState },
   dispatch: (event: CoreEvent) => void,
-  readModified: () => void,
+  { readModified, stored, maybeStored }: ReturnType<typeof followModified>,
   api: Pick<PendingApi, "_haveChanges">,
   markUnchanged: () => void,
 ): Pick<OpenedDocument<CoreState>, "markSaved" | "markMaybeSaved"> => ({
-  markSaved: ({ seen, unsentAt }) => {
+  markSaved: ({ seen, unsentAt, position }) => {
+    stored(position);
     markUnchanged();
     dispatch({ type: "stored", seen, unsentAt });
     readModified();
@@ -578,7 +595,8 @@ const savedMarks = (
     // dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
     if (!unsentAt && api._haveChanges()) dispatch({ type: "modified", value: true });
   },
-  markMaybeSaved: ({ unsentAt }) => {
+  markMaybeSaved: ({ unsentAt, position }) => {
+    maybeStored(position);
     // Was schon gesendet war, weiß das Relay (`schreibzeug:saved`).
     if (unsentAt) dispatch({ type: "stored", seen: store.get().session.saved, unsentAt });
     // Auch dann neu lesen: Beim Senden meldet die Engine es, bevor sie fertig ist (word/api.js isDocumentModified).
@@ -650,12 +668,9 @@ export const openDocument = <
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
       const shortcuts = followShortcuts(win);
       const pasted = followPastedImages(win, base, options, binding.format, store, dispatch);
-      // The event carries no value in word and slide; web-apps reads the flag on it.
-      const readModified = () => {
-        const undoneUnsent = holdsUnsent(store.get().session) && !api._haveChanges();
-        dispatch({ type: "modified", value: api.isDocumentModified() || undoneUnsent });
-      };
-      base.asc_registerCallback("asc_onDocumentModifiedChanged", readModified);
+      const input = binding.openInput?.(win, api);
+      const progress = followModified(api, input, store, dispatch);
+      base.asc_registerCallback("asc_onDocumentModifiedChanged", progress.readModified);
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
       const { channel } = options.collaboration ?? {};
@@ -663,15 +678,14 @@ export const openDocument = <
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
         store,
-        save: () =>
-          copyAfterSending({
-            send: () => sendBeforeSave(api, channel, { store, dispatch, readyToSend: binding.readyToSend }),
-            held: () => heldBy(channel, store.get().session, base),
-            file: () => fileOf(api, binding, options, file, withMedia),
-            early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
-          }),
-        exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
-        ...savedMarks(store, dispatch, readModified, api, () => binding.markUnchanged(api)),
+        ...copiesOf(input, {
+          held: () => heldBy(channel, store.get().session, base),
+          file: () => fileOf(api, binding, options, file, withMedia),
+          csv: () => csvOf(api, binding.sheetText, "semicolon"),
+          send: () => sendBeforeSave(api, channel, { store, dispatch, isTyping: input?.isOpen }),
+          early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
+        }),
+        ...savedMarks(store, dispatch, progress, api, () => binding.markUnchanged(api)),
         resize: (options) => binding.resize(api, options),
         onShortcut: shortcuts.add,
         onImagesMissing: pasted.onMissing,

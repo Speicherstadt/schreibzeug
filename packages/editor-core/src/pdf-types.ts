@@ -14,6 +14,7 @@ import type {
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
+import type { KnownLocks, MergeLock } from "./pdf-append";
 import type {
   PdfChange,
   PdfCheckBox,
@@ -25,6 +26,7 @@ import type {
 import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
 import type { PdfQuad, PdfThumbnails } from "./pdf-place-types";
 import type { PdfPages, PdfRenderer } from "./pdf-renderer-types";
+import type { MergeChangeTypes } from "./pdf-undo-append";
 import type { ResizeApi } from "./pdf-zoom";
 
 /**
@@ -160,6 +162,10 @@ export interface PdfDocument {
   EnterDownActiveField(): void;
   /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
   BlurActiveObject(): void;
+  Api: KnownLocks;
+  /** Die Sperre für Seiten aus einem anderen PDF (pdf/src/document.js IsMergeLock). */
+  locks: { merge: MergeLock };
+  mergedPagesData: { mergeName: string }[];
   CollaborativeEditing: PdfCollaborativeEditing;
   /**
    * Ob die Aktion `type` (changestype_…, historydescription_…) gerade nicht geht, weil jemand anderes die
@@ -242,6 +248,8 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   /** Die laufende Eingabe; `canSquashChanges`: ob sie das Wort am Ende noch einmal mit `EnterText` schreibt. */
   compositeInput?: { startPoint: number; canSquashChanges(): boolean; getMaxPos(): number } | null;
   getCountPages(): number;
+  /** Ob die Engine nichts mehr annimmt (common/apiBase.js). */
+  getViewMode(): boolean;
   getCurrentPage(): number;
   goToPage(page: number): void;
   /** The pages selected in the thumbnails, from 0. */
@@ -340,24 +348,25 @@ export interface PdfWindow extends EngineWindow {
     c_oAscRestrictionType: { View: number };
   };
   /** common/HistoryCommon.js */
-  AscDFH: PdfCommentWindow["AscDFH"] & {
-    historydescription_Pdf_AddPage: number;
-    historydescription_Pdf_AddAnnot: number;
-    historydescription_Pdf_RemoveComment: number;
-    historydescription_Document_PasteHotKey: number;
-    /** Die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
-    historyitem_Pdf_Text_Annot_State: number;
-    /** Der Inhalt eines Felds gilt, etwa beim Verlassen. */
-    historydescription_Pdf_FieldCommit: number;
-    /** Auch ein Optionsfeld. */
-    historydescription_Pdf_ClickCheckbox: number;
-    /** Eine Änderung, die einen Wert durch einen anderen ersetzt. */
-    CChangesBaseProperty: abstract new () => PdfChange;
-    /** Die Klasse je Art einer Änderung (historyitem_…). */
-    changesFactory: Record<number, { prototype: PdfChange } | undefined>;
-    /** Der übernommene Wert eines Felds. */
-    historyitem_Pdf_Form_Parent_Value: number;
-  };
+  AscDFH: PdfCommentWindow["AscDFH"] &
+    MergeChangeTypes & {
+      historydescription_Pdf_AddPage: number;
+      historydescription_Pdf_AddAnnot: number;
+      historydescription_Pdf_RemoveComment: number;
+      historydescription_Document_PasteHotKey: number;
+      /** Die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
+      historyitem_Pdf_Text_Annot_State: number;
+      /** Der Inhalt eines Felds gilt, etwa beim Verlassen. */
+      historydescription_Pdf_FieldCommit: number;
+      /** Auch ein Optionsfeld. */
+      historydescription_Pdf_ClickCheckbox: number;
+      /** Eine Änderung, die einen Wert durch einen anderen ersetzt. */
+      CChangesBaseProperty: abstract new () => PdfChange;
+      /** Die Klasse je Art einer Änderung (historyitem_…). */
+      changesFactory: Record<number, { prototype: PdfChange } | undefined>;
+      /** Der übernommene Wert eines Felds. */
+      historyitem_Pdf_Form_Parent_Value: number;
+    };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: FallbackFontWindow["AscFonts"] & {
     FontPickerByCharacter: { getFontsByString(text: string): void };

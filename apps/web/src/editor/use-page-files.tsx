@@ -40,7 +40,10 @@ export const usePageFiles = ({
   const appendPdf = async (picked: File) => {
     const bytes = new Uint8Array(await picked.arrayBuffer());
     if (!isPdf(bytes)) return notify(m.pdf_view_not_pdf({ name: picked.name }));
-    pages?.append(bytes, "end");
+    pages?.append(bytes, "end", {
+      onWait: () => notify(m.pdf_view_append_waits({ name: picked.name })),
+      onEnded: () => notify(m.pdf_view_append_ended({ name: picked.name })),
+    });
   };
   const extract =
     pages && onCreateFile

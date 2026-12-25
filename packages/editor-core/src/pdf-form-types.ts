@@ -1,5 +1,7 @@
 import type { SendingHistory } from "./blocked-undo";
+import type { LockCheck } from "./pdf-append";
 import type { PdfPlaced } from "./pdf-place-types";
+import type { SentHistory } from "./pdf-undo-append";
 
 /**
  * Was Formularfelder, Verlauf und gemeinsames Bearbeiten im PDF-Editor brauchen, von Hand getippt wie
@@ -115,7 +117,8 @@ export interface PdfHistory extends SendingHistory {
 }
 
 /** pdf/src/CollaborativeEditing.js, common/CollaborativeEditingBase.js */
-export interface PdfCollaborativeEditing {
+export interface PdfCollaborativeEditing extends LockCheck {
+  CoHistory: SentHistory;
   /** Ob einer der schon gesendeten eigenen Schritte zurückzunehmen ist. */
   CanUndo(): boolean;
   /** Ob die Engine auf das Relay wartet; so lange nimmt sie nichts an. */
