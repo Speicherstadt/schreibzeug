@@ -507,10 +507,9 @@ but the index (`src/collab/saved-log.ts` `forOutsider`): their copy may lack cha
 counts, and an engine still loading would keep a change that is undone before its `auth`
 (`common/docscoapi.js` `_updateAuthChanges`).
 
-`cuts` is not in the database; after a restart it starts at 0 and the editors take it over when they
-come back. A save whose copy was made before the restart and arrives after it can be misjudged: with a
-higher count it does not mark anything as saved and the editor saves once more; made before the first
-undo, it counts by its length.
+`cuts` is in the database with the log, also for a session that has ended, so a save whose copy was made before a
+restart and arrives after it is judged as if there had been none.
+
 An editor loaded before the relay counted cuts sends no `cuts` and skips a message with -1: its saves
 count by their length, and until it is reloaded, it may save again and again after an undo, or in a
 spreadsheet not at all.
