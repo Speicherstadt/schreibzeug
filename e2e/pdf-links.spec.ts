@@ -76,6 +76,24 @@ const expectOpened = async (page: Page, act: () => Promise<void>) => {
   await tab.close();
 };
 
+/**
+ * Merkt sich statt zu öffnen, welche Adressen die App oder die Engine in einem Tab öffnen will. Ein Tab selbst
+ * meldet sich erst später; ein Test, der auf keinen wartet, könnte ihn verpassen.
+ */
+const recordOpened = async (page: Page) => {
+  await page.getByTestId("engine-frame").evaluate((element: HTMLIFrameElement) => {
+    const opened: string[] = [];
+    Object.assign(window, { opened });
+    for (const view of [window, element.contentWindow])
+      if (view)
+        view.open = (url) => {
+          opened.push(String(url));
+          return null;
+        };
+  });
+  return () => page.evaluate(() => (window as unknown as { opened: string[] }).opened);
+};
+
 const rotation = async (page: Page) =>
   (await PDFDocument.load(await storedDocx(page, openFileId(page)))).getPage(0).getRotation().angle;
 
@@ -99,6 +117,7 @@ for (const kind of ["link", "button"] as const)
 for (const { name, clickable } of [
   { name: "a link that would run a script", clickable: { kind: "link", action: uri("javascript:alert(1)") } },
   { name: "a link without an address", clickable: { kind: "link", action: uri("") } },
+  { name: "a link with an address that is not valid", clickable: { kind: "link", action: uri("https://") } },
   {
     name: "a button that would run a script",
     clickable: { kind: "button", action: uri("javascript:alert(1)") },
@@ -125,15 +144,26 @@ for (const { name, clickable } of [
 test("a button does not open its address when the mouse only passes over it", async ({ page }, testInfo) => {
   const passing = { E: uri(ADDRESS), X: uri(ADDRESS) };
   await openWith(page, testInfo, { kind: "button", action: passing, trigger: "AA" });
-  const opened: string[] = [];
-  page.context().on("page", (tab) => opened.push(tab.url()));
+  const opened = await recordOpened(page);
   // Ein Klick daneben, damit der Browser einen neuen Tab zuließe.
   const [beside, over] = [await pagePoint(page, 120, 500), await pagePoint(page, 120, 618)];
   await page.mouse.click(beside.x, beside.y);
   await page.mouse.move(over.x, over.y, { steps: 4 });
   await page.mouse.move(beside.x, beside.y, { steps: 4 });
   await expectWorking(page);
-  expect(opened).toEqual([]);
+  expect(await opened()).toEqual([]);
+});
+
+test("a right click on a button does not open its address, a click does", async ({ page }, testInfo) => {
+  await openWith(page, testInfo, { kind: "button", action: uri(ADDRESS) });
+  const opened = await recordOpened(page);
+  const { x, y } = await pagePoint(page, 120, 618);
+  await page.mouse.click(x, y, { button: "right" });
+  await page.keyboard.press("Escape");
+  await expectWorking(page);
+  expect(await opened()).toEqual([]);
+  await click(page);
+  await expect.poll(opened).toEqual([ADDRESS]);
 });
 
 /** Was im Formularfeld „ort“ steht, wie die Engine es zeigt. */

@@ -73,13 +73,25 @@ describe("pdfLinkOpens", () => {
   type Click = (url: string, open: () => void, decline: () => void) => void;
 
   const MOUSE_UP = 0;
+  const MOUSE_DOWN = 1;
   const MOUSE_ENTER = 2;
+  const RIGHT = 2;
 
   /**
    * Fragt wie die Engine nach einer Adresse und sagt, was gemeldet wurde und was sie zur Antwort bekam;
    * ohne `trigger` läuft keine Aktion.
    */
-  const click = ({ listener, trigger }: { listener?: (url: string) => void; trigger?: number } = {}) => {
+  const click = ({
+    listener,
+    trigger,
+    button = 0,
+    url = "https://example.org/",
+  }: {
+    listener?: (url: string) => void;
+    trigger?: number;
+    button?: number;
+    url?: string;
+  } = {}) => {
     const steps: string[] = [];
     let onClick: Click = () => {};
     const api = {
@@ -93,13 +105,16 @@ describe("pdfLinkOpens", () => {
         }),
       }),
     };
-    const win = { AscPDF: { PDF_TRIGGERS_TYPES: { MouseUp: MOUSE_UP, MouseDown: 1 } } };
+    const win = {
+      AscCommon: { global_mouseEvent: { Button: button }, g_mouse_button_right: RIGHT },
+      AscPDF: { PDF_TRIGGERS_TYPES: { MouseUp: MOUSE_UP, MouseDown: MOUSE_DOWN } },
+    };
     const onLinkOpen = pdfLinkOpens(win as never, api as never);
     onLinkOpen((url) => steps.push(url));
     if (listener) onLinkOpen(listener);
     const press = () =>
       onClick(
-        "https://example.org/",
+        url,
         () => steps.push("open"),
         () => steps.push("decline"),
       );
@@ -107,7 +122,7 @@ describe("pdfLinkOpens", () => {
   };
 
   it("reports the address and never lets the engine open it", () => {
-    for (const trigger of [undefined, MOUSE_UP]) {
+    for (const trigger of [undefined, MOUSE_UP, MOUSE_DOWN]) {
       const { press, steps } = click(trigger === undefined ? {} : { trigger });
       press();
       expect(steps).toEqual(["https://example.org/", "decline"]);
@@ -118,6 +133,22 @@ describe("pdfLinkOpens", () => {
     const { press, steps } = click({ trigger: MOUSE_ENTER });
     press();
     expect(steps).toEqual(["decline"]);
+  });
+
+  it("reports nothing for the right button, which opens the context menu", () => {
+    for (const trigger of [MOUSE_UP, MOUSE_DOWN]) {
+      const { press, steps } = click({ trigger, button: RIGHT });
+      press();
+      expect(steps).toEqual(["decline"]);
+    }
+  });
+
+  it("reports no address that is not valid", () => {
+    for (const url of ["https://", "http://%zz", ""]) {
+      const { press, steps } = click({ trigger: MOUSE_UP, url });
+      press();
+      expect(steps).toEqual(["decline"]);
+    }
   });
 
   it("answers the engine even when opening fails", () => {
