@@ -11,7 +11,7 @@ import {
 import { simplifyMergeFields } from "@schreibzeug/ooxml";
 import { type RefObject, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useUser } from "../account/context";
-import { expectOk } from "../api/client";
+import { expectOk, failureText } from "../api/client";
 import { kindOf } from "../lib/format";
 import { readScreenReader, writeScreenReader } from "../settings/screen-reader";
 import { readSpellCheck } from "../settings/spell-check";
@@ -87,7 +87,12 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
           screenReader: readScreenReader(),
           texts: engineTexts(kind),
           phone: isPhone(),
-          expectReply: (reply) => expectOk(Promise.resolve(reply)),
+          // Ein Fehler aus dem Rahmen der Engine ist hier kein `Error`; ohne Übersetzung stünde
+          // „TypeError: Failed to fetch“ in der Meldung.
+          expectReply: (reply) =>
+            expectOk(reply).catch((error: unknown) => {
+              throw new Error(failureText(error), { cause: error });
+            }),
           ...(file.collaboration ? { collaboration: file.collaboration } : {}),
           ...(file.images ? { images: file.images } : {}),
         });

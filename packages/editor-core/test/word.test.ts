@@ -670,7 +670,8 @@ describe("openWordDocument", () => {
         to === "bin" ? converter.convert(bytes, from, to, media) : answer(media, { bytes, media: {} }),
       {
         renderPdf: async (_document, _commands, _fonts, media) => answer(media, new Uint8Array([37, 80])),
-        expectReply: async (reply) => {
+        expectReply: async (asked) => {
+          const reply = await asked;
           if (!reply.ok) throw new Error("Dieses Bild gibt es nicht.");
         },
       },

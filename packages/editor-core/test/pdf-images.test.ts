@@ -56,7 +56,8 @@ const openWithImage = async (image: () => Response, needsImages = false) => {
     convert: async () => ({ bytes: original, media: {} }),
     applyPdfChanges: async (_bytes, _changes, media) => answer(media),
     writePdfA: async (_bytes, _changes, _fonts, media) => answer(media),
-    expectReply: async (reply) => {
+    expectReply: async (asked) => {
+      const reply = await asked;
       if (!reply.ok) throw new Error("Dieses Bild gibt es nicht.");
     },
   } satisfies OpenOptions;
