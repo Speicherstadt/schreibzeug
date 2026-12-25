@@ -6,8 +6,12 @@
 /** Eine Änderung im Verlauf (common/HistoryCommon.js `CChangesBase`); `Redo` setzt sie noch einmal. */
 export interface PdfChange {
   /** Was sie ändert, etwa ein Formularfeld (pdf/src/forms/base/base.js). */
-  Class?: { IsForm?(): boolean } | null;
+  Class?: { IsForm?(): boolean; GetAllWidgets?(): Array<Partial<PdfCheckBox>> } | null;
+  /** historyitem_… (common/HistoryCommon.js) */
+  Type: number;
   Redo(): void;
+  /** Setzt den alten oder neuen Wert beim Einspielen, Rückgängigmachen und Wiederholen. */
+  private_SetValue(value: unknown): void;
 }
 
 /** Ein Kästchen oder eine Option einer Auswahl. */
@@ -21,6 +25,16 @@ export interface PdfCheckBox {
   Commit2(): void;
 }
 
+/** Ein Textfeld (pdf/src/forms/text.js). */
+export interface PdfTextField {
+  /** Was im Feld steht, auch noch nicht übernommen. */
+  GetValue(): string;
+  /** Der übernommene Wert, der in die Datei kommt (pdf/src/forms/base/base.js). */
+  GetParentValue(): string | undefined;
+  SetNeedCommit(isNeeded: boolean): void;
+  Commit(): void;
+}
+
 /** Das Formularfeld, in das geklickt wurde. */
 export interface PdfOpenForm {
   IsInForm(): boolean;
@@ -31,6 +45,8 @@ export interface PdfOpenForm {
   SetNeedCommit(isNeeded: boolean): void;
   /** Ersetzt den Text im Feld, wenn sich sein Wert ändert; nur Text- und Kombifeld. */
   UpdateDisplayValue?(text: string): void;
+  /** Setzt den Text einer Option, wenn jemand sie wählt oder die Engine das einspielt; nur Kombifeld. */
+  SelectOption?(index: number): void;
   /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
   UndoNotAppliedChanges(): void;
   /** Sein Text; der Cursor ans Ende, ohne etwas zu markieren (pdf/src/forms/textBoxContent.js). */

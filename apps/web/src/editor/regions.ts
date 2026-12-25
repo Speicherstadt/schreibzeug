@@ -1,6 +1,6 @@
 /**
- * F6 and Umschalt+F6: from the document to the menus, the toolbar and back, as Word and LibreOffice
- * do; in the document Tab is a tab or the next cell, so this is the keyboard's way out. A part that
+ * F6 and Umschalt+F6: from the document to the menus, the toolbar and back, as Word and LibreOffice do, and in a
+ * spreadsheet to its tabs as well; in the document Tab is a tab or the next cell, so this is the keyboard's way out. A part that
  * is not shown is passed over. In a narrow window menus and toolbar are folded away; there the button
  * that unfolds them, "Werkzeuge", takes their place.
  */
@@ -24,8 +24,8 @@ const focusPart = (part: HTMLElement | null): boolean => {
 };
 
 /**
- * Moves the focus `step` parts on: 0 the menu bar or "Werkzeuge", 1 the first toolbar, 2 the document,
- * where `focusDocument` puts it.
+ * Moves the focus `step` parts on: 0 the menu bar or "Werkzeuge", 1 the first toolbar, 2 the sheet tabs, 3 the
+ * document, where `focusDocument` puts it.
  */
 export const moveRegion = (
   root: Document,
@@ -39,16 +39,19 @@ export const moveRegion = (
   const toolbar = firstShown('[role="toolbar"], [data-region="notice"]');
   // Die Kopfzeile hat die Menüleiste zweimal, für breite Fenster und unter „Werkzeuge“ (editor-header.tsx).
   const menus = firstShown('[role="menubar"]') ?? (toolbar ? null : firstShown('[data-region="tools"]'));
+  const sheets = firstShown('[data-region="sheets"]');
   const parts = [
     () => focusPart(menus),
     () => focusPart(toolbar),
+    () => focusPart(sheets),
     () => {
       focusDocument();
       return true;
     },
   ];
   const active = root.activeElement;
-  const current = menus?.contains(active) ? 0 : toolbar?.contains(active) ? 1 : 2;
+  const inPart = [menus, toolbar, sheets].findIndex((part) => part?.contains(active));
+  const current = inPart === -1 ? parts.length - 1 : inPart;
   for (let i = 1; i <= parts.length; i++) {
     const next = (current + step * i + parts.length * 2) % parts.length;
     if (parts[next]?.()) return;

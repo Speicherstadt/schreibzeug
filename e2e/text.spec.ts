@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { collectErrors, createFile, openFileId, openOwnFolder, row, storedDocx } from "./app";
 
 /** The text editor's content, where typing goes. */
@@ -22,6 +22,40 @@ const uploadAndOpen = async (page: Page, name: string, bytes: Uint8Array) => {
   await expect(row(page, name)).toBeVisible();
   await page.getByRole("link", { name, exact: true }).click();
   await expect(text(page)).toBeVisible();
+};
+
+/** Ein Text, dessen Datei inzwischen jemand gespeichert hat, und seine Kopie, auf deren Antwort er wartet. */
+const copyOnTheWay = async (page: Page, testInfo: TestInfo, name = "Geteilt.md") => {
+  await openOwnFolder(page, testInfo);
+  await uploadAndOpen(page, name, new TextEncoder().encode("Anfang\n"));
+  await expect(text(page)).toContainText("Anfang");
+  const elsewhere = await page.request.put(`/api/files/${openFileId(page)}/content`, { data: "Von nebenan" });
+  expect(elsewhere.ok()).toBe(true);
+  await text(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("Von hier");
+  const dialog = page.getByRole("dialog", { name: "Inzwischen geändert" });
+  await expect(dialog).toBeVisible();
+
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/api/files*", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await gate.promise;
+    await route.continue();
+  });
+  const isCopy = (method: string, url: string) => method === "POST" && url.includes("/api/files");
+  const asked = page.waitForRequest((request) => isCopy(request.method(), request.url()));
+  const answered = page.waitForResponse((response) => isCopy(response.request().method(), response.url()));
+  await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
+  await asked;
+  return {
+    dialog,
+    /** Lässt die Kopie ankommen und wartet, bis die Seite die Antwort hat. */
+    answerCopy: async () => {
+      gate.resolve();
+      expect((await answered).ok()).toBe(true);
+    },
+  };
 };
 
 test.describe("text files", () => {
@@ -135,6 +169,174 @@ test.describe("text files", () => {
     await page.getByRole("button", { name: "Speichern", exact: true }).click();
     await expectSaved(page);
     expect([...(await storedDocx(page, fileId))]).toEqual([...original, 0x54, 0x73, 0x63, 0x68, 0xfc, 0xdf]);
+  });
+
+  test("a copy that failed leaves no message behind for the next time", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await uploadAndOpen(page, "Geteilt.md", new TextEncoder().encode("Anfang\n"));
+    await expect(text(page)).toContainText("Anfang");
+    const elsewhere = await page.request.put(`/api/files/${openFileId(page)}/content`, {
+      data: "Von nebenan",
+    });
+    expect(elsewhere.ok()).toBe(true);
+    await text(page).click();
+    await page.keyboard.type("Von hier");
+    const dialog = page.getByRole("dialog", { name: "Inzwischen geändert" });
+    await page.route("**/api/files*", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } })
+        : route.fallback(),
+    );
+    await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("Gestört.");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("what is typed while a copy is still being saved stays in the editor", async ({ page }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" und danach");
+    const original = openFileId(page);
+    // Die Live-Region ist vor dem Text da, sonst bleibt ein Screenreader oft stumm.
+    const region = page.getByTestId("editor-notices");
+    await expect(region).toHaveAttribute("role", "status");
+    await expect(region).toBeEmpty();
+    await answerCopy();
+
+    await expect(page.getByTestId("editor-notice")).toHaveText(
+      "„Geteilt (Kopie).md“ ist angelegt. Deine letzten Änderungen fehlen darin und sind noch nicht gespeichert.",
+    );
+    expect(openFileId(page)).toBe(original);
+    await expect(text(page)).toHaveText("AnfangVon hier und danach");
+
+    // Der Konflikt besteht weiter, und der Dialog sagt noch, was der ersten Kopie fehlt; die nächste enthält
+    // alles und öffnet sich wie immer.
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(dialog.getByRole("status")).toContainText("Deine letzten Änderungen fehlen darin");
+    await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
+    await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie 2)");
+    expect(await stored(page, openFileId(page))).toBe("Anfang\nVon hier und danach");
+    expect(await stored(page, original)).toBe("Von nebenan");
+  });
+
+  test("a copy that arrives while the question is open again says there what it lacks", async ({
+    page,
+  }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" und danach");
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("status")).toBeEmpty();
+    await answerCopy();
+    await expect(dialog.getByRole("status")).toHaveText(
+      "„Geteilt (Kopie).md“ ist angelegt. Deine letzten Änderungen fehlen darin und sind noch nicht gespeichert.",
+    );
+    await expect(dialog.getByRole("button", { name: "Als Kopie speichern" })).toBeEnabled();
+  });
+
+  test("a copy that arrives during a save opens at once, before anything more is typed", async ({
+    page,
+  }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
+    const original = openFileId(page);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    const save = Promise.withResolvers<void>();
+    await page.route(`**/api/files/${original}/content`, async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      await save.promise;
+      await route.continue();
+    });
+    const saving = page.waitForRequest((request) => request.method() === "PUT");
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await saving;
+    await answerCopy();
+
+    // Auf das Speichern wartet der Wechsel nicht, sonst fehlte der Kopie, was bis dahin getippt wird. Die Frist
+    // liegt unter den 10 s, nach denen use-leave-after-save.ts niemanden mehr aufhält.
+    await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie)", { timeout: 6_000 });
+    save.resolve();
+    expect(await stored(page, openFileId(page))).toBe("Anfang\nVon hier");
+  });
+
+  test("the note goes once the text is again what the copy holds", async ({ page }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("!");
+    await answerCopy();
+    await expect(page.getByTestId("editor-notice")).toBeVisible();
+    const save = page.getByRole("button", { name: "Speichern", exact: true });
+    await save.click();
+    await expect(dialog).toHaveAccessibleDescription(/Deine letzten Änderungen fehlen darin/);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.press("Backspace");
+    // Auch die Kopfzeile sagt es nicht mehr, obwohl ihre Zeit noch nicht um ist.
+    await expect(page.getByTestId("editor-notice")).toBeHidden({ timeout: 5_000 });
+    await save.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("status")).toBeEmpty();
+  });
+
+  test("the note stays long enough for someone who is typing", async ({ page }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await text(page).click();
+    await page.keyboard.type("Danach ");
+    await page.clock.install();
+    await answerCopy();
+    const notice = page.getByTestId("editor-notice");
+    await expect(notice).toBeVisible();
+    await page.clock.runFor(13_000);
+    await expect(notice).toBeVisible();
+    await page.clock.runFor(3_000);
+    await expect(notice).toBeHidden();
+  });
+
+  test("the note about a copy with a long name stays within a phone's width", async ({ page }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(
+      page,
+      testInfo,
+      `${"Mitgliederversammlung_".repeat(4)}.md`,
+    );
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await text(page).click();
+    await page.keyboard.type("Danach ");
+    await page.setViewportSize({ width: 360, height: 760 });
+    await answerCopy();
+    await expect(page.getByTestId("editor-notice")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  });
+
+  test("a copy saved after the person left the file does not call them back", async ({ page }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await page.goBack();
+    await expect(row(page, "Geteilt.md")).toBeVisible();
+    await answerCopy();
+    await expect(row(page, "Geteilt (Kopie).md")).toBeVisible();
+    await expect(page).not.toHaveURL(/\/edit\//);
   });
 
   test("asks before one window's save overwrites another's, and keeps the text as a copy", async ({

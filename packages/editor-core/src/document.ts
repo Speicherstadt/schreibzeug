@@ -30,7 +30,7 @@ import {
 } from "./media";
 import { type MissingImage, providePlaceholder, takePastedImages } from "./pasted-images";
 import { type Pasting, trackPasting } from "./pasting";
-import { fontsForPdf } from "./print";
+import { fontsForPdf, namePicturesInCommands } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
 import { heldIndex, holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
@@ -325,6 +325,8 @@ const createDocInfo = (win: EngineWindow, options: OpenOptions, format: Document
 /**
  * The document as a PDF: the editor's print commands with the fonts it drew with, turned into a
  * PDF by x2t. The fonts come from the frame's own font folder, which the browser has cached.
+ * An manchen beschädigten Bildern der geöffneten Datei bricht x2t ab. Der zweite Versuch nennt ihm keins ihrer
+ * Bilder: Sie bleiben schwarz, aber alles andere kommt.
  */
 const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   win: EngineWindow,
@@ -334,11 +336,22 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   withMedia: WithMedia,
 ): OpenedDocument<CoreState>["exportPdf"] => {
   if (!printCommands || !renderPdf) return null;
+  const draw = (urls: Pick<DocumentUrls, "getLocal">) => ({
+    binary: documentBinary(api),
+    commands: namePicturesInCommands(win.AscCommon.CMetafile, urls, () => printCommands(api)),
+  });
   return async (pdfa = false) => {
-    const binary = documentBinary(api);
-    const commands = printCommands(api);
+    const { binary, commands } = draw(win.AscCommon.g_oDocumentUrls);
     const fonts = await engineFonts(win);
-    return withMedia((media) => renderPdf(binary, commands, fonts, media, pdfa));
+    return withMedia(
+      (media) => renderPdf(binary, commands, fonts, media, pdfa),
+      async (media) => {
+        // Beim Schließen endet der Konverter und der Rahmen kommt weg; das ist kein Bild, an dem x2t abbricht.
+        if (win.closed) throw new Error("The document was closed.");
+        const unnamed = draw({ getLocal: () => undefined });
+        return renderPdf(unnamed.binary, unnamed.commands, fonts, media, pdfa);
+      },
+    );
   };
 };
 
@@ -538,6 +551,9 @@ const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): voi
   api.asc_setViewMode(true);
 };
 
+/** Ob das Dokument offen ist, also weder noch lädt noch beim Öffnen gescheitert ist. */
+const isOpen = (store: Pick<Store<CoreState>, "get">) => () => store.get().status === "ready";
+
 /**
  * Opens an Office file in the engine of an already mounted frame. The engine of this build reads
  * only its binary format — its OOXML readers are not part of Euro-Office — so the file is converted
@@ -668,7 +684,7 @@ export const openDocument = <
         });
       });
       const endInput = () => binding.endInput?.(api);
-      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput));
+      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput, isOpen(store), win));
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document

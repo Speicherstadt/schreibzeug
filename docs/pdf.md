@@ -43,6 +43,11 @@ takes a missing text as empty, completes a partial date with the defaults of 7.9
 one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
 `Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
+When someone deletes the comment on a marker or shape, the engine leaves its text out of the save, and the old
+one stayed in the file (`pdf/src/annotations/base.js` `RemoveComment`, `WriteToBinaryBase`).
+`src/pdf-removed-comments.ts` writes an empty text over every one that is still in the file, also on pages someone else
+has appended, and takes a shape with an empty text for one without a comment; `e2e/pdf-removed-comments.spec.ts` checks it.
+
 ## Annotating, not designing { #commenting-not-designing }
 
 The editor opens in annotation mode, the way web-apps opens a PDF (`pdfeditor` `Main.js`:
@@ -64,6 +69,24 @@ click selects the field to move it.
 | redact | `SetRedactTool(true)` draws boxes; `ApplyRedact()` removes what lies beneath them from the page (`drawingfile.wasm` `RedactPage`), and on save the page is written without it. The older versions of the file still contain the original, and anyone allowed to open the file may open them too ([Files](files.md)): share a redacted PDF as a new file (download it or save the pages separately) |
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
+
+The engine starts with the hand (`pdf/src/viewer.js` `onDocumentReady`), the toolbar with “select”; so
+`contentReady` sets “select” when a PDF opens, also when it is only shown and has no toolbar.
+While text is marked, the engine scrolls on when the mouse leaves the pages. After a double click it would keep doing
+so until the next single click; `src/pdf-autoscroll.ts` lets it scroll only while the mouse button is down.
+
+The answers to a note are annotations of their own in the file. The engine knows a note and its answers by the
+id in `UserData`, so `src/comments.ts` hands it back with every change; without it the note would be stored again
+as an answer. The engine would number new answers on its own, differently for each person, and could then take
+an answer for one that is already there; so a new entry comes with a GUID, which the answer keeps for everyone
+(`shareAnswerIds`). It also reads answers without their place on the page and would write them back into its
+corner once the thread changes; `keepAnswerPlaces` hands the place over.
+
+The engine keeps whether a note is resolved in the note's own `State`, on a text box, marker or shape in the
+`State` of its answers, which it doesn't read back. For “reopened” it sets “Unknown”, which x2t leaves out, so the
+old “Accepted” would stay in the file. `src/pdf-notes.ts` reads the answers' `State` and writes “None” instead
+(ISO 32000-1, Table 171). A marker or shape without answers has no place for it: resolved there, it is open again
+after the next opening.
 
 While a form's text field or combo box or a text box is open for typing, the engine writes into a history of
 its own that the others do not get (`pdf/src/document.js` `SetLocalHistory`). `editor-core` therefore
@@ -484,7 +507,9 @@ The editor looks up a font for every new character and loads it while you type. 
 a form field accepts no keys (`pdf/src/document.js` `getTextController` →
 `checkFieldFont`), so with fast typing the second key got lost. When a PDF
 opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
-English texts and loads them, as the first key would. Tab jumps to the next field.
+English texts and loads them, as the first key would. For a line break the engine
+looked for a font as well and loaded a Korean one of 9 MB, so `skipFontsForControlCharacters` has it look for none.
+Tab jumps to the next field.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
 run; so a field that another program formats by script shows its raw value; the
@@ -513,20 +538,26 @@ and every save writes everyone's changes into the PDF the session started with. 
 markups, form values and page operations of one person appear for the others.
 
 Filling in a form does not wait for the relay (`src/pdf-form-together.ts`). The PDF editor would fetch the
-field's lock for every key, when a field is left and for every click on a box, and drop keys and clicks until
+field's lock for every key in a field that was clicked, when a field is left and for every click on a box, and drop keys and clicks until
 the answer (`pdf/src/document.js` `IsSelectionLocked`, `private_CheckActionLock`). It does not use the exception
 the engine has for fast mode (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`), so `editor-core` passes it
-on. Nothing typed is shared before the field is left. A field someone else holds, for example because they are
-removing its page, still refuses input.
+on. Nothing typed is shared before the field is left. What is entered in a field someone
+else holds, for example because they are removing its page, is still refused, at the latest when the field is
+left.
 
 When two people fill in the same field at the same moment, everyone ends up with the value that reached the
-relay last. The engine alone would show each of them the other's value for good: before it sends, it applies
-what others have sent, also over the own value that is not sent yet. Only one person sends at a time
+relay last. The engine alone would often show each of them the other's value for good: before it sends, it applies
+what others have sent, and it protects the own value that is not sent yet only while no other field is open,
+and never among options. Only one person sends at a time
 ([Collaboration](collaboration.md#one-saves-at-a-time)), so the own value comes after all of that in the relay's log, and
-`editor-core` sets it again, except in a field that person is typing into again: there it would replace what
-they have typed. Of a group of options only the last one chosen stays checked. If the options' values are
-numbers, such as a rating from 1 to 3, the engine would take the value for a position in the list and check
-another option; `editor-core` compares the values first.
+`editor-core` sets it again, unless it has been undone before it was sent. In a field that person is typing into
+again it sets only the committed value, the one Escape brings back: the text would replace what they have typed.
+
+- Leaving a text field unchanged sends nothing, as the engine does for a combo box. Otherwise everyone would see
+  the old text while the file has the new value.
+- Of a group of options only the last one chosen stays checked. If someone clears the group last, none is.
+- If the options' values are numbers, such as a rating from 1 to 3, the engine would take the value for a position
+  in the list, and the others would mostly see no option checked; `editor-core` compares the values first.
 
 Whoever is still typing into a field keeps their text when someone else fills it in (`src/pdf-typed.ts`). The
 engine alone would replace the whole text, while the cursor and the field's history still belong to the old one:
@@ -535,7 +566,8 @@ nothing tells them that it replaces the other value. Escape and undoing everythi
 In a field that is open but holds nothing typed, the other value shows up at once, but only after the engine has
 put the cursor back: a cursor behind the end of a shorter value would make the editor fail too.
 
-In a text box on the page, unlike in a form field, every key still fetches the lock.
+In a text box on the page, unlike in a form field, every key still fetches the lock, and keys that come before
+the answer are lost.
 
 ## Tests { #tests }
 
@@ -614,11 +646,16 @@ XMP metadata, the output intent and that every font is embedded with a ToUnicode
 `e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways, and zooms out afterwards.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
-open. `e2e/pdf-form-together.spec.ts` delays the relay by up to a second while two people fill in a form: every
-key and click counts, also taps on a phone and what is typed while the other one clicks, a rating arrives as
-it was chosen, and after filling in the same field at once both and the file have the same value. `e2e/pdf-same-field.spec.ts`
-has one person type into a text field, a combo box and a field with several lines while the other one fills it in,
-takes the typing back with undo and Escape, and has a shorter value arrive in a field that is only open. `e2e/pdf-phone.spec.ts` writes into form fields and text
+open. `e2e/pdf-form-together.spec.ts` delays the relay while two people fill in a form: every
+key and click counts, also taps on a phone, a pasted value whose field is left right away and what is typed
+while the other one clicks; after filling in the same field at once or clearing an option both and the file have
+the same value, and both see the same after undo, Escape or leaving a field unchanged.
+Without a delay, a rating arrives as it was chosen. `e2e/pdf-lost-lock.spec.ts` cuts the connection while
+someone types on in a field that is already saved: the field keeps its text. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
+two people in the PDF and on a rectangle; it checks the order, text, state and place in the saved file.
+`e2e/pdf-same-field.spec.ts` has one person type into a text field, a combo box and a field with several lines
+while the other one fills it in, takes the typing back with undo and Escape, and has a shorter value arrive in a
+field that is only open. `e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.
