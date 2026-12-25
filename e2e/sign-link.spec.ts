@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { collectErrors, credentialsFor, signUp } from "./app";
 import { violations } from "./axe";
 import { openSignDialog } from "./signing";
+import { test } from "./test";
 
 /**
  * Unterschreiben über einen Link, ohne Konto (docs/pdf.md, „Signatures from others“): Die Person,

@@ -71,6 +71,10 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
   (`editor/engine-failed-notice.tsx`, `role="alert"`, auch am Handy) mit „Kopie herunterladen“ und „Neu laden“; die
   Knöpfe zum Bearbeiten und Speichern fehlen dann. Er nimmt den Fokus nicht, damit Tippen nichts auslöst;
   F6 führt hin. Dialoge zum Bearbeiten gehen zu, ein angefangener Kommentar bleibt zum Kopieren stehen.
+  Nimmt das Dokument nichts an, weil Bilder eines Einfügens noch unterwegs sind, steht nach 0,7 s unter der Menüleiste
+  „Bilder werden eingefügt … Tippen geht gleich wieder.“ (`editor/pasting-notice.tsx`, `role="status"`), bis es
+  weitergeht. Will jemand dann gehen, sagt die Zeile sofort, dass sich das Dokument danach schließt. Kurze Meldungen
+  (`ui/use-notice.ts`) stehen 6 s, lange so lange, wie man zum Lesen braucht.
 - **Lokal / Desktop:** im lokalen Modus (`info.mode === "local"`) entfallen „Geteilt“, „Papierkorb“, Suchfeld,
   Speicheranzeige und Abmelden; im Desktop-Menü lassen sich Ordner und Server wechseln.
 
@@ -80,7 +84,10 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 
 - **`Button` (`ui/button.tsx`):** Varianten `primary`, `outline`, `ghost`, `toggle` (`aria-pressed`), sichtbarer
   Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`. `primary` hat dazu einen durchsichtigen Rand für
-  erzwungene Farben („Barrierefreiheit“).
+  erzwungene Farben („Barrierefreiheit“). Solange eine Anfrage läuft, sperrt `busy` den Knopf und lässt ihm den Fokus,
+  auch für den nächsten Versuch nach einem Fehler; `disabled` nimmt ihn weg und heißt nur „geht gerade nicht“ (nichts
+  ausgewählt). „Rückgängig“ und „Wiederholen“ (`toolbar/undo-redo.tsx`) werden erst `disabled`, wenn der Fokus sie
+  verlässt.
   Innen steht der Ring (`ui/focus-ring.ts`) auf der gewählten Ansicht einer Notiz, in der Schriftfarbe der Fläche, weil
   der Rahmen der Gruppe ihn außen abschneidet, und auf jedem Farbfeld, hell und dunkel zugleich, weil der Umriss außen
   dort „gewählt“ heißt.
@@ -103,10 +110,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Eingaben kosten würde (die gezeichnete Unterschrift), höchstens 30 Sekunden; dann sagt der Dialog, woran man ist,
   und gibt frei. In hohen Dialogen, die auf einen Server warten, stehen Knöpfe und Fehlermeldung zusammen in einer
   unten festgehaltenen Zeile, ab `23rem` Fensterhöhe; was darüber den Fokus bekommt, hält mit `scroll-mb-*` Abstand
-  zu ihr. Ein Knopf, der sendet, wird dort und in „Verschieben“ `aria-disabled` (`aria-disabled:opacity-40`), nicht
-  `disabled`, damit der Fokus bleibt. „Verschieben“, der Namensdialog, „Neu aus Vorlage“ und
-  „Versionen“ prüfen mit `useShown` (`ui/use-shown.ts`), ob sie noch offen sind: Ihre späte Antwort schließt keinen
-  anderen Dialog, und eine spät angelegte Datei öffnet sich nicht.
+  zu ihr. „Verschieben“, der Namensdialog, „Neu aus Vorlage“ und „Versionen“ prüfen mit `useShown`
+  (`ui/use-shown.ts`), ob sie noch offen sind: Ihre späte Antwort schließt keinen anderen Dialog, und eine spät
+  angelegte Datei öffnet sich nicht.
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“
   und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader sie beim Öffnen vorlesen
   kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die Folgen nennt (eine
@@ -154,6 +160,12 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   und die übrigen Vorkommen eines markierten Worts Fläche und Schrift aus einem Paar statt eines Rands: `Mark` und
   `MarkText`, der aktuelle Treffer `Highlight` und `HighlightText`. Der gewählte Bereich einer Tabellengröße ist mit
   `Highlight` gefüllt, der Fokusring darin steht in `HighlightText`.
+- Was sich ohne Zutun ändert, steht in einer `role="status"`-Zeile, die vorher schon da ist; eine, die erst mit dem Text
+  kommt, bleibt oft stumm. Dateiseiten sagen Laden, „leer“ und Hochladen über die Zeile des Rahmens
+  (`files/page-status.tsx`), Fehler als `role="alert"`.
+- Gilt in einem Menü höchstens einer von mehreren Einträgen (Ausrichtung, Zoom, Sortierung), bekommt die Gruppe mit
+  `choiceOf` (`ui/menu-choice.ts`) einen Namen und `menuitemradio`; Schalter wie Fett bleiben `menuitemcheckbox`, auch
+  Hoch- und Tiefgestellt, die bei ihnen stehen.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
 - Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der

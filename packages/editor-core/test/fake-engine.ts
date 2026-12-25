@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import type {
   EngineColor,
   EngineColorConstructor,
@@ -30,6 +31,11 @@ export type FakeApi = WordEngineApi & {
   modified: boolean;
   /** Whether the engine has changes it has not sent (common/apiBase.js _haveChanges). */
   unsent: boolean;
+  /** Whether it has changes from others it has not applied (common/apiBase.js _haveOtherChanges). */
+  others: boolean;
+  canSave: boolean;
+  /** Whether it can send now, or something is in the way (common/apiBase.js _saveCheck). */
+  sends: boolean;
   /** The numbering format at the cursor (c_oAscNumberingFormat), or null outside a list. */
   numbering: number | null;
 };
@@ -369,8 +375,18 @@ export const createFakeEngine = (): FakeEngine => {
         asc_EditSelectAll: record(calls, "asc_EditSelectAll"),
         getFocusElement: () => input,
         setSpeechEnabled: record(calls, "setSpeechEnabled"),
-        isDocumentModified: () => api.modified,
+        isDocumentModified: () => api.modified || !api.canSave, // word/api.js isDocumentModified
         _haveChanges: () => api.unsent,
+        others: false,
+        _haveOtherChanges: () => api.others,
+        canSave: true,
+        sends: false,
+        asc_Save: (isAutoSave) => {
+          calls.push(["asc_Save", isAutoSave]);
+          if (!api.canSave || !api.sends) return false;
+          api.canSave = false;
+          return true;
+        },
         asc_setSpellCheck: record(calls, "asc_setSpellCheck"),
         asc_replaceMisspelledWord: record(calls, "asc_replaceMisspelledWord"),
         asc_ignoreMisspelledWord: record(calls, "asc_ignoreMisspelledWord"),
@@ -395,6 +411,8 @@ export const createFakeEngine = (): FakeEngine => {
         },
         Undo: record(calls, "Undo"),
         Redo: record(calls, "Redo"),
+        sync_StartAction: record(calls, "sync_StartAction"),
+        sync_EndAction: record(calls, "sync_EndAction"),
         asc_CloseFile: record(calls, "asc_CloseFile"),
       };
       current = api;
@@ -419,6 +437,13 @@ export const createFakeEngine = (): FakeEngine => {
       );
     };
 
+  // The app's blob URLs, which happy-dom cannot fetch.
+  const appBlobs = new Map<string, Blob>();
+  vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+    const url = `blob:app/${appBlobs.size}`;
+    appBlobs.set(url, blob as Blob);
+    return url;
+  });
   // The frame's blob URLs and the engine's map of image paths to URLs (common/editorscommon.js).
   const blobs = new Map<string, Uint8Array>();
   const documentUrls: Record<string, string> = {};
@@ -436,7 +461,8 @@ export const createFakeEngine = (): FakeEngine => {
     Blob: function FakeBlob(parts: Uint8Array[]) {
       return { bytes: parts[0] };
     },
-    fetch: async (url: string) => new Response((blobs.get(url) ?? new Uint8Array(40)).slice()),
+    fetch: async (url: string) =>
+      new Response(appBlobs.get(url) ?? (blobs.get(url) ?? new Uint8Array(40)).slice()),
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),
@@ -462,7 +488,8 @@ export const createFakeEngine = (): FakeEngine => {
       },
       c_oAscSectionBreakType: { NextPage: 0, OddPage: 1, EvenPage: 2, Continuous: 3, Column: 4 },
       c_oAscTabLeader: { Dot: 0, None: 4 },
-      c_oAscAsyncAction: { Disconnect: 20 },
+      c_oAscAsyncAction: { Disconnect: 20, LoadImage: 7 },
+      c_oAscAsyncActionType: { BlockInteraction: 1 },
       c_oAscCollaborativeMarksShowType: { All: 0, LastChanges: 1, None: 2 },
       c_oAscFileType: { DOCX: 0x41, XLSX: 0x101, PPTX: 0x81 },
     },
