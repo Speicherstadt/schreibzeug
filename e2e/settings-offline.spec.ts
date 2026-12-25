@@ -2,7 +2,11 @@ import { expect, test } from "@playwright/test";
 import { credentialsFor, goOffline, goOnline, signUp } from "./app";
 import { accountRow, accountsSection, makeAdmin } from "./managed-accounts";
 
-for (const section of ["Speicher", "Passwort", "Zugangsschlüssel"])
+for (const [section, content] of [
+  ["Speicher", "Auf dem Server"],
+  ["Passwort", "Aktuelles Passwort"],
+  ["Zugangsschlüssel", "Noch kein"],
+] as const)
   test(`without a network the settings say why “${section}” is empty`, async ({ page }, testInfo) => {
     // Das Netz geht weg, bevor die Seite den Speicher kennt; Passwort und Schlüssel fragt erst die Einstellungsseite.
     await page.route("**/api/storage", (route) => route.abort());
@@ -18,8 +22,19 @@ for (const section of ["Speicher", "Passwort", "Zugangsschlüssel"])
     });
     await page.unroute("**/api/storage");
     await goOnline(page);
+    await expect(region).toContainText(content);
     await expect(region.getByRole("alert")).toHaveCount(0);
   });
+
+test("the password section keeps the server's own reason when it refuses", async ({ page }, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.route("**/api/auth/list-accounts", (route) => route.fulfill({ status: 429, json: {} }));
+  await page.goto("/settings");
+  // Nach dem letzten Versuch der Abfrage (nach 1, 2 und 4 Sekunden).
+  await expect(page.getByRole("region", { name: "Passwort" }).getByRole("alert")).toHaveText(
+    "Zu viele Versuche. Bitte warte einen Moment.",
+  );
+});
 
 test("without a network an admin reads why the accounts are missing, not that they load", async ({
   page,
