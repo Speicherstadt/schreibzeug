@@ -73,7 +73,9 @@ export type CoreEvent =
   | { type: "failed" }
   | { type: "pasting"; value: boolean }
   /** A message from the collaboration relay, as JSON text. */
-  | { type: "message"; json: string }
+  | { type: "message"; json: string; hasPending?: boolean }
+  /** The relay did not confirm what the engine sent before a save (send-pending.ts). */
+  | { type: "silent" }
   /** A save of this copy, with the first `seen` changes of the session's log, is stored. */
   | ({ type: "stored" } & OwnSave)
   | { type: "ready" }
@@ -114,6 +116,7 @@ const CORE_TYPES: ReadonlySet<string> = new Set([
   "failed",
   "pasting",
   "message",
+  "silent",
   "stored",
   "ready",
   "error",
@@ -155,9 +158,12 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
     case "pasting":
       return withDocument(state, { pasting: event.value });
     case "message": {
-      const session = readProgress(state.session, event.json);
+      const heard = state.session.silent ? { ...state.session, silent: false } : state.session;
+      const session = readProgress(heard, event.json, event.hasPending);
       return session === state.session ? state : { ...state, session };
     }
+    case "silent":
+      return { ...state, session: { ...state.session, silent: true } };
     case "stored": {
       const session = ownSaveStored(state.session, event);
       return session === state.session ? state : { ...state, session };

@@ -301,6 +301,28 @@ test("a PDF gives its pages the width of the screen, without the page thumbnails
   expect(errors).toEqual([]);
 });
 
+for (const width of [360, 320])
+  test(`with text at 200 % the account button stays on a ${width} px screen`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 740 });
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    const account = page.getByRole("button", { name: "AB, Konto" });
+    await expect(account).toBeVisible();
+    const box = await account.boundingBox();
+    expect.soft((box?.x ?? 0) + (box?.width ?? 0), "rechter Rand des Knopfs").toBeLessThanOrEqual(width);
+    expect
+      .soft(await page.evaluate(() => document.documentElement.scrollWidth), "Seite")
+      .toBeLessThanOrEqual(width);
+    // Das Zeichen bleibt ein Quadrat; nur die Versionsnummer gibt nach, und sie läuft nicht unter den Knopf.
+    const mark = page.getByRole("link", { name: /^Schreibzeug/ }).locator("span");
+    expect.soft(await mark.first().boundingBox(), "Zeichen").toMatchObject({ width: 56, height: 56 });
+    expect.soft(box, "Konto-Knopf").toMatchObject({ width: 88, height: 88 });
+    const version = await page.getByTestId("app-version").boundingBox();
+    const [left, right] = [version?.x ?? 0, (version?.x ?? 0) + (version?.width ?? 0)];
+    expect.soft(right - Math.max(left, box?.x ?? 0), "Versionsnummer unter dem Knopf").toBeLessThanOrEqual(0);
+  });
+
 test.describe("on a small phone (360 px)", () => {
   test.use({ viewport: { width: 360, height: 740 } });
 
