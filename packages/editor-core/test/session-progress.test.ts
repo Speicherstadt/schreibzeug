@@ -202,6 +202,13 @@ describe("a version with changes that were sent only after it", () => {
     expect(autosaveDelay(undone, false)).toBe(AUTOSAVE_DELAY.author);
   });
 
+  it("stays to be saved when the server restarts meanwhile and counts the cuts from 0 again", () => {
+    const { seen, saved } = undone;
+    const restarted = read([{ type: "schreibzeug:saved", index: saved, length: seen, cuts: 0 }], undone);
+    expect(isAhead(restarted)).toBe(true);
+    expect(isAhead(ownSaveStored(restarted, { seen: 0 }))).toBe(false);
+  });
+
   it("is replaced by the next save from here, and nothing is left to do", () => {
     const again = ownSaveStored(undone, { seen: 0 });
     expect(isAhead(again)).toBe(false);

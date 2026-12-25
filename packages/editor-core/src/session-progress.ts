@@ -91,8 +91,10 @@ export const readProgress = (progress: SessionProgress, json: string): SessionPr
     // Kürzer, ohne dass vorher eine Änderung kam: Das Rückgängig ist von jemandem, der schon da war.
     const lastAuthor = seen < progress.seen ? (progress.lastAuthor ?? "other") : progress.lastAuthor;
     // Weniger Kürzungen als bisher: Der Server startete neu und zählt sie wieder ab 0, am selben Protokoll.
+    // Hält die Version Gekürztes (`holdsCut`), bleibt es dabei: -1 passt zu keiner Zählung.
+    const stillAt = holdsUnsent(progress) ? cuts : holdsCut(progress) ? -1 : null;
     const moved =
-      cuts < progress.cuts && holdsUnsent(progress) ? { unsentAt: { seen: progress.seen, cuts } } : {};
+      cuts < progress.cuts && stillAt !== null ? { unsentAt: { seen: progress.seen, cuts: stillAt } } : {};
     return { ...progress, ...moved, seen, saved, cuts, lastAuthor };
   }
   const message = parsed as EngineMessage | null;
