@@ -113,3 +113,29 @@ test("text without a key of its own after Enter in the formula bar gets into the
   await expect(nameBox(page)).toHaveValue("B4");
   await expectCells(page, { B2: "Ort 野", B3: "ع b" });
 });
+
+test("an Enter that only confirms a word does not end the entry in the formula bar", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo);
+  const release = await holdFonts(page);
+  await formulaBar(page).click();
+  await page.keyboard.type("野");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "に", selectionStart: 1, selectionEnd: 1 });
+  // UI Events, „keydown“ während einer Komposition: `isComposing` und der Tastencode 229.
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 229,
+  });
+  await cdp.send("Input.insertText", { text: "日" });
+  await page.keyboard.type("x");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("unten");
+  await page.keyboard.press("Enter");
+  release();
+  await expect(nameBox(page)).toHaveValue("B4");
+  await expectCells(page, { B2: "野日x", B3: "unten" });
+});
