@@ -25,6 +25,15 @@ export type Notice = {
 /** Ob es den Eintrag nicht mehr gibt, etwa in einem anderen Tab gelöscht; fehlt nur das Ziel, bleibt er. */
 export const isGone = (error: unknown): boolean => isApiFailure(error) && error.error.code === "not_found";
 
+const LONG_NAME = 40;
+
+/** Ein langer Name, in der Mitte gekürzt: Am Handy stünde der Grund sonst unter dem sichtbaren Teil der Meldung. */
+export const shortName = (name: string): string => {
+  const characters = [...new Intl.Segmenter().segment(name)].map(({ segment }) => segment);
+  if (characters.length <= LONG_NAME) return name;
+  return `${characters.slice(0, 24).join("").trimEnd()}…${characters.slice(-16).join("").trimStart()}`;
+};
+
 /**
  * Der Fehler einer Zeile. Sie bleibt, außer den Eintrag gibt es hier nicht mehr (`not_found`, etwa in einem anderen
  * Tab gelöscht): Dann geht sie mit der neuen Liste, und der Fokus soll zur nächsten. `unsure` steht da, wenn nur die
@@ -32,10 +41,11 @@ export const isGone = (error: unknown): boolean => isApiFailure(error) && error.
  */
 export const rowFailure = (
   error: unknown,
-  { id, name }: { id: string; name: string },
+  { id, name: fullName }: { id: string; name: string },
   say: (texts: { name: string; reason: string }) => string,
   unsure?: (texts: { name: string }) => string,
 ): Notice => {
+  const name = shortName(fullName);
   if (unsure && wasLost(error)) return { look: "error", text: unsure({ name }), about: id };
   return {
     look: "error",

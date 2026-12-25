@@ -119,37 +119,47 @@ export const TableMessages = ({
   notice: Confirmed | null;
   failure: Failure | null;
   onDismiss: (options?: FocusOptions) => void;
-}) => (
-  <>
-    <p
-      role="status"
-      data-testid="node-table-status"
-      className={
-        notice?.look === "shown"
-          ? "m-0 text-sm text-[var(--muted-foreground)] [overflow-wrap:anywhere]"
-          : "sr-only"
-      }
-    >
-      {/* Die Zeile selbst bleibt dieselbe, nur ihr Inhalt ist neu: Sonst hört ein Screenreader nichts. */}
-      {notice && <span key={notice.id}>{notice.text}</span>}
-    </p>
-    {failure && (
-      <div
-        key={failure.id}
-        role="alert"
-        className="sticky top-2 z-1 flex max-h-24 flex-wrap overflow-y-auto items-start justify-between gap-x-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)]"
+}) => {
+  const bar = useRef<HTMLDivElement>(null);
+  const said = failure?.id;
+  // Mit großer Schrift am Handy beginnt die Liste unter dem Fensterrand.
+  useEffect(() => {
+    // In Klammern: Neuere Browser geben ein Promise zurück, und React nähme es für die Funktion zum Aufräumen.
+    if (said !== undefined) void bar.current?.scrollIntoView?.({ block: "nearest" });
+  }, [said]);
+  return (
+    <>
+      <p
+        role="status"
+        data-testid="node-table-status"
+        className={
+          notice?.look === "shown"
+            ? "m-0 text-sm text-[var(--muted-foreground)] [overflow-wrap:anywhere]"
+            : "sr-only"
+        }
       >
-        {/* Große Schrift am Handy: Bleiben neben „Schließen“ keine 10rem, rückt es unter den Text. */}
-        <span className="min-w-0 grow basis-40 [overflow-wrap:anywhere]">{failure.text}</span>
-        <Button
-          variant="ghost"
-          className={`ml-auto shrink-0 ${TOUCH_SIZE}`}
-          // Mit der Maus (`detail` zählt ihre Klicks) bleibt die Seite stehen, wo man gerade liest.
-          onClick={({ detail }) => onDismiss({ preventScroll: detail > 0 })}
+        {/* Die Zeile selbst bleibt dieselbe, nur ihr Inhalt ist neu: Sonst hört ein Screenreader nichts. */}
+        {notice && <span key={notice.id}>{notice.text}</span>}
+      </p>
+      {failure && (
+        <div
+          key={failure.id}
+          ref={bar}
+          role="alert"
+          className="sticky top-2 z-1 flex max-h-24 flex-wrap overflow-y-auto items-start justify-between gap-x-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)]"
         >
-          {m.common_close()}
-        </Button>
-      </div>
-    )}
-  </>
-);
+          {/* Große Schrift am Handy: Bleiben neben „Schließen“ keine 10rem, rückt es unter den Text. */}
+          <span className="min-w-0 grow basis-40 [overflow-wrap:anywhere]">{failure.text}</span>
+          <Button
+            variant="ghost"
+            className={`ml-auto shrink-0 ${TOUCH_SIZE}`}
+            // Mit der Maus (`detail` zählt ihre Klicks) bleibt die Seite stehen, wo man gerade liest.
+            onClick={({ detail }) => onDismiss({ preventScroll: detail > 0 })}
+          >
+            {m.common_close()}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+};

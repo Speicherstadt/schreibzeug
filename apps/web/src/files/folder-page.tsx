@@ -6,7 +6,7 @@ import { type RefObject, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
-import { wasLost } from "../api/lost";
+import { beforeSending, wasLost } from "../api/lost";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { MenuButton } from "../ui/menu";
@@ -16,7 +16,7 @@ import { NEW_FILE_GROUPS, NEW_FILES } from "./new-files";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
-import type { TableContext } from "./table-notice";
+import { shortName, type TableContext } from "./table-notice";
 import { TemplateDialog } from "./template-dialog";
 import { useUpload } from "./use-upload";
 
@@ -91,7 +91,7 @@ const useCreate = (folderId: string | null) => {
       atOnce,
     ),
     uploadFile: useFileMutation(
-      async (load: () => Promise<File>) => commands.upload(folderId, await load()),
+      async (load: () => Promise<File>) => commands.upload(folderId, await beforeSending(load())),
       atOnce,
     ),
   };
@@ -126,8 +126,8 @@ const CreateDialogs = ({
     messages.current?.announce({
       look: "error",
       text: wasLost(failure)
-        ? m.folder_page_create_unsure({ name })
-        : m.folder_page_create_failed({ name, reason: messageOf(failure) }),
+        ? m.folder_page_create_unsure({ name: shortName(name) })
+        : m.folder_page_create_failed({ name: shortName(name), reason: messageOf(failure) }),
     });
   return (
     <>
