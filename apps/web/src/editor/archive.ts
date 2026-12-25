@@ -1,4 +1,5 @@
 import type { Archived } from "@schreibzeug/files-api";
+import { failureHere, ownFailure } from "../api/client";
 import { m } from "../paraglide/messages";
 
 /** What goes to the archive: the PDF/A of the document, its own file, or both. */
@@ -45,11 +46,15 @@ export type ArchiveSteps = {
 export const archiveDocument = async (steps: ArchiveSteps, choice: ArchiveChoice): Promise<Archived> => {
   if (steps.unsaved()) {
     steps.onStep("saving");
-    if (!(await steps.save())) throw new Error(m.archive_not_saved());
+    if (!(await steps.save())) throw ownFailure(m.archive_not_saved());
   }
   const version = await steps.newestVersion();
   if (choice.pdf) steps.onStep("rendering");
-  const pdf = choice.pdf ? await steps.exportPdfA() : null;
+  const pdf = choice.pdf
+    ? await steps.exportPdfA().catch((error: unknown) => {
+        throw failureHere(error, m.archive_no_pdf());
+      })
+    : null;
   steps.onStep("sending");
   return steps.send({ pdf, original: choice.original, version });
 };

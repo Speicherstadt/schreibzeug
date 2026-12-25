@@ -22,6 +22,7 @@ import { createRuleCommands, type RuleCommands } from "./cell-rules";
 import { initialSheetState, reduceSheetState, type SheetEvent, type SheetState } from "./cell-state";
 import { keepBarCursor, keepWholeCharacters } from "./cell-text";
 import {
+  cellContextMenuAt,
   cellPrintCommands,
   createCellSearchCommands,
   createCellViewCommands,
@@ -29,7 +30,9 @@ import {
   toCellContextMenuRequest,
 } from "./cell-view";
 import { createEngineColor } from "./colors";
+import { type CellCommentWindow, mergeCellCommentChanges } from "./comment-changes";
 import { cellCommentEvents, commentEvents } from "./comment-state";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentCommands, cellCommentApi, commentOfCell, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
@@ -53,6 +56,7 @@ import {
   type ContextMenuListener,
   type ContextMenuRequest,
   createListeners,
+  onContextMenuKey,
   type ViewCommands,
 } from "./view";
 import { fontRenderingMode } from "./word";
@@ -206,7 +210,10 @@ const cellBinding: EditorBinding<
     // Stored until the full API has loaded (cell/api.js asc_setLocale, tmpLCID).
     api.asc_setLocale(GERMAN_LCID);
     keepSelectionCallbacks(api);
-    return beforeOpening(withoutCustomFunctions(api), () => skipFontsForMeasuring(win));
+    return beforeOpening(withoutCustomFunctions(api), () => {
+      skipFontsForMeasuring(win);
+      mergeCellCommentChanges(win as CellWindow & CellCommentWindow, api);
+    });
   },
   initialState: initialSheetState,
   reduce: reduceSheetState,
@@ -232,7 +239,7 @@ const cellBinding: EditorBinding<
     const showReference = connectNameBox(win, api);
     returnFocusToSheet(win, api, options.phone === true);
     lockFormulaBarWhileViewing(win, api);
-    keepEntryWhileDisconnected(win, api);
+    const stayInCell = keepEntryWhileDisconnected(win, api);
     api.asc_registerCallback("asc_onSelectionNameChanged", (name) => {
       const reference = typeof name === "string" ? name : name.asc_getName();
       showReference(reference);
@@ -257,16 +264,27 @@ const cellBinding: EditorBinding<
         value: readCellFormat(api.asc_getCellInfo(), win.AscCommon, win.Asc.c_oAscMergeOptions),
       });
     });
+    const gridCorner = () =>
+      win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? {
+        left: 0,
+        top: 0,
+        width: 0,
+        height: 0,
+      };
     const filter = createListeners<FilterRequest>();
     api.asc_registerCallback("asc_onSetAFDialog", (config) => {
-      const grid = win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? { left: 0, top: 0 };
-      filter.emit(toFilterRequest(config, api, win.Asc, grid));
+      filter.emit(toFilterRequest(config, api, win.Asc, gridCorner()));
     });
     const contextMenu = createListeners<ContextMenuRequest>();
+    const menuAtCell = () => cellContextMenuAt(api, gridCorner(), win.AscCommon.AscBrowser.retinaPixelRatio);
     api.asc_registerCallback("asc_onContextMenu", (event) => {
-      const request = toCellContextMenuRequest(event);
-      if (request) contextMenu.emit(request);
+      if (event) contextMenu.emit(toCellContextMenuRequest(event) ?? menuAtCell());
     });
+    const openAtCell = () => {
+      stayInCell();
+      contextMenu.emit(menuAtCell());
+    };
+    onContextMenuKey(win, openAtCell, [NAME_BOX_ID, FORMULA_INPUT_ID], () => hasHeldInput(api));
     const isProtected = () => {
       const protection = api.asc_getProtectedSheet();
       return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
@@ -306,6 +324,14 @@ const cellBinding: EditorBinding<
               data.asc_putDocumentFlag(false);
               return data;
             },
+            Date.now,
+            undefined,
+            // Die Tabelle nimmt Änderungen an Kommentaren immer an. Wartet „Rückgängig“ auf das Relay, schickt sie
+            // danach aber nur dieses und leert ihren Verlauf (cell/model/CollaborativeEditing.js sendChanges).
+            waitForUnlock(
+              () => api.collaborativeEditing,
+              () => api.forceSaveUndoRequest === true,
+            ),
           ),
         ),
         // Auf einem geschützten Blatt kann man ihm nicht antworten.

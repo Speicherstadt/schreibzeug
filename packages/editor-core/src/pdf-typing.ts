@@ -42,3 +42,19 @@ export const canWriteWhereTapped = (win: PdfWindow, api: PdfEngineApi, tool: Pdf
   const type = field.GetType();
   return !field.IsReadOnly() && (type === text || (type === combobox && field.IsEditable?.() === true));
 };
+
+/**
+ * The characters people type into forms and notes: printable ASCII, German letters and the usual
+ * punctuation. The PDF editor finds a font for every new character and loads it while typing; until
+ * it is there, the engine drops every further key (common/text_input2.js checkTextInput, onKeyDown),
+ * so the second key of a fast typist went missing.
+ */
+export const TYPED_CHARACTERS =
+  " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" +
+  "ÄÖÜäöüß€§°²³µ«»„“”‚‘’–—…•";
+
+/** Loads the fonts for TYPED_CHARACTERS before anyone types, as the picker would on the first key. */
+export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
+  win.AscFonts.FontPickerByCharacter.getFontsByString(TYPED_CHARACTERS);
+  api.getPDFDoc().checkFonts([], () => {});
+};

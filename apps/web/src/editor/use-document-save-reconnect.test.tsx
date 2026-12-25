@@ -18,6 +18,10 @@ const editor = {
 const busy = vi.fn(() => false);
 let saving: ReturnType<typeof useDocumentSave>;
 
+/** Was der Server ablehnt, wie es der API-Client wirft (api/client.ts). */
+const refusal = (message: string) =>
+  Object.assign(new Error(message), { status: 409, error: { kind: "conflict", message } });
+
 const Probe = ({ connected, ...given }: { connected: boolean; modified?: boolean; ended?: boolean }) => {
   const document = { ...initialCoreState.document, connected, ...given };
   saving = useDocumentSave(editor, { ...initialCoreState, status: "ready", document }, store, false, busy);
@@ -34,7 +38,7 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
   afterEach(() => act(async () => root.unmount()));
 
   it("vergisst einen Fehler von vorher, sobald die Verbindung wieder steht", async () => {
-    store.mockRejectedValue(new Error("Die gemeinsame Sitzung ist vorbei."));
+    store.mockRejectedValue(refusal("Die gemeinsame Sitzung ist vorbei."));
     await show(false);
     // Strg+S zwischen dem Neustart und dem Wiederverbinden: Der Server lehnt ab (collab/restart.ts `isOld`).
     await act(async () => {
@@ -46,7 +50,7 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
   });
 
   it("behält einen Fehler, solange die Verbindung steht", async () => {
-    store.mockRejectedValue(new Error("voll"));
+    store.mockRejectedValue(refusal("voll"));
     await show(true);
     await act(async () => {
       await saving.save();
@@ -56,7 +60,7 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
   });
 
   it("vergisst den Fehler, wenn nichts mehr offen ist, weil jemand anderes gespeichert hat oder nach „Rückgängig“", async () => {
-    store.mockRejectedValue(new Error("voll"));
+    store.mockRejectedValue(refusal("voll"));
     await act(async () => root.render(<Probe connected modified />));
     await act(async () => {
       await saving.save();
@@ -78,7 +82,7 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
     // Während des Versuchs: „Rückgängig“, oder jemand anderes hat gespeichert.
     engine.modified = false;
     await act(async () => root.render(<Probe connected modified={false} />));
-    await act(async () => answer.reject(new Error("voll")));
+    await act(async () => answer.reject(refusal("voll")));
     expect(await attempt).toBe(false);
     expect(saving.failure).toBeNull();
   });
@@ -102,7 +106,7 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
   });
 
   it("vergisst den Fehler, wenn jemand selbst speichert: So wird derselbe Grund neu angesagt", async () => {
-    store.mockRejectedValueOnce(new Error("voll"));
+    store.mockRejectedValueOnce(refusal("voll"));
     await show(true);
     await act(async () => {
       await saving.save();
@@ -116,7 +120,7 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
   it("behält den Fehler, während es von selbst wieder speichert, bis es gelingt", async () => {
     vi.useFakeTimers();
     try {
-      store.mockReset().mockRejectedValueOnce(new Error("voll"));
+      store.mockReset().mockRejectedValueOnce(refusal("voll"));
       const stored = Promise.withResolvers<void>();
       store.mockReturnValueOnce(stored.promise);
       await act(async () => root.render(<Probe connected modified />));
@@ -182,7 +186,7 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
   });
 
   it("versucht es nach einer Ablehnung nicht wieder und nennt sie weiter", async () => {
-    store.mockRejectedValue(new Error("Die gemeinsame Sitzung ist vorbei."));
+    store.mockRejectedValue(refusal("Die gemeinsame Sitzung ist vorbei."));
     await show(true);
     await wait();
     await show(true, false);
@@ -195,7 +199,7 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
 
   it("speichert nach einem Fehler noch einmal, wenn jemand es verlangt: Der Rest steht sonst nur hier", async () => {
     // Das Relay schickt die Engine auch weg, wenn die Platte voll ist (hub.ts `accepts`): Dann scheitert der eine Versuch.
-    store.mockRejectedValueOnce(new Error("Der Speicher ist voll.")).mockResolvedValue(undefined);
+    store.mockRejectedValueOnce(refusal("Der Speicher ist voll.")).mockResolvedValue(undefined);
     await show(true);
     await wait();
     expect(store).toHaveBeenCalledTimes(1);
