@@ -124,18 +124,19 @@ describe("spreadsheet context menu and print", () => {
   describe("opened with a key", () => {
     const grid = { left: 5, top: 7, width: 800, height: 400 };
     /** Ein Blatt, das 300 Pixel nach unten gerollt ist; die Zellen beginnen bei 50 und 40. */
-    const sheet = (frozenHeight: number) => ({
+    const sheet = (frozenHeight: number, frozenWidth: number, scrolledX: number, rightToLeft: boolean) => ({
+      getRightToLeft: () => rightToLeft,
       cellsLeft: 50,
       cellsTop: 40,
-      getFrozenPaneOffset: () => ({ offsetX: 0, offsetY: frozenHeight }),
-      objectRender: { getScrollOffset: () => ({ getX: () => 50, getY: () => -260 }) },
+      getFrozenPaneOffset: () => ({ offsetX: frozenWidth, offsetY: frozenHeight }),
+      objectRender: { getScrollOffset: () => ({ getX: () => 50 - scrolledX, getY: () => -260 }) },
     });
     const menuAt = (
       x: number,
       y: number,
       width: number,
       height: number,
-      { pixelRatio = 1, frozenHeight = 0 } = {},
+      { pixelRatio = 1, frozenHeight = 0, frozenWidth = 0, scrolledX = 0, rightToLeft = false } = {},
     ) =>
       cellContextMenuAt(
         {
@@ -145,7 +146,7 @@ describe("spreadsheet context menu and print", () => {
             asc_getWidth: () => width,
             asc_getHeight: () => height,
           }),
-          wb: { getWorksheet: () => sheet(frozenHeight) },
+          wb: { getWorksheet: () => sheet(frozenHeight, frozenWidth, scrolledX, rightToLeft) },
         },
         grid,
         pixelRatio,
@@ -168,6 +169,29 @@ describe("spreadsheet context menu and print", () => {
       });
       // Ohne Fixierung ist dasselbe Objekt wirklich weggerollt.
       expect(menuAt(300, -260, 0, 0, { pixelRatio: 2 })).toEqual({ x: 405, y: 207, area: "body" });
+    });
+
+    it("is at a chosen object in the frozen columns, which the engine counts as scrolled away", () => {
+      // Das Objekt liegt 30 Pixel neben der Ecke, das Blatt ist 500 Pixel nach rechts gerollt.
+      expect(menuAt(-420, 200, 0, 0, { frozenWidth: 90, scrolledX: 500 })).toEqual({
+        x: 85,
+        y: 207,
+        area: "body",
+      });
+    });
+
+    it("leaves the place to the engine beside frozen columns on a sheet from right to left", () => {
+      // Dort sind die Spalten rechts fixiert; links stehen die, die mitrollen.
+      expect(menuAt(120, 200, 0, 0, { frozenWidth: 90, scrolledX: -100, rightToLeft: true })).toEqual({
+        x: 125,
+        y: 207,
+        area: "body",
+      });
+    });
+
+    it("stays at a chosen object below the frozen rows", () => {
+      // 420 Pixel unter der Ecke, 300 gerollt: 160 im Gitter, unter den 80 fixierten Pixeln.
+      expect(menuAt(100, 160, 0, 0, { frozenHeight: 80 })).toEqual({ x: 105, y: 167, area: "body" });
     });
 
     it("is in the middle of the grid when the cell is out of view", () => {
