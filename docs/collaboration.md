@@ -225,8 +225,8 @@ the channel tells the engine that the reconnection failed. In both cases, and wh
 sends an engine away with `drop`, the engine stays in view mode for good
 (`common/apiBase.js` `setViewModeDisconnect`). Its editor saves what is left once, right away. If
 that fails, the person can save by hand; once it is stored, nothing more is saved. The relay refuses
-the save with 409 if it knows the copy to be old ([Saving](#saving)): always after a new session at a
-different version, otherwise mostly because it lacks a change of the others. Once nothing is left to
+the save with 409 if it knows the copy to be old ([Saving](#saving)): mostly because it lacks a change of the others, or because someone has gone on in
+a new session at a different version. Once nothing is left to
 save, the status line says that the page has to be reloaded and, except on a phone, that editing (for a
 viewer: the connection) has ended; until then, or if the save fails, it shows the
 unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
@@ -342,7 +342,7 @@ says how often the log had been cut ([Undo after a save](#undo-after-a-save)). T
 - A save whose copy is known to be old is rejected with 409 before it stores anything, since as
   the newest version it would lose changes:
     - one from a session at another version than the file's currently open one, or from a session that
-      ended with its log saved;
+      ended with its log saved, or one that is older than a version from a later session;
     - one from a session with its log saved that still waits for its editors
       [after a restart](#restarting-the-server); if its log was saved at the restart already, also
       later, from any editor that has not joined since;
@@ -353,6 +353,14 @@ says how often the log had been cut ([Undo after a save](#undo-after-a-save)). T
   After a server restart the relay knows the open and the ended sessions from the database (an ended
   one if it ended at most an hour before). Otherwise a save from a session it no longer knows is
   stored: the editor's copy may be the only one of its changes.
+- One copy counts although its session has ended: that of the person who stored the newest version
+  (`src/collab/last-saver.ts`). If the connection breaks before the engine has sent the last keys, the
+  session ends with its log saved, and only the copy in the tab holds the rest. As it follows
+  the person's own version, it takes nothing away from anyone. It is still refused
+    - while someone else who may edit has the file open or is just opening it: their next save would replace it;
+    - after a server restart and in the desktop app, which do not know who stored the newest version.
+
+  Whoever only views the version before, or is opening it in another tab of the same person, has to open the file again.
 - An editor loaded before sessions had a key sends `b:n`; the relay knows its session by the
   version alone.
 
@@ -514,6 +522,7 @@ sessions in memory only.
 locks, `collab-limits.test.ts` the log's upper limit and the end of idle sessions,
 `collab-revocation.test.ts` the closing of sockets when access or the sign-in ends,
 `collab-session-key.test.ts` the key that tells a session's saves from another's,
+`collab-last-saver.test.ts` whose copy still counts after the session has ended,
 `collab-save-lock.test.ts` who may save when, `collab-save-refused.test.ts` what follows a save too late,
 `collab-undo.test.ts` a log cut by an undo,
 `collab-journal.test.ts` the log across a restart (restore, two tabs, cleaning up, the upper
@@ -533,6 +542,8 @@ a save is running and with two people.
 at once, and checks that nothing is lost when someone keeps typing, also into the next PDF field or
 cell, leaves right after saving, the relay does not answer, or someone else's change arrives during the
 save or while a cell is open.
+`e2e/save-lost-connection.spec.ts` breaks the connection right after typing, in every editor, without and
+with Ctrl+S, and with a second person who stored the newest version.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
 editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill
