@@ -83,18 +83,29 @@ const readImage = async (win: EngineWindow, url: string): Promise<Uint8Array> =>
   return new Uint8Array(await reply.arrayBuffer());
 };
 
+/** Die ersten Bytes eines BMP: „BM“ (BITMAPFILEHEADER). */
+const isBmp = ([first, second]: Uint8Array): boolean => first === 0x42 && second === 0x4d;
+
+const toPng = async ({ document }: EngineWindow, bitmap: ImageBitmap): Promise<Uint8Array | null> => {
+  const { width, height } = bitmap;
+  const canvas = Object.assign(document.createElement("canvas"), { width, height });
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+  const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  return png && new Uint8Array(await png.arrayBuffer());
+};
+
 /**
- * Ob der Browser das Bild lesen kann. Der Server sieht nur die ersten Bytes an, und an einem Bild, das
- * x2t nicht erkennt, bricht das Speichern der ganzen Datei ab.
+ * Das Bild, wie es ins Dokument darf; null, wenn der Browser es nicht lesen kann. Der Server sieht nur die
+ * ersten Bytes an, und an einem Bild, das x2t nicht erkennt, bricht das Speichern der ganzen Datei ab.
+ * An einem BMP bricht es immer ab (#486), deshalb wird daraus ein PNG.
  */
-const isReadable = (win: EngineWindow, bytes: Uint8Array): Promise<boolean> =>
-  win.createImageBitmap(new win.Blob([bytes as BlobPart])).then(
-    (bitmap) => {
-      bitmap.close();
-      return true;
-    },
-    () => false,
-  );
+const readable = async (win: EngineWindow, bytes: Uint8Array): Promise<Uint8Array | null> => {
+  const bitmap = await win.createImageBitmap(new win.Blob([bytes as BlobPart])).catch(() => null);
+  if (!bitmap) return null;
+  const image = isBmp(bytes) ? await toPng(win, bitmap) : bytes;
+  bitmap.close();
+  return image;
+};
 
 const readFile = async (file: File): Promise<Uint8Array> => new Uint8Array(await file.arrayBuffer());
 
@@ -185,8 +196,9 @@ const createIntake = ({ win, images, spreadsheet, onMissing }: ImageIntake) => {
   const store = async (bytes: Uint8Array): Promise<Outcome> => {
     if (!images) return { missing: { reason: "readOnly" } };
     try {
-      if (!(await inTime(isReadable(win, bytes)))) return { missing: { reason: "unsupported" } };
-      const { name, url } = await inTime(images.upload(bytes));
+      const image = await inTime(readable(win, bytes));
+      if (!image) return { missing: { reason: "unsupported" } };
+      const { name, url } = await inTime(images.upload(image));
       // Gleich lädt die Engine das Bild von dort und sperrt sich dabei wieder, ohne Zeitgrenze (word/api.js
       // `pre_Paste`). Einmal hier geladen, kommt es dann aus dem Cache des Browsers.
       await inTime(readImage(win, url));
