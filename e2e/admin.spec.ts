@@ -1,7 +1,8 @@
-import { type Browser, expect, test } from "@playwright/test";
+import { type Browser, expect } from "@playwright/test";
 import { credentialsFor, expectQuestion, signIn, signUp } from "./app";
 import { violations } from "./axe";
 import { accountRow, choose, makeAdmin } from "./managed-accounts";
+import { test } from "./test";
 
 /**
  * Konten verwalten (#153, docs/accounts.md „Managing accounts“): Ein Admin sperrt und entsperrt,

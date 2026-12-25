@@ -47,7 +47,7 @@ test.describe("files", () => {
 
     const path = page.getByRole("navigation", { name: "Pfad" });
     await expect(path).toContainText(`Meine Dateien${own}Innen`);
-    await expect(page.getByText("Dieser Ordner ist leer.")).toBeVisible();
+    await expect(page.getByTestId("node-table-empty")).toContainText("Dieser Ordner ist leer.");
 
     await path.getByRole("link", { name: own, exact: true }).click();
     await expect(row(page, "Innen")).toBeVisible();

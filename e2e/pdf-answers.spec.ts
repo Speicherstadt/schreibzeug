@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFString } from "pdf-lib";
 import {
   collectErrors,
@@ -13,6 +13,7 @@ import {
   upload,
 } from "./app";
 import { pagePoint } from "./pdf-page";
+import { test } from "./test";
 
 /** Antworten und „Erledigt“ in einem PDF, so wie sie in der Datei stehen und wieder geöffnet werden (#405). */
 

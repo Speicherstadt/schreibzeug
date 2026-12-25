@@ -42,6 +42,7 @@ import { uniqueSorted } from "./events";
 import { mobileConfig } from "./paint-loop";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
+import type { Comment } from "./state";
 import {
   type ContextMenuListener,
   type ContextMenuRequest,
@@ -130,6 +131,26 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
     if (box && win.document.activeElement !== box) box.value = reference;
   };
 };
+
+/**
+ * Erledigte Kommentare markiert die Engine in ihren Zellen nicht, und zu dem, was sie nicht markiert,
+ * springt sie auch nicht (cell/model/CellComment.js selectComment, _checkHidden). Für den Sprung zeigt
+ * sie sie kurz. Nur für sie: `asc_showComments` zeichnet das Blatt neu, und die Zelle, die
+ * `selectComment` eingefärbt hat, verlöre ihre Farbe (cell/view/WorkbookView.js showComments).
+ */
+const selectingResolved = (
+  api: Pick<CellEngineApi, "asc_showComments">,
+  getComments: () => Comment[],
+  commands: CommentCommands,
+): CommentCommands => ({
+  ...commands,
+  select: (id) => {
+    if (!getComments().find((comment) => comment.id === id)?.resolved) return commands.select(id);
+    api.asc_showComments(true);
+    commands.select(id);
+    api.asc_showComments(false);
+  },
+});
 
 /**
  * The spreadsheet editor (cell/api.js) on top of the shared opening flow (document.ts). Callbacks
@@ -251,16 +272,20 @@ const cellBinding: EditorBinding<
         createEngineColor(win.Asc.asc_CColor),
       ),
       sheets: createSheetCommands(api, store.get),
-      comments: createCommentCommands(
+      comments: selectingResolved(
         api,
         () => store.get().comments,
-        options.user,
-        () => {
-          // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
-          const data = new win.Asc.asc_CCommentData();
-          data.asc_putDocumentFlag(false);
-          return data;
-        },
+        createCommentCommands(
+          api,
+          () => store.get().comments,
+          options.user,
+          () => {
+            // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
+            const data = new win.Asc.asc_CCommentData();
+            data.asc_putDocumentFlag(false);
+            return data;
+          },
+        ),
       ),
     };
   },
