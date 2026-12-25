@@ -69,6 +69,8 @@ describe("while pictures are on their way", () => {
   it("counts as unsaved, so that closing the tab warns", () => {
     expect(hasUnsavedChanges(initialCoreState)).toBe(false);
     expect(hasUnsavedChanges(reduceCore(initialCoreState, { type: "pasting", value: true }))).toBe(true);
+    // Text in einer offenen Zelle (cell-saving.ts) zählt genauso.
+    expect(hasUnsavedChanges(reduceCore(initialCoreState, { type: "typing", value: true }))).toBe(true);
   });
 
   it("goes on until the last of several is in the document", async () => {

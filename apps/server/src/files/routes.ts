@@ -42,7 +42,7 @@ import {
 import * as shares from "./shares";
 import { usageOf } from "./storage";
 import { createStoredFile } from "./store";
-import { thinVersions, type VersionPolicy } from "./thinning";
+import { thinAfterSave, type VersionPolicy } from "./thinning";
 
 export type FilesDeps = {
   db: Database;
@@ -54,6 +54,8 @@ export type FilesDeps = {
   pendingShares?: boolean;
   /** The collaboration relay, told of saves from its sessions (collab/hub.ts). */
   relay?: SessionSaves | undefined;
+  /** Die Version, an der die offene Sitzung einer Datei begann (collab/hub.ts); das Ausdünnen lässt sie stehen. */
+  baseVersion?: (fileId: string) => number | undefined;
   /**
    * Who may open what may have changed (a share, the trash, a move): the open editors' sockets are
    * checked again (app.ts).
@@ -147,14 +149,11 @@ export const filesRoutes = ({
   disk,
   pendingShares = false,
   relay,
+  baseVersion = () => undefined,
   onAccessChange = () => {},
   versionPolicy = "thin",
 }: FilesDeps) => {
-  /** After a new version: the older ones of the file thinned out, unless every one is kept. */
-  const thinned = <T extends { node: { id: string } }>(result: Result<T>): Result<T> => {
-    if (result.ok && versionPolicy === "thin") thinVersions(db, result.value.node.id, new Date());
-    return result;
-  };
+  const thinned = thinAfterSave({ db, versionPolicy, baseVersion });
 
   /** A result of a change to who may open what; once it is done, the open sockets are checked. */
   const accessChanged = <T>(result: Result<T>): Result<T> => {

@@ -21,7 +21,7 @@ export type SendingRelay = {
 };
 
 /** Der eigene Verlauf (cell/model/History.js, word/Editor/History.js), soweit er sich merkt, was gesendet ist. */
-export type SentHistory = {
+export type SentSteps = {
   /** Bis zu welchem Schritt gesendet ist; daraus wird der `deleteIndex`. */
   SavedIndex: number | null;
   /** Vergisst beim Wechsel zu mehreren die gesendeten Schritte. */
@@ -56,7 +56,7 @@ const cut = (history: SharedHistory, end: number): void => {
 export const forgetCutChanges = (
   api: { CoAuthoringApi: SendingRelay },
   editing: { CoHistory: SharedHistory } | undefined,
-  sent: SentHistory | undefined,
+  sent: SentSteps | undefined,
 ): void => {
   if (!editing || !sent) return;
   const { CoHistory: history } = editing;

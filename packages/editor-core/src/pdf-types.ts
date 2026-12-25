@@ -13,13 +13,14 @@ import type {
   ViewApi,
 } from "./engine-types";
 import type { FallbackFontWindow } from "./fallback-fonts";
-import type { SentHistory } from "./own-changes";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
+import type { KnownLocks, LockCheck, MergeLock } from "./pdf-append";
 import type { PdfOpenForm } from "./pdf-form-types";
 import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
 import type { PdfQuad, PdfThumbnails } from "./pdf-place-types";
 import type { PdfPages, PdfRenderer } from "./pdf-renderer-types";
+import type { MergeChangeTypes, SentHistory } from "./pdf-undo-append";
 import type { ResizeApi } from "./pdf-zoom";
 
 /**
@@ -116,13 +117,14 @@ export interface PdfFile {
 }
 
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
-export interface PdfHistory extends SendingHistory, SentHistory {
+export interface PdfHistory extends SendingHistory {
   /** Hält eine Änderung fest; `Type` ist ihre Art (common/HistoryCommon.js historyitem_…). */
   Add(change: { Type: number }): void;
   Points: unknown[];
   /** Der letzte Schritt, der noch gilt; -1 ohne einen. */
   Index: number;
   Can_Undo(): boolean;
+  Can_Redo(): boolean;
   Clear_Redo(): void;
   /** Dazwischen hält er nichts fest. */
   TurnOff(): void;
@@ -168,19 +170,32 @@ export interface PdfDocument {
   GetHistory(): PdfHistory;
   /** Schreibt wieder in den gemeinsamen Verlauf und leert den des Felds. */
   SetGlobalHistory(): void;
-  /** Schreibt in den Verlauf des offenen Felds. */
+  /** Schreibt in den Verlauf des offenen Felds, den die anderen nicht bekommen. */
   SetLocalHistory(): void;
+  /** Verlässt das offene Formularfeld wie nach Enter und übernimmt, was darin steht. */
+  EnterDownActiveField(): void;
   /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
   BlurActiveObject(): void;
-  CollaborativeEditing: {
+  Api: KnownLocks;
+  /** Die Sperre für Seiten aus einem anderen PDF (pdf/src/document.js IsMergeLock). */
+  locks: { merge: MergeLock };
+  mergedPagesData: { mergeName: string }[];
+  CollaborativeEditing: LockCheck & {
+    CoHistory: SentHistory;
     /** Ob einer der schon gesendeten eigenen Schritte zurückzunehmen ist. */
     CanUndo(): boolean;
     /** Ob die Engine auf das Relay wartet; so lange nimmt sie nichts an. */
     Get_GlobalLock(): boolean;
     Is_SingleUser(): boolean;
+    /** Ob etwas von anderen einzuspielen ist (common/CollaborativeEditingBase.js). */
+    Have_OtherChanges(): boolean;
     /** Spielt ein, was andere geändert haben (pdf/src/CollaborativeEditing.js). */
     Apply_Changes(done?: () => void): void;
+    /** Spielt genau das ein (common/CollaborativeEditingBase.js), innerhalb von `Apply_Changes`. */
+    Apply_OtherChanges(): void;
   };
+  /** Meldet, ob es etwas zum Zurücknehmen und zum Wiederholen gibt. */
+  Document_UpdateUndoRedoState(): void;
   /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
   DoUndo(): void;
   /** Nimmt den letzten Schritt zurück, den das Relay abgelehnt hat. */
@@ -191,11 +206,7 @@ export interface PdfDocument {
   /** Ein Klick im Fenster des Frames; `mouse` ist die Maus der Engine, die weiterläuft (pdf/src/viewer.js). */
   OnMouseDown(x: number, y: number, mouse: MousePosition): void;
   OnMouseUp(x: number, y: number, mouse: MousePosition): void;
-  /**
-   * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
-   * es ausgefüllt wird (pdf/src/forms/base/base.js). `IsPassword` haben nur Textfelder
-   * (pdf/src/forms/text.js).
-   */
+  /** Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js). */
   activeForm: PdfOpenForm | null;
   /** Entf (1) und Rücktaste (-1), mit Strg wortweise. */
   Remove(direction: number, isWord: boolean): void;
@@ -256,6 +267,8 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   /** Die laufende Eingabe; `canSquashChanges`: ob sie das Wort am Ende noch einmal mit `EnterText` schreibt. */
   compositeInput?: { startPoint: number; canSquashChanges(): boolean; getMaxPos(): number } | null;
   getCountPages(): number;
+  /** Ob die Engine nichts mehr annimmt (common/apiBase.js). */
+  getViewMode(): boolean;
   getCurrentPage(): number;
   goToPage(page: number): void;
   /** The pages selected in the thumbnails, from 0. */
@@ -351,14 +364,15 @@ export interface PdfWindow extends EngineWindow {
     c_oAscRestrictionType: { View: number };
   };
   /** common/HistoryCommon.js */
-  AscDFH: PdfCommentWindow["AscDFH"] & {
-    historydescription_Pdf_AddPage: number;
-    historydescription_Pdf_AddAnnot: number;
-    historydescription_Pdf_RemoveComment: number;
-    historydescription_Document_PasteHotKey: number;
-    /** Die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
-    historyitem_Pdf_Text_Annot_State: number;
-  };
+  AscDFH: PdfCommentWindow["AscDFH"] &
+    MergeChangeTypes & {
+      historydescription_Pdf_AddPage: number;
+      historydescription_Pdf_AddAnnot: number;
+      historydescription_Pdf_RemoveComment: number;
+      historydescription_Document_PasteHotKey: number;
+      /** Die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
+      historyitem_Pdf_Text_Annot_State: number;
+    };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: FallbackFontWindow["AscFonts"] & {
     FontPickerByCharacter: { getFontsByString(text: string): void };
