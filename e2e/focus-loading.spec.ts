@@ -186,6 +186,30 @@ test.describe("a document that finishes loading while the page is in use", () =>
     });
   }
 
+  for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
+    test(`moves no entry of an open menu under the pointer (${name})`, async ({ page }, testInfo) => {
+      const finish = await openSlowly(page, testInfo, name);
+      const menuBar = page.getByRole("menubar");
+      const entries = () =>
+        menuBar
+          .getByRole("menu")
+          .locator('[role^="menuitem"]')
+          .evaluateAll((all) => all.map((entry) => [entry.textContent, entry.getBoundingClientRect().top]));
+      await menuBar.getByRole("menuitem", { name: "Datei", exact: true }).click();
+      const file = await entries();
+      // Mit offenem Menü wechselt schon der Zeiger zum nächsten.
+      await menuBar.getByRole("menuitem", { name: "Hilfe", exact: true }).hover();
+      await expect(page.getByRole("menu", { name: "Hilfe" })).toBeVisible();
+      const help = await entries();
+      await finish();
+      await expect(page.getByRole("menu", { name: "Hilfe" })).toBeVisible();
+      expect.soft(await entries()).toEqual(help);
+      await menuBar.getByRole("menuitem", { name: "Datei", exact: true }).hover();
+      await expect(page.getByRole("menu", { name: "Datei" })).toBeVisible();
+      expect(await entries()).toEqual(file);
+    });
+  }
+
   test("takes the focus from a button that was clicked", async ({ page }, testInfo) => {
     const finish = await openSlowly(page, testInfo, "hello.docx");
     const help = page.getByRole("menubar").getByRole("menuitem", { name: "Hilfe", exact: true });
