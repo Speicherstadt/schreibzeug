@@ -211,6 +211,26 @@ test("a copied shape lands on the page while a field is open", async ({ page }, 
   await expect.poll(() => annotations(page)).toBe(2);
 });
 
+test("lines pasted into a note stay lines", async ({ page }, testInfo) => {
+  await openFields(page, testInfo);
+  await page
+    .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+    .getByRole("button", { name: "Notiz", exact: true })
+    .click();
+  const note = page.getByLabel("Notiz zur Seite");
+  await copy(page, { text: "eins\r\nzwei", html: "<p>eins</p><p>zwei</p>" });
+  await note.press("Control+v");
+  await expect(note).toHaveValue("eins\nzwei");
+  await page.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await save(page);
+  await page.reload();
+  await expectEditorReady(page, collectErrors(page));
+  await page.getByRole("button", { name: "Kommentare", exact: true }).click();
+  await expect
+    .poll(() => page.getByRole("complementary").getByRole("article").textContent())
+    .toContain("eins\nzwei");
+});
+
 test("a pasted empty line stays, and Strg+Z takes back the whole paste", async ({ page }, testInfo) => {
   await openFields(page, testInfo);
   await pasteInto(page, LINES, { text: "eins\n\ndrei" });
