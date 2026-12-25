@@ -84,7 +84,10 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 
 - **`Button` (`ui/button.tsx`):** Varianten `primary`, `outline`, `ghost`, `toggle` (`aria-pressed`), sichtbarer
   Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`. `primary` hat dazu einen durchsichtigen Rand für
-  erzwungene Farben („Barrierefreiheit“).
+  erzwungene Farben („Barrierefreiheit“). Solange eine Anfrage läuft, sperrt `busy` den Knopf und lässt ihm den Fokus,
+  auch für den nächsten Versuch nach einem Fehler; `disabled` nimmt ihn weg und heißt nur „geht gerade nicht“ (nichts
+  ausgewählt). „Rückgängig“ und „Wiederholen“ (`toolbar/undo-redo.tsx`) werden erst `disabled`, wenn der Fokus sie
+  verlässt.
   Innen steht der Ring (`ui/focus-ring.ts`) auf der gewählten Ansicht einer Notiz, in der Schriftfarbe der Fläche, weil
   der Rahmen der Gruppe ihn außen abschneidet, und auf jedem Farbfeld, hell und dunkel zugleich, weil der Umriss außen
   dort „gewählt“ heißt.
@@ -107,31 +110,38 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Eingaben kosten würde (die gezeichnete Unterschrift), höchstens 30 Sekunden; dann sagt der Dialog, woran man ist,
   und gibt frei. In hohen Dialogen, die auf einen Server warten, stehen Knöpfe und Fehlermeldung zusammen in einer
   unten festgehaltenen Zeile, ab `23rem` Fensterhöhe; was darüber den Fokus bekommt, hält mit `scroll-mb-*` Abstand
-  zu ihr. Ein Knopf, der sendet, wird dort und in „Verschieben“ `aria-disabled` (`aria-disabled:opacity-40`), nicht
-  `disabled`, damit der Fokus bleibt. „Verschieben“, der Namensdialog, „Neu aus Vorlage“ und
-  „Versionen“ prüfen mit `useShown` (`ui/use-shown.ts`), ob sie noch offen sind: Ihre späte Antwort schließt keinen
-  anderen Dialog, und eine spät angelegte Datei öffnet sich nicht.
+  zu ihr. „Verschieben“, der Namensdialog, „Neu aus Vorlage“ und „Versionen“ prüfen mit `useShown`
+  (`ui/use-shown.ts`), ob sie noch offen sind: Ihre späte Antwort schließt keinen anderen Dialog, und eine spät
+  angelegte Datei öffnet sich nicht.
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“
   und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader sie beim Öffnen vorlesen
   kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die Folgen nennt (eine
-  Unterschrift ablehnen, eine inzwischen geänderte Textdatei); einen langen Inhalt läse er am Stück.
+  Unterschrift ablehnen) oder allein die Aussage des Dialogs ist (das letzte Blatt lässt sich nicht löschen); einen
+  langen Inhalt läse er am Stück.
   Gibt es in einer Rückfrage vorher etwas zu wählen, steht es darin, was am wenigsten verliert zuerst und
   vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft,
   sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` mindestens 44 px hoch; nach
   einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit
-  der Maus bedient geht der Fokus nach Menü, Werkzeugleiste, Kopfzeile, Blattleiste, Kommentaren und Serienbriefleiste
-  ins Dokument. Nach einer Wahl im Kontextmenü oder in der Menüleiste geht er immer dorthin, auch mit der Tastatur;
-  Escape bleibt in der Menüleiste auf dem Titel. Öffnet ein Eintrag etwas, bleibt der Fokus dort. Auf Touch-Geräten
-  geht er nur nach Escape ins Dokument, sonst ginge die Bildschirmtastatur auf; ein angetippter Knopf behält ihn.
+  der Maus bedient geht der Fokus nach Menü, Werkzeugleiste, Kopfzeile, Blattleiste, Kommentaren, Serienbriefleiste
+  und der Sprechblase einer Änderung ins Dokument. Nach einer Wahl im Kontextmenü oder in der Menüleiste geht er
+  immer dorthin, auch mit der Tastatur; Escape bleibt in der Menüleiste auf dem Titel. Öffnet ein Eintrag etwas,
+  bleibt der Fokus dort. Mit der Tastatur geht er auch nach Enter oder Escape im Dateinamen und nach der letzten
+  Änderung in der Sprechblase ins Dokument, von einem gelöschten Kommentar auf die nächste Karte (sonst die davor,
+  zuletzt auf „Kommentare schließen“) und nach „Antworten“ ins Feld (auf Touch-Geräten auf die Karte). Auf
+  Touch-Geräten geht er nur nach Escape ins Dokument, sonst ginge die Bildschirmtastatur auf; ein angetippter Knopf
+  behält ihn.
   Ein eigenes Panel unter einem Knopf nutzt `popoverPanel` und als `ref` `keepInWindow` (`ui/use-popover.ts`);
   `MenuButton` und `MenuBar` bringen das mit. Es rückt seitlich ins Fenster, statt die Seite breiter zu machen; sein
   Inhalt bricht um, auch bei 200 % Schrift.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
   Eintrag kopiert, verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht ist;
-  Fehler darunter als `role="alert"`, beim Scrollen oben festgehalten, höchstens `max-h-24` hoch und unter den Menüs; Kopf und Zeilen halten mit `scroll-mt-*` Abstand), Ordner oben. Je Zeile höchstens ein
+  Fehler darunter als `role="alert"`, ab `20rem` Fensterhöhe beim Scrollen oben festgehalten, höchstens `max-h-24`
+  hoch und unter den Menüs; Kopf und Zeilen halten dann mit `scroll-mt-*` Abstand. Ist die Seite schmaler als `21rem`,
+  darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/files.md`,
+  „The file list“), Ordner oben. Je Zeile höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
   „Endgültig löschen“), damit die Zeile auf 360 px passt. Welche Spalten da sind, richtet sich nach dem
   Platz der Seite (`@container` an `<main>`, `shell.tsx`), nicht nach dem Fenster, damit neben der Seitenleiste Platz

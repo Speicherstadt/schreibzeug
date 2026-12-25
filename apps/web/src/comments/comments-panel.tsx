@@ -1,12 +1,16 @@
 import type { Comment, CommentCommands, CommentEntry } from "@schreibzeug/editor-core";
 import { ArrowRight, Check, MessageSquare, RotateCcw, Trash2, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import { formatChanged } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { FOCUS_RING } from "../ui/focus-ring";
 import { Textarea } from "../ui/input";
 import { useClickFocus } from "../ui/return-focus";
+import { focusAfterSend, useFocusAfterRemove } from "./comment-focus";
+
+/** Holt eine neue Meldung ins Bild, etwa bei 200 % Zoom; eine feste Funktion, sonst liefe sie bei jedem Rendern. */
+const bringIntoView = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
 
 /** A text field with a send button; Ctrl/⌘+Enter sends, as in most comment boxes. */
 const Composer = ({
@@ -19,21 +23,32 @@ const Composer = ({
 }: {
   label: string;
   submit: string;
-  onSubmit: (text: string) => void;
+  /** Schickt den Text ab und sagt, ob er angenommen ist; ein abgelehnter bleibt im Feld. */
+  onSubmit: (text: string) => boolean;
   locked: boolean;
   autoFocus?: boolean;
   /** Changes whenever the field is asked for, also while it is open; with `autoFocus` it gets the focus. */
   request?: number;
 }) => {
   const [text, setText] = useState("");
+  /** Wie oft der Text hintereinander abgelehnt wurde, damit die Meldung jedes Mal vorgelesen wird. */
+  const [refusals, setRefusals] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: focus whenever the field is asked for again
   useEffect(() => {
     if (autoFocus) field.current?.focus();
+    // Ein neuer Aufruf kann eine andere Stelle meinen, für die die Meldung nicht gilt.
+    setRefusals(0);
   }, [autoFocus, request]);
   const send = () => {
     if (locked || !text.trim()) return;
-    onSubmit(text);
+    if (!onSubmit(text)) {
+      setRefusals(refusals + 1);
+      // Nach einem Mausklick ginge der Fokus sonst ins Dokument (ui/return-focus.tsx useClickFocus).
+      field.current?.focus();
+      return;
+    }
+    setRefusals(0);
     setText("");
   };
   return (
@@ -51,13 +66,27 @@ const Composer = ({
         value={text}
         readOnly={locked}
         rows={2}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          setRefusals(0);
+        }}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
+          if (!event.repeat && event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
         }}
         className="resize-none"
       />
-      <Button variant="primary" type="submit" disabled={locked || !text.trim()} className="self-end">
+      {refusals > 0 && !locked && (
+        <p key={refusals} ref={bringIntoView} role="alert" className="m-0 text-sm text-[var(--danger)]">
+          {m.comments_panel_refused()}
+        </p>
+      )}
+      <Button
+        variant="primary"
+        type="submit"
+        disabled={locked || !text.trim()}
+        className="self-end"
+        onClick={(event) => focusAfterSend(event, field.current)}
+      >
         {submit}
       </Button>
     </form>
@@ -124,6 +153,7 @@ const CommentCard = ({
   target,
   readOnly,
   locked,
+  onRemove,
 }: {
   comment: Comment;
   active: boolean;
@@ -131,15 +161,19 @@ const CommentCard = ({
   target: CommentTarget;
   readOnly: boolean;
   locked: boolean;
+  onRemove: (event: MouseEvent) => void;
 }) => {
   const textId = useId();
+  const stateId = useId();
   return (
     <article
+      data-comment={comment.id}
       aria-current={active || undefined}
       aria-label={m.comments_panel_comment_by({ author: comment.author || m.comments_panel_unknown() })}
+      aria-describedby={comment.resolved ? `${stateId} ${textId}` : textId}
       data-active={active}
       data-resolved={comment.resolved}
-      className={`flex flex-col gap-3 rounded-lg border p-3 ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
+      className={`flex flex-col gap-3 scroll-my-2 rounded-lg border p-3 ${FOCUS_RING} forced-colors:focus-visible:outline-4 ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
     >
       <GoToPlace
         quote={comment.quote?.trim() ?? ""}
@@ -148,7 +182,7 @@ const CommentCard = ({
         onClick={() => commands.select(comment.id)}
       />
       {comment.resolved && (
-        <p className="m-0 flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
+        <p id={stateId} className="m-0 flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
           <Check size={14} aria-hidden />
           {m.comments_panel_is_resolved()}
         </p>
@@ -176,7 +210,10 @@ const CommentCard = ({
             aria-label={m.comments_panel_delete_comment()}
             title={m.common_delete()}
             disabled={locked}
-            onClick={() => commands.remove(comment.id)}
+            onClick={(event) => {
+              onRemove(event);
+              commands.remove(comment.id);
+            }}
           >
             <Trash2 size={15} />
           </Button>
@@ -187,7 +224,10 @@ const CommentCard = ({
           label={m.comments_panel_reply()}
           submit={m.comments_panel_reply()}
           locked={locked}
-          onSubmit={(text) => commands.reply(comment.id, text)}
+          onSubmit={(text) => {
+            commands.reply(comment.id, text);
+            return true;
+          }}
         />
       )}
     </article>
@@ -244,15 +284,17 @@ export const CommentsPanel = ({
     ...comments.filter((comment) => comment.resolved),
   ];
   const clickFocus = useClickFocus();
+  const { panel, rememberNext } = useFocusAfterRemove(ordered);
   return (
     <aside
+      ref={panel}
       {...clickFocus}
       aria-label={m.comments_panel_title()}
       className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-[var(--border)] bg-[var(--background)] p-3"
     >
       <header className="flex items-center justify-between">
         <h2 className="m-0 text-sm font-semibold">{m.comments_panel_title()}</h2>
-        <Button variant="ghost" aria-label={m.comments_panel_close()} onClick={onClose}>
+        <Button variant="ghost" data-close-comments aria-label={m.comments_panel_close()} onClick={onClose}>
           <X size={16} />
         </Button>
       </header>
@@ -265,8 +307,9 @@ export const CommentsPanel = ({
             autoFocus
             request={request}
             onSubmit={(text) => {
-              commands.add(text);
+              if (commands.add(text) === null) return false;
               onComposed();
+              return true;
             }}
           />
         </div>
@@ -287,6 +330,7 @@ export const CommentsPanel = ({
             target={target}
             readOnly={readOnly}
             locked={locked}
+            onRemove={(event) => rememberNext(comment.id, event)}
           />
         ))}
     </aside>

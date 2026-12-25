@@ -106,4 +106,16 @@ describe("FileTitle", () => {
       expect(alertText()).toBeUndefined();
     }
   });
+
+  it("is left at once with Escape, so that no key typed right after it gets into the name", async () => {
+    const { sent } = await show();
+    await type("Angebot 2026");
+    await act(async () => {
+      field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      // Noch vor dem nächsten Bild: Die nächste Taste käme sonst hier an und benennte die Datei um.
+      expect(document.activeElement).not.toBe(field());
+    });
+    expect(field().value).toBe("hello");
+    expect(sent).toHaveLength(0);
+  });
 });

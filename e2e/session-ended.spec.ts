@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   type Credentials,
   createFile,
@@ -9,6 +9,7 @@ import {
   signUp,
 } from "./app";
 import { runSql } from "./database";
+import { test } from "./test";
 
 /**
  * Die Sitzung endet, während die App offen ist (#355, docs/accounts.md „Web app“): Die Anmeldung führt

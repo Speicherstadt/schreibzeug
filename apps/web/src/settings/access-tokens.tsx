@@ -18,6 +18,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { CopyLine } from "../ui/copy-line";
 import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
+import { NotLoaded } from "../ui/not-loaded";
 import { Select } from "../ui/select";
 import { StaleList } from "../ui/stale-list";
 import { useOneAtATime } from "../ui/use-one-at-a-time";
@@ -106,7 +107,7 @@ const CreateForm = ({ onCreated }: { onCreated: (created: CreatedAccessToken) =>
             </option>
           ))}
         </Select>
-        <Button type="submit" variant="primary" className={TOUCH_SIZE} disabled={create.isPending}>
+        <Button type="submit" variant="primary" className={TOUCH_SIZE} busy={create.isPending}>
           <KeyRound size={15} />
           {m.access_tokens_create()}
         </Button>
@@ -152,7 +153,7 @@ const TokenRow = ({ token }: { token: AccessToken }) => {
         variant="ghost"
         aria-label={m.access_tokens_revoke_name({ name })}
         title={m.access_tokens_revoke()}
-        disabled={revoke.isPending}
+        busy={revoke.isPending}
         onClick={() => revoke.mutate()}
       >
         <X size={15} />
@@ -198,11 +199,7 @@ export const AccessTokens = () => {
       ) : (
         <CreateForm onCreated={setCreated} />
       )}
-      {list.isError && !list.data && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {messageOf(list.error)}
-        </p>
-      )}
+      {!list.data && <NotLoaded query={list} about={m.access_tokens_not_loaded} />}
       <StaleList query={list} />
       {list.data && <TokenList list={list.data} />}
     </section>
