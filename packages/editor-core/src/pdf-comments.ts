@@ -1,5 +1,6 @@
 import { commentEvents } from "./comment-state";
 import type { CommentApi } from "./engine-types";
+import { leaveThumbnails } from "./pdf-context-menu";
 import type { PdfEngineApi } from "./pdf-types";
 
 /**
@@ -37,5 +38,10 @@ export const pdfCommentApi = (api: Pick<PdfEngineApi, "getPDFDoc">, calls: Comme
     const id = calls.asc_addComment(data);
     if (annotation && wasEmpty && annotation.GetContents()) pdf.CheckComment(annotation);
     return id;
+  },
+  // Nach dem Sprung gilt die Seite, nicht mehr die Vorschau; das merkt die Engine nicht (pdf/src/document.js GoToAnnot).
+  asc_selectComment: (id) => {
+    leaveThumbnails(api);
+    calls.asc_selectComment(id);
   },
 });

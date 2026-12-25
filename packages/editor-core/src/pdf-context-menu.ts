@@ -48,7 +48,7 @@ const workedAt = (win: PdfWindow, api: PdfEngineApi): Point | null => {
  * dorthin (pdf/src/viewer.js onMouseDown); bis dahin gälten Entf und das Kontextmenü der ganzen Seite, die
  * in der Vorschau gewählt ist.
  */
-export const leaveThumbnails = (api: PdfEngineApi): void => {
+export const leaveThumbnails = (api: Pick<PdfEngineApi, "getPDFDoc">): void => {
   const { thumbnails } = api.getPDFDoc().Viewer;
   if (thumbnails) thumbnails.isInFocus = false;
 };

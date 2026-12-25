@@ -450,8 +450,8 @@ there `onContextMenuKey` (`src/view.ts`) takes them:
   is none of these or it is out of sight.
 
 The PDF engine remembers a click on a thumbnail (`thumbnails.isInFocus`) until the next click on a page; Delete
-then removes the selected page. A new text box and Tab into a form field don't clear that by themselves, so
-`leaveThumbnails` does.
+then removes the selected page. A new text box, Tab into a form field and a jump from the comments don't clear
+that by themselves, so `leaveThumbnails` does.
 
 “Help” contains the editor's keyboard shortcuts, the switch for the engine's screen reader support
 ([Accessibility](accessibility.md)) and “About Schreibzeug” with the license and the link to the

@@ -10,7 +10,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
-import type { PdfAnnot, PdfField, PdfPlaced, PdfQuad, PdfThumbnails } from "./pdf-place-types";
+import type { PdfAnnot, PdfField, PdfQuad, PdfThumbnails } from "./pdf-place-types";
 import type { FittingZoom, ResizeApi } from "./pdf-zoom";
 
 /**
