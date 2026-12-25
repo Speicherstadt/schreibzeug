@@ -90,4 +90,23 @@ describe("useListStatus", () => {
     expect(client.getQueryState(["a"])?.fetchStatus).toBe("paused");
     expect(said()).toEqual([]);
   });
+
+  it.each(["offline", "error"])(
+    "calls a list that was filled before empty once the server says so (%s)",
+    async (how) => {
+      let fails = how === "error";
+      onlineManager.setOnline(how !== "offline");
+      client.setQueryData(["a"], ["Alt"], old);
+      await show("a", () => (fails ? Promise.reject(new Error("x")) : Promise.resolve([])));
+      await settled();
+      expect(said()).toEqual([]);
+      fails = false;
+      await act(async () => {
+        onlineManager.setOnline(true);
+        await client.refetchQueries();
+      });
+      await settled();
+      expect(said()).toEqual(["Leer"]);
+    },
+  );
 });
