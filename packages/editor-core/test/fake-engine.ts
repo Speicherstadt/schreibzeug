@@ -211,6 +211,7 @@ export const createFakeEngine = (): FakeEngine => {
           // Like sdkjs in offline mode: the full API is loaded, so the local document is asked for.
           api._openChartOrLocalDocument();
         },
+        _unlockDocument: () => {},
         asc_getEditorPermissions: () => {
           calls.push(["asc_getEditorPermissions"]);
           api.emit("asc_onGetEditorPermissions", {});
@@ -307,6 +308,7 @@ export const createFakeEngine = (): FakeEngine => {
           getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""),
           askLock: () => {},
           unSaveLock: () => {},
+          unLockDocument: () => {},
         },
         _autoSaveInner: () => {},
         asc_enterText: record(calls, "asc_enterText"),

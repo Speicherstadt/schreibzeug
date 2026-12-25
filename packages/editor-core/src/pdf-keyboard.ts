@@ -73,9 +73,7 @@ export const finishWordBeforeSave = (
  * anderen geht; darin darf sie auch zu zweit zurückgehen.
  *
  * Nach dem „Rückgängig“ zu einer Notiz schreibt sie bei offenem Feld in den Verlauf des Dokuments
- * (pdf-history.ts). Zu zweit beginnt ein Wort darum im Verlauf des Felds, wie nach dem Klick hinein. Nicht
- * schon nach dem „Rückgängig“ und nicht allein: Kommt jemand dazu, sucht die Engine das Zurückgenommene
- * im gerade benutzten Verlauf (common/apiBase.js _unlockDocument).
+ * (pdf-history.ts). Zu zweit beginnt ein Wort darum im Verlauf des Felds, wie nach dem Klick hinein.
  */
 export const keepComposedWord = (
   api: Pick<PdfEngineApi, "Begin_CompositeInput" | "End_CompositeInput" | "compositeInput" | "getPDFDoc">,

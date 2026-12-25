@@ -32,9 +32,11 @@ import {
 } from "./cell-view";
 import { createEngineColor } from "./colors";
 import { type CellCommentWindow, mergeCellCommentChanges } from "./comment-changes";
+import { joinCommentsOnSameCell, type SameCellWindow } from "./comment-same-cell";
 import { cellCommentEvents, commentEvents } from "./comment-state";
 import { waitForUnlock } from "./comment-wait";
 import { type CommentCommands, cellCommentApi, commentOfCell, createCommentCommands } from "./comments";
+import type { CoreEvent } from "./core-state";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -51,6 +53,7 @@ import { afterHeldInput, hasHeldInput } from "./held-commands";
 import { holdInput } from "./held-input";
 import { isCellOpen } from "./open-cell";
 import { mobileConfig } from "./paint-loop";
+import { takeBackRefusedCells } from "./refused-cell";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
 import type { Comment } from "./state";
@@ -174,6 +177,38 @@ const selectingResolved = (
   },
 });
 
+/** Hält Blätter, aktive Zelle und Daten der Auswahl im Store aktuell; gibt zurück, was die Daten neu liest. */
+const followSheets = ({
+  win,
+  api,
+  dispatch,
+}: {
+  win: CellWindow;
+  api: CellEngineApi;
+  dispatch: (event: SheetEvent | CoreEvent) => void;
+}): (() => void) => {
+  const refreshData = () =>
+    dispatch({ type: "data", value: readSheetData(api, api.asc_getCellInfo(), win.Asc) });
+  api.asc_registerCallback("asc_onSelectionChanged", (info) =>
+    dispatch({ type: "data", value: readSheetData(api, info, win.Asc) }),
+  );
+  const refreshSheets = () => {
+    dispatch(readSheets(api));
+    refreshData();
+  };
+  api.asc_registerCallback("asc_onSheetsChanged", refreshSheets);
+  api.asc_registerCallback("asc_onActiveSheetChanged", refreshSheets);
+  // The tabs and the active cell as the document opens; the events above follow the changes.
+  api.asc_registerCallback("asc_onDocumentContentReady", () => {
+    refreshSheets();
+    dispatch({
+      type: "cell",
+      value: readCellFormat(api.asc_getCellInfo(), win.AscCommon, win.Asc.c_oAscMergeOptions),
+    });
+  });
+  return refreshData;
+};
+
 /**
  * The spreadsheet editor (cell/api.js) on top of the shared opening flow (document.ts). Callbacks
  * registered with this engine must be plain functions: its handler list calls only what
@@ -217,7 +252,9 @@ const cellBinding: EditorBinding<
     keepSelectionCallbacks(api);
     return beforeOpening(withoutCustomFunctions(api), () => {
       skipFontsForMeasuring(win);
-      mergeCellCommentChanges(win as CellWindow & CellCommentWindow, api);
+      const commentWindow = win as CellWindow & CellCommentWindow & SameCellWindow;
+      mergeCellCommentChanges(commentWindow, api);
+      joinCommentsOnSameCell(commentWindow);
     });
   },
   initialState: initialSheetState,
@@ -250,25 +287,10 @@ const cellBinding: EditorBinding<
       showReference(reference);
       dispatch({ type: "reference", value: reference });
     });
-    const refreshData = () =>
-      dispatch({ type: "data", value: readSheetData(api, api.asc_getCellInfo(), win.Asc) });
-    api.asc_registerCallback("asc_onSelectionChanged", (info) =>
-      dispatch({ type: "data", value: readSheetData(api, info, win.Asc) }),
+    api.asc_registerCallback("asc_onDocumentContentReady", () =>
+      takeBackRefusedCells(api.wb, win.AscCommon.History),
     );
-    const refreshSheets = () => {
-      dispatch(readSheets(api));
-      refreshData();
-    };
-    api.asc_registerCallback("asc_onSheetsChanged", refreshSheets);
-    api.asc_registerCallback("asc_onActiveSheetChanged", refreshSheets);
-    // The tabs and the active cell as the document opens; the events above follow the changes.
-    api.asc_registerCallback("asc_onDocumentContentReady", () => {
-      refreshSheets();
-      dispatch({
-        type: "cell",
-        value: readCellFormat(api.asc_getCellInfo(), win.AscCommon, win.Asc.c_oAscMergeOptions),
-      });
-    });
+    const refreshData = followSheets({ win, api, dispatch });
     const gridCorner = () =>
       win.document.getElementById(GRID_ID)?.getBoundingClientRect() ?? {
         left: 0,

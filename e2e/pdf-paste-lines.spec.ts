@@ -244,8 +244,8 @@ test("the other person gets the lines too, and saves them", async ({ page, brows
   const { page: other } = await openAs(browser, page.url(), testInfo);
   await page.bringToFront();
   await pasteInto(page, LINES, { text: "eins\r\nzwei\r\ndrei" });
-  // Kommt Tab, während die Engine nach dem Einfügen auf die Sperre wartet, geht der Wert verloren (#335).
-  await expect.poll(() => fieldState(page, LINES.name)).toMatchObject({ waiting: false, clickable: true });
+  // Lädt die Engine nach dem Einfügen noch Schriften, nimmt sie Tab nicht an.
+  await expect.poll(() => fieldState(page, LINES.name)).toMatchObject({ clickable: true });
   // Erst wer das Feld verlässt, gibt den Wert an die anderen weiter.
   await page.keyboard.press("Tab");
   await other.bringToFront();

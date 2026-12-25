@@ -21,10 +21,12 @@ import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./
 import { leaveThumbnails, listenForPdfKeys } from "./pdf-context-menu";
 import { guardCopy } from "./pdf-copy";
 import { editFieldAfterTab } from "./pdf-fields";
-import { forgetUndoneSteps, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
+import { fillFormsWithoutWaiting, keepFormValuesEqual, keepRelayOrder } from "./pdf-form-together";
+import { keepPdfHistory } from "./pdf-history";
 import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { createNotePage } from "./pdf-note-page";
 import { prepareNotes } from "./pdf-notes";
+import { keepPageLocks } from "./pdf-page-locks";
 import { followClicks } from "./pdf-paint";
 import { pasteTextIntoFields } from "./pdf-paste";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
@@ -291,9 +293,11 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       repairShapes(win);
       prepareNotes(win);
       mergePdfCommentChanges(win);
+      keepPageLocks(win.AscDFH);
       readDespiteUnreadable(win);
       finishFailedActions(win, api);
       resetKnownFields(win);
+      keepFormValuesEqual(win);
     });
   },
   initialState: initialPdfState,
@@ -367,9 +371,9 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     pasteTextIntoFields(win, api);
     keepPagesVisible(api.getDocumentRenderer());
     keepWords(win, api);
-    undoBehindField(win, api.getPDFDoc());
-    recordOnlyOwnSteps(api.getPDFDoc());
-    forgetUndoneSteps(api.getPDFDoc());
+    keepPdfHistory(win, api);
+    fillFormsWithoutWaiting(win, api.getPDFDoc());
+    keepRelayOrder(win, api.getPDFDoc());
     undoOwnAppend(win.AscDFH, api.getPDFDoc());
     keepTyped(api.getPDFDoc());
     removeCommentsInFile(win, api);

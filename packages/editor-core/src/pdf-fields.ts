@@ -6,9 +6,7 @@ import type { PdfEngineApi } from "./pdf-types";
  * onKeyDown). Ein Klick setzt es, Tab macht das Feld nur zum aktiven (pdf/src/document.js SelectNextForm,
  * SelectPrevForm); die Pfeiltasten nehmen gleich das aktive Feld.
  *
- * Das Ziel gilt nur, solange die Taste wirkt. Bliebe es gesetzt, holte die Engine zu zweit wie nach einem
- * Klick für jede Taste eine Sperre und verlöre bei gewöhnlicher Verzögerung Zeichen, die sie heute nach Tab
- * nicht verliert (#335).
+ * Das Ziel gilt nur, solange die Taste wirkt. Sonst hielte die Engine das Feld danach auch für angeklickt.
  */
 export const editFieldAfterTab = (api: PdfEngineApi): void => {
   const doc = api.getPDFDoc();

@@ -20,7 +20,7 @@ const inDocumentHistory = (win: PdfWindow, doc: PdfDocument, call: () => void): 
  * ihnen nicht an und stand nach ihrem nächsten Speichern wieder da (#343). Beim Anlegen nimmt sie
  * selbst den Verlauf des Dokuments und danach wieder den vorigen (AddComment); hier geschieht das für
  * die beiden Aufrufe, bei denen sie es nicht tut (pdf/api.js asc_changeComment, asc_removeComment).
- * Das Feld vorher zu verlassen hilft nicht: Bis das Relay antwortet, verwirft sie dann den Aufruf.
+ * Ein Textfeld vorher zu verlassen hilft nicht: Bis das Relay antwortet, verwirft sie dann den Aufruf.
  */
 export const commentsOfDocument = (win: PdfWindow, api: PdfEngineApi): CommentApi => {
   const inDocument = (call: () => void) => inDocumentHistory(win, api.getPDFDoc(), call);
@@ -117,4 +117,27 @@ export const forgetUndoneSteps = (doc: PdfDocument): void => {
     }
     apply.call(together, done);
   };
+};
+
+/**
+ * Kommt jemand dazu, während hier ein Feld offen ist, sucht die Engine im Verlauf des Dokuments, was sie noch
+ * zurückzunehmen hat. Sonst sucht sie im gerade benutzten, dem des Felds (common/apiBase.js `_unlockDocument`), und
+ * findet nichts: Wer etwas Gesendetes zurückgenommen und gleich in ein Feld geklickt hatte, nahm es erst mit dem
+ * nächsten Senden zurück. Wer dazukam, hatte es da schon und behielt es, die Datei nicht.
+ */
+export const joinInDocumentHistory = (
+  win: PdfWindow,
+  api: Pick<PdfEngineApi, "_unlockDocument" | "getPDFDoc">,
+): void => {
+  const unlock = api._unlockDocument;
+  api._unlockDocument = (isWaiting) =>
+    inDocumentHistory(win, api.getPDFDoc(), () => unlock.call(api, isWaiting));
+};
+
+/** Alles hier, in der Reihenfolge, in der es sich um die Engine legt. */
+export const keepPdfHistory = (win: PdfWindow, api: PdfEngineApi): void => {
+  undoBehindField(win, api.getPDFDoc());
+  recordOnlyOwnSteps(api.getPDFDoc());
+  forgetUndoneSteps(api.getPDFDoc());
+  joinInDocumentHistory(win, api);
 };

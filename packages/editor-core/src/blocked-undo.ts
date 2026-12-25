@@ -1,3 +1,4 @@
+import type { SentSteps } from "./own-changes";
 import type { GlobalLock } from "./relay-lock";
 
 type Selectable = { RemoveSelection(): void };
@@ -125,7 +126,7 @@ type UndoApi = {
 export type CollaborativeUndo = GlobalLock & { Undo(): void; Is_SingleUser(): boolean };
 
 /** word/Editor/History.js, cell/model/History.js */
-export type SendingHistory = {
+export type SendingHistory = SentSteps & {
   /** Ob die Engine Änderungen zum Senden mitschreibt. */
   Is_On(): boolean;
   /** Ob es Ungesendetes gibt; `true`: gemessen am letzten Senden, nicht am Speichern von Hand. */
@@ -136,7 +137,7 @@ export const retryBlockedUndo = (
   api: UndoApi,
   editing: CollaborativeUndo | undefined,
   /** Im PDF wechselt der Verlauf. */
-  history: () => SendingHistory,
+  history: () => Pick<SendingHistory, "Is_On" | "Have_Changes">,
 ): void => {
   if (!editing) return;
   const { Undo: undo, Set_GlobalLock: setLock } = editing;

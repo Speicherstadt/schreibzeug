@@ -1484,6 +1484,10 @@ field. So `src/pdf-paint.ts` puts the mouse back to that place in the window whi
 the host page, rotates a page, removes one, fills in a field, saves via the worker, opens the
 result again and reads the file back with pdf-lib.
 
+With several people in a PDF, form fields are filled in without asking the relay for locks, so
+`src/pdf-form-together.ts` also keeps the order of the relay's log for their values
+([PDFs](pdf.md#together)).
+
 The PDF view and its tools build on this; see [PDFs](pdf.md).
 
 ## Tests { #tests }
@@ -1514,6 +1518,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-shared-header.spec.ts` | typing in an .odt with a comment in a header or footer that several sections use |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
+| `e2e/comment-same-cell.spec.ts` | two people comment on the same empty cell at the same moment |
 | `e2e/comments-together.spec.ts` | two people answer a comment, at the same moment and with an undo in between, and answering, resolving and deleting while the engine takes no edits, in all four editors |
 | `e2e/comments-undone.spec.ts` | an answer undone before it is sent, or written while an undo waits for the relay |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
