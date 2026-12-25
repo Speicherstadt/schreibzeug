@@ -86,6 +86,22 @@ describe("a font that does not load", () => {
     engine.api().emit("asc_onError", -26, -1);
     expect(fonts.map(({ Status }) => Status)).toEqual([1, 2, 0, 2]);
   });
+  it("is drawn with the regular style of Arial, so that its letters do not overlap", async () => {
+    const { engine } = await openWith(() => {});
+    const failed = { Id: "027", Status: 2, LoadingCounter: 3, stream_index: -1 };
+    Object.assign(engine.window.AscCommon.g_font_loader, {
+      fontFiles: [
+        { Id: "079", Status: 0, stream_index: 4 },
+        { Id: "082", Status: 0, stream_index: 7 },
+        failed,
+      ],
+      fontInfos: [{ indexR: 2 }, { indexR: 1 }],
+      map_font_index: { "DejaVu Serif": 0, "Liberation Sans": 1 },
+    });
+    engine.api().emit("asc_onError", -26, -1);
+    expect(failed).toMatchObject({ Status: 1, stream_index: 7 });
+  });
+
   it("still blocks a document that has not opened, so that nobody types where nothing is saved", async () => {
     const { engine, opening } = startOpening(() => {});
     const fonts = [{ Id: "102", Status: 2, LoadingCounter: 3 }];

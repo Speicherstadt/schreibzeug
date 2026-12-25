@@ -65,6 +65,35 @@ test("typing goes on without a font that does not load", async ({ page }, testIn
   expect(await storedTexts(page)).toEqual([TEXT]);
 });
 
+/** Wie breit die Engine jedes Zeichen des ersten Absatzes setzt (word/Editor/Run.js); nur für Tests. */
+const letterWidths = async (page: Page) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  return frame?.evaluate(() => {
+    type Item = { IsText(): boolean; GetWidth(): number };
+    type Logic = { Content: { Content: { Content?: Item[] }[] }[] };
+    const { editor } = window as unknown as { editor: { WordControl: { m_oLogicDocument: Logic } } };
+    const runs = editor.WordControl.m_oLogicDocument.Content[0]?.Content ?? [];
+    return runs
+      .flatMap((run) => run.Content ?? [])
+      .filter((item) => item.IsText?.())
+      .map((item) => item.GetWidth());
+  });
+};
+
+test("text stays readable in a font that does not load", async ({ page }, testInfo) => {
+  await openNew(page, testInfo);
+  await page.keyboard.type("Hallo Welt");
+  await page.keyboard.press("Control+a");
+  await page.route(FONTS, (route) => route.abort());
+  const font = page.getByRole("combobox", { name: "Schriftart" });
+  await font.selectOption("DejaVu Serif");
+  await expect(font).toHaveValue("DejaVu Serif");
+  const widths = (await letterWidths(page)) ?? [];
+  expect(widths).toHaveLength(9);
+  // Sonst liegen die Buchstaben übereinander, auch im PDF: Das schmalste Zeichen hier, das l, misst fast 1 mm.
+  expect(Math.min(...widths)).toBeGreaterThan(0.5);
+});
+
 test("a PDF stays editable without a font that does not load", async ({ page }, testInfo) => {
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
