@@ -23,8 +23,7 @@ it("keeps the browser's menu away from its entries, but not from the page around
     root.render(
       <DocumentFocusProvider>
         <ContextMenu
-          x={0}
-          y={0}
+          at={{ x: 0, y: 0, byKeys: true }}
           label="Kontextmenü"
           groups={[[{ label: "Kopieren", onSelect: () => {} }]]}
           onClose={() => {}}

@@ -148,7 +148,8 @@ directly is an optional add-on (`Asc.Addons.ooxml`, `CDocument.fromZip`) that is
 Euro-Office build: setting the flag only moves the error to `fromZip is not a function`.
 So every open converts the .docx to the binary format with x2t, and every save converts back, the
 way CryptPad does it. x2t runs in a worker (`createConverter`) so that its large heap stays out of
-the page.
+the page. After an error the next conversion gets a new worker: an abort damages x2t, and after 16 to 25 of
+them in one worker no document could be saved any more.
 
 ## How a document opens without a server { #how-a-document-opens-without-a-server }
 
@@ -705,7 +706,11 @@ never sees files; it looks up every image by its name in `AscCommon.g_oDocumentU
 (`common/editorscommon.js` `DocumentUrls`), which the Document Server fills with download links.
 `src/media.ts` fills it with blob URLs created in the frame (`provideMedia`) after the converter
 has answered, and when saving or printing turns every `media/` entry back into bytes
-(`collectMedia`), including images added while editing.
+(`withMediaOf`), including images added while editing. The map also keeps images that were removed
+again, and only x2t knows which ones the document still needs. So an image that does not load goes to x2t empty:
+if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
+(`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
+x2t skips a missing image.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
@@ -750,7 +755,8 @@ The way back out is F6: in the document, Tab belongs to the engine (a tab, the n
 next form field), and Escape and Shift+Tab stay there too. `shortcutOf` (`src/view.ts`)
 intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web app switches to the menu bar,
 to the toolbar or back into the document (`focus()`, again the engine's input, or the formula bar while a
-cell is typed there: `typingIn` in `src/cell.ts`; `src/editor/regions.ts`).
+cell is typed there: `typingIn` in `src/cell.ts`; `src/editor/regions.ts`), in a narrow window to the *Tools*
+button while menus and toolbar are folded away.
 
 When the search bar, a dialog, a menu, a toolbar's panel, the field for a new comment or the comments
 close, the focus goes back to where it was: to the element in the frame that had it (the engine's input,
@@ -1016,6 +1022,11 @@ notes”) come from the `translate` map the API is created with (`OpenOptions.te
 them in the interface language (`apps/web/src/editor/engine-texts.ts`); without them the engine shows its
 own English (`common/editorscommon.js` `CTranslateManager.getValue` returns the key).
 
+In a narrow frame, such as beside the comments on a phone, the engine works out a negative width for the
+thumbnails and draws them all the same (`CThumbnailsManager.onCheckUpdate` in
+`slide/Drawing/DrawingDocument.js`). A single pass can then hang in drawing the text for many seconds, and it
+repeats, so the page stops answering. `src/slide-thumbnails.ts` leaves out that step until there is room.
+
 Character formatting is named and reported exactly as in the text editor, so both share
 `createCharacterCommands` and `textEvents` (`put_TextPrBold`, `asc_onBold`, …).
 
@@ -1147,4 +1158,5 @@ E2E specs run the real engine in Chromium:
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
+| `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |

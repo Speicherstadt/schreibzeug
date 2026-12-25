@@ -1,5 +1,4 @@
 import { type CommentCommands, createCommentCommands } from "./comments";
-import type { MediaFiles } from "./converter";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -10,6 +9,7 @@ import {
 import { beforeOpening, silencePdfScripts } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
+import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
@@ -237,13 +237,14 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
 export const savePdf = async (
   api: PdfEngineApi,
   options: OpenOptions,
-  media: () => Promise<MediaFiles>,
+  withMedia: WithMedia,
 ): Promise<Uint8Array> => {
   const changes = api.getDocumentRenderer().Save();
   if (!changes) return options.bytes;
-  if (!options.applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
+  const { applyPdfChanges } = options;
+  if (!applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
   // The images the changes refer to go beside them into "media/", where x2t reads them.
-  return options.applyPdfChanges(options.bytes, changes, await media());
+  return withMedia((media) => applyPdfChanges(options.bytes, changes, media));
 };
 
 /**
