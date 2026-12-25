@@ -250,7 +250,8 @@ x2t reads more than the Office formats, and the file list opens these files too:
     16.10](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html)).
     The sections stay as x2t reads them when a header or footer has a comment and the text may come back to a page
     style, because the engine crashes while typing when several sections share the comment; when the .odt is written
-    in a way no word processor does, with XML comments, CDATA or entities in the names of styles; and
+    in a way no word processor does, with XML comments, CDATA, processing instructions, another encoding than UTF-8
+    or entities and line breaks in the names of styles; and
     when there are so many sections, or such long headers, that x2t could not write them. What still goes wrong: a
     title page whose text runs on without a page break loses its header, a section without a header or footer takes
     over the previous one's ([#647](https://github.com/Speicherstadt/schreibzeug/issues/647)), and after a page
