@@ -11,8 +11,14 @@ import { withPreparedParts } from "./prepared";
 const PARTS = ["content.xml", "styles.xml"];
 /** Attribute dürfen `>` enthalten, `<` aber nie: So endet die Suche immer am nächsten Tag. */
 const ATTRIBUTES = `(?:[^<>"']|"[^<"]*"|'[^<']*')*`;
-/** Anfang und Ende eines Kommentars; der Anfang ist ein Element mit dem Text darin. */
-const MARK = new RegExp(`<(/?)office:annotation(-end)?(?=[\\s/>])(${ATTRIBUTES})>`, "g");
+/**
+ * Was Text neben dem übrigen trägt. Kommentare darin bleiben, wie sie sind: Mit Marken stürzt die Engine ab,
+ * sobald jemand im Absatz mit dem Textfeld tippt (sdkjs, ParaComment.SaveRecalculateObject), auch in einer .docx.
+ */
+const SHAPES =
+  "frame|g|custom-shape|rect|circle|ellipse|line|path|polygon|polyline|regular-polygon|connector|caption|measure";
+/** Anfang und Ende eines Kommentars; der Anfang ist ein Element mit dem Text darin. Dazu Rahmen und Formen. */
+const MARK = new RegExp(`<(/?)(?:office:annotation(-end)?|draw:(${SHAPES}))(?=[\\s/>])(${ATTRIBUTES})>`, "g");
 /** XML-Kommentare, CDATA und Dokumenttyp: Darin stünden Tags, die keine sind; Textprogramme schreiben es nicht. */
 const OPAQUE = /<!/;
 /** Beendet das offene Textstück und bringt x2t dazu, die Marken davor zu schreiben, auch am Ende des Absatzes. */
@@ -25,13 +31,24 @@ const nameOf = (attributes: string): string | undefined =>
 export const withReadableMarks = (xml: string): string => {
   if (OPAQUE.test(xml)) return xml;
   const ended = new Set(
-    [...xml.matchAll(MARK)].flatMap(([, , end, attributes = ""]) => (end ? [nameOf(attributes)] : [])),
+    [...xml.matchAll(MARK)].flatMap(([, , end, , attributes = ""]) => (end ? [nameOf(attributes)] : [])),
   );
   // Das Ende, das dem Kommentar fehlt, dessen Text gerade kommt; ohne markierten Text schreibt LibreOffice keins.
   const missing: string[] = [];
+  const shapes: string[] = [];
   return xml.replace(
     MARK,
-    (tag, closing: string, end: string | undefined, attributes: string, at: number) => {
+    (
+      tag,
+      closing: string,
+      end: string | undefined,
+      shape: string | undefined,
+      attributes: string,
+      at: number,
+    ) => {
+      if (shape && closing) shapes.pop();
+      else if (shape && !attributes.endsWith("/")) shapes.push(shape);
+      if (shape || shapes.length > 0) return tag;
       if (closing) return tag + (missing.pop() ?? "") + FLUSH;
       if (end) return tag + FLUSH;
       const name = nameOf(attributes);
