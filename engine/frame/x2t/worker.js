@@ -40,11 +40,29 @@ const instantiateX2t = async (imports) => {
   return WebAssembly.instantiateStreaming(response, imports);
 };
 
+// x2t asks whether a picture is HEIF, although it already took it for a BMP (core
+// DesktopEditor/raster/ImageFileFormatChecker.cpp isImageFile: the BMP check is not part of the `else`
+// chain that ends with HEIF). This build has no libheif, only stubs that abort, so a document with a BMP
+// could be neither opened nor saved. Here the three functions behind that question (heif/heif.cpp isHeif)
+// answer that they could not read the file. A `heif_error` is returned through its address, passed first;
+// its code comes first, and anything but 0 is an error (libheif heif.h).
+const NO_HEIF = {
+  _heif_context_alloc: () => 0,
+  _heif_context_read_from_file: (error) => {
+    self.HEAPU32.fill(0, error >> 2, (error >> 2) + 3);
+    self.HEAPU32[error >> 2] = 1;
+  },
+  _heif_context_free: () => {},
+};
+const withoutHeif = (functions) =>
+  Object.fromEntries(Object.entries(functions).map(([key, run]) => [key, NO_HEIF[run.name] ?? run]));
+
 const loadX2t = () => {
   x2tReady ??= new Promise((resolve, reject) => {
     self.Module = {
       instantiateWasm: (imports, receiveInstance) => {
-        instantiateX2t(imports).then(({ instance, module }) => receiveInstance(instance, module), reject);
+        const { a, ...rest } = imports;
+        instantiateX2t({ a: withoutHeif(a), ...rest }).then(({ instance, module }) => receiveInstance(instance, module), reject);
         return {};
       },
       locateFile: (file) => x2tUrl(file),
