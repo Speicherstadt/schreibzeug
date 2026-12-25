@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Locator, test } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 import {
   collectErrors,
   expectEditorReady,
@@ -11,6 +11,7 @@ import {
   upload,
 } from "./app";
 import { goTo } from "./sheet";
+import { test } from "./test";
 
 /** Die Blattleiste auf einem schmalen Handy: Das Blatt, das man sieht, steht auch im Bild. */
 test.use({ viewport: { width: 360, height: 740 } });

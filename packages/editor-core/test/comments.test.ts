@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { readComment, writeComment } from "../src/comments";
+import { describe, expect, it, vi } from "vitest";
+import { cellCommentApi, createCommentCommands, readComment, writeComment } from "../src/comments";
+import type { CommentApi } from "../src/engine-types";
 import type { Comment } from "../src/state";
 import { fakeCommentData } from "./fake-engine";
 
@@ -40,5 +41,68 @@ describe("comments as data", () => {
     const data = fakeCommentData();
     data.asc_putQuoteText("");
     expect(readComment("c1", data).quote).toBeNull();
+  });
+});
+
+describe("adding a comment", () => {
+  /** Eine Engine, die auf einen neuen Kommentar mit `answer` antwortet und ihn anlegt oder nicht. */
+  const engine = <T>(answer: T, isAdded = false) => {
+    const state: { comments: Comment[] } = { comments: [] };
+    const api = {
+      asc_addComment: (): T => {
+        if (isAdded) state.comments = [{ ...comment, id: "c1" }];
+        return answer;
+      },
+      asc_changeComment: () => {},
+      asc_removeComment: () => {},
+      asc_selectComment: () => {},
+    };
+    return { api, state };
+  };
+  const add = ({ api, state }: { api: CommentApi; state: { comments: Comment[] } }) =>
+    createCommentCommands(api, () => state.comments, { id: "u1", name: "Tristan" }, fakeCommentData).add(
+      "Bitte prüfen",
+    );
+  const addToCell = (answer: undefined | false) => {
+    const { api, state } = engine(answer);
+    return add({ api: cellCommentApi(api), state });
+  };
+
+  it("returns the id the engine tells", () => {
+    expect(add(engine("c1", true))).toBe("c1");
+  });
+
+  it("returns no id for a text the engine took without telling one, such as a reply to a PDF's note", () => {
+    expect(add(engine(undefined, true))).toBe("");
+  });
+
+  // Präsentation und PDF sagen bei einer Ablehnung nur nichts.
+  it("returns null when no comment came of it", () => {
+    expect(add(engine(undefined))).toBeNull();
+  });
+
+  // Sonst läge der nächste Versuch nicht mehr auf dem markierten Text (word.ts, slide.ts).
+  it("leaves the selection to the engine until a comment is taken", () => {
+    const onAdded = vi.fn();
+    const send = ({ api, state }: ReturnType<typeof engine<string | null | undefined>>) =>
+      createCommentCommands(
+        api,
+        () => state.comments,
+        { id: "u1", name: "Tristan" },
+        fakeCommentData,
+        Date.now,
+        onAdded,
+      ).add("Bitte prüfen");
+    send(engine<string | null | undefined>(null));
+    send(engine<string | null | undefined>(undefined));
+    expect(onAdded).not.toHaveBeenCalled();
+    send(engine<string | null | undefined>("c1", true));
+    expect(onAdded).toHaveBeenCalledOnce();
+  });
+
+  // Zu mehreren legt die Tabelle ihn erst an, wenn der Server die Sperre bestätigt hat.
+  it("waits for no comment in the spreadsheet, which refuses with false", () => {
+    expect(addToCell(undefined)).toBe("");
+    expect(addToCell(false)).toBeNull();
   });
 });

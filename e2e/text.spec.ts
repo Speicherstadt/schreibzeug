@@ -152,6 +152,32 @@ test.describe("text files", () => {
     expect([...(await storedDocx(page, fileId))]).toEqual([...original, 0x54, 0x73, 0x63, 0x68, 0xfc, 0xdf]);
   });
 
+  test("a copy that failed leaves no message behind for the next time", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await uploadAndOpen(page, "Geteilt.md", new TextEncoder().encode("Anfang\n"));
+    await expect(text(page)).toContainText("Anfang");
+    const elsewhere = await page.request.put(`/api/files/${openFileId(page)}/content`, {
+      data: "Von nebenan",
+    });
+    expect(elsewhere.ok()).toBe(true);
+    await text(page).click();
+    await page.keyboard.type("Von hier");
+    const dialog = page.getByRole("dialog", { name: "Inzwischen geändert" });
+    await page.route("**/api/files*", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } })
+        : route.fallback(),
+    );
+    await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("Gestört.");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+  });
+
   test("asks before one window's save overwrites another's, and keeps the text as a copy", async ({
     page,
     context,
