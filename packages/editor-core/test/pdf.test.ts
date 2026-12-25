@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { OpenOptions } from "../src/document";
+import { skipFontsForControlCharacters } from "../src/fallback-fonts";
 import {
   createPageCommands,
   createPdfCommands,
   preloadTypingFonts,
   rgbOf,
   savePdf,
-  skipFontsForControlCharacters,
   TYPED_CHARACTERS,
 } from "../src/pdf";
 import {
