@@ -66,6 +66,33 @@ describe("fillControlsBeforeComments", () => {
       );
   });
 
+  // So schreibt der Konverter ein Schriftformat, das selbst eine verfolgte Änderung ist.
+  it("keeps formatting that is a tracked change", () => {
+    const change = '<w:rPrChange w:id="0" w:author="A"><w:rPr></w:rPr></w:rPrChange>';
+    const run = (text = "") => `<w:r><w:rPr><w:b/>${change}</w:rPr>${text}</w:r>`;
+    expect(fillControlsBeforeComments(control(paragraph(run())) + COMMENT)).toBe(
+      control(paragraph(run("<w:t>\u200b</w:t>") + run())) + COMMENT,
+    );
+  });
+
+  it("does not take the formatting of a run further on", () => {
+    const after = COMMENT + paragraph("<w:r><w:rPr><w:vanish/></w:rPr></w:r>");
+    expect(fillControlsBeforeComments(control(paragraph() + paragraph()) + after)).toBe(
+      control(paragraph(MARKER) + paragraph()) + after,
+    );
+  });
+
+  it("reads formats and properties of a usual length", () => {
+    const format = `<w:rPr><w:rFonts w:ascii="${"a".repeat(2_000)}"/></w:rPr>`;
+    expect(fillControlsBeforeComments(control(paragraph(`<w:r>${format}</w:r>`)) + COMMENT)).toContain(
+      `<w:r>${format}<w:t>\u200b</w:t></w:r>`,
+    );
+    const tabs = `<w:pPr><w:tabs>${'<w:tab w:val="left" w:pos="720"/>'.repeat(20)}</w:tabs></w:pPr>`;
+    expect(fillControlsBeforeComments(control(`<w:p>${tabs}</w:p>`) + COMMENT)).toBe(
+      control(`<w:p>${tabs}${SPACES}</w:p>`, "<w:showingPlcHdr/>") + COMMENT,
+    );
+  });
+
   // Text daneben wäre sonst auch versteckt.
   it("does not take the formatting of a run with something in it", () => {
     const hidden = "<w:r><w:rPr><w:vanish/></w:rPr><w:drawing></w:drawing></w:r>";
