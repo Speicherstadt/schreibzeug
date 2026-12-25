@@ -65,7 +65,8 @@ const missingMarks = (xml: string): Insertion[] => {
   });
 };
 
-type Mark = { from: number; tag: string };
+/** `key` nennt Art und Kommentar der Marke. */
+type Mark = { from: number; tag: string; key: string };
 type Move = Mark & { to: number };
 /** Die Absätze einer Kopfzeile, Fußnote, eines Textfelds oder des Textes, soweit gelesen. */
 type Story = {
@@ -85,13 +86,14 @@ const hasProperties = (xml: string, content: number) =>
  * Wohin die Marken zwischen Absätzen kommen: ein Anfang in den nächsten Absatz, ein Ende in den vorigen, der
  * markierte Text bleibt so derselbe. Liegt kein Absatz zwischen beiden, kommen sie zusammen in den nächsten.
  * Leere Absätze ohne Inhalt (`<w:p/>`) zählen nicht. Findet eine Marke keinen Absatz, bleibt sie, wo sie ist,
- * ebenso jede weitere desselben Kommentars.
+ * ebenso jede weitere desselben Kommentars und jede, die es in einem Absatz schon gibt.
  */
 const movesIn = (xml: string): Move[] => {
   const open: string[] = [];
   const moves: Move[] = [];
   const stories: Story[] = [newStory()];
   const seen = new Set<string>();
+  const inParagraphs = new Set<string>();
   const settle = ({ waiting, ids }: Story, to: number) => {
     for (const mark of waiting.splice(0)) moves.push({ ...mark, to });
     ids.clear();
@@ -108,10 +110,11 @@ const movesIn = (xml: string): Move[] => {
     const after = index + tag.length;
     const story = stories.at(-1) ?? newStory();
     if (name.startsWith("commentRange")) {
-      const mark = `${name} ${idOf(tag)}`;
-      if (open.at(-1) !== "p" && isWhole(tag) && !seen.has(mark))
-        place(story, { from: index, tag }, name === "commentRangeStart");
-      seen.add(mark);
+      const key = `${name} ${idOf(tag)}`;
+      if (open.at(-1) === "p") inParagraphs.add(key);
+      else if (isWhole(tag) && !seen.has(key))
+        place(story, { from: index, tag, key }, name === "commentRangeStart");
+      seen.add(key);
     } else if (closing) {
       open.pop();
       if (name === "p") stories[stories.length - 1] = { ...story, end: index };
@@ -128,7 +131,7 @@ const movesIn = (xml: string): Move[] => {
       if (name === "p" && !hasProperties(xml, after)) settle(story, after);
     }
   }
-  return moves;
+  return moves.filter(({ key }) => !inParagraphs.has(key));
 };
 
 /** Setzt alles auf einmal ein; `skip` Zeichen an der Stelle fallen dafür weg. */
