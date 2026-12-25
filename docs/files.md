@@ -171,7 +171,8 @@ later on its own. The same goes for downloading, keeping a version, sharing, inv
 managing accounts and signing out (`networkMode` of the mutations in `apps/web/src/main.tsx`), and for converting
 an older format and saving to an archive, which first ask the server for the current state (`askNow` in
 `apps/web/src/api/files.ts`); an upload does not go through TanStack Query (`use-upload.ts`). A list of shares,
-links, tokens, accounts or versions that cannot be loaded again stays and says that it was not updated. On
+links, tokens, accounts or versions that cannot be loaded again stays and says that it was not updated; a section
+of the settings that has nothing to show yet says that the server cannot be reached (`apps/web/src/ui/not-loaded.tsx`). On
 this computer and in the demo the list needs no network.
 
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
@@ -455,7 +456,8 @@ restore that fails). `e2e/table-messages.spec.ts` checks the messages above a li
 a long list, with several requests at once, after a failure is closed and after a move.
 `e2e/files-offline.spec.ts` takes the network away before each action: the message, and nothing sent once
 it is back. `e2e/offline.spec.ts` does the same for sharing, links, tokens, accounts, versions, downloading,
-converting, archiving, signing in and out and the name in the editor's title. `e2e/move-dialog.spec.ts` checks
+converting, archiving, signing in and out and the name in the editor's title, `e2e/settings-offline.spec.ts` opens
+the settings without a network. `e2e/move-dialog.spec.ts` checks
 the dialog for moving (its target, a folder that does not load, the focus) and what happens when a dialog is
 closed before the answer or the entry is gone.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
