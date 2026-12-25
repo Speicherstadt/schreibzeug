@@ -72,6 +72,15 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     expect(host.textContent).toBe("Seite neu laden");
   });
 
+  it("verspricht keine neue Verbindung, wenn danach der letzte Versuch zu speichern scheitert", async () => {
+    // Nach dem Abmelden oder Entziehen: `drop`, dann schließt das Relay den Socket für immer (hub.ts eject).
+    const closed = { ...ended, document: { ...ended.document, connected: false, modified: true } };
+    await show(closed, "Nicht gespeichert: Bitte melde dich an.");
+    expect(host.textContent).toBe("Nicht gespeichert");
+    await show(closed);
+    expect(host.textContent).toBe("Noch nicht gespeichert");
+  });
+
   it("wartet, bis ein laufendes Speichern fertig ist", async () => {
     await show(ended, null, { saving: true });
     expect(host.textContent).toBe("Speichert …");
@@ -150,6 +159,11 @@ describe("SaveNotice", () => {
     await show({ connected: false }, { saveFailure: "Nicht gespeichert: voll" });
     expect(line()?.textContent).toBe("Nicht gespeichert: voll Verbindung unterbrochen, verbindet neu …");
     expect(line()?.querySelector(".sr-only")?.textContent).toContain("Verbindung unterbrochen");
+  });
+
+  it("verspricht nach dem endgültigen Trennen keine neue Verbindung, auch wenn das Speichern scheiterte", async () => {
+    await show({ connected: false, ended: true, modified: true }, { saveFailure: "Nicht gespeichert: voll" });
+    expect(line()?.textContent).toBe("Nicht gespeichert: voll");
   });
 
   it("schweigt, wenn der Editor ausgefallen ist: Das sagt der Hinweis darunter", async () => {
