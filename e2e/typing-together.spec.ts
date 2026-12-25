@@ -912,6 +912,84 @@ test("Enter after the wait does not split a paragraph the other person has split
   expect(text.match(/Schreibzeug/g), text).toHaveLength(1);
 });
 
+/** Ben macht alles fett und tippt ein Zeichen, zu dem Annas Engine eine Schrift fehlt. */
+const formatWithNewFont = async (ben: Page) => {
+  await ben.keyboard.press("Control+a");
+  await ben.keyboard.press("Control+b");
+  await ben.keyboard.press("ArrowRight");
+  await ben.keyboard.type("가");
+};
+
+test("undoing a saved change keeps what waits for the other person's paragraph and for fonts (#497, #610)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay = await holdMessages(page);
+  const { ben } = await openTogether(page, browser, testInfo);
+  await page.keyboard.type("Anna ");
+  await expectText(page, ben, ["Anna Hallo Schreibzeug"]);
+  await page.waitForTimeout(3_000);
+  // Das Zurücknehmen fragt nach dem Speichern und hängt; inzwischen formatiert und speichert Ben.
+  relay.hold("isSaveLock");
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => relay.waiting("isSaveLock"), { timeout: 10_000 }).toBeGreaterThan(0);
+  const release = await holdFonts(page);
+  const saved = relay.seen("saveChanges");
+  await formatWithNewFont(ben);
+  await expect.poll(() => relay.seen("saveChanges"), { timeout: 10_000 }).toBeGreaterThan(saved);
+  await expect.poll(async () => (await paragraphs(ben)).at(-1)).toMatch(/가$/);
+  await page.waitForTimeout(1_500);
+  await page.keyboard.type("Neu ");
+  relay.release("isSaveLock");
+  await expect.poll(() => isBlocked(page), { intervals: [50] }).toBe(true);
+  await page.waitForTimeout(500);
+  release();
+  // Wie viel von „Anna“ ein Schritt zurücknimmt, bestimmt die Engine.
+  await expect
+    .poll(async () => (await paragraphs(page))[0], { timeout: 20_000 })
+    .toMatch(/^(A(nn?a?)?)?Neu Hallo Schreibzeug$/);
+  await expect.poll(() => paragraphs(ben), { timeout: 20_000 }).toEqual(await paragraphs(page));
+  await page.keyboard.type("weiter ");
+  await expect
+    .poll(async () => (await paragraphs(ben))[0], { timeout: 20_000 })
+    .toContain("Neu weiter Hallo");
+});
+
+test("a refused Enter and the undo after it leave what was saved before, while fonts load too (#497, #610)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay = await holdMessages(page);
+  const bens: { relay?: Awaited<ReturnType<typeof holdMessages>> } = {};
+  const { ben } = await openTogether(page, browser, testInfo, async (each) => {
+    bens.relay = await holdMessages(each);
+  });
+  if (!bens.relay) throw new Error("Ben has no relay.");
+  await page.keyboard.type("Anna ");
+  await expectText(page, ben, ["Anna Hallo Schreibzeug"]);
+  await page.waitForTimeout(3_000);
+  const release = await holdFonts(page);
+  relay.hold("getLock");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => relay.waiting("getLock")).toBeGreaterThan(0);
+  bens.relay.hold("isSaveLock");
+  await formatWithNewFont(ben);
+  await expect.poll(() => bens.relay?.waiting("isSaveLock"), { timeout: 10_000 }).toBeGreaterThan(0);
+  await page.keyboard.press("Control+z");
+  await page.keyboard.type("neu ");
+  // Das Relay sagt Annas Enter ab; danach kommen Bens Änderungen, für die eine Schrift fehlt.
+  relay.release("getLock");
+  await page.waitForTimeout(1_000);
+  bens.relay.release("isSaveLock");
+  await expect.poll(() => isBlocked(page), { intervals: [50] }).toBe(true);
+  await page.waitForTimeout(500);
+  release();
+  await expect
+    .poll(async () => (await paragraphs(page))[0], { timeout: 20_000 })
+    .toBe("Anna neu Hallo Schreibzeug");
+  await expect.poll(() => paragraphs(ben), { timeout: 20_000 }).toEqual(await paragraphs(page));
+});
+
 test("at the end of a paragraph the other person formats, Enter goes through and Shift+Enter waits (#610)", async ({
   page,
   browser,
