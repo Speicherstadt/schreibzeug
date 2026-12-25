@@ -12,7 +12,16 @@ const start = ({ isSheet = false } = {}) => {
     hasUnsent: false,
     isFailing: false,
   };
-  const document = { isInCells: false };
+  /** word/Editor/Table.js: `RemoveSelection` räumt nur in den Zellen auf, die gerade ausgewählt sind. */
+  const table = {
+    TableGrid: [],
+    Selection: { Use: false },
+    Content: [{ Content: [{ Content: { RemoveSelection: () => calls.push("Zelle aufgehoben") } }] }],
+    RemoveSelection: () => {
+      calls.push("Auswahl aufgehoben");
+      table.Selection.Use = false;
+    },
+  };
   const editing: CollaborativeUndo = {
     Get_GlobalLock: () => state.locks > 0,
     Set_GlobalLock: (isLocked) => {
@@ -22,7 +31,7 @@ const start = ({ isSheet = false } = {}) => {
     Undo: () => {
       if (editing.Get_GlobalLock()) return;
       // word/Editor/Table.js SetContentSelection wirft, wenn es ausgewählte Zellen nicht mehr gibt.
-      if (state.isFailing || document.isInCells) throw new Error("Get_CellsCount");
+      if (state.isFailing || table.Selection.Use) throw new Error("Get_CellsCount");
       calls.push(state.isRecording ? "zurückgenommen" : "nur hier zurückgenommen");
     },
     Is_SingleUser: () => state.isAlone,
@@ -37,15 +46,8 @@ const start = ({ isSheet = false } = {}) => {
     },
     WordControl: {
       m_oLogicDocument: {
-        Controller: {
-          GetCurrentTopDocContent: () => ({
-            IsTableCellSelection: () => document.isInCells,
-            RemoveSelection: () => {
-              calls.push("Auswahl aufgehoben");
-              document.isInCells = false;
-            },
-          }),
-        },
+        Controller: { GetCurrentTopDocContent: () => table },
+        GetCurrentTable: () => table,
       },
     },
     asc_getCellEditMode: () => state.isEditingCell,
@@ -78,7 +80,7 @@ const start = ({ isSheet = false } = {}) => {
     editing.Undo();
     api.forceSaveUndoRequest = false;
   };
-  return { calls, state, document, editing, api, requestUndo, saveNow };
+  return { calls, state, table, editing, api, requestUndo, saveNow };
 };
 
 describe("retryBlockedUndo", () => {
@@ -188,24 +190,30 @@ describe("retryBlockedUndo", () => {
     expect(engine.calls).toEqual(["zurückgenommen"]);
   });
 
-  it("hebt ausgewählte Zellen vorher auf: Nach dem Zurücknehmen gibt es sie vielleicht nicht mehr (#579)", () => {
+  it("hebt in einer Tabelle vorher jede Auswahl auf: Danach gibt es die Zellen vielleicht nicht mehr (#579)", () => {
     const engine = start();
-    engine.document.isInCells = true;
+    engine.table.Selection.Use = true;
     engine.requestUndo();
     engine.saveNow();
-    expect(engine.calls).toEqual(["Auswahl aufgehoben", "zurückgenommen"]);
+    // Die Zellen einzeln: „Zeile oberhalb einfügen“ lässt die alten in sich ausgewählt.
+    expect(engine.calls).toEqual(["Auswahl aufgehoben", "Zelle aufgehoben", "zurückgenommen"]);
   });
 
-  it("hebt sie auch in der Tabelle einer Folie auf", () => {
+  it("hebt sie auch in der Tabelle einer Folie auf, in einem Textfeld nicht", () => {
     const engine = start();
-    const { WordControl } = engine.api;
-    const table = WordControl.m_oLogicDocument.Controller.GetCurrentTopDocContent();
-    const presentation = { GetCurrentController: () => ({ getTargetDocContent: () => table }) };
-    Object.assign(WordControl, { m_oLogicDocument: presentation });
-    engine.document.isInCells = true;
+    const shown = { target: engine.table as object };
+    const presentation = { GetCurrentController: () => ({ getTargetDocContent: () => shown.target }) };
+    Object.assign(engine.api.WordControl, { m_oLogicDocument: presentation });
+    engine.table.Selection.Use = true;
     engine.requestUndo();
     engine.saveNow();
-    expect(engine.calls).toEqual(["Auswahl aufgehoben", "zurückgenommen"]);
+    expect(engine.calls).toEqual(["Auswahl aufgehoben", "Zelle aufgehoben", "zurückgenommen"]);
+
+    const { TableGrid: _grid, ...textBox } = engine.table;
+    shown.target = { ...textBox, Selection: { Use: true } };
+    engine.requestUndo();
+    engine.saveNow();
+    expect(engine.calls.slice(3)).toEqual(["zurückgenommen"]);
   });
 
   it("nimmt nach einem Fehler beim Zurücknehmen nicht noch etwas zurück (#579)", () => {
