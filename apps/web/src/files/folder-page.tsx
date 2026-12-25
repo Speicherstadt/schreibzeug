@@ -1,5 +1,5 @@
 import type { BlankFormat } from "@schreibzeug/files-api";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, FilePlus2, FolderPlus, Upload } from "lucide-react";
 import { useRef, useState } from "react";
@@ -86,6 +86,25 @@ const uploadingText = (running: number): string => {
     : m.folder_page_uploading_other({ count: String(running) });
 };
 
+/** Sagt an, dass der Ordner lädt, leer ist oder etwas hochlädt; das Letzte kommt zurück, die Seite zeigt es auch. */
+const useFolderStatus = (
+  listing: UseQueryResult<{ children: readonly unknown[] }>,
+  running: number,
+): string => {
+  const uploading = uploadingText(running);
+  useListStatus(
+    {
+      isPending: listing.isPending,
+      isFetching: listing.isFetching,
+      isPaused: listing.isPaused,
+      isError: listing.isError,
+      data: listing.data?.children,
+    },
+    { loading: m.folder_page_loading(), empty: m.folder_page_empty(), busy: uploading },
+  );
+  return uploading;
+};
+
 /** Was der Ordner Neues bekommt; der Dialog schließt mit der Antwort, nicht erst mit der neuen Liste. */
 const useCreate = (folderId: string | null) => {
   const { commands } = useFiles();
@@ -110,17 +129,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
   const { upload, state, dragging, dropZone, dismiss } = useUpload(folderId);
   const { createFolder, createFile } = useCreate(folderId);
 
-  const uploading = uploadingText(state.running);
-  useListStatus(
-    {
-      isPending: listing.isPending,
-      isFetching: listing.isFetching,
-      isPaused: listing.isPaused,
-      isError: listing.isError,
-      data: listing.data?.children,
-    },
-    { loading: m.folder_page_loading(), empty: m.folder_page_empty(), busy: uploading },
-  );
+  const uploading = useFolderStatus(listing, state.running);
 
   const title = listing.data?.folder?.name ?? rootLabel(info);
   const role = listing.data?.folder?.role ?? "owner";
