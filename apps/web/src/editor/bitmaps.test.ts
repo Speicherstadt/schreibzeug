@@ -102,13 +102,12 @@ describe("a converter that gets no BMP", () => {
     expect(converted).toHaveBeenCalledOnce();
   });
 
-  it("lets the page answer between two BMP, so that it can be closed", async () => {
+  it.each([
+    ["it could read", bmp],
+    ["it could not read", broken],
+  ])("lets the page answer after a BMP %s, so that it can be closed", async (_, first) => {
     const { converter } = x2t();
-    const opening = converter.convert(
-      zipSync({ "a.bmp": bmp, "b.bmp": broken, "c.bmp": bmp }),
-      "docx",
-      "bin",
-    );
+    const opening = converter.convert(zipSync({ "a.bmp": first, "b.bmp": bmp }), "docx", "bin");
     setTimeout(converter.terminate);
     await expect(opening).rejects.toThrow("The converter was closed.");
     expect(converted).toHaveBeenCalledOnce();
