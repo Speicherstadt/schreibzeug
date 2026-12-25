@@ -108,11 +108,19 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
   }, [container, file, kind, open, userId, userName]);
 
   useEffect(() => {
-    if (!editor) return;
+    const host = container.current;
+    if (!editor || !host) return;
     const onResize = () => editor.resize();
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [editor]);
+    // Auch eine Zeile, die in der Kopfzeile kommt oder geht (save-status.tsx SaveNotice), ändert den Platz;
+    // sonst stünde unter dem Rand, was jemand am Ende der Seite tippt. Nur die Tabelle merkt das selbst.
+    const sizes = new ResizeObserver(onResize);
+    sizes.observe(host);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      sizes.disconnect();
+    };
+  }, [editor, container]);
 
   // Switched in the menu or with Strg+Alt+Z in the document: kept for the next document.
   useEffect(() => {
