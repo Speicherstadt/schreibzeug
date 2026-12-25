@@ -67,6 +67,23 @@ describe("keepFocusOnClick", () => {
     expect(frame.focusCalls()).toBe(1);
   });
 
+  it("gives the keys to the window, not to the input, for a press on the slide show", () => {
+    const element = document.createElement("div");
+    element.id = "presentation-preview";
+    const canvas = element.appendChild(document.createElement("canvas"));
+    document.body.append(element);
+    const calls: string[] = [];
+    const win = {
+      addEventListener: window.addEventListener.bind(window),
+      focus: () => calls.push("window"),
+      document,
+    };
+    keepFocusOnClick(win as never, () => ({ focus: () => calls.push("input") }) as never);
+    canvas.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(calls).toEqual(["window"]);
+    element.remove();
+  });
+
   it("checks again on release, where the engine left the keys with the page", () => {
     const frame = fakeFrame(true, "body");
     frame.release();
