@@ -41,7 +41,12 @@ export type SheetHistory = {
   Points: SheetStep[];
   readonly Index: number;
   workbook: {
-    getActiveWs(): { getId(): unknown; getSelection(): { activeCell: { row: number; col: number } } };
+    getActiveWs(): {
+      getId(): unknown;
+      getSelection(): { activeCell: { row: number; col: number } };
+      /** cell/model/Workbook.js: der verbundene Bereich um eine Zelle. */
+      getMergedByCell(row: number, col: number): { r1: number; c1: number } | null;
+    };
     handlers: { trigger(event: string, ...args: unknown[]): unknown };
   };
   Create_NewPoint(...args: unknown[]): boolean;
@@ -59,10 +64,12 @@ type CellEdit = {
   refused: SheetStep[];
 };
 
+/** In einem verbundenen Bereich hängt die aktive Zelle davon ab, woher man kommt; es zählt seine erste. */
 const activeCell = (history: SheetHistory): string => {
   const sheet = history.workbook.getActiveWs();
   const { row, col } = sheet.getSelection().activeCell;
-  return `${sheet.getId()} ${row} ${col}`;
+  const { r1, c1 } = sheet.getMergedByCell(row, col) ?? { r1: row, c1: col };
+  return `${sheet.getId()} ${r1} ${c1}`;
 };
 
 /** common/docscoapi.js `_onGetLock`; ohne Antwort hat niemand abgelehnt, und der Wert bleibt. */
