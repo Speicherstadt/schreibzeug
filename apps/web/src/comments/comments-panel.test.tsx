@@ -239,6 +239,15 @@ describe("CommentsPanel", () => {
       expect(alertText()).toContain("B4 hat schon einen Kommentar");
     });
 
+    // Die Antwort wartet auf das „Rückgängig“ der vorigen und rückt danach an deren Stelle (#511).
+    it("takes the message away though an earlier answer is undone meanwhile", async () => {
+      await refuse(answered("Vertippt"));
+      await answer("Richtig");
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
+      await show(answered("Richtig"));
+      expect(alertText()).toBeUndefined();
+    });
+
     it("takes the message away though the engine gets the answer without the space around it", async () => {
       await refuse(commentOn("B4"));
       await answer("  Zeile 1\n\nZeile 2 \n");
