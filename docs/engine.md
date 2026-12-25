@@ -339,7 +339,7 @@ The engine refuses a new comment while the connection is lost, in a text documen
 writing in that paragraph or where a content control locks its content, and in a presentation while someone else
 has locked the slide. `asc_addComment` then returns `null` in a text document, `false` in a spreadsheet and
 `undefined` in a presentation or a PDF. `add` in `src/comments.ts` returns `null` for all of them, and the sidebar
-keeps the text in its field and says so. Two cases need a look of their own:
+keeps the text and the focus in its field and says so. Two cases need a look of their own:
 
 - On a sheet whose objects are protected, the spreadsheet engine drops the comment without `false`
   (`cell/model/CellComment.js` `addComment`), so `cellCommentApi` asks `asc_getProtectedSheet()` first. It also

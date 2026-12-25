@@ -40,7 +40,12 @@ const Composer = ({
   }, [autoFocus, request]);
   const send = () => {
     if (locked || !text.trim()) return;
-    if (!onSubmit(text)) return setRefusals(refusals + 1);
+    if (!onSubmit(text)) {
+      setRefusals(refusals + 1);
+      // Nach einem Mausklick ginge der Fokus sonst ins Dokument (ui/return-focus.tsx useClickFocus).
+      field.current?.focus();
+      return;
+    }
     setRefusals(0);
     setText("");
   };
