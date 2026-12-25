@@ -13,7 +13,7 @@ import type {
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotationInfo, PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
-import type { PdfRenderer } from "./pdf-renderer-types";
+import type { PdfPages, PdfRenderer } from "./pdf-renderer-types";
 import type { ResizeApi } from "./pdf-zoom";
 
 /**
@@ -73,7 +73,7 @@ export interface PdfAnnotation {
 }
 
 /** pdf/src/viewer.js `CHtmlPage`, as far as placing a stamp reads it. */
-export interface PdfViewer {
+export interface PdfViewer extends PdfPages {
   currentPage: number;
   getPageRotate(page: number): number;
   /** The part of the page in view, as fractions of its width and height. */
@@ -92,10 +92,6 @@ export interface PdfViewer {
   file: PdfFile;
   /** Die Vorschau der Seiten (pdf/src/thumbnails.js); `isInFocus`, wenn Tasten dort gelten. */
   thumbnails?: { isInFocus: boolean };
-  /** Die Seiten der Reihe nach; ein Eintrag bleibt derselbe, wenn sich seine Stelle ändert. */
-  pagesInfo: { pages: object[] };
-  /** Die Seite an diesem Punkt des Frames, von 0 gezählt, und wo auf ihr er liegt. */
-  getPageByCoords(x: number, y: number): { index: number; x: number; y: number } | null;
   /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
   IsOpenAnnotsInProgress: boolean;
   /** Ob die Maustaste auf den Seiten gedrückt ist. */
