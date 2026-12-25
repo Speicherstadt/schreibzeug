@@ -18,6 +18,11 @@ const COLUMNS =
   '<style:style style:name="Spalten" style:family="section"><style:section-properties><style:columns fo:column-count="2" fo:column-gap="1cm"/></style:section-properties></style:style>';
 const WITH_COLUMNS = `${p("Eins", "AufStandard")}<text:section text:style-name="Spalten" text:name="Spalten">${p("Zwei", "Standard")}</text:section>${p("Drei", "Standard")}`;
 
+/** Auch ein Seitenumbruch im Querformat führt zu „Standard“ zurück. */
+const BREAK =
+  '<style:style style:name="Umbruch" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-before="page"/></style:style>';
+const WITH_BREAK = p("Eins", "AufStandard") + p("Zwei", "AufQuer") + p("Drei", "Umbruch");
+
 const odt = (area: "header" | "footer", body: string) => {
   const parts = unzipSync(readFileSync(join(import.meta.dirname, "../test-files/angebot.odt")));
   const text = (part: string) => strFromU8(parts[part] ?? new Uint8Array());
@@ -28,7 +33,7 @@ const odt = (area: "header" | "footer", body: string) => {
       text("content.xml")
         .replace(
           "</office:automatic-styles>",
-          `${style("AufStandard", "Standard")}${style("AufQuer", "Quer")}${COLUMNS}$&`,
+          `${style("AufStandard", "Standard")}${style("AufQuer", "Quer")}${COLUMNS}${BREAK}$&`,
         )
         .replace(/<office:text[\s\S]*<\/office:text>/, `<office:text>${body}</office:text>`),
     ),
@@ -66,18 +71,15 @@ const typedAndSaved = async (page: Page, testInfo: TestInfo, bytes: Uint8Array) 
 };
 
 // Mit Marken in beiden Abschnitten fiel der Editor beim ersten Tippen aus.
-for (const area of ["header", "footer"] as const)
-  test(`typing works with a comment in the ${area} of a page style used twice`, async ({
-    page,
-  }, testInfo) => {
-    const { content, styles } = await typedAndSaved(page, testInfo, odt(area, BODY));
+for (const [name, area, body] of [
+  ["header of a page style used twice", "header", BODY],
+  ["footer of a page style used twice", "footer", BODY],
+  ["header of a page style that comes back with a page break", "header", WITH_BREAK],
+  // Mehrere Abschnitte, aber nur einer mit Verweis: Hier bekommt der Kommentar seine Marken.
+  ["header of a text with columns", "header", WITH_COLUMNS],
+] as const)
+  test(`typing works with a comment in the ${name}`, async ({ page }, testInfo) => {
+    const { content, styles } = await typedAndSaved(page, testInfo, odt(area, body));
     expect(content).toContain("xyz");
     expect(styles.replace(/<[^>]*>/g, "")).toContain("Kopf mark z");
   });
-
-// Mehrere Abschnitte, aber nur einer mit Verweis: Hier bekommt der Kommentar seine Marken.
-test("typing works with a comment in the header of a text with columns", async ({ page }, testInfo) => {
-  const { content, styles } = await typedAndSaved(page, testInfo, odt("header", WITH_COLUMNS));
-  expect(content).toContain("xyz");
-  expect(styles.replace(/<[^>]*>/g, "")).toContain("Kopf mark z");
-});

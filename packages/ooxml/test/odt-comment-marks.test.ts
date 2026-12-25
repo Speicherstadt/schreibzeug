@@ -116,7 +116,7 @@ describe("prepareOdtComments", () => {
   it.each([
     ["millions of shapes", paragraph(point) + "<draw:g/>".repeat(14_000_000)],
     ["millions of comments", "<office:annotation></office:annotation>".repeat(3_200_000)],
-    ["more comments than any text has", paragraph(point).repeat(250_000)],
+    ["more marks than any text has", end("a").repeat(200_001)],
   ])("leaves a part with %s as it is, without delay", { timeout: 60_000 }, (_, xml) => {
     const odt = pack({ "content.xml": xml });
     const before = process.cpuUsage().user;
@@ -130,20 +130,44 @@ describe("prepareOdtComments", () => {
     expect(prepareOdtComments(odt)).toBe(odt);
   });
 
-  // Mit Marken in beiden Abschnitten stürzt die Engine beim Tippen ab.
-  it("leaves comments in the header of a page style that comes back, and prepares the others", () => {
+  // Mit Marken in mehreren Abschnitten stürzt die Engine beim Tippen ab.
+  it("leaves comments in headers as they are when the text may come back to a page style", () => {
     const style = (page: string) =>
-      `<style:style style:name="${page}" style:master-page-name="${page}"></style:style>`;
-    const header = (page: string, inner: string) =>
-      `<style:master-page style:name="${page}"><style:header>${paragraph(inner)}</style:header></style:master-page>`;
-    const text = ["Hoch", "Quer", "Hoch"].map((name) => `<text:p text:style-name="${name}">Ein</text:p>`);
-    const odt = pack({
-      "content.xml": style("Hoch") + style("Quer") + text.join(""),
-      "styles.xml": header("Hoch", start("a")) + header("Quer", start("b")),
-    });
-    expect(partOf(prepareOdtComments(odt), "styles.xml")).toBe(
-      header("Hoch", start("a")) + header("Quer", start("b") + end("b") + FLUSH),
+      `<style:style style:name="${page}" style:family="paragraph" style:master-page-name="${page}"/>`;
+    const text = (...names: string[]) =>
+      names.map((name) => `<text:p text:style-name="${name}">Ein</text:p>`).join("");
+    const styles = `<style:master-page style:name="Hoch"><style:header>${paragraph(start("a"))}</style:header></style:master-page><style:master-page style:name="Quer"/>`;
+    const preparedStyles = (content: string) =>
+      partOf(
+        prepareOdtComments(
+          pack({ "content.xml": style("Hoch") + style("Quer") + content, "styles.xml": styles }),
+        ),
+        "styles.xml",
+      );
+    expect(preparedStyles(text("Hoch", "Quer", "Hoch"))).toBe(styles);
+    expect(preparedStyles(text("Hoch", "Hoch"))).toBe(
+      styles.replace(start("a"), start("a") + end("a") + FLUSH),
     );
+  });
+
+  it("leaves a long header part as it is", () => {
+    const odt = pack({
+      "content.xml": paragraph("Ein"),
+      "styles.xml": paragraph(point) + "<text:p/>".repeat(4_000_000),
+    });
+    expect(prepareOdtComments(odt)).toBe(odt);
+  });
+
+  it("does not repeat spans with very long tags, and stays fast with many of them", () => {
+    const spans = `<text:span text:style-name="${"a".repeat(1_000_000)}">`.repeat(8);
+    const marks = 5_000;
+    const odt = pack({
+      "content.xml": paragraph(spans + end("a").repeat(marks) + "</text:span>".repeat(8)),
+    });
+    const before = process.cpuUsage().user;
+    const xml = partOf(prepareOdtComments(odt), "content.xml");
+    expect((process.cpuUsage().user - before) / 1000).toBeLessThan(2_000);
+    expect(xml).toBe(paragraph(spans + (end("a") + FLUSH).repeat(marks) + "</text:span>".repeat(8)));
   });
 
   it("leaves the format as the first part, not packed", () => {
@@ -154,6 +178,7 @@ describe("prepareOdtComments", () => {
   it.each([
     ["no comments", paragraph("Ein")],
     ["an empty comment", paragraph('<office:annotation office:name="a"/>Ein')],
+    ["what looks like a span in an instruction", paragraph(`<?x <text:span> ?>${end("a")}`)],
     ["what looks like a comment in CDATA", paragraph(`<![CDATA[${point}]]>`)],
   ])("returns the same bytes with %s", (_, xml) => {
     const odt = pack({ "content.xml": xml });
