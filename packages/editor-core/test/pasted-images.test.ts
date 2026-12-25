@@ -219,11 +219,12 @@ describe("takePastedImages", () => {
   it("ends the lock when something goes wrong that nobody thought of", async () => {
     const { win, paste, locks, missing } = setUp(createStore());
     const error = new Error("unexpected");
-    Object.defineProperty(win.AscCommon, "g_specialPasteHelper", {
-      get: () => {
-        throw error;
-      },
+    // Einmal beim Lesen der Zwischenablage; danach fragt pasting.ts dort nach dem Ende des Einfügens.
+    const helper = vi.fn(() => ({ specialPasteData: { images: null } }));
+    helper.mockImplementationOnce(() => {
+      throw error;
     });
+    Object.defineProperty(win.AscCommon, "g_specialPasteHelper", { get: helper });
     expect(await paste([png])).toEqual([LEFT_OUT]);
     expect(locks.at(-1)).toBe(`end ${LOCK}`);
     expect(missing).toEqual([[{ reason: "failed", error }]]);
