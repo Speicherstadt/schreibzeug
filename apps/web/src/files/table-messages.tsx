@@ -116,9 +116,11 @@ const isTyping = () =>
 
 /**
  * The line above the table: always there, so a screen reader hears each change (WCAG 4.1.3). Eine
- * Fehlermeldung haftet beim Scrollen oben (nicht in niedrigen Fenstern, dort bliebe der Liste kein Platz), damit man sie auch von einer Zeile weit unten aus sieht.
- * Was in der Tabelle den Fokus bekommt, hält mit `scroll-mt-28` Abstand (node-table.tsx), bei wenig Platz
- * `scroll-mt-36`; `max-h-24` und `max-h-32` halten sie darunter. `z-1` liegt über der Tabelle, aber unter den Menüs (ui/use-popover.ts).
+ * Fehlermeldung haftet beim Scrollen oben, damit man sie auch von einer Zeile weit unten aus sieht; nur in sehr
+ * niedrigen Fenstern (unter 320 px, etwa bei 400 % Zoom) nicht, dort bliebe der Liste kein Platz. Solange sie
+ * haftet, hält mit `scroll-mt-28` Abstand, was in der Tabelle den Fokus bekommt (node-table.tsx), bei wenig Platz
+ * mit `scroll-mt-36`; `max-h-24` und `max-h-32` halten sie darunter. `z-1` liegt über der Tabelle, aber unter den
+ * Menüs (ui/use-popover.ts).
  */
 export const TableMessages = ({
   notice,
@@ -157,7 +159,7 @@ export const TableMessages = ({
           key={said}
           ref={bar}
           role="alert"
-          className="top-2 z-1 flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)] [@media(min-height:23rem)]:sticky"
+          className="top-2 z-1 flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)] [@media(min-height:320px)]:sticky"
         >
           <span className="min-w-0 grow [overflow-wrap:anywhere]">{failure.text}</span>
           <Button
