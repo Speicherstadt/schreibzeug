@@ -22,8 +22,8 @@ type ParagraphItem = { IsText?(): boolean; IsSpace?(): boolean; IsBreak?(): bool
 /** word/Editor/Document.js `CDocument`, soweit das Tippen neben Bildern es braucht. */
 export type PictureDocument = {
   DrawingObjects: { selectedObjects: SelectedDrawing[] };
-  /** Falsch, wenn man nur ansehen darf. */
-  CanEdit(): boolean;
+  /** Ob man nur ansehen darf. `CanEdit` ist auch in geschützten Dokumenten falsch, die Bereiche freigeben. */
+  IsViewMode(): boolean;
   /** Ob Bilder ausgewählt sind; `selectedObjects` allein sagt es nicht. */
   IsDrawingSelected(): boolean;
   RemoveSelection(): void;
@@ -47,7 +47,7 @@ export type PastingApi = { asc_PasteData(...args: unknown[]): void };
 
 const leavePicture = (document: PictureDocument): void => {
   // Dann schreibt die Engine nichts, und das Bild bleibt ausgewählt.
-  if (!document.CanEdit()) return;
+  if (document.IsViewMode()) return;
   // Nach dem Ablegen von gezogenem Text ist der Cursor schon dort, die Liste der Bilder aber noch die alte
   // (word/Drawing/DrawingDocument.js EndTrackText).
   if (!document.IsDrawingSelected()) return;

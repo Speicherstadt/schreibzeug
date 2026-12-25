@@ -327,7 +327,7 @@ export const createFakeEngine = (): FakeEngine => {
             AddToParagraph: record(calls, "AddToParagraph"),
             AddNewParagraph: record(calls, "AddNewParagraph"),
             getCompositeInput: () => ({ begin: () => true }),
-            CanEdit: () => true,
+            IsViewMode: () => false,
             GetAllDrawingObjects: () => [],
             Endnotes: { GetAllDrawingObjects: () => [] },
             IsDrawingSelected: () => false,

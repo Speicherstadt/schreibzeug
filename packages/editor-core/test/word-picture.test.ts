@@ -28,7 +28,7 @@ const fakeDocument = (drawings: ("Bild" | "Form")[], isLocked = false) => {
     AddToParagraph: (_, ...rest) => calls.push(["Zeichen", ...rest].join(" ")),
     AddNewParagraph: (...args) => calls.push(["Absatz", ...args].join(" ")),
     getCompositeInput: () => compositeInput,
-    CanEdit: () => selection.isEditable,
+    IsViewMode: () => selection.isViewOnly,
     GetAllDrawingObjects: () => allDrawings,
     Endnotes: { GetAllDrawingObjects: () => inEndnotes },
     IsDrawingSelected: () => selection.isShown && selectedObjects.length > 0,
@@ -39,8 +39,8 @@ const fakeDocument = (drawings: ("Bild" | "Form")[], isLocked = false) => {
   };
   const allDrawings: unknown[] = ["Bild"];
   const inEndnotes: unknown[] = [];
-  /** Ob die Auswahl noch gilt, ob man schreiben darf und wie viele Bilder das Einfügen ersetzt. */
-  const selection = { isShown: true, isEditable: true, replaces: 0 };
+  /** Ob die Auswahl noch gilt, ob man nur ansehen darf und wie viele Bilder das Einfügen ersetzt. */
+  const selection = { isShown: true, isViewOnly: false, replaces: 0 };
   const compositeInput = { begin: () => Boolean(calls.push("Eingabemethode")) };
   const api: PastingApi = { asc_PasteData: (...args) => calls.push(["eingefügt", ...args].join(" ")) };
   typeBehindPictures(document, api);
@@ -115,7 +115,7 @@ describe("typing with a drawing selected", () => {
 
   it("stays on a picture where nothing may be changed", () => {
     const { calls, api, selection } = fakeDocument(["Bild"]);
-    selection.isEditable = false;
+    selection.isViewOnly = true;
     api.asc_PasteData("neu");
     expect(calls).toEqual(["eingefügt neu"]);
   });
