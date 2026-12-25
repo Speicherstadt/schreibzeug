@@ -34,3 +34,5 @@ export const createNotePage = (api: Pick<PdfEngineApi, "getPDFDoc">) => {
     }),
   };
 };
+
+export type NotePage = ReturnType<typeof createNotePage>;

@@ -144,5 +144,5 @@ screen with its reference image in `test-files/fidelity/screenshots`; then it sa
 unchanged, opens the saved version and compares again, so a round trip through the
 engine and x2t must not change how a document looks. The references are taken in the CI
 by **Update screenshots** (`bun run fidelity:update`); the CI checks them on
-every push as part of `bun run test:e2e`, which runs them in three shards at the same time. An
+every push as part of `bun run test:e2e`, which runs them in four shards at the same time. An
 engine update only passes if they stay the same.

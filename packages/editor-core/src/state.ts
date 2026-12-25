@@ -50,6 +50,8 @@ export type CommentEntry = {
   text: string;
   /** Milliseconds since 1970. */
   time: number;
+  /** Woran die Engine einen Eintrag wiedererkennt, falls sie einen nennt; im PDF jede Notiz und Antwort. */
+  tag?: string;
 };
 
 export type Comment = CommentEntry & {
