@@ -749,12 +749,15 @@ if the document needs it, x2t aborts, nothing is saved and the message says what
 x2t skips a missing image.
 
 An **SVG** made x2t crash while saving a .docx, .xlsx or .pptx, and nothing was saved: it draws a PNG of it for programs
-that read none (core v9.3.2, `OOXML/Binary/Presentation/BinaryFileReaderWriter.cpp`, `GenerateImageExec`). It looks at
-the content, not the name, so it gets a PNG the browser has drawn (`apps/web/src/editor/stand-ins.ts`) and only copies
-it. Then `withOriginalPictures` (`packages/ooxml/src/svg-pictures.ts`) puts the SVG back and names the PNG beside it
-as one (`e2e/svg-save.spec.ts`). A picture used as a bullet keeps only the PNG. Still not saved: OpenDocument files with
-an SVG and no PNG beside it, and files with an EMF or WMF, which x2t turns into an SVG when opening. Whether it survives
-that depends on the file, so a saved copy might never open again.
+that read none (core v9.3.2, `OOXML/Binary/Presentation/BinaryFileReaderWriter.cpp`, `GenerateImageExec`), although Office
+and LibreOffice put one beside the SVG. x2t loses that one when opening, so the app keeps it (`packages/ooxml`
+`svgFallbacks`, called in `apps/web/src/editor/engine.ts`). x2t looks at the content, not the name: when saving it gets
+the PNG in the SVG's place and only copies it (`withSvgStandIns`). Then the SVG goes back into the file, with the PNG
+beside it, and with the reference to it where x2t leaves it out: when the picture is there again, as a shape's fill, as
+a background or as a bullet (`e2e/svg-save.spec.ts`). An SVG that had no PNG beside it gets an empty one. The browser
+draws none, because a prepared SVG of 2 KB would freeze the tab. Still not saved: an .ods or .odp with an SVG, an .odt
+with an SVG and no PNG beside it, and files with an EMF or WMF, which x2t turns into an SVG when opening. Whether it
+survives that depends on the file, so a saved copy might never open again.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
