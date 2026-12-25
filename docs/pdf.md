@@ -52,6 +52,11 @@ stays in the file as it is until someone changes it. The engine writes every oth
 on save, and unless its `OMetadata` has an `InRect`, it loses its place and size there.
 `e2e/pdf-unreadable-details.spec.ts` checks it.
 
+When someone deletes the comment on a marker or shape, the engine leaves its text out of the save, and the old
+one stayed in the file (`pdf/src/annotations/base.js` `RemoveComment`, `WriteToBinaryBase`).
+`src/pdf-removed-comments.ts` writes an empty text over every one that is still in the file, also on pages someone else
+has appended, and takes a shape with an empty text for one without a comment; `e2e/pdf-removed-comments.spec.ts` checks it.
+
 ## Annotating, not designing { #commenting-not-designing }
 
 The editor opens in annotation mode, the way web-apps opens a PDF (`pdfeditor` `Main.js`:
@@ -511,7 +516,9 @@ The editor looks up a font for every new character and loads it while you type. 
 a form field accepts no keys (`pdf/src/document.js` `getTextController` →
 `checkFieldFont`), so with fast typing the second key got lost. When a PDF
 opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
-English texts and loads them, as the first key would. Tab jumps to the next field.
+English texts and loads them, as the first key would. For a line break the engine
+looked for a font as well and loaded a Korean one of 9 MB, so `skipFontsForControlCharacters` has it look for none.
+Tab jumps to the next field.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
 run; so a field that another program formats by script shows its raw value; the
