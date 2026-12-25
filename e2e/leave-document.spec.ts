@@ -171,3 +171,17 @@ for (const { name, key } of [
     await expect(first).toBeFocused();
     expect(await hasRing(first)).toBe(false);
   });
+
+for (const width of [320, 1280])
+  test(`at ${width} px F6 closes an open context menu and leaves the focus in sight`, async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo, "hello.docx");
+    await page.setViewportSize({ width, height: 640 });
+    await frame(page).click({ position: { x: 100, y: 120 } });
+    await page.keyboard.press("Shift+F10");
+    await expect(contextMenu(page).getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press("F6");
+    await expect(contextMenu(page)).toHaveCount(0);
+    await expectRing(width < 640 ? tools(page) : menuTitle(page, "Datei"));
+  });
