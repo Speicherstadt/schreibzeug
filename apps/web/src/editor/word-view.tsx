@@ -157,8 +157,7 @@ export const WordView = ({
         menus={readOnly ? [] : wordMenus(context)}
         shortcuts={WORD_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
-        notice={chrome.notice}
-        leaving={chrome.leaving}
+        {...chrome.messages}
         actions={comments.button}
         toolbar={
           <Toolbar

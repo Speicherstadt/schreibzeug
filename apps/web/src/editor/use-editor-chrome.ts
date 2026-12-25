@@ -79,8 +79,8 @@ export const useEditorChrome = (
   }, [editor, readOnly, container]);
 
   return {
-    notice,
-    leaving,
+    /** Was die Kopfzeile sagt (editor-header.tsx). */
+    messages: { notice, leaving },
     notify,
     searchBar,
     pdf,

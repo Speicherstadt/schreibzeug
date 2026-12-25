@@ -379,6 +379,20 @@ const insertImage = (
       }
     : null;
 
+/** Die Bilder, mit denen ein Dokument kommt, und der Platzhalter für fehlende. */
+const holdPictures = (win: EngineWindow) => {
+  const { provide, release } = createMediaUrls(win.AscCommon.g_oDocumentUrls);
+  // Wer geht, solange das Dokument noch lädt, nimmt den Rahmen weg, ohne `close` aufzurufen.
+  win.addEventListener("pagehide", release);
+  return {
+    provide: (media: MediaFiles): void => {
+      provide(media);
+      providePlaceholder(win);
+    },
+    release,
+  };
+};
+
 /**
  * Bilder aus eingefügtem Inhalt (pasted-images.ts): `start` übernimmt sie, sobald das Dokument zu sehen
  * ist. Wer nur ansieht, hat keinen Speicher dafür; sein Bild ginge sonst erst zum Server und käme abgelehnt zurück.
@@ -387,7 +401,7 @@ const followPastedImages = (
   win: EngineWindow,
   api: EngineApiBase<CommonEventArgs>,
   { mode, images }: Pick<OpenOptions, "mode" | "images">,
-  spreadsheet: boolean,
+  format: DocumentFormat,
   store: Pick<Store<CoreState>, "get" | "subscribe">,
   dispatch: (event: CoreEvent) => void,
 ) => {
@@ -398,7 +412,7 @@ const followPastedImages = (
       win,
       api,
       images: mode === "view" ? undefined : images,
-      spreadsheet,
+      spreadsheet: format === EDITOR_FORMAT.cell,
       onMissing: missing.emit,
       connection: (limitMs) => waitFor(store, (state) => state.document.connected, limitMs),
       pasting,
@@ -519,9 +533,7 @@ export const openDocument = <
     const start = (converted: Promise<Converted>) => {
       const api = binding.createApi(win, options);
       const urls = win.AscCommon.g_oDocumentUrls;
-      const mediaUrls = createMediaUrls(urls);
-      // Wer geht, solange das Dokument noch lädt, nimmt den Rahmen weg, ohne `close` aufzurufen.
-      win.addEventListener("pagehide", mediaUrls.release);
+      const pictures = holdPictures(win);
       // The document with the images it holds: those it came with and those added since, by
       // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
       const documentMedia = () => collectMedia(urls, fetchBytes(win));
@@ -536,8 +548,7 @@ export const openDocument = <
       keepEngineFocus(win, () => api.getFocusElement(), options.phone === true);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
       const shortcuts = followShortcuts(win);
-      const isSheet = binding.format === EDITOR_FORMAT.cell;
-      const pasted = followPastedImages(win, base, options, isSheet, store, dispatch);
+      const pasted = followPastedImages(win, base, options, binding.format, store, dispatch);
       // The event carries no value in word and slide; web-apps reads the flag on it.
       const readModified = () => {
         const undoneUnsent = holdsUnsent(store.get().session) && !api._haveChanges();
@@ -579,7 +590,7 @@ export const openDocument = <
         focus: () => (binding.typingIn?.(api, win) ?? api.getFocusElement()).focus(),
         close: () => {
           shortcuts.stop();
-          mediaUrls.release();
+          pictures.release();
           screenReader.stop();
           stopProgress();
           api.asc_CloseFile?.();
@@ -618,8 +629,7 @@ export const openDocument = <
         .then(({ bytes: binary, media }) => {
           // Der Rahmen kann schon weg sein; dann gäbe niemand die Bilder wieder frei.
           if (win.closed) return;
-          mediaUrls.provide(media);
-          providePlaceholder(win);
+          pictures.provide(media);
           const url = connectEngine(win, base, binary, options.collaboration);
           api.asc_setDocInfo(createDocInfo(win, options, binding.format, url));
           api.asc_getEditorPermissions();

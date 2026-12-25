@@ -179,8 +179,7 @@ export const PdfView = ({
         archive={archive}
         menus={readOnly ? [] : pdfMenus(context)}
         shortcuts={PDF_SHORTCUTS}
-        notice={chrome.notice}
-        leaving={chrome.leaving}
+        {...chrome.messages}
         actions={comments.button}
         toolbar={
           <PdfToolbar
