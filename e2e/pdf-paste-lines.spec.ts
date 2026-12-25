@@ -12,7 +12,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
-import { type Field, fieldState, openField } from "./pdf-page";
+import { click, clickMark, type Field, fieldState, openField, pagePoint, typeIntoField } from "./pdf-page";
 import { test } from "./test";
 
 /**
@@ -120,6 +120,77 @@ test("lines that do not fit into a field without scrolling are put into one", as
   await openFields(page, testInfo);
   await pasteInto(page, SMALL, { text: "eins\nzwei\ndrei" });
   expect((await fieldState(page, SMALL.name)).text).toBe("eins zwei drei");
+});
+
+const smallText = async (page: Page) => (await fieldState(page, SMALL.name)).text;
+
+test("lines that do not fit replace what is marked, also after Tab", async ({ page }, testInfo) => {
+  await openFields(page, testInfo);
+  await openField(page, SMALL);
+  await typeIntoField(page, SMALL.name, "alt");
+  await openField(page, LINE);
+  await page.keyboard.press("Tab");
+  await expect.poll(() => fieldState(page, SMALL.name)).toMatchObject({ open: true, clickable: true });
+  await page.keyboard.press("Control+a");
+  await expect.poll(async () => (await fieldState(page, SMALL.name)).selected.trim()).toBe("alt");
+  await copy(page, { text: "eins\nzwei\ndrei" });
+  await page.keyboard.press("Control+v");
+  await expect.poll(() => smallText(page)).toContain("drei");
+  expect(await smallText(page)).toBe("eins zwei drei");
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => smallText(page)).toBe("alt");
+});
+
+for (const [name, before] of [
+  ["an empty field", ""],
+  ["a filled field", "vorher "],
+] as const)
+  test(`lines that do not fit reach ${name} while someone else has the PDF open`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await openFields(page, testInfo);
+    await openAs(browser, page.url(), testInfo);
+    await page.bringToFront();
+    await openField(page, SMALL);
+    await typeIntoField(page, SMALL.name, before);
+    await copy(page, { text: "eins\nzwei\ndrei" });
+    await page.keyboard.press("Control+v");
+    await expect.poll(() => smallText(page)).toBe(`${before}eins zwei drei`);
+  });
+
+const annotations = async (page: Page) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  return frame?.evaluate(() => {
+    type Api = { getPDFDoc(): { annots: unknown[] } };
+    return (window as unknown as { Asc: { editor: Api } }).Asc.editor.getPDFDoc().annots.length;
+  });
+};
+
+test("a copied shape lands on the page while a field is open", async ({ page }, testInfo) => {
+  await openFields(page, testInfo);
+  const tool = (name: string) =>
+    page.getByRole("toolbar", { name: "PDF-Werkzeuge" }).getByRole("button", { name, exact: true }).click();
+  await tool("Rechteck");
+  const from = await pagePoint(page, 450, 700);
+  const to = await pagePoint(page, 550, 640);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => annotations(page)).toBe(1);
+  await tool("Auswählen");
+  await click(page, [500, 450]);
+  await clickMark(page, [450, 670]);
+  await copy(page, { text: "vorher" });
+  await page.keyboard.press("Control+c");
+  // Eine Form bringt kein Stück Text mit, nur die Fassung der Engine im HTML.
+  await expect
+    .poll(() => page.evaluate(async () => (await navigator.clipboard.read())[0]?.types))
+    .toEqual(["text/html"]);
+  await openField(page, LINE);
+  await page.keyboard.press("Control+v");
+  await expect.poll(() => annotations(page)).toBe(2);
 });
 
 test("a pasted empty line stays, and Strg+Z takes back the whole paste", async ({ page }, testInfo) => {
