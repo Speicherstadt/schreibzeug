@@ -421,7 +421,7 @@ those in text boxes and shapes, and all in headers and footers when the text may
 portrait, landscape, portrait, a page break after landscape, or left and right pages in turn. With marks there, the
 engine crashes when someone types, because it has the text around the marks more than once. Headers and footers get
 their marks when the text has one page style, or a first page and then one other. A part with XML comments, CDATA, a
-document type or processing instructions stays as it is as well, and so does one over 32 MB or with more than 200,000
+document type or processing instructions stays as it is as well, and so does one over 32 MB or with more than 50,000
 marks. x2t writes neither replies nor “resolved” into an .odt: a reply becomes a comment of its own, and a resolved
 comment is open again.
 In an .odt x2t writes a header or footer into several page styles, but a comment in it whole only into the first

@@ -29,9 +29,12 @@ const SHAPES = new Set(
 const OPAQUE = /<!|<\?(?!xml\s)/;
 /** Beendet das offene Textstück und bringt x2t dazu, die Marken davor zu schreiben, auch am Ende des Absatzes. */
 const FLUSH = "<text:span></text:span>";
-/** Mehr Zeichen und Marken hat kein echter Text; sie kosten Zeit und Speicher im Hauptthread. */
+/**
+ * Mehr Zeichen und Marken hat kein echter Text; sie kosten Zeit und Speicher im Hauptthread. Je Marke kommen bis zu
+ * 600 Zeichen (MAX_REOPENED) und ihr Name dazu, zusammen also höchstens 30 MB und die Namen.
+ */
 const MAX_LENGTH = 32 * 1024 * 1024;
-const MAX_MARKS = 200_000;
+const MAX_MARKS = 50_000;
 /** So viele offene Textstücke beginnen je Marke höchstens neu, und so lang sind ihre Tags zusammen. */
 const MAX_SPANS = 8;
 const MAX_REOPENED = 500;
