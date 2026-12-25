@@ -721,8 +721,10 @@ if the document needs it, x2t aborts, nothing is saved and the message says what
 (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
 x2t skips a missing image.
 
-x2t cannot deal with a BMP: its WebAssembly build aborts on every one, and if it did read them, it would shrink
-them to 1200 pixels (core `OOXML/Binary/Presentation/imagemanager.h` `m_lMaxSizeImage`). A PNG it copies as it is, also
+x2t cannot deal with a BMP: its WebAssembly build aborts on every one, and if it did read them, opening a file would
+shrink them: to 1200 pixels in a text document, to 2000 in a spreadsheet or presentation (core
+`OOXML/Binary/Presentation/imagemanager.cpp` `SaveImage` and `c_nMaxImageSize`; for a text document
+`imagemanager.h` `Clear` sets 1200). A PNG it copies as it is, also
 under the name of the BMP, because it recognises images by their content. So the browser turns every BMP into a PNG
 before x2t sees it (`apps/web/src/editor/bitmaps.ts` around the converter, `bmpToPng` in `src/bmp.ts`): in the archive
 of a file that is opened, beside a document that is saved, printed or exported, and before “Insert → Image…” or pasting
