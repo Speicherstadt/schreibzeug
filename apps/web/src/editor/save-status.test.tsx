@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EmbedProvider } from "../embed/bridge";
 import { createEmbed } from "../embed/embed";
-import { documentStatusOf, SaveStatus } from "./save-status";
+import { documentStatusOf, SaveNotice, SaveStatus } from "./save-status";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -80,8 +80,75 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     expect(host.textContent).toBe("Speichert …");
   });
 
-  it("nennt zuerst, warum etwas nicht gespeichert ist", async () => {
+  it("nennt zuerst, dass etwas nicht gespeichert ist", async () => {
     await show(ended, "Nicht gespeichert: voll");
-    expect(host.textContent).toBe("Nicht gespeichert: voll");
+    expect(host.textContent).toBe("Nicht gespeichert");
+    await show(ended, "Nicht gespeichert: voll", { saving: true });
+    expect(host.textContent).toBe("Speichert …");
+  });
+});
+
+describe("SaveNotice", () => {
+  const host = document.createElement("div");
+  let root: Root;
+  beforeEach(() => {
+    root = createRoot(host);
+  });
+  afterEach(() => act(async () => root.unmount()));
+
+  const ready: CoreState = { ...initialCoreState, status: "ready" };
+  const show = (
+    document: Partial<CoreState["document"]>,
+    given: { failure?: string; saveFailure?: string; saving?: boolean; readOnly?: boolean } = {},
+  ) =>
+    act(async () =>
+      root.render(
+        <SaveNotice
+          document={documentStatusOf(
+            { ...ready, document: { ...ready.document, ...document } },
+            { finished: false },
+          )}
+          failure={given.failure ?? null}
+          saving={given.saving ?? false}
+          saveFailure={given.saveFailure ?? null}
+          readOnly={given.readOnly ?? false}
+        />,
+      ),
+    );
+  const line = () => host.querySelector('[role="status"]');
+
+  it("steht leer da, solange alles gelingt, und sagt nichts vom Speichern", async () => {
+    await show({});
+    const before = line();
+    expect(before?.textContent).toBe("");
+    await show({ modified: true });
+    await show({ modified: true }, { saving: true });
+    expect(line()?.textContent).toBe("");
+    await show({}, { saveFailure: "Nicht gespeichert: voll" });
+    expect(line()).toBe(before);
+    expect(before?.textContent).toBe("Nicht gespeichert: voll");
+  });
+
+  it("zeigt, warum etwas scheiterte, auch während des nächsten Versuchs", async () => {
+    await show({}, { saveFailure: "Nicht gespeichert: voll", saving: true });
+    expect(line()?.textContent).toBe("Nicht gespeichert: voll");
+    expect(line()?.className).not.toContain("sr-only");
+    await show({}, { failure: "Die Datei ist beschädigt." });
+    expect(line()?.textContent).toBe("Die Datei ist beschädigt.");
+  });
+
+  it("sagt nur Screenreadern, dass die Verbindung getrennt oder beendet ist", async () => {
+    await show({ connected: false });
+    expect(line()?.textContent).toBe("Verbindung unterbrochen, verbindet neu …");
+    expect(line()?.className).toBe("sr-only");
+    await show({ connected: false, ended: true });
+    expect(line()?.textContent).toBe("Seite neu laden: Bearbeiten beendet");
+    await show({ ended: true }, { readOnly: true });
+    expect(line()?.textContent).toBe("Seite neu laden: Verbindung beendet");
+  });
+
+  it("schweigt, wenn der Editor ausgefallen ist: Das sagt der Hinweis darunter", async () => {
+    await show({ failed: true, connected: false }, { saveFailure: "Nicht gespeichert: voll" });
+    expect(line()?.textContent).toBe("");
   });
 });

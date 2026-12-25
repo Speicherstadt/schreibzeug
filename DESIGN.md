@@ -63,13 +63,15 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 - **Editor (`apps/web/src/editor/editor-header.tsx`):** kompakte Kopfzeile mit Zurück, Dateityp-Badge, bearbeitbarem
   Dateinamen, Speicherstatus (`SaveStatus`), Menüleiste (`MenuBar`), Editor-Aktionen (Kommentare, Versionen, Download,
   Teilen) und Werkzeugleiste direkt über dem Dokument-Canvas (unter `sm` zusammen mit Menüleiste und Datei-Aktionen
-  über „Werkzeuge“ ein-/ausklappbar). Eine ältere Version (`/edit/:id?version=n`) zeigt der Editor schreibgeschützt
-  unter der Versionsleiste (`editor/version-bar.tsx`, `region` „Ältere Version“): Version, Zeitpunkt und Autor,
-  „Wiederherstellen“ als Hauptaktion, „Zur aktuellen Version“; unter `sm` brechen die Knöpfe unter den Text um.
-  Beim Öffnen hat die Leiste den Fokus. Ist die Engine ausgefallen, steht anstelle der Werkzeugleiste ein Hinweis
+  über „Werkzeuge“ ein-/ausklappbar). Die Statuszeile neben dem Namen ist kurz, damit er sichtbar bleibt; warum etwas
+  nicht gespeichert oder nicht offen ist, steht ganz in einer umbrechenden Zeile darunter (`SaveNotice`). Eine ältere
+  Version (`/edit/:id?version=n`) zeigt der Editor schreibgeschützt unter der Versionsleiste
+  (`editor/version-bar.tsx`, `region` „Ältere Version“): Version, Zeitpunkt und Autor, „Wiederherstellen“ als
+  Hauptaktion, „Zur aktuellen Version“; unter `sm` brechen die Knöpfe unter den Text um. Beim Öffnen hat die Leiste
+  den Fokus. Ist die Engine ausgefallen, steht anstelle der Werkzeugleiste ein Hinweis
   (`editor/engine-failed-notice.tsx`, `role="alert"`, auch am Handy) mit „Kopie herunterladen“ und „Neu laden“; die
-  Knöpfe zum Bearbeiten und Speichern fehlen dann. Er nimmt den Fokus nicht, damit Tippen nichts auslöst;
-  F6 führt hin. Dialoge zum Bearbeiten gehen zu, ein angefangener Kommentar bleibt zum Kopieren stehen.
+  Knöpfe zum Bearbeiten und Speichern fehlen dann. Er nimmt den Fokus nicht, damit Tippen nichts auslöst; F6 führt
+  hin. Dialoge zum Bearbeiten gehen zu, ein angefangener Kommentar bleibt zum Kopieren stehen.
 - **Lokal / Desktop:** im lokalen Modus (`info.mode === "local"`) entfallen „Geteilt“, „Papierkorb“, Suchfeld,
   Speicheranzeige und Abmelden; im Desktop-Menü lassen sich Ordner und Server wechseln.
 

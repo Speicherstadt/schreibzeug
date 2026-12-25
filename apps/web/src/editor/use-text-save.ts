@@ -77,11 +77,11 @@ export const useTextSave = ({
     const text = editor.text();
     const encoded = textBytes(text, form);
     if (!encoded.ok) return setFailure(encoded.message);
-    setFailure(null);
     try {
       await store(encoded.bytes, over.current);
       over.current = await sha256Hex(encoded.bytes);
       editor.markSaved(text);
+      setFailure(null);
     } catch (error) {
       const changedSince =
         isApiFailure(error) && error.status === 409 && error.error.code === "changed_since";

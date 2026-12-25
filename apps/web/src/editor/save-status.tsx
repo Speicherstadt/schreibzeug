@@ -6,28 +6,6 @@ import { m } from "../paraglide/messages";
 
 type Status = "loading" | "ready" | "error";
 
-type StatusFacts = {
-  status: Status;
-  readOnly: boolean;
-  modified: boolean;
-  saving: boolean;
-  connected: boolean;
-  failed: boolean;
-  failure: string | null;
-};
-
-const statusText = (facts: StatusFacts): string => {
-  const { status, readOnly, modified, saving, connected, failed, failure } = facts;
-  if (failed) return m.save_status_engine_failed();
-  if (failure) return failure;
-  if (status === "loading") return m.save_status_opening();
-  if (status === "error") return m.save_status_open_failed();
-  if (!connected) return m.save_status_reconnecting();
-  if (readOnly) return m.save_status_read_only();
-  if (saving) return m.save_status_saving();
-  return modified ? m.save_status_unsaved() : m.save_status_saved();
-};
-
 /** Asks before the tab closes while there are changes the server does not have yet. */
 const useLeaveWarning = (active: boolean) => {
   useEffect(() => {
@@ -68,65 +46,100 @@ export type SaveStatusProps = {
   readOnly: boolean;
 };
 
-/** Am Handy nur, was zu tun ist, dafür immer ganz zu sehen; wer nur ansieht, hat nichts bearbeitet. */
-const EndedText = ({ readOnly }: { readOnly: boolean }) => (
-  <>
-    {m.save_status_ended()}
-    <span className="hidden sm:inline">
-      {readOnly ? m.save_status_ended_viewing() : m.save_status_ended_editing()}
-    </span>
-  </>
-);
-
-/** What happens to the file: opening, saving, saved, connection lost or ended, engine failed, or only looking. */
-export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }: SaveStatusProps) => {
-  const status: Status = failure ? "error" : document.status;
+/** Was davon gilt, für die Statuszeile und die Ansage darunter gleich. */
+const factsOf = ({ document, failure, saving, saveFailure, readOnly }: SaveStatusProps) => {
   const { connected, failed } = document;
-  const working = connected && !failed;
+  const status: Status = failure ? "error" : document.status;
   // What a viewer sees may not be stored yet, but that is for the editors to save.
   const modified = !readOnly && document.modified;
   // Erst speichert der Editor, was noch offen ist; vorher rät die Zeile nicht zum Neuladen. Eine
   // ausgefallene Engine trennt sich auch, dann zählt der Ausfall: Gespeichert wird nichts mehr.
-  const ended = Boolean(document.ended) && !failed && !saving && !modified;
-  const going = working && !ended;
+  const ended = Boolean(document.ended) && !failed && !saving && !modified && !failure && !saveFailure;
+  return { status, readOnly, modified, saving, connected, failed, ended, unsaved: saveFailure !== null };
+};
+
+type StatusFacts = ReturnType<typeof factsOf>;
+
+/** Kurz, damit neben dem Dateinamen Platz bleibt; warum etwas scheiterte, sagt `SaveNotice`. */
+const statusText = (facts: StatusFacts): string => {
+  if (facts.failed) return m.save_status_engine_failed();
+  if (facts.status === "error") return m.save_status_open_failed();
+  if (facts.saving) return m.save_status_saving();
+  if (facts.unsaved) return m.save_status_not_saved();
+  if (facts.status === "loading") return m.save_status_opening();
+  if (!facts.connected) return m.save_status_reconnecting_short();
+  if (facts.readOnly) return m.save_status_read_only();
+  return facts.modified ? m.save_status_unsaved() : m.save_status_saved();
+};
+
+const endedWhy = (readOnly: boolean) =>
+  readOnly ? m.save_status_ended_viewing() : m.save_status_ended_editing();
+
+const StatusIcon = ({ facts }: { facts: StatusFacts }) => {
+  const { status, readOnly, modified, saving, connected, failed, unsaved } = facts;
+  if (failed || status === "error") return <TriangleAlert size={12} />;
+  if (saving) return <LoaderCircle size={12} className="animate-spin" />;
+  if (unsaved) return <TriangleAlert size={12} />;
+  if (!connected) return <WifiOff size={12} />;
+  if (status === "loading") return <LoaderCircle size={12} className="animate-spin" />;
+  if (readOnly) return <Eye size={12} />;
+  return modified ? <Dot size={20} className="-m-1 lg:hidden" /> : <Check size={12} />;
+};
+
+/** On a phone the icon says it; the words stay for screen readers. The longest only fits a wide window. */
+const wordsClass = ({ modified, saving, connected, unsaved }: StatusFacts) =>
+  modified && connected && !saving && !unsaved ? "sr-only lg:not-sr-only" : "sr-only sm:not-sr-only";
+
+/** What happens to the file: opening, saving, saved, connection lost or ended, engine failed, or only looking. */
+export const SaveStatus = (props: SaveStatusProps) => {
+  const facts = factsOf(props);
+  const { status, modified, connected, ended, readOnly } = facts;
   useLeaveWarning(modified);
   useReportUnsaved(modified);
-  const showsEnded = ended && !failure && !saveFailure;
-  const hasIcon = failed || (!failure && !saveFailure && !ended && status !== "error");
+  const danger =
+    facts.failed || status === "error" || ended || (!facts.saving && (facts.unsaved || !connected));
   return (
     <span
       data-testid="editor-status"
       data-status={status}
       data-modified={modified}
       data-connected={connected}
-      className={`flex ${hasIcon || showsEnded ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !working || ended ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`}
+      className={`flex shrink-0 items-center gap-1.5 text-xs ${danger ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`}
     >
-      {failed && <TriangleAlert size={12} />}
-      {!connected && !failed && !ended && <WifiOff size={12} />}
-      {going && (status === "loading" || saving) && <LoaderCircle size={12} className="animate-spin" />}
-      {going && status === "ready" && readOnly && <Eye size={12} />}
-      {going && status === "ready" && !readOnly && !saving && !modified && !saveFailure && (
-        <Check size={12} />
+      {ended ? (
+        // Auch am Handy als Text: Es gibt etwas zu tun. Den Grund zeigt nur ein breites Fenster.
+        <span>
+          {m.save_status_ended()}
+          <span className="hidden lg:inline">{endedWhy(readOnly)}</span>
+        </span>
+      ) : (
+        <>
+          <StatusIcon facts={facts} />
+          <span className={wordsClass(facts)}>{statusText(facts)}</span>
+        </>
       )}
-      {going && status === "ready" && !readOnly && !saving && modified && !saveFailure && (
-        <Dot size={20} className="-m-1 sm:hidden" />
-      )}
-      {/* On a phone the icon says it where there is one; the words stay for screen readers. */}
-      <span className={hasIcon ? "sr-only sm:not-sr-only" : "truncate"}>
-        {showsEnded ? (
-          <EndedText readOnly={readOnly} />
-        ) : (
-          statusText({
-            status,
-            readOnly,
-            modified,
-            saving,
-            connected,
-            failed,
-            failure: failure ?? saveFailure,
-          })
-        )}
-      </span>
     </span>
+  );
+};
+
+/**
+ * Warum die Datei nicht offen oder nicht gespeichert ist, ganz zu lesen, in einer Zeile unter der Kopfzeile.
+ * Sie steht immer da, auch leer, sonst sagt ein Screenreader den Text nicht an; eine getrennte Verbindung
+ * sagt sie nur ihm. Was gelingt, sagt sie nicht: Der Editor speichert beim Schreiben alle paar Sekunden.
+ */
+export const SaveNotice = (props: SaveStatusProps) => {
+  const { failed, connected, ended, readOnly } = factsOf(props);
+  const reason = failed ? null : (props.failure ?? props.saveFailure);
+  const lost = ended
+    ? `${m.save_status_ended()}${endedWhy(readOnly)}`
+    : !connected && !failed && m.save_status_reconnecting();
+  return (
+    <p
+      role="status"
+      data-testid="save-notice"
+      className={reason ? "m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]" : "sr-only"}
+    >
+      {reason ?? lost}
+    </p>
   );
 };
