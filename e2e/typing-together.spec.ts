@@ -1148,6 +1148,32 @@ for (const { name, annas, bens, part, before, press, after } of [
     await expect.poll(() => partOf(page, part)).toEqual(after);
   });
 
+test("text for a selection in a text box stays in the box once the wait is over (#610)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay: { ben?: Awaited<ReturnType<typeof holdMessages>> } = {};
+  const { ben } = await openTogether(page, browser, testInfo, async (each) => {
+    relay.ben = await holdMessages(each);
+  });
+  await menuEntry(page, "Einfügen", /^Textfeld/);
+  await page.waitForTimeout(500);
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("eins");
+  await page.waitForTimeout(2500);
+  await expect.poll(() => partOf(ben, "box", true)).toEqual(["eins"]);
+  relay.ben?.hold("isSaveLock");
+  await ben.keyboard.press("Shift+End");
+  await ben.keyboard.press("Control+b");
+  await expect.poll(() => relay.ben?.waiting("isSaveLock")).toBeGreaterThan(0);
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.type("neu");
+  await expect.poll(async () => (await partOf(page, "box"))[0], { timeout: 20_000 }).toMatch(/neu/);
+  expect((await partOf(page, "box"))[0]?.replace("neu", "")).toBe("eins");
+  relay.ben?.release("isSaveLock");
+  await expect.poll(() => partOf(ben, "box")).toEqual(await partOf(page, "box"));
+});
+
 /** Ben formatiert den ersten Absatz und kann noch nicht speichern: Er gehört ihm, bis `free` läuft. */
 const takenByBen = async (
   page: Page,
