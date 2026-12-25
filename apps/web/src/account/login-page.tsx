@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type InputHTMLAttributes, useState } from "react";
+import { useState } from "react";
 import { PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { usePageTitle } from "../ui/document-title";
+import { Input, type InputProps } from "../ui/input";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
 
@@ -28,14 +30,10 @@ export type LoginPageProps = {
   locked?: boolean | undefined;
 };
 
-const Field = ({ label, ...input }: { label: string } & InputHTMLAttributes<HTMLInputElement>) => (
+const Field = ({ label, ...input }: { label: string } & InputProps) => (
   <label className="flex flex-col gap-1.5 text-sm">
     <span className="font-medium">{label}</span>
-    <input
-      required
-      className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)]"
-      {...input}
-    />
+    <Input required {...input} />
   </label>
 );
 
@@ -60,11 +58,11 @@ const ProviderSignIn = ({ name, redirect }: { name: string; redirect: string | u
   };
   return (
     <div className="flex flex-col gap-2">
-      <Button disabled={busy} onClick={() => void signIn()}>
+      <Button busy={busy} onClick={() => void signIn()}>
         {m.login_page_sign_in_with({ name })}
       </Button>
       {error && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
@@ -118,7 +116,9 @@ export const LoginPage = ({
         });
         return;
       }
-      await queryClient.resetQueries({ queryKey: account.session.queryKey });
+      // Everything the ended session loaded or still asks for: someone else may sign in now, and its late
+      // 401 would open the sign-in again (main.tsx). Removing a query cancels it too.
+      queryClient.getQueryCache().clear();
       await navigate({ to: target });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
@@ -128,14 +128,14 @@ export const LoginPage = ({
   };
 
   const signingUp = mode === "signUp";
+  const title = signingUp ? m.login_page_sign_up() : m.login_page_sign_in();
+  usePageTitle(title);
   return (
     <main className="flex min-h-full items-center justify-center p-4">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <Brand />
         <div className="flex flex-col gap-1">
-          <h1 className="m-0 text-xl font-semibold">
-            {signingUp ? m.login_page_sign_up() : m.login_page_sign_in()}
-          </h1>
+          <h1 className="m-0 text-xl font-semibold">{title}</h1>
           <p className="m-0 text-sm text-[var(--muted-foreground)]">
             {signingUp ? m.login_page_sign_up_hint() : m.login_page_sign_in_hint()}
           </p>
@@ -166,11 +166,11 @@ export const LoginPage = ({
             autoComplete={signingUp ? "new-password" : "current-password"}
           />
           {error && (
-            <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="m-0 text-sm text-[var(--danger)]">
               {error}
             </p>
           )}
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button type="submit" variant="primary" busy={busy}>
             {signingUp ? m.login_page_sign_up() : m.login_page_sign_in()}
           </Button>
         </form>

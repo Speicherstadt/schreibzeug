@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { formatSize } from "../lib/format";
 import { freeText } from "../lib/storage";
 import { m } from "../paraglide/messages";
 import { DiskBar } from "../storage/disk-bar";
+import { NotLoaded } from "../ui/not-loaded";
 
 const Row = ({ label, value, hint }: { label: string; value: string; hint?: ReactNode }) => (
   <div className="flex items-baseline justify-between gap-4 border-b border-[var(--border)] py-2 last:border-b-0">
@@ -29,11 +29,7 @@ export const StorageSection = () => {
         <h2 className="m-0 text-base font-semibold">{m.storage_section_title()}</h2>
         <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.storage_section_hint()}</p>
       </div>
-      {storage.isError && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {messageOf(storage.error)}
-        </p>
-      )}
+      <NotLoaded query={storage} />
       {usage && (
         <dl className="m-0 flex flex-col text-sm">
           <Row label={m.storage_section_files()} value={formatSize(usage.files)} />

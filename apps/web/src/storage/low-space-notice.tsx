@@ -14,7 +14,7 @@ export const LowSpaceNotice = () => {
   return (
     <p
       role="alert"
-      className="m-0 flex items-start gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+      className="m-0 flex items-start gap-2 rounded-md border border-[var(--danger)] bg-[var(--danger-muted)] px-3 py-2 text-sm text-[var(--danger)]"
     >
       <TriangleAlert size={16} className="mt-0.5 shrink-0" />
       <span>

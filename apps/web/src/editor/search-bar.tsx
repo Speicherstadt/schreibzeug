@@ -1,22 +1,23 @@
-import type { SearchCommands, SearchQuery, SearchState } from "@schreibzeug/editor-core";
+import type { FindCommands, SearchCommands, SearchQuery, SearchState } from "@schreibzeug/editor-core";
 import { CaseSensitive, ChevronDown, ChevronUp, WholeWord, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 import type { SearchMode } from "./use-search-bar";
 
 export type SearchBarProps = {
-  search: SearchCommands | null;
+  /** A PDF offers finding only (`canReplace` is false then). */
+  search: SearchCommands | FindCommands | null;
   state: SearchState;
   /** "replace" shows the second row; someone who may only look gets "find" only. */
   mode: SearchMode;
+  /** Changes whenever the bar is asked for, also while it is open. */
+  request: number;
   canReplace: boolean;
   onModeChange: (mode: SearchMode) => void;
   onClose: () => void;
 };
-
-const inputClass =
-  "h-8 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 text-sm outline-none focus:border-[var(--foreground)]";
 
 /** "2 von 5", "Keine Treffer", or how many were replaced. */
 const resultText = ({ current, total, replaced }: SearchState, text: string): string => {
@@ -32,41 +33,78 @@ const resultText = ({ current, total, replaced }: SearchState, text: string): st
 /** How long typing pauses before the search runs, as web-apps waits (Search.js onInputSearchChange). */
 const TYPING_PAUSE_MS = 300;
 
+/** Drops the search that waits for the typing pause; true when there was one. */
+const cancelPending = (pending: RefObject<ReturnType<typeof setTimeout> | null>): boolean => {
+  const timer = pending.current;
+  if (timer === null) return false;
+  clearTimeout(timer);
+  pending.current = null;
+  return true;
+};
+
 /**
  * Find and replace over the document, at its top right as in an office suite. Searching starts
  * while typing; Enter goes to the next match, Shift+Enter to the previous. Closing takes the marks
  * of the matches away.
  */
-export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClose }: SearchBarProps) => {
+export const SearchBar = ({
+  search,
+  state,
+  mode,
+  request,
+  canReplace,
+  onModeChange,
+  onClose,
+}: SearchBarProps) => {
   const [query, setQuery] = useState<SearchQuery>({ text: "", matchCase: false, wholeWords: false });
   const [replacement, setReplacement] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Strg+F again while the bar is open puts the cursor back into it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: focus whenever the bar is asked for again
   useEffect(() => {
     input.current?.focus();
     input.current?.select();
-  }, [mode]);
+  }, [request]);
 
   useEffect(() => {
     if (!search) return;
-    const timer = setTimeout(() => (query.text ? search.find(query, true) : search.end()), TYPING_PAUSE_MS);
-    return () => clearTimeout(timer);
+    pending.current = setTimeout(() => {
+      pending.current = null;
+      return query.text ? search.find(query, true) : search.end();
+    }, TYPING_PAUSE_MS);
+    return () => void cancelPending(pending);
   }, [search, query]);
 
   useEffect(() => () => search?.end(), [search]);
 
-  const go = (forward: boolean) => search?.find(query, forward);
+  // Whoever acts before the pause is over has already searched for them: the waiting search must not
+  // run on top (it would jump a match further, or replace "1 ersetzt" by "Keine Treffer").
+  // With the field emptied, what waits is not a search but its end, which takes the marks away: it stays.
+  const cancelSearch = () => query.text !== "" && cancelPending(pending);
+  const go = (forward: boolean) => {
+    cancelSearch();
+    search?.find(query, forward);
+  };
+  // Replacing needs the search to have run (the selected match; in the sheet, a search at all), so a
+  // search that is still waiting runs first.
+  const searched = () => {
+    if (cancelSearch()) search?.find(query, true);
+    return search && "replace" in search ? search : null;
+  };
+  const replace = () => searched()?.replace(query, replacement);
+  const replaceAll = () => searched()?.replaceAll(query, replacement);
   const toggle = (option: "matchCase" | "wholeWords") => setQuery({ ...query, [option]: !query[option] });
 
   return (
     <search
       aria-label={m.search_bar_label()}
+      onKeyDown={(event) => event.key === "Escape" && onClose()}
       className="absolute top-3 right-4 z-10 flex w-[min(26rem,calc(100%-2rem))] flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 shadow-lg"
     >
       <div className="flex items-center gap-1">
-        <input
+        <Input
           ref={input}
           aria-label={m.common_find()}
           placeholder={m.common_find()}
@@ -74,9 +112,9 @@ export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClo
           onChange={(event) => setQuery({ ...query, text: event.target.value })}
           onKeyDown={(event) => {
             if (event.key === "Enter") go(!event.shiftKey);
-            if (event.key === "Escape") onClose();
           }}
-          className={inputClass}
+          height="sm"
+          className="flex-1"
         />
         <span
           data-testid="search-result"
@@ -129,29 +167,21 @@ export const SearchBar = ({ search, state, mode, canReplace, onModeChange, onClo
       </div>
       {canReplace && mode === "replace" && (
         <div className="flex items-center gap-1">
-          <input
+          <Input
             aria-label={m.search_bar_replace_with()}
             placeholder={m.search_bar_replace_with()}
             value={replacement}
             onChange={(event) => setReplacement(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter") search?.replace(query, replacement);
-              if (event.key === "Escape") onClose();
+              if (event.key === "Enter") replace();
             }}
-            className={inputClass}
+            height="sm"
+            className="flex-1"
           />
-          <Button
-            variant="outline"
-            disabled={!query.text}
-            onClick={() => search?.replace(query, replacement)}
-          >
+          <Button variant="outline" disabled={!query.text} onClick={replace}>
             {m.common_replace()}
           </Button>
-          <Button
-            variant="outline"
-            disabled={!query.text}
-            onClick={() => search?.replaceAll(query, replacement)}
-          >
+          <Button variant="outline" disabled={!query.text} onClick={replaceAll}>
             {m.search_bar_replace_all()}
           </Button>
         </div>

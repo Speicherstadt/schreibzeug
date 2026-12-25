@@ -1,5 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { credentialsFor, signIn, signUp } from "./app";
+import { test } from "./test";
 
 test("signs up through the form, signs out and back in", async ({ page }, testInfo) => {
   const { email, password } = credentialsFor(testInfo);
@@ -230,5 +231,5 @@ test("keeps the side menu's sign-out on a desktop and leaves the phone's account
   await signUp(page, credentialsFor(testInfo));
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Abmelden" })).toBeVisible();
-  await expect(page.locator('button[aria-label="Konto"]')).toBeHidden();
+  await expect(page.locator('button[aria-label$="Konto"]')).toBeHidden();
 });

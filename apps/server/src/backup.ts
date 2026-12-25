@@ -22,9 +22,14 @@ import { drizzle } from "drizzle-orm/bun-sqlite";
 import { usedBlobs } from "./blob-collection";
 import { readConfig } from "./config";
 import * as schema from "./db/schema";
+import { SIGNING_FILE } from "./signing/identity";
 
 const DATABASE = "schreibzeug.db";
-const SECRET = "auth-secret";
+/**
+ * Was der Server beim ersten Start selbst anlegt. Ohne auth-secret müssten sich alle neu anmelden, ohne
+ * das Zertifikat signierte er mit einem neuen. Aus der Konfiguration genommen, fehlen sie hier.
+ */
+const SECRETS = ["auth-secret", SIGNING_FILE];
 // Ein neuer Versuch scheitert nur, wenn wieder eine Sammlung in sein Fenster fällt; sie läuft alle sechs
 // Stunden (main.ts).
 const ATTEMPTS = 3;
@@ -93,7 +98,7 @@ const copyBlobs = async (
   return missing;
 };
 
-/** Datenbank, Blobs und Geheimnis in den Ordner `into`; ein Fehler als Wert. */
+/** Datenbank, Blobs und Geheimnisse in den Ordner `into`; ein Fehler als Wert. */
 const copyAll = async (
   dataDir: string,
   into: string,
@@ -105,10 +110,10 @@ const copyAll = async (
     const wanted = blobsOf(join(into, DATABASE));
     missing = await copyBlobs(wanted, join(dataDir, "blobs"), join(into, "blobs"), copyBlob);
     if (missing.length === 0) {
-      // Ohne das Geheimnis müssten sich alle neu anmelden; mit SCHREIBZEUG_AUTH_SECRET gibt es keins.
-      await copyFile(join(dataDir, SECRET), join(into, SECRET)).catch((error) => {
-        if (!isMissing(error)) throw error;
-      });
+      for (const secret of SECRETS)
+        await copyFile(join(dataDir, secret), join(into, secret)).catch((error) => {
+          if (!isMissing(error)) throw error;
+        });
       return { ok: true, blobs: wanted.size };
     }
   }

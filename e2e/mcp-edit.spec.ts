@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -13,6 +13,7 @@ import {
 } from "./app";
 import { paragraphTexts } from "./docx";
 import { callTool, writeToken } from "./mcp";
+import { test } from "./test";
 
 /*
  * Editing in the open tab (plan "MCP-Server", phase 4): an MCP client changes a document a person
@@ -140,4 +141,84 @@ test("an MCP client fills cells of an open spreadsheet", async ({ page }, testIn
   const read = await callTool(page.request, token, "read_sheet", { id: fileId, sheet: "Notizen" });
   expect(read.content[0]?.text).toContain("| 3 | Rabatt | 0,05 |");
   expect(read.content[0]?.text).toContain("| 4 | Summe | 3 |");
+});
+
+test("an MCP client learns that its change is not stored", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await page.getByRole("link", { name: "hello.docx", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const fileId = openFileId(page);
+  const token = await writeToken(page.request);
+  const content = /\/api\/files\/[^/]+\/content$/;
+  await page.route(content, (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({
+          status: 507,
+          json: { error: { kind: "invalid", message: "Kein Speicherplatz mehr." } },
+        })
+      : route.continue(),
+  );
+
+  const replacing = callTool(page.request, token, "replace_text", {
+    id: fileId,
+    search: "Schreibzeug",
+    replace: "Claude",
+  });
+  await page.getByRole("button", { name: "Erlauben" }).click();
+  const replaced = await replacing;
+  expect(replaced.isError).toBe(true);
+  expect(replaced.content[0]?.text).toMatch(/^1-mal ersetzt\. Das Speichern ist aber gescheitert/);
+  // Ohne Treffer gibt es keine Änderung; die Antwort behauptet auch keine.
+  const missed = await callTool(page.request, token, "replace_text", {
+    id: fileId,
+    search: "Gibt es nicht",
+    replace: "X",
+  });
+  expect(missed.isError).toBe(true);
+  expect(missed.content[0]?.text).toMatch(/nichts ersetzt\. Das Speichern ist aber gescheitert/);
+  expect(paragraphTexts(await storedXml(page, fileId))[0]).toBe("Hallo Schreibzeug");
+
+  // Wie es die Antwort sagt: Der Editor versucht es selbst wieder, ohne neuen Auftrag.
+  await page.unroute(content);
+  await expect
+    .poll(async () => paragraphTexts(await storedXml(page, fileId))[0], { timeout: 30_000 })
+    .toBe("Hallo Claude");
+});
+
+test("a job the engine computes for longer than 30 s is answered with what it did", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await page.getByRole("link", { name: "hello.docx", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const id = openFileId(page);
+  const token = await writeToken(page.request);
+  // Nur das erste Skript rechnet 35 s, bevor es etwas ändert.
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  await frame?.evaluate(() => {
+    type Editor = { callCommand: (script: string, ...rest: unknown[]) => unknown };
+    const { editor } = (window as unknown as { Asc: { editor: Editor } }).Asc;
+    const callCommand = editor.callCommand.bind(editor);
+    const wait = "(function () {\nvar end = Date.now() + 35000; while (Date.now() < end) {}\n";
+    editor.callCommand = (script, ...rest) => {
+      editor.callCommand = callCommand;
+      return callCommand(script.replace("(function () {\n", wait), ...rest);
+    };
+  });
+  const inserting = callTool(page.request, token, "insert_content", {
+    id,
+    markdown: "Von Claude",
+    position: "end",
+  });
+  await page.getByRole("button", { name: "Erlauben" }).click();
+  const answer = await inserting;
+  expect(answer.isError, answer.content[0]?.text).toBeFalsy();
+  const outline = await callTool(page.request, token, "outline", { id });
+  expect(outline.content[0]?.text).toContain("Von Claude");
+  const paragraphs = paragraphTexts(await storedXml(page, id));
+  expect(paragraphs.filter((text) => text === "Von Claude")).toHaveLength(1);
 });

@@ -80,3 +80,21 @@ test("says so when the archive refuses the server's token", async ({ page }, tes
   // The dialog stays open to try again or cancel.
   await expect(dialog.getByRole("button", { name: "Ablegen", exact: true })).toBeEnabled();
 });
+
+test("says that the server is gone when the fonts for the PDF/A do not come", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, HELLO, "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+
+  const dialog = await openArchiveDialog(page);
+  // Die Schriften lädt der Rahmen der Engine: Sein TypeError ist nicht der dieser Seite.
+  const lost: string[] = [];
+  await page.route("**/engine/**", (route) => {
+    lost.push(route.request().url());
+    return route.abort("connectionfailed");
+  });
+  await dialog.getByRole("button", { name: "Ablegen", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  expect(lost.join(" ")).toContain("/fonts/");
+});

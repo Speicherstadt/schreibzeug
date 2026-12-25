@@ -1,6 +1,6 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, type Ref, useImperativeHandle, useRef, useState } from "react";
 import { useFiles } from "../api/context";
 import { formatChanged, formatSize, isEditable, kindOf } from "../lib/format";
 import { m } from "../paraglide/messages";
@@ -8,7 +8,7 @@ import { FileBadge } from "./file-badge";
 import { COLUMN_LABELS, NodeTableHead } from "./node-table-head";
 import { SERVER_SORT, type Sort, type SortList, sortNodes, sortStorage } from "./sort";
 import { TableMessages, useTableMessages } from "./table-messages";
-import { TableNotice } from "./table-notice";
+import { type TableContext, TableNotice } from "./table-notice";
 
 export type NodeTableProps<N extends FileNode> = {
   nodes: N[];
@@ -21,6 +21,8 @@ export type NodeTableProps<N extends FileNode> = {
   empty: ReactNode;
   /** Which list it is: each remembers its own order in the browser (sort.ts). */
   list: SortList;
+  /** Damit meldet eine Seite über der Tabelle, was die ganze Liste betrifft („Papierkorb leeren“, Anlegen). */
+  messages?: Ref<TableContext>;
 };
 
 /** The order chosen for `list`, or the server's, and how to choose another one. */
@@ -75,11 +77,14 @@ export const NodeTable = <N extends FileNode>({
   openable = true,
   empty,
   list,
+  messages,
 }: NodeTableProps<N>) => {
   const [sort, setSort] = useSort(list);
   const body = useRef<HTMLTableSectionElement>(null);
+  const emptyNote = useRef<HTMLDivElement>(null);
   const sorted = sortNodes(nodes, sort);
-  const { notice, failure, dismiss, context } = useTableMessages(sorted, body);
+  const { notice, failure, dismiss, context } = useTableMessages(sorted, list, body, emptyNote);
+  useImperativeHandle(messages, () => context);
   const onSort = (next: Sort) => {
     setSort(next);
     context.announce({ text: sortedText(next), look: "said" });
@@ -88,9 +93,19 @@ export const NodeTable = <N extends FileNode>({
     <TableNotice.Provider value={context}>
       <TableMessages notice={notice} failure={failure} onDismiss={dismiss} />
       {nodes.length === 0 ? (
-        <div className="py-16 text-center text-sm text-[var(--muted-foreground)]">{empty}</div>
+        <div
+          data-testid="node-table-empty"
+          ref={emptyNote}
+          tabIndex={-1}
+          className="py-16 text-center outline-none text-sm text-[var(--muted-foreground)] [overflow-wrap:anywhere]"
+        >
+          {empty}
+        </div>
       ) : (
-        <table className="w-full table-fixed border-collapse text-sm" data-testid="node-table">
+        <table
+          className="w-full table-fixed border-collapse text-sm [@media(min-height:20rem)]:[&_:is(a,button)]:scroll-mt-28 [@media(min-height:20rem)]:@max-[21rem]:[&_:is(a,button)]:scroll-mt-36"
+          data-testid="node-table"
+        >
           <NodeTableHead sort={sort} onSort={onSort} />
           <tbody ref={body}>
             {sorted.map((node) => (
@@ -128,14 +143,14 @@ const NodeRow = <N extends FileNode>({
         </span>
       </span>
     </td>
-    <td className="hidden py-2 text-[var(--muted-foreground)] sm:table-cell">
+    <td className="hidden py-2 text-[var(--muted-foreground)] @xl:table-cell">
       {formatChanged(node.trashedAt ?? node.updatedAt)}
     </td>
-    <td className="hidden py-2 text-right text-[var(--muted-foreground)] tabular-nums sm:table-cell">
+    <td className="hidden py-2 text-right text-[var(--muted-foreground)] tabular-nums @2xl:table-cell">
       {node.kind === "folder" ? "–" : formatSize(node.size)}
     </td>
     <td className="py-2 pr-2">
-      <span className="flex justify-end gap-1 opacity-100 transition-opacity [@media(hover:hover)]:sm:opacity-0 [@media(hover:hover)]:sm:group-focus-within:opacity-100 [@media(hover:hover)]:sm:group-hover:opacity-100">
+      <span className="flex justify-end gap-1 opacity-100 @max-2xs:flex-col @max-2xs:items-end transition-opacity [@media(hover:hover)]:sm:opacity-0 [@media(hover:hover)]:sm:group-focus-within:opacity-100 [@media(hover:hover)]:sm:group-hover:opacity-100">
         {actions(node)}
       </span>
     </td>

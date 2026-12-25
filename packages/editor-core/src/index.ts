@@ -4,10 +4,10 @@ export {
   type AgentEngine,
   type AgentOutcome,
   type AgentPosition,
-  filledRange,
   type RunBuilder,
   runAgentCommand,
 } from "./agent";
+export { bmpToPng, isBmp } from "./bmp";
 export { openSheetDocument, type SheetEditor } from "./cell";
 export { CHART_KINDS, type ChartCommands, type ChartFailure, type ChartKind } from "./cell-chart";
 export {
@@ -38,6 +38,7 @@ export {
   type PivotSummary,
   VALUES_FIELD,
 } from "./cell-pivot";
+export { filledRange } from "./cell-range";
 export { type QuickFormat, type RuleCommands, splitList } from "./cell-rules";
 export {
   type CellFormat,
@@ -66,6 +67,7 @@ export {
   converterPath,
   createConverter,
   type LegacyFormat,
+  type MediaFiles,
   OFFICE_FORMAT_OF_LEGACY,
   type OfficeFormat,
   OPEN_DOCUMENT_FORMAT,
@@ -110,7 +112,8 @@ export {
 } from "./layout";
 export type { Link, LinkCommands, LinkDraft } from "./links";
 export { HIGHLIGHT_COLORS, type HighlightColor, type MarkingCommands } from "./marking";
-export type { ImageStore } from "./media";
+export { forgetCopiedImages, type ImageStore } from "./media";
+export type { MissingImage } from "./pasted-images";
 export {
   DEFAULT_TOOL_COLORS,
   openPdfDocument,
@@ -141,7 +144,7 @@ export type {
   Revision,
   RevisionKind,
 } from "./review";
-export { createSearchCommands, type SearchCommands, type SearchQuery } from "./search";
+export { createSearchCommands, type FindCommands, type SearchCommands, type SearchQuery } from "./search";
 export {
   AUTOSAVE_DELAY,
   autosaveDelay,
@@ -175,7 +178,7 @@ export {
   reduceEditorState,
   type TextState,
 } from "./state";
-export { createStore, type Store } from "./store";
+export { createStore, type Store, waitFor } from "./store";
 export {
   type AppShortcut,
   type ClipboardAction,

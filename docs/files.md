@@ -18,7 +18,7 @@ other requests, and a transaction must not wait (`src/db/database.ts`).
 | Table | What it contains |
 |---|---|
 | `nodes` | Folders and files in a tree (`parent_id`, `null` is the root of the owner's files, `owner_id`, who they belong to; see [Accounts](accounts.md)). A file has `mime`, `size` and its newest `version`. |
-| `versions` | The saved states of a file, [thinned out with age](#versions): number, size, the SHA-256 of their bytes, `kept` if someone wanted to keep it, and who saved it (`author_id`, `via_token`). |
+| `versions` | The saved states of a file, [thinned out with age](#versions): number, size, the SHA-256 of their bytes, `kept` if someone wanted to keep it, and who saved it (`author_id`, `author_deleted`, `via_token`). |
 | `media` | Which image belongs to which file: the file and the SHA-256 of an image that was inserted into it while editing. |
 | `shares` | Who else may open a node, with `edit` or `view`; see [Accounts](accounts.md#sharing). |
 | `invites` | Links that share a node: a random token, the role, when it expires. |
@@ -77,15 +77,15 @@ Every version records the account that saved, created, uploaded, imported, copie
 (`author_id`), and whether that came with a [personal access token](mcp.md) (`via_token`), as
 from an MCP client, rather than from the app. In shared editing that is the person whose editor saved; an edit an MCP
 client makes in an [open tab](mcp.md#editing-in-the-open-tab) is saved by that tab, so it shows as
-the person. Versions saved before the migration `0008_version_authors` have no author. The app
-cannot delete accounts ([Accounts](accounts.md#for-administrators)); an account removed from the
-database leaves its versions without one (`ON DELETE SET NULL`).
+the person. Versions saved before the migration `0008_version_authors` have no author. When an account
+is [deleted](accounts.md#deleting-an-account), its versions in files that stay, transferred or other
+people's, lose their `author_id`, and `author_deleted` says why.
 
-`GET /files/:id/versions` gives each version `author: { name?, token }`. The name is only there
+`GET /files/:id/versions` gives each version `author: { name?, deleted?, token }`. The name is only there
 for whom the account is visible anyway: the person themselves, and everyone with the file as long
 as that account may still open it (they meet in the editor, the owner sees it under *Share*). Once
-its access is gone, the dialog says “Jemand ohne Zugriff” (someone without access) instead
-(`src/files/version-authors.ts`).
+its access is gone, the dialog says “Jemand ohne Zugriff” (someone without access) instead, and “Gelöschtes Konto” (deleted account, `deleted: true`) for an
+account that no longer exists (`src/files/version-authors.ts`).
 
 ### Looking at a version { #looking-at-a-version }
 
@@ -110,6 +110,18 @@ it, while what was already there before stays in the trash. A
 restore fails if the old folder is itself in the trash or the name
 has been taken again.
 
+From the trash, the owner deletes an entry for good (`src/files/trash.ts`), or everything in it with
+*Empty trash*; the app asks first, and there is no way back. The rows go at once, with everything
+below the node: versions, images, shares, links and signature requests (a signed PDF is a file of its
+own and stays). The bytes go with the next [collection](#versions). What was in the trash on its own
+before its folder stays there and takes the deleted folder's place. A backup made before still holds
+the files.
+
+By default nothing leaves the trash on its own. With `SCHREIBZEUG_TRASH_DAYS=30` the server deletes, in
+every account, what has been in the trash for more than 30 days; it looks every six hours, before the
+collection ([Installation](installation.md#settings)). The app does not announce this, so tell the
+people who use the server. The MCP server has no tool for deleting for good.
+
 ## The file list { #file-list }
 
 Every list of files (a folder, *Recent*, *Shared with me*, the trash and the search) is the same
@@ -126,19 +138,68 @@ order in the browser (`schreibzeug.sort.folder`, `.recent`, `.shared`, `.trash`,
 - *Shared with me* keeps the server's order (the newest share first) and the search too (files
   before folders, the newest first); no column is marked.
 
-On a phone, where the date and the size have no column, a menu next to the heads chooses the column
+Where the list is narrow, as on a phone or on an upright tablet beside the navigation, the size and then the
+date have no column, so that the name keeps its room. A menu next to the heads then chooses the column
 and the direction; its button shows the order (“Size ↓”).
 
 At the end of a row, *Share* is a button of its own for the owner on a server; everything else is in the menu
 “…”, as far as the role allows: *Download* (the newest version in its format) and *Make a copy*
 (`POST /files/:id/copy`, below) for anyone who may look at a file, then *Rename*, *Move*,
-*Versions* and *Move to the trash*. A folder is neither downloaded nor copied. A line above the list
+*Versions* and *Move to the trash*. In the trash a row has two buttons instead, *Restore* and *Delete
+for good*. A folder is neither downloaded nor copied. A line above the list
 names the copy, and says when it went into the user's own files because they may not add to the
-folder; moving to the trash is confirmed there too, and the focus goes on to the next row. A
-failed copy, download or move to the trash shows there as an alert naming the file, until it is
-closed, an action of a row succeeds or another folder is opened. With a mouse the buttons of a row show on hover and focus; on
-a touch screen they are always there. The menu of a row near the bottom of the window opens
-upwards.
+folder; moving to another folder or to the trash, restoring and deleting for good are confirmed there too.
+When a row leaves the list this way, the focus goes on to the next row, or after the last one to the note that
+stands in place of the empty list.
+
+A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
+alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls (not in a very
+low window, as at 400 % zoom, where it would leave no room for the list), and
+goes when it is closed, when an action of a row (other than *Share* and *Versions*), a new folder or file
+(other than an upload) or *Empty trash* that was started after the failure succeeds, or when another folder is
+opened. Closing it puts the focus on the row it was about, or else on the first one, or on the note of an empty list; after a
+failed *Empty trash*, on the trash page as a whole. A failed move or renaming says so in
+its dialog. If the entry is gone by then, or the dialog was already closed, it says so above the list, as long as
+that list is still open. The same goes for a new folder or file whose dialog was closed before the answer; if it
+succeeds then, nothing opens and the line above the list says that it was created (while another dialog is open, once
+that closes). When an entry is gone, the focus
+goes on to the next row, after a failed copy too.
+
+If the browser was online when a request to create, copy, move, rename, trash, restore from the trash or delete was
+sent, but no answer came back, the message says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`),
+and the list loads again to show what holds. While the dialog for a new entry or for renaming is open, it says so
+there; a move says so in its dialog and above the list, because the dialog may go with its row. If the server refuses a
+second try into the same folder, the alert above the list goes, unless a try into another folder may have worked.
+
+*Make a copy*, a new file and the file's name in the editor say it too (`sending` in the same file), and the lists
+load again. As long as it is open which name holds, the editor also sends the old name when someone types it again;
+Escape sends nothing.
+
+An alert that appears above the list while a dialog is open is put in again when the dialog closes, because a screen
+reader does not reach the page behind it. The alert scrolls into view, unless someone is typing in a field of the
+page, and shortens a long name in the middle, so that the reason stays readable on a phone.
+
+If a list that is already shown cannot be loaded again because the server is away or the browser is offline, a quiet
+note says that it is not up to date (`ListFailure` in `apps/web/src/files/page.tsx`), also in the search. A refusal by
+the server is an alert, and so is a list that never loaded because the server is away; while the browser is offline,
+such a list says that it is loading.
+
+The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
+of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
+
+When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring
+(a version too) do not wait for it and say so at once; an open dialog keeps what was typed or chosen, and nothing is sent
+later on its own. The same goes for downloading, keeping a version, sharing, invite links, access tokens,
+managing accounts and signing out (`networkMode` of the mutations in `apps/web/src/main.tsx`), and for converting
+an older format and saving to an archive, which first ask the server for the current state (`askNow` in
+`apps/web/src/api/files.ts`); an upload does not go through TanStack Query (`use-upload.ts`). A list of shares,
+links, tokens, accounts or versions that cannot be loaded again stays and says that it was not updated; a
+section of the settings that could not load yet gives the reason (`apps/web/src/ui/not-loaded.tsx`); “Accounts”
+is missing until the app knows that the person is an admin. On this computer and in the demo the list needs no
+network.
+
+With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
+The menu of a row near the bottom of the window opens upwards.
 
 ## Search { #search }
 
@@ -151,7 +212,9 @@ hits are shown like the other lists, with where each lies as the second line: fr
 or, for what others shared, from “Shared with me” down to its folder (`path` of
 `GET /search`, `apps/server/src/files/search.ts`, the same path as `GET /nodes` shows).
 A line under the title, which screen readers announce, says how many were found, or that only
-the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed.
+the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed. If the
+hits cannot be loaded again after an action, they stay below the note or the alert that says so.
+Without a hit, a note in place of the list says that no name contains the term.
 A path too long for the screen is cut at its start, so the folder stays in view.
 Only names are searched, not what is in the files. The local server of the desktop app has
 no search; there the field is left out.
@@ -193,6 +256,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `PATCH /nodes/:id` | Rename (`name`; needs edit and the folder it is in, [Sharing](accounts.md#sharing)) and/or move (`parentId`, owner only) |
 | `POST /nodes/:id/trash` | Move to the trash |
 | `POST /nodes/:id/restore` | Bring back from the trash |
+| `DELETE /nodes/:id`, `DELETE /trash` | Delete an entry of the user's own trash for good, or all of them ([Trash](#trash)); `404` for a node that is not an entry there |
 | `GET /trash`, `GET /recent` | What is in the trash; files by last change (both only the user's own) |
 | `GET /storage` | How much space there is, [below](#storage) |
 | `GET /search?q=` | Nodes whose name contains `q`, regardless of upper and lower case: the user's own and what is in or below what is shared with them, files first, at most 51 (one more than the 50 shown says the list was cut); each with `path`, the names of the folders it lies in, [below](#search) |
@@ -210,7 +274,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `POST /files/import` | A copy of the file behind another app's link as a new file (`url`, optional `name`, `parentId`), [below](#opening-a-file-from-another-app) |
 | `POST /files/blank` | New file (`parentId`, `name`, `format`: `docx`, `xlsx`, `pptx`, or `md` and `txt`, which are empty) |
 | `GET /files/:id/content[?version=n]` | The bytes of the newest or a specific version, as a download (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`) |
-| `PUT /files/:id/content` | Save: the body becomes a new version; from a shared session with `x-schreibzeug-session-save` (409 if that session no longer exists; the edit role is checked first, so whoever lacks it gets 404/403, whatever state the session is in), see [Collaboration](collaboration.md#saving). With `If-Match: "<sha256>"` only as long as the content of the newest version has this SHA-256, otherwise 409 (the text editor, [Markdown and text files](text.md#saving)); a malformed one gives 400 |
+| `PUT /files/:id/content` | Save: the body becomes a new version; from a shared session with `x-schreibzeug-session-save` and `x-schreibzeug-session-member` (409 if the relay knows the copy to be old; the edit role is checked first, so whoever lacks it gets 404/403, whatever state the session is in), see [Collaboration](collaboration.md#saving). With `If-Match: "<sha256>"` only as long as the content of the newest version has this SHA-256, otherwise 409 (the text editor, [Markdown and text files](text.md#saving)); a malformed one gives 400 |
 | `GET /files/:id/versions` | All versions, newest first, each with who saved it ([above](#version-authors)) |
 | `POST /files/:id/media` | Store an image inserted into the file while editing (PNG, JPEG, GIF, BMP, by its first bytes); answers with its name, `<sha256>.<ext>`. Needs `edit` |
 | `GET /files/:id/media/:name` | That image, for everyone who may see the file; only images that were inserted into this file, never another blob by its hash; with `X-Content-Type-Options: nosniff` |
@@ -270,7 +334,7 @@ is left (`src/files/storage.ts`, `src/disk.ts`):
   it: they share the drive.
 - `uploadLimit`: `SCHREIBZEUG_MAX_UPLOAD_MB` in bytes.
 
-The app shows it at the bottom of the navigation (a bar that turns yellow from 80 % and red from 95 %, like
+The app shows it at the bottom of the navigation (a bar that turns to the warning colour from 80 % and red from 95 %, like
 Kontext's mailbox ring, and what the user's files take up) and in the
 settings, split as above (`apps/web/src/storage`,
 `apps/web/src/settings/storage-section.tsx`). With less than 1 GB free, or less than the
@@ -373,11 +437,12 @@ is.
 
 | Variable | Default |
 |---|---|
-| `SCHREIBZEUG_DATA_DIR` | `data`: the database `schreibzeug.db`, the blobs in `blobs/`, the generated `auth-secret` |
+| `SCHREIBZEUG_DATA_DIR` | `data`: the database `schreibzeug.db`, the blobs in `blobs/`, the generated `auth-secret` and `signing-certificate.p12` |
 | `PORT` | `3000` |
 | `SCHREIBZEUG_MAX_UPLOAD_MB` | `512` |
 | `SCHREIBZEUG_IMPORT_ORIGINS` | not set: no file is fetched from links, [above](#opening-a-file-from-another-app) |
 | `SCHREIBZEUG_ARCHIVE_URL`, `SCHREIBZEUG_ARCHIVE_TOKEN`, `SCHREIBZEUG_ARCHIVE_NAME` | not set: nothing is saved to an archive, [above](#saving-to-an-archive) |
+| `SCHREIBZEUG_SIGNING_P12`, `SCHREIBZEUG_SIGNING_PASSWORD`, `SCHREIBZEUG_TSA_URL` | not set: PDFs are signed with a self-signed certificate, without a timestamp ([Installation](installation.md#signing-certificate)) |
 | `SCHREIBZEUG_OPEN_SIGNUP`, `SCHREIBZEUG_AUTH_SECRET`, `SCHREIBZEUG_TRUSTED_ORIGINS`, `SCHREIBZEUG_TRUSTED_PROXIES` | see [Accounts](accounts.md) |
 | `SCHREIBZEUG_URL`, `SCHREIBZEUG_EMBED_ORIGIN`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | see [Schreibzeug in Kontext](kontext.md#settings) |
 | `SCHREIBZEUG_WEB_DIR` | not set: only the API. The built web app (`apps/web/dist`, after `bun run build`), served next to it, so that one address serves app and API (every file with `X-Content-Type-Options: nosniff`, so a browser never takes it for another type); the [desktop app](desktop.md) opens this address |
@@ -408,9 +473,22 @@ what `/storage` counts, `units.test.ts` the settings, names and small helper fun
 Templates: `apps/web/src/files/templates.test.ts` (which files count, the names) and
 `e2e/templates.spec.ts` (a file from a built-in and from your own template, opened in its
 editor). `e2e/files.spec.ts` goes through the file list the way a person does.
+The trash: `apps/server/test/trash.test.ts` (deleting for good: who may, what goes and what stays,
+very deep folders, the time limit) and `e2e/trash.spec.ts` (the question, the focus, emptying, a
+restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus: with
+a long list, with several requests at once, after a failure is closed, after a move, behind a dialog, on a phone
+with large text and when only the answer is lost.
+`e2e/files-offline.spec.ts` takes the network away before each action: the message, and nothing sent once
+it is back. `e2e/offline.spec.ts` does the same for sharing, links, tokens, accounts, versions, downloading,
+converting, archiving, signing in and out and the name in the editor's title; `e2e/settings-offline.spec.ts`
+and `apps/web/src/settings/not-loaded.test.tsx` check the reason a section of the settings gives, without a
+network and when the server refuses. `e2e/move-dialog.spec.ts` checks the dialog for moving (its target, a
+folder that does not load, the focus) and what happens when a dialog is closed before the answer or the
+entry is gone.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
-of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit).
+of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit, the
+focus after the last one).
 Opening from a link: `apps/server/test/import.test.ts` against a Bun server on a free
 port as the other app (allowed origins, redirects, limits, expired links, names) and
 `e2e/open.spec.ts` with a fake archive (`e2e/fake-archive.ts`), including signing in
@@ -419,4 +497,4 @@ a free port (the key only in the Authorization header and never in a response or
 in the log, redirects, rejected keys, limits, the original, the kept version),
 `apps/web/src/editor/archive.test.ts` (saving first, the steps, the texts) and
 `e2e/save-to-archive.spec.ts` with the same fake archive (a PDF/A and the original in the archive,
-a rejected key).
+a rejected key, fonts that do not come).

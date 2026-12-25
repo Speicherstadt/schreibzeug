@@ -81,6 +81,19 @@ const archiveName = z.preprocess(
   z.string().trim().min(1).max(60, "SCHREIBZEUG_ARCHIVE_NAME takes at most 60 characters.").optional(),
 );
 
+// Die Adresse kann einen Zugang enthalten (Name und Passwort, ein Schlüssel): Die Meldung wiederholt sie nie.
+const isHttpAddress = (value: string) => /^https?:$/.test(URL.parse(value)?.protocol ?? "");
+
+const tsaUrl = z.preprocess(
+  unsetIfEmpty,
+  z
+    .string()
+    .refine(isHttpAddress, {
+      message: "SCHREIBZEUG_TSA_URL takes an http(s) address such as https://tsa.example.org/tsr.",
+    })
+    .optional(),
+);
+
 const configSchema = z.object({
   SCHREIBZEUG_DATA_DIR: z.string().min(1).default("data"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -100,10 +113,14 @@ const configSchema = z.object({
   OIDC_CLIENT_SECRET: z.string().min(1).optional(),
   OIDC_NAME: z.string().min(1).default("Kontext"),
   SCHREIBZEUG_VERSIONS: z.enum(["thin", "all"]).default("thin"),
+  SCHREIBZEUG_TRASH_DAYS: z.coerce.number().int().min(0).max(36_500).default(0),
   SCHREIBZEUG_IMPORT_ORIGINS: originList,
   SCHREIBZEUG_ARCHIVE_URL: archiveUrl,
   SCHREIBZEUG_ARCHIVE_TOKEN: archiveToken,
   SCHREIBZEUG_ARCHIVE_NAME: archiveName,
+  SCHREIBZEUG_SIGNING_P12: z.preprocess(unsetIfEmpty, z.string().optional()),
+  SCHREIBZEUG_SIGNING_PASSWORD: z.preprocess(unsetIfEmpty, z.string().optional()),
+  SCHREIBZEUG_TSA_URL: tsaUrl,
 });
 
 /** Signing in through another service (OpenID Connect), e.g. Kontext. */
@@ -124,6 +141,14 @@ export type ArchiveConfig = {
   token: string;
   /** What the interface calls it; absent: "Archiv". */
   name: string | undefined;
+};
+
+/** Das Zertifikat, mit dem der Server nach jeder Unterschrift signiert (signing/identity.ts). */
+export type SigningConfig = {
+  /** Der Pfad einer PKCS#12-Datei. */
+  p12: string;
+  /** Ihr Passwort, ein Geheimnis; leer, wenn sie keins hat. */
+  password: string;
 };
 
 export type Config = {
@@ -147,10 +172,16 @@ export type Config = {
   oidc: OidcConfig | undefined;
   /** "thin": older versions are thinned out with age (files/thinning.ts); "all": every one stays. */
   versionPolicy: "thin" | "all";
+  /** Nach so vielen Tagen löscht der Server, was im Papierkorb liegt (files/trash.ts); 0: nie. */
+  trashDays: number;
   /** The origins whose links `POST /api/files/import` may fetch (files/import.ts); empty: none. */
   importOrigins: string[];
   /** Absent: saving to an archive is not offered. */
   archive: ArchiveConfig | undefined;
+  /** Fehlt es, legt der Server ein selbst signiertes im Datenordner an. */
+  signing: SigningConfig | undefined;
+  /** Der Zeitstempeldienst (RFC 3161) für jede Signatur des Servers; ohne ihn kein Zeitstempel. */
+  tsaUrl: string | undefined;
 };
 
 type ParsedConfig = z.infer<typeof configSchema>;
@@ -188,6 +219,12 @@ export const readConfig = (env: Record<string, string | undefined>) => {
       error: "Saving to an archive needs both SCHREIBZEUG_ARCHIVE_URL and SCHREIBZEUG_ARCHIVE_TOKEN.",
     };
   }
+  if (value.SCHREIBZEUG_SIGNING_PASSWORD && !value.SCHREIBZEUG_SIGNING_P12) {
+    return {
+      ok: false as const,
+      error: "SCHREIBZEUG_SIGNING_PASSWORD needs SCHREIBZEUG_SIGNING_P12, the file it opens.",
+    };
+  }
   const config: Config = {
     dataDir: value.SCHREIBZEUG_DATA_DIR,
     port: value.PORT,
@@ -201,6 +238,7 @@ export const readConfig = (env: Record<string, string | undefined>) => {
     embedOrigin: value.SCHREIBZEUG_EMBED_ORIGIN && new URL(value.SCHREIBZEUG_EMBED_ORIGIN).origin,
     oidc,
     versionPolicy: value.SCHREIBZEUG_VERSIONS,
+    trashDays: value.SCHREIBZEUG_TRASH_DAYS,
     importOrigins: value.SCHREIBZEUG_IMPORT_ORIGINS,
     archive:
       value.SCHREIBZEUG_ARCHIVE_URL && value.SCHREIBZEUG_ARCHIVE_TOKEN
@@ -210,6 +248,10 @@ export const readConfig = (env: Record<string, string | undefined>) => {
             name: value.SCHREIBZEUG_ARCHIVE_NAME,
           }
         : undefined,
+    signing: value.SCHREIBZEUG_SIGNING_P12
+      ? { p12: value.SCHREIBZEUG_SIGNING_P12, password: value.SCHREIBZEUG_SIGNING_PASSWORD ?? "" }
+      : undefined,
+    tsaUrl: value.SCHREIBZEUG_TSA_URL,
   };
   return { ok: true as const, value: config };
 };

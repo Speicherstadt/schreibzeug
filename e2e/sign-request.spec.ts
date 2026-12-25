@@ -1,6 +1,5 @@
 import { join } from "node:path";
-import AxeBuilder from "@axe-core/playwright";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page } from "@playwright/test";
 import { degrees, PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import {
   collectErrors,
@@ -11,7 +10,9 @@ import {
   openOwnFolder,
   upload,
 } from "./app";
+import { violations } from "./axe";
 import { drawAndFinish, openRequests } from "./signing";
+import { test } from "./test";
 
 /**
  * Unterschriften anfordern im PDF-Editor (docs/pdf.md, „Signatures from others“): Personen eintragen,
@@ -124,6 +125,12 @@ test("the owner requests signatures, passes on the links, and gets the signed PD
   expect(resultId).not.toBe(fileId);
   const signed = new Uint8Array(await (await page.request.get(`/api/files/${resultId}/content`)).body());
   expect(await inksPerPage(signed)).toEqual([1, 1]);
+  // Nach jeder Unterschrift hat der Server signiert; die Ansicht prüft es beim Öffnen.
+  const notice = page.getByTestId("signature-notice");
+  await expect(notice).toContainText("Grund: Nach der Unterschrift von Clara Diehl", { timeout: 60_000 });
+  await expect(notice.getByText("Grund: Nach der Unterschrift von Dora Engel")).toContainText(
+    /Digital signiert von Schreibzeug am .* Signatur gültig \(selbst ausgestelltes Zertifikat/,
+  );
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });
 
@@ -176,25 +183,19 @@ test("cancelling a request ends its links", async ({ page, browser, baseURL }, t
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Link nicht gültig");
 });
 
-const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-const violations = async (page: Page) =>
-  (await new AxeBuilder({ page }).include("dialog").withTags(WCAG).analyze()).violations.map(
-    ({ id, nodes }) => `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`,
-  );
-
 for (const scheme of ["light", "dark"] as const) {
   test(`the dialog keeps to WCAG 2.2 AA as far as axe checks (${scheme})`, async ({ page }, testInfo) => {
     test.setTimeout(180_000);
     await page.emulateMedia({ colorScheme: scheme });
     await openPdf(page, testInfo, formular, "formular.pdf");
     await openRequests(page);
-    expect(await violations(page), "list").toEqual([]);
+    expect(await violations(page, "dialog"), "list").toEqual([]);
     await page.getByRole("button", { name: "Neuer Vorgang …" }).click();
     await page.getByRole("button", { name: "Feld hinzufügen" }).click();
-    expect(await violations(page), "form").toEqual([]);
+    expect(await violations(page, "dialog"), "form").toEqual([]);
     // Auf dem Handy: dieselbe Prüfung, mit Zielgröße der Knöpfe (2.5.8).
     await page.setViewportSize({ width: 390, height: 844 });
-    expect(await violations(page), "form on a phone").toEqual([]);
+    expect(await violations(page, "dialog"), "form on a phone").toEqual([]);
   });
 }
 
@@ -349,7 +350,7 @@ test("asks for signatures in order, the second person signs once the first has",
   await expect(dialog.getByRole("status").filter({ hasText: "Dora" })).toHaveText(
     "Dora Engel steht jetzt an Stelle 1.",
   );
-  expect(await violations(page), "form in order").toEqual([]);
+  expect(await violations(page, "dialog"), "form in order").toEqual([]);
   await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
 
   const request = dialog.getByTestId("signature-request");
@@ -419,4 +420,28 @@ test("does not freeze a version saved elsewhere, whose pages the owner does not 
     version: number;
   }>;
   expect(listed.map((request) => request.version)).not.toContain(newest);
+});
+
+test("once the request is there, the dialog says so while the list still loads", async ({
+  page,
+}, testInfo) => {
+  await openPdf(page, testInfo, formular, "formular.pdf");
+  const dialog = await openRequests(page);
+  await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+  await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+  await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+  await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/signature-requests", async (route) => {
+    if (route.request().method() === "GET") await held;
+    await route.continue();
+  });
+  await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+  await expect(dialog.getByRole("button", { name: "Neuer Vorgang …" })).toBeVisible();
+  // Kürzer als die 6 Sekunden, nach denen die Ansage abläuft.
+  await expect(dialog.getByTestId("signature-request-notice")).toContainText("angelegt", { timeout: 4_000 });
+  release();
 });

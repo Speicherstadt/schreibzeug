@@ -1,7 +1,15 @@
 import { INVITE_DAYS } from "@schreibzeug/files-api";
 import type { ShownPage } from "@schreibzeug/pdf-sign";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type FormEvent,
+  type SetStateAction,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { daysLabel } from "../files/invite-links";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
@@ -37,6 +45,9 @@ export type RequestFormProps = {
   onNotice: (text: string | null) => void;
 };
 
+/** Abstand beim Fokussieren: Sonst läge, was Tab erreicht, unter der festgehaltenen Fußzeile (WCAG 2.4.11). */
+const ABOVE_FOOTER = "flex flex-col gap-4 [&_:is(button,input)]:scroll-mb-64";
+
 /**
  * Wer unterschreiben soll und wo: je Person Name und Adresse, ihre Felder auf den Seiten (ein Klick
  * setzt eins für die gewählte Person), und wie lange die Links gelten. Was fehlt, steht an der
@@ -53,16 +64,12 @@ export const RequestForm = ({
 }: RequestFormProps) => {
   const [signers, setSigners] = useState<SignerDraft[]>([emptySigner()]);
   const [active, setActive] = useState(0);
-  const [page, setPage] = useState(0);
   const [days, setDays] = useState<Days>(7);
   const [ordered, setOrdered] = useState(false);
   // Mit einer Person gibt es keine Reihenfolge; kommt wieder eine dazu, ist der Schalter aus.
   if (ordered && signers.length < 2) setOrdered(false);
   const [tried, setTried] = useState(false);
   const id = useId();
-  const form = useRef<HTMLFormElement>(null);
-  const focusLater = useFocusLater();
-  const shown = pages[page];
   const problems = signers.map(problemOf);
   // Das Formular kommt nach „Neuer Vorgang …“: der Fokus auf den ersten Namen, nicht auf die Seite.
   // biome-ignore lint/correctness/useExhaustiveDependencies: Nur beim Öffnen des Formulars.
@@ -70,13 +77,6 @@ export const RequestForm = ({
     document.getElementById(`${id}-name-0`)?.focus();
   }, []);
 
-  const addField = (point: { x: number; y: number }) => {
-    if (!shown) return;
-    const field = fieldAt(page, point, shown.width / shown.height);
-    setSigners((all) =>
-      all.map((signer, at) => (at === active ? { ...signer, fields: [...signer.fields, field] } : signer)),
-    );
-  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setTried(true);
@@ -88,74 +88,111 @@ export const RequestForm = ({
   };
 
   return (
-    <form ref={form} className="flex flex-col gap-4" onSubmit={submit} noValidate>
+    <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
       <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.signature_request_form_intro()}</p>
-      <SignerRows
-        id={id}
-        signers={signers}
-        problems={tried ? problems : signers.map(() => null)}
-        active={active}
-        ordered={ordered}
-        onActive={setActive}
-        onChange={setSigners}
-        onNotice={onNotice}
-      />
-      {signers.length > 1 && (
-        <OrderChoice
+      <div className={ABOVE_FOOTER}>
+        <SignerRows
           id={id}
+          signers={signers}
+          problems={tried ? problems : signers.map(() => null)}
+          active={active}
           ordered={ordered}
-          onOrdered={(next) => {
-            setOrdered(next);
-            onNotice(null);
-          }}
+          onActive={setActive}
+          onChange={setSigners}
+          onNotice={onNotice}
         />
-      )}
-      <div className="flex flex-col gap-2">
-        <PageNavigation
-          id={id}
-          page={page}
-          pages={pages.length}
-          onPage={setPage}
-          onAddField={() =>
-            addField(
-              addedFieldPoint(
-                signers.flatMap((signer) => signer.fields).filter((field) => field.page === page).length,
-              ),
-            )
-          }
-        />
-        <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.signature_request_form_place_hint()}</p>
-        {shown && (
-          <FieldPage
-            image={imageOf(page)}
-            aspect={shown.width / shown.height}
-            page={page}
-            fields={placedOn(signers, page, nameOf)}
-            active={active}
-            onAdd={addField}
-            onMove={(placed, dx, dy) =>
-              setSigners((all) => changeField(all, placed, (f) => moveField(f, dx, dy)))
-            }
-            onRemove={(placed) => {
-              setSigners((all) => changeField(all, placed, () => null));
-              // Der Fokus auf das nächste Feld der Seite, sonst auf „Feld hinzufügen“.
-              focusLater(
-                () =>
-                  form.current?.querySelector<HTMLElement>("[data-testid=signature-field]") ??
-                  document.getElementById(`${id}-add-field`),
-              );
+        {signers.length > 1 && (
+          <OrderChoice
+            id={id}
+            ordered={ordered}
+            onOrdered={(next) => {
+              setOrdered(next);
+              onNotice(null);
             }}
           />
         )}
+        <FieldPlacing
+          id={id}
+          pages={pages}
+          imageOf={imageOf}
+          signers={signers}
+          active={active}
+          onSigners={setSigners}
+        />
       </div>
-      <FormFooter id={id} days={days} onDays={setDays} pending={pending} onCancel={onCancel} />
-      {failure && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {failure}
-        </p>
-      )}
+      <FormFooter
+        id={id}
+        days={days}
+        onDays={setDays}
+        pending={pending}
+        failure={failure}
+        onCancel={onCancel}
+      />
       <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.sign_page_level()}</p>
     </form>
+  );
+};
+
+type FieldPlacingProps = Pick<RequestFormProps, "pages" | "imageOf"> & {
+  id: string;
+  signers: SignerDraft[];
+  /** Für wen ein Klick auf die Seite ein Feld setzt. */
+  active: number;
+  onSigners: Dispatch<SetStateAction<SignerDraft[]>>;
+};
+
+/** Eine Seite des PDFs mit den Feldern aller Personen: setzen, ziehen, entfernen und weiterblättern. */
+const FieldPlacing = ({ id, pages, imageOf, signers, active, onSigners }: FieldPlacingProps) => {
+  const [page, setPage] = useState(0);
+  const place = useRef<HTMLDivElement>(null);
+  const focusLater = useFocusLater();
+  const shown = pages[page];
+  const addField = (point: { x: number; y: number }) => {
+    if (!shown) return;
+    const field = fieldAt(page, point, shown.width / shown.height);
+    onSigners((all) =>
+      all.map((signer, at) => (at === active ? { ...signer, fields: [...signer.fields, field] } : signer)),
+    );
+  };
+  return (
+    <div ref={place} className="flex flex-col gap-2">
+      <PageNavigation
+        id={id}
+        page={page}
+        pages={pages.length}
+        onPage={setPage}
+        onAddField={() =>
+          addField(
+            addedFieldPoint(
+              signers.flatMap((signer) => signer.fields).filter((field) => field.page === page).length,
+            ),
+          )
+        }
+      />
+      <p className="m-0 text-xs text-[var(--muted-foreground)]">{m.signature_request_form_place_hint()}</p>
+      {shown && (
+        <FieldPage
+          image={imageOf(page)}
+          aspect={shown.width / shown.height}
+          page={page}
+          fields={placedOn(signers, page, nameOf)}
+          active={active}
+          onAdd={addField}
+          onMove={(placed, dx, dy) =>
+            onSigners((all) => changeField(all, placed, (f) => moveField(f, dx, dy)))
+          }
+          onRemove={(placed) => {
+            onSigners((all) => changeField(all, placed, () => null));
+            // Der Fokus auf das nächste Feld der Seite, sonst auf „Feld hinzufügen“.
+            focusLater(
+              () =>
+                place.current?.querySelector<HTMLElement>("[data-testid=signature-field]") ??
+                document.getElementById(`${id}-add-field`),
+            );
+          }}
+        />
+      )}
+    </div>
   );
 };
 
@@ -201,6 +238,8 @@ type FormFooterProps = {
   days: Days;
   onDays: (days: Days) => void;
   pending: boolean;
+  /** Warum der Server ablehnte: über den Knöpfen, damit man es beim Absenden sieht. */
+  failure: string | null;
   onCancel: () => void;
 };
 
@@ -208,11 +247,16 @@ type FormFooterProps = {
  * Wie lange die Links gelten, Abbrechen und Absenden: am unteren Rand des Dialogs festgehalten, damit
  * man sie unter einer hohen Seite nicht erst suchen muss.
  */
-const FormFooter = ({ id, days, onDays, pending, onCancel }: FormFooterProps) => (
+const FormFooter = ({ id, days, onDays, pending, failure, onCancel }: FormFooterProps) => (
   <div
     data-testid="signature-request-footer"
-    className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--background)] px-5 py-3"
+    className="bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--background)] px-5 py-3 [@media(min-height:23rem)]:sticky"
   >
+    {failure && (
+      <p role="alert" className="m-0 w-full text-sm text-[var(--danger)]">
+        {failure}
+      </p>
+    )}
     <label htmlFor={`${id}-days`} className="text-sm">
       {m.signature_request_form_valid()}
     </label>
@@ -227,7 +271,7 @@ const FormFooter = ({ id, days, onDays, pending, onCancel }: FormFooterProps) =>
     <Button variant="ghost" onClick={onCancel}>
       {m.common_cancel()}
     </Button>
-    <Button type="submit" variant="primary" disabled={pending}>
+    <Button type="submit" variant="primary" busy={pending}>
       {m.signature_request_form_submit()}
     </Button>
   </div>

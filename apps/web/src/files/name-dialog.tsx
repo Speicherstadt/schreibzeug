@@ -1,9 +1,12 @@
 import { nodeNameSchema } from "@schreibzeug/files-api";
 import { useState } from "react";
-import { messageOf } from "../api/client";
+import { fieldProps, refusedInput, sendingFailed } from "../api/input-error";
+import { useInputError } from "../api/use-input-error";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
+import { useShown } from "../ui/use-shown";
 
 export type NameDialogProps = {
   open: boolean;
@@ -11,14 +14,17 @@ export type NameDialogProps = {
   label: string;
   initialName: string;
   confirm: string;
-  onSubmit: (name: string) => Promise<unknown>;
+  /** `isOpen`: ob der Dialog noch offen ist, wenn die Antwort kommt; nur dann darf sie die Seite wechseln. */
+  onSubmit: (name: string, isOpen: () => boolean) => Promise<unknown>;
+  /** Es scheiterte, als der Dialog schon zu war. */
+  onLateFailure?: (failure: unknown, name: string) => void;
   onClose: () => void;
 };
 
 /** Asks for a name, checks it like the server does, and shows the server's answer when it refuses. */
 export const NameDialog = (props: NameDialogProps) => (
   <Dialog open={props.open} title={props.title} onClose={props.onClose}>
-    <NameForm key={props.initialName} {...props} />
+    <NameForm {...props} />
   </Dialog>
 );
 
@@ -32,20 +38,23 @@ const selectBaseName = (input: HTMLInputElement) => {
   input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
 };
 
-const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialogProps) => {
+const NameForm = ({ label, initialName, confirm, onSubmit, onLateFailure, onClose }: NameDialogProps) => {
   const [name, setName] = useState(initialName);
-  const [error, setError] = useState<string | null>(null);
+  const { error, fail, clear } = useInputError();
   const [busy, setBusy] = useState(false);
+  const shown = useShown();
 
   const submit = async () => {
     const parsed = nodeNameSchema.safeParse(name);
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? m.name_dialog_invalid());
+    if (!parsed.success)
+      return fail(refusedInput(parsed.error.issues[0]?.message ?? m.name_dialog_invalid()));
     setBusy(true);
     try {
-      await onSubmit(parsed.data);
-      onClose();
+      await onSubmit(parsed.data, () => shown.current);
+      if (shown.current) onClose();
     } catch (failure) {
-      setError(messageOf(failure));
+      if (shown.current) fail(sendingFailed(failure));
+      else onLateFailure?.(failure, parsed.data);
     } finally {
       setBusy(false);
     }
@@ -61,33 +70,30 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onClose }: NameDialog
     >
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{label}</span>
-        <input
+        <Input
           onFocus={(event) => {
             const input = event.currentTarget;
             requestAnimationFrame(() => selectBaseName(input));
           }}
-          // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this name
           autoFocus
           value={name}
           onChange={(event) => {
             setName(event.target.value);
-            setError(null);
+            clear();
           }}
-          aria-invalid={error !== null}
-          aria-describedby={error ? "name-error" : undefined}
-          className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-red-500"
+          {...fieldProps(error, "name-error")}
         />
       </label>
       {error && (
-        <p id="name-error" role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
-          {error}
+        <p key={error.attempt} id="name-error" role="alert" className="m-0 text-sm text-[var(--danger)]">
+          {error.message}
         </p>
       )}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           {m.common_cancel()}
         </Button>
-        <Button variant="primary" type="submit" disabled={busy}>
+        <Button variant="primary" type="submit" busy={busy}>
           {confirm}
         </Button>
       </div>

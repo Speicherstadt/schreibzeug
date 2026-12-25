@@ -1,7 +1,5 @@
-import { type InputHTMLAttributes, type Ref, useId } from "react";
-
-const inputClass =
-  "h-9 max-sm:h-11 min-w-0 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 text-sm outline-none focus:border-[var(--foreground)] aria-invalid:border-red-500";
+import { type Ref, useId } from "react";
+import { Input, type InputProps } from "../ui/input";
 
 export type PasswordFieldProps = {
   label: string;
@@ -9,7 +7,7 @@ export type PasswordFieldProps = {
   /** Die Fehlermeldung, die zu diesem Feld gehört: Das Feld ist dann ungültig und verweist auf sie. */
   errorId?: string | undefined;
   ref?: Ref<HTMLInputElement>;
-} & InputHTMLAttributes<HTMLInputElement>;
+} & InputProps;
 
 /** Ein Passwortfeld mit Label darüber und Hinweis darunter. */
 export const PasswordField = ({ label, hint, errorId, ref, ...input }: PasswordFieldProps) => {
@@ -21,12 +19,11 @@ export const PasswordField = ({ label, hint, errorId, ref, ...input }: PasswordF
       <label htmlFor={id} className="font-medium">
         {label}
       </label>
-      <input
+      <Input
         ref={ref}
         id={id}
         type="password"
         required
-        className={inputClass}
         aria-invalid={errorId ? true : undefined}
         aria-describedby={describedBy || undefined}
         {...input}

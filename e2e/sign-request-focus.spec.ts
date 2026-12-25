@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
-import { collectErrors, denyClipboard, openDocument, openOwnFolder, upload } from "./app";
+import { expect, test } from "@playwright/test";
+import { collectErrors, denyClipboard, openDocument, openFileId, openOwnFolder, upload } from "./app";
+import { violations } from "./axe";
 import { openRequests } from "./signing";
 
 /**
@@ -67,14 +67,6 @@ test("keeps the focus in the dialog at every step, and says what happened", asyn
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
 });
 
-const violations = async (page: Page) =>
-  (
-    await new AxeBuilder({ page })
-      .include("dialog")
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze()
-  ).violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`);
-
 test("keeps sending in view, names what a copy button copies, and keeps a link with its button", async ({
   page,
 }, testInfo) => {
@@ -125,7 +117,7 @@ test("keeps sending in view, names what a copy button copies, and keeps a link w
   ).toBeLessThan(8);
   expect(errors).toEqual([]);
   await dialog.getByRole("button", { name: "Vorgang abbrechen …" }).click();
-  expect(await violations(page), "list with a request and the question").toEqual([]);
+  expect(await violations(page, "dialog"), "list with a request and the question").toEqual([]);
   await dialog.getByRole("button", { name: "Nein" }).click();
 
   // Am Handy: der Link und sein Knopf in einer Zeile.
@@ -135,7 +127,7 @@ test("keeps sending in view, names what a copy button copies, and keeps a link w
   expect(
     Math.abs((link?.y ?? 0) + (link?.height ?? 0) / 2 - ((copy?.y ?? 0) + (copy?.height ?? 0) / 2)),
   ).toBeLessThan(4);
-  expect(await violations(page), "list on a phone").toEqual([]);
+  expect(await violations(page, "dialog"), "list on a phone").toEqual([]);
 });
 
 test("puts the added field of a second person beside the first person's, not on it", async ({
@@ -204,3 +196,54 @@ test("in order, announces where a person went, numbers the list, and forgets the
   const people = dialog.getByTestId("signature-request").locator("ol");
   await expect(people.getByRole("listitem")).toHaveCount(2);
 });
+
+for (const width of [320, 360])
+  test(`at ${width} px a long refusal below the list covers nothing that Tab reaches`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, formular, "formular.pdf");
+    await openDocument(page, "formular.pdf", errors);
+    const file = `/api/files/${openFileId(page)}`;
+    const field = { page: 0, x: 0.55, y: 0.8, width: 0.35, height: 0.08 };
+    const signers = [{ name: "Clara Diehl", email: "clara@example.org", fields: [field] }];
+    for (let count = 0; count < 3; count += 1) {
+      const data = { version: 1, days: 7, signers };
+      expect((await page.request.post(`${file}/signature-requests`, { data })).status()).toBe(201);
+    }
+    // Ein anderes Programm speichert die Datei; der Server lehnt den neuen Vorgang deshalb ab.
+    const content = await (await page.request.get(`${file}/content`)).body();
+    expect((await page.request.put(`${file}/content`, { data: content })).ok()).toBe(true);
+    const dialog = await openRequests(page);
+    await dialog.getByRole("button", { name: "Neuer Vorgang …" }).click();
+    await dialog.getByLabel("Name von Person 1").fill("Clara Diehl");
+    await dialog.getByLabel("E-Mail-Adresse von Person 1").fill("clara@example.org");
+    await dialog.getByRole("button", { name: "Feld hinzufügen" }).click();
+    await page.setViewportSize({ width, height: 640 });
+    await dialog.getByRole("button", { name: "Unterschriften anfordern" }).click();
+    await expect(dialog.getByRole("alert")).toContainText(
+      "Die Datei wurde außerhalb des Editors gespeichert",
+    );
+    await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
+    await expect(dialog.getByTestId("signature-request")).toHaveCount(3);
+    await expect(dialog.getByRole("alert")).toBeVisible();
+
+    await dialog.evaluate((element) => element.scrollTo({ top: 0 }));
+    const reached: string[] = [];
+    const covered: string[] = [];
+    for (let step = 0; step < 18; step += 1) {
+      await page.keyboard.press("Tab");
+      const found = await dialog.evaluate((element) => {
+        const focused = document.activeElement;
+        const footer = element.querySelector("[data-testid=signature-requests-footer]");
+        if (!footer || !focused?.closest("[data-testid=signature-request]")) return null;
+        const hidden = focused.getBoundingClientRect().bottom - footer.getBoundingClientRect().top;
+        return { name: focused.getAttribute("aria-label") || focused.textContent || "", hidden };
+      });
+      if (found) reached.push(found.name);
+      if (found && found.hidden > 1) covered.push(`${found.name}: ${Math.round(found.hidden)} px`);
+    }
+    expect(reached.length).toBeGreaterThan(10);
+    expect(covered).toEqual([]);
+  });

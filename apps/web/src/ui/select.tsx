@@ -1,13 +1,18 @@
 import { ChevronDown } from "lucide-react";
 import type { SelectHTMLAttributes } from "react";
+import { FIELD, FIELD_TEXT } from "./input";
 
-/** The heights next to the fields around it: xs in the pivot panel, sm in the toolbar and e-invoice, md in forms. */
-type Height = "xs" | "sm" | "md";
+/**
+ * The heights next to what is around it: xs in the pivot panel, bar in the toolbars, sm and md beside an
+ * `Input` of that height, on a phone 44 px like it.
+ */
+type Height = "xs" | "bar" | "sm" | "md";
 
 const heights: Record<Height, { select: string; chevron: number }> = {
   xs: { select: "h-7 pr-6 pl-2 text-xs", chevron: 12 },
-  sm: { select: "h-8 pr-7 pl-2.5 text-sm", chevron: 14 },
-  md: { select: "h-9 pr-8 pl-2.5 text-sm", chevron: 14 },
+  bar: { select: "h-8 pr-7 pl-2.5 text-sm", chevron: 14 },
+  sm: { select: `h-11 sm:h-8 pr-7 pl-2.5 ${FIELD_TEXT}`, chevron: 14 },
+  md: { select: `h-11 sm:h-9 pr-8 pl-2.5 ${FIELD_TEXT}`, chevron: 14 },
 };
 
 export type SelectProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, "size"> & {
@@ -22,10 +27,7 @@ export type SelectProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, "size"> 
  */
 export const Select = ({ height = "md", className = "", ...props }: SelectProps) => (
   <span className={`relative inline-flex items-center ${className}`}>
-    <select
-      {...props}
-      className={`w-full min-w-0 appearance-none truncate rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] outline-none focus:border-[var(--foreground)] disabled:opacity-40 ${heights[height].select}`}
-    />
+    <select {...props} className={`w-full appearance-none truncate ${FIELD} ${heights[height].select}`} />
     <ChevronDown
       size={heights[height].chevron}
       aria-hidden

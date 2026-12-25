@@ -5,7 +5,13 @@ import {
   type TextViewMode,
 } from "@schreibzeug/text-editor";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { useDocumentFocus } from "../ui/return-focus";
 import { textEditorTexts } from "./engine-texts";
+import { moveRegion } from "./regions";
+import { useShortcuts } from "./use-shortcuts";
+
+/** Der Text steht in der Seite selbst: Seine Tasten kommen am Fenster an, kein Frame muss sie melden. */
+const NO_FRAME = { onShortcut: () => () => {} };
 
 const INITIAL_STATE: TextEditorState = {
   modified: false,
@@ -63,6 +69,16 @@ export const useTextEditor = (
   }, []);
 
   useEffect(() => editor?.setMode(mode), [editor, mode]);
+  useDocumentFocus(editor?.focus ?? null);
+  useShortcuts(
+    editor && NO_FRAME,
+    editor
+      ? {
+          nextRegion: () => moveRegion(document, 1, editor.focus),
+          previousRegion: () => moveRegion(document, -1, editor.focus),
+        }
+      : {},
+  );
 
   return { editor, state, text: current.text, revision: current.revision };
 };

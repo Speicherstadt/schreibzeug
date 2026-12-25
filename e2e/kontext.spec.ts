@@ -1,4 +1,6 @@
+import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { hold } from "./app";
 import { E2E_EMBEDDED_URL, E2E_KONTEXT_URL, kontextNameOf } from "./kontext";
 
 /**
@@ -73,13 +75,14 @@ test("shows itself in Kontext's frame, signed in without a question", async ({ p
   // Kontext shows the name, the account and the way out; the frame shows the files only.
   await expect(frame.getByText("Schreibzeug", { exact: true })).toHaveCount(0);
   await expect(frame.getByRole("button", { name: "Abmelden" })).toHaveCount(0);
-  await expect(frame.locator('button[aria-label="Konto"]')).toHaveCount(0);
+  await expect(frame.locator('button[aria-label$="Konto"]')).toHaveCount(0);
   await expect.poll(async () => (await received(page)).map((message) => message.type)).toContain("ready");
   expect(await received(page)).toContainEqual({ source: "schreibzeug", type: "route", path: "/" });
 
   // Kontext's theme, its back button and links, its sign-out.
   await tell(page, { type: "theme", theme: "dark" });
   await expect(frame.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(frame.locator("html")).toHaveCSS("color-scheme", "dark");
   await tell(page, { type: "navigate", path: "/recent" });
   await expect(frame.getByRole("heading", { name: "Zuletzt" })).toBeVisible();
   await expect
@@ -89,6 +92,157 @@ test("shows itself in Kontext's frame, signed in without a question", async ({ p
   await tell(page, { type: "logout" });
   await expect.poll(() => received(page)).toContainEqual({ source: "schreibzeug", type: "signed-out" });
   await expect(frame.getByRole("heading", { name: "Anmelden" })).toBeVisible();
+});
+
+test("a spreadsheet's formula bar follows Kontext's theme, not the device's", async ({ page }, testInfo) => {
+  // Ohne Playwrights Vorgabe: Eine emulierte Farbe gilt in jedem Frame, egal was der äußere sagt.
+  await page.emulateMedia({ colorScheme: null });
+  await signInAtKontext(page, emailFor(testInfo.title));
+  await page.goto(`${E2E_KONTEXT_URL}/host`);
+  const frame = page.frameLocator("iframe[title=Dokumente]");
+  await frame.getByRole("button", { name: "Neu", exact: true }).click();
+  await frame.getByRole("menuitem", { name: "Tabelle" }).click();
+  await frame.getByLabel("Name der Tabelle").fill("Theme");
+  await frame.getByRole("button", { name: "Anlegen und öffnen" }).click();
+  // Die Leiste liegt im Frame der Engine und kennt nur prefers-color-scheme; das folgt dort dem
+  // color-scheme des einbettenden Elements (CSS Color Adjustment 1, Editor's Draft, § 2.1 „Opting Into
+  // a Preferred Color Scheme“; in der veröffentlichten Fassung steht der Satz noch nicht).
+  const bar = frame.frameLocator('[data-testid="engine-frame"]').locator("#formula-bar");
+  await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  await tell(page, { type: "theme", theme: "light" });
+  await expect(bar).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await tell(page, { type: "theme", theme: "dark" });
+  await expect(bar).toHaveCSS("background-color", "rgb(9, 9, 11)");
+});
+
+test("a dialog that closes by itself leaves the focus in Kontext's page", async ({ page }, testInfo) => {
+  await signInAtKontext(page, emailFor(testInfo.title));
+  await page.goto(`${E2E_KONTEXT_URL}/host`);
+  await page.evaluate(() => {
+    const field = document.createElement("input");
+    field.setAttribute("aria-label", "Suche in Kontext");
+    document.body.prepend(field);
+  });
+  const field = page.getByLabel("Suche in Kontext");
+  const frame = page.frameLocator("iframe[title=Dokumente]");
+  await frame.getByRole("button", { name: "Neu", exact: true }).click();
+  await frame.getByRole("menuitem", { name: "Dokument", exact: true }).click();
+  await frame.getByLabel("Name des Dokuments").fill("Brief");
+  await frame.getByRole("button", { name: "Anlegen und öffnen", exact: true }).click();
+  await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+
+  // Der Dialog geht erst zu, wenn der Server geantwortet hat; so lange ist die Person schon woanders.
+  let answer = () => {};
+  const inKontext = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(/\/api\/files/, async (route) => {
+    if (route.request().method() === "POST") await inKontext;
+    await route.continue();
+  });
+  await frame.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+  await frame.getByRole("menuitem", { name: "Neues Dokument", exact: true }).click();
+  await frame.getByRole("button", { name: "Anlegen und öffnen", exact: true }).click();
+  await field.click();
+  answer();
+  await expect(frame.getByRole("dialog")).toHaveCount(0);
+  await page.keyboard.type("Rechnung");
+  await expect(field).toHaveValue("Rechnung");
+});
+
+for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
+  test(`a document that finishes loading leaves the focus in Kontext's page (${name})`, async ({
+    page,
+  }, testInfo) => {
+    await signInAtKontext(page, emailFor(testInfo.title));
+    await page.goto(`${E2E_KONTEXT_URL}/host`);
+    await page.evaluate(() => {
+      const field = document.createElement("input");
+      field.setAttribute("aria-label", "Suche in Kontext");
+      document.body.prepend(field);
+    });
+    const field = page.getByLabel("Suche in Kontext");
+    const frame = page.frameLocator("iframe[title=Dokumente]");
+    await frame.getByTestId("upload-input").setInputFiles(join(import.meta.dirname, "../test-files", name));
+    const arrive = await hold(page, "**/sdkjs/*/sdk-all.js*");
+    await frame.getByRole("link", { name, exact: true }).click();
+    await field.click();
+    await page.keyboard.type("Rech");
+    await arrive();
+    await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+      timeout: 90_000,
+    });
+    await page.waitForTimeout(1_000);
+    await page.keyboard.type("nung");
+    await expect(field).toHaveValue("Rechnung");
+    expect(await frame.getByTestId("editor-status").getAttribute("data-modified")).toBe("false");
+
+    // Ein Klick ins Dokument holt den Fokus wie immer.
+    const engine = frame.getByTestId("engine-frame");
+    await engine.click({ position: { x: 300, y: 200 } });
+    await expect(field).not.toBeFocused();
+    await expect(engine).toBeFocused();
+    await page.keyboard.type("x");
+    await expect(field).toHaveValue("Rechnung");
+  });
+}
+
+for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
+  test(`a document that finishes loading in a background tab has the focus on coming back (${name})`, async ({
+    page,
+    context,
+  }, testInfo) => {
+    await signInAtKontext(page, emailFor(testInfo.title));
+    await page.goto(`${E2E_KONTEXT_URL}/host`);
+    const frame = page.frameLocator("iframe[title=Dokumente]");
+    await frame.getByTestId("upload-input").setInputFiles(join(import.meta.dirname, "../test-files", name));
+    const arrive = await hold(page, "**/sdkjs/*/sdk-all.js*");
+    await frame.getByRole("link", { name, exact: true }).click();
+    const status = frame.getByTestId("editor-status");
+    await expect(status).toHaveAttribute("data-status", "loading");
+    // Playwright lässt sonst jede Seite glauben, sie sei vorn.
+    const devtools = await context.newCDPSession(page);
+    await devtools.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+    const other = await context.newPage();
+    await other.bringToFront();
+    await arrive();
+    await expect(status).toHaveAttribute("data-status", "ready", { timeout: 90_000 });
+    await other.waitForTimeout(1_000);
+    await page.bringToFront();
+    await expect(frame.getByTestId("engine-frame")).toBeFocused();
+  });
+}
+
+test("while a file is being saved, the last link clicked in Kontext counts", async ({ page }, testInfo) => {
+  // Eine langsame Verbindung zum Relay: So lange wartet das Speichern (editor-core send-pending.ts).
+  await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => void setTimeout(() => server.send(message), 300));
+    server.onMessage((message) => void setTimeout(() => socket.send(message), 300));
+  });
+  await signInAtKontext(page, emailFor(testInfo.title));
+  await page.goto(`${E2E_KONTEXT_URL}/host`);
+  const frame = page.frameLocator("iframe[title=Dokumente]");
+  await frame.getByRole("button", { name: "Neu", exact: true }).click();
+  await frame.getByRole("menuitem", { name: "Tabelle" }).click();
+  await frame.getByLabel("Name der Tabelle").fill("Haushalt");
+  await frame.getByRole("button", { name: "Anlegen und öffnen" }).click();
+  await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  await frame.getByTestId("engine-frame").click({ position: { x: 300, y: 200 } });
+  await page.keyboard.type("Miete");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Control+s");
+  await tell(page, { type: "navigate", path: "/recent" });
+  await page.waitForTimeout(300);
+  await tell(page, { type: "navigate", path: "/shared" });
+  const lastRoute = async () => (await received(page)).filter(({ type }) => type === "route").at(-1);
+  await expect.poll(lastRoute).toMatchObject({ path: "/shared" });
 });
 
 test("shows the sign-in page in the frame when nobody is signed in at Kontext", async ({ page }) => {

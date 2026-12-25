@@ -9,11 +9,10 @@ import {
   inviteSchema,
   mediaSchema,
   nodeSchema,
-  SESSION_SAVE_HEADER,
   type SessionSave,
   type ShareRole,
   searchResultSchema,
-  sessionSaveHeader,
+  sessionSaveHeaders,
   sharedNodeSchema,
   shareSchema,
   storageSchema,
@@ -21,13 +20,16 @@ import {
   versionSchema,
 } from "@schreibzeug/files-api";
 import {
+  type FetchQueryOptions,
   keepPreviousData,
   type QueryClient,
+  type QueryKey,
   queryOptions,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
 import { type ApiClient, expectBytes, expectJson, expectOk } from "./client";
+import { rememberLost, sentOnline } from "./lost";
 
 /** Query keys: everything about files sits under "files", so one invalidation refreshes every list. */
 export const fileKeys = {
@@ -109,6 +111,15 @@ export const fileQueries = (api: ApiClient) => ({
     }),
 });
 
+/** In den Papierkorb, zurück und endgültig weg. */
+const trashCommands = (api: ApiClient) => ({
+  trash: (id: string) => expectJson(api.nodes[":id"].trash.$post({ param: { id } }), nodeSchema),
+  /** Endgültig, nur aus dem Papierkorb. */
+  deleteForGood: (id: string) => expectOk(api.nodes[":id"].$delete({ param: { id } })),
+  emptyTrash: () => expectOk(api.trash.$delete()),
+  restore: (id: string) => expectJson(api.nodes[":id"].restore.$post({ param: { id } }), nodeSchema),
+});
+
 /** The writes. Each returns the node it touched; the lists are refreshed afterwards. */
 export const fileCommands = (api: ApiClient) => ({
   createFolder: (parentId: string | null, name: string) =>
@@ -141,8 +152,7 @@ export const fileCommands = (api: ApiClient) => ({
     ),
   update: (id: string, update: UpdateNode) =>
     expectJson(api.nodes[":id"].$patch({ param: { id }, json: update }), nodeSchema),
-  trash: (id: string) => expectJson(api.nodes[":id"].trash.$post({ param: { id } }), nodeSchema),
-  restore: (id: string) => expectJson(api.nodes[":id"].restore.$post({ param: { id } }), nodeSchema),
+  ...trashCommands(api),
   content: (id: string, version?: number) =>
     expectBytes(
       api.files[":id"].content.$get({ param: { id }, query: version ? { version: String(version) } : {} }),
@@ -183,7 +193,7 @@ export const fileCommands = (api: ApiClient) => ({
             body: bytes as BodyInit,
             headers: {
               "content-type": "application/octet-stream",
-              ...(session ? { [SESSION_SAVE_HEADER]: sessionSaveHeader(session) } : {}),
+              ...(session ? sessionSaveHeaders(session) : {}),
             },
           },
         },
@@ -219,14 +229,42 @@ export const fileCommands = (api: ApiClient) => ({
 
 export type FileCommands = ReturnType<typeof fileCommands>;
 
+/**
+ * Fragt jetzt ab, was der Server sagt, mitten in einem Ablauf, der danach etwas sendet. Ohne Netz scheitert das
+ * gleich: `fetchQuery` allein wartete, gäbe auch eine schon wartende Abfrage nur weiter (query-core, query.ts,
+ * `fetch`), und der Ablauf liefe von selbst weiter, sobald das Netz wieder da ist.
+ */
+export async function askNow<T, K extends QueryKey>(
+  queryClient: QueryClient,
+  options: FetchQueryOptions<T, Error, T, K>,
+): Promise<T> {
+  await queryClient.cancelQueries({ queryKey: options.queryKey, exact: true });
+  return queryClient.fetchQuery({ ...options, staleTime: 0, networkMode: "always" });
+}
+
 export const refreshFiles = (queryClient: QueryClient) =>
   queryClient.invalidateQueries({ queryKey: fileKeys.all });
 
-/** A write that refreshes every file list when it has gone through. */
-export const useFileMutation = <A extends unknown[]>(run: (...args: A) => Promise<FileNode>) => {
+/**
+ * A write that refreshes every file list when it has gone through. It counts as under way until the lists are
+ * new, so no button of a row that is about to go works twice; `waitForLists: false` where a dialog closes with the answer.
+ */
+export const useFileMutation = <A extends unknown[], T = FileNode>(
+  run: (...args: A) => Promise<T>,
+  { waitForLists = true }: { waitForLists?: boolean } = {},
+) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (args: A) => run(...args),
-    onSettled: () => refreshFiles(queryClient),
+    onMutate: sentOnline,
+    onSuccess: () => {
+      const refreshed = refreshFiles(queryClient);
+      return waitForLists ? refreshed : undefined;
+    },
+    // Nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Listen (7 s).
+    onError: (error, _args, sent) => {
+      rememberLost(error, sent);
+      void refreshFiles(queryClient);
+    },
   });
 };

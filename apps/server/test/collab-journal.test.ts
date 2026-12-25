@@ -32,7 +32,7 @@ describe("das Protokoll einer Sitzung nach einem Neustart", () => {
     const ben = await s.join(file, BEN);
     expect(ben.messages[0]).toEqual({ type: "schreibzeug:session", baseVersion: 5, key: anna.key });
     expect(last(ben.messages, "authChanges")?.changes).toEqual(before);
-    expect(last(ben.messages, "schreibzeug:saved")).toEqual({ type: "schreibzeug:saved", index: 0 });
+    expect(last(ben.messages, "schreibzeug:saved")).toMatchObject({ index: 0, length: 3 });
   });
 
   it("stellt die Sitzung eines Editors wieder her, statt mit 4004 zu antworten", async () => {
@@ -91,8 +91,10 @@ describe("das Protokoll einer Sitzung nach einem Neustart", () => {
     s.hub.stored(file, 7, own);
     expect(s.hub.session(file)?.savedIndex).toBe(2);
 
-    // Auch das übersteht einen Neustart: Nichts ist mehr offen, die Sitzung endet beim Start.
+    // Auch das übersteht einen Neustart: Nichts ist mehr offen, die Sitzung endet nach der Wartezeit.
     s.restart();
+    expect(s.hub.session(file)?.savedIndex).toBe(2);
+    s.fire();
     expect(s.hub.session(file)).toBeUndefined();
     expect(s.hub.begin(file, { baseVersion: 5, index: 2, key: tab2.key })).toBe(false);
   });
@@ -126,7 +128,7 @@ describe("aufräumen", () => {
     expect(s.rows("collab_changes", file)).toBe(0);
   });
 
-  it("endet beim Start, wenn eine gespeicherte Version das ganze Protokoll hält", async () => {
+  it("endet nach einem Neustart mit der Wartezeit, wenn eine gespeicherte Version das ganze Protokoll hält", async () => {
     const file = s.addFile();
     const anna = await s.join(file, ANNA);
     s.hub.message(anna.id, change(["a1"]));
@@ -134,6 +136,7 @@ describe("aufräumen", () => {
     s.hub.stored(file, 6, { baseVersion: 5, index: 1, key: anna.key });
 
     s.restart();
+    s.fire();
     expect(s.hub.session(file)).toBeUndefined();
     expect(s.rows("collab_changes", file)).toBe(0);
   });
@@ -216,8 +219,10 @@ describe("geerbte Kennungen nach einem Neustart", () => {
     s.hub.begin(file, { baseVersion: 6, index: 1, key: ben.key });
     s.hub.stored(file, 7, { baseVersion: 6, index: 1, key: ben.key });
 
-    // Der Server startet neu. Annas Kopie ist Version 6 ohne b1: Sie darf nicht in Version 7 zurück.
+    // Der Server startet neu, und die Sitzung endet nach ihrer Wartezeit. Annas Kopie ist Version 6
+    // ohne b1: Sie darf nicht in Version 7 zurück.
     s.restart();
+    s.fire();
     s.setAccess(() => ({ version: 7, role: "edit" }));
     const back = await s.comeBack(file, ANNA, anna.id);
     expect(last(back.messages, "auth")).toBeUndefined();
@@ -254,8 +259,9 @@ describe("wessen Kopie nach einem Neustart ganz ist", () => {
     s.hub.begin(file, { baseVersion: 5, index: 2, key: ben.key });
     s.hub.stored(file, 6, { baseVersion: 5, index: 2, key: ben.key });
 
-    // Beim Start endet die Sitzung; Annas Kopie hat b1 nicht, Bens schon.
+    // Nach der Wartezeit endet die Sitzung; Annas Kopie hat b1 nicht, Bens schon.
     s.restart();
+    s.fire();
     s.setAccess(() => ({ version: 6, role: "edit" }));
     const annaBack = await s.comeBack(file, ANNA, anna.id);
     expect(last(annaBack.messages, "error")).toMatchObject({ code: 4004 });

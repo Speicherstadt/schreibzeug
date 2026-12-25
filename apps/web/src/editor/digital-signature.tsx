@@ -4,12 +4,10 @@ import { type FormEvent, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { Input } from "../ui/input";
 
 /** The signing code (node-forge) loads when someone signs or a PDF has signatures, not with the app. */
 export const loadPdfSign = () => import("@schreibzeug/pdf-sign");
-
-const inputClass =
-  "h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm outline-none focus:border-[var(--foreground)]";
 
 const dateTime = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" });
 
@@ -70,8 +68,7 @@ const SigningForm = ({ onClose, onSign }: Omit<DigitalSignatureDialogProps, "ope
       </label>
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{m.digital_signature_password()}</span>
-        <input
-          className={inputClass}
+        <Input
           type="password"
           autoComplete="off"
           value={password}
@@ -80,8 +77,7 @@ const SigningForm = ({ onClose, onSign }: Omit<DigitalSignatureDialogProps, "ope
       </label>
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{m.digital_signature_reason()}</span>
-        <input
-          className={inputClass}
+        <Input
           value={reason}
           placeholder={m.digital_signature_reason_placeholder()}
           onChange={(event) => setReason(event.target.value)}
@@ -89,14 +85,10 @@ const SigningForm = ({ onClose, onSign }: Omit<DigitalSignatureDialogProps, "ope
       </label>
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{m.digital_signature_location()}</span>
-        <input
-          className={inputClass}
-          value={location}
-          onChange={(event) => setLocation(event.target.value)}
-        />
+        <Input value={location} onChange={(event) => setLocation(event.target.value)} />
       </label>
       {failure && (
-        <p role="alert" className="m-0 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}
         </p>
       )}
@@ -104,7 +96,7 @@ const SigningForm = ({ onClose, onSign }: Omit<DigitalSignatureDialogProps, "ope
         <Button variant="ghost" type="button" onClick={onClose}>
           {m.common_cancel()}
         </Button>
-        <Button variant="primary" type="submit" disabled={!file || busy}>
+        <Button variant="primary" type="submit" disabled={!file} busy={busy}>
           {busy ? m.digital_signature_signing() : m.digital_signature_sign()}
         </Button>
       </div>
@@ -147,16 +139,13 @@ export const SignatureNotice = ({ checks, modified }: SignatureNoticeProps) => {
         const { ok, text } = describeSignature(check);
         const Icon = ok ? ShieldCheck : ShieldAlert;
         return (
-          <p
-            key={text}
-            className={`m-0 flex items-center gap-2 ${ok ? "" : "text-red-600 dark:text-red-400"}`}
-          >
+          <p key={text} className={`m-0 flex items-center gap-2 ${ok ? "" : "text-[var(--danger)]"}`}>
             <Icon size={14} />
             {text}
           </p>
         );
       })}
-      {modified && <p className="m-0 text-red-600 dark:text-red-400">{m.digital_signature_modified()}</p>}
+      {modified && <p className="m-0 text-[var(--danger)]">{m.digital_signature_modified()}</p>}
     </div>
   );
 };

@@ -57,9 +57,7 @@ export const CopyButton = ({
       <span
         role="status"
         className={
-          announcement?.failed
-            ? "order-last w-0 min-w-full text-xs text-red-600 dark:text-red-400"
-            : "sr-only"
+          announcement?.failed ? "order-last w-0 min-w-full text-xs text-[var(--danger)]" : "sr-only"
         }
       >
         {/* A new element for every message, so the same text twice is heard twice. */}

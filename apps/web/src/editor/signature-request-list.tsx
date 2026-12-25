@@ -6,6 +6,7 @@ import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
+import { Input } from "../ui/input";
 import { useFocusLater } from "../ui/use-focus-later";
 import { turnOf } from "./signature-fields";
 
@@ -88,14 +89,7 @@ const RequestItem = ({ request, cancelling, downloading, onCancel, onDownload }:
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <RequestState request={request} />
         <span className="flex-1" />
-        {/* Nicht `disabled` beim Laden: sonst fiele der Fokus auf die Seite. */}
-        <Button
-          variant="ghost"
-          aria-disabled={busy || undefined}
-          onClick={() => {
-            if (!busy) onDownload(request);
-          }}
-        >
+        <Button variant="ghost" busy={busy} onClick={() => onDownload(request)}>
           {busy ? m.signature_request_list_downloading() : m.signature_request_list_download()}
         </Button>
         {open && !confirming && (
@@ -210,14 +204,7 @@ const ConfirmCancel = ({
       <Button ref={no} variant="ghost" onClick={onNo}>
         {m.signature_request_list_confirm_no()}
       </Button>
-      <Button
-        variant="outline"
-        className="text-red-700 dark:text-red-400"
-        aria-disabled={pending || undefined}
-        onClick={() => {
-          if (!pending) onYes();
-        }}
-      >
+      <Button variant="outline" className="text-[var(--danger)]" busy={pending} onClick={onYes}>
         {m.signature_request_list_confirm_yes()}
       </Button>
     </div>
@@ -275,12 +262,13 @@ const SignerItem = ({
       {pending && (
         <span className="flex min-w-0 flex-col gap-1 sm:ml-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
           <span className="flex min-w-0 flex-wrap items-center gap-1">
-            <input
+            <Input
               readOnly
               value={signUrl(signer.token)}
               aria-label={m.signature_request_list_link({ name: signer.name })}
               data-sign-link={signer.token}
-              className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 font-mono text-xs sm:w-56 sm:flex-none"
+              height="sm"
+              className="flex-1 sm:w-56 sm:flex-none"
               onFocus={(event) => event.currentTarget.select()}
             />
             <CopyButton
