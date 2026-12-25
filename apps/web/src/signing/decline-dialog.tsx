@@ -67,7 +67,7 @@ const DeclineForm = ({
         <Button type="button" variant="ghost" onClick={onClose}>
           {m.common_cancel()}
         </Button>
-        <Button type="submit" variant="primary" disabled={pending}>
+        <Button type="submit" variant="primary" busy={pending}>
           {m.decline_dialog_confirm()}
         </Button>
       </div>

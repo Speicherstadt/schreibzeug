@@ -94,7 +94,7 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onLateFailure, onClos
         <Button variant="outline" onClick={onClose}>
           {m.common_cancel()}
         </Button>
-        <Button variant="primary" type="submit" disabled={busy}>
+        <Button variant="primary" type="submit" busy={busy}>
           {confirm}
         </Button>
       </div>
