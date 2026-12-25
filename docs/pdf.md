@@ -501,14 +501,12 @@ be removed; the toolbar says so.
 The editor looks up a font for every new character and loads it while you type. Until it is there,
 a form field accepts no keys (`pdf/src/document.js` `getTextController` →
 `checkFieldFont`), so with fast typing the second key got lost. When a PDF
-opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
-English texts and loads them, as the first key would. For a line break the engine
+opens, `preloadTypingFonts` therefore loads the fonts for the characters of German and English texts. For a line break the engine
 looked for a font as well and loaded a Korean one of 9 MB, so `skipFontsForControlCharacters` has it look for none.
 Tab jumps to the next field.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
-run; so a field that another program formats by script shows its raw value; the
-scripts are kept in the saved PDF
+run, so a field formatted by script shows its raw value; the saved PDF keeps the scripts
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
 
 ## Copying and pasting { #copying }
@@ -521,16 +519,16 @@ scripts are kept in the saved PDF
 - **A password field** gives nothing, as in a browser, and cutting leaves its text alone.
 - **Marks on the text** (highlight, underline, strikeout, an area to black out that is not applied yet) are not
   copied or cut, nor is anything selected together with one; the engine stops with an error there.
-- **After any other error** the engine's history is switched back to what it was. The engine copies with its
-  history off, and an error left it off: what was written next was neither saved nor sent to the others.
+- **After any other error** the engine's history is restored. The engine copies with it off, and an error left it
+  off: what was written next was neither saved nor sent to the others.
 
-A form field and a text box take text only, but the engine sends what is pasted through paragraphs, as on a page: it
-joins lines without anything between them (`pdf/src/document.js` `InsertContent`), and HTML with several paragraphs is
-lost. `packages/editor-core/src/pdf-paste.ts` therefore wraps `asc_PasteData` and enters the plain text the way the
-engine enters typed text:
+A form field and a text box take text only, but the engine pastes it as paragraphs: it joins lines without
+anything between them (`pdf/src/document.js` `InsertContent`) and mostly loses HTML with several paragraphs.
+`packages/editor-core/src/pdf-paste.ts` therefore wraps `asc_PasteData` and enters the plain text like typed text:
 
-- **In a multi-line field** line breaks stay. If the lines do not fit into a field without scrolling, they go into one.
-- **In a single-line field and a text box** each becomes a space; in a text box the engine turns them into spaces itself.
+- **In a multi-line field** line breaks stay, unless the lines do not fit into a field without scrolling: then
+  each becomes a space.
+- **In a single-line field and a text box** the engine turns each into a space.
 - **While fonts load** the engine takes no keys, so Tab cannot send the text into the next field.
 
 ## Together { #together }
