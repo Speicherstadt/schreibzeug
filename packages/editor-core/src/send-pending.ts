@@ -1,6 +1,6 @@
 /**
- * Vor dem Speichern sendet die Engine, was das Relay noch nicht hat; von selbst täte sie es erst nach ein
- * bis zwei Sekunden (word/api.js _autoSaveInner). Sonst enthielte die Version Änderungen, die das Protokoll
+ * Vor dem Speichern sendet die Engine, was das Relay noch nicht hat; bearbeitet jemand allein, täte sie es
+ * von selbst erst nach ein bis zwei Sekunden (word/api.js _autoSaveInner). Sonst enthielte die Version Änderungen, die das Protokoll
  * noch nicht zählt, und es gälte gleich darauf wieder als weiter als sie: Alles würde ein zweites Mal
  * gespeichert.
  */

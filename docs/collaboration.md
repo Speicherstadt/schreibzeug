@@ -265,11 +265,12 @@ a version, so a session leaves several versions behind.
 
 Before it takes the copy, a save lets the engine send what the relay does not have yet
 (`packages/editor-core/src/send-pending.ts`, with `asc_Save(true)` like the engine's own autosave) and
-waits for the `unSaveLock`. On its own the engine sends only one to two seconds after the last key; the
-version would then hold changes the log does not count yet, and the same content would be saved
-again right after. A PDF field being typed into is taken over first, as saving does anyway. The save
-does not wait if the connection is lost, if the engine cannot send right now (a dialog is open), or
-while someone is typing into a cell, which sending would close.
+waits for the `unSaveLock`. While someone edits alone, the engine on its own sends only one to two
+seconds after the last key; a version saved before that would hold changes the log does not count
+yet, and the same content would be saved again right after. A PDF field being typed into is taken over
+first, as saving does anyway. The save does not wait if the connection is lost, if the engine cannot
+send right now (`_saveCheck`: a slide show is running, say, or a shape is being dragged in a
+spreadsheet), or while someone is typing into a cell, which sending would close.
 
 What others change meanwhile is in the log before the engine has applied it. So the save also waits
 until it has (`_haveOtherChanges`), and then names in `x-schreibzeug-session-save` only the changes its
@@ -309,11 +310,12 @@ An editor loaded before the relay counted cuts sends no `cuts` and skips a messa
 count by their length, and until it is reloaded, it may save again and again after an undo, or in a
 spreadsheet not at all.
 
-If a save could not wait for the engine to send ([Saving](#saving)) and someone undoes the change
-before it does, the engine sends nothing and the relay never hears of it, while the newest version
-still holds the text. So a copy notes where the log stood if it was ahead of it (`unsentAt` in
-`session-progress.ts`); if the engine then has nothing to send and the log has not moved, the document
-counts as changed and is saved again.
+A copy can still hold changes the engine has not sent: the save could not wait for it
+([Saving](#saving)), or someone kept typing meanwhile. If they are undone before it sends them, the
+engine sends nothing and the relay never hears of it, while the newest version still holds the text.
+So a copy notes where the log stood if it was ahead of it (`unsentAt` in `session-progress.ts`); if the
+engine then has nothing to send and the log has not moved, the document counts as changed and is
+saved again.
 
 One case is open: whoever joins in the second between an undo and the engine sending it gets the log
 with the change in it and keeps it in their copy, because the relay does not make them wait
@@ -370,8 +372,11 @@ while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 restart,
 `packages/editor-core/test` the channel, the socket stand-in and the counting of saves.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as
-much typed again, with a redo, before the engine has sent the change, while a save is running and
-with two people.
+much typed again, with a redo, right after saving by hand, while a save is running and with two
+people.
+`e2e/save-once.spec.ts` counts the versions after a job of the assistant and after typing and saving
+at once, and checks that nothing is lost when someone keeps typing, the relay does not answer, or
+someone else's change arrives during the save or while a cell is open.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
 editing; a change is saved without anyone pressing “Save”; two people fill

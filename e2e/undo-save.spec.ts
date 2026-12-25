@@ -197,12 +197,10 @@ for (const editor of [word, sheet, slides, pdf]) {
 }
 
 for (const editor of [word, sheet, pdf]) {
-  test(`${editor.name}, Rückgängig gleich nach dem Speichern, bevor die Engine gesendet hat`, async ({
-    page,
-  }, testInfo) => {
+  test(`${editor.name}, Rückgängig gleich nach dem Speichern von Hand`, async ({ page }, testInfo) => {
     const { fileId, has } = await typed(editor, page, testInfo);
-    // Die Engine sendet erst eine Sekunde nach der letzten Taste (sdkjs common/apiBase.js
-    // intervalWaitAutoSave). Ist sie auf einem langsamen Rechner schneller, greift der Fall darüber.
+    // Das Speichern lässt die Engine zuerst senden (editor-core send-pending.ts), das Rückgängig kürzt
+    // also das Protokoll. Den Fall ohne Senden prüft editor-core word.test.ts.
     const stored = page.waitForResponse((response) => response.request().method() === "PUT");
     await button(page, "Speichern");
     await stored;

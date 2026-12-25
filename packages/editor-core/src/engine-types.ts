@@ -290,7 +290,7 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   readonly canSave: boolean;
   /**
    * common/apiBase.js: sends the changes to the relay, as the engine's own autosave does; false when
-   * it cannot right now (it is sending already, a dialog is open).
+   * it cannot right now (it is sending already; `_saveCheck`, say during a slide show).
    */
   asc_Save(isAutoSave: boolean): boolean;
   /** common/apiBase.js: whether changes from others have arrived that the engine has yet to apply. */

@@ -107,7 +107,7 @@ describe("sendPending", () => {
 
   it("wartet nicht auf eine Engine, die gerade nicht senden kann", async () => {
     const { api, start } = setup();
-    api.refuses = true; // ein Dialog ist offen, eine Form wird gezogen (_saveCheck)
+    api.refuses = true; // etwa in einer Bildschirmpräsentation (_saveCheck)
     const sending = start();
     await settle();
     expect(sending.done).toBe(true);
