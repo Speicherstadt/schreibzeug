@@ -99,7 +99,10 @@ export const thinAfterSave =
     return result;
   };
 
-/** Ob es eine Version noch gibt: Die Ausdünnung kann die löschen, an der eine Sitzung begann (#142). */
+/**
+ * Ob es eine Version noch gibt: Die, an der eine Sitzung begann, kann fehlen, wenn die Ausdünnung die
+ * Sitzung nicht kannte (docs/collaboration.md, „Restarting the server“).
+ */
 export const hasVersion =
   (db: Queryable) =>
   (fileId: string, number: number): boolean =>

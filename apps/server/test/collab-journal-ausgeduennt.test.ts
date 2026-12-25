@@ -31,17 +31,22 @@ const startHub = () => {
   });
 };
 
+/**
+ * Ob die Ausdünnung die offene Sitzung kennt. Nein: So dünnte der Server aus, bevor er ihre Basisversion stehen
+ * ließ, und so ist es, wenn sie beim Start nicht ins Budget passte (limits.ts `LOAD_BUDGET`).
+ */
+let isKnown = false;
+
 /** Das Relay der Routen: immer der Hub nach dem letzten Neustart. */
 const relay = {
   begin: (...args: Parameters<Hub["begin"]>) => hub.begin(...args),
   stored: (...args: Parameters<Hub["stored"]>) => hub.stored(...args),
   abandon: (...args: Parameters<Hub["abandon"]>) => hub.abandon(...args),
-  // Die Ausdünnung kennt die Sitzung hier nicht: So dünnte der Server aus, bevor er ihre Basisversion
-  // stehen ließ, und so ist es, wenn sie beim Start nicht ins Budget passte (limits.ts `LOAD_BUDGET`).
-  session: () => undefined,
+  session: (id: string) => (isKnown ? hub.session(id) : undefined),
 } as Hub;
 
 beforeEach(async () => {
+  isKnown = false;
   server = await startServer({ collab: { hub: relay, upgradeWebSocket } });
   startHub();
   cookie = await server.signUp("Anna");
@@ -102,4 +107,22 @@ describe("ein Neustart, nachdem die Ausdünnung die Basisversion der Sitzung gel
     expect(last(back.messages, "auth")).toMatchObject({ result: 1 });
     expect(hub.session(id)?.changes).toHaveLength(4);
   });
+});
+
+it("die Basisversion bleibt nach einem Neustart, solange die Sitzung auf ihre Editoren wartet", async () => {
+  isKnown = true;
+  const { id, tab } = await thinnedSession();
+  startHub();
+  const versionsLeft = () =>
+    server.db
+      .select()
+      .from(versions)
+      .where(eq(versions.fileId, id))
+      .all()
+      .map(({ number }) => number);
+  expect(versionsLeft()).toEqual([1, 3, 4]);
+  // Von außen gespeichert, während niemand da ist: Auch das dünnt aus.
+  expect((await call(`/api/files/${id}/content`, { method: "PUT", body: "v5" })).status).toBe(200);
+  expect(hub.session(id)?.key).toBe(tab.key);
+  expect(versionsLeft()).toEqual([1, 3, 4, 5]);
 });
