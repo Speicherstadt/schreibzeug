@@ -1,4 +1,4 @@
-import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, type Request, test, type WebSocketRoute } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import {
   chooseImage,
@@ -189,10 +189,10 @@ for (const stored of [true, false])
       await page.evaluate(() => history.back());
       await page.waitForTimeout(200);
     }
-    const answered = page.waitForEvent(
-      stored ? "requestfinished" : "requestfailed",
-      (request) => request.method() === "PUT" && request.url().endsWith("/content"),
-    );
+    const isSave = (request: Request) => request.method() === "PUT" && request.url().endsWith("/content");
+    const answered = stored
+      ? page.waitForEvent("requestfinished", isSave)
+      : page.waitForEvent("requestfailed", isSave);
     go();
     await answered;
     await expect(frame(page)).toHaveCount(stored ? 0 : 1);

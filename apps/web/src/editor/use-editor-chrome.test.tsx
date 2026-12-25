@@ -7,7 +7,7 @@ import { type ChromeSource, useEditorChrome } from "./use-editor-chrome";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Das Warten beim Verlassen braucht einen Router; es hat eigene Tests (use-stay-while-pasting.test.tsx).
-vi.mock("./use-stay-while-pasting", () => ({ useStayWhilePasting: () => {} }));
+vi.mock("./use-stay-while-pasting", () => ({ useStayWhilePasting: () => false }));
 
 const host = document.createElement("div");
 let root: Root;

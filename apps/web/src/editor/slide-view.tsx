@@ -101,6 +101,7 @@ export const SlideView = ({
         shortcuts={SLIDE_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
         notice={chrome.notice}
+        leaving={chrome.leaving}
         actions={
           <>
             {comments.button}

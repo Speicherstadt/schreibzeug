@@ -714,12 +714,14 @@ and the lock ends. The editor says why images are missing (`onImagesMissing`,
 Until then nothing pasted is in the document, and the engine takes no input. `src/pasting.ts` keeps this time
 in the store as `document.pasting`, until the engine has put everything in place:
 
-- After a moment the header says that images are being inserted (`apps/web/src/editor/pasting-notice.tsx`).
+- After a moment the header says that images are being inserted and typing has to wait
+  (`apps/web/src/editor/pasting-notice.tsx`).
 - Content dropped meanwhile is refused. The engine checks for a running action on Ctrl+V only, but keeps one
   paste at a time (`word/api.js` `pre_Paste`), so the first would be lost and its lock would never end.
 - “Insert → Image…” waits, because `AddImageUrl` does nothing during an action, without saying so.
-- Leaving the editor within the app waits as well, then saves
-  (`apps/web/src/editor/use-stay-while-pasting.ts`); closing the tab warns.
+- Leaving the editor within the app waits as well, says so, then saves
+  (`apps/web/src/editor/use-stay-while-pasting.ts`). If saving fails, the editor stays open and says why; the next
+  attempt leaves without saving. Closing the tab warns.
 - When the connection is lost, the spreadsheet editor would drop the whole paste, text included
   (`cell/view/WorksheetView.js` `setSelectionInfo`). So its paste waits for the connection, for up to another
   30 seconds; after that the editor says that nothing was pasted.

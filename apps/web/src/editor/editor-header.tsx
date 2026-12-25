@@ -56,6 +56,8 @@ export type EditorHeaderProps = {
   screenReader?: ScreenReaderSwitch | null;
   /** A short message for the person, e.g. when the browser refused the clipboard. */
   notice?: string | null;
+  /** Jemand will gehen und wartet auf ein Einfügen (use-stay-while-pasting.ts). */
+  leaving?: boolean;
   /** Buttons of this editor before the shared ones (e.g. the comments toggle). */
   actions?: ReactNode;
   /** The editor's toolbar, under the title row. */
@@ -147,6 +149,7 @@ export const EditorHeader = ({
   shortcuts,
   screenReader = null,
   notice,
+  leaving = false,
   actions,
   toolbar,
 }: EditorHeaderProps) => {
@@ -219,7 +222,7 @@ export const EditorHeader = ({
       )}
       <Failure>{renameError}</Failure>
       <Failure>{file.failure}</Failure>
-      <PastingNotice pasting={document.pasting} />
+      <PastingNotice pasting={document.pasting} leaving={leaving} />
       {notice && (
         <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
           {notice}

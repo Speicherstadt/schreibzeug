@@ -180,6 +180,7 @@ export const PdfView = ({
         menus={readOnly ? [] : pdfMenus(context)}
         shortcuts={PDF_SHORTCUTS}
         notice={chrome.notice}
+        leaving={chrome.leaving}
         actions={comments.button}
         toolbar={
           <PdfToolbar

@@ -55,7 +55,7 @@ export const useEditorChrome = (
   const pdf = usePdf(editor, name, notify);
   const insertImage = useInsertImage(editor, readOnly, notify);
   useMissingImages(editor, notify);
-  useStayWhilePasting(editor?.store ?? null, save);
+  const leaving = useStayWhilePasting(editor?.store ?? null, save);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; area: ContextMenuArea } | null>(null);
 
   useDocumentFocus(editor?.focus ?? null);
@@ -80,6 +80,7 @@ export const useEditorChrome = (
 
   return {
     notice,
+    leaving,
     notify,
     searchBar,
     pdf,

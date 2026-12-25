@@ -156,6 +156,7 @@ export const SheetView = ({
         shortcuts={SHEET_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
         notice={chrome.notice}
+        leaving={chrome.leaving}
         actions={comments.button}
         toolbar={
           <SheetToolbar
