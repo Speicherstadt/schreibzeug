@@ -87,3 +87,50 @@ test("text without a key of its own gets into the cell clicked after the formula
   await goTo(page, "B2");
   await expect(formulaBar(page)).toHaveValue("Ort 野");
 });
+
+/** In B3 steht `text`; 野ab und Enter für B2 warten auf die Schrift, und der Cursor steht noch dort. */
+const waitAbove = async (page: Page, testInfo: TestInfo, text: string) => {
+  await openNew(page, testInfo);
+  await goTo(page, "B3");
+  await page.keyboard.type(text);
+  await page.keyboard.press("Enter");
+  await goTo(page, "B2");
+  const release = await holdFonts(page);
+  await page.keyboard.type("野ab");
+  await page.keyboard.press("Enter");
+  return release;
+};
+
+test("Backspace and an arrow after a click into the formula bar do not cost what is typed next", async ({
+  page,
+}, testInfo) => {
+  const release = await waitAbove(page, testInfo, "alt");
+  await formulaBar(page).click();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.type("x");
+  release();
+  await expect(formulaBar(page)).toHaveValue("axl");
+  await page.keyboard.type("y");
+  await page.keyboard.press("Enter");
+  await goTo(page, "B3");
+  await expect(formulaBar(page)).toHaveValue("axyl");
+});
+
+test("a formula in the bar goes on after a mistake was corrected behind a clicked cell", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo);
+  await clickSheet(page);
+  const reference = await nameBox(page).inputValue();
+  await goTo(page, "B2");
+  const release = await holdFonts(page);
+  await formulaBar(page).click();
+  await page.keyboard.type('="野"&');
+  await clickSheet(page);
+  await page.keyboard.type('&"xy');
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type('z"');
+  release();
+  await expect(formulaBar(page)).toHaveValue(`="野"&${reference}&"xz"`);
+});
