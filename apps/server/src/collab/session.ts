@@ -685,10 +685,12 @@ const acknowledged = (
   const at = resentAt(session, participant, data, now);
   if (at === null) return null;
   const last = Boolean(data.endSaveChanges);
-  const newest = session.changes.length === at + parseChanges(data.changes).length;
-  if (!last && !newest) return refuse(session, user);
-  // Kam danach Fremdes, zählt die Engine schon weiter: Mit dem alten Index kürzte ihr nächstes Speichern es weg.
-  const index = cutsAt(data) < 0 && data.startSaveChanges && newest ? at : -1;
+  const end = at + parseChanges(data.changes).length;
+  if (!last && session.changes.length !== end) return refuse(session, user);
+  // Hörte sie danach Fremdes, zählt die Engine schon weiter: Mit dem alten Index kürzte ihr nächstes Speichern es
+  // weg. Vor dem Umstellen hörte sie es noch nicht und braucht ihn: Ab da zählt sie, was sie zurücknimmt.
+  const heardAll = heardLength(session, participant) === end;
+  const index = cutsAt(data) < 0 && data.startSaveChanges && heardAll ? at : -1;
   const step = acknowledgeResent(session, participant, data, index, now);
   // Nach einem Teil fragt sie nicht noch einmal: Der nächste ist neu, auch wenn er unterwegs verloren geht.
   const noted = last ? session.saveLock : answerSave(session.saveLock, user);

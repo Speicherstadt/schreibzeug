@@ -318,7 +318,7 @@ describe("changes sent again before the engine has switched to editing together"
       save(server, back.id, 0, { ...change(["anna"]), ...AGAIN });
       expect(last(back.messages, "drop")).toBeUndefined();
       // Bens Änderung hat sie noch nicht: Zählte sie sie mit, gälte ihre Kopie als eine, die sie hält.
-      expect(last(back.messages, "unSaveLock")).toMatchObject({ index: -1, syncChangesIndex: 1 });
+      expect(last(back.messages, "unSaveLock")).toMatchObject({ index: 0, syncChangesIndex: 1 });
       switchNow(server, back.id, null);
       expect(last(back.messages, "saveChanges")).toMatchObject({
         changes: [{ change: '"ben"' }],
