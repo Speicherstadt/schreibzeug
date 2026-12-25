@@ -76,6 +76,10 @@ describe("a BMP as PNG", () => {
       await expect(bmpToPng(bmp.slice(0, length), browser().win)).rejects.toThrow();
   });
 
+  it("is left to the browser where its length says nothing, as with a compression only OS/2 had", async () => {
+    await bmpToPng(bmpWith({ compression: 4 }).slice(0, -1), browser().win);
+  });
+
   // 3 × 2 Bildpunkte: Läufe, einzelne Farben, ein Sprung.
   const rows = [3, 7, 0, 0, 0, 3, 7, 7, 7, 0];
   it.each([
@@ -83,6 +87,8 @@ describe("a BMP as PNG", () => {
     ["without the marker, but with every row", rows, 1, true],
     ["that ends early, and says so", [2, 7, 0, 1], 1, true],
     ["that jumps to the last row", [0, 2, 0, 1, 3, 7], 1, true],
+    ["whose single pixels are filled up to an even length", [0, 3, 7, 7, 7, 0, 0, 0, 3, 7], 1, true],
+    ["that ends every row early, without the marker", [1, 7, 0, 0, 1, 7, 0, 0], 1, true],
     ["with 4 bits, two pixels a byte", [3, 7, 0, 0, 0, 3, 7, 7], 2, true],
     ["with 4 bits, cut off", [3, 7, 0, 0, 2, 7], 2, false],
     ["with 4 bits, cut off in single pixels", [0, 5, 7, 7, 7], 2, false],
@@ -110,6 +116,7 @@ describe("a BMP as PNG", () => {
     await expect(transparent({ compression: 6 }, 0)).rejects.toThrow("The browser drew nothing.");
     await transparent({ compression: 6 }, 0xff000000);
     await transparent({ compression: 3, header: 124 }, 0xff000000);
+    await transparent({ compression: 3, header: 56 }, 0xff000000);
     await bmpToPng(bmp, browser({ side: 200, limit: 200 }).win);
   });
 
