@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { addAnswersLast, reportOpenNotes, reportResolvedAnswers, saveReopenedNotes } from "../src/pdf-notes";
+import {
+  addAnswersLast,
+  reportOpenNotes,
+  reportResolvedAnswers,
+  saveReopenedNotes,
+  shareAnswerIds,
+} from "../src/pdf-notes";
 import { fakeCommentData } from "./fake-engine";
 
 /** Was die Engine zu einer Notiz meldet, deren Stand sie als `solved` liest; ohne Text meldet sie nichts. */
@@ -23,7 +29,9 @@ describe("reportOpenNotes", () => {
   });
 });
 
-const STATES = { Accepted: 2, Completed: 5, None: 6, Unknown: 7 };
+const STATES = { Accepted: 2, Rejected: 3, Completed: 5, None: 6, Unknown: 7 };
+
+const KINDS = ["Base", "FreeText", "Line", "Square", "Circle", "Ink", "Polygon", "PolyLine", "Stamp"];
 
 describe("reportResolvedAnswers", () => {
   /** Eine Anmerkung mit einer Antwort, die mit diesem Stand in der Datei steht. */
@@ -43,11 +51,7 @@ describe("reportResolvedAnswers", () => {
       ReadAnnotReplyJSON: (_answered: unknown, _reply: object) => {
         replies.push(answer);
       },
-      ...Object.fromEntries(
-        ["Base", "FreeText", "Line", "Square", "Circle", "Ink", "Polygon", "PolyLine", "Stamp"].map(
-          (name) => [`CAnnotation${name}`, kind()],
-        ),
-      ),
+      ...Object.fromEntries(KINDS.map((name) => [`CAnnotation${name}`, kind()])),
       CAnnotationSquare: kind(),
     };
     reportResolvedAnswers({ AscPDF } as never);
@@ -69,7 +73,8 @@ describe("reportResolvedAnswers", () => {
 });
 
 describe("saveReopenedNotes", () => {
-  it("writes a reopened note as None, and nothing for one that never had a state", () => {
+  /** Eine Notiz mit diesem Stand; `set` setzt wie die Engine nacheinander diese Stände. */
+  const set = (from: number | undefined, ...states: number[]) => {
     const prototype = {
       state: undefined as number | undefined,
       GetState() {
@@ -81,12 +86,23 @@ describe("saveReopenedNotes", () => {
     };
     saveReopenedNotes({ AscPDF: { TEXT_ANNOT_STATE: STATES, CAnnotationText: { prototype } } } as never);
     const note = Object.create(prototype) as typeof prototype;
-    note.SetState(STATES.Unknown);
-    expect(note.state).toBe(STATES.Unknown);
-    note.SetState(STATES.Accepted);
-    expect(note.state).toBe(STATES.Accepted);
-    note.SetState(STATES.Unknown);
-    expect(note.state).toBe(STATES.None);
+    note.state = from;
+    for (const state of states) note.SetState(state);
+    return note.state;
+  };
+
+  it("writes a reopened note as None, and keeps it so", () => {
+    expect(set(undefined, STATES.Accepted)).toBe(STATES.Accepted);
+    expect(set(STATES.Accepted, STATES.Unknown)).toBe(STATES.None);
+    expect(set(STATES.Completed, STATES.Unknown, STATES.Unknown)).toBe(STATES.None);
+  });
+
+  it("writes none for a note that was never resolved, however often it is answered", () => {
+    expect(set(undefined, STATES.Unknown, STATES.Unknown)).toBe(STATES.Unknown);
+  });
+
+  it("leaves other states to the engine, such as Rejected from another program", () => {
+    expect(set(STATES.Rejected, STATES.Unknown)).toBe(STATES.Unknown);
   });
 });
 
@@ -107,5 +123,42 @@ describe("addAnswersLast", () => {
     AscPDF.CAnnotationFreeText.prototype.AddReplyByCommentData({});
     AscPDF.CAnnotationLine.prototype.AddReplyByCommentData({}, 1);
     expect(added).toEqual([2, undefined, 1]);
+  });
+});
+
+describe("shareAnswerIds", () => {
+  type Data = { m_sUserData?: string; SetUserData(id: string): void };
+
+  /** Legt eine Antwort mit dieser Kennung an, wie die Engine: mit einer eigenen, die nur örtlich gilt. */
+  const add = (id?: string) => {
+    const replies = [{ Id: "off_1" }];
+    const kind = () => ({
+      prototype: {
+        GetReplies: () => replies,
+        AddReplyByCommentData: (data: Data) => {
+          replies.push({ Id: "off_2" });
+          data.SetUserData("off_2");
+        },
+      },
+    });
+    const AscPDF = Object.fromEntries(KINDS.map((name) => [`CAnnotation${name}`, kind()]));
+    shareAnswerIds({ AscPDF } as never);
+    const data: Data = {
+      ...(id !== undefined && { m_sUserData: id }),
+      SetUserData(value) {
+        this.m_sUserData = value;
+      },
+    };
+    AscPDF.CAnnotationSquare?.prototype.AddReplyByCommentData(data);
+    return { ids: replies.map(({ Id }) => Id), tag: data.m_sUserData };
+  };
+
+  it("keeps the id an answer came with, the same for everyone", () => {
+    expect(add("guid")).toEqual({ ids: ["off_1", "guid"], tag: "guid" });
+  });
+
+  it("leaves the engine's own id to an answer without one", () => {
+    expect(add()).toEqual({ ids: ["off_1", "off_2"], tag: "off_2" });
+    expect(add("")).toEqual({ ids: ["off_1", "off_2"], tag: "off_2" });
   });
 });
