@@ -209,6 +209,18 @@ describe("in between", () => {
     expect(alerts()).toEqual(all(http(500), FAILED));
   });
 
+  it("the reason comes as a line of its own, not as a new role on “loading”, which may stay silent", async () => {
+    reply = json(500, {});
+    await show({ retry: 1, retryDelay: 150 });
+    const loading = [...host.querySelectorAll("p")].find((line) =>
+      line.textContent?.includes("werden geladen"),
+    );
+    expect(loading).toBeDefined();
+    await settled(300);
+    expect(alerts().Konten).toBe(http(500));
+    expect(loading?.isConnected).toBe(false);
+  });
+
   it("an answer that is slow is no failure", async () => {
     reply = () => new Promise<Response>(() => {});
     await show();
