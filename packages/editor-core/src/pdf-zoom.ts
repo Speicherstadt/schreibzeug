@@ -29,6 +29,7 @@ export const keepPagesVisible = (viewer: FittingZoom): void => {
 export type PlaceInPdf = {
   readonly zoom: number;
   readonly scrollY: number;
+  readonly scrollMaxY: number;
   m_oScrollVerApi: { scrollToY(y: number): void };
 };
 
@@ -54,6 +55,6 @@ export const resizePdf = (api: ResizeApi, { keepPlace }: ResizeOptions = {}): vo
   const { zoom, scrollY } = viewer;
   api.Resize();
   if (keepPlace && viewer.zoom === zoom && viewer.scrollY !== scrollY)
-    viewer.m_oScrollVerApi.scrollToY(scrollY);
+    viewer.m_oScrollVerApi.scrollToY(Math.min(scrollY, viewer.scrollMaxY));
   api.WordControl.m_nZoomValueMin = Math.round(viewer.calculateZoomToHeight() * 100);
 };
