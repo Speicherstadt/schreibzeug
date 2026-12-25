@@ -7,6 +7,7 @@ import { useFiles } from "../api/context";
 import { askNow } from "../api/files";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
+import { whyNotLoaded } from "../ui/not-loaded";
 import { loadPdfSign } from "./digital-signature";
 import { MIME } from "./opened-file";
 import { type Announcement, type Prepared, RequestDialog } from "./signature-request-dialog";
@@ -94,8 +95,10 @@ export const useSignatureRequests = ({
   if (!fileId || !owner || !editor) return { open: null, dialog: null };
   // Der Fehler der Liste gehört nicht ins Formular und pausiert, solange ein Schritt läuft: Scheitert auch
   // der, wird die Meldung neu eingehängt und angesagt, obwohl ihr Text derselbe ist.
-  const listError = prepared || steps.some((step) => step.isPending) ? null : requests.error;
-  const failure = prepare.error ?? create.error ?? cancel.error ?? download.error ?? listError;
+  const listError =
+    prepared || steps.some((step) => step.isPending) ? null : whyNotLoaded(requests, failureText);
+  const stepError = prepare.error ?? create.error ?? cancel.error ?? download.error;
+  const failure = stepError ? failureText(stepError) : listError;
   return {
     // Jedes Öffnen fragt neu: Inzwischen kann jemand unterschrieben haben.
     open: () => {
@@ -108,10 +111,11 @@ export const useSignatureRequests = ({
       <RequestDialog
         open={opened}
         requests={requests.data ?? null}
+        loading={requests.isLoading}
         prepared={prepared}
         preparing={prepare.isPending}
         creating={create.isPending}
-        failure={failure ? failureText(failure) : null}
+        failure={failure}
         notice={notice}
         editor={editor}
         onStart={() => {

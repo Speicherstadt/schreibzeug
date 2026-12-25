@@ -1,4 +1,6 @@
+import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { whyNotLoaded } from "../ui/not-loaded";
 
 /** The title row of a file page, with its actions on the right; as high with buttons as without. */
 export const PageHeader = ({ title, children }: { title: string; children?: ReactNode }) => (
@@ -26,3 +28,10 @@ export const PageMessage = ({
     {children}
   </p>
 );
+
+/** Was über oder statt einer Liste steht: dass sie lädt, oder warum sie nicht da ist. */
+export const ListMessage = ({ query, loading }: { query: UseQueryResult<unknown>; loading: string }) => {
+  const reason = whyNotLoaded(query);
+  if (reason) return <PageMessage tone="error">{reason}</PageMessage>;
+  return query.isLoading ? <PageMessage>{loading}</PageMessage> : null;
+};

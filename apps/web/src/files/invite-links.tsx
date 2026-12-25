@@ -12,6 +12,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
 import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
+import { NotLoaded } from "../ui/not-loaded";
 import { Select } from "../ui/select";
 import { StaleList } from "../ui/stale-list";
 import { useOneAtATime } from "../ui/use-one-at-a-time";
@@ -94,11 +95,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
       </div>
       {create.isError && <Failure>{messageOf(create.error)}</Failure>}
       {/* Nicht `Failure`: Das Laden hat niemand ausgelöst, der Dialog soll dafür nicht springen. */}
-      {links.isError && !links.data && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {messageOf(links.error)}
-        </p>
-      )}
+      {!links.data && <NotLoaded query={links} about={m.invite_links_not_loaded} />}
       <StaleList query={links} />
       {links.data && links.data.length > 0 && (
         <ul aria-label={m.invite_links_active()} className="m-0 flex list-none flex-col gap-2 p-0">
