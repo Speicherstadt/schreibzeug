@@ -126,17 +126,24 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` mindestens 44 px hoch; nach
   einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit
-  der Maus bedient geht der Fokus nach Menü, Werkzeugleiste, Kopfzeile, Blattleiste, Kommentaren und Serienbriefleiste
-  ins Dokument. Nach einer Wahl im Kontextmenü oder in der Menüleiste geht er immer dorthin, auch mit der Tastatur;
-  Escape bleibt in der Menüleiste auf dem Titel. Öffnet ein Eintrag etwas, bleibt der Fokus dort. Auf Touch-Geräten
-  geht er nur nach Escape ins Dokument, sonst ginge die Bildschirmtastatur auf; ein angetippter Knopf behält ihn.
+  der Maus bedient geht der Fokus nach Menü, Werkzeugleiste, Kopfzeile, Blattleiste, Kommentaren, Serienbriefleiste
+  und der Sprechblase einer Änderung ins Dokument. Nach einer Wahl im Kontextmenü oder in der Menüleiste geht er
+  immer dorthin, auch mit der Tastatur; Escape bleibt in der Menüleiste auf dem Titel. Öffnet ein Eintrag etwas,
+  bleibt der Fokus dort. Mit der Tastatur geht er auch nach Enter oder Escape im Dateinamen und nach der letzten
+  Änderung in der Sprechblase ins Dokument, von einem gelöschten Kommentar auf die nächste Karte (sonst die davor,
+  zuletzt auf „Kommentare schließen“) und nach „Antworten“ ins Feld (auf Touch-Geräten auf die Karte). Auf
+  Touch-Geräten geht er nur nach Escape ins Dokument, sonst ginge die Bildschirmtastatur auf; ein angetippter Knopf
+  behält ihn.
   Ein eigenes Panel unter einem Knopf nutzt `popoverPanel` und als `ref` `keepInWindow` (`ui/use-popover.ts`);
   `MenuButton` und `MenuBar` bringen das mit. Es rückt seitlich ins Fenster, statt die Seite breiter zu machen; sein
   Inhalt bricht um, auch bei 200 % Schrift.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
   Eintrag kopiert, verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht ist;
-  Fehler darunter als `role="alert"`, beim Scrollen oben festgehalten, höchstens `max-h-24` hoch und unter den Menüs; Kopf und Zeilen halten mit `scroll-mt-*` Abstand), Ordner oben. Je Zeile höchstens ein
+  Fehler darunter als `role="alert"`, ab `20rem` Fensterhöhe beim Scrollen oben festgehalten, höchstens `max-h-24`
+  hoch und unter den Menüs; Kopf und Zeilen halten dann mit `scroll-mt-*` Abstand. Ist die Seite schmaler als `21rem`,
+  darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/files.md`,
+  „The file list“), Ordner oben. Je Zeile höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
   „Endgültig löschen“), damit die Zeile auf 360 px passt. Welche Spalten da sind, richtet sich nach dem
   Platz der Seite (`@container` an `<main>`, `shell.tsx`), nicht nach dem Fenster, damit neben der Seitenleiste Platz
