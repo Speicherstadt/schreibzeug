@@ -792,7 +792,9 @@ line, page and column breaks, text from an input method and what is pasted go on
 nothing while a picture is selected (`word/Editor/Document.js` `AddSectionBreak`). A paragraph pasted behind a
 picture joins the one it is in, and the engine then selected that picture as if it had been pasted
 (`common/wordcopypaste.js` `_selectShapesBeforeInsert`); it does so now only for
-pictures that are all new. In a paragraph someone else has locked nothing is written.
+pictures that are all new. In a paragraph someone else has locked none of this is written, except for Enter: with
+a picture selected the engine checks only the picture's own lock (`word/Editor/GraphicObjects/GraphicObjects.js`
+`documentIsSelectionLocked`).
 
 ### Pasted and dropped images { #pasted-images }
 
