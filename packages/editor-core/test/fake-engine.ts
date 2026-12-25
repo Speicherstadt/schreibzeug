@@ -273,7 +273,6 @@ export const createFakeEngine = (): FakeEngine => {
           return true;
         },
         asc_endFindText: record(calls, "asc_endFindText"),
-        asc_GetErrorForReplaceString: () => null,
         // common/docscoapi.js getParticipantName, from the relay's participant list.
         CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
         asc_enterText: record(calls, "asc_enterText"),
@@ -435,9 +434,7 @@ export const createFakeEngine = (): FakeEngine => {
     Blob: function FakeBlob(parts: Uint8Array[]) {
       return { bytes: parts[0] };
     },
-    fetch: async (url: string) => ({
-      arrayBuffer: async () => (blobs.get(url) ?? new Uint8Array(40)).slice().buffer,
-    }),
+    fetch: async (url: string) => new Response((blobs.get(url) ?? new Uint8Array(40)).slice()),
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),
