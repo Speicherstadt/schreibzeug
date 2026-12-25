@@ -115,12 +115,15 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft,
   sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
-  und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
+  und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` mindestens 44 px hoch; nach
   einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit
   der Maus bedient geht der Fokus nach Menü, Werkzeugleiste, Kopfzeile, Blattleiste, Kommentaren und Serienbriefleiste
   ins Dokument. Nach einer Wahl im Kontextmenü oder in der Menüleiste geht er immer dorthin, auch mit der Tastatur;
   Escape bleibt in der Menüleiste auf dem Titel. Öffnet ein Eintrag etwas, bleibt der Fokus dort. Auf Touch-Geräten
   geht er nur nach Escape ins Dokument, sonst ginge die Bildschirmtastatur auf; ein angetippter Knopf behält ihn.
+  Ein eigenes Panel unter einem Knopf nutzt `popoverPanel` und als `ref` `keepInWindow` (`ui/use-popover.ts`);
+  `MenuButton` und `MenuBar` bringen das mit. Es rückt seitlich ins Fenster, statt die Seite breiter zu machen; sein
+  Inhalt bricht um, auch bei 200 % Schrift.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
   Eintrag kopiert, verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht ist;

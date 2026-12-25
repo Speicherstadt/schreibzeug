@@ -101,8 +101,8 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 `packages/pdf-sign` does the work, without the engine:
 
 1. `readIdentity` opens the PKCS#12 file with node-forge (RSA keys; a wrong password
-   is reported as such) and takes the certificate that belongs to the key, the others as
-   its chain.
+   is reported as such) and takes the certificate that belongs to the key, the others unchanged as
+   its chain, whatever keys their authorities use.
 2. `signPdf` appends an invisible signature field (in an /Annots array of the first page's own,
    for the same reason as [below](#signatures-from-others)) and a signature dictionary
    (`/Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached`, a /Contents of 16 KB of zeros, a
