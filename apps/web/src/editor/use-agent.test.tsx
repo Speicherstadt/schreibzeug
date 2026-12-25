@@ -57,7 +57,6 @@ const Open = ({ matches, modified, connected, save = async () => false, onReplac
         onReplace?.(replacement);
         return matches;
       },
-      notReplaceable: () => null,
       end: () => {},
     },
   } as unknown as AgentDeps["editor"];

@@ -11,6 +11,7 @@ import {
 import { simplifyMergeFields } from "@schreibzeug/ooxml";
 import { type RefObject, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useUser } from "../account/context";
+import { expectOk } from "../api/client";
 import { kindOf } from "../lib/format";
 import { readScreenReader, writeScreenReader } from "../settings/screen-reader";
 import { readSpellCheck } from "../settings/spell-check";
@@ -86,6 +87,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
           screenReader: readScreenReader(),
           texts: engineTexts(kind),
           phone: isPhone(),
+          expectReply: (reply) => expectOk(Promise.resolve(reply)),
           ...(file.collaboration ? { collaboration: file.collaboration } : {}),
           ...(file.images ? { images: file.images } : {}),
         });
