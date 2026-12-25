@@ -1,4 +1,6 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import { repairComments } from "../src";
 import { fillControlsBeforeComments } from "../src/empty-controls";
 
 const paragraph = (inner = "") => `<w:p><w:pPr><w:rPr></w:rPr></w:pPr>${inner}</w:p>`;
@@ -42,6 +44,25 @@ describe("fillControlsBeforeComments", () => {
     );
   });
 
+  // Schreibt jemand hinein, ersetzt die Engine einen Platzhalter samt allen Absätzen. Selbst setzt sie ihn
+  // nur in einen einzigen leeren Absatz ohne Abschnittswechsel (e2e/comment-control.spec.ts).
+  it.each([
+    ["three empty paragraphs", paragraph() + paragraph() + paragraph()],
+    ["a section break", "<w:p><w:pPr><w:sectPr></w:sectPr></w:pPr></w:p>"],
+  ])("does not mark a control with %s as a placeholder", (_, inside) => {
+    const filled = fillControlsBeforeComments(control(inside) + COMMENT);
+    expect(filled).toContain(MARKER);
+    expect(filled.replace(MARKER, "")).toBe(control(inside) + COMMENT);
+  });
+
+  // So schreibt Schreibzeug ein leeres Steuerelement in fetter Schrift.
+  it("puts the placeholder into an empty control whose empty runs are formatted", () => {
+    const bold = "<w:r><w:rPr><w:b/></w:rPr></w:r>";
+    expect(fillControlsBeforeComments(control(paragraph(bold + bold)) + COMMENT)).toBe(
+      control(paragraph(SPACES + bold + bold), "<w:showingPlcHdr/>") + COMMENT,
+    );
+  });
+
   // Der Kommentar steht im leeren Absatz, in einer Formel, an einem Bild oder in einer Tabellenzelle dahinter.
   it.each([
     ["a formula", paragraph(`${START}<m:oMath><m:r><m:t>a</m:t></m:r></m:oMath>${END}`)],
@@ -80,17 +101,40 @@ describe("fillControlsBeforeComments", () => {
     );
   });
 
+  it("says that a control is empty even if one before it already does", () => {
+    const marked = control(paragraph(SPACES), "<w:showingPlcHdr/>");
+    expect(fillControlsBeforeComments(marked + EMPTY + COMMENT)).toBe(marked + PLACEHOLDER + COMMENT);
+  });
+
+  it.each(["header1", "footnotes"])("fills a control in %s and relates that part to the comments", (part) => {
+    const docx = repairComments(
+      zipSync({
+        [`word/${part}.xml`]: strToU8(EMPTY + COMMENT),
+        "word/comments.xml": strToU8("<w:comments/>"),
+      }),
+    );
+    const read = (name: string) => strFromU8(unzipSync(docx)[name] ?? new Uint8Array());
+    expect(read(`word/${part}.xml`)).toBe(PLACEHOLDER + COMMENT);
+    expect(read(`word/_rels/${part}.xml.rels`)).toContain('Target="comments.xml"');
+  });
+
   // Gemessen: Damit öffnet LibreOffice die Datei auch leer. Ihr Wert bleibt, wie er ist.
-  it.each(["date", "dropDownList", "comboBox", "picture", "docPartObj", "citation", "w14:checkbox"])(
-    "leaves a control of the kind %s alone, and one before or in it",
-    (kind) => {
-      const type = kind.includes(":") ? `<${kind}/>` : `<w:${kind}/>`;
-      const typed = control(paragraph(), type);
-      for (const xml of [typed + COMMENT, EMPTY + typed + COMMENT, control(EMPTY, type) + COMMENT])
-        expect(fillControlsBeforeComments(xml)).toBe(xml);
-      expect(fillControlsBeforeComments(typed + EMPTY + COMMENT)).toBe(typed + PLACEHOLDER + COMMENT);
-    },
-  );
+  it.each([
+    "date",
+    "dropDownList",
+    "comboBox",
+    "picture",
+    "docPartObj",
+    "docPartList",
+    "citation",
+    "w14:checkbox",
+  ])("leaves a control of the kind %s alone, and one before or in it", (kind) => {
+    const type = kind.includes(":") ? `<${kind}/>` : `<w:${kind}/>`;
+    const typed = control(paragraph(), type);
+    for (const xml of [typed + COMMENT, EMPTY + typed + COMMENT, control(EMPTY, type) + COMMENT])
+      expect(fillControlsBeforeComments(xml)).toBe(xml);
+    expect(fillControlsBeforeComments(typed + EMPTY + COMMENT)).toBe(typed + PLACEHOLDER + COMMENT);
+  });
 
   // Gemessen: LibreOffice liest das alles wie Text.
   it.each([
@@ -112,6 +156,10 @@ describe("fillControlsBeforeComments", () => {
     ["the comment before it", COMMENT + EMPTY],
     ["a comment that only starts after it", EMPTY + paragraph(START + TEXT + END)],
     ["a mark before a footnote, which no text may precede", control(paragraph(END + NOTE))],
+    [
+      "a mark before an endnote behind a control inside",
+      control(COMMENT + control(paragraph(TEXT)) + paragraph('<w:r><w:endnoteReference w:id="1"/></w:r>')),
+    ],
   ])("changes nothing with %s", (_, xml) => {
     expect(fillControlsBeforeComments(xml)).toBe(xml);
   });
