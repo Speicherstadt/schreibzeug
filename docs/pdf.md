@@ -50,7 +50,7 @@ the file. If the shape has an appearance stream (`AP`), that is what one sees, a
 until someone changes it; otherwise nothing is drawn, and the save writes that point too (`base.js`
 `IsNeedWriteOnSave`). A cloudy border (`BE`) fails on a repeated first point as well (`circle.js`
 `generateCloudyGeometry`), so repeated points are left out. Its strength (`I`)
-is optional; with none, or hardly any, the engine never finishes drawing, so it is read as at least 0.5.
+is optional; with none, the engine never finishes drawing a polygon or rectangle, so it is read as 0.5.
 `e2e/pdf-foreign-shapes.spec.ts` checks it.
 
 When someone deletes the comment on a marker or shape, the engine leaves its text out of the save, and the old
