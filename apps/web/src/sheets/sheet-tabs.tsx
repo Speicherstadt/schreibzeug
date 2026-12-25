@@ -1,6 +1,6 @@
 import type { SheetCommands, SheetTab } from "@schreibzeug/editor-core";
 import { EllipsisVertical, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -124,15 +124,25 @@ export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps
         onRename={(name) => commands?.rename(name) ?? false}
         onClose={() => setRenaming(false)}
       />
-      <Dialog open={problem !== null} title={m.sheet_tabs_delete_title()} onClose={() => setProblem(null)}>
-        <p className="m-0 text-sm">{problem}</p>
-        <div className="flex justify-end">
-          <Button variant="primary" onClick={() => setProblem(null)}>
-            {m.common_ok()}
-          </Button>
-        </div>
-      </Dialog>
+      <ProblemDialog problem={problem} onClose={() => setProblem(null)} />
     </nav>
+  );
+};
+
+/** Warum sich das Blatt nicht löschen lässt; `problem` leer: geschlossen. */
+const ProblemDialog = ({ problem, onClose }: { problem: string | null; onClose: () => void }) => {
+  const id = useId();
+  return (
+    <Dialog open={problem !== null} title={m.sheet_tabs_delete_title()} describedBy={id} onClose={onClose}>
+      <p id={id} className="m-0 text-sm">
+        {problem}
+      </p>
+      <div className="flex justify-end">
+        <Button variant="primary" onClick={onClose}>
+          {m.common_ok()}
+        </Button>
+      </div>
+    </Dialog>
   );
 };
 
@@ -175,7 +185,6 @@ const RenameForm = ({
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="font-medium">{m.sheet_tabs_name()}</span>
         <Input
-          // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this name
           autoFocus
           value={value}
           maxLength={31}
