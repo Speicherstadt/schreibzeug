@@ -115,11 +115,8 @@ test("a cancelled word is no change to save", async ({ page }, testInfo) => {
   await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false", { timeout: 1 });
 });
 
-// Nach dem „Rückgängig“ zu einer Notiz bleibt das Feld offen, die Engine schreibt aber in den Verlauf des Dokuments.
-test("a composed word reaches the file after undoing a note's deletion while the field is open", async ({
-  page,
-}, testInfo) => {
-  await openForm(page, testInfo);
+/** Nach dem „Rückgängig“ zu einer Notiz bleibt das Feld offen, die Engine schreibt aber in den Verlauf des Dokuments. */
+const undoBehind = async (page: Page, field: Field) => {
   const card = page.getByRole("complementary").getByRole("article");
   await page
     .getByRole("toolbar", { name: "PDF-Werkzeuge" })
@@ -127,14 +124,47 @@ test("a composed word reaches the file after undoing a note's deletion while the
     .click();
   await page.getByLabel("Notiz zur Seite").fill("Stimmt der Ort?");
   await page.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
-  await openField(page, LIMIT);
+  await openField(page, field);
   await card.getByRole("button", { name: "Kommentar löschen", exact: true }).click();
   await expect(card).toHaveCount(0);
   await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
   await expect(card).toHaveCount(1);
-  expect((await fieldState(page, LIMIT.name)).open).toBe(true);
+  expect((await fieldState(page, field.name)).open).toBe(true);
+};
+
+test("a composed word reaches the file after undoing a note's deletion while the field is open", async ({
+  page,
+}, testInfo) => {
+  await openForm(page, testInfo);
+  await undoBehind(page, LIMIT);
   await compose(page, "Anna", "confirm");
   await expect.poll(async () => (await fieldState(page, LIMIT.name)).text).toBe("Anna");
   await leave(page, LIMIT);
   expect(await storedText(page, LIMIT)).toBe("Anna");
+});
+
+test("a composed word that replaces the value is there once when someone joins after such an undo", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openForm(page, testInfo);
+  await undoBehind(page, PRESET);
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await expect(page.getByTestId("editor-status")).toHaveText("Gespeichert");
+  expect((await fieldState(page, PRESET.name)).open).toBe(true);
+  await page.keyboard.press("Control+a");
+  await compose(page, "Neu", "confirm");
+  await expect.poll(async () => (await fieldState(page, PRESET.name)).text).toBe("Neu");
+  await leave(page, PRESET);
+  await openField(page, PRESET);
+  await page.keyboard.press("End");
+  await page.keyboard.type("!");
+  await expect.poll(async () => (await fieldState(page, PRESET.name)).text).toContain("!");
+  await leave(page, PRESET);
+  expect(await storedText(page, PRESET)).toBe("Neu!");
+  // Nur im offenen Feld liest `fieldState` hier den Text.
+  await ben.page.bringToFront();
+  await openField(ben.page, PRESET);
+  await expect.poll(async () => (await fieldState(ben.page, PRESET.name)).text).toBe("Neu!");
 });
