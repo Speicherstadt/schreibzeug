@@ -17,9 +17,11 @@ export type SaveLock = {
    * wen jemand nach Ablauf der Zeit ablöste, und wer nach einer Unterbrechung zurückkam.
    */
   behind: Readonly<Record<string, number>>;
+  /** Wessen Speichern abgelehnt wurde, und wie viel vom Protokoll die Kopie hat (`refuseSave`). */
+  refused: Readonly<Record<string, number>>;
 };
 
-export const NO_SAVE_LOCK: SaveLock = { behind: {} };
+export const NO_SAVE_LOCK: SaveLock = { behind: {}, refused: {} };
 
 type Log = ReadonlyArray<{ user: string }>;
 
@@ -34,25 +36,41 @@ export const takeSaveLock = (lock: SaveLock, user: string, length: number, now: 
   if (heldByOther(lock, user, now)) return null;
   const { held, behind } = lock;
   const overtaken = held && held.user !== user ? { ...behind, [held.user]: length } : behind;
-  return { held: { user, until: now + SAVE_LOCK_MS }, behind: overtaken };
+  return { ...lock, held: { user, until: now + SAVE_LOCK_MS }, behind: overtaken };
 };
 
 /** `user` hält die Sperre nicht mehr; die von jemand anderem bleibt. */
 export const freeSaveLock = (lock: SaveLock, user: string): SaveLock =>
-  lock.held?.user === user ? { behind: lock.behind } : lock;
+  lock.held?.user === user ? { behind: lock.behind, refused: lock.refused } : lock;
+
+/** `user` nimmt nicht mehr teil; wer zurückkommt, wird neu gemerkt (`returnToSaveLock`). */
+export const leaveSaveLock = (lock: SaveLock, user: string): SaveLock => {
+  const free = freeSaveLock(lock, user);
+  return { ...free, behind: without(free.behind, user) };
+};
+
+/**
+ * Das Speichern von `user` wird abgelehnt. Was andere seit `behind` geschrieben haben, kam bei der
+ * Engine an, und ihr Editor zählt es mit, übernommen hat sie es aber nicht und tut es nie mehr (sdkjs
+ * common/docscoapi.js `_onDrop`): Ihre Kopie hat nur, was bis dahin im Protokoll stand.
+ */
+export const refuseSave = (lock: SaveLock, user: string): SaveLock => ({
+  ...freeSaveLock(lock, user),
+  refused: { ...lock.refused, [user]: lock.behind[user] ?? 0 },
+});
 
 /** Nach einem Teil eines Speicherns: Mit dem letzten ist die Sperre frei, sonst läuft die Zeit neu. */
 export const afterSave = (lock: SaveLock, user: string, last: boolean, now: number): SaveLock => {
   if (lock.held?.user !== user) return lock;
-  const behind = last ? without(lock.behind, user) : lock.behind;
-  return last ? { behind } : { held: { user, until: now + SAVE_LOCK_MS }, behind };
+  if (last) return leaveSaveLock(lock, user);
+  return { ...lock, held: { user, until: now + SAVE_LOCK_MS } };
 };
 
 /**
  * `user` kommt nach einer Unterbrechung zurück und fragt neu. War die Engine beim Speichern, sendet sie
  * nach dem Ja dieselben Änderungen noch einmal, ohne fremde zu übernehmen (common/docscoapi.js
- * `_reSaveChanges`): Sie gelten für das Protokoll von jetzt. Reißt die Verbindung vor dem Ja ein zweites
- * Mal ab, und jemand hat dazwischen gespeichert, stimmt das nicht; es bleibt unbemerkt wie ohne Sperre.
+ * `_reSaveChanges`): Sie gelten für das Protokoll von jetzt. Manchmal stimmt das nicht, und es bleibt
+ * unbemerkt wie ohne Sperre (docs/collaboration.md, „One saves at a time“, nennt die Fälle).
  */
 export const returnToSaveLock = (lock: SaveLock, user: string, length: number): SaveLock => {
   const free = freeSaveLock(lock, user);

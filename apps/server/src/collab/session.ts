@@ -14,7 +14,9 @@ import { mediaAnswers } from "./media-rpc";
 import {
   afterSave,
   freeSaveLock,
+  leaveSaveLock,
   NO_SAVE_LOCK,
+  refuseSave,
   returnToSaveLock,
   type SaveLock,
   savesTooLate,
@@ -121,14 +123,24 @@ export const sessionMessage = ({ baseVersion, key }: Session): CollabMessage => 
   key,
 });
 
+/** Ein Speichern mit dem, was seine Kopie wirklich hat: bei einer abgelehnten Engine weniger (`refuseSave`). */
+export const asHeld = <Save extends Pick<SessionSave, "index" | "member">>(
+  { issued, saveLock }: Session,
+  save: Save,
+): Save => {
+  const from = issued.find(({ sessionId }) => sessionId === save.member);
+  const held = from && saveLock.refused[`${from.account}${from.indexUser}`];
+  return held === undefined ? save : { ...save, index: Math.min(save.index, held) };
+};
+
 /**
  * A client stored the document as a new version holding the first `index` changes of the log (told
  * by its upload, hub.ts `stored`). The newest version is what is stored, so its index counts, also
  * when it is lower than an earlier one's: saves land in the order of their versions. A copy from
  * before the log was last cut holds changes that are gone.
  */
-export const markSaved = (session: Session, save: Pick<SessionSave, "index" | "cuts">): Step => {
-  const next = { ...session, savedIndex: savedIndexOf(session, save) };
+export const markSaved = (session: Session, save: Pick<SessionSave, "index" | "cuts" | "member">): Step => {
+  const next = { ...session, savedIndex: savedIndexOf(session, asHeld(session, save)) };
   return { session: next, out: [{ to: "all", message: savedMessage(next) }] };
 };
 
@@ -207,7 +219,9 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   // id with it (common/editorscommon.js CIdCounter), so two people sharing one would collide. Only
   // the account it was given to gets it back (the hub sets the user id, hub.ts withUser).
   const issued = session.issued.find((entry) => entry.sessionId === String(data.sessionId));
-  if (!issued || issued.account !== idOriginal) {
+  // Eine Engine, die sich verabschiedet hat, meldet sich nach einem Abriss trotzdem wieder. Sie nimmt
+  // nicht mehr teil (DocsCoServer.js weist ihr Speichern ab), wiederholt aber vielleicht ein abgelehntes.
+  if (!issued || issued.account !== idOriginal || data.isCloseCoAuthoring) {
     return {
       session,
       out: [self({ type: "error", description: "Restore error. Session ended.", code: RESTORE_CODE })],
@@ -278,6 +292,7 @@ export const authenticate = (session: Session, connectionId: string, data: Incom
   if (typeof data.sessionId === "string" && data.sessionId) return restore(session, connectionId, data, now);
   const { idOriginal, username } = readUser(data);
   const indexUser = session.nextIndexUser;
+  const replaced = participantOf(session, connectionId);
   const participant: Participant = {
     connectionId,
     id: `${idOriginal}${indexUser}`,
@@ -291,6 +306,7 @@ export const authenticate = (session: Session, connectionId: string, data: Incom
     nextIndexUser: indexUser + 1,
     issued: issue(session, { sessionId: connectionId, account: idOriginal, indexUser }),
     participants: [...session.participants.filter((p) => p.connectionId !== connectionId), participant],
+    saveLock: replaced ? leaveSaveLock(session.saveLock, replaced.id) : session.saveLock,
     editorType: lockingTypeOf(session, data),
   };
   const openCmd = data.openCmd as { url?: unknown } | undefined;
@@ -488,15 +504,20 @@ export const giveUpSave = (session: Session, connectionId: string): Session => {
 /**
  * `saveChanges` unter der Speichersperre. Kommt es zu spät, wird es abgelehnt, und die Engine muss das
  * Dokument neu öffnen: In ihrer Kopie stünden die Änderungen in anderer Reihenfolge als bei allen
- * anderen. Eines ohne Änderungen gilt immer; so meldet sich die Engine auch ungefragt, nachdem sie
- * fremde Änderungen übernommen hat.
+ * anderen. Eines, das nichts ändert und nichts kürzt (`deleteIndex`, ein Rückgängig), gilt immer; so
+ * meldet sich die Engine auch ungefragt, nachdem sie fremde Änderungen übernommen hat.
+ *
+ * Bekommt sie 60 s lang keine Antwort, sendet sie dasselbe ungefragt noch einmal (`reSave` 1, sdkjs
+ * common/docscoapi.js `saveChanges`). Das Erste kam auf derselben Verbindung vorher an, die Antwort ist
+ * unterwegs: Reißt die Verbindung dabei ab, verwirft die Engine diese Frist (`_onServerClose`).
  */
 const saveInTurn = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   const user = participantOf(session, connectionId)?.id;
-  if (user === undefined) return { session, out: [] };
+  if (user === undefined || data.reSave === 1) return { session, out: [] };
   const late = { log: session.changes, again: data.reSave === 2, now };
-  if (savesTooLate(session.saveLock, user, late) && parseChanges(data.changes).length > 0)
-    return { session: giveUpSave(session, connectionId), out: [self(MODIFIED)] };
+  const cuts = Boolean(data.startSaveChanges) && cutLog(session, data.deleteIndex) !== session;
+  if ((cuts || parseChanges(data.changes).length > 0) && savesTooLate(session.saveLock, user, late))
+    return { session: { ...session, saveLock: refuseSave(session.saveLock, user) }, out: [self(MODIFIED)] };
   const step = saveChanges(session, connectionId, data, now);
   // Ein volles Protokoll nimmt nichts an und lässt die Sitzung, wie sie war: Das Speichern ist zu Ende.
   const last = Boolean(data.endSaveChanges) || step.session === session;
@@ -528,7 +549,7 @@ export const disconnect = (session: Session, connectionId: string, now: number):
   const next = {
     ...session,
     locks,
-    saveLock: freeSaveLock(session.saveLock, participant.id),
+    saveLock: leaveSaveLock(session.saveLock, participant.id),
     participants: session.participants.filter((p) => p.connectionId !== connectionId),
   };
   const out: Outgoing[] = [others(connectState(next, now))];
