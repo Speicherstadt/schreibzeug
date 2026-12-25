@@ -147,5 +147,11 @@ export const useDocumentSave = <S extends CoreState>(
     return () => clearTimeout(timer);
   }, [ready, saving, wait, save, busy, state.session.seen]);
 
-  return { save, saving, failure, finished };
+  // Wer selbst speichert, wartet auf eine Antwort: Auch derselbe Grund ist dann eine neue Ansage.
+  const saveByHand = useCallback(() => {
+    setFailure(null);
+    return save();
+  }, [save]);
+
+  return { save: saveByHand, saving, failure, finished };
 };

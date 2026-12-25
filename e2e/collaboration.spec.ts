@@ -210,7 +210,8 @@ test("wird die Sitzung nach einem Neustart nicht fortgesetzt, sagt es die Status
 
   restarted = true;
   await (links.at(-1) as WebSocketRoute).close();
-  await expect(status).toHaveText("Seite neu laden: Bearbeiten beendet", { timeout: 15_000 });
+  await expect(status).toHaveText("Seite neu laden", { timeout: 15_000 });
+  await expect(page.getByTestId("save-notice")).toHaveText("Seite neu laden: Bearbeiten beendet");
   // Auf einem schmalen Handy verdrängt der lange Dateiname nicht, was zu tun ist.
   await page.setViewportSize({ width: 360, height: 700 });
   const text = status.getByText("Seite neu laden");

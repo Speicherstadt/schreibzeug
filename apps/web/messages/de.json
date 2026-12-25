@@ -988,7 +988,7 @@
   "save_status_read_only": "Nur ansehen",
   "save_status_saving": "Speichert …",
   "save_status_not_saved": "Nicht gespeichert",
-  "save_status_unsaved": "Nicht gespeicherte Änderungen",
+  "save_status_unsaved": "Noch nicht gespeichert",
   "save_status_saved": "Gespeichert",
   "search_bar_replaced_one": "{count} ersetzt",
   "search_bar_replaced_other": "{count} ersetzt",

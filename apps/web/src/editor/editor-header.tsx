@@ -156,7 +156,7 @@ export const EditorHeader = ({
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
-  const saved = { document, failure, saving, saveFailure, readOnly };
+  const statusProps = { document, failure, saving, saveFailure, readOnly };
   const menuBar = (
     <MenuBar
       label={m.editor_header_menu()}
@@ -184,7 +184,7 @@ export const EditorHeader = ({
         <div className="flex min-w-0 flex-1 flex-col sm:basis-48">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <FileTitle name={name} onRename={readOnly ? undefined : onRename} onError={setRenameError} />
-            <SaveStatus {...saved} />
+            <SaveStatus {...statusProps} />
           </div>
           <div className="hidden sm:block">{menuBar}</div>
         </div>
@@ -211,7 +211,7 @@ export const EditorHeader = ({
           <FileButtons ready={ready} file={file} onDownload={onDownload} />
         </div>
       )}
-      <SaveNotice {...saved} />
+      <SaveNotice {...statusProps} />
       <Failure>{renameError}</Failure>
       <Failure>{file.failure}</Failure>
       {notice && (

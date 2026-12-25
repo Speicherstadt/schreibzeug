@@ -988,7 +988,7 @@
   "save_status_read_only": "View only",
   "save_status_saving": "Saving…",
   "save_status_not_saved": "Not saved",
-  "save_status_unsaved": "Unsaved changes",
+  "save_status_unsaved": "Not saved yet",
   "save_status_saved": "Saved",
   "search_bar_replaced_one": "{count} replaced",
   "search_bar_replaced_other": "{count} replaced",

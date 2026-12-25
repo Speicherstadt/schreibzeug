@@ -129,7 +129,7 @@ test("a lost connection is told, saving on its own is not", async ({ browser }, 
   relay.gone = false;
   relay.moved = true;
   await expect(line).toHaveText("Seite neu laden: Bearbeiten beendet", { timeout: 30_000 });
-  // Auch am Handy, wo die Statuszeile nur sagt, was zu tun ist.
+  // Die Statuszeile sagt nur, was zu tun ist.
   await page.setViewportSize({ width: 360, height: 700 });
   await expect(line).toHaveText("Seite neu laden: Bearbeiten beendet");
   expect(await stillThere()).toBe(true);
@@ -163,7 +163,7 @@ test("the start of the file's name stays beside every status", async ({ browser 
 
   await page.getByTestId("engine-frame").click({ position: { x: 640, y: 300 } });
   await page.keyboard.type("Hallo");
-  await expect(status).toHaveText("Nicht gespeicherte Änderungen");
+  await expect(status).toHaveText("Noch nicht gespeichert");
   await expectNameBeside("offene Änderungen");
   await expect(status).toHaveText("Gespeichert", { timeout: 15_000 });
 

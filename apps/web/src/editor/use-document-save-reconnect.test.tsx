@@ -72,19 +72,36 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
     expect(saving.failure).toBe("Nicht gespeichert: a is undefined");
   });
 
-  it("behält den Fehler während des nächsten Versuchs, bis einer gelingt", async () => {
+  it("vergisst den Fehler, wenn jemand selbst speichert: So wird derselbe Grund neu angesagt", async () => {
     store.mockRejectedValueOnce(new Error("voll"));
     await show(true);
     await act(async () => {
       await saving.save();
     });
-    const stored = Promise.withResolvers<void>();
-    store.mockReturnValueOnce(stored.promise);
+    store.mockReturnValueOnce(new Promise(() => {}));
     await act(async () => void saving.save());
     expect(saving.saving).toBe(true);
-    expect(saving.failure).toBe("Nicht gespeichert: voll");
-    await act(async () => stored.resolve());
     expect(saving.failure).toBeNull();
+  });
+
+  it("behält den Fehler, während es von selbst wieder speichert, bis es gelingt", async () => {
+    vi.useFakeTimers();
+    try {
+      store.mockReset().mockRejectedValueOnce(new Error("voll"));
+      const stored = Promise.withResolvers<void>();
+      store.mockReturnValueOnce(stored.promise);
+      await act(async () => root.render(<Probe connected modified />));
+      await act(async () => vi.advanceTimersByTimeAsync(3_000));
+      expect(saving.failure).toBe("Nicht gespeichert: voll");
+      await act(async () => vi.advanceTimersByTimeAsync(15_000));
+      expect(store).toHaveBeenCalledTimes(2);
+      expect(saving.saving).toBe(true);
+      expect(saving.failure).toBe("Nicht gespeichert: voll");
+      await act(async () => stored.resolve());
+      expect(saving.failure).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

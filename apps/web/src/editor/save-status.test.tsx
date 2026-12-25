@@ -41,10 +41,9 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     await show(ready);
     expect(host.textContent).toBe("Gespeichert");
     await show(ended);
-    expect(host.textContent).toBe("Seite neu laden: Bearbeiten beendet");
-    // Auch am Handy als Text, sonst bliebe dort nur ein Symbol; dort nur, was zu tun ist.
+    expect(host.textContent).toBe("Seite neu laden");
+    // Auch am Handy als Text, sonst bliebe dort nur ein Symbol.
     expect(host.querySelector(".sr-only")).toBeNull();
-    expect(host.querySelector(".hidden")?.textContent).toBe(": Bearbeiten beendet");
   });
 
   it("sagt, dass der Editor ausgefallen ist, auch wenn die Engine sich dabei trennt", async () => {
@@ -58,21 +57,19 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
 
   it("rät erst zum Neuladen, wenn nichts mehr zu speichern ist", async () => {
     await show({ ...ended, document: { ...ended.document, modified: true } });
-    expect(host.textContent).toBe("Nicht gespeicherte Änderungen");
+    expect(host.textContent).toBe("Noch nicht gespeichert");
     // Der Rest ist in einer Version; die Engine meldet ihn trotzdem weiter als ungesendet.
     await show({ ...ended, document: { ...ended.document, modified: true } }, null, { finished: true });
-    expect(host.textContent).toBe("Seite neu laden: Bearbeiten beendet");
+    expect(host.textContent).toBe("Seite neu laden");
     expect(host.querySelector("[data-modified]")?.getAttribute("data-modified")).toBe("false");
   });
 
   it("bleibt dabei, wenn danach auch der Socket zugeht, und sagt es auch beim Ansehen", async () => {
     // Nach `drop` schließt das Relay den Socket (hub.ts eject), und die Engine beginnt „Disconnect“ erneut.
     await show({ ...ended, document: { ...ended.document, connected: false } });
-    expect(host.textContent).toBe("Seite neu laden: Bearbeiten beendet");
-    // Wer nur ansieht, hat nichts bearbeitet.
+    expect(host.textContent).toBe("Seite neu laden");
     await show(ended, null, { readOnly: true });
-    expect(host.textContent).toBe("Seite neu laden: Verbindung beendet");
-    expect(host.querySelector(".hidden")?.textContent).toBe(": Verbindung beendet");
+    expect(host.textContent).toBe("Seite neu laden");
   });
 
   it("wartet, bis ein laufendes Speichern fertig ist", async () => {
@@ -137,14 +134,22 @@ describe("SaveNotice", () => {
     expect(line()?.textContent).toBe("Die Datei ist beschädigt.");
   });
 
-  it("sagt nur Screenreadern, dass die Verbindung getrennt oder beendet ist", async () => {
+  it("sagt Screenreadern, dass die Verbindung getrennt ist, und zeigt, dass sie beendet ist", async () => {
     await show({ connected: false });
     expect(line()?.textContent).toBe("Verbindung unterbrochen, verbindet neu …");
     expect(line()?.className).toBe("sr-only");
     await show({ connected: false, ended: true });
     expect(line()?.textContent).toBe("Seite neu laden: Bearbeiten beendet");
+    expect(line()?.className).not.toContain("sr-only");
+    // Wer nur ansieht, hat nichts bearbeitet.
     await show({ ended: true }, { readOnly: true });
     expect(line()?.textContent).toBe("Seite neu laden: Verbindung beendet");
+  });
+
+  it("sagt eine Trennung auch, solange ein Speicherfehler dasteht", async () => {
+    await show({ connected: false }, { saveFailure: "Nicht gespeichert: voll" });
+    expect(line()?.textContent).toBe("Nicht gespeichert: voll Verbindung unterbrochen, verbindet neu …");
+    expect(line()?.querySelector(".sr-only")?.textContent).toContain("Verbindung unterbrochen");
   });
 
   it("schweigt, wenn der Editor ausgefallen ist: Das sagt der Hinweis darunter", async () => {

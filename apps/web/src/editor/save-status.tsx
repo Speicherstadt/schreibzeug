@@ -65,35 +65,29 @@ const statusText = (facts: StatusFacts): string => {
   if (facts.failed) return m.save_status_engine_failed();
   if (facts.status === "error") return m.save_status_open_failed();
   if (facts.saving) return m.save_status_saving();
-  if (facts.unsaved) return m.save_status_not_saved();
   if (facts.status === "loading") return m.save_status_opening();
+  // Vor dem Speicherfehler, den nennt `SaveNotice`: Getrennt speichert der Editor nicht von selbst.
   if (!facts.connected) return m.save_status_reconnecting_short();
+  if (facts.unsaved) return m.save_status_not_saved();
   if (facts.readOnly) return m.save_status_read_only();
   return facts.modified ? m.save_status_unsaved() : m.save_status_saved();
 };
-
-const endedWhy = (readOnly: boolean) =>
-  readOnly ? m.save_status_ended_viewing() : m.save_status_ended_editing();
 
 const StatusIcon = ({ facts }: { facts: StatusFacts }) => {
   const { status, readOnly, modified, saving, connected, failed, unsaved } = facts;
   if (failed || status === "error") return <TriangleAlert size={12} />;
   if (saving) return <LoaderCircle size={12} className="animate-spin" />;
-  if (unsaved) return <TriangleAlert size={12} />;
-  if (!connected) return <WifiOff size={12} />;
   if (status === "loading") return <LoaderCircle size={12} className="animate-spin" />;
+  if (!connected) return <WifiOff size={12} />;
+  if (unsaved) return <TriangleAlert size={12} />;
   if (readOnly) return <Eye size={12} />;
-  return modified ? <Dot size={20} className="-m-1 lg:hidden" /> : <Check size={12} />;
+  return modified ? <Dot size={20} className="-m-1 sm:hidden" /> : <Check size={12} />;
 };
-
-/** On a phone the icon says it; the words stay for screen readers. The longest only fits a wide window. */
-const wordsClass = ({ modified, saving, connected, unsaved }: StatusFacts) =>
-  modified && connected && !saving && !unsaved ? "sr-only lg:not-sr-only" : "sr-only sm:not-sr-only";
 
 /** What happens to the file: opening, saving, saved, connection lost or ended, engine failed, or only looking. */
 export const SaveStatus = (props: SaveStatusProps) => {
   const facts = factsOf(props);
-  const { status, modified, connected, ended, readOnly } = facts;
+  const { status, modified, connected, ended } = facts;
   useLeaveWarning(modified);
   useReportUnsaved(modified);
   const danger =
@@ -107,15 +101,13 @@ export const SaveStatus = (props: SaveStatusProps) => {
       className={`flex shrink-0 items-center gap-1.5 text-xs ${danger ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`}
     >
       {ended ? (
-        // Auch am Handy als Text: Es gibt etwas zu tun. Den Grund zeigt nur ein breites Fenster.
-        <span>
-          {m.save_status_ended()}
-          <span className="hidden lg:inline">{endedWhy(readOnly)}</span>
-        </span>
+        // Auch am Handy als Text: Es gibt etwas zu tun.
+        <span>{m.save_status_ended()}</span>
       ) : (
         <>
           <StatusIcon facts={facts} />
-          <span className={wordsClass(facts)}>{statusText(facts)}</span>
+          {/* On a phone the icon says it; the words stay for screen readers. */}
+          <span className="sr-only sm:not-sr-only">{statusText(facts)}</span>
         </>
       )}
     </span>
@@ -123,23 +115,25 @@ export const SaveStatus = (props: SaveStatusProps) => {
 };
 
 /**
- * Warum die Datei nicht offen oder nicht gespeichert ist, ganz zu lesen, in einer Zeile unter der Kopfzeile.
- * Sie steht immer da, auch leer, sonst sagt ein Screenreader den Text nicht an; eine getrennte Verbindung
- * sagt sie nur ihm. Was gelingt, sagt sie nicht: Der Editor speichert beim Schreiben alle paar Sekunden.
+ * Warum die Datei nicht offen oder nicht gespeichert ist und dass sie neu geladen werden muss, ganz zu
+ * lesen, in einer Zeile unter der Kopfzeile. Sie steht immer da, auch leer, sonst sagt ein Screenreader den
+ * Text nicht an; eine unterbrochene Verbindung sagt sie nur ihm. Was gelingt, sagt sie nicht: Der Editor
+ * speichert beim Schreiben alle paar Sekunden.
  */
 export const SaveNotice = (props: SaveStatusProps) => {
   const { failed, connected, ended, readOnly } = factsOf(props);
-  const reason = failed ? null : (props.failure ?? props.saveFailure);
-  const lost = ended
-    ? `${m.save_status_ended()}${endedWhy(readOnly)}`
-    : !connected && !failed && m.save_status_reconnecting();
+  const endedWhy = readOnly ? m.save_status_ended_viewing() : m.save_status_ended_editing();
+  const shown = ended ? `${m.save_status_ended()}${endedWhy}` : (props.failure ?? props.saveFailure);
   return (
     <p
       role="status"
       data-testid="save-notice"
-      className={reason ? "m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]" : "sr-only"}
+      className={shown && !failed ? "m-0 text-sm text-[var(--danger)] [overflow-wrap:anywhere]" : "sr-only"}
     >
-      {reason ?? lost}
+      {!failed && shown}
+      {!failed && !ended && !connected && (
+        <span className="sr-only">{`${shown ? " " : ""}${m.save_status_reconnecting()}`}</span>
+      )}
     </p>
   );
 };
