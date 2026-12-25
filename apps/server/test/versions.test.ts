@@ -85,10 +85,11 @@ describe("versions", () => {
   });
 
   it("keeps every version with SCHREIBZEUG_VERSIONS=all", async () => {
-    const { auth, db, dataDir } = server;
+    const { auth, db, dataDir, serverSignature } = server;
     const app = createApp({
       auth,
       db,
+      serverSignature,
       dataDir,
       blobs: createBlobStore(join(dataDir, "blobs")),
       maxUploadBytes: MAX_UPLOAD_BYTES,

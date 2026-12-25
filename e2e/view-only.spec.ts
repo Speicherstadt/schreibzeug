@@ -1,18 +1,18 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
-  credentialsFor,
   expectEditorReady,
   openDocument,
   openFileId,
   openOwnFolder,
   save,
-  signUp,
   upload,
 } from "./app";
 import { violations } from "./axe";
+import { secondPerson, shareWith } from "./share";
 import { formulaBar, goTo } from "./sheet";
+import { test } from "./test";
 
 /**
  * Was eine Person sieht, die nicht bearbeiten darf (#336): mit „Darf ansehen“ geteilt oder in einer
@@ -71,18 +71,9 @@ const commentOn = async (page: Page, menu: string, entry: RegExp, [text = "", ..
 
 /** Ben mit eigenem Konto; Anna teilt die offene Datei mit ihm, nur zum Ansehen. */
 const shareWithViewer = async (page: Page, browser: Browser, testInfo: TestInfo): Promise<Page> => {
-  const own = credentialsFor(testInfo);
-  const email = own.email.replace("@", "-ben@");
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  const ben = await context.newPage();
-  await signUp(ben, { name: "Ben Krämer", email, password: own.password });
-  await banner(page).getByRole("button", { name: "Teilen" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("E-Mail des Kontos").fill(email);
-  await dialog.getByLabel("Recht", { exact: true }).selectOption({ label: "Darf ansehen" });
-  await dialog.getByRole("button", { name: "Teilen", exact: true }).click();
-  await expect(dialog.locator(`[data-share="${email}"]`)).toContainText("Ben Krämer");
-  return ben;
+  const ben = await secondPerson(browser, testInfo);
+  await shareWith(page, ben.email, "Darf ansehen");
+  return ben.page;
 };
 
 /** Die Kommentare in der Spalte, ohne etwas zum Ändern. */
@@ -105,19 +96,18 @@ const reopen = async (page: Page, url: string) => {
   await expect(page.getByTestId("editor-status")).toHaveText("Nur ansehen");
 };
 
-for (const { name, menu, entry, texts } of [
-  { name: "hello.docx", menu: "Einfügen", entry: /^Kommentar/, texts: ANSWERED },
-  { name: "preise.xlsx", menu: "Einfügen", entry: /^Kommentar/, texts: ANSWERED },
-  { name: "vortrag.pptx", menu: "Einfügen", entry: /^Kommentar/, texts: ANSWERED },
-  // Ohne Antwort: Im PDF macht sie die Notiz zur erledigten (#345), und die zählt der Knopf nicht.
-  { name: "formular.pdf", menu: "Kommentieren", entry: /^Notiz/, texts: COMMENT },
+for (const { name, menu, entry } of [
+  { name: "hello.docx", menu: "Einfügen", entry: /^Kommentar/ },
+  { name: "preise.xlsx", menu: "Einfügen", entry: /^Kommentar/ },
+  { name: "vortrag.pptx", menu: "Einfügen", entry: /^Kommentar/ },
+  { name: "formular.pdf", menu: "Kommentieren", entry: /^Notiz/ },
 ])
   test(`${name}, only to look at, shows its comments`, async ({ page, browser }, testInfo) => {
     const fileId = await open(page, testInfo, name);
-    await commentOn(page, menu, entry, texts);
+    await commentOn(page, menu, entry, ANSWERED);
     const ben = await shareWithViewer(page, browser, testInfo);
     await reopen(ben, `/edit/${fileId}`);
-    await expectCommentsToRead(ben, texts);
+    await expectCommentsToRead(ben, ANSWERED);
   });
 
 test("a viewer reads that a comment is resolved", async ({ page, browser }, testInfo) => {
@@ -208,7 +198,10 @@ const expectSheetsToRead = async (page: Page) => {
   await second.click();
   await expect(second).toHaveAttribute("aria-selected", "true");
   await expect(formulaBar(page)).not.toHaveValue(onFirst);
-  await first.press("Enter");
+  await second.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(first).toHaveAttribute("aria-selected", "true");
   await expect(formulaBar(page)).toHaveValue(onFirst);
 

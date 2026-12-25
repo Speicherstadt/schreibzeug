@@ -4,7 +4,7 @@ import { createFolder, credentialsFor, goOffline, goOnline, row, rowAction, sign
 /**
  * Ohne Netz sagt die Dateiverwaltung gleich, dass der Server nicht erreichbar ist, und nichts geht später
  * von selbst hinaus (#361): TanStack Query hielte die Änderung sonst zurück, bis das Netz wieder da ist
- * (api/files.ts, useFileMutation).
+ * (main.tsx, `networkMode`).
  */
 
 const UNREACHABLE = "Der Server ist nicht erreichbar.";
@@ -62,7 +62,7 @@ const CASES: Case[] = [
       await expect(page.getByText("Keine Unterordner")).toBeVisible();
     },
     act: (page) => press(page, "Hierher verschieben"),
-    says: UNREACHABLE,
+    says: `Nicht verschoben: ${UNREACHABLE}`,
   },
   {
     what: "a new folder",
@@ -204,7 +204,7 @@ test("the chosen folder stays, and once the network is back the file goes there"
   await expect(page.getByText("Keine Unterordner")).toBeVisible();
   await goOffline(page);
   await press(page, "Hierher verschieben");
-  await expect(page.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 3_000 });
+  await expect(page.getByRole("alert")).toHaveText(`Nicht verschoben: ${UNREACHABLE}`, { timeout: 3_000 });
   await expect(page.getByTestId("move-target")).toHaveText("Ablage");
   await goOnline(page);
   await press(page, "Hierher verschieben");
@@ -222,7 +222,10 @@ test("with the server gone but the network up, a failure does not wait for the l
   await page.getByLabel("Neuer Name").fill("anders.docx");
   await page.route("**/api/**", (route) => route.abort("connectionrefused"));
   await press(page, "Umbenennen");
-  await expect(page.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 3_000 });
+  await expect(page.getByRole("alert")).toHaveText(
+    "Keine Antwort vom Server: Vielleicht hat es trotzdem geklappt. Sieh in der Dateiliste nach.",
+    { timeout: 3_000 },
+  );
 });
 
 test("a folder opened without a network waits and loads once it is back", async ({ page }, testInfo) => {

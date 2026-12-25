@@ -1,5 +1,6 @@
 import {
   type AgentCommand,
+  type AgentEngine,
   type AgentOutcome,
   type CoreState,
   type EditorKind,
@@ -8,16 +9,16 @@ import {
   runAgentCommand,
   type SearchCommands,
 } from "@schreibzeug/editor-core";
-import { type AgentCommand as AgentJobCommand, agentJobSchema } from "@schreibzeug/files-api";
+import type { AgentCommand as AgentJobCommand } from "@schreibzeug/files-api";
 import { Bot } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useUser } from "../account/context";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
-
-/** Whether the person let an assistant work in this document, in this tab. */
-type Consent = "unasked" | "asking" | "allowed" | "stopped" | "declined";
+import { takeJobs } from "./agent-jobs";
+import { useAgentConsent } from "./use-agent-consent";
 
 export type AgentDeps = {
   fileId: string | undefined;
@@ -25,6 +26,7 @@ export type AgentDeps = {
     | (Pick<OpenedDocument<CoreState>, "runBuilder" | "exportPdf"> & {
         store: { get: () => CoreState };
         search?: SearchCommands | null;
+        lockCells?: AgentEngine["lockCells"];
       })
     | null;
   kind: EditorKind;
@@ -39,6 +41,12 @@ export type AgentDeps = {
 
 const baseName = (name: string) => (name.lastIndexOf(".") > 0 ? name.slice(0, name.lastIndexOf(".")) : name);
 
+const NOT_CONNECTED: AgentOutcome = {
+  ok: false,
+  // i18n-ignore: Antwort an den Assistenten
+  text: "Der Tab hat gerade keine Verbindung zum Server und nimmt so lange keine Änderungen an; nichts geändert. Versuch es einmal später; bleibt es dabei, muss die Person die Seite neu laden.",
+};
+
 /**
  * Was der Auftrag ergab, wenn das Speichern danach scheiterte: Der Assistent soll es wissen und den
  * Auftrag nicht wiederholen. Der Editor speichert von selbst, sobald es geht (use-document-save.ts).
@@ -46,8 +54,27 @@ const baseName = (name: string) => (name.lastIndexOf(".") > 0 ? name.slice(0, na
 const notStored = ({ text }: AgentOutcome): AgentOutcome => ({
   ok: false,
   // i18n-ignore: a reply to the agent (data, see below)
-  text: `${text} Das Speichern ist aber gescheitert: Offene Änderungen stehen im Dokument, sind aber noch nicht gespeichert. Wiederhole den Auftrag nicht; der Editor speichert sie von selbst, sobald es geht. Den Grund sieht die Person in der Statuszeile.`,
+  text: `${text} Das Speichern ist aber gescheitert: Offene Änderungen stehen im Dokument, sind aber noch nicht gespeichert. Wiederhole den Auftrag nicht; der Editor speichert sie von selbst, sobald es geht. Den Grund sieht die Person unter der Kopfzeile.`,
 });
+
+/** Lässt Aufträge nacheinander laufen und sagt, ob gerade einer läuft. */
+const useJobTurns = () => {
+  const [working, setWorking] = useState(false);
+  /** Endet mit dem letzten Auftrag: Während einer noch läuft, kann die Engine den nächsten verwerfen. */
+  const last = useRef<Promise<void>>(Promise.resolve());
+  /** Wie viele Aufträge laufen oder warten. */
+  const left = useRef(0);
+  const inTurn = useCallback((run: () => Promise<void>) => {
+    left.current += 1;
+    // Nicht mit dem Auftrag selbst: Endet er nie, geht es nach seiner Frist ohne ihn weiter, und endet er
+    // doch noch, läuft vielleicht schon der nächste.
+    last.current = last.current.then(run).then(() => {
+      left.current -= 1;
+      if (left.current === 0) setWorking(false);
+    });
+  }, []);
+  return { working, setWorking, inTurn };
+};
 
 /**
  * An assistant's jobs for the open document (plan "MCP-Server", phase 4): the tab takes them over
@@ -58,33 +85,16 @@ const notStored = ({ text }: AgentOutcome): AgentOutcome => ({
  */
 export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreateFile, name }: AgentDeps) => {
   const { agentUrl, info } = useFiles();
-  const [consent, setConsent] = useState<Consent>("unasked");
-  const [working, setWorking] = useState(false);
-  const consentRef = useRef<Consent>("unasked");
-  const waiting = useRef<((allowed: boolean) => void)[]>([]);
+  // Wer das Dokument geöffnet hat: Nur für diese Person gilt, was sie dem Assistenten hier erlaubt.
+  const { current: person } = useRef(useUser().id);
+  const { consent, consentRef, decisions, question, decide, answer, answered } = useAgentConsent();
+  const { working, setWorking, inTurn } = useJobTurns();
   const ready =
     editor !== null &&
     state.status === "ready" &&
     !readOnly &&
     fileId !== undefined &&
     info.mode === "server";
-
-  const decide = useCallback((next: Consent) => {
-    consentRef.current = next;
-    setConsent(next);
-    if (next === "allowed" || next === "declined") {
-      for (const answer of waiting.current.splice(0)) answer(next === "allowed");
-    }
-  }, []);
-
-  /** Whether a job may run: asks the first time, waits for the answer. */
-  const allowed = useCallback(async (): Promise<boolean> => {
-    const now = consentRef.current;
-    if (now === "allowed") return true;
-    if (now === "stopped" || now === "declined") return false;
-    if (now === "unasked") decide("asking");
-    return new Promise((resolve) => waiting.current.push(resolve));
-  }, [decide]);
 
   const execute = useCallback(
     async (command: AgentJobCommand): Promise<AgentOutcome> => {
@@ -99,15 +109,19 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
         // i18n-ignore: a reply to the agent (data, see above)
         return { ok: true, text: `Als „${stored}“ abgelegt.` };
       }
+      // Ohne Verbindung nimmt die Engine jede Änderung zurück, die Tabelle ohne es zu sagen
+      // (cell/model/History.js EndTransaction, cell/api.js _onEndBuilderScript).
+      if (command.type !== "outline" && !editor.store.get().document.connected) return NOT_CONNECTED;
       const outcome = await runAgentCommand(
-        { runBuilder: editor.runBuilder, search: editor.search },
+        { runBuilder: editor.runBuilder, search: editor.search, lockCells: editor.lockCells },
         kind,
         command as AgentCommand,
       );
-      // A change is stored right away, so it is a version of its own the person can go back to.
-      if (!outcome.ok || command.type === "outline" || (await save())) return outcome;
+      if (!outcome.ok || command.type === "outline") return outcome;
       // Änderte der Auftrag nichts und ist auch sonst nichts offen, fehlt auf dem Server nichts.
-      return outcome.unchanged && !hasUnsavedChanges(editor.store.get()) ? outcome : notStored(outcome);
+      if (outcome.unchanged && !hasUnsavedChanges(editor.store.get())) return outcome;
+      // A change is stored right away, so it is a version of its own the person can go back to.
+      return (await save()) ? outcome : notStored(outcome);
     },
     [editor, kind, name, onCreateFile, readOnly, save],
   );
@@ -118,38 +132,22 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
 
   useEffect(() => {
     if (!ready || !fileId) return;
-    const socket = new WebSocket(agentUrl(fileId));
-    socket.onmessage = async (event) => {
-      const parsed = agentJobSchema.safeParse(JSON.parse(String(event.data)));
-      if (!parsed.success) return;
-      const { id, command } = parsed.data;
-      const reply = (outcome: AgentOutcome) =>
-        socket.readyState === WebSocket.OPEN &&
-        socket.send(JSON.stringify({ type: "result", id, ok: outcome.ok, text: outcome.text }));
-      // Reading the outline changes nothing; it needs no consent.
-      if (command.type !== "outline" && !(await allowed())) {
-        reply({
-          ok: false,
-          text:
-            // i18n-ignore: replies to the agent (data, see above)
-            consentRef.current === "stopped"
-              ? "Die Person hat Claude in diesem Dokument angehalten."
-              : // i18n-ignore: a reply to the agent (data, see above)
-                "Die Person hat das Bearbeiten durch Claude in diesem Dokument abgelehnt.",
-        });
-        return;
-      }
-      setWorking(true);
-      try {
-        reply(await executeRef.current(command));
-      } catch (error) {
-        reply({ ok: false, text: error instanceof Error ? error.message : String(error) });
-      } finally {
-        setWorking(false);
-      }
-    };
-    return () => socket.close();
-  }, [ready, fileId, agentUrl, allowed]);
+    return takeJobs({
+      url: agentUrl(fileId, person),
+      consent: () => consentRef.current,
+      decisions: () => decisions.current,
+      answered,
+      inTurn,
+      execute: async (command) => {
+        setWorking(true);
+        try {
+          return await executeRef.current(command);
+        } catch (error) {
+          return { ok: false, text: error instanceof Error ? error.message : String(error) };
+        }
+      },
+    });
+  }, [ready, fileId, person, agentUrl, answered, consentRef, decisions, inTurn, setWorking]);
 
   // Ist die Engine ausgefallen (readOnly), gibt es nichts mehr zu erlauben oder anzuhalten.
   const bar =
@@ -179,19 +177,17 @@ export const useAgent = ({ fileId, editor, kind, state, readOnly, save, onCreate
 
   const dialog = (
     <Dialog
+      key={question}
       open={consent === "asking" && !readOnly}
       title={m.use_agent_consent_title()}
-      onClose={() => {
-        // The dialog also closes after a choice; only closing it while asking declines.
-        if (consentRef.current === "asking") decide("declined");
-      }}
+      onClose={() => answer("declined")}
     >
       <p className="m-0 text-sm">{m.use_agent_consent_text({ name })}</p>
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={() => decide("declined")}>
+        <Button variant="ghost" onClick={() => answer("declined")}>
           {m.use_agent_decline()}
         </Button>
-        <Button variant="primary" onClick={() => decide("allowed")}>
+        <Button variant="primary" onClick={() => answer("allowed")}>
           {m.use_agent_allow()}
         </Button>
       </div>

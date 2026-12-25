@@ -20,6 +20,11 @@ export type SessionProgress = {
   /** Who made the newest change this copy knows of. */
   lastAuthor: "me" | "other" | null;
   /**
+   * Die Kennung aus dem letzten Beitritt, den das Relay angenommen hat; ein Speichern nennt sie
+   * (files-api `SessionSave`). Eine abgewiesene Wiederverbindung bringt keine neue.
+   */
+  member?: string;
+  /**
    * Das Relay hat die Engine weggeschickt (4004, `drop`): Sie wendet nichts mehr an, hört aber weiter
    * zu (sdkjs common/docscoapi.js `_onDrop` trennt den Socket nicht). `seen` und `cuts` bleiben stehen,
    * sonst gälte ihr Speichern für Änderungen anderer, die ihre Kopie nicht hat.
@@ -30,6 +35,13 @@ export type SessionProgress = {
    * changes the engine had not sent then.
    */
   unsentAt?: LogPosition | undefined;
+  /**
+   * Wo im Protokoll die erste Änderung von anderen steht, die die Engine beim Eintreffen der letzten
+   * vielleicht noch nicht übernommen hatte (`heldIndex`).
+   */
+  pendingFrom?: number;
+  /** Das Relay hat das letzte Senden nicht bestätigt (send-pending.ts), und seither kam nichts von ihm. */
+  silent?: boolean;
 };
 
 /** How long the log is, and how often it has been cut. */
@@ -41,7 +53,13 @@ export type OwnSave = { seen: number; unsentAt?: LogPosition | undefined };
 export const initialProgress: SessionProgress = { seen: 0, saved: 0, cuts: 0, lastAuthor: null };
 
 /** What we read of sdkjs's own messages; ours have a schema (files-api collab.ts). */
-type EngineMessage = { type?: unknown; changes?: unknown; syncChangesIndex?: unknown };
+type EngineMessage = {
+  type?: unknown;
+  changes?: unknown;
+  syncChangesIndex?: unknown;
+  result?: unknown;
+  sessionId?: unknown;
+};
 
 const count = (value: unknown): number | null =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
@@ -69,7 +87,12 @@ export const ownSaveStored = (progress: SessionProgress, { seen, unsentAt }: Own
  * Send_Changes, cell/api.js _onSaveChanges, both with `deleteIndex`). Whether a stored version still
  * fits then only the relay can tell, as new changes may come in the same message.
  */
-export const readProgress = (progress: SessionProgress, json: string): SessionProgress => {
+export const readProgress = (
+  progress: SessionProgress,
+  json: string,
+  /** Ob die Engine beim Eintreffen noch Änderungen von anderen zu übernehmen hat. */
+  hasPending = false,
+): SessionProgress => {
   const parsed = parseMessage(json);
   const own = collabMessage(parsed);
   if (progress.sentAway)
@@ -79,10 +102,19 @@ export const readProgress = (progress: SessionProgress, json: string): SessionPr
     const { index: saved, length: seen = progress.seen, cuts = progress.cuts } = own;
     // Kürzer, ohne dass vorher eine Änderung kam: Das Rückgängig ist von jemandem, der schon da war.
     const lastAuthor = seen < progress.seen ? (progress.lastAuthor ?? "other") : progress.lastAuthor;
-    return { ...progress, seen, saved, cuts, lastAuthor };
+    // Weniger Kürzungen als bisher: Der Server startete neu und zählt sie wieder ab 0, am selben Protokoll.
+    // Hält die Version Gekürztes (`holdsCut`), bleibt es dabei: -1 passt zu keiner Zählung.
+    const stillAt = holdsUnsent(progress) ? cuts : holdsCut(progress) ? -1 : null;
+    const moved =
+      cuts < progress.cuts && stillAt !== null ? { unsentAt: { seen: progress.seen, cuts: stillAt } } : {};
+    return { ...progress, ...moved, seen, saved, cuts, lastAuthor };
   }
   const message = parsed as EngineMessage | null;
   switch (message?.type) {
+    case "auth":
+      return message.result === 1 && typeof message.sessionId === "string"
+        ? { ...progress, member: message.sessionId }
+        : progress;
     case "error":
     case "drop":
       return { ...progress, sentAway: true };
@@ -90,7 +122,8 @@ export const readProgress = (progress: SessionProgress, json: string): SessionPr
       return Array.isArray(message.changes) ? { ...progress, seen: message.changes.length } : progress;
     case "saveChanges": {
       const seen = count(message.syncChangesIndex);
-      return seen === null ? progress : { ...progress, seen, lastAuthor: "other" };
+      const pendingFrom = hasPending ? (progress.pendingFrom ?? progress.seen) : progress.seen;
+      return seen === null ? progress : { ...progress, seen, pendingFrom, lastAuthor: "other" };
     }
     case "unSaveLock":
     case "savePartChanges": {
@@ -102,8 +135,17 @@ export const readProgress = (progress: SessionProgress, json: string): SessionPr
   }
 };
 
-/** Whether the session holds changes no stored version has. */
-export const isAhead = (progress: SessionProgress): boolean => progress.seen > progress.saved;
+/**
+ * Whether the version stored from here holds changes that the engine sent only after it and an undo has
+ * cut from the log since. The relay counts for a version what it had got by then, so its count fits
+ * again; only this editor knows better. Once stored anew, `unsentAt` is gone.
+ */
+const holdsCut = ({ seen, cuts, unsentAt }: SessionProgress): boolean =>
+  unsentAt?.seen === seen && unsentAt.cuts !== cuts;
+
+/** Whether the session holds changes no stored version has, or lacks some the newest one has. */
+export const isAhead = (progress: SessionProgress): boolean =>
+  progress.seen > progress.saved || holdsCut(progress);
 
 /**
  * Whether the log has not moved since a version was stored from here with changes it does not have.
@@ -113,15 +155,25 @@ export const isAhead = (progress: SessionProgress): boolean => progress.seen > p
 export const holdsUnsent = ({ seen, cuts, unsentAt }: SessionProgress): boolean =>
   unsentAt?.seen === seen && unsentAt.cuts === cuts;
 
+/**
+ * Wie viele Änderungen des Protokolls eine Kopie jetzt sicher enthält. Fremde übernimmt die Engine erst
+ * nach und nach, bei offener Zelle erst danach (word/api.js, cell/api.js _autoSaveInner). Zählte ein
+ * Speichern sie schon mit, speicherte sie niemand mehr.
+ */
+export const heldIndex = ({ seen, pendingFrom = seen }: SessionProgress, hasPending: boolean): number =>
+  hasPending ? Math.min(seen, pendingFrom) : seen;
+
 /** Waits before saving on its own: the newest author saves first, the others only if it does not. */
 export const AUTOSAVE_DELAY = { author: 3_000, fallback: 15_000 } as const;
 
 /**
  * How long to wait, after the last change, before this copy saves on its own; null when there is
  * nothing to save. One person's save stores everyone's changes, so the author of the newest change
- * goes first and the others wait longer, in case that person has left meanwhile.
+ * goes first and the others wait longer, in case that person has left meanwhile. Solange das Relay
+ * schweigt, ist nicht zu erkennen, ob nach der Kopie etwas dazukam: Dann wird langsam weitergespeichert.
  */
 export const autosaveDelay = (progress: SessionProgress, modified: boolean): number | null => {
   if (!isAhead(progress) && !modified) return null;
-  return progress.lastAuthor === "other" ? AUTOSAVE_DELAY.fallback : AUTOSAVE_DELAY.author;
+  const slow = progress.silent || progress.lastAuthor === "other";
+  return slow ? AUTOSAVE_DELAY.fallback : AUTOSAVE_DELAY.author;
 };

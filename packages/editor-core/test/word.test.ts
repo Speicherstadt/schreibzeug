@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
-import type { Convert } from "../src/converter";
+import { describe, expect, it, vi } from "vitest";
+import type { Convert, MediaFiles } from "../src/converter";
 import { hasUnsavedChanges } from "../src/core-state";
 import { convertForEngine } from "../src/document";
-import { openWordDocument } from "../src/word";
+import { SEND_TIMEOUT_MS } from "../src/send-pending";
+import { AUTOSAVE_DELAY, autosaveDelay } from "../src/session-progress";
+import { openWordDocument, type WordEditor } from "../src/word";
 import { createFakeEngine } from "./fake-engine";
 
 const docx = new Uint8Array([80, 75, 3, 4, 1, 2, 3]);
@@ -106,11 +108,18 @@ describe("openWordDocument in a shared session", () => {
     expect(typeof engine.window.io).toBe("function");
   });
 
+  it("says with a save who saves: the id of the last join the relay accepted", async () => {
+    const { relay, editor } = await openShared();
+    relay.relay({ type: "auth", result: 1, sessionId: "id-1" });
+    relay.relay({ type: "auth", result: 1, sessionId: "id-2" });
+    expect((await editor.save()).session).toMatchObject({ member: "id-2" });
+  });
+
   it("follows the change log and says which session a save comes from and how much it holds", async () => {
     const { relay, editor } = await openShared();
     relay.relay({ type: "authChanges", changes: ["a", "b"] });
     relay.relay({ type: "unSaveLock", index: 2, syncChangesIndex: 3 });
-    expect(editor.store.get().session).toEqual({ seen: 3, saved: 0, cuts: 0, lastAuthor: "me" });
+    expect(editor.store.get().session).toMatchObject({ seen: 3, saved: 0, cuts: 0, lastAuthor: "me" });
     expect(hasUnsavedChanges(editor.store.get())).toBe(true);
 
     const saved = await editor.save();
@@ -149,6 +158,24 @@ describe("openWordDocument in a shared session", () => {
    * Sekunde, word/api.js _autoSaveInner). Nimmt sie es vorher zurück, sendet sie nichts mehr: Vom
    * Relay kommt kein Hinweis, dass die Version nicht mehr passt.
    */
+  it("stays unsaved when typing went on during a save and the answer to the next one is lost", async () => {
+    const { engine, relay, editor } = await openShared();
+    const api = engine.api();
+    const unsaved = () => hasUnsavedChanges(editor.store.get());
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    const first = await editor.save();
+    // Weitergetippt, während die Kopie hochlädt; dann ist die Verbindung weg, gesendet wird nichts mehr.
+    Object.assign(api, { unsent: true, modified: true });
+    api.emit("asc_onDocumentModifiedChanged");
+    api.emit("asc_onStartAction", 0, 20);
+    relay.relay({ type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 });
+    // Das Zeichen der Engine ist danach weg, obwohl sie noch etwas zu senden hat.
+    editor.markSaved(first);
+    expect(unsaved()).toBe(true);
+    editor.markMaybeSaved(await editor.save());
+    expect(unsaved()).toBe(true);
+  });
+
   describe("with a change stored before the engine sent it", () => {
     /** Tippen und Rückgängig, wie die Engine es meldet (word/api.js CheckChangedDocument). */
     const setUnsent = (
@@ -193,6 +220,108 @@ describe("openWordDocument in a shared session", () => {
       relay.relay({ type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 });
       expect(unsaved()).toBe(false);
     });
+  });
+
+  it("lets the engine send before it saves, and names what the relay then has", async () => {
+    const { engine, relay, editor } = await openShared();
+    const api = engine.api();
+    Object.assign(api, { unsent: true, sends: true });
+    const saving = editor.save();
+    expect(api.calls).toContainEqual(["asc_Save", true]);
+    api.unsent = false;
+    api.canSave = true;
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    expect(await saving).toMatchObject({ seen: 4, session: { index: 4 } });
+    expect(await saving).not.toHaveProperty("unsentAt");
+  });
+
+  it("does not count as saved what was typed while the copy was on its way", async () => {
+    const { engine, relay, editor } = await openShared();
+    const api = engine.api();
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    const copy = await editor.save();
+    Object.assign(api, { unsent: true, modified: true });
+    api.emit("asc_onDocumentModifiedChanged");
+    relay.relay({ type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 });
+    editor.markSaved(copy);
+    expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+    // Gesendet zählt es das Protokoll, und die Engine meldet sich wieder unverändert.
+    Object.assign(api, { unsent: false, modified: false });
+    relay.relay({ type: "unSaveLock", index: 4, syncChangesIndex: 5 });
+    api.emit("asc_onDocumentModifiedChanged");
+    relay.relay({ type: "schreibzeug:saved", index: 5, length: 5, cuts: 0 });
+    expect(hasUnsavedChanges(editor.store.get())).toBe(false);
+  });
+
+  it("does not wait for a relay it has lost, nor in a document of one's own", async () => {
+    const shared = await openShared();
+    shared.engine.api().unsent = true;
+    shared.engine.api().emit("asc_onStartAction", 0, 20); // c_oAscAsyncAction.Disconnect
+    await shared.editor.save();
+    const alone = await openReady();
+    alone.engine.api().unsent = true;
+    await alone.editor.save();
+    for (const { engine } of [shared, alone])
+      expect(engine.api().calls.some(([name]) => name === "asc_Save")).toBe(false);
+  });
+
+  it("sends nothing from an engine that has failed, but still gives a copy to download", async () => {
+    const { engine, editor } = await openShared();
+    Object.assign(engine.api(), { unsent: true, sends: true });
+    engine.api().emit("asc_onError", -25, 0); // common/errorCodes.js EditingError
+    expect((await editor.save()).bytes).toEqual(savedDocx);
+    expect(engine.api().calls.some(([name]) => name === "asc_Save")).toBe(false);
+  });
+
+  it("does not wait for a session that is over: its last save goes out at once", async () => {
+    const { engine, editor } = await openShared();
+    Object.assign(engine.api(), { unsent: true, sends: true });
+    engine.api().emit("asc_onCoAuthoringDisconnect", true);
+    await editor.save();
+    expect(engine.api().calls.some(([name]) => name === "asc_Save")).toBe(false);
+  });
+
+  it("gives no copy to store if the engine fails while it sends", async () => {
+    const { engine, relay, editor } = await openShared();
+    Object.assign(engine.api(), { unsent: true, sends: true });
+    const saving = editor.save();
+    engine.api().emit("asc_onError", -25, 0);
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    await expect(saving).rejects.toThrow("The engine failed.");
+  });
+
+  it("claims only the changes its copy holds, not one from someone else still to be applied", async () => {
+    const { engine, relay, editor } = await openShared();
+    relay.relay({ type: "authChanges", changes: ["a", "b"] });
+    relay.relay({ type: "saveChanges", changes: ["c"], syncChangesIndex: 3 });
+    expect((await editor.save()).session).toMatchObject({ index: 3 }); // schon übernommen
+    // Zwei weitere, und die Engine kommt nicht dazu (cell/api.js _autoSaveInner bei offener Zelle).
+    relay.relay({ type: "saveChanges", changes: ["d"], syncChangesIndex: 4 });
+    engine.api().others = true;
+    relay.relay({ type: "saveChanges", changes: ["e"], syncChangesIndex: 5 });
+    expect((await editor.save()).session).toMatchObject({ index: 3 });
+  });
+
+  it("saves on, but slower, while the relay does not answer", async () => {
+    // Solange die Engine auf das Relay wartet, meldet die Tabelle Neues nicht (cell/api.js
+    // onUpdateDocumentModified): Ob nach der Kopie etwas dazukam, weiß dann niemand.
+    vi.useFakeTimers();
+    try {
+      const opening = openShared();
+      await vi.advanceTimersByTimeAsync(0);
+      const { engine, relay, editor } = await opening;
+      Object.assign(engine.api(), { unsent: true, sends: true, modified: true });
+      const saving = editor.save();
+      await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS);
+      editor.markSaved(await saving);
+      const delay = () => autosaveDelay(editor.store.get().session, editor.store.get().document.modified);
+      expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+      expect(delay()).toBe(AUTOSAVE_DELAY.fallback);
+      relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 1 });
+      expect(delay()).toBe(AUTOSAVE_DELAY.author);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("turns on fast co-editing once the document is shown, as web-apps does", async () => {
@@ -368,7 +497,7 @@ describe("openWordDocument", () => {
     const engine = createFakeEngine();
     Object.assign(engine.window, {
       location: { href: "https://office.example.org/engine/frame/editor/word/main/index.html" },
-      fetch: async () => ({ arrayBuffer: async () => new Uint8Array(40).buffer }),
+      fetch: async () => new Response(new Uint8Array(40)),
     });
     const rendered: Array<{ commands: number[]; fonts: string[] }> = [];
     const opening = openWordDocument(
@@ -388,6 +517,65 @@ describe("openWordDocument", () => {
     expect(engine.api().calls).toContainEqual(["ToRendererPart", true, true]);
   });
 
+  it.each([
+    ["the second try works", 1, "PDF"],
+    ["both tries fail", 2, "attempt 1"],
+  ])("draws a PDF once more when x2t stops: %s", async (_case, failures, ends) => {
+    const engine = createFakeEngine();
+    Object.assign(engine.window, {
+      location: { href: "https://office.example.org/engine/frame/editor/word/main/index.html" },
+      fetch: async () => new Response(new Uint8Array(40)),
+    });
+    const attempts: number[][] = [];
+    const opening = openWordDocument(
+      engine.window,
+      optionsWith(fakeConverter().convert, {
+        renderPdf: async (_document, commands) => {
+          attempts.push([...commands]);
+          if (attempts.length <= failures) throw new Error(`attempt ${attempts.length}`);
+          return new TextEncoder().encode("PDF");
+        },
+      }),
+    );
+    await flush();
+    engine.api().emit("asc_onDocumentContentReady");
+    const editor = await opening;
+    const end = await editor.exportPdf?.().then(
+      (bytes) => new TextDecoder().decode(bytes),
+      (error: Error) => error.message,
+    );
+    expect(end).toBe(ends);
+    expect(attempts).toEqual([
+      [1, 2, 3],
+      [1, 2, 3],
+    ]);
+  });
+
+  it("draws no PDF once more after the document was closed", async () => {
+    const engine = createFakeEngine();
+    Object.assign(engine.window, {
+      location: { href: "https://office.example.org/engine/frame/editor/word/main/index.html" },
+      fetch: async () => new Response(new Uint8Array(40)),
+    });
+    const attempts: number[][] = [];
+    const opening = openWordDocument(
+      engine.window,
+      optionsWith(fakeConverter().convert, {
+        // Beim Schließen endet der Konverter, und der Rahmen kommt weg (apps/web use-engine-editor.ts).
+        renderPdf: async (_document, commands) => {
+          attempts.push([...commands]);
+          Object.assign(engine.window, { closed: true });
+          throw new Error("The converter was closed.");
+        },
+      }),
+    );
+    await flush();
+    engine.api().emit("asc_onDocumentContentReady");
+    const editor = await opening;
+    await expect(editor.exportPdf?.()).rejects.toThrow("The converter was closed.");
+    expect(attempts).toHaveLength(1);
+  });
+
   it("has no PDF without a converter for it", async () => {
     const { editor } = await openReady();
     expect(editor.exportPdf).toBeNull();
@@ -396,7 +584,7 @@ describe("openWordDocument", () => {
   it("hands the document's images to the engine and gives them back on save", async () => {
     const { engine, editor, converter } = await openReady();
     const urls = engine.window.AscCommon.g_oDocumentUrls.getUrls();
-    expect(Object.keys(urls)).toEqual(["media/image1.png"]);
+    expect(Object.keys(urls)).toEqual(["media/image1.png", "media/missing-picture.png"]);
     await editor.save();
     expect(converter.conversions.at(-1)).toMatchObject({
       from: "bin",
@@ -434,7 +622,111 @@ describe("openWordDocument", () => {
     expect(engine.window.AscCommon.g_oDocumentUrls.getUrls()["media/abc.png"]).toBe(store("abc.png"));
 
     await editor.save();
-    expect(converter.conversions.at(-1)?.media).toEqual({ "image1.png": logo, "abc.png": photo });
+    expect(converter.conversions.at(-1)?.media).toEqual({
+      "image1.png": logo,
+      "abc.png": photo,
+      // Der Platzhalter für fehlende Bilder ist immer dabei; x2t schreibt nur, was das Dokument nennt.
+      "missing-picture.png": expect.any(Uint8Array),
+    });
+  });
+
+  it("frees a document's pictures once the next one ends, also when that never got to be shown", async () => {
+    const freed: string[] = [];
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => void freed.push(url));
+    const pictureOf = ({ window }: ReturnType<typeof createFakeEngine>) =>
+      window.AscCommon.g_oDocumentUrls.getUrls()["media/image1.png"] as string;
+    const first = await openReady();
+    first.editor.close();
+    freed.length = 0;
+
+    // Wer geht, solange das Dokument noch lädt, nimmt den Rahmen weg, ohne es zu schließen.
+    const aborted = createFakeEngine();
+    void openWordDocument(aborted.window, optionsWith(fakeConverter().convert));
+    await flush();
+    aborted.window.dispatchEvent(new Event("pagehide"));
+    expect(freed).toEqual([pictureOf(first.engine)]);
+
+    const last = await openReady();
+    last.editor.close();
+    last.engine.window.dispatchEvent(new Event("pagehide"));
+    expect(freed).toEqual([pictureOf(first.engine), pictureOf(aborted)]);
+  });
+
+  /** An open document whose images the server refuses from now on, and a converter that cannot do without them. */
+  const openRefused = async (
+    needsImages: boolean,
+    image = async () => new Response("{}", { status: 404 }),
+  ) => {
+    const engine = createFakeEngine();
+    const converter = fakeConverter();
+    const given: unknown[] = [];
+    const answer = <T>(media: MediaFiles | undefined, result: T): T => {
+      given.push(media);
+      if (needsImages) throw new Error("x2t aborted");
+      return result;
+    };
+    const options = optionsWith(
+      async (bytes, from, to, media) =>
+        to === "bin" ? converter.convert(bytes, from, to, media) : answer(media, { bytes, media: {} }),
+      {
+        renderPdf: async (_document, _commands, _fonts, media) => answer(media, new Uint8Array([37, 80])),
+        expectReply: async (reply) => {
+          if (!reply.ok) throw new Error("Dieses Bild gibt es nicht.");
+        },
+      },
+    );
+    Object.assign(engine.window, { location: { href: "https://office.example.org/engine/index.html" } });
+    const opening = openWordDocument(engine.window, options);
+    await flush();
+    engine.api().emit("asc_onDocumentContentReady");
+    const editor = await opening;
+    Object.assign(engine.window, {
+      fetch: async (url: string) => (url.startsWith("blob:") ? image() : new Response(new Uint8Array(40))),
+    });
+    return { engine, editor, given };
+  };
+  const ways = [
+    ["save", (editor: WordEditor) => editor.save()],
+    ["PDF", (editor: WordEditor) => editor.exportPdf?.()],
+    ["PDF/A", (editor: WordEditor) => editor.exportPdf?.(true)],
+  ] as const;
+
+  it.each(ways)("says for a %s in the words of the app why an image did not load", async (_way, run) => {
+    const { editor, given } = await openRefused(true);
+    await expect(run(editor)).rejects.toThrow("Dieses Bild gibt es nicht.");
+    // Empty, not the answer's text, and not left out: x2t would drop a missing image without a word.
+    expect(given).toEqual([{ "image1.png": new Uint8Array(0), "missing-picture.png": new Uint8Array(0) }]);
+  });
+
+  it.each(ways)(
+    "does a %s although an image the document no longer needs did not load",
+    async (_way, run) => {
+      const { editor } = await openRefused(false);
+      await expect(run(editor)).resolves.toBeDefined();
+    },
+  );
+
+  const noAnswer = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it.each(ways)("says for a %s that the server did not answer for an image", async (_way, run) => {
+    const { editor } = await openRefused(true, noAnswer);
+    await expect(run(editor)).rejects.toThrow("Failed to fetch");
+  });
+
+  it("says for a mail merge in the words of the app why an image did not load", async () => {
+    const { engine, editor } = await openRefused(true);
+    engine.api().asc_GetReceptionsCount = () => 1;
+    Object.assign(engine.api().WordControl.m_oLogicDocument, { Get_MailMergedDocument: () => ({}) });
+    Object.assign(engine.window, {
+      AscCommonWord: {
+        BinaryFileWriter: class {
+          Write = () => "DOCY";
+        },
+      },
+    });
+    await expect(editor.mailMerge.mergedDocx()).rejects.toThrow("Dieses Bild gibt es nicht.");
   });
 
   it("is ready once the content is shown", async () => {
@@ -480,6 +772,13 @@ describe("openWordDocument", () => {
     engine.api().emit("asc_onCanUndo", true);
     expect(editor.store.get().text).toMatchObject({ bold: true, fontSize: 14 });
     expect(editor.store.get().document.canUndo).toBe(true);
+  });
+
+  it("keeps the font size where the engine tells none, as for text of several sizes", async () => {
+    const { engine, editor } = await openReady();
+    engine.api().emit("asc_onFontSize", 14);
+    engine.api().emit("asc_onFontSize", undefined as unknown as number);
+    expect(editor.store.get().text.fontSize).toBe(14);
   });
 
   it("notifies subscribers when the state changes", async () => {
@@ -636,6 +935,8 @@ describe("openWordDocument", () => {
     const { engine, editor } = await openReady();
     const id = editor.comments.add("  Bitte prüfen ");
     expect(id).toBe("comment-1");
+    // Typing on would replace the commented text, which the engine leaves selected.
+    expect(engine.api().calls.at(-1)).toEqual(["MoveCursorRight", false, false]);
     expect(editor.store.get().comments).toMatchObject([
       { id, text: "Bitte prüfen", author: "Tristan", replies: [] },
     ]);

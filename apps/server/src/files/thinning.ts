@@ -98,3 +98,13 @@ export const thinAfterSave =
     }
     return result;
   };
+
+/** Ob es eine Version noch gibt: Die Ausdünnung kann die löschen, an der eine Sitzung begann (#142). */
+export const hasVersion =
+  (db: Queryable) =>
+  (fileId: string, number: number): boolean =>
+    db
+      .select({ number: versions.number })
+      .from(versions)
+      .where(and(eq(versions.fileId, fileId), eq(versions.number, number)))
+      .get() !== undefined;

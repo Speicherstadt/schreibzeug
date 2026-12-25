@@ -20,13 +20,16 @@ import {
   versionSchema,
 } from "@schreibzeug/files-api";
 import {
+  type FetchQueryOptions,
   keepPreviousData,
   type QueryClient,
+  type QueryKey,
   queryOptions,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
 import { type ApiClient, expectBytes, expectJson, expectOk } from "./client";
+import { rememberLost, sentOnline } from "./lost";
 
 /** Query keys: everything about files sits under "files", so one invalidation refreshes every list. */
 export const fileKeys = {
@@ -226,20 +229,41 @@ export const fileCommands = (api: ApiClient) => ({
 
 export type FileCommands = ReturnType<typeof fileCommands>;
 
+/**
+ * Fragt jetzt ab, was der Server sagt, mitten in einem Ablauf, der danach etwas sendet. Ohne Netz scheitert das
+ * gleich: `fetchQuery` allein wartete, gäbe auch eine schon wartende Abfrage nur weiter (query-core, query.ts,
+ * `fetch`), und der Ablauf liefe von selbst weiter, sobald das Netz wieder da ist.
+ */
+export async function askNow<T, K extends QueryKey>(
+  queryClient: QueryClient,
+  options: FetchQueryOptions<T, Error, T, K>,
+): Promise<T> {
+  await queryClient.cancelQueries({ queryKey: options.queryKey, exact: true });
+  return queryClient.fetchQuery({ ...options, staleTime: 0, networkMode: "always" });
+}
+
 export const refreshFiles = (queryClient: QueryClient) =>
   queryClient.invalidateQueries({ queryKey: fileKeys.all });
 
-/** A write that refreshes every file list when it has gone through. */
-export const useFileMutation = <A extends unknown[], T = FileNode>(run: (...args: A) => Promise<T>) => {
+/**
+ * A write that refreshes every file list when it has gone through. It counts as under way until the lists are
+ * new, so no button of a row that is about to go works twice; `waitForLists: false` where a dialog closes with the answer.
+ */
+export const useFileMutation = <A extends unknown[], T = FileNode>(
+  run: (...args: A) => Promise<T>,
+  { waitForLists = true }: { waitForLists?: boolean } = {},
+) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (args: A) => run(...args),
-    // Ohne Netz gleich scheitern: Sonst wartet die Änderung ohne ein Wort und geht von selbst hinaus, sobald
-    // das Netz wieder da ist, auch nach „Abbrechen“ (TanStack Query, Network Mode).
-    networkMode: "always",
-    onSuccess: () => refreshFiles(queryClient),
+    onMutate: sentOnline,
+    onSuccess: () => {
+      const refreshed = refreshFiles(queryClient);
+      return waitForLists ? refreshed : undefined;
+    },
     // Nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Listen (7 s).
-    onError: () => {
+    onError: (error, _args, sent) => {
+      rememberLost(error, sent);
       void refreshFiles(queryClient);
     },
   });

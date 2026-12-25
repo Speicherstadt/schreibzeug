@@ -117,7 +117,9 @@ test("without a network ending a request says so, and nothing is sent later", as
   await context.setOffline(true);
   await page.waitForFunction(() => !navigator.onLine);
   await dialog.getByRole("button", { name: "Ja, abbrechen" }).click();
-  await expect.soft(dialog.getByRole("alert")).toHaveText("Der Server ist nicht erreichbar.");
+  await expect
+    .soft(dialog.getByRole("alert"))
+    .toHaveText("Vorgang abbrechen: Der Server ist nicht erreichbar.");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   const sent: string[] = [];
@@ -213,7 +215,7 @@ test("on a phone the failure is in view beside the list, without what succeeded 
   await dialog.evaluate((element) => element.scrollTo({ top: 0 }));
   await dialog.getByRole("button", { name: "Bisherigen Stand herunterladen" }).click();
   const alert = dialog.getByRole("alert");
-  await expect(alert).toHaveText("Der Server ist nicht erreichbar.");
+  await expect(alert).toHaveText("Herunterladen: Der Server ist nicht erreichbar.");
   // Gleich: Nach 6 s liefe die alte Ansage von selbst ab.
   await expect.soft(notice).toBeEmpty({ timeout: 500 });
   await expect.soft(alert).toBeInViewport({ ratio: 1 });
@@ -344,11 +346,10 @@ test("without an answer the dialog says so and lets go, but does not sign a seco
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
   expect(sent.length).toBe(1);
-  // Kommt die Antwort doch noch, steht sie beim nächsten Öffnen im Dialog.
+  // Kommt die Antwort doch noch, steht sie auf der Seite, und man kann es neu versuchen.
   release();
+  await expect(page.getByRole("alert")).toHaveText(REASON);
   await expect(open).toBeEnabled();
-  await open.click();
-  await expect(dialog.getByRole("alert")).toHaveText(REASON);
 });
 
 for (const { what, lose } of [
@@ -467,10 +468,10 @@ test("a refusal that comes after the dialog was closed is said on the page", asy
   release();
   // Sonst verschwände nur der Hinweis, und nichts sagte, dass nicht unterschrieben wurde.
   await expect(page.getByRole("alert")).toHaveText(REASON);
-  // Im Dialog gelesen und geschlossen, steht sie nicht noch einmal da.
+  // Wer es neu versucht, beginnt ohne den alten Fehler, auch wenn er den Dialog wieder schließt.
   await page.getByRole("button", { name: "Unterschreiben …" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText(REASON);
-  await expect(page.getByRole("alert")).toHaveCount(1);
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);

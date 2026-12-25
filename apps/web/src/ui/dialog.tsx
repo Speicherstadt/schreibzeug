@@ -15,6 +15,11 @@ export type DialogProps = {
    * den Dialog dann nicht. Den Knopf zum Abbrechen sperrt, wer ihn zeigt.
    */
   locked?: boolean;
+  /**
+   * Id des kurzen Textes, den ein Screenreader beim Öffnen nach dem Titel vorlesen kann. Wann ein Dialog
+   * einen bekommt, steht in DESIGN.md, „Bausteine“.
+   */
+  describedBy?: string | undefined;
   children: ReactNode;
 };
 
@@ -37,6 +42,7 @@ export const Dialog = ({
   wide = false,
   large = false,
   locked = false,
+  describedBy,
   children,
 }: DialogProps) => {
   const ref = useRef<HTMLDialogElement>(null);
@@ -54,6 +60,7 @@ export const Dialog = ({
     <dialog
       ref={ref}
       aria-label={title}
+      aria-describedby={describedBy}
       // `closedby`, denn ein zweites Escape hält `cancel` in Chrome nicht mehr auf (HTML, „close watcher“);
       // `cancel` für Browser, die `closedby` noch nicht kennen.
       closedby={locked ? "none" : undefined}
@@ -67,8 +74,9 @@ export const Dialog = ({
       className={`m-auto ${widths[large ? "large" : wide ? "wide" : "normal"]} rounded-xl border border-[var(--border)] bg-[var(--background)] p-0 text-[var(--foreground)] shadow-xl backdrop:bg-black/40`}
     >
       {open && (
-        <div className="flex flex-col gap-4 p-5">
-          <h2 className="m-0 break-words text-base font-semibold">{title}</h2>
+        // Lange Dateinamen ohne Leerstelle brechen um, in Titel und Text.
+        <div className="flex flex-col gap-4 p-5 break-words">
+          <h2 className="m-0 text-base font-semibold">{title}</h2>
           {children}
         </div>
       )}

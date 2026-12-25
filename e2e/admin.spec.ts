@@ -1,7 +1,8 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
-import { credentialsFor, signIn, signUp } from "./app";
+import { type Browser, expect } from "@playwright/test";
+import { credentialsFor, expectQuestion, signIn, signUp } from "./app";
 import { violations } from "./axe";
 import { accountRow, choose, makeAdmin } from "./managed-accounts";
+import { test } from "./test";
 
 /**
  * Konten verwalten (#153, docs/accounts.md „Managing accounts“): Ein Admin sperrt und entsperrt,
@@ -32,7 +33,10 @@ test("an admin locks and unlocks an account and passes on the role", async ({ pa
   // Sperren fragt erst nach; „Abbrechen“ lässt alles, wie es war.
   await choose(page, benEmail, "Sperren");
   const confirm = page.getByRole("dialog", { name: "Ben Kurz sperren?" });
-  await expect(confirm).toBeVisible();
+  await expectQuestion(
+    confirm,
+    "Ben Kurz ist sofort überall abgemeldet und kommt nicht mehr herein, bis du das Konto entsperrst. Was Ben Kurz geteilt hat, bleibt für die anderen nutzbar.",
+  );
   await confirm.getByRole("button", { name: "Abbrechen" }).click();
   await expect(confirm).toBeHidden();
   // Der Fokus kommt zurück an das Menü der Zeile, die Tastatur geht dort weiter.
@@ -98,6 +102,10 @@ test("an admin locks and unlocks an account and passes on the role", async ({ pa
   // Die eigene Rolle abzugeben fragt erst nach; danach sind die Konten weg.
   await choose(page, admin.email, "Admin-Rolle entziehen");
   const giveUp = page.getByRole("dialog", { name: "Admin-Rolle abgeben?" });
+  await expectQuestion(
+    giveUp,
+    "Danach kannst du keine Konten mehr verwalten, bis dich ein anderer Admin wieder dazu macht.",
+  );
   await giveUp.getByRole("button", { name: "Abgeben" }).click();
   await expect(page.getByRole("region", { name: "Konten" })).toHaveCount(0);
   await ben.context.close();

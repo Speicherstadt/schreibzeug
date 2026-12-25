@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { createFolder, openOwnFolder, row, rowAction } from "./app";
+import { createFolder, expectQuestion, openOwnFolder, row, rowAction } from "./app";
 import { violations } from "./axe";
 
 test.describe("trash", () => {
@@ -17,6 +17,10 @@ test.describe("trash", () => {
     const dialog = page.getByRole("dialog");
     await page.getByRole("button", { name: "Zwei endgültig löschen" }).click();
     await expect(dialog.getByRole("heading")).toHaveText("„Zwei“ endgültig löschen?");
+    await expectQuestion(
+      dialog,
+      "Der Ordner und alles, was mit ihm in den Papierkorb kam, gehen mit allen Versionen, Freigaben und Unterschriften-Vorgängen verloren. Das lässt sich nicht rückgängig machen.",
+    );
     await dialog.getByRole("button", { name: "Abbrechen" }).click();
     await expect(row(page, "Zwei")).toBeVisible();
 
@@ -28,12 +32,16 @@ test.describe("trash", () => {
     await expect(row(page, "Eins").getByRole("button", { name: "Eins wiederherstellen" })).toBeFocused();
 
     await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+    await expectQuestion(
+      dialog,
+      "Alles im Papierkorb geht mit allen Versionen, Freigaben und Unterschriften-Vorgängen verloren. Das lässt sich nicht rückgängig machen.",
+    );
     await dialog.getByRole("button", { name: "Papierkorb leeren" }).click();
-    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByTestId("node-table-empty")).toContainText("Der Papierkorb ist leer.");
     await expect(page.getByRole("status").filter({ hasText: "Papierkorb geleert" })).toHaveCount(1);
     await expect(page.getByRole("region", { name: "Papierkorb" })).toBeFocused();
     await page.reload();
-    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByTestId("node-table-empty")).toContainText("Der Papierkorb ist leer.");
   });
 
   test("says so above the table when emptying fails, and keeps the focus on the page", async ({
@@ -121,7 +129,7 @@ test.describe("trash", () => {
     await expect(restore).toHaveAttribute("aria-disabled", "true");
     await page.keyboard.press("Enter");
     answer();
-    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByTestId("node-table-empty")).toContainText("Der Papierkorb ist leer.");
     expect(requests).toBe(1);
   });
 
@@ -175,7 +183,7 @@ test.describe("trash", () => {
       await expect(page.getByRole("alert")).toContainText(FAILED);
       await page.getByRole("button", { name: "Papierkorb leeren" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Papierkorb leeren" }).click();
-      await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+      await expect(page.getByTestId("node-table-empty")).toContainText("Der Papierkorb ist leer.");
       await expect(page.getByRole("alert")).toHaveCount(0);
     });
 

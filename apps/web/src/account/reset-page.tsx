@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { isInvalidResetLink, isUnsurePassword, PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
+import { usePageTitle } from "../ui/document-title";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
 import { PasswordField } from "./password-field";
@@ -45,22 +46,20 @@ const Done = () => {
  * die Meldung in der Sprache der Oberfläche am Feld steht und nicht in der des Browsers.
  */
 export const ResetPage = ({ token }: { token: string }) => {
+  usePageTitle(m.reset_page_title());
   const account = useAccount();
   const errorId = useId();
   const nextRef = useRef<HTMLInputElement>(null);
   const repeatRef = useRef<HTMLInputElement>(null);
   const [values, setValues] = useState({ next: "", repeat: "" });
   const [problem, setProblem] = useState<Problem>(null);
-  // Das Passwort vom Abschicken, ohne Netz gleich gescheitert und nach dem Verlassen der Seite vergessen, wie in
-  // settings/password-section.tsx.
+  // Das Passwort vom Abschicken, und nach dem Verlassen der Seite vergessen, wie in settings/password-section.tsx.
   const reset = useMutation({
     mutationFn: (newPassword: string) => account.resetPassword({ token, newPassword }),
-    networkMode: "always",
     gcTime: 0,
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (reset.isPending) return;
     const found = problemOf(values.next, values.repeat);
     setProblem(found);
     if (found) {
@@ -108,12 +107,7 @@ export const ResetPage = ({ token }: { token: string }) => {
               onChange={edit("repeat")}
               errorId={problem?.field === "repeat" ? errorId : undefined}
             />
-            <Button
-              type="submit"
-              variant="primary"
-              className="self-start max-sm:h-11"
-              aria-disabled={reset.isPending || undefined}
-            >
+            <Button type="submit" variant="primary" className="self-start max-sm:h-11" busy={reset.isPending}>
               {reset.isPending ? m.reset_page_submitting() : m.reset_page_submit()}
             </Button>
             {error && (

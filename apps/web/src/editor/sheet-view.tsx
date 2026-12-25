@@ -82,7 +82,7 @@ export const SheetView = ({
     onCreateFile,
     name,
   });
-  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
+  const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
   // The comments of the sheet shown, as web-apps filters them (common/mobile Comments.jsx onFilterChange).
   const sheetId = state.sheets[state.activeSheet]?.id;
   const sheetComments = {
@@ -139,7 +139,7 @@ export const SheetView = ({
       <EditorHeader
         name={name}
         format="xlsx"
-        document={documentStatusOf(state)}
+        document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
         ready={editor !== null}
@@ -149,13 +149,11 @@ export const SheetView = ({
         onDownload={download}
         pdf={chrome.pdf}
         archive={archive}
-        downloads={
-          format !== "csv" ? [{ label: m.sheet_view_download_csv(), onSelect: () => void downloadCsv() }] : []
-        }
+        downloads={format !== "csv" ? [{ label: m.sheet_view_download_csv(), onSelect: downloadCsv }] : []}
         menus={readOnly ? [] : sheetMenus(context)}
         shortcuts={SHEET_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
-        notice={chrome.notice}
+        {...chrome.messages}
         actions={comments.button}
         toolbar={
           <SheetToolbar
@@ -193,8 +191,7 @@ export const SheetView = ({
       {!readOnly && <OpenColumnFilter filter={filter} />}
       {chrome.menuAt && (
         <ContextMenu
-          x={chrome.menuAt.x}
-          y={chrome.menuAt.y}
+          at={chrome.menuAt}
           label={m.sheet_view_context_menu()}
           groups={sheetContextMenu(context)}
           onClose={chrome.closeMenu}

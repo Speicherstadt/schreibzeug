@@ -1,6 +1,8 @@
 import { createEngineColor } from "./colors";
 import { type CharacterCommands, createCharacterCommands } from "./commands";
+import { mergeCommentChanges } from "./comment-changes";
 import { commentEvents } from "./comment-state";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentCommands, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
@@ -9,15 +11,20 @@ import {
   type OpenOptions,
   openDocument,
 } from "./document";
+import { beforeOpening } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, SlideEngineApi, SlideEventArgs, SlideWindow } from "./engine-types";
 import { textEvents } from "./events";
+import { skipFontsForMeasuring } from "./fallback-fonts";
+import { holdInput } from "./held-input";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
 import { createSearchCommands, type SearchCommands } from "./search";
 import { restSlideShortcuts } from "./shortcuts";
 import { createDesignCommands, type DesignCommands, readThemes, readTransition } from "./slide-design";
+import { keepCommentsOfMovedSlides } from "./slide-move";
 import { createSlideShow, hideShowElement, SLIDE_SHOW_ELEMENT, type SlideShow } from "./slide-show";
 import { initialSlideState, reduceSlideState, type SlideEvent, type SlideState } from "./slide-state";
+import { skipThumbnailsWithoutRoom } from "./slide-thumbnails";
 import { limitSpellLanguages, type SpellingCommands, useDedicatedSpellWorker } from "./spelling";
 import type { ListKind } from "./state";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
@@ -113,7 +120,10 @@ const slideBinding: EditorBinding<
     api.SetFontRenderingMode(fontRenderingMode(win.devicePixelRatio));
     api.SetDrawingFreeze(true);
     api.SetThemesPath("../../../../sdkjs/slide/themes/");
-    return api;
+    return beforeOpening(api, () => {
+      skipFontsForMeasuring(win);
+      mergeCommentChanges(win, api);
+    });
   },
   initialState: initialSlideState,
   reduce: reduceSlideState,
@@ -178,13 +188,32 @@ const slideBinding: EditorBinding<
         ),
         (shown) => dispatch({ type: "notes", value: shown }),
       ),
-      comments: createCommentCommands(
-        api,
-        () => store.get().comments,
-        options.user,
-        () => new win.Asc.asc_CCommentData(null),
-      ),
-      view: createViewCommands(api),
+      comments: {
+        ...createCommentCommands(
+          api,
+          () => store.get().comments,
+          options.user,
+          () => new win.Asc.asc_CCommentData(null),
+          Date.now,
+          // Markierter Text bliebe markiert, und das Weitertippen ersetzte ihn (wie in word.ts, #306).
+          // Im Inhalt, nicht über die Präsentation: Ist eine ganze Tabellenzelle markiert, ginge es in
+          // der nächsten weiter (word/Editor/Table.js MoveCursorRight).
+          () => {
+            const presentation = api.WordControl.m_oLogicDocument;
+            const controller = presentation.GetCurrentController();
+            // Sind mehrere Zellen markiert, gibt es keinen Inhalt (common/Drawings/Format/GraphicFrame.js
+            // getDocContent); die Tabelle setzt den Cursor dann ans Ende der letzten markierten.
+            const content = controller?.getTargetDocContent() ?? controller?.getTargetDocContent(false, true);
+            if (!content?.IsTextSelectionUse()) return;
+            content.MoveCursorRight(false, false);
+            presentation.Document_UpdateSelectionState();
+          },
+          waitForUnlock(() => win.AscCommon.CollaborativeEditing),
+        ),
+        // asc_selectComment tut hier nichts (slide/Editor/Format/Presentation.js SelectComment).
+        select: (id) => api.asc_showComment(id),
+      },
+      view: createViewCommands(api, win),
       search: createSearchCommands(
         api,
         () => new win.AscCommon.CSearchSettings(),
@@ -207,8 +236,11 @@ const slideBinding: EditorBinding<
   },
   // web-apps presentationeditor/mobile Main.jsx onDocumentContentReady; spell checking as in the
   // text editor (spelling.ts).
-  contentReady: (api, win, { spellCheck, phone }) => {
+  contentReady: (api, win, { shared, spellCheck, phone, onHeld }) => {
     restSlideShortcuts(api, win.Asc);
+    if (shared) holdInput(win, api, null, onHeld);
+    keepCommentsOfMovedSlides(api.WordControl.m_oLogicDocument);
+    if (api.WordControl.Thumbnails) skipThumbnailsWithoutRoom(api.WordControl.Thumbnails);
     api.SetDrawingFreeze(false);
     smoothTouchScrolling(win, { loop: api.WordControl.paintMessageLoop });
     api.asc_setSpellCheck(spellCheck);
@@ -223,10 +255,9 @@ const slideBinding: EditorBinding<
     api.Resize();
     api.zoomFitToPage();
   },
-  resize: (api) => {
-    api.Resize();
-    api.zoomFitToPage();
-  },
+  // Eine eingepasste Folie passt die Engine dabei selbst wieder ein (slide/Drawing/HtmlPage.js OnResize,
+  // m_nZoomType 2); einen selbst gewählten Zoom behält sie.
+  resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),
   // As slide/api.js `_downloadAs` for a PDF: every slide, not only the selected ones.
   printCommands: (api) => api.WordControl.m_oDrawingDocument.ToRendererPart(true, false),

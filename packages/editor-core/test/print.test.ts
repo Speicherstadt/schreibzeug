@@ -1,17 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { decodeWebFont, fontsForPdf, loadedFontFiles } from "../src/print";
+import type { PrintPage } from "../src/engine-types";
+import { decodeWebFont, fontsForPdf, loadedFontFiles, namePicturesInCommands } from "../src/print";
 
 const loader = {
   fontFilesPath: "../../../../fonts/",
   fontFiles: [
     { Id: "000", Status: 0 },
     { Id: "001", Status: -1 },
-    { Id: "002", Status: 1 },
-  ],
+    { Id: "002", Status: 0 },
+    { Id: "003", Status: 1 },
+  ].map((file) => ({ ...file, LoadingCounter: 0 })),
 };
 
 describe("fonts for a PDF", () => {
-  it("takes the fonts the engine has loaded", () => {
+  it("takes the fonts the engine has loaded, not those it gave up", () => {
     expect(loadedFontFiles(loader)).toEqual(["000", "002"]);
   });
 
@@ -39,5 +41,82 @@ describe("fonts for a PDF", () => {
       "https://office.example.org/engine/fonts/002",
     ]);
     expect(fonts.map((font) => font.name)).toEqual(["000", "002"]);
+  });
+});
+
+describe("pictures in the print commands", () => {
+  const urls: Record<string, string> = {
+    "blob:https://app/1": "media/image1.png",
+    "blob:https://app/2": "media/image2.svg",
+  };
+
+  const commandsOf = (draw: (page: PrintPage) => void) => {
+    const calls: unknown[][] = [];
+    class Page implements PrintPage {
+      put_brushTexture(...values: unknown[]) {
+        calls.push(["texture", ...values]);
+      }
+      drawImage(...values: unknown[]) {
+        calls.push(["image", ...values]);
+      }
+    }
+    const page = new Page();
+    namePicturesInCommands(Page, { getLocal: (url) => urls[url] }, () => draw(page));
+    const named = calls.splice(0);
+    // Danach ist die Engine wieder, wie sie war.
+    page.put_brushTexture("blob:https://app/1", 0);
+    page.drawImage("blob:https://app/1", 1, 2, 3, 4);
+    expect(calls).toEqual([
+      ["texture", "blob:https://app/1", 0],
+      ["image", "blob:https://app/1", 1, 2, 3, 4],
+    ]);
+    return named;
+  };
+
+  it("names a picture of the opened file as the file does", () => {
+    const calls = commandsOf((page) => {
+      page.put_brushTexture("blob:https://app/1", 0);
+      page.drawImage("blob:https://app/1", 1, 2, 3, 4);
+    });
+    expect(calls).toEqual([
+      ["texture", "media/image1.png", 0],
+      ["image", "media/image1.png", 1, 2, 3, 4, true],
+    ]);
+  });
+
+  it("leaves every other address to the engine", () => {
+    const calls = commandsOf((page) => {
+      page.put_brushTexture("https://app/api/images/2.png", 1);
+      page.put_brushTexture("blob:https://app/unknown", 0);
+      page.drawImage("https://app/api/images/2.png", 1, 2, 3, 4, false);
+    });
+    expect(calls).toEqual([
+      ["texture", "https://app/api/images/2.png", 1],
+      ["texture", "blob:https://app/unknown", 0],
+      ["image", "https://app/api/images/2.png", 1, 2, 3, 4, false],
+    ]);
+  });
+
+  it("does not name an SVG, and draws no bullet without a name", () => {
+    const calls = commandsOf((page) => {
+      page.put_brushTexture("blob:https://app/2", 0);
+      page.drawImage("blob:https://app/2", 1, 2, 3, 4);
+      page.drawImage("blob:https://app/unknown", 1, 2, 3, 4);
+    });
+    expect(calls).toEqual([["texture", "blob:https://app/2", 0]]);
+  });
+
+  it("leaves the engine as it was when drawing fails", () => {
+    class Page implements PrintPage {
+      put_brushTexture() {}
+      drawImage() {}
+    }
+    const { put_brushTexture, drawImage } = Page.prototype;
+    const failing = () => {
+      throw new Error("no page");
+    };
+    expect(() => namePicturesInCommands(Page, { getLocal: () => undefined }, failing)).toThrow("no page");
+    expect(Page.prototype.put_brushTexture).toBe(put_brushTexture);
+    expect(Page.prototype.drawImage).toBe(drawImage);
   });
 });

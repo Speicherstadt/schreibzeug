@@ -1,59 +1,73 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 import { collectErrors, expectEditorReady, openAs, openOwnFolder, save, storedDocx, upload } from "./app";
-import { pagePoint } from "./pdf-page";
+import { pagePoint, typeIntoField } from "./pdf-page";
+import { test } from "./test";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
-
-/**
- * Der bisher getippte Text eines Formularfelds und ob die Engine auf eine Sperre vom Relay wartet
- * (pdf/api.js getPDFDoc, pdf/src/document.js GetField, pdf/src/forms/text.js GetValue,
- * common/CollaborativeEditingBase.js Get_GlobalLock); nur für Tests.
- */
-const fieldState = async (page: Page, name: string) => {
-  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
-  if (!frame) throw new Error("No engine frame.");
-  return frame.evaluate((fieldName) => {
-    const doc = (
-      window as unknown as {
-        Asc: {
-          editor: {
-            getPDFDoc(): {
-              GetField(name: string): { GetValue(): string } | null;
-              CollaborativeEditing: { Get_GlobalLock(): boolean };
-            };
-          };
-        };
-      }
-    ).Asc.editor.getPDFDoc();
-    return { text: doc.GetField(fieldName)?.GetValue(), waiting: doc.CollaborativeEditing.Get_GlobalLock() };
-  }, name);
-};
-
-/**
- * Tippt Taste für Taste in das Formularfeld mit dem Fokus. Gemeinsam bearbeitet holt jede Taste die
- * Sperre des Felds vom Relay, und die Engine verwirft jede Taste, die vor der Antwort kommt
- * (word/Editor/CollaborativeEditing.js OnEnd_CheckLock, das pdf/src/CollaborativeEditing.js erbt;
- * docs/pdf.md „Together“); deshalb wartet die nächste Taste, bis die letzte im Feld steht und die
- * Antwort da ist. Es fragt oft nach statt zunehmend seltener, damit die Tasten so schnell folgen,
- * wie das Relay es zulässt.
- */
-const typeIntoField = async (page: Page, name: string, text: string) => {
-  for (const [index, key] of [...text].entries()) {
-    await page.keyboard.type(key);
-    await expect
-      .poll(() => fieldState(page, name), { intervals: [20] })
-      .toEqual({ text: text.slice(0, index + 1), waiting: false });
-  }
-};
 
 const notesOf = (pdf: PDFDocument) =>
   (pdf.getPage(0).node.lookupMaybe(PDFName.of("Annots"), PDFArray)?.asArray() ?? [])
     .map((ref) => pdf.context.lookup(ref, PDFDict))
     .filter((dict) => dict.lookup(PDFName.of("Subtype")) === PDFName.of("Text"))
     .map((dict) => (dict.lookup(PDFName.of("Contents")) as PDFString | undefined)?.decodeText());
+
+test("a reply to a note leaves it open for everyone, until someone marks it as resolved", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
+  await expectEditorReady(page, errors);
+  const ben = await openAs(browser, page.url(), testInfo);
+  const comments = (who: Page) => who.getByRole("complementary");
+  const note = (who: Page) => comments(who).getByRole("article");
+  const count = (who: Page) => who.getByRole("button", { name: "Kommentare", exact: true });
+  const noteAction = (who: Page, name: string) => note(who).getByRole("button", { name, exact: true });
+  await count(ben.page).click();
+
+  await page.bringToFront();
+  await page
+    .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+    .getByRole("button", { name: "Notiz", exact: true })
+    .click();
+  await page.getByLabel("Notiz zur Seite").fill("Stimmt der Ort?");
+  await comments(page).getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect(count(ben.page)).toHaveText("1");
+
+  await note(page).getByRole("textbox").fill("Ich frage nach");
+  await noteAction(page, "Antworten").click();
+  await expect(note(ben.page)).toContainText("Ich frage nach");
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
+
+  // Auch für wen, der dazukommt: Das Relay spielt ihm den Verlauf noch einmal ab.
+  await save(page);
+  await ben.page.reload();
+  await expectEditorReady(ben.page, ben.errors);
+  await expect(count(ben.page)).toHaveText("1");
+  await count(ben.page).click();
+  await expect(note(ben.page)).toContainText("Ich frage nach");
+
+  // Und wenn jemand die Antwort oder das Erledigen zurücknimmt.
+  await page.bringToFront();
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  await expect(note(ben.page)).not.toContainText("Ich frage nach");
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
+  await noteAction(page, "Als erledigt markieren").click();
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("");
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
+
+  await noteAction(ben.page, "Als erledigt markieren").click();
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("");
+  await noteAction(ben.page, "Wieder öffnen").click();
+  for (const who of [page, ben.page]) await expect(count(who)).toHaveText("1");
+  expect([...errors, ...ben.errors].filter((line) => line.includes("[engine]"))).toEqual([]);
+});
 
 test("two people fill in and comment the same PDF and both changes are kept", async ({
   page,
@@ -165,31 +179,33 @@ const withUndatedReply = async (): Promise<Uint8Array> => {
   return pdf.save({ useObjectStreams: false });
 };
 
-test("someone else's new note is in the list, also after appending a PDF with a reply without a date", async ({
-  page,
-  browser,
-}, testInfo) => {
-  const errors = collectErrors(page);
-  await openOwnFolder(page, testInfo);
-  await upload(page, formular, "formular.pdf");
-  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
-  await expectEditorReady(page, errors);
-  const ben = await openAs(browser, page.url(), testInfo);
-  const writeNote = async (who: Page, text: string) => {
-    const tools = who.getByRole("toolbar", { name: "PDF-Werkzeuge" });
-    await tools.getByRole("button", { name: "Notiz", exact: true }).click();
-    await who.getByLabel("Notiz zur Seite").fill(text);
-    await who.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
-  };
+for (const how of ["opening", "appending"])
+  test(`someone else's new note is in the list, also after ${how} a PDF with a reply without a date`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const undated = testInfo.outputPath("ohne-datum.pdf");
+    await writeFile(undated, await withUndatedReply());
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    const [path, name] = how === "opening" ? [undated, "ohne-datum.pdf"] : [formular, "formular.pdf"];
+    await upload(page, path, name);
+    await page.getByRole("link", { name, exact: true }).click();
+    await expectEditorReady(page, errors);
+    const ben = await openAs(browser, page.url(), testInfo);
+    if (how === "appending") {
+      await page.getByTestId("append-pdf-input").setInputFiles(undated);
+      for (const who of [page, ben.page]) await expect(who.getByTestId("pdf-position")).toHaveText(/von 3$/);
+    }
 
-  const undated = testInfo.outputPath("ohne-datum.pdf");
-  await writeFile(undated, await withUndatedReply());
-  await page.getByTestId("append-pdf-input").setInputFiles(undated);
-  await expect(page.getByTestId("pdf-position")).toHaveText(/von 3$/);
-  // Erst nach Annas nächster Änderung überträgt die Engine wieder: Der Abbruch hat sie aufgehalten.
-  await writeNote(page, "Von Anna");
-  await expect(ben.page.getByTestId("pdf-position")).toHaveText(/von 3$/);
-  await writeNote(ben.page, "Von Ben");
-  await expect(ben.page.getByRole("article").getByText("Von Ben")).toBeVisible();
-  await expect(page.getByRole("article").getByText("Von Ben")).toBeVisible();
-});
+    await page.getByRole("button", { name: "Kommentare", exact: true }).click();
+    const tools = ben.page.getByRole("toolbar", { name: "PDF-Werkzeuge" });
+    await tools.getByRole("button", { name: "Notiz", exact: true }).click();
+    await ben.page.getByLabel("Notiz zur Seite").fill("Von Ben");
+    await ben.page
+      .getByRole("complementary")
+      .getByRole("button", { name: "Kommentieren", exact: true })
+      .click();
+    for (const who of [ben.page, page])
+      await expect(who.getByRole("article").getByText("Von Ben")).toBeVisible();
+  });

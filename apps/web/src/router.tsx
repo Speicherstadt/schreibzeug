@@ -1,3 +1,4 @@
+import { forgetCopiedImages } from "@schreibzeug/editor-core";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
@@ -30,6 +31,7 @@ import { m } from "./paraglide/messages";
 import { SettingsPage } from "./settings/settings-page";
 import { Shell } from "./shell";
 import { SignPage } from "./signing/sign-page";
+import { usePageTitle } from "./ui/document-title";
 
 /**
  * Routes in code rather than generated from files: a handful of pages, and no generated route
@@ -64,6 +66,17 @@ const signInSilently = async ({ account, embed, oidc }: RouterContext, target: s
   await new Promise<never>(() => {});
 };
 
+/** Eine Adresse, zu der es keine Seite gibt. */
+const NotFound = () => {
+  usePageTitle(m.router_not_found_title());
+  return (
+    <div className="flex flex-col items-start gap-3 p-8 text-sm">
+      <p className="m-0">{m.router_not_found()}</p>
+      <Link to="/">{m.router_to_my_files()}</Link>
+    </div>
+  );
+};
+
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: () => (
     <>
@@ -71,12 +84,7 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
       <Outlet />
     </>
   ),
-  notFoundComponent: () => (
-    <div className="flex flex-col items-start gap-3 p-8 text-sm">
-      <p className="m-0">{m.router_not_found()}</p>
-      <Link to="/">{m.router_to_my_files()}</Link>
-    </div>
-  ),
+  notFoundComponent: NotFound,
 });
 
 /**
@@ -117,6 +125,8 @@ const loginRoute = createRoute({
   }),
   beforeLoad: async ({ context }) => {
     if (await context.queryClient.ensureQueryData(context.account.session)) throw redirect({ to: "/" });
+    // Hierher führt jedes Ende einer Sitzung, auch ohne Abmelden; die Seite lädt dabei nicht neu.
+    forgetCopiedImages();
   },
   component: () => {
     const { redirect, invite, mode, error } = loginRoute.useSearch();

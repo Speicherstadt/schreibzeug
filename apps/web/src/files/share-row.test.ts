@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detailOf } from "./share-dialog";
+import { detailOf } from "./share-row";
 
 const entry = { userId: "u1", name: "Ben", email: "ben@example.org", role: "view" as const };
 
