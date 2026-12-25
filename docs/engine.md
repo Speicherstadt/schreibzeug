@@ -358,10 +358,14 @@ filters them. `asc_showComments(false)` marks commented cells. The engine does n
 resolved comment, which it does not mark, so `src/cell.ts` shows resolved ones for the jump.
 
 A .docx may have the marks of a comment between paragraphs instead of in one (ISO/IEC 29500-1,
-`EG_RangeMarkupElements`). x2t still reads them there, but the engine leaves them out: the comment is in the sidebar
-without its text and gone after the next save. So before a .docx is converted, `prepareComments` (`packages/ooxml`)
-moves a start into the next paragraph and an end into the one before. The same happens to a comment without a start or
-an end, the way LibreOffice writes one on a place without marked text; `prepareComments` adds what is missing.
+`EG_RangeMarkupElements`). x2t still reads them there, but the engine reads them only inside a paragraph
+(`word/Editor/Serialize2.js`): the comment is in the sidebar without the text it marks and gone after the next
+save. So before a .docx is converted, `prepareComments` (`packages/ooxml`) moves a start into the next paragraph
+and an end into the one before. The same happens to a comment without a start or an end, the way LibreOffice
+writes one on a place without marked text; `prepareComments` adds what is missing. If a comment is there more
+than once, as after a template with a loop, only the first counts: two pairs of marks for one comment crash the
+engine while typing. A part with XML comments, CDATA or a document type, or with a prefix other than `w:`, stays
+as it is, and such a comment is still lost.
 
 x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
 .docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at

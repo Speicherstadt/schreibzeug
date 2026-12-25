@@ -4,9 +4,10 @@ import { boundedUnzip } from "./unzip";
 
 /*
  * Die Engine behält einen Kommentar nur, wenn seine Marken in Absätzen stehen. Erlaubt sind sie auch dazwischen
- * (ISO/IEC 29500-1, EG_RangeMarkupElements). Dort liest x2t sie noch, die Engine lässt sie aber weg: Der
- * Kommentar steht ohne Textstelle in der Spalte und fehlt nach dem nächsten Speichern (#557). Ebenso, wenn
- * Anfang oder Ende fehlen; LibreOffice schreibt für eine Stelle ohne markierten Text nur den Verweis.
+ * (ISO/IEC 29500-1, EG_RangeMarkupElements). Dort liest x2t sie noch, die Engine aber nur im Inhalt eines Absatzes
+ * (sdkjs word/Editor/Serialize2.js, ReadParagraphContent): Der Kommentar steht ohne Textstelle in der Spalte und
+ * fehlt nach dem nächsten Speichern (#557). Ebenso, wenn Anfang oder Ende fehlen; LibreOffice schreibt für eine
+ * Stelle ohne markierten Text nur den Verweis.
  */
 
 /** Teile, in denen eine Kommentarmarke stehen kann; der Name des Hauptteils ist frei, üblich sind diese. */
