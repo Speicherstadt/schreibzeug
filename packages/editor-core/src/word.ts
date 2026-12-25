@@ -18,6 +18,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
 import { stateEvents } from "./events";
 import { createHeaderFooterCommands, type HeaderFooterCommands } from "./header-footer";
+import { holdInput } from "./held-input";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
 import { createLinkCommands, type HyperlinkProps, type LinkCommands, readLink } from "./links";
 import { readListKind } from "./lists";
@@ -302,6 +303,7 @@ const wordBinding: EditorBinding<
     if (shared) {
       api.SetCollaborativeMarksShowType(win.Asc.c_oAscCollaborativeMarksShowType.None);
       keepCursorLabels(win.AscCommon);
+      holdInput(win, api);
     }
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,

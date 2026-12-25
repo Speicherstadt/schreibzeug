@@ -182,8 +182,9 @@ const replaceAll = async (
   { search: text, replace, matchCase }: Extract<AgentCommand, { type: "replaceText" }>,
 ): Promise<AgentOutcome> => {
   if (!search || !isTextSearch(search)) return refused("Suchen und Ersetzen geht in diesem Editor nicht.");
+  if (search.isWaiting()) return refused(NOTHING_DONE);
   const query = { text: literally(text), matchCase, wholeWords: false };
-  const count = search.find(query, true);
+  const count = search.count(query);
   try {
     if (count > 0) return replacedText(count, await search.replaceCounted(query, literally(replace)));
     return { ok: true, unchanged: true, text: `„${text}“ kommt im Dokument nicht vor; nichts ersetzt.` };

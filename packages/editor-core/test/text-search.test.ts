@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { runAgentCommand } from "../src/agent";
+import { holdCommands } from "../src/held-commands";
 import { createSearchCommands } from "../src/search";
 import { createTextSearchCommands, isTextSearch } from "../src/text-search";
 
@@ -17,7 +19,12 @@ const createApi = (matches: boolean[]) => {
     asc_endFindText: () => {},
     CoAuthoringApi: { askLock: () => {} },
     isLongAction: () => false,
-    WordControl: { m_oLogicDocument: { SearchEngine } },
+    WordControl: {
+      m_oLogicDocument: {
+        SearchEngine,
+        Search: () => ({ Count: matches.length }),
+      },
+    },
   };
 };
 
@@ -29,6 +36,42 @@ describe("search in a text document", () => {
     const search = createTextSearchCommands(api, settings, () => {});
     expect(await search.replaceCounted(query, "Neu")).toBe(2);
     expect(SearchEngine.Replace).toBe(before);
+  });
+
+  it("lets an assistant's job try again while typed text waits, and does not search for it later", async () => {
+    const api = createApi([true]);
+    const held = { isWaiting: true, later: [] as (() => void)[] };
+    holdCommands(
+      api,
+      () => held.isWaiting,
+      (run) => held.later.push(run),
+    );
+    const search = createTextSearchCommands(api, settings, () => {});
+    const replaceText = () =>
+      runAgentCommand({ runBuilder: async () => undefined, search }, "word", {
+        type: "replaceText",
+        search: "Alt",
+        replace: "Neu",
+        matchCase: true,
+      });
+    expect(await replaceText()).toMatchObject({ ok: false, text: expect.stringContaining("neuer Versuch") });
+    // Eine nachgeholte Suche versetzte den Cursor der Person.
+    expect(held.later).toEqual([]);
+    held.isWaiting = false;
+    expect(await replaceText()).toMatchObject({ ok: true, text: "1-mal ersetzt." });
+  });
+
+  it("leaves the person's cursor alone when an assistant replaces", async () => {
+    const api = createApi([true]);
+    const find = vi.spyOn(api, "asc_findText");
+    const search = createTextSearchCommands(api, settings, () => {});
+    const command = { type: "replaceText", search: "Alt", replace: "Neu", matchCase: true } as const;
+    expect(await runAgentCommand({ runBuilder: async () => undefined, search }, "word", command)).toEqual({
+      ok: true,
+      text: "1-mal ersetzt.",
+    });
+    // Sie wählt den Treffer aus, und was die Person weitertippt, überschriebe den neuen Text.
+    expect(find).not.toHaveBeenCalled();
   });
 
   it("is told apart from the search of the other editors", () => {
