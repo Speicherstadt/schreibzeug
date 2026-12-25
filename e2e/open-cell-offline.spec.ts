@@ -385,3 +385,26 @@ test("a cell clicked into a formula after Enter without a connection leaves the 
   await goTo(page, "A6");
   await expect(formulaBar(page)).toHaveValue("=B2+C2+1");
 });
+
+for (const what of ["Enter", "Tab"] as const)
+  test(`${what} keeps what was typed in two places of the formula bar without a connection`, async ({
+    page,
+  }, testInfo) => {
+    const connection = await cuttableConnection(page);
+    await openPreise(page, testInfo);
+    await goTo(page, "A1");
+    await places["the formula bar"](page);
+    await connection.cut();
+    await page.keyboard.press("Home");
+    await page.keyboard.type("Neuer ");
+    // Rechts vom Text: Die Schreibmarke steht am Ende, ohne eine Taste, mit der die Engine das Getippte abgleicht.
+    await formulaBar(page).click();
+    await page.keyboard.type("name");
+    await expect(formulaBar(page)).toHaveValue("Neuer Artikelname");
+    await ends[what](page);
+    await expect(formulaBar(page)).toHaveValue("Neuer Artikelname");
+    await connection.restore();
+    await expect(nameBox(page)).toHaveValue(what === "Enter" ? "A2" : "B1");
+    await goTo(page, "A1");
+    await expect(formulaBar(page)).toHaveValue("Neuer Artikelname");
+  });
