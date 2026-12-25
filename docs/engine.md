@@ -744,6 +744,8 @@ longer. Meanwhile:
   (`apps/web/src/editor/pasting-notice.tsx`).
 - Content dropped meanwhile is refused. The engine checks for a running action on Ctrl+V only, but keeps one
   paste at a time (`word/api.js` `pre_Paste`), so the first would be lost and its lock would never end.
+- Undo and redo do nothing. A paste opens its history step with Ctrl+V; without that step, the engine would put the
+  content into the one before, which may already be sent, so the others would never get it.
 - “Insert → Image…” waits, because `AddImageUrl` does nothing during an action, without saying so.
 - Leaving the editor within the app waits as well, says so, then saves
   (`apps/web/src/editor/use-stay-while-pasting.ts`). If saving fails, the editor stays open and says why; the next

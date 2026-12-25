@@ -87,7 +87,7 @@ export const trackPasting = (
     if (!win.closed) callEngine(win, () => api.AddImageUrl([url]));
     handedOver([url]);
   };
-  return { begin, insertWhenFree };
+  return { begin, insertWhenFree, isRunning: () => running.size > 0 };
 };
 
 export type Pasting = ReturnType<typeof trackPasting>;
@@ -106,4 +106,23 @@ export const refuseDropsWhileBusy = ({ win, api }: Engine): void => {
   };
   win.addEventListener("dragover", refuse, true);
   win.addEventListener("drop", refuse, true);
+};
+
+/** Was die Knöpfe und Menüs aufrufen: word/api.js, slide/api.js und cell/api.js. */
+type UndoApi = { [Name in "Undo" | "Redo" | "asc_Undo" | "asc_Redo"]?: () => void };
+
+/**
+ * Nimmt nichts zurück, solange ein Einfügen unterwegs ist, wie die Engine selbst bei Strg+Z. Sein Schritt
+ * im Verlauf beginnt schon mit Strg+V (word/api.js `asc_PasteData`). Nähme „Rückgängig“ ihn weg, käme das
+ * Eingefügte in den Schritt davor; ist der schon gesendet, bekämen es die anderen nie (word/Editor/History.js).
+ */
+export const refuseUndoWhilePasting = (engine: Engine, pasting: Pasting): void => {
+  const api: EngineApiBase<CommonEventArgs> & UndoApi = engine.api;
+  for (const name of ["Undo", "Redo", "asc_Undo", "asc_Redo"] as const) {
+    const run = api[name];
+    if (!run) continue;
+    api[name] = () => {
+      if (!(pasting.isRunning() && api.isLongAction())) run.call(api);
+    };
+  }
 };

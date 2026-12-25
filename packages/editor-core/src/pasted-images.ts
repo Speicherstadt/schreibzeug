@@ -1,6 +1,6 @@
 import type { CommonEventArgs, EngineApiBase, EngineWindow, PastedImage } from "./engine-types";
 import { addImage, type ImageStore } from "./media";
-import { callEngine, type Pasting, refuseDropsWhileBusy } from "./pasting";
+import { callEngine, type Pasting, refuseDropsWhileBusy, refuseUndoWhilePasting } from "./pasting";
 
 /**
  * Die Bilder in eingefügtem und hineingezogenem Inhalt. Die Engine sperrt sich, schickt ihre Adressen
@@ -258,6 +258,7 @@ export const takePastedImages = (intake: ImageIntake): void => {
   const { c_oAscAsyncActionType, c_oAscAsyncAction } = win.Asc;
   const lock = [c_oAscAsyncActionType.BlockInteraction, c_oAscAsyncAction.LoadImage] as const;
   refuseDropsWhileBusy(intake);
+  refuseUndoWhilePasting(intake, pasting);
 
   /**
    * Ohne Verbindung verwirft die Tabelle alles Eingefügte, auch den Text, ohne es zu sagen
