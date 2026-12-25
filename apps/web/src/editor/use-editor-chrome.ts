@@ -39,12 +39,12 @@ export type ChromeSource = PasteSource & {
 const isFrameHandlingKey = (container: HTMLElement | null) =>
   container?.querySelector("iframe")?.contentWindow?.event?.type === "keydown";
 
-const toWindow = (container: HTMLElement | null, request: ContextMenuRequest) => {
-  const byKeys = isFrameHandlingKey(container);
-  // Mit der Tastatur geöffnet, zeigt der Punkt auf keine Seite, die jemand meint.
-  const page = byKeys ? undefined : request.page;
-  return { ...frameToWindow(container, request), area: request.area, byKeys, page };
-};
+const toWindow = (container: HTMLElement | null, request: ContextMenuRequest) => ({
+  ...frameToWindow(container, request),
+  area: request.area,
+  page: request.page,
+  byKeys: isFrameHandlingKey(container),
+});
 
 /**
  * The parts every editor has around its document: short messages, the search bar, PDF and print,

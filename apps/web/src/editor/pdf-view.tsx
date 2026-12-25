@@ -2,6 +2,7 @@ import {
   hasUnsavedChanges,
   initialPdfState,
   openPdfDocument,
+  type PdfEditor,
   type PdfState,
   type SignatureCommands,
 } from "@schreibzeug/editor-core";
@@ -63,6 +64,36 @@ const useDrawnSignature = (signature: SignatureCommands | null, readOnly: boolea
   };
 };
 
+/** Die Notizen neben den Seiten; `add` beginnt eine zu dieser Seite, sonst zur gelesenen. */
+const useNotes = (editor: PdfEditor | null, state: PdfState, readOnly: boolean) => {
+  const panel = useCommentsPanel(editor, state, readOnly, state.document.failed, "page");
+  const add = (page?: number) => {
+    // Vor der Spalte: Sie verkleinert die Seiten, und gelesen wird dann oft eine andere.
+    editor?.comments.startNote(page);
+    panel.compose();
+  };
+  return { ...panel, add };
+};
+
+/** Das Kontextmenü; eine Notiz daraus gehört zur angeklickten Seite. */
+const PageMenu = ({
+  chrome: { menuAt, closeMenu },
+  context,
+  addNote,
+}: {
+  chrome: Pick<ReturnType<typeof useEditorChrome>, "menuAt" | "closeMenu">;
+  context: PdfMenuContext;
+  addNote: (page?: number) => void;
+}) =>
+  menuAt && (
+    <ContextMenu
+      at={menuAt}
+      label={m.pdf_view_context_menu()}
+      groups={pdfContextMenu({ ...context, onAddNote: () => addNote(menuAt.page) }, menuAt.area)}
+      onClose={closeMenu}
+    />
+  );
+
 /** "Seite 1 von 2", under the pages. */
 const PdfPosition = ({ state }: { state: PdfState }) => {
   const pages = Math.max(state.document.pages, 1);
@@ -105,7 +136,7 @@ export const PdfView = ({
     save: saving.save,
   });
   const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
-  const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "page");
+  const notes = useNotes(editor, state, file.readOnly);
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
   const checks = useSignatureChecks(file.bytes);
   const replace = replaceUnlessFailed(editor, onReplace);
@@ -144,13 +175,6 @@ export const PdfView = ({
     editor?.focus();
   };
 
-  /** Beginnt eine Notiz zu dieser Seite, sonst zur gelesenen. */
-  const addNote = (page?: number) => {
-    // Vor der Spalte: Sie verkleinert die Seiten, und gelesen wird dann oft eine andere.
-    editor?.comments.startNote(page);
-    comments.compose();
-  };
-
   const context: PdfMenuContext = {
     state,
     commands: editor?.commands ?? null,
@@ -158,7 +182,7 @@ export const PdfView = ({
     view: editor?.view ?? null,
     onClipboardRefused: (action) => chrome.notify(clipboardHint(action)),
     onFind: () => chrome.searchBar.open("find"),
-    onAddNote: () => addNote(),
+    onAddNote: () => notes.add(),
     onAddTextBox: addTextBox,
     onSign: drawnSignature.start,
     onSignDigitally: digitalSigning.start,
@@ -187,7 +211,7 @@ export const PdfView = ({
         menus={readOnly ? [] : pdfMenus(context)}
         shortcuts={PDF_SHORTCUTS}
         {...chrome.messages}
-        actions={comments.button}
+        actions={notes.button}
         toolbar={
           <PdfToolbar
             state={state}
@@ -210,7 +234,7 @@ export const PdfView = ({
           searchState={state.search}
           searchBar={chrome.searchBar}
         />
-        {comments.panel}
+        {notes.panel}
       </div>
       <PdfPosition state={state} />
       {pageFiles.input}
@@ -218,17 +242,7 @@ export const PdfView = ({
       {digitalSigning.dialog}
       {requests.dialog}
       {drawnSignature.dialog}
-      {chrome.menuAt && (
-        <ContextMenu
-          at={chrome.menuAt}
-          label={m.pdf_view_context_menu()}
-          groups={pdfContextMenu(
-            { ...context, onAddNote: () => addNote(chrome.menuAt?.page) },
-            chrome.menuAt.area,
-          )}
-          onClose={chrome.closeMenu}
-        />
-      )}
+      <PageMenu chrome={chrome} context={context} addNote={notes.add} />
     </div>
   );
 };
