@@ -3,11 +3,13 @@ import {
   amount,
   draftProblems,
   facturXml,
+  type InvoiceDraft,
   isIban,
   quantity,
   readInvoiceXml,
   SMALL_BUSINESS_NOTE,
   totalsOf,
+  type UncheckedLine,
 } from "../src";
 import { sampleDraft } from "./sample-draft";
 
@@ -146,14 +148,16 @@ describe("facturXml", () => {
 });
 
 describe("draftProblems", () => {
+  const textsOf = (draft: InvoiceDraft) => draftProblems(draft).map(({ text }) => text);
+
   it("finds nothing in a complete invoice", () => {
-    expect(draftProblems(sampleDraft())).toEqual([]);
+    expect(textsOf(sampleDraft())).toEqual([]);
   });
 
   it("names what is missing or wrong", () => {
     const draft = sampleDraft();
     expect(
-      draftProblems({
+      textsOf({
         ...draft,
         number: " ",
         dueDate: undefined,
@@ -171,22 +175,22 @@ describe("draftProblems", () => {
       "Position 1 hat keine Beschreibung.",
       "Position 1 hat keine Menge.",
     ]);
-    expect(draftProblems({ ...draft, lines: [] })).toEqual(["Die Rechnung hat keine Positionen."]);
+    expect(textsOf({ ...draft, lines: [] })).toEqual(["Die Rechnung hat keine Positionen."]);
   });
 
   it("takes only days the calendar has", () => {
     const draft = sampleDraft();
-    expect(draftProblems({ ...draft, issueDate: "2026-02-31", dueDate: "2026-13-01" })).toEqual([
+    expect(textsOf({ ...draft, issueDate: "2026-02-31", dueDate: "2026-13-01" })).toEqual([
       "Das Rechnungsdatum fehlt.",
       "Das Fälligkeitsdatum ist kein Datum.",
     ]);
-    expect(draftProblems({ ...draft, issueDate: "2028-02-29" })).toEqual([]);
+    expect(textsOf({ ...draft, issueDate: "2028-02-29" })).toEqual([]);
   });
 
   it("asks for the country prefix of a VAT ID, of seller and buyer (BR-CO-09)", () => {
     const draft = sampleDraft();
     expect(
-      draftProblems({
+      textsOf({
         ...draft,
         seller: { ...draft.seller, vatId: "123456789" },
         buyer: { ...draft.buyer, vatId: "1 23456789" },
@@ -198,14 +202,14 @@ describe("draftProblems", () => {
     // So geschrieben, wie der Writer sie ausgibt: ohne Leerraum, in Großbuchstaben. Griechenland: EL;
     // „1A“ steht in der Codeliste von BR-CO-09.
     for (const vatId of ["DE 123 456 789", "de123456789", "EL123456789", "1A12345678"]) {
-      expect(draftProblems({ ...draft, buyer: { ...draft.buyer, vatId } })).toEqual([]);
+      expect(textsOf({ ...draft, buyer: { ...draft.buyer, vatId } })).toEqual([]);
     }
   });
 
   it("counts a field as empty when it is only characters XML 1.0 has not (BR-06)", () => {
     const draft = sampleDraft();
     expect(
-      draftProblems({
+      textsOf({
         ...draft,
         number: "\u0001",
         seller: { ...draft.seller, name: "\u0001\u0002", vatId: "\u000B", taxNumber: "\uFFFF" },
@@ -232,8 +236,89 @@ describe("draftProblems", () => {
       unitPrice: -1000,
       taxRate: 1900,
     };
-    expect(draftProblems({ ...draft, lines: [...draft.lines, discount] })).toEqual([
+    expect(textsOf({ ...draft, lines: [...draft.lines, discount] })).toEqual([
       "Position 4 hat einen negativen Einzelpreis; Rabatte als eigene Position kann Schreibzeug noch nicht schreiben.",
+    ]);
+  });
+
+  it("names the fields each problem is about, so a form can mark them", () => {
+    const draft = sampleDraft();
+    const fieldsOf = (changed: Partial<InvoiceDraft>) =>
+      draftProblems({ ...draft, ...changed }).map(({ fields }) => fields);
+    expect(fieldsOf({ number: "" })).toEqual([["number"]]);
+    expect(fieldsOf({ issueDate: "", dueDate: undefined })).toEqual([["issueDate"], ["dueDate"]]);
+    expect(fieldsOf({ serviceFrom: "2026-10-20", serviceTo: "2026-10-01" })).toEqual([["serviceTo"]]);
+    // Eine Meldung zu mehreren Feldern: nur die, an denen es liegt.
+    expect(fieldsOf({ buyer: { ...draft.buyer, street: "", city: " ", country: "" } })).toEqual([
+      ["buyer.street", "buyer.city"],
+      ["buyer.country"],
+    ]);
+    expect(
+      fieldsOf({
+        seller: { ...draft.seller, name: "", vatId: undefined, taxNumber: undefined, iban: "DE1" },
+      }),
+    ).toEqual([["seller.name"], ["seller.vatId", "seller.taxNumber"], ["seller.iban"]]);
+    const [first, ...rest] = draft.lines;
+    if (!first) throw new Error("The sample has no lines.");
+    expect(fieldsOf({ lines: [first, { ...first, description: "", quantity: 0 }, ...rest] })).toEqual([
+      ["lines.1.description"],
+      ["lines.1.quantity"],
+    ]);
+    // Zu keinem Feld: Die Oberfläche zeigt sie am Formular.
+    expect(fieldsOf({ lines: [] })).toEqual([[]]);
+  });
+
+  it("names the field of a due date, a VAT ID, a price and a tax rate that are wrong", () => {
+    const draft = sampleDraft();
+    const [first, ...rest] = draft.lines;
+    if (!first) throw new Error("The sample has no lines.");
+    const wrong = {
+      ...draft,
+      dueDate: "2026-13-01",
+      seller: { ...draft.seller, vatId: "123456789", postcode: "" },
+      buyer: { ...draft.buyer, vatId: "987654321" },
+      lines: [first, { ...first, unitPrice: -1, taxRate: 10_001 }, ...rest],
+    };
+    expect(draftProblems(wrong).map(({ fields }) => fields)).toEqual([
+      ["dueDate"],
+      ["seller.postcode"],
+      ["seller.vatId"],
+      ["buyer.vatId"],
+      ["lines.1.unitPrice"],
+      ["lines.1.taxRate"],
+    ]);
+  });
+
+  it("names a quantity, a price and a tax rate that could not be read, and takes 0 as given", () => {
+    const problemsWith = (patch: Partial<UncheckedLine>) => {
+      const draft = sampleDraft();
+      return draftProblems({
+        ...draft,
+        lines: draft.lines.map((line) => ({ ...line, ...patch })).slice(0, 1),
+      });
+    };
+    expect(problemsWith({ quantity: undefined })).toEqual([
+      { text: "Position 1 hat keine lesbare Menge (z. B. 2,5).", fields: ["lines.0.quantity"] },
+    ]);
+    expect(problemsWith({ unitPrice: undefined })).toEqual([
+      { text: "Position 1 hat keinen lesbaren Einzelpreis (z. B. 1.234,50).", fields: ["lines.0.unitPrice"] },
+    ]);
+    expect(problemsWith({ taxRate: undefined })).toEqual([
+      { text: "Position 1 hat keinen gültigen Steuersatz.", fields: ["lines.0.taxRate"] },
+    ]);
+    expect(problemsWith({ unitPrice: 0, taxRate: 0 })).toEqual([]);
+  });
+
+  it("marks only the start when one day of service, given once, is no date", () => {
+    // Das Formular übernimmt „Leistung vom“, wenn „Leistung bis“ leer ist: Das leere Feld ist nicht falsch.
+    expect(draftProblems({ ...sampleDraft(), serviceFrom: "20266-10-01", serviceTo: "20266-10-01" })).toEqual(
+      [{ text: "Der Leistungszeitraum ist kein Datum.", fields: ["serviceFrom"] }],
+    );
+  });
+
+  it("says once that the service period is no date, for both of its ends", () => {
+    expect(draftProblems({ ...sampleDraft(), serviceFrom: "gestern", serviceTo: "morgen" })).toEqual([
+      { text: "Der Leistungszeitraum ist kein Datum.", fields: ["serviceFrom", "serviceTo"] },
     ]);
   });
 });

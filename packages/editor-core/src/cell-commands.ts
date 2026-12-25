@@ -3,6 +3,8 @@ import type { NumberFormat, SheetState } from "./cell-state";
 import type { TextColor } from "./colors";
 import type { CellEngineApi, CellWindow, EngineColor } from "./engine-types";
 import { type AlignConstants, fromAlign } from "./events";
+import { afterHeldInput } from "./held-commands";
+import { afterLeavingCell } from "./open-cell";
 import type { Align } from "./state";
 
 export type CellCommands = {
@@ -46,6 +48,8 @@ export const createCellCommands = (
 ): CellCommands => {
   const { aligns, Asc } = constants;
   const cell = () => getState().cell;
+  const later = (run: () => void) => () => afterHeldInput(api, run);
+  const moving = (run: () => void) => () => afterLeavingCell(api, run);
   return {
     toggleBold: () => api.asc_setCellBold(!cell().bold),
     toggleItalic: () => api.asc_setCellItalic(!cell().italic),
@@ -61,12 +65,13 @@ export const createCellCommands = (
     setNumberFormat: (format) => api.asc_setCellFormat(NUMBER_FORMATS[format]),
     toggleMerge: () =>
       api.asc_mergeCells(cell().merged ? Asc.c_oAscMergeOptions.None : Asc.c_oAscMergeOptions.Merge),
-    insertRows: () => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertRows),
-    insertColumns: () => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertColumns),
-    deleteRows: () => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteRows),
-    deleteColumns: () => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteColumns),
-    undo: () => api.asc_Undo(),
-    redo: () => api.asc_Redo(),
+    // Sie verschieben Zellen; was noch wartet oder offen ist, stünde sonst in einer anderen Zelle.
+    insertRows: moving(() => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertRows)),
+    insertColumns: moving(() => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertColumns)),
+    deleteRows: moving(() => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteRows)),
+    deleteColumns: moving(() => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteColumns)),
+    undo: later(() => api.asc_Undo()),
+    redo: later(() => api.asc_Redo()),
   };
 };
 
@@ -105,16 +110,18 @@ export const nextSheetName = (taken: string[]): string => {
 export const createSheetCommands = (api: CellEngineApi, getState: () => SheetState): SheetCommands => {
   const names = () => getState().sheets.map((sheet) => sheet.name);
   return {
-    show: (index) => {
-      api.asc_showWorksheet(index);
-      // Bleibt die offene Zelle offen, vergisst die Engine, welches Blatt sie zeigt (cell/view/WorkbookView.js
-      // showWorksheet). Der nächste Wechsel ließe die Zelle dann offen, und Text für das neue Blatt käme in sie.
-      if (api.wb.wsActive === -1) api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
-    },
-    add: () => {
-      api.asc_closeCellEditor();
-      api.asc_addWorksheet(nextSheetName(names()));
-    },
+    show: (index) =>
+      afterHeldInput(api, () => {
+        api.asc_showWorksheet(index);
+        // Bleibt die offene Zelle offen, vergisst die Engine, welches Blatt sie zeigt (cell/view/WorkbookView.js
+        // showWorksheet). Der nächste Wechsel ließe die Zelle dann offen, und Text für das neue Blatt käme in sie.
+        if (api.wb.wsActive === -1) api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
+      }),
+    add: () =>
+      afterHeldInput(api, () => {
+        api.asc_closeCellEditor();
+        api.asc_addWorksheet(nextSheetName(names()));
+      }),
     rename: (name) => {
       const active = getState().activeSheet;
       const others = names().filter((_, index) => index !== active);

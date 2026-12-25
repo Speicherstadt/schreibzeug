@@ -1,4 +1,12 @@
-import type { CellEngineApi, CellFindOptions, CellWindow, ClipboardWindow } from "./engine-types";
+import type {
+  CellContextMenuEvent,
+  CellEngineApi,
+  CellFindOptions,
+  CellWindow,
+  ClipboardWindow,
+  EngineSheetPlace,
+} from "./engine-types";
+import { afterHeldInput, hasHeldInput } from "./held-commands";
 import { isCellOpen } from "./open-cell";
 import type { SearchCommands } from "./search";
 import { type ContextMenuRequest, clampZoom, clipboardOf, type ViewCommands } from "./view";
@@ -97,26 +105,33 @@ export const createCellSearchCommands = (
     options.asc_setIsReplaceAll(all);
     api.asc_replaceText(options);
   };
+  const find: SearchCommands["find"] = (query, forward) => {
+    const { text, matchCase, wholeWords } = query;
+    if (!text) {
+      noMatches();
+      return 0;
+    }
+    if (hasHeldInput(api)) {
+      // Wie viele Treffer es gibt, meldet die Engine dann mit asc_onSetSearchCurrent.
+      afterHeldInput(api, () => find(query, forward));
+      return 0;
+    }
+    const isLeft = api.asc_closeCellEditor() !== false;
+    api.asc_selectSearchingResults(true);
+    const options = optionsFor(text, matchCase, wholeWords);
+    options.asc_setScanForward(forward);
+    const total = isLeft ? (api.asc_findText(options) ?? 0) : findBesideOpenCell(api, win, options, forward);
+    if (total === 0) noMatches();
+    return total;
+  };
   return {
-    find: ({ text, matchCase, wholeWords }, forward) => {
-      if (!text) {
-        noMatches();
-        return 0;
-      }
-      const isLeft = api.asc_closeCellEditor() !== false;
-      api.asc_selectSearchingResults(true);
-      const options = optionsFor(text, matchCase, wholeWords);
-      options.asc_setScanForward(forward);
-      const total = isLeft
-        ? (api.asc_findText(options) ?? 0)
-        : findBesideOpenCell(api, win, options, forward);
-      if (total === 0) noMatches();
-      return total;
-    },
+    find,
     replace: ({ text, matchCase, wholeWords }, replacement) => {
       if (!text) return false;
-      leaveCellForMatch(api);
-      replaceWith(text, matchCase, wholeWords, replacement, false);
+      afterHeldInput(api, () => {
+        leaveCellForMatch(api);
+        replaceWith(text, matchCase, wholeWords, replacement, false);
+      });
       return true;
     },
     replaceAll: ({ text, matchCase, wholeWords }, replacement) => {
@@ -132,10 +147,54 @@ export const createCellSearchCommands = (
 /**
  * A right click in the grid: the spreadsheet hands over the mouse event itself
  * (cell/view/WorkbookView.js onContextMenu), whose point is already in the frame's coordinates,
- * as web-apps reads it (spreadsheeteditor DocumentHolder.js showPopupMenu, event.pageX).
+ * as web-apps reads it (spreadsheeteditor DocumentHolder.js showPopupMenu, event.pageX). Bei der
+ * Menütaste ist es das Tastenereignis, und das hat keinen Punkt (cell/view/EventsController.js).
  */
-export const toCellContextMenuRequest = (event: { clientX: number; clientY: number } | undefined) =>
-  event ? ({ x: event.clientX, y: event.clientY, area: "body" } satisfies ContextMenuRequest) : null;
+export const toCellContextMenuRequest = (event: CellContextMenuEvent): ContextMenuRequest | null =>
+  event?.clientX === undefined || event.clientY === undefined
+    ? null
+    : { x: event.clientX, y: event.clientY, area: "body" };
+
+/**
+ * Der Ort eines Objekts, in Gerätepixeln: Die Engine zieht das Rollen auch bei einem Objekt in fixierten
+ * Zeilen oder Spalten ab (common/Charts/DrawingObjects.js getScreenPosition), das aber stehen bleibt. Auf einem
+ * Blatt von rechts nach links stehen die fixierten Spalten rechts; dort bleibt es beim Ort der Engine.
+ */
+const withoutFrozenScroll = (sheet: EngineSheetPlace, x: number, y: number): [x: number, y: number] => {
+  const { offsetX, offsetY } = sheet.getFrozenPaneOffset();
+  const scroll = sheet.objectRender.getScrollOffset();
+  const [left, top] = [x - scroll.getX(), y - scroll.getY()];
+  return [
+    offsetX > 0 && left < offsetX && !sheet.getRightToLeft() ? sheet.cellsLeft + left : x,
+    offsetY > 0 && top < offsetY ? sheet.cellsTop + top : y,
+  ];
+};
+
+/**
+ * Das Kontextmenü mit der Tastatur: unter der aktiven Zelle, bei einem gewählten Bild oder Diagramm an
+ * ihm, und in der Mitte des Gitters, wenn beides nicht zu sehen ist (cell/api.js asc_getActiveCellCoord,
+ * ab der Ecke des Gitters). Ein Objekt kommt als Punkt ohne Größe und in Gerätepixeln
+ * (common/Charts/DrawingObjects.js getScreenPosition), eine Zelle in CSS-Pixeln (WorksheetView.js
+ * getCellCoord).
+ */
+export const cellContextMenuAt = (
+  api: Pick<CellEngineApi, "asc_getActiveCellCoord"> & { wb: { getWorksheet(): EngineSheetPlace } },
+  grid: Pick<DOMRect, "left" | "top" | "width" | "height">,
+  pixelRatio: number,
+): ContextMenuRequest => {
+  const rect = api.asc_getActiveCellCoord();
+  const [width, height] = [rect.asc_getWidth(), rect.asc_getHeight()];
+  const isObject = width === 0 && height === 0;
+  const corner: [number, number] = [rect.asc_getX(), rect.asc_getY()];
+  const place = isObject ? withoutFrozenScroll(api.wb.getWorksheet(), ...corner) : corner;
+  const [x, y] = place.map((value) => (isObject ? value / pixelRatio : value)) as typeof corner;
+  const seen = x + width >= 0 && y + height >= 0 && x <= grid.width && y <= grid.height;
+  return {
+    x: grid.left + (seen ? x : grid.width / 2),
+    y: grid.top + (seen ? y + height : grid.height / 2),
+    area: "body",
+  };
+};
 
 /**
  * The active sheet as drawing commands for a PDF, as cell/api.js `_downloadAs` makes them for a

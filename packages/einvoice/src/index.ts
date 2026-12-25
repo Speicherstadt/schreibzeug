@@ -28,6 +28,8 @@ export {
   taxCategory,
   totalsOf,
   UNITS,
+  type UncheckedDraft,
+  type UncheckedLine,
   type UnitCode,
 } from "./draft";
 export { amount, facturXml, quantity } from "./factur-x";

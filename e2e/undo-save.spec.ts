@@ -204,33 +204,79 @@ for (const editor of [word, sheet, pdf]) {
   });
 }
 
+/**
+ * Das Relay erlaubt das Senden erst spät (`saveLock`), so lange wartet kein Speichern. Danach gibt es
+ * nichts mehr zu senden, und im Protokoll steht nie etwas davon, dass die Version „Weg“ enthält.
+ */
+const holdSending = async (page: Page) => {
+  const held: (() => void)[] = [];
+  const relay = { holding: false };
+  await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      if (relay.holding && String(message).includes('"type":"saveLock"'))
+        held.push(() => socket.send(message));
+      else socket.send(message);
+    });
+  });
+  const hold = () => {
+    relay.holding = true;
+  };
+  const release = () => {
+    relay.holding = false;
+    for (const send of held.splice(0)) send();
+  };
+  return { hold, release };
+};
+
+test("Rückgängig während eines Speicherns, dessen Antwort verloren geht, wird danach gespeichert", async ({
+  page,
+}, testInfo) => {
+  // Der Server speichert die Kopie, aber der Editor erfährt es nicht (api/client.ts isLost).
+  const kept = Promise.withResolvers<void>();
+  const undone = Promise.withResolvers<void>();
+  let lost = false;
+  await page.route(/\/api\/files\/[^/]+\/content$/, async (route) => {
+    if (lost || route.request().method() !== "PUT") return route.continue();
+    lost = true;
+    await route.fetch();
+    kept.resolve();
+    await undone.promise;
+    await route.abort();
+  });
+  const { hold, release } = await holdSending(page);
+  await openOwnFolder(page, testInfo);
+  await sheet.open(page, collectErrors(page));
+  const fileId = openFileId(page);
+  const has = async (text: string) => (await sheet.stored(page, fileId)).includes(text);
+  hold();
+  await sheet.type(page, "Weg");
+  await button(page, "Speichern");
+  await kept.promise;
+  expect(await has("Weg")).toBe(true);
+  await button(page, "Rückgängig");
+  release();
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
+  undone.resolve();
+  await expectStored(page, async () => !(await has("Weg")));
+  await expectQuiet(page, fileId);
+});
+
 for (const editor of [word, sheet]) {
   test(`${editor.name}, Rückgängig nach dem Speichern, bevor die Engine senden durfte`, async ({
     page,
   }, testInfo) => {
-    // Das Relay erlaubt das Senden erst spät (`saveLock`), so lange wartet kein Speichern. Danach gibt es
-    // nichts mehr zu senden, und im Protokoll steht nie etwas davon, dass die Version „Weg“ enthält.
-    const held: (() => void)[] = [];
-    const relay = { holding: false };
-    await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
-      const server = socket.connectToServer();
-      server.onMessage((message) => {
-        if (relay.holding && String(message).includes('"type":"saveLock"'))
-          held.push(() => socket.send(message));
-        else socket.send(message);
-      });
-    });
+    const { hold, release } = await holdSending(page);
     await openOwnFolder(page, testInfo);
     await editor.open(page, collectErrors(page));
     const fileId = openFileId(page);
     const has = async (text: string) => (await editor.stored(page, fileId)).includes(text);
-    relay.holding = true;
+    hold();
     await editor.type(page, "Weg");
     await button(page, "Speichern");
     await expect.poll(() => has("Weg")).toBe(true);
     await button(page, "Rückgängig");
-    relay.holding = false;
-    for (const send of held) send();
+    release();
     await expectStored(page, async () => !(await has("Weg")));
     await expectQuiet(page, fileId);
   });

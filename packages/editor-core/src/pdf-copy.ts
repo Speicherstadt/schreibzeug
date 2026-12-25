@@ -20,7 +20,7 @@ import type { EngineClipboard, PdfEngineApi, PdfWindow } from "./pdf-types";
  */
 
 /** Merkt sich, ob der Verlauf und die Kennungen neuer Objekte an sind; stellt beides so zurück. */
-const keepHistory = ({ AscCommon: { History, g_oTableId } }: PdfWindow): (() => void) => {
+export const keepHistory = ({ AscCommon: { History, g_oTableId } }: PdfWindow): (() => void) => {
   const { TurnOffHistory } = History;
   const { m_bTurnOff } = g_oTableId;
   return () => {

@@ -5,6 +5,7 @@ import { PASSWORD_MAX, PASSWORD_MIN } from "../api/account";
 import { useFiles } from "../api/context";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { usePageTitle } from "../ui/document-title";
 import { Input, type InputProps } from "../ui/input";
 import { Brand } from "./brand";
 import { useAccount } from "./context";
@@ -127,14 +128,14 @@ export const LoginPage = ({
   };
 
   const signingUp = mode === "signUp";
+  const title = signingUp ? m.login_page_sign_up() : m.login_page_sign_in();
+  usePageTitle(title);
   return (
     <main className="flex min-h-full items-center justify-center p-4">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <Brand />
         <div className="flex flex-col gap-1">
-          <h1 className="m-0 text-xl font-semibold">
-            {signingUp ? m.login_page_sign_up() : m.login_page_sign_in()}
-          </h1>
+          <h1 className="m-0 text-xl font-semibold">{title}</h1>
           <p className="m-0 text-sm text-[var(--muted-foreground)]">
             {signingUp ? m.login_page_sign_up_hint() : m.login_page_sign_in_hint()}
           </p>
