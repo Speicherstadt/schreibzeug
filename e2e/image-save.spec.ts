@@ -47,7 +47,7 @@ for (const file of ["hello.docx", "preise.xlsx", "vortrag.pptx"])
     ] as const) {
       await page.route(/\/media\//, (route) => route.fulfill(answer));
       await page.getByRole("button", { name: "Speichern", exact: true }).click();
-      await expect(status).toHaveText(`Nicht gespeichert: ${says}`);
+      await expect(page.getByTestId("save-notice")).toHaveText(`Nicht gespeichert: ${says}`);
       await page.unroute(/\/media\//);
     }
     expect(stored).toEqual([]);
@@ -87,13 +87,13 @@ test("a document can still be saved after an image did not load many times", asy
   await openDocument(page, "hello.docx", errors);
   const image = solidPng(120, 60, [200, 30, 40]);
   await insertImageFromMenu(page, image);
-  const status = page.getByTestId("editor-status");
+  const notice = page.getByTestId("save-notice");
   // Every try makes x2t abort. After 16 of them in one worker saving a document failed for good.
   for (let attempt = 0; attempt < 20; attempt++) {
     // Each try gets an answer of its own, so the message shows that this one is over.
     await page.route(/\/media\//, (route) => route.fulfill({ status: 500 + attempt, body: "" }));
     await page.getByRole("button", { name: "Speichern", exact: true }).click();
-    await expect(status).toContainText(`HTTP ${500 + attempt}`);
+    await expect(notice).toContainText(`HTTP ${500 + attempt}`);
     await page.unroute(/\/media\//);
   }
   await save(page);
@@ -127,10 +127,15 @@ test("an embedded object that cannot be read is not saved empty", async ({ page 
   expect(revoked).toBe(1);
   await insertImageFromMenu(page, solidPng(120, 60, [200, 30, 40]));
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
-  const status = page.getByTestId("editor-status");
-  await expect(status).toHaveText(/^(Gespeichert$|Nicht gespeichert: )/);
+  const notice = page.getByTestId("save-notice");
+  await expect(
+    page
+      .getByTestId("editor-status")
+      .getByText("Gespeichert", { exact: true })
+      .or(notice.getByText(/^Nicht gespeichert: /)),
+  ).toBeVisible();
   expect(embeddedObject(await storedDocx(page, openFileId(page)))).toEqual(object);
-  await expect(status).toHaveText(/^Nicht gespeichert: /);
+  await expect(notice).toHaveText(/^Nicht gespeichert: /);
 });
 
 test("a picture in a spreadsheet is still there after saving twice and leaving at once", async ({

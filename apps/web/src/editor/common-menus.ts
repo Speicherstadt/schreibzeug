@@ -2,6 +2,7 @@ import type { ClipboardAction, ViewCommands } from "@schreibzeug/editor-core";
 import { keys } from "../lib/keys";
 import { m } from "../paraglide/messages";
 import type { MenuItem } from "../ui/menu";
+import { choiceOf } from "../ui/menu-choice";
 import { isTouchScreen } from "../ui/return-focus";
 
 /** The entries every editor's menus share: the clipboard, search and zoom. */
@@ -36,7 +37,8 @@ export const clipboardItems = (
     disabled: !view,
     onSelect: () => {
       if (!view) return;
-      void Promise.resolve(view.clipboard(action)).then((isAccepted) => {
+      // Ohne Tastatur hilft der Hinweis auf Strg+V nicht.
+      void Promise.resolve(view.clipboard(action, { ownCopy: isTouchScreen() })).then((isAccepted) => {
         if (!isAccepted) onRefused(action);
       });
     },
@@ -73,12 +75,15 @@ export const zoomGroups = (view: ViewCommands | null, zoom: number | null): Menu
       { label: m.common_menus_zoom_in(), disabled: !view, onSelect: () => view?.zoomIn() },
       { label: m.common_menus_zoom_out(), disabled: !view, onSelect: () => view?.zoomOut() },
     ],
-    ZOOM_STEPS.map((percent) => ({
-      label: m.common_menus_zoom_percent({ percent }),
-      checked: zoom === percent,
-      disabled: !view,
-      onSelect: () => view?.setZoom(percent),
-    })),
+    choiceOf(
+      m.common_menus_zoom(),
+      ZOOM_STEPS.map((percent) => ({
+        label: m.common_menus_zoom_percent({ percent }),
+        checked: zoom === percent,
+        disabled: !view,
+        onSelect: () => view?.setZoom(percent),
+      })),
+    ),
     fits,
   ];
 };

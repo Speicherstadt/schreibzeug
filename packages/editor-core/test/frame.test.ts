@@ -4,7 +4,7 @@ import {
   framePath,
   keepFocusOnClick,
   keepFocusOnFrameFocus,
-  leaveFocusToDialog,
+  leaveFocusInUse,
   mountEngineFrame,
 } from "../src/frame";
 import { createStore } from "../src/store";
@@ -153,7 +153,7 @@ describe("keepFocusOnFrameFocus", () => {
   });
 });
 
-describe("leaveFocusToDialog", () => {
+describe("leaveFocusInUse", () => {
   it("lässt den Fokus im Frame ruhen, solange über ihm ein modaler Dialog offen ist", () => {
     const win = new HappyWindow() as unknown as Window & typeof globalThis;
     const input = win.document.createElement("input");
@@ -162,7 +162,7 @@ describe("leaveFocusToDialog", () => {
     // happy-dom kennt `:modal` nicht.
     const querySelector = (selector: string) =>
       isOpen && selector === "dialog:modal" ? document.createElement("dialog") : null;
-    leaveFocusToDialog(win, { querySelector } as Document);
+    leaveFocusInUse(win, { querySelector } as Document, () => false);
     input.focus();
     expect(win.document.activeElement).not.toBe(input);
     isOpen = false;
@@ -170,10 +170,50 @@ describe("leaveFocusToDialog", () => {
     expect(win.document.activeElement).toBe(input);
   });
 
+  it("lässt ihn beim Laden auch in einem Feld, einem Menü und auf der Wirtsseite, danach nicht mehr", () => {
+    const win = new HappyWindow() as unknown as Window & typeof globalThis;
+    const input = win.document.createElement("input");
+    win.document.body.append(input);
+    const isFocused = () => {
+      input.blur();
+      input.focus();
+      return win.document.activeElement === input;
+    };
+    const top = {} as Window;
+    const state = { isLoading: true, used: "", hasFocus: true, parent: null as Window | null };
+    const defaultView = {} as Window & typeof globalThis;
+    Object.defineProperty(defaultView, "parent", { get: () => state.parent ?? defaultView });
+    const page = {
+      querySelector: (selector: string) =>
+        state.used && selector.includes(state.used) ? document.body : null,
+      hasFocus: () => state.hasFocus,
+      defaultView,
+    } as unknown as Document;
+    leaveFocusInUse(win, page, () => state.isLoading);
+    expect(isFocused()).toBe(true);
+    for (const used of ["input", '[role="menu"]']) {
+      Object.assign(state, { used, isLoading: true });
+      expect(isFocused(), used).toBe(false);
+      state.isLoading = false;
+      expect(isFocused(), used).toBe(true);
+    }
+    // Ohne Einbettung ist nur ein anderes Fenster vorn.
+    Object.assign(state, { used: "", isLoading: true, hasFocus: false });
+    expect(isFocused()).toBe(true);
+    state.parent = top;
+    expect(isFocused()).toBe(false);
+    state.isLoading = false;
+    expect(isFocused()).toBe(true);
+  });
+
   it("reicht die Optionen von focus() weiter", () => {
     const calls: unknown[] = [];
     const prototype = { focus: (options?: FocusOptions) => calls.push(options) } as unknown as HTMLElement;
-    leaveFocusToDialog({ HTMLElement: { prototype } }, { querySelector: () => null } as unknown as Document);
+    leaveFocusInUse(
+      { HTMLElement: { prototype } },
+      { querySelector: () => null } as unknown as Document,
+      () => false,
+    );
     prototype.focus({ preventScroll: true });
     expect(calls).toEqual([{ preventScroll: true }]);
   });

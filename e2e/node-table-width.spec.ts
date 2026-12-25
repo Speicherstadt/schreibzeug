@@ -1,7 +1,8 @@
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { credentialsFor, rowAction, signUp, upload } from "./app";
+import { test } from "./test";
 
 /** Die Dateilisten neben der Seitenleiste, wo weniger Platz ist, als das Fenster breit ist. */
 
@@ -83,7 +84,7 @@ test("a column without room is still there to sort by, with the keyboard too", a
   await expect(status).toHaveText("Sortiert nach Geändert, absteigend");
   const menu = page.getByRole("button", { name: /^Sortieren/ });
   await menu.press("Enter");
-  await expect(page.getByRole("menuitemcheckbox", { name: "Name" })).toBeFocused();
+  await expect(page.getByRole("menuitemradio", { name: "Name" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");

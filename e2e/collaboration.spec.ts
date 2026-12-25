@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import { unzipSync } from "fflate";
 import {
   chooseImage,
@@ -18,6 +18,7 @@ import {
 } from "./app";
 import { paragraphTexts, partXml } from "./docx";
 import { solidPng } from "./png";
+import { test } from "./test";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 
@@ -210,10 +211,11 @@ test("wird die Sitzung nach einem Neustart nicht fortgesetzt, sagt es die Status
 
   restarted = true;
   await (links.at(-1) as WebSocketRoute).close();
-  await expect(status).toHaveText("Seite neu laden: Bearbeiten beendet", { timeout: 15_000 });
+  await expect(status).toHaveText("Seite neu laden", { timeout: 15_000 });
+  await expect(page.getByTestId("save-notice")).toHaveText("Seite neu laden: Bearbeiten beendet");
   // Auf einem schmalen Handy verdrängt der lange Dateiname nicht, was zu tun ist.
   await page.setViewportSize({ width: 360, height: 700 });
-  const text = page.getByText("Seite neu laden");
+  const text = status.getByText("Seite neu laden");
   await expect(text).toBeInViewport({ ratio: 1 });
   expect(await text.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 });

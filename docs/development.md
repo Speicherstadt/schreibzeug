@@ -46,8 +46,10 @@ skipped locally, and the CI installs them.
 `bun run build` and the E2E tests don't prepare the engine themselves, and the build silently
 leaves it out if `engine/dist` is missing (`apps/web/engine-plugin.ts`): the app then builds but
 opens no document. Without Playwright's own browser download you can use an installed Chromium:
-`PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome bun run test:e2e`. The CI
-(`.github/workflows/ci.yml`) runs all of this, the E2E suite in three shards, plus the Rust checks
+`PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome bun run test:e2e`. A spec that opens windows of its own
+(`openAs`, `browser.newContext()`) imports `test` from `e2e/test.ts`, which closes them after every
+test; Playwright leaves them open. The CI
+(`.github/workflows/ci.yml`) runs all of this, the E2E suite in eight shards, plus the Rust checks
 of the desktop app and a validation of the e-invoices against EN 16931 and PDF/A-3. Draft pull
 requests and changes only to Markdown or `docs/` don't start it; “Ready for review” does. The Rust
 checks only run in a pull request if it changes `apps/desktop/` or `ci.yml` (they need GTK from the

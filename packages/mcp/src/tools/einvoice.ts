@@ -77,7 +77,9 @@ export const einvoiceXml = defineTool({
     } satisfies InvoiceDraft;
     const problems = draftProblems(draft);
     if (problems.length > 0)
-      return failure(`Die Rechnung ist noch nicht vollständig:\n- ${problems.join("\n- ")}`);
+      return failure(
+        `Die Rechnung ist noch nicht vollständig:\n- ${problems.map(({ text }) => text).join("\n- ")}`,
+      );
     const fileName = name.toLowerCase().endsWith(".xml") ? name : `${name}.xml`;
     const xml = new TextEncoder().encode(facturXml(draft));
     return mapOutcome(await json(api("/api/files", withFile(fileName, xml, parentId)), nodeSchema), (node) =>

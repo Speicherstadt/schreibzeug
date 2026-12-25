@@ -22,7 +22,10 @@ const isTapOrClick = (down: PointerEvent, up: PointerEvent) =>
 export const holdPresses = (
   win: PressWindow,
   hasWaiting: () => boolean,
-  later: (run: () => void) => void,
+  /** Reicht einen Klick später nach. */
+  later: (target: EventTarget | null, replay: () => void) => void,
+  /** Felder, die der Browser selbst bedient: Ein nachgereichter Klick setzte dort weder Fokus noch Cursor. */
+  isOwnField: (target: EventTarget | null) => boolean,
 ): void => {
   const state: { down: PointerEvent | null; isHeld: boolean; replaying: boolean } = {
     down: null,
@@ -46,12 +49,12 @@ export const holdPresses = (
   };
 
   listen("pointerdown", (event) => {
-    state.isHeld = hasWaiting();
+    state.isHeld = hasWaiting() && !isOwnField(event.target);
     state.down = state.isHeld ? event : null;
     if (state.isHeld) stop(event);
   });
   listen("mousedown", (event) => {
-    if (state.isHeld || hasWaiting()) stop(event);
+    if (state.isHeld || (hasWaiting() && !isOwnField(event.target))) stop(event);
   });
   for (const name of ["touchstart", "touchend"] as const)
     listen(name, (event) => state.isHeld && event.stopImmediatePropagation());
@@ -61,7 +64,7 @@ export const holdPresses = (
     if (!down) return;
     stop(event);
     if (!isTapOrClick(down, event)) return;
-    if (hasWaiting()) later(() => replay(down, event));
+    if (hasWaiting()) later(down.target, () => replay(down, event));
     else replay(down, event);
   });
   listen("pointercancel", () => {
