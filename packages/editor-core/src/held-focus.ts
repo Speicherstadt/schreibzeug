@@ -64,6 +64,8 @@ export const holdPress = (
       api.asc_enableKeyEvents?.(true, true);
       replay();
     });
+    // Was bis dahin getippt wird, wartet im Eingabefeld der Engine und steht nicht im Zellbezug.
+    if (isField(document.activeElement)) api.getFocusElement().focus();
     return;
   }
   const showView = rememberView(api);
