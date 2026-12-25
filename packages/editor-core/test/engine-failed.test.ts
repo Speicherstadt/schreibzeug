@@ -68,16 +68,17 @@ describe("a document whose engine fails while someone types", () => {
 describe("a font that does not load", () => {
   it("is given up once the engine has, so that it stops waiting for it", async () => {
     const { engine } = await openWith(() => {});
-    const GetMaxLoadingCount = () => 3;
     const fonts = [
-      { Id: "102", Status: 2, LoadingCounter: 3, GetMaxLoadingCount },
-      { Id: "103", Status: 2, LoadingCounter: 1, GetMaxLoadingCount },
-      { Id: "014", Status: 0, LoadingCounter: 0, GetMaxLoadingCount },
+      { Id: "102", Status: 2, LoadingCounter: 3 },
+      { Id: "103", Status: 2, LoadingCounter: 1 },
+      { Id: "014", Status: 0, LoadingCounter: 0 },
+      // Externals.js CFontFileLoaderEmbed: eine Schrift aus dem PDF, sie zählt keine Versuche.
+      { Id: "Embedded: Helvetica", Status: 2 },
     ];
     Object.assign(engine.window.AscCommon.g_font_loader, { fontFiles: fonts });
     engine.api().emit("asc_onError", 3, 0);
-    expect(fonts.map(({ Status }) => Status)).toEqual([2, 2, 0]);
+    expect(fonts.map(({ Status }) => Status)).toEqual([2, 2, 0, 2]);
     engine.api().emit("asc_onError", -26, -1);
-    expect(fonts.map(({ Status }) => Status)).toEqual([1, 2, 0]);
+    expect(fonts.map(({ Status }) => Status)).toEqual([1, 2, 0, 2]);
   });
 });
