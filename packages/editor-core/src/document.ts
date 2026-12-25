@@ -22,17 +22,19 @@ import { createFrameSocketIO } from "./frame-socket";
 import { valueIfGranted } from "./lock-answer";
 import {
   addImage,
+  createMediaUrls,
   type ExpectReply,
   type ImageStore,
-  provideMedia,
   type WithMedia,
   withMediaOf,
 } from "./media";
+import { type MissingImage, providePlaceholder, takePastedImages } from "./pasted-images";
+import { type Pasting, trackPasting } from "./pasting";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
-import { createStore, type Store } from "./store";
-import { type AppShortcut, createListeners, shortcutOf } from "./view";
+import { createStore, type Store, waitFor } from "./store";
+import { type AppShortcut, createListeners, followShortcuts } from "./view";
 
 export type DocumentUser = { id: string; name: string };
 
@@ -130,6 +132,8 @@ export type OpenedDocument<S extends CoreState> = {
   onShortcut: (listener: (shortcut: AppShortcut) => void) => () => void;
   /** Puts an image (PNG, JPEG, GIF, BMP) in at the cursor; null without an image store. */
   insertImage: ((bytes: Uint8Array) => Promise<void>) | null;
+  /** Tells which images of pasted or dropped content did not get into the document (pasted-images.ts). */
+  onImagesMissing: (listener: (missing: MissingImage[]) => void) => () => void;
   /**
    * Runs a script against the engine's builder API as one step of the history (agent.ts), and
    * resolves with what it returned; for jobs an assistant gives the open document.
@@ -375,16 +379,62 @@ const documentBinary = (api: { asc_nativeGetFile(): string }) =>
  */
 const insertImage = (
   urls: DocumentUrls,
-  api: EngineApiBase<CommonEventArgs>,
   images: ImageStore | undefined,
+  pasting: Pasting,
 ): OpenedDocument<CoreState>["insertImage"] =>
   images
     ? async (bytes) => {
         const { name, url } = await images.upload(bytes);
         addImage(urls, name, url);
-        api.AddImageUrl([url]);
+        await pasting.insertWhenFree(url);
       }
     : null;
+
+/** Die Bilder, mit denen ein Dokument kommt, und der Platzhalter für fehlende. */
+const holdPictures = (win: EngineWindow) => {
+  const { provide, release } = createMediaUrls(win.AscCommon.g_oDocumentUrls);
+  // Wer geht, solange das Dokument noch lädt, nimmt den Rahmen weg, ohne `close` aufzurufen.
+  win.addEventListener("pagehide", release);
+  return {
+    provide: (media: MediaFiles): void => {
+      provide(media);
+      providePlaceholder(win);
+    },
+    release,
+  };
+};
+
+/**
+ * Bilder aus eingefügtem Inhalt (pasted-images.ts): `start` übernimmt sie, sobald das Dokument zu sehen
+ * ist. Wer nur ansieht, hat keinen Speicher dafür; sein Bild ginge sonst erst zum Server und käme abgelehnt zurück.
+ */
+const followPastedImages = (
+  win: EngineWindow,
+  api: EngineApiBase<CommonEventArgs>,
+  { mode, images }: Pick<OpenOptions, "mode" | "images">,
+  format: DocumentFormat,
+  store: Pick<Store<CoreState>, "get" | "subscribe">,
+  dispatch: (event: CoreEvent) => void,
+) => {
+  const missing = createListeners<MissingImage[]>();
+  const isConnected = (state: CoreState) => state.document.connected;
+  const pasting = trackPasting(
+    { win, api },
+    (value) => dispatch({ type: "pasting", value }),
+    () => isConnected(store.get()),
+  );
+  const start = () =>
+    takePastedImages({
+      win,
+      api,
+      images: mode === "view" ? undefined : images,
+      spreadsheet: format === EDITOR_FORMAT.cell,
+      onMissing: missing.emit,
+      connection: (limitMs) => waitFor(store, isConnected, limitMs),
+      pasting,
+    });
+  return { pasting, onMissing: missing.add, start };
+};
 
 /** How much of the log a save holds, and in a shared session of which one (SavedDocument). */
 const heldBy = (
@@ -499,6 +549,7 @@ export const openDocument = <
     const start = (converted: Promise<Converted>) => {
       const api = binding.createApi(win, options);
       const urls = win.AscCommon.g_oDocumentUrls;
+      const pictures = holdPictures(win);
       // The document with the images it holds: those it came with and those added since, by
       // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
       const withMedia = withMediaOf(urls, win, options.expectReply);
@@ -508,15 +559,8 @@ export const openDocument = <
       subscribe(api, binding.events(win, api), dispatch);
       keepEngineFocus(win, () => api.getFocusElement(), options.phone === true);
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
-      const shortcuts = createListeners<AppShortcut>();
-      const onKey = (event: KeyboardEvent) => {
-        const shortcut = shortcutOf(event);
-        if (!shortcut) return;
-        event.preventDefault();
-        event.stopPropagation();
-        shortcuts.emit(shortcut);
-      };
-      win.addEventListener("keydown", onKey, true);
+      const shortcuts = followShortcuts(win);
+      const pasted = followPastedImages(win, base, options, binding.format, store, dispatch);
       // The event carries no value in word and slide; web-apps reads the flag on it.
       const readModified = () => {
         const undoneUnsent = holdsUnsent(store.get().session) && !api._haveChanges();
@@ -547,17 +591,19 @@ export const openDocument = <
         },
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,
+        onImagesMissing: pasted.onMissing,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
         exportPdf:
           saveFile && file.format === "pdf"
             ? fileExport(api, options, win, withMedia, saveFile, binding.pdfA)
             : pdfExport(win, api, binding.printCommands, options.renderPdf, withMedia),
-        insertImage: insertImage(urls, base, options.images),
+        insertImage: insertImage(urls, options.images, pasted.pasting),
         runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
         focus: () => (binding.typingIn?.(api, win) ?? api.getFocusElement()).focus(),
         close: () => {
-          win.removeEventListener("keydown", onKey, true);
+          shortcuts.stop();
+          pictures.release();
           screenReader.stop();
           stopProgress();
           api.asc_CloseFile?.();
@@ -570,6 +616,7 @@ export const openDocument = <
       });
       base.asc_registerCallback("asc_onDocumentContentReady", () => {
         if (options.collaboration) startCoEditing(base);
+        pasted.start();
         // The engine makes its input right after telling that the content is ready (word/api.js
         // OpenDocument: onDocumentContentReady, then WordControl.InitControl).
         queueMicrotask(() => labelEngineInput(api.getFocusElement(), options.title));
@@ -593,7 +640,9 @@ export const openDocument = <
       // later loadDocument → asc_setDocInfo).
       converted
         .then(({ bytes: binary, media }) => {
-          provideMedia(urls, media, (image) => win.URL.createObjectURL(new win.Blob([image as BlobPart])));
+          // Der Rahmen kann schon weg sein; dann gäbe niemand die Bilder wieder frei.
+          if (win.closed) return;
+          pictures.provide(media);
           const url = connectEngine(win, base, binary, options.collaboration);
           api.asc_setDocInfo(createDocInfo(win, options, binding.format, url));
           api.asc_getEditorPermissions();

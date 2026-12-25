@@ -2,6 +2,7 @@ import { type LayoutCommands, LINE_SPACINGS } from "@schreibzeug/editor-core";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
 import type { MenuItem } from "../ui/menu";
+import { choiceOf } from "../ui/menu-choice";
 
 /*
  * Line spacing for the toolbar's button and the editor's "Format" menu (layout-menus.ts). It sits in
@@ -20,9 +21,12 @@ export const lineSpacingItems = (
   label: (multiple: number) => string = (multiple) =>
     m.layout_menus_line_spacing({ spacing: formatSpacing(multiple) }),
 ): MenuItem[] =>
-  LINE_SPACINGS.map((multiple) => ({
-    label: label(multiple),
-    checked: lineSpacing === multiple,
-    disabled,
-    onSelect: () => layout?.setLineSpacing(multiple),
-  }));
+  choiceOf(
+    m.layout_menus_line_spacings(),
+    LINE_SPACINGS.map((multiple) => ({
+      label: label(multiple),
+      checked: lineSpacing === multiple,
+      disabled,
+      onSelect: () => layout?.setLineSpacing(multiple),
+    })),
+  );
