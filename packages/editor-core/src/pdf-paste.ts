@@ -28,9 +28,8 @@ const codesOf = (text: string): number[] => Array.from(text, (character) => char
  * Ein Feld ohne Scrollen nimmt nur an, was ganz hineinpasst (pdf/src/forms/text.js `EnterText`). Passen die
  * Zeilen nicht, versucht es dieses eine Mal alles in einer.
  *
- * Das geschieht im Feld und nicht mit einem zweiten `asc_enterText`: Ist noch jemand im PDF, fragt schon das
- * erste nach der Sperre, und bis zur Antwort lehnt die Engine jedes weitere ab. Beim Ablehnen nimmt das Feld den
- * Schritt im Verlauf zurück und verliert nach Tab die Auswahl, deshalb kommt beides wieder.
+ * Beim Ablehnen nimmt das Feld den Schritt im Verlauf zurück und verliert nach Tab die Auswahl, deshalb kommt vor
+ * dem zweiten Versuch beides wieder.
  */
 const tryInOneLine = (
   field: NonNullable<PdfDocument["activeForm"]>,

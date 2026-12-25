@@ -371,6 +371,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     forgetUndoneSteps(api.getPDFDoc());
     fillFormsWithoutWaiting(win, api.getPDFDoc());
     keepRelayOrder(win, api.getPDFDoc());
+    // Erst nach `keepRelayOrder`: Auch der eigene alte Wert darf das Getippte nicht ersetzen.
     keepTyped(api.getPDFDoc());
     removeCommentsInFile(win, api);
     saveDespiteUnreadable(win, api);

@@ -593,10 +593,10 @@ and every save writes everyone's changes into the PDF the session started with. 
 markups, form values and page operations of one person appear for the others.
 
 Filling in a form does not wait for the relay (`src/pdf-form-together.ts`). The PDF editor would fetch the
-field's lock for every key in a field that was clicked, when a field is left and for every click on a box, and drop keys and clicks until
-the answer (`pdf/src/document.js` `IsSelectionLocked`, `private_CheckActionLock`). It does not use the exception
-the engine has for fast mode (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`), so `editor-core` passes it
-on. Nothing typed is shared before the field is left. What is entered in a field someone
+field's lock for every key in a field that was clicked, when a field is left and for every click on a box, and
+drop keys and clicks until the answer (`pdf/src/document.js` `IsSelectionLocked`, `private_CheckActionLock`). It
+does not use the exception the engine has for fast mode (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`),
+so `editor-core` passes it on. Nothing typed is shared before the field is left. What is entered in a field someone
 else holds, for example because they are removing its page, is still refused, at the latest when the field is
 left.
 
@@ -606,8 +606,7 @@ what others have sent, and it protects the own value that is not sent yet only w
 and never among options. Only one person sends at a time
 ([Collaboration](collaboration.md#one-saves-at-a-time)), so the own value comes after all of that in the relay's log, and
 `editor-core` sets it again, unless it has been undone before it was sent. In a field that person is typing into
-again it sets only the committed value, the one Escape brings back: the text would replace what they have typed.
-The other person's text still does (#514).
+again, that is only the value Escape brings back; what they have typed stays (`src/pdf-typed.ts`, below).
 
 - Leaving a text field unchanged sends nothing, as the engine does for a combo box. Otherwise everyone would see
   the old text while the file has the new value.

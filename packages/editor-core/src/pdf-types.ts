@@ -355,9 +355,8 @@ export interface PdfWindow extends EngineWindow {
     CChangesBaseProperty: abstract new () => PdfChange;
     /** Die Klasse je Art einer Änderung (historyitem_…). */
     changesFactory: Record<number, { prototype: PdfChange } | undefined>;
-    /** Der übernommene Wert eines Felds und die übernommene Auswahl eines Kombifelds oder einer Liste. */
+    /** Der übernommene Wert eines Felds. */
     historyitem_Pdf_Form_Parent_Value: number;
-    historyitem_Pdf_List_Form_Parent_Cur_Idxs: number;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: FallbackFontWindow["AscFonts"] & {

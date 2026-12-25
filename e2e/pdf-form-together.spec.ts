@@ -361,8 +361,9 @@ test("leaving with Escape shows the value everyone has", async ({ page, browser 
   await click(page, "name");
   await page.keyboard.press("End");
   await page.keyboard.type(" B", { delay: 100 });
-  // Bens Wert ersetzt, was sie weiter tippt (#514); ihr übernommener kommt trotzdem nach ihm an.
-  await expect.poll(() => valuesOf(page)).toMatchObject({ name: "Bernhardine" });
+  // Bens Wert kommt an, während sie tippt, und danach gilt wieder ihr übernommener. Das Getippte bleibt (#514).
+  await quiet(line);
+  await expect.poll(() => valuesOf(page)).toMatchObject({ name: "Anna B" });
   await page.keyboard.press("Escape");
   await quiet(line);
   for (const who of [page, ben]) await expect.poll(() => valuesOf(who)).toMatchObject({ name: "Anna" });
@@ -384,12 +385,12 @@ test("whoever types on in a combo box and leaves it sees what everyone has", asy
   await click(page, "stadt");
   await page.keyboard.press("End");
   await page.keyboard.type("er", { delay: 100 });
-  // Bens Wert ersetzt, was sie weiter tippt (#514), bevor ihr eigener gesendet ist.
-  await expect.poll(() => valuesOf(page)).toMatchObject({ stadt: "Bonn" });
+  // Bens Wert kommt an, während sie tippt; das Getippte bleibt (#514).
+  await quiet(line);
+  await expect.poll(() => valuesOf(page)).toMatchObject({ stadt: "Ulmer" });
   await page.keyboard.press("Tab");
   await quiet(line);
-  const { stadt: seen } = await valuesOf(page);
-  await expect.poll(() => valuesOf(ben)).toMatchObject({ stadt: seen });
+  for (const who of [page, ben]) await expect.poll(() => valuesOf(who)).toMatchObject({ stadt: "Ulmer" });
   expect(errors()).toEqual([]);
 });
 

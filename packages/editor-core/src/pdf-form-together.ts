@@ -42,23 +42,14 @@ export const fillFormsWithoutWaiting = (win: PdfWindow, doc: PdfDocument): void 
  * ihn im gerade benutzten Verlauf (common/CollaborativeEditingBase.js private_CollectOwnChanges), und unter
  * Optionen nie, weil jede ein eigenes Objekt ist (common/HistoryCommon.js CChangesBaseProperty.Merge). Sonst
  * setzte sie den fremden, und beide sahen dauerhaft Verschiedenes. Hier gilt der eigene danach wieder.
+ *
+ * Was jemand inzwischen weiter ins Feld tippt, schützt `keepTyped` (pdf-typed.ts) vor dem eigenen alten Wert wie vor
+ * einem fremden.
  */
 export const keepRelayOrder = (win: PdfWindow, doc: PdfDocument): void => {
   const { CollaborativeEditing: together, History: history } = doc;
   const isFormValue = (change: PdfChange) =>
     change instanceof win.AscDFH.CChangesBaseProperty && change.Class?.IsForm?.() === true;
-  // Der übernommene Wert, den ein Feld neben dem gezeigten Text führt (pdf/src/forms/base/base.js
-  // SetParentValue, base/baselist.js SetParentCurIdxs).
-  const committed = [
-    win.AscDFH.historyitem_Pdf_Form_Parent_Value,
-    win.AscDFH.historyitem_Pdf_List_Form_Parent_Cur_Idxs,
-  ];
-  /**
-   * Den Text zu setzen ersetzte, was jemand inzwischen weiter ins Feld tippt; das gilt beim Verlassen.
-   * Der übernommene Wert gehört nicht dazu: Escape holt ihn zurück, und das Verlassen vergleicht mit ihm.
-   */
-  const isTypedInto = ({ Class: field, Type }: PdfChange) =>
-    field === doc.activeForm && doc.activeForm?.IsNeedCommit() && !committed.includes(Type);
   /** Was beim nächsten Speichern mitgeht (pdf/src/CollaborativeEditing.js Send_Changes). */
   const unsent = () =>
     history.Points.slice((history.SavedIndex ?? -1) + 1, history.Index + 1).flatMap(({ Items }) =>
@@ -66,17 +57,9 @@ export const keepRelayOrder = (win: PdfWindow, doc: PdfDocument): void => {
     );
   const applyOthers = together.Apply_OtherChanges;
   together.Apply_OtherChanges = function () {
-    // Was zurückgenommen ist, zählte die Engine noch als eigene Änderung und ließ dafür die fremde
-    // weg (common/CollaborativeEditingBase.js private_CollectOwnChanges, private_AddOverallChange).
-    // Wiederholen lässt es sich danach ohnehin nicht mehr (Send_Changes).
-    history.Clear_Redo();
-    const own = unsent().filter((change) => isFormValue(change) && !isTypedInto(change));
+    const own = unsent().filter(isFormValue);
     this.m_aChanges.push(...own.map((change) => ({ Apply_Data: () => change.Redo() })));
-    const typedInto = doc.activeForm?.IsNeedCommit() ? doc.activeForm : null;
     applyOthers.call(this);
-    // Eine fremde Auswahl gilt im Kombifeld als übernommen (pdf/src/forms/combobox.js SetCurIdxs). Beim
-    // Verlassen bliebe dann hier stehen, was sonst niemand hat.
-    typedInto?.SetNeedCommit(true);
   };
 };
 
