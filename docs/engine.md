@@ -257,11 +257,13 @@ x2t reads more than the Office formats, and the file list opens these files too:
     over the previous one's ([#647](https://github.com/Speicherstadt/schreibzeug/issues/647)), and after a page
     break within a second page style x2t goes back to the page style “Standard”.
   x2t writes a dropdown list or combo box (a content control) into an .odt as a form field with the chosen text in
-  `form:value`, as LibreOffice does, but reads that attribute as a number (`OdfFile/Reader/Format/office_forms.cpp`,
-  `form_combobox`) and crashes on any text, so the file did not open again after it was saved. Before opening,
-  `withReadableLists` (`packages/ooxml/src/odt-list-fields.ts`, also in `prepareOdt`) removes it; the chosen text is in
-  `form:current-value` too. This also opens files saved before and forms from LibreOffice. The value the form is reset to
-  is lost with the next save. An .ods or .odp with such a field still does not open.
+  `form:value`, where LibreOffice writes the text a form is reset to, but reads that attribute as a number
+  (`OdfFile/Reader/Format/office_forms.cpp`, `form_combobox`) and crashes on any text, so the file did not open again
+  after it was saved. Before opening, `withReadableLists` (`packages/ooxml/src/odt-list-fields.ts`, also in
+  `prepareOdt`) removes it; the chosen text is in `form:current-value`, and where that is missing, it takes over the
+  value. This also opens files saved before and forms from LibreOffice. The value the form is reset to is lost with the
+  next save, and x2t leaves out fields in headers and footers when it opens the file, so they are missing in the editor
+  and after the next save. An .ods or .odp with such a field still does not open.
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file

@@ -3,8 +3,9 @@ import { attribute } from "./odt-tags";
 /*
  * x2t liest `form:value` einer Auswahlliste als Zahl (core v9.3.2, OdfFile/Reader/Format/office_forms.cpp,
  * form_combobox::add_attributes), schreibt beim Speichern aber den gewählten Text hinein (OdfFile/Writer/Format/
- * odf_controls_context.cpp, set_value), wie LibreOffice. Unser WebAssembly-Build fängt den Fehler dabei nicht ab und
- * stürzt ab: Eine .odt mit einer Auswahlliste ging nach dem ersten Speichern nicht mehr auf.
+ * odf_controls_context.cpp, set_value); bei LibreOffice steht dort der Text, auf den das Formular zurückgesetzt wird.
+ * Unser WebAssembly-Build fängt den Fehler dabei nicht ab und stürzt ab: Eine .odt mit einer Auswahlliste ging nach dem
+ * ersten Speichern nicht mehr auf.
  */
 
 /** Eine Auswahlliste bis zum nächsten Tag. */
