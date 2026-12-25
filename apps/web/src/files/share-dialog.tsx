@@ -60,7 +60,6 @@ const ShareForm = ({ node, onClose }: { node: FileNode; onClose: () => void }) =
           <span className="font-medium">{m.share_dialog_email()}</span>
           <Input
             type="email"
-            // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this address
             autoFocus
             value={email}
             // i18n-ignore: an example address, the same in every language

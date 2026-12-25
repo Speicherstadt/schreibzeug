@@ -65,6 +65,19 @@ click selects the field to move it.
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
 
+The answers to a note are annotations of their own in the file. The engine knows a note and its answers by the
+id in `UserData`, so `src/comments.ts` hands it back with every change; without it the note would be stored again
+as an answer. The engine would number new answers on its own, differently for each person, and could then take
+an answer for one that is already there; so a new entry comes with a GUID, which the answer keeps for everyone
+(`shareAnswerIds`). It also reads answers without their place on the page and would write them back into its
+corner once the thread changes; `keepAnswerPlaces` hands the place over.
+
+The engine keeps whether a note is resolved in the note's own `State`, on a text box, marker or shape in the
+`State` of its answers, which it doesn't read back. For “reopened” it sets “Unknown”, which x2t leaves out, so the
+old “Accepted” would stay in the file. `src/pdf-notes.ts` reads the answers' `State` and writes “None” instead
+(ISO 32000-1, Table 171). A marker or shape without answers has no place for it: resolved there, it is open again
+after the next opening.
+
 While a form's text field or combo box or a text box is open for typing, the engine writes into a history of
 its own that the others do not get (`pdf/src/document.js` `SetLocalHistory`). `editor-core` therefore
 changes and removes comments in the document's history, and “undo” goes on there once nothing typed into
@@ -611,8 +624,12 @@ XMP metadata, the output intent and that every font is embedded with a ToUnicode
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
 open. `e2e/pdf-form-together.spec.ts` delays the relay by up to a second while two people fill in a form: every
-key and click counts, also taps on a phone and what is typed while the other one clicks, a rating arrives as
-it was chosen, and after filling in the same field at once both and the file have the same value. `e2e/pdf-phone.spec.ts` writes into form fields and text
+key and click counts, also taps on a phone, a pasted value whose field is left right away and what is typed
+while the other one clicks; after filling in the same field at once both and the file have the same value.
+Without a delay, a rating arrives as it was chosen. `e2e/pdf-lost-lock.spec.ts` cuts the connection while
+someone types on in a field that is already saved: the field keeps its text. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
+two people in the PDF and on a rectangle; it checks the order, text, state and place in the saved file.
+`e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.
