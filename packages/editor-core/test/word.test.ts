@@ -507,7 +507,7 @@ describe("openWordDocument", () => {
   it("hands the document's images to the engine and gives them back on save", async () => {
     const { engine, editor, converter } = await openReady();
     const urls = engine.window.AscCommon.g_oDocumentUrls.getUrls();
-    expect(Object.keys(urls)).toEqual(["media/image1.png"]);
+    expect(Object.keys(urls)).toEqual(["media/image1.png", "media/missing-picture.png"]);
     await editor.save();
     expect(converter.conversions.at(-1)).toMatchObject({
       from: "bin",
@@ -545,7 +545,34 @@ describe("openWordDocument", () => {
     expect(engine.window.AscCommon.g_oDocumentUrls.getUrls()["media/abc.png"]).toBe(store("abc.png"));
 
     await editor.save();
-    expect(converter.conversions.at(-1)?.media).toEqual({ "image1.png": logo, "abc.png": photo });
+    expect(converter.conversions.at(-1)?.media).toEqual({
+      "image1.png": logo,
+      "abc.png": photo,
+      // Der Platzhalter für fehlende Bilder ist immer dabei; x2t schreibt nur, was das Dokument nennt.
+      "missing-picture.png": expect.any(Uint8Array),
+    });
+  });
+
+  it("frees a document's pictures once the next one ends, also when that never got to be shown", async () => {
+    const freed: string[] = [];
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => void freed.push(url));
+    const pictureOf = ({ window }: ReturnType<typeof createFakeEngine>) =>
+      window.AscCommon.g_oDocumentUrls.getUrls()["media/image1.png"] as string;
+    const first = await openReady();
+    first.editor.close();
+    freed.length = 0;
+
+    // Wer geht, solange das Dokument noch lädt, nimmt den Rahmen weg, ohne es zu schließen.
+    const aborted = createFakeEngine();
+    void openWordDocument(aborted.window, optionsWith(fakeConverter().convert));
+    await flush();
+    aborted.window.dispatchEvent(new Event("pagehide"));
+    expect(freed).toEqual([pictureOf(first.engine)]);
+
+    const last = await openReady();
+    last.editor.close();
+    last.engine.window.dispatchEvent(new Event("pagehide"));
+    expect(freed).toEqual([pictureOf(first.engine), pictureOf(aborted)]);
   });
 
   /** An open document whose images the server refuses from now on, and a converter that cannot do without them. */
@@ -591,7 +618,7 @@ describe("openWordDocument", () => {
     const { editor, given } = await openRefused(true);
     await expect(run(editor)).rejects.toThrow("Dieses Bild gibt es nicht.");
     // Empty, not the answer's text, and not left out: x2t would drop a missing image without a word.
-    expect(given).toEqual([{ "image1.png": new Uint8Array(0) }]);
+    expect(given).toEqual([{ "image1.png": new Uint8Array(0), "missing-picture.png": new Uint8Array(0) }]);
   });
 
   it.each(ways)(
