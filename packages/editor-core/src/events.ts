@@ -80,6 +80,7 @@ export const EDITING_ERROR = -25;
 export const coreEvents = (disconnectAction: number): Translators<CommonEventArgs, CoreEvent> => ({
   asc_onStartAction: connectionEvent(disconnectAction, false),
   asc_onEndAction: connectionEvent(disconnectAction, true),
+  asc_onCoAuthoringDisconnect: () => ({ type: "ended" }),
   asc_onError: (id) => (id === EDITING_ERROR ? { type: "failed" } : null),
 });
 

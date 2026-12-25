@@ -1,6 +1,12 @@
 import { Window as HappyWindow } from "happy-dom";
 import { describe, expect, it } from "vitest";
-import { framePath, keepFocusOnClick, keepFocusOnFrameFocus, mountEngineFrame } from "../src/frame";
+import {
+  framePath,
+  keepFocusOnClick,
+  keepFocusOnFrameFocus,
+  leaveFocusToDialog,
+  mountEngineFrame,
+} from "../src/frame";
 import { createStore } from "../src/store";
 
 describe("framePath", () => {
@@ -67,6 +73,23 @@ describe("keepFocusOnClick", () => {
     expect(frame.focusCalls()).toBe(1);
   });
 
+  it("gives the keys to the window, not to the input, for a press on the slide show", () => {
+    const element = document.createElement("div");
+    element.id = "presentation-preview";
+    const canvas = element.appendChild(document.createElement("canvas"));
+    document.body.append(element);
+    const calls: string[] = [];
+    const win = {
+      addEventListener: window.addEventListener.bind(window),
+      focus: () => calls.push("window"),
+      document,
+    };
+    keepFocusOnClick(win as never, () => ({ focus: () => calls.push("input") }) as never);
+    canvas.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(calls).toEqual(["window"]);
+    element.remove();
+  });
+
   it("checks again on release, where the engine left the keys with the page", () => {
     const frame = fakeFrame(true, "body");
     frame.release();
@@ -127,6 +150,32 @@ describe("keepFocusOnFrameFocus", () => {
     const { input, seen } = frame();
     input.dispatchEvent(new FocusEvent("focus"));
     expect(seen).toEqual(["INPUT"]);
+  });
+});
+
+describe("leaveFocusToDialog", () => {
+  it("lässt den Fokus im Frame ruhen, solange über ihm ein modaler Dialog offen ist", () => {
+    const win = new HappyWindow() as unknown as Window & typeof globalThis;
+    const input = win.document.createElement("input");
+    win.document.body.append(input);
+    let isOpen = true;
+    // happy-dom kennt `:modal` nicht.
+    const querySelector = (selector: string) =>
+      isOpen && selector === "dialog:modal" ? document.createElement("dialog") : null;
+    leaveFocusToDialog(win, { querySelector } as Document);
+    input.focus();
+    expect(win.document.activeElement).not.toBe(input);
+    isOpen = false;
+    input.focus({ preventScroll: true });
+    expect(win.document.activeElement).toBe(input);
+  });
+
+  it("reicht die Optionen von focus() weiter", () => {
+    const calls: unknown[] = [];
+    const prototype = { focus: (options?: FocusOptions) => calls.push(options) } as unknown as HTMLElement;
+    leaveFocusToDialog({ HTMLElement: { prototype } }, { querySelector: () => null } as unknown as Document);
+    prototype.focus({ preventScroll: true });
+    expect(calls).toEqual([{ preventScroll: true }]);
   });
 });
 

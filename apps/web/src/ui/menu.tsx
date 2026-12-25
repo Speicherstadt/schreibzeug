@@ -2,7 +2,7 @@ import { Check } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, type ButtonProps, TOUCH_SIZE } from "./button";
 import { moveFocus } from "./menu-keys";
-import { popoverPanel, usePopover } from "./use-popover";
+import { keepInWindow, popoverPanel, usePopover } from "./use-popover";
 
 export type MenuItem = {
   label: string;
@@ -14,14 +14,16 @@ export type MenuItem = {
   disabled?: boolean;
   /** A setting that is on: a check mark in front. */
   checked?: boolean;
+  /** One of several of which only one holds: what they choose (menu-choice.ts). */
+  choice?: string;
 };
 
 const itemClass = (danger: boolean | undefined) =>
-  `flex h-11 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-[var(--muted)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 ${danger ? "text-[var(--danger)]" : ""}`;
+  `flex min-h-11 items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-[var(--muted)] disabled:pointer-events-none disabled:opacity-40 sm:min-h-8 ${danger ? "text-[var(--danger)]" : ""}`;
 
 /** One entry: an action, or a setting with a check mark when `checked` is given. */
 const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone: () => void }) => {
-  const { label, onSelect, danger, icon, shortcut, disabled, checked } = item;
+  const { label, onSelect, danger, icon, shortcut, disabled, checked, choice } = item;
   const select = () => {
     onSelect();
     onDone();
@@ -33,27 +35,26 @@ const Item = ({ item, marks, onDone }: { item: MenuItem; marks: boolean; onDone:
           {checked ? <Check size={14} /> : icon}
         </span>
       )}
-      <span className="flex-1">{label}</span>
-      {shortcut && <span className="pl-6 text-xs text-[var(--muted-foreground)]">{shortcut}</span>}
+      {/* The keys go under the label where both do not fit in one line (large type on a phone). */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-8">
+        <span className="min-w-0 flex-auto [overflow-wrap:anywhere]">{label}</span>
+        {shortcut && <span className="ml-auto text-xs text-[var(--muted-foreground)]">{shortcut}</span>}
+      </span>
     </>
   );
-  return checked === undefined ? (
-    <button type="button" role="menuitem" disabled={disabled} onClick={select} className={itemClass(danger)}>
-      {content}
-    </button>
-  ) : (
-    <button
-      type="button"
-      role="menuitemcheckbox"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={select}
-      className={itemClass(danger)}
-    >
+  const role =
+    checked === undefined
+      ? { role: "menuitem" }
+      : { role: choice === undefined ? "menuitemcheckbox" : "menuitemradio", "aria-checked": checked };
+  return (
+    <button type="button" {...role} disabled={disabled} onClick={select} className={itemClass(danger)}>
       {content}
     </button>
   );
 };
+
+/** Wide enough to read, never wider than the panel around it (`popoverPanel`: its margins, padding and border). */
+const LIST_WIDTH = "min-w-[min(13rem,calc(100vw-2rem-2px))]";
 
 const SIDEWAYS: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
 
@@ -90,7 +91,7 @@ export const MenuList = ({
       ref={ref}
       role="menu"
       aria-label={label}
-      className="flex min-w-52 flex-col"
+      className={`flex ${LIST_WIDTH} flex-col`}
       onKeyDown={(event) => {
         const step = SIDEWAYS[event.key];
         if (onSideways && step) {
@@ -106,6 +107,7 @@ export const MenuList = ({
         .map((group, index) => (
           <div
             key={group[0]?.label ?? index}
+            {...(group[0]?.choice === undefined ? {} : { role: "group", "aria-label": group[0].choice })}
             className={`flex flex-col ${index > 0 ? "mt-1 border-t border-[var(--border)] pt-1" : ""}`}
           >
             {group.map((item) => (
@@ -138,7 +140,7 @@ const OPENING_KEYS = new Set(["Enter", " ", "ArrowDown"]);
 
 /**
  * Whether the open menu goes up: asked for, or measured after it opened, when it would end below
- * the window and fits above the button (the last row of a list on a phone).
+ * the window and fits above the button (the last row of a list on a phone). Sideways, `keepInWindow` places it.
  */
 const useUpwards = (open: boolean, up: boolean) => {
   const panel = useRef<HTMLDivElement>(null);
@@ -148,9 +150,11 @@ const useUpwards = (open: boolean, up: boolean) => {
       setFlipped(false);
       return;
     }
+    const leave = keepInWindow(panel.current);
     const box = panel.current?.getBoundingClientRect();
     const button = panel.current?.parentElement?.getBoundingClientRect();
     if (box && button && box.bottom > window.innerHeight && button.top - box.height > 0) setFlipped(true);
+    return leave;
   }, [open]);
   return { panel, upwards: up || flipped };
 };
@@ -159,7 +163,8 @@ const useUpwards = (open: boolean, up: boolean) => {
  * A button that opens a menu under it. Opened with Enter, Space or down, the first entry has the
  * focus; after a choice or Escape the focus goes back to the button, so the keyboard goes on from
  * where it was (a dialog the choice opens hands it back there, too). Over an open document that is so
- * only with the keyboard; with the mouse the focus goes into the document (return-focus.tsx).
+ * only with the keyboard; with the mouse the focus goes into the document, on a touch
+ * screen it stays on the button (return-focus.tsx).
  */
 export const MenuButton = ({
   label,

@@ -1,11 +1,12 @@
 import type { SheetCommands, SheetTab } from "@schreibzeug/editor-core";
 import { EllipsisVertical, Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { MenuButton } from "../ui/menu";
+import { useClickFocus } from "../ui/return-focus";
 
 export type SheetTabsProps = {
   sheets: SheetTab[];
@@ -15,15 +16,71 @@ export type SheetTabsProps = {
   readOnly: boolean;
 };
 
+/** Die Reiter der sichtbaren Blätter; der des gezeigten Blatts bleibt im Bild, auch auf einem Handy. */
+const TabList = ({
+  sheets,
+  active,
+  commands,
+  onRename,
+}: Pick<SheetTabsProps, "sheets" | "active" | "commands"> & { onRename: () => void }) => {
+  const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
+  const bar = useRef<HTMLDivElement>(null);
+  const selected = useRef<HTMLButtonElement>(null);
+  // Nur die Leiste scrollen: `scrollIntoView` bewegte in einem niedrigen Fenster auch die Seite.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderes Blatt oder andere Reiter und Namen
+  useEffect(() => {
+    const [list, tab] = [bar.current, selected.current];
+    if (!list || !tab) return;
+    // Meldet sich gleich einmal und danach, wenn sich die Breite ändert, etwa beim Drehen des Handys.
+    const width = new ResizeObserver(() => {
+      const [view, shown] = [list.getBoundingClientRect(), tab.getBoundingClientRect()];
+      // Ein Reiter, der breiter ist als die Leiste, zeigt seinen Anfang.
+      list.scrollLeft += Math.min(
+        Math.floor(shown.left - view.left),
+        Math.max(0, Math.ceil(shown.right - view.right)),
+      );
+    });
+    width.observe(list);
+    return () => width.disconnect();
+  }, [active, visible.map(({ name }) => name).join("\n")]);
+
+  // Nur die Reiter scrollen: Eine scrollende Leiste schnitte das Menü daneben ab.
+  return (
+    <div
+      ref={bar}
+      role="tablist"
+      aria-label={m.sheet_tabs_tabs()}
+      className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
+    >
+      {visible.map(({ name, index }) => (
+        <button
+          key={`${index}-${name}`}
+          ref={index === active ? selected : undefined}
+          type="button"
+          role="tab"
+          aria-selected={index === active}
+          disabled={!commands}
+          onClick={() => commands?.show(index)}
+          onDoubleClick={() => index === active && onRename()}
+          className="h-8 rounded-md px-3 text-sm whitespace-nowrap text-[var(--muted-foreground)] hover:bg-[var(--muted)] aria-selected:bg-[var(--muted)] aria-selected:font-medium aria-selected:text-[var(--foreground)]"
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+};
+
 /** The sheets of the workbook under the grid: switch, add, rename and delete, as Excel's tabs. */
 export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps) => {
   const [renaming, setRenaming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const locked = !commands || readOnly;
-  const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
+  const clickFocus = useClickFocus();
 
   return (
     <nav
+      {...clickFocus}
       aria-label={m.sheet_tabs_label()}
       className="flex h-10 shrink-0 items-center gap-1 border-t border-[var(--border)] bg-[var(--background)] px-2"
     >
@@ -35,27 +92,12 @@ export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps
       >
         <Plus size={16} />
       </Button>
-      {/* Only the tabs scroll: a scrolling box would cut off the menu next to them. */}
-      <div
-        role="tablist"
-        aria-label={m.sheet_tabs_tabs()}
-        className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
-      >
-        {visible.map(({ name, index }) => (
-          <button
-            key={`${index}-${name}`}
-            type="button"
-            role="tab"
-            aria-selected={index === active}
-            disabled={!commands}
-            onClick={() => commands?.show(index)}
-            onDoubleClick={() => !locked && index === active && setRenaming(true)}
-            className="h-8 rounded-md px-3 text-sm whitespace-nowrap text-[var(--muted-foreground)] hover:bg-[var(--muted)] aria-selected:bg-[var(--muted)] aria-selected:font-medium aria-selected:text-[var(--foreground)]"
-          >
-            {name}
-          </button>
-        ))}
-      </div>
+      <TabList
+        sheets={sheets}
+        active={active}
+        commands={commands}
+        onRename={() => !locked && setRenaming(true)}
+      />
       <MenuButton
         label={m.sheet_tabs_menu()}
         variant="ghost"

@@ -4,7 +4,6 @@ export {
   type AgentEngine,
   type AgentOutcome,
   type AgentPosition,
-  filledRange,
   type RunBuilder,
   runAgentCommand,
 } from "./agent";
@@ -38,6 +37,7 @@ export {
   type PivotSummary,
   VALUES_FIELD,
 } from "./cell-pivot";
+export { filledRange } from "./cell-range";
 export { type QuickFormat, type RuleCommands, splitList } from "./cell-rules";
 export {
   type CellFormat,
@@ -110,7 +110,8 @@ export {
 } from "./layout";
 export type { Link, LinkCommands, LinkDraft } from "./links";
 export { HIGHLIGHT_COLORS, type HighlightColor, type MarkingCommands } from "./marking";
-export type { ImageStore } from "./media";
+export { forgetCopiedImages, type ImageStore } from "./media";
+export type { MissingImage } from "./pasted-images";
 export {
   DEFAULT_TOOL_COLORS,
   openPdfDocument,
@@ -175,7 +176,7 @@ export {
   reduceEditorState,
   type TextState,
 } from "./state";
-export { createStore, type Store } from "./store";
+export { createStore, type Store, waitFor } from "./store";
 export {
   type AppShortcut,
   type ClipboardAction,

@@ -145,10 +145,10 @@ three from viewers as well). The web app opens the file read-only
 saving; with fast co-editing the engine is then a live viewer and shows the others' changes
 as they come.
 
-A viewer, and anyone looking at an [older version](files.md#looking-at-a-version), can still read the comments
-and every sheet that is not hidden: the comments panel lists the comments and their replies, without the fields and buttons that
-change them, and in documents and spreadsheets a click on the quoted text or cell goes there; the sheet tabs
-switch between the sheets, without adding, renaming or deleting.
+A viewer, and anyone looking at an [older version](files.md#looking-at-a-version), can still read the
+comments and every sheet that is not hidden: the comments panel lists the comments and their replies and
+leads to their places, without the fields and buttons that change them; the sheet tabs switch between the
+sheets, without adding, renaming or deleting.
 
 ## Sign-up { #sign-up }
 
@@ -244,8 +244,8 @@ files that stay, transferred or other people's, say “Deleted account”
 [backup](installation.md#backups), and backups made before still hold everything.
 
 Without a network, deleting fails at once, and the app does not send the request later on its own. If no
-answer comes back, the account may be gone all the same; the message says so, and reloading the page shows
-it.
+answer comes back, because the connection breaks or a proxy gives up, the account may be gone all the same;
+the message says so, and reloading the page shows it.
 
 Deleting does not keep the person out. Whoever signs in through Kontext again, or for whom Kontext
 sends a token, gets a new account: empty, not admin, and with none of the old shares, only what is shared
@@ -330,8 +330,11 @@ shared, [Links](#links)), `/reset/:token` (a link to reset a password,
 [Managing accounts](#managing-accounts)) and `/sign/:token` (a link to sign a PDF,
 [PDFs](pdf.md#signatures-from-others)) sits under a route that first reads the session and sends
 everyone without a session to `/login?redirect=…` (`src/router.tsx`). A `401`
-on a later request does the same. The editor opens documents as the signed-in user;
-the navigation shows the name and the way out. On a phone, where the side menu is a bar, they sit
+on a later query or mutation of TanStack Query does the same, and the sign-in leads back to the page
+that was open (`src/main.tsx`). It comes at once, without waiting for a query's retries; only the editor
+waits for them, because leaving it drops unsaved changes and signing in in another tab lets a retry succeed.
+A save in an editor calls the API directly and only shows the error. The editor opens documents as the
+signed-in user; the navigation shows the name and the way out. On a phone, where the side menu is a bar, they sit
 behind a button with the person's initials at the right end of the top row (`AccountMenu` in `src/shell.tsx`); it is
 not there in Kontext's frame or when working on this computer, where nobody signs in.
 

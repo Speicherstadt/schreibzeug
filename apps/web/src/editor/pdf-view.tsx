@@ -104,7 +104,7 @@ export const PdfView = ({
     unsaved: hasUnsavedChanges(state),
     save: saving.save,
   });
-  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
+  const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
   const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "page");
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
   const checks = useSignatureChecks(file.bytes);
@@ -167,7 +167,7 @@ export const PdfView = ({
       <EditorHeader
         name={name}
         format="pdf"
-        document={documentStatusOf(state)}
+        document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
         ready={editor !== null}
@@ -179,7 +179,7 @@ export const PdfView = ({
         archive={archive}
         menus={readOnly ? [] : pdfMenus(context)}
         shortcuts={PDF_SHORTCUTS}
-        notice={chrome.notice}
+        {...chrome.messages}
         actions={comments.button}
         toolbar={
           <PdfToolbar
@@ -213,8 +213,7 @@ export const PdfView = ({
       {drawnSignature.dialog}
       {chrome.menuAt && (
         <ContextMenu
-          x={chrome.menuAt.x}
-          y={chrome.menuAt.y}
+          at={chrome.menuAt}
           label={m.pdf_view_context_menu()}
           groups={pdfContextMenu(context, chrome.menuAt.area)}
           onClose={chrome.closeMenu}
