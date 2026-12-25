@@ -48,7 +48,7 @@ export type TableContext = {
   list: SortList;
   announce: (notice: Notice) => void;
   leaving: (id: string) => void;
-  /** An action of a row, or emptying the trash, went through: an earlier failure no longer applies. */
+  /** An action of a row, emptying the trash or creating something went through: an earlier failure no longer applies. */
   succeeded: () => void;
 };
 

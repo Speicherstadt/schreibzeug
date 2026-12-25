@@ -49,7 +49,7 @@ export const fontsForPdf = async (
  * In den Druckbefehlen heißt ein Bild wie in der Datei („media/image1.png“), und unter diesem Namen liegt
  * es neben x2t. Zu einer Adresse, die mit „blob:“ beginnt, fragt die Engine aber eine eigene Liste
  * (common/Drawings/Metafile.js `put_brushTexture` und `drawImage`, common/libfont/engine.js
- * `getImageBase64`). Die Bilder der geöffneten Datei haben solche Adressen (media.ts provideMedia) und
+ * `getImageBase64`). Die Bilder der geöffneten Datei haben solche Adressen (media.ts createMediaUrls) und
  * stehen dort nicht: Im PDF blieb die Fläche schwarz. `drawImage`, das Bilder als Aufzählungszeichen
  * zeichnet, lässt für sie außerdem den Code des Befehls weg. Hier bekommen beide gleich den Namen;
  * `drawImage` schreibt ihn, wie er ist, wenn das letzte Argument `true` ist.

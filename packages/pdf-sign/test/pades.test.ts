@@ -3,9 +3,10 @@ import { join } from "node:path";
 import forge from "node-forge";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { checkSignatures, readIdentity, type SigningIdentity, signPdf } from "../src";
+import { certificateAsn1 } from "../src/identity";
 import { makeP12 } from "./identity";
 import { openssl, tempDir } from "./openssl";
-import { formular } from "./pdfs";
+import { formular, signatureParts } from "./pdfs";
 
 /**
  * Die Signatur nach PAdES, Stufe B-B (ETSI EN 319 142-1 V1.2.1, 6.3, Tabelle 1), geprüft mit OpenSSL
@@ -50,24 +51,9 @@ const sign = async (identity: SigningIdentity) => {
 
 const latin1 = (pdf: Uint8Array) => new TextDecoder("latin1").decode(pdf);
 
-/** Die Lücke in /ByteRange und was sie umgibt, unabhängig von pdf-sign gelesen. */
-const partsOf = (pdf: Uint8Array) => {
-  const text = latin1(pdf);
-  const [, start = 0, end = 0] = (/\/ByteRange \[0 (\d+) (\d+) \d+\]/.exec(text) ?? []).map(Number);
-  const hex = text.slice(start + 1, end - 1);
-  // Die Länge nennt der äußere Kopf: 30 82 LL LL.
-  const length = 4 + Number.parseInt(hex.slice(4, 8), 16);
-  return {
-    cms: new Uint8Array(Buffer.from(hex.slice(0, 2 * length), "hex")),
-    data: Buffer.concat([pdf.subarray(0, start), pdf.subarray(end)]),
-    start,
-    end,
-  };
-};
-
 const verifyWithOpenssl = (pdf: Uint8Array) => {
   const dir = tempDir();
-  const { cms, data } = partsOf(pdf);
+  const { cms, data } = signatureParts(pdf);
   writeFileSync(join(dir, "sig.der"), cms);
   writeFileSync(join(dir, "data"), data);
   // Annas Zertifikat ist selbst signiert, also seine eigene Wurzel; es hat keinen Zweck für S/MIME.
@@ -102,10 +88,10 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
     const others = ["Zwischenstelle", "A"].map((name) =>
       certificateFor(name, forge.pki.rsa.generateKeyPair({ bits: 1024 }).publicKey),
     );
-    const pdf = await sign({ ...anna, chain: others });
+    const pdf = await sign({ ...anna, chain: others.map(certificateAsn1) });
     verifyWithOpenssl(pdf);
     const { asn1 } = forge;
-    const der = Buffer.from(partsOf(pdf).cms).toString("latin1");
+    const der = Buffer.from(signatureParts(pdf).cms).toString("latin1");
     const nodes = (node: forge.asn1.Asn1) => node.value as forge.asn1.Asn1[];
     const signedData = nodes(nodes(asn1.fromDer(der))[1] as forge.asn1.Asn1)[0] as forge.asn1.Asn1;
     const certificates = nodes(nodes(signedData)[3] as forge.asn1.Asn1).map((node) =>
@@ -140,7 +126,7 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
     // Beide Namen sind gleich lang, also bleibt /ByteRange richtig.
     const text = latin1(await sign(anna)).replace("/ETSI.CAdES.detached", "/adbe.pkcs7.detached");
     const pdf = Uint8Array.from(text, (char) => char.charCodeAt(0));
-    const { data, start, end } = partsOf(pdf);
+    const { data, start, end } = signatureParts(pdf);
     const dir = tempDir();
     writeFileSync(join(dir, "data"), data);
     writeFileSync(join(dir, "anna.pem"), forge.pki.certificateToPem(anna.certificate));
@@ -163,7 +149,7 @@ describe("a signature after PAdES (ETSI EN 319 142-1)", () => {
   it("does not take another certificate for the same key: the signed attribute names the right one", async () => {
     const pdf = await sign(anna);
     const { asn1 } = forge;
-    const { cms, start, end } = partsOf(pdf);
+    const { cms, start, end } = signatureParts(pdf);
     const message = asn1.fromDer(Buffer.from(cms).toString("latin1"));
     const nodes = (node: forge.asn1.Asn1 | undefined) => node?.value as forge.asn1.Asn1[];
     const signedData = nodes(nodes(message)[1])[0];
