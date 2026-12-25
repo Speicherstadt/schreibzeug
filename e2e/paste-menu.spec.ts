@@ -32,20 +32,24 @@ const emptyCell = async (page: Page) => {
   return formulaBar(page).inputValue();
 };
 
-/** Kopiert die Überschrift und beginnt ein Textfeld, in dem „Feld“ steht. */
+/** Beginnt mitten im sichtbaren Teil der Seite ein Textfeld, in dem „Feld“ steht. */
+const beginTextBox = async (page: Page) => {
+  await pdfTool(page, "Textfeld").click();
+  // Dort legt die Engine es an (pdf/src/document.js AddFreeTextAnnot).
+  const box = await page.getByTestId("engine-frame").boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  const top = await pagePoint(page, 595 / 2, 842);
+  await page.mouse.click(top.x, (top.y + box.y + box.height) / 2);
+  await page.keyboard.type("Feld", { delay: 100 });
+};
+
 const copyHeadingIntoTextBox = async (page: Page) => {
   await pdfTool(page, "Auswählen").click();
   const heading = await pagePoint(page, 120, 766);
   await page.mouse.dblclick(heading.x, heading.y);
   await expect.poll(() => markedText(page)).toBe("Auftragsformular");
   await page.keyboard.press("ControlOrMeta+c");
-  await pdfTool(page, "Textfeld").click();
-  // Es liegt mitten im sichtbaren Teil der Seite (pdf/src/document.js AddFreeTextAnnot).
-  const box = await page.getByTestId("engine-frame").boundingBox();
-  if (!box) throw new Error("The engine frame is not visible.");
-  const top = await pagePoint(page, 595 / 2, 842);
-  await page.mouse.click(top.x, (top.y + box.y + box.height) / 2);
-  await page.keyboard.type("Feld", { delay: 100 });
+  await beginTextBox(page);
 };
 
 const copyWith = (mark: (page: Page) => Promise<void>) => async (page: Page) => {
@@ -105,6 +109,8 @@ test("paste in the context menu leaves pasting to the keys it names", async ({ p
   expect(await wholeText(page)).toBe(before);
 });
 
+const touchHint = (page: Page) => page.getByText("nur mit einer angeschlossenen Tastatur");
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true });
 
@@ -117,7 +123,6 @@ test.describe("on a phone", () => {
       .getByRole("menuitem", { name: new RegExp(`^${entry}`) })
       .tap();
   };
-  const hint = (page: Page) => page.getByText("nur mit einer angeschlossenen Tastatur");
 
   test("text cut in the menu can be pasted there, without a hint", async ({ page }, testInfo) => {
     await openWithClipboard(page, testInfo, "hello.docx");
@@ -128,7 +133,7 @@ test.describe("on a phone", () => {
     await expect.poll(() => wholeText(page)).toBe("");
     await tapInMenu(page, "Einfügen");
     await expect.poll(() => wholeText(page)).toBe(before);
-    await expect(hint(page)).toBeHidden();
+    await expect(touchHint(page)).toBeHidden();
   });
 
   test("a cell copied in the menu can be pasted there, without a hint", async ({ page }, testInfo) => {
@@ -138,7 +143,17 @@ test.describe("on a phone", () => {
     await goTo(page, "H20");
     await tapInMenu(page, "Einfügen");
     await expect.poll(() => emptyCell(page)).toBe("Barcode-Scanner");
-    await expect(hint(page)).toBeHidden();
+    await expect(touchHint(page)).toBeHidden();
+  });
+
+  test("with nothing marked on a slide, paste says that it takes a keyboard", async ({ page }, testInfo) => {
+    await openWithClipboard(page, testInfo, "vortrag.pptx");
+    const box = await page.getByTestId("engine-frame").boundingBox();
+    if (!box) throw new Error("The engine frame is not visible.");
+    await page.getByTestId("engine-frame").tap({ position: { x: box.width / 2, y: box.height * 0.4 } });
+    await tapInMenu(page, "Kopieren");
+    await tapInMenu(page, "Einfügen");
+    await expect(touchHint(page)).toBeVisible();
   });
 
   test("with nothing marked to copy, paste says that it takes a keyboard", async ({ page }, testInfo) => {
@@ -146,7 +161,30 @@ test.describe("on a phone", () => {
     const before = await wholeText(page);
     await tapInMenu(page, "Kopieren");
     await tapInMenu(page, "Einfügen");
-    await expect(hint(page)).toBeVisible();
+    await expect(touchHint(page)).toBeVisible();
     expect(await wholeText(page)).toBe(before);
+  });
+});
+
+test.describe("on a tablet", () => {
+  test.use({ viewport: { width: 1280, height: 800 }, isMobile: true, hasTouch: true });
+
+  test("text copied from a PDF page goes into a text box; without one, paste says that it takes a keyboard", async ({
+    page,
+  }, testInfo) => {
+    await openWithClipboard(page, testInfo, "formular.pdf");
+    await pdfTool(page, "Auswählen").click();
+    const heading = await pagePoint(page, 120, 766);
+    await page.mouse.dblclick(heading.x, heading.y);
+    await expect.poll(() => markedText(page)).toBe("Auftragsformular");
+    await chooseFromMenu(page, "Kopieren");
+    await chooseFromMenu(page, "Einfügen");
+    await expect(touchHint(page)).toBeVisible();
+    await expect(touchHint(page)).toBeHidden();
+
+    await beginTextBox(page);
+    await chooseFromMenu(page, "Einfügen");
+    await expect.poll(() => wholeText(page)).toContain("Auftragsformular");
+    await expect(touchHint(page)).toBeHidden();
   });
 });

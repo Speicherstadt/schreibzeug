@@ -53,11 +53,14 @@ const withAsyncCopy = (win: ClipboardWindow) => {
 const INTERNAL = 4;
 
 /**
- * Ob in der letzten Kopie etwas zum Einfügen ist. War beim Kopieren nichts markiert, stehen dort leere Einträge.
- * `Button_Paste` nimmt das Format der Engine, sonst den ersten Eintrag.
+ * Ob `Button_Paste` aus der letzten Kopie etwas einfügt: das Format der Engine, sonst den ersten Eintrag, den Text.
+ * War beim Kopieren nichts markiert, stehen dort leere Einträge; auf Folien ist dann nur das Format der Engine voll.
  */
-const hasOwnCopy = (copy: ClipboardBase["LastCopyBinary"]): boolean =>
-  Boolean((copy?.find(({ type }) => type === INTERNAL) ?? copy?.[0])?.data);
+const hasOwnCopy = (copy: ClipboardBase["LastCopyBinary"], canTakeText: () => boolean): boolean => {
+  const internal = copy?.find(({ type }) => type === INTERNAL);
+  if (internal) return Boolean(internal.data && copy?.some((entry) => entry !== internal && entry.data));
+  return Boolean(copy?.[0]?.data) && canTakeText();
+};
 
 /**
  * Lehnt der Browser das Einfügen ab, nimmt die Engine ihre eigene letzte Kopie und antwortet trotzdem mit false
@@ -65,11 +68,16 @@ const hasOwnCopy = (copy: ClipboardBase["LastCopyBinary"]): boolean =>
  * Hinweis auf Strg+V folgt, hätte den Inhalt doppelt. Deshalb sieht sie diese Kopie hier nicht. Mit `ownCopy` fügt
  * sie sie ein, und das gilt als angenommen: Ohne Tastatur ist es der einzige Weg.
  */
-const pasteWith = (win: ClipboardWindow, paste: () => boolean | undefined, ownCopy: boolean) => {
+const pasteWith = (
+  win: ClipboardWindow,
+  paste: () => boolean | undefined,
+  ownCopy: boolean,
+  canTakeText: () => boolean,
+) => {
   const engine = win.AscCommon.g_clipboardBase;
   if (!engine) return paste();
   if (!ownCopy) return replacing(engine, "LastCopyBinary", null, paste);
-  const isPasted = hasOwnCopy(engine.LastCopyBinary);
+  const isPasted = hasOwnCopy(engine.LastCopyBinary, canTakeText);
   const isAccepted = paste();
   return isAccepted === false ? isPasted : isAccepted;
 };
@@ -85,21 +93,31 @@ export const clipboardOf = (
   win: ClipboardWindow,
   actions: Record<ClipboardAction, () => boolean | undefined>,
   api: CutApi,
+  canTakeText: () => boolean = () => true,
 ): ViewCommands["clipboard"] => {
   const run = withAsyncCopy(win);
   return (action, { ownCopy = false } = {}) => {
     win.focus();
-    const start = action === "paste" ? () => pasteWith(win, actions.paste, ownCopy) : actions[action];
+    const start =
+      action === "paste" ? () => pasteWith(win, actions.paste, ownCopy, canTakeText) : actions[action];
     return cutAfterWrite(win, api, () => run(start));
   };
 };
 
-/** word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. */
-export const createViewCommands = (api: ViewApi, win: ClipboardWindow): ViewCommands => ({
+/**
+ * word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. `canTakeText`: whether plain text
+ * has a place to go when it is pasted.
+ */
+export const createViewCommands = (
+  api: ViewApi,
+  win: ClipboardWindow,
+  canTakeText?: () => boolean,
+): ViewCommands => ({
   clipboard: clipboardOf(
     win,
     { copy: () => api.Copy(), cut: () => api.Cut(), paste: () => api.Paste() },
     api,
+    canTakeText,
   ),
   zoomIn: () => api.zoomIn(),
   zoomOut: () => api.zoomOut(),

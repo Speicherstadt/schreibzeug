@@ -204,6 +204,8 @@ export interface PdfDocument {
   } | null;
   /** Meldet die Kommentare einer Anmerkung mit asc_onAddComment (pdf/src/document.js). */
   CheckComment(annotation: object): void;
+  /** Das offene Formular- oder Textfeld, in das getippter und eingefügter Text geht. */
+  getTextController(): object | null;
   /** Was im offenen Feld markiert ist, sonst auf den Seiten (pdf/src/document.js); `false`: auch mehrzeilig. */
   GetSelectedText(clearText: false, options: Record<string, never>): string | undefined;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */

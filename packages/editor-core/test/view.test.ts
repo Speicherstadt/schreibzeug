@@ -71,9 +71,15 @@ describe("view commands", () => {
   );
 
   describe("pasting when the browser refuses", () => {
-    const COPIED = [{ type: 4, data: "älter" }];
+    const COPIED = [
+      { type: 1, data: "älter" },
+      { type: 4, data: "docData" },
+    ];
     /** `Button_Paste`, so weit es hier zählt: Es fügt die eigene letzte Kopie ein und antwortet mit false. */
-    const refusing = (LastCopyBinary: { type: number; data: unknown }[] | null) => {
+    const refusing = (
+      LastCopyBinary: { type: number; data: unknown }[] | null,
+      canTakeText?: () => boolean,
+    ) => {
       const g_clipboardBase = { canUseNewCopy: false, LastCopyBinary };
       const pasted: unknown[] = [];
       const paste = () => {
@@ -84,6 +90,7 @@ describe("view commands", () => {
         { focus: () => {}, navigator: {}, AscCommon: { g_clipboardBase } },
         { copy: paste, cut: paste, paste },
         { asc_SelectionCut: () => {} },
+        canTakeText,
       );
       return { clipboard, pasted, g_clipboardBase };
     };
@@ -102,6 +109,25 @@ describe("view commands", () => {
     });
 
     it.each([
+      { copy: [{ type: 1, data: "Anna" }], what: "text from a form field or an open cell" },
+      {
+        copy: [
+          { type: 1, data: null },
+          { type: 2, data: "<img>" },
+          { type: 4, data: "docData" },
+        ],
+        what: "a picture",
+      },
+    ])("counts $what as pasted", ({ copy }) => {
+      expect(refusing(copy).clipboard("paste", { ownCopy: true })).toBe(true);
+    });
+
+    it("says that the browser refused when text has no place to go", () => {
+      const { clipboard } = refusing([{ type: 1, data: "Anna" }], () => false);
+      expect(clipboard("paste", { ownCopy: true })).toBe(false);
+    });
+
+    it.each([
       { copy: null, when: "nothing was copied yet" },
       { copy: [1, 2, 4].map((type) => ({ type, data: null })), when: "nothing was marked in a text" },
       {
@@ -110,6 +136,14 @@ describe("view commands", () => {
           { type: 2, data: "<div></div>" },
         ],
         when: "nothing was marked in a PDF",
+      },
+      {
+        copy: [
+          { type: 1, data: "" },
+          { type: 2, data: "" },
+          { type: 4, data: "pptData" },
+        ],
+        when: "nothing was marked on a slide",
       },
     ])("still says that the browser refused when $when", ({ copy }) => {
       expect(refusing(copy).clipboard("paste", { ownCopy: true })).toBe(false);
