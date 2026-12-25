@@ -24,6 +24,7 @@ test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 const LINES: Field = { name: "mehrzeilig", at: [200, 710] };
 const SMALL: Field = { name: "ohne-scrollen", at: [200, 520] };
 const LINE: Field = { name: "einzeilig", at: [200, 595] };
+const SHORT: Field = { name: "drei-zeichen", at: [200, 455] };
 
 const openFields = async (page: Page, testInfo: TestInfo) => {
   const pdf = await PDFDocument.create();
@@ -37,6 +38,10 @@ const openFields = async (page: Page, testInfo: TestInfo) => {
   small.disableScrolling();
   small.addToPage(sheet, { x: 100, y: 500, width: 300, height: 40 });
   small.setFontSize(14);
+  const short = pdf.getForm().createTextField(SHORT.name);
+  short.disableScrolling();
+  short.setMaxLength(3);
+  short.addToPage(sheet, { x: 100, y: 440, width: 300, height: 30 });
   const path = testInfo.outputPath("felder.pdf");
   await writeFile(path, await pdf.save());
   await openOwnFolder(page, testInfo);
@@ -156,6 +161,21 @@ for (const [name, before] of [
     await page.keyboard.press("Control+v");
     await expect.poll(() => smallText(page)).toBe(`${before}eins zwei drei`);
   });
+
+test("a paste that a full field refuses leaves no step for Strg+Z", async ({ page }, testInfo) => {
+  await openFields(page, testInfo);
+  await openField(page, SHORT);
+  await typeIntoField(page, SHORT.name, "abc");
+  await copy(page, { text: "x\ny" });
+  await page.keyboard.press("Control+v");
+  // Dass nichts ankommt, ist nirgends zu sehen; die Zeit reicht der Engine dafür.
+  await page.waitForTimeout(600);
+  await expect
+    .poll(() => fieldState(page, SHORT.name))
+    .toMatchObject({ text: "abc", waiting: false, clickable: true });
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => (await fieldState(page, SHORT.name)).text).toBe("ab");
+});
 
 const annotations = async (page: Page) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
