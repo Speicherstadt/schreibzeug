@@ -56,6 +56,32 @@ test("a reference typed after a click into the name box does not get into a cell
   await expectCells(page, { B2: "野ab", B3: "", D5: "dort" });
 });
 
+test("what was typed gets into its cell while the name box has the focus", async ({ page }, testInfo) => {
+  await openNew(page, testInfo);
+  const release = await holdFonts(page);
+  await page.keyboard.type("野ab");
+  await page.keyboard.press("Enter");
+  await nameBox(page).focus();
+  release();
+  // Die Auswahl ist erst dann eine Zelle weiter, wenn das Enter angekommen ist.
+  await expect(nameBox(page)).toBeFocused();
+  await expectCells(page, { B2: "野ab", B3: "" });
+});
+
+test("the entry in the formula bar goes on after a click on the sheet tab", async ({ page }, testInfo) => {
+  await openNew(page, testInfo);
+  const release = await holdFonts(page);
+  await formulaBar(page).click();
+  await page.keyboard.type("Ort 野");
+  await page.getByRole("tab").first().click();
+  await expect(formulaBar(page)).toBeFocused();
+  await page.keyboard.type(" neu");
+  await page.keyboard.press("Enter");
+  release();
+  await expect(nameBox(page)).toHaveValue("B3");
+  await expectCells(page, { B2: "Ort 野 neu" });
+});
+
 test("a click into the formula bar that is loading leaves its entry alone", async ({ page }, testInfo) => {
   await openNew(page, testInfo);
   const release = await holdFonts(page);
