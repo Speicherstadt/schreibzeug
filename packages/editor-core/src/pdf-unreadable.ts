@@ -1,4 +1,6 @@
-import type { PdfAnnotationInfo, PdfWindow } from "./pdf-types";
+import { keepHistory } from "./pdf-copy";
+import type { PdfAnnotationInfo } from "./pdf-note-types";
+import type { PdfWindow } from "./pdf-types";
 
 /** Ohne diese Angaben gäbe es keine Anmerkung an ihrem Platz, die man speichern kann. */
 const NEEDED = ["type", "page", "rect", "AP"];
@@ -8,15 +10,18 @@ const NEEDED = ["type", "page", "rect", "AP"];
  * liest alle Anmerkungen nacheinander und hört beim ersten Fehler ganz auf (pdf/src/document.js
  * private_AddAnnotsByInfo): Dann fehlen auch alle anderen Kommentare. Bekannt sind Linienenden (`LE`) am
  * Vieleck, das es in ISO 32000-1 so nicht gibt (Tabelle 178; ReadAnnotFromJSON ruft SetLineStart trotzdem
- * auf), ein Link auf eine Seite, die fehlt (pdf/src/annotations/link.js SetActions), und ein Stempel, den die
- * Engine nachzeichnen will, aber nicht kennt (`OMetadata`, CreateStampRender).
+ * auf), und ein Link auf eine Seite, die fehlt (pdf/src/annotations/link.js SetActions). Bricht sie ab, während
+ * der Verlauf aus ist, bliebe er aus, und nichts würde mehr gespeichert oder übertragen (pdf-copy.ts).
  */
-export const skipUnreadableDetails = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
+export const skipUnreadableDetails = (win: PdfWindow): void => {
+  const { AscPDF } = win;
   const read = AscPDF.ReadAnnotFromJSON;
   const attempt = (info: PdfAnnotationInfo, doc: unknown) => {
+    const restoreHistory = keepHistory(win);
     try {
       return { annotation: read(info, doc) };
     } catch (error) {
+      restoreHistory();
       return { error };
     }
   };
@@ -28,5 +33,26 @@ export const skipUnreadableDetails = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): vo
       if (!("error" in rest)) return rest.annotation;
     }
     throw whole.error;
+  };
+};
+
+/**
+ * Liest auch einen Stempel ohne Aussehen, den die Engine nachzeichnen will (`isOO` in `OMetadata`), aber nicht
+ * kann (pdf/src/document.js CreateStampRender): weil sie den Namen nicht kennt oder die Liste ihrer Stempel
+ * nicht geladen hat (pdf/api.js loadStampsJSON). Er bleibt dann leer. Hier und nicht mit einem zweiten
+ * Leseversuch: Jeder verschiebt die Kennungen der folgenden Anmerkungen, und lädt die Liste nur bei einer von
+ * zwei Personen, kämen Antworten bei der anderen nicht an.
+ */
+export const readStampsWithoutDrawing = (win: PdfWindow): void => {
+  const pdf = win.AscPDF.CPDFDoc.prototype;
+  const draw = pdf.CreateStampRender;
+  pdf.CreateStampRender = function (...stamp) {
+    const restoreHistory = keepHistory(win);
+    try {
+      return draw.apply(this, stamp) ?? { m_aStack: [] };
+    } catch {
+      restoreHistory();
+      return { m_aStack: [] };
+    }
   };
 };

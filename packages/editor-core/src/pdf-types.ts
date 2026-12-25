@@ -353,6 +353,8 @@ export interface PdfWindow extends EngineWindow {
       prototype: {
         /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
         private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): unknown;
+        /** pdf/src/document.js: zeichnet einen Stempel der Engine; null, wenn sie den Namen nicht kennt. */
+        CreateStampRender(name: string, author?: string, time?: number): { m_aStack: unknown[] } | null;
       };
     };
     /** pdf/src/document.js: legt eine Anmerkung aus der Datei an. */

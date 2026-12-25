@@ -1,7 +1,17 @@
 import { writeFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
-import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
+import { expect, type Page, type TestInfo } from "@playwright/test";
+import { PDFArray, type PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from "pdf-lib";
+import {
+  collectErrors,
+  openAs,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedDocx,
+  upload,
+} from "./app";
+import { test } from "./test";
 
 /**
  * Scheitert die Engine an einer Angabe einer Anmerkung, fehlt nur diese Angabe; die Kommentare stehen alle in
@@ -24,14 +34,37 @@ const pdfWith = async (annotation: Record<string, unknown>) => {
   return pdf.save();
 };
 
-/** Was in der zweiten Anmerkung unter diesem Schlüssel steht. */
-const detailIn = async (file: Uint8Array, [key, ...inner]: string[]) => {
+/** Was in der zweiten Anmerkung unter diesem Schlüssel steht; Text ohne seine Kodierung. */
+const detailIn = async (file: Uint8Array, keys: string[]) => {
   const pdf = await PDFDocument.load(file);
-  const annotation = pdf.getPage(0).node.lookup(PDFName.of("Annots"), PDFArray).lookup(1, PDFDict);
-  const read = (dict: PDFDict, name = "") => dict.lookup(PDFName.of(name));
-  const found = inner.reduce<unknown>((dict, name) => read(dict as PDFDict, name), read(annotation, key));
-  return String(found);
+  const annotations = pdf.getPage(0).node.lookup(PDFName.of("Annots"), PDFArray);
+  const found = keys.reduce<unknown>(
+    (dict, key) => (dict as PDFDict).lookup(PDFName.of(key)),
+    annotations.lookup(1),
+  );
+  return found instanceof PDFString || found instanceof PDFHexString ? found.decodeText() : String(found);
 };
+
+const cards = (page: Page) => page.getByRole("complementary").getByRole("article");
+
+/** Öffnet das PDF und die Kommentare; `engineErrors` sind die Fehler der Engine bis dahin und danach. */
+const openForeign = async (page: Page, testInfo: TestInfo, pdf: Uint8Array) => {
+  const path = testInfo.outputPath("fremd.pdf");
+  await writeFile(path, pdf);
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, path, "fremd.pdf");
+  await openDocument(page, "fremd.pdf", errors);
+  await page.getByRole("button", { name: "Kommentare", exact: true }).click();
+  return () => errors.filter((line) => line.includes("[engine]"));
+};
+
+/** Ein Stempel ohne Aussehen, den die Engine beim Lesen nachzeichnen will. */
+const stampNamed = (name: string) => ({
+  Subtype: "Stamp",
+  Name: name,
+  OMetadata: PDFString.of('{"isOO":true}'),
+});
 
 for (const { name, annotation, detail } of [
   {
@@ -49,33 +82,43 @@ for (const { name, annotation, detail } of [
     detail: ["A", "D"],
   },
   {
-    name: "a stamp the engine cannot draw anew",
-    annotation: { Subtype: "Stamp", OMetadata: PDFString.of('{"isOO":true}') },
-    // `OMetadata` legt nur die Engine selbst an; ohne Aussehen (`AP`) schreibt sie den Stempel ohne sie neu.
-    detail: ["Subtype"],
+    name: "a stamp the engine does not know",
+    annotation: stampNamed("Unbekannt"),
+    detail: ["OMetadata"],
   },
 ])
-  test(`lists all comments of a PDF with ${name}, and keeps it in the file`, async ({ page }, testInfo) => {
+  test(`lists all comments of a PDF with ${name}, and keeps ${detail.join("/")} in the file`, async ({
+    page,
+  }, testInfo) => {
     const original = await pdfWith(annotation);
-    const path = testInfo.outputPath("fremd.pdf");
-    await writeFile(path, original);
-    const errors = collectErrors(page);
-    await openOwnFolder(page, testInfo);
-    await upload(page, path, "fremd.pdf");
-    await openDocument(page, "fremd.pdf", errors);
-    await page.getByRole("button", { name: "Kommentare", exact: true }).click();
-    const comments = page.getByRole("complementary");
-    const listed = comments.getByRole("article").locator("p");
-    await expect(listed).toHaveText(["Davor", "Dazwischen", "Danach"]);
+    const engineErrors = await openForeign(page, testInfo, original);
+    await expect(cards(page).locator("p")).toHaveText(["Davor", "Dazwischen", "Danach"]);
 
     await page
       .getByRole("toolbar", { name: "PDF-Werkzeuge" })
       .getByRole("button", { name: "Notiz", exact: true })
       .click();
     await page.getByLabel("Notiz zur Seite").fill("Neu");
-    await comments.getByRole("button", { name: "Kommentieren", exact: true }).click();
+    await page.getByRole("complementary").getByRole("button", { name: "Kommentieren", exact: true }).click();
     await save(page);
     const saved = await storedDocx(page, openFileId(page));
     expect(await detailIn(saved, detail)).toBe(await detailIn(original, detail));
-    expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+    expect(engineErrors()).toEqual([]);
   });
+
+test("an answer reaches the others although the engine could not load its stamps", async ({
+  page,
+  browser,
+}, testInfo) => {
+  // Nur bei einer Person: Dann müssen die Anmerkungen trotzdem bei beiden dieselben Kennungen haben.
+  await page.route("**/annotations/stamps/**", (route) => route.abort());
+  const engineErrors = await openForeign(page, testInfo, await pdfWith(stampNamed("SB_Draft")));
+  const ben = await openAs(browser, page.url(), testInfo);
+  await ben.page.getByRole("button", { name: "Kommentare", exact: true }).click();
+  await page.bringToFront();
+  const after = (who: Page) => cards(who).filter({ hasText: "Danach" });
+  await after(page).getByRole("textbox").fill("Antwort von Anna");
+  await after(page).getByRole("button", { name: "Antworten", exact: true }).click();
+  await expect(after(ben.page)).toContainText("Antwort von Anna");
+  expect(engineErrors()).toEqual([]);
+});

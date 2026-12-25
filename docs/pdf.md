@@ -45,10 +45,11 @@ one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`
 
 If one detail of an annotation makes the engine fail, it stops reading, and the list would be missing every
 comment. `src/pdf-unreadable.ts` reads that annotation again without this detail (`pdf/src/document.js`
-`ReadAnnotFromJSON`). Three such details are known: line endings (`LE`) on a polygon, which Table 178 has for
-polylines only, a link to a page that does not exist, and a stamp that the engine wants to draw anew but does
-not know (`OMetadata`). The save leaves line endings and link targets in the file, but not that flag of the
-engine's own. `e2e/pdf-unreadable-details.spec.ts` checks it.
+`ReadAnnotFromJSON`). Two such details are known: line endings (`LE`) on a polygon, which Table 178 has for
+polylines only, and a link to a page that does not exist. The save leaves both in the file. A stamp without an
+appearance that the engine wants to draw anew but cannot (`CreateStampRender`) is read without a drawing; the engine
+writes every stamp without an appearance anew on save, and it loses its place and size there.
+`e2e/pdf-unreadable-details.spec.ts` checks it.
 
 ## Annotating, not designing { #commenting-not-designing }
 

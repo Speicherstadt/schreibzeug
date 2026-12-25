@@ -43,7 +43,7 @@ import {
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { canWriteWhereTapped, isTyping } from "./pdf-typing";
-import { skipUnreadableDetails } from "./pdf-unreadable";
+import { readStampsWithoutDrawing, skipUnreadableDetails } from "./pdf-unreadable";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { removePdfShortcuts } from "./shortcuts";
@@ -299,6 +299,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       silencePdfScripts(win);
       readForeignReplies(win);
       skipUnreadableDetails(win);
+      readStampsWithoutDrawing(win);
       reportOpenNotes(win);
       reportResolvedAnswers(win);
       keepAnswerPlaces(win);
