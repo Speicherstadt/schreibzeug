@@ -288,9 +288,8 @@ type PdfParts = Pick<
  */
 const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState, PdfEvent, PdfParts> = {
   format: EDITOR_FORMAT.pdf,
-  createApi: (win, options) => {
-    const api = new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) });
-    return beforeOpening(api, () => {
+  createApi: (win, options) =>
+    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
       silencePdfScripts(win);
       readForeignReplies(win);
       reportOpenNotes(win);
@@ -300,9 +299,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       addAnswersLast(win);
       shareAnswerIds(win);
       shareStateWithComment(win);
-      mergePdfCommentChanges(win, api);
-    });
-  },
+      mergePdfCommentChanges(win);
+    }),
   initialState: initialPdfState,
   reduce: reducePdfState,
   events: (_win, api) => ({

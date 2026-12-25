@@ -207,16 +207,13 @@ describe("mergePdfCommentChanges", () => {
   };
   const setupPdf = () => {
     const Change = createChange();
-    mergePdfCommentChanges(
-      {
-        AscCommon: { ...lockWindow(), CCommentData },
-        AscDFH: {
-          historyitem_Pdf_Annot_Comment_Data: PDF_COMMENT,
-          changesFactory: { [PDF_COMMENT]: Change },
-        },
-      } as never,
-      changeApi(),
-    );
+    mergePdfCommentChanges({
+      AscCommon: { CCommentData },
+      AscDFH: {
+        historyitem_Pdf_Annot_Comment_Data: PDF_COMMENT,
+        changesFactory: { [PDF_COMMENT]: Change },
+      },
+    } as never);
     return Change;
   };
 

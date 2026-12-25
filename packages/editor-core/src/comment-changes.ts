@@ -96,7 +96,7 @@ const changeWithoutLock = <M extends string, F>(
   };
 };
 
-/** word/Editor/Comments.js, slide und pdf: `Lock.Check` merkt das Objekt für die Anfrage vor. */
+/** word/Editor/Comments.js und slide: `Lock.Check` merkt das Objekt für die Anfrage vor. */
 type LockWindow = { AscCommon: { CLock: { prototype: { Check(block: unknown): void } } } };
 
 /** common/HistoryCommon.js `CChangesBaseProperty`; `Load`, für die Änderungen anderer, ruft `Redo`. */
@@ -183,14 +183,17 @@ type AnsweredAnnotation = {
   GetReplies(): { Id: string }[];
 };
 
-export type PdfCommentWindow = LockWindow & {
+export type PdfCommentWindow = {
   AscDFH: ChangesFactory & { historyitem_Pdf_Annot_Comment_Data: number };
   AscCommon: { CCommentData: new () => { Read_FromAscCommentData(data: object): void } };
 };
 
-/** PDF: Der Stand ergibt sich aus der Anmerkung und ihren Antworten (pdf/src/history/annotsChanges.js). */
-export const mergePdfCommentChanges = ({ AscDFH, AscCommon }: PdfCommentWindow, api: ChangeApi): void => {
-  changeWithoutLock(api, AscCommon.CLock.prototype, "Check", () => {});
+/**
+ * PDF: Der Stand ergibt sich aus der Anmerkung und ihren Antworten (pdf/src/history/annotsChanges.js). Nach der
+ * Sperre fragt die Engine hier nicht: Sie sucht die Anmerkung zu jedem Zeichen der Kennung und findet keine
+ * (pdf/api.js asc_changeComment, pdf/src/document.js Document_Is_SelectionLocked).
+ */
+export const mergePdfCommentChanges = ({ AscDFH, AscCommon }: PdfCommentWindow): void => {
   mergeChanges(
     AscDFH,
     AscDFH.historyitem_Pdf_Annot_Comment_Data,
