@@ -96,4 +96,31 @@ describe("useTextSave: der Speicherfehler", () => {
     await wait(60_000);
     expect(saving.failure).toBeNull();
   });
+
+  it("behält den Fehler, während es von selbst wieder speichert, und vergisst ihn, wenn es gelingt", async () => {
+    const stored = Promise.withResolvers<void>();
+    store.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockReturnValueOnce(stored.promise);
+    await type("a");
+    await wait(2_000);
+    await wait(15_000);
+    expect(store).toHaveBeenCalledTimes(2);
+    expect(saving.saving).toBe(true);
+    expect(saving.failure).toBe("Nicht gespeichert: Der Server ist nicht erreichbar.");
+    // Der Versuch gelingt, auch wenn inzwischen schon wieder etwas offen ist.
+    await type("ab");
+    await act(async () => stored.resolve());
+    expect(saving.failure).toBeNull();
+  });
+
+  it("vergisst den Fehler, wenn jemand selbst speichert: So wird derselbe Grund neu angesagt", async () => {
+    store
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockReturnValueOnce(new Promise<void>(() => {}));
+    await type("a");
+    await wait(2_000);
+    expect(saving.failure).not.toBeNull();
+    await act(async () => void saving.save());
+    expect(saving.saving).toBe(true);
+    expect(saving.failure).toBeNull();
+  });
 });

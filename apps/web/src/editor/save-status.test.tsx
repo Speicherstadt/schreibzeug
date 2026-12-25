@@ -4,7 +4,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EmbedProvider } from "../embed/bridge";
 import { createEmbed } from "../embed/embed";
-import { documentStatusOf, SaveNotice, SaveStatus } from "./save-status";
+import {
+  type DocumentStatus,
+  documentStatusOf,
+  SaveNotice,
+  SaveStatus,
+  type SaveStatusProps,
+} from "./save-status";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -91,6 +97,47 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     expect(host.textContent).toBe("Nicht gespeichert");
     await show(ended, "Nicht gespeichert: voll", { saving: true });
     expect(host.textContent).toBe("Speichert …");
+  });
+});
+
+describe("SaveStatus sagt immer das Dringendste, am Handy nur mit dem Symbol", () => {
+  const host = document.createElement("div");
+  let root: Root;
+  beforeEach(() => {
+    root = createRoot(host);
+  });
+  afterEach(() => act(async () => root.unmount()));
+
+  const ready: DocumentStatus = { status: "ready", modified: false, connected: true, failed: false };
+  const show = (given: Partial<DocumentStatus>, props: Partial<SaveStatusProps> = {}) =>
+    act(async () =>
+      root.render(
+        <EmbedProvider embed={createEmbed(undefined, window)}>
+          <SaveStatus
+            document={{ ...ready, ...given }}
+            failure={null}
+            saving={false}
+            saveFailure={null}
+            readOnly={false}
+            {...props}
+          />
+        </EmbedProvider>,
+      ),
+    );
+  const said = () => [host.textContent, host.querySelector("svg")?.getAttribute("class")];
+
+  it("nennt einen Speicherfehler, solange die Verbindung steht, sonst die Trennung", async () => {
+    const saveFailure = "Nicht gespeichert: voll";
+    await show({ modified: true }, { saveFailure });
+    expect(said()).toEqual(["Nicht gespeichert", expect.stringContaining("lucide-triangle-alert")]);
+    // Getrennt versucht es der Editor nicht von selbst wieder; den Fehler nennt die Zeile darunter.
+    await show({ modified: true, connected: false }, { saveFailure });
+    expect(said()).toEqual(["Verbindet neu …", expect.stringContaining("lucide-wifi-off")]);
+  });
+
+  it("sagt, dass die Datei nicht aufging", async () => {
+    await show({ status: "loading" }, { failure: "Die Datei ist beschädigt." });
+    expect(said()).toEqual(["Fehler beim Öffnen", expect.stringContaining("lucide-triangle-alert")]);
   });
 });
 
