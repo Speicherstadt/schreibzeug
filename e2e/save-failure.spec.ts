@@ -248,3 +248,31 @@ test("a save that fails after its change was undone leaves no error behind", asy
   await expect(status).toHaveText("Gespeichert");
   await expect(page.getByTestId("save-notice")).toHaveText("");
 });
+
+/** Der Zoom der Folie in der Engine (slide/Drawing/HtmlPage.js), in Prozent; nur für Tests. */
+const slideZoom = async (page: Page, set?: number) =>
+  (await engineFrame(page)).evaluate((percent) => {
+    type SlideApi = { zoom: (value: number) => void; WordControl: { m_nZoomValue: number } };
+    const { editor } = window as unknown as { editor: SlideApi };
+    if (percent) editor.zoom(percent);
+    return editor.WordControl.m_nZoomValue;
+  }, set);
+
+test("a failed save keeps the zoom of the slide", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/vortrag.pptx"), "vortrag.pptx");
+  await openDocument(page, "vortrag.pptx", errors);
+  const height = async () => (await page.getByTestId("engine-frame").boundingBox())?.height ?? 0;
+  const before = await height();
+  const fitted = await slideZoom(page);
+  expect(await slideZoom(page, 200)).toBe(200);
+  await breakSaving(page);
+  await saveButton(page).click();
+  await expect(page.getByTestId("save-notice")).toHaveText(REASONS["de-DE"]);
+  await expect.poll(height).toBeLessThan(before);
+  // Die Engine misst ihren Rahmen erst im nächsten Bild danach.
+  await page.waitForTimeout(500);
+  expect(await slideZoom(page)).toBe(200);
+  expect(fitted).toBeLessThan(200);
+});
