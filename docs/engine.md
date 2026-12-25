@@ -832,7 +832,8 @@ longer. Meanwhile:
 
 - After a moment the header says that images are being inserted and typing has to wait
   (`apps/web/src/editor/pasting-notice.tsx`). In a shared text document, what is typed anyway is kept and
-  follows the pasted content (`src/held-input.ts`); elsewhere it does not arrive.
+  follows the pasted content (`src/held-input.ts`). In a spreadsheet it is kept too and then goes into the active
+  cell, replacing what was pasted there. In a presentation it does not arrive.
 - Content dropped meanwhile is refused. The engine checks for a running action on Ctrl+V only, but keeps one
   paste at a time (`word/api.js` `pre_Paste`), so the first would be lost and its lock would never end.
 - Undo and redo do nothing. A paste opens its history step with Ctrl+V; without that step, the engine would put the
