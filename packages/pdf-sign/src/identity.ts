@@ -32,6 +32,9 @@ const sameKey = (key: forge.pki.rsa.PrivateKey, certificate: forge.pki.Certifica
   return publicKey.n?.equals(key.n) ?? false;
 };
 
+/** Woran node-forge ein falsches Passwort meldet. */
+const WRONG_PASSWORD = /mac|password|decrypt/i;
+
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** Das PFX ohne seine Prüfsumme (RFC 7292, 4: version, authSafe, macData OPTIONAL). */
@@ -41,15 +44,19 @@ const withoutMac = (pfx: Asn1): Asn1 => sequence(...children(pfx).slice(0, 2));
  * node-forge nimmt ein Passwort für alles, und bei PBES2 seine Zeichen, wie sie sind. Andere Programme,
  * darunter OpenSSL, nehmen dort UTF-8 (RFC 8018, 3) und nur für die Prüfsumme BMPString (RFC 7292, B.1).
  * Scheitert also nicht die Prüfsumme, sondern erst das Entschlüsseln, wird es noch einmal mit UTF-8 versucht;
- * die Prüfsumme bleibt dann weg, denn sie hat schon gestimmt.
+ * die Prüfsumme bleibt dann weg: Sie hat schon gestimmt oder fehlt. Hilft auch UTF-8 nicht beim Entschlüsseln,
+ * gilt der erste Fehler.
  */
 const decrypt = (pfx: Asn1, password: string): forge.pkcs12.Pkcs12Pfx => {
   try {
     return forge.pkcs12.pkcs12FromAsn1(pfx, password);
-  } catch (error) {
-    const utf8 = forge.util.encodeUtf8(password);
-    if (utf8 === password || messageOf(error).includes("MAC")) throw error;
-    return forge.pkcs12.pkcs12FromAsn1(withoutMac(pfx), utf8);
+  } catch (first) {
+    if (messageOf(first).includes("MAC")) throw first;
+    try {
+      return forge.pkcs12.pkcs12FromAsn1(withoutMac(pfx), forge.util.encodeUtf8(password));
+    } catch (second) {
+      throw WRONG_PASSWORD.test(messageOf(second)) ? first : second;
+    }
   }
 };
 
@@ -58,7 +65,7 @@ const openStore = (p12: Uint8Array, password: string): forge.pkcs12.Pkcs12Pfx =>
     return decrypt(forge.asn1.fromDer(toBinary(p12)), password);
   } catch (error) {
     const message = messageOf(error);
-    if (/mac|password|decrypt/i.test(message)) {
+    if (WRONG_PASSWORD.test(message)) {
       refuse("Das Passwort passt nicht zur Zertifikatsdatei.", "wrong_password");
     }
     refuse(`Die Zertifikatsdatei lässt sich nicht lesen: ${message}`, "certificate_unreadable", message);
