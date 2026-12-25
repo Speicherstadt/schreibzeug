@@ -1,5 +1,5 @@
 import { cutAfterWrite, replacing } from "./cut-after-write";
-import type { ClipboardWindow, ContextMenuArgs, CutApi, ViewApi } from "./engine-types";
+import type { ClipboardBase, ClipboardWindow, ContextMenuArgs, CutApi, ViewApi } from "./engine-types";
 import { createStore } from "./store";
 
 /** What the clipboard commands do; the engine names them the same in every editor. */
@@ -11,9 +11,10 @@ export type ViewCommands = {
    * Copies, cuts or pastes as a menu entry does (common/clipboard_base.js Button_Copy, Button_Cut,
    * Button_Paste). False when the browser refused: without a key press it may not touch the
    * clipboard, and the person has to use the keys (web-apps shows the same hint then). A promise when
-   * the browser answers later.
+   * the browser answers later. When the browser refuses to paste, `ownCopy` pastes what was last copied
+   * in this editor.
    */
-  clipboard: (action: ClipboardAction) => boolean | Promise<boolean>;
+  clipboard: (action: ClipboardAction, options?: { ownCopy?: boolean }) => boolean | Promise<boolean>;
   zoomIn: () => void;
   zoomOut: () => void;
   /** Percent, clamped to what the toolbar offers. */
@@ -48,16 +49,30 @@ const withAsyncCopy = (win: ClipboardWindow) => {
   };
 };
 
+/** `c_oAscClipboardDataFormat.Internal` (common/clipboard_base.js), das Format der Engine selbst. */
+const INTERNAL = 4;
+
+/**
+ * Ob in der letzten Kopie etwas zum Einfügen ist. War beim Kopieren nichts markiert, stehen dort leere Einträge.
+ * `Button_Paste` nimmt das Format der Engine, sonst den ersten Eintrag.
+ */
+const hasOwnCopy = (copy: ClipboardBase["LastCopyBinary"]): boolean =>
+  Boolean((copy?.find(({ type }) => type === INTERNAL) ?? copy?.[0])?.data);
+
 /**
  * Lehnt der Browser das Einfügen ab, nimmt die Engine ihre eigene letzte Kopie und antwortet trotzdem mit false
  * (common/clipboard_base.js Button_Paste). Inzwischen kann in der Zwischenablage etwas anderes stehen, und wer dem
- * Hinweis auf Strg+V folgt, hätte den Inhalt doppelt. Deshalb sieht sie diese Kopie hier nicht.
+ * Hinweis auf Strg+V folgt, hätte den Inhalt doppelt. Deshalb sieht sie diese Kopie hier nicht. Mit `ownCopy` fügt
+ * sie sie ein, und das gilt als angenommen: Ohne Tastatur ist es der einzige Weg.
  */
-const pasteFromBrowserOnly =
-  (win: ClipboardWindow, paste: () => boolean | undefined) => (): boolean | undefined => {
-    const engine = win.AscCommon.g_clipboardBase;
-    return engine ? replacing(engine, "LastCopyBinary", null, paste) : paste();
-  };
+const pasteWith = (win: ClipboardWindow, paste: () => boolean | undefined, ownCopy: boolean) => {
+  const engine = win.AscCommon.g_clipboardBase;
+  if (!engine) return paste();
+  if (!ownCopy) return replacing(engine, "LastCopyBinary", null, paste);
+  const isPasted = hasOwnCopy(engine.LastCopyBinary);
+  const isAccepted = paste();
+  return isAccepted === false ? isPasted : isAccepted;
+};
 
 /**
  * Führt eine Aktion der Zwischenablage aus, wie die Engine sie im jeweiligen Editor nennt. Paste may read the
@@ -72,10 +87,10 @@ export const clipboardOf = (
   api: CutApi,
 ): ViewCommands["clipboard"] => {
   const run = withAsyncCopy(win);
-  const commands = { ...actions, paste: pasteFromBrowserOnly(win, actions.paste) };
-  return (action) => {
+  return (action, { ownCopy = false } = {}) => {
     win.focus();
-    return cutAfterWrite(win, api, () => run(commands[action]));
+    const start = action === "paste" ? () => pasteWith(win, actions.paste, ownCopy) : actions[action];
+    return cutAfterWrite(win, api, () => run(start));
   };
 };
 

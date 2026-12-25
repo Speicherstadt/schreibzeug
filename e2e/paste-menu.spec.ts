@@ -14,7 +14,8 @@ import { formulaBar, goTo } from "./sheet";
 
 /**
  * „Einfügen“ in den Menüs. Der Browser lehnt es ab, und die App verweist auf Strg+V; das Dokument darf sich dabei
- * nicht ändern, sonst steht der Inhalt nach Strg+V doppelt da.
+ * nicht ändern, sonst steht der Inhalt nach Strg+V doppelt da. Auf einem Touchscreen hilft Strg+V niemandem: Dort
+ * kommt das zuletzt im Editor Kopierte.
  */
 
 /** Der ganze Text der Stelle mit dem Cursor; der steht danach an ihrem Ende. */
@@ -102,4 +103,50 @@ test("paste in the context menu leaves pasting to the keys it names", async ({ p
     .click();
   await expectHint(page);
   expect(await wholeText(page)).toBe(before);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true });
+
+  const tapInMenu = async (page: Page, entry: string) => {
+    const tools = page.getByRole("button", { name: "Werkzeuge" });
+    if ((await tools.getAttribute("aria-expanded")) !== "true") await tools.tap();
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Bearbeiten", exact: true }).tap();
+    await page
+      .getByRole("menu", { name: "Bearbeiten" })
+      .getByRole("menuitem", { name: new RegExp(`^${entry}`) })
+      .tap();
+  };
+  const hint = (page: Page) => page.getByText("nur mit einer angeschlossenen Tastatur");
+
+  test("text cut in the menu can be pasted there, without a hint", async ({ page }, testInfo) => {
+    await openWithClipboard(page, testInfo, "hello.docx");
+    const before = await wholeText(page);
+    await engineInput(page).focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await tapInMenu(page, "Ausschneiden");
+    await expect.poll(() => wholeText(page)).toBe("");
+    await tapInMenu(page, "Einfügen");
+    await expect.poll(() => wholeText(page)).toBe(before);
+    await expect(hint(page)).toBeHidden();
+  });
+
+  test("a cell copied in the menu can be pasted there, without a hint", async ({ page }, testInfo) => {
+    await openWithClipboard(page, testInfo, "preise.xlsx");
+    await goTo(page, "A2");
+    await tapInMenu(page, "Kopieren");
+    await goTo(page, "H20");
+    await tapInMenu(page, "Einfügen");
+    await expect.poll(() => emptyCell(page)).toBe("Barcode-Scanner");
+    await expect(hint(page)).toBeHidden();
+  });
+
+  test("with nothing marked to copy, paste says that it takes a keyboard", async ({ page }, testInfo) => {
+    await openWithClipboard(page, testInfo, "hello.docx");
+    const before = await wholeText(page);
+    await tapInMenu(page, "Kopieren");
+    await tapInMenu(page, "Einfügen");
+    await expect(hint(page)).toBeVisible();
+    expect(await wholeText(page)).toBe(before);
+  });
 });

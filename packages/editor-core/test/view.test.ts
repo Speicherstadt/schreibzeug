@@ -70,23 +70,50 @@ describe("view commands", () => {
     },
   );
 
-  it("hides the engine's own last copy from paste, and only from it", () => {
-    const copied = [{ type: 4, data: "älter" }];
-    const g_clipboardBase = { canUseNewCopy: false, LastCopyBinary: copied as unknown };
-    const seen: unknown[] = [];
-    const look = () => {
-      seen.push(g_clipboardBase.LastCopyBinary);
-      return false;
+  describe("pasting when the browser refuses", () => {
+    const COPIED = [{ type: 4, data: "älter" }];
+    /** `Button_Paste`, so weit es hier zählt: Es fügt die eigene letzte Kopie ein und antwortet mit false. */
+    const refusing = (LastCopyBinary: { type: number; data: unknown }[] | null) => {
+      const g_clipboardBase = { canUseNewCopy: false, LastCopyBinary };
+      const pasted: unknown[] = [];
+      const paste = () => {
+        if (g_clipboardBase.LastCopyBinary) pasted.push(g_clipboardBase.LastCopyBinary);
+        return false;
+      };
+      const clipboard = clipboardOf(
+        { focus: () => {}, navigator: {}, AscCommon: { g_clipboardBase } },
+        { copy: paste, cut: paste, paste },
+        { asc_SelectionCut: () => {} },
+      );
+      return { clipboard, pasted, g_clipboardBase };
     };
-    const clipboard = clipboardOf(
-      { focus: () => {}, navigator: {}, AscCommon: { g_clipboardBase } },
-      { copy: look, cut: look, paste: look },
-      { asc_SelectionCut: () => {} },
-    );
-    expect(clipboard("paste")).toBe(false);
-    clipboard("copy");
-    expect(seen).toEqual([null, copied]);
-    expect(g_clipboardBase.LastCopyBinary).toBe(copied);
+
+    it("hides the engine's own last copy, and keeps it", () => {
+      const { clipboard, pasted, g_clipboardBase } = refusing(COPIED);
+      expect(clipboard("paste")).toBe(false);
+      expect(pasted).toEqual([]);
+      expect(g_clipboardBase.LastCopyBinary).toBe(COPIED);
+    });
+
+    it("pastes that copy when asked to, which counts as accepted", () => {
+      const { clipboard, pasted } = refusing(COPIED);
+      expect(clipboard("paste", { ownCopy: true })).toBe(true);
+      expect(pasted).toEqual([COPIED]);
+    });
+
+    it.each([
+      { copy: null, when: "nothing was copied yet" },
+      { copy: [1, 2, 4].map((type) => ({ type, data: null })), when: "nothing was marked in a text" },
+      {
+        copy: [
+          { type: 1, data: "" },
+          { type: 2, data: "<div></div>" },
+        ],
+        when: "nothing was marked in a PDF",
+      },
+    ])("still says that the browser refused when $when", ({ copy }) => {
+      expect(refusing(copy).clipboard("paste", { ownCopy: true })).toBe(false);
+    });
   });
 
   it("zooms within the range the menus offer", () => {
