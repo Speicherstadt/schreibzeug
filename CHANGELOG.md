@@ -10,6 +10,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Tables on a phone**: dragging a handle of a table in the mobile view changes only that column or row in
   the document. Before, the whole table became about half as wide, and a row with much text several times as
   high.
+- **Several font sizes selected**: "Schrift vergrößern" and "Schrift verkleinern" change each size on its
+  own in text documents and presentations, in steps (11, 12, 14 …), and the toolbar shows "–". Before, all
+  of the text got the same size.
 
 ## 0.1.40 – 2026-12-25
 

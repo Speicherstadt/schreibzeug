@@ -88,7 +88,7 @@ export type TextEvent =
   | { type: "underline"; value: boolean }
   | { type: "strikeout"; value: boolean }
   | { type: "color"; value: string | null }
-  | { type: "fontSize"; value: number }
+  | { type: "fontSize"; value: number | null }
   | { type: "fontName"; value: string | null }
   | { type: "align"; value: Align | null }
   | { type: "baseline"; value: Baseline }

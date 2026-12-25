@@ -7,6 +7,7 @@
  * they are. The rulers measure the page, so they go with it.
  */
 import type { WordEngineApi } from "./engine-types";
+import { sizeAtCursor, spansTable } from "./word-font-size";
 
 export type MobileViewCommands = {
   /** Shows the text in the mobile view, or the pages again. */
@@ -33,7 +34,13 @@ export type LaidOutDocument = {
   GetAllParagraphs(options: { All: true }): Resizable[];
   GetAllTables(): (InDocument & { Recalc_CompiledPr2(): void })[];
   /** What the cursor is in, such as the drawings (word/Editor/DrawingsController.js). */
-  Controller: Formatted;
+  Controller: Formatted & {
+    /** The body, a header, a footnote or a text box, with what is selected in it. */
+    GetCurrentTopDocContent(): {
+      Selection: { Use: boolean; StartPos: number; EndPos: number };
+      Content: { IsTable(): boolean }[];
+    } | null;
+  };
 } & Formatted;
 
 /** word/Editor/Run.js `ParaRun`, a stretch of text with the same formatting. */
@@ -101,15 +108,6 @@ export const forPage = <T>(document: LaidOutDocument, reckon: () => T): T => {
   }
 };
 
-/** docpostype_DrawingObjects (word/Editor/Document.js): the cursor is in a drawing or has selected one. */
-const IN_DRAWING = 3;
-
-/** For a drawing the document itself looks at the text around it (GraphicObjects.js documentUpdateInterfaceState). */
-const sizeAtCursor = (document: LaidOutDocument): number | null => {
-  const at = document.GetDocPosType() === IN_DRAWING ? document.Controller : document;
-  return at.GetCalculatedTextPr()?.FontSize ?? null;
-};
-
 /**
  * The font size in the document for the one the engine tells, which in the mobile view is the size on the
  * screen; null where the selection has several. Written back into the document the size on the screen
@@ -120,9 +118,9 @@ const sizeAtCursor = (document: LaidOutDocument): number | null => {
 export const documentFontSize = (
   { prototype }: RunClass,
   document: LaidOutDocument,
-  shown: number,
+  shown: number | null,
 ): number | null => {
-  if (!document.Layout.IsReadMode()) return shown;
+  if (!document.Layout.IsReadMode()) return spansTable(document) ? sizeAtCursor(document) : shown;
   const keptForView = prototype.Get_CompiledPr;
   prototype.Get_CompiledPr = function () {
     return this.Internal_Compile_Pr();

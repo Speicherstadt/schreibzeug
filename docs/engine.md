@@ -323,7 +323,7 @@ The interface never calls the engine. `editor-core` translates engine events int
 | Command | Call in the engine | Event back |
 |---|---|---|
 | bold, italic, underline | `put_TextPrBold/Italic/Underline(value)` | `asc_onBold/Italic/Underline` |
-| font size | `put_TextPrFontSize(size)` | `asc_onFontSize` |
+| font size | `put_TextPrFontSize(size)`; with several sizes selected `FontSizeIn()`, `FontSizeOut()` | `asc_onFontSize`, with several sizes without a number |
 | alignment | `put_PrAlign(AscCommon.align_*)` | `asc_onPrAlign` |
 | undo, redo | `Undo()`, `Redo()` | `asc_onCanUndo`, `asc_onCanRedo` |
 | strikethrough | `put_TextPrStrikeout(value)` | `asc_onStrikeout` |

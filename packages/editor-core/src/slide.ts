@@ -1,3 +1,4 @@
+import { inheritChartFontSize } from "./chart-font-size";
 import { createEngineColor } from "./colors";
 import { type CharacterCommands, createCharacterCommands } from "./commands";
 import { mergeCommentChanges } from "./comment-changes";
@@ -238,6 +239,7 @@ const slideBinding: EditorBinding<
   // text editor (spelling.ts).
   contentReady: (api, win, { shared, spellCheck, phone, onHeld }) => {
     restSlideShortcuts(api, win.Asc);
+    inheritChartFontSize(win.AscFormat.CChartSpace);
     if (shared) holdInput(win, api, null, onHeld);
     keepCommentsOfMovedSlides(api.WordControl.m_oLogicDocument);
     if (api.WordControl.Thumbnails) skipThumbnailsWithoutRoom(api.WordControl.Thumbnails);

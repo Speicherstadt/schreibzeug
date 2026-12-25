@@ -2,6 +2,7 @@ import type { CollaborativeUndo, SendingHistory } from "./blocked-undo";
 import type { CellEditorView, CellFormula, CellFragment, CellSheet } from "./cell-engine-types";
 import type { FontLoadingApi } from "./cell-fonts";
 import type { BarCursorEditor, CellTextEditor } from "./cell-text";
+import type { ChartClass } from "./chart-font-size";
 import type { CommentWindow } from "./comment-changes";
 import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
@@ -117,7 +118,8 @@ export type TextEventArgs = CommonEventArgs & {
   asc_onStrikeout: [isStrikeout: boolean];
   /** sync_TextColor */
   asc_onTextColor: [color: EngineColor];
-  asc_onFontSize: [size: number];
+  /** Without a number when several sizes are selected: undefined (word/api.js) or "" (slide/api.js UpdateTextPr). */
+  asc_onFontSize: [size: number | string | undefined];
   asc_onFontFamily: [family: { asc_getName(): string | null }];
   asc_onPrAlign: [align: number];
   asc_onCanUndo: [canUndo: boolean];
@@ -379,6 +381,9 @@ export interface CharacterApi {
   put_TextPrUnderline(value: boolean): void;
   put_TextPrStrikeout(value: boolean): void;
   put_TextPrFontSize(size: number): void;
+  /** One step larger or smaller for every size in the selection, 11, 12, 14 … (word/Editor/Run.js FontSize_IncreaseDecreaseValue). */
+  FontSizeIn(): void;
+  FontSizeOut(): void;
   put_TextPrFontName(name: string): void;
   put_TextColor(color: EngineColor): void;
   put_PrAlign(align: number): void;
@@ -1230,6 +1235,7 @@ export interface SlideEngineApi
 export interface SlideWindow extends EngineWindow {
   AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
   AscDFH: CommentWindow["AscDFH"];
+  AscFormat: { CChartSpace: ChartClass };
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => SlideEngineApi;
     /** slide/apiDefines.js: in the slide, or in the slide list. */
