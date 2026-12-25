@@ -36,11 +36,10 @@ export const SlideView = ({
   const container = useRef<HTMLDivElement>(null);
   const { editor, state, failure, readOnly, locked } = useEngineEditor(
     container,
-    file,
+    { file, fileActions },
     "slide",
     openPresentation,
     initialSlideState,
-    fileActions.noAccess,
   );
   const saving = useDocumentSave(editor, state, onSave, readOnly);
   const archive = useArchive({

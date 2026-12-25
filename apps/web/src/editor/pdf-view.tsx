@@ -90,11 +90,10 @@ export const PdfView = ({
   const container = useRef<HTMLDivElement>(null);
   const { editor, state, failure, readOnly, locked } = useEngineEditor(
     container,
-    file,
+    { file, fileActions },
     "pdf",
     openPdfDocument,
     initialPdfState,
-    fileActions.noAccess,
   );
   const saving = useDocumentSave(editor, state, onSave, readOnly, editor?.typing);
   const archive = useArchive({

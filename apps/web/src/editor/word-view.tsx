@@ -64,11 +64,10 @@ export const WordView = ({
   const container = useRef<HTMLDivElement>(null);
   const { editor, state, failure, readOnly, locked } = useEngineEditor(
     container,
-    file,
+    { file, fileActions },
     "word",
     openWordDocument,
     initialEditorState,
-    fileActions.noAccess,
   );
   const saving = useDocumentSave(editor, state, onSave, readOnly);
   const archive = useArchive({

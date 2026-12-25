@@ -16,6 +16,7 @@ import { readScreenReader, writeScreenReader } from "../settings/screen-reader";
 import { readSpellCheck } from "../settings/spell-check";
 import { ENGINE_PATH, newConverter } from "./engine";
 import { engineTexts } from "./engine-texts";
+import type { FileActions } from "./file-menu";
 import type { OpenedFile } from "./opened-file";
 import { isPhone } from "./use-mobile-view";
 
@@ -36,12 +37,12 @@ export type EngineEditorHandle<E extends OpenedDocument<S>, S extends CoreState>
  */
 export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState>(
   container: RefObject<HTMLDivElement | null>,
-  file: OpenedFile,
+  { file, fileActions }: { file: OpenedFile; fileActions?: Pick<FileActions, "noAccess"> },
   kind: EditorKind,
   open: (win: EngineWindow, options: OpenOptions) => Promise<E>,
   initialState: S,
-  noAccess = false,
 ): EngineEditorHandle<E, S> => {
+  const noAccess = fileActions?.noAccess ?? false;
   // Who edits: the engine shows the name at the cursor and on comments; the relay checks the id.
   const { id: userId, name: userName } = useUser();
   const [editor, setEditor] = useState<E | null>(null);
