@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, type TestInfo, type WebSocketRoute } from "@playwright/test";
 import {
   collectErrors,
@@ -9,12 +10,12 @@ import {
   storedDocx,
 } from "./app";
 import { partXml } from "./docx";
-import { formulaBar, goTo } from "./sheet";
+import { formulaBar, goTo, nameBox } from "./sheet";
 import { test } from "./test";
 
 /*
  * Eine Zelle, in der gerade jemand schreibt: Ihr Text steht noch nicht im Dokument, und solange sie offen
- * ist, sendet die Engine nichts (docs/engine.md). Speichern von Hand nimmt ihn mit (#537), das Autosave
+ * ist, sendet die Engine nichts (docs/collaboration.md). Speichern von Hand nimmt ihn mit (#537), das Autosave
  * lässt sie in Ruhe und speichert denselben Stand nur einmal (#501).
  */
 
@@ -45,6 +46,14 @@ const withFirstCell = async (page: Page, testInfo: TestInfo) => {
   await expect(status(page)).toHaveText("Nicht gespeicherte Änderungen");
   await expect(status(page)).toHaveText("Gespeichert");
 };
+
+/** Speichert mit Strg+S und wartet auf die Antwort des Servers. */
+const saveByKey = async (page: Page) => {
+  const stored = page.waitForResponse((response) => response.request().method() === "PUT");
+  await page.keyboard.press("Control+s");
+  await stored;
+};
+const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
 
 const WAYS = [
   ["Strg+S", (page: Page) => page.keyboard.press("Control+s")],
@@ -120,9 +129,9 @@ test("Eine Zahl bleibt eine Zahl, auch wenn ihr Anfang beim Speichern ein Datum 
   await page.keyboard.press("Enter");
   await goTo(page, "A2");
   await expect(formulaBar(page)).toHaveValue("10123");
-  // Ein Schritt zurück: der Stand vom Speichern, wieder als Datum.
+  // Ein Schritt zurück nimmt die ganze Eingabe zurück, das Speichern dazwischen zählt nicht.
   await page.keyboard.press("Control+z");
-  await expect(formulaBar(page)).toHaveValue(/^10\.01\./);
+  await expect(formulaBar(page)).toHaveValue("");
 });
 
 test("Während einer Unterbrechung verwirft Strg+S den Text der offenen Zelle nicht", async ({
@@ -145,6 +154,69 @@ test("Während einer Unterbrechung verwirft Strg+S den Text der offenen Zelle ni
   await answered;
   await expect(formulaBar(page)).toHaveValue("Strom");
   await expect(status(page)).toHaveAttribute("data-modified", "true");
+});
+
+for (const [key, next] of [
+  ["ArrowRight", "B2"],
+  ["ArrowDown", "A3"],
+] as const)
+  test(`Nach Strg+S verlässt ${key} die Zelle wie zuvor`, async ({ page }, testInfo) => {
+    await withFirstCell(page, testInfo);
+    await page.keyboard.type("120");
+    await saveByKey(page);
+    await page.keyboard.press(key);
+    await expect(nameBox(page)).toHaveValue(next);
+    await page.keyboard.type("45");
+    await page.keyboard.press("Enter");
+    await goTo(page, next);
+    await expect(formulaBar(page)).toHaveValue("45");
+    await goTo(page, "A2");
+    await expect(formulaBar(page)).toHaveValue("120");
+  });
+
+test("Strg+Z in der Zelle nimmt auch nach Strg+S den letzten Buchstaben zurück", async ({
+  page,
+}, testInfo) => {
+  await withFirstCell(page, testInfo);
+  await page.keyboard.type("=SUM(1;2");
+  await saveByKey(page);
+  await page.keyboard.press("Control+z");
+  await expect(formulaBar(page)).toHaveValue("=SUM(1;");
+  await expect(status(page)).toHaveText("Nicht gespeicherte Änderungen");
+});
+
+test("Fett nach dem Speichern gilt als nicht gespeichert", async ({ page }, testInfo) => {
+  await withFirstCell(page, testInfo);
+  await page.keyboard.type("Strom");
+  await saveByKey(page);
+  await expect(status(page)).toHaveText("Gespeichert");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Control+b");
+  await expect(status(page)).toHaveText("Nicht gespeicherte Änderungen");
+});
+
+test("Wer für eine Formel ein anderes Blatt zeigt, bleibt bei Strg+S dort", async ({ page }, testInfo) => {
+  await withFirstCell(page, testInfo);
+  await page.getByRole("button", { name: "Blatt hinzufügen" }).click();
+  await expect(tab(page, "Tabelle2")).toHaveAttribute("aria-selected", "true");
+  await goTo(page, "A1");
+  await page.keyboard.type("=1+");
+  await tab(page, "Tabelle1").click();
+  await page.getByTestId("engine-frame").click({ position: { x: 100, y: 60 } });
+  await expect(formulaBar(page)).toHaveValue(/^=1\+Tabelle1!/);
+  const formula = await formulaBar(page).inputValue();
+  await saveByKey(page);
+  await expect(tab(page, "Tabelle1")).toHaveAttribute("aria-selected", "true");
+  await expect(formulaBar(page)).toHaveValue(formula);
+});
+
+test("Der Download als CSV nimmt die offene Zelle mit", async ({ page }, testInfo) => {
+  await withFirstCell(page, testInfo);
+  await page.keyboard.type("Strom");
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: /CSV/ }).click();
+  expect(await readFile(await (await download).path(), "utf8")).toContain("Strom");
 });
 
 test("Eine angefangene Formel bleibt bei Strg+S offen und gilt als nicht gespeichert", async ({
@@ -197,6 +269,19 @@ test("Eine Zelle, die nur geöffnet wurde, löst keine Warnung aus", async ({ pa
   await expect(status(page)).toHaveText("Gespeichert");
   expect(await versionsOf(page)).toBe(2);
   expect(await warnsOnClose(page)).toBe(false);
+});
+
+test("Nach Strg+S mit Escape verworfen, steht der Text auch in der Datei nicht mehr", async ({
+  page,
+}, testInfo) => {
+  await withFirstCell(page, testInfo);
+  await page.keyboard.type("Strom");
+  await saveByKey(page);
+  expect(await texts(page)).toContain("Strom");
+  await page.keyboard.press("Escape");
+  await expect(formulaBar(page)).toHaveValue("");
+  await expect.poll(() => texts(page)).not.toContain("Strom");
+  await expect(status(page)).toHaveText("Gespeichert");
 });
 
 test("Mit Escape verworfen, gilt die Tabelle wieder als gespeichert", async ({ page }, testInfo) => {
@@ -272,6 +357,34 @@ test("Zu zweit speichern mit offener Zelle nicht beide abwechselnd, und nichts f
     return ["Miete", "Strom", "Ben"].filter((text) => !stored.includes(text));
   };
   await expect.poll(missing, { timeout: 30_000 }).toEqual([]);
+});
+
+test("Fehlt der Kopie eine Änderung der anderen, wartet das Autosave auf das Ende der offenen Zelle", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await withFirstCell(page, testInfo);
+  const { page: ben } = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await goTo(page, "A2");
+  await page.keyboard.type("Strom");
+  // Bens Änderung kommt an, seine Version nicht; dann geht er.
+  await ben.route(/\/content$/, (route) =>
+    route.request().method() === "PUT" ? route.abort() : route.continue(),
+  );
+  await ben.bringToFront();
+  await goTo(ben, "C1");
+  await ben.keyboard.type("Ben");
+  await ben.keyboard.press("Enter");
+  await ben.waitForTimeout(2_500);
+  await ben.context().close();
+  await page.bringToFront();
+  const versions = await versionsOf(page);
+  await page.waitForTimeout(20_000); // länger als AUTOSAVE_DELAY.fallback (15 s)
+  expect(await versionsOf(page)).toBe(versions);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => texts(page), { timeout: 40_000 }).toContain("Ben");
+  expect(await texts(page)).toContain("Strom");
 });
 
 test.describe("am Handy", () => {

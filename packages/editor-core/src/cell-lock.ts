@@ -14,12 +14,11 @@ const RANGE = 1;
 /** common/commonDefines.js c_oAscLockTypes.kLockTypeOther */
 const LOCKED_BY_OTHERS = 3;
 
-type EngineSheet = ReturnType<CellEngineApi["wb"]["getWorksheet"]>;
-type SheetView = Omit<EngineSheet, "model"> & { model: Pick<EngineSheet["model"], "getId" | "getRange2"> };
+type SheetView = ReturnType<CellEngineApi["wb"]["getWorksheet"]>;
 type LockApi = Pick<
   CellEngineApi,
   "asc_getWorksheetsCount" | "asc_getWorksheetName" | "asc_getActiveWorksheetIndex" | "canEdit"
-> & { wb: { getWorksheet(index: number): SheetView } };
+> & { wb: Pick<CellEngineApi["wb"], "getWorksheet"> };
 
 /**
  * Das Relay sagt auch für Bereiche zu, die sich mit einem gerade vergebenen überschneiden (#390). Es

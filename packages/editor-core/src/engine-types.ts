@@ -854,25 +854,11 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   wb: {
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
     cellEditor: CellEditorView;
-    /** cell/view/WorkbookView.js: the sheet shown, and the one a formula is typed on, or -1. */
-    wsActive: number;
-    copyActiveSheet: number;
-    /** cell/view/WorkbookView.js: opens the active cell for typing. */
-    _onEditCell(options: { focus: boolean }): void;
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
     /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive, so weit cell-lock.ts es braucht. */
     getWorksheet(index?: number): {
-      model: {
-        getId(): string;
-        getRange2(range: string): { bbox: object };
-        getRange3(
-          row1: number,
-          column1: number,
-          row2: number,
-          column2: number,
-        ): { getNumFormatStr(): string; setNumFormat(format: string): void };
-      };
+      model: { getId(): string; getRange2(range: string): { bbox: object } };
       /** cell/model/CollaborativeEditing.js */
       collaborativeEditing: {
         getLockInfo(type: number, subType: null, sheetId: string, range: object): object;
@@ -885,8 +871,6 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
   /** cell/model/Workbook.js: the callbacks by event. */
   wbModel: { handlers: { handlers: Record<string, unknown> } };
-  /** common/apiBase.js: false while the connection is interrupted; leaving a cell then drops its text. */
-  canUndoRedoByRestrictions(): boolean;
   /** cell/api.js: whether someone is typing into a cell or the formula bar. */
   asc_getCellEditMode(): boolean;
   /** cell/apiDefines.js c_oAscSelectionSortExpand: whether sorting should take the rows around along. */
@@ -934,55 +918,40 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   }> | null;
 }
 
-/** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
-/** cell/view/CellEditorView.js: where in the text of an open cell the cursor and the selection are. */
-export interface CellSelection {
-  cursorPos: number;
-  selectionBegin: number;
-  selectionEnd: number;
-  /** The reference being picked by a click while a formula is typed. */
-  lastRangePos: number | null;
-  lastRangeLength: number | null;
+/** cell/model/Text: a piece of a cell's text with one format. */
+export interface CellFragment {
+  clone(): CellFragment;
+  /** Makes the text from the characters typed. */
+  initText(): void;
 }
 
 /** cell/view/CellEditorView.js: the cell being typed into. */
-export interface CellEditorView extends CellSelection {
+export interface CellEditorView {
   isOpened: boolean;
   /** Whether it is typed into the formula bar. */
   isTopLineActive: boolean;
-  /** What can be undone inside the cell; empty until something is typed. */
+  /** The steps of the open entry that can be undone; empty before anything is typed. */
   undoList: unknown[];
-  /** The formula bar; opening reads `isFocused` to type there. */
-  input: HTMLTextAreaElement & { isFocused: boolean };
+  textFlags: { clone(): object };
   options: {
-    bbox: { c1: number; r1: number };
-    /** Takes the text into the cell when it is left; `undefined` or false if it stays open. */
-    saveValueCallback: (...args: unknown[]) => unknown;
+    fragments: CellFragment[];
+    /** Takes the text into the sheet, as when the cell is left. */
+    saveValueCallback(fragments: CellFragment[], flags: object): unknown;
   };
-  getText(): string;
-  selectAll(): void;
-  setSelectionState(state: CellSelection): void;
   isStartCompositeInput(): boolean;
-  /** Replaces the selection. */
-  _addChars(text: string): void;
-  _updateCursorPosition(redrawText: boolean): void;
-  _updateCursor(): void;
 }
 
+/** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
 export interface CellWindow extends EngineWindow {
   AscCommon: EngineWindow["AscCommon"] & {
     /** cell/model/History.js: the points up to `Index` are in the document. */
     History: {
       Points: unknown[];
       Index: number;
-      Create_NewPoint(): void;
-      StartTransaction(): void;
-      EndTransaction(): void;
+      Undo(): void;
     };
   };
   AscCommonExcel: {
-    /** cell/utils/utils.js: how a cell is opened for typing. */
-    CEditorEnterOptions: new () => { focus: boolean };
     /** cell/model/FormulaObjects/parserFormula.js: the cells a reference or a name stands for. */
     getRangeByRef(reference: string, sheet: unknown, onlyRanges: true, checkMultiSelection: true): unknown[];
   };

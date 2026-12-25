@@ -76,16 +76,18 @@ export const sendBeforeSave = async <Api extends SendingApi>(
   {
     store,
     dispatch,
-    readyToSend,
+    isTyping,
   }: {
     store: { get: () => Pick<CoreState, "document"> };
     dispatch: (event: CoreEvent) => void;
-    readyToSend: () => boolean;
+    /** Ob gerade in eine Zelle getippt wird: Senden schlösse sie (cell/api.js _prepareSave). */
+    isTyping: (() => boolean) | undefined;
   },
 ): Promise<void> => {
   const { connected, ended, failed } = store.get().document;
-  if (!channel || !connected || ended || failed || !readyToSend()) return;
-  if (!(await sendPending(api, channel, readyToSend))) dispatch({ type: "silent" });
+  const isReady = () => !isTyping?.();
+  if (!channel || !connected || ended || failed || !isReady()) return;
+  if (!(await sendPending(api, channel, isReady))) dispatch({ type: "silent" });
   if (store.get().document.failed) throw new Error("The engine failed.");
 };
 

@@ -423,15 +423,15 @@ engine sends nothing, applies nothing of the others and calls the document modif
 (`packages/editor-core/src/cell-saving.ts`):
 
 - **Saving on its own** leaves the cell alone and saves what is in the document once. After that only a
-  new change counts (`position`: the engine's undo history), so an open cell does not make a version every few
+  new change counts (`isChanged`: the engine's undo history), so an open cell does not make a version every few
   seconds. If a change of the others is still to be applied, it waits, because its copy would lack it.
-- **Saving by hand**, a download too, takes the text in: it leaves the cell, as the engine does before its own save
-  (`_prepareSave`), and opens it again in the same step with the same text, cursor and selection.
-  If the person types on, the cell gets its number format of before back when it is left: “10.1” is a
-  date, and “10.123” would otherwise be shown as one.
-- The cell stays as it is if its formula does not hold yet, during a pause in the connection (leaving it
-  would drop the text), while an input method is composing, or while cells on another sheet are being picked for
-  a formula.
+- **Saving by hand**, or downloading the file, takes the text along: for the copy it goes into the document, as when
+  the cell is left (`CellEditorView.js` `close`), and is taken back in the same step (`History.Undo`).
+  The cell stays open all the while, so the cursor, the formatting and Ctrl+Z in the cell stay as they are,
+  and “10.1” does not turn the cell into a date for the “10.123” it becomes. The others get the text
+  once the cell is left.
+- A copy goes without the text if the engine does not accept it yet (a formula just begun, a value the cell's
+  data validation refuses) or while an input method is composing.
 
 Text in an open cell that no copy has counts as unsaved (`typing` in `core-state.ts`): the status says so, and
 the browser asks before the tab closes. A cell that is only open does not.

@@ -1,4 +1,4 @@
-import type { OpenInput } from "./cell-saving";
+import { followModified, type OpenInput, type Position, readWithText, withOpenInput } from "./cell-saving";
 import type { CollabChannel } from "./collab";
 import {
   type ApplyPdfChanges,
@@ -34,7 +34,7 @@ import { type Pasting, trackPasting } from "./pasting";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
-import { heldIndex, holdsUnsent, type LogPosition, type SessionProgress } from "./session-progress";
+import { heldIndex, type LogPosition, type SessionProgress } from "./session-progress";
 import { createStore, type Store, waitFor } from "./store";
 import { type AppShortcut, createListeners, followShortcuts } from "./view";
 
@@ -106,8 +106,8 @@ export type SavedDocument = {
   session?: { baseVersion: number; index: number; key: string; cuts: number; member?: string | undefined };
   /** Where the log stood, if the copy also holds changes the engine had not sent yet. */
   unsentAt?: LogPosition | undefined;
-  /** Der Stand des Dokuments, den die Kopie hat (cell-saving.ts `position`). */
-  position?: unknown;
+  /** Was die Kopie bei offener Zelle hat (cell-saving.ts). */
+  position?: Position | undefined;
 };
 
 /** What every open document offers, whatever the editor. */
@@ -603,21 +603,12 @@ export const openDocument = <
       const screenReader = followScreenReader(win, base, options.screenReader === true, dispatch);
       const shortcuts = followShortcuts(win);
       const pasted = followPastedImages(win, base, options, binding.format, store, dispatch);
-      // The event carries no value in word and slide; web-apps reads the flag on it.
-      const input = binding.openInput?.(win, api);
-      const savedAt: { position: unknown } = { position: null };
-      const readModified = () => {
-        const { session, document } = store.get();
-        const undoneUnsent = holdsUnsent(session) && !api._haveChanges();
-        // Bei offener Zelle sagt die Engine immer, es sei geändert: Dann zählt, was seit der Kopie dazukam.
-        const changed = input?.isOpen()
-          ? api._haveChanges() && input.position() !== savedAt.position
-          : api.isDocumentModified();
-        dispatch({ type: "modified", value: changed || undoneUnsent });
-        const typing = input?.hasText() ?? false;
-        if (typing !== document.typing) dispatch({ type: "typing", value: typing });
-      };
-      input?.onChange(readModified);
+      const { input, readModified, stored } = followModified(
+        api,
+        binding.openInput?.(win, api),
+        store,
+        dispatch,
+      );
       base.asc_registerCallback("asc_onDocumentModifiedChanged", readModified);
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
@@ -628,18 +619,16 @@ export const openDocument = <
         store,
         save: ({ auto = false } = {}) =>
           copyAfterSending({
-            send: () =>
-              sendBeforeSave(api, channel, { store, dispatch, readyToSend: () => !input?.isOpen() }),
-            held: () => {
-              if (!auto) input?.takeIn();
-              return { ...heldBy(channel, store.get().session, base), position: input?.position() };
-            },
-            file: () => fileOf(api, binding, options, file, withMedia),
+            ...withOpenInput(input?.copying, auto, {
+              held: () => heldBy(channel, store.get().session, base),
+              file: () => fileOf(api, binding, options, file, withMedia),
+            }),
+            send: () => sendBeforeSave(api, channel, { store, dispatch, isTyping: input?.isOpen }),
             early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
           }),
-        exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
+        exportAs: async () => readWithText(input, () => csvOf(api, binding.sheetText, "semicolon")),
         markSaved: ({ seen, unsentAt, position }) => {
-          savedAt.position = position;
+          stored(position);
           binding.markUnchanged(api);
           dispatch({ type: "stored", seen, unsentAt });
           readModified();
