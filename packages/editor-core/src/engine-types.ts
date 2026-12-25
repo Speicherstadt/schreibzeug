@@ -914,6 +914,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   asc_getActiveWorksheetIndex(): number;
   /** common/apiBase.js: nicht im Ansichtsmodus, auch nicht, nachdem das Relay endgültig getrennt hat. */
   canEdit(): boolean;
+  /** common/apiBase.js: false while only viewed and while the connection is down; the cell editor drops its text then. */
+  canUndoRedoByRestrictions(): boolean;
   asc_showWorksheet(index: number): void;
   asc_addWorksheet(name: string): void;
   asc_renameWorksheet(name: string): boolean;
@@ -936,12 +938,43 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   asc_selectSearchingResults(show: boolean): void;
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
+    /** cell/view/WorkbookView.js: the sheet shown; -1 after `showWorksheet` if the open cell could not be left. */
+    wsActive: number;
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
-    cellEditor: CellTextEditor & { isOpened: boolean; isTopLineActive: boolean };
+    cellEditor: CellTextEditor & {
+      isOpened: boolean;
+      isTopLineActive: boolean;
+      /** The steps of the open entry that can be undone; empty before anything is typed. */
+      undoList: unknown[];
+      /** true while the font for the formula bar's new text loads; the text is read after that. */
+      loadFonts: boolean;
+      input: HTMLTextAreaElement;
+      getText(): string;
+      textRender: { getEndOfText(): number };
+      replaceText(pos: number, len: number, text: string): number;
+      /** Setzt das Eingabefeld nach dem Rollen wieder über seine Zelle. */
+      move(): void;
+      /** false, also for `callback`: the cell stays open, as with a formula the engine does not accept. */
+      close(saveValue?: boolean, callback?: (isClosed: boolean) => void): boolean | undefined;
+    };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
     /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
-    getWorksheet(index?: number): LockableSheet & CommentedSheet & EngineSheetPlace;
+    getWorksheet(
+      index?: number,
+    ): LockableSheet & CommentedSheet & EngineSheetPlace & { _scrollToRange(range: object): void };
+    /** cell/view/WorkbookView.js `CDocumentSearchExcel`: sucht und markiert, ohne etwas auszuwählen. */
+    Search(options: CellFindOptions): {
+      Count: number;
+      Elements: Record<number, { col: number; row: number }>;
+      /** Meldet den Treffer mit `asc_onSetSearchCurrent`. */
+      SetCurrent(id: number): void;
+    };
+    GetSearchElementId(isNext: boolean): number | null;
+    /** Wählt den Treffer aus; ohne einen mit dieser Nummer nichts. */
+    SelectSearchElement(id: number): void;
+    /** `GetCurrent`: die Nummer des aktuellen Treffers, -1 ohne einen. */
+    SearchEngine: { GetCurrent(): number };
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
@@ -994,6 +1027,10 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
 
 /** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
 export interface CellWindow extends EngineWindow {
+  AscCommon: EngineWindow["AscCommon"] & {
+    /** common/Drawings/WorkEvents.js: copies the event into the one the engine reads its keys from. */
+    check_KeyboardEvent(event: KeyboardEvent): void;
+  };
   AscCommonExcel: {
     /** cell/model/FormulaObjects/parserFormula.js: the cells a reference or a name stands for. */
     getRangeByRef(reference: string, sheet: unknown, onlyRanges: true, checkMultiSelection: true): unknown[];
@@ -1007,6 +1044,13 @@ export interface CellWindow extends EngineWindow {
     c_oAscInsertOptions: { InsertColumns: number; InsertRows: number };
     c_oAscDeleteOptions: { DeleteColumns: number; DeleteRows: number };
     asc_CFindOptions: new () => CellFindOptions;
+    /** cell/utils/utils.js: Zellen von Spalte und Zeile bis Spalte und Zeile. */
+    Range: new (
+      c1: number,
+      r1: number,
+      c2: number,
+      r2: number,
+    ) => object;
     c_oAscFindLookIn: { Formulas: number; Value: number };
     c_oAscSortOptions: { Ascending: number; Descending: number };
     c_oAscSelectionSortExpand: {
