@@ -25,7 +25,7 @@ const decoded = (path: string) => {
   }
 };
 
-/** Wohin die Beziehungen eines Teils in der Datei zeigen, nach ihrer Kennung (ECMA-376 Teil 2, 9.3). */
+/** Wohin die Beziehungen eines Teils in der Datei zeigen, nach ihrer Kennung (ECMA-376 Teil 2, 5. Ausgabe, 6.5). */
 export const targetsOf = (relations: string, xml: string): Map<string, string> =>
   new Map(
     [...xml.matchAll(/<(?:\w+:)?Relationship\s[^<>]*>/g)].flatMap(([relation]) => {

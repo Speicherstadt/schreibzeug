@@ -14,6 +14,13 @@ import { attribute, partOf, type SvgFallbacks, svgKey, targetsOf } from "./svg-f
 
 type MediaFiles = Record<string, Uint8Array>;
 
+const PICTURE_LOST = "PictureLost";
+const pictureLost = (name: string) =>
+  Object.assign(new Error(`The converter left out ${name}.`), { name: PICTURE_LOST });
+/** Ob nichts gespeichert wurde, weil sonst ein Bild fehlte; die Oberfläche sagt es in ihrer Sprache. */
+export const isPictureLost = (error: unknown): boolean =>
+  error instanceof Error && error.name === PICTURE_LOST;
+
 /** Ein durchsichtiger Bildpunkt. Er bleibt in der Datei, wenn neben dem SVG kein Bild lag. */
 const EMPTY_PNG = Uint8Array.from(
   atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII="),
@@ -47,7 +54,7 @@ const standsFor = (bytes: Uint8Array, key: string): string | undefined => {
 
 const IMAGE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
 
-/** Der Verweis auf das SVG neben einem Bild (MS-ODRAWXML 2.2.5, `svgBlip`). */
+/** Der Verweis auf das SVG neben einem Bild (MS-ODRAWXML 2.26.1.1, `svgBlip`; die Kennung aus core, OOXML/PPTXFormat/Logic/ExtP.cpp). */
 const svgReference = (id: string) =>
   `<a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="${id}"/></a:ext>`;
 
@@ -96,8 +103,7 @@ const putBack = (parts: Unzipped, media: MediaFiles, fallbacks: SvgFallbacks, ke
     places.pictures.set(path, { name, path: at });
   }
   // Lieber nichts speichern als ein PNG, wo ein SVG stand.
-  for (const { name } of places.pictures.values())
-    if (!places.svgs.has(name)) throw new Error(`The converter left out ${name}.`);
+  for (const { name } of places.pictures.values()) if (!places.svgs.has(name)) throw pictureLost(name);
   return places;
 };
 
@@ -138,8 +144,33 @@ const related = (xml: string, folder: string, { pictures, svgs }: Places) => {
 const refuseLostPictures = (parts: Unzipped): void => {
   for (const [path, bytes] of Object.entries(parts).filter(([name]) => name.endsWith(".rels")))
     for (const target of targetsOf(path, strFromU8(bytes)).values())
-      if (target.includes("/media/") && !Object.hasOwn(parts, target))
-        throw new Error(`The converter left out ${target}.`);
+      if (target.includes("/media/") && !Object.hasOwn(parts, target)) throw pictureLost(target);
+};
+
+const MEDIA = "http://schemas.microsoft.com/office/2007/relationships/media";
+
+/**
+ * Das Symbol eines Tons oder Films kann ein SVG sein. Dann nennt x2t als eingebetteten Ton die Beziehung zum SVG (core
+ * v9.3.2, OOXML/Binary/Presentation/BinaryFileReaderWriter.cpp, WriteImage: `nMediaRId` nimmt die letzte Datei). Der
+ * ältere Verweis daneben (`r:link`) stimmt und führt zu derselben Datei.
+ */
+const withSoundReferences = (xml: string, relations: string, targets: Map<string, string>): string => {
+  const embedded = new Map(
+    [...relations.matchAll(/<Relationship\s[^<>]*>/g)]
+      .filter(([relation]) => attribute(relation, "Type") === MEDIA)
+      .map(([relation]) => attribute(relation, "Id") ?? "")
+      .map((id) => [targets.get(id), id]),
+  );
+  if (embedded.size === 0) return xml;
+  const end = "</p:nvPr>";
+  return xml
+    .split(end)
+    .map((before) => {
+      const link = attribute(/<a:(?:audio|video)File\s[^<>]*>/.exec(before)?.[0] ?? "", "link");
+      const id = link && embedded.get(targets.get(link));
+      return id ? before.replace(/(<p14:media\s[^<>]*r:embed=")[^"]*/, `$1${id}`) : before;
+    })
+    .join(end);
 };
 
 /** Die Datei aus x2t mit den Originalen aus `media` an der Stelle der Ersatz-PNG mit diesem Schlüssel. */
@@ -158,7 +189,10 @@ const withOriginalPictures = (
       parts[path] = strToU8(xml);
       const owner = partOf(path);
       const part = parts[owner];
-      if (part) parts[owner] = strToU8(withSvgReferences(strFromU8(part), svgIds));
+      if (part)
+        parts[owner] = strToU8(
+          withSoundReferences(withSvgReferences(strFromU8(part), svgIds), xml, targetsOf(path, xml)),
+        );
     }
     refuseLostPictures(parts);
   });

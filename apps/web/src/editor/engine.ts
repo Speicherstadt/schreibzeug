@@ -6,6 +6,7 @@ import {
   type WorkerLike,
 } from "@schreibzeug/editor-core";
 import {
+  isPictureLost,
   prepareComments,
   repairComments,
   repairOdtComments,
@@ -13,6 +14,7 @@ import {
   svgFallbacks,
   withSvgStandIns,
 } from "@schreibzeug/ooxml";
+import { m } from "../paraglide/messages";
 
 /**
  * Where the engine is served: a folder named after the prepared engine, which browsers keep for
@@ -34,6 +36,15 @@ const REPAIRS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>>
 /** Die Formate, in denen ein PNG neben jedem SVG liegt (@schreibzeug/ooxml svg-pictures.ts); OpenDocument geht anders. */
 const HOLDS_FALLBACKS: readonly ConvertFormat[] = ["docx", "xlsx", "pptx"];
 
+/** `restore`; fehlt danach ein Bild, steht der Grund in der Sprache der Oberfläche da. */
+const restored = (restore: (file: Uint8Array) => Uint8Array, bytes: Uint8Array): Uint8Array => {
+  try {
+    return restore(bytes);
+  } catch (error) {
+    throw isPictureLost(error) ? new Error(m.engine_picture_lost(), { cause: error }) : error;
+  }
+};
+
 /** A converter (x2t in a worker) from the engine the app was built with, for one document. */
 export const newConverter = (): Converter => {
   const converter = createConverter(() => new Worker(converterPath(ENGINE_PATH)) as unknown as WorkerLike);
@@ -52,8 +63,8 @@ export const newConverter = (): Converter => {
         standIns?.media ?? media,
         csvDelimiter,
       );
-      const restored = standIns?.restore(converted.bytes) ?? converted.bytes;
-      return { ...converted, bytes: REPAIRS[to]?.(restored) ?? restored };
+      const whole = standIns ? restored(standIns.restore, converted.bytes) : converted.bytes;
+      return { ...converted, bytes: REPAIRS[to]?.(whole) ?? whole };
     },
   };
 };
