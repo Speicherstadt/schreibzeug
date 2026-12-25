@@ -1,3 +1,4 @@
+import type { FileNode } from "@schreibzeug/files-api";
 import {
   ENCODING_LABEL,
   LINE_ENDING_LABEL,
@@ -21,6 +22,7 @@ import type { FileActions } from "./file-menu";
 import { LinkDialog } from "./link-dialog";
 import type { DocumentStatus } from "./save-status";
 import { TEXT_SHORTCUTS, textMenus } from "./text-menus";
+import { useTextCopy } from "./use-text-copy";
 import { useTextEditor } from "./use-text-editor";
 import type { TextFile } from "./use-text-file";
 import { textBytes, useTextSave } from "./use-text-save";
@@ -38,9 +40,14 @@ export type TextViewProps = {
   onRename?: ((name: string) => Promise<unknown>) | undefined;
   /** Opens the newest version in place of this text. */
   onReload: () => void;
-  /** Keeps these bytes as a new file beside this one and opens it. */
-  onSaveCopy: (bytes: Uint8Array) => Promise<void>;
+  /** Keeps these bytes as a new file (where: use-editor-page.ts createFile). */
+  onCreateCopy: (bytes: Uint8Array) => Promise<FileNode>;
+  /** Opens that file in place of this one. */
+  onOpenCopy: (fileId: string) => Promise<void>;
 };
+
+/** Beide Meldungen hier sagen, dass etwas nicht gespeichert ist; wer gerade tippt, soll sie nicht verpassen. */
+const NOTICE_MS = 15_000;
 
 const MIME = { markdown: "text/markdown", plain: "text/plain" } as const;
 
@@ -103,7 +110,8 @@ export const TextView = ({
   fileActions,
   onRename,
   onReload,
-  onSaveCopy,
+  onCreateCopy,
+  onOpenCopy,
 }: TextViewProps) => {
   const container = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useViewMode(markdown);
@@ -124,7 +132,7 @@ export const TextView = ({
     store: onStore,
   });
   saveRef.current = () => void saving.save();
-  const [notice, notify] = useNotice();
+  const [notice, notify] = useNotice(NOTICE_MS);
   const [linkText, setLinkText] = useState<string | null>(null);
   const [tableDialog, setTableDialog] = useState(false);
 
@@ -134,6 +142,7 @@ export const TextView = ({
     if (!encoded.ok) notify(encoded.message);
     return encoded.ok ? encoded.bytes : null;
   };
+  const copy = useTextCopy({ editor, bytesNow, create: onCreateCopy, open: onOpenCopy, notify });
   const download = () => {
     const bytes = bytesNow();
     if (bytes) downloadBytes(bytes, name, markdown ? MIME.markdown : MIME.plain);
@@ -167,7 +176,7 @@ export const TextView = ({
         onDownload={download}
         menus={textMenus(context)}
         shortcuts={TEXT_SHORTCUTS}
-        notice={notice}
+        notice={notice === copy.outdated ? null : notice}
         // A plain text file has nothing to format; undo and redo are in "Bearbeiten".
         toolbar={markdown ? <TextToolbar {...context} disabled={editor === null} /> : null}
       />
@@ -187,10 +196,8 @@ export const TextView = ({
         open={saving.asking}
         onClose={saving.dismiss}
         onReload={onReload}
-        onSaveCopy={async () => {
-          const bytes = bytesNow();
-          if (bytes) await onSaveCopy(bytes);
-        }}
+        onSaveCopy={copy.saveCopy}
+        note={copy.lacking}
       />
       <LinkDialog
         draft={
