@@ -51,7 +51,7 @@ const NOT_CONNECTED: AgentOutcome = {
 const notStored = ({ text }: AgentOutcome): AgentOutcome => ({
   ok: false,
   // i18n-ignore: a reply to the agent (data, see below)
-  text: `${text} Das Speichern ist aber gescheitert: Offene Änderungen stehen im Dokument, sind aber noch nicht gespeichert. Wiederhole den Auftrag nicht; der Editor speichert sie von selbst, sobald es geht. Den Grund sieht die Person in der Statuszeile.`,
+  text: `${text} Das Speichern ist aber gescheitert: Offene Änderungen stehen im Dokument, sind aber noch nicht gespeichert. Wiederhole den Auftrag nicht; der Editor speichert sie von selbst, sobald es geht. Den Grund sieht die Person unter der Kopfzeile.`,
 });
 
 /**

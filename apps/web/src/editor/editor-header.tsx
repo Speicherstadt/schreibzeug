@@ -23,7 +23,7 @@ import { EngineFailedNotice } from "./engine-failed-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
 import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
-import { type DocumentStatus, SaveStatus } from "./save-status";
+import { type DocumentStatus, SaveNotice, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
 
@@ -159,6 +159,7 @@ export const EditorHeader = ({
   // Ohne Zugriff geht nur noch, was der Browser allein kann: lesen und eine Kopie herunterladen.
   const editable = !readOnly && !noAccess;
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
+  const statusProps = { document, failure, saving, saveFailure, readOnly, noAccess };
   const menuBar = (
     <MenuBar
       label={m.editor_header_menu()}
@@ -186,14 +187,7 @@ export const EditorHeader = ({
         <div className="flex min-w-0 flex-1 flex-col sm:basis-48">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <FileTitle name={name} onRename={editable ? onRename : undefined} onError={setRenameError} />
-            <SaveStatus
-              document={document}
-              failure={failure}
-              saving={saving}
-              saveFailure={saveFailure}
-              readOnly={readOnly}
-              noAccess={noAccess}
-            />
+            <SaveStatus {...statusProps} />
           </div>
           <div className="hidden sm:block">{menuBar}</div>
         </div>
@@ -220,6 +214,7 @@ export const EditorHeader = ({
           <FileButtons ready={ready} file={file} onDownload={onDownload} />
         </div>
       )}
+      <SaveNotice {...statusProps} />
       <Failure>{renameError}</Failure>
       <Failure>{file.failure}</Failure>
       {notice && (

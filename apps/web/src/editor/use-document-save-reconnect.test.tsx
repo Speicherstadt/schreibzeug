@@ -7,10 +7,11 @@ import { useDocumentSave } from "./use-document-save";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const store = vi.fn();
+const exportDocument = vi.fn(async () => ({ bytes: new Uint8Array(), seen: 0 }));
 const engine = { failed: false };
 const editor = {
   store: { get: () => ({ ...initialCoreState, document: { ...initialCoreState.document, ...engine } }) },
-  save: async () => ({ bytes: new Uint8Array(), seen: 0 }),
+  save: () => exportDocument(),
   markSaved: () => {},
 } as unknown as OpenedDocument<CoreState>;
 const busy = vi.fn(() => false);
@@ -51,6 +52,56 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
     });
     await show(true);
     expect(saving.failure).toBe("Nicht gespeichert: voll");
+  });
+
+  it("nennt ohne Netz den Grund in der Sprache der Oberfläche", async () => {
+    store.mockRejectedValue(new TypeError("Failed to fetch"));
+    await show(true);
+    await act(async () => {
+      await saving.save();
+    });
+    expect(saving.failure).toBe("Nicht gespeichert: Der Server ist nicht erreichbar.");
+  });
+
+  it("gibt einen Fehler der Engine nicht als fehlendes Netz aus", async () => {
+    exportDocument.mockRejectedValueOnce(new TypeError("a is undefined"));
+    await show(true);
+    await act(async () => {
+      await saving.save();
+    });
+    expect(saving.failure).toBe("Nicht gespeichert: a is undefined");
+  });
+
+  it("vergisst den Fehler, wenn jemand selbst speichert: So wird derselbe Grund neu angesagt", async () => {
+    store.mockRejectedValueOnce(new Error("voll"));
+    await show(true);
+    await act(async () => {
+      await saving.save();
+    });
+    store.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => void saving.save());
+    expect(saving.saving).toBe(true);
+    expect(saving.failure).toBeNull();
+  });
+
+  it("behält den Fehler, während es von selbst wieder speichert, bis es gelingt", async () => {
+    vi.useFakeTimers();
+    try {
+      store.mockReset().mockRejectedValueOnce(new Error("voll"));
+      const stored = Promise.withResolvers<void>();
+      store.mockReturnValueOnce(stored.promise);
+      await act(async () => root.render(<Probe connected modified />));
+      await act(async () => vi.advanceTimersByTimeAsync(3_000));
+      expect(saving.failure).toBe("Nicht gespeichert: voll");
+      await act(async () => vi.advanceTimersByTimeAsync(15_000));
+      expect(store).toHaveBeenCalledTimes(2);
+      expect(saving.saving).toBe(true);
+      expect(saving.failure).toBe("Nicht gespeichert: voll");
+      await act(async () => stored.resolve());
+      expect(saving.failure).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

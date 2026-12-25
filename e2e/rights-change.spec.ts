@@ -106,7 +106,7 @@ test("a right taken away while the network was gone shows once it is back", asyn
   await ben.route(`**/api/nodes/${fileId}`, (route) => (network.isDown ? route.abort() : route.continue()));
   network.isDown = true;
   network.cut();
-  await expect(statusOf(ben)).toHaveText("Verbindung unterbrochen, verbindet neu …");
+  await expect(statusOf(ben)).toHaveText("Verbindet neu …");
   await mayOnlyView();
   network.isDown = false;
   await expectOnlyViewing(ben);

@@ -138,7 +138,9 @@ export const expectEditorReady = async (page: Page, errors: string[]) => {
   const status = page.getByTestId("editor-status");
   await expect(status).not.toHaveAttribute("data-status", "loading", { timeout: 90_000 });
   if ((await status.getAttribute("data-status")) !== "ready") {
-    throw new Error(`The document did not open: ${await status.textContent()}\n${errors.join("\n")}`);
+    throw new Error(
+      `The document did not open: ${await page.getByTestId("save-notice").textContent()}\n${errors.join("\n")}`,
+    );
   }
 };
 

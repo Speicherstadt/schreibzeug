@@ -6,6 +6,7 @@ import {
   type SavedDocument,
 } from "@schreibzeug/editor-core";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { failureText } from "../api/client";
 import { m } from "../paraglide/messages";
 
 /** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
@@ -85,13 +86,17 @@ export const useDocumentSave = <S extends CoreState>(
   const saveOnce = useCallback(async (): Promise<boolean> => {
     // Read from the store, not from `state`: a save may have waited here for the one before it.
     if (!editor || editor.store.get().document.failed) return false;
-    setFailure(null);
     try {
       const saved = await editor.save();
       // The upload tells the relay how much of the log it holds (apps/server collab/hub.ts
       // `stored`): in the order the versions are stored, also when the connection dropped meanwhile.
-      await store(saved.bytes, saved.session);
+      await store(saved.bytes, saved.session).catch((error: unknown) => {
+        throw new Error(failureText(error), { cause: error });
+      });
       editor.markSaved(saved);
+      // Erst jetzt: Bis dahin gilt der Fehler vom letzten Mal, sonst sagt ihn ein Screenreader bei jedem
+      // Versuch neu an, und die Zeile unter der Kopfzeile verschöbe das Dokument.
+      setFailure(null);
       return true;
     } catch (error) {
       setFailure(
@@ -142,5 +147,11 @@ export const useDocumentSave = <S extends CoreState>(
     return () => clearTimeout(timer);
   }, [ready, saving, wait, save, busy, state.session.seen]);
 
-  return { save, saving, failure, finished };
+  // Wer selbst speichert, wartet auf eine Antwort: Auch derselbe Grund ist dann eine neue Ansage.
+  const saveByHand = useCallback(() => {
+    setFailure(null);
+    return save();
+  }, [save]);
+
+  return { save: saveByHand, saving, failure, finished };
 };

@@ -77,11 +77,6 @@ const SessionPage = ({ fileId, node, noAccess }: SessionPageProps) => {
     notify(m.edit_page_only_viewing());
     reopen();
   }, [mayOnlyView, notify, reopen]);
-  // Das Dokument bleibt stehen: Neu öffnen ginge nicht, und ungespeicherter Text wäre fort.
-  const lostAccess = isReady && noAccess;
-  useEffect(() => {
-    if (lostAccess) notify(m.edit_page_no_access());
-  }, [lostAccess, notify]);
 
   return (
     <>
@@ -89,6 +84,7 @@ const SessionPage = ({ fileId, node, noAccess }: SessionPageProps) => {
       {opened.status === "loading" && <Loading />}
       {opened.status === "error" && <Failure message={opened.message} />}
       {opened.status === "ready" && (
+        // Ohne Zugriff bleibt das Dokument stehen: Was nicht gespeichert ist, steht nur noch hier.
         <OpenedPage fileId={fileId} file={opened.file} node={node} noAccess={noAccess} onRestored={reopen} />
       )}
     </>

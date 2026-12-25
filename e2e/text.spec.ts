@@ -41,6 +41,21 @@ test.describe("text files", () => {
     expect(await stored(page, fileId)).toBe("zweite Fassung");
   });
 
+  test("a failed save is forgotten once nothing is left to save", async ({ page }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFile(page, "Textdatei", "Notiz");
+    await page.route("**/content", (route) =>
+      route.request().method() === "PUT" ? route.abort() : route.continue(),
+    );
+    await text(page).click();
+    await page.keyboard.type("a");
+    const notice = page.getByTestId("save-notice");
+    await expect(notice).toHaveText("Nicht gespeichert: Der Server ist nicht erreichbar.");
+    await page.keyboard.press("Backspace");
+    await expect(notice).toHaveText("");
+    await expect(status(page)).toHaveText("Gespeichert");
+  });
+
   test("creates a Markdown note, formats it from the toolbar and saves it on its own", async ({
     page,
   }, testInfo) => {

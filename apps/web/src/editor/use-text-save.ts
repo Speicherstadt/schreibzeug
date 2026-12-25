@@ -77,11 +77,11 @@ export const useTextSave = ({
     const text = editor.text();
     const encoded = textBytes(text, form);
     if (!encoded.ok) return setFailure(encoded.message);
-    setFailure(null);
     try {
       await store(encoded.bytes, over.current);
       over.current = await sha256Hex(encoded.bytes);
       editor.markSaved(text);
+      setFailure(null);
     } catch (error) {
       const changedSince =
         isApiFailure(error) && error.status === 409 && error.error.code === "changed_since";
@@ -117,5 +117,16 @@ export const useTextSave = ({
     return () => clearTimeout(timer);
   }, [readOnly, modified.value, modified.revision, saving, conflict, wait, save]);
 
-  return { save, saving, failure, conflict, asking, dismiss: () => setAsking(false) };
+  // Ist nichts mehr offen, etwa nach „Rückgängig“, gilt auch der Fehler nicht mehr.
+  useEffect(() => {
+    if (!modified.value) setFailure(null);
+  }, [modified.value]);
+
+  // Wer selbst speichert, wartet auf eine Antwort: Auch derselbe Grund ist dann eine neue Ansage.
+  const saveByHand = useCallback(() => {
+    setFailure(null);
+    return save();
+  }, [save]);
+
+  return { save: saveByHand, saving, failure, conflict, asking, dismiss: () => setAsking(false) };
 };
