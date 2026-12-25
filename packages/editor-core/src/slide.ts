@@ -12,6 +12,7 @@ import {
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, SlideEngineApi, SlideEventArgs, SlideWindow } from "./engine-types";
 import { textEvents } from "./events";
+import { holdInput } from "./held-input";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
 import { createSearchCommands, type SearchCommands } from "./search";
 import { restSlideShortcuts } from "./shortcuts";
@@ -179,26 +180,30 @@ const slideBinding: EditorBinding<
         ),
         (shown) => dispatch({ type: "notes", value: shown }),
       ),
-      comments: createCommentCommands(
-        api,
-        () => store.get().comments,
-        options.user,
-        () => new win.Asc.asc_CCommentData(null),
-        Date.now,
-        // Markierter Text bliebe markiert, und das Weitertippen ersetzte ihn (wie in word.ts, #306).
-        // Im Inhalt, nicht über die Präsentation: Ist eine ganze Tabellenzelle markiert, ginge es in
-        // der nächsten weiter (word/Editor/Table.js MoveCursorRight).
-        () => {
-          const presentation = api.WordControl.m_oLogicDocument;
-          const controller = presentation.GetCurrentController();
-          // Sind mehrere Zellen markiert, gibt es keinen Inhalt (common/Drawings/Format/GraphicFrame.js
-          // getDocContent); die Tabelle setzt den Cursor dann ans Ende der letzten markierten.
-          const content = controller?.getTargetDocContent() ?? controller?.getTargetDocContent(false, true);
-          if (!content?.IsTextSelectionUse()) return;
-          content.MoveCursorRight(false, false);
-          presentation.Document_UpdateSelectionState();
-        },
-      ),
+      comments: {
+        ...createCommentCommands(
+          api,
+          () => store.get().comments,
+          options.user,
+          () => new win.Asc.asc_CCommentData(null),
+          Date.now,
+          // Markierter Text bliebe markiert, und das Weitertippen ersetzte ihn (wie in word.ts, #306).
+          // Im Inhalt, nicht über die Präsentation: Ist eine ganze Tabellenzelle markiert, ginge es in
+          // der nächsten weiter (word/Editor/Table.js MoveCursorRight).
+          () => {
+            const presentation = api.WordControl.m_oLogicDocument;
+            const controller = presentation.GetCurrentController();
+            // Sind mehrere Zellen markiert, gibt es keinen Inhalt (common/Drawings/Format/GraphicFrame.js
+            // getDocContent); die Tabelle setzt den Cursor dann ans Ende der letzten markierten.
+            const content = controller?.getTargetDocContent() ?? controller?.getTargetDocContent(false, true);
+            if (!content?.IsTextSelectionUse()) return;
+            content.MoveCursorRight(false, false);
+            presentation.Document_UpdateSelectionState();
+          },
+        ),
+        // asc_selectComment tut hier nichts (slide/Editor/Format/Presentation.js SelectComment).
+        select: (id) => api.asc_showComment(id),
+      },
       view: createViewCommands(api, win),
       search: createSearchCommands(
         api,
@@ -222,8 +227,9 @@ const slideBinding: EditorBinding<
   },
   // web-apps presentationeditor/mobile Main.jsx onDocumentContentReady; spell checking as in the
   // text editor (spelling.ts).
-  contentReady: (api, win, { spellCheck, phone }) => {
+  contentReady: (api, win, { shared, spellCheck, phone }) => {
     restSlideShortcuts(api, win.Asc);
+    if (shared) holdInput(win, api);
     if (api.WordControl.Thumbnails) skipThumbnailsWithoutRoom(api.WordControl.Thumbnails);
     api.SetDrawingFreeze(false);
     smoothTouchScrolling(win, { loop: api.WordControl.paintMessageLoop });

@@ -14,6 +14,7 @@ import {
 } from "./cell-data";
 import { FORMULA_INPUT_ID, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
 import { readCellFormat } from "./cell-format";
+import { createLockCells, type LockCells } from "./cell-lock";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
 import { createRuleCommands, type RuleCommands } from "./cell-rules";
 import { initialSheetState, reduceSheetState, type SheetEvent, type SheetState } from "./cell-state";
@@ -41,6 +42,7 @@ import { uniqueSorted } from "./events";
 import { mobileConfig } from "./paint-loop";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
+import type { Comment } from "./state";
 import {
   type ContextMenuListener,
   type ContextMenuRequest,
@@ -66,6 +68,7 @@ export type SheetEditor = OpenedDocument<SheetState> & {
   onContextMenu: (listener: ContextMenuListener) => () => void;
   /** A click on a column's filter button: show its values (cell-data.ts). */
   onFilter: (listener: (request: FilterRequest) => void) => () => void;
+  lockCells: LockCells;
 };
 
 /** German regional format: decimal comma, "." between thousands, ";" between function arguments. */
@@ -130,6 +133,26 @@ const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
 };
 
 /**
+ * Erledigte Kommentare markiert die Engine in ihren Zellen nicht, und zu dem, was sie nicht markiert,
+ * springt sie auch nicht (cell/model/CellComment.js selectComment, _checkHidden). Für den Sprung zeigt
+ * sie sie kurz. Nur für sie: `asc_showComments` zeichnet das Blatt neu, und die Zelle, die
+ * `selectComment` eingefärbt hat, verlöre ihre Farbe (cell/view/WorkbookView.js showComments).
+ */
+const selectingResolved = (
+  api: Pick<CellEngineApi, "asc_showComments">,
+  getComments: () => Comment[],
+  commands: CommentCommands,
+): CommentCommands => ({
+  ...commands,
+  select: (id) => {
+    if (!getComments().find((comment) => comment.id === id)?.resolved) return commands.select(id);
+    api.asc_showComments(true);
+    commands.select(id);
+    api.asc_showComments(false);
+  },
+});
+
+/**
  * The spreadsheet editor (cell/api.js) on top of the shared opening flow (document.ts). Callbacks
  * registered with this engine must be plain functions: its handler list calls only what
  * `asc_typeOf` calls "function", which leaves out async functions (cell/view/HandlerList.js).
@@ -153,6 +176,7 @@ const cellBinding: EditorBinding<
     | "search"
     | "onContextMenu"
     | "onFilter"
+    | "lockCells"
   >
 > = {
   format: EDITOR_FORMAT.cell,
@@ -232,6 +256,7 @@ const cellBinding: EditorBinding<
       search: createCellSearchCommands(api, win, () =>
         dispatch({ type: "searchCurrent", current: -1, total: 0 }),
       ),
+      lockCells: createLockCells(api),
       onContextMenu: contextMenu.add,
       onFilter: filter.add,
       charts: createChartCommands(api, win.Asc),
@@ -247,16 +272,20 @@ const cellBinding: EditorBinding<
         createEngineColor(win.Asc.asc_CColor),
       ),
       sheets: createSheetCommands(api, store.get),
-      comments: createCommentCommands(
+      comments: selectingResolved(
         api,
         () => store.get().comments,
-        options.user,
-        () => {
-          // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
-          const data = new win.Asc.asc_CCommentData();
-          data.asc_putDocumentFlag(false);
-          return data;
-        },
+        createCommentCommands(
+          api,
+          () => store.get().comments,
+          options.user,
+          () => {
+            // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
+            const data = new win.Asc.asc_CCommentData();
+            data.asc_putDocumentFlag(false);
+            return data;
+          },
+        ),
       ),
     };
   },

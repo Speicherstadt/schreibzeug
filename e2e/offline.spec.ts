@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { type Browser, expect, type Page, type Route, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type Route, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -12,6 +12,7 @@ import {
 } from "./app";
 import { E2E_ARCHIVE_NAME } from "./archive";
 import { runSql } from "./database";
+import { test } from "./test";
 
 /**
  * Ohne Netz sagt jede Aktion gleich, dass der Server nicht erreichbar ist, und nichts geht später von selbst
