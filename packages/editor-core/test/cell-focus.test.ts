@@ -116,6 +116,59 @@ describe("lockFormulaBarWhileViewing", () => {
     expect(read).toHaveBeenCalledOnce();
   });
 
+  it.each(["insertLineBreak", "insertParagraph"])("begins no entry with Enter (%s)", (inputType) => {
+    const { bar, edit } = engine();
+    const begun = vi.fn(() => edit(true));
+    bar.addEventListener("focus", begun);
+    const enter = new InputEvent("beforeinput", { cancelable: true, inputType });
+    bar.dispatchEvent(enter);
+    expect(begun).not.toHaveBeenCalled();
+    expect(enter.defaultPrevented).toBe(true);
+  });
+
+  /** Zählt, wie oft die Engine den Text des Feldes ab jetzt bekommt. */
+  const countReads = (bar: HTMLTextAreaElement) => {
+    const read = vi.fn();
+    bar.addEventListener("input", read);
+    return read;
+  };
+
+  it("hands nothing over once the entry has ended, nor to the next one", () => {
+    const { bar, restrict, edit } = engine();
+    edit(true);
+    restrict(128);
+    bar.dispatchEvent(new InputEvent("input"));
+    edit(false);
+    const read = countReads(bar);
+    restrict(0);
+    edit(true);
+    restrict(128);
+    restrict(0);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("does not hand over what the engine has read already", () => {
+    const { bar, restrict, edit } = engine();
+    edit(true);
+    bar.dispatchEvent(new InputEvent("input"));
+    const read = countReads(bar);
+    restrict(128);
+    restrict(0);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("hands over only when no restriction is left", () => {
+    const { bar, restrict, edit } = engine();
+    edit(true);
+    restrict(128);
+    bar.dispatchEvent(new InputEvent("input"));
+    const read = countReads(bar);
+    restrict(64);
+    expect(read).not.toHaveBeenCalled();
+    restrict(0);
+    expect(read).toHaveBeenCalledOnce();
+  });
+
   it("takes no focus when the connection is back and the focus is elsewhere", () => {
     const { bar, restrict } = engine();
     const sheet = document.body.appendChild(document.createElement("textarea"));

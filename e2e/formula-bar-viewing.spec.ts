@@ -206,3 +206,25 @@ test("once the connection is back, typing replaces what is selected in the formu
   await goTo(page, "A1");
   await expect(formulaBar(page)).toHaveValue("Ware");
 });
+
+for (const isSelected of [false, true]) {
+  const what = isSelected ? "with its text selected" : "with only the caret in it";
+  test(`once the connection is back, Enter in the formula bar ${what} leaves the cell as it is`, async ({
+    page,
+  }, testInfo) => {
+    const connection = await cuttableConnection(page);
+    await openPreise(page, testInfo);
+    await goTo(page, "A1");
+    await connection.cut();
+    await formulaBar(page).click();
+    if (isSelected) await formulaBar(page).selectText();
+    await connection.restore();
+    await expect(formulaBar(page)).toBeEditable();
+    await page.keyboard.press("Enter");
+    // Eine andere Zelle: Was bis dahin offen ist, übernimmt die Engine.
+    await goTo(page, "J30");
+    await expect(formulaBar(page)).toHaveValue("");
+    await goTo(page, "A1");
+    await expect(formulaBar(page)).toHaveValue("Artikel");
+  });
+}
