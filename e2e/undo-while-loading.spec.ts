@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   createFile,
@@ -13,6 +13,7 @@ import {
   upload,
 } from "./app";
 import { partXml } from "./docx";
+import { test } from "./test";
 
 type Content = { GetText(options: object): string };
 type LogicDocument = {

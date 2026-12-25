@@ -469,6 +469,13 @@ export interface FontLoader {
   fontFiles: Array<{ Id: string; Status: number }>;
 }
 
+/** common/text_input2.js: das Eingabefeld der Engine (pdf-keyboard.ts). */
+export interface InputContext {
+  /** Übernimmt das Wort, das die Tastatur noch nicht bestätigt hat, sonst ohne Wirkung. */
+  apiCompositeEnd(): void;
+  setReadOnlyWrapper(readOnly: boolean): void;
+}
+
 /** The window of an engine frame after sdkjs has loaded (engine/frame/editor/<kind>/main). */
 export interface EngineWindow extends Window {
   /** The socket.io client sdkjs connects with, if set (common/editorscommon.js getSocketIO). */
@@ -499,7 +506,6 @@ export interface EngineWindow extends Window {
     CollaborativeEditing?: ForeignCursors & CollaborativeUndo;
     /** Der Verlauf des Dokuments; im PDF wechselt er mit dem Feld, in dem jemand schreibt. */
     History: SendingHistory;
-    g_inputContext?: TextInput | null;
     align_Right: number;
     align_Left: number;
     align_Center: number;
@@ -531,6 +537,8 @@ export interface EngineWindow extends Window {
      * while it runs, also after Strg+Alt+Z, which the engine handles itself.
      */
     EditorActionSpeaker?: { isLanched: boolean };
+    /** Erst da, wenn die Engine ihr Eingabefeld angelegt hat. */
+    g_inputContext?: (TextInput & InputContext) | null;
   };
 }
 
