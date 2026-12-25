@@ -189,6 +189,15 @@ describe("spreadsheet context menu and print", () => {
       });
     });
 
+    it("stays at a chosen object beside the frozen columns", () => {
+      // 420 Pixel neben der Ecke, 300 gerollt: 170 im Gitter, neben den 90 fixierten Pixeln.
+      expect(menuAt(170, 200, 0, 0, { frozenWidth: 90, scrolledX: 300 })).toEqual({
+        x: 175,
+        y: 207,
+        area: "body",
+      });
+    });
+
     it("stays at a chosen object below the frozen rows", () => {
       // 420 Pixel unter der Ecke, 300 gerollt: 160 im Gitter, unter den 80 fixierten Pixeln.
       expect(menuAt(100, 160, 0, 0, { frozenHeight: 80 })).toEqual({ x: 105, y: 167, area: "body" });
