@@ -32,9 +32,9 @@ typing (`isTyping`), this person's editor does not save on its own; it saves onc
 left. “Save” and Ctrl+S save at once and end the typing; a word that an input method has not confirmed yet is
 taken over first (`finishWordBeforeSave` in `src/pdf-keyboard.ts`). With two people, the engine does not
 take over a word from an input method, confirmed or not, when a form field is left; `keepComposedWord` has
-it entered like typed text, as with one person. While the engine waits for the relay, or writes into the
-document's history after the undo of a note, the word stays as it is, without the check of the field's
-length. A check box, button or
+it entered like typed text, as with one person. While the engine waits for the relay, or when
+someone joins in the middle of the word after the undo of a note, the word stays as it is, without the
+check of the field's length. A check box, button or
 list is taken over on the click and does not hold the save back. “File → Download” downloads this PDF;
 “Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
