@@ -10,7 +10,10 @@ const FONT_ATTEMPTS = 3;
 /** common/Drawings/Externals.js CFontFileLoader: aufgegeben, die Engine wartet nicht mehr darauf. */
 const GIVEN_UP = 1;
 
-/** Unser „Arial“: lädt die Engine außer im PDF-Editor für jede Datei (common/GlobalLoaders.js LoadDocumentFonts). */
+/**
+ * Unser „Arial“: Ohne diese Schrift öffnet kein Editor (common/GlobalLoaders.js LoadDocumentFonts,
+ * cell/model/Workbook.js _generateFontMap, pdf/src/document.js checkDefaultFonts).
+ */
 const STAND_IN = "Liberation Sans";
 
 /** common/errorCodes.js `c_oAscError.Level.Critical`: the document cannot be used. */
