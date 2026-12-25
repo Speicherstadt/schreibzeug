@@ -1,0 +1,142 @@
+import { join } from "node:path";
+import { expect, type Page, type TestInfo } from "@playwright/test";
+import {
+  collectErrors,
+  insertImageFromMenu,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedXml,
+  upload,
+} from "./app";
+import { allowClipboard, copyHtml, copyPicture } from "./pasted-pictures";
+import { solidPng } from "./png";
+import { test } from "./test";
+
+/** Text aus einer Eingabemethode oder der Zwischenablage, während ein Bild ausgewählt ist (word-picture.ts, #535). */
+
+const frame = (page: Page) => page.getByTestId("engine-frame");
+const SECOND = "Zweiter Absatz mit kursivem Text.";
+
+type WordWindow = {
+  editor: {
+    WordControl: {
+      m_oLogicDocument: {
+        Content: unknown[];
+        DrawingObjects: { selectedObjects: unknown[] };
+        GetAllDrawingObjects(): unknown[];
+      };
+    };
+  };
+};
+/** Was die Engine gerade hat: ausgewählte Bilder, alle Bilder, Absätze. */
+const engineCounts = (page: Page) =>
+  frame(page)
+    .contentFrame()
+    .locator("body")
+    .evaluate(() => {
+      const document = (window as unknown as WordWindow).editor.WordControl.m_oLogicDocument;
+      return {
+        selected: document.DrawingObjects.selectedObjects.length,
+        pictures: document.GetAllDrawingObjects().length,
+        paragraphs: document.Content.length,
+      };
+    });
+const selectedPictures = async (page: Page) => (await engineCounts(page)).selected;
+
+/** hello.docx, am Ende des ersten Absatzes ein Bild, das nach dem Einfügen ausgewählt ist. */
+const openWithPicture = async (page: Page, testInfo: TestInfo): Promise<string> => {
+  await allowClipboard(page.context());
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
+  await openDocument(page, "hello.docx", collectErrors(page));
+  await frame(page).click({ position: { x: 640, y: 210 } });
+  await insertImageFromMenu(page, solidPng(80, 40, [20, 90, 200]));
+  await expect.poll(() => selectedPictures(page)).toBe(1);
+  return openFileId(page);
+};
+
+/** Die Absätze der gespeicherten Datei, ein Bild als [Bild]. */
+const storedParagraphs = async (page: Page, fileId: string): Promise<string[]> => {
+  await save(page);
+  return (await storedXml(page, fileId))
+    .replace(/<w:drawing>.*?<\/w:drawing>/gs, "[Bild]")
+    .split("</w:p>")
+    .slice(0, -1)
+    .map((paragraph) => paragraph.replace(/<[^>]+>/g, ""));
+};
+
+/** Ein Wort einer Eingabemethode; mit `from` setzt es sich erst aus etwas anderem zusammen, wie bei ´ und e. */
+const compose = async (page: Page, from: string, text: string) => {
+  const input = await page.context().newCDPSession(page);
+  await input.send("Input.imeSetComposition", {
+    text: from,
+    selectionStart: from.length,
+    selectionEnd: from.length,
+  });
+  await input.send("Input.insertText", { text });
+};
+
+const paste = async (page: Page, copy: () => Promise<unknown>) => {
+  await page.bringToFront();
+  await copy();
+  await page.keyboard.press("Control+v");
+};
+const copyText = (page: Page, text: string) =>
+  page.evaluate((value) => navigator.clipboard.writeText(value), text);
+
+for (const [name, write] of [
+  ["a word of an input method", (page: Page) => compose(page, "ni", "neu")],
+  ["a letter of a dead key", (page: Page) => compose(page, "´", "é")],
+  ["text pasted", (page: Page) => paste(page, () => copyText(page, "neu"))],
+] as const)
+  test(`${name} after inserting a picture comes behind it, and so does what follows`, async ({
+    page,
+  }, testInfo) => {
+    const fileId = await openWithPicture(page, testInfo);
+    await write(page);
+    await expect.poll(() => selectedPictures(page)).toBe(0);
+    await page.keyboard.type("XY");
+    const text = name.includes("dead key") ? "é" : "neu";
+    expect(await storedParagraphs(page, fileId)).toEqual([`Hallo Schreibzeug[Bild]${text}XY`, SECOND]);
+  });
+
+test("a paragraph pasted leaves the picture where it is, and what follows comes after it", async ({
+  page,
+}, testInfo) => {
+  const fileId = await openWithPicture(page, testInfo);
+  await paste(page, () => copyHtml(page, "<p><b>neu</b></p>"));
+  await expect.poll(async () => (await engineCounts(page)).paragraphs).toBe(3);
+  await page.keyboard.type("XY");
+  expect(await storedParagraphs(page, fileId)).toEqual(["Hallo Schreibzeug[Bild]neu", "XY", SECOND]);
+});
+
+test("a picture pasted stands beside the one selected and is selected itself", async ({ page }, testInfo) => {
+  const fileId = await openWithPicture(page, testInfo);
+  await paste(page, () => copyPicture(page));
+  await expect.poll(async () => (await engineCounts(page)).pictures).toBe(2);
+  await expect.poll(() => selectedPictures(page)).toBe(1);
+  await page.keyboard.type("XY");
+  expect(await storedParagraphs(page, fileId)).toEqual(["Hallo Schreibzeug[Bild][Bild]XY", SECOND]);
+});
+
+test("a word of an input method on a picture clicked comes behind it", async ({ page }, testInfo) => {
+  const fileId = await openWithPicture(page, testInfo);
+  await page.keyboard.press("Control+End");
+  await expect.poll(() => selectedPictures(page)).toBe(0);
+  await frame(page).click({ position: { x: 400, y: 218 } });
+  await expect.poll(() => selectedPictures(page)).toBe(1);
+  await compose(page, "ni", "neu");
+  expect(await storedParagraphs(page, fileId)).toEqual(["Hallo Schreibzeug[Bild]neu", SECOND]);
+});
+
+test("undo takes back only the text", async ({ page }, testInfo) => {
+  const fileId = await openWithPicture(page, testInfo);
+  await compose(page, "ni", "neu");
+  await page.keyboard.press("Control+z");
+  expect(await storedParagraphs(page, fileId)).toEqual(["Hallo Schreibzeug[Bild]", SECOND]);
+  await paste(page, () => copyText(page, "neu"));
+  await page.keyboard.press("Control+z");
+  expect(await storedParagraphs(page, fileId)).toEqual(["Hallo Schreibzeug[Bild]", SECOND]);
+});
