@@ -11,6 +11,7 @@ import type {
   ViewApi,
 } from "./engine-types";
 import type { PdfAnnotationInfo, PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
+import type { FittingZoom, ResizeApi } from "./pdf-zoom";
 
 /**
  * The part of the PDF editor's API that Schreibzeug uses, typed by hand like engine-types.ts. The
@@ -73,6 +74,8 @@ export interface PdfViewer {
   /** The part of the page in view, as fractions of its width and height. */
   getViewingRect(page: number): { x: number; y: number; r: number; b: number };
   file: PdfFile;
+  /** Die Vorschau der Seiten (pdf/src/thumbnails.js); `isInFocus`, wenn Tasten dort gelten. */
+  thumbnails?: { isInFocus: boolean };
   /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
   IsOpenAnnotsInProgress: boolean;
 }
@@ -98,16 +101,18 @@ export interface PdfHistory {
   /** Dazwischen hält er nichts fest. */
   TurnOff(): void;
   TurnOn(): void;
+  /** Wie oft er gerade abgeschaltet ist; er hält nur etwas fest, solange das 0 ist. */
+  TurnOffHistory: number;
 }
 
 /** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
 export interface PdfSelection {
   /**
    * `IsForm` haben Felder, Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
-   * drawings/drawingPrototype.js); `transform` ist die Lage auf der Seite, nicht jedes Objekt hat eine
-   * (pdf-selection.ts).
+   * drawings/drawingPrototype.js), `IsTextMarkup` nur Anmerkungen; `transform` ist die Lage auf der Seite,
+   * nicht jedes Objekt hat eine (pdf-selection.ts).
    */
-  selectedObjects: Array<{ IsForm(): boolean; transform?: object }>;
+  selectedObjects: Array<{ IsForm(): boolean; IsTextMarkup?(): boolean; transform?: object }>;
   /** Der Rahmen um die Auswahl; mit `true` auch, während in einem Objekt getippt wird. */
   getSelectedObjectsBounds: (inText?: boolean) => object | null;
 }
@@ -140,11 +145,13 @@ export interface PdfDocument {
   GetController(): PdfSelection;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
-   * es ausgefüllt wird (pdf/src/forms/base/base.js).
+   * es ausgefüllt wird (pdf/src/forms/base/base.js). `IsPassword` haben nur Textfelder
+   * (pdf/src/forms/text.js).
    */
   activeForm: {
     IsInForm(): boolean;
     GetType(): number;
+    IsPassword?(): boolean;
     /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
     IsNeedCommit(): boolean;
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
@@ -155,7 +162,9 @@ export interface PdfDocument {
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
-  mouseDownAnnot: { IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  mouseDownAnnot: { IsTextMarkup(): boolean; IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  /** Was im offenen Feld markiert ist, sonst auf den Seiten (pdf/src/document.js); `false`: auch mehrzeilig. */
+  GetSelectedText(clearText: false, options: Record<string, never>): string | undefined;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
   GetAnnotById(id: string): object | undefined;
   AddAnnotByProps(props: Record<string, unknown>): PdfAnnotation;
@@ -174,7 +183,7 @@ export interface PdfDocument {
 }
 
 /** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
-export interface PdfRenderer {
+export interface PdfRenderer extends FittingZoom {
   /** The changes since the file was opened, as x2t reads them ("%PDF" + changes), or null. */
   Save(): Uint8Array | null;
   /** What waits until the text of all pages is read (findText, unshowTextMessage); null when nothing does. */
@@ -183,7 +192,15 @@ export interface PdfRenderer {
   CurrentSearchNavi: object | null;
 }
 
+/** Worin die Engine das Kopierte sammelt, je Format (common/clipboard_base.js `pushData`). */
+export type EngineClipboard = { pushData(format: number, data: string): void };
+
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi, FindApi {
+  /** Legt das Ausgewählte in diesen Formaten (`c_oAscClipboardDataFormat`) in die Zwischenablage. */
+  asc_CheckCopy(clipboard: EngineClipboard, formats: number): void;
+  /** Löscht das Ausgewählte, nachdem es kopiert ist. */
+  asc_SelectionCut(): void;
+  WordControl: ResizeApi["WordControl"];
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;
   /** common/apiBase.js: marks all matches, or takes the marks away. */
@@ -257,11 +274,15 @@ export type PdfShortcut =
 
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
-  /** common/editorscommon.js CreateGUID: the name of a new annotation. */
   AscCommon: EngineWindow["AscCommon"] & {
+    /** common/apiCommon.js: the name of a new annotation. */
     CreateGUID(): string;
     /** Der Verlauf, in den die Engine gerade schreibt: der des Dokuments oder der des offenen Felds. */
     History: PdfHistory;
+    /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
+    g_oTableId: { m_bTurnOff: boolean };
+    /** common/clipboard_base.js */
+    c_oAscClipboardDataFormat: { Text: number };
   };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;

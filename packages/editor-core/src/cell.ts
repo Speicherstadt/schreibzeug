@@ -14,6 +14,7 @@ import {
 } from "./cell-data";
 import { FORMULA_INPUT_ID, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
 import { readCellFormat } from "./cell-format";
+import { createLockCells, type LockCells } from "./cell-lock";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
 import { createRuleCommands, type RuleCommands } from "./cell-rules";
 import { initialSheetState, reduceSheetState, type SheetEvent, type SheetState } from "./cell-state";
@@ -66,6 +67,7 @@ export type SheetEditor = OpenedDocument<SheetState> & {
   onContextMenu: (listener: ContextMenuListener) => () => void;
   /** A click on a column's filter button: show its values (cell-data.ts). */
   onFilter: (listener: (request: FilterRequest) => void) => () => void;
+  lockCells: LockCells;
 };
 
 /** German regional format: decimal comma, "." between thousands, ";" between function arguments. */
@@ -153,6 +155,7 @@ const cellBinding: EditorBinding<
     | "search"
     | "onContextMenu"
     | "onFilter"
+    | "lockCells"
   >
 > = {
   format: EDITOR_FORMAT.cell,
@@ -228,10 +231,11 @@ const cellBinding: EditorBinding<
       if (request) contextMenu.emit(request);
     });
     return {
-      view: createCellViewCommands(api),
+      view: createCellViewCommands(api, win),
       search: createCellSearchCommands(api, win, () =>
         dispatch({ type: "searchCurrent", current: -1, total: 0 }),
       ),
+      lockCells: createLockCells(api),
       onContextMenu: contextMenu.add,
       onFilter: filter.add,
       charts: createChartCommands(api, win.Asc),

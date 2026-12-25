@@ -1,4 +1,4 @@
-export { relateComments } from "./comment-parts";
+export { repairComments } from "./comment-parts";
 export { blankDocx, type DocxExtras, docx, paragraphXml, type Run } from "./docx";
 export { blocksOf, type DocxBlock, type DocxContent, docxContent, headingStyles } from "./docx-text";
 export { type Filled, fillPlaceholders, placeholdersOf } from "./fill";
