@@ -63,7 +63,12 @@ const openEditor = async (save: () => Promise<boolean>) => {
       store.set(pastingIs(false));
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-  return { host, goTo, finishPasting };
+  const fail = () =>
+    act(async () => {
+      store.set((state) => ({ ...state, document: { ...state.document, failed: true } }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  return { host, goTo, finishPasting, fail };
 };
 
 it("leaves only once the pasted content is in the document and stored", async () => {
@@ -84,6 +89,21 @@ it("stays when it could not be stored, and lets go the next time", async () => {
   expect(host.textContent).toBe("Editor");
   await goTo("/folder");
   expect(host.textContent).toBe("Ordner");
+});
+
+it("leaves at once when the engine has failed, and as soon as it fails while someone waits", async () => {
+  const save = vi.fn(async () => false);
+  const failed = await openEditor(save);
+  await failed.fail();
+  await failed.goTo("/folder");
+  expect(failed.host.textContent).toBe("Ordner");
+
+  const waiting = await openEditor(save);
+  await waiting.goTo("/folder");
+  expect(waiting.host.textContent).toBe("Editor");
+  await waiting.fail();
+  expect(waiting.host.textContent).toBe("Ordner");
+  expect(save).not.toHaveBeenCalled();
 });
 
 it("does not hold up someone whose session has ended", async () => {
