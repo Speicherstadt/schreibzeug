@@ -42,9 +42,23 @@ export const certificateAsn1 = ({ tbsCertificate, signature }: forge.pki.Certifi
   return sequence(tbsCertificate, algorithm, bits(signature));
 };
 
+/** Welche Elemente ein Knoten enthält: der Typ (X.690 8.1.2), ein Kontext-Tag in Klammern. */
+const shapeOf = (node: Asn1): string =>
+  Array.isArray(node.value)
+    ? node.value.map((one) => (isTagged(one, one.type) ? `[${one.type}]` : one.type)).join(" ")
+    : "";
+
+/**
+ * Ob das ein Zertifikat ist (RFC 5280, 4.1): signierter Teil, Verfahren, Signatur, und im signierten Teil auf
+ * die Nummer fünf SEQUENCE. Etwas anderes unter den Zertifikaten macht die ganze Signatur unlesbar.
+ */
+const isCertificate = (node: Asn1): boolean =>
+  shapeOf(node) === "16 16 3" && /^(\[0\] )?2( 16){5}( \[[1-3]\])*$/.test(shapeOf(child(node, 0)));
+
 /**
  * Ein Zertifikat der Datei. node-forge verwirft, was eine Stelle mit EC-Schlüssel signiert hat, weil es dabei
- * den Hash dazu bilden will; ohne ihn liest es das Zertifikat. Null, wenn dessen eigener Schlüssel kein RSA ist.
+ * den Hash dazu bilden will; ohne ihn liest es das Zertifikat. Null, wenn es das auch dann nicht kann, etwa
+ * weil der Schlüssel darin kein RSA ist.
  */
 const readCertificate = ({ cert, asn1 }: forge.pkcs12.Bag): forge.pki.Certificate | null => {
   if (cert) return cert;
@@ -89,7 +103,7 @@ const identityOf = (p12: Uint8Array, password: string): SigningIdentity => {
   return {
     key,
     certificate,
-    chain: certificates.filter((one) => one !== own).map(({ asn1 }) => asn1),
+    chain: certificates.flatMap((one) => (one !== own && isCertificate(one.asn1) ? [one.asn1] : [])),
     name: commonName(certificate),
   };
 };
