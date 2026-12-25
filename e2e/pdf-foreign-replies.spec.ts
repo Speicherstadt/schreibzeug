@@ -231,6 +231,40 @@ for (const { on, answered } of [
     expect(problems()).toEqual([]);
   });
 
+/** Wo diese Anmerkung in der gespeicherten Datei steht: links, unten, rechts, oben. */
+const storedPlace = async (page: Page, fileId: string, text: string) => {
+  const pdf = await PDFDocument.load(await storedDocx(page, fileId));
+  const annots = pdf.getPage(0).node.Annots()?.asArray() ?? [];
+  const dict = annots
+    .map((ref) => pdf.context.lookup(ref, PDFDict))
+    .find((entry) => (entry.lookup(PDFName.of("Contents")) as PDFString | undefined)?.decodeText() === text);
+  const { x, y, width, height } = dict?.lookup(PDFName.of("Rect"), PDFArray).asRectangle() ?? {};
+  return [x, y, Number(x) + Number(width), Number(y) + Number(height)].map((side) =>
+    Math.round(Number(side)),
+  );
+};
+
+// Immer aus der Datei gelesen, anders als nach „Speichern“ und neuem Öffnen (pdf-answers.spec.ts): Schickt
+// die Engine ihre Änderungen erst nach dem Speichern, spielt das Relay sie dem Nächsten vor.
+for (const { on, answered } of [
+  { on: "a note", answered: { Subtype: "Text", Contents: PDFString.of("Frage") } },
+  { on: "a marker", answered: { ...MARKED, ...COMMENT } },
+  { on: "a text box", answered: TEXT_BOX },
+])
+  test(`keeps the replies to ${on} at their own place when the comment is resolved`, async ({
+    page,
+  }, testInfo) => {
+    const pdf = await pdfWithReply({ ...answered, ...DATES }, DATES);
+    const { problems, fileId } = await openForeign(page, testInfo, pdf);
+    const card = cards(page).filter({ hasText: "Antwort von Carl" });
+    await card.getByRole("button", { name: "Als erledigt markieren", exact: true }).click();
+    await expect(card).toHaveAttribute("data-resolved", "true");
+    await save(page);
+    expect(await storedPlace(page, fileId, "Antwort von Carl")).toEqual([400, 700, 420, 720]);
+    expect(await storedPlace(page, fileId, "Noch eine")).toEqual([400, 680, 420, 700]);
+    expect(problems()).toEqual([]);
+  });
+
 const CAPTIONED_LINE = {
   Subtype: "Line",
   Rect: [72, 600, 240, 720],
