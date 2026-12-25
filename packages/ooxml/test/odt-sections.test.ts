@@ -84,6 +84,12 @@ describe("withSectionHeaders", () => {
     expect(headers(header, header).sections).toEqual([header, header]);
   });
 
+  it("keeps the headers of every section when only one has a footer", () => {
+    const header = section('<w:headerReference w:type="default" r:id="r3"/>');
+    const off = header.replace("</w:sectPr>", `${OFF}</w:sectPr>`);
+    expect(headers(section(refs), header, header).sections).toEqual([section(refs + OFF), off, off]);
+  });
+
   // Er bekäme einen Seitenumbruch.
   it("leaves a continuous section without headers of its own alone", () => {
     const joined = section('<w:type w:val="continuous"/>');
@@ -115,6 +121,14 @@ describe("withoutEmptyFirstPages", () => {
     expect(cleaned(pages(first, first, first), [false, false])).toBe(pages());
     expect(cleaned(pages(first, first, first), [true, false])).toBe(pages("", first, ""));
     expect(cleaned(pages(first, first, first), [false, true])).toBe(pages(first, "", first));
+  });
+
+  // So schreibt x2t einen Abschnitt ohne Kopf- und Fußzeile.
+  it("counts a page style without content as a section", () => {
+    const empty = '<style:master-page style:name="MasterPage3"/>';
+    const pages = (last: string) =>
+      page("Standard", "") + page("MasterPage2", first) + empty + page("MasterPage4", last);
+    expect(cleaned(pages(first), [true, false, false])).toBe(pages(""));
   });
 
   it("refuses to guess when page styles and sections do not match", () => {
