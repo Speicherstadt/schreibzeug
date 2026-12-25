@@ -40,6 +40,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **Light and dark theme**: checkboxes, radio buttons, date fields, lists and scrollbars follow it,
   and inside Kontext so does the formula bar of a sheet (not in Safari, where it still follows the
   device); errors have one red that stays readable in both.
+- **Two comments on one cell**: when two people comment on the same cell of a sheet at the same moment, the
+  second comment becomes a reply to the first, and both texts are in the file; before, one was lost when
+  saving. Files that already have two comments on a cell stay as they are.
 - **Saving a sheet with an open cell**: "Speichern", Ctrl+S and downloading take along what is typed in a
   cell not left yet, and typing goes on in it. If the cell cannot take the text yet, such as a formula just
   begun, it counts as unsaved and the browser asks before the tab closes. An open cell no longer makes a new
