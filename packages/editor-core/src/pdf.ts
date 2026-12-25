@@ -16,13 +16,7 @@ import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
-import {
-  finishWordBeforeSave,
-  finishWordOnTouch,
-  keepComposedWord,
-  openKeyboardInFields,
-  takeInputOutOfCanvas,
-} from "./pdf-keyboard";
+import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { newNoteEntry, prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
 import { readForeignReplies } from "./pdf-replies";
@@ -372,8 +366,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     followClicks(api.getPDFDoc());
     guardCopy(win, api);
     keepPagesVisible(api.getDocumentRenderer());
-    finishWordBeforeSave(win, api.getDocumentRenderer());
-    keepComposedWord(api);
+    keepWords(win, api);
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();

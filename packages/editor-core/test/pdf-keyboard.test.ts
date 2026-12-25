@@ -134,34 +134,53 @@ describe("finishWordBeforeSave", () => {
 });
 
 describe("keepComposedWord", () => {
-  const composing = (activeForm: object | null) => {
+  /** Beendet ein Wort, wie die Engine zu zweit: Ohne Hilfe schreibt sie es nicht noch einmal. */
+  const endWord = ({
+    isOpen = true,
+    isWaiting = false,
+    isComposing = true,
+    word = "Anna",
+    steps = 1,
+  } = {}) => {
+    const calls: string[] = [];
+    const activeForm = {
+      IsInForm: () => isOpen,
+      SetNeedCommit: (isNeeded: boolean) => calls.push(`SetNeedCommit ${isNeeded}`),
+    };
     const api = {
-      hasEnded: false,
+      compositeInput: isComposing
+        ? { startPoint: 0, canSquashChanges: () => false, getMaxPos: () => word.length }
+        : null,
       End_CompositeInput() {
-        this.hasEnded = true;
+        calls.push(this.compositeInput?.canSquashChanges() ? "end with EnterText" : "end");
       },
-      getPDFDoc: () => ({ activeForm }),
+      getPDFDoc: () => ({
+        activeForm,
+        LocalHistory: { Index: steps - 1 },
+        CollaborativeEditing: { Get_GlobalLock: () => isWaiting },
+      }),
     };
     keepComposedWord(api as never);
     api.End_CompositeInput();
-    return api;
-  };
-  const field = (isOpen: boolean) => {
-    const calls: boolean[] = [];
-    return { calls, IsInForm: () => isOpen, SetNeedCommit: (isNeeded: boolean) => calls.push(isNeeded) };
+    return calls;
   };
 
-  it("marks the word in an open form field to be taken over when leaving it", () => {
-    const open = field(true);
-    expect(composing(open).hasEnded).toBe(true);
-    expect(open.calls).toEqual([true]);
+  it("has the engine enter the word in an open form field like typed text", () => {
+    expect(endWord()).toEqual(["end with EnterText"]);
   });
 
-  it("only ends the input outside a form field", () => {
-    const left = field(false);
-    expect(composing(left).hasEnded).toBe(true);
-    expect(left.calls).toEqual([]);
-    expect(composing(null).hasEnded).toBe(true);
+  it("keeps the word as it stands while the engine waits for the relay", () => {
+    expect(endWord({ isWaiting: true })).toEqual(["end", "SetNeedCommit true"]);
+  });
+
+  it("has nothing to keep from a cancelled word", () => {
+    expect(endWord({ isWaiting: true, word: "" })).toEqual(["end"]);
+  });
+
+  it("only ends the input outside a form field, without a word, or once its steps are gone", () => {
+    expect(endWord({ isOpen: false })).toEqual(["end"]);
+    expect(endWord({ isComposing: false })).toEqual(["end"]);
+    expect(endWord({ steps: 0 })).toEqual(["end"]);
   });
 });
 

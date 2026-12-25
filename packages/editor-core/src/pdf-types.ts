@@ -113,6 +113,8 @@ export interface PdfFile {
 
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
 export interface PdfHistory {
+  /** Der letzte Schritt, der noch gilt; -1 ohne einen. */
+  Index: number;
   Can_Undo(): boolean;
   Clear_Redo(): void;
   /** Dazwischen hält er nichts fest. */
@@ -242,6 +244,8 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   getDocumentRenderer(): PdfRenderer;
   /** Beendet die Eingabe eines Worts mit einer Eingabemethode oder Bildschirmtastatur (pdf/api.js). */
   End_CompositeInput(): void;
+  /** Die laufende Eingabe; `canSquashChanges`: ob sie das Wort am Ende noch einmal mit `EnterText` schreibt. */
+  compositeInput?: { startPoint: number; canSquashChanges(): boolean; getMaxPos(): number } | null;
   getCountPages(): number;
   getCurrentPage(): number;
   goToPage(page: number): void;

@@ -64,19 +64,36 @@ export const finishWordBeforeSave = (
 };
 
 /**
- * Zu zweit bleibt ein mit einer Eingabemethode geschriebenes Wort im Formularfeld (#339). Allein schreibt
- * die Engine es am Ende noch einmal mit `EnterText`, und das merkt vor, dass der Wert beim Verlassen des
- * Felds zu übernehmen ist (pdf/src/forms/text.js, combobox.js). Zu zweit lässt sie das aus
- * (pdf/src/document.js CPDFCompositeInput.end, canSquashChanges): Das Wort steht dann nur im offenen Feld
- * und fehlt in der Datei und bei den anderen.
+ * Zu zweit gilt für ein mit einer Eingabemethode geschriebenes Wort im Formularfeld dasselbe wie allein
+ * (#339). Allein nimmt die Engine es am Ende zurück und schreibt es mit `EnterText` neu; das achtet auf
+ * die Höchstlänge und merkt vor, dass der Wert beim Verlassen des Felds zu übernehmen ist
+ * (pdf/src/forms/text.js, combobox.js). Zu zweit lässt sie das aus (pdf/src/document.js
+ * CPDFCompositeInput.end, canSquashChanges): Das Wort stünde nur im offenen Feld und fehlte in der Datei
+ * und bei den anderen. Ein offenes Feld hat aber seinen eigenen Verlauf (`LocalHistory`), der nicht zu den
+ * anderen geht; darin darf sie auch zu zweit zurückgehen.
  */
-export const keepComposedWord = (api: Pick<PdfEngineApi, "End_CompositeInput" | "getPDFDoc">): void => {
+export const keepComposedWord = (
+  api: Pick<PdfEngineApi, "End_CompositeInput" | "compositeInput" | "getPDFDoc">,
+): void => {
   const end = api.End_CompositeInput;
   api.End_CompositeInput = () => {
+    const { compositeInput: input } = api;
+    const { activeForm, CollaborativeEditing, LocalHistory } = api.getPDFDoc();
+    if (!input || !activeForm?.IsInForm()) return end.call(api);
+    // Bis das Relay antwortet, verwürfe die Engine das neue `EnterText` (document.js IsSelectionLocked);
+    // dann bleibt das Wort, wie es dasteht, und ist nur vorzumerken. Abgebrochen gibt es keins.
+    const canEnter = !CollaborativeEditing.Get_GlobalLock();
+    const hasWord = input.getMaxPos() > 0;
+    input.canSquashChanges = () => canEnter && LocalHistory.Index >= input.startPoint;
     end.call(api);
-    const { activeForm } = api.getPDFDoc();
-    if (activeForm?.IsInForm()) activeForm.SetNeedCommit(true);
+    if (!canEnter && hasWord) activeForm.SetNeedCommit(true);
   };
+};
+
+/** Kein Wort einer Eingabemethode geht im PDF verloren, weder beim Speichern noch zu zweit. */
+export const keepWords = (win: Pick<KeyboardWindow, "AscCommon">, api: PdfEngineApi): void => {
+  finishWordBeforeSave(win, api.getDocumentRenderer());
+  keepComposedWord(api);
 };
 
 /**
