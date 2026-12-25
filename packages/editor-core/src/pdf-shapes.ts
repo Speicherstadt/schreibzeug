@@ -24,8 +24,7 @@ export const readShapesWithoutPoints = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): 
 /**
  * Zeichnet auch einen wolkigen Rand, in dem ein Punkt zweimal hintereinander steht. Die Engine hört dort auf;
  * ist es gleich der erste, hat sie nichts zu zeichnen und scheitert (pdf/src/annotations/circle.js
- * generateCloudyGeometry), auch an einem einzigen Punkt. Bleibt weniger als eine Strecke, zeichnet sie nichts,
- * wie sonst ohne Angabe der Stärke.
+ * generateCloudyGeometry), auch an einem einzigen Punkt. Bleibt weniger als eine Strecke, zeichnet sie nichts.
  */
 export const drawCloudsWithRepeatedPoints = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   const draw = AscPDF.generateCloudyGeometry;
