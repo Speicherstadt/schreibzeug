@@ -159,8 +159,8 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 message digest, the RSA signature over the signed attributes with the certificate the
 signature carries, and whether the ranges reach the end of the file. It reads a /ByteRange
 only the way signing programs write it (from the start of the file, ordered, within the file,
-a gap of at most 128 KB of hex), checks at most 32 signatures and calls a signature
-invalid if the gap is anything other than a hex string with only zeros after the
+a gap of at most 128 KB of hex, in the same object as the /ByteRange), checks at most 32
+signatures and calls a signature invalid if the gap is anything other than a hex string with only zeros after the
 DER signature: nothing unsigned can ride along. /Reason and /Location are read from the signed
 bytes of the signature dictionary, never from the gap; the signing time comes from the
 signed attributes. The view shows the result above the pages, with who signed, when and why;
@@ -523,7 +523,10 @@ text document and an edited PDF as PDF/A and checks the conformance in the
 XMP metadata, the output intent and that every font is embedded with a ToUnicode table.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
-open. `e2e/pdf.spec.ts` works its way through the app with
+open. `e2e/pdf-long-press.spec.ts` holds a finger on a text
+field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
+PDF stays editable, and on the tablet the next field is filled in and saved.
+`e2e/pdf.spec.ts` works its way through the app with
 `test-files/formular.pdf`: rotate a page and insert one, fill in both fields
 (typed right away, with Tab to the next), remove a page and not the last one, add a
 note and a drawing, highlight, redact a heading, sign with a
