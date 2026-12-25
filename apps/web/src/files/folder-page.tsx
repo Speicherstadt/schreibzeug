@@ -6,6 +6,7 @@ import { type RefObject, useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
+import { wasLost } from "../api/lost";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { MenuButton } from "../ui/menu";
@@ -16,7 +17,7 @@ import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
 import { PageHeader, PageMessage } from "./page";
 import { useListStatus } from "./page-status";
-import type { TableContext } from "./table-notice";
+import { shortName, type TableContext } from "./table-notice";
 import { TemplateDialog } from "./template-dialog";
 import { useUpload } from "./use-upload";
 
@@ -116,10 +117,7 @@ const useCreate = (folderId: string | null) => {
       (format: BlankFormat, name: string) => commands.createBlank(folderId, name, format),
       atOnce,
     ),
-    uploadFile: useFileMutation(
-      async (load: () => Promise<File>) => commands.upload(folderId, await load()),
-      atOnce,
-    ),
+    uploadFile: useFileMutation((file: File) => commands.upload(folderId, file), atOnce),
   };
 };
 
@@ -151,7 +149,9 @@ const CreateDialogs = ({
   const reportLate = (failure: unknown, name: string) =>
     messages.current?.announce({
       look: "error",
-      text: m.folder_page_create_failed({ name, reason: messageOf(failure) }),
+      text: wasLost(failure)
+        ? m.folder_page_create_unsure({ name: shortName(name) })
+        : m.folder_page_create_failed({ name: shortName(name), reason: messageOf(failure) }),
     });
   return (
     <>
@@ -183,7 +183,8 @@ const CreateDialogs = ({
       ))}
       <TemplateDialog
         open={creating === "template"}
-        create={(load) => settling(uploadFile.mutateAsync([load]))}
+        // Erst laden: Was dabei scheitert, ging nicht hinaus und hat sicher nichts angelegt (api/lost.ts).
+        create={(load) => settling(load().then((file) => uploadFile.mutateAsync([file])))}
         onCreated={async (fileId, isOpen) => {
           if (isOpen) await edit(fileId);
         }}

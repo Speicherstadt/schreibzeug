@@ -75,7 +75,6 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onLateFailure, onClos
             const input = event.currentTarget;
             requestAnimationFrame(() => selectBaseName(input));
           }}
-          // biome-ignore lint/a11y/noAutofocus: the dialog exists to type this name
           autoFocus
           value={name}
           onChange={(event) => {
@@ -94,7 +93,7 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onLateFailure, onClos
         <Button variant="outline" onClick={onClose}>
           {m.common_cancel()}
         </Button>
-        <Button variant="primary" type="submit" disabled={busy}>
+        <Button variant="primary" type="submit" busy={busy}>
           {confirm}
         </Button>
       </div>
