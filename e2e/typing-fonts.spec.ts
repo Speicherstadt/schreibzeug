@@ -80,19 +80,21 @@ const letterWidths = async (page: Page) => {
   });
 };
 
-test("text stays readable in a font that does not load", async ({ page }, testInfo) => {
-  await openNew(page, testInfo);
-  await page.keyboard.type("Hallo Welt");
-  await page.keyboard.press("Control+a");
-  await page.route(FONTS, (route) => route.abort());
-  const font = page.getByRole("combobox", { name: "Schriftart" });
-  await font.selectOption("DejaVu Serif");
-  await expect(font).toHaveValue("DejaVu Serif");
-  const widths = (await letterWidths(page)) ?? [];
-  expect(widths).toHaveLength(9);
-  // Sonst liegen die Buchstaben übereinander, auch im PDF: Das schmalste Zeichen hier, das l, misst fast 1 mm.
-  expect(Math.min(...widths)).toBeGreaterThan(0.5);
-});
+// „WenQuanYi Zen Hei Mono“, bei uns auch SimSun und SimHei, ist die zweite Schrift in ihrer Datei (AllFonts.js).
+for (const name of ["DejaVu Serif", "WenQuanYi Zen Hei Mono"])
+  test(`text stays readable in ${name} when it does not load`, async ({ page }, testInfo) => {
+    await openNew(page, testInfo);
+    await page.keyboard.type("Hallo Welt");
+    await page.keyboard.press("Control+a");
+    await page.route(FONTS, (route) => route.abort());
+    const font = page.getByRole("combobox", { name: "Schriftart" });
+    await font.selectOption(name);
+    await expect(font).toHaveValue(name);
+    const widths = (await letterWidths(page)) ?? [];
+    expect(widths).toHaveLength(9);
+    // Sonst liegen die Buchstaben übereinander, auch im PDF: Das schmalste Zeichen hier, das l, misst fast 1 mm.
+    expect(Math.min(...widths)).toBeGreaterThan(0.5);
+  });
 
 test("a PDF stays editable without a font that does not load", async ({ page }, testInfo) => {
   const errors = collectErrors(page);

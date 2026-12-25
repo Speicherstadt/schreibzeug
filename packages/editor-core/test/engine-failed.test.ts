@@ -102,6 +102,24 @@ describe("a font that does not load", () => {
     expect(failed).toMatchObject({ Status: 1, stream_index: 7 });
   });
 
+  it("is drawn with it as well where it is not the first font in its file", async () => {
+    const { engine } = await openWith(() => {});
+    const second = { indexR: 0, faceIndexR: 1 };
+    const loaded = { indexR: 2, faceIndexR: 1 };
+    Object.assign(engine.window.AscCommon.g_font_loader, {
+      fontFiles: [
+        { Id: "187", Status: 2, LoadingCounter: 3, stream_index: -1 },
+        { Id: "082", Status: 0, stream_index: 7 },
+        { Id: "004", Status: 0, stream_index: 8 },
+      ],
+      fontInfos: [second, { indexR: 1, faceIndexR: 0 }, loaded],
+      map_font_index: { "WenQuanYi Zen Hei Mono": 0, "Liberation Sans": 1, "Asana Math": 2 },
+    });
+    engine.api().emit("asc_onError", -26, -1);
+    expect(second.faceIndexR).toBe(0);
+    expect(loaded.faceIndexR).toBe(1);
+  });
+
   it("still blocks a document that has not opened, so that nobody types where nothing is saved", async () => {
     const { engine, opening } = startOpening(() => {});
     const fonts = [{ Id: "102", Status: 2, LoadingCounter: 3 }];
