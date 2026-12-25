@@ -456,6 +456,8 @@ test("signs a PDF with a drawn signature and offers it again next time", async (
   const { errors, fileId } = await openFormular(page, testInfo);
 
   await tool(page, "Unterschreiben").click();
+  // Hier nennt der Text keine Folgen, nur wie es geht: keine Beschreibung (DESIGN.md, „Bausteine“).
+  await expect(page.getByRole("dialog", { name: "Unterschreiben" })).toHaveAccessibleDescription("");
   const pad = page.getByTestId("signature-pad");
   const box = await pad.boundingBox();
   if (!box) throw new Error("The signature pad is not visible.");

@@ -11,7 +11,9 @@ let root: Root;
 
 const commands = { add: vi.fn(), reply: vi.fn(), setResolved: vi.fn(), remove: vi.fn(), select: vi.fn() };
 
-const showComposing = (readOnly: boolean) =>
+const onComposed = vi.fn();
+
+const showComposing = (readOnly: boolean, locked = false, request = 1) =>
   act(async () =>
     root.render(
       <CommentsPanel
@@ -19,14 +21,29 @@ const showComposing = (readOnly: boolean) =>
         active={[]}
         commands={commands}
         readOnly={readOnly}
-        locked={false}
+        locked={locked}
         composing
-        request={1}
-        onComposed={() => {}}
+        request={request}
+        onComposed={onComposed}
         onClose={() => {}}
       />,
     ),
   );
+
+const type = (field: HTMLTextAreaElement, text: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+/** Schreibt einen Kommentar in das offene Feld und schickt ihn mit dem Knopf ab. */
+const send = async (text: string) => {
+  const field = host.querySelector("textarea");
+  if (!field) throw new Error("Kein Feld für einen Kommentar.");
+  await type(field, text);
+  await act(async () => host.querySelector("form")?.requestSubmit());
+  return field;
+};
 
 /** Die Spalte nur zum Ansehen, mit den Kommentaren des gezeigten Dokuments oder Blatts. */
 const showToRead = (target: CommentTarget, comments: Comment[]) =>
@@ -48,6 +65,7 @@ const showToRead = (target: CommentTarget, comments: Comment[]) =>
   );
 
 beforeEach(() => {
+  vi.clearAllMocks();
   document.body.append(host);
   root = createRoot(host);
 });
@@ -65,6 +83,71 @@ describe("CommentsPanel", () => {
   it("has no field for a new comment for someone who may only look, even when one is asked for", async () => {
     await showComposing(true);
     expect(host.querySelectorAll("textarea")).toHaveLength(0);
+  });
+
+  it("keeps the text and says why when the engine refuses a new comment, until it takes it", async () => {
+    commands.add.mockReturnValueOnce(null).mockReturnValueOnce("comment-1");
+    await showComposing(false);
+    const field = await send("Bitte prüfen");
+    expect(field.value).toBe("Bitte prüfen");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("nicht angelegt");
+    expect(onComposed).not.toHaveBeenCalled();
+
+    await send("Bitte prüfen");
+    expect(commands.add).toHaveBeenLastCalledWith("Bitte prüfen");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(onComposed).toHaveBeenCalledOnce();
+  });
+
+  // Ein Screenreader liest role="alert" nur vor, wenn der Knoten neu ist; derselbe Text am selben Knoten bleibt stumm.
+  it("shows the message anew each time the engine refuses again", async () => {
+    commands.add.mockReturnValue(null);
+    await showComposing(false);
+    await send("Bitte prüfen");
+    const first = host.querySelector('[role="alert"]');
+    await act(async () => host.querySelector("form")?.requestSubmit());
+    const second = host.querySelector('[role="alert"]');
+    expect(commands.add).toHaveBeenCalledTimes(2);
+    expect(second).not.toBeNull();
+    expect(second).not.toBe(first);
+  });
+
+  it("takes the message away once the text changes or nothing can be sent any more", async () => {
+    commands.add.mockReturnValue(null);
+    await showComposing(false);
+    await send("Bitte prüfen");
+    await showComposing(false, true);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await showComposing(false);
+    const field = await send("Bitte prüfen");
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    await type(field, "Bitte noch einmal prüfen");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("takes the message away when a comment is asked for again, which may be for another place", async () => {
+    commands.add.mockReturnValue(null);
+    await showComposing(false);
+    const field = await send("Bitte prüfen");
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    await showComposing(false, false, 2);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(field.value).toBe("Bitte prüfen");
+  });
+
+  it("sends once while Ctrl+Enter is held, so a refusal is not read out over and over", async () => {
+    commands.add.mockReturnValue(null);
+    await showComposing(false);
+    const field = host.querySelector("textarea");
+    if (!field) throw new Error("Kein Feld für einen Kommentar.");
+    await type(field, "Bitte prüfen");
+    for (const repeat of [false, true, true])
+      await act(async () =>
+        field.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, repeat, bubbles: true }),
+        ),
+      );
+    expect(commands.add).toHaveBeenCalledOnce();
   });
 
   it("gives no advice to add a comment on an empty sheet that one may only look at", async () => {

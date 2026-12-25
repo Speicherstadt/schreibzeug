@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, type TestInfo, type WebSocketRoute } from "@playwright/test";
 import { PDFDocument, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
@@ -12,6 +12,7 @@ import {
   upload,
 } from "./app";
 import { pagePoint } from "./pdf-page";
+import { test } from "./test";
 
 /**
  * Klicks in ein PDF, die warten müssen (packages/editor-core/src/pdf-paint.ts): bis die Engine

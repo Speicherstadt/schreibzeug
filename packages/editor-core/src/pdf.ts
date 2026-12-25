@@ -13,11 +13,18 @@ import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
-import { pdfCommentEvents } from "./pdf-comments";
+import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
-import { reportOpenNotes } from "./pdf-notes";
+import {
+  addAnswersLast,
+  keepAnswerPlaces,
+  reportOpenNotes,
+  reportResolvedAnswers,
+  saveReopenedNotes,
+  shareAnswerIds,
+} from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
@@ -234,13 +241,22 @@ export const savePdf = async (
   api: PdfEngineApi,
   options: OpenOptions,
   withMedia: WithMedia,
-): Promise<Uint8Array> => {
+): Promise<Uint8Array> => copyPdf(api, options, withMedia)();
+
+/** Nimmt die Änderungen sofort auf; ins PDF schreibt sie erst der Aufruf des Ergebnisses. */
+const copyPdf = (
+  api: PdfEngineApi,
+  options: OpenOptions,
+  withMedia: WithMedia,
+): (() => Promise<Uint8Array>) => {
   const changes = api.getDocumentRenderer().Save();
-  if (!changes) return options.bytes;
-  const { applyPdfChanges } = options;
-  if (!applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
-  // The images the changes refer to go beside them into "media/", where x2t reads them.
-  return withMedia((media) => applyPdfChanges(options.bytes, changes, media));
+  return async () => {
+    if (!changes) return options.bytes;
+    const { applyPdfChanges } = options;
+    if (!applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
+    // The images the changes refer to go beside them into "media/", where x2t reads them.
+    return withMedia((media) => applyPdfChanges(options.bytes, changes, media));
+  };
 };
 
 /**
@@ -264,6 +280,13 @@ type PdfParts = Pick<
   "commands" | "signature" | "pages" | "view" | "search" | "comments" | "onContextMenu" | "typing"
 >;
 
+/** Ein neuer Eintrag eines Kommentars, mit einer Kennung, die für alle gilt (pdf-notes.ts shareAnswerIds). */
+const newEntry = (win: PdfWindow) => {
+  const data = new win.Asc.asc_CCommentDataWord(null);
+  data.asc_putUserData(win.AscCommon.CreateGUID());
+  return data;
+};
+
 /**
  * The PDF editor (pdf/api.js) on top of the shared opening flow (document.ts). It reads the PDF
  * itself, draws the page thumbnails into the host page's `thumbnails-list`, and saves by writing its
@@ -276,6 +299,11 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       silencePdfScripts(win);
       readForeignReplies(win);
       reportOpenNotes(win);
+      reportResolvedAnswers(win);
+      keepAnswerPlaces(win);
+      saveReopenedNotes(win);
+      addAnswersLast(win);
+      shareAnswerIds(win);
     }),
   initialState: initialPdfState,
   reduce: reducePdfState,
@@ -320,10 +348,10 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       ),
       typing: () => isTyping(win, api),
       comments: createCommentCommands(
-        commentsOfDocument(win, api),
+        pdfCommentApi(api, commentsOfDocument(win, api)),
         () => store.get().comments,
         options.user,
-        () => new win.Asc.asc_CCommentDataWord(null),
+        () => newEntry(win),
       ),
       onContextMenu,
     };
@@ -356,6 +384,10 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   markUnchanged: (api) => api.SetUnchangedDocument(),
   endInput: (api) => api.getPDFDoc().BlurActiveObject(),
   saveFile: savePdf,
+  copyBeforeSending: ({ win, api, options, withMedia }) => ({
+    copy: () => copyPdf(api, options, withMedia),
+    cutsTyping: () => isTyping(win, api),
+  }),
   // The PDF with the changes made, drawn anew by x2t as PDF/A with the fonts the engine drew it with.
   pdfA: async (api, options, fonts, media) => {
     if (!options.writePdfA) throw new Error("A PDF/A needs writePdfA.");
