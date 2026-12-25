@@ -319,8 +319,8 @@ const createDocInfo = (win: EngineWindow, options: OpenOptions, format: Document
 /**
  * The document as a PDF: the editor's print commands with the fonts it drew with, turned into a
  * PDF by x2t. The fonts come from the frame's own font folder, which the browser has cached.
- * An einem beschädigten Bild der geöffneten Datei bricht x2t ab. Der zweite Versuch nennt ihm keins davon: Sie
- * bleiben schwarz, aber alles andere kommt.
+ * An manchen beschädigten Bildern der geöffneten Datei bricht x2t ab. Der zweite Versuch nennt ihm keins ihrer
+ * Bilder: Sie bleiben schwarz, aber alles andere kommt.
  */
 const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   win: EngineWindow,
@@ -340,6 +340,8 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
     return withMedia(
       (media) => renderPdf(binary, commands, fonts, media, pdfa),
       async (media) => {
+        // Beim Schließen endet der Konverter und der Rahmen kommt weg; das ist kein Bild, an dem x2t abbricht.
+        if (win.closed) throw new Error("The document was closed.");
         const unnamed = draw({ getLocal: () => undefined });
         return renderPdf(unnamed.binary, unnamed.commands, fonts, media, pdfa);
       },
