@@ -46,6 +46,9 @@ export const keepEntryWhileDisconnected = (win: CellWindow, api: CellEngineApi):
       if (MODIFIERS.includes(event.key)) return;
       entry.leave = null;
       entry.key = event;
+      // Vor dem Verlassen mit Tab gleicht die Engine die Leiste ab, aber nur eine einzelne Einfügung; den Rest ersetzt
+      // sie durch den alten Text (CellEditorView.js `_syncEditors`).
+      if (event.key === "Tab" && entry.isUnread) readBar(api);
     },
     true,
   );
