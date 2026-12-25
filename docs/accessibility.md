@@ -22,14 +22,18 @@ limits that are described below.
   left and right go along the menus (and switch an open one), Enter, Space or down
   open a menu at its first item, up and down go through it, Home and End to the first
   and last, Escape back to the menu bar (`src/ui/menu-bar.tsx`, `src/ui/menu-keys.ts`).
-- **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as
-  in Word and LibreOffice; after the engine failed, the notice stands in for the toolbar
+- **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as in Word and LibreOffice, and in a
+  spreadsheet also the sheet tabs. They work in notes and text files, too; after the engine failed, the notice stands in for the toolbar
   ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was. In a window narrower than 640 px (a phone,
   or 400 % zoom) the menu bar and the toolbar are folded away: F6 then goes to the *Tools* button, which
   unfolds them. From there Tab leads to *Save*, and Shift+Tab to the buttons before it, the file name and *Back*.
   After F6, and in a context menu opened with a key, the focus ring always shows, even if the mouse was
   used before.
+- **The sheet tabs** of a spreadsheet are one Tab stop, on the sheet in view, as the
+  [ARIA tabs pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) with manual activation has it: left and right,
+  Home and End go along the tabs, Enter or Space switches to the sheet (`src/sheets/sheet-tabs.tsx`). If someone else
+  deletes the sheet whose tab has the focus, it goes to the tab of the sheet in view.
 - **After the search bar, a dialog, a menu, a new comment or a button in the header, the toolbar, the sheet
   tabs, the comments or the mail merge bar** the focus is back in the document, so typing goes on there, also
   once the comments are closed. A button or list used with the keyboard keeps the focus or gets it back,
@@ -110,7 +114,8 @@ a single violation makes it fail. Every axe check of the interface goes through 
 which waits until animations have ended. The spec also goes through the menu bar with the keyboard
 and checks that screen reader support reads out a selection in German, is remembered and responds to
 Ctrl+Alt+Z, that F6 leads out of a document and a spreadsheet and back again, and that a toolbar is
-one Tab stop. `e2e/leave-document.spec.ts` checks F6 in a narrow window and the focus ring after the mouse
+one Tab stop. `e2e/regions.spec.ts` checks F6 in notes, text files and to the sheet tabs, and the arrow keys there.
+`e2e/leave-document.spec.ts` checks F6 in a narrow window and the focus ring after the mouse
 in all four editors. The other end-to-end tests find elements the way a screen reader does, by role and
 name.
 
