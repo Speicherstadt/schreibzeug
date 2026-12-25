@@ -12,7 +12,8 @@ import type {
   ViewApi,
 } from "./engine-types";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
-import type { PdfAnnotationInfo, PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
+import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
+import type { PdfAnnotationInfo } from "./pdf-note-types";
 import type { PdfRenderer } from "./pdf-renderer-types";
 import type { ResizeApi } from "./pdf-zoom";
 
@@ -60,16 +61,6 @@ export interface EngineStroke {
   put_width(width: number): void;
   put_transparent(alpha: number): void;
   asc_putPrstDash(dash: number): void;
-}
-
-/** pdf/src/annotations/base.js and ink.js: the calls an ink signature needs (pdf-signature.ts). */
-export interface PdfAnnotation {
-  SetBorderWidth(width: number): void;
-  SetBorderStyle(style: number): void;
-  /** RGB from 0 to 1. */
-  SetBorderColor(rgb: number[]): void;
-  /** Ink only: the strokes as flat [x, y, x, y, …] in page points from the top left. */
-  SetInkPoints(paths: number[][]): void;
 }
 
 /** pdf/src/viewer.js `CHtmlPage`, as far as placing a stamp reads it. */
@@ -194,17 +185,8 @@ export interface PdfDocument {
   } | null;
   /** Die Anmerkungen aller Seiten; `GetApIdx` ist ihre Nummer in der Datei (`AP.i`), undefined bei neuen. */
   annots: Array<{ _contents?: string | null | undefined; GetApIdx(): number | undefined }>;
-  /**
-   * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
-   * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
-   * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
-   */
-  mouseDownAnnot: {
-    IsTextMarkup(): boolean;
-    IsFreeText(): boolean;
-    IsInTextBox?(): boolean;
-    GetContents(): string | undefined;
-  } | null;
+  /** Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. */
+  mouseDownAnnot: PdfClickedAnnotation | null;
   /** Meldet die Kommentare einer Anmerkung mit asc_onAddComment (pdf/src/document.js). */
   CheckComment(annotation: object): void;
   /** Was im offenen Feld markiert ist, sonst auf den Seiten (pdf/src/document.js); `false`: auch mehrzeilig. */
@@ -348,42 +330,17 @@ export interface PdfWindow extends EngineWindow {
   AscFonts: {
     FontPickerByCharacter: { getFontsByString(text: string): void; getFontBySymbol(char: number): string };
   };
-  /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
-  AscPDF: Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {
-    ANNOTATIONS_TYPES: Record<
-      "Text" | "FreeText" | "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
-      number
-    >;
-    /** pdf/src/defines.js */
-    BORDER_TYPES: { solid: number };
-    /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
-    FIELD_TYPES: { text: number; combobox: number };
-    FREE_TEXT_INTENT_TYPE: { freeText: number };
-    /** pdf/src/annotations/base.js: ein Datum der Datei („D:2026…“); null, wenn es nicht zu lesen ist. */
-    ParsePDFDate(date: string | undefined): { getTime(): number | undefined } | null;
-    /** pdf/src/annotations/text.js: der Prüfstatus einer Notiz, in der Datei selbst eine Antwort. */
-    TEXT_ANNOT_STATE_MODEL: { Marked: number; Review: number };
-    /** pdf/src/annotations/text.js: Notiz und Antwort; ohne Text meldet sie nichts. */
-    CAnnotationText: { prototype: PdfAnswer };
-    /** pdf/src/annotations/text.js: der Stand einer Notiz; „erledigt“ heißen Accepted und Completed. */
-    TEXT_ANNOT_STATE: Record<"Accepted" | "Completed" | "None" | "Unknown", number>;
-    CPDFDoc: {
-      prototype: PdfDocument & {
-        /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
-        private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): unknown;
+  AscPDF: PdfAnnotationClasses &
+    PdfActionClasses & {
+      /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
+      FIELD_TYPES: { text: number; combobox: number };
+      CPDFDoc: {
+        prototype: PdfDocument & {
+          /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
+          private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): unknown;
+        };
       };
+      /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
+      CActionRunScript?: { prototype: PdfScriptAction };
     };
-    /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
-    ReadAnnotReplyJSON(
-      answered: PdfAnswered,
-      reply: {
-        Contents?: string;
-        State?: number;
-        StateModel?: number;
-        rect?: Record<"x1" | "y1" | "x2" | "y2", number>;
-      },
-    ): void;
-    /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
-    CActionRunScript?: { prototype: PdfScriptAction };
-  } & PdfActionClasses;
 }
