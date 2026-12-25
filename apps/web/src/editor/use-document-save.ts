@@ -2,6 +2,7 @@ import {
   AUTOSAVE_DELAY,
   autosaveDelay,
   type CoreState,
+  hasUnsavedChanges,
   type OpenedDocument,
   type SavedDocument,
 } from "@schreibzeug/editor-core";
@@ -86,6 +87,7 @@ export const useDocumentSave = <S extends CoreState>(
   const saveOnce = useCallback(async (): Promise<boolean> => {
     // Read from the store, not from `state`: a save may have waited here for the one before it.
     if (!editor || editor.store.get().document.failed) return false;
+    const wasOpen = hasUnsavedChanges(editor.store.get());
     try {
       const saved = await editor.save();
       // The upload tells the relay how much of the log it holds (apps/server collab/hub.ts
@@ -99,6 +101,9 @@ export const useDocumentSave = <S extends CoreState>(
       setFailure(null);
       return true;
     } catch (error) {
+      // Ist inzwischen nichts mehr offen (siehe unten `open`), sagt auch dieser Fehler nichts mehr. War es
+      // das schon vorher nicht, hat jemand von Hand gespeichert und wartet auf die Antwort.
+      if (wasOpen && !hasUnsavedChanges(editor.store.get())) return false;
       setFailure(
         m.use_document_save_not_saved({ reason: error instanceof Error ? error.message : String(error) }),
       );
