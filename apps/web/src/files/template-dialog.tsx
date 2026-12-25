@@ -9,6 +9,7 @@ import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { useShown } from "../ui/use-shown";
 import { FileBadge } from "./file-badge";
 import {
   choiceKey,
@@ -24,11 +25,11 @@ import {
 const BUILT_IN: TemplateChoice[] = TEMPLATES.map((template) => ({ kind: "builtin", template }));
 
 /** The user's own templates: the files in "Vorlagen" at the top of their files. */
-const useOwnTemplates = (open: boolean): TemplateChoice[] => {
+const useOwnTemplates = (): TemplateChoice[] => {
   const { queries } = useFiles();
-  const top = useQuery({ ...queries.folder(null), enabled: open });
+  const top = useQuery(queries.folder(null));
   const folder = templateFolderOf(top.data?.children ?? []);
-  const inFolder = useQuery({ ...queries.folder(folder?.id ?? null), enabled: open && folder !== null });
+  const inFolder = useQuery({ ...queries.folder(folder?.id ?? null), enabled: folder !== null });
   return folder && inFolder.data ? ownTemplates(inFolder.data.children) : [];
 };
 
@@ -58,7 +59,10 @@ export type TemplateDialogProps = {
   open: boolean;
   /** Where the new file goes. */
   folderId: string | null;
-  onCreated: (fileId: string) => Promise<unknown>;
+  /** `isOpen`: ob der Dialog noch offen war, als die Datei da war; nur dann darf sie sich öffnen. */
+  onCreated: (fileId: string, isOpen: boolean) => Promise<unknown>;
+  /** Es scheiterte, als der Dialog schon zu war. */
+  onLateFailure: (failure: unknown, name: string) => void;
   onClose: () => void;
 };
 
@@ -67,24 +71,25 @@ export type TemplateDialogProps = {
  * is the template's bytes uploaded under that name, so it works the same on a server and on the
  * computer, and an own template stays as it is.
  */
-export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateDialogProps) => {
+export const TemplateDialog = (props: TemplateDialogProps) => (
+  <Dialog open={props.open} title={m.template_dialog_title()} wide onClose={props.onClose}>
+    <TemplateForm {...props} />
+  </Dialog>
+);
+
+const TemplateForm = ({ folderId, onCreated, onLateFailure, onClose }: TemplateDialogProps) => {
   const { commands } = useFiles();
-  const own = useOwnTemplates(open);
+  const own = useOwnTemplates();
   const [choice, setChoice] = useState<TemplateChoice | null>(null);
   const [name, setName] = useState("");
   const { error, fail, clear } = useInputError();
   const [busy, setBusy] = useState(false);
+  const shown = useShown();
 
   const pick = (next: TemplateChoice) => {
     setChoice(next);
     setName(choiceName(next));
     clear();
-  };
-
-  const close = () => {
-    setChoice(null);
-    clear();
-    onClose();
   };
 
   const create = async () => {
@@ -97,10 +102,12 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
       const bytes =
         choice.kind === "builtin" ? choice.template.bytes() : await commands.content(choice.node.id);
       const created = await commands.upload(folderId, new File([bytes as BlobPart], parsed.data));
-      close();
-      await onCreated(created.id);
+      const isOpen = shown.current;
+      if (isOpen) onClose();
+      await onCreated(created.id, isOpen);
     } catch (failure) {
-      fail(sendingFailed(failure));
+      if (shown.current) fail(sendingFailed(failure));
+      else onLateFailure(failure, parsed.data);
     } finally {
       setBusy(false);
     }
@@ -120,54 +127,52 @@ export const TemplateDialog = ({ open, folderId, onCreated, onClose }: TemplateD
   );
 
   return (
-    <Dialog open={open} title={m.template_dialog_title()} wide onClose={close}>
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void create();
-        }}
-      >
-        {list(m.template_dialog_templates(), BUILT_IN)}
-        <section className="flex flex-col gap-2">
-          <h3 className="m-0 text-sm font-medium">{m.template_dialog_own()}</h3>
-          {own.length > 0 ? (
-            list(m.template_dialog_own(), own)
-          ) : (
-            <p className="m-0 text-sm text-[var(--muted-foreground)]">
-              {m.template_dialog_own_hint({ folder: TEMPLATE_FOLDER })}
-            </p>
-          )}
-        </section>
-        <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium">{m.template_dialog_name()}</span>
-          <Input
-            value={name}
-            disabled={!choice}
-            onChange={(event) => {
-              setName(event.target.value);
-              clear();
-            }}
-            {...fieldProps(error, "template-name-error")}
-          />
-        </label>
-        {error && (
-          <p
-            key={error.attempt}
-            id="template-name-error"
-            role="alert"
-            className="m-0 text-sm text-[var(--danger)]"
-          >
-            {error.message}
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void create();
+      }}
+    >
+      {list(m.template_dialog_templates(), BUILT_IN)}
+      <section className="flex flex-col gap-2">
+        <h3 className="m-0 text-sm font-medium">{m.template_dialog_own()}</h3>
+        {own.length > 0 ? (
+          list(m.template_dialog_own(), own)
+        ) : (
+          <p className="m-0 text-sm text-[var(--muted-foreground)]">
+            {m.template_dialog_own_hint({ folder: TEMPLATE_FOLDER })}
           </p>
         )}
-        <div className="flex justify-end gap-2">
-          <Button onClick={close}>{m.common_cancel()}</Button>
-          <Button type="submit" variant="primary" disabled={!choice || busy}>
-            {m.template_dialog_create_open()}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
+      </section>
+      <label className="flex flex-col gap-1.5 text-sm">
+        <span className="font-medium">{m.template_dialog_name()}</span>
+        <Input
+          value={name}
+          disabled={!choice}
+          onChange={(event) => {
+            setName(event.target.value);
+            clear();
+          }}
+          {...fieldProps(error, "template-name-error")}
+        />
+      </label>
+      {error && (
+        <p
+          key={error.attempt}
+          id="template-name-error"
+          role="alert"
+          className="m-0 text-sm text-[var(--danger)]"
+        >
+          {error.message}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button onClick={onClose}>{m.common_cancel()}</Button>
+        <Button type="submit" variant="primary" disabled={!choice || busy}>
+          {m.template_dialog_create_open()}
+        </Button>
+      </div>
+    </form>
   );
 };
