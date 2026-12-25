@@ -163,3 +163,17 @@ test("a second upload during the first counts on", async ({ page }, testInfo) =>
   expect(await heard(page)).toEqual(texts);
   await expect(page.getByText(/hochgeladen …/)).toHaveCount(0);
 });
+
+test("a new account's lists say that they are empty", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  for (const [name, text] of [
+    ["Zuletzt", "Noch keine Dateien. Lade etwas hoch oder lege ein Dokument an."],
+    ["Für mich freigegeben", "Noch hat niemand etwas mit dir geteilt."],
+    ["Papierkorb", "Der Papierkorb ist leer."],
+  ] as const) {
+    await listen(page);
+    await area(page, name);
+    await expect(page.getByTestId("node-table-empty")).toHaveText(text);
+    await expect.poll(async () => (await heard(page)).filter((each) => each === text), name).toEqual([text]);
+  }
+});
