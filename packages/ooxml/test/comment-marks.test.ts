@@ -35,6 +35,20 @@ describe("prepareComments", () => {
     expect(prepared(before)).toBe(after);
   });
 
+  // LibreOffice schreibt für eine Stelle ohne markierten Text nur den Verweis.
+  it.each([
+    ["both marks", ONE + REFERENCE + TWO, ONE + START + END + REFERENCE + TWO],
+    ["the end", START + ONE + REFERENCE, START + ONE + END + REFERENCE],
+    ["the start", ONE + END + REFERENCE, ONE + START + END + REFERENCE],
+    ["the end, with the start behind the reference", REFERENCE + START + ONE, REFERENCE + START + END + ONE],
+  ])("adds %s when missing", (_, before, after) => {
+    expect(prepared(p(before))).toBe(p(after));
+  });
+
+  it("adds an end to a start between paragraphs", () => {
+    expect(prepared(START + p(ONE) + p(TWO + REFERENCE))).toBe(p(START + ONE) + p(TWO + END + REFERENCE));
+  });
+
   it("leaves the properties of a paragraph first", () => {
     const changed = "<w:pPr><w:pPrChange><w:pPr/></w:pPrChange></w:pPr>";
     for (const properties of ["<w:pPr/>", '\n <w:pPr><w:jc w:val="center"/></w:pPr>', changed])
@@ -69,6 +83,7 @@ describe("prepareComments", () => {
       p(`<w:sdt><w:sdtContent>${START}${ONE}${END}</w:sdtContent></w:sdt>`),
     ],
     ["no comments", p(ONE)],
+    ["a comment with both marks", p(START + ONE + END + REFERENCE)],
     ["no paragraph for the marks", START + END],
   ])("returns the same bytes with %s", (_, inside) => {
     const docx = pack("word/document.xml", `<w:body>${inside}</w:body>`);
@@ -112,6 +127,7 @@ describe("prepareComments", () => {
         Array.from({ length: 20_000 }, (_, id) => `<w:commentRangeEnd w:id="${id}"/>`).join("") +
         p(ONE),
     ],
+    ["references without marks", p(REFERENCE.repeat(20_000))],
     ["tags that do not end", "<w:p ".repeat(80_000)],
     ["quotes that do not end", '<w:p a="'.repeat(80_000)],
   ])("takes many %s without delay", (_, inside) => {
