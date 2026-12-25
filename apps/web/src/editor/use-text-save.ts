@@ -6,7 +6,7 @@ import {
   type TextForm,
 } from "@schreibzeug/text-editor";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isApiFailure, messageOf } from "../api/client";
+import { isApiFailure, isLost, messageOf } from "../api/client";
 import { m } from "../paraglide/messages";
 import type { DocumentSave } from "./use-document-save";
 
@@ -15,8 +15,13 @@ export const TEXT_AUTOSAVE_DELAY = { normal: 2_000, fallback: 15_000 } as const;
 
 export type TextSave = DocumentSave & {
   /**
+   * Die Antwort auf ein Speichern ging verloren: Vielleicht steht in der Datei, was „Rückgängig“ im Text
+   * schon zurückgenommen hat.
+   */
+  unsure: boolean;
+  /**
    * Someone saved the file after this text was made from it: it no longer saves on its own, until
-   * the person loads the new version or keeps theirs as a copy (conflict-dialog.tsx).
+   * the person loads the new version or their copy opens (conflict-dialog.tsx).
    */
   conflict: boolean;
   /** The question what to do is open; closing it keeps the text and the conflict. */
@@ -41,6 +46,29 @@ export const textBytes = (
       };
 };
 
+const isChangedSince = (error: unknown) =>
+  isApiFailure(error) && error.status === 409 && error.error.code === "changed_since";
+
+type StoreText = (bytes: Uint8Array, over: string) => Promise<unknown>;
+
+/**
+ * Speichert über die Version, die in der Datei stehen müsste, oder über eine eigene, deren Antwort verloren
+ * ging (`others`). Der Server nimmt nur die neueste an; ist es keine davon, hat jemand anderes gespeichert.
+ */
+const storeOver = async (
+  store: StoreText,
+  bytes: Uint8Array,
+  over: string,
+  [next, ...others]: string[],
+): Promise<void> => {
+  try {
+    await store(bytes, over);
+  } catch (error) {
+    if (next === undefined || !isChangedSince(error)) throw error;
+    await storeOver(store, bytes, next, others);
+  }
+};
+
 /**
  * Saving a text file by hand and on its own, a few seconds after the last change. Each save is
  * made over the version the last one stored (or the one opened); when someone saved in between,
@@ -62,35 +90,51 @@ export const useTextSave = ({
   modified: { value: boolean; revision: number };
   readOnly: boolean;
   /** Stores the bytes over the version with that SHA-256. */
-  store: (bytes: Uint8Array, over: string) => Promise<unknown>;
+  store: StoreText;
 }): TextSave => {
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [unsure, setUnsure] = useState(false);
   const over = useRef(openedSha256);
+  /** SHA-256 der eigenen Kopien, von denen niemand weiß, ob sie ankamen. */
+  const lost = useRef<string[]>([]);
+  /** Wie `conflict`, aber auch für ein Speichern, das schon vor dem Konflikt bestellt war. */
+  const refused = useRef(false);
   const running = useRef<Promise<void> | null>(null);
 
   const saveOnce = useCallback(async () => {
     // An unchanged file is not written: its bytes stay as they are, also lines that end otherwise.
-    if (!editor || readOnly || !editor.state().modified) return;
+    if (!editor || readOnly || !(editor.state().modified || lost.current.length > 0)) return;
     const text = editor.text();
     const encoded = textBytes(text, form);
     if (!encoded.ok) return setFailure(encoded.message);
-    setFailure(null);
+    const keepLost = (copies: string[]) => {
+      lost.current = copies;
+      setUnsure(copies.length > 0);
+    };
+    // Ohne Netz geht nichts hinaus, also kommt auch nichts an.
+    const isSent = navigator.onLine;
     try {
-      await store(encoded.bytes, over.current);
+      await storeOver(store, encoded.bytes, over.current, lost.current);
       over.current = await sha256Hex(encoded.bytes);
+      keepLost([]);
       editor.markSaved(text);
+      setFailure(null);
     } catch (error) {
-      const changedSince =
-        isApiFailure(error) && error.status === 409 && error.error.code === "changed_since";
+      const changedSince = isChangedSince(error);
+      // Nach einem Konflikt lehnt der Server jede Kopie über die alte Version ab: Dann kam auch keine an.
+      if (changedSince || refused.current) keepLost([]);
+      else if (isSent && error instanceof Error && isLost(error))
+        keepLost([...new Set([...lost.current, await sha256Hex(encoded.bytes)])]);
       setFailure(
         m.use_text_save_not_saved({
           reason: changedSince ? m.use_text_save_changed_since() : messageOf(error),
         }),
       );
       if (changedSince) {
+        refused.current = true;
         setConflict(true);
         setAsking(true);
       }
@@ -109,13 +153,41 @@ export const useTextSave = ({
     }
   }, [saveOnce]);
 
+  const open = modified.value || unsure;
   const wait = failure ? TEXT_AUTOSAVE_DELAY.fallback : TEXT_AUTOSAVE_DELAY.normal;
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new change starts the wait again
   useEffect(() => {
-    if (readOnly || !modified.value || saving || conflict) return;
+    if (readOnly || !open || saving || conflict) return;
     const timer = setTimeout(() => void save(), wait);
     return () => clearTimeout(timer);
-  }, [readOnly, modified.value, modified.revision, saving, conflict, wait, save]);
+  }, [readOnly, open, modified.revision, saving, conflict, wait, save]);
 
-  return { save, saving, failure, conflict, asking, dismiss: () => setAsking(false) };
+  // Ist nichts mehr offen, etwa nach „Rückgängig“, gilt auch der Fehler nicht mehr; auch nicht der eines
+  // Versuchs, der da noch lief.
+  useEffect(() => {
+    if (!open && failure) setFailure(null);
+  }, [open, failure]);
+
+  // Wer selbst speichert, wartet auf eine Antwort: Auch derselbe Grund ist dann eine neue Ansage.
+  const saveByHand = useCallback(() => {
+    setFailure(null);
+    return save();
+  }, [save]);
+
+  // Nach einem Konflikt speichert nichts mehr von selbst: Ist etwas offen, muss das dastehen, auch wenn
+  // „Rückgängig“ den Fehler zwischendurch gelöscht hat.
+  const unresolved =
+    conflict && modified.value && !saving
+      ? m.use_text_save_not_saved({ reason: m.use_text_save_changed_since() })
+      : null;
+
+  return {
+    save: saveByHand,
+    saving,
+    failure: failure ?? unresolved,
+    unsure,
+    conflict,
+    asking,
+    dismiss: () => setAsking(false),
+  };
 };

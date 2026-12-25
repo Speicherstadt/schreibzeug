@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { createAuthClient } from "better-auth/client";
 import { m } from "../paraglide/messages";
+import { ownFailure } from "./client";
 
 /**
  * Die Grenzen des Servers für ein neues Passwort (@speicherstadt/auth-baseline PASSWORD_MIN,
@@ -122,7 +123,7 @@ export const createAccount = (baseUrl: string) => {
     queryKey: ["account", "has-password"] as const,
     queryFn: async (): Promise<boolean> => {
       const { data, error } = await client.listAccounts();
-      if (error) throw new Error(accountMessage(error));
+      if (error) throw ownFailure(accountMessage(error));
       // Better Auths Provider-ID für E-Mail und Passwort (api/routes/sign-up.mjs).
       return data.some((linked) => linked.providerId === "credential");
     },

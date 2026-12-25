@@ -133,12 +133,22 @@ export const createFile = async (page: Page, kind: keyof typeof NAME_LABELS, nam
 
 export const createDocument = (page: Page, name: string) => createFile(page, "Dokument", name);
 
+/** An entry of a menu: an action, a switch, or one of a choice (ui/menu.tsx). */
+export const menuEntry = (menu: Locator, name: string, exact = false): Locator =>
+  menu
+    .getByRole("menuitem", { name, exact })
+    .or(menu.getByRole("menuitemcheckbox", { name, exact }))
+    .or(menu.getByRole("menuitemradio", { name, exact }))
+    .first();
+
 /** Waits until the editor has opened the document, and fails with the engine's errors if it did not. */
 export const expectEditorReady = async (page: Page, errors: string[]) => {
   const status = page.getByTestId("editor-status");
   await expect(status).not.toHaveAttribute("data-status", "loading", { timeout: 90_000 });
   if ((await status.getAttribute("data-status")) !== "ready") {
-    throw new Error(`The document did not open: ${await status.textContent()}\n${errors.join("\n")}`);
+    throw new Error(
+      `The document did not open: ${await page.getByTestId("save-notice").textContent()}\n${errors.join("\n")}`,
+    );
   }
 };
 
@@ -183,6 +193,27 @@ export const focusStaysInDialog = (page: Page) =>
       }),
   );
 
+/**
+ * Hält Anfragen zurück, wie auf einer langsamen Leitung, bis das Ergebnis aufgerufen wird. Das prüft auch, dass
+ * eine wartete: Träfe das Muster nichts, wäre das Dokument womöglich schon zu früh fertig.
+ */
+export const hold = async (page: Page, url: string) => {
+  let arrive = () => {};
+  let isHeld = false;
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route(url, async (route) => {
+    isHeld = true;
+    await arrived;
+    await route.continue();
+  });
+  return async () => {
+    await expect.poll(() => isHeld).toBe(true);
+    arrive();
+  };
+};
+
 /** The id of the file open in the editor, from the URL /edit/<id>. */
 export const openFileId = (page: Page): string => {
   const id = new URL(page.url()).pathname.match(/^\/edit\/([0-9a-f-]{36})$/)?.[1];
@@ -206,7 +237,7 @@ export const save = async (page: Page) => {
 export const storedXml = async (page: Page, fileId: string): Promise<string> =>
   documentXml(await storedDocx(page, fileId));
 
-const browserOf = (page: Page) => page.context().browser()?.browserType().name();
+export const browserOf = (page: Page) => page.context().browser()?.browserType().name();
 
 /**
  * Gibt dem Dateidialog, den `open` öffnet, ein PNG als logo.png. In Firefox ohne Playwrights
@@ -242,16 +273,15 @@ export const chooseImage = async (page: Page, open: () => Promise<void>, png: Ui
   await input.setInputFiles(file);
 };
 
+/** „Einfügen → Bild …“, das den Dateidialog des Browsers öffnet. */
+export const openImageDialog = async (page: Page) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Bild …" }).click();
+};
+
 /** Einfügen → Bild … in the menu bar, with the image given to the browser's file dialog. */
 export const insertImageFromMenu = async (page: Page, png: Uint8Array) => {
-  await chooseImage(
-    page,
-    async () => {
-      await page.getByRole("menubar").getByRole("menuitem", { name: "Einfügen", exact: true }).click();
-      await page.getByRole("menu", { name: "Einfügen" }).getByRole("menuitem", { name: "Bild …" }).click();
-    },
-    png,
-  );
+  await chooseImage(page, () => openImageDialog(page), png);
   await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "true");
 };
 

@@ -23,9 +23,12 @@ import { EngineFailedNotice } from "./engine-failed-notice";
 import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReaderSwitch } from "./file-menu";
 import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
-import { type DocumentStatus, SaveStatus } from "./save-status";
+import { PastingNotice } from "./pasting-notice";
+import { type DocumentStatus, SaveNotice, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
+import { useDownload } from "./use-download";
+import { useLeaveAfterSave } from "./use-leave-after-save";
 
 export type EditorHeaderProps = {
   name: string;
@@ -41,10 +44,11 @@ export type EditorHeaderProps = {
   /** What the "Datei" menu does with the file on the server. */
   file: FileActions;
   onRename?: ((name: string) => Promise<unknown>) | undefined;
+  /** Saves the open state as a file; when it throws, the header says why. */
   onDownload: () => unknown;
   /** A PDF of the document to download or print, where the editor can make one. */
   pdf?: PdfActions;
-  /** Further formats to download in ("Datei" menu). */
+  /** Further formats to download in ("Datei" menu); a failure is told as with `onDownload`. */
   downloads?: MenuItem[];
   /** Saving to the server's archive ("Datei" menu), where it has one. */
   archive?: ArchiveHandle;
@@ -55,6 +59,8 @@ export type EditorHeaderProps = {
   screenReader?: ScreenReaderSwitch | null;
   /** A short message for the person, e.g. when the browser refused the clipboard. */
   notice?: string | null;
+  /** Jemand will gehen und wartet auf ein Einfügen (use-stay-while-pasting.ts). */
+  leaving?: boolean;
   /** Buttons of this editor before the shared ones (e.g. the comments toggle). */
   actions?: ReactNode;
   /** The editor's toolbar, under the title row. */
@@ -115,8 +121,8 @@ const FileButtons = ({ ready, file, onDownload }: FileButtonsProps) => {
   );
 };
 
-const SaveButton = ({ disabled, onClick }: { disabled: boolean; onClick: () => void }) => (
-  <Button variant="primary" disabled={disabled} onClick={onClick}>
+const SaveButton = ({ onClick, ...state }: { disabled: boolean; busy: boolean; onClick: () => void }) => (
+  <Button variant="primary" onClick={onClick} {...state}>
     <Save size={15} />
     <ButtonLabel>{m.common_save()}</ButtonLabel>
   </Button>
@@ -146,22 +152,26 @@ export const EditorHeader = ({
   shortcuts,
   screenReader = null,
   notice,
+  leaving = false,
   actions,
   toolbar,
 }: EditorHeaderProps) => {
   const [dialog, setDialog] = useState<"shortcuts" | "about" | null>(null);
   // Bleibt anders als ein Hinweis stehen, solange der Name im Feld nicht gespeichert ist: Sonst sähe er so aus.
   const [renameError, setRenameError] = useState<InputError | null>(null);
+  const downloading = useDownload(onDownload, downloads);
   const [toolsOpen, setToolsOpen] = useState(false);
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
+  useLeaveAfterSave(saving);
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
+  const statusProps = { document, failure, saving, saveFailure, readOnly };
   const menuBar = (
     <MenuBar
       label={m.editor_header_menu()}
       menus={[
-        fileMenu(file, onDownload, pdf, ready, downloads, archive?.item ?? null),
+        fileMenu(file, downloading.download, pdf, ready, downloading.items, archive?.item ?? null),
         ...menus,
         helpMenu(setDialog, screenReader),
       ]}
@@ -190,20 +200,14 @@ export const EditorHeader = ({
               error={renameError}
               errorId="rename-error"
             />
-            <SaveStatus
-              document={document}
-              failure={failure}
-              saving={saving}
-              saveFailure={saveFailure}
-              readOnly={readOnly}
-            />
+            <SaveStatus {...statusProps} />
           </div>
           <div className="hidden sm:block">{menuBar}</div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
           {actions}
           <span className="hidden items-center gap-2 sm:flex">
-            <FileButtons ready={ready} file={file} onDownload={onDownload} />
+            <FileButtons ready={ready} file={file} onDownload={downloading.download} />
           </span>
           {/* `data-region`: F6 führt hierher, solange Menüs und Werkzeugleiste zugeklappt sind (regions.ts). */}
           <div data-region="tools" className="flex sm:hidden">
@@ -216,22 +220,28 @@ export const EditorHeader = ({
               {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
             </Button>
           </div>
-          {!readOnly && !document.failed && <SaveButton disabled={!ready || saving} onClick={save} />}
+          {!readOnly && !document.failed && <SaveButton disabled={!ready} busy={saving} onClick={save} />}
         </div>
       </div>
       {toolsOpen && (
         <div className="flex flex-wrap items-center gap-1 sm:hidden">
           {menuBar}
-          <FileButtons ready={ready} file={file} onDownload={onDownload} />
+          <FileButtons ready={ready} file={file} onDownload={downloading.download} />
         </div>
       )}
+      <SaveNotice {...statusProps} />
       <Failure id="rename-error">{renameError?.message}</Failure>
       <Failure>{file.failure}</Failure>
-      {notice && (
-        <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
-          {notice}
-        </p>
-      )}
+      <Failure key={downloading.failure?.attempt}>{downloading.failure?.message}</Failure>
+      <PastingNotice pasting={document.pasting} leaving={leaving} />
+      {/* Schon vor dem Text da, sonst sagte ein Screenreader ihn oft nicht an (WCAG 4.1.3). */}
+      <div role="status" data-testid="editor-notices" className="empty:sr-only">
+        {notice && (
+          <p data-testid="editor-notice" className="m-0 text-xs break-words text-[var(--muted-foreground)]">
+            {notice}
+          </p>
+        )}
+      </div>
       {document.failed ? (
         <EngineFailedNotice readOnly={readOnly} onDownload={onDownload} onReopen={file.onReopen} />
       ) : (

@@ -66,7 +66,15 @@ Otherwise it answers 409 with the code `changed_since`, and the editor stops sav
 asks:
 
 - **Load new version** discards this text and opens the latest version;
-- **Save as copy** keeps this text as “… (Kopie).md” (in English “… (Copy).md”) next to it and opens that.
+- **Save as copy** keeps this text as “… (Kopie).md” (in English “… (Copy).md”) next to the file
+  (in “My files” if the file belongs to someone else) and opens that.
+  Whoever closes the question and types on before the copy is saved stays with their text, and a note in
+  the header, and in the question when it opens again, says that the copy lacks the latest changes.
+  Whoever has left the file is not taken to the copy (`apps/web/src/editor/use-text-copy.ts`).
+
+If the answer to a save is lost, the editor does not know whether its copy is in the file. The text then
+counts as not saved, even after an undo, and the next try saves over the version before or over that copy,
+whichever is the latest (`storeOver` in `apps/web/src/editor/use-text-save.ts`).
 
 So two windows on one note never overwrite each other unnoticed. Real-time editing of
 text files by several people, with the others' cursors, would need a relay of its own (Yjs over a
@@ -93,4 +101,4 @@ encoding and with the file's line endings, over the version it read
 - `apps/server/test/mcp-create.test.ts`: `write_text` in a Windows-1252 file with CRLF.
 - `e2e/text.spec.ts`: a note created through “New”, formatted through the toolbar and saved
   on its own; the split view; a Windows file kept byte for byte; two windows
-  on one note.
+  on one note; a copy that is saved while someone types on or leaves.

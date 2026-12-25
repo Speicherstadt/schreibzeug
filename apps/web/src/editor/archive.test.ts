@@ -1,7 +1,8 @@
 import type { Archived } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
-import { failureText } from "../api/client";
+import { messageOf } from "../api/client";
 import { type ArchiveSteps, archiveDocument, archiveTexts, extensionOf } from "./archive";
+import { insertable } from "./bitmaps";
 import { fileMenu } from "./file-menu";
 
 const ARCHIVED: Archived = {
@@ -85,14 +86,33 @@ describe("archive texts", () => {
     expect(extensionOf("Notiz")).toBe("");
   });
 
-  it("tell the server's message, or what went wrong here", () => {
-    const failure = Object.assign(new Error("x"), {
+  it("tell the server's message, or what went wrong here, but nothing technical", async () => {
+    const said = (overrides: Partial<ArchiveSteps>) =>
+      archiveDocument(stepsFor(overrides).steps, { pdf: true, original: false }).then(() => "", messageOf);
+    const fails = (error: Error) => () => Promise.reject(error);
+    const refusal = Object.assign(new Error("x"), {
       status: 502,
       error: { kind: "upstream_refused" as const, message: "Das Archiv hat den Zugang abgelehnt." },
     });
-    expect(failureText(failure)).toBe("Das Archiv hat den Zugang abgelehnt.");
-    expect(failureText(new Error("Kein PDF möglich."))).toBe("Kein PDF möglich.");
-    expect(failureText(new TypeError("Failed to fetch"))).not.toContain("fetch");
+    expect(await said({ send: fails(refusal) })).toBe("Das Archiv hat den Zugang abgelehnt.");
+    expect(await said({ unsaved: () => true, save: async () => false })).toBe(
+      "Das Dokument ließ sich nicht speichern. Ins Archiv geht nur, was gespeichert ist.",
+    );
+    expect(await said({ exportPdfA: fails(new Error("The converter returned nothing.")) })).toBe(
+      "Das PDF/A ließ sich nicht erstellen.",
+    );
+    // Ein Bild, das der Browser nicht lesen kann, nennt der Konverter selbst (bitmaps.ts).
+    const broken = new Uint8Array([0x42, 0x4d, 0]);
+    expect(await said({ exportPdfA: () => insertable(broken) })).toBe(
+      "Ein BMP-Bild ist unvollständig oder zu groß für den Browser. Speichere es als PNG.",
+    );
+    for (const step of ["newestVersion", "exportPdfA", "send"] as const)
+      expect(await said({ [step]: fails(new TypeError("Failed to fetch")) })).toBe(
+        "Der Server ist nicht erreichbar.",
+      );
+    // Die Schriften lädt der Rahmen der Engine, und dessen TypeError ist hier keine Instanz von TypeError.
+    const fromFrame = Object.assign(new Error("Failed to fetch"), { name: "TypeError" });
+    expect(await said({ exportPdfA: fails(fromFrame) })).toBe("Der Server ist nicht erreichbar.");
   });
 });
 

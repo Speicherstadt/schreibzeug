@@ -2,6 +2,7 @@ import {
   hasUnsavedChanges,
   initialPdfState,
   openPdfDocument,
+  type PdfEditor,
   type PdfState,
   type SignatureCommands,
 } from "@schreibzeug/editor-core";
@@ -29,6 +30,7 @@ import { useDigitalSigning } from "./use-digital-signing";
 import { replaceUnlessFailed, useDocumentSave } from "./use-document-save";
 import { useEditorChrome } from "./use-editor-chrome";
 import { useEngineEditor } from "./use-engine-editor";
+import { useLinkOpening } from "./use-links";
 import { useOcr } from "./use-ocr";
 import { usePageFiles } from "./use-page-files";
 import { useSignatureRequests } from "./use-signature-requests";
@@ -61,6 +63,42 @@ const useDrawnSignature = (signature: SignatureCommands | null, readOnly: boolea
     start: () => setOpen(true),
     dialog: <SignatureDialog open={open} onClose={() => setOpen(false)} onInsert={signature.insert} />,
   };
+};
+
+/** Die Notizen neben den Seiten; `add` beginnt eine zu dieser Seite, sonst zur gelesenen. */
+const useNotes = (editor: PdfEditor | null, state: PdfState, readOnly: boolean) => {
+  const panel = useCommentsPanel(editor, state, readOnly, state.document.failed, "page");
+  const add = (page?: object) => {
+    // Vor der Spalte: Sie verkleinert die Seiten, und gelesen wird dann oft eine andere.
+    editor?.comments.startNote(page);
+    panel.compose();
+  };
+  return { ...panel, add };
+};
+
+/** Das Kontextmenü; eine Notiz daraus gehört zur angeklickten Seite. */
+const PageMenu = ({
+  chrome: { menuAt, closeMenu },
+  context,
+  addNote,
+}: {
+  chrome: Pick<ReturnType<typeof useEditorChrome>, "menuAt" | "closeMenu">;
+  context: PdfMenuContext;
+  addNote: (page?: object) => void;
+}) =>
+  menuAt && (
+    <ContextMenu
+      at={menuAt}
+      label={m.pdf_view_context_menu()}
+      groups={pdfContextMenu({ ...context, onAddNote: () => addNote(menuAt.page) }, menuAt.area)}
+      onClose={closeMenu}
+    />
+  );
+
+/** Das neue Feld ist zum Tippen offen; der Fokus läge sonst noch auf dem Knopf (#226). */
+const addTextBox = (editor: PdfEditor | null) => {
+  editor?.commands.addTextBox();
+  editor?.focus();
 };
 
 /** "Seite 1 von 2", under the pages. */
@@ -104,8 +142,9 @@ export const PdfView = ({
     unsaved: hasUnsavedChanges(state),
     save: saving.save,
   });
-  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
-  const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed, "page");
+  const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
+  useLinkOpening(editor);
+  const notes = useNotes(editor, state, file.readOnly);
   const drawnSignature = useDrawnSignature(editor?.signature ?? null, readOnly);
   const checks = useSignatureChecks(file.bytes);
   const replace = replaceUnlessFailed(editor, onReplace);
@@ -138,12 +177,6 @@ export const PdfView = ({
     if (editor) downloadBytes((await editor.save()).bytes, fileNameFor(name, "pdf"), MIME.pdf);
   };
 
-  // Das neue Feld ist zum Tippen offen; der Fokus läge sonst noch auf dem Knopf (#226).
-  const addTextBox = () => {
-    editor?.commands.addTextBox();
-    editor?.focus();
-  };
-
   const context: PdfMenuContext = {
     state,
     commands: editor?.commands ?? null,
@@ -151,8 +184,8 @@ export const PdfView = ({
     view: editor?.view ?? null,
     onClipboardRefused: (action) => chrome.notify(clipboardHint(action)),
     onFind: () => chrome.searchBar.open("find"),
-    onAddNote: comments.compose,
-    onAddTextBox: addTextBox,
+    onAddNote: () => notes.add(),
+    onAddTextBox: () => addTextBox(editor),
     onSign: drawnSignature.start,
     onSignDigitally: digitalSigning.start,
     onRequestSignatures: requests.open,
@@ -179,15 +212,15 @@ export const PdfView = ({
         archive={archive}
         menus={readOnly ? [] : pdfMenus(context)}
         shortcuts={PDF_SHORTCUTS}
-        notice={chrome.notice}
-        actions={comments.button}
+        {...chrome.messages}
+        actions={notes.button}
         toolbar={
           <PdfToolbar
             state={state}
             commands={editor?.commands ?? null}
             pages={editor?.pages ?? null}
-            onAddNote={comments.compose}
-            onAddTextBox={addTextBox}
+            onAddNote={context.onAddNote}
+            onAddTextBox={context.onAddTextBox}
             onSign={drawnSignature.start}
             notify={chrome.notify}
           />
@@ -203,7 +236,7 @@ export const PdfView = ({
           searchState={state.search}
           searchBar={chrome.searchBar}
         />
-        {comments.panel}
+        {notes.panel}
       </div>
       <PdfPosition state={state} />
       {pageFiles.input}
@@ -211,14 +244,7 @@ export const PdfView = ({
       {digitalSigning.dialog}
       {requests.dialog}
       {drawnSignature.dialog}
-      {chrome.menuAt && (
-        <ContextMenu
-          at={chrome.menuAt}
-          label={m.pdf_view_context_menu()}
-          groups={pdfContextMenu(context, chrome.menuAt.area)}
-          onClose={chrome.closeMenu}
-        />
-      )}
+      <PageMenu chrome={chrome} context={context} addNote={notes.add} />
     </div>
   );
 };

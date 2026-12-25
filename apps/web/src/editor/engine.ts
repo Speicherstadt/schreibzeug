@@ -1,5 +1,25 @@
-import { type Converter, converterPath, createConverter, type WorkerLike } from "@schreibzeug/editor-core";
-import { relateComments } from "@schreibzeug/ooxml";
+import {
+  type Convert,
+  type Converter,
+  type ConvertFormat,
+  converterPath,
+  createConverter,
+  type WorkerLike,
+} from "@schreibzeug/editor-core";
+import {
+  isPictureLost,
+  prepareComments,
+  prepareOdt,
+  repairComments,
+  repairOdtComments,
+  type SvgFallbacks,
+  svgFallbacks,
+  withoutEmptyFirstPages,
+  withSectionHeaders,
+  withSvgStandIns,
+} from "@schreibzeug/ooxml";
+import { m } from "../paraglide/messages";
+import { withoutBitmaps } from "./bitmaps";
 
 /**
  * Where the engine is served: a folder named after the prepared engine, which browsers keep for
@@ -7,14 +27,82 @@ import { relateComments } from "@schreibzeug/ooxml";
  */
 export const ENGINE_PATH = import.meta.env.ENGINE_PATH;
 
-/** A converter (x2t in a worker) from the engine the app was built with; its .docx open in LibreOffice too. */
+/** Womit eine Datei vor dem Konverter mit allem im Editor ankommt. */
+const PREPARATIONS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
+  docx: prepareComments,
+  odt: prepareOdt,
+};
+
+/** Womit eine Datei aus dem Konverter trotz ihrer Kommentare auch LibreOffice öffnet. */
+const REPAIRS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
+  docx: repairComments,
+  odt: repairOdtComments,
+};
+
+/** Die Formate, in denen ein PNG neben jedem SVG liegt (@schreibzeug/ooxml svg-pictures.ts); OpenDocument geht anders. */
+const HOLDS_FALLBACKS: readonly ConvertFormat[] = ["docx", "xlsx", "pptx"];
+
+/** `restore`; fehlt danach ein Bild, steht der Grund in der Sprache der Oberfläche da. */
+const restored = (restore: (file: Uint8Array) => Uint8Array, bytes: Uint8Array): Uint8Array => {
+  try {
+    return restore(bytes);
+  } catch (error) {
+    throw isPictureLost(error) ? new Error(m.engine_picture_lost(), { cause: error }) : error;
+  }
+};
+
+/**
+ * Ein Dokument als .odt mit den Kopf- und Fußzeilen jedes Abschnitts: x2t geht dafür selbst über .docx, hier in zwei
+ * Schritten, weil dazwischen etwas zu ergänzen ist (#571).
+ */
+const convertToOdt =
+  (convert: Convert): Convert =>
+  async (bytes, from, to, media) => {
+    const { docx, firstPages } = withSectionHeaders((await convert(bytes, from, "docx", media)).bytes);
+    const converted = await convert(docx, "docx", to);
+    return { ...converted, bytes: withoutEmptyFirstPages(converted.bytes, firstPages) };
+  };
+
+/** A converter (x2t in a worker) from the engine the app was built with, for one document. */
 export const newConverter = (): Converter => {
-  const converter = createConverter(() => new Worker(converterPath(ENGINE_PATH)) as unknown as WorkerLike);
+  const converter = withoutBitmaps(
+    createConverter(() => new Worker(converterPath(ENGINE_PATH)) as unknown as WorkerLike),
+  );
+  /** Aus der geöffneten Datei; x2t gibt sie nicht heraus, und beim Speichern werden sie gebraucht. */
+  const fallbacks: SvgFallbacks = new Map();
+  const closed = new AbortController();
+  const convertAny: Convert = async (bytes, from, to, media, csvDelimiter) => {
+    const direct = () => converter.convert(bytes, from, to, media, csvDelimiter);
+    if (from !== "bin" || to !== "odt") return direct();
+    try {
+      return await convertToOdt(converter.convert)(bytes, from, to, media);
+    } catch (error) {
+      // Ein neuer Versuch startete einen Worker, den niemand mehr beendet.
+      if (closed.signal.aborted) throw error;
+      // Lieber ohne die Kopfzeilen einzelner Abschnitte gespeichert als gar nicht.
+      console.warn("The .odt could not keep the headers of every section.", error);
+      return direct();
+    }
+  };
   return {
     ...converter,
+    terminate: () => {
+      closed.abort();
+      converter.terminate();
+    },
     convert: async (bytes, from, to, media, csvDelimiter) => {
-      const converted = await converter.convert(bytes, from, to, media, csvDelimiter);
-      return to === "docx" ? { ...converted, bytes: relateComments(converted.bytes) } : converted;
+      if (HOLDS_FALLBACKS.includes(from))
+        for (const [svg, picture] of svgFallbacks(bytes)) fallbacks.set(svg, picture);
+      const standIns = media && HOLDS_FALLBACKS.includes(to) ? withSvgStandIns(media, fallbacks) : null;
+      const converted = await convertAny(
+        PREPARATIONS[from]?.(bytes) ?? bytes,
+        from,
+        to,
+        standIns?.media ?? media,
+        csvDelimiter,
+      );
+      const whole = standIns ? restored(standIns.restore, converted.bytes) : converted.bytes;
+      return { ...converted, bytes: REPAIRS[to]?.(whole) ?? whole };
     },
   };
 };

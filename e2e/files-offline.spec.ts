@@ -222,7 +222,10 @@ test("with the server gone but the network up, a failure does not wait for the l
   await page.getByLabel("Neuer Name").fill("anders.docx");
   await page.route("**/api/**", (route) => route.abort("connectionrefused"));
   await press(page, "Umbenennen");
-  await expect(page.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 3_000 });
+  await expect(page.getByRole("alert")).toHaveText(
+    "Keine Antwort vom Server: Vielleicht hat es trotzdem geklappt. Sieh in der Dateiliste nach.",
+    { timeout: 3_000 },
+  );
 });
 
 test("a folder opened without a network waits and loads once it is back", async ({ page }, testInfo) => {
