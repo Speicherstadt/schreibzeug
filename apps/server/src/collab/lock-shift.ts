@@ -68,10 +68,12 @@ export const shiftLocks = (locks: Locks, user: string, info: unknown): Locks => 
     entries.map(([key, lock]) => {
       const block = lock.block as SheetBlock | null;
       const range = block?.rangeOrObjectId;
+      const sheetId = block?.sheetId;
       if (lock.user === user || block?.type !== SHEET_LOCK.Range || !isRange(range)) return [key, lock];
+      if (typeof sheetId !== "string") return [key, lock];
       if (block.subType === SHEET_SUBTYPE.InsertColumns || block.subType === SHEET_SUBTYPE.InsertRows)
         return [key, lock];
-      const { columns, rows } = movesOf(String(block.sheetId));
+      const { columns, rows } = movesOf(sheetId);
       if ((columns.length + rows.length) * entries.length > MAX_WORK) return [key, lock];
       const rangeOrObjectId = {
         ...range,

@@ -48,8 +48,11 @@ export const lockKey = (block: unknown): string =>
 const intersects = (a: Range, b: Range): boolean =>
   !(b.c1 > a.c2 || b.c2 < a.c1 || b.r1 > a.r2 || b.r2 < a.r1);
 
+/** Nur mit Zahlen: Ein Objekt an ihrer Stelle würfe beim Vergleichen, und zwar in der Nachricht von jemand anderem. */
 export const isRange = (value: unknown): value is Range =>
-  typeof value === "object" && value !== null && ["c1", "c2", "r1", "r2"].every((key) => key in value);
+  typeof value === "object" &&
+  value !== null &&
+  ["c1", "c2", "r1", "r2"].every((key) => typeof (value as Record<string, unknown>)[key] === "number");
 
 /** DocsCoServer compareExcelBlock: whether a new block collides with someone else's. */
 const sheetBlocksCollide = (next: SheetBlock, old: SheetBlock): boolean => {
