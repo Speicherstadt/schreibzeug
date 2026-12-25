@@ -54,6 +54,50 @@ for (const delay of [0, 80])
     expect(await storedCells(page)).toEqual({ B2: "Ort 野 neu", B3: "unten" });
   });
 
+test("an emoji typed in several steps stays whole while its font loads", async ({ page }, testInfo) => {
+  await openNew(page, testInfo);
+  await slowFonts(page);
+  // Je Zeichen ein Ereignis: Hand und Hautfarbe, die beiden Buchstaben der Flagge, die Personen der Familie.
+  const emoji = ["👍🏽", "🇩🇪", "👨‍👩‍👧"];
+  for (const text of emoji) {
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  }
+  await expect(nameBox(page)).toHaveValue("B5");
+  expect(await storedCells(page)).toEqual({ B2: emoji[0], B3: emoji[1], B4: emoji[2] });
+});
+
+test("the selection still moves after a cell was left while a font loads", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await openNew(page, testInfo);
+  await goTo(page, "D2");
+  await page.keyboard.type("=B2*C2");
+  await page.keyboard.press("Enter");
+  await slowFonts(page);
+  for (const [cell, write] of [
+    ["A1", () => page.keyboard.type("漢字")],
+    [
+      "A3",
+      () =>
+        formulaBar(page)
+          .click()
+          .then(() => page.keyboard.type("한글")),
+    ],
+  ] as const) {
+    await goTo(page, cell);
+    await write();
+    await page.keyboard.press("Enter");
+    await goTo(page, "D2");
+    await expect(formulaBar(page)).toHaveValue("=B2*C2");
+    await goTo(page, "B5");
+    await expect(nameBox(page)).toHaveValue("B5");
+    await expect(formulaBar(page)).toHaveValue("");
+  }
+  expect(errors).toEqual([]);
+  expect(await storedCells(page)).toMatchObject({ A1: "漢字", A3: "한글" });
+});
+
 test("Backspace, Tab, arrows and Escape keep their order", async ({ page }, testInfo) => {
   await openNew(page, testInfo);
   await slowFonts(page);
