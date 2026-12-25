@@ -12,6 +12,17 @@ export const pagePoint = async (page: Page, x: number, y: number) => {
   return { x: box.x + 180 + 20 + x * scale, y: box.y + 20 + (842 - y) * scale };
 };
 
+/** Ob in ein Formularfeld getippt wird (pdf/src/document.js activeForm, IsInForm); nur für Tests. */
+export const isInField = async (page: Page): Promise<boolean> => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame.evaluate(() => {
+    type PdfDoc = { activeForm: { IsInForm(): boolean } | null };
+    const { Asc } = window as unknown as { Asc: { editor: { getPDFDoc(): PdfDoc } } };
+    return Asc.editor.getPDFDoc().activeForm?.IsInForm() === true;
+  });
+};
+
 /**
  * Der bisher getippte Text eines Formularfelds, was im offenen Feld markiert ist, ob die Engine auf
  * eine Sperre vom Relay wartet, ob sie Klicks annimmt, ob dieses Feld offen ist und ob ihre Eingabe die Tasten bekommt (pdf/api.js getPDFDoc, pdf/src/document.js

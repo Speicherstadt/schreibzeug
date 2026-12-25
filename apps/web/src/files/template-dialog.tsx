@@ -172,7 +172,7 @@ const TemplateForm = ({ create, onCreated, onLateFailure, onClose }: TemplateDia
       )}
       <div className="flex justify-end gap-2">
         <Button onClick={onClose}>{m.common_cancel()}</Button>
-        <Button type="submit" variant="primary" disabled={!choice || busy}>
+        <Button type="submit" variant="primary" disabled={!choice} busy={busy}>
           {m.template_dialog_create_open()}
         </Button>
       </div>
