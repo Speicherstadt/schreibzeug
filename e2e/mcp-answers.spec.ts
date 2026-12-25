@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, type TestInfo, type WebSocketRoute } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
   collectErrors,
@@ -15,6 +15,7 @@ import {
 } from "./app";
 import { paragraphTexts } from "./docx";
 import { callTool, writeToken } from "./mcp";
+import { test } from "./test";
 
 /*
  * Was ein Werkzeug antwortet, steht so im Dokument (#333): Kommt eine Änderung nicht zustande, sagt

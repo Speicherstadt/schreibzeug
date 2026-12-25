@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
@@ -15,6 +15,7 @@ import {
 } from "./app";
 import { paragraphTexts, partXml } from "./docx";
 import { goTo } from "./sheet";
+import { test } from "./test";
 
 /*
  * Rückgängig nach dem Speichern (#303): Die Engine streicht dabei Änderungen, die sie schon gesendet

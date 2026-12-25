@@ -1,7 +1,8 @@
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { credentialsFor, rowAction, signUp, upload } from "./app";
+import { test } from "./test";
 
 /** Die Dateilisten neben der Seitenleiste, wo weniger Platz ist, als das Fenster breit ist. */
 
