@@ -41,9 +41,10 @@ describe("keepDeferredClicks", () => {
 
 describe("clickWhereMade", () => {
   it("lets the engine look for the field where the click was made, and puts the mouse back", () => {
-    const mouse = { X: 10, Y: 20 };
+    const mouse = { X: 10, Y: 20, ClickCount: 1 };
     const hit: string[] = [];
     const doc = {
+      Viewer: { canInteract: () => true, paint: () => {} },
       OnMouseDown: (x: number, y: number) => void hit.push(`down ${x},${y} at ${mouse.X},${mouse.Y}`),
       OnMouseUp: (x: number, y: number) => void hit.push(`up ${x},${y} at ${mouse.X},${mouse.Y}`),
     };
@@ -52,6 +53,36 @@ describe("clickWhereMade", () => {
     (doc as Parameters<typeof clickWhereMade>[0]).OnMouseDown(10, 20, mouse);
     (doc as Parameters<typeof clickWhereMade>[0]).OnMouseUp(10, 20, mouse);
     expect(hit).toEqual(["down 10,20 at 10,20", "up 10,20 at 10,20"]);
-    expect(mouse).toEqual({ X: 300, Y: 400 });
+    expect(mouse).toEqual({ X: 300, Y: 400, ClickCount: 1 });
+  });
+
+  it("counts a click that had to wait for the drawing as the one it was, not as the second of a double click", () => {
+    const mouse = { X: 10, Y: 20, ClickCount: 1 };
+    const viewer = { isPainting: true, waiting: [] as Array<() => void> };
+    const counts: number[] = [];
+    const doc = {
+      Viewer: {
+        canInteract: () => !viewer.isPainting,
+        paint: (_before: null, after: () => void) => void viewer.waiting.push(after),
+      },
+      OnMouseDown: () => {},
+      /** Wie die Engine: Solange sie zeichnet, ruft sie sich selbst danach noch einmal auf. */
+      OnMouseUp(x?: number, y?: number, clicked?: typeof mouse) {
+        if (viewer.isPainting)
+          viewer.waiting.push(() => (doc.OnMouseUp as (...click: unknown[]) => void)(x, y, clicked));
+        else counts.push(mouse.ClickCount);
+      },
+    };
+    clickWhereMade(doc);
+    const release = () => (doc as Parameters<typeof clickWhereMade>[0]).OnMouseUp(10, 20, mouse);
+    release();
+    mouse.ClickCount = 2;
+    // Beim ersten Abrufen steht schon das nächste Zeichnen an.
+    viewer.waiting.shift()?.();
+    viewer.isPainting = false;
+    viewer.waiting.shift()?.();
+    release();
+    expect(counts).toEqual([1, 2]);
+    expect(mouse.ClickCount).toBe(2);
   });
 });

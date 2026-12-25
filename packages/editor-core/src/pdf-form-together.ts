@@ -1,8 +1,9 @@
 import type { PdfChange } from "./pdf-form-types";
+import { openTextBox, withMethod } from "./pdf-typed";
 import type { PdfDocument, PdfWindow } from "./pdf-types";
 
 /**
- * Formularfelder zu zweit ausfüllen, ohne auf das Relay zu warten.
+ * Formularfelder und Textfelder auf der Seite zu zweit ausfüllen, ohne auf das Relay zu warten.
  *
  * Für jede Taste im Feld, beim Verlassen und bei jedem Klick auf ein Kästchen fragte der PDF-Editor nach
  * der Sperre des Felds und nahm bis zur Antwort nichts an: Buchstaben und Klicks gingen verloren, und
@@ -17,10 +18,19 @@ export const fillFormsWithoutWaiting = (win: PdfWindow, doc: PdfDocument): void 
   // tippt, bleibt bis zum Verlassen des Felds im eigenen Browser (SetLocalHistory).
   const typing = [AscCommon.changestype_Drawing_Props, AscCommon.changestype_Delete];
   const isInField = () => doc.activeForm?.IsInForm() === true;
-  const isSelectionLocked = doc.IsSelectionLocked;
-  doc.IsSelectionLocked = function (type, data, dontWait, ignoreCanEdit) {
-    const isTyping = typing.includes(type) && isInField();
-    return isSelectionLocked.call(this, type, data, dontWait || isTyping, ignoreCanEdit);
+  // Ein Doppelklick öffnet ein Textfeld auf der Seite und fragte dafür auch: Die ersten Tasten gingen verloren.
+  const isOpeningTextBox = () =>
+    doc.mouseDownAnnot?.IsFreeText() === true && AscCommon.global_mouseEvent.ClickCount === 2;
+  // `IsSelectionLocked` ruft diese auf; Enter im Textfeld auf der Seite nimmt sie direkt
+  // (pdf/src/GraphicObjects.js checkSelectedObjectsAndCallback).
+  const isSelectionLocked = doc.Document_Is_SelectionLocked;
+  doc.Document_Is_SelectionLocked = function (type, data, ignoreCanEdit, objects, dontWait) {
+    const isTyping = typing.includes(type);
+    const isWithoutWaiting = dontWait || (isTyping && (isInField() || isOpeningTextBox()));
+    const isLocked = () => isSelectionLocked.call(this, type, data, ignoreCanEdit, objects, isWithoutWaiting);
+    // In einem Textfeld auf der Seite (#606) zählt auch nicht, ob jemand anderes es gerade verschiebt.
+    const box = isTyping ? openTextBox(doc) : null;
+    return box ? withMethod(box.Lock, "Check", () => {}, isLocked) : isLocked();
   };
   // Das Übernehmen (private_CheckActionLock); welchen Wert dann alle haben, regelt `keepRelayOrder`. Auch
   // Einfügen fragte erst danach, und wer das Feld bis zur Antwort verließ, behielt den Text für sich.
@@ -28,7 +38,8 @@ export const fillFormsWithoutWaiting = (win: PdfWindow, doc: PdfDocument): void 
   const endCheck = doc.EndSelectionLockCheck;
   doc.EndSelectionLockCheck = function (dontWait) {
     const action = this.GetActionDescription();
-    const isPasting = action === AscDFH.historydescription_Document_PasteHotKey && isInField();
+    const isPasting =
+      action === AscDFH.historydescription_Document_PasteHotKey && (isInField() || openTextBox(doc) !== null);
     return endCheck.call(this, dontWait || isPasting || filling.includes(action));
   };
 };
@@ -43,8 +54,9 @@ export const fillFormsWithoutWaiting = (win: PdfWindow, doc: PdfDocument): void 
  */
 export const keepRelayOrder = (win: PdfWindow, doc: PdfDocument): void => {
   const { CollaborativeEditing: together, History: history } = doc;
-  const isFormValue = (change: PdfChange) =>
-    change instanceof win.AscDFH.CChangesBaseProperty && change.Class?.IsForm?.() === true;
+  const isValue = (change: PdfChange) =>
+    change instanceof win.AscDFH.CChangesBaseProperty &&
+    (change.Class?.IsForm?.() === true || change.Class?.IsFreeText?.() === true);
   /** Den Wert zu setzen ersetzte, was jemand inzwischen weiter ins Feld tippt; das gilt beim Verlassen. */
   const isTypedInto = ({ Class: field }: PdfChange) =>
     field === doc.activeForm && doc.activeForm?.IsNeedCommit();
@@ -55,7 +67,7 @@ export const keepRelayOrder = (win: PdfWindow, doc: PdfDocument): void => {
     );
   const applyOthers = together.Apply_OtherChanges;
   together.Apply_OtherChanges = function () {
-    const own = unsent().filter((change) => isFormValue(change) && !isTypedInto(change));
+    const own = unsent().filter((change) => isValue(change) && !isTypedInto(change));
     this.m_aChanges.push(...own.map((change) => ({ Apply_Data: () => change.Redo() })));
     applyOthers.call(this);
   };

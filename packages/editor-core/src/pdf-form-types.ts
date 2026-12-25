@@ -6,7 +6,7 @@
 /** Eine Änderung im Verlauf (common/HistoryCommon.js `CChangesBase`); `Redo` setzt sie noch einmal. */
 export interface PdfChange {
   /** Was sie ändert, etwa ein Formularfeld (pdf/src/forms/base/base.js). */
-  Class?: { IsForm?(): boolean } | null;
+  Class?: { IsForm?(): boolean; IsFreeText?(): boolean } | null;
   Redo(): void;
 }
 
@@ -35,6 +35,24 @@ export interface PdfOpenForm {
   UndoNotAppliedChanges(): void;
   /** Sein Text; der Cursor ans Ende, ohne etwas zu markieren (pdf/src/forms/textBoxContent.js). */
   GetDocContent(): { MoveCursorToEndPos(select: boolean): void };
+}
+
+/**
+ * Eine angeklickte Anmerkung. `IsInTextBox` heißt nur beim Textfeld (`IsFreeText`), dass es zum Tippen offen
+ * ist (pdf/src/annotations/freeText.js); Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js),
+ * Notizen keine.
+ */
+export interface PdfOpenAnnotation {
+  IsTextMarkup(): boolean;
+  IsFreeText(): boolean;
+  IsInTextBox?(): boolean;
+  GetContents(): string | undefined;
+  /** Die Sperre der Anmerkung (common/editorscommon.js `CLock`); `Check` merkt sie zur Prüfung vor. */
+  Lock: { Check(): void };
+  /** Der Text eines Textfelds; Notizen und Markierungen haben keinen. */
+  GetDocContent: PdfOpenForm["GetDocContent"];
+  /** Ersetzt den ganzen Text eines Textfelds durch seinen Wert. */
+  private_UpdateRichContent?(): void;
 }
 
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */

@@ -535,7 +535,10 @@ nothing tells them that it replaces the other value. Escape and undoing everythi
 In a field that is open but holds nothing typed, the other value shows up at once, but only after the engine has
 put the cursor back: a cursor behind the end of a shorter value would make the editor fail too.
 
-In a text box on the page, unlike in a form field, every key still fetches the lock.
+All of this applies to a text box on the page too, also to Enter and to the double click that opens it, and keys
+typed there count even while someone else moves the box. Only Escape differs: it leaves the box and shares its text.
+The engine alone would just take the cursor away; the others saw an empty box, and what they wrote into it replaced
+the text. If someone deletes the box, what is being typed into it is gone.
 
 ## Tests { #tests }
 
@@ -618,7 +621,8 @@ open. `e2e/pdf-form-together.spec.ts` delays the relay by up to a second while t
 key and click counts, also taps on a phone and what is typed while the other one clicks, a rating arrives as
 it was chosen, and after filling in the same field at once both and the file have the same value. `e2e/pdf-same-field.spec.ts`
 has one person type into a text field, a combo box and a field with several lines while the other one fills it in,
-takes the typing back with undo and Escape, and has a shorter value arrive in a field that is only open. `e2e/pdf-phone.spec.ts` writes into form fields and text
+takes the typing back with undo and Escape, and has a shorter value arrive in a field that is only open. `e2e/pdf-text-box-together.spec.ts` does the same
+in a text box on the page, with a slow relay, Enter and Escape, and while the other person moves or deletes the box. `e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.

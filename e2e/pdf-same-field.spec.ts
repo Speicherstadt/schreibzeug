@@ -1,17 +1,8 @@
-import { writeFile } from "node:fs/promises";
-import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
-import {
-  collectErrors,
-  expectEditorReady,
-  openAs,
-  openFileId,
-  openOwnFolder,
-  save,
-  storedDocx,
-  upload,
-} from "./app";
+import { openFileId, save, storedDocx } from "./app";
 import { click, type Field, openField } from "./pdf-page";
+import { openPdfTogether } from "./pdf-together";
 import { test } from "./test";
 
 /**
@@ -42,19 +33,6 @@ const form = async (value = "") => {
   lines.setText(value);
   lines.addToPage(sheet, { x: 60, y: 620, width: 420, height: 70 });
   return pdf.save();
-};
-
-const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo, value?: string) => {
-  const path = testInfo.outputPath("formular.pdf");
-  await writeFile(path, await form(value));
-  const errors = collectErrors(page);
-  await openOwnFolder(page, testInfo);
-  await upload(page, path, "formular.pdf");
-  await page.getByRole("link", { name: "formular.pdf", exact: true }).click();
-  await expectEditorReady(page, errors);
-  const ben = await openAs(browser, page.url(), testInfo);
-  await page.bringToFront();
-  return { ben: ben.page, errors: () => [...errors, ...ben.errors].filter((it) => it.includes("[engine]")) };
 };
 
 /** Was im Feld steht, auch bevor es übernommen ist (pdf/src/forms/text.js GetValue). */
@@ -97,7 +75,7 @@ for (const { kind, field } of KINDS)
     page,
     browser,
   }, testInfo) => {
-    const { ben, errors } = await openTogether(page, browser, testInfo);
+    const { ben, errors } = await openPdfTogether(page, browser, testInfo, await form());
     await openField(page, field);
     const text = "Anna Berger aus Kiel an der Förde";
     // Ein kürzerer Wert kommt mitten im Tippen: Beim Zeichnen vor der nächsten Taste fiel der Editor aus.
@@ -116,7 +94,12 @@ for (const { kind, field } of KINDS)
     page,
     browser,
   }, testInfo) => {
-    const { ben, errors } = await openTogether(page, browser, testInfo, "Anna Berger aus Kiel an der Förde");
+    const { ben, errors } = await openPdfTogether(
+      page,
+      browser,
+      testInfo,
+      await form("Anna Berger aus Kiel an der Förde"),
+    );
     await openField(page, field);
     await page.keyboard.press("End");
     await fillIn(ben, field, "B");
@@ -133,7 +116,12 @@ test("a shorter value arriving after undo has taken back the typing shows up", a
   page,
   browser,
 }, testInfo) => {
-  const { ben, errors } = await openTogether(page, browser, testInfo, "Anna Berger aus Kiel an der Förde");
+  const { ben, errors } = await openPdfTogether(
+    page,
+    browser,
+    testInfo,
+    await form("Anna Berger aus Kiel an der Förde"),
+  );
   await openField(page, TEXT);
   await page.keyboard.press("End");
   await page.keyboard.type("x");
@@ -150,7 +138,7 @@ test("undo and Escape lead to what the other person wrote, and the file has it t
   page,
   browser,
 }, testInfo) => {
-  const { ben, errors } = await openTogether(page, browser, testInfo);
+  const { ben, errors } = await openPdfTogether(page, browser, testInfo, await form());
   await openField(page, TEXT);
   await page.keyboard.type("An", { delay: 80 });
   await fillIn(ben, TEXT, "Ben");

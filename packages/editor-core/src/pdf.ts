@@ -35,7 +35,7 @@ import {
   SHAPE_TOOLS,
   type ShapeTool,
 } from "./pdf-state";
-import { keepTyped } from "./pdf-typed";
+import { keepTyped, leaveTextBoxOnEscape } from "./pdf-typed";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { canWriteWhereTapped, isTyping } from "./pdf-typing";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
@@ -357,6 +357,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     fillFormsWithoutWaiting(win, api.getPDFDoc());
     keepRelayOrder(win, api.getPDFDoc());
     keepTyped(api.getPDFDoc());
+    leaveTextBoxOnEscape(api.getPDFDoc());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

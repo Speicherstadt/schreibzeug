@@ -15,6 +15,7 @@ import type {
   PdfCheckBox,
   PdfCollaborativeEditing,
   PdfHistory,
+  PdfOpenAnnotation,
   PdfOpenForm,
 } from "./pdf-form-types";
 import type { FittingZoom, ResizeApi } from "./pdf-zoom";
@@ -119,6 +120,10 @@ export interface PdfViewer {
   getPageFieldByMouse(): { GetType(): number; IsReadOnly(): boolean; IsEditable?(): boolean } | null;
   /** Die Anmerkung unter dem letzten Klick oder Tipp, falls eine; dasselbe Objekt wie `mouseDownAnnot`. */
   getPageAnnotByMouse(): PdfDocument["mouseDownAnnot"];
+  /** Ob die Engine Klicks annimmt; nicht, solange sie zeichnet oder auf das Relay wartet. */
+  canInteract(): boolean;
+  /** Zeichnet bald neu und ruft davor und danach etwas auf. */
+  paint(before: null, after: () => void): void;
   /** Was nach dem nächsten Zeichnen laufen soll, etwa ein zurückgestellter Klick (pdf-paint.ts). */
   onAfterPaintCallback: Array<() => void>;
   /** Ruft das nach jedem Zeichnen ab. */
@@ -157,7 +162,7 @@ export interface PdfSelection {
 }
 
 /** Wo die Maus oder der Finger ist, im Fenster des Frames (common/Drawings/WorkEvents.js global_mouseEvent). */
-export type MousePosition = { X: number; Y: number };
+export type MousePosition = { X: number; Y: number; ClickCount: number };
 
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
@@ -177,7 +182,13 @@ export interface PdfDocument {
    * Auswahl hält oder die Engine wartet. Sonst fragt es das Relay nach der Sperre, mit `dontWait` im
    * schnellen Modus nicht.
    */
-  IsSelectionLocked(type: number, data?: unknown, dontWait?: boolean, ignoreCanEdit?: boolean): boolean;
+  Document_Is_SelectionLocked(
+    type: number,
+    data?: unknown,
+    ignoreCanEdit?: boolean,
+    objects?: object[],
+    dontWait?: boolean,
+  ): boolean;
   /** Dasselbe am Ende einer Aktion für alles, was sie geändert hat; `true` nimmt die Aktion zurück. */
   EndSelectionLockCheck(dontWait?: boolean): boolean;
   /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
@@ -196,17 +207,10 @@ export interface PdfDocument {
    * (pdf/src/forms/text.js).
    */
   activeForm: PdfOpenForm | null;
-  /**
-   * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
-   * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
-   * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
-   */
-  mouseDownAnnot: {
-    IsTextMarkup(): boolean;
-    IsFreeText(): boolean;
-    IsInTextBox?(): boolean;
-    GetContents(): string | undefined;
-  } | null;
+  /** Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. */
+  mouseDownAnnot: PdfOpenAnnotation | null;
+  /** Escape: nimmt den Cursor aus dem Formularfeld und verwirft, was darin getippt ist. */
+  EscapeForm(): void;
   /** Meldet die Kommentare einer Anmerkung mit asc_onAddComment (pdf/src/document.js). */
   CheckComment(annotation: object): void;
   /** Was im offenen Feld markiert ist, sonst auf den Seiten (pdf/src/document.js); `false`: auch mehrzeilig. */
@@ -325,6 +329,8 @@ export interface PdfWindow extends EngineWindow {
     CreateGUID(): string;
     /** Der Verlauf, in den die Engine gerade schreibt: der des Dokuments oder der des offenen Felds. */
     History: PdfHistory;
+    /** common/Drawings/WorkEvents.js: der letzte Klick; 2 ist ein Doppelklick. */
+    global_mouseEvent: { ClickCount: number };
     /** common/commonDefines.js: Arten von Änderungen, für die die Engine nach der Sperre fragt. */
     changestype_Drawing_Props: number;
     changestype_Delete: number;

@@ -1,8 +1,12 @@
-import type { PdfDocument, PdfViewer } from "./pdf-types";
+import type { MousePosition, PdfDocument, PdfViewer } from "./pdf-types";
 
 type PaintedDocument = {
   CollaborativeEditing: Pick<PdfDocument["CollaborativeEditing"], "Get_GlobalLock">;
   Viewer: Pick<PdfViewer, "afterPaintCallbacks" | "onAfterPaintCallback">;
+};
+
+type ClickedDocument = Pick<PdfDocument, "OnMouseDown" | "OnMouseUp"> & {
+  Viewer: Pick<PdfViewer, "canInteract" | "paint">;
 };
 
 /**
@@ -32,19 +36,29 @@ export const keepDeferredClicks = ({ Viewer, CollaborativeEditing }: PaintedDocu
  * (pdf/src/document.js OnMouseDown, checkFieldFont): Der Text landete im falschen Feld. Für die Dauer
  * des Aufrufs steht die Maus deshalb an der Stelle des Klicks. Wurde dazwischen gescrollt, gilt die
  * Stelle im Fenster, nicht die auf der Seite.
+ *
+ * Auch wie oft geklickt wurde, liest die Engine erst dann (pdf/src/annotations/freeText.js onMouseUp): Das
+ * erste Loslassen eines Doppelklicks galt nach dem Zeichnen als zweites. Es öffnete das Textfeld, das zweite
+ * markierte darin alles, und die nächste Taste ersetzte den Text (#606).
  */
-export const clickWhereMade = (doc: Pick<PdfDocument, "OnMouseDown" | "OnMouseUp">): void => {
+export const clickWhereMade = (doc: ClickedDocument): void => {
   for (const name of ["OnMouseDown", "OnMouseUp"] as const) {
     const click = doc[name];
-    doc[name] = (x, y, mouse) => {
-      const { X, Y } = mouse;
-      Object.assign(mouse, { X: x, Y: y });
+    /** Der Klick, wie er gemacht wurde; stellt sich so lange an, wie die Engine zeichnet. */
+    const clickAsMade = (made: MousePosition, mouse: MousePosition): void => {
+      if (!doc.Viewer.canInteract()) {
+        doc.Viewer.paint(null, () => clickAsMade(made, mouse));
+        return;
+      }
+      const { X, Y, ClickCount } = mouse;
+      Object.assign(mouse, made);
       try {
-        click.call(doc, x, y, mouse);
+        click.call(doc, made.X, made.Y, mouse);
       } finally {
-        Object.assign(mouse, { X, Y });
+        Object.assign(mouse, { X, Y, ClickCount });
       }
     };
+    doc[name] = (X, Y, mouse) => clickAsMade({ X, Y, ClickCount: mouse.ClickCount }, mouse);
   }
 };
 

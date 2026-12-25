@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepTyped } from "../src/pdf-typed";
+import { keepTyped, leaveTextBoxOnEscape } from "../src/pdf-typed";
 
 /** Eine Engine mit einem offenen Feld, in das jemand tippt; sein Wert steht hinter dem Getippten. */
 const typingInto = ({ needsCommit = true, isText = true } = {}) => {
@@ -126,5 +126,102 @@ describe("keepTyped", () => {
     doc.DoUndo();
     expect(field).toMatchObject({ text: "", needCommit: true });
     expect(steps).toEqual([]);
+  });
+});
+
+describe("keepTyped in a text box on the page", () => {
+  /** Eine Engine mit einem Textfeld auf der Seite; `open`: jemand tippt darin. */
+  const typingIntoBox = ({ open = true, typedSteps = 1 } = {}) => {
+    class Box {
+      text = "Anna";
+      value = "";
+      GetDocContent = () => ({ MoveCursorToEndPos: () => {} });
+      IsFreeText = () => true;
+      IsInTextBox = () => open;
+      private_UpdateRichContent() {
+        this.text = this.value;
+      }
+    }
+    const box = new Box();
+    const typed = { steps: typedSteps, undone: 0, writesTo: "box" };
+    const doc = {
+      activeForm: null,
+      mouseDownAnnot: box,
+      History: { TurnOff: () => {}, TurnOn: () => {} },
+      LocalHistory: { Can_Undo: () => typed.steps > 0, Can_Redo: () => typed.undone > 0 },
+      SetGlobalHistory: () => {
+        typed.writesTo = "document";
+      },
+      SetLocalHistory: () => {},
+      /** Ist das Textfeld gelöscht, lässt die Engine dessen Verlauf offen. */
+      BlurActiveObject: () => {},
+      DoUndo: () => {
+        typed.steps -= 1;
+        typed.undone += 1;
+        box.text = "";
+      },
+      CollaborativeEditing: {
+        Apply_Changes() {
+          this.Apply_OtherChanges();
+        },
+        Apply_OtherChanges() {
+          box.value = "Ben";
+          box.private_UpdateRichContent();
+        },
+      },
+    };
+    keepTyped(doc as never);
+    return { box, doc, typed };
+  };
+
+  it("keeps what is being typed, and shows the other person's text once that is undone", () => {
+    const { box, doc } = typingIntoBox();
+    doc.CollaborativeEditing.Apply_Changes();
+    expect(box).toMatchObject({ text: "Anna", value: "Ben" });
+    doc.DoUndo();
+    expect(box.text).toBe("Ben");
+  });
+
+  it("writes into the document again once the box is left, even if someone else has deleted it", () => {
+    const { doc, typed } = typingIntoBox();
+    doc.BlurActiveObject();
+    expect(typed.writesTo).toBe("document");
+  });
+
+  it("shows the other person's text in a box nobody is typing into", () => {
+    for (const state of [{ open: false }, { typedSteps: 0 }]) {
+      const { box, doc } = typingIntoBox(state);
+      doc.CollaborativeEditing.Apply_Changes();
+      expect(box.text).toBe("Ben");
+    }
+  });
+});
+
+describe("leaveTextBoxOnEscape", () => {
+  const escapeIn = (annotation: object | null) => {
+    const calls: string[] = [];
+    const doc = {
+      mouseDownAnnot: annotation,
+      BlurActiveObject: () => void calls.push("leave"),
+      EscapeForm: () => void calls.push("escape"),
+    };
+    leaveTextBoxOnEscape(doc as never);
+    doc.EscapeForm();
+    return calls;
+  };
+
+  it("takes over what is in an open text box", () => {
+    expect(escapeIn({ IsFreeText: () => true, IsInTextBox: () => true })).toEqual(["leave", "escape"]);
+  });
+
+  it("leaves everything else to the engine", () => {
+    // Eine Form ist kein Textfeld, auch wenn jemand hineinschreibt; eine Notiz hat kein `IsInTextBox`.
+    const others = [
+      null,
+      { IsFreeText: () => true, IsInTextBox: () => false },
+      { IsFreeText: () => false, IsInTextBox: () => true },
+      { IsFreeText: () => false },
+    ];
+    for (const annotation of others) expect(escapeIn(annotation)).toEqual(["escape"]);
   });
 });

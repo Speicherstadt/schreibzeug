@@ -5,7 +5,11 @@ describe("fillFormsWithoutWaiting", () => {
   const [PROPS, DELETE, COMMENT] = [1, 2, 3];
   const [COMMIT, CLICK, PASTE] = [10, 11, 12];
   const win = {
-    AscCommon: { changestype_Drawing_Props: PROPS, changestype_Delete: DELETE },
+    AscCommon: {
+      changestype_Drawing_Props: PROPS,
+      changestype_Delete: DELETE,
+      global_mouseEvent: { ClickCount: 1 },
+    },
     AscDFH: {
       historydescription_Pdf_FieldCommit: COMMIT,
       historydescription_Pdf_ClickCheckbox: CLICK,
@@ -13,11 +17,26 @@ describe("fillFormsWithoutWaiting", () => {
     },
   };
   /** Eine Engine; ihre beiden Prüfungen geben zurück, ob sie das Relay nicht fragen sollen. */
-  const engine = ({ inForm, action = 0 }: { inForm: boolean | null; action?: number }) => {
+  const engine = ({
+    inForm = null,
+    action = 0,
+    box = null,
+  }: {
+    inForm?: boolean | null;
+    action?: number;
+    box?: object | null;
+  }) => {
     const doc = {
       activeForm: inForm === null ? null : { IsInForm: () => inForm },
+      mouseDownAnnot: box,
       GetActionDescription: () => action,
-      IsSelectionLocked: (_type: number, _data?: unknown, dontWait = false) => dontWait,
+      Document_Is_SelectionLocked: (
+        _type: number,
+        _data?: unknown,
+        _ignoreCanEdit?: boolean,
+        _objects?: object[],
+        dontWait = false,
+      ) => dontWait,
       EndSelectionLockCheck: (dontWait = false) => dontWait,
     };
     fillFormsWithoutWaiting(win as never, doc as never);
@@ -26,12 +45,50 @@ describe("fillFormsWithoutWaiting", () => {
 
   it("asks nobody for typing and deleting in an open field", () => {
     const doc = engine({ inForm: true });
-    expect([PROPS, DELETE].map((type) => doc.IsSelectionLocked(type))).toEqual([true, true]);
+    expect([PROPS, DELETE].map((type) => doc.Document_Is_SelectionLocked(type))).toEqual([true, true]);
   });
 
   it("still asks for a comment while a field is open, and without one for everything", () => {
-    expect(engine({ inForm: true }).IsSelectionLocked(COMMENT)).toBe(false);
-    for (const inForm of [false, null]) expect(engine({ inForm }).IsSelectionLocked(PROPS)).toBe(false);
+    expect(engine({ inForm: true }).Document_Is_SelectionLocked(COMMENT)).toBe(false);
+    for (const inForm of [false, null])
+      expect(engine({ inForm }).Document_Is_SelectionLocked(PROPS)).toBe(false);
+  });
+
+  /** Ein Textfeld auf der Seite, das jemand anderes gerade festhält. */
+  const heldTextBox = (isOpen: boolean) => {
+    class Lock {
+      Check() {
+        checked.push("held");
+      }
+    }
+    const checked: string[] = [];
+    return { checked, IsFreeText: () => true, IsInTextBox: () => isOpen, Lock: new Lock() };
+  };
+
+  it("does not even check the lock for typing into an open text box on the page", () => {
+    const box = heldTextBox(true);
+    const doc = {
+      mouseDownAnnot: box,
+      activeForm: null,
+      Document_Is_SelectionLocked() {
+        box.Lock.Check();
+        return box.checked.length > 0;
+      },
+      EndSelectionLockCheck: () => false,
+    };
+    fillFormsWithoutWaiting(win as never, doc as never);
+    const isLocked = doc.Document_Is_SelectionLocked as (type: number) => boolean;
+    expect(isLocked.call(doc, PROPS)).toBe(false);
+    expect(isLocked.call(doc, COMMENT)).toBe(true);
+  });
+
+  it("asks nobody for the double click that opens a text box", () => {
+    const closed = engine({ box: heldTextBox(false) });
+    expect(closed.Document_Is_SelectionLocked(PROPS)).toBe(false);
+    win.AscCommon.global_mouseEvent.ClickCount = 2;
+    expect(closed.Document_Is_SelectionLocked(PROPS)).toBe(true);
+    expect(engine({ box: { IsFreeText: () => false } }).Document_Is_SelectionLocked(PROPS)).toBe(false);
+    win.AscCommon.global_mouseEvent.ClickCount = 1;
   });
 
   it("asks nobody when a field is left or a box is clicked, nor for pasting into a field", () => {
@@ -42,7 +99,7 @@ describe("fillFormsWithoutWaiting", () => {
 
   it("leaves it at that where the engine itself does not ask", () => {
     const doc = engine({ inForm: null, action: PASTE });
-    expect(doc.IsSelectionLocked(COMMENT, null, true)).toBe(true);
+    expect(doc.Document_Is_SelectionLocked(COMMENT, null, false, undefined, true)).toBe(true);
     expect(doc.EndSelectionLockCheck(true)).toBe(true);
   });
 });
@@ -50,7 +107,7 @@ describe("fillFormsWithoutWaiting", () => {
 describe("keepRelayOrder", () => {
   class Property {
     constructor(
-      readonly Class: { value: string; IsForm(): boolean },
+      readonly Class: { value: string; IsForm?(): boolean; IsFreeText?(): boolean },
       readonly value: string,
     ) {}
     Redo() {
@@ -59,8 +116,8 @@ describe("keepRelayOrder", () => {
   }
 
   /** Ein Feld und eine Engine, die Fremdes einspielt wie common/CollaborativeEditingBase.js. */
-  const engine = ({ isForm = true } = {}) => {
-    const field = { value: "", IsForm: () => isForm, IsNeedCommit: () => true };
+  const engine = (kind: { IsForm?(): boolean; IsFreeText?(): boolean } = { IsForm: () => true }) => {
+    const field = { value: "", IsNeedCommit: () => true, ...kind };
     const doc = {
       activeForm: null as object | null,
       History: { Points: [] as object[], Index: -1, SavedIndex: null as number | null },
@@ -127,8 +184,15 @@ describe("keepRelayOrder", () => {
     expect(field.value).toBe("Ben");
   });
 
-  it("leaves everything but form fields to the engine", () => {
-    const { field, fill, receive } = engine({ isForm: false });
+  it("keeps the own text of a text box on the page too", () => {
+    const { field, fill, receive } = engine({ IsFreeText: () => true });
+    fill("Anna");
+    receive("Ben");
+    expect(field.value).toBe("Anna");
+  });
+
+  it("leaves everything else to the engine", () => {
+    const { field, fill, receive } = engine({ IsForm: () => false, IsFreeText: () => false });
     fill("Anna");
     receive("Ben");
     expect(field.value).toBe("Ben");

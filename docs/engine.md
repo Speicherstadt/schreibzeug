@@ -1247,7 +1247,9 @@ position it had before: in an open field, the cursor's.
 A click that runs later, after the drawing or once the font of the field has loaded (`pdf/src/document.js`
 `checkFieldFont`), carries the place where it was made, but the engine looks for the field under the mouse
 (`pdf/src/viewer.js` `getPageFieldByMouse`), which may have moved on; the text then went into the wrong
-field. So `src/pdf-paint.ts` puts the mouse back to that place in the window while the click runs.
+field. So `src/pdf-paint.ts` puts the mouse back to that place in the window while the click runs. The number
+of clicks is read late too: the first half of a double click then counted as the second one, so it opened a text box
+and the second half selected all of its text. `src/pdf-paint.ts` restores that number as well.
 
 `e2e/pdf-engine.spec.ts` checks this contract below the app: it opens `test-files/formular.pdf` in
 the host page, rotates a page, removes one, fills in a field, saves via the worker, opens the
