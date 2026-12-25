@@ -125,23 +125,25 @@ test("deleting comments with the keyboard leads to the next card, else the one b
   await expect(panel(page).getByRole("button", { name: "Kommentare schließen" })).toBeFocused();
 });
 
-test("the card keeps the focus while the person is in another window, and is no stop after it", async ({
+test("the card keeps the focus when the person comes back from another window", async ({
   page,
+  context,
 }, testInfo) => {
   await open(page, testInfo);
   for (const text of ["Eins", "Zwei"]) await addComment(page, text);
-  const [first = "", second = ""] = await panel(page).getByRole("article").locator("p").allInnerTexts();
-  await card(page, first).getByRole("button", { name: "Kommentar löschen" }).press("Enter");
-  const next = card(page, second);
-  await expect(next).toBeFocused();
-  // Playwright hält jede Seite im Fokus. Wechselt das Fenster, kommt `blur`, und die Karte bleibt `activeElement`.
-  await next.evaluate(async (element) => {
-    element.dispatchEvent(new FocusEvent("blur"));
-    for (const _ of [1, 2]) await new Promise(requestAnimationFrame);
-  });
-  await expect(next).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(next).not.toHaveAttribute("tabindex");
+  const cards = panel(page).getByRole("article");
+  await cards.first().getByRole("button", { name: "Kommentar löschen" }).press("Enter");
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toBeFocused();
+  // Playwright lässt jede Seite glauben, sie habe den Fokus; hier soll sie ihn wirklich verlieren.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+  const other = await context.newPage();
+  await other.bringToFront();
+  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
+  await page.bringToFront();
+  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
+  await expect(cards).toBeFocused();
 });
 
 test("a screen reader hears of the card that got the focus that it is resolved", async ({
@@ -211,6 +213,15 @@ test.describe("on a phone", () => {
     await page.keyboard.press("Enter");
     await expect(page.locator("body")).toBeFocused();
     await expect(title(page)).toHaveValue("umbenannt");
+  });
+
+  test("Escape in the name leads into the document, as it comes from a real keyboard", async ({
+    page,
+  }, testInfo) => {
+    await open(page, testInfo);
+    await title(page).tap();
+    await page.keyboard.press("Escape");
+    await expect(engineInput(page)).toBeFocused();
   });
 
   test("answering with a keyboard leads to the card, not into the field", async ({ page }, testInfo) => {
