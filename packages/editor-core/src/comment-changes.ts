@@ -70,7 +70,10 @@ const withStepBelow = (current: CommentData, step: Step, unsent: Step[], fields:
 };
 
 type ChangeApi = { asc_changeComment(...args: never[]): void };
-type AddApi = { asc_addComment(...args: never[]): unknown };
+type CellApi = ChangeApi & {
+  asc_addComment(...args: never[]): unknown;
+  asc_removeComment(...args: never[]): void;
+};
 
 /**
  * Ändert Kommentare, ohne ihre Sperre zu holen. Hält sie gerade jemand anderes, verwirft die Engine die Änderung
@@ -258,7 +261,7 @@ const unsentInCell = (
   });
 
 /** Tabelle: Sie wendet Änderungen an Kommentaren selbst an (cell/model/CellComment.js Undo, Redo). */
-export const mergeCellCommentChanges = (win: CellCommentWindow, api: ChangeApi & AddApi): void => {
+export const mergeCellCommentChanges = (win: CellCommentWindow, api: CellApi): void => {
   const { AscCH, AscCommonExcel } = win;
   const commentator = AscCommonExcel.CCellCommentator.prototype;
   const granted = (_comment: CommentData, answer: (isGranted: boolean) => void) => answer(true);
@@ -266,6 +269,9 @@ export const mergeCellCommentChanges = (win: CellCommentWindow, api: ChangeApi &
   // Ein neuer Kommentar holt die Sperre für seine eigene, neue Kennung, die niemand sonst halten kann. Kam die
   // Antwort nicht, war er weg; kam sie spät, legte ein zweiter Versuch noch einen auf die Zelle (#566).
   api.asc_addComment = withoutLock(api, api.asc_addComment, commentator, "isLockedComment", granted);
+  // Auch Löschen gleich: Käme die Antwort erst nach einem fremden Kommentar auf der Zelle, wäre der eigene schon
+  // dessen Antwort und bliebe stehen (comment-same-cell.ts).
+  api.asc_removeComment = withoutLock(api, api.asc_removeComment, commentator, "isLockedComment", granted);
   for (const [method, from, to] of [
     ["Undo", "to", "from"],
     ["Redo", "from", "to"],

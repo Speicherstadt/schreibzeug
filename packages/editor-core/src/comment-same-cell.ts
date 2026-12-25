@@ -4,7 +4,8 @@
  *
  * Das tut allein, wer als Zweiter sendet. Am Relay speichert immer nur eine Person, und vor dem Senden kommt alles
  * Fremde an (#417): Trifft ein fremder Kommentar auf einen eigenen, der noch nicht gesendet ist, ist der eigene der
- * zweite. Anlegen, Entfernen und Antworten gehen dann zusammen hinaus, und die anderen sehen nie zwei.
+ * zweite. Anlegen, Entfernen und Antworten gehen dann zusammen hinaus. Nur wenn die Engine für das Fremde erst eine
+ * Schrift lädt, sendet sie das Anlegen schon vorher, und die anderen sehen kurz zwei.
  */
 
 /** cell/model/CellComment.js `asc_CCommentData`. */
@@ -57,8 +58,9 @@ const asReplies = (first: CellComment, second: CellComment): CellComment => {
   return joined;
 };
 
-const joinUnsent = (workbook: Workbook, { AscCH, AscCommonExcel }: SameCellWindow): void => {
-  const unsent = new Set(
+/** Die Kennungen der eigenen neuen Kommentare, die noch nicht gesendet sind. */
+const unsentOf = (workbook: Workbook, { AscCH, AscCommonExcel }: SameCellWindow) =>
+  new Set(
     workbook.aCollaborativeActions
       .flat()
       .filter(
@@ -67,6 +69,8 @@ const joinUnsent = (workbook: Workbook, { AscCH, AscCommonExcel }: SameCellWindo
       )
       .map(({ Data }) => Data.asc_getId?.()),
   );
+
+const joinUnsent = (workbook: Workbook, unsent: ReturnType<typeof unsentOf>): void => {
   if (unsent.size === 0) return;
   for (const { index, aComments } of workbook.aWorksheets)
     for (const own of aComments.filter((comment) => !comment.bDocument && unsent.has(comment.asc_getId()))) {
@@ -92,14 +96,23 @@ export const joinCommentsOnSameCell = (win: SameCellWindow): void => {
   const workbook = win.AscCommonExcel.Workbook.prototype;
   const { DeserializeHistory } = workbook;
   workbook.DeserializeHistory = function (changes, done, color) {
+    if (changes.length === 0) return DeserializeHistory.call(this, changes, done, color);
+    // `done` kommt sofort oder erst, wenn Schriften geladen sind. Dann hat die Engine inzwischen gesendet und
+    // weiß nicht mehr, was ungesendet war (cell/api.js _onSaveCallbackInner); gefragt wird deshalb vorher.
+    const seen: { unsent?: ReturnType<typeof unsentOf> } = {};
+    const remember = () => {
+      seen.unsent ??= unsentOf(this, win);
+      return seen.unsent;
+    };
     DeserializeHistory.call(
       this,
       changes,
       () => {
-        if (changes.length > 0) joinUnsent(this, win);
+        joinUnsent(this, remember());
         done?.();
       },
       color,
     );
+    remember();
   };
 };

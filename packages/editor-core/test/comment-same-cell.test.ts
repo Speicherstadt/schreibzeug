@@ -42,7 +42,7 @@ const comment = (
 };
 
 /** Eine Arbeitsmappe mit eigenen, ungesendeten Kommentaren; `receive` spielt fremde ein. */
-const open = (own: Data[]) => {
+const open = (own: Data[], isLoading = false) => {
   const sheet = { index: 0, aComments: [...own] };
   const cellCommentator = {
     removeComment: (id: string) => {
@@ -52,13 +52,15 @@ const open = (own: Data[]) => {
       sheet.aComments = sheet.aComments.map((each) => (each.id === id ? data : each));
     },
   };
+  const waiting: (() => void)[] = [];
   const prototype = {
     aWorksheets: [sheet],
     aCollaborativeActions: [own.map((Data) => ({ Class: COMMENT_CLASS, Type: ADD, Data }))],
     oApi: { wb: { getWorksheet: () => ({ cellCommentator }) } },
     DeserializeHistory: (changes: Data[], done: (() => void) | null) => {
       sheet.aComments.push(...changes);
-      done?.();
+      if (isLoading) waiting.push(() => done?.());
+      else done?.();
     },
   };
   joinCommentsOnSameCell({
@@ -66,7 +68,10 @@ const open = (own: Data[]) => {
     AscCommonExcel: { Workbook: { prototype }, g_oUndoRedoComment: COMMENT_CLASS },
   } as unknown as SameCellWindow);
   const threads = () => sheet.aComments.map(({ id, aReplies }) => [id, ...aReplies.map((reply) => reply.id)]);
-  return { sheet, threads, receive: prototype.DeserializeHistory.bind(prototype) };
+  const load = () => {
+    for (const run of waiting.splice(0)) run();
+  };
+  return { sheet, threads, prototype, load, receive: prototype.DeserializeHistory.bind(prototype) };
 };
 
 describe("joinCommentsOnSameCell", () => {
@@ -97,5 +102,15 @@ describe("joinCommentsOnSameCell", () => {
     sheet.aComments.push(comment("Anna", 1, 1));
     receive([comment("Ben", 1, 1)], null);
     expect(threads()).toEqual([["Anna"], ["Ben"]]);
+  });
+
+  it("joins as well when the engine sends while it still loads a font for the others' changes", () => {
+    const { sheet, threads, prototype, load } = open([comment("Ben", 1, 1)], true);
+    prototype.DeserializeHistory([comment("Anna", 1, 1)], null);
+    // Gesendet ist schon (cell/model/Workbook.js SerializeHistory).
+    prototype.aCollaborativeActions = [];
+    expect(sheet.aComments).toHaveLength(2);
+    load();
+    expect(threads()).toEqual([["Anna", "Ben"]]);
   });
 });
