@@ -10,6 +10,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
+import type { PdfAnnotationInfo, PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
 import type { FittingZoom, ResizeApi } from "./pdf-zoom";
 
 /**
@@ -66,46 +67,26 @@ export interface PdfAnnotation {
   SetInkPoints(paths: number[][]): void;
 }
 
-/** Eine Anmerkung, wie sie in der Datei steht (drawingfile.wasm `getAnnotationsInfo`; pdf-replies.ts). */
-export interface PdfAnnotationInfo {
-  /** `ANNOTATIONS_TYPES` */
-  type: number;
-  /** `i` ist die Nummer der Anmerkung in der Datei. */
-  AP: { i: number };
-  /** Die Nummer der Anmerkung, auf die sie sich bezieht (`IRT`). */
-  RefTo?: number | undefined;
-  /** `TEXT_ANNOT_STATE_MODEL` */
-  StateModel?: number;
-  /** Was die Engine beim Speichern zu ihren eigenen Anmerkungen ablegt (`OMetadata`), als JSON. */
-  meta?: string | undefined;
-}
-
-/** Millisekunden seit 1970, auch als Text, oder ein Datum, wie es in der Datei steht („D:2026…“). */
-export type PdfNoteTime = string | number | undefined;
-
-/** pdf/src/annotations/text.js, base.js: die Datumsangaben einer Notiz oder Antwort. */
-export interface PdfNote {
-  SetCreationDate(time: PdfNoteTime): void;
-  SetModDate(time: PdfNoteTime): void;
-  /** Mit `true` so, wie es in die Datei kommt. */
-  GetModDate(forFile?: boolean): string | undefined;
-}
-
-/** pdf/src/annotations/base.js: eine Anmerkung, auf die geantwortet wurde (pdf-replies.ts). */
-export interface PdfAnswered {
-  GetContents(): string | null | undefined;
-  SetContents(text: string): void;
-  /** Ob ihr Text der Kommentar ist; bei Textfeld und beschrifteter Linie steht er auf der Seite. */
-  IsUseContentAsComment(): boolean;
-}
-
 /** pdf/src/viewer.js `CHtmlPage`, as far as placing a stamp reads it. */
 export interface PdfViewer {
   currentPage: number;
   getPageRotate(page: number): number;
   /** The part of the page in view, as fractions of its width and height. */
   getViewingRect(page: number): { x: number; y: number; r: number; b: number };
+  /**
+   * Das Formularfeld unter dem letzten Klick oder Tipp, falls eins; es muss noch nicht offen sein.
+   * `IsEditable` hat nur das Kombifeld: ob man auch frei hineinschreiben darf (pdf/src/forms/combobox.js).
+   */
+  getPageFieldByMouse(): { GetType(): number; IsReadOnly(): boolean; IsEditable?(): boolean } | null;
+  /** Die Anmerkung unter dem letzten Klick oder Tipp, falls eine; dasselbe Objekt wie `mouseDownAnnot`. */
+  getPageAnnotByMouse(): PdfDocument["mouseDownAnnot"];
+  /** Was nach dem nächsten Zeichnen laufen soll, etwa ein zurückgestellter Klick (pdf-paint.ts). */
+  onAfterPaintCallback: Array<() => void>;
+  /** Ruft das nach jedem Zeichnen ab. */
+  afterPaintCallbacks: () => void;
   file: PdfFile;
+  /** Die Vorschau der Seiten (pdf/src/thumbnails.js); `isInFocus`, wenn Tasten dort gelten. */
+  thumbnails?: { isInFocus: boolean };
   /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
   IsOpenAnnotsInProgress: boolean;
 }
@@ -131,19 +112,24 @@ export interface PdfHistory {
   /** Dazwischen hält er nichts fest. */
   TurnOff(): void;
   TurnOn(): void;
+  /** Wie oft er gerade abgeschaltet ist; er hält nur etwas fest, solange das 0 ist. */
+  TurnOffHistory: number;
 }
 
 /** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
 export interface PdfSelection {
   /**
    * `IsForm` haben Felder, Anmerkungen und Zeichnungen (pdf/src/forms/base/base.js, annotations/base.js,
-   * drawings/drawingPrototype.js); `transform` ist die Lage auf der Seite, nicht jedes Objekt hat eine
-   * (pdf-selection.ts).
+   * drawings/drawingPrototype.js), `IsTextMarkup` nur Anmerkungen; `transform` ist die Lage auf der Seite,
+   * nicht jedes Objekt hat eine (pdf-selection.ts).
    */
-  selectedObjects: Array<{ IsForm(): boolean; transform?: object }>;
+  selectedObjects: Array<{ IsForm(): boolean; IsTextMarkup?(): boolean; transform?: object }>;
   /** Der Rahmen um die Auswahl; mit `true` auch, während in einem Objekt getippt wird. */
   getSelectedObjectsBounds: (inText?: boolean) => object | null;
 }
+
+/** Wo die Maus oder der Finger ist, im Fenster des Frames (common/Drawings/WorkEvents.js global_mouseEvent). */
+export type MousePosition = { X: number; Y: number };
 
 /** The PDF document behind the editor (pdf/src/document.js `CPDFDoc`). */
 export interface PdfDocument {
@@ -171,13 +157,18 @@ export interface PdfDocument {
   /** Welche Aktion zuletzt lief (common/HistoryCommon.js historydescription_…). */
   GetActionDescription(): number;
   GetController(): PdfSelection;
+  /** Ein Klick im Fenster des Frames; `mouse` ist die Maus der Engine, die weiterläuft (pdf/src/viewer.js). */
+  OnMouseDown(x: number, y: number, mouse: MousePosition): void;
+  OnMouseUp(x: number, y: number, mouse: MousePosition): void;
   /**
    * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
-   * es ausgefüllt wird (pdf/src/forms/base/base.js).
+   * es ausgefüllt wird (pdf/src/forms/base/base.js). `IsPassword` haben nur Textfelder
+   * (pdf/src/forms/text.js).
    */
   activeForm: {
     IsInForm(): boolean;
     GetType(): number;
+    IsPassword?(): boolean;
     /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
     IsNeedCommit(): boolean;
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
@@ -188,7 +179,16 @@ export interface PdfDocument {
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
-  mouseDownAnnot: { IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  mouseDownAnnot: {
+    IsTextMarkup(): boolean;
+    IsFreeText(): boolean;
+    IsInTextBox?(): boolean;
+    GetContents(): string | undefined;
+  } | null;
+  /** Meldet die Kommentare einer Anmerkung mit asc_onAddComment (pdf/src/document.js). */
+  CheckComment(annotation: object): void;
+  /** Was im offenen Feld markiert ist, sonst auf den Seiten (pdf/src/document.js); `false`: auch mehrzeilig. */
+  GetSelectedText(clearText: false, options: Record<string, never>): string | undefined;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
   GetAnnotById(id: string): object | undefined;
   AddAnnotByProps(props: Record<string, unknown>): PdfAnnotation;
@@ -216,7 +216,14 @@ export interface PdfRenderer extends FittingZoom {
   CurrentSearchNavi: object | null;
 }
 
+/** Worin die Engine das Kopierte sammelt, je Format (common/clipboard_base.js `pushData`). */
+export type EngineClipboard = { pushData(format: number, data: string): void };
+
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi, FindApi {
+  /** Legt das Ausgewählte in diesen Formaten (`c_oAscClipboardDataFormat`) in die Zwischenablage. */
+  asc_CheckCopy(clipboard: EngineClipboard, formats: number): void;
+  /** Löscht das Ausgewählte, nachdem es kopiert ist. */
+  asc_SelectionCut(): void;
   WordControl: ResizeApi["WordControl"];
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;
@@ -291,11 +298,15 @@ export type PdfShortcut =
 
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
-  /** common/editorscommon.js CreateGUID: the name of a new annotation. */
   AscCommon: EngineWindow["AscCommon"] & {
+    /** common/apiCommon.js: the name of a new annotation. */
     CreateGUID(): string;
     /** Der Verlauf, in den die Engine gerade schreibt: der des Dokuments oder der des offenen Felds. */
     History: PdfHistory;
+    /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
+    g_oTableId: { m_bTurnOff: boolean };
+    /** common/clipboard_base.js */
+    c_oAscClipboardDataFormat: { Text: number };
   };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
@@ -320,7 +331,7 @@ export interface PdfWindow extends EngineWindow {
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
-  AscPDF: {
+  AscPDF: Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {
     ANNOTATIONS_TYPES: Record<
       "Text" | "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
       number
@@ -335,7 +346,9 @@ export interface PdfWindow extends EngineWindow {
     /** pdf/src/annotations/text.js: der Prüfstatus einer Notiz, in der Datei selbst eine Antwort. */
     TEXT_ANNOT_STATE_MODEL: { Marked: number; Review: number };
     /** pdf/src/annotations/text.js: Notiz und Antwort; ohne Text meldet sie nichts. */
-    CAnnotationText: { prototype: PdfNote & { GetAscCommentData(): EngineCommentData | undefined } };
+    CAnnotationText: { prototype: PdfAnswer };
+    /** pdf/src/annotations/text.js: der Stand einer Notiz; „erledigt“ heißen Accepted und Completed. */
+    TEXT_ANNOT_STATE: Record<"Accepted" | "Completed" | "None" | "Unknown", number>;
     CPDFDoc: {
       prototype: {
         /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
@@ -343,7 +356,15 @@ export interface PdfWindow extends EngineWindow {
       };
     };
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
-    ReadAnnotReplyJSON(answered: PdfAnswered, reply: { Contents?: string; StateModel?: number }): void;
+    ReadAnnotReplyJSON(
+      answered: PdfAnswered,
+      reply: {
+        Contents?: string;
+        State?: number;
+        StateModel?: number;
+        rect?: Record<"x1" | "y1" | "x2" | "y2", number>;
+      },
+    ): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
   };

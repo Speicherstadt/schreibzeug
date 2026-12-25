@@ -1,8 +1,4 @@
-/** Der Name einer Spalte, ab 0: 27 ist „AB“. */
-export const columnName = (index: number): string =>
-  index < 26
-    ? String.fromCharCode(65 + index)
-    : columnName(Math.floor(index / 26) - 1) + columnName(index % 26);
+import { columnName } from "./cell-range";
 
 /**
  * Schreibt die Werte in den Bereich `target` (agent.ts), alle oder keinen: Was SetValue verschluckt,
