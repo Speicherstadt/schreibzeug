@@ -6,11 +6,13 @@ import { insertable, withoutBitmaps } from "./bitmaps";
 const bmp = strToU8("BM gut");
 const broken = strToU8("BM kaputt");
 const png = strToU8("PNG");
+const { converted } = vi.hoisted(() => ({ converted: vi.fn() }));
 const REASON = /BMP-Bild ist unvollständig oder zu groß/;
 
 vi.mock("@schreibzeug/editor-core", () => ({
   isBmp: ([first, second]: Uint8Array) => first === 0x42 && second === 0x4d,
   bmpToPng: async (bytes: Uint8Array) => {
+    converted();
     if (new TextDecoder().decode(bytes).includes("kaputt")) throw new Error("not decoded");
     return png;
   },
@@ -90,6 +92,14 @@ describe("a converter that gets no BMP", () => {
     await expect(opening).rejects.toThrow("The converter was closed.");
     expect(terminate).toHaveBeenCalledOnce();
     expect(got).toEqual([]);
+  });
+
+  it("does not go on to the next BMP after it was closed, for each can take seconds", async () => {
+    const { converter } = x2t();
+    const opening = converter.convert(zipSync({ "a.bmp": bmp, "b.bmp": bmp, "c.bmp": bmp }), "docx", "bin");
+    converter.terminate();
+    await expect(opening).rejects.toThrow("The converter was closed.");
+    expect(converted).toHaveBeenCalledOnce();
   });
 });
 
