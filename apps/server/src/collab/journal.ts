@@ -82,6 +82,7 @@ const rowOf = (session: Session, storedAt: number) => ({
   key: session.key,
   storedVersion: storedAt,
   savedIndex: session.savedIndex,
+  cuts: session.cuts,
   nextIndexUser: session.nextIndexUser,
   editorType: session.editorType,
 });
@@ -127,6 +128,7 @@ const restoredOf = (db: Queryable, row: SessionRow): Restored => {
     ...createSession(row.fileId, row.baseVersion, row.key),
     changes,
     savedIndex: Math.min(row.savedIndex, changes.length),
+    cuts: row.cuts,
     // Nie unter einem vergebenen Index: sdkjs baut seine Objekt-IDs daraus (session.ts `restore`).
     nextIndexUser: Math.max(row.nextIndexUser, ...issued.map(({ indexUser }) => indexUser + 1)),
     editorType: row.editorType,
@@ -149,8 +151,8 @@ const loadEnded = (db: Queryable, rows: SessionRow[], now: number, maxAge: numbe
       db.delete(collabSessions).where(eq(collabSessions.fileId, row.fileId)).run();
       return [];
     }
-    const { fileId, storedVersion: version, baseVersion, key } = row;
-    return [{ fileId, ids: issuedOf(idsOf(db, fileId)), version, baseVersion, key, cuts: 0 }];
+    const { fileId, storedVersion: version, baseVersion, key, cuts } = row;
+    return [{ fileId, ids: issuedOf(idsOf(db, fileId)), version, baseVersion, key, cuts }];
   });
 
 const loadOpen = (db: Queryable, rows: SessionRow[], budget: LoadBudget) => {
@@ -211,6 +213,7 @@ const prepareWrites = (db: Database) => ({
       key: sql.placeholder("key"),
       storedVersion: sql.placeholder("storedVersion"),
       savedIndex: sql.placeholder("savedIndex"),
+      cuts: sql.placeholder("cuts"),
       nextIndexUser: sql.placeholder("nextIndexUser"),
       editorType: sql.placeholder("editorType"),
     })
@@ -221,6 +224,7 @@ const prepareWrites = (db: Database) => ({
         key: sql`excluded.key`,
         storedVersion: sql`excluded.stored_version`,
         savedIndex: sql`excluded.saved_index`,
+        cuts: sql`excluded.cuts`,
         nextIndexUser: sql`excluded.next_index_user`,
         editorType: sql`excluded.editor_type`,
         endedAt: null,
@@ -260,6 +264,7 @@ const writeEnd = (db: Queryable, fileId: string, ended: Ended, now: number) => {
       key: ended.key,
       storedVersion: ended.version,
       savedIndex: 0,
+      cuts: ended.cuts,
       endedAt: new Date(now),
     })
     .where(eq(collabSessions.fileId, fileId))

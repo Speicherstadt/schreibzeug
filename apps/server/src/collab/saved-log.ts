@@ -14,8 +14,7 @@ export type SavedLog = {
   /**
    * Wie oft das Protokoll gekürzt wurde: Eine Kopie von vorher enthält Gestrichenes, was ihre Länge
    * nicht verrät, sobald Neues an der Stelle steht. Eine Sitzung, die eine andere fortsetzt, zählt
-   * weiter (restart.ts `sessionAfter`). Nicht im Journal: Nach einem Neustart übernehmen die Editoren
-   * den neuen Stand, wenn sie zurückkommen.
+   * weiter (restart.ts `sessionAfter`), ebenso eine nach einem Neustart (journal.ts).
    */
   cuts: number;
 };
@@ -56,10 +55,10 @@ export const savedMessage = ({ savedIndex, changes, cuts }: SavedLog): CollabMes
 });
 
 /**
- * Was von einer Nachricht an andere eine Verbindung bekommt, die nicht in der Sitzung ist: noch vor
- * ihrem `auth`, oder abgelehnt (session.ts `restore`). Nichts von sdkjs: Die Engine legte Änderungen
- * beiseite und spielte sie nach dem `auth` auch dann ein, wenn sie inzwischen gestrichen sind
- * (common/docscoapi.js _updateAuthChanges). Und nicht, wie lang das Protokoll ist, denn ihre Kopie hat
+ * Was von einer Nachricht an andere eine Verbindung bekommt, die nicht mitliest: noch vor ihrem `auth`,
+ * abgelehnt (session.ts `restore`) oder verspätet (joining.ts `Overdue`). Nichts von sdkjs: Die Engine
+ * legte Änderungen beiseite und spielte sie nach dem `auth` auch dann ein, wenn sie inzwischen gestrichen
+ * sind (common/docscoapi.js _updateAuthChanges). Und nicht, wie lang das Protokoll ist, denn ihre Kopie hat
  * es nicht; nur den Index, sonst speicherte ein abgelehnter Editor immer wieder.
  */
 export const forOutsider = (message: Record<string, unknown>): CollabMessage | null =>

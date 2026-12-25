@@ -1,6 +1,5 @@
 import type {
   AppShortcut,
-  ContextMenuArea,
   ContextMenuListener,
   ContextMenuRequest,
   CoreState,
@@ -32,18 +31,21 @@ export type ChromeSource = PasteSource & {
 };
 
 /**
- * Ob der Frame gerade einen Tastendruck verarbeitet. Die Engine meldet das Kontextmenü noch während des
- * Ereignisses, das es öffnet, sagt aber nicht, welches das war: nach der Menütaste und Umschalt+F10
- * `keydown` (sdkjs word/Editor/Document.js, slide/Editor/Format/Presentation.js,
- * cell/view/EventsController.js), sonst ein Zeiger.
+ * Ob das Kontextmenü mit einer Taste kam. Es wird noch während des Ereignisses gemeldet, das es öffnet; welches
+ * das war, steht an dem Fenster, dessen Code zuhört. In Text und Präsentation ist es die Engine im Frame
+ * (sdkjs word/Editor/Document.js, slide/Editor/Format/Presentation.js), in Tabelle und PDF dieses Fenster
+ * (editor-core `onContextMenuKey`).
  */
-const isFrameHandlingKey = (container: HTMLElement | null) =>
-  container?.querySelector("iframe")?.contentWindow?.event?.type === "keydown";
+const isHandlingKey = (container: HTMLElement | null) =>
+  [container?.querySelector("iframe")?.contentWindow, window].some(
+    (source) => source?.event?.type === "keydown",
+  );
 
 const toWindow = (container: HTMLElement | null, request: ContextMenuRequest) => ({
   ...frameToWindow(container, request),
   area: request.area,
-  byKeys: isFrameHandlingKey(container),
+  page: request.page,
+  byKeys: isHandlingKey(container),
 });
 
 /**
@@ -66,12 +68,7 @@ export const useEditorChrome = (
   const insertImage = useInsertImage(editor, readOnly, notify);
   useMissingImages(editor, notify);
   const leaving = useStayWhilePasting(editor?.store ?? null, save);
-  const [menuAt, setMenuAt] = useState<{
-    x: number;
-    y: number;
-    area: ContextMenuArea;
-    byKeys: boolean;
-  } | null>(null);
+  const [menuAt, setMenuAt] = useState<ReturnType<typeof toWindow> | null>(null);
 
   useDocumentFocus(editor?.focus ?? null);
 

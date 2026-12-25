@@ -189,8 +189,11 @@ changed: the tab is offline or no longer takes changes because the relay ended i
 is busy, or someone else has the place locked. If the tab loses
 its connection before it answers, or has begun a job and does not finish it in time, the error says that
 the outcome is open and how to find out: `outline` waits for a job that is still running, while the
-`read_…` tools read the stored file and show the old state until then; a tab that is no longer connected
-has to be reloaded first.
+`read_…` tools read the stored file and show the old state until then. A tab that lost its connection goes
+on with a job it has begun, drops one it has not, and is usually back within half a minute. Until then
+`outline` says that the document is not open, or another open tab answers it without waiting for the job.
+The assistant is to keep trying for that half minute and only then to look with the `read_…` tools, which
+also show what an outline leaves out, such as the values of a spreadsheet.
 
 ```
 MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent hub (src/agent/hub.ts)
@@ -236,6 +239,13 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine can drop a job that comes while it still works on another. Jobs that wait for the same
   approval run once it is given; after “Pause” those still waiting are rejected.
+- **A job that takes long** goes on, because the engine cannot stop a script. 50 seconds after it began, its
+  save included, the assistant hears that the result is open and to call `outline` before trying again; an
+  outline that takes that long may simply be tried again, and a PDF gets the hub's two minutes. The next job,
+  an outline too, waits until the long one is done, at most two minutes; the bar shows a job for as long.
+  While a script computes in one go the tab stands still and cannot answer. Afterwards it says what the
+  script did or, if the 50 seconds are over and the save is not done, that the result is open. After each
+  job the tab first reads what came meanwhile (50 ms), so a job taken back in that time does not begin.
 - **The engine** (`packages/editor-core src/agent.ts`): jobs are scripts against the
   engine's builder API (`Api.GetDocument()`, `Api.GetSheet()`, `Api.GetPresentation()`),
   run through its plugin command (`common/apiBase.js callCommand` → `common/plugins.js
@@ -321,22 +331,23 @@ numbers and across protocol versions.
 `packages/editor-core/test/agent.test.ts` covers the scripts' input and responses,
 `lock-answer.test.ts` waiting for the relay's answer about locks, `text-search.test.ts` counting what
 was replaced.
-`apps/server/test/agent-hub.test.ts` covers a tab that answers in the five seconds after the hub took the job back.
-`apps/web/src/editor/agent-jobs.test.tsx` covers jobs whose time ran out while the computer slept, and
-an approval that stays when an allowed job is taken back.
+`apps/server/test/agent-hub.test.ts` covers a tab that answers in the five seconds after the hub took the job back,
+and the answer when a tab loses its connection while another has the document open.
+`apps/web/src/editor/agent-jobs.test.tsx` covers jobs whose time ran out while the computer slept, the
+50 seconds of a job whose script computes in one go, a job taken back meanwhile, and an approval that stays when an allowed job is taken back.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
-without one, the order of the jobs, “Pause” with jobs still waiting, declining, jobs taken back before
-and after they begin, no version without a change, and the refusal while offline.
+without one, the order of the jobs, “Pause” with jobs still waiting, declining, a job that takes long,
+jobs taken back before and after they begin, the bar when a job runs over its two minutes and when it ends after all, no version without a change, and the refusal while offline.
 `e2e/mcp-edit.spec.ts` runs it with the engine: a document open in two tabs, the
 outline, replace after approval, insert, the first tab gets both through the relay,
 undo takes the insert back, “Pause”, and the answer as soon as no tab is open any more;
 also cells that are set in an open spreadsheet and read back as numbers and as the result of a formula,
-and the error when the server refuses to store the change.
+the error when the server refuses to store the change, and a job the engine computes for 35 seconds.
 `e2e/mcp-answers.spec.ts` checks with the engine that an answer matches the document: jobs behind one
 approval, cells outside the sheet, a replacement that changes nothing, signs of the search bar, a tab and a
 line break, a placeholder, no connection, no answer about a lock, a paragraph someone else has locked, a job
-taken back or a tab disconnected before the approval, a tab that comes back after a break, and a job the
-client cancels after a break or while the tab connects again.
+taken back or a tab disconnected before the approval, a tab that comes back after a break, also during a job, and a
+job the client cancels after a break, while the tab connects again or while the job before it computes.
 `e2e/mcp-cells-together.spec.ts` sets cells while someone else types in one of them, before and during the job,
 and has two assistants set the same cells at once; both editors show the same afterwards. Cells are free
 again once the sheet refused a formula.

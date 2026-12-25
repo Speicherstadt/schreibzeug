@@ -25,6 +25,7 @@ const editorOf = () => {
     store: { get: () => state },
     save: vi.fn(async () => saved),
     markSaved: vi.fn(),
+    markMaybeSaved: vi.fn(),
   } as unknown as OpenedDocument<CoreState>;
   return {
     editor,
@@ -75,6 +76,18 @@ describe("useDocumentSave after the engine failed", () => {
     const results = await act(() => Promise.all([save(), save()]));
     expect(results).toEqual([true, false]);
     expect(store).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useDocumentSave with a cell open for typing", () => {
+  it("leaves the cell alone when it saves on its own, and takes its text in when asked", async () => {
+    const { editor } = editorOf();
+    const store = vi.fn(async () => {});
+    await act(async () => root.render(<Probe editor={editor} state={stateWith(false)} store={store} />));
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(editor.save).toHaveBeenLastCalledWith({ auto: true });
+    await act(() => save());
+    expect(editor.save).toHaveBeenLastCalledWith({ auto: false });
   });
 });
 

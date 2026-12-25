@@ -46,8 +46,10 @@ skipped locally, and the CI installs them.
 `bun run build` and the E2E tests don't prepare the engine themselves, and the build silently
 leaves it out if `engine/dist` is missing (`apps/web/engine-plugin.ts`): the app then builds but
 opens no document. Without Playwright's own browser download you can use an installed Chromium:
-`PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome bun run test:e2e`. The CI
-(`.github/workflows/ci.yml`) runs all of this, the E2E suite in three shards, plus the Rust checks
+`PLAYWRIGHT_CHROMIUM_PATH=/path/to/chrome bun run test:e2e`. A spec that opens windows of its own
+(`openAs`, `browser.newContext()`) imports `test` from `e2e/test.ts`, which closes them after every
+test; Playwright leaves them open. The CI
+(`.github/workflows/ci.yml`) runs all of this, the E2E suite in eight shards, plus the Rust checks
 of the desktop app and a validation of the e-invoices against EN 16931 and PDF/A-3. Draft pull
 requests and changes only to Markdown or `docs/` don't start it; “Ready for review” does. The Rust
 checks only run in a pull request if it changes `apps/desktop/` or `ci.yml` (they need GTK from the
@@ -133,7 +135,9 @@ The release is one click: **Actions → Bump version → Run workflow**, with `p
 or `major` (or a prerelease: `preminor` gives `v0.2.0-rc.1`, `prerelease` the next
 candidate, `patch` then `v0.2.0`). It raises the version in `package.json`,
 `apps/desktop/package.json` and `apps/desktop/src-tauri/Cargo.toml` (with `Cargo.lock`), commits
-“Release vX.Y.Z” to `main`, tags it and starts `release.yml` on the tag. That workflow
+“Release vX.Y.Z” to `main`, tags it and starts `release.yml` on the tag. For a final version, not a
+release candidate, a second commit then sets `SCHREIBZEUG_VERSION` in `deploy/.env.example`; it
+is not part of the tag, and it stays if the release fails afterwards. `release.yml`
 skips the checks if `main`'s CI has already passed on the commit before the release commit
 (so after a merge, wait for `main`'s CI, otherwise the release runs the checks again), and builds
 the Docker image and the desktop app at the same time. The image is published as soon as the
@@ -143,9 +147,17 @@ installer build leaves the image published and creates no GitHub release. The sh
 come from [firsttris/workflows](https://github.com/firsttris/workflows) (`bump-version.yml`,
 `tested-on-main.yml`, `docker-release.yml`, `github-release.yml`).
 
+`CHANGELOG.md` collects what is not released yet under `## Unreleased`
+([Contributing](mitwirken.md)). The release does not wait for the changelog and does not change
+it. After a final version, whoever released it opens a pull request that renames that heading to
+`## X.Y.Z – <date>`, starts a new `## Unreleased` above it and adds what pull requests without an
+entry brought, such as updates from bots; entries merged after the tag stay under `Unreleased`.
+A version without a change for users says so in one line, and so does a tag that published
+nothing. A release candidate gets no section of its own.
+
 | Workflow | What it does |
 |---|---|
-| `bump.yml` | **Actions → Bump version**: the next version, its tag and the release on it |
+| `bump.yml` | **Actions → Bump version**: the next version, its tag, the release on it and `deploy/.env.example` |
 | `release.yml` | On a tag `vX.Y.Z`: the checks (unless `main` has run them), the desktop app, the Docker image (`docker/Dockerfile`, amd64 and arm64) and the GitHub release |
 | `desktop.yml` | **Actions → Desktop app** builds the desktop app for Windows, macOS and Linux, unsigned for now; also every night on `main` and in pull requests (see [Checks](#checks)), and in every release (the only run that publishes them) |
 | `browsers.yml` | **Actions → Browsers** runs the specs of the main flows in Firefox and WebKit; every night on `main` and in a pull request that changes the workflow (see [Checks](#checks)) |
@@ -167,11 +179,16 @@ every new release of what Schreibzeug builds on and lists what is open in the
 | Bun | the Bun images in `docker/Dockerfile`, `BUN_VERSION` in the workflows and `@types/bun` |
 | Caddy | the reverse proxy in `deploy/compose.yaml` |
 | Mustang CLI | the validator of the `einvoice` job in `ci.yml`; Renovate cannot update its SHA-256 (see below) |
+| KoSIT validator and XRechnung configuration | `KOSIT_VALIDATOR` and `KOSIT_XRECHNUNG` of the same job, together; Renovate cannot update their SHA-256 (see below) |
 
-The `einvoice` job checks `mustang.jar` against a fixed SHA-256 before it runs it, like the KoSIT archives. Maven
+The `einvoice` job checks `mustang.jar` against a fixed SHA-256 before it runs it. Maven
 Central publishes no SHA-256 (only `.md5` and `.sha1`), so Renovate cannot update the value. In the Renovate pull request, download the new
 JAR, check its `sha1sum` against the `.sha1` file next to it on Maven Central, and put its `sha256sum` in the
 "Mustang-CLI" step of `ci.yml`. The job fails until then; that is the point of the check.
+
+The `einvoice` job also checks the KoSIT JAR and configuration against fixed SHA-256 values. KoSIT's GitHub releases
+show the SHA-256 next to each file: in the Renovate pull request, put the new values in the "KoSIT validator" step of
+`ci.yml`. The configuration's file name also holds the XRechnung version, which is changed by hand.
 
 Everything else (the remaining packages, the actions, the images) comes with the shared settings of
 [firsttris/workflows](https://github.com/firsttris/workflows#renovate-in-every-project): minor and

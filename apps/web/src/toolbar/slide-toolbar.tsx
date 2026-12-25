@@ -13,11 +13,9 @@ import {
   type LucideIcon,
   Minus,
   Plus,
-  Redo2,
   Strikethrough,
   Trash2,
   Underline,
-  Undo2,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { m } from "../paraglide/messages";
@@ -25,6 +23,7 @@ import { Button } from "../ui/button";
 import { keepInWindow, popoverPanel, usePopover } from "../ui/use-popover";
 import { Choice } from "./choice";
 import { ColorPicker } from "./color-picker";
+import { UndoRedo } from "./undo-redo";
 
 const aligns: Array<{ value: Align; label: string; icon: LucideIcon }> = [
   { value: "left", label: m.toolbar_align_left(), icon: AlignLeft },
@@ -147,22 +146,12 @@ export const SlideToolbar = ({ state, commands }: SlideToolbarProps) => {
       aria-label={m.toolbar_formatting()}
       className="flex flex-wrap items-center gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--muted)] p-1"
     >
-      <Button
-        variant="ghost"
-        aria-label={m.common_undo()}
-        disabled={disabled || !document.canUndo}
-        onClick={run((c) => c.undo())}
-      >
-        <Undo2 size={16} />
-      </Button>
-      <Button
-        variant="ghost"
-        aria-label={m.common_redo()}
-        disabled={disabled || !document.canRedo}
-        onClick={run((c) => c.redo())}
-      >
-        <Redo2 size={16} />
-      </Button>
+      <UndoRedo
+        history={document}
+        disabled={disabled}
+        onUndo={run((c) => c.undo())}
+        onRedo={run((c) => c.redo())}
+      />
       <Separator />
       <LayoutPicker
         label={m.slide_toolbar_new_slide()}

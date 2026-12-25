@@ -7,19 +7,118 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **PDFs, appending pages together**: when two people append a PDF at the same moment, all pages are in the
+  saved file, and undo takes back only your own appended PDF. Before, pages of the other person could be
+  missing in the file although both saw "Gespeichert".
 - **Delete an account**: admins delete an account in the settings under “Accounts” and choose what
   happens to its files: transfer them to another account, with versions, shares, links and signature
   requests, or delete them for good at once. The dialog says beforehand how many files and signature
   requests there are. An admin can delete their own account as long as there is another admin who is
   not locked ([accounts](https://schreibzeug.app/accounts.html#deleting-an-account)). The database gets
   one column on the first start (migration 0011); nothing to do.
+- **Deleting for good**: entries in the trash are deleted one by one ("Endgültig löschen") or all
+  at once ("Papierkorb leeren"). With the new setting `SCHREIBZEUG_TRASH_DAYS` the server does so
+  by itself after that many days, in every account and without announcing it to the users; without
+  it nothing is deleted on its own ([files](https://schreibzeug.app/files.html#trash)).
+  `deploy/compose.yaml` does not pass this setting on: add it under `environment:` of the
+  `schreibzeug` service there, a value in `deploy/.env` alone does nothing.
+- **Signed by the server**: after each signature through a link the server signs the PDF with a
+  certificate of its own, so that a later change shows. Without any setup it makes a self-signed
+  one on its first start, `signing-certificate.p12` in the data folder, which belongs in the
+  backup. New settings: `SCHREIBZEUG_SIGNING_P12` and `SCHREIBZEUG_SIGNING_PASSWORD` for a
+  certificate of your own (RSA), `SCHREIBZEUG_TSA_URL` for a timestamp on every signature of the
+  server (while that service does not answer, no one can sign through a link)
+  ([certificate](https://schreibzeug.app/installation.html#signing-certificate)). As above, with
+  `deploy/compose.yaml` they go under `environment:`, and a certificate file needs a mount.
+  Signing with a certificate file ("Digital signieren …") makes a PAdES signature now, too.
+- **Typing goes on in the document** after the search bar or a dialog closes, after a menu, the
+  context menu or a toolbar used with the mouse in an editor, and after an entry chosen in the menu
+  bar with the keyboard; otherwise a button or list used with the keyboard keeps the focus or gets
+  it back. On touch screens the document gets the focus back only after Escape. A new text box in a
+  PDF takes what you type at once, and Ctrl+F with the search bar open puts the cursor back into
+  the search field.
+- **Light and dark theme**: checkboxes, radio buttons, date fields, lists and scrollbars follow it,
+  and inside Kontext so does the formula bar of a sheet (not in Safari, where it still follows the
+  device); errors have one red that stays readable in both.
+- **Saving a sheet with an open cell**: "Speichern", Ctrl+S and downloading take along what is typed in a
+  cell not left yet, and typing goes on in it. If the cell cannot take the text yet, such as a formula just
+  begun, it counts as unsaved and the browser asks before the tab closes. An open cell no longer makes a new
+  version every few seconds.
+- **Fixes**: "Ersetzen", "Alle ersetzen", Enter and the arrows of the search bar no longer collide
+  with the search that waits for your typing to pause; autosave also waits while you type in a text
+  box on a PDF page. After an undo and a restart of the server, "Gespeichert" no longer shows while
+  the newest version still holds what was undone; the database gets one column on the first start
+  (migration 0012), nothing to do.
+- **Signing and requesting signatures**: an error from the server stays in view, the dialog for
+  signing stays open while the signature is being sent (without an answer, for 30 seconds), and
+  without a network it says so at once instead of sending later.
+- Added to the Home Screen or the Dock in Safari, Schreibzeug has its own icon.
+- The engine is Euro-Office 9.3.10.
+- Dependency updates (Bun 1.5 in the image).
+
+**Upgrading:** behind your own nginx add `proxy_read_timeout 150s;` and reload it
+([reverse proxy](https://schreibzeug.app/installation.html#behind-a-reverse-proxy)), otherwise an
+open document loses its connection after 60 seconds without typing. With the Caddy from `deploy/`
+there is nothing to do.
+
+## 0.1.39 – 2026-12-20
+
+- Desktop app: the AppImage carries its icon where the
+  [AppImage catalog](https://appimage.github.io/Schreibzeug/) looks for it.
+- Dependency updates.
+
+## 0.1.38 – 2026-12-18
+
+- Desktop app: its own start page, dialogs, error messages and the macOS menu are in English,
+  unless the system is in German (before: German only)
+  ([desktop](https://schreibzeug.app/desktop.html)).
+
+## 0.1.37 – 2026-12-18
+
+- Desktop app: the AppImage names search words and office categories for the AppImage catalog and
+  software centers.
+
+## 0.1.36 – 2026-12-18
+
+- Desktop app: the AppImage carries a description, screenshots and links for the AppImage catalog.
 
 ## 0.1.35 – 2026-12-16
 
+- **Signatures from others**: the owner of a PDF asks up to ten people to sign it, "Kommentieren →
+  Unterschriften anfordern …". Each signs through a link without an account, in the fields set for
+  them, or declines, which ends the request; if the owner chooses, one after another. Schreibzeug
+  sends no mail: the owner passes the links on. When all have signed, the result is a new PDF
+  beside the original ([PDFs](https://schreibzeug.app/pdf.html#signatures-from-others)).
+- **Signing on this device**: "Hier unterschreiben lassen" opens a person's link in a new tab, to
+  hand them your tablet or phone
+  ([PDFs](https://schreibzeug.app/pdf.html#signing-on-this-device)).
+- **Several digital signatures**: a signed PDF can be signed again, and the earlier signatures stay
+  valid ([PDFs](https://schreibzeug.app/pdf.html#digital-signatures)).
+- **Install as an app**: Schreibzeug from your server installs from the browser, in its own window
+  with its own icon; it does not work offline
+  ([installation](https://schreibzeug.app/installation.html#install-as-an-app)).
+- **Searching and sorting**: a search field finds files and folders by name (key `/`); the file
+  list sorts by name, date and size. Download and "Kopie erstellen" are new in the list; with
+  rename, move, versions and trash they are in the "…" menu of each row
+  ([files](https://schreibzeug.app/files.html#file-list)).
+- **Versions** name who saved them, and "Ansehen" opens an older one read-only before you restore
+  it ([files](https://schreibzeug.app/files.html#versions)). Versions saved before the update have
+  no name.
+- **Backup while the server runs**: `bun apps/server/src/backup.ts /data/backup` in the container
+  ([installation](https://schreibzeug.app/installation.html#backups)).
+- **Health check**: `/api/health` checks the database and the data folder and answers 503 with what
+  failed, so the container turns unhealthy when one of them does
+  ([installation](https://schreibzeug.app/installation.html#health-check)).
+- **Content-Security-Policy**: the server sends it, with `nosniff` and `Referrer-Policy`, whatever
+  proxy is in front; of these headers `deploy/Caddyfile` now sets only HSTS
+  ([installation](https://schreibzeug.app/installation.html#hardening)).
+- **Errors in the interface's language**: with the interface in English, the server's messages show
+  in English too (a few, such as a name with a forbidden character, stay German), and a copy is
+  named "(Copy)". The API's expected errors now carry a `code` (a request that fails validation
+  has only its message); `message` stays German.
 - **Shared editing survives a server restart**: the changes of an open session are written to the
   database as they come. After a restart, open editors reconnect and go on instead of reopening
-  the document, and changes no saved version holds yet are not lost. The database gets three
-  tables on the first start (migration 0009); nothing to do.
+  the document, and changes no saved version holds yet are not lost.
 - **Accounts**: everyone with a password changes it in the settings; that signs out their other
   devices, personal access tokens stay valid. The first account of a server is admin: admins see
   “Accounts” in the settings, lock and unlock accounts (a locked account is out everywhere, also
@@ -27,9 +126,43 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   someone's password, which they pass on themselves; it works once and for 24 hours.
 - **Image for arm64**: `tristanteu/schreibzeug` runs on ARM servers and on a Raspberry Pi with a
   64-bit system, without emulation. Docker picks the right one; nothing to change.
+- **On a phone**: signing out is in the menu behind your initials, at the top.
+- **E-invoices** are checked for more: a VAT ID without its country prefix and required fields of
+  control characters only are refused. The XML is now written by `@speicherstadt/einvoice`, as in
+  Haben: it names the business process (BT-23), and without an IBAN it carries no payment
+  reference (BT-83), also from the MCP tool `einvoice_xml`
+  ([e-invoices](https://schreibzeug.app/e-invoice.html)).
+- **Fixes**: a tab from an earlier session no longer marks a new shared session as saved; autosave
+  waits while you type in a form field of a PDF; in Firefox the name box of a spreadsheet keeps the
+  focus, and in Firefox and Safari the filter button opens its dialog; copy buttons say when
+  copying failed.
+- Desktop app: security fixes in serde_json
+  ([RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html),
+  [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html)).
 
-**Upgrading:** the update makes the oldest account of the server admin. To have someone else as
-admin, that admin passes the role on in the settings.
+**Upgrading:**
+
+- Make a backup first,
+  [with the server stopped](https://schreibzeug.app/installation.html#with-the-server-stopped):
+  0.1.32 has no backup script yet. On the first start the database is brought up to date
+  (migrations 0006 to 0010: tables for signature requests, the author of each version, open
+  editing sessions, admins) and never back: to return to 0.1.32, restore the backup.
+- The update makes the oldest account of the server admin. To have someone else as admin, that
+  admin passes the role on in the settings.
+- With `deploy/`: after `git pull`, restart Caddy, so that it reads the new `Caddyfile`
+  (`docker compose -f deploy/compose.yaml up -d --force-recreate caddy`).
+- Your own reverse proxy passes `Content-Security-Policy`, `X-Content-Type-Options` and
+  `Referrer-Policy` through instead of replacing them
+  ([installation](https://schreibzeug.app/installation.html#behind-a-reverse-proxy)).
+- Every browser loads the editing engine once again (about 15 MB compressed).
+
+## 0.1.34 – 2026-12-16
+
+Tagged only; no image or release was published. Its changes came out with 0.1.35.
+
+## 0.1.33 – 2026-12-16
+
+Tagged only; no image or release was published. Its changes came out with 0.1.35.
 
 ## 0.1.32 – 2026-12-07
 

@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { Convert, MediaFiles } from "../src/converter";
 import { hasUnsavedChanges } from "../src/core-state";
 import { convertForEngine } from "../src/document";
+import { SEND_TIMEOUT_MS } from "../src/send-pending";
+import { AUTOSAVE_DELAY, autosaveDelay } from "../src/session-progress";
 import { openWordDocument, type WordEditor } from "../src/word";
 import { createFakeEngine } from "./fake-engine";
 
@@ -156,6 +158,24 @@ describe("openWordDocument in a shared session", () => {
    * Sekunde, word/api.js _autoSaveInner). Nimmt sie es vorher zurück, sendet sie nichts mehr: Vom
    * Relay kommt kein Hinweis, dass die Version nicht mehr passt.
    */
+  it("stays unsaved when typing went on during a save and the answer to the next one is lost", async () => {
+    const { engine, relay, editor } = await openShared();
+    const api = engine.api();
+    const unsaved = () => hasUnsavedChanges(editor.store.get());
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    const first = await editor.save();
+    // Weitergetippt, während die Kopie hochlädt; dann ist die Verbindung weg, gesendet wird nichts mehr.
+    Object.assign(api, { unsent: true, modified: true });
+    api.emit("asc_onDocumentModifiedChanged");
+    api.emit("asc_onStartAction", 0, 20);
+    relay.relay({ type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 });
+    // Das Zeichen der Engine ist danach weg, obwohl sie noch etwas zu senden hat.
+    editor.markSaved(first);
+    expect(unsaved()).toBe(true);
+    editor.markMaybeSaved(await editor.save());
+    expect(unsaved()).toBe(true);
+  });
+
   describe("with a change stored before the engine sent it", () => {
     /** Tippen und Rückgängig, wie die Engine es meldet (word/api.js CheckChangedDocument). */
     const setUnsent = (
@@ -200,6 +220,108 @@ describe("openWordDocument in a shared session", () => {
       relay.relay({ type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 });
       expect(unsaved()).toBe(false);
     });
+  });
+
+  it("lets the engine send before it saves, and names what the relay then has", async () => {
+    const { engine, relay, editor } = await openShared();
+    const api = engine.api();
+    Object.assign(api, { unsent: true, sends: true });
+    const saving = editor.save();
+    expect(api.calls).toContainEqual(["asc_Save", true]);
+    api.unsent = false;
+    api.canSave = true;
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    expect(await saving).toMatchObject({ seen: 4, session: { index: 4 } });
+    expect(await saving).not.toHaveProperty("unsentAt");
+  });
+
+  it("does not count as saved what was typed while the copy was on its way", async () => {
+    const { engine, relay, editor } = await openShared();
+    const api = engine.api();
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    const copy = await editor.save();
+    Object.assign(api, { unsent: true, modified: true });
+    api.emit("asc_onDocumentModifiedChanged");
+    relay.relay({ type: "schreibzeug:saved", index: 4, length: 4, cuts: 0 });
+    editor.markSaved(copy);
+    expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+    // Gesendet zählt es das Protokoll, und die Engine meldet sich wieder unverändert.
+    Object.assign(api, { unsent: false, modified: false });
+    relay.relay({ type: "unSaveLock", index: 4, syncChangesIndex: 5 });
+    api.emit("asc_onDocumentModifiedChanged");
+    relay.relay({ type: "schreibzeug:saved", index: 5, length: 5, cuts: 0 });
+    expect(hasUnsavedChanges(editor.store.get())).toBe(false);
+  });
+
+  it("does not wait for a relay it has lost, nor in a document of one's own", async () => {
+    const shared = await openShared();
+    shared.engine.api().unsent = true;
+    shared.engine.api().emit("asc_onStartAction", 0, 20); // c_oAscAsyncAction.Disconnect
+    await shared.editor.save();
+    const alone = await openReady();
+    alone.engine.api().unsent = true;
+    await alone.editor.save();
+    for (const { engine } of [shared, alone])
+      expect(engine.api().calls.some(([name]) => name === "asc_Save")).toBe(false);
+  });
+
+  it("sends nothing from an engine that has failed, but still gives a copy to download", async () => {
+    const { engine, editor } = await openShared();
+    Object.assign(engine.api(), { unsent: true, sends: true });
+    engine.api().emit("asc_onError", -25, 0); // common/errorCodes.js EditingError
+    expect((await editor.save()).bytes).toEqual(savedDocx);
+    expect(engine.api().calls.some(([name]) => name === "asc_Save")).toBe(false);
+  });
+
+  it("does not wait for a session that is over: its last save goes out at once", async () => {
+    const { engine, editor } = await openShared();
+    Object.assign(engine.api(), { unsent: true, sends: true });
+    engine.api().emit("asc_onCoAuthoringDisconnect", true);
+    await editor.save();
+    expect(engine.api().calls.some(([name]) => name === "asc_Save")).toBe(false);
+  });
+
+  it("gives no copy to store if the engine fails while it sends", async () => {
+    const { engine, relay, editor } = await openShared();
+    Object.assign(engine.api(), { unsent: true, sends: true });
+    const saving = editor.save();
+    engine.api().emit("asc_onError", -25, 0);
+    relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 4 });
+    await expect(saving).rejects.toThrow("The engine failed.");
+  });
+
+  it("claims only the changes its copy holds, not one from someone else still to be applied", async () => {
+    const { engine, relay, editor } = await openShared();
+    relay.relay({ type: "authChanges", changes: ["a", "b"] });
+    relay.relay({ type: "saveChanges", changes: ["c"], syncChangesIndex: 3 });
+    expect((await editor.save()).session).toMatchObject({ index: 3 }); // schon übernommen
+    // Zwei weitere, und die Engine kommt nicht dazu (cell/api.js _autoSaveInner bei offener Zelle).
+    relay.relay({ type: "saveChanges", changes: ["d"], syncChangesIndex: 4 });
+    engine.api().others = true;
+    relay.relay({ type: "saveChanges", changes: ["e"], syncChangesIndex: 5 });
+    expect((await editor.save()).session).toMatchObject({ index: 3 });
+  });
+
+  it("saves on, but slower, while the relay does not answer", async () => {
+    // Solange die Engine auf das Relay wartet, meldet die Tabelle Neues nicht (cell/api.js
+    // onUpdateDocumentModified): Ob nach der Kopie etwas dazukam, weiß dann niemand.
+    vi.useFakeTimers();
+    try {
+      const opening = openShared();
+      await vi.advanceTimersByTimeAsync(0);
+      const { engine, relay, editor } = await opening;
+      Object.assign(engine.api(), { unsent: true, sends: true, modified: true });
+      const saving = editor.save();
+      await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS);
+      editor.markSaved(await saving);
+      const delay = () => autosaveDelay(editor.store.get().session, editor.store.get().document.modified);
+      expect(hasUnsavedChanges(editor.store.get())).toBe(true);
+      expect(delay()).toBe(AUTOSAVE_DELAY.fallback);
+      relay.relay({ type: "unSaveLock", index: 0, syncChangesIndex: 1 });
+      expect(delay()).toBe(AUTOSAVE_DELAY.author);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("turns on fast co-editing once the document is shown, as web-apps does", async () => {
@@ -393,6 +515,65 @@ describe("openWordDocument", () => {
     expect([...((await editor.exportPdf?.()) ?? [])]).toEqual([0x25, 0x50, 0x44, 0x46]);
     expect(rendered).toEqual([{ commands: [1, 2, 3], fonts: ["000", "002"] }]);
     expect(engine.api().calls).toContainEqual(["ToRendererPart", true, true]);
+  });
+
+  it.each([
+    ["the second try works", 1, "PDF"],
+    ["both tries fail", 2, "attempt 1"],
+  ])("draws a PDF once more when x2t stops: %s", async (_case, failures, ends) => {
+    const engine = createFakeEngine();
+    Object.assign(engine.window, {
+      location: { href: "https://office.example.org/engine/frame/editor/word/main/index.html" },
+      fetch: async () => new Response(new Uint8Array(40)),
+    });
+    const attempts: number[][] = [];
+    const opening = openWordDocument(
+      engine.window,
+      optionsWith(fakeConverter().convert, {
+        renderPdf: async (_document, commands) => {
+          attempts.push([...commands]);
+          if (attempts.length <= failures) throw new Error(`attempt ${attempts.length}`);
+          return new TextEncoder().encode("PDF");
+        },
+      }),
+    );
+    await flush();
+    engine.api().emit("asc_onDocumentContentReady");
+    const editor = await opening;
+    const end = await editor.exportPdf?.().then(
+      (bytes) => new TextDecoder().decode(bytes),
+      (error: Error) => error.message,
+    );
+    expect(end).toBe(ends);
+    expect(attempts).toEqual([
+      [1, 2, 3],
+      [1, 2, 3],
+    ]);
+  });
+
+  it("draws no PDF once more after the document was closed", async () => {
+    const engine = createFakeEngine();
+    Object.assign(engine.window, {
+      location: { href: "https://office.example.org/engine/frame/editor/word/main/index.html" },
+      fetch: async () => new Response(new Uint8Array(40)),
+    });
+    const attempts: number[][] = [];
+    const opening = openWordDocument(
+      engine.window,
+      optionsWith(fakeConverter().convert, {
+        // Beim Schließen endet der Konverter, und der Rahmen kommt weg (apps/web use-engine-editor.ts).
+        renderPdf: async (_document, commands) => {
+          attempts.push([...commands]);
+          Object.assign(engine.window, { closed: true });
+          throw new Error("The converter was closed.");
+        },
+      }),
+    );
+    await flush();
+    engine.api().emit("asc_onDocumentContentReady");
+    const editor = await opening;
+    await expect(editor.exportPdf?.()).rejects.toThrow("The converter was closed.");
+    expect(attempts).toHaveLength(1);
   });
 
   it("has no PDF without a converter for it", async () => {

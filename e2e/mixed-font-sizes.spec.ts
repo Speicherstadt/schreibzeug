@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
 import {
   collectErrors,
@@ -12,6 +12,7 @@ import {
   upload,
 } from "./app";
 import { partXml } from "./docx";
+import { test } from "./test";
 
 /**
  * Stehen in der Auswahl mehrere Schriftgrößen, zeigt die Leiste keine Zahl, und die Knöpfe ändern jede
