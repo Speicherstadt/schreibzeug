@@ -1,9 +1,10 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 import { collectErrors, expectEditorReady, openAs, openOwnFolder, save, storedDocx, upload } from "./app";
 import { pagePoint, typeIntoField } from "./pdf-page";
+import { test } from "./test";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
 
