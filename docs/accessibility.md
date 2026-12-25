@@ -34,7 +34,8 @@ limits that are described below.
   in the menu bar leads into the document with the keyboard, too. On a touch screen the document only gets
   the focus after Escape, because the on-screen keyboard would open.
 - **Menu entries of which only one holds**, such as the alignment, the zoom or how a list is sorted, are a named
-  group of `menuitemradio`; switches like bold are `menuitemcheckbox` (`src/ui/menu-choice.ts`).
+  group of `menuitemradio`; switches like bold are `menuitemcheckbox`, as
+  are superscript and subscript, which stand next to them (`src/ui/menu-choice.ts`).
 - **File pages** say that they load, that a folder or list is empty and how many files are uploading in one
   `role="status"` line of the frame, which stays when the page changes (`src/files/page-status.tsx`); the search has
   a line of its own.
