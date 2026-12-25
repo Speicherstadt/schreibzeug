@@ -41,8 +41,8 @@ co-editing (`common/apiBase.js` `_unlockDocument`), cuts what it still has to ta
 with `unlock` in `unLockDocument` or at the end of a `saveChanges`. Only then does everyone waiting
 get the log (`src/collab/joining.ts`).
 
-- Viewers do not wait: their engine follows a cut. Nor does anyone who joins two or more editors,
-  because then they have switched or count as late (below).
+- Viewers do not wait: their engine follows a cut. Nor does anyone who joins two or more editors, unless
+  the first one is still being waited for: then they wait along (with DocsCoServer they get the log at once).
 - An engine answers as soon as it is not busy: usually within milliseconds, also in a hidden tab. On
   a slow device in the middle of typing in a large document it took up to 18 seconds. If the first
   editor leaves, or has not answered after 20 seconds (`JOIN_WAIT_MS`), the others get in. Each part of
