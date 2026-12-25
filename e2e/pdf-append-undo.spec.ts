@@ -137,9 +137,9 @@ test("a PDF appended last leaves nothing in the file once undone", async ({ page
 test("Ben's PDF stays when the engine gives both the same name", async ({ page, browser }, testInfo) => {
   // So heißt ein Feld, das mit einem PDF angehängt und gespeichert wurde. Die Engine lässt den Namen dann aus und
   // vergibt den nächsten zweimal (pdf/src/document.js private_GetNextMergeName).
-  const pdf = await PDFDocument.load(await readFile(await onePage(testInfo, FIRST)));
+  const first = await onePage(testInfo, FIRST);
+  const pdf = await PDFDocument.load(await readFile(first));
   pdf.getForm().createTextField("Name_Merged_0").addToPage(pdf.getPage(0), { x: 50, y: 50 });
-  const first = testInfo.outputPath("feld.pdf");
   await writeFile(first, await pdf.save({ useObjectStreams: false }));
   const { ben, append, undo, saveAs } = await openTogether(page, browser, testInfo, first);
   await append(page, 510, 2);
