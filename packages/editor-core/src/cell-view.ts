@@ -1,4 +1,5 @@
 import type { CellEngineApi, CellFindOptions, CellWindow, ClipboardWindow } from "./engine-types";
+import { afterHeldInput, hasHeldInput } from "./held-commands";
 import { isCellOpen } from "./open-cell";
 import type { SearchCommands } from "./search";
 import { type ContextMenuRequest, clampZoom, clipboardOf, type ViewCommands } from "./view";
@@ -97,26 +98,33 @@ export const createCellSearchCommands = (
     options.asc_setIsReplaceAll(all);
     api.asc_replaceText(options);
   };
+  const find: SearchCommands["find"] = (query, forward) => {
+    const { text, matchCase, wholeWords } = query;
+    if (!text) {
+      noMatches();
+      return 0;
+    }
+    if (hasHeldInput(api)) {
+      // Wie viele Treffer es gibt, meldet die Engine dann mit asc_onSetSearchCurrent.
+      afterHeldInput(api, () => find(query, forward));
+      return 0;
+    }
+    const isLeft = api.asc_closeCellEditor() !== false;
+    api.asc_selectSearchingResults(true);
+    const options = optionsFor(text, matchCase, wholeWords);
+    options.asc_setScanForward(forward);
+    const total = isLeft ? (api.asc_findText(options) ?? 0) : findBesideOpenCell(api, win, options, forward);
+    if (total === 0) noMatches();
+    return total;
+  };
   return {
-    find: ({ text, matchCase, wholeWords }, forward) => {
-      if (!text) {
-        noMatches();
-        return 0;
-      }
-      const isLeft = api.asc_closeCellEditor() !== false;
-      api.asc_selectSearchingResults(true);
-      const options = optionsFor(text, matchCase, wholeWords);
-      options.asc_setScanForward(forward);
-      const total = isLeft
-        ? (api.asc_findText(options) ?? 0)
-        : findBesideOpenCell(api, win, options, forward);
-      if (total === 0) noMatches();
-      return total;
-    },
+    find,
     replace: ({ text, matchCase, wholeWords }, replacement) => {
       if (!text) return false;
-      leaveCellForMatch(api);
-      replaceWith(text, matchCase, wholeWords, replacement, false);
+      afterHeldInput(api, () => {
+        leaveCellForMatch(api);
+        replaceWith(text, matchCase, wholeWords, replacement, false);
+      });
       return true;
     },
     replaceAll: ({ text, matchCase, wholeWords }, replacement) => {

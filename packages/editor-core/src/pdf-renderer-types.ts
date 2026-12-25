@@ -1,8 +1,8 @@
 import type { PdfAnnotationInfo } from "./pdf-note-types";
-import type { FittingZoom } from "./pdf-zoom";
+import type { FittingZoom, PlaceInPdf } from "./pdf-zoom";
 
 /** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
-export interface PdfRenderer extends FittingZoom {
+export interface PdfRenderer extends FittingZoom, PlaceInPdf {
   /** Legt den markierten Text der Seite in `Text` ab und gibt ihn als HTML zurück. */
   Copy(selected: { Text: string }): string;
   /** The changes since the file was opened, as x2t reads them ("%PDF" + changes), or null. */

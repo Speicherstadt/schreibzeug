@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterHeldInput, hasHeldInput } from "../src/held-commands";
 import { holdInput, type TextInput } from "../src/held-input";
 import type { GlobalLock, RelayApi } from "../src/relay-lock";
 
@@ -26,9 +27,11 @@ const MOVING_COMMANDS = [
 const engineOf = (
   field: HTMLElement = document.createElement("textarea"),
   askLock: RelayApi["CoAuthoringApi"]["askLock"] = () => {},
+  /** Die Formelleiste, die nur die Tabelle hat. */
+  bar?: HTMLTextAreaElement,
 ) => {
   field.tabIndex = 0;
-  document.body.replaceChildren(field);
+  document.body.replaceChildren(field, ...(bar ? [bar] : []));
   field.focus();
   const log: string[] = [];
   const listeners: Record<string, (() => void)[]> = {};
@@ -51,7 +54,17 @@ const engineOf = (
     IsComposition: false,
     getAreaValue: area.get,
     removeText: (length) => log.push(`Rücktaste ×${length}`),
-    onInput: ({ type }) => log.push(type),
+    onInput: ({ type }) => {
+      if (type !== "input") return log.push(type);
+      // Was im Feld dazugekommen ist, schreibt sie ins Dokument und merkt sich das Feld.
+      const { Text } = input;
+      input.Text = area.get();
+      return log.push(
+        input.Text.startsWith(Text)
+          ? `Text ${input.Text.slice(Text.length)}`
+          : `statt ${Text}: ${input.Text}`,
+      );
+    },
   };
   const api = {
     isViewMode: false,
@@ -96,6 +109,7 @@ const engineOf = (
     askRelay();
   });
   const fonts = {
+    CallbackObj: { _callback: null as unknown },
     checkTextLight: (codes: number[]) => [...textOf(codes)].some((char) => flags.missingFonts.includes(char)),
     loadFonts: () => {
       log.push("Schriften laden");
@@ -106,11 +120,12 @@ const engineOf = (
     AscCommon: { g_inputContext: input, CollaborativeEditing: lock },
     AscFonts: { FontPickerByCharacter: fonts },
   });
-  holdInput(window as unknown as Parameters<typeof holdInput>[0], api);
+  holdInput(window as unknown as Parameters<typeof holdInput>[0], api, bar);
   return {
     log,
     api,
     flags,
+    fonts,
     lock,
     input,
     field,
@@ -198,6 +213,67 @@ describe("holdInput", () => {
     // Auch wenn es sie nicht gibt, geht es danach weiter.
     await engine.setBusy(false);
     expect(engine.log).toEqual(["Schriften laden", "Text 你", "Enter"]);
+  });
+
+  it("keeps a character whose font is missing itself, so that a click elsewhere comes after it", async () => {
+    engine.flags.missingFonts = "你";
+    engine.input.Text = "ab";
+    engine.change("ab你");
+    // Im Eingabefeld der Engine ginge es verloren, sobald der Fokus woanders ist.
+    expect(engine.area.get()).toBe("ab");
+    expect(engine.log).toEqual(["Schriften laden"]);
+    expect(hasHeldInput(engine.api)).toBe(true);
+    // Was dabei selbst einen Befehl ruft, wartet nicht noch einmal.
+    afterHeldInput(engine.api, () => {
+      engine.log.push("anderes Blatt");
+      afterHeldInput(engine.api, () => engine.log.push("darin"));
+    });
+    engine.press("b", "b");
+    expect(engine.log).toEqual(["Schriften laden"]);
+    engine.flags.missingFonts = "";
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Schriften laden", "Text 你", "anderes Blatt", "darin", "b", "Text b"]);
+    // Die Engine kennt das Zeichen in ihrem Feld; nur so kann eine Bildschirmtastatur es löschen.
+    expect(engine.input.Text).toBe("ab你");
+    expect(engine.area.get()).toBe("ab你");
+  });
+
+  it("puts such a character in place of what a keyboard replaces, unless the field was cleared since", async () => {
+    for (const [cleared, expected] of [
+      [false, "statt ni: 你"],
+      [true, "Text 你"],
+    ] as const) {
+      engine.flags.missingFonts = "你";
+      engine.input.Text = "ni";
+      engine.change("你");
+      if (cleared) {
+        engine.input.Text = "";
+        engine.area.set("");
+      }
+      engine.flags.missingFonts = "";
+      await engine.setBusy(false);
+      expect(engine.log.at(-1)).toBe(expected);
+    }
+  });
+
+  it("leaves a line break to the engine, which drops it, and a word still being composed", () => {
+    engine.flags.missingFonts = "\n你";
+    engine.change("\n");
+    expect(engine.area.get()).toBe("\n");
+    engine.compose("compositionstart", "你");
+    engine.field.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+    expect(engine.area.get()).toBe("你");
+    expect(engine.log).toEqual([]);
+    engine.compose("compositionend", "");
+  });
+
+  it("copies in a spreadsheet as well", async () => {
+    Object.assign(engine.api, { Copy: undefined, asc_Copy: () => engine.log.push("Zellen kopieren") });
+    await engine.setBusy(true);
+    engine.press("a", "a");
+    engine.press("c", "", { ctrlKey: true });
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["a", "Text a", "Zellen kopieren"]);
   });
 
   it("writes what the browser makes of a key, such as AltGr+E", async () => {
@@ -430,6 +506,74 @@ describe("holdInput", () => {
     api.asc_EditSelectAll?.();
     expect(engine.log.at(-1)).toBe("asc_EditSelectAll");
     expect(engine.log).toHaveLength(MOVING_COMMANDS.length + 3);
+  });
+
+  describe("the formula bar of a spreadsheet", () => {
+    const inBar = (key: string, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+      bar.dispatchEvent(event);
+      return event;
+    };
+    let bar: HTMLTextAreaElement;
+    beforeEach(async () => {
+      engine.api.isViewMode = true;
+      bar = document.createElement("textarea");
+      engine = engineOf(undefined, undefined, bar);
+      bar.addEventListener("keydown", ({ key }) => engine.log.push(`Leiste ${key}`));
+      bar.focus();
+    });
+    /** Die Engine übernimmt den Text der Leiste, wenn die Schrift da ist (CellEditorView.js _onInputTextArea). */
+    const loadFont = async () => {
+      engine.fonts.CallbackObj._callback = () => {};
+      await engine.setBusy(true);
+    };
+    const fontIsThere = async () => {
+      engine.fonts.CallbackObj._callback = null;
+      await engine.setBusy(false);
+    };
+
+    it("ends only once its text is there, and what follows goes into the next cell", async () => {
+      await loadFont();
+      expect(inBar("Enter").defaultPrevented).toBe(true);
+      expect(inBar("u").defaultPrevented).toBe(true);
+      inBar("Tab");
+      expect(engine.log).toEqual([]);
+      await fontIsThere();
+      expect(engine.log).toEqual(["Leiste Enter", "u", "Text u", "Tab"]);
+    });
+
+    it("lets commands wait for its text", async () => {
+      await loadFont();
+      afterHeldInput(engine.api, () => engine.log.push("anderes Blatt"));
+      expect(engine.log).toEqual([]);
+      await fontIsThere();
+      expect(engine.log).toEqual(["anderes Blatt"]);
+    });
+
+    it("goes on taking text meanwhile", async () => {
+      await loadFont();
+      for (const key of ["a", "Backspace", "ArrowLeft"]) expect(inBar(key).defaultPrevented).toBe(false);
+      // Alt+Enter beginnt nur eine neue Zeile.
+      expect(inBar("Enter", { altKey: true }).defaultPrevented).toBe(false);
+      await fontIsThere();
+      expect(engine.log).toEqual(["Leiste a", "Leiste Backspace", "Leiste ArrowLeft", "Leiste Enter"]);
+    });
+
+    it("is left alone while the engine is busy with something else", async () => {
+      await engine.setBusy(true);
+      expect(inBar("Enter").defaultPrevented).toBe(false);
+      await engine.setBusy(false);
+      expect(engine.log).toEqual(["Leiste Enter"]);
+    });
+
+    it("gives the focus back to the sheet", async () => {
+      const [field] = document.body.children as unknown as [HTMLElement];
+      bar.addEventListener("keydown", () => field.focus());
+      await loadFont();
+      inBar("Enter");
+      await fontIsThere();
+      expect(document.activeElement).toBe(field);
+    });
   });
 
   describe("presses", () => {
