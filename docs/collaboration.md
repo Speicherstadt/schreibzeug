@@ -239,6 +239,10 @@ free, before any held input goes in: otherwise the undo would hit the newer text
 meanwhile, it also starts the save, because an engine that is alone saves only its own changes and would stay
 locked.
 
+A spreadsheet accepts input while the undo waits, but then sends only the undo and drops the rest
+(`cell/api.js` `_onSaveChanges`). If someone has entered something new by then, that goes first and the undo
+is dropped: everyone keeps seeing the old value, and it can be undone again.
+
 ## When an engine fails { #when-an-engine-fails }
 
 After an error it did not catch, an engine leaves the session on its own
@@ -462,7 +466,7 @@ editing; one cannot go on after a restart and is told so; a change is saved with
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
 `e2e/undo-while-loading.spec.ts` undoes in a text, a presentation and a spreadsheet while fonts load for someone
-else's change, and types on, also when that person leaves meanwhile.
+else's change, and types on, also when that person leaves meanwhile; in a spreadsheet also right after the undo.
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
 an input method, the clipboard, undo, clicks, a search, commands that move the selection, a phone,
 another field, and an engine that fails; in a presentation, keys and “Select all”.

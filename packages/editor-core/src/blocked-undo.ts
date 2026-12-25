@@ -16,6 +16,10 @@ import type { GlobalLock } from "./relay-lock";
  * (common/apiBase.js `_onSaveCallback`), und merkt das Zurücknehmen neu vor, sobald es geht. In Text und
  * Präsentation in dem Moment, in dem die Sperre ganz frei wird: Käme vorher eine neue Eingabe, nähme
  * `Undo` die falsche zurück.
+ *
+ * Die Tabelle nimmt inzwischen neue Eingaben an, sendet mit dem Zurücknehmen aber nur dieses und verwirft
+ * den Rest (cell/api.js `_onSaveChanges`, cell/model/CollaborativeEditing.js `sendChanges`). Gibt es schon
+ * Neues, geht es vor, und das Zurücknehmen entfällt: Der alte Wert bleibt bei allen stehen.
  */
 type UndoApi = {
   CoAuthoringApi: { unSaveLock(): void };
@@ -25,21 +29,31 @@ type UndoApi = {
   _autoSaveInner(): void;
   /** Nur in Tabellen: ob gerade eine Zelle offen ist. */
   asc_getCellEditMode?(): boolean;
+  /** Nur in Tabellen: Eigenes, das noch zu senden ist, seit fremde Änderungen den Verlauf geleert haben. */
+  wbModel?: { aCollaborativeActions: unknown[] };
 };
 
 export type CollaborativeUndo = GlobalLock & { Undo(): void; Is_SingleUser(): boolean };
 
+/** word/Editor/History.js, cell/model/History.js */
+export type SendingHistory = {
+  /** Ob die Engine Änderungen zum Senden mitschreibt. */
+  Is_On(): boolean;
+  /** Ob es Ungesendetes gibt; `true`: gemessen am letzten Senden, nicht am Speichern von Hand. */
+  Have_Changes(isSinceSending: true): boolean;
+};
+
 export const retryBlockedUndo = (
   api: UndoApi,
   editing: CollaborativeUndo | undefined,
-  /** Ob die Engine Änderungen zum Senden mitschreibt (word/Editor/History.js, cell/model/History.js `Is_On`). */
-  isRecording: () => boolean,
+  /** Im PDF wechselt der Verlauf. */
+  history: () => SendingHistory,
 ): void => {
   if (!editing) return;
   const { Undo: undo, Set_GlobalLock: setLock } = editing;
   const { _autoSaveInner: autoSave } = api;
   const state = { isBlocked: false };
-  const canUndo = () => !editing.Get_GlobalLock() && isRecording();
+  const canUndo = () => !editing.Get_GlobalLock() && history().Is_On();
   const requestAgain = () => {
     if (!state.isBlocked || !canUndo()) return;
     state.isBlocked = false;
@@ -47,9 +61,13 @@ export const retryBlockedUndo = (
     setLock.call(editing, true);
     api.forceSaveUndoRequest = true;
   };
+  const hasNewCells = () =>
+    api.wbModel !== undefined &&
+    (history().Have_Changes(true) || api.wbModel.aCollaborativeActions.length > 0);
   editing.Undo = () => {
-    if (canUndo()) return undo.call(editing);
-    state.isBlocked = true;
+    const isOvertaken = hasNewCells();
+    if (canUndo() && !isOvertaken) return undo.call(editing);
+    state.isBlocked = !isOvertaken;
     api.CoAuthoringApi.unSaveLock();
   };
   editing.Set_GlobalLock = (isLocked) => {

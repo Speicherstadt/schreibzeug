@@ -1,3 +1,4 @@
+import type { SendingHistory } from "./blocked-undo";
 import type { PdfScriptAction } from "./document-scripts";
 import type {
   CommentApi,
@@ -127,8 +128,7 @@ export interface PdfFile {
 }
 
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
-export interface PdfHistory {
-  Is_On(): boolean;
+export interface PdfHistory extends SendingHistory {
   Can_Undo(): boolean;
   Clear_Redo(): void;
   /** Dazwischen hält er nichts fest. */

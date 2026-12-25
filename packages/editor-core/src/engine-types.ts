@@ -1,4 +1,4 @@
-import type { CollaborativeUndo } from "./blocked-undo";
+import type { CollaborativeUndo, SendingHistory } from "./blocked-undo";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
 import type { HeldInputApi, HeldInputFonts, TextInput } from "./held-input";
@@ -484,7 +484,7 @@ export interface EngineWindow extends Window {
     /** common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts). */
     CollaborativeEditing?: ForeignCursors & CollaborativeUndo;
     /** Der Verlauf des Dokuments; im PDF wechselt er mit dem Feld, in dem jemand schreibt. */
-    History: { Is_On(): boolean };
+    History: SendingHistory;
     g_inputContext?: TextInput | null;
     align_Right: number;
     align_Left: number;
