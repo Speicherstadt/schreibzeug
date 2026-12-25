@@ -1,5 +1,5 @@
 import type { CoreEvent, CoreState } from "./core-state";
-import type { CellEngineApi, CellWindow } from "./engine-types";
+import type { CellEngineApi, CellSheet, CellWindow, SheetCell } from "./engine-types";
 import { hasOpenText, isCellOpen } from "./open-cell";
 import { holdsUnsent } from "./session-progress";
 
@@ -12,6 +12,8 @@ export type OpenInput = {
   isOpen: () => boolean;
   /** Ob sich das Dokument geändert hat, seit es so stand wie in `saved`; der Text im Feld zählt nicht. */
   isChanged: (saved: Position | undefined) => boolean;
+  /** Ob die Kopie mit `saved` Text aus einem Feld hat, das inzwischen verlassen ist: Er kann verworfen sein. */
+  isLeft: (saved: Position | undefined) => boolean;
   /** Ob im Feld etwas anderes steht als in der Kopie mit `saved`. */
   isTyped: (saved: Position | undefined) => boolean;
   /**
@@ -27,45 +29,79 @@ export type Position = { step: unknown; field: unknown; typed: unknown };
 
 const NOTHING = () => {};
 
-/** Was die Engine nach einem Rückgängig wieder zeigt (cell/model/History.js UndoRedoEnd). */
-const SHOWN_AFTER_UNDO = ["setSelection", "setSelectionState", "showWorksheet"];
+/** Der Kopf einer formatierten Tabelle: Dort muss der Text auch in ihrer Liste der Spalten stehen. */
+const isTableHead = ({ TableParts }: CellSheet, row: number, col: number): boolean =>
+  (TableParts ?? []).some(
+    (table) => table.isHeaderRow() && table.Ref.r1 === row && table.Ref.c1 <= col && col <= table.Ref.c2,
+  );
+
+/** Was eine Zelle ausmacht (cell/model/Workbook.js Cell); alles andere daran bleibt unberührt. */
+const contentOf = ({
+  type,
+  number,
+  text,
+  multiText,
+  textIndex,
+  xfs,
+  formulaParsed,
+  isDirty,
+  isCalc,
+}: SheetCell) => ({
+  ...{ type, number, text, multiText, textIndex, xfs, formulaParsed, isDirty, isCalc },
+  _hasChanged: true,
+});
 
 /**
- * Nimmt zurück, was nach `before` kam. Auswahl und Blatt bleiben, wie sie sind: Beides gehört gerade der
- * offenen Zelle.
- */
-const takeBack = (win: CellWindow, api: CellEngineApi, before: unknown): void => {
-  const { History } = win.AscCommon;
-  const { handlers } = api.wbModel.handlers;
-  const kept = SHOWN_AFTER_UNDO.map((name) => [name, handlers[name]] as const);
-  for (const name of SHOWN_AFTER_UNDO) handlers[name] = null;
-  try {
-    while (History.Index >= 0 && History.Points[History.Index] !== before) History.Undo();
-  } finally {
-    for (const [name, handler] of kept) handlers[name] = handler;
-  }
-};
-
-/**
- * Schreibt den Text der offenen Zelle ins Dokument, wie die Engine beim Verlassen (CellEditorView.js close),
- * und gibt zurück, was ihn wieder herausnimmt. Verließe man die Zelle dafür, gingen Schreibmarke, Formatierung
- * und „Rückgängig“ in der Zelle verloren, und „10.1“ machte sie zum Datum, auch wenn danach „10.123“ dasteht.
- * Null, wenn die Engine ihn so nicht annimmt, etwa eine angefangene Formel.
+ * Schreibt den Text der offenen Zelle für eine Kopie ins Blatt und gibt zurück, was ihn wieder herausnimmt.
+ * Nur der Inhalt dieser einen Zelle, wie die Engine ihn für eine Datenüberprüfung einsetzt (cell/view/
+ * WorksheetView.js openCellEditor `temporarySetValue`): ohne Verlauf, Sperre und Ansicht. Verließe man die
+ * Zelle dafür oder nähme es mit „Rückgängig“ zurück, änderte sich mehr, von der Schreibmarke bis zur Tabelle
+ * darüber. Null, wenn sich der Text so nicht übernehmen lässt, etwa eine angefangene Formel.
  */
 const putIn = (win: CellWindow, api: CellEngineApi): (() => void) | null => {
-  const { History } = win.AscCommon;
-  const { options, textFlags } = api.wb.cellEditor;
-  const before = History.Points[History.Index];
-  const undone = History.Points.slice(History.Index + 1);
+  const { AscCommon, AscCommonExcel } = win;
+  const { options } = api.wb.cellEditor;
+  const { r1: row, c1: col } = options.bbox;
+  const sheet = api.wb.getActiveWS();
   const fragments = options.fragments.map((fragment) => fragment.clone());
   for (const fragment of fragments) fragment.initText();
-  // Ohne die Tasten von Strg+Umschalt+Enter (Matrixformel): Damit fragte die Engine erst nach einer Sperre.
-  options.saveValueCallback(fragments, Object.assign(textFlags.clone(), { ctrlKey: false, shiftKey: false }));
-  if (History.Points[History.Index] === before) return null;
-  return () => {
-    takeBack(win, api, before);
-    History.Points.splice(History.Index + 1, Number.POSITIVE_INFINITY, ...undone);
+  const text = AscCommonExcel.getFragmentsText(fragments);
+
+  /** Ändert die Zelle und rechnet nach, was von ihr abhängt. */
+  const change = (action: (cell: SheetCell) => void) => {
+    AscCommon.History.TurnOff();
+    try {
+      sheet._getCell(row, col, action);
+      api.wbModel.dependencyFormulas.addToChangedCell2(sheet.getId(), row, col);
+      api.wbModel.sortDependency();
+    } finally {
+      AscCommon.History.TurnOn();
+    }
   };
+  const before: { content?: object } = {};
+  const back = () => change((cell) => Object.assign(cell, before.content));
+
+  const accepts = (cell: SheetCell): boolean => {
+    const answer = { valid: true };
+    const isFormula = text.length > 1 && text.startsWith("=");
+    cell.setValueForValidation(fragments, isFormula ? text : null, (valid) => {
+      answer.valid = valid;
+    });
+    if (isFormula) cell._adjustCellFormat();
+    if (text.includes("\n")) cell.setWrap(true);
+    const rule = sheet.getDataValidation(col, row);
+    return answer.valid && (!rule || (rule.allowBlank && !text) || rule.checkValue(cell, sheet));
+  };
+
+  if (isTableHead(sheet, row, col)) return null;
+  const answer = { accepted: false };
+  change((cell) => {
+    before.content = contentOf(cell);
+    answer.accepted = !cell.formulaParsed?.getArrayFormulaRef() && accepts(cell);
+  });
+  if (answer.accepted) return back;
+  back();
+  return null;
 };
 
 export const openCell = (win: CellWindow, api: CellEngineApi): OpenInput => {
@@ -78,6 +114,7 @@ export const openCell = (win: CellWindow, api: CellEngineApi): OpenInput => {
   return {
     isOpen: () => isCellOpen(api),
     isChanged: (saved) => api._haveChanges() && step() !== saved?.step,
+    isLeft: (saved) => saved?.typed !== undefined && saved.field !== field(),
     isTyped: (saved) => {
       const typed = field();
       return typed !== null && typed.at(-1) !== (typed === saved?.field ? saved.typed : undefined);
@@ -141,10 +178,10 @@ export const followModified = (
   const readModified = () => {
     const { session, document } = store.get();
     // Bei offener Zelle sagt die Engine immer, es sei geändert: Dann zählt, was seit der Kopie dazukam.
-    const modified = input?.isOpen()
-      ? input.isChanged(last.position)
-      : api.isDocumentModified() || (holdsUnsent(session) && !api._haveChanges());
-    dispatch({ type: "modified", value: modified });
+    const changed = input?.isOpen() ? input.isChanged(last.position) : api.isDocumentModified();
+    const undoneUnsent = holdsUnsent(session) && !api._haveChanges();
+    const left = input?.isLeft(last.position) ?? false;
+    dispatch({ type: "modified", value: changed || undoneUnsent || left });
     const typing = input?.isTyped(last.position) ?? false;
     if (typing !== document.typing) dispatch({ type: "typing", value: typing });
   };

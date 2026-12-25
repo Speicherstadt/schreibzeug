@@ -854,6 +854,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   wb: {
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
     cellEditor: CellEditorView;
+    /** cell/view/WorkbookView.js: the sheet with the open cell, also while another is shown for a formula. */
+    getActiveWS(): CellSheet;
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
     /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive, so weit cell-lock.ts es braucht. */
@@ -869,8 +871,11 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
-  /** cell/model/Workbook.js: the callbacks by event. */
-  wbModel: { handlers: { handlers: Record<string, unknown> } };
+  /** cell/model/Workbook.js: calculates what depends on a changed cell. */
+  wbModel: {
+    dependencyFormulas: { addToChangedCell2(sheetId: string, row: number, column: number): void };
+    sortDependency(): void;
+  };
   /** cell/api.js: whether someone is typing into a cell or the formula bar. */
   asc_getCellEditMode(): boolean;
   /** cell/apiDefines.js c_oAscSelectionSortExpand: whether sorting should take the rows around along. */
@@ -925,6 +930,40 @@ export interface CellFragment {
   initText(): void;
 }
 
+/** cell/model/Workbook.js `Cell`: a cell of the sheet, valid only inside `_getCell`. */
+export interface SheetCell {
+  type: unknown;
+  number: number | null;
+  text: string | null;
+  multiText: unknown;
+  textIndex: unknown;
+  xfs: unknown;
+  formulaParsed: { getArrayFormulaRef(): object | null } | null;
+  isDirty: boolean;
+  isCalc: boolean;
+  /** Sets the content alone: no history, and formulas that depend on the cell do not hear of it. */
+  setValueForValidation(
+    fragments: CellFragment[],
+    formula: string | null,
+    answer: (isValid: boolean) => void,
+  ): void;
+  /** Takes the number format from the cells a formula refers to. */
+  _adjustCellFormat(): void;
+  setWrap(wraps: boolean): void;
+}
+
+/** cell/model/Workbook.js `Worksheet` */
+export interface CellSheet {
+  getId(): string;
+  _getCell(row: number, column: number, action: (cell: SheetCell) => void): void;
+  getDataValidation(
+    column: number,
+    row: number,
+  ): { allowBlank: boolean; checkValue(cell: SheetCell, sheet: CellSheet): boolean } | null;
+  /** Formatted tables. */
+  TableParts: { Ref: { r1: number; c1: number; c2: number }; isHeaderRow(): boolean }[] | null;
+}
+
 /** cell/view/CellEditorView.js: the cell being typed into. */
 export interface CellEditorView {
   isOpened: boolean;
@@ -932,12 +971,7 @@ export interface CellEditorView {
   isTopLineActive: boolean;
   /** The steps of the open entry that can be undone; empty before anything is typed. */
   undoList: unknown[];
-  textFlags: { clone(): object };
-  options: {
-    fragments: CellFragment[];
-    /** Takes the text into the sheet, as when the cell is left. */
-    saveValueCallback(fragments: CellFragment[], flags: object): unknown;
-  };
+  options: { fragments: CellFragment[]; bbox: { r1: number; c1: number } };
   isStartCompositeInput(): boolean;
 }
 
@@ -945,13 +979,10 @@ export interface CellEditorView {
 export interface CellWindow extends EngineWindow {
   AscCommon: EngineWindow["AscCommon"] & {
     /** cell/model/History.js: the points up to `Index` are in the document. */
-    History: {
-      Points: unknown[];
-      Index: number;
-      Undo(): void;
-    };
+    History: { Points: unknown[]; Index: number; TurnOff(): void; TurnOn(): void };
   };
   AscCommonExcel: {
+    getFragmentsText(fragments: CellFragment[]): string;
     /** cell/model/FormulaObjects/parserFormula.js: the cells a reference or a name stands for. */
     getRangeByRef(reference: string, sheet: unknown, onlyRanges: true, checkMultiSelection: true): unknown[];
   };

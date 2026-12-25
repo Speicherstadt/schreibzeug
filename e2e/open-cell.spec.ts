@@ -53,6 +53,59 @@ const saveByKey = async (page: Page) => {
   await page.keyboard.press("Control+s");
   await stored;
 };
+const enter = async (page: Page, cell: string, text: string) => {
+  await goTo(page, cell);
+  await page.keyboard.type(text);
+  await page.keyboard.press("Enter");
+};
+/** Eine Zelle, wie sie in der neuesten Version steht. */
+const cellInFile = async (page: Page, cell: string) => {
+  const sheet = partXml(await storedDocx(page, openFileId(page)), "xl/worksheets/sheet1.xml");
+  return new RegExp(`<c r="${cell}".*?</c>`).exec(sheet)?.[0] ?? "";
+};
+
+type Engine = {
+  Asc: {
+    editor: {
+      asc_addAutoFilter(style: string, options: unknown): void;
+      asc_getAddFormatTableOptions(range: string): unknown;
+      wbModel: {
+        getActiveWs(): {
+          getRange2(range: string): { getValueWithFormat(): string };
+          TableParts: { Ref: { getName(): string } }[] | null;
+        };
+      };
+    };
+  };
+};
+const engineFrame = async (page: Page) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame;
+};
+/** Was das Blatt in einer Zelle zeigt. */
+const shown = async (page: Page, cell: string) =>
+  (await engineFrame(page)).evaluate((at) => {
+    const { wbModel } = (window as unknown as Engine).Asc.editor;
+    return wbModel.getActiveWs().getRange2(at).getValueWithFormat();
+  }, cell);
+/** Die Bereiche der formatierten Tabellen. */
+const tables = async (page: Page) =>
+  (await engineFrame(page)).evaluate(() => {
+    const { wbModel } = (window as unknown as Engine).Asc.editor;
+    return (wbModel.getActiveWs().TableParts ?? []).map(({ Ref }) => Ref.getName().replaceAll("$", ""));
+  });
+/** „Name“ und „Anna“ in A1 und A2, als Tabelle formatiert. */
+const withTable = async (page: Page, testInfo: TestInfo) => {
+  await openSheet(page, testInfo);
+  await enter(page, "A1", "Name");
+  await enter(page, "A2", "Anna");
+  await (await engineFrame(page)).evaluate(() => {
+    const { editor } = (window as unknown as Engine).Asc;
+    editor.asc_addAutoFilter("TableStyleMedium2", editor.asc_getAddFormatTableOptions("A1:A2"));
+  });
+  await expect.poll(() => tables(page)).toEqual(["A1:A2"]);
+};
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
 
 const WAYS = [
@@ -208,6 +261,78 @@ test("Wer für eine Formel ein anderes Blatt zeigt, bleibt bei Strg+S dort", asy
   await saveByKey(page);
   await expect(tab(page, "Tabelle1")).toHaveAttribute("aria-selected", "true");
   await expect(formulaBar(page)).toHaveValue(formula);
+});
+
+test("Strg+S rechnet abhängige Formeln für die Datei mit, im Blatt bleiben sie bis zum Verlassen", async ({
+  page,
+}, testInfo) => {
+  await openSheet(page, testInfo);
+  await enter(page, "A1", "5");
+  await enter(page, "B1", "=A1*2");
+  await goTo(page, "A1");
+  await page.keyboard.type("120");
+  await saveByKey(page);
+  expect(await cellInFile(page, "A1")).toContain("<v>120</v>");
+  expect(await cellInFile(page, "B1")).toContain("<v>240</v>");
+  expect(await shown(page, "B1")).toBe("10");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => cellInFile(page, "B1")).toContain("<v>10</v>");
+});
+
+test("Nach Strg+S mit einer Formel, die die Spalte breiter macht, geht nichts verloren", async ({
+  page,
+}, testInfo) => {
+  await withFirstCell(page, testInfo);
+  await page.keyboard.type("=123456*1000000");
+  await saveByKey(page);
+  await expect(status(page)).toHaveText("Gespeichert");
+  await page.keyboard.press("Escape");
+  expect(await shown(page, "A2")).toBe("");
+  await enter(page, "C5", "Gas");
+  await expect.poll(() => texts(page)).toContain("Gas");
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => shown(page, "C5")).toBe("");
+});
+
+test("Verworfener Text steht nicht still in der Datei, auch wenn gleich die nächste Zelle offen ist", async ({
+  page,
+}, testInfo) => {
+  await withFirstCell(page, testInfo);
+  await page.keyboard.type("Strom");
+  await saveByKey(page);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("F2");
+  await expect.poll(() => texts(page)).not.toContain("Strom");
+  await expect(status(page)).toHaveText("Gespeichert");
+});
+
+test("Unter einer formatierten Tabelle ändert Strg+S die Tabelle nicht, auch nicht bei der anderen Person", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await withTable(page, testInfo);
+  const { page: ben } = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await goTo(page, "A3");
+  await page.keyboard.type("Ben");
+  await saveByKey(page);
+  expect(await texts(page)).toContain("Ben");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(3_000); // so lange dürfte eine Sperre höchstens brauchen
+  expect([await tables(page), await tables(ben)]).toEqual([["A1:A2"], ["A1:A2"]]);
+});
+
+test("Im Kopf einer formatierten Tabelle gilt der Text bis zum Verlassen als nicht gespeichert", async ({
+  page,
+}, testInfo) => {
+  await withTable(page, testInfo);
+  await goTo(page, "A1");
+  await page.keyboard.type("Vorname");
+  await saveByKey(page);
+  expect(await texts(page)).not.toContain("Vorname");
+  await expect(status(page)).toHaveText("Nicht gespeicherte Änderungen");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => texts(page)).toContain("Vorname");
 });
 
 test("Der Download als CSV nimmt die offene Zelle mit", async ({ page }, testInfo) => {
