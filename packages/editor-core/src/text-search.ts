@@ -1,11 +1,16 @@
 import type { SearchApi, SearchSettings } from "./engine-types";
+import { hasHeldInput } from "./held-commands";
 import { valueIfGranted } from "./lock-answer";
-import { createSearchCommands, type SearchCommands, type SearchQuery } from "./search";
+import { createSearchCommands, type SearchCommands, type SearchQuery, settingsMaker } from "./search";
 
 /** word/Editor/Search/DocumentSearch.js: Suche des Texteditors; `Replace` sagt, ob es den Treffer ersetzt hat. */
 type SearchEngine = { Replace(...args: unknown[]): boolean };
 
-type LogicDocument = { SearchEngine: SearchEngine };
+type LogicDocument = {
+  /** Sucht, ohne etwas auszuwählen (word/Editor/Document.js Search). */
+  Search(settings: SearchSettings): { Count: number };
+  SearchEngine: SearchEngine;
+};
 
 type TextSearchApi = SearchApi &
   Parameters<typeof valueIfGranted>[0] & {
@@ -14,8 +19,15 @@ type TextSearchApi = SearchApi &
 
 /** Suchen und Ersetzen im Texteditor, das auch sagt, was daraus wurde (agent.ts). */
 export type TextSearchCommands = SearchCommands & {
+  /**
+   * Wie oft der Text vorkommt. Anders als `find` wählt es keinen Treffer aus: Was die Person weitertippt,
+   * überschriebe ihn sonst.
+   */
+  count: (query: SearchQuery) => number;
   /** Ersetzt alle und sagt, wie viele, sobald das gilt: Gesperrte Treffer und Platzhalter bleiben stehen. */
   replaceCounted: (query: SearchQuery, replacement: string) => Promise<number>;
+  /** Ob die Suche wartet, bis Getipptes im Dokument steht; so lange fände sie nichts. */
+  isWaiting: () => boolean;
 };
 
 export const isTextSearch = (search: SearchCommands): search is TextSearchCommands =>
@@ -48,12 +60,15 @@ export const createTextSearchCommands = (
   noMatches: () => void,
 ): TextSearchCommands => {
   const search = createSearchCommands(api, newSettings, noMatches);
+  const settingsFor = settingsMaker(newSettings);
   return {
     ...search,
+    count: (query) => api.WordControl.m_oLogicDocument.Search(settingsFor(query)).Count,
     replaceCounted: async (query, replacement) => {
       const logicDocument = api.WordControl.m_oLogicDocument;
       const replaceAll = () => search.replaceAll(query, replacement);
       return (await valueIfGranted(api, () => countReplaced(logicDocument, replaceAll))) ?? 0;
     },
+    isWaiting: () => hasHeldInput(api),
   };
 };

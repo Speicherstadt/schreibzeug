@@ -8,6 +8,10 @@ export const PageHeader = ({ title, children }: { title: string; children?: Reac
   </header>
 );
 
+/**
+ * What stands in place of a list. A failure is an alert; that it loads or is empty the frame's own line
+ * says (page-status.tsx).
+ */
 export const PageMessage = ({
   children,
   tone = "muted",
@@ -16,7 +20,7 @@ export const PageMessage = ({
   tone?: "muted" | "error";
 }) => (
   <p
-    role={tone === "error" ? "alert" : "status"}
+    role={tone === "error" ? "alert" : undefined}
     className={`m-0 py-16 text-center text-sm ${tone === "error" ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`}
   >
     {children}
