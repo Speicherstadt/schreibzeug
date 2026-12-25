@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { type Browser, devices, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, devices, expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
@@ -10,6 +10,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
+import { test } from "./test";
 
 /**
  * Ein Formular zu zweit ausfüllen, während das Relay langsam antwortet (#335, #499): ohne nach einer Taste
