@@ -49,7 +49,13 @@ drawing (`pdf/src/annotations/polygon.js`, `polyLine.js` `RefillGeometry`), and 
 the file. If the shape has an appearance stream (`AP`), that is what one sees, and the shape stays in the file as it is
 until someone changes it; otherwise nothing is drawn, and the save writes that point too (`base.js`
 `IsNeedWriteOnSave`). A cloudy border (`BE`) fails on a repeated first point as well (`circle.js`
-`generateCloudyGeometry`), so repeated points are left out; `e2e/pdf-foreign-shapes.spec.ts` checks it.
+`generateCloudyGeometry`), so repeated points are left out.
+
+If one detail of an annotation makes the engine fail, it stops reading, and the list would be missing every
+comment. `src/pdf-unreadable.ts` reads that annotation again without this detail (`pdf/src/document.js`
+`ReadAnnotFromJSON`). Two such details are known: line endings (`LE`) on a polygon, which Table 178 has for
+polylines only, and a link to a page that does not exist. The save leaves the detail in the file.
+`e2e/pdf-foreign-shapes.spec.ts` checks all this.
 
 ## Annotating, not designing { #commenting-not-designing }
 

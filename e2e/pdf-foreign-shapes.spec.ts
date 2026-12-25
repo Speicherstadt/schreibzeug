@@ -6,7 +6,8 @@ import { pagePoint } from "./pdf-page";
 
 /**
  * Vielecke und Linienzüge ohne Punkte aus anderen Programmen (#512). `Vertices` ist Pflicht (ISO 32000-1,
- * Tabelle 178); fehlt es, öffnete das ganze PDF nicht.
+ * Tabelle 178); fehlt es, öffnete das ganze PDF nicht. Eine Angabe, an der die Engine beim Einlesen
+ * scheitert, leerte die ganze Kommentarliste (#554).
  */
 
 type Fields = Record<string, unknown>;
@@ -43,6 +44,15 @@ const openPdf = async (page: Page, testInfo: TestInfo, pdf: Uint8Array) => {
   return () => errors.filter((line) => line.includes("[engine]"));
 };
 
+const addNote = async (page: Page, text: string) => {
+  await page
+    .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+    .getByRole("button", { name: "Notiz", exact: true })
+    .click();
+  await page.getByLabel("Notiz zur Seite").fill(text);
+  await comments(page).getByRole("button", { name: "Kommentieren", exact: true }).click();
+};
+
 /** Die Texte der Anmerkungen jeder Seite der gespeicherten Datei. */
 const stored = async (page: Page) => {
   const pdf = await PDFDocument.load(await storedDocx(page, openFileId(page)));
@@ -57,11 +67,19 @@ const stored = async (page: Page) => {
 /** Ein wolkiger Rand (ISO 32000-1, Tabelle 167). */
 const CLOUD = { BE: { S: "C", I: 1 } };
 
+/** Linienenden sind nur für Linie und Linienzug vorgesehen (Tabellen 175 und 178). */
+const LINE_ENDINGS = { Vertices: [80, 710, 200, 710, 150, 750], LE: ["OpenArrow", "Circle"] };
+
+/** Ein Link auf eine Seite, die es in der Datei nicht gibt. */
+const MISSING_PAGE = { A: { S: "GoTo", D: [99, "Fit"] } };
+
 for (const { name, shape } of [
   { name: "a polygon without points", shape: { Subtype: "Polygon" } },
   { name: "a polyline with an empty list of points", shape: { Subtype: "PolyLine", Vertices: [] } },
   { name: "a polygon with half a point", shape: { Subtype: "Polygon", Vertices: [80] } },
   { name: "a cloudy polygon without points", shape: { Subtype: "Polygon", ...CLOUD } },
+  { name: "a polygon with line endings", shape: { Subtype: "Polygon", ...LINE_ENDINGS } },
+  { name: "a link to a page it does not have", shape: { Subtype: "Link", ...MISSING_PAGE } },
   {
     name: "a cloudy polygon with its first point twice",
     shape: { Subtype: "Polygon", ...CLOUD, Vertices: [80, 710, 80, 710, 200, 710, 150, 750] },
@@ -73,12 +91,7 @@ for (const { name, shape } of [
     const engineErrors = await openPdf(page, testInfo, await pdfWithShape(shape));
     await expect(listed(page)).toHaveText(["Davor", "Form", "Danach"]);
 
-    await page
-      .getByRole("toolbar", { name: "PDF-Werkzeuge" })
-      .getByRole("button", { name: "Notiz", exact: true })
-      .click();
-    await page.getByLabel("Notiz zur Seite").fill("Neu");
-    await comments(page).getByRole("button", { name: "Kommentieren", exact: true }).click();
+    await addNote(page, "Neu");
     await save(page);
     expect(await stored(page)).toEqual([["Davor", "Form", "Danach", "Neu"]]);
     expect(engineErrors()).toEqual([]);
@@ -127,4 +140,25 @@ for (const points of ["no points", "one point twice"])
       expect.arrayContaining(["Davor", "Form", "Danach", "Antwort"]),
     );
     expect(engineErrors()).toEqual([]);
+  });
+
+for (const { name, shape, details } of [
+  { name: "a polygon its line endings", shape: { Subtype: "Polygon", ...LINE_ENDINGS }, details: ["LE"] },
+  { name: "a link its missing page", shape: { Subtype: "Link", ...MISSING_PAGE }, details: ["A", "D"] },
+])
+  test(`leaves ${name} in the file`, async ({ page }, testInfo) => {
+    await openPdf(page, testInfo, await pdfWithShape(shape));
+    await addNote(page, "Neu");
+    await save(page);
+    const detailIn = async (file: Uint8Array) => {
+      const pdf = await PDFDocument.load(file);
+      const annotations = pdf.getPage(0).node.lookup(PDFName.of("Annots"), PDFArray);
+      const path = details.map((key) => PDFName.of(key));
+      return String(
+        path.reduce<unknown>((dict, key) => (dict as PDFDict).lookup(key), annotations.lookup(1)),
+      );
+    };
+    expect(await detailIn(await storedDocx(page, openFileId(page)))).toBe(
+      await detailIn(await pdfWithShape(shape)),
+    );
   });

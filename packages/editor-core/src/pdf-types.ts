@@ -402,6 +402,8 @@ export interface PdfWindow extends EngineWindow {
     };
     /** pdf/src/annotations/circle.js: der wolkige Rand (`BE`) durch diese Punkte; ohne Punkte eine Ellipse. */
     generateCloudyGeometry(points: Array<{ x: number; y: number }> | undefined, ...rest: unknown[]): unknown;
+    /** pdf/src/document.js: legt eine Anmerkung aus der Datei an. */
+    ReadAnnotFromJSON(info: PdfAnnotationInfo, doc: unknown): unknown;
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
     ReadAnnotReplyJSON(answered: PdfAnswered, reply: { Contents?: string; StateModel?: number }): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
