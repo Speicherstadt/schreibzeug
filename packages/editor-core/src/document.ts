@@ -582,7 +582,7 @@ const copiesOf = <Held, Csv>(
 const savedMarks = (
   store: { get: () => CoreState },
   dispatch: (event: CoreEvent) => void,
-  { readModified, stored }: ReturnType<typeof followModified>,
+  { readModified, stored, maybeStored }: ReturnType<typeof followModified>,
   api: Pick<PendingApi, "_haveChanges">,
   markUnchanged: () => void,
 ): Pick<OpenedDocument<CoreState>, "markSaved" | "markMaybeSaved"> => ({
@@ -595,7 +595,8 @@ const savedMarks = (
     // dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
     if (!unsentAt && api._haveChanges()) dispatch({ type: "modified", value: true });
   },
-  markMaybeSaved: ({ unsentAt }) => {
+  markMaybeSaved: ({ unsentAt, position }) => {
+    maybeStored(position);
     // Was schon gesendet war, weiß das Relay (`schreibzeug:saved`).
     if (unsentAt) dispatch({ type: "stored", seen: store.get().session.saved, unsentAt });
     // Auch dann neu lesen: Beim Senden meldet die Engine es, bevor sie fertig ist (word/api.js isDocumentModified).

@@ -619,7 +619,8 @@ engine sends nothing, applies nothing of the others and calls the document modif
   method that is still composing. The same goes for text that changes how many neighbouring cells a formula with several
   results fills, such as `=SEQUENCE(A1)`: the engine does not reliably make such a range large again
   (`packages/editor-core/src/cell-arrays.ts`).
-- If the text is dropped (Esc) after such a copy, the next save follows on its own (`isLeft`).
+- If the text is dropped (Esc) after such a copy, the next save follows on its own (`isLeft`), also when the answer to
+  the first one was lost and nobody knows whether it arrived.
 
 Text in an open cell that no copy has counts as unsaved (`typing` in `core-state.ts`): the status says so, and
 the browser asks before the tab closes. A cell that is only open does not.

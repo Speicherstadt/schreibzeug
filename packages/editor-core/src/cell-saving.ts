@@ -207,13 +207,13 @@ export const followModified = (
   store: { get: () => CoreState },
   dispatch: (event: CoreEvent) => void,
 ) => {
-  const last: { position?: Position | undefined } = {};
+  const last: { position?: Position | undefined; maybe?: Position | undefined } = {};
   const readModified = () => {
     const { session, document } = store.get();
     // Bei offener Zelle sagt die Engine immer, es sei geändert: Dann zählt, was seit der Kopie dazukam.
     const changed = input?.isOpen() ? input.isChanged(last.position) : api.isDocumentModified();
     const undoneUnsent = holdsUnsent(session) && !api._haveChanges();
-    const left = input?.isLeft(last.position) ?? false;
+    const left = [last.position, last.maybe].some((position) => input?.isLeft(position));
     dispatch({ type: "modified", value: changed || undoneUnsent || left });
     const typing = input?.isTyped(last.position) ?? false;
     if (typing !== document.typing) dispatch({ type: "typing", value: typing });
@@ -221,6 +221,11 @@ export const followModified = (
   input?.onChange(readModified);
   const stored = (position: Position | undefined) => {
     last.position = position;
+    last.maybe = undefined;
   };
-  return { readModified, stored };
+  /** Niemand weiß, ob die Kopie ankam: Hat sie Text aus einem Feld, das dann verlassen wird, ist noch zu speichern. */
+  const maybeStored = (position: Position | undefined) => {
+    if (position?.typed !== undefined) last.maybe = position;
+  };
+  return { readModified, stored, maybeStored };
 };
