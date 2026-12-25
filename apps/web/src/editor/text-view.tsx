@@ -11,6 +11,7 @@ import {
 } from "@schreibzeug/text-editor";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { downloadBytes } from "../lib/download";
+import type { UnsavedText } from "../lib/text-drafts";
 import { m } from "../paraglide/messages";
 import { SizeGrid } from "../toolbar/table-menu";
 import { TextToolbar } from "../toolbar/text-toolbar";
@@ -27,6 +28,7 @@ import { useTextCopy } from "./use-text-copy";
 import { useTextEditor } from "./use-text-editor";
 import type { TextFile } from "./use-text-file";
 import { textBytes, useTextSave } from "./use-text-save";
+import { useUnsavedText } from "./use-unsaved-text";
 import { useViewMode } from "./use-view-mode";
 import "./text-view.css";
 
@@ -45,6 +47,8 @@ export type TextViewProps = {
   onCreateCopy: (bytes: Uint8Array) => Promise<FileNode>;
   /** Opens that file in place of this one. */
   onOpenCopy: (fileId: string) => Promise<void>;
+  /** The session ended and the sign-in takes this place: what is not saved yet. */
+  onSignedOut: (unsaved: UnsavedText) => void;
 };
 
 /** Beide Meldungen hier sagen, dass etwas nicht gespeichert ist; wer gerade tippt, soll sie nicht verpassen. */
@@ -109,6 +113,26 @@ const noteLink = (selected: string, run: (command: TextCommand) => void): LinkDr
   apply: ({ url, text }) => run(TEXT_COMMANDS.link(url, text)),
 });
 
+/** Wie groß die neue Tabelle wird. */
+const TableDialog = ({
+  open,
+  onClose,
+  run,
+}: {
+  open: boolean;
+  onClose: () => void;
+  run: (command: TextCommand) => void;
+}) => (
+  <Dialog open={open} title={m.text_view_insert_table()} onClose={onClose}>
+    <SizeGrid
+      onPick={({ columns, rows }) => {
+        run(TEXT_COMMANDS.table(columns, rows, tableColumnHeading));
+        onClose();
+      }}
+    />
+  </Dialog>
+);
+
 /** A Markdown note or a plain text file: title and menus, the toolbar, the text, its status. */
 export const TextView = ({
   file,
@@ -121,12 +145,14 @@ export const TextView = ({
   onReload,
   onCreateCopy,
   onOpenCopy,
+  onSignedOut,
 }: TextViewProps) => {
   const container = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useViewMode(markdown);
   const saveRef = useRef<() => void>(() => {});
   const { editor, state, text, revision } = useTextEditor(container, {
     text: file.text,
+    stored: file.unsaved?.stored,
     markdown,
     readOnly,
     mode,
@@ -136,11 +162,13 @@ export const TextView = ({
     editor,
     form: file.form,
     openedSha256: file.sha256,
+    lostSha256: file.unsaved?.lostSha256,
     modified: { value: state.modified, revision },
     readOnly,
     store: onStore,
   });
   saveRef.current = () => void saving.save();
+  useUnsavedText(editor, file.form, saving, onSignedOut);
   const [notice, notify] = useNotice(NOTICE_MS);
   const [linkText, setLinkText] = useState<string | null>(null);
   const [tableDialog, setTableDialog] = useState(false);
@@ -212,14 +240,7 @@ export const TextView = ({
         draft={linkText === null ? null : noteLink(linkText, run)}
         onClose={() => setLinkText(null)}
       />
-      <Dialog open={tableDialog} title={m.text_view_insert_table()} onClose={() => setTableDialog(false)}>
-        <SizeGrid
-          onPick={({ columns, rows }) => {
-            run(TEXT_COMMANDS.table(columns, rows, tableColumnHeading));
-            setTableDialog(false);
-          }}
-        />
-      </Dialog>
+      <TableDialog open={tableDialog} onClose={() => setTableDialog(false)} run={run} />
     </div>
   );
 };

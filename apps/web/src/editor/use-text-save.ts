@@ -27,6 +27,8 @@ export type TextSave = DocumentSave & {
   /** The question what to do is open; closing it keeps the text and the conflict. */
   asking: boolean;
   dismiss: () => void;
+  /** SHA-256 der Versionen, über die das nächste Speichern geht: die angenommene, dann eigene verlorene. */
+  bases: () => string[];
 };
 
 /** The file in its own form; a character its encoding has no byte for is a failure, not lost. */
@@ -79,6 +81,7 @@ export const useTextSave = ({
   editor,
   form,
   openedSha256,
+  lostSha256 = [],
   modified,
   readOnly,
   store,
@@ -86,6 +89,8 @@ export const useTextSave = ({
   editor: TextEditor | null;
   form: TextForm;
   openedSha256: string;
+  /** Eigene Kopien aus der Zeit vor einer neuen Anmeldung, deren Antwort verloren ging (text-drafts.ts). */
+  lostSha256?: string[] | undefined;
   /** Changed since the last save (the editor's state); every new change starts the wait again. */
   modified: { value: boolean; revision: number };
   readOnly: boolean;
@@ -96,10 +101,10 @@ export const useTextSave = ({
   const [failure, setFailure] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [unsure, setUnsure] = useState(false);
+  const [unsure, setUnsure] = useState(lostSha256.length > 0);
   const over = useRef(openedSha256);
   /** SHA-256 der eigenen Kopien, von denen niemand weiß, ob sie ankamen. */
-  const lost = useRef<string[]>([]);
+  const lost = useRef<string[]>(lostSha256);
   /** Wie `conflict`, aber auch für ein Speichern, das schon vor dem Konflikt bestellt war. */
   const refused = useRef(false);
   const running = useRef<Promise<void> | null>(null);
@@ -181,6 +186,8 @@ export const useTextSave = ({
       ? m.use_text_save_not_saved({ reason: m.use_text_save_changed_since() })
       : null;
 
+  const bases = useCallback(() => [over.current, ...lost.current], []);
+
   return {
     save: saveByHand,
     saving,
@@ -189,5 +196,6 @@ export const useTextSave = ({
     conflict,
     asking,
     dismiss: () => setAsking(false),
+    bases,
   };
 };

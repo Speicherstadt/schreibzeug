@@ -76,6 +76,14 @@ If the answer to a save is lost, the editor does not know whether its copy is in
 counts as not saved, even after an undo, and the next try saves over the version before or over that copy,
 whichever is the latest (`storeOver` in `apps/web/src/editor/use-text-save.ts`).
 
+If the session ends while there is unsaved text, the sign-in takes the editor's place and the text waits in
+the memory of that tab (`apps/web/src/lib/text-drafts.ts`). Once the same person has signed in again there and
+the file opens, the text is back and saves on its own, over the version it came from: if someone saved the file
+in the meantime, the question above comes. When someone else signs in, the text is dropped. It reaches the
+browser's storage only for the way through another sign-in service (Kontext), which reloads the page:
+`sessionStorage` of the tab holds it until the app is back, and deletes it then. Whoever closes the tab or
+reloads the sign-in page before signing in loses the text; the browser asks first.
+
 So two windows on one note never overwrite each other unnoticed. Real-time editing of
 text files by several people, with the others' cursors, would need a relay of its own (Yjs over a
 WebSocket route); that isn't part of it yet.
@@ -102,3 +110,5 @@ encoding and with the file's line endings, over the version it read
 - `e2e/text.spec.ts`: a note created through “New”, formatted through the toolbar and saved
   on its own; the split view; a Windows file kept byte for byte; two windows
   on one note; a copy that is saved while someone types on or leaves.
+- `e2e/text-session.spec.ts`: unsaved text after the session ended: signing in again, also through Kontext;
+  a file someone saved in the meantime; another person signing in.
