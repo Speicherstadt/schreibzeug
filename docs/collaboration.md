@@ -478,7 +478,9 @@ the deleted one. If the document had no others, it was empty inside, and that en
 So `packages/editor-core/src/paragraph-locks.ts` has them ask as Enter does where they join or remove paragraphs: at
 the edge of a paragraph, or with a selection that covers several paragraphs or starts or ends with one. One person
 gets the paragraphs, and the other's engine takes the key back. It is refused as well if the other person's change has
-arrived but is not applied yet, although the relay has the lock back by then. The key then comes again as Enter does,
+arrived but is not applied yet, although the relay has the lock back by then. Of several paragraphs the relay grants
+the free ones even when someone else holds another; after a refusal the editor gives those back within about a second,
+otherwise they would stay locked for everyone. The key then comes again as Enter does,
 but only if it would still hit the same: after the paragraph is deleted, Delete does not join two others. A selection
 across two paragraphs reaches to the end once they are joined, so the key is left out, and the selection is dropped
 before anything typed after it goes in.

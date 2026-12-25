@@ -31,7 +31,24 @@ const twoParagraphs = () => {
     Get_DocumentPrev: () => null,
     Get_DocumentNext: () => second as object,
   };
-  const relay = { askLock: (_ids?: unknown, answer?: (result: unknown) => void) => answer?.(state.reply) };
+  const relay = {
+    _CoAuthoringApi: { _locks: {} as Record<string, { state: number }> },
+    askLock: (_ids?: unknown, answer?: (result: unknown) => void) => answer?.(state.reply),
+  };
+  const kept: unknown[] = [];
+  const types = new Map<unknown, number>();
+  const items = new Map(
+    ["1", "2"].map((id) => [
+      id,
+      {
+        id,
+        Lock: {
+          Is_Locked: () => state.taken && id === "1",
+          Set_Type: (type: number) => types.set(id, type),
+        },
+      },
+    ]),
+  );
   const text = {
     IsSelectionUse: () => state.selected.length > 0,
     GetSelectedText: () => state.selectedText,
@@ -53,7 +70,9 @@ const twoParagraphs = () => {
   const common = {
     changestype_Remove: REMOVE,
     changestype_Delete: DELETE,
-    g_oTableId: { Get_ById: (id: unknown) => ({ Lock: { Is_Locked: () => state.taken && id === "1" } }) },
+    c_oAscLockTypes: { kLockTypeMine: 2 },
+    CollaborativeEditing: { Add_Unlock2: ({ id }: { id: string }) => kept.push(id) },
+    g_oTableId: { Get_ById: (id: string) => items.get(id) ?? null },
     History: history,
   };
   const { askLock } = relay;
@@ -67,7 +86,7 @@ const twoParagraphs = () => {
   };
   // Zwischen Frage und Antwort: `stepAfter` merkt sich den Schritt davor.
   lockJoinedParagraphs({ AscCommon: common } as never, api as never);
-  return { api, text, state, checks, answers, first, second };
+  return { api, relay, text, state, checks, answers, kept, types, first, second };
 };
 
 describe("lockJoinedParagraphs", () => {
@@ -103,6 +122,28 @@ describe("lockJoinedParagraphs", () => {
     state.taken = true;
     text.Document_Is_SelectionLocked(DELETE, null, true);
     expect(answers).toEqual([{ lock: {} }, { error: "joined-lock" }]);
+  });
+
+  it("gives back what the relay granted next to a paragraph it refused", async () => {
+    const { text, relay, state, kept, types } = twoParagraphs();
+    Object.assign(state, { atEnd: true, reply: { error: "Already locked by ben" } });
+    text.Document_Is_SelectionLocked(DELETE, null, true);
+    // Wie die Engine: Den zweiten Absatz der Antwort liest sie nach der Absage für den ersten.
+    relay._CoAuthoringApi._locks = { "2": { state: 3 }, "1": { state: 2 } };
+    await Promise.resolve();
+    expect(kept).toEqual(["1"]);
+    expect([...types]).toEqual([["1", 2]]);
+  });
+
+  it("still counts a granted paragraph as the other person's until their change is applied", async () => {
+    const { text, relay, state, answers, kept, types } = twoParagraphs();
+    Object.assign(state, { atEnd: true, taken: true });
+    text.Document_Is_SelectionLocked(DELETE, null, true);
+    relay._CoAuthoringApi._locks = { "2": { state: 2 }, "1": { state: 2 } };
+    await Promise.resolve();
+    expect(answers).toEqual([{ error: "joined-lock" }]);
+    expect(kept).toEqual(["2", "1"]);
+    expect([...types]).toEqual([["2", 2]]);
   });
 
   it("takes back nothing older when the key changed nothing", () => {

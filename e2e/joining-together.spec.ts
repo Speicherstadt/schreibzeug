@@ -160,6 +160,32 @@ test("a join asked for after the other person's deletion was saved waits for it 
   await expectBothGoOn(page, opened);
 });
 
+test("a refused join keeps no paragraph locked and comes again when the other person changed nothing (#658)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relays: { ben?: Awaited<ReturnType<typeof holdMessages>> } = {};
+  const anna = await holdMessages(page);
+  const opened = await openTogether(page, browser, testInfo, async (each) => {
+    relays.ben = await holdMessages(each);
+  });
+  const { ben } = opened;
+  await settle(page, ben);
+  await page.keyboard.press("End");
+  // Bens Entf am Ende des Dokuments bekommt den zweiten Absatz, ändert nichts und gibt ihn ohne Speichern zurück.
+  anna.hold("sent getLock");
+  relays.ben?.hold("sent unLockDocument");
+  await page.keyboard.press("Delete");
+  await expect.poll(() => anna.waiting("sent getLock")).toBe(1);
+  await ben.keyboard.press("Delete");
+  await expect.poll(() => relays.ben?.waiting("sent unLockDocument"), SETTLED).toBeGreaterThan(0);
+  anna.release("sent getLock");
+  await page.waitForTimeout(1500);
+  relays.ben?.release("sent unLockDocument");
+  await expectText(page, ben, new RegExp(`^aHallo Schreibzeug${SECOND}$`));
+  await expectBothGoOn(page, opened);
+});
+
 test("undo brings back what two people deleted and joined at once (#658)", async ({
   page,
   browser,

@@ -257,9 +257,8 @@ const dropSelection = (text: LogicDocument): void => {
 /**
  * Gibt die Stelle nur in dieser Kopie frei; false, wenn die Taste stattdessen ausfallen muss. Kommt die fremde
  * Änderung doch noch, übernimmt die Engine sie wie sonst. Sind inzwischen Absätze verbunden oder ganz gelöscht, die
- * die andere Person auch ändert, blieben die Kopien aber nicht gleich. Rücktaste und Entf fragen das Relay dafür
- * nicht (word/Editor/Document.js OnKeyDown, `DontLockInFastMode`). In einer Präsentation warten nur
- * Formate, und die lehnte das Relay ohnehin ab.
+ * die andere Person auch ändert, blieben die Kopien aber nicht gleich: Rücktaste und Entf fallen dort deshalb aus.
+ * In einer Präsentation warten nur Formate, und die lehnte das Relay ohnehin ab.
  */
 export const freeText = (api: LockedTextApi, input: Input): boolean => {
   const text = documentOf(api);

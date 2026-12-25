@@ -16,13 +16,22 @@ import { type Answer, type RelayApi, type StepHistory, stepAfter } from "./relay
 
 type CheckLocked = (type: number, data?: unknown, isFreeInFastMode?: boolean, ...rest: unknown[]) => boolean;
 
+type Lockable = { Lock?: { Is_Locked(): boolean; Set_Type(type: number, redraw: boolean): void } };
+
+/** common/docscoapi.js `_locks`: Die Sperre gehört beim Relay dieser Engine. */
+const ACQUIRED = 2;
+
 /** Aus dem Rahmen des Texteditors (WordWindow). */
 export type JoinWindow = {
   AscCommon: {
     changestype_Remove: number;
     changestype_Delete: number;
+    /** common/commonDefines.js */
+    c_oAscLockTypes: { kLockTypeMine: number };
     /** common/TableId.js */
-    g_oTableId: { Get_ById(id: unknown): { Lock?: { Is_Locked(): boolean } } | null };
+    g_oTableId: { Get_ById(id: unknown): Lockable | null };
+    /** common/CollaborativeEditingBase.js: Was hier steht, gibt die Engine mit dem nächsten Speichern zurück. */
+    CollaborativeEditing: { Add_Unlock2(item: Lockable): void };
     History: StepHistory;
   };
 };
@@ -30,7 +39,9 @@ export type JoinWindow = {
 export type JoiningDocument = { Document_Is_SelectionLocked: CheckLocked };
 
 type JoinApi = LockedTextApi & {
-  CoAuthoringApi: RelayApi["CoAuthoringApi"];
+  CoAuthoringApi: RelayApi["CoAuthoringApi"] & {
+    _CoAuthoringApi?: { _locks: Record<string, { state: number } | undefined> };
+  };
   WordControl: { m_oLogicDocument: JoiningDocument };
 };
 
@@ -53,6 +64,22 @@ export const lockJoinedParagraphs = ({ AscCommon: common }: JoinWindow, api: Joi
   const holdsOther = (ids: unknown) =>
     Array.isArray(ids) && ids.some((id) => common.g_oTableId.Get_ById(id)?.Lock?.Is_Locked());
 
+  /**
+   * Das Relay gibt von mehreren Absätzen die freien auch dann, wenn einer jemand anderem gehört. Nach einer Absage
+   * vergisst die Engine sie: Sie blieben für die anderen gesperrt, und sie selbst bekäme sie nicht noch einmal
+   * (common/docscoapi.js askLock). So merkt sie sie sich wie nach einer Zusage (word/Editor/CollaborativeEditing.js
+   * private_LockByMe) und gibt sie zurück, auch wenn sie nichts zu senden hat.
+   */
+  const keepGranted = (ids: unknown) => {
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const item = common.g_oTableId.Get_ById(id);
+      if (!item?.Lock || relay._CoAuthoringApi?._locks[id]?.state !== ACQUIRED) continue;
+      // Ist die Änderung der anderen Person noch nicht übernommen, muss er hier so lange als ihrer gelten.
+      if (!item.Lock.Is_Locked()) item.Lock.Set_Type(common.c_oAscLockTypes.kLockTypeMine, true);
+      common.CollaborativeEditing.Add_Unlock2(item);
+    }
+  };
+
   relay.askLock = (ids, answer) => {
     if (!state.joining) {
       askLock.call(relay, ids, answer);
@@ -62,6 +89,8 @@ export const lockJoinedParagraphs = ({ AscCommon: common }: JoinWindow, api: Joi
     const onAnswer: Answer = (result) => {
       const { error } = (result ?? {}) as { error?: unknown };
       const refusal = error ? result : holdsOther(ids) && { error: "joined-lock" };
+      // Die weiteren Absätze derselben Antwort liest die Engine erst danach.
+      if (refusal) queueMicrotask(() => keepGranted(ids));
       // Hat die Taste nichts geändert, nähme die Engine den Schritt davor zurück.
       answer?.(refusal && step() === undefined ? {} : refusal || result);
     };
