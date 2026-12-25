@@ -1,9 +1,10 @@
 import type { Comment, CommentCommands, CommentEntry } from "@schreibzeug/editor-core";
-import { Check, MessageSquare, RotateCcw, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowRight, Check, MessageSquare, RotateCcw, Trash2, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { formatChanged } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { FOCUS_RING } from "../ui/focus-ring";
 import { Textarea } from "../ui/input";
 import { useClickFocus } from "../ui/return-focus";
 
@@ -63,7 +64,7 @@ const Composer = ({
   );
 };
 
-const Entry = ({ entry }: { entry: CommentEntry }) => (
+const Entry = ({ entry, textId }: { entry: CommentEntry; textId?: string }) => (
   <div className="flex flex-col gap-0.5">
     <div className="flex items-baseline justify-between gap-2">
       <span className="truncate text-sm font-medium">{entry.author || m.comments_panel_unknown()}</span>
@@ -71,92 +72,140 @@ const Entry = ({ entry }: { entry: CommentEntry }) => (
         {entry.time ? formatChanged(new Date(entry.time).toISOString()) : ""}
       </span>
     </div>
-    <p className="m-0 text-sm break-words whitespace-pre-wrap">{entry.text}</p>
+    <p id={textId} className="m-0 text-sm break-words whitespace-pre-wrap">
+      {entry.text}
+    </p>
   </div>
+);
+
+/** What a new comment is on (CommentsPanelProps.target). */
+export type CommentTarget = "selection" | "slide" | "cell" | "page";
+
+/** Der Weg zur Stelle, wenn der Kommentar kein Zitat hat: auf Folien und im PDF nie, in Zellen immer. */
+const GO_TO_LABELS: Record<CommentTarget, () => string> = {
+  selection: m.comments_panel_go_to_place,
+  slide: m.comments_panel_go_to_slide,
+  cell: m.comments_panel_go_to_place,
+  page: m.comments_panel_go_to_page,
+};
+
+/** Führt zur Stelle des Kommentars: über sein Zitat oder, ohne Zitat, über einen Knopf mit Pfeil. */
+const GoToPlace = ({
+  quote,
+  target,
+  textId,
+  onClick,
+}: {
+  quote: string;
+  target: CommentTarget;
+  /** Der Text des Kommentars: Auf Folien und im PDF heißen sonst alle Knöpfe gleich. */
+  textId: string;
+  onClick: () => void;
+}) => (
+  <button
+    type="button"
+    aria-describedby={textId}
+    onClick={onClick}
+    className={`min-h-6 text-left text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] max-sm:min-h-11 ${FOCUS_RING} ${quote ? "truncate border-l-2 border-[var(--docx)] pl-2 italic" : "flex items-center gap-1 self-start rounded-sm"}`}
+  >
+    {quote || (
+      <>
+        <ArrowRight size={14} aria-hidden />
+        {GO_TO_LABELS[target]()}
+      </>
+    )}
+  </button>
 );
 
 const CommentCard = ({
   comment,
   active,
   commands,
+  target,
   readOnly,
   locked,
 }: {
   comment: Comment;
   active: boolean;
   commands: CommentCommands;
+  target: CommentTarget;
   readOnly: boolean;
   locked: boolean;
-}) => (
-  <article
-    aria-label={m.comments_panel_comment_by({ author: comment.author || m.comments_panel_unknown() })}
-    data-active={active}
-    data-resolved={comment.resolved}
-    className={`flex flex-col gap-3 rounded-lg border p-3 ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
-  >
-    {comment.quote && (
-      <button
-        type="button"
+}) => {
+  const textId = useId();
+  return (
+    <article
+      aria-current={active || undefined}
+      aria-label={m.comments_panel_comment_by({ author: comment.author || m.comments_panel_unknown() })}
+      data-active={active}
+      data-resolved={comment.resolved}
+      className={`flex flex-col gap-3 rounded-lg border p-3 ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
+    >
+      <GoToPlace
+        quote={comment.quote?.trim() ?? ""}
+        target={target}
+        textId={textId}
         onClick={() => commands.select(comment.id)}
-        className="truncate border-l-2 border-[var(--docx)] pl-2 text-left text-xs text-[var(--muted-foreground)] italic hover:text-[var(--foreground)]"
-      >
-        {comment.quote}
-      </button>
-    )}
-    {comment.resolved && (
-      <p className="m-0 flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
-        <Check size={14} aria-hidden />
-        {m.comments_panel_is_resolved()}
-      </p>
-    )}
-    <Entry entry={comment} />
-    {comment.replies.map((reply, index) => (
-      // biome-ignore lint/suspicious/noArrayIndexKey: Eine Antwort hat keine Kennung, und eine Person kann zwei ohne Datum haben.
-      <div key={index} className="border-l border-[var(--border)] pl-3">
-        <Entry entry={reply} />
-      </div>
-    ))}
-    {!readOnly && (
-      <div className="flex items-center gap-1">
-        <Button
-          variant="ghost"
-          aria-label={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_mark_resolved()}
-          title={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_resolved()}
-          disabled={locked}
-          onClick={() => commands.setResolved(comment.id, !comment.resolved)}
-        >
-          {comment.resolved ? <RotateCcw size={15} /> : <Check size={15} />}
-        </Button>
-        <Button
-          variant="ghost"
-          aria-label={m.comments_panel_delete_comment()}
-          title={m.common_delete()}
-          disabled={locked}
-          onClick={() => commands.remove(comment.id)}
-        >
-          <Trash2 size={15} />
-        </Button>
-      </div>
-    )}
-    {!readOnly && !comment.resolved && (
-      <Composer
-        label={m.comments_panel_reply()}
-        submit={m.comments_panel_reply()}
-        locked={locked}
-        onSubmit={(text) => commands.reply(comment.id, text)}
       />
-    )}
-  </article>
-);
-
-/** What a new comment is on (CommentsPanelProps.target). */
-export type CommentTarget = "selection" | "slide" | "cell" | "page";
+      {comment.resolved && (
+        <p className="m-0 flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
+          <Check size={14} aria-hidden />
+          {m.comments_panel_is_resolved()}
+        </p>
+      )}
+      <Entry entry={comment} textId={textId} />
+      {comment.replies.map((reply, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: Eine Antwort hat keine Kennung, und eine Person kann zwei ohne Datum haben.
+        <div key={index} className="border-l border-[var(--border)] pl-3">
+          <Entry entry={reply} />
+        </div>
+      ))}
+      {!readOnly && (
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            aria-label={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_mark_resolved()}
+            title={comment.resolved ? m.comments_panel_reopen() : m.comments_panel_resolved()}
+            disabled={locked}
+            onClick={() => commands.setResolved(comment.id, !comment.resolved)}
+          >
+            {comment.resolved ? <RotateCcw size={15} /> : <Check size={15} />}
+          </Button>
+          <Button
+            variant="ghost"
+            aria-label={m.comments_panel_delete_comment()}
+            title={m.common_delete()}
+            disabled={locked}
+            onClick={() => commands.remove(comment.id)}
+          >
+            <Trash2 size={15} />
+          </Button>
+        </div>
+      )}
+      {!readOnly && !comment.resolved && (
+        <Composer
+          label={m.comments_panel_reply()}
+          submit={m.comments_panel_reply()}
+          locked={locked}
+          onSubmit={(text) => commands.reply(comment.id, text)}
+        />
+      )}
+    </article>
+  );
+};
 
 const COMPOSE_LABELS: Record<CommentTarget, () => string> = {
   selection: m.comments_panel_on_selection,
   slide: m.comments_panel_on_slide,
   cell: m.comments_panel_on_cell,
   page: m.comments_panel_on_page,
+};
+
+/** In der Tabelle zeigt die Spalte nur die Kommentare des gezeigten Blatts; andere können welche haben. */
+const emptyText = (target: CommentTarget, readOnly: boolean) => {
+  if (target === "cell")
+    return readOnly ? m.comments_panel_empty_sheet_read_only() : m.comments_panel_empty_sheet();
+  return readOnly ? m.comments_panel_empty_read_only() : m.comments_panel_empty();
 };
 
 export type CommentsPanelProps = {
@@ -225,7 +274,7 @@ export const CommentsPanel = ({
       {ordered.length === 0 && !composing && (
         <p className="m-0 flex flex-col items-center gap-2 py-10 text-center text-sm text-[var(--muted-foreground)]">
           <MessageSquare size={20} aria-hidden />
-          {readOnly ? m.comments_panel_empty_read_only() : m.comments_panel_empty()}
+          {emptyText(target, readOnly)}
         </p>
       )}
       {commands &&
@@ -235,6 +284,7 @@ export const CommentsPanel = ({
             comment={comment}
             active={active.includes(comment.id)}
             commands={commands}
+            target={target}
             readOnly={readOnly}
             locked={locked}
           />

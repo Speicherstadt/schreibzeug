@@ -101,8 +101,8 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 `packages/pdf-sign` does the work, without the engine:
 
 1. `readIdentity` opens the PKCS#12 file with node-forge (RSA keys; a wrong password
-   is reported as such) and takes the certificate that belongs to the key, the others as
-   its chain.
+   is reported as such) and takes the certificate that belongs to the key, the others unchanged as
+   its chain, whatever keys their authorities use.
 2. `signPdf` appends an invisible signature field (in an /Annots array of the first page's own,
    for the same reason as [below](#signatures-from-others)) and a signature dictionary
    (`/Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached`, a /Contents of 16 KB of zeros, a
@@ -491,6 +491,19 @@ run; so a field that another program formats by script shows its raw value; the
 scripts are kept in the saved PDF
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
 
+## Copying { #copying }
+
+`packages/editor-core/src/pdf-copy.ts` wraps the engine's functions for copying and cutting (`pdf/api.js`
+`asc_CheckCopy`, `asc_SelectionCut`):
+
+- **In a form field** it asks for the plain text only. For its HTML and internal copy the engine would draw the
+  field and stop with an error, and nothing would reach the clipboard. The text gets ordinary line breaks.
+- **A password field** gives nothing, as in a browser, and cutting leaves its text alone.
+- **Marks on the text** (highlight, underline, strikeout, an area to black out that is not applied yet) are not
+  copied or cut, nor is anything selected together with one; the engine stops with an error there.
+- **After any other error** the engine's history is switched back to what it was. The engine copies with its
+  history off, and an error left it off: what was written next was neither saved nor sent to the others.
+
 ## Together { #together }
 
 Several people edit a PDF at the same time, like an Office file: the PDF view opens
@@ -527,6 +540,9 @@ and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certifie
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 `test/pades.test.ts` and `test/timestamp.test.ts` check the format against OpenSSL, which verifies
 it as CAdES and plays the timestamp service, and swap the certificate for another one with the same key;
+`e2e/pdf-copy.spec.ts` copies and cuts in form fields, copies from a text box and the page list, presses Ctrl+C
+and Ctrl+X on marks, and checks what is saved after it; `e2e/pdf-copy-browsers.spec.ts` does the main cases in
+Firefox and WebKit too;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
@@ -588,9 +604,13 @@ XMP metadata, the output intent and that every font is embedded with a ToUnicode
 `e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways, and zooms out afterwards.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
-open. `e2e/pdf-form-together.spec.ts` delays the relay by up to 400 ms while two people fill in a form: every
+open. `e2e/pdf-form-together.spec.ts` delays the relay by up to a second while two people fill in a form: every
 key and click counts, also taps on a phone, and after filling in the same field at once both and the
-file have the same value. `e2e/pdf-long-press.spec.ts` holds a finger on a text
+file have the same value. `e2e/pdf-phone.spec.ts` writes into form fields and text
+boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
+where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
+engine draws, waits for the relay or has no connection.
+`e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
 `e2e/pdf.spec.ts` works its way through the app with
