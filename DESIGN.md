@@ -96,7 +96,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   hell und dunkel zugleich, weil der Umriss außen dort „gewählt“ heißt. Auch eine Notiz oder Textdatei, die man nur
   lesen darf, zeigt ihn innen um den sichtbaren Text (`editor/text-view.css`), weil dort die Schreibmarke fehlt.
 - **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
-  Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
+  Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Ungültig (`aria-invalid`) ist der Rand `--danger`, bei
+  erzwungenen Farben 3 px dick. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
   und in der E-Rechnung, beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) bleiben 32 px
   hoch wie die Knöpfe daneben, in der Pivot-Leiste (`xs`) 28 px. Mit `readOnly` ein Feld zum Kopieren, immer mit 12 px
   Schrift. Ein rohes `<input>` nur für Checkbox, Radio, Datei und den Dateinamen im Editor (geprüft in
