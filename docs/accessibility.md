@@ -121,6 +121,9 @@ there, and again after a second try, but the field is marked as invalid only whe
 `e2e/trash.spec.ts`, `e2e/admin.spec.ts` and `e2e/account-delete.spec.ts` check the description and the focus of
 the questions, `e2e/sign-link.spec.ts` and `e2e/text.spec.ts` those of the two other dialogs.
 
+`e2e/announcements.spec.ts` checks that loading, an empty list and an upload are said in a line that is there
+before its text, and that the menu *View* of a PDF names its choices.
+
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
 
