@@ -21,6 +21,8 @@ type Neighbour = Lockable & { IsParagraph?(): boolean };
 
 /** word/Editor/Paragraph.js */
 type Paragraph = Lockable & {
+  /** word/Editor/DocumentContent.js: worin der Absatz steht, etwa ein Textfeld. */
+  Parent?: { RemoveSelection?(): void };
   IsCursorAtBegin?(): boolean;
   IsCursorAtEnd?(): boolean;
   Get_DocumentPrev?(): Neighbour | null;
@@ -30,6 +32,8 @@ type Paragraph = Lockable & {
 /** word/Editor/Document.js oder slide/Editor/Format/Presentation.js */
 type LogicDocument = {
   IsSelectionUse?(): boolean;
+  /** false auch, wenn ein Bild oder Textfeld als Ganzes ausgewählt ist. */
+  IsTextSelectionUse?(): boolean;
   RemoveSelection?(): void;
   /** word/Editor/Document.js: worin der Cursor steht. */
   GetDocPosType?(): number;
@@ -79,6 +83,14 @@ const isEditing = (event: KeyboardEvent) =>
   ([...event.key].length === 1 && !isCommand(event));
 
 /**
+ * Rücktaste und Entf am Rand: Sie verbinden den Absatz mit dem daneben oder nehmen ihn ganz weg, vor einer Tabelle
+ * auch in deren erste Zelle (word/Editor/DocumentContentBase.js private_Remove).
+ */
+const reachesOut = (paragraph: Paragraph, { key }: KeyboardEvent): boolean =>
+  (key === "Backspace" && paragraph.IsCursorAtBegin?.() === true) ||
+  (key === "Delete" && paragraph.IsCursorAtEnd?.() === true);
+
+/**
  * Welche Absätze die Engine am Cursor für eine Taste prüft (word/Editor/Paragraph.js Document_Is_SelectionLocked):
  * Rücktaste und Entf am Rand verbinden zwei. Enter am Ende braucht in einem fremden Absatz keine Sperre
  * (word/Editor/Document.js controller_IsSelectionLocked), bekäme sie nach der Freigabe aber nicht. Zeilen- und
@@ -88,9 +100,10 @@ const checkedFor = (paragraph: Paragraph, event: KeyboardEvent): Lockable[] => {
   const { key, shiftKey, ctrlKey, metaKey } = event;
   const isPlainEnter = key === "Enter" && !shiftKey && !ctrlKey && !metaKey;
   if (isPlainEnter && paragraph.IsCursorAtEnd?.()) return [];
-  const before = key === "Backspace" && paragraph.IsCursorAtBegin?.() ? paragraph.Get_DocumentPrev?.() : null;
-  const after = key === "Delete" && paragraph.IsCursorAtEnd?.() ? paragraph.Get_DocumentNext?.() : null;
-  const neighbour = before ?? after;
+  const isBackspace = key === "Backspace";
+  const neighbour = reachesOut(paragraph, event)
+    ? (isBackspace ? paragraph.Get_DocumentPrev : paragraph.Get_DocumentNext)?.call(paragraph)
+    : null;
   return neighbour?.IsParagraph?.() ? [neighbour, paragraph] : [paragraph];
 };
 
@@ -122,7 +135,7 @@ const locksAgainst = (api: LockedTextApi, input: Input): Lock[] => {
     const paragraphs = text.GetCurrentParagraph?.(false, true) ?? [];
     const [cursorIn] = text.IsSelectionUse?.() ? [] : paragraphs;
     const checked = cursorIn && input !== "text" ? checkedFor(cursorIn, input) : paragraphs;
-    const staysInside = cursorIn !== undefined && checked.length === 1;
+    const staysInside = cursorIn !== undefined && (input === "text" || !reachesOut(cursorIn, input));
     return foreign([...around(text), ...checked]).filter((lock) => !(staysInside && freed.has(lock)));
   }
   if (input === "text" || !isFormat(input)) return [];
@@ -159,6 +172,13 @@ const freeLock = (text: LogicDocument, lock: Lock): void => {
   };
 };
 
+/** Im Textfeld nur dort: Die Auswahl des Dokuments aufzuheben, verließe es (word/Editor/DrawingsController.js). */
+const dropSelection = (text: LogicDocument): void => {
+  const isInBox = Boolean(text.DrawingObjects?.selectedObjects.length);
+  const holder = isInBox ? text.GetCurrentParagraph?.(false, true)[0]?.Parent : text;
+  holder?.RemoveSelection?.();
+};
+
 /**
  * Gibt die Stelle nur in dieser Kopie frei; false, wenn die Taste stattdessen ausfallen muss. Kommt die fremde
  * Änderung doch noch, übernimmt die Engine sie wie sonst. Sind inzwischen Absätze verbunden oder ganz gelöscht, die
@@ -169,8 +189,11 @@ const freeLock = (text: LogicDocument, lock: Lock): void => {
 export const freeText = (api: LockedTextApi, input: Input): boolean => {
   const text = documentOf(api);
   if (!text || text.GetCurrentSlide) return false;
-  // Text ersetzt dann keine Auswahl, sondern kommt dazu.
-  if (input === "text" && text.IsSelectionUse?.()) text.RemoveSelection?.();
+  // Text ersetzt dann keine Auswahl, sondern kommt dazu. Zu einem ausgewählten Textfeld käme er woanders hin.
+  if (input === "text" && text.IsSelectionUse?.()) {
+    if (text.IsTextSelectionUse?.() === false) return false;
+    dropSelection(text);
+  }
   for (const lock of locksAgainst(api, input)) if (!freed.has(lock)) freeLock(text, lock);
   return !isTextLocked(api, input);
 };

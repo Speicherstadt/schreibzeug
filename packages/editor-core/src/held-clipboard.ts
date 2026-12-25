@@ -2,9 +2,9 @@
 
 export const isCommand = ({ ctrlKey, metaKey, altKey }: KeyboardEvent) => (ctrlKey || metaKey) && !altKey;
 
-/** Der Buchstabe wie bei der Engine und dem Browser, auch wenn die Tastatur kyrillisch schreibt. */
+/** Der Buchstabe wie bei der Engine und dem Browser, auch wenn die Tastatur kyrillisch schreibt; ab 91 sind Tastencodes keine Zeichen. */
 export const letterOf = ({ keyCode, key }: KeyboardEvent) =>
-  (keyCode ? String.fromCharCode(keyCode) : key).toLowerCase();
+  (keyCode && keyCode <= 90 ? String.fromCharCode(keyCode) : key).toLowerCase();
 
 /** Strg+C, Cmd+C oder Strg+Einfg. */
 export const isCopy = (event: KeyboardEvent) =>
