@@ -166,6 +166,21 @@ test("whoever is refused keeps what they type into the next cells meanwhile, on 
     await ben.keyboard.press("ControlOrMeta+z");
     await expectCells({ H1: "7", H2: "" });
 
+    // Ben löscht K1 und schreibt gleich in K2 weiter, wo Anna schon ist: Nur K2 wird abgelehnt.
+    await goTo(page, "K1");
+    await typeDown(page, ["alt"], 30);
+    await expectCells({ K1: "alt" });
+    await goTo(page, "K2");
+    await goTo(ben, "K1");
+    await page.waitForTimeout(1_500);
+    await Promise.all([
+      typeDown(page, ["7"], 30),
+      ben.waitForTimeout(60).then(async () => {
+        for (const key of ["Delete", "ArrowDown", "8"]) await ben.keyboard.press(key);
+      }),
+    ]);
+    await expectCells({ K1: "", K2: "7" });
+
     // Zuletzt nach rechts: Nach einer Reihe mit Tab geht Enter in deren erste Spalte zurück.
     await inOneCell("D1", () => typeDown(ben, ["8", "12", "13"], 60, "Tab"));
     await expectCells({ D1: "7", E1: "12", F1: "13" });

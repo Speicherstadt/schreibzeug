@@ -26,6 +26,12 @@ const start = () => {
     Points: [{ value: "alt" }],
     Index: 0,
     workbook: {
+      getActiveWs: () => ({
+        getId: () => place.sheet,
+        getSelection: () => ({
+          activeCell: { row: Number(place.range.slice(1)), col: place.range.charCodeAt(0) },
+        }),
+      }),
       handlers: {
         trigger: (event, value) => {
           seen.push(event);
@@ -60,7 +66,15 @@ const start = () => {
     },
   };
   const asked: ((result: Answer) => void)[] = [];
-  const cellEditor = { isOpened: false };
+  /** Der Wert kommt ins Blatt, solange die Zelle noch offen ist (cell/view/CellEditorView.js `close`). */
+  const cellEditor = {
+    isOpened: false,
+    close: (isSaved?: boolean) => {
+      if (isSaved) history.Create_NewPoint();
+      cellEditor.isOpened = false;
+      return true;
+    },
+  };
   const workbook: EditedWorkbook = {
     cellEditor,
     _onEditCell: () => {
@@ -83,10 +97,9 @@ const start = () => {
     workbook._onEditCell();
     return asked.at(-1) as (result: Answer) => void;
   };
-  /** Enter: Der Wert kommt ins Blatt, solange die Zelle noch offen ist (cell/view/CellEditorView.js `close`). */
+  /** Enter übernimmt den Wert, und die Auswahl geht weiter. */
   const enter = (next: string) => {
-    history.Create_NewPoint();
-    cellEditor.isOpened = false;
+    workbook.cellEditor.close(true);
     place.range = next;
   };
   const values = () => (history.Points as Step[]).slice(0, history.Index + 1).map(({ value }) => value);
@@ -185,7 +198,7 @@ describe("takeBackRefusedCells", () => {
   it("hält andere Schritte nicht für den Wert: Escape übernimmt keinen", () => {
     const sheet = start();
     const answer = sheet.open("A1");
-    sheet.cellEditor.isOpened = false;
+    sheet.workbook.cellEditor.close(false);
     sheet.history.Create_NewPoint();
     answer(REFUSED);
     expect(sheet.steps.undone).toEqual([]);
@@ -212,6 +225,62 @@ describe("takeBackRefusedCells", () => {
     sheet.enter("A3");
     answer(REFUSED);
     expect(sheet.values()).toEqual(["A2"]);
+  });
+
+  it("hält eine erlaubte Änderung, die erst jetzt ankommt, nicht für den Wert der offenen Zelle", () => {
+    // Entf in einer anderen Zelle: Ihr Schritt entsteht mit der Antwort, dann ist A1 schon offen.
+    const sheet = start();
+    const deleteStep = () => sheet.history.Create_NewPoint();
+    const open = sheet.open("A1");
+    deleteStep();
+    open(REFUSED);
+    expect(sheet.steps.undone).toEqual([]);
+
+    const entered = sheet.open("A1");
+    deleteStep();
+    const [deleted] = sheet.history.Points.slice(-1);
+    sheet.enter("A2");
+    entered(REFUSED);
+    expect(sheet.history.Points.at(-1)).toBe(deleted);
+  });
+
+  it("nimmt zwei abgelehnte Werte derselben Zelle zusammen zurück, den späteren zuerst", () => {
+    // Der spätere Schritt trägt den früheren als alten Wert und brächte ihn sonst wieder.
+    const sheet = start();
+    const first = sheet.open("A1");
+    sheet.enter("A2");
+    const second = sheet.open("A1");
+    sheet.enter("A2");
+    const [, x, y] = sheet.history.Points;
+    if (x) x.value = "x";
+    if (y) y.value = "y";
+    first(REFUSED);
+    expect(sheet.values()).toEqual(["alt", "x", "y"]);
+    second(REFUSED);
+    expect(sheet.values()).toEqual(["alt"]);
+    expect(sheet.steps).toMatchObject({ undone: ["y", "x"], redone: [] });
+  });
+
+  it("nimmt den Wert auch zurück, wenn die Engine die schon geschlossene Zelle noch einmal schließt", () => {
+    const sheet = start();
+    const answer = sheet.open("A1");
+    sheet.enter("A2");
+    sheet.workbook.cellEditor.close(false);
+    answer(REFUSED);
+    expect(sheet.values()).toEqual(["alt"]);
+  });
+
+  it("nimmt den verbesserten Wert zurück, wenn der erste eine ungültige Formel war", () => {
+    const sheet = start();
+    const answer = sheet.open("A1");
+    sheet.enter("A1");
+    // Die Engine wirft den Schritt der ungültigen Formel weg, und die Zelle bleibt offen.
+    sheet.history.Points.pop();
+    sheet.history.Index -= 1;
+    sheet.cellEditor.isOpened = true;
+    sheet.enter("A2");
+    answer(REFUSED);
+    expect(sheet.values()).toEqual(["alt"]);
   });
 
   it("lässt andere Fragen nach Sperren, wie sie sind", () => {
