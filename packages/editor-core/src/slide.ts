@@ -1,3 +1,4 @@
+import { inheritChartFontSize } from "./chart-font-size";
 import { createEngineColor } from "./colors";
 import { type CharacterCommands, createCharacterCommands } from "./commands";
 import { commentEvents } from "./comment-state";
@@ -209,6 +210,7 @@ const slideBinding: EditorBinding<
   // text editor (spelling.ts).
   contentReady: (api, win, { spellCheck, phone }) => {
     restSlideShortcuts(api, win.Asc);
+    inheritChartFontSize(win.AscFormat.CChartSpace);
     api.SetDrawingFreeze(false);
     smoothTouchScrolling(win, { loop: api.WordControl.paintMessageLoop });
     api.asc_setSpellCheck(spellCheck);

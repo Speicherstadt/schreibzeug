@@ -33,7 +33,13 @@ export type LaidOutDocument = {
   GetAllParagraphs(options: { All: true }): Resizable[];
   GetAllTables(): (InDocument & { Recalc_CompiledPr2(): void })[];
   /** What the cursor is in, such as the drawings (word/Editor/DrawingsController.js). */
-  Controller: Formatted;
+  Controller: Formatted & {
+    /** The body, a header, a footnote or a text box, with what is selected in it. */
+    GetCurrentTopDocContent(): {
+      Selection: { Use: boolean; StartPos: number; EndPos: number };
+      Content: { IsTable(): boolean }[];
+    } | null;
+  };
 } & Formatted;
 
 /** word/Editor/Run.js `ParaRun`, a stretch of text with the same formatting. */
@@ -83,9 +89,22 @@ const forPage = <T>(document: LaidOutDocument, reckon: () => T): T => {
 /** docpostype_DrawingObjects (word/Editor/Document.js): the cursor is in a drawing or has selected one. */
 const IN_DRAWING = 3;
 
-/** For a drawing the document itself looks at the text around it (GraphicObjects.js documentUpdateInterfaceState). */
+/** Whether text and a table are selected together. */
+const spansTable = ({ Controller }: LaidOutDocument): boolean => {
+  const { Selection, Content } = Controller.GetCurrentTopDocContent() ?? {};
+  if (!Selection?.Use || !Content) return false;
+  const [from = 0, to = 0] = [Selection.StartPos, Selection.EndPos].sort((a, b) => a - b);
+  return from < to && Content.slice(from, to + 1).some((element) => element.IsTable());
+};
+
+/**
+ * For a drawing the document itself looks at the text around it (GraphicObjects.js documentUpdateInterfaceState).
+ * For a selection with a table it leaves out the table's text as soon as something in it was changed
+ * (word/Editor/Paragraph/Run/FontCalculator.js HandleRegularSelection).
+ */
 const sizeAtCursor = (document: LaidOutDocument): number | null => {
-  const at = document.GetDocPosType() === IN_DRAWING ? document.Controller : document;
+  const inDrawing = document.GetDocPosType() === IN_DRAWING;
+  const at = inDrawing || spansTable(document) ? document.Controller : document;
   return at.GetCalculatedTextPr()?.FontSize ?? null;
 };
 
@@ -101,7 +120,7 @@ export const documentFontSize = (
   document: LaidOutDocument,
   shown: number | null,
 ): number | null => {
-  if (!document.Layout.IsReadMode()) return shown;
+  if (!document.Layout.IsReadMode()) return spansTable(document) ? sizeAtCursor(document) : shown;
   const keptForView = prototype.Get_CompiledPr;
   prototype.Get_CompiledPr = function () {
     return this.Internal_Compile_Pr();

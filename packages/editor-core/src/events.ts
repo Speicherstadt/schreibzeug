@@ -83,7 +83,7 @@ export const coreEvents = (disconnectAction: number): Translators<CommonEventArg
   asc_onError: (id) => (id === EDITING_ERROR ? { type: "failed" } : null),
 });
 
-/** null where the selection has several: the text engine then tells undefined, the presentation engine "". */
+/** null where the selection has several or no text: the text engine then tells undefined, the presentation engine "". */
 export const toFontSize = (told: number | string | undefined): number | null =>
   typeof told === "number" && Number.isFinite(told) ? told : null;
 

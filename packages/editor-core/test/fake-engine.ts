@@ -292,7 +292,7 @@ export const createFakeEngine = (): FakeEngine => {
             Layouts: { Print: { IsReadMode: () => false } },
             GetCalculatedTextPr: () => null,
             GetDocPosType: () => 0,
-            Controller: { GetCalculatedTextPr: () => null },
+            Controller: { GetCalculatedTextPr: () => null, GetCurrentTopDocContent: () => null },
             GetAllParagraphs: () => [],
             GetAllTables: () => [],
           },

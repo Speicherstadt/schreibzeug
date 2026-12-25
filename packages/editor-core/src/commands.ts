@@ -10,7 +10,7 @@ export type CharacterCommands = {
   toggleItalic: () => void;
   toggleUnderline: () => void;
   toggleStrikeout: () => void;
-  /** By 1 pt; where the selection has several sizes, each by the engine's next step, so that they stay apart. */
+  /** By 1 pt; where the selection has several sizes, each to the engine's next step: 11, 12, 14 … */
   changeFontSize: (to: "larger" | "smaller") => void;
   setFontName: (name: string) => void;
   setColor: (color: TextColor) => void;

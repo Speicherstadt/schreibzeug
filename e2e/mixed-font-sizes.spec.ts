@@ -28,8 +28,10 @@ const line = (text: string, points: number) => {
   return `<w:p><w:pPr>${sized}</w:pPr><w:r>${sized}<w:t>${text}</w:t></w:r></w:p>`;
 };
 
-/** Zwei Zeilen, die erste mit 11, die zweite mit 20 pt. */
-const twoSizes = () => {
+/** Zwei Absätze mit 11 pt, dazwischen eine Tabelle mit 9 pt. */
+const withTable = `${line("Oben", 11)}<w:tbl><w:tblPr><w:tblW w:w="4500" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4500"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4500" w:type="dxa"/></w:tcPr>${line("Zelle", 9)}</w:tc></w:tr></w:tbl>${line("Unten", 11)}`;
+
+const docx = (content: string) => {
   const part = (body: string) => strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${body}`);
   return zipSync({
     "[Content_Types].xml": part(
@@ -39,12 +41,12 @@ const twoSizes = () => {
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
     ),
     "word/document.xml": part(
-      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${line("Klein", 11)}${line("Gross", 20)}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1134" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${content}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1134" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
     ),
   });
 };
 
-/** Die Schriftgrade der beiden Zeilen in der gespeicherten Datei, in Punkt. */
+/** Die Schriftgrade der Zeilen in der gespeicherten Datei, in Punkt. */
 const storedSizes = async (page: Page) => {
   await save(page);
   const xml = await storedXml(page, openFileId(page));
@@ -54,10 +56,10 @@ const storedSizes = async (page: Page) => {
   );
 };
 
-const openTwoSizes = async (page: Page, testInfo: TestInfo) => {
+const open = async (page: Page, testInfo: TestInfo, content = line("Klein", 11) + line("Gross", 20)) => {
   const errors = collectErrors(page);
   const file = testInfo.outputPath("sizes.docx");
-  await writeFile(file, twoSizes());
+  await writeFile(file, docx(content));
   await openOwnFolder(page, testInfo);
   await upload(page, file, "sizes.docx");
   await page.getByRole("link", { name: "sizes.docx", exact: true }).click();
@@ -80,7 +82,7 @@ const largerAndSmaller = async (page: Page) => {
 test("a text with several sizes keeps them apart when it gets larger or smaller", async ({
   page,
 }, testInfo) => {
-  await openTwoSizes(page, testInfo);
+  await open(page, testInfo);
   await page
     .locator("iframe")
     .first()
@@ -88,8 +90,24 @@ test("a text with several sizes keeps them apart when it gets larger or smaller"
   await largerAndSmaller(page);
 });
 
+test("a table selected with the text around it keeps its size apart, however often", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo, withTable);
+  await page
+    .locator("iframe")
+    .first()
+    .click({ position: { x: 260, y: 160 } });
+  await page.keyboard.press("Control+a");
+  // Nach dem ersten Klick meldet die Engine nur noch den Text um die Tabelle.
+  await larger(page).click();
+  await expect(size(page)).toHaveText("–");
+  await larger(page).click();
+  expect(await storedSizes(page)).toEqual([14, 11, 14]);
+});
+
 test("one size still changes by 1 pt, also after several were selected", async ({ page }, testInfo) => {
-  await openTwoSizes(page, testInfo);
+  await open(page, testInfo);
   await page
     .locator("iframe")
     .first()
@@ -108,7 +126,7 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 
   test("a text with several sizes keeps them apart in the mobile view", async ({ page }, testInfo) => {
-    await openTwoSizes(page, testInfo);
+    await open(page, testInfo);
     await page.getByRole("button", { name: "Werkzeuge" }).click();
     await page
       .locator("iframe")
@@ -148,6 +166,8 @@ test("a title and a subtitle keep their sizes apart", async ({ page }, testInfo)
   await larger(page).click();
   expect(await slideSizes(page)).toEqual([72, 26]);
   await undo(page).click();
+  // Beide haben wieder die Größe ihrer Vorlage.
+  expect(await slideSizes(page)).toEqual([null, null]);
   await smaller(page).click();
   expect(await slideSizes(page)).toEqual([48, 22]);
 });

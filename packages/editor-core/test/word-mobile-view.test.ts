@@ -35,7 +35,7 @@ const fakeApi = (reader = false) => {
           Layouts: { Print: { IsReadMode: () => false } },
           GetCalculatedTextPr: () => null,
           GetDocPosType: () => 0,
-          Controller: { GetCalculatedTextPr: () => null },
+          Controller: { GetCalculatedTextPr: () => null, GetCurrentTopDocContent: () => null },
           GetAllParagraphs: () => [],
           GetAllTables: () => [],
           Get_MailMergedDocument: () => null,
@@ -134,7 +134,11 @@ describe("mobile view", () => {
 
   describe("the document's font size", () => {
     /** Runs keep the size they were laid out with (word/Editor/Run.js); the engine tells one only where all agree. */
-    const engine = (sizes: number[], view: "Print" | "Read" = "Read") => {
+    const engine = (
+      sizes: number[],
+      view: "Print" | "Read" = "Read",
+      selected: readonly [from: number, to: number] | null = null,
+    ) => {
       const layouts = {
         Print: { scale: 1, IsReadMode: () => false },
         Read: { scale: 1.375, IsReadMode: () => true },
@@ -157,7 +161,13 @@ describe("mobile view", () => {
         Layout: layouts[view],
         Layouts: layouts,
         GetDocPosType: () => 0,
-        Controller: { GetCalculatedTextPr: (): { FontSize?: number } => ({}) },
+        Controller: {
+          GetCalculatedTextPr: (): { FontSize?: number } => ({}),
+          GetCurrentTopDocContent: () => ({
+            Selection: { Use: selected !== null, StartPos: selected?.[0] ?? 0, EndPos: selected?.[1] ?? 0 },
+            Content: [false, true, false].map((isTable) => ({ IsTable: () => isTable })),
+          }),
+        },
         GetAllParagraphs: () => [],
         GetAllTables: () => [],
         GetCalculatedTextPr: (): { FontSize?: number } => {
@@ -204,6 +214,15 @@ describe("mobile view", () => {
       expect(() => sizeOf(15.125)).toThrow("Engine");
       expect(document.Layout).toBe(layouts.Read);
       expect(ParaRun.prototype.Get_CompiledPr).toBe(Get_CompiledPr);
+    });
+
+    it.each([
+      ["with a table, from top to bottom", [0, 2], null],
+      ["with a table, from bottom to top", [2, 0], null],
+      ["within the table", [1, 1], 11],
+      ["none", null, 11],
+    ] as const)("on the pages, selected %s", (_name, selected, expected) => {
+      expect(engine([11], "Print", selected).sizeOf(11)).toBe(expected);
     });
 
     it("is what the engine tells on the pages", () => {
