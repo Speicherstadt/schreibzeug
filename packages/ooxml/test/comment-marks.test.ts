@@ -45,6 +45,14 @@ describe("prepareComments", () => {
     expect(prepared(p(before))).toBe(p(after));
   });
 
+  // Eine Vorlage mit Schleife (docxtpl) wiederholt den Verweis; zwei Paare eines Kommentars verträgt die Engine nicht.
+  it("gives a comment that was copied with its paragraph marks only once", () => {
+    const point = p(ONE + REFERENCE);
+    expect(prepared(point + point)).toBe(p(ONE + START + END + REFERENCE) + point);
+    const between = START + p(ONE) + END + p(REFERENCE);
+    expect(prepared(between + between)).toBe(p(START + ONE + END) + p(REFERENCE) + between);
+  });
+
   it("adds an end to a start between paragraphs", () => {
     expect(prepared(START + p(ONE) + p(TWO + REFERENCE))).toBe(p(START + ONE) + p(TWO + END + REFERENCE));
   });
