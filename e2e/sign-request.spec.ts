@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page } from "@playwright/test";
 import { degrees, PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import {
   collectErrors,
@@ -12,6 +12,7 @@ import {
 } from "./app";
 import { violations } from "./axe";
 import { drawAndFinish, openRequests } from "./signing";
+import { test } from "./test";
 
 /**
  * Unterschriften anfordern im PDF-Editor (docs/pdf.md, „Signatures from others“): Personen eintragen,

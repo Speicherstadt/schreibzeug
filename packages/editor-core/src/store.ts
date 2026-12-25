@@ -23,3 +23,22 @@ export const createStore = <S>(initial: S): Store<S> => {
     },
   };
 };
+
+/** Wartet, bis der Zustand `holds` erfüllt, höchstens `limitMs`; ergibt, ob er es am Ende tut. */
+export const waitFor = <S>(
+  { get, subscribe }: Pick<Store<S>, "get" | "subscribe">,
+  holds: (state: S) => boolean,
+  limitMs?: number,
+): Promise<boolean> =>
+  new Promise((resolve) => {
+    if (holds(get())) return resolve(true);
+    const finish = (held: boolean) => {
+      clearTimeout(timer);
+      stop();
+      resolve(held);
+    };
+    const timer = limitMs === undefined ? undefined : setTimeout(() => finish(false), limitMs);
+    const stop = subscribe(() => {
+      if (holds(get())) finish(true);
+    });
+  });

@@ -61,7 +61,7 @@ export const appPolicy = ({ embedOrigin, builderFrame = false, scriptHashes = []
     // eines Drucks.
     "img-src 'self' data: blob:",
     // blob:: Die Engine holt die Bilder eines Dokuments von den Blob-URLs, die editor-core ihr gibt
-    // (packages/editor-core/src/document.ts provideMedia). 'self' umfasst die WebSockets dieses Servers.
+    // (packages/editor-core/src/media.ts createMediaUrls). 'self' umfasst die WebSockets dieses Servers.
     "connect-src 'self' blob:",
     // blob:: das PDF im versteckten Frame, der es druckt (apps/web src/editor/pdf.ts).
     "frame-src 'self' blob:",

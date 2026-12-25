@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import { unzipSync } from "fflate";
 import {
   chooseImage,
@@ -20,6 +20,7 @@ import {
 } from "./app";
 import { paragraphTexts, partXml } from "./docx";
 import { solidPng } from "./png";
+import { test } from "./test";
 
 const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
 

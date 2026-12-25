@@ -2,6 +2,7 @@ import type { ReviewCommands, ReviewDisplay, ReviewState } from "@schreibzeug/ed
 import { m } from "../paraglide/messages";
 import type { MenuItem } from "../ui/menu";
 import type { Menu } from "../ui/menu-bar";
+import { choiceOf } from "../ui/menu-choice";
 
 /** The display modes in the words of Word. */
 export const REVIEW_DISPLAYS: Record<ReviewDisplay, () => string> = {
@@ -45,12 +46,15 @@ export const reviewMenu = (
         { label: m.review_menus_accept_all(), disabled, onSelect: run((c) => c.acceptAll()) },
         { label: m.review_menus_reject_all(), danger: true, disabled, onSelect: run((c) => c.rejectAll()) },
       ],
-      (Object.keys(REVIEW_DISPLAYS) as ReviewDisplay[]).map((display) => ({
-        label: m.review_menus_display({ mode: REVIEW_DISPLAYS[display]() }),
-        checked: review.display === display,
-        disabled,
-        onSelect: run((c) => c.setDisplay(display)),
-      })),
+      choiceOf(
+        m.review_menus_displays(),
+        (Object.keys(REVIEW_DISPLAYS) as ReviewDisplay[]).map((display) => ({
+          label: m.review_menus_display({ mode: REVIEW_DISPLAYS[display]() }),
+          checked: review.display === display,
+          disabled,
+          onSelect: run((c) => c.setDisplay(display)),
+        })),
+      ),
     ],
   };
 };
