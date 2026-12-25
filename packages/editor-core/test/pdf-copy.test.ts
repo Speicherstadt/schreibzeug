@@ -6,12 +6,32 @@ import type { PdfEngineApi, PdfWindow } from "../src/pdf-types";
 const TEXT = 1;
 const ALL = 1 | 2 | 4;
 /** pdf/src/defines.js ANNOTATIONS_TYPES */
-const TYPES = { Square: 4, Highlight: 8, Underline: 9, Strikeout: 11 };
+const TYPES = {
+  Square: 4,
+  Highlight: 8,
+  Underline: 9,
+  Squiggly: 10,
+  Strikeout: 11,
+  Caret: 13,
+  Redact: 25,
+};
+/** Alle davon außer dem Rechteck erben von CAnnotationTextMarkup (pdf/src/annotations/highlights.js). */
+const annotation = (type: number) => ({ GetType: () => type, IsTextMarkup: () => type !== TYPES.Square });
 
-type Active = { field?: { password?: boolean; inForm?: boolean }; mark?: number; pages?: boolean };
+/** `mark` ist angeklickt, `added` mit gedrückter Strg-Taste dazu. */
+type Active = {
+  field?: { password?: boolean; inForm?: boolean };
+  mark?: number;
+  added?: number;
+  pages?: boolean;
+};
 
-/** Eine Engine, die `text` kopiert; ohne `text` schaltet sie den Verlauf ab und bricht dann ab. */
-const setUp = ({ field, mark, pages = false }: Active, text: string | null = "Berger") => {
+/**
+ * Eine Engine, die `text` kopiert; ohne `text` schaltet sie den Verlauf ab und bricht dann ab. Was in
+ * einem Feld markiert ist, weiß immer das Dokument, `asc_CheckCopy` nur nach einem Klick ins Feld.
+ */
+const setUp = ({ field, mark, added, pages = false }: Active, text: string | null = "Berger") => {
+  const selected = [mark, added].flatMap((type) => (type === undefined ? [] : [annotation(type)]));
   const asked: number[] = [];
   const copied: string[] = [];
   const cuts: string[] = [];
@@ -26,11 +46,16 @@ const setUp = ({ field, mark, pages = false }: Active, text: string | null = "Be
             ...(field.password === undefined ? {} : { IsPassword: () => field.password }),
           }
         : null,
-      mouseDownAnnot: mark === undefined ? null : { GetType: () => mark },
+      mouseDownAnnot: mark === undefined ? null : annotation(mark),
+      GetController: () => ({ selectedObjects: selected }),
+      GetSelectedText: () => {
+        asked.push(TEXT);
+        return text;
+      },
     }),
     asc_CheckCopy: (clipboard: { pushData(format: number, data: string): void }, formats: number) => {
       asked.push(formats);
-      if (text !== null) return clipboard.pushData(TEXT, text);
+      if (text !== null) return clipboard.pushData(TEXT, field ? "" : text);
       History.TurnOffHistory += 1;
       g_oTableId.m_bTurnOff = true;
       throw new Error("Copy");
@@ -71,6 +96,11 @@ describe("guardCopy", () => {
     ["nothing of a highlight", { mark: TYPES.Highlight }, []],
     ["nothing of an underline", { mark: TYPES.Underline }, []],
     ["nothing of a strikeout", { mark: TYPES.Strikeout }, []],
+    ["nothing of a wavy underline", { mark: TYPES.Squiggly }, []],
+    ["nothing of an insertion mark", { mark: TYPES.Caret }, []],
+    ["nothing of an area to black out", { mark: TYPES.Redact }, []],
+    ["everything of two shapes", { mark: TYPES.Square, added: TYPES.Square }, [ALL]],
+    ["nothing of a shape and a highlight", { mark: TYPES.Square, added: TYPES.Highlight }, []],
   ])("copies %s, and cuts only what it copies", (_, active, formats) => {
     const { api, asked, cuts, copy } = setUp(active);
     copy();
@@ -87,6 +117,18 @@ describe("guardCopy", () => {
     const { copy, copied } = setUp({ field: {} }, text);
     copy();
     expect(copied).toEqual([expected]);
+  });
+
+  it("gives a field's text only to those who ask for text", () => {
+    const { api, copied } = setUp({ field: {} });
+    api.asc_CheckCopy({ pushData: (_, data) => copied.push(data) }, ALL & ~TEXT);
+    expect(copied).toEqual([]);
+  });
+
+  it("gives an empty text from a field without any, such as a list", () => {
+    const { copy, copied } = setUp({ field: {} }, null);
+    copy();
+    expect(copied).toEqual([""]);
   });
 
   it("leaves other text as the engine gives it", () => {

@@ -129,6 +129,16 @@ test("Strg+X cuts the text marked in a form field, and Strg+Z brings it back", a
   expect(await storedName(page)).toBe("Anna ");
 });
 
+test("Strg+C copies from a field entered with the Tab key", async ({ page }, testInfo) => {
+  await openFormular(page, testInfo);
+  await click(page, NAME.at);
+  await page.keyboard.press("Tab");
+  await typeIntoField(page, "ort", "Hamburg");
+  for (const _ of "burg") await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Control+c");
+  await expect.poll(() => clipboard(page)).toBe("burg");
+});
+
 /** Ein Formular mit einem Kombifeld zum Tippen, einem Kennwortfeld und einem mehrzeiligen Feld. */
 const writeFields = async (path: string) => {
   const pdf = await PDFDocument.create();
@@ -273,9 +283,26 @@ const writeNote = async (page: Page, text: string) => {
   await expect(page.getByRole("article").getByText(text)).toBeVisible();
 };
 
+/**
+ * Klickt die Anmerkung auf der ersten Zeile an (pdf/src/document.js mouseDownAnnot); ginge der Klick
+ * verloren, bewiese der Test nichts. Der Zeiger ist vorher da: Eine Schwärzung zeichnet die Engine neu,
+ * sobald er auf ihr steht (pdf/src/annotations/highlights.js SetHovered).
+ */
+const clickMark = async (page: Page) => {
+  const at = await pagePoint(page, 150, 766);
+  await page.mouse.move(at.x, at.y);
+  await click(page, [150, 766]);
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  const isClicked = () => {
+    type Api = { getPDFDoc(): { mouseDownAnnot: object | null } };
+    return (window as unknown as { Asc: { editor: Api } }).Asc.editor.getPDFDoc().mouseDownAnnot !== null;
+  };
+  await expect.poll(() => frame?.evaluate(isClicked)).toBe(true);
+};
+
 const noteAfter = async (page: Page, key: "c" | "x") => {
   const fileId = openFileId(page);
-  await click(page, [150, 766]);
+  await clickMark(page);
   await page.keyboard.press(`Control+${key}`);
   await writeNote(page, "Danach");
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
@@ -317,6 +344,19 @@ test.describe("where the engine copies in the copy event", () => {
     await noteAfter(page, "c");
   });
 
+  test("a note written after Strg+C on an area to black out is saved", async ({ page }, testInfo) => {
+    await openFormular(page, testInfo);
+    await tool(page, "Schwärzen").click();
+    const from = await pagePoint(page, 66, 780);
+    const to = await pagePoint(page, 240, 754);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 8 });
+    await page.mouse.up();
+    await tool(page, "Auswählen").click();
+    await noteAfter(page, "c");
+  });
+
   test("Strg+X cuts from a field, but takes nothing out of a password field", async ({ page }, testInfo) => {
     await openFields(page, testInfo);
     await markInField(page, CITY);
@@ -339,7 +379,7 @@ test("a note written after copying a mark reaches the other person and can be un
   const { page: other } = await openAs(browser, page.url(), testInfo);
   await other.getByRole("button", { name: "Kommentare", exact: true }).click();
   await page.bringToFront();
-  await click(page, [150, 766]);
+  await clickMark(page);
   await page.keyboard.press("Control+c");
   await writeNote(page, "Danach");
   await expect(other.getByRole("article").getByText("Danach")).toBeVisible();
