@@ -24,10 +24,10 @@
 
 import { isCopy, isCutOrPaste } from "./held-clipboard";
 import { type HeldSearchApi, holdCommands, type MovingApi } from "./held-commands";
+import { type FocusApi, holdPress, isField, keepingFocus } from "./held-focus";
 import { holdFormulaBar } from "./held-formula-bar";
 import { again, isComposingKey, isModifier, mayWrite } from "./held-keys";
 import { holdPresses } from "./held-presses";
-import { rememberView, type ScrolledApi } from "./held-view";
 import { followRelayLock, type GlobalLock, type RelayApi } from "./relay-lock";
 
 /** common/text_input2.js: das Eingabefeld der Engine und was sie von seinem Text schon kennt. */
@@ -48,8 +48,6 @@ export type HeldInputApi = {
   isViewMode: boolean;
   /** Schreibt Text am Cursor, als Codepoints. */
   asc_enterText(codes: number[]): void;
-  /** Ob sie Eingaben annimmt; `isFromInput` lässt den Fokus, wo er ist. Nur die Tabelle hat eigene Felder im Rahmen. */
-  asc_enableKeyEvents?(isEnabled: boolean, isFromInput: true): void;
 };
 
 /** common/libfont/character.js: sucht zu Zeichen die Schrift und lädt sie. */
@@ -67,9 +65,8 @@ export type HeldInputFonts = {
 type Api = HeldInputApi &
   HeldSearchApi &
   MovingApi &
-  ScrolledApi &
+  FocusApi &
   RelayApi & {
-    getFocusElement(): HTMLElement;
     /** Text und Präsentation; in der Tabelle heißt es `asc_Copy`. */
     Copy?(): boolean | undefined;
     asc_Copy?(): boolean | undefined;
@@ -126,9 +123,6 @@ const changeOf = (before: string, after: string): Written => {
   return { removed: old.length - kept, text: now.slice(kept).join("") };
 };
 
-/** Ein Feld wie der Zellbezug der Tabelle; das Blatt selbst ist keins. */
-const isField = (target: EventTarget | null) => (target as Element | null)?.nodeName === "INPUT";
-
 const fill = (field: HTMLElement, value: string): void => {
   if ("value" in field) field.value = value;
   else field.textContent = value;
@@ -144,33 +138,6 @@ const takeText = (input: TextInput, field: HTMLElement, known: string): Written 
   if (!change.removed && !change.text) return change;
   fill(field, known);
   return "value" in field ? change : { ...change, text: change.text.replaceAll("\u00a0", " ") };
-};
-
-/**
- * Lässt die Engine ihr Eingabefeld nicht fokussieren, wenn der Fokus inzwischen woanders ist: Sie tut
- * es nach Enter und vielen anderen Tasten (common/text_input2.js clear).
- */
-const keepingFocus = (
-  win: InputWindow,
-  api: Api,
-  bar: HTMLElement | null | undefined,
-  run: () => void,
-): void => {
-  const field = api.getFocusElement();
-  const { activeElement } = win.document;
-  // Aus der Formelleiste holt sie ihn nach Enter zu Recht zurück.
-  const isElsewhere = !win.document.hasFocus() || (activeElement !== field && activeElement !== bar);
-  if (isElsewhere) field.focus = () => {};
-  // Steht er im Zellbezug oder in der Leiste, nähme die Tabelle keinen Text an und verwürfe ihn
-  // (common/text_input2.js, „focus“).
-  const isInField = activeElement !== field && (isField(activeElement) || activeElement === bar);
-  if (isInField) api.asc_enableKeyEvents?.(true, true);
-  try {
-    run();
-  } finally {
-    Reflect.deleteProperty(field, "focus");
-    if (isInField && win.document.activeElement === activeElement) api.asc_enableKeyEvents?.(false, true);
-  }
 };
 
 /** Lädt einmal die Schriften, die den Zeichen fehlen; true, solange die Eingabe darauf warten muss. */
@@ -388,10 +355,8 @@ export const holdInput = (win: InputWindow, api: Api, bar?: HTMLElement | null):
   // In die Leiste erst, wenn nichts mehr für die Zelle wartet: Sonst käme es an den Cursor, den der Klick dort setzt.
   const isOwnField = (target: EventTarget | null) =>
     target === bar ? !queue.hasWaiting() : target !== api.getFocusElement() && isField(target);
-  holdPresses(win, hasWaiting, runLater, isOwnField, () => {
-    // Was danach getippt wird, gehört zur geklickten Zelle, nicht in den Zellbezug.
-    if (isField(win.document.activeElement)) api.getFocusElement().focus();
-    return rememberView(api);
-  });
+  const pressAgain = (target: EventTarget | null, replay: () => void) =>
+    holdPress(win, api, bar, { target, replay }, runLater);
+  holdPresses(win, hasWaiting, pressAgain, isOwnField);
   if (bar) holdFormulaBar(win, queue, bar, isLoadingText, api);
 };

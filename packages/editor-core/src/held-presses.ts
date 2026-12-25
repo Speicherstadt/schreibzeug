@@ -22,11 +22,10 @@ const isTapOrClick = (down: PointerEvent, up: PointerEvent) =>
 export const holdPresses = (
   win: PressWindow,
   hasWaiting: () => boolean,
-  later: (run: () => void) => void,
+  /** Reicht einen Klick später nach. */
+  later: (target: EventTarget | null, replay: () => void) => void,
   /** Felder, die der Browser selbst bedient: Ein nachgereichter Klick setzte dort weder Fokus noch Cursor. */
   isOwnField: (target: EventTarget | null) => boolean,
-  /** Was beim Klick schon geschieht; das Ergebnis stellt für den nachgereichten die Ansicht von jetzt wieder her. */
-  onHeld: () => () => void,
 ): void => {
   const state: { down: PointerEvent | null; isHeld: boolean; replaying: boolean } = {
     down: null,
@@ -65,12 +64,8 @@ export const holdPresses = (
     if (!down) return;
     stop(event);
     if (!isTapOrClick(down, event)) return;
-    if (!hasWaiting()) return replay(down, event);
-    const showView = onHeld();
-    later(() => {
-      showView();
-      replay(down, event);
-    });
+    if (hasWaiting()) later(down.target, () => replay(down, event));
+    else replay(down, event);
   });
   listen("pointercancel", () => {
     state.down = null;
