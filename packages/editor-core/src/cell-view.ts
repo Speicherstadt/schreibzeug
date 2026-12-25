@@ -110,14 +110,15 @@ export const toCellContextMenuRequest = (event: CellContextMenuEvent): ContextMe
 
 /**
  * Der Ort eines Objekts, in Gerätepixeln: Die Engine zieht das Rollen auch bei einem Objekt in fixierten
- * Zeilen oder Spalten ab (common/Charts/DrawingObjects.js getScreenPosition), das aber stehen bleibt.
+ * Zeilen oder Spalten ab (common/Charts/DrawingObjects.js getScreenPosition), das aber stehen bleibt. Auf einem
+ * Blatt von rechts nach links stehen die fixierten Spalten rechts; dort bleibt es beim Ort der Engine.
  */
 const withoutFrozenScroll = (sheet: EngineSheetView, x: number, y: number): [x: number, y: number] => {
   const { offsetX, offsetY } = sheet.getFrozenPaneOffset();
   const scroll = sheet.objectRender.getScrollOffset();
   const [left, top] = [x - scroll.getX(), y - scroll.getY()];
   return [
-    offsetX > 0 && left < offsetX ? sheet.cellsLeft + left : x,
+    offsetX > 0 && left < offsetX && !sheet.getRightToLeft() ? sheet.cellsLeft + left : x,
     offsetY > 0 && top < offsetY ? sheet.cellsTop + top : y,
   ];
 };

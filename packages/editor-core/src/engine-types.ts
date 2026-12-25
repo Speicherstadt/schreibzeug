@@ -644,6 +644,7 @@ export interface EngineSheetView {
   /** Die Ecke der ersten Zelle, unter und neben den Köpfen. */
   cellsLeft: number;
   cellsTop: number;
+  getRightToLeft(): boolean;
   /** So breit und hoch sind die fixierten Spalten und Zeilen, 0 ohne. */
   getFrozenPaneOffset(): { offsetX: number; offsetY: number };
   /** common/Charts/DrawingObjects.js: um so viel verschiebt sie Objekte; ganz oben links ist es die Ecke. */
