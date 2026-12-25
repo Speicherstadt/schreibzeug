@@ -295,6 +295,9 @@ export const createFakeEngine = (): FakeEngine => {
             Controller: { GetCalculatedTextPr: () => null, GetCurrentTopDocContent: () => null },
             GetAllParagraphs: () => [],
             GetAllTables: () => [],
+            // Like word/Editor/Document.js: a comment leaves its text selected.
+            IsTextSelectionUse: () => true,
+            MoveCursorRight: record(calls, "MoveCursorRight"),
           },
           IsReaderMode: () => false,
           ReaderFontSizes: [12, 14, 16, 18, 22, 28, 36, 48, 72],
