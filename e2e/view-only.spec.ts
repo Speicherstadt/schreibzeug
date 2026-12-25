@@ -198,7 +198,10 @@ const expectSheetsToRead = async (page: Page) => {
   await second.click();
   await expect(second).toHaveAttribute("aria-selected", "true");
   await expect(formulaBar(page)).not.toHaveValue(onFirst);
-  await first.press("Enter");
+  await second.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(first).toHaveAttribute("aria-selected", "true");
   await expect(formulaBar(page)).toHaveValue(onFirst);
 
