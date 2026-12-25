@@ -100,6 +100,19 @@ test("a click into an older version scrolls with the arrow keys and shows neithe
   await expect.poll(scrolled).toBeGreaterThan(1000);
   await page.keyboard.press("Home");
   await expect.poll(scrolled).toBe(0);
+
+  // Alles markieren und kopieren geht auch ohne die Tasten zum Schreiben.
+  const copied = page.evaluate(
+    () =>
+      new Promise<string | undefined>((resolve) => {
+        document.addEventListener("copy", (event) => resolve(event.clipboardData?.getData("text/plain")), {
+          once: true,
+        });
+      }),
+  );
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+c");
+  expect((await copied)?.split("\n")).toHaveLength(100);
 });
 
 test("F6 closes an open menu of a note", async ({ page }, testInfo) => {

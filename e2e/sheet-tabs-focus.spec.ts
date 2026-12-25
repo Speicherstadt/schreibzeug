@@ -57,6 +57,29 @@ test("a click on a tab that is cut off opens it", async ({ page }, testInfo) => 
   await expect(tab(page, name ?? "")).toHaveAttribute("aria-selected", "true");
 });
 
+test("the focus goes to the sheet shown when its sheet is deleted while the window is away", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openSheets(page, testInfo, 3);
+  const other = await openTheirs(page, browser, testInfo);
+  await keyboardToLast(page);
+  const name = (await tabs(page).last().textContent()) ?? "";
+  // Wie der Browser es meldet, wenn nur das Fenster den Fokus verliert: Der Reiter bleibt `activeElement`.
+  await tabs(page)
+    .last()
+    .evaluate((element) => {
+      element.dispatchEvent(new FocusEvent("blur"));
+      element.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
+  await tab(other, name).click();
+  await expect(tab(other, name)).toHaveAttribute("aria-selected", "true");
+  await other.getByRole("button", { name: "Blatt bearbeiten" }).click();
+  await other.getByRole("menuitem", { name: "Löschen" }).click();
+  await expect(tab(page, name)).toHaveCount(0);
+  await expect(tabs(page).first()).toBeFocused();
+});
+
 test("Enter opens the focused sheet after another person adds one before it", async ({
   page,
   browser,
@@ -71,6 +94,17 @@ test("Enter opens the focused sheet after another person adds one before it", as
   await expect(tab(page, name)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
+});
+
+test("a click on the edge of a menu leaves it open", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await page.getByRole("button", { name: "Neu", exact: true }).click();
+  const box = await page.locator("[data-panel]").boundingBox();
+  if (!box) throw new Error("no menu");
+  await page.mouse.click(box.x + 3, box.y + 3);
+  await expect(page.getByRole("menu", { name: "Neu" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu", { name: "Neu" })).toHaveCount(0);
 });
 
 for (const { opener, region, key } of [
