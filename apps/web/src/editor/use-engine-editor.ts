@@ -107,12 +107,13 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
     };
   }, [container, file, kind, open, userId, userName]);
 
+  // Der Platz ändert sich auch ohne das Fenster, etwa wenn die Werkzeugleiste wegfällt.
   useEffect(() => {
-    if (!editor) return;
-    const onResize = () => editor.resize();
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [editor]);
+    if (!editor || !container.current) return;
+    const observer = new ResizeObserver(() => editor.resize());
+    observer.observe(container.current);
+    return () => observer.disconnect();
+  }, [editor, container]);
 
   // Switched in the menu or with Strg+Alt+Z in the document: kept for the next document.
   useEffect(() => {

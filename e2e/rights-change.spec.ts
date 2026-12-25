@@ -39,6 +39,16 @@ const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo, na
   return { ben, fileId, mayOnlyView, mayNothing };
 };
 
+/** Wie viel Platz unter der Ansicht der Engine leer bleibt (word/api.js `id_main`). */
+const heightBelowDocument = async (page: Page): Promise<number> => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  if (!frame) throw new Error("No engine frame.");
+  return frame.evaluate(() => {
+    const view = document.getElementById("id_main_view")?.getBoundingClientRect();
+    return window.innerHeight - (view?.bottom ?? 0);
+  });
+};
+
 const statusOf = (page: Page) => page.getByTestId("editor-status");
 const hint = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
 
@@ -114,4 +124,6 @@ test("who may not open the file any more reads that, and keeps the document on t
   await expect(statusOf(ben)).toHaveText("Kein Zugriff mehr");
   await expectNoEditing(ben);
   expect(await documentText(ben)).toContain("Hallo Schreibzeug");
+  // Die Engine füllt auch den Platz, den die Werkzeugleiste frei macht.
+  await expect.poll(() => heightBelowDocument(ben)).toBeLessThan(5);
 });
