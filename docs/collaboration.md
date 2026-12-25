@@ -313,11 +313,11 @@ next undo takes back the newer change, the one after it that one. If the others 
 can be undone any more, because the engine then no longer uses the shared history
 (`cell/view/WorkbookView.js` `undo`).
 
-After taking back, the engine restores the selection. If table cells were selected that are gone now, as
-after inserting a column in a text or on a slide, it can throw: `SetContentSelection`
+After taking back, the engine restores the selection. If table cells or text in them were selected that are
+gone now, as after inserting a column in a text or on a slide, it can throw: `SetContentSelection`
 (`word/Editor/Table.js`) takes the column's number for a row's, and the table may have fewer rows. It then
-keeps the request, and the next save takes back one more change. So `editor-core` drops a selection of table
-cells before every such undo and clears the request even after an error. Whoever formats cells and undoes it
+keeps the request, and the next save takes back one more change. So `editor-core` drops the selection inside a
+table before every such undo and clears the request even after an error. Whoever formats cells and undoes it
 has to select them again.
 
 ## When an engine fails { #when-an-engine-fails }
@@ -580,8 +580,8 @@ name above their cursor, even after the 1.5 seconds after which the engine would
 `e2e/undo-while-loading.spec.ts` undoes in a text, a presentation and a spreadsheet while fonts load for someone
 else's change, and types on; in a text also when that person leaves meanwhile; in a spreadsheet it also types
 right after the undo, and deletes a row and makes a cell bold while the undo waits.
-`e2e/undo-column.spec.ts` inserts a table column in a text and on a slide, undoes it and checks that nothing
-else is gone.
+`e2e/undo-column.spec.ts` inserts a table column or row in a text and on a slide, undoes it, types on and checks
+that nothing else is gone.
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
 an input method, the clipboard, undo, clicks, a search, commands that move the selection, a phone,
 another field, and an engine that fails; in a presentation, keys and “Select all”.
