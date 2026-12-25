@@ -738,7 +738,13 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
 - every page as drawing commands, as `pdf.bin` next to it: `WordControl.m_oDrawingDocument
   .ToRendererPart(true, true)`, what `word/api.js` `_downloadAs` sends for a PDF for printing; x2t
   reads this file under this name (`X2tConverter/src/lib/pdf_image.h` `doct_bin2pdf`, CryptPad's
-  patch);
+  patch). They name a picture as the document does (`media/image1.png`), and x2t finds it there. For a blob
+  URL, which every picture of an opened file has ([Images](#images)) and in the
+  [demo](development.md#the-demo) an inserted one too, the engine would write the URL itself: the picture
+  became a black area, and at one used as a bullet the PDF broke off. So `namePicturesInCommands`
+  (`src/print.ts`) gives it the name first. Not an SVG, which crashes x2t: it stays black, and as a bullet it is
+  left out. If x2t still stops although every picture loaded, at a damaged one for instance, the pages are
+  drawn once more without these names, so the PDF comes with black areas; if that fails too, the first error is told;
 - the fonts the document was drawn with, in `m_sFontDir`: the font files the
   engine loaded (`AscCommon.g_font_loader`, status 0), fetched again from its font folder
   (the browser has them in its cache) and with the obfuscation of their first 32 bytes undone,
@@ -871,7 +877,7 @@ engine; a `focus` on an element still does.
 The way back out is F6: in the document, Tab belongs to the engine (a tab, the next cell, the
 next form field), and Escape and Shift+Tab stay there too. `shortcutOf` (`src/view.ts`)
 intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web app switches to the menu bar,
-to the toolbar or back into the document (`focus()`, again the engine's input, or the formula bar while a
+to the toolbar, to a spreadsheet's tabs or back into the document (`focus()`, again the engine's input, or the formula bar while a
 cell is typed there: `typingIn` in `src/cell.ts`; `src/editor/regions.ts`), in a narrow window to the *Tools*
 button while menus and toolbar are folded away.
 
