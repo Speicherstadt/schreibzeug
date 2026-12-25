@@ -871,3 +871,112 @@ for (const { what, open, field, confirm, url, method } of [
     );
     await expect(page.locator("tr[data-node]").filter({ hasText: "Neues" })).toHaveCount(1);
   });
+
+/** Schickt „Neuer Ordner“ ab und schließt den Dialog; die Antworten kommen erst, wenn der Test sie freigibt. */
+const createLate = async (page: Page, names: string[]) => {
+  const held: Route[] = [];
+  await page.route("**/api/folders", (route) => {
+    held.push(route);
+  });
+  for (const [at, name] of names.entries()) {
+    await page.getByRole("button", { name: "Neuer Ordner" }).click();
+    await page.getByLabel("Name des Ordners").fill(name);
+    await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+    await expect.poll(() => held.length).toBe(at + 1);
+    await page.getByRole("button", { name: "Abbrechen" }).click();
+  }
+  return held;
+};
+
+test("the focus on “Schließen” stays there when the next failure comes", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  const held = await createLate(page, ["A", "B"]);
+  await held[0]?.abort("connectionreset");
+  const close = page.getByRole("alert").getByRole("button", { name: "Schließen" });
+  await close.focus();
+  await held[1]?.abort("connectionreset");
+  await expect(page.getByRole("alert")).toContainText("„B“");
+  await expect(close).toBeFocused();
+});
+
+test("the focus on “Schließen” goes to the list when a late success takes the failure away", async ({
+  page,
+}, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  const held = await createLate(page, ["A"]);
+  await held[0]?.abort("connectionreset");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.unroute("**/api/folders");
+  const [late] = await createLate(page, ["B"]);
+  await page.getByRole("alert").getByRole("button", { name: "Schließen" }).focus();
+  await late?.continue();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.closest("tr[data-node]") !== null))
+    .toBe(true);
+});
+
+const status = (page: Page) => page.getByTestId("node-table-status");
+
+test("a folder that is created after “Abbrechen” says so", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  const [late] = await createLate(page, ["Belege"]);
+  await late?.continue();
+  await expect(status(page)).toHaveText("„Belege“ angelegt");
+});
+
+test("a folder that is created while another dialog is open says so once that closes", async ({
+  page,
+}, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  const [late] = await createLate(page, ["Belege"]);
+  await rowAction(page, "Eins", "Umbenennen");
+  await late?.continue();
+  await expect(row(page, "Belege")).toHaveCount(1);
+  // Hinter dem Dialog hört es niemand.
+  await expect(status(page)).toHaveText("");
+  await page.keyboard.press("Escape");
+  await expect(status(page)).toHaveText("„Belege“ angelegt");
+});
+
+test("a folder that is created while its dialog is open closes it without a message", async ({
+  page,
+}, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  await page.getByRole("button", { name: "Neuer Ordner" }).click();
+  await page.getByLabel("Name des Ordners").fill("Belege");
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect(row(page, "Belege")).toBeVisible();
+  await expect(status(page)).toHaveText("");
+});
+
+test("a note that was not created is named with its extension", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  const held: Route[] = [];
+  await page.route("**/api/files/blank", (route) => {
+    held.push(route);
+  });
+  await page.getByRole("button", { name: "Neu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Notiz (Markdown)" }).click();
+  await page.getByLabel("Name der Notiz").fill("Merkzettel");
+  await page.getByRole("button", { name: "Anlegen und öffnen" }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await held[0]?.abort("connectionreset");
+  await expect(page.getByRole("alert")).toContainText("„Merkzettel.md“");
+});
+
+test("a list from before that cannot be loaded again is a note, not a second alarm", async ({
+  page,
+}, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  await page.route("**/api/**", (route) => route.abort("connectionrefused"));
+  await rowAction(page, "Eins", "In den Papierkorb");
+  await expect(page.getByRole("alert")).toContainText("„Eins“ liegt vielleicht schon im Papierkorb.");
+  // Nach drei Wiederholungen (1 + 2 + 4 s).
+  await expect(page.getByText("Liste nicht aktualisiert: Der Server ist nicht erreichbar.")).toBeVisible({
+    timeout: 12_000,
+  });
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await expect(row(page, "Eins")).toBeVisible();
+});
