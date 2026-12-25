@@ -1,52 +1,68 @@
+import type { TextBlock } from "./from-document";
 import { parseRate } from "./german";
 import type { BasisPoints } from "./types";
 
-/** Umsatzsteuer als eigenes Wort, nicht die USt-IdNr. */
-const VAT = "(?<!\\p{L})(?:Umsatzsteuer|USt|MwSt|Mehrwertsteuer)(?!\\.?-?\\s?Id)\\.?";
-const NUMBER = "(?<![\\d,]|\\d\\.)\\d{1,2}(?:[.,]\\d{1,2})?";
-/** Ein Satz bis 99,99 mit seinem Prozentzeichen, nie ab der Mitte einer Zahl ("7.0 %" ist nicht 0 %). */
-const PERCENT = `${NUMBER}\\s*%`;
-const JOINT = `(?:${PERCENT}\\s*[/,+&\\n]|${NUMBER}\\s*(?:%\\s*)?(?:/|und|oder|sowie|bzw\\.?))\\s*`;
-/** "7 %", "7 % und 19 %", "7 bzw. 19 %"; begrenzt, sonst wächst die Laufzeit bei langen Reihen quadratisch. */
-const PERCENTS = `(?:${JOINT}){0,3}${PERCENT}`;
-/**
- * "2 % Skonto" und "50 % bei Auftragserteilung" sind kein Steuersatz; in "7 % Skonto 2 %" gehört der Nachlass
- * zur zweiten Zahl, und in der nächsten Zeile einer Zelle steht etwas Neues.
- */
-const notVat = (unit: string) =>
-  `(?![^\\S\\n\\t]*(?:Skonto|[\\p{L}-]*rabatt|\\p{L}*nachlass|Anzahlung|Vorkasse|Vorauszahlung|bei\\s+(?:Auftrag|Bestellung|Vertrag|Abnahme|Fertigstellung))(?!(?:(?!und|/)[^%\\d,;]){0,15}[\\d.,]{1,9}\\s?${unit}))`;
-const REDUCED = "(?:ermäßigt(?:e[rn]?)?\\s+)?";
-/** "Umsatzsteuer: 7 %", "USt (7 %)", "USt · 7 %" (Tabelle), "Mehrwertsteuer von 7 %". */
-const RATE_AFTER = `${VAT}(?:-?Satz|-Betrag)?[\\s:(·]*${REDUCED}(?:(?:in\\s+Höhe\\s+)?von\\s+|derzeit\\s+)?${PERCENTS}${notVat("%")}`;
-/** "Rabatt 10 %" vor der Zahl; in "2 % Skonto, 7 % USt" gehört der Nachlass zu der davor. */
-const DISCOUNT_BEFORE =
-  "(?=\\d)(?<!(?<!%\\s{0,3}[\\p{L}-]{0,20})(?:rabatt|skonto|nachlass|anzahlung|abschlag)[^\\S\\n]{0,2}[:(]?[^\\S\\n]{0,2})";
-/** In einer neuen Zeile oder Klammer steht die Umsatzsteuer mit ihrem eigenen Satz: "Provision 15 % (USt 19 %)". */
-const OWN_RATE = `\\s*[\\n(]\\s*${VAT}[^\\S\\n:]*:?[^\\S\\n]*${PERCENT}`;
-/** "7 % USt", "7 % gesetzl. USt", nicht "Rabatt 10 % (USt 19 %)". */
-const RATE_BEFORE = `${DISCOUNT_BEFORE}${PERCENTS}(?!${OWN_RATE})[\\s(]*${REDUCED}(?:gesetzl(?:\\.|iche[rn]?)\\s*)?${VAT}`;
-const TAX_RATE = new RegExp(`${RATE_AFTER}|${RATE_BEFORE}`, "giu");
-/** Der höchste Satz in der EU (Ungarn); mehr ist eine Zahlungsbedingung ("zzgl. MwSt. 50 % im Voraus"). */
+/** Die Umsatzsteuer als eigenes Wort, nicht die USt-IdNr. oder die Steuernummer. */
+const VAT =
+  "(?<!\\p{L})(?:(?:umsatz|mehrwert)?steuer(?:satz|betrag)?|ust|mwst|m\\.w\\.st)(?!\\p{L}|\\.?-?\\s?(?:id|nr|nummer))";
+const VAT_WORD = new RegExp(VAT, "iu");
+/** Höchstens zehn Zeichen, sonst wächst die Laufzeit bei langen Ziffernfolgen quadratisch. */
+const NUMBER = "(?<![\\d,]|\\d\\.)\\d[\\d.,]{0,9}";
+const PERCENT = "\\s?(?:%|prozent)";
+/** Jede Zahl mit Prozentzeichen, auch die erste in "7/19 %" und "7 bzw. 19 %". */
+const PERCENTAGES = new RegExp(
+  `${NUMBER}(?=${PERCENT}|\\s?(?:[/,&+–-]|und|u\\.|oder|sowie|bis|bzw\\.?)\\s?\\d[\\d.,]{0,9}${PERCENT})`,
+  "giu",
+);
+/** Ein kleiner Nachlass, der sich so nennt, ist kein möglicher Steuersatz. */
+const DISCOUNT = /(?<![\d.,])[1-4](?:[.,]\d+)?\s?%\s?(?:skonto|rabatt|nachlass)/gi;
+const RATE = `(?<![\\d,]|\\d\\.)\\d{1,2}(?:[.,]\\d{1,2})?${PERCENT}`;
+/** Eindeutig an der Umsatzsteuer: "USt (7 %)", "MwSt.-Satz: 7 %", "USt · 7 %" (Zellen); "zzgl. 7 % gesetzl. USt". */
+const CLEAR = new RegExp(
+  [
+    `${VAT}\\.?(?:-?(?:satz|betrag))?[ :(·]{0,4}(?:(?:in Höhe )?von |derzeit )?${RATE}(?= ?(?:$|[\\n\\t·).,;€\\d]|EUR|auf \\d))`,
+    `(?:^|[\\n\\t·,;(+]|davon|zzgl\\.|zuzüglich|plus|inkl\\.|inklusive|einschließlich|enthält|enthalten|und) ?${RATE} ?(?:gesetzl(?:\\.|iche[rn]?) )?(?:${VAT}|\\(${VAT}\\.?\\))`,
+  ].join("|"),
+  "iu",
+);
+/** Der höchste Satz in der EU (Ungarn); mehr ist eine Zahlungsbedingung ("50 % im Voraus"). */
 const HIGHEST_RATE = 2700;
-/**
- * Ein Prozentzeichen, das zu keinem Nachlass gehört, auch nicht als Überschrift "Rabatt %". In "7 % Anzahlung
- * 50,00 €" ist unklar, wozu es gehört.
- */
-const OTHER_PERCENT = `(?<!(?:rabatt|skonto|nachlass)\\s?)%${notVat("[%€]")}`;
-/** Umsatzsteuer und nicht weit davon ein solches Prozentzeichen: ein Satz, lesbar oder nicht. */
-const NAMED_RATE = new RegExp(`${VAT}[^%]{0,30}${OTHER_PERCENT}|${OTHER_PERCENT}[^%]{0,30}${VAT}`, "iu");
+
+/** "USt %" oder "USt-Satz"; unter "USt 19 %", "Umsatzsteuer" und "Stundensatz zzgl. USt" stehen Beträge. */
+export const isRateLabel = (label: string): boolean =>
+  /%|^satz|(?:ust|mwst|steuer)\P{L}*(?:prozent)?satz/iu.test(label) && !/\d/.test(label);
+
+/** Was zusammen gelesen wird: ein Absatz, eine Tabellenzeile, eine Zelle mit der Überschrift ihrer Spalte. */
+const passagesOf = (block: TextBlock): string[] => {
+  if (block.type === "paragraph") return [block.text];
+  const [header = [], ...rows] = block.rows;
+  const underVat = header.flatMap((label, column) => {
+    const unit = isRateLabel(label) ? " %" : "";
+    return VAT_WORD.test(label)
+      ? rows.map((row) => `${label} · ${(row[column] ?? "").replace(/\d$/, (digit) => digit + unit)}`)
+      : [];
+  });
+  return [...block.rows.map((row) => row.join(" · ")), ...underVat];
+};
+
+/** In Zellen mit mehreren Zeilen sagt die Reihenfolge nicht, was zusammengehört: "Rabatt⏎USt · 10 %⏎1,90 €". */
+const isClear = (passage: string): boolean =>
+  CLEAR.test(passage.includes("\n") ? passage.replaceAll("·", "\n") : passage);
 
 /**
- * Der Steuersatz, den das Dokument nennt: 19 %, wenn es keinen nennt; offen, wenn es mehrere sind oder er
- * sich nicht lesen lässt, damit keine Position still einen falschen bekommt.
+ * Der Steuersatz, den das Dokument nennt; 19 %, wenn es keinen nennt. Offen bleibt er, sobald neben der
+ * Umsatzsteuer eine zweite Prozentzahl steht, "ermäßigt", oder unklar ist, wozu die eine gehört: Der Dialog
+ * fragt lieber einmal zu oft, als dass eine Position still einen falschen Satz bekommt.
  */
-export const statedRate = (texts: string[]): BasisPoints | undefined => {
-  const found = texts
-    .flatMap((text) => [...text.matchAll(TAX_RATE)])
-    .flatMap(([rates]) => rates.match(/\d+(?:[.,]\d+)?/g) ?? [])
-    .map(parseRate)
-    .filter((rate) => rate !== undefined && rate <= HIGHEST_RATE);
-  const [rate, ...others] = new Set(found);
-  if (rate === undefined) return texts.some((text) => NAMED_RATE.test(text)) ? undefined : 1900;
-  return others.length === 0 ? rate : undefined;
+export const statedRate = (blocks: TextBlock[]): BasisPoints | undefined => {
+  const passages = blocks
+    .flatMap(passagesOf)
+    .filter((passage) => VAT_WORD.test(passage))
+    .map((passage) => passage.replace(/[^\S\n\t]+/g, " ").replace(DISCOUNT, ""));
+  const found = passages.flatMap((passage) => passage.match(PERCENTAGES) ?? []).map(parseRate);
+  const [rate, ...others] = new Set(found.filter((value) => value !== undefined && value <= HIGHEST_RATE));
+  if (passages.some((passage) => /ermäßigt|(?<!\p{L})erm\./iu.test(passage)) || others.length > 0)
+    return undefined;
+  if (rate === undefined) return passages.some((passage) => /%/.test(passage)) ? undefined : 1900;
+  return passages.some(isClear) ? rate : undefined;
 };

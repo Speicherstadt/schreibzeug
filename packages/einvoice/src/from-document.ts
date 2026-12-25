@@ -9,7 +9,7 @@ import {
   unitPriceOf,
 } from "./draft";
 import { addDays, DATE_PATTERN, parseDate, parseExact, parseMoney, parseRate, soleNumber } from "./german";
-import { statedRate } from "./stated-rate";
+import { isRateLabel, statedRate } from "./stated-rate";
 import type { BasisPoints, Cents, Micros } from "./types";
 
 /*
@@ -183,10 +183,6 @@ type Columns = {
 
 /** "Stundensatz" is a price, "USt-Satz" or "Steuersatz" the VAT rate; "Baustelle" and "Muster" are neither. */
 const TAX_RATE_COLUMN = /(?<!\p{L})(?:ust|mwst|(?:umsatz|mehrwert)?steuer)/iu;
-/** "USt %" oder "USt-Satz"; unter "USt 19 %", "Umsatzsteuer" und "Stundensatz zzgl. USt" stehen Beträge. */
-const isRateLabel = (label: string): boolean =>
-  /%|^satz|(?:ust|mwst|steuer)\P{L}*(?:prozent)?satz/iu.test(label) && !/\d/.test(label);
-
 /** Which columns of a table's header hold what, for a table of invoice lines. */
 const columnsOf = (header: string[]): Columns | undefined => {
   const find = (pattern: RegExp) => header.findIndex((cell) => pattern.test(cell));
@@ -330,7 +326,9 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
 
   const smallBusiness = all.some((text) => SMALL_BUSINESS.test(text));
   // Bei § 19 steht im Dokument kein Satz; wer im Dialog doch Umsatzsteuer wählt, gibt ihn an.
-  const taxRate = smallBusiness ? undefined : statedRate(all);
+  const taxRate = smallBusiness
+    ? undefined
+    : statedRate([...document.headers, ...document.body, ...document.footers]);
 
   const tables = document.body.flatMap((block) => (block.type === "table" ? [block.rows] : []));
   const lines =

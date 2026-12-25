@@ -31,10 +31,12 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
       than six decimals stays empty.
     - No quantity and a flat rate count as one.
     - Where the document names no VAT rate, the dialog starts from 19 %. One it names (“Umsatzsteuer: 7 %”,
-      “USt (7.0 %)”, “MwSt.-Satz 7 %”, “zzgl. 7 % USt”) applies to every line item without a rate of its own.
-      Several different rates (also “7 % und 19 % MwSt”) stay empty, and so does a rate with a percent sign
-      that can't be read or is above 27 %, the highest in the EU, if it is the only one. A rate without a
-      percent sign or without the word for VAT (“7 Prozent MwSt”, “Steuersatz: 7 %”) isn't recognized.
+      “USt (7.0 %)”, “MwSt.-Satz 7 %”, “zzgl. 7 % USt”) applies to every line item without a rate of its own,
+      if it is the only one and clearly the VAT's. The rate stays empty as soon as the same paragraph, table row
+      or column names a second percentage up to 27 % (the highest rate in the EU) beside the word for VAT
+      (“Rabatt 10 % (USt 19 %)”), says “ermäßigt”, or leaves open what the percentage is for (“zzgl. MwSt. 3 % bei
+      Zahlung …”): asking once too often is better than a wrong rate nobody notices. Only discounts below 5 %
+      that say so (“2 % Skonto”) are left out.
     - A line item's own rate comes from a column such as “USt”: a cell with a percent sign, or a number
       without “€” under a heading such as “USt %” or “USt-Satz”. Under “USt 19 %”, “Umsatzsteuer” or
       “USt-Betrag”, numbers without a percent sign are amounts, so the document's rate applies.

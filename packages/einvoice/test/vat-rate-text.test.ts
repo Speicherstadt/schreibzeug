@@ -25,28 +25,26 @@ describe("the VAT rate in the text", () => {
     expect(rateWith(`Umsatzsteuer 7 %\t${label} 50,00 €`)).toBe(700);
   });
 
-  it("is not the discount in front of it", () => {
-    expect(rateWith("Rabatt 10 % (USt 19 %)")).toBe(1900);
-    expect(rateWith([["Zwischensumme\nRabatt 10 %\nUmsatzsteuer 19 %", "100,00 €\n10,00 €\n17,10 €"]])).toBe(
-      1900,
-    );
-    expect(rateWith("zzgl. 7 % MwSt. 3 % Rabatt")).toBe(700);
-    expect(rateWith("Rabatt 10 % (MwSt. 19 %)")).toBe(1900);
-    expect(rateWith([["Zwischensumme\nRabatt 10 %\nMwSt. 19 %", "100,00 €\n10,00 €\n17,10 €"]])).toBe(1900);
-    expect(rateWith([["2 % Skonto\n7 % USt", "2,00 €\n7,00 €"]])).toBe(700);
-    expect(rateWith("Rabatt 5 % und 7 % MwSt.")).toBe(700);
+  it.each([
+    "Rabatt 10 % (USt 19 %)",
+    "Rabatt 10 % (MwSt. 19 %)",
+    "Rabatt 5 % und 7 % MwSt.",
+    "Zwischensumme\nRabatt 10 %\nUmsatzsteuer 19 %",
+    "Zwischensumme\nRabatt 10 %\nMwSt. 19 %",
+    "Verwaltungspauschale 10 %\nUSt 19 %",
+    "Nebenkosten 5 %\nMwSt. 19 %",
+    "Agenturprovision 15 % (USt 19 %)",
+    "Kundenrabatt in Höhe von 10 % (USt 19 %)",
+    "Anzahlung 20 % MwSt. 7 %",
+    "Abschlag 10 % MwSt. 7 %",
+  ])("stays open beside another percentage: %j", (text) => {
+    expect(rateWith(text)).toBeUndefined();
+    expect(rateWith([[text, "100,00 €"]])).toBeUndefined();
   });
 
-  it.each([
-    ["Verwaltungspauschale 10 %\nUSt 19 %", 1900],
-    ["Nebenkosten 5 %\nMwSt. 19 %", 1900],
-    ["Agenturprovision 15 % (USt 19 %)", 1900],
-    ["Kundenrabatt in Höhe von 10 % (USt 19 %)", 1900],
-    ["Skonto 2 % MwSt. 7 %", 700],
-    ["Anzahlung 20 % MwSt. 7 %", 700],
-    ["Abschlag 10 % MwSt. 7 %", 700],
-  ])("is not the other percentage in front of it: %j", (text, rate) => {
-    expect(rateWith([[text, "100,00 €"]])).toBe(rate);
+  it("is read beside a small discount that says so", () => {
+    expect(rateWith("zzgl. 7 % MwSt. 3 % Rabatt")).toBe(700);
+    expect(rateWith([["2 % Skonto\n7 % USt", "2,00 €\n7,00 €"]])).toBe(700);
   });
 
   it("is read below a deduction without a percentage", () => {
@@ -62,7 +60,7 @@ describe("the VAT rate in the text", () => {
   });
 
   it("is not another percentage behind it", () => {
-    expect(rateWith([["Buch inkl. 7 % USt", "10 %", "90,00 €"]])).toBe(700);
+    expect(rateWith([["Buch inkl. 7 % USt", "10 %", "90,00 €"]])).toBeUndefined();
     expect(rateWith("zzgl. 7 % USt 50 % bei Lieferung")).toBe(700);
   });
 
@@ -82,6 +80,10 @@ describe("the VAT rate in the text", () => {
     [["zzgl. 7/19 % MwSt."]],
     [["zzgl. 7 % + 19 % MwSt."]],
     [["zzgl. 7 % & 19 % MwSt."]],
+    [["MwSt. 7  %, MwSt. 19 %"]],
+    [["zzgl. 7 u. 19 % MwSt."]],
+    [["zzgl. 7, 19 % MwSt."]],
+    [["zzgl. 7 + 19 % MwSt."]],
   ])("stays open when several are stated: %j", (texts) => {
     expect(rateWith(...texts)).toBeUndefined();
   });
@@ -91,7 +93,7 @@ describe("the VAT rate in the text", () => {
   });
 
   it("is no list with a discount", () => {
-    expect(rateWith("Umsatzsteuer 19 % und 2 % Skonto")).toBe(1900);
+    expect(rateWith("Umsatzsteuer 19 % und 2 % Skonto")).toBeUndefined();
     expect(rateWith("50 % Anzahlung und 19 % MwSt.")).toBe(1900);
   });
 
@@ -104,12 +106,23 @@ describe("the VAT rate in the text", () => {
     "Alle Preise zzgl. MwSt. 50 % bei Fertigstellung.",
     "Alle Preise zzgl. MwSt. 30 % Vorkasse.",
     "Alle Preise zzgl. MwSt. 30 % Vorauszahlung.",
-    "Alle Preise zzgl. MwSt. 5 % Neukunden-Rabatt.",
-    "Alle Preise zzgl. MwSt. 3 % Nachlass",
-    "2 % Skonto auf den Betrag inkl. MwSt.",
   ])("is no term of payment: %j", (text) => {
-    expect(rateWith(text)).toBe(1900);
+    expect(rateWith(text)).toBeUndefined();
     expect(rateWith("Umsatzsteuer 7 %", text)).toBe(700);
+  });
+
+  it.each(["Alle Preise zzgl. MwSt. 3 % Nachlass", "2 % Skonto auf den Betrag inkl. MwSt."])(
+    "is no small discount: %j",
+    (text) => {
+      expect(rateWith(text)).toBe(1900);
+      expect(rateWith("Umsatzsteuer 7 %", text)).toBe(700);
+    },
+  );
+
+  it("stays open beside a discount that could be a rate", () => {
+    const text = "Alle Preise zzgl. MwSt. 5 % Neukunden-Rabatt.";
+    expect(rateWith(text)).toBeUndefined();
+    expect(rateWith("Umsatzsteuer 7 %", text)).toBeUndefined();
   });
 
   it.each(["bei Lieferung", "im Voraus", "nach Auftragserteilung"])(
@@ -125,22 +138,76 @@ describe("the VAT rate in the text", () => {
     expect(rateWith("Umsatzsteuer 7 % Vorauszahlung 1.100,00 €")).toBeUndefined();
   });
 
-  it("is read before “bei” when that names no payment", () => {
-    expect(rateWith("Umsatzsteuer 7 % bei Büchern")).toBe(700);
-  });
-
   it.each(["MwSt.7%", "zzgl.7% MwSt."])("is read right after a dot: %j", (text) => {
     expect(rateWith(text)).toBe(700);
   });
 
-  it("is 19 % when only a VAT ID or a discount has a percent sign next to it", () => {
+  it("is 19 % when only a VAT ID has a percent sign next to it", () => {
     expect(rateWith("USt.-IdNr. DE123456789 · 100 % Ökostrom")).toBe(1900);
     expect(rateWith("USt-IdNr. DE123456789 · 100 % Ökostrom")).toBe(1900);
-    expect(rateWith([["Rabatt %", "USt"]])).toBe(1900);
+    // "Rabatt %" neben "USt" könnte zu beiden gehören.
+    expect(rateWith([["Rabatt %", "USt"]])).toBeUndefined();
+    expect(rateWith([["Rabatt %", "USt"]], "Umsatzsteuer 7 %")).toBe(700);
   });
 
   it("stays open with more decimals than a rate has", () => {
     expect(rateWith("7,125 % MwSt")).toBeUndefined();
+  });
+
+  it("stays open when a cell or two rows state a reduced and a full rate", () => {
+    const cell = ["Netto\nMwSt. erm. 7 %\nMwSt. 19 %\nBrutto", "100,00 €\n3,50 €\n9,50 €\n113,00 €"];
+    expect(rateWith([cell], "Alle Preise zzgl. 19 % MwSt.")).toBeUndefined();
+    expect(
+      rateWith([["Umsatzsteuer auf Bücher 7 %\nUmsatzsteuer 19 %\nUmsatzsteuer gesamt", "x"]]),
+    ).toBeUndefined();
+    expect(
+      rateWith([
+        ["MwSt. erm. 7 %", "3,50 €"],
+        ["MwSt. 19 %", "9,50 €"],
+      ]),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    "Nachtzuschlag 25 % USt 19 %",
+    "Provision 15 % USt",
+    "Rabatt: 10 % (USt nicht enthalten)",
+    "zzgl. MwSt. 3 % bei Zahlung innerhalb 8 Tagen",
+    "zzgl. MwSt. 5 % Neukundenrabatt",
+    "Umsatzsteuer 7 % 7,00 €, 19 % 19,00 €",
+    "USt 7 % bei Abnahme",
+    "Umsatzsteuer 7 % bei Büchern",
+    "Umsatzsteuer: 7 % für Bücher",
+  ])("stays open when it is unclear what a percentage belongs to: %j", (text) => {
+    expect(rateWith(text)).toBeUndefined();
+  });
+
+  it("stays open when the lines of cells do not tell what belongs together", () => {
+    expect(rateWith([["Rabatt\n10 %\nUSt\n19 %", "x"]])).toBeUndefined();
+    expect(rateWith([["Rabatt\nUSt", "10 %\n1,90 €"]])).toBeUndefined();
+  });
+
+  it("is looked for below the headings of a table of sums", () => {
+    const sums = (label: string, ...rates: string[]) => [
+      ["Netto", label, "Brutto"],
+      ...rates.map((rate) => ["100,00 €", rate, "107,00 €"]),
+    ];
+    expect(rateWith(sums("USt", "7 %"))).toBe(700);
+    expect(rateWith(sums("USt-Satz", "7"))).toBe(700);
+    expect(rateWith(sums("USt", "7 %", "19 %"))).toBeUndefined();
+    expect(rateWith(sums("USt %", "7", "19"))).toBeUndefined();
+  });
+
+  it.each([
+    "+ 7 % MwSt.",
+    "davon 7 % MwSt.",
+    "USt 7 % EUR 7,00",
+    "Steuersatz: 7 %",
+    "7 Prozent MwSt",
+    "M.w.St. 7 %",
+    "zzgl. 7\u00a0% USt",
+  ])("is read in %j", (text) => {
+    expect(rateWith(text)).toBe(700);
   });
 
   it("is read in the footer, too", () => {
@@ -158,7 +225,8 @@ describe("the VAT rate in the text", () => {
     const start = performance.now();
     rateWith("7 % und ".repeat(40_000));
     rateWith("Rabatt 7 % ".repeat(20_000));
-    rateWith(`7${" ".repeat(120)}und`.repeat(5));
+    rateWith(`7${" ".repeat(200)}und`.repeat(5));
+    rateWith(`USt ${"1,".repeat(40_000)}`);
     expect(performance.now() - start).toBeLessThan(2_000);
   });
 });
