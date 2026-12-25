@@ -186,9 +186,17 @@ const slowRelay = (page: Page) =>
     server.onMessage((message) => void setTimeout(() => socket.send(message), 150));
   });
 
-for (const [name, open, change, expected] of [
-  ["Text", openWord, (page: Page) => typeText(page, "Neu"), "Neu"],
-  ["Tabelle", openSheet, typeCell, "Miete"],
+const clickBack = (page: Page) => page.getByRole("button", { name: "Zurück", exact: true }).click();
+/** Nach einem Augenblick, wie von Hand: Ganz ohne Pause kommt das Speichern auch ohne Warten zu spät. */
+const goBack = async (page: Page) => {
+  await page.waitForTimeout(250);
+  await page.evaluate(() => history.back());
+};
+
+for (const [name, open, change, expected, leave] of [
+  ["Text", openWord, (page: Page) => typeText(page, "Neu"), "Neu", clickBack],
+  ["Tabelle", openSheet, typeCell, "Miete", clickBack],
+  ["Text, mit der Zurück-Taste des Browsers", openWord, (page: Page) => typeText(page, "Neu"), "Neu", goBack],
 ] as const)
   test(`${name}, Strg+S und gleich zurück zum Ordner: Die Änderung ist gespeichert`, async ({
     page,
@@ -199,7 +207,7 @@ for (const [name, open, change, expected] of [
     const fileId = openFileId(page);
     await change(page);
     await page.keyboard.press("Control+s");
-    await page.getByRole("button", { name: "Zurück", exact: true }).click();
+    await leave(page);
     await expect(page.getByRole("button", { name: "Neuer Ordner" })).toBeVisible();
     await expect.poll(() => storedText(page, fileId)).toContain(expected);
   });
