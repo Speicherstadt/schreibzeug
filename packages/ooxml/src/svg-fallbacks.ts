@@ -1,78 +1,122 @@
-import { strFromU8, type Unzipped } from "fflate";
+import { strFromU8, type Unzipped, unzipSync } from "fflate";
 import { boundedUnzip } from "./unzip";
 
-/** Ein SVG der Datei und das PNG daneben, das Programme ohne SVG zeigen. */
-export type SvgFallback = { svg: Uint8Array; png: Uint8Array };
+/** Die Bilder, die neben einem SVG liegen, für Programme ohne SVG; nach dem Inhalt des SVG (`svgKey`). */
+export type SvgFallbacks = Map<string, Uint8Array>;
 
-const attribute = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
+/** Der ganze Inhalt: Ein Vergleich aller SVG miteinander dauerte bei vielen ähnlichen Sekunden. */
+export const svgKey = (svg: Uint8Array): string => strFromU8(svg, true);
+
+/** Ein Attribut, ohne auf seinen Namensraum zu achten: Der heißt meist `r`, aber nicht immer. */
+export const attribute = (tag: string, name: string) =>
+  new RegExp(`\\s(?:\\w+:)?${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`)
+    .exec(tag)
+    ?.slice(1)
+    .find((value) => value !== undefined);
 
 /** Der Teil, zu dem eine Liste von Beziehungen gehört: „word/_rels/document.xml.rels“ → „word/document.xml“. */
 export const partOf = (relations: string) => relations.replace(/_rels\/([^/]+)\.rels$/, "$1");
 
+const decoded = (path: string) => {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+};
+
 /** Wohin die Beziehungen eines Teils in der Datei zeigen, nach ihrer Kennung (ECMA-376 Teil 2, 9.3). */
-const targetsOf = (relations: string, xml: string): Map<string, string> =>
+export const targetsOf = (relations: string, xml: string): Map<string, string> =>
   new Map(
-    [...xml.matchAll(/<Relationship\s[^<>]*>/g)].flatMap(([relation]) => {
+    [...xml.matchAll(/<(?:\w+:)?Relationship\s[^<>]*>/g)].flatMap(([relation]) => {
       const [id, target] = [attribute(relation, "Id"), attribute(relation, "Target")];
       if (!id || !target || attribute(relation, "TargetMode") === "External") return [];
       const base = `file:///${partOf(relations)}`;
-      return URL.canParse(target, base) ? [[id, new URL(target, base).pathname.slice(1)] as const] : [];
+      return URL.canParse(target, base)
+        ? [[id, decoded(new URL(target, base).pathname.slice(1))] as const]
+        : [];
     }),
   );
 
 /** Die Bilder eines Teils mit einem SVG daneben, als Kennungen der Beziehungen: das Bild und sein SVG. */
 const pairsIn = (xml: string): [picture: string, svg: string][] =>
   xml.split("</a:blip>").flatMap((before) => {
-    const blip = before.slice(Math.max(0, before.lastIndexOf("<a:blip ")));
-    const [, svg] = /svgBlip\s([^<>]*)>/.exec(blip) ?? [];
-    const picture = attribute(blip.slice(0, blip.indexOf(">")), "r:embed");
-    const beside = svg && attribute(` ${svg}`, "r:embed");
-    return picture && beside ? [[picture, beside]] : [];
+    const at = before.lastIndexOf("<a:blip ");
+    if (at < 0) return [];
+    const blip = before.slice(at);
+    const picture = attribute(blip.slice(0, blip.indexOf(">")), "embed");
+    const tag = (blip.match(/<[^<>]*>/g) ?? []).find((one) => /^<(?:\w+:)?svgBlip\s/.test(one));
+    const svg = attribute(tag ?? "", "embed");
+    return picture && svg ? [[picture, svg]] : [];
   });
 
+const isSvg = (name: string) => /\.svg$/i.test(name);
+
+type Entry = { name: string; size: number };
+
+const entriesIn = (file: Uint8Array): Entry[] => {
+  const entries: Entry[] = [];
+  unzipSync(file, {
+    filter: ({ name, size }) => {
+      entries.push({ name, size });
+      return false;
+    },
+  });
+  return entries;
+};
+
 /** Diese Teile der Datei; entpackt wird nur, was gebraucht wird. */
-const partsOf = (file: Uint8Array, names: Iterable<string>): Unzipped => {
+const partsOf = (file: Uint8Array, entries: readonly Entry[], names: Iterable<string>): Unzipped => {
   const wanted = new Set(names);
+  const packed = entries.filter(({ name }) => wanted.has(name)).reduce((sum, { size }) => sum + size, 0);
+  if (packed > file.length) throw new Error("The parts are larger than the file.");
   return boundedUnzip(file, (name) => wanted.has(name));
 };
 
-const readFallbacks = (file: Uint8Array): SvgFallback[] => {
-  const names: string[] = [];
-  boundedUnzip(file, (name) => names.push(name) < 0);
-  if (!names.some((name) => name.endsWith(".svg"))) return [];
+const own = (parts: Unzipped, name: string | undefined) =>
+  name !== undefined && Object.hasOwn(parts, name) ? parts[name] : undefined;
+
+const readFallbacks = (file: Uint8Array): SvgFallbacks => {
+  const entries = entriesIn(file);
+  if (!entries.some(({ name }) => isSvg(name))) return new Map();
   const relations = partsOf(
     file,
-    names.filter((name) => name.endsWith(".rels")),
+    entries,
+    entries.map(({ name }) => name).filter((name) => name.endsWith(".rels")),
   );
   const related = Object.entries(relations)
     .map(([path, bytes]) => ({ part: partOf(path), targets: targetsOf(path, strFromU8(bytes)) }))
-    .filter(({ targets }) => [...targets.values()].some((target) => target.endsWith(".svg")));
+    .filter(({ targets }) => [...targets.values()].some(isSvg));
   const owners = partsOf(
     file,
+    entries,
     related.map(({ part }) => part),
   );
   const pairs = related.flatMap(({ part, targets }) =>
-    pairsIn(strFromU8(owners[part] ?? new Uint8Array())).map(
+    pairsIn(strFromU8(own(owners, part) ?? new Uint8Array())).map(
       ([picture, svg]) => [targets.get(picture) ?? "", targets.get(svg) ?? ""] as const,
     ),
   );
-  const pictures = partsOf(file, pairs.flat());
-  /** Je SVG ein PNG, auch wenn es auf jeder Folie liegt. */
-  const bySvg = new Map(pairs.map(([png, svg]) => [svg, png]));
-  return [...bySvg].flatMap(([svgPath, pngPath]) => {
-    const [svg, png] = [pictures[svgPath], pictures[pngPath]];
-    return svg && png ? [{ svg, png }] : [];
-  });
+  const pictures = partsOf(file, entries, pairs.flat());
+  /** Je SVG ein Bild, auch wenn es auf jeder Folie liegt. */
+  const bySvg = new Map(pairs.map(([picture, svg]) => [svg, picture]));
+  return new Map(
+    [...bySvg].flatMap(([svgPath, picturePath]) => {
+      const [svg, picture] = [own(pictures, svgPath), own(pictures, picturePath)];
+      return svg && picture ? [[svgKey(svg), picture] as const] : [];
+    }),
+  );
 };
 
 /**
- * Die PNG, die in einer .docx, .xlsx oder .pptx neben einem SVG liegen. x2t gibt beim Öffnen nur das SVG heraus und
- * verliert das PNG. Keine, wenn sich die Datei hier nicht lesen lässt oder zu groß ist; dann entscheidet x2t.
+ * Die Bilder, die in einer .docx, .xlsx oder .pptx neben einem SVG liegen, fast immer PNG. x2t gibt beim Öffnen nur das
+ * SVG heraus und verliert das Bild. Keine, wenn sich die Datei hier nicht lesen lässt oder diese Bilder zusammen größer
+ * sind als MAX_UNZIPPED_BYTES.
  */
-export const svgFallbacks = (file: Uint8Array): SvgFallback[] => {
+export const svgFallbacks = (file: Uint8Array): SvgFallbacks => {
   try {
     return readFallbacks(file);
   } catch {
-    return [];
+    return new Map();
   }
 };

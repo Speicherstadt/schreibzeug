@@ -8,7 +8,7 @@ import {
 import {
   repairComments,
   repairOdtComments,
-  type SvgFallback,
+  type SvgFallbacks,
   svgFallbacks,
   withSvgStandIns,
 } from "@schreibzeug/ooxml";
@@ -32,11 +32,12 @@ const HOLDS_FALLBACKS: readonly ConvertFormat[] = ["docx", "xlsx", "pptx"];
 export const newConverter = (): Converter => {
   const converter = createConverter(() => new Worker(converterPath(ENGINE_PATH)) as unknown as WorkerLike);
   /** Aus der geöffneten Datei; x2t gibt sie nicht heraus, und beim Speichern werden sie gebraucht. */
-  const fallbacks: SvgFallback[] = [];
+  const fallbacks: SvgFallbacks = new Map();
   return {
     ...converter,
     convert: async (bytes, from, to, media, csvDelimiter) => {
-      if (HOLDS_FALLBACKS.includes(from)) fallbacks.push(...svgFallbacks(bytes));
+      if (HOLDS_FALLBACKS.includes(from))
+        for (const [svg, picture] of svgFallbacks(bytes)) fallbacks.set(svg, picture);
       const standIns = media && HOLDS_FALLBACKS.includes(to) ? withSvgStandIns(media, fallbacks) : null;
       const converted = await converter.convert(bytes, from, to, standIns?.media ?? media, csvDelimiter);
       const restored = standIns?.restore(converted.bytes) ?? converted.bytes;

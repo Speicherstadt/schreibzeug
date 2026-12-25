@@ -7,7 +7,7 @@ export { simplifyMergeFields, simplifyMergeFieldsIn } from "./merge-fields";
 export { repairOdtComments } from "./odt-comments";
 export { blankPptx, pptx, type Slide, type SlideLayout } from "./pptx";
 export { pptxSlides, type SlideText } from "./pptx-read";
-export { type SvgFallback, svgFallbacks } from "./svg-fallbacks";
+export { type SvgFallbacks, svgFallbacks } from "./svg-fallbacks";
 export { withSvgStandIns } from "./svg-pictures";
 export { TEMPLATES, type Template, type TemplateFormat } from "./templates";
 export { boundedUnzip, isArchiveTooLarge, MAX_UNZIPPED_BYTES } from "./unzip";
