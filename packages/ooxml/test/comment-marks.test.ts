@@ -58,8 +58,9 @@ describe("prepareComments", () => {
   });
 
   it("leaves the properties of a paragraph first", () => {
-    const changed = "<w:pPr><w:pPrChange><w:pPr/></w:pPrChange></w:pPr>";
-    for (const properties of ["<w:pPr/>", '\n <w:pPr><w:jc w:val="center"/></w:pPr>', changed])
+    const centered = '<w:pPr><w:jc w:val="center"/></w:pPr>';
+    const changed = (before: string) => `<w:pPr><w:pPrChange>${before}</w:pPrChange></w:pPr>`;
+    for (const properties of ["<w:pPr/>", `\n ${centered}`, changed("<w:pPr/>"), changed(centered)])
       expect(prepared(START + p(ONE, properties) + END)).toBe(p(START + ONE + END, properties));
   });
 
@@ -75,9 +76,13 @@ describe("prepareComments", () => {
   it.each([
     ["word/document2.xml", "body"],
     ["word/header1.xml", "hdr"],
+    ["word/footer2.xml", "ftr"],
     ["word/footnotes.xml", "footnote"],
+    ["word/endnotes.xml", "endnote"],
   ])("moves them in %s", (part, root) => {
     expect(prepared(START + p(ONE) + END, part, root)).toBe(p(START + ONE + END));
+    // Danach kommt im selben Teil kein Absatz mehr.
+    expect(prepared(p(ONE) + START + END, part, root)).toBe(p(ONE + START + END));
   });
 
   it("puts an end where the text is when only an empty paragraph precedes it", () => {
@@ -104,6 +109,16 @@ describe("prepareComments", () => {
     const [start, end] = [long(START), long(END).replace('"0"', '"1"')];
     expect(prepared(p(ONE) + start + end + p(TWO))).toBe(p(ONE + end) + p(start + TWO));
     expect(prepared(p(REFERENCE + start + ONE))).toBe(p(REFERENCE + start + END + ONE));
+  });
+
+  it("leaves a file that would unpack to more than 128 MB as it is", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const parts = { "word/document.xml": strToU8(START + p(ONE) + END) };
+    const docx = zipSync({ ...parts, "word/media/a.bmp": new Uint8Array(MAX_UNZIPPED_BYTES) }, { level: 0 });
+    // Ohne toBe(docx): Den Unterschied zweier so großer Dateien auszugeben, dauerte Minuten.
+    expect(prepareComments(docx) === docx).toBe(true);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 
   it("returns what is not a .docx as it is", () => {
