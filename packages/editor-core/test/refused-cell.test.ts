@@ -28,6 +28,8 @@ const start = () => {
     workbook: {
       getActiveWs: () => ({
         getId: () => place.sheet,
+        // M1 bis M3 sind verbunden.
+        getMergedByCell: (_row, col) => (col === "M".charCodeAt(0) ? { r1: 1, c1: col } : null),
         getSelection: () => ({
           activeCell: { row: Number(place.range.slice(1)), col: place.range.charCodeAt(0) },
         }),
@@ -259,6 +261,17 @@ describe("takeBackRefusedCells", () => {
     second(REFUSED);
     expect(sheet.values()).toEqual(["alt"]);
     expect(sheet.steps).toMatchObject({ undone: ["y", "x"], redone: [] });
+  });
+
+  it("erkennt eine verbundene Zelle wieder, auch wenn die Person von unten hineingeht", () => {
+    const sheet = start();
+    const first = sheet.open("M1");
+    sheet.enter("M4");
+    const second = sheet.open("M3");
+    sheet.enter("M4");
+    first(REFUSED);
+    second(REFUSED);
+    expect(sheet.steps.undone).toEqual(["M3", "M1"]);
   });
 
   it("nimmt den Wert auch zurück, wenn die Engine die schon geschlossene Zelle noch einmal schließt", () => {
