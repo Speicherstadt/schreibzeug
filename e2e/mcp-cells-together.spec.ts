@@ -38,6 +38,8 @@ const storedFirstCell = async (page: Page, fileId: string) => {
   return texts[Number(index)]?.[0].replace(/<[^>]*>/g, "");
 };
 
+const filledWith = (letter: string) => [1, 2, 3, 4, 5].map((row) => `${letter}${row}`);
+
 /** Anna und Ben, jeder mit eigenem Konto, in derselben Tabelle; Annas Assistent bekommt die Aufträge. */
 const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo) => {
   await openOwnFolder(page, testInfo);
@@ -56,19 +58,17 @@ const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo) =>
   await ben.goto(page.url());
   await expectEditorReady(ben, collectErrors(ben));
 
-  /** Der Assistent dieser Person setzt A1 bis A5 auf dieses Zeichen und die Zeile. */
+  /** Der Assistent dieser Person setzt A1 bis A5 auf dieses Zeichen und die Zeile, A1 auch auf anderes. */
   const assistantOf = async (someone: Page) => {
     const token = await writeToken(someone.request);
-    return async (letter: string) => {
-      const values = [1, 2, 3, 4, 5].map((row) => [`${letter}${row}`]);
+    return async (letter: string, first = `${letter}1`) => {
+      const values = [first, ...filledWith(letter).slice(1)].map((value) => [value]);
       const reply = await callTool(someone.request, token, "set_cells", { id, range: "A1", values });
       return { text: reply.content[0]?.text ?? "", isError: reply.isError ?? false };
     };
   };
   return { ben, id, assistantOf };
 };
-
-const filledWith = (letter: string) => [1, 2, 3, 4, 5].map((row) => `${letter}${row}`);
 
 const typeIntoFirstCell = async (page: Page, text: string) => {
   await page.bringToFront();
@@ -105,6 +105,25 @@ test("the assistant leaves a cell alone that someone is typing into", async ({ p
   expect(await storedFirstCell(page, id)).toBe("K1");
   await save(ben);
   expect(await storedFirstCell(page, id)).toBe("K1");
+});
+
+test("cells are free again after the sheet refused what the assistant wanted to set", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, assistantOf } = await openTogether(page, browser, testInfo);
+  const annas = await assistantOf(page);
+  const answering = annas("K", "=1+");
+  await allow(page);
+  const answer = await answering;
+  expect(answer.isError, answer.text).toBe(true);
+  expect(answer.text).toContain("„=1+“ in A1");
+  expect(await column(page)).toEqual(SHOWN);
+
+  await typeIntoFirstCell(ben, "Ben schreibt");
+  await ben.keyboard.press("Enter");
+  for (const someone of [page, ben])
+    await expect.poll(() => column(someone)).toEqual(["Ben schreibt", ...SHOWN.slice(1)]);
 });
 
 test("nobody can type into the cells before the others have the assistant's values", async ({

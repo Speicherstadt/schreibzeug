@@ -328,7 +328,8 @@ approval, cells outside the sheet, a replacement that changes nothing, a placeho
 no answer about a lock, a paragraph someone else has locked, a job taken back or a tab disconnected
 before the approval, and a tab that comes back after a break.
 `e2e/mcp-cells-together.spec.ts` sets cells while someone else types in one of them, before and during the job,
-and has two assistants set the same cells at once; both editors show the same afterwards.
+and has two assistants set the same cells at once; both editors show the same afterwards. Cells are free
+again once the sheet refused a formula.
 `e2e/mcp-other-person.spec.ts` checks that a tab does not come back for someone else who has signed in.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
