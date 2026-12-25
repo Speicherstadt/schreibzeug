@@ -61,15 +61,18 @@ export const reportResolvedAnswers = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): vo
 /**
  * Schreibt auch „wieder offen“ in die Datei. Die Engine setzt dafür „Unknown“, und das lässt x2t beim
  * Speichern weg: In der Datei blieb „Accepted“ stehen, und nach dem nächsten Öffnen war die Notiz wieder
- * erledigt (#405). „None“ steht für dasselbe und kommt an (ISO 32000-1, Tabelle 171). Eine Notiz, die nie
- * einen Stand hatte, bekommt auch keinen.
+ * erledigt (#405). „None“ steht für dasselbe und kommt an (ISO 32000-1, Tabelle 171). Die Engine setzt
+ * „Unknown“ aber bei jeder Änderung an einer offenen Notiz: Eine, die nie erledigt war, bleibt deshalb ohne
+ * Stand, und einer aus einem anderen Programm, etwa „Rejected“, bleibt in der Datei stehen.
  */
 export const saveReopenedNotes = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   const note = AscPDF.CAnnotationText.prototype;
-  const { None, Unknown } = AscPDF.TEXT_ANNOT_STATE;
+  const { Accepted, Completed, None, Unknown } = AscPDF.TEXT_ANNOT_STATE;
+  const wasResolved = [Accepted, Completed, None];
   const setState = note.SetState;
   note.SetState = function (state) {
-    setState.call(this, state === Unknown && this.GetState() != null ? None : state);
+    const isReopened = state === Unknown && wasResolved.includes(this.GetState() ?? Unknown);
+    setState.call(this, isReopened ? None : state);
   };
 };
 
@@ -85,6 +88,29 @@ export const addAnswersLast = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
     prototype.AddReplyByCommentData = function (data, index) {
       const isCounted = index === undefined || this.IsUseContentAsComment();
       add.call(this, data, isCounted ? index : index + 1);
+    };
+  }
+};
+
+/**
+ * Lässt einer neuen Antwort die Kennung, mit der sie geschickt wurde. Die Engine gibt ihr sonst eine eigene
+ * aus einem Zähler, der bei jeder Person anders steht (common/editorscommon.js CIdCounter.Get_NewId,
+ * „off_…“). An der Kennung erkennt sie aber, was schon da ist (pdf/src/annotations/base.js EditCommentData):
+ * Hieß bei einer Person schon etwas anderes so, legte sie die Antwort nicht an, und in der Datei, die diese
+ * Person speicherte, fehlte sie (#405).
+ */
+export const shareAnswerIds = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
+  for (const kind of ANSWERED) {
+    const { prototype } = AscPDF[`CAnnotation${kind}`];
+    const add = prototype.AddReplyByCommentData;
+    prototype.AddReplyByCommentData = function (data, index) {
+      const id = data.m_sUserData;
+      const before = new Set(this.GetReplies());
+      add.call(this, data, index);
+      const added = this.GetReplies().find((answer) => !before.has(answer));
+      if (!id || !added) return;
+      added.Id = id;
+      data.SetUserData(id);
     };
   }
 };

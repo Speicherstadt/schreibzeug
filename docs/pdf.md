@@ -53,7 +53,9 @@ click selects the field to move it.
 
 The answers to a note are annotations of their own in the file. The engine knows a note and its answers by the
 id in `UserData`, so `src/comments.ts` hands it back with every change; without it the note would be stored again
-as an answer. Whether a note is resolved is in its `State`, on a text box, marker or shape in the `State` of its
+as an answer. The engine would number new answers on its own, differently for each person, and could then take
+an answer for one that is already there; so a new entry comes with a GUID, which the answer keeps for everyone
+(`shareAnswerIds`). Whether a note is resolved is in its `State`, on a text box, marker or shape in the `State` of its
 answers. The engine doesn't read those back and stores nothing for “reopened”; `src/pdf-notes.ts` makes up for
 both.
 

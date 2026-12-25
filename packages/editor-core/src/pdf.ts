@@ -13,7 +13,13 @@ import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
-import { addAnswersLast, reportOpenNotes, reportResolvedAnswers, saveReopenedNotes } from "./pdf-notes";
+import {
+  addAnswersLast,
+  reportOpenNotes,
+  reportResolvedAnswers,
+  saveReopenedNotes,
+  shareAnswerIds,
+} from "./pdf-notes";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
@@ -271,6 +277,13 @@ type PdfParts = Pick<
   "commands" | "signature" | "pages" | "view" | "search" | "comments" | "onContextMenu" | "typing"
 >;
 
+/** Ein neuer Eintrag eines Kommentars, mit einer Kennung, die für alle gilt (pdf-notes.ts shareAnswerIds). */
+const newEntry = (win: PdfWindow) => {
+  const data = new win.Asc.asc_CCommentDataWord(null);
+  data.asc_putUserData(win.AscCommon.CreateGUID());
+  return data;
+};
+
 /**
  * The PDF editor (pdf/api.js) on top of the shared opening flow (document.ts). It reads the PDF
  * itself, draws the page thumbnails into the host page's `thumbnails-list`, and saves by writing its
@@ -285,6 +298,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       reportResolvedAnswers(win);
       saveReopenedNotes(win);
       addAnswersLast(win);
+      shareAnswerIds(win);
     }),
   initialState: initialPdfState,
   reduce: reducePdfState,
@@ -320,7 +334,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       api,
       () => store.get().comments,
       options.user,
-      () => new win.Asc.asc_CCommentDataWord(null),
+      () => newEntry(win),
     ),
     onContextMenu: contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
       thumbnails: win.Asc.c_oAscPdfContextMenuTypes.Thumbnails,

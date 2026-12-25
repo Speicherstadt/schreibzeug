@@ -67,10 +67,18 @@ export interface PdfAnnotation {
 
 /** pdf/src/annotations/text.js: eine Notiz oder Antwort (pdf-notes.ts). */
 export interface PdfAnswer {
+  /** Woran die Engine sie erkennt (pdf/src/annotations/base.js GetId). */
+  Id: string;
   GetAscCommentData(): EngineCommentData | undefined;
   /** `TEXT_ANNOT_STATE`, undefined ohne Stand. */
   GetState(): number | undefined;
   SetState(state: number): void;
+}
+
+/** word/Editor/Comments.js `CCommentData`: ein Eintrag, wie die Engine ihn überträgt; `m_sUserData` ist die Kennung. */
+export interface PdfCommentData {
+  m_sUserData?: string;
+  SetUserData(id: string): void;
 }
 
 /** pdf/src/annotations: die Klassen mit eigenen Methoden für Kommentare; Markierungen erben von Base. */
@@ -91,7 +99,7 @@ export interface PdfAnswered {
   /** Ob ihr Text der Kommentar ist; bei Textfeld und beschrifteter Linie ist es die erste Antwort. */
   IsUseContentAsComment(): boolean;
   /** Legt aus den Kommentardaten eine Antwort an, an dieser Stelle unter den Antworten im Kommentar. */
-  AddReplyByCommentData(data: object, index?: number): void;
+  AddReplyByCommentData(data: PdfCommentData, index?: number): void;
   /** Ihr Kommentar mit allen Antworten, undefined ohne einen. */
   GetAscCommentData(): EngineCommentData | undefined;
 }
