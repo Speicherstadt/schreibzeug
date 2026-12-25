@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFStream, PDFString } from "pdf-lib";
 import {
   collectErrors,
   openAs,
@@ -132,23 +132,33 @@ test("an answer reaches the others although the engine could not load its stamps
   expect(engineErrors()).toEqual([]);
 });
 
+/**
+ * So schreibt die Engine einen Stempel beim Kopieren: ohne Aussehen, der Platz steht in OMetadata
+ * (pdf/src/annotations/base.js WriteToBinaryBase).
+ */
+const COPIED_STAMP = {
+  ...stampNamed("SB_Draft"),
+  OMetadata: PDFString.of(JSON.stringify({ isOO: true, InRect: [72, 142, 72, 82, 240, 82, 240, 142] })),
+};
+
 test("a stamp the engine could not draw is not saved as an empty one", async ({ page }, testInfo) => {
-  // So schreibt die Engine einen Stempel beim Kopieren: ohne Aussehen, der Platz steht in OMetadata
-  // (pdf/src/annotations/base.js WriteToBinaryBase). Mit einem leeren Aussehen zeichnete ihn niemand mehr.
+  // Mit einem leeren Aussehen zeichnete ihn niemand mehr, auch wenn die Liste wieder lädt.
   await page.route("**/annotations/stamps/**", (route) => route.abort());
-  const inRect = [72, 142, 72, 82, 240, 82, 240, 142];
-  const engineErrors = await openForeign(
-    page,
-    testInfo,
-    await pdfWith({
-      ...stampNamed("SB_Draft"),
-      OMetadata: PDFString.of(JSON.stringify({ isOO: true, InRect: inRect })),
-    }),
-  );
+  const engineErrors = await openForeign(page, testInfo, await pdfWith(COPIED_STAMP));
   await addNote(page);
   await save(page);
   const stamp = await annotationIn(await storedDocx(page, openFileId(page)));
   expect(stamp.has(PDFName.of("AP"))).toBe(false);
   expect(String(stamp.lookup(PDFName.of("Rect")))).toBe("[ 72 700 240 760 ]");
+  expect(engineErrors()).toEqual([]);
+});
+
+test("a stamp the engine can draw is saved with its drawing", async ({ page }, testInfo) => {
+  const engineErrors = await openForeign(page, testInfo, await pdfWith(COPIED_STAMP));
+  await addNote(page);
+  await save(page);
+  const stamp = await annotationIn(await storedDocx(page, openFileId(page)));
+  const drawing = stamp.lookupMaybe(PDFName.of("AP"), PDFDict)?.lookup(PDFName.of("N"));
+  expect(drawing instanceof PDFStream && drawing.getContentsSize()).toBeGreaterThan(0);
   expect(engineErrors()).toEqual([]);
 });
