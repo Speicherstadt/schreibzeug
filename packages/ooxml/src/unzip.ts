@@ -176,17 +176,11 @@ const beginningOf = (compressed: Uint8Array): Uint8Array => {
   return chunks[0] ?? new Uint8Array(0);
 };
 
-/** Ob der Eintrag so beginnt. */
-const startsWith = (compressed: Uint8Array, { compression }: Entry, start: Uint8Array): boolean => {
-  const beginning = compression === 8 ? beginningOf(compressed) : compressed;
-  return start.every((byte, index) => beginning[index] === byte);
-};
-
 /** Größere Einträge packt `FoundEntry.bytes` nicht aus: Es braucht den Speicher und hält die Oberfläche an. */
 const MAX_ENTRY_BYTES = 512 * 1024 * 1024;
 
-/** Ein gefundener Eintrag; `bytes` packt ihn aus. */
-export type FoundEntry = { path: string; header: Uint8Array; bytes: () => Uint8Array };
+/** Ein gefundener Eintrag, `name` wie bei `boundedUnzip`; `bytes` packt ihn aus. */
+export type FoundEntry = { name: string; path: string; header: Uint8Array; bytes: () => Uint8Array };
 
 /**
  * Der Name in UTF-8, auch wo der Packer das Kennzeichen dafür wegließ; so nennt ihn das Dokument. Was kein
@@ -203,15 +197,23 @@ const pathOf = (header: Uint8Array): string => {
 };
 
 /**
- * Die Einträge, die mit diesen Bytes beginnen, wo das Verzeichnis beginnt und die Köpfe aller anderen
+ * Die Einträge, die `isWanted` nach Name und Anfang will, wo das Verzeichnis beginnt und die Köpfe aller anderen
  * Einträge. Schnell auch bei großen Archiven, weil niemand sie dafür auspackt.
  */
-export const entriesStartingWith = (data: Uint8Array, start: Uint8Array) => {
+export const selectEntries = (
+  data: Uint8Array,
+  isWanted: (name: string, beginning: () => Uint8Array) => boolean,
+) => {
   const read = reader(data);
   const { entries, offset } = entriesOf(data, read);
-  const isFound = new Set(entries.filter((entry) => startsWith(compressedOf(read, entry), entry, start)));
+  const beginning = (entry: Entry) => {
+    const compressed = compressedOf(read, entry);
+    return entry.compression === 8 ? beginningOf(compressed) : compressed;
+  };
+  const isFound = new Set(entries.filter((entry) => isWanted(entry.name, () => beginning(entry))));
   const found = [...isFound].map(
     (entry): FoundEntry => ({
+      name: entry.name,
       path: pathOf(entry.header),
       header: entry.header,
       bytes: () => {
@@ -226,6 +228,13 @@ export const entriesStartingWith = (data: Uint8Array, start: Uint8Array) => {
     offset,
   };
 };
+
+/** Die Einträge, die mit diesen Bytes beginnen. */
+export const entriesStartingWith = (data: Uint8Array, start: Uint8Array) =>
+  selectEntries(data, (_name, beginning) => {
+    const bytes = beginning();
+    return start.every((byte, index) => bytes[index] === byte);
+  });
 
 /**
  * `unzipSync` with a budget: the entries `keep` accepts, inflated only when their declared sizes

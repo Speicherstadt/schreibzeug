@@ -7,7 +7,9 @@ import {
   type WorkerLike,
 } from "@schreibzeug/editor-core";
 import {
+  hasPlaceholder,
   isPictureLost,
+  keepPictures,
   prepareComments,
   prepareOdp,
   prepareOds,
@@ -15,6 +17,7 @@ import {
   repairComments,
   repairOdpComments,
   repairOdtComments,
+  restorePictures,
   type SvgFallbacks,
   svgFallbacks,
   withoutEmptyFirstPages,
@@ -45,8 +48,11 @@ const REPAIRS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>>
   odt: repairOdtComments,
 };
 
-/** Die Formate, in denen ein PNG neben jedem SVG liegt (@schreibzeug/ooxml svg-pictures.ts); OpenDocument geht anders. */
-const HOLDS_FALLBACKS: readonly ConvertFormat[] = ["docx", "xlsx", "pptx"];
+/**
+ * Die Formate, in denen ein PNG neben jedem SVG liegt (@schreibzeug/ooxml svg-pictures.ts) und Platzhalter für Bilder
+ * stehen, die x2t nicht lesen kann (kept-pictures.ts); OpenDocument geht anders.
+ */
+const OFFICE_FORMATS: readonly ConvertFormat[] = ["docx", "xlsx", "pptx"];
 
 /** `restore`; fehlt danach ein Bild, steht der Grund in der Sprache der Oberfläche da. */
 const restored = (restore: (file: Uint8Array) => Uint8Array, bytes: Uint8Array): Uint8Array => {
@@ -78,6 +84,8 @@ export const newConverter = (): Converter => {
   );
   /** Aus der geöffneten Datei; x2t gibt sie nicht heraus, und beim Speichern werden sie gebraucht. */
   const fallbacks: SvgFallbacks = new Map();
+  /** Die Adressen verknüpfter Bilder aus der geöffneten Datei; nur sie kommen beim Speichern zurück. */
+  const links = new Set<string>();
   const closed = new AbortController();
   const convertAny: Convert = async (bytes, from, to, media, csvDelimiter) => {
     const direct = () => converter.convert(bytes, from, to, media, csvDelimiter);
@@ -99,17 +107,22 @@ export const newConverter = (): Converter => {
       converter.terminate();
     },
     convert: async (bytes, from, to, media, csvDelimiter) => {
-      if (HOLDS_FALLBACKS.includes(from))
+      const kept = OFFICE_FORMATS.includes(from) ? keepPictures(bytes) : { file: bytes, links: [] };
+      for (const link of kept.links) links.add(link);
+      if (OFFICE_FORMATS.includes(from))
         for (const [svg, picture] of svgFallbacks(bytes)) fallbacks.set(svg, picture);
-      const standIns = media && HOLDS_FALLBACKS.includes(to) ? withSvgStandIns(media, fallbacks) : null;
+      const standIns = media && OFFICE_FORMATS.includes(to) ? withSvgStandIns(media, fallbacks) : null;
       const converted = await convertAny(
-        PREPARATIONS[from]?.(bytes) ?? bytes,
+        PREPARATIONS[from]?.(kept.file) ?? kept.file,
         from,
         to,
         standIns?.media ?? media,
         csvDelimiter,
       );
-      const whole = standIns ? restored(standIns.restore, converted.bytes) : converted.bytes;
+      const withSvgs = standIns ? restored(standIns.restore, converted.bytes) : converted.bytes;
+      const holdsPlaceholder = kept.file !== bytes || (media !== undefined && hasPlaceholder(media));
+      const whole =
+        holdsPlaceholder && OFFICE_FORMATS.includes(to) ? restorePictures(withSvgs, links) : withSvgs;
       return { ...converted, bytes: REPAIRS[to]?.(whole) ?? whole };
     },
   };

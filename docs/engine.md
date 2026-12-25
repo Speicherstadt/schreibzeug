@@ -945,6 +945,18 @@ PNG), a .pptx with an SVG and a chart or SmartArt filled with a picture, which x
 linked sound or film whose icon is an SVG, because x2t loses the link, and files with an EMF or WMF, which x2t turns
 into an SVG when opening. Whether it survives that depends on the file, so a saved copy might never open again.
 
+### Pictures the editor cannot show { #hidden-pictures }
+
+A picture that a .docx, .xlsx or .pptx holds only as an **address** (Word's “Link to File”) makes x2t wait forever: it
+wants to download it (core v9.3.2, `OOXML/Binary/Presentation/imagemanager.cpp` `WriteImage`). Nobody downloads it here
+either, because the other server would learn who opens the file, and when. Before x2t reads the file, the app points the
+reference to a placeholder, a grey box with a cross (`packages/ooxml/src/kept-pictures.ts`, called in
+`apps/web/src/editor/engine.ts`), and a notice says that some pictures cannot be shown. Behind the end of the placeholder's
+PNG stands what it replaces (`packages/ooxml/src/placeholder.ts`). x2t copies a PNG as it is, so after saving, the app
+finds it in the file, also when the picture was copied, and puts the reference back. It does so only for addresses that
+were in the opened file: a pasted picture must not bring one in, because Word would load it. So a linked picture copied
+into another document stays the grey box there, and so it does in a PDF. Not covered: OpenDocument files.
+
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
 then `AddImageUrl([url])` (`common/apiBase.js`) finds the URL there and passes it on to the editor's
@@ -1503,6 +1515,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/word-picture.spec.ts`, `e2e/word-picture-input.spec.ts` | typing next to a selected picture, input methods and pasting there |
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/bmp-pictures.spec.ts` | BMP in all three editors: inserted, saved and opened in full size, refused if incomplete or too large; a format x2t does not know is refused |
+| `e2e/linked-pictures.spec.ts` | pictures that are only an address: the file opens, nobody asks for the address, and it is still there after saving, copying and opening again |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
 | `e2e/fallback-fonts.spec.ts` | that a space makes no editor ask for Korean fonts (in a spreadsheet: in a text box), that Korean text gets its own, and that a space beside it keeps its width |

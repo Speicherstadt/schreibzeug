@@ -1101,6 +1101,7 @@
   "bitmaps_unreadable": "Ein BMP-Bild ist unvollständig oder zu groß für den Browser. Speichere es als PNG.",
   "use_missing_images_disconnected": "Nichts eingefügt: Die Verbindung ist unterbrochen. Füge es noch einmal ein, wenn sie wieder steht.",
   "use_missing_images_foreign": "Bilder von fremden Adressen wurden nicht übernommen. Speichere das Bild und nimm „Einfügen → Bild …“.",
+  "use_missing_images_hidden": "Manche Bilder lassen sich hier nicht anzeigen. Sie bleiben in der Datei, auch wenn du speicherst.",
   "use_missing_images_read_only": "Hier lässt sich nichts einfügen: Das Dokument ist nur zum Ansehen offen.",
   "use_missing_images_unreadable": "Das Bild ließ sich im anderen Dokument nicht mehr lesen. Öffne es und kopiere noch einmal.",
   "use_links_not_here": "Hier kann kein Link eingefügt werden.",

@@ -1101,6 +1101,7 @@
   "bitmaps_unreadable": "A BMP image is incomplete or too large for the browser. Save it as a PNG.",
   "use_missing_images_disconnected": "Nothing was pasted: the connection is lost. Paste it again once it is back.",
   "use_missing_images_foreign": "Images from other addresses were left out. Save the image and use “Insert → Image…”.",
+  "use_missing_images_hidden": "Some images can't be shown here. They stay in the file, also when you save.",
   "use_missing_images_read_only": "You can't paste here: the document is open for viewing only.",
   "use_missing_images_unreadable": "The image could no longer be read from the other document. Open it and copy again.",
   "use_links_not_here": "A link can't be inserted here.",
