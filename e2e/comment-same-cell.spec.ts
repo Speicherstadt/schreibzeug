@@ -71,3 +71,34 @@ test("two comments on different cells at the same moment stay two", async ({
   await Promise.all([send(anna), send(ben)]);
   await expectForAll(anna, ben, anna, 2, ["Von Anna", "Von Ben"]);
 });
+
+/** Hält Antworten des Relays auf Sperranfragen dieser Seite `delay` ms zurück, ohne Angabe für immer. */
+const holdLocks = (page: Page, delay?: number) =>
+  page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      if (!message.toString().includes('"getLock"')) socket.send(message);
+      else if (delay !== undefined) setTimeout(() => socket.send(message), delay);
+    });
+  });
+
+for (const [name, delay] of [
+  ["never", undefined],
+  ["late", 3_000],
+] as const)
+  test(`a comment is there at once and only once when the relay answers its lock ${name}`, async ({
+    page: anna,
+    browser,
+  }, testInfo) => {
+    await holdLocks(anna, delay);
+    const { ben } = await openTogether(anna, browser, testInfo);
+    await write(anna, "B2", "Von Anna");
+    await send(anna);
+    await expect(texts(anna)).toHaveText(["Von Anna"], { timeout: 2_000 });
+    // Noch einmal auf derselben Zelle: Dort steht schon einer.
+    await write(anna, "B2", "Noch einmal");
+    await send(anna);
+    await anna.waitForTimeout(delay ?? 0);
+    await ben.getByRole("button", { name: "Kommentare", exact: true }).click();
+    await expectForAll(anna, ben, anna, 1, ["Von Anna"]);
+  });
