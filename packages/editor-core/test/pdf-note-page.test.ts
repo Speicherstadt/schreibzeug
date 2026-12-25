@@ -44,6 +44,16 @@ describe("the page of a new note", () => {
     expect(added).toEqual([2]);
   });
 
+  it("is still the one under the right click when another goes while the menu is open", () => {
+    const { viewer, notePage, added, add } = setup();
+    const clicked = notePage.at({ x: 0, y: 0 });
+    viewer.pagesInfo.pages.splice(0, 1);
+    viewer.currentPage = 0;
+    notePage.choose(clicked);
+    add();
+    expect(added).toEqual([1]);
+  });
+
   it("stays the same page when another goes, and is the one read when it is gone itself", () => {
     const { viewer, notePage, added, add } = setup();
     notePage.choose();
