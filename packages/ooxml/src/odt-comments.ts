@@ -26,7 +26,6 @@ const EMPTY_TEXT = /<(text:(?:p|h|span))((?: [^<>]*[^/<>])?)\/>/g;
 type Mark = { name: string; xml: string; at: number; isEnd: boolean };
 type Area = {
   xml: string;
-  kind: string;
   isUsed: boolean;
   /** Die Kopf- oder Fußzeile ohne Kommentare und wo jedes Tag und jeder Text darin und im Umriss anfängt. */
   bare: string;
@@ -68,7 +67,7 @@ const areWhole = (styles: string): boolean => {
   );
 };
 
-const areaOf = (xml: string, kind: string, isUsed: boolean): Area => {
+const areaOf = (xml: string, isUsed: boolean): Area => {
   const all = xml.replace(EMPTY_TEXT, "<$1$2></$1>").match(PIECE) ?? [];
   const outlines = all.map((piece) =>
     piece.startsWith("<office:annotation") ? "" : piece.replace(/^(<\/?[^\s/>]*)[^>]*/, "$1"),
@@ -89,7 +88,7 @@ const areaOf = (xml: string, kind: string, isUsed: boolean): Area => {
   );
   pieces.push(end);
   const bare = all.filter((_, at) => outlines[at]).join("");
-  return { xml, kind, isUsed, bare, pieces, outline: outlines.join(""), marks };
+  return { xml, isUsed, bare, pieces, outline: outlines.join(""), marks };
 };
 
 /** Wie weit `a` und `b` von vorn gleich sind; bis `from` sind sie es. */
@@ -118,16 +117,17 @@ const movesBetween = (areas: Area[]): Move[] => {
     used.flatMap((area) => area.marks.filter(({ isEnd }) => isEnd).map(({ name }) => ({ name, area }))),
     ({ name }) => name,
   );
-  const twins = groupBy(used, ({ kind, outline }) => kind + outline);
+  const twins = groupBy(used, ({ outline }) => outline);
   const starts = areas.flatMap((from) =>
     from.marks.filter(({ isEnd }) => !isEnd).map((start) => ({ from, start })),
   );
   const sameName = groupBy(starts, ({ start }) => start.name);
-  // Haben Abschnitte dieselbe Kopfzeile, gehört der Kommentar zu dem, bei dem noch keiner steht.
+  // Haben Abschnitte dieselbe Kopfzeile, gehört der Kommentar zum letzten, bei dem noch keiner steht: Die
+  // erste Seitenvorlage („Standard“) ist bei x2t die des letzten Abschnitts.
   const twinOf = new Map(
     areas.map((area) => {
-      const same = twins.get(area.kind + area.outline) ?? [];
-      return [area, same.find(({ marks }) => marks.every(({ isEnd }) => isEnd)) ?? same[0]];
+      const same = twins.get(area.outline) ?? [];
+      return [area, same.findLast(({ marks }) => marks.every(({ isEnd }) => isEnd)) ?? same.at(-1)];
     }),
   );
   const ended = new Map(
@@ -205,7 +205,7 @@ const repairStyles = (styles: string, content: string): string => {
   const areas: Area[] = [];
   found.reduce((isUsed, [xml, kind]) => {
     if (!kind) return used.has(nameOf(xml, "style:name"));
-    areas.push(areaOf(xml, kind, isUsed));
+    areas.push(areaOf(xml, isUsed));
     return isUsed;
   }, false);
   const moves = movesBetween(areas);
