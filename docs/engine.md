@@ -365,6 +365,11 @@ style, and LibreOffice fails on it; in notes it opens.
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
 
+To find the width of a space, the engine measures two East Asian characters (`word/Editor/Paragraph/TextShaper.js`
+`getEastAsiaEnWidth`) and, if the font lacks them, notes two Korean fonts to load, 18 MB. They came with the next
+missing font, in a PDF form with the first space. `src/fallback-fonts.ts` measures without noting a font; Korean text
+still gets its own.
+
 `asc_onDocumentModifiedChanged` carries no value (`word/api.js` `SetDocumentModified` sends it
 without one); like web-apps (`documenteditor/mobile` `Main.jsx`), `editor-core` reads
 `isDocumentModified()` when it arrives.
@@ -1128,6 +1133,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/word-picture.spec.ts` | typing next to a selected picture |
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
+| `e2e/fallback-fonts.spec.ts` | which fonts the text, presentation and PDF editors load for a space and for Korean text |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
