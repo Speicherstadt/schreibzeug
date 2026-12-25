@@ -362,8 +362,8 @@ anyone noticing, it can last for minutes. So after 10 seconds the editor lets te
 the other person's change still arrives later, the engine applies it as usual. Until then the paragraph takes only
 what stays inside it: Backspace at its start and Delete at its end do nothing, and text does not replace a selection
 but is added; otherwise the copies could differ once the other person's change is there. Keys that need the relay's
-lock, such as Enter in the middle of the paragraph, are left out as well: for the relay, it still belongs to the other
-person.
+lock, such as Enter in the middle of the paragraph, are left out as well, without asking the relay: it may already have
+the lock back while the other person's change has not been applied here, and the paragraph would be split twice.
 
 If two people ask for the same paragraph at once, only the first gets it, and the other's engine takes the key back.
 The key is then pressed again as soon as the paragraph is free, before anything typed after it, at most ten times;

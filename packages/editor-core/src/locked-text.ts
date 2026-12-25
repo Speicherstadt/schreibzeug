@@ -127,6 +127,20 @@ const documentOf = (api: LockedTextApi) =>
 /** Fremde Sperren, die in dieser Kopie nicht mehr aufhalten, was am Cursor in einem Absatz bleibt. */
 const freed = new WeakSet<Lock>();
 
+/** Wonach die Engine wegen einer freigegebenen Sperre fragt, je Dokument. */
+const freedIds = new WeakMap<LogicDocument, Set<string>>();
+
+/**
+ * Ob eine Änderung, die eine Sperre braucht, in einem hier freigegebenen Absatz ausfallen muss. Das Relay sagt nicht
+ * immer ab: Hat die andere Person schon gespeichert, ist die Sperre dort frei, während ihre Änderung hier noch
+ * nicht übernommen ist. Enter teilte den Absatz dann ein zweites Mal, und der Text dahinter stünde doppelt da.
+ */
+export const isOnlyFreedHere = (api: LockedTextApi, ids: unknown): boolean => {
+  const text = documentOf(api);
+  const here = text && freedIds.get(text);
+  return Boolean(here && Array.isArray(ids) && ids.some((id) => here.has(id)));
+};
+
 /** Die fremden Sperren, wegen denen die Engine die Eingabe jetzt verwürfe. */
 const locksAgainst = (api: LockedTextApi, input: Input): Lock[] => {
   const text = documentOf(api);
@@ -161,13 +175,22 @@ export const hasWaitedFor = (api: LockedTextApi, input: Input): boolean =>
  */
 const freeLock = (text: LogicDocument, lock: Lock): void => {
   const { Check: check, Set_Type: setType } = lock;
+  const all = freedIds.get(text) ?? new Set<string>();
+  const own = new Set<string>();
+  freedIds.set(text, all);
   freed.add(lock);
   lock.Check = (id) => {
-    if (text.IsSelectionUse?.()) check?.call(lock, id);
-    else text.CollaborativeEditing?.Add_CheckLock(id);
+    if (text.IsSelectionUse?.()) {
+      check?.call(lock, id);
+      return;
+    }
+    own.add(id);
+    all.add(id);
+    text.CollaborativeEditing?.Add_CheckLock(id);
   };
   lock.Set_Type = (...change) => {
     freed.delete(lock);
+    for (const id of own) all.delete(id);
     Object.assign(lock, { Check: check, Set_Type: setType });
     lock.Set_Type(...change);
   };

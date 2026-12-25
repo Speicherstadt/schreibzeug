@@ -34,6 +34,7 @@ import {
   freeText,
   hasWaitedFor,
   type Input,
+  isOnlyFreedHere,
   isTextLocked,
   type LockedTextApi,
   watchLockedText,
@@ -269,6 +270,7 @@ const createQueue = (
   const isWaiting = followRelayLock(api, win.AscCommon.CollaborativeEditing, flush, {
     ...refused,
     history: () => win.AscCommon.History,
+    isRefused: (ids) => isOnlyFreedHere(api, ids),
   });
   const isBlocked = () => api.isLongAction() || isWaiting();
   // Beides meldet die Engine, bevor es gilt (common/apiBase.js sync_StartAction, sync_EndAction).

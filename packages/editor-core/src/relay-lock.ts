@@ -23,7 +23,12 @@ type Refusals = {
   history: () => StepHistory | undefined;
   /** `isUndone`: ob die Engine den Schritt zurückgenommen hat. */
   onRefuse: (asked: KeyboardEvent, isUndone: () => boolean) => void;
+  /** Ob die Absage schon feststeht, weil die Stelle nur in dieser Kopie frei ist (locked-text.ts). */
+  isRefused?: (ids: unknown) => boolean;
 };
+
+/** So sagt die Engine selbst ab, was sie als gesperrt kennt: nie sofort (common/docscoapi.js askLock). */
+const REFUSE_MS = 100;
 
 /**
  * So sagt das Relay ab (apps/server collab/locks.ts) oder die Engine selbst, wenn sie den Absatz schon als
@@ -84,7 +89,7 @@ export const followRelayLock = (
   api: RelayApi,
   lock: GlobalLock | undefined,
   onRelease: () => void,
-  { asking, history, onRefuse }: Refusals,
+  { asking, history, onRefuse, isRefused }: Refusals,
 ): (() => boolean) => {
   if (!lock) return () => false;
   const state = { asking: false, waiting: false };
@@ -97,7 +102,7 @@ export const followRelayLock = (
     queueMicrotask(() => {
       state.asking = false;
     });
-    askLock.call(this, ids, (...result) => {
+    const onAnswer: Answer = (...result) => {
       state.waiting = false;
       // Die Tabelle sperrt nicht und fragt, bevor sie etwas ändert: Dort ist nichts zurückzunehmen.
       const wasLocked = lock.Get_GlobalLock();
@@ -105,7 +110,9 @@ export const followRelayLock = (
       answer?.(...result);
       if (asked && wasLocked && isRefusal(result[0])) onRefuse(asked, isUndone);
       queueMicrotask(onRelease);
-    });
+    };
+    if (isRefused?.(ids)) setTimeout(() => onAnswer({ error: "freed-lock" }), REFUSE_MS);
+    else askLock.call(this, ids, onAnswer);
   };
   const setLock = lock.Set_GlobalLock;
   lock.Set_GlobalLock = function (isLocked) {
