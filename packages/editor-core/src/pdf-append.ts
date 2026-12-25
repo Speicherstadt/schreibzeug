@@ -14,6 +14,9 @@ import type { PdfDocument, PdfEngineApi, PdfWindow } from "./pdf-types";
 /** pdf/src/document.js `AscLockTypeElemPDF.Document` */
 const WHOLE_DOCUMENT = 3;
 
+/** common/commonDefines.js `c_oAscLockTypes`: kLockTypeNone */
+export const NOT_LOCKED = 1;
+
 /** Was mit einem PDF geschieht, das nicht gleich angehängt wird. */
 export type AppendNotices = {
   /** Es wartet noch; danach wird es angehängt oder `onEnded` gerufen. */
@@ -47,12 +50,22 @@ export type LockCheck = {
   OnEnd_CheckLock(ignoreInFastMode: false, answer: (isRefused: boolean) => void): boolean;
 };
 
-/** Fragt nach der Sperre fürs Anhängen; bis zur Antwort nimmt die Engine nichts an. */
+/** common/docscoapi.js: was die Engine von den Sperren beim Relay weiß; `_CoAuthoringApi` spricht mit ihm. */
+export type KnownLocks = { CoAuthoringApi: { _CoAuthoringApi?: { _locks: Record<string, unknown> } } };
+
+/**
+ * Fragt nach der Sperre fürs Anhängen; bis zur Antwort nimmt die Engine nichts an.
+ *
+ * Kommt die Antwort nicht in zehn Sekunden, gibt die Engine auf, merkt sich die Frage aber weiter und sagt danach
+ * jedes Mal selbst ab, ohne das Relay zu fragen (common/docscoapi.js askLock, `state` 1; nach einer späten Zusage
+ * `state` 2). Hält nach ihrem eigenen Stand niemand die Sperre, gilt der Vermerk nicht mehr.
+ */
 export const askForMergeLock = (
-  { CollaborativeEditing: together, locks }: PdfDocument,
+  { Api, CollaborativeEditing: together, locks }: PdfDocument,
   answer: (isRefused: boolean) => void,
 ): void => {
   const id = locks.merge.GetId();
+  if (locks.merge.Lock.Get_Type() === NOT_LOCKED) delete Api.CoAuthoringApi._CoAuthoringApi?._locks[id];
   together.OnStart_CheckLock();
   locks.merge.Lock.Check({ type: WHOLE_DOCUMENT, objId: id, guid: id });
   together.OnEnd_CheckLock(false, answer);

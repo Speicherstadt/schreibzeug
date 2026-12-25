@@ -32,7 +32,8 @@ const fakeApi = (answers: Record<string, unknown> = {}) => {
 
 /** Nobody else is appending: the engine answers at once (word/Editor/CollaborativeEditing.js OnEnd_CheckLock). */
 const freeToAppend = {
-  locks: { merge: { GetId: () => "12", Lock: { Check: () => {} } } },
+  Api: { CoAuthoringApi: {} },
+  locks: { merge: { GetId: () => "12", Lock: { Check: () => {}, Get_Type: () => 1 } } },
   CollaborativeEditing: {
     Get_GlobalLock: () => false,
     Have_OtherChanges: () => false,

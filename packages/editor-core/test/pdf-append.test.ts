@@ -8,9 +8,17 @@ const fakeEngine = () => {
   const asked: unknown[] = [];
   const answers: ((isRefused: boolean) => void)[] = [];
   const checked: unknown[] = [];
+  const known: Record<string, unknown> = {};
   const doc = {
+    Api: { CoAuthoringApi: { _CoAuthoringApi: { _locks: known } } },
     locks: {
-      merge: { GetId: () => "12", Lock: { Check: (block: unknown) => checked.push(block) } },
+      merge: {
+        GetId: () => "12",
+        Lock: {
+          Check: (block: unknown) => checked.push(block),
+          Get_Type: () => (state.isTheirs ? 3 : 1),
+        },
+      },
     },
     CollaborativeEditing: {
       Get_GlobalLock: () => state.isLocked,
@@ -34,7 +42,7 @@ const fakeEngine = () => {
     window as unknown as PdfWindow,
     { getPDFDoc: () => doc, getViewMode: () => state.isEnded } as unknown as PdfEngineApi,
   );
-  return { state, asked, answers, queue };
+  return { state, asked, answers, queue, known };
 };
 
 describe("createAppendQueue", () => {
@@ -79,6 +87,18 @@ describe("createAppendQueue", () => {
     vi.advanceTimersByTime(40);
     answers[1]?.(false);
     expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("forgets a question the relay did not answer in time, but not who holds the lock", () => {
+    const { state, answers, queue, known } = fakeEngine();
+    known[12] = { state: 1 };
+    queue(() => {});
+    expect(known).toEqual({});
+    known[12] = { state: 3 };
+    state.isTheirs = true;
+    answers[0]?.(true);
+    vi.advanceTimersByTime(500);
+    expect(known).toEqual({ 12: { state: 3 } });
   });
 
   it("does not append while pages that came before the answer are not played in", () => {

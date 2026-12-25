@@ -612,7 +612,9 @@ The same would happen to unsent steps when two people append a PDF at the same m
 (`packages/editor-core/src/pdf-append.ts`). The engine has a lock for it (`locks.merge` in pdf/src/document.js), but asks for it
 only when pages are pasted, and only afterwards: if the relay refuses, it takes the pages back without a word. Schreibzeug
 asks first, and while someone else holds the lock or their pages are not played in yet, it asks again every 40 ms. On a fast
-connection that takes well under a second; after two seconds a notice says that the PDF still waits. The engine gives the lock
+connection that takes well under a second; after two seconds a notice says that the PDF still waits. If the relay does not
+answer within ten seconds, the engine would refuse the lock itself from then on (`common/docscoapi.js` `askLock`), so
+Schreibzeug clears that question before it asks again (`askForMergeLock`). The engine gives the lock
 back with its next save, the relay when the connection of its holder breaks. Without a connection the PDF waits until it is
 back; if the engine is not let back in ([Losing the connection](collaboration.md#losing-the-connection)), a notice
 says that it was not appended. If the connection breaks between the answer and the save, both can still hold unsent pages, and
@@ -622,7 +624,7 @@ Undoing an appended PDF while others edit takes out its pages, and the PDF behin
 appended (`packages/editor-core/src/pdf-undo-append.ts`). The engine always takes out the last one, whoever appended it
 (pdf/src/history/documentChanges.js, `Undo` of `CChangesPDFDocumentEndMergePages`): the other person's page stayed on
 the screen, but was missing in the saved file. So undo asks for the same lock first. If it is refused, if someone appended a PDF
-later, or if someone else deleted one of the pages, only the pages go. Their content then stays in the saved
+later, if the engine gave two files the same name (`private_GetNextMergeName`), or if someone else deleted one of the pages, only the pages go. Their content then stays in the saved
 file, unseen, as after deleting a page.
 
 ## Tests { #tests }

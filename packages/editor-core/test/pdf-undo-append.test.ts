@@ -34,6 +34,7 @@ const engine = (
     },
   };
   const doc = {
+    Api: { CoAuthoringApi: {} },
     History: { Can_Undo: () => hasOwnSteps },
     LocalHistory: { Can_Undo: () => false },
     mergedPagesData: files.map((mergeName) => ({ mergeName })),
