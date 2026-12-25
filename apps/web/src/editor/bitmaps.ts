@@ -23,6 +23,9 @@ export const insertable = async (bytes: Uint8Array): Promise<Uint8Array> => {
   });
 };
 
+/** Lässt den Browser zeichnen und auf Klicks antworten, bevor es weitergeht. */
+const letPageAnswer = () => new Promise<void>((resolve) => setTimeout(resolve));
+
 type Convert<T> = (bytes: Uint8Array, media: MediaFiles) => Promise<T>;
 
 /** Gibt x2t das Dokument und seine Bilder ohne BMP, wenn der Konverter dann noch gebraucht wird. */
@@ -42,6 +45,9 @@ const convertWithPng = async <T>(
     } catch (error) {
       unreadable.push(error);
       return null;
+    } finally {
+      // Auspacken und Prüfen laufen am Stück, je Bild bis zu einigen Sekunden.
+      await letPageAnswer();
     }
   };
   const pictures: MediaFiles = {};
