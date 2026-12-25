@@ -191,6 +191,32 @@ for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]
   });
 }
 
+for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
+  test(`a document that finishes loading in a background tab has the focus on coming back (${name})`, async ({
+    page,
+    context,
+  }, testInfo) => {
+    await signInAtKontext(page, emailFor(testInfo.title));
+    await page.goto(`${E2E_KONTEXT_URL}/host`);
+    const frame = page.frameLocator("iframe[title=Dokumente]");
+    await frame.getByTestId("upload-input").setInputFiles(join(import.meta.dirname, "../test-files", name));
+    const arrive = await hold(page, "**/sdkjs/*/sdk-all.js*");
+    await frame.getByRole("link", { name, exact: true }).click();
+    const status = frame.getByTestId("editor-status");
+    await expect(status).toHaveAttribute("data-status", "loading");
+    // Playwright lässt sonst jede Seite glauben, sie sei vorn.
+    const devtools = await context.newCDPSession(page);
+    await devtools.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+    const other = await context.newPage();
+    await other.bringToFront();
+    await arrive();
+    await expect(status).toHaveAttribute("data-status", "ready", { timeout: 90_000 });
+    await other.waitForTimeout(1_000);
+    await page.bringToFront();
+    await expect(frame.getByTestId("engine-frame")).toBeFocused();
+  });
+}
+
 test("shows the sign-in page in the frame when nobody is signed in at Kontext", async ({ page }) => {
   await page.goto(`${E2E_KONTEXT_URL}/host`);
   const frame = page.frameLocator("iframe[title=Dokumente]");

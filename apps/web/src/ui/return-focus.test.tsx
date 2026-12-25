@@ -134,6 +134,38 @@ describe("useReturnFocus", () => {
     expect(focusDocument).toHaveBeenCalledTimes(1);
   });
 
+  it("goes into the document on coming back, when it was loaded while the person was elsewhere", async () => {
+    const focusDocument = vi.fn();
+    const parent = vi.spyOn(window, "parent", "get").mockReturnValue({} as Window);
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    await show(false, null);
+    await show(false, focusDocument);
+    expect(focusDocument).not.toHaveBeenCalled();
+    hasFocus.mockReturnValue(true);
+    window.dispatchEvent(new Event("focus"));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+    expect(focusDocument).toHaveBeenCalledTimes(1);
+    // Nur beim ersten Mal, danach gilt, wohin die Person geht.
+    window.dispatchEvent(new Event("focus"));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+    expect(focusDocument).toHaveBeenCalledTimes(1);
+    parent.mockRestore();
+  });
+
+  it("leaves the focus on what the person came back to", async () => {
+    const focusDocument = vi.fn();
+    vi.spyOn(window, "parent", "get").mockReturnValue({} as Window);
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    await show(false, focusDocument);
+    hasFocus.mockReturnValue(true);
+    // Der Browser meldet das Fenster vor dem Element.
+    window.dispatchEvent(new Event("focus"));
+    opener.focus();
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+    expect(document.activeElement).toBe(opener);
+    expect(focusDocument).not.toHaveBeenCalled();
+  });
+
   it("leaves a loaded document alone without a dialog, with the focus elsewhere and on a touch screen", async () => {
     const focusDocument = vi.fn();
     await show(false, null);
