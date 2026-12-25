@@ -36,10 +36,10 @@ const sameKey = (key: forge.pki.rsa.PrivateKey, certificate: forge.pki.Certifica
 const WRONG_PASSWORD = /mac|password|decrypt/i;
 
 /**
- * Was node-forge erst an entschlüsseltem Inhalt beanstandet. Ein falsches Passwort trifft manchmal zufällig eine
- * gültige Auffüllung; was dann herauskommt, ist schon kein ASN.1 und scheitert mit anderen Meldungen.
+ * So beanstandet node-forge ASN.1, das es lesen, aber nicht verwenden kann. Ein falsches Passwort trifft manchmal
+ * zufällig eine gültige Auffüllung; was dann herauskommt, ist meist kein ASN.1 und scheitert mit anderen Meldungen.
  */
-const DECRYPTED = /^(Unsupported|Cannot read) /;
+const READABLE = /^(Unsupported|Cannot read) /;
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -62,7 +62,7 @@ const decrypt = (pfx: Asn1, password: string): forge.pkcs12.Pkcs12Pfx => {
     try {
       return forge.pkcs12.pkcs12FromAsn1(withoutMac(pfx), toBinary(new TextEncoder().encode(password)));
     } catch (second) {
-      throw DECRYPTED.test(messageOf(second)) ? second : first;
+      throw READABLE.test(messageOf(second)) ? second : first;
     }
   }
 };
