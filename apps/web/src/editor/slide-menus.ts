@@ -11,6 +11,7 @@ import { keys } from "../lib/keys";
 import { m } from "../paraglide/messages";
 import type { MenuItem } from "../ui/menu";
 import type { Menu } from "../ui/menu-bar";
+import { choiceOf } from "../ui/menu-choice";
 import { clipboardItems, searchItems, zoomGroups } from "./common-menus";
 import { designMenus, notesItem, shapeItems } from "./slide-design-menus";
 import { spellCheckItem, suggestionGroups } from "./spelling-menus";
@@ -177,7 +178,7 @@ export const slideMenus = (context: SlideMenuContext): Menu[] => {
             onSelect: run((c) => c.toggleBaseline("subscript")),
           },
         ],
-        [
+        choiceOf(m.common_menus_alignment(), [
           {
             label: m.slide_menus_align_left(),
             checked: text.align === "left",
@@ -202,8 +203,8 @@ export const slideMenus = (context: SlideMenuContext): Menu[] => {
             disabled: off,
             onSelect: run((c) => c.setAlign("justify")),
           },
-        ],
-        [
+        ]),
+        choiceOf(m.common_menus_list(), [
           {
             label: m.slide_menus_bullets(),
             checked: state.list === "bullet",
@@ -216,7 +217,7 @@ export const slideMenus = (context: SlideMenuContext): Menu[] => {
             disabled: off,
             onSelect: run((c) => c.toggleList("number")),
           },
-        ],
+        ]),
         [
           {
             label: m.slide_menus_clear_formatting(),

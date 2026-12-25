@@ -4,118 +4,230 @@ import { withParts } from "./repack";
 /*
  * x2t schreibt die Kopf- und Fußzeile einer .odt in mehrere Seitenvorlagen, einen Kommentar darin aber nur
  * beim ersten Mal ganz; in den anderen steht bloß sein Ende, falls er eins hat. Mit einem solchen Ende öffnet
- * LibreOffice (24.2 geprüft) die ganze Datei nicht (#476). Der Text benutzt oft gerade eine der anderen: Dort muss der Kommentar stehen, sonst sieht
- * man ihn nicht, und beim nächsten Umwandeln geht seine Stelle verloren.
+ * LibreOffice (24.2 geprüft) die ganze Datei nicht (#476). Der Text benutzt oft gerade eine der anderen: Dort
+ * muss der Kommentar stehen, sonst sieht man ihn nicht, und beim nächsten Umwandeln geht seine Stelle verloren.
+ *
+ * Verglichen wird je Kopf- oder Fußzeile: In derselben Seitenvorlage kann die eine gleich und die andere
+ * verschieden sein. Jede wird nur einmal zerlegt, denn das läuft beim Speichern im Hauptthread der Seite.
  */
 
 const STYLES = "styles.xml";
 const CONTENT = "content.xml";
-/** Eine Seitenvorlage mit Inhalt; eine ohne (`<style:master-page …/>`) hat keine Kommentare. */
-const PAGE_STYLE = /<style:master-page [^>]*[^/]>[\s\S]*?<\/style:master-page>/g;
-/** Ein Kommentar mit seinem Text, dort wo er anfängt. */
-const START = /<office:annotation [^>]*office:name="([^"]*)"[\s\S]*?<\/office:annotation>/g;
-const END = /<office:annotation-end [^>]*office:name="([^"]*)"[^>]*\/>/g;
+/** Der Anfang einer Seitenvorlage oder eine ganze Kopf- oder Fußzeile. */
+const PAGE_STYLE_OR_AREA =
+  /<style:master-page [^<>]*>|<(style:(?:header|footer)(?:-left|-first)?)(?: [^<>]*[^/<>])?>[\s\S]*?<\/\1>/g;
 /** Kommentare am Stück, sonst jedes Tag und jeden Text einzeln. */
-const PIECE = /<office:annotation[ >][\s\S]*?<\/office:annotation>|<[^>]*>|[^<]+/g;
+const PIECE = /<office:annotation[ >][\s\S]*?<\/office:annotation>|<[^<>]*>|[^<]+|</g;
+const ANNOTATION_TAG = /<\/?office:annotation(?:[ /][^<>]*)?>/g;
+/** Bleibt von einem Absatz oder Textstück nichts als der Kommentar, schreibt x2t es ohne ihn als ein Tag. */
+const EMPTY_TEXT = /<(text:(?:p|h|span))((?: [^<>]*[^/<>])?)\/>/g;
+
+/** Anfang (der ganze Kommentar) oder Ende; `at` ist seine Stelle im Umriss. */
+type Mark = { name: string; xml: string; at: number; isEnd: boolean };
+type Area = {
+  xml: string;
+  isUsed: boolean;
+  /** Die Kopf- oder Fußzeile ohne Kommentare und wo jedes Tag und jeder Text darin und im Umriss anfängt. */
+  bare: string;
+  pieces: { inBare: number; inOutline: number }[];
+  /** Aufbau und Text ohne Kommentare und Stile; deren Namen sind in jeder Seitenvorlage andere. */
+  outline: string;
+  marks: Mark[];
+};
+type Move = { from: Area; to: Area; start: Mark };
+
+const nameOf = (tag: string, attribute: "office:name" | "style:name" | "style:next-style-name"): string =>
+  new RegExp(` ${attribute}="([^"]*)"`).exec(/^<[^<>]*>/.exec(tag)?.[0] ?? "")?.[1] ?? "";
 
 /** Die Namen der Seitenvorlagen, die der Text benutzt, auch die, die auf eine benutzte folgen. */
-const usedPageStyles = (content: string, styles: string): Set<string | undefined> => {
+const usedPageStyles = (content: string, styles: string): Set<string> => {
   const nextOf = new Map(
-    [...styles.matchAll(/<style:master-page [^>]*>/g)].map(([tag]) => [
-      / style:name="([^"]*)"/.exec(tag)?.[1],
-      / style:next-style-name="([^"]*)"/.exec(tag)?.[1],
+    [...styles.matchAll(/<style:master-page [^<>]*>/g)].map(([tag]) => [
+      nameOf(tag, "style:name"),
+      nameOf(tag, "style:next-style-name"),
     ]),
   );
-  const withNext = (used: Set<string | undefined>): Set<string | undefined> => {
-    const more = new Set([...used, ...[...used].map((name) => nextOf.get(name))]);
-    return more.size === used.size ? used : withNext(more);
-  };
-  return withNext(
-    new Set([...content.matchAll(/style:master-page-name="([^"]+)"/g)].map(([, name]) => name)),
+  const used = new Set(
+    [...content.matchAll(/style:master-page-name="([^"]+)"/g)].map(([, name = ""]) => name),
+  );
+  // Die Schleife läuft auch über das, was sie selbst hinzufügt.
+  for (const name of used) {
+    const next = nextOf.get(name);
+    if (next) used.add(next);
+  }
+  return used;
+};
+
+/** Ob jeder Kommentar Inhalt hat und keiner in einem anderen steht; sonst sind sie nicht zu verschieben. */
+const areWhole = (styles: string): boolean => {
+  const tags = styles.match(ANNOTATION_TAG) ?? [];
+  return (
+    tags.length % 2 === 0 &&
+    tags.every((tag, at) => !tag.endsWith("/>") && tag.startsWith("</") === (at % 2 === 1))
   );
 };
 
-/** Aufbau und Text ohne Kommentare; die Namen der Stile sind in jeder Seitenvorlage andere. */
-const outlineOf = (xml: string): string =>
-  xml.replace(PIECE, (piece) =>
+const areaOf = (xml: string, isUsed: boolean): Area => {
+  const all = xml.replace(EMPTY_TEXT, "<$1$2></$1>").match(PIECE) ?? [];
+  const outlines = all.map((piece) =>
     piece.startsWith("<office:annotation") ? "" : piece.replace(/^(<\/?[^\s/>]*)[^>]*/, "$1"),
   );
-
-/** Wo in `to` steht, was in `from` an `index` steht; null, wenn die beiden bis dahin verschieden sind. */
-const samePlace = (from: string, index: number, to: string): number | null => {
-  const before = outlineOf(from.slice(0, index));
-  if (!outlineOf(to).startsWith(before)) return null;
-  const pieces = to.match(PIECE) ?? [];
-  const place = pieces.reduce(
-    ({ at, left }, piece) => {
-      if (left === 0) return { at, left };
-      const length = outlineOf(piece).length;
-      return length > left ? { at: at + left, left: 0 } : { at: at + piece.length, left: left - length };
+  const [pieces, marks]: [Area["pieces"], Mark[]] = [[], []];
+  const end = all.reduce(
+    ({ inBare, inOutline }, piece, at) => {
+      const length = outlines[at]?.length ?? 0;
+      if (length > 0) {
+        pieces.push({ inBare, inOutline });
+        return { inBare: inBare + piece.length, inOutline: inOutline + length };
+      }
+      const isEnd = piece.startsWith("<office:annotation-end");
+      marks.push({ name: nameOf(piece, "office:name"), xml: piece, at: inOutline, isEnd });
+      return { inBare, inOutline };
     },
-    { at: 0, left: before.length },
+    { inBare: 0, inOutline: 0 },
   );
-  return place.at;
+  pieces.push(end);
+  const bare = all.filter((_, at) => outlines[at]).join("");
+  return { xml, isUsed, bare, pieces, outline: outlines.join(""), marks };
+};
+
+/** Wie weit `a` und `b` von vorn gleich sind; bis `from` sind sie es. */
+const sameUntil = (a: string, b: string, from = 0, to = Math.min(a.length, b.length)): number => {
+  if (from >= to) return from;
+  const middle = Math.ceil((from + to) / 2);
+  return a.slice(from, middle) === b.slice(from, middle)
+    ? sameUntil(a, b, middle, to)
+    : sameUntil(a, b, from, middle - 1);
+};
+
+const groupBy = <T, K>(items: T[], keyOf: (item: T) => K): Map<K, T[]> => {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const group = groups.get(keyOf(item));
+    if (group) group.push(item);
+    else groups.set(keyOf(item), [item]);
+  }
+  return groups;
+};
+
+/** Welche Kommentare aus einer unbenutzten Kopf- oder Fußzeile in welche benutzte kommen. */
+const movesBetween = (areas: Area[]): Move[] => {
+  const used = areas.filter(({ isUsed }) => isUsed);
+  const withEnd = groupBy(
+    used.flatMap((area) => area.marks.filter(({ isEnd }) => isEnd).map(({ name }) => ({ name, area }))),
+    ({ name }) => name,
+  );
+  const twins = groupBy(used, ({ outline }) => outline);
+  const starts = areas.flatMap((from) =>
+    from.marks.filter(({ isEnd }) => !isEnd).map((start) => ({ from, start })),
+  );
+  const sameName = groupBy(starts, ({ start }) => start.name);
+  // Haben Abschnitte dieselbe Kopfzeile, gehört der Kommentar zum letzten, bei dem noch keiner steht: Die
+  // erste Seitenvorlage („Standard“) ist bei x2t die des letzten Abschnitts.
+  const twinOf = new Map(
+    areas.map((area) => {
+      const same = twins.get(area.outline) ?? [];
+      return [area, same.findLast(({ marks }) => marks.every(({ isEnd }) => isEnd)) ?? same.at(-1)];
+    }),
+  );
+  const ended = new Map(
+    areas.map((area) => [area, new Set(area.marks.filter(({ isEnd }) => isEnd).map(({ name }) => name))]),
+  );
+  return starts.flatMap(({ from, start }) => {
+    // Bei gleichen Namen ist nicht zu sagen, welches Ende zu welchem gehört.
+    if (from.isUsed || !start.name || sameName.get(start.name)?.length !== 1) return [];
+    const to = ended.get(from)?.has(start.name) ? withEnd.get(start.name)?.[0]?.area : twinOf.get(from);
+    return to ? [{ from, to, start }] : [];
+  });
+};
+
+/** Die Kommentare, wie sie in `to` stehen: an derselben Stelle; sind die beiden dort verschieden, vor ihrem Ende. */
+const arriving = (to: Area, moves: Move[]): Mark[] => {
+  const same = new Map(
+    [...new Set(moves.map(({ from }) => from))].map((from) => [from, sameUntil(from.outline, to.outline)]),
+  );
+  const endOf = new Map(to.marks.filter(({ isEnd }) => isEnd).map(({ name, at }) => [name, at]));
+  return moves.map(({ from, start }) => {
+    const end = endOf.get(start.name) ?? start.at;
+    return { ...start, at: start.at <= (same.get(from) ?? 0) ? Math.min(start.at, end) : end };
+  });
 };
 
 /**
- * Ohne Enden, zu denen in der Seitenvorlage kein Anfang steht. Ein Kommentar ohne Ende verliert seinen Namen,
- * wie bei LibreOffice: Mit Namen wartet x2t beim Lesen auf das Ende, und seine Stelle geht verloren.
+ * Ohne Enden, zu denen hier kein Anfang steht. Ein Kommentar ohne Ende verliert seinen Namen, wie bei
+ * LibreOffice: Mit Namen wartet x2t beim Lesen auf das Ende, und seine Stelle geht verloren.
  */
-const withoutLooseEnds = (page: string): string => {
-  const namesOf = (pattern: RegExp) => new Set([...page.matchAll(pattern)].map(([, name]) => name));
-  const [started, ended] = [namesOf(START), namesOf(END)];
-  return page
-    .replace(END, (end, name: string) => (started.has(name) ? end : ""))
-    .replace(START, (start, name: string) =>
-      ended.has(name) ? start : start.replace(/ office:name="[^"]*"/, ""),
+const withoutLooseEnds = (marks: Mark[]): Mark[] => {
+  const started = new Set(marks.filter(({ isEnd }) => !isEnd).map(({ name }) => name));
+  const ended = new Set(marks.filter(({ isEnd }) => isEnd).map(({ name }) => name));
+  return marks
+    .filter(({ name, isEnd }) => !isEnd || started.has(name))
+    .map((mark) =>
+      ended.has(mark.name)
+        ? mark
+        : { ...mark, xml: mark.xml.replace(/^(<[^<>]*?) office:name="[^"]*"/, "$1") },
     );
 };
 
-/** Die Seitenvorlagen, der Kommentar `name` ganz in einer, die der Text benutzt, und sonst nirgends. */
-const withCommentWhereUsed = (pages: string[], name: string, isUsed: (page: string) => boolean): string[] => {
-  const find = (page: string, pattern: RegExp) =>
-    [...page.matchAll(pattern)].find(([, found]) => found === name);
-  const home = pages.find((page) => find(page, START));
-  const start = home && find(home, START);
-  if (!home || !start) return pages;
-  const isTwin = (page: string) => (find(home, END) ? find(page, END) : outlineOf(page) === outlineOf(home));
-  const target = isUsed(home) ? home : (pages.find((page) => isUsed(page) && isTwin(page)) ?? home);
-  return pages.map((page) => {
-    if (page === target && page === home) return page;
-    if (page === target) {
-      const end = find(page, END)?.index ?? page.length;
-      const at = Math.min(samePlace(home, start.index, page) ?? end, end);
-      return page.slice(0, at) + start[0] + page.slice(at);
-    }
-    return page
-      .replace(START, (tag, found) => (found === name ? "" : tag))
-      .replace(END, (tag, found) => (found === name ? "" : tag));
-  });
+/** Wo in `bare` steht, was im Umriss an `at` steht; gesucht wird durch Halbieren. */
+const inBare = (pieces: Area["pieces"], at: number, from = 0, to = pieces.length - 1): number => {
+  const middle = Math.ceil((from + to) / 2);
+  const piece = pieces[middle] ?? { inBare: 0, inOutline: 0 };
+  if (from >= to) return piece.inBare + at - piece.inOutline;
+  return piece.inOutline <= at ? inBare(pieces, at, middle, to) : inBare(pieces, at, from, middle - 1);
+};
+
+const withMarks = (area: Area, marks: Mark[]): string => {
+  const placed = marks
+    .map(({ xml, at }) => ({ xml, index: inBare(area.pieces, at) }))
+    .sort((a, b) => a.index - b.index);
+  return (
+    placed.map(({ xml, index }, at) => area.bare.slice(placed[at - 1]?.index ?? 0, index) + xml).join("") +
+    area.bare.slice(placed.at(-1)?.index ?? 0)
+  );
+};
+
+const repairArea = (area: Area, leaving: Move[], arrivals: Move[]): string => {
+  const gone = new Set(leaving.map(({ start }) => start));
+  // Was dazukommt, steht vor dem, was an derselben Stelle schon da ist, also auch vor seinem eigenen Ende.
+  const marks = withoutLooseEnds([
+    ...arriving(area, arrivals),
+    ...area.marks.filter((mark) => !gone.has(mark)),
+  ]);
+  const isSame =
+    marks.length === area.marks.length && marks.every(({ xml }, at) => xml === area.marks[at]?.xml);
+  return isSame ? area.xml : withMarks(area, marks);
 };
 
 const repairStyles = (styles: string, content: string): string => {
   const used = usedPageStyles(content, styles);
-  const isUsed = (page: string) => used.has(/ style:name="([^"]*)"/.exec(page)?.[1]);
-  const pages = [...styles.matchAll(PAGE_STYLE)].map(([page]) => page);
-  // Von hinten, damit bei mehreren an einer Stelle der erste vorn bleibt.
-  const names = [...pages.join("").matchAll(START)].map(([, name = ""]) => name).reverse();
-  const repaired = names
-    .reduce((all, name) => withCommentWhereUsed(all, name, isUsed), pages)
-    .map(withoutLooseEnds);
-  return [...styles.matchAll(PAGE_STYLE)].reduceRight(
-    (xml, { 0: page, index }, at) =>
-      xml.slice(0, index) + (repaired[at] ?? page) + xml.slice(index + page.length),
-    styles,
+  const found = [...styles.matchAll(PAGE_STYLE_OR_AREA)];
+  const areas: Area[] = [];
+  found.reduce((isUsed, [xml, kind]) => {
+    if (!kind) return used.has(nameOf(xml, "style:name"));
+    areas.push(areaOf(xml, isUsed));
+    return isUsed;
+  }, false);
+  const moves = movesBetween(areas);
+  const [leaving, arrivals] = [groupBy(moves, ({ from }) => from), groupBy(moves, ({ to }) => to)];
+  const repaired = areas
+    .map((area) => repairArea(area, leaving.get(area) ?? [], arrivals.get(area) ?? []))
+    .values();
+  return styles.replace(PAGE_STYLE_OR_AREA, (xml, kind?: string) =>
+    kind ? (repaired.next().value ?? xml) : xml,
   );
 };
 
-/** Die .odt, in der jeder Kommentar in Kopf- und Fußzeilen ganz ist und zu sehen; sonst dieselben Bytes. */
+/**
+ * Die .odt, in der jeder Kommentar in Kopf- und Fußzeilen ganz ist und zu sehen; sonst dieselben Bytes, auch
+ * wenn ein Kommentar leer ist oder in einem anderen steht.
+ */
 export const repairOdtComments = (odt: Uint8Array): Uint8Array => {
   try {
     const read = (part: string) =>
       strFromU8(unzipSync(odt, { filter: ({ name }) => name === part })[part] ?? new Uint8Array());
     const styles = read(STYLES);
-    if (!styles.includes("<office:annotation")) return odt;
+    if (!styles.includes("<office:annotation") || !areWhole(styles)) return odt;
     const repaired = repairStyles(styles, read(CONTENT));
     return repaired === styles ? odt : withParts(odt, { [STYLES]: repaired });
   } catch (error) {

@@ -21,7 +21,8 @@ export const useUpload = (parentId: string | null) => {
 
   const upload = async (files: File[]) => {
     if (files.length === 0) return;
-    setState({ running: files.length, failures: [] });
+    // Läuft schon eines, kommen diese dazu: Sonst zählte die Zahl unter null.
+    setState((current) => ({ running: current.running + files.length, failures: [] }));
     for (const file of files) {
       try {
         await commands.upload(parentId, file);

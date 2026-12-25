@@ -10,6 +10,12 @@ import { join } from "node:path";
  */
 export const CSP_REPORTS = join(tmpdir(), "schreibzeug-e2e-csp-reports.jsonl");
 
+/**
+ * Der Pfad eines Bildes auf einer fremden Seite, das ein Test einfügt (pasted-pictures.spec.ts): Die
+ * Engine zeigt eingefügtes HTML in einem Rahmen an, und die Policy soll das Bild dort verweigern.
+ */
+export const FOREIGN_PICTURE = "/fremdes-bild.png";
+
 type Report = { "csp-report"?: Record<string, unknown> };
 
 /** Eine Zeile je Art der Verweigerung: die Direktive, was sie blockierte, von wo, auf welcher Seite. */
@@ -18,8 +24,13 @@ export const refusals = (lines: string): string[] => [
     lines
       .split("\n")
       .filter((line) => line.trim())
-      .map((line) => {
-        const report = (JSON.parse(line) as Report)["csp-report"] ?? {};
+      .map((line) => (JSON.parse(line) as Report)["csp-report"] ?? {})
+      .filter(
+        (report) =>
+          report["effective-directive"] !== "img-src" ||
+          !String(report["blocked-uri"]).endsWith(FOREIGN_PICTURE),
+      )
+      .map((report) => {
         const at = report["source-file"] ? ` at ${report["source-file"]}:${report["line-number"]}` : "";
         return `${report["effective-directive"]} refused ${report["blocked-uri"]}${at} on ${report["document-uri"]}`;
       }),

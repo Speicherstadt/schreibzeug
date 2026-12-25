@@ -33,6 +33,7 @@ const otherBrowserSpecs = [
   "text.spec.ts",
   "collaboration.spec.ts",
   "files.spec.ts",
+  "pdf-copy-browsers.spec.ts",
   "clipboard-menu.spec.ts",
 ];
 
