@@ -177,9 +177,13 @@ export interface PdfDocument {
     /** Ob die Engine auf das Relay wartet; so lange nimmt sie nichts an. */
     Get_GlobalLock(): boolean;
     Is_SingleUser(): boolean;
+    /** Ob etwas von anderen einzuspielen ist (common/CollaborativeEditingBase.js). */
+    Have_OtherChanges(): boolean;
     /** Spielt ein, was andere geändert haben (pdf/src/CollaborativeEditing.js). */
     Apply_Changes(done?: () => void): void;
   };
+  /** Meldet, ob es etwas zum Zurücknehmen und zum Wiederholen gibt. */
+  Document_UpdateUndoRedoState(): void;
   /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
   DoUndo(): void;
   /** Nimmt den letzten Schritt zurück, den das Relay abgelehnt hat. */

@@ -601,6 +601,17 @@ next key: over a slow connection, and on a busy computer even with the server ne
 field reached with Tab the engine asks for no lock, because the field is active but not selected, so no key
 is lost; `editFieldAfterTab` keeps it that way.
 
+What someone undid is forgotten before the changes of the others are played in (`forgetUndoneSteps` in
+`packages/editor-core/src/pdf-history.ts`). The engine would take the undone steps for unsent ones of its own and
+leave out changes of the same kind (`common/CollaborativeEditingBase.js` `private_CollectOwnChanges`,
+`private_AddOverallChange`): a PDF someone else appended arrived without its content, and the next save dropped its
+pages. Redo loses nothing by it: right after playing the changes in, the engine clears its history anyway
+(`Send_Changes`).
+
+Two people who append a PDF at the same moment still lose each other's pages. So do two who append one after the
+other when the first then undoes: the engine takes back the last append, no matter whose it was, and the next save
+writes no change at all into the file, without saying so.
+
 ## Tests { #tests }
 
 `e2e/pdf-sign.spec.ts` signs through the app with a certificate created for the test (first
@@ -617,6 +628,8 @@ it as CAdES and plays the timestamp service, and swap the certificate for anothe
 `e2e/pdf-copy.spec.ts` copies and cuts in form fields, copies from a text box and the page list, presses Ctrl+C
 and Ctrl+X on marks, and checks what is saved after it; `e2e/pdf-copy-browsers.spec.ts` does the main cases in
 Firefox and WebKit too; `e2e/pdf-paste-lines.spec.ts` pastes several lines into fields and text boxes;
+`e2e/pdf-undone-append.spec.ts` has one person append a PDF and undo it, another append one, and checks the pages in
+the saved file and after opening it again;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone

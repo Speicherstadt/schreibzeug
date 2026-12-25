@@ -20,7 +20,7 @@ import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./
 import { leaveThumbnails, listenForPdfKeys } from "./pdf-context-menu";
 import { guardCopy } from "./pdf-copy";
 import { editFieldAfterTab } from "./pdf-fields";
-import { recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
+import { forgetUndoneSteps, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { createNotePage } from "./pdf-note-page";
 import { prepareNotes } from "./pdf-notes";
@@ -365,6 +365,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     keepWords(win, api);
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
+    forgetUndoneSteps(api.getPDFDoc());
     removeCommentsInFile(win, api);
     saveDespiteUnreadable(win, api);
     api.asc_showComments();
