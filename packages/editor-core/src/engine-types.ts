@@ -13,7 +13,7 @@ import type { ScrolledSheet, SheetScroller } from "./held-view";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
 import type { HyperlinkProps, LinkApi, SelectedObject } from "./links";
 import type { EngineHighlight, MarkingApi } from "./marking";
-import type { OwnSteps, SendingRelay, SharedHistory } from "./own-changes";
+import type { SendingRelay, SharedHistory } from "./own-changes";
 import type { MobileScrollDelegate, PaintLoop } from "./paint-loop";
 import type { GlobalLock, StepHistory } from "./relay-lock";
 import type { DisplayModes, RevisionTypes } from "./review";
@@ -572,7 +572,7 @@ export interface EngineWindow extends Window {
      */
     CollaborativeEditing?: ForeignCursors & CollaborativeUndo & { CoHistory: SharedHistory };
     /** Der Verlauf des Dokuments; im PDF wechselt er mit dem Feld, in dem jemand schreibt. */
-    History: SendingHistory & OwnSteps & StepHistory;
+    History: SendingHistory & StepHistory;
     align_Right: number;
     align_Left: number;
     align_Center: number;
