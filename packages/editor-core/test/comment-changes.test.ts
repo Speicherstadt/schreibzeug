@@ -71,6 +71,19 @@ describe("mergeCommentChanges", () => {
     expect(textsOf(comment.Data)).toEqual(["Von Ben"]);
   });
 
+  // Wie viele Antworten eine Änderung bringt, bestimmt, wer sie schickt. Verglich man jede mit allen davor, stand
+  // die Seite der anderen hier rund 10 Sekunden; die Grenze liegt weit weg von beiden Zeiten.
+  it("takes in a comment with very many answers without freezing the page", () => {
+    const { Change } = setup();
+    const answers = Array.from({ length: 40_000 }, (_, index) => ({ user: "ben", text: `Antwort ${index}` }));
+    const comment = { Data: question(answers) };
+    const change = new Change(COMMENT, comment, question(answers), question([...answers, ANNA]));
+    const start = performance.now();
+    change.Redo();
+    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(comment.Data.m_aReplies).toHaveLength(40_001);
+  });
+
   // Anna hat schon gesendet, Ben noch nicht: Am Relay steht Annas Antwort vor Bens.
   it("puts an answer in the order of the relay, not of the clocks", () => {
     const { Change } = setup();
