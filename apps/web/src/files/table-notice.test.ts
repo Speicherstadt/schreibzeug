@@ -1,5 +1,6 @@
 import { apiError } from "@schreibzeug/files-api";
 import { describe, expect, it } from "vitest";
+import { rememberLost } from "../api/lost";
 import { isGone, rowFailure } from "./table-notice";
 
 const failure = (code: Parameters<typeof apiError>[1]) =>
@@ -18,5 +19,18 @@ describe("a failure of a row", () => {
   it("keeps the row when only the folder it should go into is gone", () => {
     expect(isGone(failure("target_not_found"))).toBe(false);
     expect(notice("target_not_found").stays).toBe("7");
+  });
+
+  it("leaves it to the new list whether the row stays when only the answer was lost", () => {
+    const say = ({ name, reason }: { name: string; reason: string }) => `${name}: ${reason}`;
+    const unsure = ({ name }: { name: string }) => `${name}?`;
+    const told = (sent: boolean) => {
+      const error = new TypeError("Failed to fetch");
+      rememberLost(error, sent);
+      return rowFailure(error, NODE, say, unsure);
+    };
+    expect(told(true)).toEqual({ look: "error", text: "Brief.docx?", about: "7" });
+    // Ohne Netz ging nichts hinaus.
+    expect(told(false)).toMatchObject({ stays: "7" });
   });
 });

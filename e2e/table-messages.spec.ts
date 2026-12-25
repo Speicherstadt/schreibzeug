@@ -635,3 +635,97 @@ test("a failure can be read on a phone with text twice as large", async ({ page 
   // Der Knopf daneben ließ ihm 60 px.
   expect((await text.boundingBox())?.width).toBeGreaterThan(200);
 });
+
+/** Der Server führt die nächste Anfrage dieser Art aus, nur seine Antwort kommt nicht an. */
+const loseAnswer = (page: Page, url: string, method: string) =>
+  page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+
+const NO_ANSWER = "Keine Antwort vom Server:";
+
+test.describe("an action that worked, but whose answer was lost", () => {
+  test("“In den Papierkorb” says that it may have worked, and the focus goes on", async ({
+    page,
+  }, testInfo) => {
+    await openFolder(page, testInfo, ["Eins", "Zwei"]);
+    await loseAnswer(page, "**/api/nodes/*/trash", "POST");
+    await rowAction(page, "Eins", "In den Papierkorb");
+    await expect(page.getByRole("alert")).toContainText(
+      `${NO_ANSWER} „Eins“ liegt vielleicht schon im Papierkorb.`,
+    );
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Zwei", exact: true })).toBeFocused();
+  });
+
+  test("“Kopie erstellen” says that it may have worked, and the copy is listed", async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    await upload(page, "test-files/hello.docx", "hello.docx");
+    await loseAnswer(page, "**/api/files/*/copy", "POST");
+    await rowAction(page, "hello.docx", "Kopie erstellen");
+    await expect(page.getByRole("alert")).toContainText(
+      `${NO_ANSWER} Von „hello.docx“ gibt es vielleicht schon eine Kopie.`,
+    );
+    await expect(page.locator("tr[data-node]")).toHaveCount(2);
+  });
+
+  test("restoring says that it may have worked, and the focus goes on", async ({ page }, testInfo) => {
+    await openTrash(page, testInfo, ["Zwei", "Eins"]);
+    await loseAnswer(page, "**/api/nodes/*/restore", "POST");
+    await restore(page, "Eins").click();
+    await expect(page.getByRole("alert")).toContainText(
+      `${NO_ANSWER} „Eins“ ist vielleicht schon wiederhergestellt.`,
+    );
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(restore(page, "Zwei")).toBeFocused();
+  });
+
+  test("deleting for good says that it may have happened, and the list shows it", async ({
+    page,
+  }, testInfo) => {
+    await openTrash(page, testInfo, ["Zwei", "Eins"]);
+    await loseAnswer(page, "**/api/nodes/*", "DELETE");
+    await page.getByRole("button", { name: "Eins endgültig löschen" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Endgültig löschen" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      `${NO_ANSWER} „Eins“ ist vielleicht schon endgültig gelöscht.`,
+    );
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(restore(page, "Zwei")).toBeFocused();
+  });
+
+  test("“Papierkorb leeren” says that it may have happened, and the list shows it", async ({
+    page,
+  }, testInfo) => {
+    await openTrash(page, testInfo, ["Zwei", "Eins"]);
+    await loseAnswer(page, "**/api/trash", "DELETE");
+    await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Papierkorb leeren" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      `${NO_ANSWER} Der Papierkorb ist vielleicht schon geleert.`,
+    );
+    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Papierkorb" })).toBeFocused();
+  });
+
+  test("“Verschieben” takes its row and dialog along, but not the message", async ({ page }, testInfo) => {
+    await openFolder(page, testInfo, ["Ablage", "Eins", "Zwei"]);
+    await rowAction(page, "Eins", "Verschieben");
+    await page.getByRole("button", { name: "Ordner Ablage öffnen" }).click();
+    const here = page.getByRole("button", { name: "Hierher verschieben" });
+    await expect(here).toBeEnabled();
+    await loseAnswer(page, "**/api/nodes/*", "PATCH");
+    await here.click();
+    await expect(row(page, "Eins")).toHaveCount(0);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toContainText(
+      `${NO_ANSWER} „Eins“ ist vielleicht schon verschoben.`,
+    );
+    await expect(page.getByRole("link", { name: "Zwei", exact: true })).toBeFocused();
+  });
+});
