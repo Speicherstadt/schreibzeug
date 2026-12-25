@@ -16,6 +16,7 @@ import { pdfCommentEvents } from "./pdf-comments";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import {
   addAnswersLast,
+  keepAnswerPlaces,
   reportOpenNotes,
   reportResolvedAnswers,
   saveReopenedNotes,
@@ -299,6 +300,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       readForeignReplies(win);
       reportOpenNotes(win);
       reportResolvedAnswers(win);
+      keepAnswerPlaces(win);
       saveReopenedNotes(win);
       addAnswersLast(win);
       shareAnswerIds(win);

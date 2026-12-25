@@ -98,6 +98,8 @@ export interface PdfAnswer extends PdfNote {
   /** `TEXT_ANNOT_STATE`, undefined ohne Stand. */
   GetState(): number | undefined;
   SetState(state: number): void;
+  /** Ihr Platz auf der Seite: x1, y1, x2, y2 (pdf/src/annotations/base.js). */
+  SetRect(rect: number[]): void;
 }
 
 /** word/Editor/Comments.js `CCommentData`: ein Eintrag, wie die Engine ihn überträgt; `m_sUserData` ist die Kennung. */
@@ -378,7 +380,12 @@ export interface PdfWindow extends EngineWindow {
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
     ReadAnnotReplyJSON(
       answered: PdfAnswered,
-      reply: { Contents?: string; State?: number; StateModel?: number },
+      reply: {
+        Contents?: string;
+        State?: number;
+        StateModel?: number;
+        rect?: Record<"x1" | "y1" | "x2" | "y2", number>;
+      },
     ): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };

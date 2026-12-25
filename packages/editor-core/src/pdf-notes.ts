@@ -59,6 +59,21 @@ export const reportResolvedAnswers = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): vo
 };
 
 /**
+ * Lässt einer Antwort aus der Datei ihren Platz. Die Engine liest ihn nicht ein (pdf/src/document.js
+ * ReadAnnotReplyJSON legt sie mit leerem Rechteck an). Seit sie vorhandene Antworten ändert statt neu
+ * anlegt, schriebe sie dieses leere Rechteck in die Datei: Die Antwort stünde ohne Ausdehnung in der Ecke
+ * der Seite (#405).
+ */
+export const keepAnswerPlaces = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
+  const readReply = AscPDF.ReadAnnotReplyJSON;
+  AscPDF.ReadAnnotReplyJSON = (answered, reply) => {
+    readReply(answered, reply);
+    const { rect } = reply;
+    if (rect) answered.GetReplies().at(-1)?.SetRect([rect.x1, rect.y1, rect.x2, rect.y2]);
+  };
+};
+
+/**
  * Schreibt auch „wieder offen“ in die Datei. Die Engine setzt dafür „Unknown“, und das lässt x2t beim
  * Speichern weg: In der Datei blieb „Accepted“ stehen, und nach dem nächsten Öffnen war die Notiz wieder
  * erledigt (#405). „None“ steht für dasselbe und kommt an (ISO 32000-1, Tabelle 171). Die Engine setzt
