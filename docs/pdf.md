@@ -628,10 +628,10 @@ XMP metadata, the output intent and that every font is embedded with a ToUnicode
 `e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways, and zooms out afterwards.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
-open. `e2e/pdf-form-together.spec.ts` delays the relay by up to a second while two people fill in a form: every
+open. `e2e/pdf-form-together.spec.ts` delays the relay while two people fill in a form: every
 key and click counts, also taps on a phone, a pasted value whose field is left right away and what is typed
-while the other one clicks; after filling in the same field at once both and the file have the same value,
-also with undo, Escape, a field left unchanged or an option cleared.
+while the other one clicks; after filling in the same field at once or clearing an option both and the file have
+the same value, and both see the same after undo, Escape or leaving a field unchanged.
 Without a delay, a rating arrives as it was chosen. `e2e/pdf-lost-lock.spec.ts` cuts the connection while
 someone types on in a field that is already saved: the field keeps its text. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
 two people in the PDF and on a rectangle; it checks the order, text, state and place in the saved file.
