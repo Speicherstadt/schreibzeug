@@ -186,11 +186,49 @@ for (const { kind, text } of [EDITORS[0], EDITORS[2]]) {
     await save(other);
     const stored = await storedText(other, fileId);
     expect(stored).toMatch(BOTH);
-    expect(stored).toContain("Vorher");
+    // In der Tabelle ersetzt das Eingefügte die Zelle.
+    if (kind === "Dokument") expect(stored).toContain("Vorher");
     expect(await storedMedia(other, fileId)).toHaveLength(1);
     await other.context().close();
   });
 }
+
+test("Präsentation – a paste whose lock another person got first is taken back for everyone", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay = { denies: false, denied: 0 };
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((data) => {
+      const message = String(data);
+      if (!relay.denies || !message.includes("getLock")) return socket.send(data);
+      relay.denied += 1;
+      // Wie die Antwort des Relays, wenn die Sperre schon jemand anderem gehört (session.ts getLock).
+      socket.send(message.replace(/(\\?"user\\?":\s*\\?")[^"\\]+/g, "$1andere"));
+    });
+  });
+  const { kind, text } = EDITORS[1];
+  await openNew(page, testInfo, kind);
+  // Allein nimmt die Engine nichts zurück.
+  const { page: other } = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await frame(page).click({ position: text });
+  await page.keyboard.type("Vorher");
+  await expect(page.getByTestId("editor-status")).toHaveText("Gespeichert", { timeout: 20_000 });
+  relay.denies = true;
+  const go = await pasteAndHold(page, text);
+  await expect.poll(() => relay.denied).toBeGreaterThan(0);
+  go();
+  await takesInput(page);
+  await expect(inserting(page)).toHaveCount(0);
+  await save(page);
+  // Stünde es noch da, hätte es nur diese Person: Gesendet wird es nicht.
+  const stored = await storedText(page, openFileId(page));
+  expect(stored).toContain("Vorher");
+  expect(stored).not.toMatch(BOTH);
+  await other.context().close();
+});
 
 test("Dokument – the browser's back button meanwhile does not lose the pasted content", async ({
   page,

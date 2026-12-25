@@ -239,6 +239,15 @@ describe("takePastedImages", () => {
     expect(missing).toEqual([[{ reason: "failed", error }]]);
   });
 
+  it("keeps the engine locked until it has the answer", async () => {
+    const { win, locks } = setUp(createStore());
+    const atAnswer = await new Promise((resolve) =>
+      (win as unknown as EngineWindow).AscCommon.sendImgUrls?.({}, [png], () => resolve([...locks])),
+    );
+    expect(atAnswer).toEqual([`start ${LOCK}`]);
+    expect(locks).toEqual([`start ${LOCK}`, `end ${LOCK}`]);
+  });
+
   it("takes the file next to a foreign picture that was copied alone", async () => {
     const files = [new File(["PNG kopiert"], "image.png")];
     const store = createStore();
