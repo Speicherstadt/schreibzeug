@@ -80,6 +80,99 @@ describe("docx text", () => {
     expect(blocksOf(xml)).toEqual([{ type: "paragraph", text: "neu" }]);
   });
 
+  const textOf = (run: string) => {
+    const [block] = blocksOf(`<w:body ${W}><w:p>${run}</w:p></w:body>`);
+    return block?.type === "paragraph" ? block.text : undefined;
+  };
+
+  it("keeps a non-breaking hyphen, and leaves out an optional one", () => {
+    expect(textOf("<w:r><w:noBreakHyphen/><w:t>50,00 €</w:t></w:r>")).toBe("-50,00 €");
+    expect(textOf("<w:r><w:noBreakHyphen></w:noBreakHyphen><w:t>50,00 €</w:t></w:r>")).toBe("-50,00 €");
+    expect(textOf("<w:r><w:t>E</w:t><w:noBreakHyphen/><w:t>Mail</w:t></w:r>")).toBe("E-Mail");
+    expect(textOf("<w:r><w:t>Rech</w:t><w:softHyphen/><w:t>nung</w:t></w:r>")).toBe("Rechnung");
+  });
+
+  it.each(["F02D", "f02d", "002D", "2D"])(
+    "reads the minus of the font Symbol (%s), and no other symbol",
+    (char) => {
+      const symbol = (font: string, code: string) => `<w:r><w:sym w:font="${font}" w:char="${code}"/></w:r>`;
+      const amount = "<w:r><w:t>50,00 €</w:t></w:r>";
+      expect(textOf(symbol("Symbol", char) + amount)).toBe("-50,00 €");
+      // Dieselbe Stelle in einer anderen Schrift ist ein anderes Zeichen, etwa ein Bild.
+      expect(textOf(symbol("Wingdings", char) + amount)).toBe("50,00 €");
+      expect(textOf(symbol("Symbol", "F0B7") + amount)).toBe("50,00 €");
+    },
+  );
+
+  it("leaves out a deleted hyphen, tab or break, but not what follows it", () => {
+    const deleted = "<w:del><w:r><w:noBreakHyphen/><w:tab/><w:br/><w:delText>40</w:delText></w:r></w:del>";
+    expect(textOf(`${deleted}<w:r><w:t>50,00 €</w:t></w:r>`)).toBe("50,00 €");
+    // Der Name dessen, der gelöscht hat, darf in XML ein ">" enthalten, auch als "/>".
+    for (const author of ["A&gt;B", "Max &lt;m@example.org>", "A/>B"]) {
+      const by = `w:author="${author}" w:id="1"`;
+      expect(textOf(`${deleted.replace("<w:del>", `<w:del ${by}>`)}<w:r><w:t>50,00 €</w:t></w:r>`)).toBe(
+        "50,00 €",
+      );
+      expect(textOf(`<w:pPr><w:rPr><w:del ${by}/></w:rPr></w:pPr><w:r><w:t>50,00 €</w:t></w:r>`)).toBe(
+        "50,00 €",
+      );
+    }
+    const quoted = deleted.replace("<w:del>", `<w:del w:author='A/>B "C"'>`);
+    expect(textOf(`${quoted}<w:r><w:t>50,00 €</w:t></w:r>`)).toBe("50,00 €");
+    // Fehlt das Ende, ist alles Weitere gelöscht.
+    expect(textOf(`<w:r><w:t>50,00 €</w:t></w:r>${deleted.replace("</w:del>", "")}`)).toBeUndefined();
+    // Ein leeres <w:del/> sagt nur, dass die Absatzmarke gelöscht ist.
+    const mark = "<w:pPr><w:rPr><w:del/></w:rPr></w:pPr>";
+    expect(textOf(`${mark}<w:r><w:noBreakHyphen/><w:t>50,00 €</w:t></w:r>`)).toBe("-50,00 €");
+  });
+
+  it("finds the end of a deletion with a space in its end tag, a deletion inside, or a very long tag", () => {
+    const hyphen = "<w:r><w:noBreakHyphen/></w:r>";
+    const amount = "<w:r><w:t>50,00 €</w:t></w:r>";
+    expect(textOf(`<w:del>${hyphen}</w:del >${hyphen}${amount}`)).toBe("-50,00 €");
+    expect(textOf(`<w:del><w:del>${hyphen}</w:del>${hyphen}</w:del>${amount}`)).toBe("50,00 €");
+    expect(textOf(`<w:del${" ".repeat(2_000_000)}>${hyphen}</w:del>${amount}`)).toBe("50,00 €");
+  });
+
+  describe("a field (17.16.18)", () => {
+    const char = (type: string) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+    const code = (text: string) => `<w:r><w:instrText xml:space="preserve">${text}</w:instrText></w:r>`;
+    const text = (value: string) => `<w:r><w:t>${value}</w:t></w:r>`;
+    const hyphen = "<w:r><w:noBreakHyphen/></w:r>";
+    const linesOf = (body: string) =>
+      blocksOf(`<w:body ${W}>${body}</w:body>`).map((block) => block.type === "paragraph" && block.text);
+
+    it("leaves out a hyphen, tab or symbol in its code, but keeps those of its result", () => {
+      const others = '<w:r><w:tab/><w:sym w:font="Symbol" w:char="F02D"/></w:r>';
+      const link = char("begin") + code('HYPERLINK "https://e') + hyphen + others + code('mail.example"');
+      const result = text("E") + hyphen + text("Mail");
+      expect(textOf(link + char("separate") + result + char("end") + hyphen + text("Link"))).toBe(
+        "E-Mail-Link",
+      );
+    });
+
+    it("may have no result, and may be part of another field's code", () => {
+      const entry = char("begin") + code('XE "E') + hyphen + code('Mail"') + char("end");
+      expect(textOf(entry + hyphen + text("50,00 €"))).toBe("-50,00 €");
+      const inner = char("begin") + code("MERGEFIELD A") + char("separate") + hyphen + char("end");
+      const outer = char("begin") + code("IF") + inner + hyphen + char("separate");
+      expect(textOf(outer + text("50,00 €") + char("end"))).toBe("50,00 €");
+    });
+
+    it("may be part of another field's result, which goes on in the next paragraph", () => {
+      const page = char("begin") + code("PAGEREF") + hyphen + char("separate") + text("3") + char("end");
+      const first = char("begin") + code("TOC") + char("separate") + text("E") + hyphen + text("Mail ");
+      const next = text("B") + hyphen + text("C") + char("end");
+      expect(linesOf(`<w:p>${first}${page}${hyphen}</w:p><w:p>${next}</w:p>`)).toEqual(["E-Mail 3-", "B-C"]);
+    });
+
+    it("does not take the sign of a later paragraph when it has no end", () => {
+      const open = `<w:p>${char("begin")}${text("a")}${hyphen}</w:p>`;
+      expect(linesOf(`${open}<w:p>${hyphen}${text("50,00 €")}</w:p>`)).toEqual(["a", "-50,00 €"]);
+      expect(textOf(char("end") + char("separate") + hyphen + text("1"))).toBe("-1");
+    });
+  });
+
   it("reads a package with its headers and footers", () => {
     const part = (body: string) => `<w:hdr ${W}>${body}</w:hdr>`;
     const bytes = zipSync({

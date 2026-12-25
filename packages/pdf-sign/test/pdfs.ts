@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PDFDocument, PDFName, PDFNumber } from "pdf-lib";
+import { SIGNATURE_BYTES } from "../src";
 
 /** test-files/formular.pdf: zwei Seiten A4 (MediaBox 0 0 595 842), ein Formular, ohne Signatur. */
 export const formular = new Uint8Array(
@@ -22,6 +23,19 @@ export const certified = async (pdf: Uint8Array, p?: number) => {
   );
   doc.catalog.set(PDFName.of("Perms"), doc.context.obj({ DocMDP: signature }));
   return doc.save({ useObjectStreams: false });
+};
+
+/**
+ * formular.pdf mit einem Köder im Trailer: der gleiche Platz für eine Signatur, wie signPdf ihn anlegt. Das
+ * Update übernimmt fremde Einträge des Trailers (7.5.6), der Köder steht dann hinter dem Signaturwörterbuch.
+ */
+export const withDecoy = async () => {
+  const star = `/${"*".repeat(10)}`;
+  const decoy = `/Decoy << /ByteRange [ 0 ${star} ${star} ${star} ] /Contents <${"0".repeat(2 * SIGNATURE_BYTES)}> >>`;
+  const saved = await (await PDFDocument.load(formular)).save({ useObjectStreams: false });
+  const plain = new TextDecoder("latin1").decode(saved);
+  const at = plain.lastIndexOf("trailer\n<<") + "trailer\n<<".length;
+  return Uint8Array.from(`${plain.slice(0, at)}\n${decoy}${plain.slice(at)}`, (c) => c.charCodeAt(0));
 };
 
 /** Ob ein Programm von poppler-utils da ist; in der CI Pflicht (der Job unit installiert es). */

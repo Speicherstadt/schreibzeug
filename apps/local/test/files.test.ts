@@ -194,6 +194,15 @@ describe("the local files API", () => {
     expect(inside.path.map((node) => node.name)).toEqual(["B", "A2"]);
   });
 
+  it("says that the target is gone, not the entry", async () => {
+    const target = await created(await local.json("/api/folders", "POST", { parentId: null, name: "Weg" }));
+    const stays = await created(await local.json("/api/folders", "POST", { parentId: null, name: "Bleibt" }));
+    expect((await local.request(`/api/nodes/${target.id}/trash`, { method: "POST" })).ok).toBe(true);
+    const moved = await local.json(`/api/nodes/${stays.id}`, "PATCH", { parentId: target.id });
+    expect(moved.status).toBe(404);
+    expect(await moved.json()).toEqual({ error: apiError("not_found", "target_not_found") });
+  });
+
   it("does not move a folder into itself", async () => {
     const folder = await created(await local.json("/api/folders", "POST", { parentId: null, name: "A" }));
     const inner = await created(await local.json("/api/folders", "POST", { parentId: folder.id, name: "I" }));
