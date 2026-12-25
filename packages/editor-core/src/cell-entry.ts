@@ -36,13 +36,16 @@ export const keepEntryWhileDisconnected = (win: CellWindow, api: CellEngineApi):
     },
     true,
   );
-  win.document.addEventListener(
-    "beforeinput",
-    () => {
-      entry.leave = null;
-    },
-    true,
-  );
+  // Ein Klick in den Text selbst, oder auf einen Bezug für die Formel, beendet in der Engine nichts: Danach geht es
+  // hier weiter.
+  for (const goesOn of ["beforeinput", "pointerdown"])
+    win.document.addEventListener(
+      goesOn,
+      () => {
+        entry.leave = null;
+      },
+      true,
+    );
   win.document.getElementById(FORMULA_INPUT_ID)?.addEventListener("input", () => {
     entry.isUnread = !api.canEdit();
   });
