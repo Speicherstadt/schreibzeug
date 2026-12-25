@@ -1,5 +1,5 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useAccount } from "../account/context";
 import { useFiles } from "../api/context";
 import { PageHeader } from "../files/page";
@@ -20,11 +20,14 @@ const AdminSections = () => {
 /** Was von einer Abfrage zählt, damit ein Abschnitt seine Höhe hat. */
 type Loading = Pick<UseQueryResult, "isFetched" | "failureCount" | "fetchStatus">;
 
+/** So lange (ms) wartet ein Abschnitt höchstens: Bleibt eine Antwort aus, ist er trotzdem zu bedienen. */
+const PATIENCE = 4_000;
+
 /**
  * Zeigt Abschnitte erst, wenn alles darüber seine Höhe hat: Sonst rutschen sie beim Laden unter dem Finger weg. Bis
  * dahin sind sie nur unsichtbar, nicht ausgehängt: Eingaben bleiben, und die Seite ist lang genug für den Sprung zu
- * „Speicher“. Nach dem ersten Fehlschlag und ohne Netz wartet niemand länger. Was einmal zu sehen war, bleibt es, auch
- * wenn das Netz zurückkommt und noch einmal gefragt wird: Unsichtbar verlöre ein Feld den Fokus.
+ * „Speicher“. Nach dem ersten Fehlschlag, ohne Netz und nach `PATIENCE` wartet niemand länger. Was einmal zu sehen
+ * war, bleibt es, auch wenn das Netz zurückkommt und noch einmal gefragt wird: Unsichtbar verlöre ein Feld den Fokus.
  */
 const ShownAfter = ({ above, children }: { above: Loading[]; children: ReactNode }) => {
   const waiting = above.some(
@@ -33,6 +36,10 @@ const ShownAfter = ({ above, children }: { above: Loading[]; children: ReactNode
   );
   const [shown, setShown] = useState(!waiting);
   if (!waiting && !shown) setShown(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), PATIENCE);
+    return () => clearTimeout(timer);
+  }, []);
   return <div className={waiting && !shown ? "invisible contents" : "contents"}>{children}</div>;
 };
 
