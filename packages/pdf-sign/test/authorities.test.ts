@@ -7,6 +7,7 @@ import { checkSignatures, readIdentity, signPdf } from "../src";
 import {
   type Asn1,
   asn1Null,
+  bits,
   child,
   children,
   content,
@@ -77,6 +78,12 @@ const verify = (pdf: Uint8Array, root: string) => {
 
 const blocks = (pem: string) => [...pem.matchAll(/-----BEGIN[^-]+-----[^-]+-----END[^-]+-----/g)].map(String);
 
+/** Die Zertifikate in der Signatur, wie OpenSSL sie liest. */
+const certificatesOf = (pdf: Uint8Array) => {
+  writeFileSync(join(dir, "sig.der"), signatureParts(pdf).cms);
+  return blocks(openssl(dir, "pkcs7", "-inform", "DER", "-in", "sig.der", "-print_certs"));
+};
+
 beforeAll(() => {
   dir = tempDir();
   issue("EC-Wurzel", EC, AUTHORITY);
@@ -107,10 +114,8 @@ describe.each([
   });
 
   it("puts all certificates of the file into the signature, unchanged", () => {
-    writeFileSync(join(dir, "sig.der"), signatureParts(pdf).cms);
-    const inside = blocks(openssl(dir, "pkcs7", "-inform", "DER", "-in", "sig.der", "-print_certs"));
     const issued = [name, ...chain].flatMap((one) => blocks(readFileSync(join(dir, `${one}.pem`), "utf8")));
-    expect(inside.sort()).toEqual(issued.sort());
+    expect(certificatesOf(pdf).sort()).toEqual(issued.sort());
   });
 
   // In der CI Pflicht (der Job unit installiert poppler-utils).
@@ -127,11 +132,15 @@ it("a file with an EC key is still refused", async () => {
   });
 });
 
-it("a file whose certificates do not belong to the key is still refused", async () => {
+it.each([
+  ["none", []],
+  ["one for another RSA key", ["-certfile", "RSA-Zwischenstelle.pem"]],
+])("a file whose certificates do not belong to the key is still refused: %s", async (_name, others) => {
   // `-nocerts` lässt auch das eigene Zertifikat weg.
   openssl(
     dir,
-    ...["pkcs12", "-export", "-nocerts", "-inkey", "Anna.key", "-passout", "pass:geheim", "-out", "ohne.p12"],
+    ...["pkcs12", "-export", "-nocerts", "-inkey", "Anna.key", ...others],
+    ...["-passout", "pass:geheim", "-out", "ohne.p12"],
   );
   expect(await readIdentity(new Uint8Array(readFileSync(join(dir, "ohne.p12"))), "geheim")).toMatchObject({
     ok: false,
@@ -147,6 +156,11 @@ const OID = {
 
 const readDer = (file: string): Asn1 =>
   forge.asn1.fromDer(toBinary(new Uint8Array(readFileSync(join(dir, file)))));
+
+const certificateIn = (name: string): Asn1 => {
+  openssl(dir, "x509", "-in", `${name}.pem`, "-outform", "DER", "-out", `${name}.der`);
+  return readDer(`${name}.der`);
+};
 
 /** SafeContents (RFC 7292, 4.2) mit einem Zertifikatsbeutel ohne Attribute, unverschlüsselt. */
 const safeWith = (inside: Asn1): Asn1 => {
@@ -172,14 +186,47 @@ const changedFile = (args: string[], change: (safes: Asn1[]) => Asn1[]): Uint8Ar
 const DORIS = ["-in", "Doris.pem", "-inkey", "Doris.key", "-certfile", "RSA-Wurzel.pem"];
 
 describe("several certificates for the same key", () => {
+  beforeAll(() => issue("Doris-frueher", ["-key", "Doris.key"], PERSON, "EC-Wurzel"));
+
   it("signs with the one the file ties to the key, wherever the others stand (RFC 2985, 5.5.2)", async () => {
     // So schreibt keytool einen Schlüsselspeicher, in dem auch das frühere Zertifikat steht.
-    issue("Doris-frueher", ["-key", "Doris.key"], PERSON, "EC-Wurzel");
-    openssl(dir, "x509", "-in", "Doris-frueher.pem", "-outform", "DER", "-out", "frueher.der");
-    const pdf = await signWith(changedFile(DORIS, (safes) => [safeWith(readDer("frueher.der")), ...safes]));
+    const earlier = safeWith(certificateIn("Doris-frueher"));
+    const pdf = await signWith(changedFile(DORIS, (safes) => [earlier, ...safes]));
     expect(checkSignatures(pdf)).toMatchObject([{ signer: "Doris", issuer: "RSA-Wurzel", intact: true }]);
     verify(pdf, "RSA-Wurzel");
   });
+
+  it("signs with the first one if the file ties none to the key", async () => {
+    const own = [certificateIn("Doris"), certificateIn("Doris-frueher")];
+    const pdf = await signWith(
+      changedFile(["-nocerts", "-inkey", "Doris.key"], (safes) => [...own.map(safeWith), ...safes]),
+    );
+    expect(checkSignatures(pdf)).toMatchObject([{ signer: "Doris", issuer: "RSA-Wurzel", intact: true }]);
+  });
+});
+
+const pemOf = (certificate: Asn1): string => {
+  writeFileSync(join(dir, "one.der"), fromBinary(toDer(certificate)));
+  return openssl(dir, "x509", "-inform", "DER", "-in", "one.der");
+};
+
+/** Dasselbe Zertifikat als X.509 v1: ohne version und ohne Erweiterungen (RFC 5280, 4.1), neu signiert. */
+const asVersion1 = (name: string, by: string): Asn1 => {
+  const [, ...fields] = children(child(certificateIn(name), 0));
+  const signed = sequence(...fields.slice(0, 6));
+  writeFileSync(join(dir, "tbs.der"), fromBinary(toDer(signed)));
+  openssl(dir, "dgst", "-sha256", "-sign", `${by}.key`, "-out", "tbs.sig", "tbs.der");
+  const signature = toBinary(new Uint8Array(readFileSync(join(dir, "tbs.sig"))));
+  return sequence(signed, child(signed, 1), bits(signature));
+};
+
+it("puts X.509 v1 certificates into the signature unchanged, one's own and the root", async () => {
+  const issued = [asVersion1("Anna", "EC-Wurzel"), asVersion1("EC-Wurzel", "EC-Wurzel")];
+  const pdf = await signWith(
+    changedFile(["-nocerts", "-inkey", "Anna.key"], (safes) => [...issued.map(safeWith), ...safes]),
+  );
+  verify(pdf, "EC-Wurzel");
+  expect(certificatesOf(pdf).sort()).toEqual(issued.flatMap((one) => blocks(pemOf(one))).sort());
 });
 
 describe("a certificate bag that holds no certificate", () => {
