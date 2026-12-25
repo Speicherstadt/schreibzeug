@@ -33,11 +33,14 @@ const REFERENCE_TAG = new RegExp(
 );
 type Insertion = { at: number; text: string };
 
-/** Was fehlt, damit jeder Kommentar mit Verweis einen Anfang und ein Ende hat. */
+/**
+ * Was fehlt, damit jeder Kommentar mit Verweis einen Anfang und ein Ende hat. Steht ein Kommentar mehrfach da,
+ * etwa aus einer Vorlage mit Schleife, zählt der erste Verweis: An zwei Paaren stürzt die Engine beim Tippen ab.
+ */
 const missingMarks = (xml: string): Insertion[] => {
   const starts = new Map<string, number>();
   const ends = new Map<string, number>();
-  const references: { id: string; run: number }[] = [];
+  const references = new Map<string, number>();
   const runs: number[] = [];
   for (const { 0: tag, 1: name, index } of xml.matchAll(REFERENCE_TAG)) {
     const id = idOf(tag);
@@ -45,9 +48,9 @@ const missingMarks = (xml: string): Insertion[] => {
     else if (id === undefined) continue;
     else if (name === "commentRangeStart") starts.set(id, index + tag.length);
     else if (name === "commentRangeEnd") ends.set(id, index);
-    else references.push({ id, run: runs.at(-1) ?? index });
+    else if (!references.has(id)) references.set(id, runs.at(-1) ?? index);
   }
-  return references.flatMap(({ id, run }) => {
+  return [...references].flatMap(([id, run]) => {
     const [start, end] = [starts.get(id), ends.get(id)];
     const [startTag, endTag] = [`<w:commentRangeStart w:id="${id}"/>`, `<w:commentRangeEnd w:id="${id}"/>`];
     if (start !== undefined && end !== undefined) return [];
@@ -76,12 +79,14 @@ const hasProperties = (xml: string, content: number) =>
 /**
  * Wohin die Marken zwischen Absätzen kommen: ein Anfang in den nächsten Absatz, ein Ende in den vorigen, der
  * markierte Text bleibt so derselbe. Liegt kein Absatz zwischen beiden, kommen sie zusammen in den nächsten.
- * Leere Absätze ohne Inhalt (`<w:p/>`) zählen nicht. Findet eine Marke keinen Absatz, bleibt sie, wo sie ist.
+ * Leere Absätze ohne Inhalt (`<w:p/>`) zählen nicht. Findet eine Marke keinen Absatz, bleibt sie, wo sie ist,
+ * ebenso jede weitere desselben Kommentars.
  */
 const movesIn = (xml: string): Move[] => {
   const open: string[] = [];
   const moves: Move[] = [];
   const stories: Story[] = [newStory()];
+  const seen = new Set<string>();
   const settle = ({ waiting, ids }: Story, to: number) => {
     for (const mark of waiting.splice(0)) moves.push({ ...mark, to });
     ids.clear();
@@ -98,7 +103,10 @@ const movesIn = (xml: string): Move[] => {
     const after = index + tag.length;
     const story = stories.at(-1) ?? newStory();
     if (name.startsWith("commentRange")) {
-      if (open.at(-1) !== "p") place(story, { from: index, tag }, name === "commentRangeStart");
+      const mark = `${name} ${idOf(tag)}`;
+      if (open.at(-1) !== "p" && !seen.has(mark))
+        place(story, { from: index, tag }, name === "commentRangeStart");
+      seen.add(mark);
     } else if (closing) {
       open.pop();
       if (name === "p") stories[stories.length - 1] = { ...story, end: index };
