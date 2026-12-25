@@ -429,6 +429,31 @@ describe("openWordDocument", () => {
     ]);
   });
 
+  it("draws no PDF once more after the document was closed", async () => {
+    const engine = createFakeEngine();
+    Object.assign(engine.window, {
+      location: { href: "https://office.example.org/engine/frame/editor/word/main/index.html" },
+      fetch: async () => new Response(new Uint8Array(40)),
+    });
+    const attempts: number[][] = [];
+    const opening = openWordDocument(
+      engine.window,
+      optionsWith(fakeConverter().convert, {
+        // Beim Schließen endet der Konverter, und der Rahmen kommt weg (apps/web use-engine-editor.ts).
+        renderPdf: async (_document, commands) => {
+          attempts.push([...commands]);
+          Object.assign(engine.window, { closed: true });
+          throw new Error("The converter was closed.");
+        },
+      }),
+    );
+    await flush();
+    engine.api().emit("asc_onDocumentContentReady");
+    const editor = await opening;
+    await expect(editor.exportPdf?.()).rejects.toThrow("The converter was closed.");
+    expect(attempts).toHaveLength(1);
+  });
+
   it("has no PDF without a converter for it", async () => {
     const { editor } = await openReady();
     expect(editor.exportPdf).toBeNull();

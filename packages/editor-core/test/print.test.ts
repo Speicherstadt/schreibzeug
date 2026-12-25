@@ -104,4 +104,18 @@ describe("pictures in the print commands", () => {
     });
     expect(calls).toEqual([["texture", "blob:https://app/2", 0]]);
   });
+
+  it("leaves the engine as it was when drawing fails", () => {
+    class Page implements PrintPage {
+      put_brushTexture() {}
+      drawImage() {}
+    }
+    const { put_brushTexture, drawImage } = Page.prototype;
+    const failing = () => {
+      throw new Error("no page");
+    };
+    expect(() => namePicturesInCommands(Page, { getLocal: () => undefined }, failing)).toThrow("no page");
+    expect(Page.prototype.put_brushTexture).toBe(put_brushTexture);
+    expect(Page.prototype.drawImage).toBe(drawImage);
+  });
 });
