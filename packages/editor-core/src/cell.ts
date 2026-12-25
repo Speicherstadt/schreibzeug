@@ -25,7 +25,7 @@ import {
 } from "./cell-view";
 import { createEngineColor } from "./colors";
 import { cellCommentEvents, commentEvents } from "./comment-state";
-import { type CommentCommands, cellCommentApi, createCommentCommands } from "./comments";
+import { type CommentCommands, cellCommentApi, commentOfCell, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -232,17 +232,20 @@ const cellBinding: EditorBinding<
         createEngineColor(win.Asc.asc_CColor),
       ),
       sheets: createSheetCommands(api, store.get),
-      comments: createCommentCommands(
-        cellCommentApi(api),
-        () => store.get().comments,
-        options.user,
-        () => {
-          // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
-          const data = new win.Asc.asc_CCommentData();
-          data.asc_putDocumentFlag(false);
-          return data;
-        },
-      ),
+      comments: {
+        ...createCommentCommands(
+          cellCommentApi(api),
+          () => store.get().comments,
+          options.user,
+          () => {
+            // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
+            const data = new win.Asc.asc_CCommentData();
+            data.asc_putDocumentFlag(false);
+            return data;
+          },
+        ),
+        existing: () => commentOfCell(api),
+      },
     };
   },
   // web-apps shows the active sheet and resizes once the document is ready (Main.jsx onDocumentContentReady).

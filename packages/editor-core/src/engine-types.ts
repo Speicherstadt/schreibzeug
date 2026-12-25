@@ -562,6 +562,8 @@ export interface EngineCellInfo {
   asc_getFormatTableInfo(): { asc_getTableName(): string | null } | null;
   /** common/commonDefines.js c_oAscSelectionType: cells, a chart, a picture … */
   asc_getSelectionType(): number;
+  /** Der Kommentar an der aktiven Zelle, höchstens einer. */
+  asc_getComments(): { asc_getId(): string }[] | null;
   /** The pivot table the active cell is in, if any. */
   asc_getPivotTableInfo(): EnginePivotTable | null;
 }

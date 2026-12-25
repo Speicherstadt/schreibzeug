@@ -1,4 +1,4 @@
-import type { CellCommentApi, CommentApi, EngineCommentData } from "./engine-types";
+import type { CellCommentApi, CommentApi, EngineCellInfo, EngineCommentData } from "./engine-types";
 import type { Comment, CommentEntry } from "./state";
 
 /**
@@ -72,6 +72,8 @@ export type CommentCommands = {
    * null, wenn sie ihn ablehnt: Der Text steht dann nirgends.
    */
   add: (text: string) => string | null;
+  /** Der Kommentar, der den Platz schon hat, wo es nur einen gibt (Tabelle: an der aktiven Zelle), sonst null. */
+  existing: () => string | null;
   reply: (id: string, text: string) => void;
   setResolved: (id: string, resolved: boolean) => void;
   remove: (id: string) => void;
@@ -79,12 +81,21 @@ export type CommentCommands = {
   select: (id: string) => void;
 };
 
+type CommentedCell = {
+  asc_getCellInfo(): Pick<EngineCellInfo, "asc_getComments">;
+};
+
+/** Die ID des Kommentars an der aktiven Zelle, auch eines erledigten. */
+export const commentOfCell = (api: CommentedCell): string | null =>
+  api.asc_getCellInfo().asc_getComments()?.[0]?.asc_getId() ?? null;
+
 /**
  * Die Aufrufe der Tabelle (cell/api.js asc_addComment): false heißt abgelehnt. Sonst nennt sie keine ID, und
- * wenn mehrere daran arbeiten, legt sie den Kommentar erst an, sobald der Server ihn nicht sperrt.
+ * wenn mehrere daran arbeiten, legt sie den Kommentar erst an, sobald der Server ihn nicht sperrt. Hat die
+ * Zelle schon einen, verwirft sie den neuen und sagt nichts (cell/model/CellComment.js addComment).
  */
-export const cellCommentApi = (api: CellCommentApi): CommentApi => ({
-  asc_addComment: (data) => (api.asc_addComment(data) === false ? null : ""),
+export const cellCommentApi = (api: CellCommentApi & CommentedCell): CommentApi => ({
+  asc_addComment: (data) => (commentOfCell(api) !== null || api.asc_addComment(data) === false ? null : ""),
   asc_changeComment: (id, data) => api.asc_changeComment(id, data),
   asc_removeComment: (id) => api.asc_removeComment(id),
   asc_selectComment: (id) => api.asc_selectComment(id),
@@ -118,6 +129,7 @@ export const createCommentCommands = (
       // eine Antwort auf die ausgewählte Notiz wurde. Dann hat die Engine die Kommentare schon neu gemeldet.
       return id ?? (getComments() === before ? null : "");
     },
+    existing: () => null,
     reply: (id, text) =>
       change(id, (comment) => ({ ...comment, replies: [...comment.replies, entry(text)] })),
     setResolved: (id, resolved) => change(id, (comment) => ({ ...comment, resolved })),

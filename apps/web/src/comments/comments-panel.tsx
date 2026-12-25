@@ -17,16 +17,16 @@ const Composer = ({
 }: {
   label: string;
   submit: string;
-  /** Schickt den Text ab und sagt, ob er angenommen ist; ein abgelehnter bleibt im Feld. */
-  onSubmit: (text: string) => boolean;
+  /** Schickt den Text ab. Wird er abgelehnt, sagt die Rückgabe, warum, und er bleibt im Feld. */
+  onSubmit: (text: string) => string | null;
   locked: boolean;
   autoFocus?: boolean;
   /** Changes whenever the field is asked for, also while it is open; with `autoFocus` it gets the focus. */
   request?: number;
 }) => {
   const [text, setText] = useState("");
-  /** Wie oft der Text hintereinander abgelehnt wurde, damit die Meldung jedes Mal vorgelesen wird. */
-  const [refusals, setRefusals] = useState(0);
+  /** Warum der Text abgelehnt wurde; `count` zählt mit, damit die Meldung jedes Mal vorgelesen wird. */
+  const [refusal, setRefusal] = useState<{ reason: string; count: number } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: focus whenever the field is asked for again
   useEffect(() => {
@@ -34,8 +34,9 @@ const Composer = ({
   }, [autoFocus, request]);
   const send = () => {
     if (locked || !text.trim()) return;
-    if (!onSubmit(text)) return setRefusals(refusals + 1);
-    setRefusals(0);
+    const reason = onSubmit(text);
+    if (reason !== null) return setRefusal({ reason, count: (refusal?.count ?? 0) + 1 });
+    setRefusal(null);
     setText("");
   };
   return (
@@ -55,16 +56,16 @@ const Composer = ({
         rows={2}
         onChange={(event) => {
           setText(event.target.value);
-          setRefusals(0);
+          setRefusal(null);
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
         }}
         className="resize-none"
       />
-      {refusals > 0 && !locked && (
-        <p key={refusals} role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {m.comments_panel_refused()}
+      {refusal && !locked && (
+        <p key={refusal.count} role="alert" className="m-0 text-sm text-[var(--danger)]">
+          {refusal.reason}
         </p>
       )}
       <Button variant="primary" type="submit" disabled={locked || !text.trim()} className="self-end">
@@ -155,7 +156,7 @@ const CommentCard = ({
         locked={locked}
         onSubmit={(text) => {
           commands.reply(comment.id, text);
-          return true;
+          return null;
         }}
       />
     )}
@@ -190,6 +191,12 @@ export type CommentsPanelProps = {
   onClose: () => void;
 };
 
+/** Warum ein neuer Kommentar nicht angelegt ist: `existing` hat den Platz schon, oder er ist gesperrt. */
+const refusalReason = (existing: Comment | undefined): string => {
+  if (!existing) return m.comments_panel_refused();
+  return existing.resolved ? m.comments_panel_cell_taken_resolved() : m.comments_panel_cell_taken();
+};
+
 /** The comments of the document beside it, open ones first; the ones at the cursor are marked. */
 export const CommentsPanel = ({
   comments,
@@ -203,9 +210,14 @@ export const CommentsPanel = ({
   onComposed,
   onClose,
 }: CommentsPanelProps) => {
+  /** Der Kommentar, wegen dem ein neuer abgelehnt wurde; er steht dann direkt unter dem Feld. */
+  const [existingId, setExistingId] = useState<string | null>(null);
+  const pointedAt = composing ? existingId : null;
+  const rest = comments.filter((comment) => comment.id !== pointedAt);
   const ordered = [
-    ...comments.filter((comment) => !comment.resolved),
-    ...comments.filter((comment) => comment.resolved),
+    ...comments.filter((comment) => comment.id === pointedAt),
+    ...rest.filter((comment) => !comment.resolved),
+    ...rest.filter((comment) => comment.resolved),
   ];
   return (
     <aside
@@ -227,9 +239,12 @@ export const CommentsPanel = ({
             autoFocus
             request={request}
             onSubmit={(text) => {
-              if (commands.add(text) === null) return false;
+              const isRefused = commands.add(text) === null;
+              const existing = isRefused ? commands.existing() : null;
+              setExistingId(existing);
+              if (isRefused) return refusalReason(comments.find(({ id }) => id === existing));
               onComposed();
-              return true;
+              return null;
             }}
           />
         </div>
@@ -245,7 +260,7 @@ export const CommentsPanel = ({
           <CommentCard
             key={comment.id}
             comment={comment}
-            active={active.includes(comment.id)}
+            active={active.includes(comment.id) || comment.id === pointedAt}
             commands={commands}
             readOnly={readOnly}
             locked={locked}
