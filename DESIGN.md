@@ -63,8 +63,9 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
 - **Editor (`apps/web/src/editor/editor-header.tsx`):** kompakte Kopfzeile mit Zurück, Dateityp-Badge, bearbeitbarem
   Dateinamen, Speicherstatus (`SaveStatus`), Menüleiste (`MenuBar`), Editor-Aktionen (Kommentare, Versionen, Download,
   Teilen) und Werkzeugleiste direkt über dem Dokument-Canvas (unter `sm` zusammen mit Menüleiste und Datei-Aktionen
-  über „Werkzeuge“ ein-/ausklappbar). Eine ältere Version (`/edit/:id?version=n`) zeigt der Editor schreibgeschützt
-  unter der Versionsleiste (`editor/version-bar.tsx`, `region` „Ältere Version“): Version, Zeitpunkt und Autor,
+  über „Werkzeuge“ ein-/ausklappbar; zugeklappt führt F6 auf diesen Knopf). Eine ältere Version
+  (`/edit/:id?version=n`) zeigt der Editor schreibgeschützt unter der Versionsleiste (`editor/version-bar.tsx`,
+  `region` „Ältere Version“): Version, Zeitpunkt und Autor,
   „Wiederherstellen“ als Hauptaktion, „Zur aktuellen Version“; unter `sm` brechen die Knöpfe unter den Text um.
   Beim Öffnen hat die Leiste den Fokus. Ist die Engine ausgefallen, steht anstelle der Werkzeugleiste ein Hinweis
   (`editor/engine-failed-notice.tsx`, `role="alert"`, auch am Handy) mit „Kopie herunterladen“ und „Neu laden“; die
@@ -80,6 +81,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - **`Button` (`ui/button.tsx`):** Varianten `primary`, `outline`, `ghost`, `toggle` (`aria-pressed`), sichtbarer
   Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`. `primary` hat dazu einen durchsichtigen Rand für
   erzwungene Farben („Barrierefreiheit“).
+  Innen steht der Ring (`ui/focus-ring.ts`) auf der gewählten Ansicht einer Notiz, in der Schriftfarbe der Fläche, weil
+  der Rahmen der Gruppe ihn außen abschneidet, und auf jedem Farbfeld, hell und dunkel zugleich, weil der Umriss außen
+  dort „gewählt“ heißt.
 - **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
   Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
   und in der E-Rechnung, beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) bleiben 32 px
@@ -138,6 +142,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   `aria-selected`, `aria-expanded` in der Menüleiste und an Karten mit verborgenem Radio. Was keinen dieser Zustände
   trägt (aktiver Kommentar), bekommt selbst einen Umriss in `Highlight`. Ist die Farbe der Inhalt (Farbauswahl),
   bleibt sie und bekommt einen Rand.
+- Setzt eine Taste aus dem Dokument den Fokus in die Oberfläche, dann mit `focus({ focusVisible: true })`: Der Browser
+  hält sonst einen früheren Mausklick für die letzte Eingabe und zeigt keinen Ring.
 - Inhalte bei erzwungenen Farben: Auch das Unterschriftenfeld behält seine Farbe, die weiße Fläche unter der dunklen
   Tinte (`forced-color-adjust: none`, Rand in `CanvasText`). In Notizen und Textdateien (CodeMirror) nehmen Suchtreffer
   und die übrigen Vorkommen eines markierten Worts Fläche und Schrift aus einem Paar statt eines Rands: `Mark` und
