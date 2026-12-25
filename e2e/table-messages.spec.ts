@@ -1135,3 +1135,22 @@ test("holding Enter sends a move that fails only once", async ({ page }, testInf
   await expect(here).toBeFocused();
   expect(sent).toBe(1);
 });
+
+test("on a phone held sideways, with the browser's text twice as large, nothing that has the focus lies under the message", async ({
+  page,
+}, testInfo) => {
+  const names = Array.from({ length: 12 }, (_, at) => `Ordner ${String(at + 1).padStart(2, "0")}`);
+  await openFolder(page, testInfo, names);
+  await page.route("**/api/nodes/*/trash", broken);
+  await rowAction(page, "Ordner 12", "In den Papierkorb");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.setViewportSize({ width: 640, height: 360 });
+  // Wie in den Einstellungen des Browsers: Nur der folgt `rem` in einer Media Query, nicht der Schrift von `html`.
+  const browser = await page.context().newCDPSession(page);
+  await browser.send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+    .toBe("32px");
+  await row(page, "Ordner 12").getByRole("button").last().focus();
+  expect(await coveredOnTheWayBack(page, 24)).toEqual([]);
+});
