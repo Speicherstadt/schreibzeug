@@ -1,4 +1,11 @@
-import { type Browser, type Download, expect, type Page, type TestInfo } from "@playwright/test";
+import {
+  type Browser,
+  type Download,
+  expect,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { unzipSync } from "fflate";
 import { documentXml } from "./docx";
 
@@ -67,6 +74,15 @@ export const openOwnFolder = async (page: Page, testInfo: TestInfo): Promise<str
   await page.getByRole("link", { name, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   return name;
+};
+
+/**
+ * Eine Rückfrage, wie ein Screenreader sie beim Öffnen vorliest (#354): Die Folgen sind die Beschreibung
+ * des Dialogs, und der Fokus steht auf „Abbrechen“.
+ */
+export const expectQuestion = async (dialog: Locator, consequences: string) => {
+  await expect(dialog).toHaveAccessibleDescription(consequences);
+  await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
 };
 
 export const createFolder = async (page: Page, name: string) => {
