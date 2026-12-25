@@ -1,15 +1,15 @@
-import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { openFileId, save, storedXml } from "./app";
 import {
-  browserOf,
-  collectErrors,
-  openDocument,
-  openFileId,
-  openOwnFolder,
-  save,
-  storedXml,
-  upload,
-} from "./app";
+  chooseFromMenu,
+  engineInput,
+  markedText,
+  markFirstLine,
+  markTitle,
+  openWithClipboard as open,
+  pasted,
+  pdfTool,
+} from "./clipboard";
 import { pagePoint } from "./pdf-page";
 import { formulaBar, goTo } from "./sheet";
 
@@ -17,56 +17,6 @@ import { formulaBar, goTo } from "./sheet";
  * „Kopieren“ und „Ausschneiden“ in den Menüs. Gelesen wird die Zwischenablage durch Einfügen in ein eigenes Feld,
  * nicht mit `navigator.clipboard`, das dafür ein Recht bräuchte.
  */
-
-const testFile = (name: string) => join(import.meta.dirname, "../test-files", name);
-
-/** Öffnet die Datei; in der Zwischenablage steht „vorher“. */
-const open = async (page: Page, testInfo: TestInfo, name: string) => {
-  // Schreiben darf eine Seite in Chrome von sich aus; nur Playwrights Chromium ohne Fenster verweigert es.
-  if (browserOf(page) === "chromium") await page.context().grantPermissions(["clipboard-write"]);
-  const errors = collectErrors(page);
-  await openOwnFolder(page, testInfo);
-  const search = page.getByRole("searchbox");
-  await search.fill("vorher");
-  await search.press("ControlOrMeta+a");
-  await search.press("ControlOrMeta+c");
-  await search.fill("");
-  await upload(page, testFile(name), name);
-  await openDocument(page, name, errors);
-};
-
-const pasted = async (page: Page): Promise<string> => {
-  await page.evaluate(() => {
-    const field = Object.assign(document.createElement("textarea"), { id: "paste-here" });
-    field.style.cssText = "position:fixed;top:0;left:0;z-index:9999";
-    document.body.append(field);
-  });
-  const field = page.locator("#paste-here");
-  await field.focus();
-  await page.keyboard.press("ControlOrMeta+v");
-  const text = (await field.inputValue()).trim();
-  await field.evaluate((element) => element.remove());
-  return text;
-};
-
-const chooseFromMenu = async (page: Page, entry: string) => {
-  await page.getByRole("menubar").getByRole("menuitem", { name: "Bearbeiten", exact: true }).click();
-  await page.getByRole("menuitem", { name: new RegExp(`^${entry}`) }).click();
-};
-
-const pdfTool = (page: Page, name: string) =>
-  page.getByRole("toolbar", { name: "PDF-Werkzeuge" }).getByRole("button", { name, exact: true });
-
-/** Das Eingabefeld der Engine, an das die Tasten gehen. */
-const engineInput = (page: Page) => page.frameLocator('[data-testid="engine-frame"]').locator("#area_id");
-
-/** Markiert die erste Zeile von hello.docx, „Hallo Schreibzeug“. */
-const markFirstLine = async (page: Page) => {
-  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
-  await page.keyboard.press("ControlOrMeta+Home");
-  await page.keyboard.press("Shift+End");
-  await expect.poll(() => markedText(page)).toBe("Hallo Schreibzeug");
-};
 
 /** Wie Firefox und Safari: Sie schreiben mit `navigator.clipboard`, lehnen aber die Frage nach dem Recht ab. */
 const withoutClipboardPermission = (page: Page) =>
@@ -80,26 +30,6 @@ const browsers = [
   { browser: "this browser", prepare: async () => {} },
   { browser: "a browser that does not know the permission", prepare: withoutClipboardPermission },
 ];
-
-/** Der markierte Text (word/api.js asc_GetSelectedText); nur für Tests. */
-const markedText = async (page: Page) => {
-  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
-  if (!frame) throw new Error("No engine frame.");
-  return frame.evaluate(() =>
-    (window as unknown as { editor: { asc_GetSelectedText(): string } }).editor.asc_GetSelectedText().trim(),
-  );
-};
-
-/** Markiert den Titel der ersten Folie von vortrag.pptx, „Lagerverwaltung“. */
-const markTitle = async (page: Page) => {
-  const box = await page.getByTestId("engine-frame").boundingBox();
-  if (!box) throw new Error("The engine frame is not visible.");
-  const title = { x: 260 + (box.width - 260) / 2, y: box.height * 0.4 };
-  await page.getByTestId("engine-frame").click({ position: title });
-  await page.keyboard.press("Home");
-  await page.keyboard.press("Shift+End");
-  await expect.poll(() => markedText(page)).toBe("Lagerverwaltung");
-};
 
 test("copy in the menu of a text document puts the marked text in the clipboard", async ({
   page,

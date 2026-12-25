@@ -29,8 +29,13 @@ a whole PDF and a new version on the server, as with Office files. A PDF without
 changes is saved as it is. Saving leaves the form field or text box being typed into (`CHtmlPage.Save` →
 `BlurActiveObject`), so while a form's text field or combo box or a text box annotation is active for
 typing (`isTyping`), this person's editor does not save on its own; it saves once the field or box is
-left. “Save” and Ctrl+S save at once and end the typing. A check box, button or list is taken over on
-the click and does not hold the save back. “File → Download” downloads this PDF;
+left. “Save” and Ctrl+S save at once and end the typing; a word that an input method has not confirmed yet is
+taken over first (`finishWordBeforeSave` in `src/pdf-keyboard.ts`). With two people, the engine does not
+take over a word from an input method, confirmed or not, when a form field is left; `keepComposedWord` has
+it entered like typed text, as with one person. While the engine waits for the relay, or when
+someone joins in the middle of the word after the undo of a note, the word stays as it is, without the
+check of the field's length. A check box, button or
+list is taken over on the click and does not hold the save back. “File → Download” downloads this PDF;
 “Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
 
@@ -42,6 +47,18 @@ deletes it from the file. `src/pdf-replies.ts` attaches every reply to the top a
 takes a missing text as empty, completes a partial date with the defaults of 7.9.4 and leaves a missing
 one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
 `Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
+
+If one detail of an annotation makes the engine fail, it stops reading, and the list would be missing every
+comment. `src/pdf-unreadable.ts` reads that annotation again without this detail (`pdf/src/document.js`
+`ReadAnnotFromJSON`). Two such details are known: line endings (`LE`) on a polygon, which Table 178 has for
+polylines only, and a link to a page that does not exist. The save leaves both in the file. Some
+of these links already stop the engine before that, while it takes the annotations out of the file; then the list
+stays empty. If that happens only on saving, when the engine compares the file with the document (`pdf/src/viewer.js`
+`Save`), what it read on opening counts. After 1000 annotations read again it gives up, so that a small file cannot
+hold up the tab; the list is empty then, too. A stamp without an appearance that the engine wants to draw anew but cannot (`CreateStampRender`) is
+read without a drawing and stays in the file as it is until someone changes it. The engine writes every other stamp
+without an appearance anew on save, and unless its `OMetadata` has an `InRect`, it loses its place and size there.
+`e2e/pdf-unreadable-details.spec.ts` checks it.
 
 A polygon or polyline without a whole point (`Vertices`, required by Table 178) stops the engine while
 drawing (`pdf/src/annotations/polygon.js`, `polyLine.js` `RefillGeometry`), and the PDF does not open.
@@ -654,6 +671,10 @@ two people in the PDF and on a rectangle; it checks the order, text, state and p
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.
+`e2e/pdf-unconfirmed-word.spec.ts` saves while a word of an input method is still unconfirmed, alone and
+with two people, and with two people also a confirmed one. `e2e/pdf-composed-word.spec.ts` replaces a
+value with such a word, exceeds the length of a field, cancels the word, and writes one
+after the undo of a note.
 `e2e/pdf-lines.spec.ts` types across the first line break in a field and the
 first space in one that does not scroll, while fonts load slowly, `e2e/pdf-search.spec.ts` finds text with
 Ctrl+F and goes from match to match.

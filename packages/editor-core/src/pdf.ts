@@ -1,3 +1,4 @@
+import { mergePdfCommentChanges } from "./comment-changes";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -18,7 +19,7 @@ import { type PdfColor, rgbOf } from "./pdf-color";
 import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
 import { recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
-import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
+import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { createNotePage } from "./pdf-note-page";
 import { prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
@@ -42,6 +43,7 @@ import {
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { canWriteWhereTapped, isTyping } from "./pdf-typing";
+import { readDespiteUnreadable, saveDespiteUnreadable } from "./pdf-unreadable";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { removePdfShortcuts } from "./shortcuts";
@@ -294,6 +296,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       readForeignReplies(win);
       repairShapes(win);
       prepareNotes(win);
+      mergePdfCommentChanges(win);
+      readDespiteUnreadable(win);
       finishFailedActions(win, api);
       resetKnownFields(win);
     });
@@ -333,7 +337,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
           addInkSignature(win, api, strokes, color, textsOf(options)),
       },
       pages: createPageCommands(win, api),
-      view: createViewCommands(api, win),
+      // Text nimmt nur ein offenes Feld (pdf/api.js asc_enterText).
+      view: createViewCommands(api, win, () => Boolean(api.getPDFDoc().getTextController())),
       search: createPdfFindCommands(
         api,
         () => new win.AscCommon.CSearchSettings(),
@@ -364,9 +369,11 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     followClicks(api.getPDFDoc());
     guardCopy(win, api);
     keepPagesVisible(api.getDocumentRenderer());
+    keepWords(win, api);
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
     removeCommentsInFile(win, api);
+    saveDespiteUnreadable(win, api);
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();

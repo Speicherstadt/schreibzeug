@@ -1,4 +1,5 @@
 import { commentEvents } from "./comment-state";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import type { CommentApi } from "./engine-types";
 import { commentsOfDocument } from "./pdf-history";
@@ -63,6 +64,9 @@ export const createPdfComments = (
     getComments,
     author,
     () => newNoteEntry(win),
+    Date.now,
+    undefined,
+    waitForUnlock(() => win.AscCommon.CollaborativeEditing),
   ),
   startNote: notePage.choose,
 });
