@@ -93,8 +93,8 @@ export type ContextMenuRequest = {
   x: number;
   y: number;
   area: ContextMenuArea;
-  /** Im PDF die Seite unter dem Klick, von 0 gezählt. */
-  page?: number | undefined;
+  /** Im PDF die Seite unter dem Klick: ihr Eintrag, denn ihre Nummer kann sich ändern, solange das Menü offen ist. */
+  page?: object | undefined;
 };
 
 /** Where the click was: the document, a header or footer (text), the slide list (presentation). */

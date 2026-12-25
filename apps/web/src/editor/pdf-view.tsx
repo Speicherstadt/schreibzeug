@@ -67,7 +67,7 @@ const useDrawnSignature = (signature: SignatureCommands | null, readOnly: boolea
 /** Die Notizen neben den Seiten; `add` beginnt eine zu dieser Seite, sonst zur gelesenen. */
 const useNotes = (editor: PdfEditor | null, state: PdfState, readOnly: boolean) => {
   const panel = useCommentsPanel(editor, state, readOnly, state.document.failed, "page");
-  const add = (page?: number) => {
+  const add = (page?: object) => {
     // Vor der Spalte: Sie verkleinert die Seiten, und gelesen wird dann oft eine andere.
     editor?.comments.startNote(page);
     panel.compose();
@@ -83,7 +83,7 @@ const PageMenu = ({
 }: {
   chrome: Pick<ReturnType<typeof useEditorChrome>, "menuAt" | "closeMenu">;
   context: PdfMenuContext;
-  addNote: (page?: number) => void;
+  addNote: (page?: object) => void;
 }) =>
   menuAt && (
     <ContextMenu

@@ -14,9 +14,12 @@ export const createNotePage = (api: Pick<PdfEngineApi, "getPDFDoc">) => {
   const viewer = () => api.getPDFDoc().Viewer;
   return {
     /** Merkt sich diese Seite, sonst die gelesene. */
-    choose: (page = viewer().currentPage) => chosen.set(() => viewer().pagesInfo.pages[page] ?? null),
+    choose: (page = viewer().pagesInfo.pages[viewer().currentPage]) => chosen.set(() => page ?? null),
     /** Die Seite an diesem Punkt des Frames. */
-    at: ({ x, y }: { x: number; y: number }): number | undefined => viewer().getPageByCoords(x, y)?.index,
+    at: ({ x, y }: { x: number; y: number }): object | undefined => {
+      const found = viewer().getPageByCoords(x, y);
+      return found ? viewer().pagesInfo.pages[found.index] : undefined;
+    },
     /** Legt neue Notizen auf der gemerkten Seite an; gibt es sie nicht mehr, auf der gelesenen. */
     adding: (comments: CommentApi): CommentApi => ({
       ...comments,

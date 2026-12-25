@@ -47,7 +47,7 @@ export const pdfCommentApi = (api: Pick<PdfEngineApi, "getPDFDoc">, calls: Comme
 
 export type PdfCommentCommands = CommentCommands & {
   /** Merkt sich die Seite, zu der die nächste Notiz gehört: diese, sonst die gelesene. */
-  startNote: (page?: number) => void;
+  startNote: (page?: object) => void;
 };
 
 /** Die Kommentare des PDFs als Befehle; eine neue Notiz kommt auf die Seite, zu der sie begonnen wurde. */
