@@ -128,6 +128,7 @@ describe("sign-up with a link", () => {
         auth: closed,
         db: fresh.db,
         dataDir: fresh.dataDir,
+        serverSignature: fresh.serverSignature,
         blobs: createBlobStore(fresh.dataDir),
         maxUploadBytes: 1024,
         disk: async () => null,

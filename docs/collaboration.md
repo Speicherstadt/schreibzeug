@@ -70,8 +70,12 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text grants everything, spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
 | `unLockDocument` | cuts the log at `deleteIndex` (an undo not sent yet when someone else joins); with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
 | `cursor` | the cursor to the others. |
+| `close` | the person takes no further part, as after a disconnect; the socket stays open. |
 | (the upload of a save, a cut of the log) | `schreibzeug:saved` with the index the newest saved version holds, to everyone; see [Saving](#saving). |
 | (disconnect) | `connectState` to the others; the person's locks are released. |
+
+The rule for locks follows the editor type that people who may edit name in `auth`; a viewer's does
+not count, because naming another editor would loosen everyone's locks.
 
 `auth` passes the locks for text documents as a map and for the other editors as a list, and
 the `excelAdditionalInfo` of spreadsheets goes on to the others with their changes, as
@@ -97,9 +101,9 @@ every open connection (`hub.ts` `revalidate`, via `src/sockets.ts`). Anyone who 
 lost the file, and an editor who may now only view it, is sent out, the way
 DocsCoServer drops a connection whose rights have changed: the engine gets `drop`
 with the sdkjs code `accessDeny` and stops reconnecting, the connection leaves the
-session right away, and the socket closes with 4403. The editor shows the engine's error; opened
-again, the document comes as the role now allows. The job socket of the
-[MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
+session right away, and the socket closes with 4403. The status line says that the page has to be reloaded
+([Losing the connection](#losing-the-connection)); opened again, the document comes as the role now
+allows. The job socket of the [MCP server](mcp.md#editing-in-the-open-tab) is checked the same way.
 
 A connection also ends with the sign-in session it was opened with: on sign-out, a
 revoked session, a password change that signs out the other devices, or when Kontext signs the
@@ -154,10 +158,20 @@ engine still holds pass the same check as with a `getLock`: a text lock that som
 else has taken in the meantime stays theirs, and a spreadsheet or slide block that the editor's rule
 refuses ends the restore (“Restore error. Locks not checked.”,
 DocsCoServer.js `auth` with `getLock(…, true)`). Otherwise it answers with error 4004, and the
-document has to be reopened. A refused engine takes no more changes but leaves its socket open. The
-editor then keeps the length of the log its copy holds and saves only until that much is stored. If
-the relay has started a new session at a different version, the channel tells the engine that the
-reconnection failed. A session
+document has to be reopened. If the relay has started a new session at a different version,
+the channel tells the engine that the reconnection failed. In both cases, and whenever the relay
+sends an engine away with `drop`, the engine stays in view mode for good
+(`common/apiBase.js` `setViewModeDisconnect`). Its editor saves what is left once, right away. If
+that fails, the person can save by hand; once it is stored, nothing more is saved. The relay refuses
+the save with 409 if it knows the copy to be old ([Saving](#saving)): always after a new session at a
+different version, otherwise mostly because it lacks a change of the others. Once nothing is left to
+save, the status line says that the page has to be reloaded and, except on a phone, that editing (for a
+viewer: the connection) has ended; until then, or if the save fails, it shows the
+unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
+`close` and may leave its socket open; the relay sends it no more changes, because its editor would
+count them as part of its copy when it saves (`forOutsider`,
+[Undo after a save](#undo-after-a-save)). That editor also keeps the length of the log its copy holds
+(`session-progress.ts` `sentAway`). A session
 that takes over the IDs of the previous one also starts its user index after their indexes,
 so whoever joins fresh never gets an index a restored engine is still using
 (sdkjs builds its object IDs from it, `common/editorscommon.js` `CIdCounter`).
@@ -173,10 +187,10 @@ the same IDs.
 
 After an error it did not catch, an engine leaves the session on its own
 ([The editing engine](engine.md#when-the-engine-fails)): it takes no more changes from the others and
-sends none, while its WebSocket stays open and `session-progress.ts` keeps counting the others'
-changes as seen. That editor therefore saves nothing any more. The others go on and save as usual.
-The relay still counts the person as taking part until they reload or leave, so a cell range or a
-slide object their engine had locked stays locked for the others until then.
+sends none, while its WebSocket stays open. It signs off with `close`, so the relay no longer counts the
+person as taking part: their locks are free again, and they get no more changes from the others. That
+editor saves nothing any more, not even the rest that one the relay sent away still saves
+([Losing the connection](#losing-the-connection)): its copy may be broken. The others go on and save as usual.
 What the relay already had is in the log, so it is there again after “Reload”, and the editor opened
 then saves it. If the person leaves instead and nobody who may edit is in the session, nobody saves
 it: once the last viewer has left too, the log waits an hour ([Saving](#saving)), in the desktop app
@@ -218,16 +232,28 @@ with that key, and holds the first `n` changes of its log. A second header, `x-s
 says how often the log had been cut ([Undo after a save](#undo-after-a-save)). The file route tells the relay
 (`hub.ts` `stored`), even if the editor's connection has dropped in the meantime.
 
+- Beside it, `x-schreibzeug-session-member` names the ID the relay gave the editor when it last joined
+  (`auth`). It tells whether the editor still takes part, and a copy from before
+  [a restart](#restarting-the-server) from one whose editor has come back; a refused reconnection gives no new ID.
 - The key is random for each session, so two sessions at the same version (one from before an
   hour idle, one after) are told apart. A session an editor can restore into,
   at the version the previous one stored, keeps that one's key and its number of cuts.
 - Only a save from the open session itself marks its changes as saved; a version saved without
   the header, or from another session, is from outside.
 - A save whose copy is known to be old is rejected with 409 before it stores anything, since as
-  the newest version it would lose changes: one from a session at another version than the file's
-  currently open one, or from a session that ended with its log saved. After a server restart the
-  relay knows both from the database (an ended session if it ended at most an hour before). A save
-  from a session it no longer knows is stored: the editor's copy may be the only one of its changes.
+  the newest version it would lose changes:
+    - one from a session at another version than the file's currently open one, or from a session that
+      ended with its log saved;
+    - one from a session with its log saved that still waits for its editors
+      [after a restart](#restarting-the-server); if its log was saved at the restart already, also
+      later, from any editor that has not joined since;
+    - one from an editor that no longer takes part and whose copy lacks a change; once nobody who may
+      edit is in the session, only if a saved version holds that change: the session waits with the
+      others, and if nobody comes back, the copy is all that stays.
+
+  After a server restart the relay knows the open and the ended sessions from the database (an ended
+  one if it ended at most an hour before). Otherwise a save from a session it no longer knows is
+  stored: the editor's copy may be the only one of its changes.
 - An editor loaded before sessions had a key sends `b:n`; the relay knows its session by the
   version alone.
 
@@ -305,7 +331,9 @@ counts, and an engine still loading would keep a change that is undone before it
 (`common/docscoapi.js` `_updateAuthChanges`).
 
 `cuts` is not in the database; after a restart it starts at 0 and the editors take it over when they
-come back. A save whose copy was made before the restart and arrives after it can be misjudged.
+come back. A save whose copy was made before the restart and arrives after it can be misjudged: with a
+higher count it does not mark anything as saved and the editor saves once more; made before the first
+undo, it counts by its length.
 An editor loaded before the relay counted cuts sends no `cuts` and skips a message with -1: its saves
 count by their length, and until it is reloaded, it may save again and again after an undo, or in a
 spreadsheet not at all.
@@ -330,20 +358,34 @@ and `collab_changes`). DocsCoServer keeps its log in a database as well
 gets a change the database lacks. If the write fails (a full disk, say), the change is not taken:
 the engine gets `drop`, as with a full log, and keeps its copy to download; the others go on.
 
-On start, the hub loads the sessions that were open, as if everyone had left at that moment: a
-session whose log a saved version holds ends at once, the others wait an hour for their editors
-(`IDLE_SESSION_MS`). An engine comes back with its session ID and restores its session as in
+On start, the hub loads the sessions that were open, as if everyone had left at that moment, and
+each waits up to an hour for its editors (`IDLE_SESSION_MS`), also one whose log a saved version
+holds: if it ended at once, the next one would start at the newer version, and the open editors
+would have to reopen the document. Only one with everything saved whose starting version has been
+[thinned out](files.md#versions) ends at once: whoever opens the file would load that version and get
+a 404 for as long as the session waits. The hour starts anew with every restart.
+
+Until someone who may edit is in the session, it does not end when a viewer leaves, and once a saved
+version holds its log, a save from it gets 409: the copy may lack a change, or hold text that was never
+sent. After that it is a session like any other, and ends when the last person leaves with everything
+saved; unless its log was empty, whoever comes back later has to reopen the document. One exception
+stays: if a saved version held the log at the restart already, an editor that has not joined since gets
+409 as long as the session is open, because the others' next save would overwrite what only its copy
+holds. So does an editor from before editors sent their ID; it has to reload.
+
+An engine comes back with its session ID and restores its session as in
 [Losing the connection](#losing-the-connection); whoever opens the file gets the whole log in
-`authChanges`; a save from the session counts as its own, one from a session at an older version
-gets 409.
+`authChanges`; apart from that 409, a save from the session counts as its own, and one from a session
+at an older version gets 409.
 Locks are not written down: a returning engine announces the blocks it still holds in its `auth`,
 and they pass the same check as after a lost connection.
 
 The start stays within a memory budget (`LOAD_BUDGET` in `src/collab/limits.ts`, four logs at
 their upper limit: 400,000 changes and 256 MiB, the bytes counted in UTF-8, never less than the
-log's limit counts): the hub loads the most recently changed sessions first, skips one that no
-longer fits, and leaves the rest in the database until their hour is up; their editors get 4004
-and reopen the document, as before this log existed.
+log's limit counts): the hub loads the sessions with unsaved changes first,
+the most recently changed ones before the others, skips one that no longer fits, and leaves the rest
+in the database until their hour is up or someone opens the file; their editors cannot restore and
+reopen the document, as before this log existed.
 
 The log goes when its session ends. With everything saved, only the session IDs stay, so that
 editors can restore into the next session; an ended session older than an hour is dropped on the
@@ -366,7 +408,9 @@ locks, `collab-limits.test.ts` the log's upper limit and the end of idle session
 `collab-session-key.test.ts` the key that tells a session's saves from another's,
 `collab-undo.test.ts` a log cut by an undo,
 `collab-journal.test.ts` the log across a restart (restore, two tabs, cleaning up, the upper
-limit), `collab-journal-absturz.test.ts` a failed write, a hard stop while writing and a backup
+limit), `collab-journal-gespeichert.test.ts` the same for a session with everything saved,
+`collab-journal-ausgeduennt.test.ts` the same once its starting version has been thinned out,
+`collab-journal-absturz.test.ts` a failed write, a hard stop while writing and a backup
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
@@ -379,7 +423,7 @@ at once, and checks that nothing is lost when someone keeps typing, the relay do
 someone else's change arrives during the save or while a cell is open.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection, waits until it comes back, and keeps
-editing; a change is saved without anyone pressing “Save”; two people fill
+editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
 `e2e/engine-failure.spec.ts` lets one person's engine fail: what the other types afterwards stays in

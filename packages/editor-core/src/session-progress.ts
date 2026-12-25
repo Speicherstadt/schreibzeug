@@ -20,6 +20,11 @@ export type SessionProgress = {
   /** Who made the newest change this copy knows of. */
   lastAuthor: "me" | "other" | null;
   /**
+   * Die Kennung aus dem letzten Beitritt, den das Relay angenommen hat; ein Speichern nennt sie
+   * (files-api `SessionSave`). Eine abgewiesene Wiederverbindung bringt keine neue.
+   */
+  member?: string;
+  /**
    * Das Relay hat die Engine weggeschickt (4004, `drop`): Sie wendet nichts mehr an, hört aber weiter
    * zu (sdkjs common/docscoapi.js `_onDrop` trennt den Socket nicht). `seen` und `cuts` bleiben stehen,
    * sonst gälte ihr Speichern für Änderungen anderer, die ihre Kopie nicht hat.
@@ -48,7 +53,13 @@ export type OwnSave = { seen: number; unsentAt?: LogPosition | undefined };
 export const initialProgress: SessionProgress = { seen: 0, saved: 0, cuts: 0, lastAuthor: null };
 
 /** What we read of sdkjs's own messages; ours have a schema (files-api collab.ts). */
-type EngineMessage = { type?: unknown; changes?: unknown; syncChangesIndex?: unknown };
+type EngineMessage = {
+  type?: unknown;
+  changes?: unknown;
+  syncChangesIndex?: unknown;
+  result?: unknown;
+  sessionId?: unknown;
+};
 
 const count = (value: unknown): number | null =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
@@ -91,10 +102,17 @@ export const readProgress = (
     const { index: saved, length: seen = progress.seen, cuts = progress.cuts } = own;
     // Kürzer, ohne dass vorher eine Änderung kam: Das Rückgängig ist von jemandem, der schon da war.
     const lastAuthor = seen < progress.seen ? (progress.lastAuthor ?? "other") : progress.lastAuthor;
-    return { ...progress, seen, saved, cuts, lastAuthor };
+    // Weniger Kürzungen als bisher: Der Server startete neu und zählt sie wieder ab 0, am selben Protokoll.
+    const moved =
+      cuts < progress.cuts && holdsUnsent(progress) ? { unsentAt: { seen: progress.seen, cuts } } : {};
+    return { ...progress, ...moved, seen, saved, cuts, lastAuthor };
   }
   const message = parsed as EngineMessage | null;
   switch (message?.type) {
+    case "auth":
+      return message.result === 1 && typeof message.sessionId === "string"
+        ? { ...progress, member: message.sessionId }
+        : progress;
     case "error":
     case "drop":
       return { ...progress, sentAway: true };

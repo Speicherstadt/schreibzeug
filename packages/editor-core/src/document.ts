@@ -91,7 +91,7 @@ export type OpenOptions = {
 export type SavedDocument = {
   bytes: Uint8Array;
   seen: number;
-  session?: { baseVersion: number; index: number; key: string; cuts: number };
+  session?: { baseVersion: number; index: number; key: string; cuts: number; member?: string | undefined };
   /** Where the log stood, if the copy also holds changes the engine had not sent yet. */
   unsentAt?: LogPosition | undefined;
 };
@@ -222,6 +222,8 @@ export type EditorBinding<
   /** What the editor sets once the document is shown (spell check, zoom, …). */
   contentReady: (api: Api, win: W, opened: OpenedAs) => void;
   resize: (api: Api) => void;
+  /** Where typing goes on when it is not the engine's hidden input: the sheet's formula bar. */
+  typingIn?: (api: Api, win: W) => HTMLElement | null;
   /** Marks the current state as saved in the engine, where the editor can. */
   markUnchanged: (api: Api) => void;
   /**
@@ -388,12 +390,14 @@ const heldBy = (
   progress: SessionProgress,
   api: PendingApi,
 ): Omit<SavedDocument, "bytes"> => {
-  const { seen, cuts } = progress;
+  const { seen, cuts, member } = progress;
   const index = heldIndex(progress, api._haveOtherChanges());
   return {
     seen,
     ...(api._haveChanges() ? { unsentAt: { seen, cuts } } : {}),
-    ...(channel ? { session: { baseVersion: channel.baseVersion, index, key: channel.key, cuts } } : {}),
+    ...(channel
+      ? { session: { baseVersion: channel.baseVersion, index, key: channel.key, cuts, member } }
+      : {}),
   };
 };
 
@@ -582,7 +586,7 @@ export const openDocument = <
         insertImage: insertImage(urls, base, options.images),
         runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
-        focus: () => api.getFocusElement().focus(),
+        focus: () => (binding.typingIn?.(api, win) ?? api.getFocusElement()).focus(),
         close: () => {
           win.removeEventListener("keydown", onKey, true);
           screenReader.stop();

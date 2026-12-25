@@ -81,8 +81,8 @@ export const sendBeforeSave = async <Api extends SendingApi>(
     readyToSend: ((api: Api) => boolean) | undefined;
   },
 ): Promise<void> => {
-  const { connected, failed } = store.get().document;
-  if (!channel || !connected || failed || readyToSend?.(api) === false) return;
+  const { connected, ended, failed } = store.get().document;
+  if (!channel || !connected || ended || failed || readyToSend?.(api) === false) return;
   if (!(await sendPending(api, channel))) dispatch({ type: "silent" });
   if (store.get().document.failed) throw new Error("The engine failed.");
 };

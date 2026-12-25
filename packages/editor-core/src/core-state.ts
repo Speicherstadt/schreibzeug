@@ -23,6 +23,12 @@ export type DocumentState = {
    */
   connected: boolean;
   /**
+   * Die Engine ist endgültig getrennt und bleibt im Ansichtsmodus (sdkjs common/apiBase.js
+   * setViewModeDisconnect): Nur neu geöffnet lässt sich das Dokument wieder bearbeiten. Vorher endet
+   * ihre Aktion „Disconnect“, deshalb sagt `connected` das nicht.
+   */
+  ended: boolean;
+  /**
    * True from the first error the engine did not catch until the file is opened again (events.ts
    * EDITING_ERROR): it takes no edits, and its copy no longer follows the others, so nothing from it
    * may become a version. `save` still makes a copy to download.
@@ -58,6 +64,7 @@ export type CoreEvent =
   | { type: "searchCurrent"; current: number; total: number }
   | { type: "replaced"; count: number }
   | { type: "connected"; value: boolean }
+  | { type: "ended" }
   | { type: "failed" }
   /** A message from the collaboration relay, as JSON text. */
   | { type: "message"; json: string; hasPending?: boolean }
@@ -80,6 +87,7 @@ export const initialCoreState: CoreState = {
     pages: 0,
     zoom: null,
     connected: true,
+    ended: false,
     failed: false,
   },
   session: initialProgress,
@@ -97,6 +105,7 @@ const CORE_TYPES: ReadonlySet<string> = new Set([
   "searchCurrent",
   "replaced",
   "connected",
+  "ended",
   "failed",
   "message",
   "silent",
@@ -134,6 +143,8 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
       return { ...state, search: { current: -1, total: 0, replaced: event.count } };
     case "connected":
       return withDocument(state, { connected: event.value });
+    case "ended":
+      return withDocument(state, { ended: true });
     case "failed":
       return withDocument(state, { failed: true });
     case "message": {
