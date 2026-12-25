@@ -347,7 +347,8 @@ keeps the text and the focus in its field and says so. Two cases need a look of 
   drops one on a cell that already has a comment; that text is lost.
 - A PDF engine that takes the text for a selected annotation returns `undefined` too; it is taken if the comments
   changed. For an annotation with an empty text the engine does not report the change
-  (`pdf/src/annotations/base.js` `SetContents`), so `pdfCommentApi` in `src/pdf-comments.ts` has it reported.
+  (`pdf/src/annotations/base.js` `SetContents`), so `pdfCommentApi` in `src/pdf-comments.ts` has it reported,
+  and `reportFilledComments` does so on redo and for the others.
 
 For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
 (`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true

@@ -47,6 +47,12 @@ export type PdfEventArgs = CommonEventArgs &
     asc_onContextMenu: [data: PdfContextMenuArgs];
   };
 
+/** pdf/src/history/annotsChanges.js `CChangesPDFAnnotContents` */
+export interface PdfContentsChange {
+  Class: { GetContents(): string | undefined };
+  private_SetValue(value: string | undefined): void;
+}
+
 /** common/apiCommon.js `asc_CStroke`: the pen of a shape or ink annotation. */
 export interface EngineStroke {
   put_type(type: number): void;
@@ -359,6 +365,9 @@ export interface PdfWindow extends EngineWindow {
     historydescription_Pdf_AddPage: number;
     historydescription_Pdf_AddAnnot: number;
     historydescription_Pdf_RemoveComment: number;
+    historyitem_Pdf_Annot_Contents: number;
+    /** Die Klassen der Änderungen (pdf/src/history/annotsChanges.js), hier die am Text einer Anmerkung. */
+    changesFactory: Record<number, { prototype: PdfContentsChange } | undefined>;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };

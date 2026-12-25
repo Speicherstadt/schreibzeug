@@ -12,7 +12,7 @@ import type { EngineWindow } from "./engine-types";
 import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
-import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
+import { pdfCommentApi, pdfCommentEvents, reportFilledComments } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
@@ -279,12 +279,15 @@ type PdfParts = Pick<
  */
 const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState, PdfEvent, PdfParts> = {
   format: EDITOR_FORMAT.pdf,
-  createApi: (win, options) =>
-    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
+  createApi: (win, options) => {
+    const api = new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) });
+    return beforeOpening(api, () => {
       silencePdfScripts(win);
       readForeignReplies(win);
       reportOpenNotes(win);
-    }),
+      reportFilledComments(win, api);
+    });
+  },
   initialState: initialPdfState,
   reduce: reducePdfState,
   events: (_win, api) => ({
