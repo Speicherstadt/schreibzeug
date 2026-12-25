@@ -11,8 +11,10 @@ type Place = {
   isRefusedOutside?: boolean;
   /** Ob jemand anderes den Absatz gesperrt hat; einen Kommentar zum ganzen Dokument hält das nicht auf. */
   isLocked?: boolean;
-  /** Was im Absatz steht, die Zeichnung im Element an der Stelle 1. */
+  /** Was im Absatz steht; der Cursor oder die Zeichnung ist im Element an der Stelle 1. */
   content?: string[];
+  /** Wie viele Zeichen in diesem Element rechts vom Cursor stehen. */
+  rest?: number;
 };
 
 /** Eine Stelle ohne Text; die Prüfung geht wie in der Engine vom Dokument bis zum Absatz. */
@@ -23,17 +25,25 @@ const emptyPlace = ({
   isRefusedOutside = false,
   isLocked = false,
   content = ["Text", "Bild mit Text", "Text", "Ende"],
+  rest = 0,
 }: Place) => {
   const selected = { as: isDrawing ? "object" : "nothing" };
   // Wie bei den Klassen der Engine steht die Methode am Prototyp.
   const engineParagraph = {
     CanAddComment: () => selected.as === "text",
     AddComment: () => {
-      throw new Error("Die Engine teilt den Lauf und ersetzt die Zeichnung durch eine Kopie.");
+      if (isDrawing || rest > 0)
+        throw new Error("Die Engine teilt den Lauf und kopiert, was dahinter steht.");
+      content.splice(2, 0, "Marken der Engine");
     },
   };
   const paragraph = Object.assign(Object.create(engineParagraph), {
-    Content: content,
+    get Content() {
+      return content.map((text) => ({ Content: [...text] }));
+    },
+    Get_ParaContentPos: () => ({
+      Get: (depth: number) => (depth === 0 ? 1 : (content[1]?.length ?? 0) - rest),
+    }),
     GetParentShape: () => null,
     Get_DrawingObjectContentPos: () => ({ Get: () => 1 }),
     Internal_Content_Add: (position: number, mark: { GetId(): string }) => {
@@ -71,7 +81,7 @@ const emptyPlace = ({
   const add = () => {
     if (!document.CanAddComment()) return "whole document";
     if (isLocked) return null;
-    if (selected.as === "text")
+    if (selected.as !== "object")
       paragraph.AddComment({ Get_Id: () => "K", SetRangeStart: () => {}, SetRangeEnd: () => {} }, true, true);
     return "place";
   };
@@ -117,6 +127,18 @@ describe("addAtPlace", () => {
     expect(content).toEqual(["Text", "Anfang K", "Bild mit Text", "Ende K", "Text", "Ende"]);
     // Als Text ausgewählt, ginge der nächste Kommentar an die Engine, und sie teilte.
     expect(document.CanAddComment()).toBe(false);
+  });
+
+  it("does the same around text when the cursor is before some of it", () => {
+    const { document, content, add } = emptyPlace({ rest: 3 });
+    addAtPlace(document, Mark, add);
+    expect(content).toEqual(["Text", "Anfang K", "Bild mit Text", "Ende K", "Text", "Ende"]);
+  });
+
+  it("leaves it to the engine where nothing follows the cursor", () => {
+    const { document, content, add } = emptyPlace({});
+    addAtPlace(document, Mark, add);
+    expect(content).toEqual(["Text", "Bild mit Text", "Marken der Engine", "Text", "Ende"]);
   });
 
   it("comments on the whole document where no mark fits after the drawing", () => {
