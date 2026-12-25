@@ -1,5 +1,5 @@
 import type { Queue } from "./held-input";
-import { again, isModifier, mayWrite } from "./held-keys";
+import { again, isComposingKey, isModifier, mayWrite } from "./held-keys";
 
 /** Diese Tasten beenden die Eingabe; mit Alt fügt Enter eine Zeile ein. */
 const endsEditing = ({ key, altKey }: KeyboardEvent) => ["Enter", "Tab", "Escape"].includes(key) && !altKey;
@@ -25,7 +25,9 @@ export const holdFormulaBar = (
   win.addEventListener(
     "keydown",
     (event) => {
-      if (event.target !== bar || event.defaultPrevented || !queue.isHolding() || isModifier(event)) return;
+      if (event.target !== bar || event.defaultPrevented || !queue.isHolding()) return;
+      // Auch das Enter, das nur ein Wort der Eingabemethode bestätigt: Die Eingabe geht danach weiter.
+      if (isModifier(event) || isComposingKey(event)) return;
       const isFirst = !queue.hasWaiting();
       if (isFirst && !(isLoading() && endsEditing(event))) return;
       event.stopImmediatePropagation();
