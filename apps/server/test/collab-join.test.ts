@@ -188,8 +188,8 @@ describe("wer als Zweiter dazukommt", () => {
     expect(back.types()).toContain("auth");
     const dora = await join("dora");
     expect(dora.types()).toEqual(["waitAuth"]);
-    hub.message(anna.id, switched(0));
-    expect(logOf(dora.heard)).toEqual([]);
+    hub.message(anna.id, switched(1));
+    expect(logOf(dora.heard)).toEqual(['"a1"']);
   });
 
   it("wartet länger, solange der Erste sein Speichern in Teilen schickt (DocsCoServer setLockDocumentTimer)", async () => {

@@ -560,11 +560,12 @@ export const unlockDocument = (session: Session, connectionId: string, data: Inc
   if (!participant) return { session, out: [] };
   const cut = cutLog(session, data.deleteIndex);
   const dropped = session.changes.slice(cut.changes.length);
-  // Hat inzwischen jemand anderes gespeichert, bleibt es. Nahm sie dabei etwas zurück, fehlt ihrer Kopie,
-  // worauf es aufbaut; sonst nannte sie nur das Ende ihrer eigenen Änderungen (GetDeleteIndex) und macht weiter.
+  // Hat inzwischen jemand anderes gespeichert, bleibt es: Meist nannte sie nur das Ende ihrer eigenen
+  // Änderungen (GetDeleteIndex) und macht weiter. Nahm sie aber etwas zurück, das jemand anderes schon hat,
+  // liefen die Kopien auseinander: Wer bearbeitet, übergeht eine Kürzung (word/api.js onChangesIndex).
   const overtaken = dropped.some(({ user }) => user !== participant.id);
-  if (overtaken && dropped.some(({ user }) => user === participant.id))
-    return refuse(session, participant.id);
+  const shared = overtaken || session.participants.some((p) => !p.view && p !== participant);
+  if (shared && dropped.some(({ user }) => user === participant.id)) return refuse(session, participant.id);
   const kept = overtaken ? session : cut;
   const { locks, released } = data.releaseLocks
     ? releaseLocksOf(session, participant.id, now)
