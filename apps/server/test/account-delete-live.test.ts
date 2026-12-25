@@ -181,6 +181,7 @@ describe("a signature in flight", () => {
   const signWhile = (token: string, meanwhile: () => unknown) => {
     const blobs = createBlobStore(join(server.dataDir, "blobs"));
     const deps = {
+      serverSignature: server.serverSignature,
       db,
       blobs: {
         ...blobs,
