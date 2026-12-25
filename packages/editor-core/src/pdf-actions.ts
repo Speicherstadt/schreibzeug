@@ -1,4 +1,5 @@
-import type { PdfAction, PdfEngineApi, PdfWindow } from "./pdf-types";
+import type { PdfAction } from "./pdf-action-types";
+import type { PdfEngineApi, PdfWindow } from "./pdf-types";
 import { createListeners } from "./view";
 
 /** Die Aktionen, die ein Klick auf einen Link oder Knopf im PDF auslösen kann. */

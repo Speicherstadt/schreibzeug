@@ -10,6 +10,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
+import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { FittingZoom, ResizeApi } from "./pdf-zoom";
 
 /**
@@ -48,21 +49,6 @@ export type PdfEventArgs = CommonEventArgs &
     /** Ein Klick auf einen Link; die Engine wartet, bis eine der beiden Antworten kommt (pdf-actions.ts). */
     asc_onOpenLinkPdfForm: [url: string, open: () => void, decline: () => void];
   };
-
-/** pdf/src/forms/formActions.js: was ein Klick auf einen Link oder Knopf auslöst. */
-export interface PdfAction {
-  Do(...args: unknown[]): unknown;
-  /** Wodurch sie ausgelöst wurde (`PDF_TRIGGERS_TYPES`). */
-  GetTriggerType(): number;
-}
-
-/** pdf/src/document.js `CActionQueue`: arbeitet die Aktionen eines Klicks nacheinander ab. */
-export interface PdfActionQueue {
-  curAction: PdfAction | null;
-  IsInProgress(): boolean;
-  /** Beginnt die nächste Aktion oder beendet die Warteschlange. */
-  Continue(): void;
-}
 
 /** common/apiCommon.js `asc_CStroke`: the pen of a shape or ink annotation. */
 export interface EngineStroke {
@@ -390,12 +376,5 @@ export interface PdfWindow extends EngineWindow {
     ReadAnnotReplyJSON(answered: PdfAnswered, reply: { Contents?: string; StateModel?: number }): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
-    /** pdf/src/forms/formActions.js: wodurch eine Aktion ausgelöst wird. */
-    PDF_TRIGGERS_TYPES: Record<"MouseUp" | "MouseDown", number>;
-  } & Partial<
-    Record<
-      "CActionGoTo" | "CActionNamed" | "CActionURI" | "CActionHideShow" | "CActionReset",
-      { prototype: PdfAction }
-    >
-  >;
+  } & PdfActionClasses;
 }
