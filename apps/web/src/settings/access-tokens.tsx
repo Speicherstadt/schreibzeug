@@ -106,7 +106,7 @@ const CreateForm = ({ onCreated }: { onCreated: (created: CreatedAccessToken) =>
             </option>
           ))}
         </Select>
-        <Button type="submit" variant="primary" className={TOUCH_SIZE} disabled={create.isPending}>
+        <Button type="submit" variant="primary" className={TOUCH_SIZE} busy={create.isPending}>
           <KeyRound size={15} />
           {m.access_tokens_create()}
         </Button>
@@ -152,7 +152,7 @@ const TokenRow = ({ token }: { token: AccessToken }) => {
         variant="ghost"
         aria-label={m.access_tokens_revoke_name({ name })}
         title={m.access_tokens_revoke()}
-        disabled={revoke.isPending}
+        busy={revoke.isPending}
         onClick={() => revoke.mutate()}
       >
         <X size={15} />
