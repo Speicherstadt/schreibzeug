@@ -16,7 +16,7 @@ import { pdfCommentEvents } from "./pdf-comments";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { reportOpenNotes } from "./pdf-notes";
-import { clickWhereMade, keepDeferredClicks } from "./pdf-paint";
+import { followClicks } from "./pdf-paint";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
@@ -34,6 +34,7 @@ import {
   type ShapeTool,
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
+import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { removePdfShortcuts } from "./shortcuts";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
@@ -374,8 +375,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     removePdfShortcuts(api, win.Asc);
     preloadTypingFonts(win, api);
     takeInputOutOfCanvas(api.getFocusElement());
-    keepDeferredClicks(api.getPDFDoc());
-    clickWhereMade(api.getPDFDoc());
+    followClicks(api.getPDFDoc());
+    keepPagesVisible(api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();
@@ -383,7 +384,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.zoomFitToWidth();
     skipBoundsWithoutPlace(api.getPDFDoc().GetController());
   },
-  resize: (api) => api.Resize(),
+  resize: resizePdf,
   markUnchanged: (api) => api.SetUnchangedDocument(),
   endInput: (api) => api.getPDFDoc().BlurActiveObject(),
   saveFile: savePdf,
