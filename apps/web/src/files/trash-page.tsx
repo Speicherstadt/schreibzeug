@@ -10,7 +10,7 @@ import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
 import { NodeTable } from "./node-table";
-import { PageHeader, PageMessage } from "./page";
+import { ListFailure, PageHeader, PageMessage } from "./page";
 import { useListStatus } from "./page-status";
 import { rowFailure, type TableContext, useTableNotice } from "./table-notice";
 
@@ -127,7 +127,7 @@ export const TrashPage = () => {
         )}
       </PageHeader>
       {trash.isPending && <PageMessage>{m.trash_page_loading()}</PageMessage>}
-      {trash.isError && <PageMessage tone="error">{messageOf(trash.error)}</PageMessage>}
+      <ListFailure query={trash} />
       {trash.data && (
         <NodeTable
           nodes={trash.data}
