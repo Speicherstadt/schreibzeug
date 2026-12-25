@@ -60,6 +60,37 @@ describe("a late undo", () => {
     }));
 });
 
+describe("an engine that stops working alone", () => {
+  // Kommt jemand dazu, nennt sie immer das Ende ihrer eigenen Änderungen als `deleteIndex`, auch wenn sie
+  // nichts zurücknimmt (sdkjs common/apiBase.js `_unlockDocument`, word/Editor/History.js `GetDeleteIndex`).
+  const unlock = (deleteIndex: number) => ({ type: "unLockDocument", isSave: false, deleteIndex });
+
+  it("does not cut what the newcomer saved before its message arrived", () =>
+    inSession(async (server, file) => {
+      const anna = await server.join(file, ANNA);
+      server.hub.message(anna.id, change(["a1", "a2"]));
+      const ben = await server.join(file, BEN);
+      server.hub.message(ben.id, ASK);
+      server.hub.message(ben.id, change(["ben"]));
+      server.hub.message(anna.id, unlock(2));
+      expect(texts(server, file)).toEqual(["a1", "a2", "ben"]);
+      // Sie hat nichts zurückgenommen und übernimmt Bens Änderung wie sonst.
+      expect(last(anna.messages, "error")).toBeUndefined();
+    }));
+
+  it("has to open the document again if it took back what the newcomer built on", () =>
+    inSession(async (server, file) => {
+      const anna = await server.join(file, ANNA);
+      server.hub.message(anna.id, change(["a1", "a2"]));
+      const ben = await server.join(file, BEN);
+      server.hub.message(ben.id, ASK);
+      server.hub.message(ben.id, change(["ben"]));
+      server.hub.message(anna.id, unlock(1));
+      expect(texts(server, file)).toEqual(["a1", "a2", "ben"]);
+      expect(last(anna.messages, "error")?.code).toBe(RESTORE_CODE);
+    }));
+});
+
 describe("the copy of an engine whose save was refused", () => {
   /**
    * Bens Änderung kam bei Anna noch an, und ihr Editor zählt sie mit (editor-core
