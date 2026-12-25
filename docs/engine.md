@@ -1444,6 +1444,10 @@ field. So `src/pdf-paint.ts` puts the mouse back to that place in the window whi
 the host page, rotates a page, removes one, fills in a field, saves via the worker, opens the
 result again and reads the file back with pdf-lib.
 
+With several people in a PDF, form fields are filled in without asking the relay for locks, so
+`src/pdf-form-together.ts` also keeps the order of the relay's log for their values
+([PDFs](pdf.md#together)).
+
 The PDF view and its tools build on this; see [PDFs](pdf.md).
 
 ## Tests { #tests }

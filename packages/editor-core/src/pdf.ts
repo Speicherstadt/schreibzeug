@@ -20,6 +20,7 @@ import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./
 import { leaveThumbnails, listenForPdfKeys } from "./pdf-context-menu";
 import { guardCopy } from "./pdf-copy";
 import { editFieldAfterTab } from "./pdf-fields";
+import { fillFormsWithoutWaiting, keepFormValuesEqual, keepRelayOrder } from "./pdf-form-together";
 import { forgetUndoneSteps, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { createNotePage } from "./pdf-note-page";
@@ -291,6 +292,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       readDespiteUnreadable(win);
       finishFailedActions(win, api);
       resetKnownFields(win);
+      keepFormValuesEqual(win);
     });
   },
   initialState: initialPdfState,
@@ -367,6 +369,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
     forgetUndoneSteps(api.getPDFDoc());
+    fillFormsWithoutWaiting(win, api.getPDFDoc());
+    keepRelayOrder(win, api.getPDFDoc());
     keepTyped(api.getPDFDoc());
     removeCommentsInFile(win, api);
     saveDespiteUnreadable(win, api);

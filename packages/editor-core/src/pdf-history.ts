@@ -20,7 +20,7 @@ const inDocumentHistory = (win: PdfWindow, doc: PdfDocument, call: () => void): 
  * ihnen nicht an und stand nach ihrem nächsten Speichern wieder da (#343). Beim Anlegen nimmt sie
  * selbst den Verlauf des Dokuments und danach wieder den vorigen (AddComment); hier geschieht das für
  * die beiden Aufrufe, bei denen sie es nicht tut (pdf/api.js asc_changeComment, asc_removeComment).
- * Das Feld vorher zu verlassen hilft nicht: Bis das Relay antwortet, verwirft sie dann den Aufruf.
+ * Ein Textfeld vorher zu verlassen hilft nicht: Bis das Relay antwortet, verwirft sie dann den Aufruf.
  */
 export const commentsOfDocument = (win: PdfWindow, api: PdfEngineApi): CommentApi => {
   const inDocument = (call: () => void) => inDocumentHistory(win, api.getPDFDoc(), call);

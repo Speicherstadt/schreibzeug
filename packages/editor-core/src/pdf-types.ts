@@ -1,4 +1,3 @@
-import type { SendingHistory } from "./blocked-undo";
 import type { PdfCommentWindow } from "./comment-changes";
 import type { PdfScriptAction } from "./document-scripts";
 import type {
@@ -15,7 +14,14 @@ import type {
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
-import type { PdfOpenForm } from "./pdf-form-types";
+import type {
+  PdfChange,
+  PdfCheckBox,
+  PdfCollaborativeEditing,
+  PdfHistory,
+  PdfOpenForm,
+  PdfTextField,
+} from "./pdf-form-types";
 import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
 import type { PdfQuad, PdfThumbnails } from "./pdf-place-types";
 import type { PdfPages, PdfRenderer } from "./pdf-renderer-types";
@@ -114,26 +120,6 @@ export interface PdfFile {
   getSelectionQuads(): Array<{ page: number; quads: PdfQuad[] }>;
 }
 
-/** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
-export interface PdfHistory extends SendingHistory {
-  /** Hält eine Änderung fest; `Type` ist ihre Art (common/HistoryCommon.js historyitem_…). */
-  Add(change: { Type: number }): void;
-  Points: unknown[];
-  /** Der letzte Schritt, der noch gilt; -1 ohne einen. */
-  Index: number;
-  Can_Undo(): boolean;
-  Can_Redo(): boolean;
-  Clear_Redo(): void;
-  /** Dazwischen hält er nichts fest. */
-  TurnOff(): void;
-  TurnOn(): void;
-  /** Wie oft er gerade abgeschaltet ist; er hält nur etwas fest, solange das 0 ist. */
-  TurnOffHistory: number;
-  Create_NewPoint(description: number): boolean;
-  Is_LastPointEmpty(): boolean;
-  Remove_LastPoint(): void;
-}
-
 /** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
 export interface PdfSelection {
   /**
@@ -174,19 +160,15 @@ export interface PdfDocument {
   EnterDownActiveField(): void;
   /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
   BlurActiveObject(): void;
-  CollaborativeEditing: {
-    /** Ob einer der schon gesendeten eigenen Schritte zurückzunehmen ist. */
-    CanUndo(): boolean;
-    /** Ob die Engine auf das Relay wartet; so lange nimmt sie nichts an. */
-    Get_GlobalLock(): boolean;
-    Is_SingleUser(): boolean;
-    /** Ob etwas von anderen einzuspielen ist (common/CollaborativeEditingBase.js). */
-    Have_OtherChanges(): boolean;
-    /** Spielt ein, was andere geändert haben (pdf/src/CollaborativeEditing.js). */
-    Apply_Changes(done?: () => void): void;
-    /** Spielt genau das ein (common/CollaborativeEditingBase.js), innerhalb von `Apply_Changes`. */
-    Apply_OtherChanges(): void;
-  };
+  CollaborativeEditing: PdfCollaborativeEditing;
+  /**
+   * Ob die Aktion `type` (changestype_…, historydescription_…) gerade nicht geht, weil jemand anderes die
+   * Auswahl hält oder die Engine wartet. Sonst fragt es das Relay nach der Sperre, mit `dontWait` im
+   * schnellen Modus nicht.
+   */
+  IsSelectionLocked(type: number, data?: unknown, dontWait?: boolean, ignoreCanEdit?: boolean): boolean;
+  /** Dasselbe am Ende einer Aktion für alles, was sie geändert hat; `true` nimmt die Aktion zurück. */
+  EndSelectionLockCheck(dontWait?: boolean): boolean;
   /** Meldet, ob es etwas zum Zurücknehmen und zum Wiederholen gibt. */
   Document_UpdateUndoRedoState(): void;
   /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
@@ -335,6 +317,9 @@ export interface PdfWindow extends EngineWindow {
       g_mouse_button_right: number;
       /** Der Verlauf, in den die Engine gerade schreibt: der des Dokuments oder der des offenen Felds. */
       History: PdfHistory;
+      /** common/commonDefines.js: Arten von Änderungen, für die die Engine nach der Sperre fragt. */
+      changestype_Drawing_Props: number;
+      changestype_Delete: number;
       /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
       g_oTableId: { m_bTurnOff: boolean };
       /** common/clipboard_base.js */
@@ -362,6 +347,17 @@ export interface PdfWindow extends EngineWindow {
     historydescription_Document_PasteHotKey: number;
     /** Die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
     historyitem_Pdf_Text_Annot_State: number;
+    /** Der Inhalt eines Felds gilt, etwa beim Verlassen. */
+    historydescription_Pdf_FieldCommit: number;
+    /** Auch ein Optionsfeld. */
+    historydescription_Pdf_ClickCheckbox: number;
+    /** Eine Änderung, die einen Wert durch einen anderen ersetzt. */
+    CChangesBaseProperty: abstract new () => PdfChange;
+    /** Die Klasse je Art einer Änderung (historyitem_…). */
+    changesFactory: Record<number, { prototype: PdfChange } | undefined>;
+    /** Der übernommene Wert eines Felds und die übernommene Auswahl eines Kombifelds oder einer Liste. */
+    historyitem_Pdf_Form_Parent_Value: number;
+    historyitem_Pdf_List_Form_Parent_Cur_Idxs: number;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: FallbackFontWindow["AscFonts"] & {
@@ -373,6 +369,9 @@ export interface PdfWindow extends EngineWindow {
   AscPDF: PdfAnnotationClasses & {
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
     FIELD_TYPES: { text: number; combobox: number };
+    /** pdf/src/forms/base/basecheckbox.js: Kästchen und Optionsfeld, je eines auf der Seite. */
+    CBaseCheckBoxField: { prototype: PdfCheckBox };
+    CTextField: { prototype: PdfTextField };
     /** pdf/src/document.js: ein Punkt einer Seite, ab der Ecke der Ansicht. */
     GetGlobalCoordsByPageCoords(x: number, y: number, page: number): { X: number; Y: number };
     CPDFDoc: {

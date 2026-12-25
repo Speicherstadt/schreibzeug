@@ -64,12 +64,8 @@ export const fieldState = async (page: Page, name: string) => {
 };
 
 /**
- * Tippt Taste für Taste in das Formularfeld mit dem Fokus. Gemeinsam bearbeitet holt jede Taste die
- * Sperre des Felds vom Relay, und die Engine verwirft jede Taste, die vor der Antwort kommt
- * (word/Editor/CollaborativeEditing.js OnEnd_CheckLock, das pdf/src/CollaborativeEditing.js erbt;
- * docs/pdf.md „Together“); deshalb wartet die nächste Taste, bis die letzte im Feld steht und die
- * Antwort da ist. Es fragt oft nach statt zunehmend seltener, damit die Tasten so schnell folgen,
- * wie das Relay es zulässt. `before` steht schon im Feld, vor dem Cursor.
+ * Tippt Taste für Taste in das Formularfeld mit dem Fokus; die nächste wartet, bis die letzte im Feld
+ * steht. Es fragt oft nach statt zunehmend seltener, damit die Tasten schnell folgen. `before` steht schon im Feld, vor dem Cursor.
  */
 export const typeIntoField = async (page: Page, name: string, text: string, before = "") => {
   for (const [index, key] of [...text].entries()) {

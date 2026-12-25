@@ -592,14 +592,28 @@ its changes through the relay and plays in those of the others (pdf/src/Collabor
 and every save writes everyone's changes into the PDF the session started with. Notes,
 markups, form values and page operations of one person appear for the others.
 
-Typing into a form field you clicked fetches the field's lock from the relay for every key: the PDF editor
-checks the lock without the fast-mode exception the text editor uses
-(`CPDFDoc.Document_Is_SelectionLocked` → `CollaborativeEditing.Get_GlobalLock`), and keys that come while a
-request is under way get lost (word/Editor/CollaborativeEditing.js `OnEnd_CheckLock` holds the
-global lock until the answer). A key is lost whenever the answer takes longer than the gap to the
-next key: over a slow connection, and on a busy computer even with the server next door. In a
-field reached with Tab the engine asks for no lock, because the field is active but not selected, so no key
-is lost; `editFieldAfterTab` keeps it that way.
+Filling in a form does not wait for the relay (`src/pdf-form-together.ts`). The PDF editor would fetch the
+field's lock for every key in a field that was clicked, when a field is left and for every click on a box, and drop keys and clicks until
+the answer (`pdf/src/document.js` `IsSelectionLocked`, `private_CheckActionLock`). It does not use the exception
+the engine has for fast mode (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`), so `editor-core` passes it
+on. Nothing typed is shared before the field is left. What is entered in a field someone
+else holds, for example because they are removing its page, is still refused, at the latest when the field is
+left.
+
+When two people fill in the same field at the same moment, everyone ends up with the value that reached the
+relay last. The engine alone would often show each of them the other's value for good: before it sends, it applies
+what others have sent, and it protects the own value that is not sent yet only while no other field is open,
+and never among options. Only one person sends at a time
+([Collaboration](collaboration.md#one-saves-at-a-time)), so the own value comes after all of that in the relay's log, and
+`editor-core` sets it again, unless it has been undone before it was sent. In a field that person is typing into
+again it sets only the committed value, the one Escape brings back: the text would replace what they have typed.
+The other person's text still does (#514).
+
+- Leaving a text field unchanged sends nothing, as the engine does for a combo box. Otherwise everyone would see
+  the old text while the file has the new value.
+- Of a group of options only the last one chosen stays checked. If someone clears the group last, none is.
+- If the options' values are numbers, such as a rating from 1 to 3, the engine would take the value for a position
+  in the list, and the others would mostly see no option checked; `editor-core` compares the values first.
 
 What someone undid is forgotten before the changes of the others are played in (`forgetUndoneSteps` in
 `packages/editor-core/src/pdf-history.ts`). The engine would take the undone steps for unsent ones of its own and
@@ -627,6 +641,9 @@ replace what is being typed either.
 A word the input method has not confirmed yet counts as typed. When everything in the field is selected, it stays
 so, and the next key replaces the other value too. A list box holds nothing typed and shows the other choice at once.
 A text box on the page is not covered yet (#606).
+
+In a text box on the page, unlike in a form field, every key still fetches the lock, and keys that come before
+the answer are lost.
 
 ## Tests { #tests }
 
@@ -713,7 +730,13 @@ open. `e2e/pdf-same-field.spec.ts` has one person type into a text field, a comb
 while the other one fills it in, takes the typing back with undo and Escape, and has a shorter value arrive in a
 field that is only open; the other person also chooses options from the list.
 It also turns and adds pages after leaving the field with Enter or Escape, has a list box open, and goes on
-typing while the other person removes a page and brings it back or appends a PDF. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
+typing while the other person removes a page and brings it back or appends a PDF.
+`e2e/pdf-form-together.spec.ts` delays the relay while two people fill in a form: every
+key and click counts, also taps on a phone, a pasted value whose field is left right away and what is typed
+while the other one clicks; after filling in the same field at once or clearing an option both and the file have
+the same value, and both see the same after undo, Escape or leaving a field unchanged.
+Without a delay, a rating arrives as it was chosen. `e2e/pdf-lost-lock.spec.ts` cuts the connection while
+someone types on in a field that is already saved: the field keeps its text. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
 two people in the PDF and on a rectangle; it checks the order, text, state and place in the saved file.
 `e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
