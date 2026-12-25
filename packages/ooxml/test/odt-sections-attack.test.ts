@@ -81,6 +81,23 @@ describe("separateOdtSections", () => {
       expect(isSeparated(COMMENT, content)).toBe(false);
     });
 
+    it("finds a long header behind a line break in the page style", () => {
+      const pages = ["B", "A", "C"].map(
+        (name) =>
+          `<style:master-page style:name="${name}" style:page-layout-name="G"><style:header><text:p>${name === "B" ? "k".repeat(1_000) : ""}</text:p></style:header></style:master-page>`,
+      );
+      const odt = zipSync({
+        "styles.xml": strToU8(
+          styles('<style:page-layout style:name="G"><a/></style:page-layout>', pages.join("")).replace(
+            "<style:master-page ",
+            "<style:master-page\n",
+          ),
+        ),
+        "content.xml": strToU8(both + inTurn.repeat(2_000)),
+      });
+      expect(separateOdtSections(odt)).toBe(odt);
+    });
+
     it("counts tables that begin a page", () => {
       const table = '<table:table table:style-name="sB"></table:table>';
       expect(isSeparated("k".repeat(1_000), both + inTurn + table.repeat(4_000))).toBe(false);
