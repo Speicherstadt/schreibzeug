@@ -258,6 +258,17 @@ export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
   api.getPDFDoc().checkFonts([], () => {});
 };
 
+/**
+ * Sucht für einen Zeilenumbruch und andere Steuerzeichen keine Schrift. Die Engine behandelt sie wie sichtbare
+ * Zeichen (common/libfont/character.js getFontBySymbol) und holte nach dem ersten Enter in einem Formularfeld
+ * eine koreanische, 9 MB. Solange nahm das Feld keine Tasten an, und der nächste Buchstabe fehlte (#551).
+ */
+export const skipFontsForControlCharacters = ({ AscFonts }: Pick<PdfWindow, "AscFonts">): void => {
+  const picker = AscFonts.FontPickerByCharacter;
+  const pick = picker.getFontBySymbol;
+  picker.getFontBySymbol = (char) => (char < 0x20 ? "" : pick.call(picker, char));
+};
+
 type PdfParts = Pick<
   PdfEditor,
   "commands" | "signature" | "pages" | "view" | "search" | "comments" | "onContextMenu" | "typing"
@@ -273,6 +284,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   createApi: (win, options) =>
     beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
       silencePdfScripts(win);
+      skipFontsForControlCharacters(win);
       readForeignReplies(win);
       reportOpenNotes(win);
     }),
