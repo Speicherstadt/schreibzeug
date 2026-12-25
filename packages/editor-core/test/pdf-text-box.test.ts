@@ -49,4 +49,17 @@ describe("keepLinesOfTextBoxes", () => {
     expect(left).toEqual(["eins\r\rzwei"]);
     expect(read()).toBe("einszwei");
   });
+
+  it("reads the paragraphs as before when leaving fails", () => {
+    const content = {
+      GetSelectedText: (_clear: boolean, options: { ParaSeparator: string }) => options.ParaSeparator,
+    };
+    const fail = () => {
+      throw new Error("Blur");
+    };
+    const prototype = { GetDocContent: () => content, Blur: fail };
+    keepLinesOfTextBoxes({ AscPDF: { CAnnotationFreeText: { prototype } } } as never);
+    expect(() => prototype.Blur()).toThrow("Blur");
+    expect(content.GetSelectedText(false, { ParaSeparator: "|" })).toBe("|");
+  });
 });
