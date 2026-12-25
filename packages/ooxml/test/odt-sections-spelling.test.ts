@@ -55,6 +55,15 @@ describe("content.xml in another way", () => {
   it.each(ways)("does not repeat a comment: %s", (_, way) => {
     expect(isSeparated(COMMENT, way(both + inTurn + inTurn))).toBe(false);
   });
+  // Bei so langen Tags meldet JavaScriptCore (Safari, Bun) „kein Treffer“ statt eines Fehlers, und alles dahinter fehlte.
+  it.each([
+    ["a paragraph", (xml: string, gap: string) => xml.replace("<text:p", `<text:p${gap}/><text:p`)],
+    ["a style", (xml: string, gap: string) => xml.replace("<style:style", `<style:style${gap}`)],
+  ])("limits sections behind a huge gap in %s", (_, withGap) => {
+    const content = withGap(both + inTurn.repeat(2_000), " ".repeat(2_000_000));
+    expect(isSeparated("k".repeat(1_000), strToU8(content))).toBe(false);
+  });
+
   it("still separates ordinary files", () => {
     expect(isSeparated("Kopf", strToU8(both + inTurn + inTurn))).toBe(true);
   });
