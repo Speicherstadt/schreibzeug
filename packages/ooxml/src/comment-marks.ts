@@ -13,9 +13,11 @@ import { boundedUnzip } from "./unzip";
 const PART = /^word\/(?:document|header|footer|footnotes|endnotes)\d*\.xml$/;
 /** Ein Tag, dessen Attribute `>` enthalten dürfen, `<` aber nie: So endet die Suche immer am nächsten Tag. */
 const ATTRIBUTES = `(?:[^<>"']|"[^<"]*"|'[^<']*')*`;
+/** Eine Marke darf ein eigenes Ende-Tag haben; es gehört zu ihr und wandert mit. */
+const MARK_END = "(?:\\s*</w:commentRange(?:Start|End)\\s*>)?";
 /** Absätze, ihre Eigenschaften, was Absätze für sich hat, und die Marken. */
 const TAG = new RegExp(
-  `<(/?)w:(p|pPr|body|hdr|ftr|footnote|endnote|txbxContent|commentRangeStart|commentRangeEnd)(?=[\\s/>])(${ATTRIBUTES})>`,
+  `<(/?)w:(p|pPr|body|hdr|ftr|footnote|endnote|txbxContent|commentRangeStart|commentRangeEnd)(?=[\\s/>])(${ATTRIBUTES})>${MARK_END}`,
   "g",
 );
 /** Darin stünden Tags, die keine sind; Textprogramme schreiben es nicht. */
@@ -26,7 +28,7 @@ const idOf = (tag: string) => / w:id=["']([^"']*)/.exec(tag)?.[1];
 
 /** Läufe, Marken und Verweise. */
 const REFERENCE_TAG = new RegExp(
-  `<w:(r|commentRangeStart|commentRangeEnd|commentReference)(?=[\\s/>])${ATTRIBUTES}>`,
+  `<w:(r|commentRangeStart|commentRangeEnd|commentReference)(?=[\\s/>])${ATTRIBUTES}>${MARK_END}`,
   "g",
 );
 type Insertion = { at: number; text: string };
