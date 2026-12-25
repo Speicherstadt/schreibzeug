@@ -631,7 +631,7 @@ A page keeps its locks when the step that added it is undone while others edit (
 `packages/editor-core/src/pdf-page-locks.ts`). The engine sets them to null then (pdf/src/history/documentChanges.js
 `CChangesPDFDocumentPageLocks`), and if someone else had removed the page and brought it back, or moved it, drawing
 it failed for everyone (pdf/src/viewer.js `IsDeleteLock`). If someone moved the added page or brought it back
-before, undoing does not take it out: it stays for everyone.
+before, undoing does not take it out: it stays for everyone, without the notes and form fields that came with it.
 
 Whoever is still typing into a field keeps their text when someone else fills it in (`src/pdf-typed.ts`). The
 engine alone would replace the whole text, while the cursor and the field's history still belong to the old one:
