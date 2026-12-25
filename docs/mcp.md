@@ -224,10 +224,23 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   closes when the last job waiting for it is taken back or the tab loses its connection, so a late “Allow”
   does not carry out a job the hub has taken back. The tab keeps the two minutes itself as well, by the
   clock, in case the network is gone or the computer slept and no message arrives. The next job asks
-  again; a tab that has lost its connection gets none until the document is reopened.
+  again; a tab that has lost its connection gets none until it is connected again.
+- **After a break** the tab connects again on its own, after 0.5 s, then waiting twice as long each
+  time, up to 30 s. Approval and “Pause” stay as they were. It does not come back when the server sent it away
+  (4401 signed out, 4403 access lost, 4404 unknown file). A tab that comes back counts as the one that
+  joined last. Someone who signed out during the break gets a refusal, so the tab tries on every 30 s. If
+  someone else has signed in to the browser since, the server closes with 4401: approval counts only for the
+  person who gave it. The channel for editing together gives up after three tries ([Losing the
+  connection](collaboration.md#losing-the-connection)): after a longer break the assistant can read the outline but
+  change nothing until the page is reloaded, and the error says so.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine can drop a job that comes while it still works on another. Jobs that wait for the same
   approval run once it is given; after “Pause” those still waiting are rejected.
+- **A job that takes long** goes on, because the engine cannot stop a script. 50 seconds after it began, its
+  save included, the assistant hears that the result is open and to call `outline` before trying again; a PDF
+  gets the hub's two minutes. The next job, an outline too, waits until the long one is done, at most two
+  minutes; the `read_…` tools read the stored file and do not wait. While a script computes in
+  one go the tab stands still and cannot answer; afterwards it says what the script did.
 - **The engine** (`packages/editor-core src/agent.ts`): jobs are scripts against the
   engine's builder API (`Api.GetDocument()`, `Api.GetSheet()`, `Api.GetPresentation()`),
   run through its plugin command (`common/apiBase.js callCommand` → `common/plugins.js
@@ -240,8 +253,12 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   (`lock-answer.ts`) and only then says what it did. If the connection breaks before the answer, the engine
   may leave the change in; so the job checks whether the engine really took it back. If nobody answers
   within 20 seconds in a shared document, the error says that it is open and to look at the outline first.
-  In a spreadsheet a script asks for no locks: `set_cells` also
-  overwrites a cell someone else has locked.
+  In a spreadsheet a script asks for no locks, so `set_cells` first gets
+  the lock for its range as the engine's own commands do (`cell-lock.ts`). If someone is typing in one of the
+  cells, it changes nothing and says so: filling only the free cells would leave the assistant to find
+  out which ones are missing. The relay can grant overlapping ranges to two people at once (#390), so the job
+  also checks the other locks it knows when the answer comes. The person's editor does not: someone who begins
+  to type just after the job got its lock can still end up with other values.
 - **Replace** uses the search bar's `asc_replaceText`, not the builder's `SearchAndReplace`. In
   a shared session `ReplaceSearchElement` asks the relay for its locks and holds the
   global lock until the answer comes; a builder action around it would see that lock and
@@ -313,17 +330,22 @@ was replaced.
 `apps/web/src/editor/agent-jobs.test.tsx` covers jobs whose time ran out while the computer slept, and
 an approval that stays when an allowed job is taken back.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
-without one, the order of the jobs, “Pause” with jobs still waiting, declining, jobs taken back before
-and after they begin, no version without a change, and the refusal while offline.
+without one, the order of the jobs, “Pause” with jobs still waiting, declining, a job that takes long,
+jobs taken back before and after they begin, no version without a change, and the refusal while offline.
 `e2e/mcp-edit.spec.ts` runs it with the engine: a document open in two tabs, the
 outline, replace after approval, insert, the first tab gets both through the relay,
 undo takes the insert back, “Pause”, and the answer as soon as no tab is open any more;
 also cells that are set in an open spreadsheet and read back as numbers and as the result of a formula,
-and the error when the server refuses to store the change.
+the error when the server refuses to store the change, and a job the engine computes for 35 seconds.
 `e2e/mcp-answers.spec.ts` checks with the engine that an answer matches the document: jobs behind one
 approval, cells outside the sheet, a replacement that changes nothing, signs of the search bar, a tab and a
-line break, a placeholder, no connection, no answer about a lock, a paragraph someone else has locked, and a
-job taken back or a tab disconnected before the approval.
+line break, a placeholder, no connection, no answer about a lock, a paragraph someone else has locked, a job
+taken back or a tab disconnected before the approval, a tab that comes back after a break, and a job the
+client cancels after a break or while the tab connects again.
+`e2e/mcp-cells-together.spec.ts` sets cells while someone else types in one of them, before and during the job,
+and has two assistants set the same cells at once; both editors show the same afterwards. Cells are free
+again once the sheet refused a formula.
+`e2e/mcp-other-person.spec.ts` checks that a tab does not come back for someone else who has signed in.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
 the token.

@@ -145,10 +145,10 @@ three from viewers as well). The web app opens the file read-only
 saving; with fast co-editing the engine is then a live viewer and shows the others' changes
 as they come.
 
-A viewer, and anyone looking at an [older version](files.md#looking-at-a-version), can still read the comments
-and every sheet that is not hidden: the comments panel lists the comments and their replies, without the fields and buttons that
-change them, and in documents and spreadsheets a click on the quoted text or cell goes there; the sheet tabs
-switch between the sheets, without adding, renaming or deleting.
+A viewer, and anyone looking at an [older version](files.md#looking-at-a-version), can still read the
+comments and every sheet that is not hidden: the comments panel lists the comments and their replies and
+leads to their places, without the fields and buttons that change them; the sheet tabs switch between the
+sheets, without adding, renaming or deleting.
 
 ## Sign-up { #sign-up }
 

@@ -2,23 +2,32 @@ import { type CoreState, initialCoreState } from "@schreibzeug/editor-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UserProvider } from "../account/context";
 import { type Files, FilesProvider } from "../api/context";
 import { type AgentDeps, useAgent } from "./use-agent";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const files = { agentUrl: () => "ws://test/agent", info: { mode: "server" } } as unknown as Files;
+const files = {
+  agentUrl: (fileId: string, userId: string) => `ws://test/agent/${fileId}?user=${userId}`,
+  info: { mode: "server" },
+} as unknown as Files;
 
 /** Der WebSocket zum Server: Der Test gibt Aufträge hinein und liest die Antworten. */
 class TestSocket {
   static readonly OPEN = 1;
   static current: TestSocket;
+  static opened = 0;
+  static urls: string[] = [];
   readyState = TestSocket.OPEN;
   onmessage: ((event: { data: string }) => Promise<void>) | null = null;
-  onclose: (() => void) | null = null;
+  onopen: (() => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
   replies: unknown[] = [];
-  constructor() {
+  constructor(url: string) {
     TestSocket.current = this;
+    TestSocket.urls.push(url);
+    TestSocket.opened += 1;
   }
   send(text: string) {
     this.replies.push(JSON.parse(text));
@@ -42,14 +51,22 @@ type OpenDocument = {
   save?: () => Promise<boolean>;
   /** Hört, welchen neuen Text die Engine einsetzen soll. */
   onReplace?: (replacement: string) => void;
+  runBuilder?: () => Promise<unknown>;
 };
 
 /** Ein offenes Dokument mit so vielen Treffern; ohne `save` scheitert das Speichern. */
-const Open = ({ matches, modified, connected, save = async () => false, onReplace }: OpenDocument) => {
+const Open = ({
+  matches,
+  modified,
+  connected,
+  save = async () => false,
+  onReplace,
+  runBuilder = async () => [{ type: "paragraph", text: "Hallo" }],
+}: OpenDocument) => {
   const state = stateWith(modified, connected);
   const editor = {
     store: { get: () => state },
-    runBuilder: async () => [{ type: "paragraph", text: "Hallo" }],
+    runBuilder,
     search: {
       count: () => matches,
       replace: () => false,
@@ -78,12 +95,14 @@ const Open = ({ matches, modified, connected, save = async () => false, onReplac
   );
 };
 
-const open = (document: OpenDocument) =>
+const open = (document: OpenDocument, id = "anna") =>
   act(async () =>
     root.render(
-      <FilesProvider files={files}>
-        <Open {...document} />
-      </FilesProvider>,
+      <UserProvider user={{ id, name: id, email: `${id}@example.org` }}>
+        <FilesProvider files={files}>
+          <Open {...document} />
+        </FilesProvider>
+      </UserProvider>,
     ),
   );
 
@@ -108,6 +127,8 @@ const replyTo = async (document: OpenDocument) => {
 
 beforeEach(() => {
   vi.stubGlobal("WebSocket", TestSocket);
+  TestSocket.opened = 0;
+  TestSocket.urls = [];
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -250,6 +271,78 @@ describe("a job that changes nothing", () => {
   });
 });
 
+describe("a job that takes long", () => {
+  const seconds = (count: number) => act(async () => void (await vi.advanceTimersByTimeAsync(count * 1_000)));
+  /** Zwei Aufträge, der erste beginnt; `finish` lässt den, der gerade läuft, fertig werden. */
+  const twoJobs = async () => {
+    vi.useFakeTimers();
+    const replaced: string[] = [];
+    const saves: (() => void)[] = [];
+    await open({
+      matches: 1,
+      modified: false,
+      save: () => new Promise((resolve) => saves.push(() => resolve(true))),
+      onReplace: (text) => void replaced.push(text),
+    });
+    await send("1", "Eins");
+    await click("Erlauben");
+    await send("2", "Zwei");
+    return { replaced, finish: () => act(async () => saves.shift()?.()) };
+  };
+
+  it("is called open, not failed, and the next one waits until it is done", async () => {
+    const { replaced, finish } = await twoJobs();
+    await seconds(49);
+    expect(TestSocket.current.replies).toEqual([]);
+    await seconds(2);
+    expect(TestSocket.current.replies).toMatchObject([
+      { id: "1", ok: false, text: expect.stringMatching(/noch nicht fertig.*Ruf zuerst outline auf/) },
+    ]);
+    await seconds(30);
+    expect(replaced).toEqual(["Eins"]);
+    await finish();
+    expect(replaced).toEqual(["Eins", "Zwei"]);
+    await finish();
+    expect(TestSocket.current.replies.slice(1)).toMatchObject([{ id: "2", ok: true }]);
+  });
+
+  it("still says that saving failed when that takes a while", async () => {
+    vi.useFakeTimers();
+    const save = () => new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 40_000));
+    await open({ matches: 1, modified: false, save });
+    await send("1", "Eins");
+    await click("Erlauben");
+    await seconds(41);
+    expect(TestSocket.current.replies).toMatchObject([
+      { id: "1", ok: false, text: expect.stringContaining("Wiederhole den Auftrag nicht") },
+    ]);
+  });
+
+  it("may be tried again when it only reads", async () => {
+    vi.useFakeTimers();
+    await open({ matches: 1, modified: false, runBuilder: () => new Promise(() => {}) });
+    await act(async () => receive({ type: "job", id: "1", command: { type: "outline" } }));
+    await seconds(51);
+    expect(TestSocket.current.replies).toMatchObject([
+      { id: "1", ok: false, text: expect.stringContaining("Versuch es gleich noch einmal") },
+    ]);
+  });
+
+  it("does not hold up the next ones for good when it never ends", async () => {
+    const { replaced } = await twoJobs();
+    await seconds(10);
+    await send("3", "Drei");
+    await seconds(109);
+    expect(replaced).toEqual(["Eins"]);
+    await seconds(2);
+    // Der zweite kam zugleich mit dem ersten, seine Zeit ist mit um.
+    expect(replaced).toEqual(["Eins", "Drei"]);
+    expect(TestSocket.current.replies).toContainEqual(
+      expect.objectContaining({ id: "2", ok: false, text: expect.stringContaining("nichts geändert") }),
+    );
+  });
+});
+
 describe("a job whose time is up", () => {
   const withdraw = (id: string) => act(async () => receive({ type: "withdraw", id }));
   const isAsking = () => document.querySelector("dialog")?.open ?? false;
@@ -367,7 +460,7 @@ describe("a job whose time is up", () => {
     const replaced = await opened();
     await send("1", "Eins");
     TestSocket.current.readyState = 3;
-    await act(async () => TestSocket.current.onclose?.());
+    await act(async () => TestSocket.current.onclose?.({ code: 1006 }));
     expect(isAsking()).toBe(false);
     await click("Erlauben");
     expect(replaced).toEqual([]);
@@ -387,5 +480,98 @@ describe("a job without the connection to the others", () => {
     await open({ matches: 1, modified: false, connected: false });
     await sendCommand("1", { type: "outline" });
     expect(TestSocket.current.replies[0]).toMatchObject({ ok: true, text: "1. Hallo" });
+  });
+});
+
+describe("the tab's connection", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const breakOff = (code = 1006) =>
+    act(async () => {
+      TestSocket.current.readyState = 3;
+      TestSocket.current.onclose?.({ code });
+    });
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  const document = { matches: 1, modified: false, save: async () => true };
+
+  it("comes back after a break and goes on with the consent it had", async () => {
+    await replyTo(document);
+    await breakOff();
+    await wait(500);
+    expect(TestSocket.opened).toBe(2);
+    await send("2", "Neu");
+    expect(TestSocket.current.replies).toMatchObject([{ id: "2", ok: true }]);
+  });
+
+  it("stays stopped after a break", async () => {
+    await replyTo(document);
+    await click("Anhalten");
+    await breakOff();
+    await wait(500);
+    await send("2", "Neu");
+    expect(TestSocket.current.replies).toMatchObject([
+      { id: "2", ok: false, text: expect.stringContaining("angehalten") },
+    ]);
+  });
+
+  it("waits longer each time, up to 30 s, and starts over once it was open", async () => {
+    await open(document);
+    for (const pause of [500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
+      const before = TestSocket.opened;
+      await breakOff();
+      await wait(pause - 1);
+      expect(TestSocket.opened).toBe(before);
+      await wait(1);
+      expect(TestSocket.opened).toBe(before + 1);
+    }
+    await act(async () => TestSocket.current.onopen?.());
+    await breakOff();
+    await wait(500);
+    expect(TestSocket.opened).toBe(10);
+  });
+
+  it.each([4401, 4403, 4404])("does not come back when the server sends it away with %i", async (code) => {
+    await open(document);
+    await breakOff(code);
+    await wait(60_000);
+    expect(TestSocket.opened).toBe(1);
+  });
+
+  it("does not come back when the document closes while it is connected", async () => {
+    // Der Browser meldet das Ende erst nach `close()`.
+    const close = vi.spyOn(TestSocket.prototype, "close").mockImplementation(function (this: TestSocket) {
+      setTimeout(() => this.onclose?.({ code: 1005 }));
+    });
+    await open(document);
+    await act(async () => TestSocket.current.onopen?.());
+    await act(async () => root.render(null));
+    await wait(60_000);
+    expect(close).toHaveBeenCalledOnce();
+    expect(TestSocket.opened).toBe(1);
+    close.mockRestore();
+  });
+
+  it("does not come back once the document is closed", async () => {
+    await open(document);
+    await breakOff();
+    await act(async () => root.render(null));
+    await wait(60_000);
+    expect(TestSocket.opened).toBe(1);
+  });
+});
+
+describe("the person the consent is from", () => {
+  it("stays the one who opened the document when the app learns of someone else", async () => {
+    vi.useFakeTimers();
+    try {
+      await open({ matches: 1, modified: false });
+      await open({ matches: 1, modified: false }, "ben");
+      TestSocket.current.onclose?.({ code: 1006 });
+      await act(async () => vi.advanceTimersByTime(30_000));
+      expect(TestSocket.urls).toEqual(["ws://test/agent/datei?user=anna", "ws://test/agent/datei?user=anna"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

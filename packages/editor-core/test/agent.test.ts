@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type AgentCommand, filledRange, runAgentCommand } from "../src/agent";
+import { type AgentCommand, runAgentCommand } from "../src/agent";
+import { filledRange } from "../src/cell-range";
 
 /** A runBuilder that keeps the script and answers with the given value. */
 const answering = (value: unknown) => {
@@ -12,6 +13,9 @@ const answering = (value: unknown) => {
     },
   };
 };
+
+/** Niemand anderes schreibt in der Tabelle. */
+const free = async () => "Preise";
 
 /** Die Suche mit so vielen Treffern, von denen sich so viele ersetzen lassen (sonst alle). */
 const searching = ({
@@ -96,13 +100,15 @@ describe("jobs for the open editor", () => {
     expect(filledRange("B2", [[1, 2, 3], [4]])).toBe("B2:D3");
     expect(filledRange("Z9:AA10", [["a", "b"]])).toBe("Z9:AA9");
     const engine = answering({ sheet: "Preise", range: "A1:B1" });
-    const result = await runAgentCommand({ runBuilder: engine.run }, "cell", {
+    const result = await runAgentCommand({ runBuilder: engine.run, lockCells: free }, "cell", {
       type: "setCells",
       range: "A1",
       values: [[1, "=A1*2"]],
     });
     expect(result).toEqual({ ok: true, text: "A1:B1 auf Blatt „Preise“ gesetzt." });
     expect(engine.scripts[0]).toContain('"target":"A1:B1"');
+    // Das Blatt, auf dem gesperrt ist, nicht das, das dann gerade aktiv ist.
+    expect(engine.scripts[0]).toContain('"sheet":"Preise"');
   });
 
   it("refuses what an editor cannot do, and reports what the engine threw", async () => {
@@ -133,7 +139,7 @@ describe("jobs for the open editor", () => {
     ["cell", { type: "setCells", range: "A1", values: [[1]] }],
   ] as const)("says that the %s engine did nothing when it answers nothing: %o", async (editor, command) => {
     const answer = await runAgentCommand(
-      { runBuilder: answering(undefined).run },
+      { runBuilder: answering(undefined).run, lockCells: free },
       editor,
       command as unknown as AgentCommand,
     );
@@ -177,15 +183,39 @@ describe("jobs for the open editor", () => {
   it.each(["ZZZ1", "XFE5", "A0", "A9999999"])("refuses %s, which no sheet has", async (range) => {
     const engine = answering({ sheet: "Preise", range });
     expect(
-      await runAgentCommand({ runBuilder: engine.run }, "cell", { type: "setCells", range, values: [[1]] }),
+      await runAgentCommand({ runBuilder: engine.run, lockCells: free }, "cell", {
+        type: "setCells",
+        range,
+        values: [[1]],
+      }),
     ).toMatchObject({ ok: false, text: expect.stringContaining("XFD1048576") });
+    expect(engine.scripts).toEqual([]);
+  });
+
+  it("asks for the cells it fills and leaves them alone when someone has one of them", async () => {
+    const engine = answering({ sheet: "Preise", range: "B2:C2" });
+    const asked: unknown[] = [];
+    const lockCells = async (sheet: string | undefined, range: string) => {
+      asked.push([sheet, range]);
+      return null;
+    };
+    const command: AgentCommand = { type: "setCells", sheet: "Preise", range: "B2", values: [[1, 2]] };
+    expect(await runAgentCommand({ runBuilder: engine.run, lockCells }, "cell", command)).toMatchObject({
+      ok: false,
+      text: expect.stringMatching(/^B2:C2 ließ sich nicht sperren.*nichts geändert\./),
+    });
+    expect(asked).toEqual([["Preise", "B2:C2"]]);
     expect(engine.scripts).toEqual([]);
   });
 
   it("refuses values that reach beyond the sheet, and takes its last cell", async () => {
     const engine = answering({ sheet: "Preise", range: "XFD1048576:XFD1048576" });
     const set = (values: number[][]) =>
-      runAgentCommand({ runBuilder: engine.run }, "cell", { type: "setCells", range: "XFD1048576", values });
+      runAgentCommand({ runBuilder: engine.run, lockCells: free }, "cell", {
+        type: "setCells",
+        range: "XFD1048576",
+        values,
+      });
     expect(await set([[1, 2]])).toMatchObject({ ok: false });
     expect(await set([[1], [2]])).toMatchObject({ ok: false });
     expect(await set([[1]])).toMatchObject({ ok: true });
@@ -199,7 +229,7 @@ describe("jobs for the open editor", () => {
     [{ error: "merged", row: 1, column: 27 }, /^AB2 .*verbunden.*nichts geändert/],
   ])("names the cell the sheet did not take: %o", async (value, text) => {
     expect(
-      await runAgentCommand({ runBuilder: answering(value).run }, "cell", {
+      await runAgentCommand({ runBuilder: answering(value).run, lockCells: free }, "cell", {
         type: "setCells",
         range: "AA2",
         values: [["x", "=1+"]],
