@@ -24,12 +24,17 @@ export const readShapesWithoutPoints = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): 
 /**
  * Zeichnet auch einen wolkigen Rand, in dem ein Punkt zweimal hintereinander steht. Die Engine hört dort auf;
  * ist es gleich der erste, hat sie nichts zu zeichnen und scheitert (pdf/src/annotations/circle.js
- * generateCloudyGeometry), auch an einem einzigen Punkt. Bleibt weniger als eine Strecke, zeichnet sie nichts.
+ * generateCloudyGeometry), auch an einem einzigen Punkt. Bleibt weniger als eine Strecke, bekommt die Form eine
+ * leere Geometrie: Ohne eine scheitert die Engine, sobald man auf die Form klickt
+ * (common/Drawings/TrackObjects/GeometryEditTrack.js EditShapeGeometryTrack).
  */
-export const drawCloudsWithRepeatedPoints = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
+export const drawCloudsWithRepeatedPoints = ({
+  AscPDF,
+  AscFormat,
+}: Pick<PdfWindow, "AscPDF" | "AscFormat">): void => {
   const draw = AscPDF.generateCloudyGeometry;
   AscPDF.generateCloudyGeometry = (points, ...rest) => {
     const path = points?.filter(({ x, y }, i) => x !== points[i - 1]?.x || y !== points[i - 1]?.y);
-    return path && path.length < 2 ? undefined : draw(path, ...rest);
+    return path && path.length < 2 ? new AscFormat.Geometry() : draw(path, ...rest);
   };
 };

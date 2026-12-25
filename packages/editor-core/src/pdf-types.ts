@@ -321,6 +321,8 @@ export interface PdfWindow extends EngineWindow {
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };
+  /** common/Drawings/Format/Geometry.js: die Linien einer Form, neu ohne eine einzige. */
+  AscFormat: { Geometry: new () => object };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
   AscPDF: {
     ANNOTATIONS_TYPES: Record<

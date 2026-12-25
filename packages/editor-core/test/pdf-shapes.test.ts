@@ -42,9 +42,10 @@ it("draws a cloudy border without repeated points, and none through less than tw
       return "cloud";
     },
   };
-  drawCloudsWithRepeatedPoints({ AscPDF } as never);
+  class Geometry {}
+  drawCloudsWithRepeatedPoints({ AscPDF, AscFormat: { Geometry } } as never);
   const draw = AscPDF.generateCloudyGeometry;
-  for (const points of [[], [a], [a, a, { ...a }]]) expect(draw(points)).toBeUndefined();
+  for (const points of [[], [a], [a, a, { ...a }]]) expect(draw(points)).toBeInstanceOf(Geometry);
   expect(drawn).toEqual([]);
   for (const points of [[a, a, b, b, c], [a, b, c, a], undefined])
     expect(draw(points, "frame", 1)).toBe("cloud");
