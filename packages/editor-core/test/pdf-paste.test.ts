@@ -60,7 +60,11 @@ const setUp = (
   const win = {
     AscCommon: {
       c_oAscClipboardDataFormat: { Text: TEXT, HtmlElement: HTML },
-      History: { Create_NewPoint: (description: number) => steps.push(`again ${description}`) },
+      History: {
+        Is_LastPointEmpty: () => true,
+        Remove_LastPoint: () => steps.push("remove"),
+        Create_NewPoint: (description: number) => steps.push(`again ${description}`),
+      },
     },
     AscDFH: { historydescription_Document_PasteHotKey: 159 },
     AscFonts: { FontPickerByCharacter: { getFontsByString: (text: string) => fontsFor.push(text) } },
@@ -129,7 +133,7 @@ describe("pasteTextIntoFields", () => {
     const { paste, entered, steps, restored, selection } = setUp(FIELD, 2);
     paste(TEXT, "eins\nzwei\ndrei");
     expect(entered).toEqual(["eins zwei drei"]);
-    expect(steps).toEqual(["start 159", "again 159", "end"]);
+    expect(steps).toEqual(["start 159", "remove", "again 159", "end"]);
     expect(restored).toEqual([selection]);
     paste(TEXT, "vier\nfünf");
     expect(entered).toEqual(["eins zwei drei", "vier\nfünf"]);

@@ -122,6 +122,8 @@ export interface PdfHistory {
   /** Wie oft er gerade abgeschaltet ist; er hält nur etwas fest, solange das 0 ist. */
   TurnOffHistory: number;
   Create_NewPoint(description: number): boolean;
+  Is_LastPointEmpty(): boolean;
+  Remove_LastPoint(): void;
 }
 
 /** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */

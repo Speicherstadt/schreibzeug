@@ -53,6 +53,16 @@ const tryInOneLine = (
   }
 };
 
+/**
+ * Ein neuer Schritt im selben Vorgang. Lehnt das Feld ab, weil es voll ist, bleibt der vorige leer stehen; er
+ * muss weg wie in `StartAction` (pdf/src/document.js), sonst liefe ein Strg+Z ins Leere. `StartAction` selbst
+ * zählte einen Schritt mehr, und so viele nimmt die Engine zurück, wenn sie den Vorgang abbricht.
+ */
+const restartStep = ({ AscCommon: { History } }: PdfWindow, step: number): void => {
+  if (History.Is_LastPointEmpty()) History.Remove_LastPoint();
+  History.Create_NewPoint(step);
+};
+
 /** Umhüllt das Einfügen; die Zwischenablage der Engine ruft es an diesem Objekt auf. */
 export const pasteTextIntoFields = (win: PdfWindow, api: PdfEngineApi): void => {
   const paste = api.asc_PasteData.bind(api);
@@ -77,7 +87,7 @@ export const pasteTextIntoFields = (win: PdfWindow, api: PdfEngineApi): void => 
     // Aufrufer (pdf/api.js `asc_enterText`); `true` am Ende verwirft ihn, wenn nichts geschah.
     doc.StartAction(step);
     if (field?.IsDoNotScroll?.() && text.includes("\n"))
-      tryInOneLine(field, text, () => win.AscCommon.History.Create_NewPoint(step), enterText);
+      tryInOneLine(field, text, () => restartStep(win, step), enterText);
     else enterText();
     doc.FinalizeAction(true);
   };
