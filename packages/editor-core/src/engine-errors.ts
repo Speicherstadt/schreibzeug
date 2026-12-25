@@ -43,12 +43,18 @@ const giveUpFonts = ({ fontFiles }: FontLoader): void => {
 
 /**
  * Was auf `asc_onError` folgt: Ein kritischer Fehler beendet das Öffnen, ein Ausfall die Eingabe, und ohne
- * eine Schrift, die nicht lädt, geht es weiter.
+ * eine Schrift, die nicht lädt, geht es weiter. Nicht beim Öffnen: Das ist dann gescheitert, und die Engine
+ * zeigte das Dokument trotzdem, zum Tippen, aber ohne „Speichern“.
  */
 export const engineErrorHandler =
-  (onFailure: (message: string) => void, endInput: () => void, win: Pick<EngineWindow, "AscCommon">) =>
+  (
+    onFailure: (message: string) => void,
+    endInput: () => void,
+    isOpen: () => boolean,
+    win: Pick<EngineWindow, "AscCommon">,
+  ) =>
   (id: number, level: number): void => {
     if (level === CRITICAL_ERROR_LEVEL) onFailure(`The engine reported error ${id}.`);
     if (id === EDITING_ERROR) keepInput(endInput);
-    if (id === FONT_ERROR) giveUpFonts(win.AscCommon.g_font_loader);
+    if (id === FONT_ERROR && isOpen()) giveUpFonts(win.AscCommon.g_font_loader);
   };

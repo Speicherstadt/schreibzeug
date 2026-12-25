@@ -584,7 +584,8 @@ export const openDocument = <
         });
       });
       const endInput = () => binding.endInput?.(api);
-      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput, win));
+      const isOpen = () => store.get().status === "ready";
+      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput, isOpen, win));
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document
