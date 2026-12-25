@@ -15,6 +15,14 @@ type TableMarkup = {
 
 /** word/Editor/DocumentContent.js `CDocumentContent`: what is in a cell. */
 type CellContent = {
+  X: number;
+  Y: number;
+  XLimit: number;
+  YLimit: number;
+  /** Takes along how it is laid out, begins a new layout, and puts the first one back. */
+  SaveRecalculateObject(): object;
+  PrepareRecalculateObject(): void;
+  LoadRecalculateObject(saved: object): void;
   Reset(x: number, y: number, xLimit: number, yLimit: number): void;
   Recalculate_Page(page: number, isStart: boolean): unknown;
   Get_PageBounds(page: number, height: undefined, isForFrame: boolean): { Bottom: number };
@@ -37,7 +45,7 @@ type Cell = {
 type Row = {
   Content: Cell[];
   GetBefore(): { Grid: number };
-  Get_Height(): { Value: number };
+  Get_Height(): { Value: number; HRule: number };
 };
 
 /** word/Editor/Table.js `CTable`, as far as its columns and rows are dragged. */
@@ -47,7 +55,9 @@ type Table = {
   Pages: { FirstRow: number }[];
   /** The document, or what is in a cell, a text box or a content control. */
   Parent: { IsTableCellContent(returnCell: true): Cell | null; Is_DrawingShape(): boolean };
-  RecalcInfo: { TableGrid: boolean };
+  RecalcInfo: { TableGrid: boolean; TableBorders: boolean };
+  /** How high each row is on each page it is on. */
+  RowsInfo: { H: Record<number, number> }[];
   /** Where each column ends, in mm; before the first one at -1. */
   TableSumGrid: Record<number, number>;
   TableWidthRange: number;
@@ -59,7 +69,10 @@ type Table = {
   /** How many times as wide the view that shows sets the table as the page. */
   getLayoutScaleCoefficient(): number;
   Get_SectPr(): { GetMinColumnWidth(): number };
+  /** Over how many rows a cell goes from this one down. */
   Internal_GetVertMergeCount(row: number, column: number, span: number): number;
+  /** The cell that begins at this row or above and goes down to it. */
+  Internal_Get_StartMergedCell(row: number, column: number, span: number): Cell | null;
   private_RecalculateGrid(fields?: { X: number; Y: number; XLimit: number; YLimit: number }): void;
   private_UpdateTableMarkup(row: number, cell: number, page: number): void;
 };
@@ -108,6 +121,8 @@ const forgetTable = (table: Table): void => {
   for (const paragraph of table.GetAllParagraphs({ All: true })) forgetSizes(paragraph);
   for (const { RecalcInfo, Content } of table.GetAllTables()) {
     RecalcInfo.TableGrid = true;
+    // The cells take their place from the columns only with the borders.
+    RecalcInfo.TableBorders = true;
     for (const cell of Content.flatMap((row) => row.Content)) cell.CachedMinMax.RecalcId = -1;
   }
 };
@@ -140,21 +155,41 @@ const withPageColumns = (document: LaidOutDocument, table: Table, change: () => 
   }
 };
 
-/** How high a row is on the page, with its columns laid out for that; a cell over several rows does not count. */
+/** common/commonDefines.js `linerule_Exact`: the row is as high as it says, whatever is in it. */
+const EXACT = 2;
+
+/** How high what is in a cell is on the page, laid out for a moment. */
+const heightOnPage = ({ Content }: Cell, width: number): number => {
+  const { X, Y, XLimit, YLimit } = Content;
+  const shown = Content.SaveRecalculateObject();
+  Content.PrepareRecalculateObject();
+  Content.Reset(0, 0, width, 10000);
+  Content.Recalculate_Page(0, true);
+  const height = Content.Get_PageBounds(0, undefined, true).Bottom;
+  // The engine lays the cell out again only where the row changes, not if it gets the height it has.
+  Content.Reset(X, Y, XLimit, YLimit);
+  Content.LoadRecalculateObject(shown);
+  return height;
+};
+
+/** How high a row is on the page, with the columns laid out for that. */
 const rowHeight = (table: Table, index: number): number => {
   const row = table.Content[index];
   if (!row) return 0;
+  const { Value, HRule } = row.Get_Height();
+  if (HRule === EXACT) return Value;
   const heights = row.Content.map((cell) => {
-    const rows = table.Internal_GetVertMergeCount(index, firstColumn(cell), cell.GetGridSpan());
-    if (rows !== 1 || cell.IsVerticalText()) return 0;
-    cell.Content.Reset(0, 0, widthIn(cell), 10000);
-    cell.Content.Recalculate_Page(0, true);
-    const text = cell.Content.Get_PageBounds(0, undefined, true).Bottom;
-    return (
-      text + cell.GetMargins().Top.W + (table.MaxBotMargin[index] ?? 0) + (table.MaxTopBorder[index] ?? 0)
-    );
+    const at = [index, firstColumn(cell), cell.GetGridSpan()] as const;
+    // A cell over several rows counts for the last one, as far as the rows above do not hold it.
+    const from = table.Internal_GetVertMergeCount(...at) === 1 && table.Internal_Get_StartMergedCell(...at);
+    if (!from || from.IsVerticalText()) return 0;
+    const first = table.Content.indexOf(from.Row);
+    const above = table.Content.slice(first, index).map((_, row) => rowHeight(table, first + row));
+    const borders = (table.MaxBotMargin[index] ?? 0) + (table.MaxTopBorder[first] ?? 0);
+    const height = heightOnPage(from, widthIn(from)) + from.GetMargins().Top.W + borders;
+    return above.reduce((rest, higher) => rest - higher, height);
   });
-  return Math.max(row.Get_Height().Value, ...heights);
+  return Math.max(Value, ...heights);
 };
 
 /**
@@ -168,12 +203,16 @@ export const dragTableOnPages = ({ prototype }: DraggedTableClass): void => {
     if (!document?.Layout.IsReadMode()) return drag.call(this, to, isColumn, index);
     const { RowIndex, CellIndex, PageNum } = to.Internal;
     const at = index - 1;
+    const row = (this.Pages[PageNum]?.FirstRow ?? 0) + at;
     const sizeOf = ({ Cols, Rows }: TableMarkup): number => (isColumn ? Cols[at] : Rows[at]?.H) ?? 0;
-    const grown = sizeOf(to) / sizeOf(this.Markup);
+    // A row can go on over several pages of the screen; the handle is at the end of one of its parts.
+    const shown = isColumn
+      ? sizeOf(this.Markup)
+      : Object.values(this.RowsInfo[row]?.H ?? {}).reduce((sum, part) => sum + part, 0);
+    const grown = 1 + (sizeOf(to) - sizeOf(this.Markup)) / shown;
     withPageColumns(document, this, () => {
       this.private_UpdateTableMarkup(RowIndex, CellIndex, PageNum);
       const onPage = this.Markup.CreateDublicate();
-      const row = (this.Pages[PageNum]?.FirstRow ?? 0) + at;
       if (isColumn) onPage.Cols[at] = sizeOf(onPage) * grown;
       else onPage.Rows[at] = { ...onPage.Rows[at], H: rowHeight(this, row) * grown };
       drag.call(this, onPage, isColumn, index);
