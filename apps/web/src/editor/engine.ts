@@ -6,6 +6,7 @@ import {
   type WorkerLike,
 } from "@schreibzeug/editor-core";
 import { repairComments, repairOdtComments } from "@schreibzeug/ooxml";
+import { withStandIns } from "./stand-ins";
 
 /**
  * Where the engine is served: a folder named after the prepared engine, which browsers keep for
@@ -19,14 +20,20 @@ const REPAIRS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>>
   odt: repairOdtComments,
 };
 
+/** Wohin x2t ein SVG so schreibt, dass sich das Original zurücklegen lässt (stand-ins.ts); nicht nach OpenDocument. */
+const HOLDS_STAND_INS: readonly ConvertFormat[] = ["docx", "xlsx", "pptx"];
+
 /** A converter (x2t in a worker) from the engine the app was built with. */
 export const newConverter = (): Converter => {
   const converter = createConverter(() => new Worker(converterPath(ENGINE_PATH)) as unknown as WorkerLike);
   return {
     ...converter,
     convert: async (bytes, from, to, media, csvDelimiter) => {
-      const converted = await converter.convert(bytes, from, to, media, csvDelimiter);
-      return { ...converted, bytes: REPAIRS[to]?.(converted.bytes) ?? converted.bytes };
+      const standIns =
+        from === "bin" && media && HOLDS_STAND_INS.includes(to) ? await withStandIns(media) : null;
+      const converted = await converter.convert(bytes, from, to, standIns?.media ?? media, csvDelimiter);
+      const restored = standIns?.restore(converted.bytes) ?? converted.bytes;
+      return { ...converted, bytes: REPAIRS[to]?.(restored) ?? restored };
     },
   };
 };

@@ -1,10 +1,11 @@
-import { strToU8, unzipSync, type Zippable, zipSync } from "fflate";
+import { strToU8, type Unzipped, unzipSync, zipSync } from "fflate";
 
 /**
- * Alle Teile zum Packen. Was sich kaum packen ließ (Fotos), bleibt ungepackt, noch ein Versuch kostete
- * Sekunden; nicht nach dem Namen, denn ein Bild voller Nullen blähte die Datei auf das Tausendfache.
+ * Die Datei, nachdem `change` ihre Teile geändert hat; die übrigen und die Reihenfolge bleiben. Was sich kaum packen
+ * ließ (Fotos), bleibt ungepackt, noch ein Versuch kostete Sekunden; nicht nach dem Namen, denn ein Bild voller Nullen
+ * blähte die Datei auf das Tausendfache.
  */
-const packable = (file: Uint8Array): Zippable => {
+export const repacked = (file: Uint8Array, change: (parts: Unzipped) => void): Uint8Array => {
   const dense = new Set<string>();
   const parts = unzipSync(file, {
     filter: ({ name, size, originalSize }) => {
@@ -12,14 +13,16 @@ const packable = (file: Uint8Array): Zippable => {
       return true;
     },
   });
-  return Object.fromEntries(
-    Object.entries(parts).map(([name, bytes]) => [name, dense.has(name) ? [bytes, { level: 0 }] : bytes]),
+  change(parts);
+  return zipSync(
+    Object.fromEntries(
+      Object.entries(parts).map(([name, bytes]) => [name, dense.has(name) ? [bytes, { level: 0 }] : bytes]),
+    ),
   );
 };
 
 /** Die Datei mit neuem Inhalt in den genannten Teilen, alle anderen und die Reihenfolge wie vorher. */
-export const withParts = (file: Uint8Array, parts: Record<string, string>): Uint8Array =>
-  zipSync({
-    ...packable(file),
-    ...Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)])),
+export const withParts = (file: Uint8Array, changed: Record<string, string>): Uint8Array =>
+  repacked(file, (parts) => {
+    for (const [name, xml] of Object.entries(changed)) parts[name] = strToU8(xml);
   });
