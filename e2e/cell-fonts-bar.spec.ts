@@ -159,3 +159,44 @@ test("a click into the formula bar takes the typing out of the name box", async 
   await goTo(page, "B3");
   await expect(formulaBar(page)).toHaveValue("alt neuer");
 });
+
+test("a click into the formula bar that waited does not take the focus from the name box", async ({
+  page,
+}, testInfo) => {
+  const release = await waitAbove(page, testInfo, "alt");
+  await formulaBar(page).click();
+  await page.keyboard.type(" neu");
+  await nameBox(page).click();
+  release();
+  await expect(formulaBar(page)).toHaveValue("alt neu");
+  await expect(nameBox(page)).toBeFocused();
+  await nameBox(page).fill("D5");
+  await nameBox(page).press("Enter");
+  await expect(nameBox(page)).toHaveValue("D5");
+  await page.keyboard.type("dort");
+  await page.keyboard.press("Enter");
+  await goTo(page, "B3");
+  await expect(formulaBar(page)).toHaveValue("alt neu");
+  await goTo(page, "D5");
+  await expect(formulaBar(page)).toHaveValue("dort");
+});
+
+test("a click into the formula bar that waited does not take the focus from the toolbar", async ({
+  page,
+}, testInfo) => {
+  const release = await waitAbove(page, testInfo, "alt");
+  const fonts = page.getByRole("combobox", { name: "Schriftart" });
+  await formulaBar(page).click();
+  await page.keyboard.type(" neu");
+  await fonts.focus();
+  release();
+  await expect(formulaBar(page)).toHaveValue("alt neu");
+  await expect(fonts).toBeFocused();
+  // Zurück in der Leiste geht dieselbe Eingabe weiter.
+  await formulaBar(page).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("er");
+  await page.keyboard.press("Enter");
+  await goTo(page, "B3");
+  await expect(formulaBar(page)).toHaveValue("alt neuer");
+});
