@@ -22,6 +22,8 @@ type ParagraphItem = { IsText?(): boolean; IsSpace?(): boolean; IsBreak?(): bool
 /** word/Editor/Document.js `CDocument`, soweit das Tippen neben Bildern es braucht. */
 export type PictureDocument = {
   DrawingObjects: { selectedObjects: SelectedDrawing[] };
+  /** Falsch, wenn man nur ansehen darf. */
+  CanEdit(): boolean;
   /** Ob Bilder ausgewählt sind; `selectedObjects` allein sagt es nicht. */
   IsDrawingSelected(): boolean;
   RemoveSelection(): void;
@@ -31,7 +33,9 @@ export type PictureDocument = {
   AddNewParagraph(recalculate?: boolean, force?: boolean): void;
   /** word/Editor/document-composite-input.js: Eingabemethoden, Tottasten, manche Bildschirmtastaturen. */
   getCompositeInput(): { begin(): unknown };
+  /** Auch die in Kopf- und Fußzeilen und Fußnoten, nicht die in Endnoten (DocumentContentBase.js). */
   GetAllDrawingObjects(): unknown[];
+  Endnotes: { GetAllDrawingObjects(): unknown[] };
   /** Nimmt vor dem Einfügen weg, was ausgewählt ist. */
   RemoveBeforePaste(): void;
   /** Wählt nach dem Einfügen die Bilder darin aus. */
@@ -42,6 +46,8 @@ export type PictureDocument = {
 export type PastingApi = { asc_PasteData(...args: unknown[]): void };
 
 const leavePicture = (document: PictureDocument): void => {
+  // Dann schreibt die Engine nichts, und das Bild bleibt ausgewählt.
+  if (!document.CanEdit()) return;
   // Nach dem Ablegen von gezogenem Text ist der Cursor schon dort, die Liste der Bilder aber noch die alte
   // (word/Drawing/DrawingDocument.js EndTrackText).
   if (!document.IsDrawingSelected()) return;
@@ -57,6 +63,9 @@ const leavePicture = (document: PictureDocument): void => {
 const isParagraphLocked = ({ DrawingObjects: { selectedObjects } }: PictureDocument): boolean =>
   selectedObjects[0]?.parent?.GetParagraph?.()?.Lock.Is_Locked() ?? false;
 
+const countDrawings = (document: PictureDocument): number =>
+  document.GetAllDrawingObjects().length + document.Endnotes.GetAllDrawingObjects().length;
+
 /**
  * Ein einzelner eingefügter Absatz verschmilzt mit dem, in dem der Cursor steht. Die Engine hält dessen Bilder dann
  * für eingefügt und wählt sie aus (common/wordcopypaste.js _selectShapesBeforeInsert); was man danach tippt, käme
@@ -67,11 +76,11 @@ const selectOnlyPasted = (document: PictureDocument): void => {
   const removeBeforePaste = document.RemoveBeforePaste.bind(document);
   document.RemoveBeforePaste = () => {
     removeBeforePaste();
-    pasting.drawingsBefore = document.GetAllDrawingObjects().length;
+    pasting.drawingsBefore = countDrawings(document);
   };
   const selectDrawings = document.SelectDrawings.bind(document);
   document.SelectDrawings = (drawings, ...rest) => {
-    const added = document.GetAllDrawingObjects().length - pasting.drawingsBefore;
+    const added = countDrawings(document) - pasting.drawingsBefore;
     if (added === drawings.length) selectDrawings(drawings, ...rest);
   };
 };

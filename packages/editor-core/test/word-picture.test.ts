@@ -28,7 +28,9 @@ const fakeDocument = (drawings: ("Bild" | "Form")[], isLocked = false) => {
     AddToParagraph: (_, ...rest) => calls.push(["Zeichen", ...rest].join(" ")),
     AddNewParagraph: (...args) => calls.push(["Absatz", ...args].join(" ")),
     getCompositeInput: () => compositeInput,
+    CanEdit: () => selection.isEditable,
     GetAllDrawingObjects: () => allDrawings,
+    Endnotes: { GetAllDrawingObjects: () => inEndnotes },
     IsDrawingSelected: () => selection.isShown && selectedObjects.length > 0,
     RemoveBeforePaste: () => {
       allDrawings.splice(0, selection.replaces);
@@ -36,12 +38,13 @@ const fakeDocument = (drawings: ("Bild" | "Form")[], isLocked = false) => {
     SelectDrawings: (selected) => calls.push(`${selected.length} ausgewählt`),
   };
   const allDrawings: unknown[] = ["Bild"];
-  /** Ob die Auswahl noch gilt und wie viele Bilder das Einfügen ersetzt. */
-  const selection = { isShown: true, replaces: 0 };
+  const inEndnotes: unknown[] = [];
+  /** Ob die Auswahl noch gilt, ob man schreiben darf und wie viele Bilder das Einfügen ersetzt. */
+  const selection = { isShown: true, isEditable: true, replaces: 0 };
   const compositeInput = { begin: () => Boolean(calls.push("Eingabemethode")) };
   const api: PastingApi = { asc_PasteData: (...args) => calls.push(["eingefügt", ...args].join(" ")) };
   typeBehindPictures(document, api);
-  return { calls, document, api, allDrawings, selection };
+  return { calls, document, api, allDrawings, inEndnotes, selection };
 };
 
 describe("typing with a drawing selected", () => {
@@ -100,6 +103,21 @@ describe("typing with a drawing selected", () => {
     for (let count = 0; count < added; count += 1) allDrawings.push("neu");
     document.SelectDrawings(Array.from({ length: toSelect }));
     expect(calls).toEqual(expected);
+  });
+
+  it("selects a picture pasted into an endnote, which the engine does not count", () => {
+    const { calls, document, inEndnotes } = fakeDocument([]);
+    document.RemoveBeforePaste();
+    inEndnotes.push("neu");
+    document.SelectDrawings(["neu"]);
+    expect(calls).toEqual(["1 ausgewählt"]);
+  });
+
+  it("stays on a picture where nothing may be changed", () => {
+    const { calls, api, selection } = fakeDocument(["Bild"]);
+    selection.isEditable = false;
+    api.asc_PasteData("neu");
+    expect(calls).toEqual(["eingefügt neu"]);
   });
 
   it("does not go back to a picture the cursor has left, as when dropping text elsewhere", () => {
