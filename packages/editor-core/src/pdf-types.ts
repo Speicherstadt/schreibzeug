@@ -119,6 +119,7 @@ export interface PdfViewer {
   file: PdfFile;
   /** Die Vorschau der Seiten (pdf/src/thumbnails.js); `isInFocus`, wenn Tasten dort gelten. */
   thumbnails?: { isInFocus: boolean };
+  canInteract(): boolean;
   /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
   IsOpenAnnotsInProgress: boolean;
 }
@@ -211,7 +212,14 @@ export interface PdfDocument {
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
    * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
    */
-  mouseDownAnnot: { IsTextMarkup(): boolean; IsFreeText(): boolean; IsInTextBox?(): boolean } | null;
+  mouseDownAnnot: {
+    IsTextMarkup(): boolean;
+    IsFreeText(): boolean;
+    IsInTextBox?(): boolean;
+    GetContents(): string | undefined;
+  } | null;
+  /** Meldet die Kommentare einer Anmerkung mit asc_onAddComment (pdf/src/document.js). */
+  CheckComment(annotation: object): void;
   /** Was im offenen Feld markiert ist, sonst auf den Seiten (pdf/src/document.js); `false`: auch mehrzeilig. */
   GetSelectedText(clearText: false, options: Record<string, never>): string | undefined;
   /** Die Anmerkung mit dieser Kennung, falls sie im PDF steht (pdf/src/document.js). */
@@ -223,6 +231,8 @@ export interface PdfDocument {
    * already, otherwise the callback follows once they are.
    */
   checkFonts(names: string[], callback: () => void): boolean;
+  StartAction(description: number): void;
+  FinalizeAction(checkEmpty: true): void;
   /** One step of the history: the action, its description (AscDFH), `this` for it. */
   DoAction(action: () => void, description: number, self: unknown): void;
   /** Puts the pages of another PDF in at this position, from 0 (pages pasted in the thumbnails). */
@@ -249,6 +259,9 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_CheckCopy(clipboard: EngineClipboard, formats: number): void;
   /** Löscht das Ausgewählte, nachdem es kopiert ist. */
   asc_SelectionCut(): void;
+  /** Fügt ein: Text, ein Element mit HTML oder die Fassung der Engine; `text` ist der Text zu den letzten beiden. */
+  asc_PasteData(format: number, data: string | HTMLElement, extra?: unknown, text?: string): void;
+  asc_enterText(codes: number[], isFromPaste: true): boolean;
   WordControl: ResizeApi["WordControl"];
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;
@@ -331,7 +344,7 @@ export interface PdfWindow extends EngineWindow {
     /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
     g_oTableId: { m_bTurnOff: boolean };
     /** common/clipboard_base.js */
-    c_oAscClipboardDataFormat: { Text: number };
+    c_oAscClipboardDataFormat: { Text: number; HtmlElement: number };
   };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
@@ -352,6 +365,7 @@ export interface PdfWindow extends EngineWindow {
     historydescription_Pdf_AddPage: number;
     historydescription_Pdf_AddAnnot: number;
     historydescription_Pdf_RemoveComment: number;
+    historydescription_Document_PasteHotKey: number;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };

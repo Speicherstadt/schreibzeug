@@ -18,6 +18,7 @@ import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-h
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { reportOpenNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
+import { pasteTextIntoFields } from "./pdf-paste";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
@@ -348,6 +349,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     takeInputOutOfCanvas(api.getFocusElement());
     followClicks(api.getPDFDoc());
     guardCopy(win, api);
+    pasteTextIntoFields(win, api);
     keepPagesVisible(api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());

@@ -491,7 +491,7 @@ run; so a field that another program formats by script shows its raw value; the
 scripts are kept in the saved PDF
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
 
-## Copying { #copying }
+## Copying and pasting { #copying }
 
 `packages/editor-core/src/pdf-copy.ts` wraps the engine's functions for copying and cutting (`pdf/api.js`
 `asc_CheckCopy`, `asc_SelectionCut`):
@@ -503,6 +503,20 @@ scripts are kept in the saved PDF
   copied or cut, nor is anything selected together with one; the engine stops with an error there.
 - **After any other error** the engine's history is switched back to what it was. The engine copies with its
   history off, and an error left it off: what was written next was neither saved nor sent to the others.
+
+A form field and a text box take text only. The engine sends what is pasted through paragraphs, as on a page, and
+joins the lines without anything between them (`pdf/src/document.js` `InsertContent`). From HTML with several
+paragraphs nothing arrives: it makes a shape of each (`common/wordcopypaste.js` `htmlPasteSepParagraphs`), and shapes
+belong on the page, where nothing can be pasted here.
+`packages/editor-core/src/pdf-paste.ts` therefore wraps `asc_PasteData` and enters the text the way the engine enters
+typed text (`asc_enterText`):
+
+- **In a multi-line field** the line breaks stay, one each for LF, CR LF and CR.
+- **In a single-line field and a text box** each becomes a space. In a text box the engine cannot keep them: it turns
+  them into spaces itself (`pdf/src/annotations/freeText.js` `EnterText`).
+- **From HTML** the plain text that comes with it is used, or the text in it if there is none. Pictures and formatting
+  are left out.
+- **One line break at the end** is dropped, as a copied cell or line ends with one.
 
 ## Together { #together }
 
@@ -534,7 +548,7 @@ PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 it as CAdES and plays the timestamp service, and swap the certificate for another one with the same key;
 `e2e/pdf-copy.spec.ts` copies and cuts in form fields, copies from a text box and the page list, presses Ctrl+C
 and Ctrl+X on marks, and checks what is saved after it; `e2e/pdf-copy-browsers.spec.ts` does the main cases in
-Firefox and WebKit too;
+Firefox and WebKit too; `e2e/pdf-paste-lines.spec.ts` pastes several lines into fields and text boxes;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone

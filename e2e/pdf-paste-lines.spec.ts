@@ -1,0 +1,154 @@
+import { writeFile } from "node:fs/promises";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
+import {
+  collectErrors,
+  expectEditorReady,
+  openAs,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedDocx,
+  upload,
+} from "./app";
+import { type Field, fieldState, openField } from "./pdf-page";
+
+/**
+ * Mehrere Zeilen in Felder und Textfelder eines PDFs einfügen (packages/editor-core/src/pdf-paste.ts, #519).
+ * Greift der Eingriff nach einem Update der Engine nicht mehr, werden diese Tests rot.
+ */
+test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+const LINES: Field = { name: "mehrzeilig", at: [200, 710] };
+const LINE: Field = { name: "einzeilig", at: [200, 595] };
+
+const openFields = async (page: Page, testInfo: TestInfo) => {
+  const pdf = await PDFDocument.create();
+  const sheet = pdf.addPage([595, 842]);
+  const lines = pdf.getForm().createTextField(LINES.name);
+  lines.enableMultiline();
+  lines.addToPage(sheet, { x: 100, y: 650, width: 300, height: 120 });
+  pdf.getForm().createTextField(LINE.name).addToPage(sheet, { x: 100, y: 580, width: 300, height: 30 });
+  const path = testInfo.outputPath("felder.pdf");
+  await writeFile(path, await pdf.save());
+  await openOwnFolder(page, testInfo);
+  await upload(page, path, "felder.pdf");
+  await openDocument(page, "felder.pdf", collectErrors(page));
+};
+
+type Copied = { text?: string; html?: string };
+const copy = (page: Page, copied: Copied) =>
+  page.evaluate(async ({ text, html }) => {
+    const blob = (type: string, content: string) => [type, new Blob([content], { type })] as const;
+    const formats = [...(text ? [blob("text/plain", text)] : []), ...(html ? [blob("text/html", html)] : [])];
+    await navigator.clipboard.write([new ClipboardItem(Object.fromEntries(formats))]);
+  }, copied);
+
+const pasteInto = async (page: Page, field: Field, copied: Copied) => {
+  await copy(page, copied);
+  await openField(page, field);
+  await page.keyboard.press("Control+v");
+  await expect.poll(async () => (await fieldState(page, field.name)).text).toContain("drei");
+};
+
+const linesOf = (text: string | undefined) => text?.split(/\r\n|\r|\n/);
+const stored = async (page: Page) => {
+  const form = (await PDFDocument.load(await storedDocx(page, openFileId(page)))).getForm();
+  return {
+    lines: linesOf(form.getTextField(LINES.name).getText()),
+    line: form.getTextField(LINE.name).getText(),
+  };
+};
+
+const PARAGRAPHS = "<p>eins</p><p>zwei</p><p>drei</p>";
+for (const [name, copied] of [
+  ["plain text", { text: "eins\nzwei\ndrei" }],
+  ["plain text from Windows", { text: "eins\r\nzwei\r\ndrei\r\n" }],
+  ["a web page", { text: "eins\nzwei\ndrei", html: PARAGRAPHS }],
+] as const)
+  test(`pasted lines from ${name} stay lines in a multi-line field, and are words in a single line`, async ({
+    page,
+  }, testInfo) => {
+    await openFields(page, testInfo);
+    await pasteInto(page, LINES, copied);
+    await pasteInto(page, LINE, copied);
+    await save(page);
+    const pasted = { lines: ["eins", "zwei", "drei"], line: "eins zwei drei" };
+    expect(await stored(page)).toEqual(pasted);
+
+    await page.reload();
+    await expectEditorReady(page, collectErrors(page));
+    await openField(page, LINES);
+    expect(linesOf((await fieldState(page, LINES.name)).text)).toEqual(pasted.lines);
+  });
+
+test("a web page without its plain text still brings its lines", async ({ page }, testInfo) => {
+  await openFields(page, testInfo);
+  await pasteInto(page, LINES, { html: "<div>eins</div><div>zwei</div><div>drei</div>" });
+  expect(linesOf((await fieldState(page, LINES.name)).text)).toEqual(["eins", "zwei", "drei"]);
+});
+
+test("a pasted empty line stays, and Strg+Z takes back the whole paste", async ({ page }, testInfo) => {
+  await openFields(page, testInfo);
+  await pasteInto(page, LINES, { text: "eins\n\ndrei" });
+  expect(linesOf((await fieldState(page, LINES.name)).text)).toEqual(["eins", "", "drei"]);
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => (await fieldState(page, LINES.name)).text ?? "").toBe("");
+});
+
+test("the other person gets the lines too, and saves them", async ({ page, browser }, testInfo) => {
+  await openFields(page, testInfo);
+  const { page: other } = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await pasteInto(page, LINES, { text: "eins\r\nzwei\r\ndrei" });
+  // Erst wer das Feld verlässt, gibt den Wert an die anderen weiter.
+  await page.keyboard.press("Tab");
+  await other.bringToFront();
+  await expect
+    .poll(
+      async () => {
+        await save(other);
+        return (await stored(other)).lines;
+      },
+      { timeout: 30_000, intervals: [1_000] },
+    )
+    .toEqual(["eins", "zwei", "drei"]);
+  await openField(other, LINES);
+  expect(linesOf((await fieldState(other, LINES.name)).text)).toEqual(["eins", "zwei", "drei"]);
+  await other.context().close();
+});
+
+/** Was im Textfeld auf der Seite steht (pdf/src/annotations/freeText.js). */
+const textBox = async (page: Page) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  return frame?.evaluate(() => {
+    type Annotation = {
+      GetDocContent(): { SetApplyToAll(on: boolean): void; GetSelectedText(clear: boolean): string };
+    };
+    const { Asc } = window as unknown as {
+      Asc: { editor: { getPDFDoc(): { mouseDownAnnot: Annotation | null } } };
+    };
+    const content = Asc.editor.getPDFDoc().mouseDownAnnot?.GetDocContent();
+    content?.SetApplyToAll(true);
+    const text = content?.GetSelectedText(false);
+    content?.SetApplyToAll(false);
+    return text?.trim();
+  });
+};
+
+for (const [name, copied] of [
+  ["plain text", { text: "eins\r\nzwei\r\ndrei" }],
+  ["a web page", { text: "eins\nzwei\ndrei", html: "<p>eins</p><p>zwei</p><p>drei</p>" }],
+] as const)
+  test(`pasted lines from ${name} do not stick together in a text box`, async ({ page }, testInfo) => {
+    await openFields(page, testInfo);
+    await copy(page, copied);
+    await page
+      .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+      .getByRole("button", { name: "Textfeld", exact: true })
+      .click();
+    await page.keyboard.type("null ", { delay: 30 });
+    await page.keyboard.press("Control+v");
+    await expect.poll(() => textBox(page)).toBe("null eins zwei drei");
+  });
