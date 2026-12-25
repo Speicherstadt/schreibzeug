@@ -201,17 +201,40 @@ describe("CommentsPanel", () => {
       expect(alertText()).not.toContain("Öffne ihn wieder");
     });
 
-    it("takes the message away once that comment is answered, and keeps the text", async () => {
-      const field = await refuse(commentOn("B4"));
+    const answer = async (text: string) => {
       const reply = host.querySelector<HTMLTextAreaElement>("article textarea");
       if (!reply) throw new Error("Kein Feld für eine Antwort.");
-      await type(reply, "Zweiter");
+      await type(reply, text);
       await act(async () =>
         reply.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true })),
       );
-      expect(commands.reply).toHaveBeenCalledWith("B4", "Zweiter");
+      expect(commands.reply).toHaveBeenLastCalledWith("B4", text);
+    };
+    const answered = (...texts: string[]): Comment => ({
+      ...commentOn("B4"),
+      replies: texts.map((text) => ({ authorId: "u2", author: "Ben", text, time: 0 })),
+    });
+
+    it("takes the message away once that comment is answered, and keeps the text", async () => {
+      const field = await refuse(commentOn("B4"));
+      await answer("Zweiter");
+      await show(answered("Zweiter"));
       expect(alertText()).toBeUndefined();
       expect(field.value).toBe("Zweiter");
+      // Die nächste Antwort ist noch unterwegs: Die Meldung kommt dafür nicht zurück.
+      await answer("Dritter");
+      expect(alertText()).toBeUndefined();
+    });
+
+    // Hält jemand anderes die Sperre oder schweigt das Relay, verwirft die Engine die Antwort still
+    // (sdkjs cell/model/CellComment.js changeComment).
+    it("keeps the message while the engine has not taken the answer", async () => {
+      await refuse(answered("Ja"));
+      await answer("Ja");
+      await show(answered("Ja"));
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
+      await show(answered("Ja", "Von jemand anderem"));
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
     });
 
     it("shows in words how to reopen a resolved one", async () => {
