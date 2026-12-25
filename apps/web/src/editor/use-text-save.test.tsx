@@ -213,6 +213,17 @@ describe("useTextSave: nach einer verlorenen Antwort", () => {
     expect(saving.failure).toBe("Nicht gespeichert: Die Datei wurde inzwischen geändert.");
   });
 
+  it("vergisst den Fehler nach „Rückgängig“ gleich, wenn der Server das Speichern abgelehnt hat", async () => {
+    const full = { status: 507, error: { kind: "internal", code: "storage_full", message: "voll" } };
+    store.mockRejectedValue(Object.assign(new Error("507"), full));
+    await type("Weg");
+    await wait(2_000);
+    expect(saving.failure).not.toBeNull();
+    await type("Da");
+    expect(saving.failure).toBeNull();
+    expect(saving.unsure).toBe(false);
+  });
+
   it("vergisst den Fehler nach „Rückgängig“ gleich, wenn ohne Netz nichts hinausging", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     await loseAnswer(false);
