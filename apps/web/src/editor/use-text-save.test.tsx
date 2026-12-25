@@ -228,6 +228,26 @@ describe("useTextSave: nach einer verlorenen Antwort", () => {
     expect(saving.unsure).toBe(false);
   });
 
+  it("wartet auch dann nicht darauf, wenn das nächste Speichern schon vor dem Konflikt bestellt war", async () => {
+    const { file, next } = await loseAnswer(false);
+    Object.assign(file, { text: "Fremd", sha256: "fremd" });
+    const answer = Promise.withResolvers<void>();
+    store.mockReturnValueOnce(answer.promise);
+    await act(async () => void saving.save());
+    await act(async () => void saving.save());
+    store.mockImplementationOnce(async () => {
+      Object.assign(next, { arrives: false, answers: false });
+      throw changedSince();
+    });
+    await act(async () => answer.reject(changedSince()));
+    await vi.waitFor(() => expect(saving.saving).toBe(false));
+    expect(saving.conflict).toBe(true);
+    expect(saving.failure).toBe("Nicht gespeichert: Der Server ist nicht erreichbar.");
+    await type("Da");
+    expect(saving.unsure).toBe(false);
+    expect(saving.failure).toBeNull();
+  });
+
   it("vergisst den Fehler nach „Rückgängig“ gleich, wenn der Server das Speichern abgelehnt hat", async () => {
     const full = { status: 507, error: { kind: "internal", code: "storage_full", message: "voll" } };
     store.mockRejectedValue(Object.assign(new Error("507"), full));
