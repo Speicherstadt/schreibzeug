@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,11 +46,13 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.useRealTimers();
+  onlineManager.setOnline(true);
   await act(async () => root.unmount());
   observer.disconnect();
   host.remove();
 });
 
+const old = { updatedAt: Date.now() - 60_000 };
 const said = () => heard.filter((text) => text !== "");
 
 describe("useListStatus", () => {
@@ -70,5 +72,22 @@ describe("useListStatus", () => {
     expect(line()?.textContent).toBe("Leer");
     await act(async () => vi.advanceTimersByTime(10_000));
     expect(line()?.textContent).toBe("");
+  });
+
+  it("does not call a list empty that the server refused to show again", async () => {
+    client.setQueryData(["a"], [], old);
+    await show("a", () => Promise.reject(new Error("not_found")));
+    await settled();
+    expect(client.getQueryState(["a"])?.status).toBe("error");
+    expect(said()).toEqual([]);
+  });
+
+  it("does not call a list empty while there is no network to ask", async () => {
+    onlineManager.setOnline(false);
+    client.setQueryData(["a"], [], old);
+    await show("a", async () => ["Neu"]);
+    await settled();
+    expect(client.getQueryState(["a"])?.fetchStatus).toBe("paused");
+    expect(said()).toEqual([]);
   });
 });
