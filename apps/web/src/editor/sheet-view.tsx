@@ -1,4 +1,10 @@
-import { hasUnsavedChanges, initialSheetState, isOnSheet, openSheetDocument } from "@schreibzeug/editor-core";
+import {
+  hasUnsavedChanges,
+  initialSheetState,
+  isOnSheet,
+  openSheetDocument,
+  type SheetEditor,
+} from "@schreibzeug/editor-core";
 import { useEffect, useRef, useState } from "react";
 import { downloadBytes } from "../lib/download";
 import { m } from "../paraglide/messages";
@@ -31,6 +37,14 @@ import { useDocumentSave } from "./use-document-save";
 import { useEditorChrome } from "./use-editor-chrome";
 import { useEngineEditor } from "./use-engine-editor";
 
+/** Der Filter einer Spalte, neben ihrem Knopf, solange er offen ist. */
+const OpenColumnFilter = ({ filter: { open, close } }: { filter: ReturnType<typeof useColumnFilter> }) =>
+  open && <ColumnFilter request={open.request} x={open.x} y={open.y} onClose={close} />;
+
+/** Der Dialog für eine neue Pivot-Tabelle. */
+const NewPivot = ({ editor, onClose }: { editor: SheetEditor | null; onClose: () => void }) =>
+  editor && <PivotDialog pivots={editor.pivots} onClose={onClose} />;
+
 /** A spreadsheet: title and menus, the toolbar above the grid (with the formula bar), the sheets below. */
 export const SheetView = ({
   file,
@@ -42,18 +56,18 @@ export const SheetView = ({
   onCreateFile,
 }: EditorViewProps) => {
   const container = useRef<HTMLDivElement>(null);
-  const { editor, state, failure } = useEngineEditor(
+  const { editor, state, failure, readOnly } = useEngineEditor(
     container,
     file,
     "cell",
     openSheetDocument,
     initialSheetState,
   );
-  const saving = useDocumentSave(editor, state, onSave, file.readOnly);
+  const saving = useDocumentSave(editor, state, onSave, readOnly);
   const archive = useArchive({
     fileId,
     name,
-    readOnly: file.readOnly,
+    readOnly,
     editor,
     unsaved: hasUnsavedChanges(state),
     save: saving.save,
@@ -63,20 +77,20 @@ export const SheetView = ({
     editor,
     kind: "cell",
     state,
-    readOnly: file.readOnly,
+    readOnly,
     save: saving.save,
     onCreateFile,
     name,
   });
-  const chrome = useEditorChrome(editor, container, name, file.readOnly, () => void saving.save());
+  const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
   // The comments of the sheet shown, as web-apps filters them (common/mobile Comments.jsx onFilterChange).
   const sheetId = state.sheets[state.activeSheet]?.id;
   const sheetComments = {
     comments: state.comments.filter((comment) => sheetId !== undefined && isOnSheet(comment, sheetId)),
     activeComments: state.activeComments,
   };
-  const comments = useCommentsPanel(editor, sheetComments, file.readOnly, "cell");
-  const filter = useColumnFilter(editor, container, file.readOnly);
+  const comments = useCommentsPanel(editor, sheetComments, file.readOnly, state.document.failed, "cell");
+  const filter = useColumnFilter(editor, container, readOnly);
   // The dropdown dialog with the selection's list when it opened; undefined while closed.
   const [dropdown, setDropdown] = useState<string[] | null | undefined>(undefined);
   const [pivotDialog, setPivotDialog] = useState(false);
@@ -99,7 +113,7 @@ export const SheetView = ({
   // What a CSV keeps, said once it is open, as Excel warns when saving one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per opened editor
   useEffect(() => {
-    if (editor && format === "csv" && !file.readOnly) chrome.notify(m.sheet_view_csv_notice());
+    if (editor && format === "csv" && !readOnly) chrome.notify(m.sheet_view_csv_notice());
   }, [editor]);
 
   const context: SheetMenuContext = {
@@ -125,7 +139,7 @@ export const SheetView = ({
       <EditorHeader
         name={name}
         format="xlsx"
-        document={documentStatusOf(state)}
+        document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
         ready={editor !== null}
@@ -135,20 +149,18 @@ export const SheetView = ({
         onDownload={download}
         pdf={chrome.pdf}
         archive={archive}
-        downloads={
-          format !== "csv" ? [{ label: m.sheet_view_download_csv(), onSelect: () => void downloadCsv() }] : []
-        }
-        menus={file.readOnly ? [] : sheetMenus(context)}
+        downloads={format !== "csv" ? [{ label: m.sheet_view_download_csv(), onSelect: downloadCsv }] : []}
+        menus={readOnly ? [] : sheetMenus(context)}
         shortcuts={SHEET_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
-        notice={chrome.notice}
+        {...chrome.messages}
         actions={comments.button}
         toolbar={
           <SheetToolbar
             state={state}
             commands={editor?.commands ?? null}
             data={editor?.data ?? null}
-            chartItems={chartItems(context, file.readOnly || state.status !== "ready")}
+            chartItems={chartItems(context, readOnly || state.status !== "ready")}
           />
         }
       />
@@ -161,7 +173,7 @@ export const SheetView = ({
           searchState={state.search}
           searchBar={chrome.searchBar}
         />
-        {pivot && editor && !file.readOnly && !pivotPanelClosed && (
+        {pivot && editor && !readOnly && !pivotPanelClosed && (
           <PivotPanel pivot={pivot} pivots={editor.pivots} onClose={() => setPivotPanelClosed(true)} />
         )}
         {comments.panel}
@@ -169,24 +181,17 @@ export const SheetView = ({
       <SheetTabs
         sheets={state.sheets}
         active={state.activeSheet}
-        commands={file.readOnly ? null : (editor?.sheets ?? null)}
+        commands={context.sheets}
+        readOnly={readOnly}
       />
-      {dropdown !== undefined && editor && (
+      {dropdown !== undefined && editor && !readOnly && (
         <DropdownDialog values={dropdown} rules={editor.rules} onClose={() => setDropdown(undefined)} />
       )}
-      {pivotDialog && editor && <PivotDialog pivots={editor.pivots} onClose={() => setPivotDialog(false)} />}
-      {filter.open && (
-        <ColumnFilter
-          request={filter.open.request}
-          x={filter.open.x}
-          y={filter.open.y}
-          onClose={filter.close}
-        />
-      )}
+      {pivotDialog && !readOnly && <NewPivot editor={editor} onClose={() => setPivotDialog(false)} />}
+      {!readOnly && <OpenColumnFilter filter={filter} />}
       {chrome.menuAt && (
         <ContextMenu
-          x={chrome.menuAt.x}
-          y={chrome.menuAt.y}
+          at={chrome.menuAt}
           label={m.sheet_view_context_menu()}
           groups={sheetContextMenu(context)}
           onClose={chrome.closeMenu}

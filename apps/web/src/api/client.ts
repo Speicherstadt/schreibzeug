@@ -26,6 +26,14 @@ export type ApiFailure = Error & { status: number; error: ApiError };
 export const isApiFailure = (value: unknown): value is ApiFailure =>
   value instanceof Error && "error" in value && "status" in value;
 
+/**
+ * Ob niemand sagt, was aus der Anfrage wurde: Die Verbindung riss ab, oder statt des Servers antwortete ein
+ * Proxy, der ihn nicht mehr erreicht oder nicht länger wartet (502 bis 504, 524). Was der Server selbst
+ * ablehnt, trägt einen `code`.
+ */
+export const isLost = (error: Error): boolean =>
+  !isApiFailure(error) || (error.status > 500 && error.error.code === undefined);
+
 type Reply = {
   ok: boolean;
   status: number;
@@ -86,3 +94,12 @@ export const expectBytes = async (reply: Promise<Reply>): Promise<Uint8Array> =>
  */
 export const messageOf = (error: unknown): string =>
   isApiFailure(error) ? sayError(error.error) : m.client_unreachable();
+
+/**
+ * What to tell the person when a step failed that also works here in the browser: the server's message,
+ * "not reachable" for a request that got no answer, or what went wrong here (saving, making a PDF).
+ */
+export const failureText = (error: unknown): string =>
+  isApiFailure(error) || error instanceof TypeError || !(error instanceof Error)
+    ? messageOf(error)
+    : error.message;

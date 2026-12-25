@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { attachRovingToolbar } from "../ui/roving-toolbar";
 import { moveRegion } from "./regions";
 
@@ -41,6 +41,65 @@ describe("moveRegion", () => {
     expect(document.activeElement?.textContent).toBe("Kursiv");
     moveRegion(document, 1, focusDocument, () => false);
     expect(inDocument()).toBe(1);
+  });
+});
+
+describe("moveRegion with the tabs of a spreadsheet", () => {
+  it("goes to the tab of the sheet in view, after the toolbar and before the document", () => {
+    document.body.innerHTML = `
+      <div role="toolbar"><button>Fett</button></div>
+      <nav data-region="sheets"><button>Blatt hinzufügen</button>
+        <button role="tab" tabindex="-1">Preise</button><button role="tab" tabindex="0">Notizen</button></nav>`;
+    const focusDocument = vi.fn();
+    const shownAll = () => true;
+    document.querySelector("button")?.focus();
+    moveRegion(document, 1, focusDocument, shownAll);
+    expect(document.activeElement?.textContent).toBe("Notizen");
+    moveRegion(document, 1, focusDocument, shownAll);
+    expect(focusDocument).toHaveBeenCalledOnce();
+    moveRegion(document, -1, focusDocument, shownAll);
+    expect(document.activeElement?.textContent).toBe("Fett");
+  });
+});
+
+describe("moveRegion in a narrow window", () => {
+  // Wie editor-header.tsx: die Menüleiste für breite Fenster bleibt verborgen, die zweite kommt mit „Werkzeuge“.
+  const narrowPage = (unfolded: string) => {
+    document.body.innerHTML = `
+      <div role="menubar" data-hidden><button>Datei breit</button></div>
+      <button>Kommentare</button><div data-region="tools"><button>Werkzeuge</button></div>${unfolded}`;
+  };
+  const shown = (element: HTMLElement) => !element.hasAttribute("data-hidden");
+
+  it.each([1, -1] as const)("goes to the button that unfolds the menus, and back (step %i)", (step) => {
+    narrowPage("");
+    const focusDocument = vi.fn();
+    moveRegion(document, step, focusDocument, shown);
+    expect(document.activeElement?.textContent).toBe("Werkzeuge");
+    moveRegion(document, step, focusDocument, shown);
+    expect(focusDocument).toHaveBeenCalledOnce();
+  });
+
+  it("goes to the unfolded menus and the toolbar", () => {
+    narrowPage(
+      `<div role="menubar"><button>Datei</button></div><div role="toolbar"><button>Fett</button></div>`,
+    );
+    moveRegion(document, 1, () => {}, shown);
+    expect(document.activeElement?.textContent).toBe("Datei");
+    moveRegion(document, 1, () => {}, shown);
+    expect(document.activeElement?.textContent).toBe("Fett");
+  });
+});
+
+describe("moveRegion with a notice in the toolbar's place", () => {
+  it("goes to its first button that can be pressed", () => {
+    document.body.innerHTML = `
+      <div role="menubar"><button>Datei</button></div>
+      <div data-region="tools"><button>Werkzeuge</button></div>
+      <div data-region="notice"><p>Fehler</p><button>Kopie</button><button>Neu laden</button></div>`;
+    const menusHidden = (element: HTMLElement) => element.getAttribute("role") !== "menubar";
+    moveRegion(document, 1, () => {}, menusHidden);
+    expect(document.activeElement?.textContent).toBe("Kopie");
   });
 });
 

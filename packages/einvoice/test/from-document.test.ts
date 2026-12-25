@@ -176,7 +176,6 @@ describe("draftFromDocument", () => {
     ["7,0 % MwSt", 700],
     ["USt. 7 %", 700],
     ["zzgl. 7.0 % MwSt", 700],
-    ["7.7 % MwSt", 770],
     ["Umsatzsteuer 7.0 %", 700],
     ["Umsatzsteuer: 7 %", 700],
     ["USt (7 %)", 700],
@@ -191,14 +190,9 @@ describe("draftFromDocument", () => {
     ["zuzüglich 7 % gesetzlicher Umsatzsteuer", 700],
     ["Umsatzsteuer 0 %", 0],
     ["Preise zzgl. MwSt. 2 % Skonto bei Zahlung in 10 Tagen", 1900],
-    ["Preise zzgl. MwSt. 50 % Anzahlung", 1900],
     ["Preise zzgl. MwSt. 2 % Skonto, 3 % Rabatt", 1900],
-    ["zzgl. USt, 10 % Treuerabatt", 1900],
-    ["Umsatzsteuer 7 % Skonto 2 %", 700],
-    ["Umsatzsteuer 7 % Rabatt: 10 %", 700],
     ["Preise zzgl. MwSt., bei Zahlung in 10 Tagen 2 % Skonto", 1900],
     ["USt-IdNr. DE123456789, 50 % Anzahlung", 1900],
-    ["Eine robuste 7 % Lösung", 1900],
   ])("reads the VAT rate in %j", (text, rate) => {
     expect(rateWith(text)).toBe(rate);
   });
@@ -208,6 +202,12 @@ describe("draftFromDocument", () => {
     "ermäßigte Umsatzsteuer: sieben %",
     "7 % ermäßigter Satz der USt",
     "USt 100 %",
+    "7.7 % MwSt",
+    "Eine robuste 7 % Lösung",
+    "Preise zzgl. MwSt. 50 % Anzahlung",
+    "zzgl. USt, 10 % Treuerabatt",
+    "Umsatzsteuer 7 % Skonto 2 %",
+    "Umsatzsteuer 7 % Rabatt: 10 %",
   ])("leaves a VAT rate open that it cannot read: %j", (text) => {
     expect(rateWith(text)).toBeUndefined();
   });
@@ -237,7 +237,12 @@ describe("draftFromDocument", () => {
   it("reads each line's rate from a column for it", () => {
     expect(ratesOf("USt", ["7 %", "19 %", "7.0 %"])).toEqual([700, 1900, 700]);
     expect(ratesOf("USt %", ["7", "19"])).toEqual([700, 1900]);
-    expect(ratesOf("MwSt.-Satz", ["7", "", "ermäßigt"], "Umsatzsteuer 19 %")).toEqual([700, 1900, undefined]);
+    expect(ratesOf("USt", ["7 %", ""], "Umsatzsteuer 7 %")).toEqual([700, 700]);
+    expect(ratesOf("MwSt.-Satz", ["7", "", "ermäßigt"], "Umsatzsteuer 19 %")).toEqual([
+      700,
+      undefined,
+      undefined,
+    ]);
     expect(ratesOf("USt", ["7 %", "19 %"], "Umsatzsteuer 7 %", "Umsatzsteuer 19 %")).toEqual([700, 1900]);
   });
 

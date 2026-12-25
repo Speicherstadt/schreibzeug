@@ -3,14 +3,20 @@ import type { OpenOptions } from "../src/document";
 import {
   createPageCommands,
   createPdfCommands,
-  isTyping,
   preloadTypingFonts,
   rgbOf,
   savePdf,
   TYPED_CHARACTERS,
 } from "../src/pdf";
-import { initialPdfState, type PdfEvent, type PdfState, reducePdfState } from "../src/pdf-state";
+import {
+  initialPdfState,
+  type PdfEvent,
+  type PdfState,
+  type PdfTool,
+  reducePdfState,
+} from "../src/pdf-state";
 import type { PdfEngineApi, PdfWindow } from "../src/pdf-types";
+import { canWriteWhereTapped, isTyping } from "../src/pdf-typing";
 import { FakeColor } from "./fake-engine";
 
 /** Records every call; answers come from `answers` by method name. */
@@ -225,14 +231,16 @@ describe("savePdf", () => {
     const { api } = fakeApi({ getDocumentRenderer: { Save: () => changes } });
     const applied: unknown[][] = [];
     const media = { "image1.png": new Uint8Array([1]) };
-    await expect(savePdf(api, options(applied), async () => media)).resolves.toEqual(new Uint8Array([7]));
+    await expect(savePdf(api, options(applied), (convert) => convert(media))).resolves.toEqual(
+      new Uint8Array([7]),
+    );
     expect(applied).toEqual([[original, changes, media]]);
   });
 
   it("keeps the file as it is without changes", async () => {
     const { api } = fakeApi({ getDocumentRenderer: { Save: () => null } });
     const applied: unknown[][] = [];
-    await expect(savePdf(api, options(applied), async () => ({}))).resolves.toBe(original);
+    await expect(savePdf(api, options(applied), (convert) => convert({}))).resolves.toBe(original);
     expect(applied).toEqual([]);
   });
 });
@@ -263,6 +271,7 @@ describe("pages between files", () => {
       },
       MergePagesBinary: (position: number, pdf: Uint8Array) =>
         actions.push(["MergePagesBinary", position, pdf]),
+      Viewer: { IsOpenAnnotsInProgress: false },
     };
     const { api } = fakeApi({ getPDFDoc: doc, getCurrentPage: 1, getCountPages: 4 });
     const pages = createPageCommands(fakeWindow(), api);
@@ -275,6 +284,21 @@ describe("pages between files", () => {
       ["DoAction", 77],
       ["MergePagesBinary", 4, other],
     ]);
+  });
+
+  it("goes on reporting comments when the engine stops while appending", () => {
+    const Viewer = { IsOpenAnnotsInProgress: false };
+    const doc = {
+      Viewer,
+      DoAction: (action: () => void) => action(),
+      MergePagesBinary: () => {
+        Viewer.IsOpenAnnotsInProgress = true;
+        throw new Error("engine");
+      },
+    };
+    const { api } = fakeApi({ getPDFDoc: doc, getCurrentPage: 1, getCountPages: 4 });
+    expect(() => createPageCommands(fakeWindow(), api).append(new Uint8Array(), "end")).toThrow("engine");
+    expect(Viewer.IsOpenAnnotsInProgress).toBe(false);
   });
 
   it("makes a PDF of the selected pages", () => {
@@ -341,5 +365,55 @@ describe("isTyping", () => {
     // Formen erben IsInTextBox (pdf/src/drawings/drawingPrototype.js); wahr heißt dort: Beschriftung offen.
     const shape = { IsFreeText: () => false, IsInTextBox: () => true };
     expect(isTyping(win, withAnnotation(shape))).toBe(false);
+  });
+});
+
+describe("canWriteWhereTapped", () => {
+  const FIELD_TYPES = { checkbox: 29, text: 30, combobox: 31 };
+  const win = { AscPDF: { FIELD_TYPES } } as unknown as PdfWindow;
+  const field = (type: number, { readOnly = false, editable = true } = {}) => ({
+    GetType: () => type,
+    IsReadOnly: () => readOnly,
+    IsEditable: () => editable,
+  });
+  const textBox = { IsFreeText: () => true, IsInTextBox: () => true };
+  const tapped = (
+    under: unknown,
+    tool: PdfTool = "select",
+    mouseDownAnnot: unknown = null,
+    annotUnder: unknown = mouseDownAnnot,
+  ) => {
+    // Das Feld ist noch nicht offen (activeForm): Die Engine öffnet es erst nach der Berührung.
+    const Viewer = { getPageFieldByMouse: () => under, getPageAnnotByMouse: () => annotUnder };
+    const document = { activeForm: null, mouseDownAnnot, Viewer };
+    return canWriteWhereTapped(win, fakeApi({ getPDFDoc: document }).api, tool);
+  };
+
+  it("is true on a form field to write into, open or still to open", () => {
+    expect(tapped(field(FIELD_TYPES.text))).toBe(true);
+    expect(tapped(field(FIELD_TYPES.combobox), "hand")).toBe(true);
+  });
+
+  it("is false where nothing can be written", () => {
+    expect(tapped(field(FIELD_TYPES.text, { readOnly: true }))).toBe(false);
+    expect(tapped(field(FIELD_TYPES.combobox, { editable: false }))).toBe(false);
+    expect(tapped(field(FIELD_TYPES.checkbox))).toBe(false);
+    expect(tapped(null)).toBe(false);
+  });
+
+  it("is false while a tool draws, marks or blacks out over the field", () => {
+    expect(tapped(field(FIELD_TYPES.text), "draw")).toBe(false);
+    expect(tapped(field(FIELD_TYPES.text), "highlight")).toBe(false);
+    expect(tapped(field(FIELD_TYPES.text), "redact")).toBe(false);
+  });
+
+  it("is true in a text box on the page that is open", () => {
+    expect(tapped(null, "select", textBox)).toBe(true);
+    expect(tapped(null, "select", { ...textBox, IsInTextBox: () => false })).toBe(false);
+  });
+
+  it("is false beside a text box the engine has not left yet, because it still draws", () => {
+    expect(tapped(null, "select", textBox, null)).toBe(false);
+    expect(tapped(null, "select", textBox, { IsFreeText: () => false })).toBe(false);
   });
 });

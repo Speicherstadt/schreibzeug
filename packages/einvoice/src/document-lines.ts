@@ -1,5 +1,6 @@
 import { lineAmount, type OpenPrice, type UncheckedLine, type UnitCode, unitPriceOf } from "./draft";
 import { parseExact, parseMoney, parseRate, soleNumber } from "./german";
+import { isRateLabel } from "./stated-rate";
 import type { BasisPoints, Micros } from "./types";
 
 /* Die Positionen aus der Tabelle eines Dokuments; den Rest der Rechnung liest from-document.ts. */
@@ -44,8 +45,8 @@ type Columns = {
 
 /** "Stundensatz" is a price, "USt-Satz" or "Steuersatz" the VAT rate. */
 const TAX_LABEL = /(?<!\p{L})(?:ust|mwst|m\.w\.st)|steuer(?!frei)/iu;
-/** "USt %" oder "USt-Satz"; unter "USt 19 %" stehen dagegen Beträge. */
-const isRateLabel = (label: string): boolean => /%|satz/i.test(label) && !/\d/.test(label);
+/** Mit diesem Wort beginnt eine Spalte mit dem Steuersatz: nicht "Baustelle", "Muster" oder "Zusatzsteuer". */
+const TAX_WORD = /(?<!\p{L})(?:ust|mwst|m\.w\.st|(?:umsatz|mehrwert)?steuer(?!frei))/iu;
 
 /** "Einzelpreis", "Stundensatz", "Einzel netto" oder "Netto/Stk", aber nicht "Gesamtpreis" oder "Preisnachlass". */
 const isPriceLabel = (label: string): boolean =>
@@ -124,10 +125,20 @@ export const columnsOf = (header: string[]): Columns | undefined => {
   // Neben "Netto" ist "Gesamt" meist der Bruttobetrag.
   const total = nets.findLast((index) => /netto/i.test(label(index))) ?? nets.at(-1) ?? -1;
   const others = [description, quantity, price, total];
+  // Unter "Rabatt inkl. MwSt." und "Provision zzgl. USt" steht eine andere Prozentzahl.
   const taxColumns = header.flatMap((cell, index) =>
-    !others.includes(index) && TAX_LABEL.test(cell) && !isGrossLabel(cell) ? [index] : [],
+    !others.includes(index) &&
+    TAX_WORD.test(cell) &&
+    !isGrossLabel(cell) &&
+    !/inkl|zzgl|rabatt|nachlass/i.test(cell)
+      ? [index]
+      : [],
   );
-  const rate = taxColumns.find((index) => isRateLabel(header[index] ?? "")) ?? taxColumns[0] ?? -1;
+  const rate =
+    taxColumns.find((index) => isRateLabel(label(index))) ??
+    taxColumns.find((index) => !/betrag/i.test(label(index))) ??
+    taxColumns[0] ??
+    -1;
   return {
     description,
     quantity,

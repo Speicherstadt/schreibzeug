@@ -12,10 +12,11 @@ export const versionParamOf = (search: string): number | undefined => {
 
 /**
  * Wer eine Version gespeichert hat, wie die Oberfläche es zeigt; ohne Namen, wenn der Server ihn
- * nicht nennt (das Konto hat die Datei nicht mehr). Null für Versionen ohne Autor.
+ * nicht nennt (das Konto hat die Datei nicht mehr, oder es ist gelöscht). Null für Versionen ohne Autor.
  */
 export const authorLabel = (author: VersionAuthor | undefined): string | null => {
   if (!author) return null;
-  const name = author.name ?? m.version_view_author_unknown();
+  const unnamed = author.deleted ? m.version_view_author_deleted() : m.version_view_author_unknown();
+  const name = author.name ?? unnamed;
   return author.token ? m.version_view_author_token({ name }) : name;
 };

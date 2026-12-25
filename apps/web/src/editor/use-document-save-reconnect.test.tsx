@@ -1,0 +1,226 @@
+import { type CoreState, initialCoreState, type OpenedDocument } from "@schreibzeug/editor-core";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useDocumentSave } from "./use-document-save";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const store = vi.fn();
+const exportDocument = vi.fn(async () => ({ bytes: new Uint8Array(), seen: 0 }));
+const engine = { failed: false, modified: false };
+const editor = {
+  store: { get: () => ({ ...initialCoreState, document: { ...initialCoreState.document, ...engine } }) },
+  save: () => exportDocument(),
+  markSaved: () => {},
+  markMaybeSaved: () => {},
+} as unknown as OpenedDocument<CoreState>;
+const busy = vi.fn(() => false);
+let saving: ReturnType<typeof useDocumentSave>;
+
+const Probe = ({ connected, ...given }: { connected: boolean; modified?: boolean; ended?: boolean }) => {
+  const document = { ...initialCoreState.document, connected, ...given };
+  saving = useDocumentSave(editor, { ...initialCoreState, status: "ready", document }, store, false, busy);
+  return null;
+};
+
+describe("useDocumentSave nach einer Unterbrechung", () => {
+  let root: Root;
+  const show = (connected: boolean) => act(async () => root.render(<Probe connected={connected} />));
+
+  beforeEach(() => {
+    root = createRoot(document.createElement("div"));
+  });
+  afterEach(() => act(async () => root.unmount()));
+
+  it("vergisst einen Fehler von vorher, sobald die Verbindung wieder steht", async () => {
+    store.mockRejectedValue(new Error("Die gemeinsame Sitzung ist vorbei."));
+    await show(false);
+    // Strg+S zwischen dem Neustart und dem Wiederverbinden: Der Server lehnt ab (collab/restart.ts `isOld`).
+    await act(async () => {
+      await saving.save();
+    });
+    expect(saving.failure).toBe("Nicht gespeichert: Die gemeinsame Sitzung ist vorbei.");
+    await show(true);
+    expect(saving.failure).toBeNull();
+  });
+
+  it("behält einen Fehler, solange die Verbindung steht", async () => {
+    store.mockRejectedValue(new Error("voll"));
+    await show(true);
+    await act(async () => {
+      await saving.save();
+    });
+    await show(true);
+    expect(saving.failure).toBe("Nicht gespeichert: voll");
+  });
+
+  it("vergisst den Fehler, wenn nichts mehr offen ist, weil jemand anderes gespeichert hat oder nach „Rückgängig“", async () => {
+    store.mockRejectedValue(new Error("voll"));
+    await act(async () => root.render(<Probe connected modified />));
+    await act(async () => {
+      await saving.save();
+    });
+    expect(saving.failure).toBe("Nicht gespeichert: voll");
+    await act(async () => root.render(<Probe connected modified={false} />));
+    expect(saving.failure).toBeNull();
+  });
+
+  it("vergisst einen Fehler, der erst kommt, wenn nichts mehr offen ist, statt ihn stehen zu lassen", async () => {
+    const answer = Promise.withResolvers<void>();
+    store.mockReturnValueOnce(answer.promise);
+    engine.modified = true;
+    await act(async () => root.render(<Probe connected modified />));
+    let attempt: Promise<unknown> | undefined;
+    await act(async () => {
+      attempt = saving.save();
+    });
+    // Während des Versuchs: „Rückgängig“, oder jemand anderes hat gespeichert.
+    engine.modified = false;
+    await act(async () => root.render(<Probe connected modified={false} />));
+    await act(async () => answer.reject(new Error("voll")));
+    expect(await attempt).toBe(false);
+    expect(saving.failure).toBeNull();
+  });
+
+  it("nennt ohne Netz den Grund in der Sprache der Oberfläche", async () => {
+    store.mockRejectedValue(new TypeError("Failed to fetch"));
+    await show(true);
+    await act(async () => {
+      await saving.save();
+    });
+    expect(saving.failure).toBe("Nicht gespeichert: Der Server ist nicht erreichbar.");
+  });
+
+  it("gibt einen Fehler der Engine nicht als fehlendes Netz aus", async () => {
+    exportDocument.mockRejectedValueOnce(new TypeError("a is undefined"));
+    await show(true);
+    await act(async () => {
+      await saving.save();
+    });
+    expect(saving.failure).toBe("Nicht gespeichert: a is undefined");
+  });
+
+  it("vergisst den Fehler, wenn jemand selbst speichert: So wird derselbe Grund neu angesagt", async () => {
+    store.mockRejectedValueOnce(new Error("voll"));
+    await show(true);
+    await act(async () => {
+      await saving.save();
+    });
+    store.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => void saving.save());
+    expect(saving.saving).toBe(true);
+    expect(saving.failure).toBeNull();
+  });
+
+  it("behält den Fehler, während es von selbst wieder speichert, bis es gelingt", async () => {
+    vi.useFakeTimers();
+    try {
+      store.mockReset().mockRejectedValueOnce(new Error("voll"));
+      const stored = Promise.withResolvers<void>();
+      store.mockReturnValueOnce(stored.promise);
+      await act(async () => root.render(<Probe connected modified />));
+      await act(async () => vi.advanceTimersByTimeAsync(3_000));
+      expect(saving.failure).toBe("Nicht gespeichert: voll");
+      await act(async () => vi.advanceTimersByTimeAsync(15_000));
+      expect(store).toHaveBeenCalledTimes(2);
+      expect(saving.saving).toBe(true);
+      expect(saving.failure).toBe("Nicht gespeichert: voll");
+      await act(async () => stored.resolve());
+      expect(saving.failure).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
+  let root: Root;
+  // Nicht gesendeter Text hält `modified` auch nach dem Speichern wahr.
+  const show = (ended: boolean, connected = true) =>
+    act(async () => root.render(<Probe connected={connected} modified ended={ended} />));
+  // In Schritten, damit React dazwischen rendert und eine Schleife auffiele.
+  const wait = async () => {
+    for (let s = 0; s < 60; s += 1) await act(async () => vi.advanceTimersByTimeAsync(1_000));
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    store.mockReset();
+    busy.mockReset().mockReturnValue(false);
+    root = createRoot(document.createElement("div"));
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  });
+
+  it("speichert den Rest sofort und genau einmal, auch wenn der Socket schon zu ist", async () => {
+    store.mockResolvedValue(undefined);
+    await show(true, false);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(saving.finished).toBe(true);
+    await show(true);
+    await wait();
+    // Es ist gespeichert, also sagt es das auch, ohne noch einmal zu speichern (archive.ts fragt danach).
+    expect(await act(() => saving.save())).toBe(true);
+    expect(store).toHaveBeenCalledTimes(1);
+  });
+
+  it("speichert nichts, wenn die Engine ausgefallen ist: Ihrer Kopie fehlt, was andere schrieben", async () => {
+    engine.failed = true;
+    try {
+      await show(true);
+      await wait();
+      expect(await act(() => saving.save())).toBe(false);
+      expect(store).not.toHaveBeenCalled();
+      expect(saving.finished).toBe(false);
+    } finally {
+      engine.failed = false;
+    }
+  });
+
+  it("versucht es nach einer Ablehnung nicht wieder und nennt sie weiter", async () => {
+    store.mockRejectedValue(new Error("Die gemeinsame Sitzung ist vorbei."));
+    await show(true);
+    await wait();
+    await show(true, false);
+    await show(true);
+    await wait();
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(saving.finished).toBe(false);
+    expect(saving.failure).toContain("Die gemeinsame Sitzung ist vorbei.");
+  });
+
+  it("speichert nach einem Fehler noch einmal, wenn jemand es verlangt: Der Rest steht sonst nur hier", async () => {
+    // Das Relay schickt die Engine auch weg, wenn die Platte voll ist (hub.ts `accepts`): Dann scheitert der eine Versuch.
+    store.mockRejectedValueOnce(new Error("Der Speicher ist voll.")).mockResolvedValue(undefined);
+    await show(true);
+    await wait();
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(await act(() => saving.save())).toBe(true);
+    expect(store).toHaveBeenCalledTimes(2);
+    expect(saving.finished).toBe(true);
+    expect(saving.failure).toBeNull();
+  });
+
+  it("speichert nur einmal, wenn die Engine sich erst während des Bearbeitens endgültig trennt", async () => {
+    store.mockResolvedValue(undefined);
+    await show(false);
+    await show(true);
+    await wait();
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(saving.finished).toBe(true);
+  });
+
+  it("fragt nicht pausenlos, ob das Textfeld verlassen ist", async () => {
+    busy.mockReturnValue(true);
+    await show(true);
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(busy.mock.calls.length).toBeLessThanOrEqual(4);
+    busy.mockReturnValue(false);
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    expect(store).toHaveBeenCalledTimes(1);
+  });
+});

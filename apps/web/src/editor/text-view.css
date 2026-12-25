@@ -44,6 +44,16 @@
   padding: 1.5rem 1.75rem 4rem;
 }
 
+/* Nur zum Lesen hat der Text keine Schreibmarke; dann zeigt ein Ring, wo man ist, um den sichtbaren Ausschnitt. */
+.text-editor .cm-scroller:has(> .cm-content[contenteditable="false"]) .cm-cursorLayer {
+  visibility: hidden;
+}
+
+.text-editor .cm-scroller:has(> .cm-content[contenteditable="false"]:focus-visible) {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
+}
+
 .text-editor-split {
   background: var(--muted);
   border-right: 1px solid var(--border);
@@ -146,6 +156,11 @@
   background: currentColor;
   vertical-align: middle;
 }
+@media (forced-colors: active) {
+  .cm-md-bullet {
+    background: CanvasText;
+  }
+}
 .cm-md-task {
   width: 1em;
   height: 1em;
@@ -190,6 +205,35 @@
 }
 .text-editor .cm-searchMatch {
   background: color-mix(in srgb, var(--pptx) 25%, transparent);
+}
+/* Mit erzwungenen Farben (Kontrastmodus) bleiben nur Systemfarben stehen: Fläche und Schrift je aus einem Paar. */
+@media (forced-colors: active) {
+  /* Ohne forced-color-adjust: none, sonst sieht man nicht, was man in einem Treffer markiert. */
+  .text-editor :is(.cm-searchMatch, .cm-selectionMatch) {
+    background: Mark;
+    color: MarkText;
+  }
+  /* Der Treffer, bei dem man gerade steht. */
+  .text-editor .cm-searchMatch-selected {
+    background: Highlight;
+    color: HighlightText;
+  }
+  /* Was darin eine eigene Farbe hat (Auszeichnung), wäre sonst nicht zu lesen. */
+  .text-editor :is(.cm-searchMatch, .cm-selectionMatch) * {
+    background: transparent;
+    color: inherit;
+  }
+  /* Der Punkt einer Liste ist selbst eine Fläche. */
+  .text-editor :is(.cm-searchMatch, .cm-selectionMatch) .cm-md-bullet {
+    background: MarkText;
+  }
+  .text-editor .cm-searchMatch-selected .cm-md-bullet {
+    background: HighlightText;
+  }
+  /* Die Schreibmarke hat die Farbe der Schrift auf der Seite; auf einem Treffer grenzt sie erst ein Umriss ab. */
+  .text-editor .cm-cursor {
+    outline: 1px solid Canvas;
+  }
 }
 
 /* The split view's preview */

@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { m } from "../paraglide/messages";
 import { TOUCH_SIZE } from "../ui/button";
 import { MenuButton } from "../ui/menu";
+import { choiceOf } from "../ui/menu-choice";
 import { ariaSortOf, nextSort, SORT_COLUMNS, type Sort, type SortColumn } from "./sort";
 
 export const COLUMN_LABELS: Record<SortColumn, () => string> = {
@@ -57,8 +58,8 @@ const sortLabel = (sort: Sort | null): string =>
     : m.node_table_sort();
 
 /**
- * On a phone the date and the size have no column: the order is chosen from a menu, the column
- * first and then the direction. The button shows the order, as the hidden heads cannot.
+ * Where the list is too narrow, the size and then the date have no column: the order is chosen from a menu,
+ * the column first and then the direction. The button shows the order, as the hidden heads cannot.
  */
 const SortMenu = ({ sort, onSort }: HeadProps) => {
   const column = sort?.column ?? "name";
@@ -69,23 +70,29 @@ const SortMenu = ({ sort, onSort }: HeadProps) => {
       touch
       align="right"
       groups={[
-        SORT_COLUMNS.map((each) => ({
-          label: COLUMN_LABELS[each](),
-          checked: sort?.column === each,
-          onSelect: () => {
-            if (sort?.column !== each) onSort(nextSort(sort, each));
-          },
-        })),
-        (["asc", "desc"] as const).map((direction) => ({
-          label: direction === "asc" ? m.node_table_ascending() : m.node_table_descending(),
-          checked: sort?.direction === direction,
-          onSelect: () => onSort({ column, direction }),
-        })),
+        choiceOf(
+          m.node_table_sort_by(),
+          SORT_COLUMNS.map((each) => ({
+            label: COLUMN_LABELS[each](),
+            checked: sort?.column === each,
+            onSelect: () => {
+              if (sort?.column !== each) onSort(nextSort(sort, each));
+            },
+          })),
+        ),
+        choiceOf(
+          m.node_table_direction(),
+          (["asc", "desc"] as const).map((direction) => ({
+            label: direction === "asc" ? m.node_table_ascending() : m.node_table_descending(),
+            checked: sort?.direction === direction,
+            onSelect: () => onSort({ column, direction }),
+          })),
+        ),
       ]}
     >
       {sort ? (
         <>
-          <span className="text-xs">{COLUMN_LABELS[sort.column]()}</span>
+          <span className="text-xs @max-2xs:hidden">{COLUMN_LABELS[sort.column]()}</span>
           {sort.direction === "asc" ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
         </>
       ) : (
@@ -95,21 +102,25 @@ const SortMenu = ({ sort, onSort }: HeadProps) => {
   );
 };
 
-/** The heads of the table: name, last change and size sort the list; the last one holds the actions. */
+/**
+ * The heads of the table: name, last change and size sort the list; the last one holds the actions.
+ * Which columns there are depends on the room of the page (`@container` in shell.tsx), not of the
+ * window: beside the navigation the fixed ones would leave nothing for the name.
+ */
 export const NodeTableHead = ({ sort, onSort }: HeadProps) => (
   <thead>
     <tr className="border-b border-[var(--border)] text-left text-xs text-[var(--muted-foreground)]">
       <SortHeader column="name" sort={sort} onSort={onSort} className="pl-1" />
-      <SortHeader column="changed" sort={sort} onSort={onSort} className="hidden w-40 sm:table-cell" />
+      <SortHeader column="changed" sort={sort} onSort={onSort} className="hidden w-40 @xl:table-cell" />
       <SortHeader
         column="size"
         sort={sort}
         onSort={onSort}
-        className="hidden w-24 text-right sm:table-cell"
+        className="hidden w-24 text-right @2xl:table-cell"
       />
-      <th className="w-28 py-1 pr-2 sm:w-48">
+      <th className="w-28 py-1 pr-2 @max-2xs:w-16">
         <span className="sr-only">{m.node_table_actions()}</span>
-        <span className="flex justify-end font-normal text-[var(--foreground)] sm:hidden">
+        <span className="flex justify-end font-normal text-[var(--foreground)] @2xl:hidden">
           <SortMenu sort={sort} onSort={onSort} />
         </span>
       </th>
