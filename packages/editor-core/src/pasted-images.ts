@@ -284,8 +284,11 @@ export const takePastedImages = (intake: ImageIntake): void => {
       .then(async (answers) => {
         const isTaken = await waitForConnection();
         if (win.closed) return;
-        api.sync_EndAction(...lock);
+        // Erst die Antwort: Lehnt das Relay die Sperre für das Einfügen ab, nimmt die Engine den letzten Schritt
+        // zurück, sobald keine Aktion mehr läuft (slide/Editor/CollaborativeEditing.js `OnCallback_AskLock`).
+        // Käme das vorher, stünde das Eingefügte danach nur bei dieser Person.
         callEngine(win, () => callback(answers));
+        api.sync_EndAction(...lock);
         // Ein verworfenes Einfügen beendet die Tabelle nicht selbst; es gälte für immer als unterwegs.
         if (!isTaken) win.AscCommon.g_specialPasteHelper?.Paste_Process_End();
       })
