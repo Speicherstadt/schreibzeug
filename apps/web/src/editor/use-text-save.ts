@@ -100,6 +100,8 @@ export const useTextSave = ({
   const over = useRef(openedSha256);
   /** SHA-256 der eigenen Kopien, von denen niemand weiß, ob sie ankamen. */
   const lost = useRef<string[]>([]);
+  /** Wie `conflict`, aber auch für ein Speichern, das schon vor dem Konflikt bestellt war. */
+  const refused = useRef(false);
   const running = useRef<Promise<void> | null>(null);
 
   const saveOnce = useCallback(async () => {
@@ -123,7 +125,7 @@ export const useTextSave = ({
     } catch (error) {
       const changedSince = isChangedSince(error);
       // Nach einem Konflikt lehnt der Server jede Kopie über die alte Version ab: Dann kam auch keine an.
-      if (changedSince || conflict) keepLost([]);
+      if (changedSince || refused.current) keepLost([]);
       else if (isSent && error instanceof Error && isLost(error))
         keepLost([...new Set([...lost.current, await sha256Hex(encoded.bytes)])]);
       setFailure(
@@ -132,11 +134,12 @@ export const useTextSave = ({
         }),
       );
       if (changedSince) {
+        refused.current = true;
         setConflict(true);
         setAsking(true);
       }
     }
-  }, [editor, form, readOnly, store, conflict]);
+  }, [editor, form, readOnly, store]);
 
   // A save asked for while one runs follows it, so it holds what was typed meanwhile.
   const save = useCallback(async () => {
