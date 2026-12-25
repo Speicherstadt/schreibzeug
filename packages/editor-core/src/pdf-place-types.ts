@@ -8,20 +8,6 @@ export interface PdfPlaced {
   GetPage(): number;
 }
 
-/** Ein Formularfeld (pdf/src/forms/base/base.js); was es kann, solange es ausgefüllt wird. */
-export interface PdfField extends PdfPlaced {
-  IsInForm(): boolean;
-  GetType(): number;
-  IsPassword?(): boolean;
-  /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
-  IsNeedCommit(): boolean;
-  /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
-  UndoNotAppliedChanges(): void;
-  SetNeedCommit(isNeeded: boolean): void;
-  /** Nur in Textfeldern und Auswahlfeldern zum Tippen. */
-  canBeginCompositeInput(): boolean;
-}
-
 /** Die Seitenvorschau (pdf/src/thumbnails.js `CDocument`); Maße in Gerätepixeln. */
 export interface PdfThumbnails {
   /** Ob zuletzt in sie geklickt wurde. */

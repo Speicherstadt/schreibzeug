@@ -540,7 +540,8 @@ costs the keys after it. For a line break and to measure a space, the engine loo
 the form field could drop the one key at which it noticed (`pdf/src/document.js` `getTextController` →
 `checkFieldFont`). `skipFontsForControlCharacters` and [`skipFontsForMeasuring`](engine.md#opening-fast-on-a-phone-too)
 have it look for none.
-Tab jumps to the next field.
+Tab jumps to the next field; `editFieldAfterTab` (`src/pdf-fields.ts`) lets Delete, Backspace, Home and End work
+there if you can type in the field, which the engine only allows after a click.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
 run; so a field that another program formats by script shows its raw value; the
@@ -583,12 +584,14 @@ its changes through the relay and plays in those of the others (pdf/src/Collabor
 and every save writes everyone's changes into the PDF the session started with. Notes,
 markups, form values and page operations of one person appear for the others.
 
-Typing into a form field fetches the field's lock from the relay for every key: the PDF editor
+Typing into a form field you clicked fetches the field's lock from the relay for every key: the PDF editor
 checks the lock without the fast-mode exception the text editor uses
 (`CPDFDoc.Document_Is_SelectionLocked` → `CollaborativeEditing.Get_GlobalLock`), and keys that come while a
 request is under way get lost (word/Editor/CollaborativeEditing.js `OnEnd_CheckLock` holds the
 global lock until the answer). A key is lost whenever the answer takes longer than the gap to the
-next key: over a slow connection, and on a busy computer even with the server next door.
+next key: over a slow connection, and on a busy computer even with the server next door. In a
+field reached with Tab the engine asks for no lock, because the field is active but not selected, so no key
+is lost; `editFieldAfterTab` keeps it that way.
 
 ## Tests { #tests }
 
@@ -682,6 +685,9 @@ after the undo of a note.
 `e2e/pdf-lines.spec.ts` types across the first line break in a field and the
 first space in one that does not scroll, while fonts load slowly, `e2e/pdf-search.spec.ts` finds text with
 Ctrl+F and goes from match to match.
+`e2e/pdf-tab.spec.ts` fills in a form with the keyboard after the first click: deleting and undoing in
+fields reached with Tab and Shift+Tab, deleting where there is nothing to delete, and typing while someone
+else has the form open over a slow network.
 `e2e/pdf-note-page.spec.ts` checks which page a note is saved on, on an emulated phone and in
 windows of two widths, also for a note from the context menu and after a click
 on a link. `e2e/pdf-long-press.spec.ts` holds a finger on a text

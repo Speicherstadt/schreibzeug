@@ -19,6 +19,7 @@ import { type PdfColor, rgbOf } from "./pdf-color";
 import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./pdf-comments";
 import { leaveThumbnails, listenForPdfKeys } from "./pdf-context-menu";
 import { guardCopy } from "./pdf-copy";
+import { editFieldAfterTab } from "./pdf-fields";
 import { recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { createNotePage } from "./pdf-note-page";
@@ -43,7 +44,7 @@ import {
   type ShapeTool,
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
-import { canWriteWhereTapped, isTyping } from "./pdf-typing";
+import { canWriteWhereTapped, isTyping, preloadTypingFonts } from "./pdf-typing";
 import { readDespiteUnreadable, saveDespiteUnreadable } from "./pdf-unreadable";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
@@ -268,22 +269,6 @@ const copyPdf = (
 };
 
 /**
- * The characters people type into forms and notes: printable ASCII, German letters and the usual
- * punctuation. The PDF editor finds a font for every new character and loads it while typing; until
- * it is there, the engine drops every further key (common/text_input2.js checkTextInput, onKeyDown),
- * so the second key of a fast typist went missing.
- */
-export const TYPED_CHARACTERS =
-  " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" +
-  "ÄÖÜäöüß€§°²³µ«»„“”‚‘’–—…•";
-
-/** Loads the fonts for TYPED_CHARACTERS before anyone types, as the picker would on the first key. */
-export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
-  win.AscFonts.FontPickerByCharacter.getFontsByString(TYPED_CHARACTERS);
-  api.getPDFDoc().checkFonts([], () => {});
-};
-
-/**
  * The PDF editor (pdf/api.js) on top of the shared opening flow (document.ts). It reads the PDF
  * itself, draws the page thumbnails into the host page's `thumbnails-list`, and saves by writing its
  * changes into the original (savePdf).
@@ -364,6 +349,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
+    editFieldAfterTab(api);
     listenForPdfKeys(win, api);
     preloadTypingFonts(win, api);
     // Die Engine beginnt mit der Hand (pdf/src/viewer.js onDocumentReady, setMouseLockMode), Schreibzeug mit

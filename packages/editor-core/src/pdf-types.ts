@@ -14,8 +14,9 @@ import type {
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
+import type { PdfOpenForm } from "./pdf-form-types";
 import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
-import type { PdfField, PdfQuad, PdfThumbnails } from "./pdf-place-types";
+import type { PdfQuad, PdfThumbnails } from "./pdf-place-types";
 import type { PdfPages, PdfRenderer } from "./pdf-renderer-types";
 import type { ResizeApi } from "./pdf-zoom";
 
@@ -134,6 +135,8 @@ export interface PdfSelection {
    * nicht jedes Objekt hat eine (pdf-selection.ts).
    */
   selectedObjects: Array<{ IsForm(): boolean; IsTextMarkup?(): boolean; transform?: object }>;
+  /** `textSelection` ist das Objekt, in dessen Text gerade getippt und gelöscht wird. */
+  selection: { textSelection: object | null };
   /** Der Rahmen um die Auswahl; mit `true` auch, während in einem Objekt getippt wird. */
   getSelectedObjectsBounds: (inText?: boolean) => object | null;
 }
@@ -186,7 +189,9 @@ export interface PdfDocument {
    * es ausgefüllt wird (pdf/src/forms/base/base.js). `IsPassword` haben nur Textfelder
    * (pdf/src/forms/text.js).
    */
-  activeForm: PdfField | null;
+  activeForm: PdfOpenForm | null;
+  /** Entf (1) und Rücktaste (-1), mit Strg wortweise. */
+  Remove(direction: number, isWord: boolean): void;
   /** Die Anmerkungen aller Seiten; `GetApIdx` ist ihre Nummer in der Datei (`AP.i`), undefined bei neuen. */
   annots: Array<{ _contents?: string | null | undefined; GetApIdx(): number | undefined }>;
   /** Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. */
@@ -218,6 +223,8 @@ export interface PdfDocument {
 export type EngineClipboard = { pushData(format: number, data: string): void };
 
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi, FindApi {
+  /** Jede Taste im Dokument kommt hier an (common/text_input2.js). */
+  onKeyDown(event: KeyboardEvent): unknown;
   /** Legt das Ausgewählte in diesen Formaten (`c_oAscClipboardDataFormat`) in die Zwischenablage. */
   asc_CheckCopy(clipboard: EngineClipboard, formats: number): void;
   /** Löscht das Ausgewählte, nachdem es kopiert ist. */

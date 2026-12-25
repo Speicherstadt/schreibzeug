@@ -153,8 +153,8 @@ directly is an optional add-on (`Asc.Addons.ooxml`, `CDocument.fromZip`) that is
 Euro-Office build: setting the flag only moves the error to `fromZip is not a function`.
 So every open converts the .docx to the binary format with x2t, and every save converts back, the
 way CryptPad does it. x2t runs in a worker (`createConverter`) so that its large heap stays out of
-the page. After an error the next conversion gets a new worker: an abort damages x2t, and after 16 to 25 of
-them in one worker no document could be saved any more.
+the page. After an error the next conversion gets a new worker: an abort damages x2t, and after some ten to
+thirty of them in one worker, depending on the document, saving fails.
 
 ## How a document opens without a server { #how-a-document-opens-without-a-server }
 
@@ -866,10 +866,11 @@ never sees files; it looks up every image by its name in `AscCommon.g_oDocumentU
 `src/media.ts` fills it with blob URLs (`createMediaUrls`) after the converter
 has answered, and when saving or printing turns every `media/` entry back into bytes
 (`withMediaOf`), including images added while editing. The map also keeps images that were removed
-again, and only x2t knows which ones the document still needs. So an image that does not load goes to x2t empty:
-if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
+again, and only x2t knows which ones the document still needs. So a PNG, JPG, GIF or BMP that does not load goes to
+x2t empty: if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
 (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
-x2t skips a missing image.
+x2t skips a missing image. `media/` also holds the file's embedded objects, videos and sounds, which x2t writes empty
+without an error; if one of those cannot be read, nothing is saved.
 
 x2t cannot deal with a BMP file as a picture: its WebAssembly build aborts on every one, and if it did read them,
 opening a file would shrink them: to 1200 pixels in a text document, to 2000 in a spreadsheet or presentation (core
