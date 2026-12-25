@@ -479,6 +479,12 @@ const takenBack = (before: number, after: number): Outgoing[] =>
       ]
     : [];
 
+/** Wie viel vom Protokoll eine Engine hat, wenn sie alles hörte: weniger, solange sie umstellen muss (joining.ts). */
+const heardLength = ({ overdue, changes }: Session, { connectionId, id }: Participant): number => {
+  const late = overdue.find((entry) => entry.connectionId === connectionId);
+  return late ? knownLength(changes, late, id) : changes.length;
+};
+
 /**
  * Die Antwort auf Änderungen, die schon im Protokoll stehen (resend.ts): dieselbe wie beim ersten Mal,
  * nur bekommen die anderen sie nicht noch einmal; von freien Sperren erfahren alle (unten `saveChanges`).
@@ -490,7 +496,7 @@ const acknowledgeResent = (
   index: number,
   now: number,
 ): Step => {
-  const syncChangesIndex = session.changes.length;
+  const syncChangesIndex = heardLength(session, participant);
   if (!data.endSaveChanges)
     return { session, out: [self({ type: "savePartChanges", changesIndex: index, syncChangesIndex })] };
   const { locks, released } = data.releaseLocks
@@ -651,6 +657,18 @@ export const giveUpSave = (session: Session, connectionId: string): Session => {
   return participant ? { ...session, saveLock: freeSaveLock(session.saveLock, participant.id) } : session;
 };
 
+/** Wo schon steht, was eine Engine noch einmal sendet (resend.ts), oder null. */
+const resentAt = (session: Session, participant: Participant, data: Incoming, now: number): number | null => {
+  if (data.type !== "saveChanges" || data.reSave !== 2) return null;
+  const deleteIndex = cutsAt(data);
+  return arrivedAt(session.changes, {
+    user: participant.id,
+    changes: storedChanges(session, participant, data, now),
+    deleteIndex: deleteIndex < 0 ? null : deleteIndex,
+    unanswered: session.saveLock.unanswered.includes(participant.id),
+  });
+};
+
 /**
  * Was eine Engine noch einmal sendet und schon im Protokoll steht (resend.ts), wird nur bestätigt; null, wenn
  * es nie ankam. Das gilt vor jeder Ablehnung: Hat inzwischen jemand anderes gespeichert, dann hinter
@@ -664,20 +682,13 @@ const acknowledged = (
   now: number,
 ): Step | null => {
   const user = participant.id;
-  const changes = storedChanges(session, participant, data, now);
-  const deleteIndex = cutsAt(data);
-  const at = arrivedAt(session.changes, {
-    user,
-    changes,
-    deleteIndex: deleteIndex < 0 ? null : deleteIndex,
-    unanswered: session.saveLock.unanswered.includes(user),
-  });
+  const at = resentAt(session, participant, data, now);
   if (at === null) return null;
   const last = Boolean(data.endSaveChanges);
-  if (!last && session.changes.length > at + changes.length) return refuse(session, user);
+  const newest = session.changes.length === at + parseChanges(data.changes).length;
+  if (!last && !newest) return refuse(session, user);
   // Kam danach Fremdes, zählt die Engine schon weiter: Mit dem alten Index kürzte ihr nächstes Speichern es weg.
-  const newest = session.changes.length === at + changes.length;
-  const index = deleteIndex < 0 && data.startSaveChanges && newest ? at : -1;
+  const index = cutsAt(data) < 0 && data.startSaveChanges && newest ? at : -1;
   const step = acknowledgeResent(session, participant, data, index, now);
   // Nach einem Teil fragt sie nicht noch einmal: Der nächste ist neu, auch wenn er unterwegs verloren geht.
   const noted = last ? session.saveLock : answerSave(session.saveLock, user);
@@ -698,7 +709,7 @@ const acknowledged = (
 const saveInTurn = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   const participant = participantOf(session, connectionId);
   if (!participant || data.reSave === 1) return { session, out: [] };
-  const again = data.reSave === 2 ? acknowledged(session, participant, data, now) : null;
+  const again = acknowledged(session, participant, data, now);
   if (again) return again;
   const user = participant.id;
   const late = { log: session.changes, again: data.reSave === 2, now };
@@ -799,11 +810,17 @@ const missed = (session: Session, { connectionId, from }: Overdue, now: number):
   ];
 };
 
-/** Eine Nachricht dessen, der noch nicht umgestellt hat (joining.ts `lateMessage`). */
-const whenLate = (session: Session, late: Overdue, data: Incoming): Incoming | null => {
+/**
+ * Eine Nachricht dessen, der noch nicht umgestellt hat (joining.ts `lateMessage`). Was er nach einem Abriss noch
+ * einmal sendet und schon im Protokoll steht, ändert nichts mehr daran; umstellen kann seine Engine erst, wenn
+ * sie die Antwort darauf hat (sdkjs common/apiBase.js _unlockDocument, `canSave`).
+ */
+const whenLate = (session: Session, late: Overdue, data: Incoming, now: number): Incoming | null => {
   const { changes } = session;
+  const participant = participantOf(session, late.connectionId);
+  if (participant && resentAt(session, participant, data, now) !== null) return data;
   return lateMessage(data, {
-    known: knownLength(changes, late, participantOf(session, late.connectionId)?.id),
+    known: knownLength(changes, late, participant?.id),
     length: changes.length,
     adds: data.type === "saveChanges" && parseChanges(data.changes).length > 0,
   });
@@ -812,7 +829,7 @@ const whenLate = (session: Session, late: Overdue, data: Incoming): Incoming | n
 /** Every message from a client; the first editor's answer ends the wait for it (joining.ts). */
 export const receive = (session: Session, connectionId: string, sent: Incoming, now: number): Step => {
   const late = session.overdue.find((entry) => entry.connectionId === connectionId);
-  const data = late ? whenLate(session, late, sent) : sent;
+  const data = late ? whenLate(session, late, sent, now) : sent;
   if (data === null) return sendAway(session, connectionId, now);
   const step = answer(session, connectionId, data, now);
   if (!hasSwitched(sent)) return step;
