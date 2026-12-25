@@ -74,6 +74,24 @@ describe("replacing parts by what they start with", () => {
     expect(after.found.map(({ path }) => path)).toEqual(["word/media/größe.bmp"]);
   });
 
+  it("loses none where the names are not in UTF-8, as old packers wrote them", async () => {
+    const old = zipSync({
+      "word/media/bild1.bmp": strToU8("BMeins"),
+      "word/media/bild2.bmp": strToU8("BMzwei!"),
+    });
+    // Codepage 437: „bildä.bmp“ und „bildö.bmp“.
+    const [umlauts, name] = [{ 49: 0x84, 50: 0x94 } as Record<number, number>, strToU8("media/bild")];
+    for (let at = name.length; at < old.length; at += 1) {
+      if (name.every((byte, index) => old[at - name.length + index] === byte))
+        old[at] = umlauts[old[at] ?? 0] ?? 0;
+    }
+    const after = await replaceStartingWith(old, BM, newContent);
+    expect(entriesStartingWith(after, strToU8("PNG ")).found.map(({ bytes }) => strFromU8(bytes()))).toEqual([
+      "PNG 6",
+      "PNG 7",
+    ]);
+  });
+
   it("gives back the same bytes where there is none, or none was replaced", async () => {
     const without = zipSync({ "word/document.xml": strToU8("<w:document/>") });
     expect(await replaceStartingWith(without, BM, newContent)).toBe(without);
