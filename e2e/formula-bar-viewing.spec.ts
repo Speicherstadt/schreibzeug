@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
 import { expectEditorReady, openDocument, openFileId, openOwnFolder, save, upload } from "./app";
@@ -6,9 +7,11 @@ import { formulaBar, goTo } from "./sheet";
 
 /** Wer eine Tabelle nur ansieht, liest und kopiert in der Formelleiste, tippt dort aber nichts (#483). */
 
+const preise = join(import.meta.dirname, "../test-files/preise.xlsx");
+
 const openPreise = async (page: Page, testInfo: TestInfo): Promise<string> => {
   await openOwnFolder(page, testInfo);
-  await upload(page, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
+  await upload(page, preise, "preise.xlsx");
   await openDocument(page, "preise.xlsx", []);
   return openFileId(page);
 };
@@ -71,14 +74,18 @@ const cuttableConnection = async (page: Page) => {
     links.push(socket);
   });
   const status = page.getByTestId("editor-status");
+  const allow = () => {
+    network.up = true;
+  };
   return {
+    allow,
     cut: async () => {
       network.up = false;
       await links.at(-1)?.close();
       await expect(status).toHaveAttribute("data-connected", "false");
     },
     restore: async () => {
-      network.up = true;
+      allow();
       await expect(status).toHaveAttribute("data-connected", "true", { timeout: 40_000 });
     },
   };
@@ -118,4 +125,26 @@ test("what is typed into a cell while the connection drops is not lost", async (
   await page.keyboard.press("Enter");
   await goTo(page, "A1");
   await expect(formulaBar(page)).toHaveValue("Artikeleinszweidrei");
+});
+
+test("the formula bar stays locked when editing is over after the connection was down", async ({
+  page,
+}, testInfo) => {
+  const connection = await cuttableConnection(page);
+  const fileId = await openPreise(page, testInfo);
+  await goTo(page, "A1");
+  await connection.cut();
+  await formulaBar(page).click();
+  // Eine neue Version von außen: Die Sitzung lässt sich nicht fortsetzen, die Engine bleibt beim Ansehen.
+  const stored = await page.request.put(`/api/files/${fileId}/content`, {
+    multipart: {
+      file: { name: "preise.xlsx", mimeType: "application/octet-stream", buffer: readFileSync(preise) },
+    },
+  });
+  expect(stored.ok(), await stored.text()).toBe(true);
+  connection.allow();
+  await expect(page.getByTestId("editor-status")).toContainText("Bearbeiten beendet", { timeout: 40_000 });
+  await page.keyboard.type("xyz");
+  await expect(formulaBar(page)).toHaveValue("Artikel");
+  await expect(formulaBar(page)).not.toBeEditable();
 });

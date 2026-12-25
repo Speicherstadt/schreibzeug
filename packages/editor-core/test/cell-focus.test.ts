@@ -45,6 +45,7 @@ describe("lockFormulaBarWhileViewing", () => {
     const api = {
       wb: { cellEditor: now },
       canEdit: () => !now.isViewMode && now.restrictions === 0,
+      getViewMode: () => now.isViewMode,
       asc_setViewMode: (isViewMode: boolean) => {
         now.isViewMode = isViewMode;
       },
@@ -92,6 +93,28 @@ describe("lockFormulaBarWhileViewing", () => {
     restrict(128);
     expect(bar.readOnly).toBe(false);
     edit(false);
+    expect(bar.readOnly).toBe(true);
+  });
+
+  it("is locked when the connection ends for good right after an interruption", () => {
+    const { bar, api, restrict, edit } = engine();
+    // Wie cell/view/WorkbookView.js: Der Fokus beginnt eine Bearbeitung, wenn die Engine Änderungen zulässt.
+    bar.addEventListener("focus", () => api.canEdit() && edit(true));
+    restrict(128);
+    bar.focus();
+    // common/apiBase.js onDisconnect: erst endet die Unterbrechung, gleich danach kommt der Ansichtsmodus.
+    restrict(0);
+    api.asc_setViewMode(true);
+    expect(bar.readOnly).toBe(true);
+  });
+
+  it("lets no entry go on that can no longer be taken over", () => {
+    const { bar, api, edit } = engine();
+    edit(true);
+    api.asc_setViewMode(true);
+    expect(bar.readOnly).toBe(true);
+    // Weitere Ereignisse der offenen Bearbeitung geben das Feld nicht wieder frei.
+    edit(true);
     expect(bar.readOnly).toBe(true);
   });
 });
