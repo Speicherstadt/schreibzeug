@@ -13,6 +13,7 @@ import {
   toFilterRequest,
 } from "./cell-data";
 import { FORMULA_INPUT_ID, lockFormulaBarWhileViewing, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
+import { keepWaitingForFonts } from "./cell-fonts";
 import { readCellFormat } from "./cell-format";
 import { createLockCells, type LockCells } from "./cell-lock";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
@@ -313,6 +314,7 @@ const cellBinding: EditorBinding<
   contentReady: (api, win, { shared }) => {
     restCellShortcuts(api, win.Asc);
     keepWholeCharacters(api.wb.cellEditor);
+    keepWaitingForFonts(api);
     if (shared) holdInput(win, api, win.document.getElementById(FORMULA_INPUT_ID));
     api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
     // The red corner of commented cells, as web-apps shows them (common/mobile Comments.jsx).

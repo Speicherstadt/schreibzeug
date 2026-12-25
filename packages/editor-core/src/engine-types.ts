@@ -1,3 +1,4 @@
+import type { FontLoadingApi } from "./cell-fonts";
 import type { CellTextEditor } from "./cell-text";
 import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
@@ -842,7 +843,12 @@ export type CommentedSheet = {
 };
 
 /** cell/api.js `spreadsheet_api` (with common/apiBase.js `baseEditorsApi`). */
-export interface CellEngineApi extends EngineApiBase<CellEventArgs>, HeldInputApi, CellCommentApi, CutApi {
+export interface CellEngineApi
+  extends EngineApiBase<CellEventArgs>,
+    HeldInputApi,
+    FontLoadingApi,
+    CellCommentApi,
+    CutApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
   /** Der Schutz des aktiven Blatts: ob es geschützt ist und ob auch Objekte, zu denen Kommentare zählen. */
