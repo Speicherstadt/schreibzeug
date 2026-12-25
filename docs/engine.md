@@ -354,6 +354,14 @@ and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>
 (`asc_getWorksheetId`), and the sidebar shows the comments of the sheet on display, the way web-apps
 filters them. `asc_showComments(false)` marks commented cells.
 
+x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
+.docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at
+all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes through `relateComments`
+(`packages/ooxml`), which adds it. The standard allows comments in these parts; Word ignores their marks
+([MS-OI29500, 2.1.316](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/84a35ef3-9c12-4b59-ab4c-4a88f520d06c)).
+An .odt with a comment in a header or footer is not repaired: x2t leaves the end of the comment in a second page
+style, and LibreOffice fails on it; in notes it opens.
+
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
 
@@ -702,6 +710,13 @@ Document Server (`UploadImageFiles`). Saving maps the URL back to the name
 (`Shapes/SerializeWriter.js` `getImageLocal`), so that the image lands in the file's `media/`. How the others
 in a session get it is described under [Collaboration](collaboration.md#saving).
 
+In the text editor the engine leaves the new picture selected, as after a click on one. Typing then only
+took the selection away and dropped the letter, in a text box all of them (`common/Drawings/CommonController.js`
+`applyTextFunction`). `src/word-picture.ts` puts the cursor behind the picture first, so typing, Enter and
+line, page and column breaks go on there; a section break does nothing while a picture is selected
+(`word/Editor/Document.js` `AddSectionBreak`). Pasted text and text from an input method go in front of the
+picture, where the engine puts them.
+
 ## Keyboard focus { #keyboard-focus }
 
 The engine receives keys through a hidden text field in its frame (`common/text_input2.js`, ID
@@ -709,7 +724,8 @@ The engine receives keys through a hidden text field in its frame (`common/text_
 from the app: if a toolbar button had the focus, typing went nowhere. `editor-core`
 listens for `pointerdown` in the frame and, if nothing in the frame holds the keys, focuses the engine's
 input (`api.getFocusElement()`, `common/apiBase.js`); the engine's own `focus` handler then turns
-its key events back on (`keepFocusOnClick` in `src/frame.ts`). It checks once more when the
+its key events back on (`keepFocusOnClick` in `src/frame.ts`; a running [slide show](#slide-show) is the
+exception). It checks once more when the
 main button is released: a click into the presentation's notes leaves the focus on the page's body
 afterwards. A right-click is left alone there, because then the app's context menu has the focus.
 On release it only does so while the frame still has the focus: the filter button in a table's
@@ -1037,9 +1053,20 @@ focus to the frame's window and takes it from any element there. The app puts th
 full screen and starts the presentation as soon as it has the size of the screen
 (`StartDemonstrationFromBeginning`, `StartDemonstrationFromCurrentSlide`). Leaving full screen
 ends the presentation (`EndDemonstration`), and the end of the presentation (`asc_onEndDemonstration`)
-leaves full screen. A start while a presentation runs or is starting starts nothing
-(`apps/web/src/editor/use-slide-show.ts`), because the engine listens for its keys once more with every
-start; a running presentation gets the focus back. If you may only view, you can present too.
+leaves full screen. If you may only view, you can present too.
+
+- **Starting twice:** A start while a presentation runs or is starting starts nothing
+  (`apps/web/src/editor/use-slide-show.ts`), because the engine listens for its keys once more with every
+  start; a running presentation gets the focus back.
+- **Held keys:** A key still held from “Present”, such as Enter, does nothing until it is released or another
+  key is pressed, or its repeats would run through the slides. The same goes for the key
+  that ends the show: Enter would add slides in the thumbnails (`slide/Drawing/DrawingDocument.js`), the
+  space bar would type into the text.
+- **No slides:** “Present” is disabled; the engine would return without reporting an end.
+- **Tap or click on a slide:** The frame's window gets the focus, not the engine's input, which would open the
+  keyboard on a touch screen (`src/frame.ts`). On a phone the tap is left to the engine, which moves no focus.
+- **After the end:** The document has the focus again, unless it has moved outside the frame meanwhile, and
+  except on a touch screen.
 
 ## PDFs { #pdfs }
 
@@ -1089,10 +1116,12 @@ E2E specs run the real engine in Chromium:
 
 | Spec | What it covers |
 |---|---|
+| `e2e/word-picture.spec.ts` | typing next to a selected picture |
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
+| `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
-| `e2e/presentation.spec.ts` | the presentation editor and the slide show |
+| `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |

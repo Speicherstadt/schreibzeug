@@ -138,7 +138,8 @@ order in the browser (`schreibzeug.sort.folder`, `.recent`, `.shared`, `.trash`,
 - *Shared with me* keeps the server's order (the newest share first) and the search too (files
   before folders, the newest first); no column is marked.
 
-On a phone, where the date and the size have no column, a menu next to the heads chooses the column
+Where the list is narrow, as on a phone or on an upright tablet beside the navigation, the size and then the
+date have no column, so that the name keeps its room. A menu next to the heads then chooses the column
 and the direction; its button shows the order (“Size ↓”).
 
 At the end of a row, *Share* is a button of its own for the owner on a server; everything else is in the menu
@@ -242,7 +243,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `POST /files/import` | A copy of the file behind another app's link as a new file (`url`, optional `name`, `parentId`), [below](#opening-a-file-from-another-app) |
 | `POST /files/blank` | New file (`parentId`, `name`, `format`: `docx`, `xlsx`, `pptx`, or `md` and `txt`, which are empty) |
 | `GET /files/:id/content[?version=n]` | The bytes of the newest or a specific version, as a download (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`) |
-| `PUT /files/:id/content` | Save: the body becomes a new version; from a shared session with `x-schreibzeug-session-save` (409 if that session no longer exists; the edit role is checked first, so whoever lacks it gets 404/403, whatever state the session is in), see [Collaboration](collaboration.md#saving). With `If-Match: "<sha256>"` only as long as the content of the newest version has this SHA-256, otherwise 409 (the text editor, [Markdown and text files](text.md#saving)); a malformed one gives 400 |
+| `PUT /files/:id/content` | Save: the body becomes a new version; from a shared session with `x-schreibzeug-session-save` and `x-schreibzeug-session-member` (409 if the relay knows the copy to be old; the edit role is checked first, so whoever lacks it gets 404/403, whatever state the session is in), see [Collaboration](collaboration.md#saving). With `If-Match: "<sha256>"` only as long as the content of the newest version has this SHA-256, otherwise 409 (the text editor, [Markdown and text files](text.md#saving)); a malformed one gives 400 |
 | `GET /files/:id/versions` | All versions, newest first, each with who saved it ([above](#version-authors)) |
 | `POST /files/:id/media` | Store an image inserted into the file while editing (PNG, JPEG, GIF, BMP, by its first bytes); answers with its name, `<sha256>.<ext>`. Needs `edit` |
 | `GET /files/:id/media/:name` | That image, for everyone who may see the file; only images that were inserted into this file, never another blob by its hash; with `X-Content-Type-Options: nosniff` |
@@ -405,11 +406,12 @@ is.
 
 | Variable | Default |
 |---|---|
-| `SCHREIBZEUG_DATA_DIR` | `data`: the database `schreibzeug.db`, the blobs in `blobs/`, the generated `auth-secret` |
+| `SCHREIBZEUG_DATA_DIR` | `data`: the database `schreibzeug.db`, the blobs in `blobs/`, the generated `auth-secret` and `signing-certificate.p12` |
 | `PORT` | `3000` |
 | `SCHREIBZEUG_MAX_UPLOAD_MB` | `512` |
 | `SCHREIBZEUG_IMPORT_ORIGINS` | not set: no file is fetched from links, [above](#opening-a-file-from-another-app) |
 | `SCHREIBZEUG_ARCHIVE_URL`, `SCHREIBZEUG_ARCHIVE_TOKEN`, `SCHREIBZEUG_ARCHIVE_NAME` | not set: nothing is saved to an archive, [above](#saving-to-an-archive) |
+| `SCHREIBZEUG_SIGNING_P12`, `SCHREIBZEUG_SIGNING_PASSWORD`, `SCHREIBZEUG_TSA_URL` | not set: PDFs are signed with a self-signed certificate, without a timestamp ([Installation](installation.md#signing-certificate)) |
 | `SCHREIBZEUG_OPEN_SIGNUP`, `SCHREIBZEUG_AUTH_SECRET`, `SCHREIBZEUG_TRUSTED_ORIGINS`, `SCHREIBZEUG_TRUSTED_PROXIES` | see [Accounts](accounts.md) |
 | `SCHREIBZEUG_URL`, `SCHREIBZEUG_EMBED_ORIGIN`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | see [Schreibzeug in Kontext](kontext.md#settings) |
 | `SCHREIBZEUG_WEB_DIR` | not set: only the API. The built web app (`apps/web/dist`, after `bun run build`), served next to it, so that one address serves app and API (every file with `X-Content-Type-Options: nosniff`, so a browser never takes it for another type); the [desktop app](desktop.md) opens this address |

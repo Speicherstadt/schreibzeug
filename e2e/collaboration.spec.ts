@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
 import { unzipSync } from "fflate";
@@ -180,6 +181,41 @@ test("someone who loses the connection waits, reconnects and edits on", async ({
     )
     .toContain("Wieder da. Hallo Schreibzeug");
   expect([...errors, ...benErrors].filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
+test("wird die Sitzung nach einem Neustart nicht fortgesetzt, sagt es die Statuszeile (#288)", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  // Nach dem Trennen nennt das Relay eine andere Version, wie eine neue Sitzung nach einem Neustart.
+  const links: WebSocketRoute[] = [];
+  let restarted = false;
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    links.push(socket);
+    server.onMessage((data) => {
+      const message = JSON.parse(String(data));
+      const moved = restarted && message.type === "schreibzeug:session";
+      socket.send(moved ? JSON.stringify({ ...message, baseVersion: message.baseVersion + 1 }) : data);
+    });
+  });
+  await openOwnFolder(page, testInfo);
+  const name = "Protokoll der Besprechung vom Dezember.docx";
+  const [mimeType, buffer] = ["application/octet-stream", readFileSync(helloDocx)];
+  await page.getByTestId("upload-input").setInputFiles({ name, mimeType, buffer });
+  await page.getByRole("link", { name, exact: true }).click();
+  await expectEditorReady(page, errors);
+  const status = page.getByTestId("editor-status");
+  await expect(status).toHaveText("Gespeichert");
+
+  restarted = true;
+  await (links.at(-1) as WebSocketRoute).close();
+  await expect(status).toHaveText("Seite neu laden: Bearbeiten beendet", { timeout: 15_000 });
+  // Auf einem schmalen Handy verdrängt der lange Dateiname nicht, was zu tun ist.
+  await page.setViewportSize({ width: 360, height: 700 });
+  const text = page.getByText("Seite neu laden");
+  await expect(text).toBeInViewport({ ratio: 1 });
+  expect(await text.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 });
 
 test("changes are stored on their own, and everyone sees when they are", async ({

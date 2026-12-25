@@ -295,6 +295,11 @@ export const createFakeEngine = (): FakeEngine => {
             Controller: { GetCalculatedTextPr: () => null },
             GetAllParagraphs: () => [],
             GetAllTables: () => [],
+            DrawingObjects: { selectedObjects: [] },
+            RemoveSelection: record(calls, "RemoveSelection"),
+            EnterText: () => true,
+            AddToParagraph: record(calls, "AddToParagraph"),
+            AddNewParagraph: record(calls, "AddNewParagraph"),
             // Like word/Editor/Document.js: a comment leaves its text selected.
             IsTextSelectionUse: () => true,
             MoveCursorRight: record(calls, "MoveCursorRight"),
