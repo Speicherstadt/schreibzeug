@@ -21,7 +21,7 @@ limits that are described below.
 - **Saving:** a screen reader hears why a file was not saved or did not open, that the connection
   was lost, and that the page has to be reloaded. The line for it is there from the start, also
   empty (`SaveNotice` in `src/editor/save-status.tsx`). “Saved” is not read out: the editor saves
-  on its own every few seconds while someone types.
+  on its own a few seconds after a change.
 - **Menu bar** following the [ARIA menu bar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/):
   left and right go along the menus (and switch an open one), Enter, Space or down
   open a menu at its first item, up and down go through it, Home and End to the first

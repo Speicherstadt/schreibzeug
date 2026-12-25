@@ -130,7 +130,7 @@ export const SaveStatus = (props: SaveStatusProps) => {
  * Warum die Datei nicht offen oder nicht gespeichert ist und dass sie neu geladen werden muss, ganz zu
  * lesen, in einer Zeile unter der Kopfzeile. Sie steht immer da, auch leer, sonst sagt ein Screenreader den
  * Text nicht an; eine unterbrochene Verbindung sagt sie nur ihm. Was gelingt, sagt sie nicht: Der Editor
- * speichert beim Schreiben alle paar Sekunden.
+ * speichert von selbst, ein paar Sekunden nach jeder Änderung.
  */
 export const SaveNotice = (props: SaveStatusProps) => {
   const { failed, reconnecting, ended, readOnly } = factsOf(props);
