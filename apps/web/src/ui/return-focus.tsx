@@ -128,8 +128,10 @@ const focusAgain = (element: Element | null) => {
  * noch ein Dialog darüber, geht er nicht ins Dokument.
  * Die zurückgegebene Funktion lässt ihn beim nächsten Schließen ins Dokument statt auf den Knopf und
  * sagt, ob es ihn dort bekommt: nicht ohne offenes Dokument und nicht auf Touch-Geräten.
+ * Mit `isInEditor` lässt der angeklickte Knopf ihn auch los, solange das Dokument noch lädt: Dann holt ihn die
+ * Engine oder `useDocumentFocus`. In der Dateiliste, wo keins kommt, behält er ihn.
  */
-export const useReturnFocus = (open: boolean) => {
+export const useReturnFocus = (open: boolean, isInEditor = false) => {
   const focusDocument = useContext(DocumentFocus);
   const before = useRef<Element | null>(null);
   const clicked = useRef<HTMLButtonElement | null>(null);
@@ -180,17 +182,17 @@ export const useReturnFocus = (open: boolean) => {
       // Erst wenn der Dialog zu ist, davor nimmt die Seite dahinter keinen Fokus an, und erst nach
       // dem Klick, der ihn schloss: Der Browser setzt den Fokus nach `pointerdown` noch einmal.
       setTimeout(() => {
-        if (!focusDocument?.current || isHostPageFocused()) return;
+        if ((!focusDocument?.current && !isInEditor) || isHostPageFocused()) return;
         // Ein <dialog> und ein Menü geben ihn dem Knopf selbst zurück.
         if (opener && document.activeElement === opener) opener.blur();
-        if (!hasLostFocus()) return;
+        if (!focusDocument?.current || !hasLostFocus()) return;
         if (!isInDocument && !toDocument.current) focusAgain(previous);
         if (!hasLostFocus() || isBehindDialog() || mayOpenKeyboard) return;
         if (isInDocument) focusAgain(previous);
         if (hasLostFocus()) focusDocument.current();
       });
     };
-  }, [open, focusDocument]);
+  }, [open, focusDocument, isInEditor]);
 
   return () => {
     toDocument.current = Boolean(focusDocument?.current) && !isTouchScreen();

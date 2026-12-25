@@ -769,8 +769,8 @@ dialog is open over it; once that closes, the focus goes back as after any dialo
 
 While the document loads, `focus()` also does nothing when something else is in use: a field such as the file
 name (which would be saved half typed), an open menu, or Kontext's page around the frame. `loaded()` of the frame ends this once the document is open, because from then on menus and the
-toolbar give the focus to the document on purpose. If the dialog closes or the field is left while the document
-still loads, `useDocumentFocus` gives the document the focus once it is there, except on a touch screen: for a PDF
+toolbar give the focus to the document on purpose. If the dialog closes, the field is left or a menu opened
+with the mouse closes while the document still loads, `useDocumentFocus` gives the document the focus once it is there, except on a touch screen: for a PDF
 the engine takes it only before the pages are there, when something may still have been in use.
 
 In Kontext's frame nothing gets the focus while the person is on Kontext's page. On a

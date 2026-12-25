@@ -59,7 +59,7 @@ export const MenuBar = ({ label, menus }: { label: string; menus: Menu[] }) => {
   const [open, setOpen] = useState<string | null>(null);
   const [byKeyboard, setByKeyboard] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const leaveToDocument = useReturnFocus(open !== null);
+  const leaveToDocument = useReturnFocus(open !== null, true);
   const openMenu = (name: string | null, keyboard: boolean) => {
     setByKeyboard(keyboard);
     setOpen(name);
