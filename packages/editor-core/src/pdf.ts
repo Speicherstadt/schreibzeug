@@ -14,6 +14,7 @@ import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
+import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { reportOpenNotes } from "./pdf-notes";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
@@ -317,7 +318,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     ),
     typing: () => isTyping(win, api),
     comments: createCommentCommands(
-      api,
+      commentsOfDocument(win, api),
       () => store.get().comments,
       options.user,
       () => new win.Asc.asc_CCommentDataWord(null),
@@ -336,6 +337,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     removePdfShortcuts(api, win.Asc);
     preloadTypingFonts(win, api);
     guardCopy(win, api);
+    undoBehindField(win, api.getPDFDoc());
+    recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
