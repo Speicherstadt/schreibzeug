@@ -513,11 +513,12 @@ and every save writes everyone's changes into the PDF the session started with. 
 markups, form values and page operations of one person appear for the others.
 
 Filling in a form does not wait for the relay (`src/pdf-form-together.ts`). The PDF editor would fetch the
-field's lock for every key, when a field is left and for every click on a box, and drop keys and clicks until
+field's lock for every key in a field that was clicked, when a field is left and for every click on a box, and drop keys and clicks until
 the answer (`pdf/src/document.js` `IsSelectionLocked`, `private_CheckActionLock`). It does not use the exception
 the engine has for fast mode (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`), so `editor-core` passes it
-on. Nothing typed is shared before the field is left. A field someone else holds, for example because they are
-removing its page, still refuses input.
+on. Nothing typed is shared before the field is left. What is entered in a field someone
+else holds, for example because they are removing its page, is still refused, at the latest when the field is
+left.
 
 When two people fill in the same field at the same moment, everyone ends up with the value that reached the
 relay last. The engine alone would show each of them the other's value for good: before it sends, it applies
