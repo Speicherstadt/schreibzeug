@@ -230,6 +230,21 @@ describe("mergePdfCommentChanges", () => {
     expect(annotation.GetReplies().map(({ Id }) => Id)).toEqual(["frage", "a", "b"]);
   });
 
+  it("puts very many answers in order without freezing the page", () => {
+    const Change = setupPdf();
+    const answers = Array.from({ length: 40_000 }, (_, index) => ({
+      user: "ben",
+      text: "x",
+      id: `b${index}`,
+    }));
+    const ids = answers.map(({ id }) => id);
+    const annotation = annotationWith(["a", ...ids], question([ANNA, ...answers]));
+    const start = performance.now();
+    new Change(PDF_COMMENT, annotation, question(answers), question([...answers, ANNA])).Redo();
+    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(annotation.GetReplies().slice(0, 2)).toEqual([{ Id: "a" }, { Id: "b0" }]);
+  });
+
   it("does not bring back a comment that is gone", () => {
     const Change = setupPdf();
     const annotation = annotationWith([], undefined);
