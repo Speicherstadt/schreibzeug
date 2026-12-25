@@ -78,6 +78,8 @@ export type JoinOptions = {
   /** Gives up after this many failed reconnects in a row. */
   maxAttempts?: number;
   setTimer?: (run: () => void, ms: number) => void;
+  /** The session went on at another version before the engine listened: join again, nothing is lost. */
+  onOutdated?: () => void;
 };
 
 /**
@@ -90,6 +92,7 @@ export const joinSession = (
     createSocket = (target) => new WebSocket(target) as unknown as SocketLike,
     maxAttempts = 20,
     setTimer = (run, ms) => setTimeout(run, ms),
+    onOutdated,
   }: JoinOptions = {},
 ): Promise<CollabChannel> =>
   new Promise((resolve, reject) => {
@@ -145,7 +148,8 @@ export const joinSession = (
             resolve(channel(start));
           } else if (start.baseVersion !== baseVersion) {
             outdated = true;
-            listener?.restarted();
+            if (listener) listener.restarted();
+            else onOutdated?.();
           } else {
             listener?.open();
           }
