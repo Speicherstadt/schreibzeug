@@ -186,7 +186,11 @@ describe("joinSession", () => {
 });
 
 describe("createFrameSocketIO", () => {
-  const frameJson = { JSON: { parse: (text: string) => ({ parsedByFrame: JSON.parse(text) }) } };
+  const reported: unknown[] = [];
+  const frameJson = {
+    JSON: { parse: (text: string) => ({ parsedByFrame: JSON.parse(text) }) },
+    reportError: (error: unknown) => reported.push(error),
+  };
 
   const connected = async () => {
     const sockets = fakeSockets();
@@ -235,6 +239,17 @@ describe("createFrameSocketIO", () => {
     timers.runAll();
     sockets.receive(session(5));
     expect(failed).toEqual(["reconnect_failed"]);
+  });
+
+  it("reports what the engine throws in its own frame, where it notices that it failed (#658)", async () => {
+    const { sockets, socket, events } = await connected();
+    const error = new Error("no paragraph left");
+    socket.on("message", () => {
+      throw error;
+    });
+    sockets.receive({ type: "saveLock" });
+    expect(reported).toEqual([error]);
+    expect(events.at(-1)?.[0]).toBe("message");
   });
 
   it("closes the channel when the engine disconnects", async () => {

@@ -2,8 +2,8 @@ import type { CollabChannel } from "./collab";
 
 type Handler = (...args: unknown[]) => void;
 
-/** What sdkjs reads from the frame's window to parse what the relay sends (see below). */
-type FrameJson = { JSON: { parse: (text: string) => unknown } };
+/** The frame's own window, for what the relay sends and for what the engine throws on it (see below). */
+type FrameScope = { JSON: { parse: (text: string) => unknown }; reportError: (error: unknown) => void };
 
 /**
  * A stand-in for the socket.io client in the engine's frame. sdkjs takes `window.io` if it is a
@@ -14,9 +14,13 @@ type FrameJson = { JSON: { parse: (text: string) => unknown } };
  *
  * What the relay sends is parsed with the frame's own JSON, so the objects belong to the frame:
  * sdkjs checks values with instanceof, which fails for objects from the app's window.
+ *
+ * Was die Engine dabei wirft, meldet der Browser im Fenster der App, denn dort hängt der WebSocket. Von ihrem
+ * Ausfall erfährt sie nur in ihrem eigenen (common/apiBase.js window.onerror): Sonst nähme sie still nichts mehr an,
+ * und „Speichern“ schriebe ihre kaputte Kopie in die Datei (#658).
  */
 export const createFrameSocketIO =
-  (frame: FrameJson, channel: CollabChannel) => (options: { auth?: unknown }) => {
+  (frame: FrameScope, channel: CollabChannel) => (options: { auth?: unknown }) => {
     const handlers = new Map<string, Handler[]>();
     const managerHandlers = new Map<string, Handler[]>();
     const fire = (name: string, ...args: unknown[]) => {
@@ -56,7 +60,13 @@ export const createFrameSocketIO =
     setTimeout(() => {
       stopListening = channel.listen({
         open: () => fire("connect"),
-        message: (json) => fire("message", frame.JSON.parse(json)),
+        message: (json) => {
+          try {
+            fire("message", frame.JSON.parse(json));
+          } catch (error) {
+            frame.reportError(error);
+          }
+        },
         // socket.io's reason for a dropped connection; sdkjs then waits for "connect" to restore.
         lost: () => fire("disconnect", "transport close"),
         restarted: () => {
