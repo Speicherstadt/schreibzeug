@@ -313,6 +313,13 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
    * straight to the editor's `_addImageUrl`; others would be sent to the Document Server first.
    */
   AddImageUrl(urls: string[]): void;
+  /** common/GlobalLoaders.js `CGlobalImageLoader`: every image by its URL; Status is 0 while it loads. */
+  ImageLoader?: { map_image_index: Record<string, { Status: number } | undefined> };
+  /** common/apiBase.js: with BlockInteraction the engine takes no input until the action ends. */
+  sync_StartAction(type: number, id: number): void;
+  sync_EndAction(type: number, id: number): void;
+  /** common/apiBase.js: `false`, solange ein Speichern beim Relay unbeantwortet ist. */
+  canSave?: boolean;
   asc_CloseFile?(): void;
 }
 
@@ -436,6 +443,9 @@ export interface WordEngineApi
   SetUnchangedDocument(): void;
 }
 
+/** common/wordcopypaste.js `sendImgUrls`: where a pasted picture is now and its path in the file. */
+export type PastedImage = { url: string; path: string };
+
 /** common/editorscommon.js `DocumentUrls` */
 export interface DocumentUrls {
   getUrls(): Record<string, string>;
@@ -464,7 +474,8 @@ export interface EngineWindow extends Window {
     asc_CUserInfo: new () => EngineUserInfo;
     asc_CColor: EngineColorConstructor;
     /** common/commonDefines.js */
-    c_oAscAsyncAction: { Disconnect: number };
+    c_oAscAsyncAction: { Disconnect: number; LoadImage: number };
+    c_oAscAsyncActionType: { BlockInteraction: number };
   };
   AscCommon: {
     /** common/commonDefines.js `offlineMode`: a document URL that switches off the server connection. */
@@ -472,7 +483,10 @@ export interface EngineWindow extends Window {
     g_clipboardBase?: ClipboardBase;
     /** common/CollaborativeEditingBase.js: how long the name over another's cursor stays (cursor-labels.ts). */
     FOREIGN_CURSOR_LABEL_HIDETIME?: number;
-    /** common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts). */
+    /**
+     * common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts), and
+     * whether the engine waits for an answer about locks (pasting.ts; the spreadsheet always says no).
+     */
     CollaborativeEditing?: ForeignCursors & GlobalLock;
     g_inputContext?: TextInput | null;
     align_Right: number;
@@ -488,6 +502,19 @@ export interface EngineWindow extends Window {
     spellcheckGetLanguages?: () => SpellLanguages;
     /** common/editorscommon.js: the URLs of the document's images by their path ("media/…"). */
     g_oDocumentUrls: DocumentUrls;
+    /** common/wordcopypaste.js: stores pasted pictures; one answer per URL (pasted-images.ts). */
+    sendImgUrls?: (api: unknown, urls: string[], callback: (images: PastedImage[]) => void) => void;
+    /**
+     * common/clipboard_base.js: the last paste, with the picture files next to its HTML or text;
+     * `pasteStart` holds until all of it is in the document and the engine calls `Paste_Process_End`.
+     */
+    g_specialPasteHelper?: {
+      specialPasteData: { images?: File[] | null };
+      pasteStart?: boolean;
+      Paste_Process_End(): void;
+    };
+    /** common/editorscommon.js: stores dropped files; the last argument is the callback. */
+    UploadImageFiles?: (files: ArrayLike<File> & Iterable<File>, ...rest: unknown[]) => void;
     /**
      * common/workerspeech.js: what reads the editor out to a screen reader; `isLanched` (sic)
      * while it runs, also after Strg+Alt+Z, which the engine handles itself.
