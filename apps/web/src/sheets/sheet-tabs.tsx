@@ -19,8 +19,8 @@ export type SheetTabsProps = {
 };
 
 /**
- * Die Reiter der sichtbaren Blätter; der des gezeigten Blatts bleibt im Bild, auch auf einem Handy, und solange die
- * Tastatur in der Leiste ist, der mit dem Fokus. Für Tab ein einziger Halt, auf dem gezeigten Blatt: Pfeiltasten, Pos1
+ * Die Reiter der sichtbaren Blätter; der des gezeigten Blatts bleibt im Bild, auch auf einem Handy, und solange der
+ * Fokus in der Leiste ist, der mit dem Fokus. Für Tab ein einziger Halt, auf dem gezeigten Blatt: Pfeiltasten, Pos1
  * und Ende gehen durch die Reiter, erst Enter oder die Leertaste wechselt das Blatt
  * (https://www.w3.org/WAI/ARIA/apg/patterns/tabs/, „manual activation“).
  */
@@ -80,8 +80,9 @@ const TabList = ({
           role="tab"
           aria-selected={index === active}
           tabIndex={id === stop ? 0 : -1}
-          // Nicht bei der Maus: Die Leiste rückte ihr den Reiter zwischen Drücken und Loslassen weg.
-          onFocus={({ target }) => target.matches(":focus-visible") && setFocused(id)}
+          // Auch bei der Maus: Sonst rückte die Leiste ihr den Reiter zwischen Drücken und Loslassen weg, zurück zum
+          // gezeigten Blatt.
+          onFocus={() => setFocused(id)}
           disabled={!commands}
           onClick={() => commands?.show(index)}
           onDoubleClick={() => index === active && onRename()}
