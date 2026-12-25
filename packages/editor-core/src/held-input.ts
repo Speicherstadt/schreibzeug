@@ -234,8 +234,18 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
    * nichts ankommt: Dann wartet nichts, sonst erschiene viel später, was längst vergessen ist.
    */
   const isClosed = () => api.isViewMode || api.isActionWithRestriction();
+  /**
+   * Nur eine offene Zelle nimmt auch ohne Verbindung Text an, aber kein Enter (cell/view/CellEditorView.js close): Was
+   * vor der ersten Taste oder dem ersten Klick nur auf seine Schrift wartet, gehört noch hinein.
+   */
+  const dropWhileClosed = () => {
+    if (!isClosed()) return;
+    const isCellOpen = !api.isViewMode && api.asc_getCellEditMode?.() === true;
+    const end = isCellOpen ? queue.findIndex(({ type }) => type !== "written" && type !== "text") : 0;
+    if (end !== -1) queue.length = end;
+  };
   const flush = () => {
-    if (isClosed()) queue.length = 0;
+    dropWhileClosed();
     const input = win.AscCommon.g_inputContext;
     if (!input || state.composing || state.replaying) return;
     state.replaying = true;
@@ -260,12 +270,12 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
   const isWaiting = followRelayLock(api, win.AscCommon.CollaborativeEditing, flush);
   const isBlocked = () => api.isLongAction() || isWaiting();
   // Beides meldet die Engine, bevor es gilt (common/apiBase.js sync_StartAction, sync_EndAction).
-  api.asc_registerCallback("asc_onStartAction", () =>
-    queueMicrotask(() => {
-      if (isClosed()) queue.length = 0;
-    }),
-  );
-  api.asc_registerCallback("asc_onEndAction", () => queueMicrotask(flush));
+  api.asc_registerCallback("asc_onStartAction", () => queueMicrotask(dropWhileClosed));
+  api.asc_registerCallback("asc_onEndAction", () => {
+    // Solange die Trennung noch gilt: Wurde die Zelle in der Zeit geschlossen, stünde der Text sonst in einer anderen.
+    dropWhileClosed();
+    queueMicrotask(flush);
+  });
 
   return {
     isOpen: () => !state.replaying && !isClosed() && queue.length === 0 && !isBlocked(),
