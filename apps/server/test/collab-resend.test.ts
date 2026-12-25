@@ -39,7 +39,7 @@ const LAST = { startSaveChanges: false, endSaveChanges: true };
 const AGAIN = { reSave: 2 };
 
 describe("changes sent again whose answer was lost", () => {
-  it("are acknowledged when someone else has saved since: the engine knows its own place in the log", () =>
+  it("are acknowledged when someone else has saved since, and the engine goes on counting behind their change", () =>
     inSession(async (server, file) => {
       const anna = await server.join(file, ANNA);
       const ben = await server.join(file, BEN);
@@ -52,7 +52,7 @@ describe("changes sent again whose answer was lost", () => {
       // Bens Änderung kam an: Beim nächsten Fragen nennt Anna die neue Länge.
       save(server, back.id, 2, { ...change(["anna"]), ...AGAIN });
       expect(last(back.messages, "error")).toBeUndefined();
-      expect(last(back.messages, "unSaveLock")).toMatchObject({ index: 0, syncChangesIndex: 2 });
+      expect(last(back.messages, "unSaveLock")).toMatchObject({ index: -1, syncChangesIndex: 2 });
       expect(texts(server, file)).toEqual(["anna", "ben"]);
       ask(server, ben.id, 2);
       expect(mayStart(ben)).toBe(true);
@@ -199,4 +199,92 @@ describe("an undo sent again", () => {
       expect(server.hub.session(file)?.cuts).toBe(cuts);
     }),
   );
+});
+
+describe("what an engine heard of the log", () => {
+  /** Anna nimmt „b“ zurück, bevor es weg ist, und Ben kommt dazu: `unLockDocument` kürzt (apiBase.js _unlockDocument). */
+  const cutByUnlock = async (server: Journaled, file: string, texts: [string, string]) => {
+    const anna = await server.join(file, ANNA);
+    save(server, anna.id, 0, change([texts[0]]));
+    save(server, anna.id, 1, { ...change([texts[1]]), deleteIndex: 1 });
+    await server.join(file, BEN);
+    server.hub.message(anna.id, { type: "unLockDocument", isSave: false, deleteIndex: 1 });
+    // Was die Engine danach als Länge nennt (docscoapi.js: jede Antwort mit syncChangesIndex außer -1).
+    const lengths = anna.messages
+      .map((m) => m.syncChangesIndex)
+      .filter((n) => typeof n === "number" && n >= 0);
+    return { anna, heard: lengths.at(-1) as number };
+  };
+
+  it("does not double a change after an undo that a newcomer's arrival cut", () =>
+    inSession(async (server, file) => {
+      const { anna, heard } = await cutByUnlock(server, file, ["a", "b"]);
+      save(server, anna.id, heard, change(["c"]));
+      const back = await breakAndReturn(server, file, ANNA, anna.id);
+      save(server, back.id, heard, { ...change(["c"]), ...AGAIN });
+      expect(texts(server, file)).toEqual(["a", "c"]);
+    }));
+
+  it("does not swallow an equal change that never arrived after such an undo", () =>
+    inSession(async (server, file) => {
+      const { anna, heard } = await cutByUnlock(server, file, ["delete l", "delete l"]);
+      ask(server, anna.id, heard);
+      const back = await breakAndReturn(server, file, ANNA, anna.id);
+      save(server, back.id, heard, { ...change(["delete l"]), ...AGAIN });
+      expect(texts(server, file)).toEqual(["delete l", "delete l"]);
+    }));
+
+  it("does not swallow an equal change after an idle break behind an acknowledged one", () =>
+    inSession(async (server, file) => {
+      const anna = await server.join(file, ANNA);
+      await server.join(file, BEN);
+      save(server, anna.id, 0, change(["delete l"]));
+      const second = await breakAndReturn(server, file, ANNA, anna.id);
+      save(server, second.id, 0, { ...change(["delete l"]), ...AGAIN });
+      expect(last(second.messages, "unSaveLock")).toMatchObject({ syncChangesIndex: 1 });
+      // Die Bestätigung kam an; die Verbindung reißt im Leerlauf.
+      const third = await breakAndReturn(server, file, ANNA, second.id);
+      ask(server, third.id, 1);
+      const fourth = await breakAndReturn(server, file, ANNA, third.id);
+      save(server, fourth.id, 1, { ...change(["delete l"]), ...AGAIN });
+      expect(texts(server, file)).toEqual(["delete l", "delete l"]);
+    }));
+});
+
+describe("an engine that was alone and comes back to someone else", () => {
+  it("does not cut their change with its next save after the acknowledgement", () =>
+    inSession(async (server, file) => {
+      const anna = await server.join(file, ANNA);
+      save(server, anna.id, 0, change(["anna"]));
+      server.hub.close(anna.id);
+      const ben = await server.join(file, BEN);
+      ask(server, ben.id, 1);
+      const back = await server.comeBack(file, ANNA, anna.id);
+      ask(server, back.id, 0);
+      server.hub.message(ben.id, change(["ben"]));
+      save(server, back.id, 2, { ...change(["anna"]), ...AGAIN });
+      // Ihr `changesIndex`: aus Bens Änderung, danach aus der Antwort, außer -1 (docscoapi.js _onUnSaveLock).
+      const { index } = last(back.messages, "unSaveLock") as { index: number };
+      const from = index === -1 ? (last(back.messages, "saveChanges")?.changesIndex as number) : index;
+      // Sie war allein und zählt noch ihre eine Änderung davor (word Send_Changes: SavedIndex).
+      save(server, back.id, 2, { ...change(["anna 2"]), deleteIndex: 1 + from });
+      expect(texts(server, file)).toEqual(["anna", "ben", "anna 2"]);
+    }));
+
+  it("holds nothing twice if its deleteIndex lay behind the end of the log", () =>
+    inSession(async (server, file) => {
+      const anna = await server.join(file, ANNA);
+      save(server, anna.id, 0, change(["a"]));
+      server.hub.close(anna.id);
+      const ben = await server.join(file, BEN);
+      const back = await server.comeBack(file, ANNA, anna.id);
+      save(server, ben.id, 1, change(["ben"]));
+      const from = last(back.messages, "saveChanges")?.changesIndex as number;
+      const next = { ...change(["a 2"]), deleteIndex: 1 + from };
+      save(server, back.id, 2, next);
+      expect(texts(server, file)).toEqual(["a", "ben", "a 2"]);
+      const again = await breakAndReturn(server, file, ANNA, back.id);
+      save(server, again.id, 2, { ...next, ...AGAIN });
+      expect(texts(server, file)).toEqual(["a", "ben", "a 2"]);
+    }));
 });

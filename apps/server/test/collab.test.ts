@@ -190,7 +190,7 @@ describe("collaboration session", () => {
     ]);
   });
 
-  it("tells the others what an undo took back when someone else joins before it was sent", () => {
+  it("tells everyone what an undo took back when someone else joins before it was sent", () => {
     const { log } = run([
       ["a", auth("anna")],
       ["b", auth("ben", { mode: "view" })],
@@ -198,7 +198,7 @@ describe("collaboration session", () => {
       ["a", { type: "unLockDocument", deleteIndex: 1 }],
     ]);
     expect(log[3]?.out).toMatchObject([
-      { to: "others", message: { type: "saveChanges", changes: [], changesIndex: 1, endSaveChanges: true } },
+      { to: "all", message: { type: "saveChanges", changes: [], changesIndex: 1, endSaveChanges: true } },
       { to: "all", message: { type: "schreibzeug:saved", index: 0, length: 1, cuts: 1 } },
     ]);
   });
