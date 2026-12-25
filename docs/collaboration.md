@@ -75,6 +75,9 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | (the upload of a save, a cut of the log) | `schreibzeug:saved` with the index the newest saved version holds, to everyone; see [Saving](#saving). |
 | (disconnect) | `connectState` to the others; the person's locks are released. |
 
+The rule for locks follows the editor type that people who may edit name in `auth`; a viewer's does
+not count, because naming another editor would loosen everyone's locks.
+
 `auth` passes the locks for text documents as a map and for the other editors as a list, and
 the `excelAdditionalInfo` of spreadsheets goes on to the others with their changes, as
 DocsCoServer does. What it does not do yet: shift other people's range locks when

@@ -16,10 +16,16 @@ import { fromTrustedOrigin } from "../auth/origin";
 import { findNode } from "../files/repository";
 import { respond, validate } from "../files/routes";
 import { contentDisposition } from "../files/serialize";
-import type { StoreDeps } from "../files/store";
 import { statusOf } from "../result";
 import { type AuthEnv, refuseReadToken } from "../session/context";
-import { declineWithLink, type RequestDeps, signingContent, signWithLink, startRequest } from "./flow";
+import {
+  declineWithLink,
+  type RequestDeps,
+  type SigningDeps,
+  signingContent,
+  signWithLink,
+  startRequest,
+} from "./flow";
 import {
   cancelRequest,
   findOwnRequest,
@@ -146,7 +152,7 @@ const tooMany = (retryAfter: number) => ({
   headers: { "retry-after": String(retryAfter) },
 });
 
-export const signingRoutes = (deps: StoreDeps & { trustedOrigins: readonly string[] }) => {
+export const signingRoutes = (deps: SigningDeps & { trustedOrigins: readonly string[] }) => {
   const perLink = createThrottle({ limit: SIGN_ATTEMPTS_PER_LINK, windowMs: MINUTE });
   const perAddress = createThrottle({ limit: REQUESTS_PER_ADDRESS, windowMs: MINUTE });
   const limit = bodyLimit({

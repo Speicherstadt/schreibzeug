@@ -28,6 +28,8 @@ export const useLostAnswer = (lost: () => string) => {
         if (online && isLost(error)) setUnsure(true);
       },
     },
-    messageFor: (error: Error): string => (unsure && isLost(error) ? lost() : messageOf(error)),
+    /** `say` nennt den Grund, wenn der Server geantwortet hat oder sicher nichts hinausging. */
+    messageFor: (error: Error, say: (error: Error) => string = messageOf): string =>
+      unsure && isLost(error) ? lost() : say(error),
   };
 };
