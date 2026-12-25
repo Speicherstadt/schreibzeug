@@ -169,6 +169,20 @@ describe("createConverter", () => {
     expect(fake.terminated()).toBe(1);
   });
 
+  // Closing the document takes its frame away, and with it an image that is still loading: a save that
+  // waited for it goes on (media.ts) and asks a converter nobody closes a second time.
+  it("starts no worker for a conversion asked for after it was closed", async () => {
+    const { fakes, converter } = withWorkers();
+    const open = converter.convert(new Uint8Array([1]), "docx", "bin");
+    converter.terminate();
+    await expect(open).rejects.toThrow("closed");
+
+    const late = converter.convert(new Uint8Array([2]), "bin", "docx");
+    fakes[1]?.reply({ id: fakes[1].sent[0]?.id ?? 0, bytes: new Uint8Array([9]) });
+    await expect(late).rejects.toThrow("closed");
+    expect(fakes).toHaveLength(1);
+  });
+
   it("fails open requests when the worker crashes and starts a new one next time", async () => {
     const fakes = [fakeWorker(), fakeWorker()];
     let index = 0;
