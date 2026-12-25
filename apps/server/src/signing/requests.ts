@@ -296,5 +296,20 @@ export const recordDecline = (db: Queryable, signing: Signing, reason: string | 
     .run();
 };
 
+/**
+ * Wohin das fertige PDF gehört, frisch gelesen: Während die Unterschrift ins PDF kam, kann die Datei
+ * verschoben sein oder ein anderes Konto sie übernommen haben (accounts/delete.ts).
+ */
+export const resultPlace = (db: Queryable, requestId: string) => {
+  const place = db
+    .select({ owner: signatureRequests.createdBy, name: nodes.name, parentId: nodes.parentId })
+    .from(signatureRequests)
+    .innerJoin(nodes, eq(nodes.id, signatureRequests.fileId))
+    .where(eq(signatureRequests.id, requestId))
+    .get();
+  if (!place) throw new Error("Den Vorgang gibt es nicht mehr.");
+  return place;
+};
+
 export const setResultFile = (db: Queryable, requestId: string, fileId: string) =>
   db.update(signatureRequests).set({ resultFileId: fileId }).where(eq(signatureRequests.id, requestId)).run();

@@ -2,6 +2,7 @@ import type { FileNode } from "@schreibzeug/files-api";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Folder, Upload } from "lucide-react";
 import { useRef, useState } from "react";
+import { messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { FileBadge } from "../files/file-badge";
 import { kindOf } from "../lib/format";
@@ -40,6 +41,15 @@ const readTable = async (name: string, bytes: Uint8Array) => {
   }
 };
 
+/** Kommt die Tabelle nicht an, ist das auch ein Ergebnis: Sonst bliebe der Dialog ohne ein Wort gesperrt. */
+const loadTable = async (name: string, load: () => Promise<Uint8Array>) => {
+  try {
+    return await readTable(name, await load());
+  } catch (error) {
+    return { ok: false as const, error: messageOf(error) };
+  }
+};
+
 const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogProps, "open">) => {
   const { queries, commands, info } = useFiles();
   const [folderId, setFolderId] = useState(start);
@@ -56,7 +66,7 @@ const Chooser = ({ folderId: start, onClose, onChoose }: Omit<RecipientsDialogPr
     setBusy(true);
     setFailure(null);
     setChosen(null);
-    const result = await load().then((bytes) => readTable(name, bytes));
+    const result = await loadTable(name, load);
     setBusy(false);
     if (result.ok) setChosen(result.recipients);
     else setFailure(m.recipients_dialog_failure({ name, error: result.error }));

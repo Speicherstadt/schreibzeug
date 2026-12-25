@@ -1,5 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import {
   Clock,
   EllipsisVertical,
@@ -11,8 +10,9 @@ import {
   Users,
 } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { useAccount, useUser } from "./account/context";
+import { useUser } from "./account/context";
 import { initialsOf } from "./account/initials";
+import { useSignOut } from "./account/use-sign-out";
 import { rootLabel, useFiles } from "./api/context";
 import { DemoNotice } from "./demo/demo-notice";
 import { inDesktopApp, runDesktopCommand } from "./desktop";
@@ -90,18 +90,6 @@ const Identity = ({ local }: { local: boolean }) => {
       </span>
     </span>
   );
-};
-
-/** Ends the session, drops what the last person had loaded and goes to the sign-in page. */
-const useSignOut = () => {
-  const account = useAccount();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  return async () => {
-    await account.signOut();
-    queryClient.clear();
-    await navigate({ to: "/login" });
-  };
 };
 
 /** Who is signed in, and the way out; on this computer there is nobody to sign out. */
