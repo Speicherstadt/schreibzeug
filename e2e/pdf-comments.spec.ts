@@ -320,11 +320,12 @@ for (const [anna, bens] of [
     await leaveField(ben);
     await expect.poll(async () => (await fieldState(page)).name).toBe(bens);
     await page.bringToFront();
-    // Zurück: das Getippte, dann die Notiz.
-    await expect(async () => {
-      await history(page, "Rückgängig").click({ timeout: 500 });
-      await expect(card(ben)).toHaveCount(0, { timeout: 1_000 });
-    }).toPass({ timeout: 15_000 });
+    // Zurück: das Getippte, dann die Notiz. Nach jedem Schritt antwortet erst das Relay.
+    for (let step = 0; step < 4 && (await card(page).count()) > 0; step++) {
+      await history(page, "Rückgängig").click();
+      await expect.poll(async () => (await fieldState(page)).waiting).toBe(false);
+    }
+    for (const who of [page, ben]) await expect(card(who)).toHaveCount(0);
     await expect.poll(() => fieldState(page)).toEqual({ open: null, name: bens, waiting: false });
     expect((await fieldState(ben)).name).toBe(bens);
     await save(page);
