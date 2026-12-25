@@ -379,8 +379,8 @@ the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
 
 To find the width of a space, the engine measures two East Asian characters (`word/Editor/Paragraph/TextShaper.js`
 `getEastAsiaEnWidth`) and, if the font lacks them, notes two Korean fonts to load, 18 MB. They came with the next
-missing font, in a PDF form with the first space. `src/fallback-fonts.ts` measures without noting a font; Korean text
-still gets its own.
+missing font, in a PDF form with the first space. In all four editors `src/fallback-fonts.ts` measures without noting
+a font, unless it is loaded already; Korean text still gets its own.
 
 `asc_onDocumentModifiedChanged` carries no value (`word/api.js` `SetDocumentModified` sends it
 without one); like web-apps (`documenteditor/mobile` `Main.jsx`), `editor-core` reads
