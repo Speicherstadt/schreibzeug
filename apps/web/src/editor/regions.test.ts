@@ -44,6 +44,24 @@ describe("moveRegion", () => {
   });
 });
 
+describe("moveRegion with the tabs of a spreadsheet", () => {
+  it("goes to the tab of the sheet in view, after the toolbar and before the document", () => {
+    document.body.innerHTML = `
+      <div role="toolbar"><button>Fett</button></div>
+      <nav data-region="sheets"><button>Blatt hinzufügen</button>
+        <button role="tab" tabindex="-1">Preise</button><button role="tab" tabindex="0">Notizen</button></nav>`;
+    const focusDocument = vi.fn();
+    const shownAll = () => true;
+    document.querySelector("button")?.focus();
+    moveRegion(document, 1, focusDocument, shownAll);
+    expect(document.activeElement?.textContent).toBe("Notizen");
+    moveRegion(document, 1, focusDocument, shownAll);
+    expect(focusDocument).toHaveBeenCalledOnce();
+    moveRegion(document, -1, focusDocument, shownAll);
+    expect(document.activeElement?.textContent).toBe("Fett");
+  });
+});
+
 describe("moveRegion in a narrow window", () => {
   // Wie editor-header.tsx: die Menüleiste für breite Fenster bleibt verborgen, die zweite kommt mit „Werkzeuge“.
   const narrowPage = (unfolded: string) => {
