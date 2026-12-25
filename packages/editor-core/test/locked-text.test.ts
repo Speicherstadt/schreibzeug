@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { isTextLocked } from "../src/locked-text";
+import { freeText, isTextLocked } from "../src/locked-text";
 
 const lockable = (isLocked: boolean) => ({ Lock: { Is_Locked: () => isLocked, Set_Type: () => {} } });
 
@@ -78,4 +78,57 @@ it("looks at the paragraph that Backspace or Delete would join as well", () => {
   expect(isTextLocked(textWith("next", { atEnd: true }), key("Delete"))).toBe(true);
   expect(isTextLocked(textWith("next", {}), key("Delete"))).toBe(false);
   expect(isTextLocked(textWith("next", { atEnd: true }), "text")).toBe(false);
+});
+
+/** Zwei Absätze, der erste gesperrt; der Cursor an seinem Ende oder eine Auswahl über beide. */
+const twoParagraphs = () => {
+  const asked: string[] = [];
+  const state = { type: 3, selected: false, atEnd: false };
+  const CollaborativeEditing = { Add_CheckLock: (id: string | boolean) => asked.push(String(id)) };
+  // common/editorscommon.js CLock: 1 ist frei, 2 die eigene, 3 die fremde Sperre.
+  const lock = {
+    Is_Locked: () => state.type > 2,
+    Set_Type: (type: number) => {
+      state.type = type;
+    },
+    Check: (id: string) => CollaborativeEditing.Add_CheckLock(state.type === 1 ? id : true),
+  };
+  const second = { ...lockable(false), IsParagraph: () => true };
+  const first = {
+    Lock: lock,
+    IsParagraph: () => true,
+    IsCursorAtEnd: () => state.atEnd,
+    Get_DocumentNext: () => second,
+  };
+  const text = {
+    CollaborativeEditing,
+    IsSelectionUse: () => state.selected,
+    RemoveSelection: () => {
+      state.selected = false;
+    },
+    GetCurrentParagraph: () => (state.selected ? [first, second] : [first]),
+  };
+  return { api: { WordControl: { m_oLogicDocument: text } }, lock, state, asked };
+};
+
+it("frees a paragraph only for what stays in it, until the engine changes the lock", () => {
+  const { api, lock, state, asked } = twoParagraphs();
+  expect(freeText(api, "text")).toBe(true);
+  expect(isTextLocked(api, "text")).toBe(false);
+  expect(isTextLocked(api, key("Backspace"))).toBe(false);
+  // Die Engine darf hier wieder schreiben, die Sperre bleibt aber die fremde.
+  lock.Check("1");
+  expect([asked.at(-1), lock.Is_Locked()]).toEqual(["1", true]);
+  // Entf am Ende verbände zwei Absätze, eine Auswahl über beide löschte sie.
+  state.atEnd = true;
+  expect(freeText(api, key("Delete"))).toBe(false);
+  state.selected = true;
+  expect(freeText(api, key("Backspace"))).toBe(false);
+  lock.Check("1");
+  expect(asked.at(-1)).toBe("true");
+  // Text geht nicht verloren: Er ersetzt die Auswahl nicht, sondern kommt dazu.
+  expect(freeText(api, "text")).toBe(true);
+  expect(state.selected).toBe(false);
+  lock.Set_Type(3);
+  expect(isTextLocked(api, "text")).toBe(true);
 });

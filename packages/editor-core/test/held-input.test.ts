@@ -34,6 +34,15 @@ const engineOf = (
   const listeners: Record<string, (() => void)[]> = {};
   const flags = { busy: false, locks: 0, offline: false, missingFonts: "", taken: false };
   const history = { Points: ["davor"], Index: 0 };
+  // Wie in der Engine bleibt es dieselbe Sperre.
+  const paragraph = {
+    Lock: {
+      Is_Locked: () => flags.taken,
+      Set_Type: (type: number) => {
+        flags.taken = type !== 1;
+      },
+    },
+  };
   const area = {
     get: () => (field instanceof HTMLTextAreaElement ? field.value : (field.textContent ?? "")),
     set: (value: string) => {
@@ -73,16 +82,7 @@ const engineOf = (
     CoAuthoringApi: { askLock },
     WordControl: {
       m_oLogicDocument: {
-        GetCurrentParagraph: () => [
-          {
-            Lock: {
-              Is_Locked: () => flags.taken,
-              Set_Type: (type: number) => {
-                flags.taken = type !== 1;
-              },
-            },
-          },
-        ],
+        GetCurrentParagraph: () => [paragraph],
       },
     },
     forceSaveUndoRequest: false,
@@ -758,6 +758,48 @@ describe("holdInput", () => {
     it("does not press it twice if the engine kept it, or if nobody answered", async () => {
       expect(await refusedWith("Already locked by Ben", false)).toEqual(["Enter", "b", "Text b"]);
       expect(await refusedWith("Timed out", true)).toEqual(["Enter", "b", "Text b"]);
+    });
+
+    it("does not press a key again for a button's lock that is refused later", async () => {
+      const answers: ((result: unknown) => void)[] = [];
+      engine = engineOf(undefined, (_ids, answer) => answers.push((result) => answer?.(result)));
+      const { api, lock, history } = engine;
+      // Pfeil: Die Engine fragt dabei nichts. Danach drückt die Person „Fett“ in der Symbolleiste.
+      engine.press("ArrowLeft");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      api.CoAuthoringApi.askLock(undefined, () => {
+        lock.Set_GlobalLock(false);
+        history.Index -= 1;
+      });
+      lock.Set_GlobalLock(true);
+      history.Points.push("Fett");
+      history.Index += 1;
+      answers[0]?.({ error: "12-lock" });
+      await Promise.resolve();
+      expect(engine.log).toEqual(["ArrowLeft"]);
+    });
+
+    it("presses Enter once if the engine took back only the correction that came with it", async () => {
+      const answers: ((result: unknown) => void)[] = [];
+      engine = engineOf(undefined, (_ids, answer) => answers.push((result) => answer?.(result)));
+      const { api, lock, history } = engine;
+      const { askLock } = api.CoAuthoringApi;
+      api.CoAuthoringApi.askLock = function (ids) {
+        askLock.call(this, ids, () => {
+          lock.Set_GlobalLock(false);
+          // OnCallback_AskLock nimmt genau einen Schritt zurück und vergisst ihn (Clear_Redo).
+          history.Index -= 1;
+          history.Points.length = history.Index + 1;
+        });
+        // Enter und dahinter die Autokorrektur (word/Editor/Document.js controller_AddNewParagraph).
+        history.Points.push("Enter", "Autokorrektur");
+        history.Index += 2;
+      };
+      engine.press("Enter");
+      engine.press("b", "b");
+      answers.shift()?.({ error: "Already locked by Ben" });
+      await Promise.resolve();
+      expect(engine.log).toEqual(["Enter", "b", "Text b"]);
     });
   });
 

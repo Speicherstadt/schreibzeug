@@ -470,6 +470,9 @@ test("text after Enter waits for the lock although others' changes arrive before
   // übernimmt nichts, sonst ginge das Enter ohne Sperre hinaus (#574).
   relay.release("isSaveLock");
   await expect.poll(() => relay.waiting("getLock")).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  // Bens „C“ ist noch nicht übernommen.
+  expect((await paragraphs(page)).at(-1)).toMatch(/B$/);
   await page.keyboard.type("z");
   relay.release("getLock");
   await expect.poll(async () => (await paragraphs(page)).at(-1)).toMatch(/BC$/);
@@ -926,4 +929,235 @@ test("Backspace waits for the paragraph before it that the other person formats 
   expect((await paragraphs(page)).slice(0, 2)).toEqual(["Hallo Schreibzeug", "neu"]);
   relay.ben?.release("isSaveLock");
   await expectText(page, ben, ["Hallo SchreibzeugXneu"]);
+});
+
+test("a paragraph the other person deletes is not joined with the next one while their lock stays (#610)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay: { ben?: Awaited<ReturnType<typeof holdMessages>> } = {};
+  const { ben } = await openTogether(page, browser, testInfo, async (each) => {
+    relay.ben = await holdMessages(each);
+  });
+  // Ben formatiert den ersten Absatz und löscht ihn dann; seine Leitung hängt.
+  relay.ben?.hold("isSaveLock");
+  await ben.keyboard.press("Control+Home");
+  await ben.keyboard.press("Shift+End");
+  await ben.keyboard.press("Control+b");
+  await expect.poll(() => relay.ben?.waiting("isSaveLock")).toBeGreaterThan(0);
+  await ben.keyboard.press("Delete");
+  await page.keyboard.press("End");
+  await page.keyboard.type("X");
+  await expect.poll(async () => (await paragraphs(page))[0], { timeout: 20_000 }).toBe("Hallo SchreibzeugX");
+  // Entf verbände die beiden Absätze, und die Kopien blieben verschieden.
+  await page.keyboard.press("Delete");
+  // Ebenso Text, der eine Auswahl über beide ersetzt: Er kommt stattdessen dazu.
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.type("Y");
+  const both = async (who: Page) => (await paragraphs(who)).join("|");
+  await expect.poll(() => both(page), { timeout: 20_000 }).toContain("Y");
+  expect((await both(page)).replace("Y", "")).toBe("Hallo SchreibzeugX|Zweiter Absatz mit kursivem Text.");
+  relay.ben?.release("isSaveLock");
+  await expect.poll(() => both(ben), { timeout: 30_000 }).toMatch(/Zweiter Absatz/);
+  await expect.poll(() => paragraphs(ben), { timeout: 30_000 }).toEqual(await paragraphs(page));
+});
+
+test("what was typed before a refused Enter stays when a save was already asked for", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay = await holdMessages(page);
+  const { ben } = await openTogether(page, browser, testInfo);
+  await page.keyboard.type("a");
+  await expect.poll(async () => (await paragraphs(ben))[0]).toMatch(/^a/);
+  await page.waitForTimeout(1500);
+  // Annas Engine will speichern und fragt deshalb erst danach nach dem Absatz; Ben bekommt ihn vorher.
+  relay.hold("isSaveLock");
+  await page.keyboard.type("bc");
+  await expect.poll(() => relay.waiting("isSaveLock")).toBe(1);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("de");
+  relay.hold("saveLock");
+  await ben.keyboard.press("Control+Home");
+  await ben.keyboard.press("End");
+  relay.hold("getLock");
+  const before = relay.waiting("getLock");
+  await ben.keyboard.press("Enter");
+  await expect.poll(() => relay.waiting("getLock")).toBeGreaterThan(before);
+  relay.release("isSaveLock");
+  await expect.poll(() => relay.waiting("saveLock")).toBe(1);
+  relay.release("saveLock");
+  await page.waitForTimeout(300);
+  relay.release("getLock");
+  await page.waitForTimeout(3000);
+  console.log("SAVEASK", JSON.stringify(await paragraphs(page)), JSON.stringify(await paragraphs(ben)));
+  await expectText(page, ben, ["abc", "deHallo Schreibzeug", ""]);
+});
+
+for (const [what, line, asBen] of [
+  ["a web address", " www.example.com", ["Control+Home", "Shift+End", "Control+b"]],
+  ["a word that gets a capital", null, ["Control+Home", "ArrowDown", "Control+e"]],
+] as const)
+  test(`a refused Enter after ${what} comes only once`, async ({ page, browser }, testInfo) => {
+    const relay = await holdMessages(page);
+    const { ben } = await openTogether(page, browser, testInfo);
+    await page.keyboard.type("a");
+    await expect.poll(async () => (await paragraphs(ben))[0]).toMatch(/^a/);
+    await page.keyboard.press("End");
+    if (line) await page.keyboard.type(line);
+    else await page.keyboard.press("Enter");
+    await expect.poll(() => paragraphs(ben)).toEqual(await paragraphs(page));
+    await page.waitForTimeout(1500);
+    // Annas Frage steckt fest, Ben bekommt den Absatz. Mit dem Enter kam die Autokorrektur als zweiter Schritt.
+    relay.hold("getLock");
+    if (!line) await page.keyboard.type("hallo");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("neu");
+    await expect.poll(() => relay.waiting("getLock")).toBeGreaterThan(0);
+    for (const key of asBen) await ben.keyboard.press(key);
+    await ben.waitForTimeout(500);
+    relay.release("getLock");
+    const lines = async () => (await paragraphs(page)).join("|").toLowerCase();
+    await expect.poll(lines).toContain("neu");
+    expect(await lines()).toContain(line ? "www.example.com|neu|" : "|hallo|neu|");
+  });
+
+type WordParagraph = {
+  GetText(): string;
+  Document_SetThisElementCurrent(updates: boolean): void;
+  MoveCursorToStartPos(): void;
+};
+/** Die Absätze der Kopf-/Fußzeile mit dem Cursor oder des ersten Textfelds; `enter` setzt den Cursor hinein. */
+const partOf = async (page: Page, part: "header" | "box", enter = false): Promise<string[]> =>
+  (await engineFrame(page)).evaluate(
+    ([where, into]) => {
+      type Content = { Content: WordParagraph[] };
+      type Logic = {
+        HdrFtr: { CurHdrFtr: { Content: Content } | null };
+        GetAllDrawingObjects(): { GraphicObj: { getDocContent(): Content } }[];
+      };
+      const { editor } = window as unknown as { editor: { WordControl: { m_oLogicDocument: Logic } } };
+      const logic = editor.WordControl.m_oLogicDocument;
+      const content =
+        where === "header"
+          ? logic.HdrFtr.CurHdrFtr?.Content
+          : logic.GetAllDrawingObjects()[0]?.GraphicObj.getDocContent();
+      const lines = content?.Content ?? [];
+      if (into) {
+        lines[0]?.Document_SetThisElementCurrent(true);
+        lines[0]?.MoveCursorToStartPos();
+      }
+      return lines.map((each) => each.GetText().trim().toLowerCase());
+    },
+    [part, enter] as const,
+  );
+
+for (const { name, annas, bens, part, before, press, after } of [
+  {
+    name: "text in another paragraph of the header",
+    annas: /^Kopfzeile bearbeiten/,
+    bens: /^Kopfzeile bearbeiten/,
+    part: "header",
+    before: ["eins", "zwei"],
+    press: "",
+    after: ["eins", "zweixy"],
+  },
+  {
+    name: "Enter at the end of the header",
+    annas: /^Kopfzeile bearbeiten/,
+    bens: /^Kopfzeile bearbeiten/,
+    part: "header",
+    before: ["eins"],
+    press: "Enter",
+    after: ["eins", "xy"],
+  },
+  {
+    name: "text in the footer",
+    annas: /^Fußzeile bearbeiten/,
+    bens: /^Kopfzeile bearbeiten/,
+    part: "header",
+    before: ["eins"],
+    press: "",
+    after: ["einsxy"],
+  },
+  {
+    name: "text in another paragraph of a text box",
+    annas: /^Textfeld/,
+    bens: null,
+    part: "box",
+    before: ["eins", "zwei"],
+    press: "",
+    after: ["eins", "zweixy"],
+  },
+] as const)
+  test(`${name} waits while the other person formats there`, async ({ page, browser }, testInfo) => {
+    const relay: { ben?: Awaited<ReturnType<typeof holdMessages>> } = {};
+    const { ben } = await openTogether(page, browser, testInfo, async (each) => {
+      relay.ben = await holdMessages(each);
+    });
+    await menuEntry(page, "Einfügen", annas);
+    await page.waitForTimeout(500);
+    if (part === "box") await page.keyboard.press("Control+a");
+    await page.keyboard.type("eins");
+    if (before.length > 1) {
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("zwei");
+    }
+    await expect.poll(() => partOf(page, part)).toEqual(before);
+    await page.waitForTimeout(2500);
+    await ben.bringToFront();
+    if (bens) await menuEntry(ben, "Einfügen", bens);
+    if (bens && annas.source !== bens.source) await ben.keyboard.type("Kopf");
+    else await expect.poll(() => partOf(ben, part, part === "box")).toEqual(before);
+    await ben.waitForTimeout(2500);
+    relay.ben?.hold("isSaveLock");
+    for (const key of ["Home", "Control+Home", "Shift+End", "Control+b"])
+      if (part !== "box" || key !== "Control+Home") await ben.keyboard.press(key);
+    await expect.poll(() => relay.ben?.waiting("isSaveLock")).toBeGreaterThan(0);
+    await page.bringToFront();
+    if (press) await page.keyboard.press(press);
+    await page.keyboard.type("xy", { delay: 60 });
+    await page.waitForTimeout(500);
+    relay.ben?.release("isSaveLock");
+    await expect.poll(() => partOf(page, part)).toEqual(after);
+  });
+
+/** Ben formatiert den ersten Absatz und kann noch nicht speichern: Er gehört ihm, bis `free` läuft. */
+const takenByBen = async (
+  page: Page,
+  ...[browser, testInfo]: [Parameters<typeof openTogether>[1], Parameters<typeof openTogether>[2]]
+) => {
+  const relay: { ben?: Awaited<ReturnType<typeof holdMessages>> } = {};
+  const { ben } = await openTogether(page, browser, testInfo, async (each) => {
+    relay.ben = await holdMessages(each);
+  });
+  await page.keyboard.type("a");
+  await expect.poll(async () => (await paragraphs(ben))[0]).toMatch(/^a/);
+  await page.waitForTimeout(1500);
+  relay.ben?.hold("isSaveLock");
+  for (const key of ["Control+Home", "Shift+End", "Control+b"]) await ben.keyboard.press(key);
+  await expect.poll(() => relay.ben?.waiting("isSaveLock")).toBeGreaterThan(0);
+  await page.bringToFront();
+  return { ben, free: () => relay.ben?.release("isSaveLock") };
+};
+
+test("a non-breaking space is the first thing typed where the other person formats", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, free } = await takenByBen(page, browser, testInfo);
+  await page.keyboard.press("Control+Shift+Space");
+  await page.keyboard.type("m");
+  await page.waitForTimeout(300);
+  free();
+  await expectText(page, ben, ["a\u00a0mHallo Schreibzeug"]);
+});
+
+test("the undo button takes back the text that waits, nothing older", async ({ page, browser }, testInfo) => {
+  const { ben, free } = await takenByBen(page, browser, testInfo);
+  await page.keyboard.type("xyz", { delay: 60 });
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).click();
+  await page.waitForTimeout(500);
+  free();
+  await expectText(page, ben, ["aHallo Schreibzeug"]);
 });
