@@ -248,8 +248,9 @@ the save with 409 if it knows the copy to be old ([Saving](#saving)): always aft
 different version, otherwise mostly because it lacks a change of the others. Once nothing is left to
 save, the status line says that the page has to be reloaded and, except on a phone, that editing (for a
 viewer: the connection) has ended; until then it shows the unsaved changes. If the save fails, it says
-why, and to download a copy before reloading: what the relay has not taken is only in this tab. After 4004 or a `drop`, the engine signs off with
-`close` and may leave its socket open; the relay sends it no more changes, because its editor would
+why, and to download a copy before reloading: what the relay has not taken is only in this tab.
+
+After 4004 or a `drop`, the engine signs off with `close` and may leave its socket open; the relay sends it no more changes, because its editor would
 count them as part of its copy when it saves (`forOutsider`,
 [Undo after a save](#undo-after-a-save)). That editor also keeps the length of the log its copy holds
 (`session-progress.ts` `sentAway`). A session
@@ -556,8 +557,8 @@ cell, leaves right after saving, the relay does not answer, or someone else's ch
 save or while a cell is open.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
 each other's text; one loses its connection for six seconds, comes back with what was typed just
-before, and keeps editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill
-a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
+before, and keeps editing; one cannot go on after a restart and is told so; a change is saved without
+anyone pressing “Save”; two people fill a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
 an input method, the clipboard, undo, clicks, a search, commands that move the selection, a phone,

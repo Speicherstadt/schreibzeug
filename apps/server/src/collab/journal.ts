@@ -144,7 +144,7 @@ const restoredOf = (db: Queryable, row: SessionRow): Restored => {
 const loadEnded = (db: Queryable, rows: SessionRow[], now: number, maxAge: number): Loaded["ended"] =>
   rows.flatMap((row) => {
     if (row.endedAt === null) return [];
-    // Ein Editor gibt das Wiederverbinden nach wenigen Minuten auf (editor-core collab.ts).
+    // Ein Editor gibt das Wiederverbinden nach rund 90 Sekunden auf (editor-core collab.ts).
     if (now - row.endedAt.getTime() > maxAge) {
       db.delete(collabSessions).where(eq(collabSessions.fileId, row.fileId)).run();
       return [];
