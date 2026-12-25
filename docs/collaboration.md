@@ -48,8 +48,8 @@ get the log (`src/collab/joining.ts`).
   editor leaves, or has not answered after 20 seconds (`JOIN_WAIT_MS`), the others get in. Each part of
   a save that comes in parts starts the 20 seconds again, as in DocsCoServer, but after 45 seconds in all
   (`JOIN_LIMIT_MS`) the others get in anyway: their editor gives up opening after 60.
-- An editor that is late (a sleeping computer, say) stays in the session, but gets nothing from the
-  others except how much is saved until it answers: its engine would count its `deleteIndex` from the new end of the log, and
+- An editor that is late (a sleeping computer, say) stays in the session, but until it answers
+  it gets none of the others' changes, only who is there and how much is saved: its engine would count its `deleteIndex` from the new end of the log, and
   nobody could tell what it takes back. The relay keeps nothing aside for it, only where in the log it
   is behind, so a silence of hours costs no memory beyond the log and its upper limit. With its
   answer it gets what it missed and goes on. It has to go, with `drop`, if the copies would differ
@@ -64,16 +64,16 @@ get the log (`src/collab/joining.ts`).
   viewers, and a `connectState` with everyone and `waitAuth: true` follows. Until it answers, whoever
   was waiting for its old connection waits for the new one (the 20 seconds start again, the 45 do not),
   and otherwise it counts as late. If it comes back as a viewer, nobody waits for it.
-- An engine that is not late can still take back something of its own that another editor already has, for example if
-  both had lost the connection and it came back first. It has to open the document again (error 4004): whoever edits
-  ignores a cut.
+- When it switches, an engine that is not late can also take back something of its own that another editor already has,
+  for example if both had lost the connection and it came back first. Then it has to open the document again
+  ([One saves at a time](#one-saves-at-a-time)): whoever edits ignores a cut.
 - If several lose access at the same moment, those who wait go first (`waitingFirst`). Otherwise the
   first editor's leaving would let them in, and they would get the log.
 
 Two gaps are left, both only when a connection breaks at the wrong moment. Nobody is told, and the copies differ:
 
 - The first editor's answer is lost on its way. The engine has already forgotten what it was taking back
-  (`word/Editor/History.js` `RemovePointsByDeleteIndex`) and, once it is back, answers without a `deleteIndex`: the
+  (`word/Editor/History.js` `RemovePointsByDeleteIndex`) and, once it is back, answers without a `deleteIndex` (seen in a text document): the
   second editor gets the log with the undone change in it.
 - Someone is away while the log is cut and comes back. The relay checks only the time of the last change by someone
   else, which can be the same as before the cut, and their copy keeps the undone change. That also holds for viewers.
