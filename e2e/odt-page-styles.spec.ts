@@ -117,6 +117,22 @@ test("an .odt with one page style keeps its header and footer across a page brea
   for (const text of ["|Kopf|", "|Fuss|"]) expect.soft(texts).toContain(text);
 });
 
+// Kehrt der Text zur ersten Seitenvorlage zurück, steht ihre Kopfzeile in zwei Abschnitten. Mit einem Kommentar darin
+// stürzt die Engine beim Tippen ab, wenn die Abschnitte getrennt ankommen.
+test("an .odt with a comment in the header of a page style used twice can be edited", async ({
+  page,
+}, testInfo) => {
+  const comment =
+    '<office:annotation office:name="k"><dc:creator>Ada</dc:creator><text:p>Kommentar</text:p></office:annotation>';
+  const odt = odtWith(
+    pageStyle("A", "Mpm1", { header: `${comment}Kopf<office:annotation-end office:name="k"/> eins` }) +
+      pageStyle("B", "Mpm1", { header: "Kopf zwei" }),
+    paragraphStyle("A") + paragraphStyle("B"),
+    paragraph("InA", "Eins") + paragraph("InB", "Zwei") + paragraph("InA", "Drei"),
+  );
+  expect(await pageTextsAfter(page, testInfo, odt)).toContain("Kopf");
+});
+
 // Eine andere Spaltenzahl schreibt x2t sonst als Bereich im Text, und die Kopfzeile fehlt.
 test("an .odt keeps the header of a page style with columns behind a different first page", async ({
   page,

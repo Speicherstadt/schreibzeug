@@ -43,6 +43,16 @@ describe("separateOdtSections", () => {
     expect(separateOdtSections(odt)).toBe(odt);
   });
 
+  // Steht ein Kommentar in der Kopfzeile mehrerer Abschnitte, stürzt die Engine beim Tippen ab.
+  it("does not separate page styles when a header has a comment", () => {
+    const commented = page("Standard", "A").replace(
+      "/>",
+      "><style:header><text:p><office:annotation>K</office:annotation>Kopf</text:p></style:header></style:master-page>",
+    );
+    const odt = pack("styles.xml", styles(layout("A"), commented + page("Zwei", "A")));
+    expect(separateOdtSections(odt)).toBe(odt);
+  });
+
   it("leaves a file it cannot read to the converter", () => {
     const broken = strToU8("kein Archiv");
     expect(separateOdtSections(broken)).toBe(broken);
