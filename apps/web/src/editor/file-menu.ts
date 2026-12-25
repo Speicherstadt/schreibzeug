@@ -3,6 +3,7 @@ import type { BlankFormat } from "@schreibzeug/files-api";
 import { NEW_FILE_GROUPS, NEW_FILES } from "../files/new-files";
 import { keys } from "../lib/keys";
 import { m } from "../paraglide/messages";
+import { readScreenReader } from "../settings/screen-reader";
 import type { MenuItem } from "../ui/menu";
 import type { Menu } from "../ui/menu-bar";
 
@@ -83,7 +84,11 @@ export type ScreenReaderSwitch = { on: boolean; set: ((on: boolean) => void) | n
 export const screenReaderSwitch = (
   editor: Pick<OpenedDocument<CoreState>, "setScreenReader"> | null,
   state: Pick<CoreState, "screenReader">,
-): ScreenReaderSwitch => ({ on: state.screenReader, set: editor?.setScreenReader ?? null });
+): ScreenReaderSwitch => ({
+  // Beim Laden weiß der Editor es noch nicht, die Einstellung des Browsers schon.
+  on: editor ? state.screenReader : readScreenReader(),
+  set: editor?.setScreenReader ?? null,
+});
 
 /** The "Hilfe" menu, with the screen reader switch where the editor has one (also Strg+Alt+Z). */
 export const helpMenu = (
