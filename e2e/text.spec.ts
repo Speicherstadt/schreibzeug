@@ -246,6 +246,54 @@ test.describe("text files", () => {
     await expect(dialog.getByRole("button", { name: "Als Kopie speichern" })).toBeEnabled();
   });
 
+  test("a copy that arrives during a save opens at once, before anything more is typed", async ({
+    page,
+  }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
+    const original = openFileId(page);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    const save = Promise.withResolvers<void>();
+    await page.route(`**/api/files/${original}/content`, async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      await save.promise;
+      await route.continue();
+    });
+    const saving = page.waitForRequest((request) => request.method() === "PUT");
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await saving;
+    await answerCopy();
+
+    // Auf das Speichern wartet der Wechsel nicht, sonst fehlte der Kopie, was bis dahin getippt wird. Die Frist
+    // liegt unter den 10 s, nach denen use-leave-after-save.ts niemanden mehr aufhält.
+    await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie)", { timeout: 6_000 });
+    save.resolve();
+    expect(await stored(page, openFileId(page))).toBe("Anfang\nVon hier");
+  });
+
+  test("the note goes once the text is again what the copy holds", async ({ page }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("!");
+    await answerCopy();
+    await expect(page.getByTestId("editor-notice")).toBeVisible();
+    const save = page.getByRole("button", { name: "Speichern", exact: true });
+    await save.click();
+    await expect(dialog).toHaveAccessibleDescription(/Deine letzten Änderungen fehlen darin/);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.press("Backspace");
+    await save.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("status")).toBeEmpty();
+  });
+
   test("the note about a copy with a long name stays within a phone's width", async ({ page }, testInfo) => {
     const { dialog, answerCopy } = await copyOnTheWay(
       page,
