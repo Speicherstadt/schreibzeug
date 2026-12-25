@@ -1,4 +1,5 @@
 import { mergePdfCommentChanges } from "./comment-changes";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentCommands, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
@@ -346,6 +347,9 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         () => store.get().comments,
         options.user,
         () => newEntry(win),
+        Date.now,
+        undefined,
+        waitForUnlock(() => win.AscCommon.CollaborativeEditing),
       ),
       onContextMenu,
     };

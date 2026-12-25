@@ -2,6 +2,7 @@ import { createEngineColor } from "./colors";
 import { type CharacterCommands, createCharacterCommands } from "./commands";
 import { mergeCommentChanges } from "./comment-changes";
 import { commentEvents } from "./comment-state";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentCommands, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
@@ -202,6 +203,7 @@ const slideBinding: EditorBinding<
             content.MoveCursorRight(false, false);
             presentation.Document_UpdateSelectionState();
           },
+          waitForUnlock(() => win.AscCommon.CollaborativeEditing),
         ),
         // asc_selectComment tut hier nichts (slide/Editor/Format/Presentation.js SelectComment).
         select: (id) => api.asc_showComment(id),

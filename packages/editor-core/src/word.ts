@@ -1,6 +1,7 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
 import { mergeCommentChanges } from "./comment-changes";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
   type CursorLabelListener,
@@ -144,6 +145,7 @@ const createWordComments = (
       const document = api.WordControl.m_oLogicDocument;
       if (document.IsTextSelectionUse()) document.MoveCursorRight(false, false);
     },
+    waitForUnlock(() => win.AscCommon.CollaborativeEditing),
   );
 
 /** The text editor (word/api.js) on top of the shared opening flow (document.ts). */

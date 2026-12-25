@@ -91,6 +91,8 @@ export const createCommentCommands = (
   now: () => number = Date.now,
   /** Runs once a comment is there. */
   onAdded: () => void = () => {},
+  /** Führt aus, was an einem Kommentar geschieht, sobald die Engine es annimmt (comment-wait.ts). */
+  whenUnlocked: (run: () => void) => void = (run) => run(),
 ): CommentCommands => {
   const entry = (text: string): CommentEntry => ({
     authorId: author.id,
@@ -112,10 +114,12 @@ export const createCommentCommands = (
       if (id !== null) onAdded();
       return id;
     },
-    reply: (id, text) =>
-      change(id, (comment) => ({ ...comment, replies: [...comment.replies, entry(text)] })),
-    setResolved: (id, resolved) => change(id, (comment) => ({ ...comment, resolved })),
-    remove: (id) => api.asc_removeComment(id),
+    reply: (id, text) => {
+      const reply = entry(text);
+      whenUnlocked(() => change(id, (comment) => ({ ...comment, replies: [...comment.replies, reply] })));
+    },
+    setResolved: (id, resolved) => whenUnlocked(() => change(id, (comment) => ({ ...comment, resolved }))),
+    remove: (id) => whenUnlocked(() => api.asc_removeComment(id)),
     select: (id) => api.asc_selectComment(id),
   };
 };

@@ -292,16 +292,17 @@ export type PdfShortcut =
 
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
-  AscCommon: EngineWindow["AscCommon"] & PdfCommentWindow["AscCommon"] & {
-    /** common/apiCommon.js: the name of a new annotation. */
-    CreateGUID(): string;
-    /** Der Verlauf, in den die Engine gerade schreibt: der des Dokuments oder der des offenen Felds. */
-    History: PdfHistory;
-    /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
-    g_oTableId: { m_bTurnOff: boolean };
-    /** common/clipboard_base.js */
-    c_oAscClipboardDataFormat: { Text: number };
-  };
+  AscCommon: EngineWindow["AscCommon"] &
+    PdfCommentWindow["AscCommon"] & {
+      /** common/apiCommon.js: the name of a new annotation. */
+      CreateGUID(): string;
+      /** Der Verlauf, in den die Engine gerade schreibt: der des Dokuments oder der des offenen Felds. */
+      History: PdfHistory;
+      /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
+      g_oTableId: { m_bTurnOff: boolean };
+      /** common/clipboard_base.js */
+      c_oAscClipboardDataFormat: { Text: number };
+    };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
