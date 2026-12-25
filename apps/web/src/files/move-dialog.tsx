@@ -118,12 +118,10 @@ const useFocusAfterRetry = (list: RefObject<HTMLElement | null>, canRetry: boole
     };
   }, [list, canRetry]);
 
-const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
+/** Verschiebt den Eintrag und sagt, was daraus wurde: über der Liste, oder im Dialog (`move.isError`), solange er offen ist. */
+const useMove = (node: FileNode, onClose: () => void) => {
   const { commands } = useFiles();
   const table = useTableNotice();
-  const { folderId, listing, here, above, into, go } = useFolderWalk(node.parentId);
-  const unloaded = !listing.data && (listing.isError || listing.fetchStatus === "paused");
-  const canRetry = unloaded && listing.error !== null && !isGone(listing.error);
   const move = useFileMutation(
     async (parentId: string | null) => {
       const moved = await commands.update(node.id, { parentId });
@@ -133,30 +131,12 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
     },
     { waitForLists: false },
   );
-  // Aus dem Cache kann der Ordner noch heißen wie vor dem Umbenennen: einmal neu laden, dann gilt der Name.
-  // Nach einem Fehler laden die Listen auch neu; das sperrt den Knopf nicht, sonst verlöre er den Fokus.
-  const refreshing = move.isIdle && listing.isFetching && !listing.isFetchedAfterMount;
-  const targetId = useId();
-  const list = useRef<HTMLUListElement>(null);
-  useFocusAfterRetry(list, canRetry);
-  /** Der Knopf, der dorthin führt, geht mit der alten Liste: Der Fokus geht an die neue, die nach dem Ordner heißt. */
-  const open = (next: Place) => {
-    move.reset();
-    go(next);
-    setOpened((count) => count + 1);
-  };
-  // Erst wenn die Liste ihren neuen Namen hat, sonst läse ein Screenreader den alten vor.
-  const [opened, setOpened] = useState(0);
-  useEffect(() => {
-    if (opened > 0) list.current?.focus();
-  }, [opened]);
   const shown = useShown();
   const unsure = useRef(false);
-  const moveHere = () => {
-    if (move.isPending || refreshing) return;
-    move.mutateAsync([folderId]).then(
+  const moveTo = (parentId: string | null, place: string) => {
+    move.mutateAsync([parentId]).then(
       () => {
-        const text = m.move_dialog_moved({ name: node.name, place: here ?? "" });
+        const text = m.move_dialog_moved({ name: node.name, place });
         table.announce({ look: "shown", text });
         if (shown.current) onClose();
       },
@@ -176,6 +156,34 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         if (isGone(error) && isOpen) onClose();
       },
     );
+  };
+  return { move, moveTo };
+};
+
+const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
+  const { move, moveTo } = useMove(node, onClose);
+  const { folderId, listing, here, above, into, go } = useFolderWalk(node.parentId);
+  const unloaded = !listing.data && (listing.isError || listing.fetchStatus === "paused");
+  const canRetry = unloaded && listing.error !== null && !isGone(listing.error);
+  // Aus dem Cache kann der Ordner noch heißen wie vor dem Umbenennen: einmal neu laden, dann gilt der Name.
+  // Nach einem Fehler laden die Listen auch neu; das sperrt den Knopf nicht, sonst verlöre er den Fokus.
+  const refreshing = move.isIdle && listing.isFetching && !listing.isFetchedAfterMount;
+  const targetId = useId();
+  const list = useRef<HTMLUListElement>(null);
+  useFocusAfterRetry(list, canRetry);
+  /** Der Knopf, der dorthin führt, geht mit der alten Liste: Der Fokus geht an die neue, die nach dem Ordner heißt. */
+  const open = (next: Place) => {
+    move.reset();
+    go(next);
+    setOpened((count) => count + 1);
+  };
+  // Erst wenn die Liste ihren neuen Namen hat, sonst läse ein Screenreader den alten vor.
+  const [opened, setOpened] = useState(0);
+  useEffect(() => {
+    if (opened > 0) list.current?.focus();
+  }, [opened]);
+  const moveHere = () => {
+    if (!move.isPending && !refreshing) moveTo(folderId, here ?? "");
   };
   // A folder cannot go into itself; it is left out of the choices.
   const folders = (listing.data?.children ?? []).filter(
