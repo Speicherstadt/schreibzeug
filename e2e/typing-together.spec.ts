@@ -179,7 +179,7 @@ test("nothing waits in a view that takes no text", async ({ page, browser }, tes
   const { ben } = await openTogether(page, browser, testInfo);
   const display = async (name: RegExp) => {
     await page.getByRole("menuitem", { name: "Überprüfen", exact: true }).click();
-    await page.getByRole("menu", { name: "Überprüfen" }).getByRole("menuitemcheckbox", { name }).click();
+    await page.getByRole("menu", { name: "Überprüfen" }).getByRole("menuitemradio", { name }).click();
     await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
   };
   await display(/Endgültig$/);
