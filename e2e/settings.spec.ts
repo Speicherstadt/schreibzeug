@@ -90,6 +90,27 @@ test("a new token is shown although the list of tokens does not load", async ({ 
   await expect(section.getByRole("textbox", { name: "Zugangsschlüssel", exact: true })).toBeVisible();
 });
 
+test("typing in a field goes on when the network comes back", async ({ page, context }, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await expect(page.getByTestId("storage-meter")).toBeVisible();
+  await page.route(/\/api\/(auth\/list-accounts|tokens)$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.continue();
+  });
+  await context.setOffline(true);
+  await page.getByRole("link", { name: "Einstellungen" }).click();
+  const name = page.getByRole("textbox", { name: "Name des Schlüssels" });
+  await name.fill("Mein ");
+  const again = page.waitForRequest("**/api/tokens");
+  await context.setOffline(false);
+  await again;
+  await page.keyboard.type("Notebook", { delay: 30 });
+  await expect(page.getByLabel("Aktuelles Passwort")).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("Mein Notebook");
+});
+
 test("the storage in the navigation leads to its section, also in a low window", async ({
   page,
 }, testInfo) => {
