@@ -86,7 +86,6 @@ describe("keepLines", () => {
     expect(leave(undefined, [""]).text).toBe("");
   });
 
-  // Sonst wäre schon das Verlassen eine Änderung.
   it("leaves a text as another program broke its lines, as long as it is the same", () => {
     expect(leave("Ort\nTag", ["Ort", "Tag"]).text).toBe("Ort\nTag");
     expect(leave("Ort\r\nTag", ["Ort", "Tag"]).text).toBe("Ort\r\nTag");

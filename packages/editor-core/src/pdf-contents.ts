@@ -56,7 +56,8 @@ const isReadAs = (text: string, read: string) =>
  * Lässt die Engine die Zeilen eines Textfelds in `Contents` trennen, mit CR wie in `RC`. Verlässt man es,
  * liest sie den Text ohne Umbrüche (pdf/src/annotations/freeText.js Blur): Aus zwei Zeilen wurde ein Wort,
  * auch in Dateien aus anderen Programmen. Trennt so eine Datei anders, bleibt es dabei, solange der Text
- * derselbe ist; sonst wäre schon das Verlassen eine Änderung.
+ * derselbe ist. Als geändert gilt das Textfeld nach dem Verlassen trotzdem: Die Engine vergleicht die Farben
+ * im formatierten Text als Objekte (IsNeedUpdateRC).
  */
 export const keepLines = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   const textBox = AscPDF.CAnnotationFreeText.prototype;

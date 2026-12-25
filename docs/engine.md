@@ -340,7 +340,7 @@ The engine refuses a new comment while the connection is lost, in a text documen
 writing in that paragraph or where a content control locks its content, and in a presentation while someone else
 has locked the slide. `asc_addComment` then returns `null` in a text document, `false` in a spreadsheet and
 `undefined` in a presentation or a PDF. `add` in `src/comments.ts` returns `null` for all of them, and the sidebar
-keeps the text and the focus in its field and says so. Some cases need a look of their own:
+keeps the text and the focus in its field and says so. Two cases need a look of their own:
 
 - On a sheet whose objects are protected, the spreadsheet engine drops the comment without `false`
   (`cell/model/CellComment.js` `addComment`), so `cellCommentApi` asks `asc_getProtectedSheet()` first. It also
@@ -352,9 +352,10 @@ keeps the text and the focus in its field and says so. Some cases need a look of
   puts the text of a text box or of a line with a caption into the annotation; the engine loses it
   (`pdf/src/history/annotsChanges.js` `CChangesPDFAnnotContents`), and `Contents` of a text box in the file would
   be missing once someone else saves, or not match the text shown after undo.
-- The engine reads a text box without its line breaks when one leaves it (`pdf/src/annotations/freeText.js` `Blur`),
-  so two lines became one word in `Contents`. `keepLines` in `src/pdf-contents.ts` separates them with CR, as
-  the engine does in `RC`.
+
+The engine reads a text box without its line breaks when one leaves it (`pdf/src/annotations/freeText.js` `Blur`),
+so two lines became one word in `Contents`. `keepLines` in `src/pdf-contents.ts` separates them with CR, as
+the engine does in `RC`.
 
 For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
 (`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
