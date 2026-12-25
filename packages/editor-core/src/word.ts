@@ -290,7 +290,7 @@ const wordBinding: EditorBinding<
       headerFooter: win.Asc.c_oAscContextMenuTypes.ChangeHdrFtr,
     });
     return {
-      view: createViewCommands(api),
+      view: createViewCommands(api, win),
       mobileView: createMobileViewCommands(api, () => ({
         width: win.innerWidth,
         pixelRatio: win.devicePixelRatio,
@@ -323,7 +323,7 @@ const wordBinding: EditorBinding<
       onLinkRequest: linkRequests.add,
       onLinkOpen: linkOpens.add,
       headerFooter: createHeaderFooterCommands(api, focusEngine),
-      mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options)),
+      mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options), options.expectReply),
       insert: wordInsertCommands(win, api, focusEngine),
       layout: createLayoutCommands(api, () => new win.Asc.CDocumentSectionProps(), layoutConstants),
       commands: wordCommands(win, api, store.get, refreshList),
