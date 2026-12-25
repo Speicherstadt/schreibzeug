@@ -13,6 +13,7 @@ import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
+import { editFieldAfterTab } from "./pdf-fields";
 import { reportOpenNotes } from "./pdf-notes";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
@@ -331,6 +332,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
+    editFieldAfterTab(win, api);
     preloadTypingFonts(win, api);
     api.asc_showComments();
     api.Resize();

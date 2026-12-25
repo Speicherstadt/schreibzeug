@@ -1,7 +1,16 @@
 import { writeFile } from "node:fs/promises";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
-import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
+import {
+  collectErrors,
+  openAs,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedDocx,
+  upload,
+} from "./app";
 import { pagePoint } from "./pdf-page";
 
 /** Ein PDF-Formular nur mit der Tastatur ausfüllen (#525, WCAG 2.2, 2.1.1). */
@@ -125,5 +134,34 @@ test("a shortcut for bold text does nothing in a field reached with Tab, and typ
   await page.keyboard.type("burg", { delay: 30 });
   await expect.poll(() => field(page)).toEqual(["ort", "Hamburg"]);
   await save(page);
+  expect(engineErrors()).toEqual([]);
+});
+
+test("no key gets lost after Tab when someone else has the form open, however slow the network", async ({
+  page,
+  browser,
+}, testInfo) => {
+  // 200 ms zum Relay und zurück, wie in #335 gemessen.
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      setTimeout(() => server.send(message), 100);
+    });
+    server.onMessage((message) => {
+      setTimeout(() => socket.send(message), 100);
+    });
+  });
+  const engineErrors = await openForm(page, testInfo);
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  const first = await pagePoint(page, 110, 713);
+  await page.mouse.click(first.x, first.y);
+  await page.keyboard.press("Tab");
+  await expect.poll(() => field(page)).toEqual(["ort", ""]);
+  await page.keyboard.type("Hamburg-Altona Nord", { delay: 120 });
+  await expect.poll(() => field(page)).toEqual(["ort", "Hamburg-Altona Nord"]);
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => field(page)).toEqual(["ort", "Hamburg-Altona Nor"]);
+  await ben.page.context().close();
   expect(engineErrors()).toEqual([]);
 });
