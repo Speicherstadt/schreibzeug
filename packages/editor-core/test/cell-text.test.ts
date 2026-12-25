@@ -50,6 +50,31 @@ describe("typing into a cell", () => {
     expect(added).toEqual([["日", 2], ["😀"]]);
   });
 
+  it("forgets what the engine did not take, because no cell is open or it failed", () => {
+    const added: string[] = [];
+    const editorThat = (enterText: () => boolean) => {
+      const editor: CellTextEditor = { EnterText: enterText, _addChars: (text) => added.push(text) };
+      keepWholeCharacters(editor);
+      return editor;
+    };
+    const closed = editorThat(() => true);
+    closed.EnterText([0x1f600]);
+    closed._addChars("eins");
+    const failing = editorThat(() => {
+      throw new Error("engine");
+    });
+    expect(() => failing.EnterText([0x1f600])).toThrow("engine");
+    failing._addChars("zwei");
+    expect(added).toEqual(["eins", "zwei"]);
+  });
+
+  it("tells how much it added, which input methods count on", () => {
+    // `Replace_CompositeText` merkt sich damit, wie viel es beim nächsten Mal ersetzt.
+    const editor: CellTextEditor = { EnterText: () => false, _addChars: (text) => text.length };
+    keepWholeCharacters(editor);
+    expect(editor._addChars("日本")).toBe(2);
+  });
+
   it("stays the method the engine remembers for undo", () => {
     const { editor, remembered } = editorWith();
     const before = editor._addChars;
