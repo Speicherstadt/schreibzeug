@@ -288,15 +288,19 @@ const occupiedText = (existing: Comment | undefined): string | null => {
     : m.comments_panel_cell_taken({ cell });
 };
 
-/** Eine abgeschickte Antwort und wie viele der Kommentar da schon hatte. */
+/** Eine abgeschickte Antwort und wie viele mit demselben Text der Kommentar da schon hatte. */
 type SentReply = { text: string; before: number };
+
+const countReplies = ({ replies }: Comment, text: string): number =>
+  replies.filter((reply) => reply.text === text.trim()).length;
 
 /**
  * Ob sie im Kommentar steht: Sie kann warten müssen (editor-core comment-wait.ts), und eine abgelehnte, etwa auf
- * einem inzwischen geschützten Blatt, verwirft die Engine ohne Rückmeldung.
+ * einem inzwischen geschützten Blatt, verwirft die Engine ohne Rückmeldung. Ihre Stelle sagt es nicht: Wird
+ * inzwischen eine andere zurückgenommen, rückt sie auf.
  */
-const hasArrived = ({ replies }: Comment, sent: SentReply | undefined): boolean =>
-  sent !== undefined && replies.slice(sent.before).some(({ text }) => text === sent.text.trim());
+const hasArrived = (comment: Comment, sent: SentReply | undefined): boolean =>
+  sent !== undefined && countReplies(comment, sent.text) > sent.before;
 
 /** The comments of the document beside it, open ones first; the ones at the cursor are marked. */
 export const CommentsPanel = ({
@@ -374,7 +378,7 @@ export const CommentsPanel = ({
             onReplied={(text) => {
               // Steht sie im Kommentar, ist getan, wozu die Meldung auffordert.
               if (isPointedAt && comment === pointedAt && !isAnswered)
-                setOccupied({ ...occupied, reply: { text, before: comment.replies.length } });
+                setOccupied({ ...occupied, reply: { text, before: countReplies(comment, text) } });
             }}
             target={target}
             readOnly={readOnly}
