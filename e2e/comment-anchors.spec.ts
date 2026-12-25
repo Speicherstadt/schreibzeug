@@ -174,7 +174,7 @@ for (const { place, go } of PLACES)
     const fileId = await openEmpty(page, testInfo);
     await go(page);
     await comment(page, "Hier");
-    // Auch der zweite: Beim ersten ersetzt die Engine ein Bild durch eine Kopie.
+    // Auch der zweite, ohne ein Bild neu auszuwählen.
     await comment(page, "Und noch etwas");
     await save(page);
     expect(await storedComments(page, fileId)).toEqual({ placed: [true, true], onDocument: 0 });
@@ -280,8 +280,10 @@ test("a comment on a text box keeps the comments in it", async ({ page }, testIn
   await clickDrawing(page);
   await page.keyboard.press("ArrowDown");
   await comment(page, "Auf dem Textfeld");
+  // Auch gleich danach noch einmal, ohne es neu auszuwählen.
+  await comment(page, "Und noch etwas");
   await save(page);
-  expect(await storedComments(page, fileId)).toEqual({ placed: [true, true], onDocument: 0 });
+  expect(await storedComments(page, fileId)).toEqual({ placed: [true, true, true], onDocument: 0 });
 });
 
 test("a comment on a picture in a text box does not land elsewhere in the text", async ({
