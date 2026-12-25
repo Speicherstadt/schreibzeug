@@ -218,6 +218,34 @@ describe("mergeCellCommentChanges", () => {
     return { prototype, applied, workbook, g_oUndoRedoComment };
   };
 
+  // Löschen zwei denselben und nehmen es beide zurück, käme er sonst zweimal; die Liste zeigt je Kennung einen, und
+  // nach dem nächsten Löschen bliebe der andere in der Tabelle.
+  it.each([
+    ["Undo", 3],
+    ["Redo", 2],
+  ] as const)("does not bring back a comment that is there already (%s)", (method, type) => {
+    const sheet: string[] = [];
+    const bringBack = (_type: number, { nId }: { nId: string }) => void sheet.push(nId);
+    const prototype = {
+      model: { workbook: { bCollaborativeChanges: true, aCollaborativeActions: [] } },
+      findComment: (id: string) => (sheet.includes(id) ? { nId: id } : null),
+      isLockedComment: () => {},
+      Undo: bringBack,
+      Redo: bringBack,
+    };
+    const AscCH = {
+      historyitem_Comment_Add: 2,
+      historyitem_Comment_Remove: 3,
+      historyitem_Comment_Change: COMMENT,
+    };
+    mergeCellCommentChanges(
+      { AscCH, AscCommonExcel: { CCellCommentator: { prototype }, g_oUndoRedoComment: {} } } as never,
+      { asc_changeComment: () => {}, asc_addComment: () => {}, asc_removeComment: () => {} },
+    );
+    for (const nId of ["a", "a", "b"]) prototype[method](type, { nId });
+    expect(sheet).toEqual(["a", "b"]);
+  });
+
   it("counts only own steps on the same comment and of the same kind", () => {
     const { prototype, applied, workbook, g_oUndoRedoComment } = setupCell(cellComment("a"));
     const step = (nId: string) => ({ from: cellComment(nId), to: cellComment(nId, "eigene") });
