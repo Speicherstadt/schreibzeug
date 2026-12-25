@@ -178,6 +178,8 @@ export interface PdfDocument {
     IsInForm(): boolean;
     GetType(): number;
     IsPassword?(): boolean;
+    /** Ob man gerade hineintippen kann: ein Textfeld oder ein Auswahlfeld zum Tippen, nicht gesperrt (pdf/src/forms/). */
+    IsCanEditText(): boolean;
     /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
     IsNeedCommit(): boolean;
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */

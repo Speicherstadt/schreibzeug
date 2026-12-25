@@ -1,4 +1,4 @@
-import type { PdfEngineApi, PdfWindow } from "./pdf-types";
+import type { PdfEngineApi } from "./pdf-types";
 
 /**
  * Lässt Entf, Rücktaste, Pos1 und Ende auch in einem Feld wirken, in das man mit Tab oder Umschalt+Tab kam.
@@ -10,11 +10,11 @@ import type { PdfEngineApi, PdfWindow } from "./pdf-types";
  * Klick für jede Taste eine Sperre und verlöre bei gewöhnlicher Verzögerung Zeichen, die sie heute nach Tab
  * nicht verliert (#335).
  */
-export const editFieldAfterTab = ({ AscPDF }: Pick<PdfWindow, "AscPDF">, api: PdfEngineApi): void => {
+export const editFieldAfterTab = (api: PdfEngineApi): void => {
   const doc = api.getPDFDoc();
-  const { text, combobox } = AscPDF.FIELD_TYPES;
-  const typedField = () =>
-    doc.activeForm && [text, combobox].includes(doc.activeForm.GetType()) ? doc.activeForm : null;
+  // Dieselbe Frage stellt die Engine beim Tippen (pdf/src/document.js getTextController). In einem gesperrten Feld
+  // und einer festen Auswahl gehören Strg+Pos1 und Strg+Ende weiter den Seiten.
+  const typedField = () => (doc.activeForm?.IsCanEditText() ? doc.activeForm : null);
   const withTarget = <T>(act: () => T): T => {
     const field = typedField();
     const { selection } = doc.GetController();
@@ -29,9 +29,10 @@ export const editFieldAfterTab = ({ AscPDF }: Pick<PdfWindow, "AscPDF">, api: Pd
 
   /**
    * Das Feld ist leer, oder vor der Schreibmarke steht nichts oder dahinter. Dort zu löschen, sperrte den
-   * Editor: Die Engine zählt in einem nie ausgefüllten Feld und am Ende eines Felds mit Eingabeprüfung, etwa
-   * für ein Datum, über den Text hinaus (pdf/src/forms/text.js DoKeystrokeAction). Eine leere Markierung, etwa
-   * nach Umschalt+Pos1 am Anfang, verdeckte die Schreibmarke.
+   * Editor (pdf/src/forms/text.js DoKeystrokeAction): Ein nie ausgefülltes Feld hat keinen Wert, in dem die
+   * Engine mit Strg nach dem Wortanfang suchen könnte, und am Ende eines Felds mit Eingabeprüfung, etwa für ein
+   * Datum, zählt sie über den Text hinaus. Eine leere Markierung, etwa nach Umschalt+Pos1 am Anfang, verdeckte
+   * die Schreibmarke.
    */
   const isNothingToRemove = (direction: number) => {
     const content = typedField()?.GetDocContent();
