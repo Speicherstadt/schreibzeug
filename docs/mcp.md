@@ -185,7 +185,7 @@ returns an error that says what the job did and that open changes are in the doc
 yet: the job must not be repeated, the editor saves them itself as soon as it can. A job
 that changed nothing in a document without open changes keeps its normal answer and stores no version.
 If the engine did not carry the job out, the tool returns an error that says nothing was
-changed: the tab is offline or no longer takes changes because the relay ended its session, the engine
+changed: the tab is offline or no longer takes changes because its session has ended, the engine
 is busy, or someone else has the place locked. If the tab loses
 its connection before it answers, or has begun a job and does not finish it in time, the error says that
 the outcome is open and how to find out: `outline` waits for a job that is still running, while the

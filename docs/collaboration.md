@@ -211,8 +211,8 @@ The channel reconnects on its own, with a growing pause of up to five seconds, 2
 (`RECONNECT_ATTEMPTS` in `packages/editor-core/src/collab.ts`). The pauses add up to some 90 seconds, and
 the attempts themselves come on top: an update of the server may take that long. Then it gives up, or
 at once if the relay closed the socket for good (4401, 4403, 4404), and the document has to be
-reopened. If the rest cannot be saved then, the status line says to download a copy first: it is only
-in this tab. Opening a file gives up after three retries.
+reopened. Someone whose sign-in ended during the break is refused before there is a socket to close, so
+their editor tries to the end. Opening a file gives up after three retries.
 
 If the connection drops before the engine has its `unSaveLock`, it sends the same changes again once it
 is back (`reSave` 2, `common/docscoapi.js` `_onServerClose`), without knowing whether they arrived; of a save in
@@ -238,16 +238,17 @@ engine still holds pass the same check as with a `getLock`: a text lock that som
 else has taken in the meantime stays theirs, and a spreadsheet or slide block that the editor's rule
 refuses ends the restore (“Restore error. Locks not checked.”,
 DocsCoServer.js `auth` with `getLock(…, true)`). Otherwise it answers with error 4004, and the
-document has to be reopened. If the relay has started a new session at a different version,
-the channel tells the engine that the reconnection failed. In both cases, and whenever the relay
+document has to be reopened. If the relay has started a new session at a different version, or the
+channel has given up, the channel closes and tells the engine that the reconnection failed, also an
+engine that was still loading. In all these cases, and whenever the relay
 sends an engine away with `drop`, the engine stays in view mode for good
 (`common/apiBase.js` `setViewModeDisconnect`). Its editor saves what is left once, right away. If
 that fails, the person can save by hand; once it is stored, nothing more is saved. The relay refuses
 the save with 409 if it knows the copy to be old ([Saving](#saving)): always after a new session at a
 different version, otherwise mostly because it lacks a change of the others. Once nothing is left to
 save, the status line says that the page has to be reloaded and, except on a phone, that editing (for a
-viewer: the connection) has ended; until then, or if the save fails, it shows the
-unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
+viewer: the connection) has ended; until then it shows the unsaved changes. If the save fails, it says
+why, and to download a copy before reloading: what the relay has not taken is only in this tab. After 4004 or a `drop`, the engine signs off with
 `close` and may leave its socket open; the relay sends it no more changes, because its editor would
 count them as part of its copy when it saves (`forOutsider`,
 [Undo after a save](#undo-after-a-save)). That editor also keeps the length of the log its copy holds
@@ -499,8 +500,9 @@ stays: if a saved version held the log at the restart already, an editor that ha
 409 as long as the session is open, because the others' next save would overwrite what only its copy
 holds. So does an editor from before editors sent their ID; it has to reload.
 
-An engine comes back with its session ID and restores its session as in
-[Losing the connection](#losing-the-connection); whoever opens the file gets the whole log in
+An engine whose channel has not given up yet comes back with its session ID and restores its session as
+in [Losing the connection](#losing-the-connection); after that the hour is for a save by hand and for
+whoever opens the file next. Whoever opens the file gets the whole log in
 `authChanges`; apart from that 409, a save from the session counts as its own, and one from a session
 at an older version gets 409.
 Locks are not written down: a returning engine announces the blocks it still holds in its `auth`,
@@ -541,6 +543,7 @@ limit), `collab-journal-gespeichert.test.ts` the same for a session with everyth
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
+`collab-left-while-reconnecting.test.ts` a file replaced after someone left it while reconnecting,
 `packages/editor-core/test` the channel, the socket stand-in, the counting of saves and the held input.
 `e2e/save-order.spec.ts` lets two and three people type lines at the same time, each in their own
 browser, and compares all copies and the file.
@@ -552,8 +555,8 @@ at once, and checks that nothing is lost when someone keeps typing, also into th
 cell, leaves right after saving, the relay does not answer, or someone else's change arrives during the
 save or while a cell is open.
 `e2e/collaboration.spec.ts` opens the same file in two browser contexts: both type and see
-each other's text; one loses its connection, waits until it comes back, and keeps
-editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill
+each other's text; one loses its connection for six seconds, comes back with what was typed just
+before, and keeps editing; one cannot go on after a restart and is told so; a change is saved without anyone pressing “Save”; two people fill
 a spreadsheet; two edit different text boxes of a slide; and each person sees the other's
 name above their cursor, even after the 1.5 seconds after which the engine would otherwise take it away.
 `e2e/typing-together.spec.ts` holds the font files or the relay's answers back and types meanwhile: keys,
