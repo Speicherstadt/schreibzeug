@@ -212,6 +212,33 @@ for (const editor of [word, sheet, pdf]) {
   });
 }
 
+test("Rückgängig während eines Speicherns, dessen Antwort verloren geht, wird danach gespeichert", async ({
+  page,
+}, testInfo) => {
+  // Der Server speichert die Kopie, aber der Editor erfährt es nicht (api/client.ts isLost).
+  const kept = Promise.withResolvers<void>();
+  const undone = Promise.withResolvers<void>();
+  let lost = false;
+  await page.route(/\/api\/files\/[^/]+\/content$/, async (route) => {
+    if (lost || route.request().method() !== "PUT") return route.continue();
+    lost = true;
+    await route.fetch();
+    kept.resolve();
+    await undone.promise;
+    await route.abort();
+  });
+  const { fileId, has } = await typed(sheet, page, testInfo);
+  // Gleich, bevor die Engine sendet: Danach weiß es das Relay und sagt es ihr.
+  await button(page, "Speichern");
+  await kept.promise;
+  expect(await has("Weg")).toBe(true);
+  await button(page, "Rückgängig");
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
+  undone.resolve();
+  await expectStored(page, async () => !(await has("Weg")));
+  await expectQuiet(page, fileId);
+});
+
 test("Wiederholen nach dem Rückgängig wird einmal gespeichert", async ({ page }, testInfo) => {
   const { fileId, has, version } = await typedAndStored(word, page, testInfo);
   await button(page, "Rückgängig");
