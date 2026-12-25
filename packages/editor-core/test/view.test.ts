@@ -61,6 +61,7 @@ describe("view commands", () => {
       const clipboard = clipboardOf(
         { ...item, focus: () => {}, navigator: { permissions: { query } }, AscCommon: { g_clipboardBase } },
         { copy, cut: copy, paste: copy },
+        { asc_SelectionCut: () => {} },
       );
       await Promise.resolve();
       clipboard("copy");

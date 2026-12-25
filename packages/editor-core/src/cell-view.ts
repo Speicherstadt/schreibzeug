@@ -12,11 +12,11 @@ const currentPercent = (api: CellEngineApi) => Math.round(api.asc_getZoom() * 10
  * asc_setZoom take a factor, 1 for 100 %). A sheet has no page to fit.
  */
 export const createCellViewCommands = (api: CellEngineApi, win: ClipboardWindow): ViewCommands => ({
-  clipboard: clipboardOf(win, {
-    copy: () => api.asc_Copy(),
-    cut: () => api.asc_Cut(),
-    paste: () => api.asc_Paste(),
-  }),
+  clipboard: clipboardOf(
+    win,
+    { copy: () => api.asc_Copy(), cut: () => api.asc_Cut(), paste: () => api.asc_Paste() },
+    api,
+  ),
   zoomIn: () => {
     const now = currentPercent(api);
     api.asc_setZoom((ZOOM_STEPS.find((step) => step > now) ?? now) / 100);

@@ -138,7 +138,7 @@ export interface ContextMenuArgs {
  * Clipboard and zoom, named the same in the text and the presentation editor (word/api.js,
  * slide/api.js; common/clipboard_base.js Button_Copy, Button_Cut, Button_Paste).
  */
-export interface ViewApi {
+export interface ViewApi extends CutApi {
   Copy(): boolean | undefined;
   Cut(): boolean | undefined;
   Paste(): boolean | undefined;
@@ -527,13 +527,20 @@ export interface EngineField {
 /** common/clipboard_base.js `CClipboardBase`; `canUseNewCopy`: whether it writes with `navigator.clipboard`. */
 export interface ClipboardBase {
   canUseNewCopy: boolean | null;
+  /** An, solange sie ausschneidet; die Tabelle entscheidet danach, ob sie Zellen sofort leert. */
+  bCut?: boolean;
+}
+
+/** Löscht die Auswahl nach dem Ausschneiden, in jedem Editor gleich benannt (word/api.js, cell/api.js, …). */
+export interface CutApi {
+  asc_SelectionCut(): void;
 }
 
 /** What copying from a menu needs of the frame's window (view.ts). */
 export type ClipboardWindow = Pick<Window, "focus"> & {
-  navigator: { permissions?: Pick<Permissions, "query"> };
+  navigator: { permissions?: Pick<Permissions, "query">; clipboard?: Pick<Clipboard, "write"> };
   AscCommon: { g_clipboardBase?: ClipboardBase };
-};
+} & Partial<Pick<Window, "addEventListener" | "removeEventListener">>;
 
 /** word/Editor/Document.js `CDocument`, as a mail merge uses it. */
 export interface MailMergeDocument {
@@ -718,7 +725,7 @@ export type EngineBuilderApi = {
 };
 
 /** cell/api.js `spreadsheet_api` (with common/apiBase.js `baseEditorsApi`). */
-export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi {
+export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi, CutApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
   /** The sheet's id, which the ids of its comments carry ("sheet<id>_…", CellComment.js). */

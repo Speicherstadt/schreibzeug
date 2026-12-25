@@ -1,4 +1,5 @@
-import type { ClipboardWindow, ContextMenuArgs, ViewApi } from "./engine-types";
+import { cutAfterWrite } from "./cut-after-write";
+import type { ClipboardWindow, ContextMenuArgs, CutApi, ViewApi } from "./engine-types";
 import { createStore } from "./store";
 
 /** What the clipboard commands do; the engine names them the same in every editor. */
@@ -9,9 +10,10 @@ export type ViewCommands = {
   /**
    * Copies, cuts or pastes as a menu entry does (common/clipboard_base.js Button_Copy, Button_Cut,
    * Button_Paste). False when the browser refused: without a key press it may not touch the
-   * clipboard, and the person has to use the keys (web-apps shows the same hint then).
+   * clipboard, and the person has to use the keys (web-apps shows the same hint then). A promise when
+   * the browser answers later.
    */
-  clipboard: (action: ClipboardAction) => boolean;
+  clipboard: (action: ClipboardAction) => boolean | Promise<boolean>;
   zoomIn: () => void;
   zoomOut: () => void;
   /** Percent, clamped to what the toolbar offers. */
@@ -57,24 +59,28 @@ const withAsyncCopy = (win: ClipboardWindow) => {
  * Führt eine Aktion der Zwischenablage aus, wie die Engine sie im jeweiligen Editor nennt. Paste may read the
  * clipboard asynchronously and returns undefined then; only an explicit false means refused.
  * Vorher bekommt der Frame den Fokus: Nach einem Klick ins Menü liegt er auf der Seite, der Browser lässt nur das
- * Dokument mit Fokus in die Zwischenablage schreiben (W3C Clipboard API, 11.2), und die Engine verschweigt die
- * Ablehnung (common/clipboard_base.js Copy_New); „Ausschneiden“ löschte den Text trotzdem. Zurück zur Eingabe der
- * Engine bringt ihn die Oberfläche, wenn das Menü zugeht.
+ * Dokument mit Fokus in die Zwischenablage schreiben (W3C Clipboard API, 11.2). Zurück zur Eingabe der Engine
+ * bringt ihn die Oberfläche, wenn das Menü zugeht. Lehnt der Browser trotzdem ab: cut-after-write.ts.
  */
 export const clipboardOf = (
   win: ClipboardWindow,
   actions: Record<ClipboardAction, () => boolean | undefined>,
+  api: CutApi,
 ): ViewCommands["clipboard"] => {
   const run = withAsyncCopy(win);
   return (action) => {
     win.focus();
-    return run(actions[action]) !== false;
+    return cutAfterWrite(win, api, () => run(actions[action]));
   };
 };
 
 /** word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. */
 export const createViewCommands = (api: ViewApi, win: ClipboardWindow): ViewCommands => ({
-  clipboard: clipboardOf(win, { copy: () => api.Copy(), cut: () => api.Cut(), paste: () => api.Paste() }),
+  clipboard: clipboardOf(
+    win,
+    { copy: () => api.Copy(), cut: () => api.Cut(), paste: () => api.Paste() },
+    api,
+  ),
   zoomIn: () => api.zoomIn(),
   zoomOut: () => api.zoomOut(),
   setZoom: (percent) => api.zoom(clampZoom(percent)),

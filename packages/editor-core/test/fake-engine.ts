@@ -214,6 +214,7 @@ export const createFakeEngine = (): FakeEngine => {
           calls.push(["Cut"]);
           return true;
         },
+        asc_SelectionCut: () => calls.push(["asc_SelectionCut"]),
         // Like a browser that refuses to read the clipboard without a key press.
         Paste: () => {
           calls.push(["Paste"]);

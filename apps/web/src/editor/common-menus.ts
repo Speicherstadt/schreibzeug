@@ -35,7 +35,10 @@ export const clipboardItems = (
     shortcut: keys(KEYS[action]),
     disabled: !view,
     onSelect: () => {
-      if (view && !view.clipboard(action)) onRefused(action);
+      if (!view) return;
+      void Promise.resolve(view.clipboard(action)).then((isAccepted) => {
+        if (!isAccepted) onRefused(action);
+      });
     },
   }));
 
