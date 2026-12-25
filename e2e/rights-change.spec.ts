@@ -1,9 +1,12 @@
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
   credentialsFor,
   documentText,
+  downloadWithName,
   expectEditorReady,
   openDocument,
   openFileId,
@@ -11,7 +14,10 @@ import {
   signUp,
   upload,
 } from "./app";
+import { partXml } from "./docx";
 import { expectFailed, failEngine } from "./engine-failure";
+import { openField, typeIntoField } from "./pdf-page";
+import { formulaBar, goTo } from "./sheet";
 
 /** Was Ben sieht, wenn Anna seine Rechte an einer Datei ändert, die er gerade offen hat (#420). */
 
@@ -163,3 +169,48 @@ test("signing out elsewhere leaves the open document where it is", async ({ page
   expect(page.url()).toBe(url);
   expect(await documentText(page)).toContain("Hallo Schreibzeug");
 });
+
+const copyOf = async (page: Page): Promise<Uint8Array> => {
+  const { file } = await downloadWithName(page, () =>
+    page.getByRole("button", { name: "Herunterladen", exact: true }).first().click(),
+  );
+  return new Uint8Array(await readFile(await file.path()));
+};
+
+/** Was noch offen war, als der Zugriff endete: Es steht zu lesen da, also gehört es in die Kopie, zu der die Zeile rät. */
+const OPEN_INPUTS = {
+  "an open cell": {
+    name: "preise.xlsx",
+    type: async (page: Page) => {
+      await goTo(page, "A1");
+      await page.keyboard.type("Halb fertig");
+      await expect(formulaBar(page)).toHaveValue("Halb fertig");
+    },
+    read: async (copy: Uint8Array) => partXml(copy, "xl/sharedStrings.xml"),
+  },
+  "an open PDF field": {
+    name: "formular.pdf",
+    type: async (page: Page) => {
+      await openField(page, { name: "name", at: [240, 716] });
+      await typeIntoField(page, "name", "Halb fertig");
+    },
+    read: async (copy: Uint8Array) =>
+      (await PDFDocument.load(copy)).getForm().getTextField("name").getText() ?? "",
+  },
+};
+
+for (const [what, { name, type, read }] of Object.entries(OPEN_INPUTS))
+  test(`what stands in ${what} when access ends is in the copy the notice advises`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { ben, fileId, mayNothing } = await openTogether(page, browser, testInfo, name);
+    await ben.goto(`/edit/${fileId}`);
+    await expectEditorReady(ben, collectErrors(ben));
+    await ben.bringToFront();
+    await type(ben);
+    await mayNothing();
+    await expect(statusOf(ben)).toHaveText("Kein Zugriff");
+    await expect(hint(ben, "Nicht alles ist gespeichert")).toBeVisible();
+    expect(await read(await copyOf(ben))).toContain("Halb fertig");
+  });
