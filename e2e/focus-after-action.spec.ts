@@ -188,6 +188,8 @@ test("accepting a change with Enter leads into the document, also from the comme
   await page.keyboard.type("Neu ");
   await page.keyboard.press("ArrowLeft");
   await addComment(page, "Bitte prüfen");
+  // Der Fokus kommt erst nach der Karte ins Dokument; vorher ginge Strg+Ende ins Leere.
+  await expect(engineInput(page)).toBeFocused();
   await page.keyboard.press("Control+End");
   await expect(page.getByRole("region", { name: "Änderung" })).toHaveCount(0);
   await card(page, "Bitte prüfen").getByRole("button").first().press("Enter");
