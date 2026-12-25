@@ -12,7 +12,8 @@ export const useAgentConsent = () => {
   /** Die wievielte Rückfrage gerade gestellt ist, und welche davon zu sehen ist. */
   const asked = useRef(0);
   const [question, setQuestion] = useState(0);
-  const waiting = useRef(new Set<() => void>());
+  /** Was die Aufträge weiterlaufen lässt, die auf die Antwort warten, und bis wann sie gelten. */
+  const waiting = useRef(new Map<() => void, number>());
 
   const decide = useCallback((next: Consent) => {
     consentRef.current = next;
@@ -22,8 +23,8 @@ export const useAgentConsent = () => {
       asked.current += 1;
       setQuestion(asked.current);
     }
-    if (next === "allowed" || next === "declined") {
-      for (const goOn of waiting.current) goOn();
+    if (next !== "asking") {
+      for (const goOn of waiting.current.keys()) goOn();
       waiting.current.clear();
     }
   }, []);
@@ -34,11 +35,11 @@ export const useAgentConsent = () => {
    * Frage verschwindet.
    */
   const answered = useCallback(
-    async (withdrawal: AbortSignal): Promise<void> => {
+    async (withdrawal: AbortSignal, deadline: number): Promise<void> => {
       if (consentRef.current === "unasked") decide("asking");
       if (consentRef.current !== "asking") return;
       await new Promise<void>((resolve) => {
-        waiting.current.add(resolve);
+        waiting.current.set(resolve, deadline);
         withdrawal.addEventListener("abort", () => {
           resolve();
           if (waiting.current.delete(resolve) && waiting.current.size === 0) decide("unasked");
@@ -52,9 +53,12 @@ export const useAgentConsent = () => {
    * Die Antwort der Person gilt nur der Rückfrage, die sie sieht. Klickt sie, während der Server gerade
    * zurücknimmt, oder meldet der Browser das Schließen erst danach (HTML, `close` am `<dialog>`), kann
    * schon keine oder eine neue gestellt sein; die ist damit nicht beantwortet.
+   * Sind alle Aufträge abgelaufen, während der Rechner schlief, schließt die Antwort nur die Rückfrage.
    */
   const answer = (choice: "allowed" | "declined") => {
-    if (consentRef.current === "asking" && question === asked.current) decide(choice);
+    if (consentRef.current !== "asking" || question !== asked.current) return;
+    const isAnyValid = [...waiting.current.values()].some((deadline) => Date.now() < deadline);
+    decide(isAnyValid ? choice : "unasked");
   };
 
   return { consent, consentRef, decisions, question, decide, answer, answered };

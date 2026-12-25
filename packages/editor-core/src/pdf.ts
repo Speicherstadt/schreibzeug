@@ -1,4 +1,3 @@
-import { commentEvents } from "./comment-state";
 import { type CommentCommands, createCommentCommands } from "./comments";
 import type { MediaFiles } from "./converter";
 import {
@@ -13,6 +12,9 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
+import { pdfCommentEvents } from "./pdf-comments";
+import { reportOpenNotes } from "./pdf-notes";
+import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -29,6 +31,7 @@ import {
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
 import { createPdfFindCommands, type FindCommands } from "./search";
+import { removePdfShortcuts } from "./shortcuts";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
 
 /** The colours a tool starts with; web-apps lets them be changed the same way. */
@@ -197,7 +200,17 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
     append: (pdf, where) => {
       const doc = api.getPDFDoc();
       const position = where === "end" ? api.getCountPages() : api.getCurrentPage() + 1;
-      doc.DoAction(() => doc.MergePagesBinary(position, pdf), win.AscDFH.historydescription_Pdf_AddPage, doc);
+      try {
+        doc.DoAction(
+          () => doc.MergePagesBinary(position, pdf),
+          win.AscDFH.historydescription_Pdf_AddPage,
+          doc,
+        );
+      } finally {
+        // Bricht das Einlesen der Anmerkungen ab (#344), bliebe das stehen, und die Engine meldete keine
+        // neuen Kommentare mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
+        doc.Viewer.IsOpenAnnotsInProgress = false;
+      }
     },
     extract: () => api.getPDFDoc().GetPagesBinary(selected(), false),
     render: (page, dpi) => renderPage(api.getPDFDoc().Viewer.file, page, dpi),
@@ -266,13 +279,14 @@ type PdfParts = Pick<
 const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState, PdfEvent, PdfParts> = {
   format: EDITOR_FORMAT.pdf,
   createApi: (win, options) =>
-    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () =>
-      silencePdfScripts(win),
-    ),
+    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
+      silencePdfScripts(win);
+      reportOpenNotes(win);
+    }),
   initialState: initialPdfState,
   reduce: reducePdfState,
-  events: () => ({
-    ...commentEvents(),
+  events: (_win, api) => ({
+    ...pdfCommentEvents(api),
     asc_onCountPages: (count) => ({ type: "pages", value: count }),
     asc_onCurrentPage: (page) => ({ type: "currentPage", value: page }),
     asc_onZoomChange: (percent) =>
@@ -316,13 +330,16 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   // the width.
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
+    removePdfShortcuts(api, win.Asc);
     preloadTypingFonts(win, api);
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
+    skipBoundsWithoutPlace(api.getPDFDoc().GetController());
   },
   resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),
+  endInput: (api) => api.getPDFDoc().BlurActiveObject(),
   saveFile: savePdf,
   // The PDF with the changes made, drawn anew by x2t as PDF/A with the fonts the engine drew it with.
   pdfA: async (api, options, fonts, media) => {

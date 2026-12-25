@@ -188,7 +188,9 @@ If the engine did not carry the job out, the tool returns an error that says not
 changed: the tab is offline or no longer takes changes because the relay ended its session, the engine
 is busy, or someone else has the place locked. If the tab loses
 its connection before it answers, or has begun a job and does not finish it in time, the error says that
-the outcome is open: the change may be in the document.
+the outcome is open and how to find out: `outline` waits for a job that is still running, while the
+`read_…` tools read the stored file and show the old state until then; a tab that is no longer connected
+has to be reloaded first.
 
 ```
 MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent hub (src/agent/hub.ts)
@@ -206,7 +208,8 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   up to two minutes for its answer. Then the hub takes the job back (`withdraw`): a tab that has not
   begun it drops it and answers that nothing was changed, one that has gets five more seconds.
   Without a tab the answer is
-  `Das Dokument ist gerade in keinem Tab geöffnet.` (the document is not open in any tab right now), and the tool adds the link to open it.
+  `Das Dokument ist gerade in keinem Tab geöffnet.` (the document is not open in any tab right now), and the tool adds the link to open it. A tab whose engine failed
+  ([The editing engine](engine.md#when-the-engine-fails)) takes no jobs until it is reloaded, so the answer is the same.
   `POST /api/files/:id/agent` checks “edit”, `GET /api/files/:id/outline` “view”,
   so a read-only token may read the outline.
 - **Approval**: the first job that changes something asks the person in the tab (“Claude wants
@@ -214,11 +217,11 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   bar says “Claude may edit this document.” with “Pause”; while paused, the tab rejects every
   job until “Allow again”. Reading the outline needs no approval. A question nobody answers
   closes when the last job waiting for it is taken back or the tab loses its connection, so a late “Allow”
-  does not carry out a job the hub has taken back. The tab keeps the two minutes itself as well, in case
-  the network is gone and no message arrives. The next job asks again; a tab that has lost its connection
-  gets none until it is connected again. If the MCP client gives up before the hub does (the TypeScript
-  SDK waits 60 seconds by default), the hub does not learn of it: an “Allow” within the two minutes still
-  carries the job out.
+  does not carry out a job the hub has taken back. The tab keeps the two minutes itself as well, by the
+  clock, in case the network is gone or the computer slept and no message arrives. The next job asks
+  again; a tab that has lost its connection gets none until it is connected again. If the MCP client
+  gives up before the hub does (the TypeScript SDK waits 60 seconds by default), the hub does not learn of
+  it: an “Allow” within the two minutes still carries the job out.
 - **After a break** the tab connects again on its own, after 0.5 s, then waiting twice as long each
   time, up to 30 s. Approval and “Pause” stay as they were. It does not come back when the server sent it away
   (4401 signed out, 4403 access lost, 4404 unknown file). A tab that comes back counts as the one that
@@ -251,13 +254,17 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   replaced, not what was found: matches the tab knows someone else has locked stay, and so does the
   placeholder of a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself, and
   only matches that left a change in the history: the engine finds the end of a paragraph (`^p`), but
-  cannot take it out. A
+  cannot take it out, and would put a new text before it, so a search with `^p` is an error. A
   new text with a sign that can only be searched for, such as `^#` for any digit, is an
   error, because the engine refuses it.
 - **Cells**: `ApiRange.SetValue` writes every value as text that the sheet reads in its language
   (`checkFormat`, `Range.setValue`); so numbers go in with the document's decimal separator
   (`AscCommon.g_oDefaultCultureInfo`), true and false as `=TRUE()` and
   `=FALSE()`. A range outside the sheet (beyond `XFD1048576`) is an error.
+  So are a formula the sheet cannot read and a value for a cell that merging has covered:
+  `SetValue` skips the one and overwrites the merged value with the other without saying so. The
+  script (`set-cells.ts`) checks both first and then sets nothing. Formulas need the document's
+  decimal separator too, so a German sheet refuses `=ROUND(1.255,2)`.
 - **Insert** gets paragraphs, not Markdown: `packages/mcp` turns the Markdown into paragraphs with
   `markdownParagraphs` (`packages/ooxml`), so the connection to the engine needs no
   parser. Headings get Word's style “Heading n”, list items their own
@@ -301,6 +308,9 @@ answer, a job taken back when its time is up, the outline for a read-only token.
 `packages/editor-core/test/agent.test.ts` covers the scripts' input and responses,
 `lock-answer.test.ts` waiting for the relay's answer about locks, `text-search.test.ts` counting what
 was replaced.
+`apps/server/test/agent-hub.test.ts` covers a tab that answers in the five seconds after the hub took the job back.
+`apps/web/src/editor/agent-jobs.test.tsx` covers jobs whose time ran out while the computer slept, and
+an approval that stays when an allowed job is taken back.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
 without one, the order of the jobs, “Pause” with jobs still waiting, declining, jobs taken back before
 and after they begin, no version without a change, and the refusal while offline.

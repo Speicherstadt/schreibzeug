@@ -28,7 +28,8 @@ export const SearchPage = ({ term }: { term: string }) => {
   const loading = searchable && (results.isPending || results.isPlaceholderData);
   const labels = { own: rootLabel(info), shared: m.shell_shared() };
   const title = searchable ? m.search_page_title({ term: trimmed }) : m.search_page_title_empty();
-  const found = searchable && !results.isError ? results.data : undefined;
+  // Scheitert nur das Neuladen, bleiben die Treffer stehen, mit der Bestätigung der Aktion davor.
+  const found = searchable ? results.data : undefined;
   // One more than SEARCH_LIMIT only says that the server cut the list (apps/server/src/files/search.ts).
   const hits = found?.slice(0, SEARCH_LIMIT);
   return (
