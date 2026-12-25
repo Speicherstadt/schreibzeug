@@ -16,3 +16,14 @@ it("passes on the answer of a tab that had begun and finishes within the grace p
   hub.reply(tab, { type: "result", id: got[0]?.id ?? "", ok: true, text: "fertig" });
   expect(await answer).toMatchObject({ ok: true, value: "fertig" });
 });
+
+// Ein Tab, in dem die Person schon zugestimmt hat, begänne den Auftrag, bevor das Zurücknehmen ankommt.
+it("does not send a job to the tab when the client is already gone", async () => {
+  const hub = createAgentHub();
+  const got: AgentRequest[] = [];
+  hub.join("anna", "datei", (request) => got.push(request));
+  const answer = hub.dispatch("anna", "datei", { type: "exportPdf", pdfa: false }, AbortSignal.abort());
+  await vi.runAllTimersAsync();
+  expect(got).toEqual([]);
+  expect(await answer).toMatchObject({ ok: false });
+});

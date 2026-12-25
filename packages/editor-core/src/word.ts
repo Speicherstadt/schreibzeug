@@ -51,6 +51,7 @@ import {
 import { createInsertCommands, type InsertCommands } from "./word-insert";
 import { createMailMergeCommands, type MailMergeCommands } from "./word-mail-merge";
 import { createMobileViewCommands, type MobileViewCommands, onPages } from "./word-mobile-view";
+import { typeBehindPictures } from "./word-picture";
 
 export type OpenWordOptions = OpenOptions;
 
@@ -286,7 +287,7 @@ const wordBinding: EditorBinding<
       onLinkRequest: linkRequests.add,
       onLinkOpen: linkOpens.add,
       headerFooter: createHeaderFooterCommands(api, focusEngine),
-      mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options)),
+      mailMerge: createMailMergeCommands(win, api, options.convert, textsOf(options), options.expectReply),
       insert: createInsertCommands(api, win.Asc, () => new win.Asc.CTableOfContentsPr(), focusEngine),
       layout: createLayoutCommands(api, () => new win.Asc.CDocumentSectionProps(), layoutConstants),
       commands: withListRefresh(
@@ -300,6 +301,7 @@ const wordBinding: EditorBinding<
     // Spell checking in the engine's own worker with the dictionaries we ship (spelling.ts); web-apps
     // switches it here too (documenteditor/mobile Main.jsx).
     api.asc_setSpellCheck(spellCheck);
+    typeBehindPictures(api.WordControl.m_oLogicDocument);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
     api.asc_showComments(false);

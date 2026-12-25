@@ -1,5 +1,5 @@
 import type { MediaFiles } from "./converter";
-import type { DocumentUrls } from "./engine-types";
+import type { DocumentUrls, EngineWindow } from "./engine-types";
 
 /** common/editorscommon.js DocumentUrls.mediaPrefix */
 const MEDIA_PREFIX = "media/";
@@ -33,20 +33,45 @@ export type ImageStore = {
 export const addImage = (urls: DocumentUrls, name: string, url: string): void =>
   urls.addUrls({ [`${MEDIA_PREFIX}${name}`]: url });
 
-/**
- * The images the document holds now, also ones added while editing, for the converter to put into
- * the Office file or the PDF.
- */
-export const collectMedia = async (
-  urls: DocumentUrls,
-  fetchBytes: (url: string) => Promise<ArrayBuffer>,
-): Promise<MediaFiles> => {
-  const images = Object.entries(urls.getUrls()).filter(([path]) => path.startsWith(MEDIA_PREFIX));
-  const files = await Promise.all(
-    images.map(
-      async ([path, url]) =>
-        [path.slice(MEDIA_PREFIX.length), new Uint8Array(await fetchBytes(url))] as const,
-    ),
-  );
-  return Object.fromEntries(files);
+/** Throws what an answer that is not ok says: The app knows the server's errors and their words. */
+export type ExpectReply = (reply: Response) => Promise<void>;
+
+/** Runs a conversion with the document's images. */
+export type WithMedia = <T>(convert: (media: MediaFiles) => Promise<T>) => Promise<T>;
+
+/** Reads an image from its URL (a blob of the frame, or the server's) with the frame's own fetch. */
+const readImage = async (win: Pick<EngineWindow, "fetch">, url: string, expectReply?: ExpectReply) => {
+  const reply = await win.fetch(url);
+  await expectReply?.(reply);
+  if (!reply.ok) throw new Error(`HTTP ${reply.status}: ${url}`);
+  return new Uint8Array(await reply.arrayBuffer());
 };
+
+/**
+ * Hands the converter the images the document holds now, also ones added while editing, to put into
+ * the Office file or the PDF. The engine's map also keeps the images that were taken out again, and
+ * only x2t knows which ones the document still needs. So an image that does not load goes in empty:
+ * x2t aborts on one it needs, and then the reason is why the image did not load, not x2t's own words.
+ * It is not left out, because x2t drops a missing image without a word. That x2t aborts on an empty
+ * image is what this build does; e2e/image-save.spec.ts notices if another one does not.
+ */
+export const withMediaOf =
+  (urls: DocumentUrls, win: Pick<EngineWindow, "fetch">, expectReply?: ExpectReply): WithMedia =>
+  async (convert) => {
+    const images = Object.entries(urls.getUrls()).filter(([path]) => path.startsWith(MEDIA_PREFIX));
+    const refusals: unknown[] = [];
+    const files = await Promise.all(
+      images.map(async ([path, url]) => {
+        const bytes = await readImage(win, url, expectReply).catch((error: unknown) => {
+          refusals.push(error);
+          return new Uint8Array(0);
+        });
+        return [path.slice(MEDIA_PREFIX.length), bytes] as const;
+      }),
+    );
+    try {
+      return await convert(Object.fromEntries(files));
+    } catch (error) {
+      throw refusals.length > 0 ? refusals[0] : error;
+    }
+  };
