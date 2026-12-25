@@ -138,7 +138,14 @@ const addToDrawing = (
   if (!paragraph || position === undefined || !fitsMarkAfter(paragraph, position)) return null;
   const selection = document.GetSelectionState();
   drawing.SelectAsText();
-  const id = addAroundElement(paragraph, position, Mark, add);
+  // Vor dem Kommentar merkt sich die Engine die Auswahl fürs Rückgängigmachen (word/Editor/History.js
+  // Create_NewPoint). Merkte sie sich die Zeichnung als Text, ersetzte danach die nächste Taste das Bild.
+  const id = replacing(
+    document,
+    "GetSelectionState",
+    () => selection,
+    () => addAroundElement(paragraph, position, Mark, add),
+  );
   // Bliebe sie als Text ausgewählt, ließe die Engine den nächsten Kommentar selbst zu und teilte doch. Und wer
   // im Textfeld schreibt, schreibt dort weiter; als Objekt ausgewählt, löschte die Rücktaste es.
   document.SetSelectionState(selection);
