@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import {
   collectErrors,
@@ -37,6 +37,7 @@ import {
   takesInput,
 } from "./pasted-pictures";
 import { solidBmp } from "./png";
+import { test } from "./test";
 
 /** Bilder in eingefügtem und hineingezogenem Inhalt (packages/editor-core/src/pasted-images.ts, #379). */
 

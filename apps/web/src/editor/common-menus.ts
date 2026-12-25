@@ -37,7 +37,8 @@ export const clipboardItems = (
     disabled: !view,
     onSelect: () => {
       if (!view) return;
-      void Promise.resolve(view.clipboard(action)).then((isAccepted) => {
+      // Ohne Tastatur hilft der Hinweis auf Strg+V nicht.
+      void Promise.resolve(view.clipboard(action, { ownCopy: isTouchScreen() })).then((isAccepted) => {
         if (!isAccepted) onRefused(action);
       });
     },

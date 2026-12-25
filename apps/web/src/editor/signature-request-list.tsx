@@ -89,14 +89,7 @@ const RequestItem = ({ request, cancelling, downloading, onCancel, onDownload }:
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <RequestState request={request} />
         <span className="flex-1" />
-        {/* Nicht `disabled` beim Laden: sonst fiele der Fokus auf die Seite. */}
-        <Button
-          variant="ghost"
-          aria-disabled={busy || undefined}
-          onClick={() => {
-            if (!busy) onDownload(request);
-          }}
-        >
+        <Button variant="ghost" busy={busy} onClick={() => onDownload(request)}>
           {busy ? m.signature_request_list_downloading() : m.signature_request_list_download()}
         </Button>
         {open && !confirming && (
@@ -211,14 +204,7 @@ const ConfirmCancel = ({
       <Button ref={no} variant="ghost" onClick={onNo}>
         {m.signature_request_list_confirm_no()}
       </Button>
-      <Button
-        variant="outline"
-        className="text-[var(--danger)]"
-        aria-disabled={pending || undefined}
-        onClick={() => {
-          if (!pending) onYes();
-        }}
-      >
+      <Button variant="outline" className="text-[var(--danger)]" busy={pending} onClick={onYes}>
         {m.signature_request_list_confirm_yes()}
       </Button>
     </div>

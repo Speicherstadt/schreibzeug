@@ -2,15 +2,16 @@ import type { FileNode } from "@schreibzeug/files-api";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Folder } from "lucide-react";
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
-import { messageOf } from "../api/client";
+import { isApiFailure, messageOf } from "../api/client";
 import { rootLabel, useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
+import { wasLost } from "../api/lost";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { FOCUS_RING } from "../ui/focus-ring";
 import { useShown } from "../ui/use-shown";
-import { isGone, reportFailure, useTableNotice } from "./table-notice";
+import { isGone, reportFailure, shortName, useTableNotice } from "./table-notice";
 
 export type MoveDialogProps = { node: FileNode; open: boolean; onClose: () => void };
 
@@ -117,12 +118,13 @@ const useFocusAfterRetry = (list: RefObject<HTMLElement | null>, canRetry: boole
     };
   }, [list, canRetry]);
 
-const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
+/**
+ * Verschiebt den Eintrag und sagt, was daraus wurde: über der Liste, oder im Dialog (`move.isError`), solange er
+ * offen ist. `isUnsure`: Dieser Versuch oder einer davor hat vielleicht gewirkt.
+ */
+const useMove = (node: FileNode, onClose: () => void) => {
   const { commands } = useFiles();
   const table = useTableNotice();
-  const { folderId, listing, here, above, into, go } = useFolderWalk(node.parentId);
-  const unloaded = !listing.data && (listing.isError || listing.fetchStatus === "paused");
-  const canRetry = unloaded && listing.error !== null && !isGone(listing.error);
   const move = useFileMutation(
     async (parentId: string | null) => {
       const moved = await commands.update(node.id, { parentId });
@@ -132,6 +134,44 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
     },
     { waitForLists: false },
   );
+  const shown = useShown();
+  /** Wohin der Eintrag vielleicht schon verschoben ist. */
+  const [unsure, setUnsure] = useState<readonly (string | null)[]>([]);
+  const moveTo = (parentId: string | null, place: string) => {
+    move.mutateAsync([parentId]).then(
+      () => {
+        const text = m.move_dialog_moved({ name: node.name, place });
+        table.announce({ look: "shown", text });
+        if (shown.current) onClose();
+      },
+      (error) => {
+        // Sonst zeigt ihn der Dialog (`move.isError`). Mit der Zeile ginge er, und nach „Abbrechen“ ist er schon zu.
+        // Ging nur die Antwort verloren, geht die Zeile vielleicht mit der neuen Liste: Dann steht es an beiden Stellen.
+        const isOpen = shown.current;
+        if (wasLost(error)) setUnsure([...unsure, parentId]);
+        else if (isApiFailure(error)) {
+          // Die Absage gilt auch für die Versuche davor in denselben Ordner. Die in andere können gewirkt haben, und ohne
+          // Netz ging dieser nicht hinaus: Dann bleibt es offen.
+          const open = unsure.filter((into) => into !== parentId);
+          setUnsure(open);
+          if (open.length === 0) table.refused(node.id);
+        }
+        if (!isGone(error) && !wasLost(error) && isOpen) return;
+        if (wasLost(error) && table.list === "folder") table.leaving(node.id);
+        reportFailure(table, node, m.node_actions_move_failed, m.node_actions_move_unsure)(error);
+        if (isGone(error) && isOpen) onClose();
+      },
+    );
+  };
+  const isUnsure = wasLost(move.error) || (unsure.length > 0 && !isApiFailure(move.error));
+  return { move, moveTo, isUnsure };
+};
+
+const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }) => {
+  const { move, moveTo, isUnsure } = useMove(node, onClose);
+  const { folderId, listing, here, above, into, go } = useFolderWalk(node.parentId);
+  const unloaded = !listing.data && (listing.isError || listing.fetchStatus === "paused");
+  const canRetry = unloaded && listing.error !== null && !isGone(listing.error);
   // Aus dem Cache kann der Ordner noch heißen wie vor dem Umbenennen: einmal neu laden, dann gilt der Name.
   // Nach einem Fehler laden die Listen auch neu; das sperrt den Knopf nicht, sonst verlöre er den Fokus.
   const refreshing = move.isIdle && listing.isFetching && !listing.isFetchedAfterMount;
@@ -149,23 +189,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
   useEffect(() => {
     if (opened > 0) list.current?.focus();
   }, [opened]);
-  const shown = useShown();
-  const moveHere = () => {
-    if (move.isPending || refreshing) return;
-    move.mutateAsync([folderId]).then(
-      () => {
-        const text = m.move_dialog_moved({ name: node.name, place: here ?? "" });
-        table.announce({ look: "shown", text });
-        if (shown.current) onClose();
-      },
-      (error) => {
-        // Sonst zeigt ihn der Dialog (`move.isError`). Mit der Zeile ginge er, und nach „Abbrechen“ ist er schon zu.
-        if (!isGone(error) && shown.current) return;
-        reportFailure(table, node, m.node_actions_move_failed)(error);
-        if (shown.current) onClose();
-      },
-    );
-  };
+  const moveHere = () => moveTo(folderId, here ?? "");
   // A folder cannot go into itself; it is left out of the choices.
   const folders = (listing.data?.children ?? []).filter(
     (child) => child.kind === "folder" && child.id !== node.id,
@@ -212,7 +236,9 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
       </ul>
       {move.isError && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {m.move_dialog_failed({ reason: messageOf(move.error) })}
+          {isUnsure
+            ? m.node_actions_move_unsure({ name: shortName(node.name) })
+            : m.move_dialog_failed({ reason: messageOf(move.error) })}
         </p>
       )}
       <div className="flex justify-end gap-2">
@@ -221,11 +247,10 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         </Button>
         <Button
           variant="primary"
-          className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
+          className={TOUCH_SIZE}
           // Ohne geladenen Ordner stünde sein Name noch nicht fest, der hier und in der Bestätigung steht.
           disabled={!listing.data || folderId === node.parentId}
-          // Nicht `disabled`: Das nähme dem Knopf den Fokus, der nach einem Fehler und beim Neuladen hier bleiben soll.
-          aria-disabled={move.isPending || refreshing || undefined}
+          busy={move.isPending || refreshing}
           onClick={moveHere}
         >
           {m.move_dialog_move_here()}

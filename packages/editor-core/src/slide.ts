@@ -15,11 +15,13 @@ import { beforeOpening } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, SlideEngineApi, SlideEventArgs, SlideWindow } from "./engine-types";
 import { textEvents } from "./events";
+import { skipFontsForMeasuring } from "./fallback-fonts";
 import { holdInput } from "./held-input";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
 import { createSearchCommands, type SearchCommands } from "./search";
 import { restSlideShortcuts } from "./shortcuts";
 import { createDesignCommands, type DesignCommands, readThemes, readTransition } from "./slide-design";
+import { keepCommentsOfMovedSlides } from "./slide-move";
 import { createSlideShow, hideShowElement, SLIDE_SHOW_ELEMENT, type SlideShow } from "./slide-show";
 import { initialSlideState, reduceSlideState, type SlideEvent, type SlideState } from "./slide-state";
 import { skipThumbnailsWithoutRoom } from "./slide-thumbnails";
@@ -118,7 +120,10 @@ const slideBinding: EditorBinding<
     api.SetFontRenderingMode(fontRenderingMode(win.devicePixelRatio));
     api.SetDrawingFreeze(true);
     api.SetThemesPath("../../../../sdkjs/slide/themes/");
-    return beforeOpening(api, () => mergeCommentChanges(win, api));
+    return beforeOpening(api, () => {
+      skipFontsForMeasuring(win);
+      mergeCommentChanges(win, api);
+    });
   },
   initialState: initialSlideState,
   reduce: reduceSlideState,
@@ -231,9 +236,10 @@ const slideBinding: EditorBinding<
   },
   // web-apps presentationeditor/mobile Main.jsx onDocumentContentReady; spell checking as in the
   // text editor (spelling.ts).
-  contentReady: (api, win, { shared, spellCheck, phone }) => {
+  contentReady: (api, win, { shared, spellCheck, phone, onHeld }) => {
     restSlideShortcuts(api, win.Asc);
-    if (shared) holdInput(win, api);
+    if (shared) holdInput(win, api, null, onHeld);
+    keepCommentsOfMovedSlides(api.WordControl.m_oLogicDocument);
     if (api.WordControl.Thumbnails) skipThumbnailsWithoutRoom(api.WordControl.Thumbnails);
     api.SetDrawingFreeze(false);
     smoothTouchScrolling(win, { loop: api.WordControl.paintMessageLoop });
@@ -249,10 +255,9 @@ const slideBinding: EditorBinding<
     api.Resize();
     api.zoomFitToPage();
   },
-  resize: (api) => {
-    api.Resize();
-    api.zoomFitToPage();
-  },
+  // Eine eingepasste Folie passt die Engine dabei selbst wieder ein (slide/Drawing/HtmlPage.js OnResize,
+  // m_nZoomType 2); einen selbst gewählten Zoom behält sie.
+  resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),
   // As slide/api.js `_downloadAs` for a PDF: every slide, not only the selected ones.
   printCommands: (api) => api.WordControl.m_oDrawingDocument.ToRendererPart(true, false),

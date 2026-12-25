@@ -33,7 +33,7 @@ const annaAllowed = async (page: Page, testInfo: TestInfo) => {
   const ben = {
     ...credentialsFor(testInfo),
     name: "Ben Krämer",
-    email: `ben-${testInfo.testId}@example.org`,
+    email: `ben-${testInfo.testId}-${testInfo.retry}@example.org`,
   };
   await signUp(page, ben);
   await page.context().clearCookies();
@@ -51,7 +51,10 @@ const annaAllowed = async (page: Page, testInfo: TestInfo) => {
 
   const callAs = (token: string) => (tool: string, args: Record<string, unknown>) =>
     callTool(page.request, token, tool, { id, ...args });
-  const first = callAs(await writeToken(page.request))("replace_text", { search: "Hallo", replace: "Moin" });
+  const claude = callAs(await writeToken(page.request));
+  // Der Editor kann fertig sein, bevor der Tab beim Server angemeldet ist; dann fragt niemand nach.
+  await expect.poll(async () => (await claude("outline", {})).isError ?? false).toBe(false);
+  const first = claude("replace_text", { search: "Hallo", replace: "Moin" });
   await page.getByRole("button", { name: "Erlauben" }).click();
   expect((await first).isError ?? false).toBe(false);
 

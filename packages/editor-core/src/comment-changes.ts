@@ -33,15 +33,16 @@ const repliesOf = (data: CommentData, fields: Fields) => (read(data, fields.repl
  * wird (comments.ts writeEntry).
  */
 const repliesByKey = (data: CommentData, fields: Fields): Map<string, CommentData> => {
-  const keys = repliesOf(data, fields).map(
-    (reply) =>
-      read(reply, fields.id) || JSON.stringify([read(reply, fields.userId) ?? "", read(reply, fields.text)]),
-  );
+  const seen = new Map<unknown, number>();
   return new Map(
-    repliesOf(data, fields).map((reply, index) => [
-      `${keys[index]} ${keys.slice(0, index).filter((key) => key === keys[index]).length}`,
-      reply,
-    ]),
+    repliesOf(data, fields).map((reply) => {
+      const key =
+        read(reply, fields.id) ||
+        JSON.stringify([read(reply, fields.userId) ?? "", read(reply, fields.text)]);
+      const count = seen.get(key) ?? 0;
+      seen.set(key, count + 1);
+      return [`${key} ${count}`, reply];
+    }),
   );
 };
 
@@ -109,7 +110,7 @@ const withoutLock =
     }
   };
 
-/** word/Editor/Comments.js, slide und pdf: `Lock.Check` merkt das Objekt für die Anfrage vor. */
+/** word/Editor/Comments.js und slide: `Lock.Check` merkt das Objekt für die Anfrage vor. */
 type LockWindow = { AscCommon: { CLock: { prototype: { Check(block: unknown): void } } } };
 
 /** common/HistoryCommon.js `CChangesBaseProperty`; `Load`, für die Änderungen anderer, ruft `Redo`. */
@@ -140,12 +141,16 @@ const mergeChanges = (
   if (!change) return;
   /** Zu einer Änderung von anderen die eigenen am selben Kommentar, die noch nicht gesendet sind. */
   const unsent = new WeakMap<PropertyChange, Step[]>();
+  /** Die eigenen, die gerade zurückgenommen sind. */
+  const undone = new WeakSet<PropertyChange>();
   const merge = change.Merge;
   // Damit fragt die Engine vor dem Einspielen für jede eigene, ob die fremde daneben gilt; am selben Kommentar
   // behielte sie nur die eigene (common/CollaborativeEditingBase.js private_AddOverallChange). In der
   // Präsentation steht die Klasse auch für andere Arten von Änderungen. Ohne `New` ist es im PDF ein Löschen: Das
-  // fremde gilt, nach dem eigenen gilt keine fremde Änderung mehr.
+  // fremde gilt, nach dem eigenen gilt keine fremde Änderung mehr. Zu zweit nennt die Engine auch die
+  // zurückgenommenen (private_CollectOwnChanges); als ungesendet gezählt, kämen sie hier wieder.
   change.Merge = function (own) {
+    if (undone.has(own)) return true;
     const isSame = this.Type === type && own.Type === type && this.Class === own.Class;
     if (!isSame || !this.Old || !own.Old || !own.New) return merge.call(this, own);
     unsent.set(this, [...(unsent.get(this) ?? []), { from: own.Old, to: own.New }]);
@@ -157,6 +162,8 @@ const mergeChanges = (
   ] as const) {
     const run = change[method];
     change[method] = function () {
+      if (method === "Undo") undone.add(this);
+      else undone.delete(this);
       const [before, after] = [this[from], this[to]];
       if (this.Type !== type || !before || !after) return run.call(this);
       const current = currentOf(this.Class);
@@ -196,14 +203,17 @@ type AnsweredAnnotation = {
   GetReplies(): { Id: string }[];
 };
 
-export type PdfCommentWindow = LockWindow & {
+export type PdfCommentWindow = {
   AscDFH: ChangesFactory & { historyitem_Pdf_Annot_Comment_Data: number };
   AscCommon: { CCommentData: new () => { Read_FromAscCommentData(data: object): void } };
 };
 
-/** PDF: Der Stand ergibt sich aus der Anmerkung und ihren Antworten (pdf/src/history/annotsChanges.js). */
-export const mergePdfCommentChanges = ({ AscDFH, AscCommon }: PdfCommentWindow, api: ChangeApi): void => {
-  changeWithoutLock(api, AscCommon.CLock.prototype, "Check", () => {});
+/**
+ * PDF: Der Stand ergibt sich aus der Anmerkung und ihren Antworten (pdf/src/history/annotsChanges.js). Nach der
+ * Sperre fragt die Engine hier nicht: Sie sucht die Anmerkung zu jedem Zeichen der Kennung und findet keine
+ * (pdf/api.js asc_changeComment, pdf/src/document.js Document_Is_SelectionLocked).
+ */
+export const mergePdfCommentChanges = ({ AscDFH, AscCommon }: PdfCommentWindow): void => {
   mergeChanges(
     AscDFH,
     AscDFH.historyitem_Pdf_Annot_Comment_Data,
@@ -217,8 +227,11 @@ export const mergePdfCommentChanges = ({ AscDFH, AscCommon }: PdfCommentWindow, 
     (annotation, data) => {
       // Eine Antwort für ganz vorn hängt die Engine hinten an (pdf/src/annotations/base.js AddReplyByCommentData).
       // Am Textfeld ist die erste der Kommentar selbst; er steht nicht in der Liste und bleibt vorn.
-      const ids = repliesOf(data, DOCUMENT_FIELDS).map((reply) => read(reply, DOCUMENT_FIELDS.id));
-      (annotation as AnsweredAnnotation).GetReplies().sort((a, b) => ids.indexOf(a.Id) - ids.indexOf(b.Id));
+      const places = new Map(
+        repliesOf(data, DOCUMENT_FIELDS).map((reply, index) => [read(reply, DOCUMENT_FIELDS.id), index]),
+      );
+      const placeOf = ({ Id }: { Id: string }) => places.get(Id) ?? -1;
+      (annotation as AnsweredAnnotation).GetReplies().sort((a, b) => placeOf(a) - placeOf(b));
     },
   );
 };

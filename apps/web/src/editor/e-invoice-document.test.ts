@@ -33,7 +33,7 @@ describe("an invoice read from a .docx", () => {
     const code = (value: string) => `<w:instrText>${value}</w:instrText>`;
     const format = `${code(' =2*25 \\# "#.##0,00 €;')}<w:noBreakHyphen/>${code('#.##0,00 €" ')}`;
     const field = `${char("begin")}${format}${char("separate")}<w:t>50,00 €</w:t>${char("end")}`;
-    expect((await draftWithPrice(field)).lines[0]?.unitPrice).toBe(5000);
+    expect((await draftWithPrice(field)).lines[0]?.unitPrice).toBe(50_000_000);
   });
 
   it.each([
@@ -45,6 +45,6 @@ describe("an invoice read from a .docx", () => {
     const inner = `${char("begin")}${code("MERGEFIELD Betrag")}${char("separate")}${value}${char("end")}`;
     const formula = `${char("begin")}${code("=")}${inner}${code(`* ${factor}`)}`;
     const field = `${formula}${char("separate")}${result}${char("end")}`;
-    expect((await draftWithPrice(field)).lines[0]?.unitPrice).toBe(-5000);
+    expect((await draftWithPrice(field)).lines[0]?.unitPrice).toBe(-50_000_000);
   });
 });

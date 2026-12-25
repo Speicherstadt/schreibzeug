@@ -71,6 +71,19 @@ describe("mergeCommentChanges", () => {
     expect(textsOf(comment.Data)).toEqual(["Von Ben"]);
   });
 
+  // Wie viele Antworten eine Änderung bringt, bestimmt, wer sie schickt. Verglich man jede mit allen davor, stand
+  // die Seite der anderen hier viele Sekunden; die Grenze liegt weit weg von beiden Zeiten.
+  it("takes in a comment with very many answers without freezing the page", () => {
+    const { Change } = setup();
+    const answers = Array.from({ length: 40_000 }, (_, index) => ({ user: "ben", text: `Antwort ${index}` }));
+    const comment = { Data: question(answers) };
+    const change = new Change(COMMENT, comment, question(answers), question([...answers, ANNA]));
+    const start = performance.now();
+    change.Redo();
+    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(comment.Data.m_aReplies).toHaveLength(40_001);
+  });
+
   // Anna hat schon gesendet, Ben noch nicht: Am Relay steht Annas Antwort vor Bens.
   it("puts an answer in the order of the relay, not of the clocks", () => {
     const { Change } = setup();
@@ -194,16 +207,13 @@ describe("mergePdfCommentChanges", () => {
   };
   const setupPdf = () => {
     const Change = createChange();
-    mergePdfCommentChanges(
-      {
-        AscCommon: { ...lockWindow(), CCommentData },
-        AscDFH: {
-          historyitem_Pdf_Annot_Comment_Data: PDF_COMMENT,
-          changesFactory: { [PDF_COMMENT]: Change },
-        },
-      } as never,
-      changeApi(),
-    );
+    mergePdfCommentChanges({
+      AscCommon: { CCommentData },
+      AscDFH: {
+        historyitem_Pdf_Annot_Comment_Data: PDF_COMMENT,
+        changesFactory: { [PDF_COMMENT]: Change },
+      },
+    } as never);
     return Change;
   };
 
@@ -215,6 +225,21 @@ describe("mergePdfCommentChanges", () => {
     foreign.Redo();
     expect(textsOf(annotation.Data)).toEqual(["Von Anna", "Von Ben"]);
     expect(annotation.GetReplies().map(({ Id }) => Id)).toEqual(["frage", "a", "b"]);
+  });
+
+  it("puts very many answers in order without freezing the page", () => {
+    const Change = setupPdf();
+    const answers = Array.from({ length: 40_000 }, (_, index) => ({
+      user: "ben",
+      text: "x",
+      id: `b${index}`,
+    }));
+    const ids = answers.map(({ id }) => id);
+    const annotation = annotationWith(["a", ...ids], question([ANNA, ...answers]));
+    const start = performance.now();
+    new Change(PDF_COMMENT, annotation, question(answers), question([...answers, ANNA])).Redo();
+    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(annotation.GetReplies().slice(0, 2)).toEqual([{ Id: "a" }, { Id: "b0" }]);
   });
 
   it("does not bring back a comment that is gone", () => {
