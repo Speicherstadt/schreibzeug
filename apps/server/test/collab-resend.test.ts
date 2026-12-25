@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { HubUser } from "../src/collab/hub";
 import { RESTORE_CODE } from "../src/collab/session";
-import { ANNA, BEN, change, type Journaled, last, startJournaled } from "./journal-harness";
+import { ANNA, BEN, change, type Journaled, last, NOW, startJournaled } from "./journal-harness";
 
 type Joined = Awaited<ReturnType<Journaled["join"]>>;
 
@@ -288,5 +288,72 @@ describe("an engine that was alone and comes back to someone else", () => {
       const again = await breakAndReturn(server, file, ANNA, back.id);
       save(server, again.id, 2, { ...next, ...AGAIN });
       expect(texts(server, file)).toEqual(["a", "ben", "a 2"]);
+    }));
+});
+
+/*
+ * Wer zurückkommt, während andere bearbeiten, muss umstellen (joining.ts). Eine Engine, der die Antwort auf
+ * ihr Speichern fehlt, tut das erst nach dieser Antwort (sdkjs common/apiBase.js _unlockDocument, `canSave`):
+ * Was sie noch einmal sendet, kommt also vorher an.
+ */
+describe("changes sent again before the engine has switched to editing together", () => {
+  /** Zurück nach dem Abriss, ohne schon umzustellen (`comeBack` stellt sofort um). */
+  const returnUnswitched = async (server: Journaled, file: string, user: HubUser, sessionId: string) => {
+    server.hub.close(sessionId);
+    const back = await server.open(file, user);
+    const auth = { type: "auth", user: { id: user.id }, sessionId, lastOtherSaveTime: NOW };
+    server.hub.message(back.id, auth);
+    return back;
+  };
+  const switchNow = (server: Journaled, id: string, deleteIndex: number | null) =>
+    server.hub.message(id, { type: "unLockDocument", isSave: false, unlock: true, deleteIndex });
+
+  it("are acknowledged when someone else has saved since, and that follows when it switches", () =>
+    inSession(async (server, file) => {
+      const anna = await server.join(file, ANNA);
+      const ben = await server.join(file, BEN);
+      save(server, anna.id, 0, change(["anna"]));
+      const back = await returnUnswitched(server, file, ANNA, anna.id);
+      save(server, ben.id, 1, change(["ben"]));
+      save(server, back.id, 0, { ...change(["anna"]), ...AGAIN });
+      expect(last(back.messages, "drop")).toBeUndefined();
+      // Bens Änderung hat sie noch nicht: Zählte sie sie mit, gälte ihre Kopie als eine, die sie hält.
+      expect(last(back.messages, "unSaveLock")).toMatchObject({ index: -1, syncChangesIndex: 1 });
+      switchNow(server, back.id, null);
+      expect(last(back.messages, "saveChanges")).toMatchObject({
+        changes: [{ change: '"ben"' }],
+        syncChangesIndex: 2,
+      });
+      expect(texts(server, file)).toEqual(["anna", "ben"]);
+    }));
+
+  it("are acknowledged when the engine was alone and someone has joined since", () =>
+    inSession(async (server, file) => {
+      const anna = await server.join(file, ANNA);
+      save(server, anna.id, 0, change(["a1"]));
+      // Allein nennt jedes weitere Speichern, wo es anfängt (word/Editor/CollaborativeEditing.js Send_Changes).
+      const second = { ...change(["a2"]), deleteIndex: 1 };
+      save(server, anna.id, 1, second);
+      server.hub.close(anna.id);
+      const ben = await server.join(file, BEN);
+      const back = await returnUnswitched(server, file, ANNA, anna.id);
+      save(server, ben.id, 2, change(["ben"]));
+      save(server, back.id, 1, { ...second, ...AGAIN });
+      expect(last(back.messages, "drop")).toBeUndefined();
+      expect(last(back.messages, "unSaveLock")).toBeDefined();
+      switchNow(server, back.id, 2);
+      expect(last(back.messages, "saveChanges")).toMatchObject({ changes: [{ change: '"ben"' }] });
+      expect(texts(server, file)).toEqual(["a1", "a2", "ben"]);
+    }));
+
+  it("are refused when they never arrived and someone else has saved since", () =>
+    inSession(async (server, file) => {
+      const anna = await server.join(file, ANNA);
+      const ben = await server.join(file, BEN);
+      const back = await returnUnswitched(server, file, ANNA, anna.id);
+      save(server, ben.id, 0, change(["ben"]));
+      save(server, back.id, 0, { ...change(["anna"]), ...AGAIN });
+      expect(last(back.messages, "drop")).toBeDefined();
+      expect(texts(server, file)).toEqual(["ben"]);
     }));
 });
