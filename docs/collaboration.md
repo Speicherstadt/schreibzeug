@@ -254,6 +254,9 @@ what is typed then:
   (`common/CollaborativeEditingBase.js` `Apply_Changes`; `common/text_input2.js` `onKeyDown`). That is a
   few milliseconds, but the first time it loads four font files of 18 MB in total, and again whenever
   someone picks a font not loaded yet.
+- **While it loads a font for a character typed**, such as the first „ or € in a text document or the first
+  日 in a presentation (`common/text_input2.js` `checkTextInput`). That happens to one person alone, too: every text
+  document and presentation is edited in a session.
 - **While it waits for a lock from the relay**, for example after Enter or “Bold”
   (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`): it holds its global lock until the answer,
   even if others' changes arrive in between.
@@ -263,6 +266,13 @@ what is typed then:
 
 In a presentation, letters and Backspace get through in the last two cases
 (`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not.
+
+A font that fails to load three times would block the engine for good: it reports `LoadingFontError` and goes on
+waiting. `packages/editor-core/src/engine-errors.ts` gives the font up until the file is opened again and lets
+the engine draw with Liberation Sans, its Arial, instead. A character missing there too shows as a box, and in a
+PDF made meanwhile it can be missing. The document keeps the text and the font's name. A file that needs a font to
+open still does not open while that font is missing. A request that never gets an answer does not count as failed:
+the input goes on waiting for it.
 
 `packages/editor-core/src/held-input.ts` holds the input back at the engine's hidden input and hands it
 over afterwards in the same order: keys as keys, text as text. The browser still decides which text a key

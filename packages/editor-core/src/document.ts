@@ -570,6 +570,9 @@ const savedMarks = (
   },
 });
 
+/** Ob das Dokument offen ist, also weder noch lädt noch beim Öffnen gescheitert ist. */
+const isOpen = (store: Pick<Store<CoreState>, "get">) => () => store.get().status === "ready";
+
 /**
  * Opens an Office file in the engine of an already mounted frame. The engine of this build reads
  * only its binary format — its OOXML readers are not part of Euro-Office — so the file is converted
@@ -693,7 +696,7 @@ export const openDocument = <
         });
       });
       const endInput = () => binding.endInput?.(api);
-      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput));
+      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput, isOpen(store), win));
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document
