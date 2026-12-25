@@ -5,7 +5,7 @@
  */
 import type { SessionSave } from "@schreibzeug/files-api";
 import type { Ended, Journal, Loaded } from "./journal";
-import { createSession, hasUnsavedChanges, type Session } from "./session";
+import { asHeld, createSession, hasUnsavedChanges, type Session } from "./session";
 
 /** How many session ids of an ended session stay valid for a restore: the latest connections. */
 const ENDED_IDS_KEPT = 50;
@@ -152,8 +152,9 @@ export const isOld = (
 ): boolean => {
   if (!open) return last?.baseVersion === save.baseVersion;
   if (open.baseVersion !== save.baseVersion) return true;
-  if (!joinedSince(open, save.member) || isLeftBehind(open, save)) return true;
+  const held = asHeld(open, save);
+  if (!joinedSince(open, save.member) || isLeftBehind(open, held)) return true;
   if (hasUnsavedChanges(open)) return false;
   const edited = open.participants.some(({ view }) => !view);
-  return awaiting || (!edited && save.index < open.changes.length);
+  return awaiting || (!edited && held.index < open.changes.length);
 };
