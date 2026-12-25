@@ -38,6 +38,8 @@ const fakeApi = (reader = false) => {
           Controller: { GetCalculatedTextPr: () => null },
           GetAllParagraphs: () => [],
           GetAllTables: () => [],
+          IsTextSelectionUse: () => false,
+          MoveCursorRight: () => {},
           Get_MailMergedDocument: () => null,
           FieldsManager: { GetAllFieldsByType: () => [] },
           SearchEngine: { Replace: () => true },

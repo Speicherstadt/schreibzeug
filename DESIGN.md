@@ -87,12 +87,13 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Schrift. Ein rohes `<input>` nur für Checkbox, Radio, Datei und den Dateinamen im Editor (geprüft in
   `apps/web/theme.test.ts`). Suche und „Gehe zu Zeile“ in Notizen und Textdateien (CodeMirror) bilden das in
   `editor/text-view.css` nach.
+  Zellbezug und Formelleiste der Tabelle stehen in der Rahmenseite der Engine; ihr Ring liegt innen.
 - **`Dialog` (`ui/dialog.tsx`):** natives `<dialog>` mit `showModal()` (Fokusfalle, `Escape`, Backdrop vom Browser);
   Breiten `normal` (`26rem`), `wide` (`32rem`, z. B. Teilen) und `large` (`56rem`, z. B. E-Rechnung mit Tabelle).
   Er hängt am `body`, damit er offen und bedienbar bleibt, wenn sich die Zeile dahinter verschiebt; solange er offen
   ist, nimmt die Dateiliste keine abgelegten Dateien an.
-  Beim Schließen geht der Fokus ins Dokument, mit der Tastatur geöffnet zurück auf den Knopf (`ui/return-focus.tsx`);
-  das gilt auch für die Suchleiste.
+  Beim Schließen geht der Fokus ins Dokument, von einem Knopf mit der Tastatur geöffnet zurück auf ihn
+  (`ui/return-focus.tsx`); das gilt auch für die Suchleiste.
   `locked` sperrt das Schließen, solange etwas unterwegs ist, das sich nicht zurückholen lässt und dessen Fehlschlag
   Eingaben kosten würde (die gezeichnete Unterschrift), höchstens 30 Sekunden; dann sagt der Dialog, woran man ist,
   und gibt frei. In hohen Dialogen, die auf einen Server warten, stehen Knöpfe und Fehlermeldung zusammen in einer
@@ -108,8 +109,11 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
-  einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit der
-  Maus bedient geht der Fokus nach Menü und Werkzeugleiste ins Dokument, nach dem Kontextmenü immer.
+  einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit
+  der Maus bedient geht der Fokus nach Menü, Werkzeugleiste, Kopfzeile, Blattleiste, Kommentaren und Serienbriefleiste
+  ins Dokument. Nach einer Wahl im Kontextmenü oder in der Menüleiste geht er immer dorthin, auch mit der Tastatur;
+  Escape bleibt in der Menüleiste auf dem Titel. Öffnet ein Eintrag etwas, bleibt der Fokus dort. Auf Touch-Geräten
+  geht er nur nach Escape ins Dokument, sonst ginge die Bildschirmtastatur auf; ein angetippter Knopf behält ihn.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
   Eintrag kopiert, verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht ist;
