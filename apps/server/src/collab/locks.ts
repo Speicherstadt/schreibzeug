@@ -5,6 +5,8 @@
  * engine sees the answers it expects.
  */
 
+import { MAX_LOCK_BYTES } from "./limits";
+
 export type Lock = { time: number; user: string; block: unknown };
 export type Locks = Record<string, Lock>;
 
@@ -149,10 +151,14 @@ const checkFor = (editorType: number): Check => {
 const locksOfOthers = (locks: Locks, user: string): Lock[] =>
   Object.values(locks).filter((lock) => lock.user !== user);
 
-const grant = (locks: Locks, blocks: unknown[], user: string, now: number): Locks => ({
-  ...Object.fromEntries(blocks.map((block) => [lockKey(block), { time: now, user, block }])),
-  ...locks,
-});
+/** Null, wenn die Sitzung damit zu viel hielte (limits.ts MAX_LOCK_BYTES). */
+const grant = (locks: Locks, blocks: unknown[], user: string, now: number): Locks | null => {
+  const granted = {
+    ...Object.fromEntries(blocks.map((block) => [lockKey(block), { time: now, user, block }])),
+    ...locks,
+  };
+  return JSON.stringify(granted).length <= MAX_LOCK_BYTES ? granted : null;
+};
 
 /**
  * Wie getLock von DocsCoServer: Die Regel des Editors entscheidet, ob es alle Blöcke gibt oder keinen
