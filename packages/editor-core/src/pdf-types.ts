@@ -145,11 +145,9 @@ export interface PdfDocument {
     IsInForm(): boolean;
     GetType(): number;
     /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
-    SetNeedCommit(value: boolean): void;
     IsNeedCommit(): boolean;
-    /** Was im Feld steht (ein Knopf hat das nicht), und der Wert, den es im Formular hat. */
-    GetValue?(): string | string[] | undefined;
-    GetParentValue(): string | string[] | undefined;
+    /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
+    UndoNotAppliedChanges(): void;
   } | null;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur

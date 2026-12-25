@@ -54,9 +54,9 @@ click selects the field to move it.
 While a form's text field or combo box or a text box is open for typing, the engine writes into a history of
 its own that the others do not get (`pdf/src/document.js` `SetLocalHistory`). `editor-core` therefore
 changes and removes comments in the document's history, and “undo” goes on there once nothing typed into
-the field is left; when several people edit, it closes a form field for that, unless someone else has
-written into the same field meanwhile. What others change meanwhile stays out of
-the field's history, so “undo” does not take it back (`src/pdf-history.ts`).
+the field is left; when several people edit, it closes a form field for that. What others change
+meanwhile, also in the open field, stays out of the field's history, so “undo” does not take it back
+(`src/pdf-history.ts`).
 
 ## Signing { #signing }
 

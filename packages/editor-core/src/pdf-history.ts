@@ -32,21 +32,6 @@ export const commentsOfDocument = (win: PdfWindow, api: PdfEngineApi): CommentAp
   };
 };
 
-/** Ein Wert so, wie die Engine ihn aus dem Feld liest (word/Editor/Paragraph.js GetText). */
-const asRead = (value: string | string[]) =>
-  typeof value === "string" ? value.replaceAll("\n", "\r").replaceAll("\t", " ") : value;
-
-/**
- * Ob im offenen Formularfeld etwas steht, das nicht sein Wert ist, obwohl nichts Getipptes mehr
- * zurückzunehmen ist: Die andere Person hat inzwischen in dasselbe Feld geschrieben. Ein Kombifeld nennt
- * seinen Wert nicht immer (pdf/src/forms/combobox.js GetValue).
- */
-const showsAnotherValue = (form: NonNullable<PdfDocument["activeForm"]>): boolean => {
-  if (!form.IsNeedCommit()) return false;
-  const shown = form.GetValue?.();
-  return shown !== undefined && shown !== asRead(form.GetParentValue() ?? "");
-};
-
 /**
  * „Rückgängig“ zu zweit, während ein Feld offen ist: erst das Getippte, dann die Schritte davor. Was
  * schon gesendet ist, steht nicht mehr im Verlauf des Dokuments, und die gesendeten Schritte nimmt die
@@ -56,8 +41,8 @@ const showsAnotherValue = (form: NonNullable<PdfDocument["activeForm"]>): boolea
  * Ein Formularfeld wird dafür geschlossen: Nimmt die Engine den Wert eines offenen Felds zurück, steht der
  * Cursor hinter dem Text, und der Fehler danach sperrt den Editor. Offen sein kann es auch, wenn sie schon
  * in den Verlauf des Dokuments schreibt; nach dem „Rückgängig“ einer Notiz lässt sie es offen. Übernommen
- * wird nichts, denn vom Getippten ist nichts übrig; steht doch etwas anderes darin, bleibt es offen, und
- * das Verlassen übernimmt es. Ein Textfeld bleibt offen; es zu verlassen wäre selbst ein Schritt, und bis
+ * wird nichts, denn vom Getippten ist nichts übrig: Das Feld zeigt wieder seinen Wert, wie nach Escape
+ * (EscapeForm), auch einen, den jemand anderes inzwischen hineingeschrieben hat. Ein Textfeld bleibt offen; es zu verlassen wäre selbst ein Schritt, und bis
  * das Relay antwortet, ginge das „Rückgängig“ verloren.
  *
  * Lehnt das Relay das Löschen eines Kommentars ab, nimmt die Engine ihren letzten Schritt zurück
@@ -69,15 +54,14 @@ export const undoBehindField = (win: PdfWindow, doc: PdfDocument): void => {
   const undoRefused = doc.Document_Undo;
   /** Die Bedingungen von DoUndo für den Weg zu zweit, nur dass ein Feld offen sein kann. */
   const onlySentStepsLeft = () => {
-    const { CollaborativeEditing: together, History, LocalHistory, activeForm } = doc;
+    const { CollaborativeEditing: together, History, LocalHistory } = doc;
     if (LocalHistory.Can_Undo() || History.Can_Undo()) return false;
-    if (activeForm && showsAnotherValue(activeForm)) return false;
     return !together.Get_GlobalLock() && !together.Is_SingleUser() && together.CanUndo();
   };
   doc.DoUndo = () => {
     if (onlySentStepsLeft()) {
       if (doc.activeForm) {
-        doc.activeForm.SetNeedCommit(false);
+        if (doc.activeForm.IsNeedCommit()) doc.activeForm.UndoNotAppliedChanges();
         doc.BlurActiveObject();
       } else doc.SetGlobalHistory();
     }
