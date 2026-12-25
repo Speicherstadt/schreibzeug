@@ -1,4 +1,5 @@
-import type { PdfAnswer, PdfAnsweredKind, PdfWindow } from "./pdf-types";
+import type { PdfAnswer, PdfAnsweredKind } from "./pdf-note-types";
+import type { PdfWindow } from "./pdf-types";
 
 /**
  * Lässt die Engine eine offene Notiz auch als offen melden. Sie antwortet dafür mit undefined statt

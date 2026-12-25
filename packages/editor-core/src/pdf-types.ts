@@ -10,6 +10,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
+import type { PdfAnnotationInfo, PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
 
 /**
  * The part of the PDF editor's API that Schreibzeug uses, typed by hand like engine-types.ts. The
@@ -63,74 +64,6 @@ export interface PdfAnnotation {
   SetBorderColor(rgb: number[]): void;
   /** Ink only: the strokes as flat [x, y, x, y, …] in page points from the top left. */
   SetInkPoints(paths: number[][]): void;
-}
-
-/** Eine Anmerkung, wie sie in der Datei steht (drawingfile.wasm `getAnnotationsInfo`; pdf-replies.ts). */
-export interface PdfAnnotationInfo {
-  /** `ANNOTATIONS_TYPES` */
-  type: number;
-  /** `i` ist die Nummer der Anmerkung in der Datei. */
-  AP: { i: number };
-  /** Die Nummer der Anmerkung, auf die sie sich bezieht (`IRT`). */
-  RefTo?: number | undefined;
-  /** `TEXT_ANNOT_STATE_MODEL` */
-  StateModel?: number;
-  /** Was die Engine beim Speichern zu ihren eigenen Anmerkungen ablegt (`OMetadata`), als JSON. */
-  meta?: string | undefined;
-}
-
-/** Millisekunden seit 1970, auch als Text, oder ein Datum, wie es in der Datei steht („D:2026…“). */
-export type PdfNoteTime = string | number | undefined;
-
-/** pdf/src/annotations/text.js, base.js: die Datumsangaben einer Notiz oder Antwort. */
-export interface PdfNote {
-  SetCreationDate(time: PdfNoteTime): void;
-  SetModDate(time: PdfNoteTime): void;
-  /** Mit `true` so, wie es in die Datei kommt. */
-  GetModDate(forFile?: boolean): string | undefined;
-}
-
-/** pdf/src/annotations/text.js: eine Notiz oder Antwort (pdf-notes.ts). */
-export interface PdfAnswer extends PdfNote {
-  /** Woran die Engine sie erkennt (pdf/src/annotations/base.js GetId). */
-  Id: string;
-  GetAscCommentData(): EngineCommentData | undefined;
-  /** `TEXT_ANNOT_STATE`, undefined ohne Stand. */
-  GetState(): number | undefined;
-  SetState(state: number): void;
-  /** Ihr Platz auf der Seite: x1, y1, x2, y2 (pdf/src/annotations/base.js). */
-  SetRect(rect: number[]): void;
-}
-
-/** word/Editor/Comments.js `CCommentData`: ein Eintrag, wie die Engine ihn überträgt; `m_sUserData` ist die Kennung. */
-export interface PdfCommentData {
-  m_sUserData?: string;
-  SetUserData(id: string): void;
-}
-
-/** pdf/src/annotations: die Klassen mit eigenen Methoden für Kommentare; Markierungen erben von Base. */
-export type PdfAnsweredKind =
-  | "Base"
-  | "FreeText"
-  | "Line"
-  | "Square"
-  | "Circle"
-  | "Ink"
-  | "Polygon"
-  | "PolyLine"
-  | "Stamp";
-
-/** pdf/src/annotations/base.js: eine Anmerkung mit ihren Antworten (pdf-notes.ts, pdf-replies.ts). */
-export interface PdfAnswered {
-  GetContents(): string | null | undefined;
-  SetContents(text: string): void;
-  GetReplies(): PdfAnswer[];
-  /** Ob ihr Text der Kommentar ist; bei Textfeld und beschrifteter Linie ist es die erste Antwort, ihr Text steht auf der Seite. */
-  IsUseContentAsComment(): boolean;
-  /** Legt aus den Kommentardaten eine Antwort an, an dieser Stelle unter den Antworten im Kommentar. */
-  AddReplyByCommentData(data: PdfCommentData, index?: number): void;
-  /** Ihr Kommentar mit allen Antworten, undefined ohne einen. */
-  GetAscCommentData(): EngineCommentData | undefined;
 }
 
 /** pdf/src/viewer.js `CHtmlPage`, as far as placing a stamp reads it. */
