@@ -680,9 +680,11 @@ the engine gets `drop`, as with a full log, and keeps its copy to download; the 
 On start, the hub loads the sessions that were open, as if everyone had left at that moment, and
 each waits up to an hour for its editors (`IDLE_SESSION_MS`), also one whose log a saved version
 holds: if it ended at once, the next one would start at the newer version, and the open editors
-would have to reopen the document. Only one with everything saved whose starting version has been
-[thinned out](files.md#versions) ends at once: whoever opens the file would load that version and get
-a 404 for as long as the session waits. The hour starts anew with every restart.
+would have to reopen the document. Only one with everything saved whose starting version is gone ends
+at once: whoever opens the file would load that version and get a 404 for as long as the session
+waits. The server keeps the starting version of an open session when it
+[thins out](files.md#versions), but earlier releases did not, and it does not know of a session left
+out by the memory budget below. The hour starts anew with every restart.
 
 Until someone who may edit is in the session, it does not end when a viewer leaves, and once a saved
 version holds its log, a save from it gets 409: the copy may lack a change, or hold text that was never

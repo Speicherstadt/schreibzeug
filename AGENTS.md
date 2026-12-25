@@ -70,6 +70,8 @@ Mitziehen, was die Änderung berührt, im selben Pull Request, und nur das:
 - die Tests (Unit, Integration, Engine, E2E, Zusammenarbeit, Formattreue); ein Bugfix beginnt mit einem
   fehlschlagenden Test;
 - die Seiten in `docs/`, die es beschreiben (Englisch, eine `x.md` je Seite);
+- `CHANGELOG.md` (Englisch): Eine Änderung, die Nutzer oder Betreiber sehen, und jede Migration bekommen einen
+  Eintrag unter `## Unreleased`;
 - das README (nur Englisch), wenn eine Funktion, die Nutzer sehen, dazukommt, sich ändert oder wegfällt;
 - nach einer Änderung am Aussehen die Screenshots: Sie laufen nach dem nächsten Release von selbst; wer sie
   früher braucht: **Actions → Update screenshots → Run workflow**, dann die neuen Bilder ansehen.
