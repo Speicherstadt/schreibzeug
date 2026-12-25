@@ -112,7 +112,7 @@ test("an embedded object that cannot be read is not saved empty", async ({ page 
     buffer: Buffer.from(docx),
   });
   await openDocument(page, "objekt.docx", errors);
-  // x2t puts the object into "media/" beside the images; from now on the browser cannot read it.
+  // x2t legt das Objekt neben die Bilder in "media/"; ab jetzt kann der Browser es nicht mehr lesen.
   const revoked = await page.getByTestId("engine-frame").evaluate((frame: HTMLIFrameElement) => {
     const win = frame.contentWindow as unknown as {
       URL: typeof URL;
@@ -131,4 +131,28 @@ test("an embedded object that cannot be read is not saved empty", async ({ page 
   await expect(status).toHaveText(/^(Gespeichert$|Nicht gespeichert: )/);
   expect(embeddedObject(await storedDocx(page, openFileId(page)))).toEqual(object);
   await expect(status).toHaveText(/^Nicht gespeichert: /);
+});
+
+test("a picture in a spreadsheet is still there after saving twice and leaving at once", async ({
+  page,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
+  await openDocument(page, "preise.xlsx", errors);
+  const fileId = openFileId(page);
+  const image = solidPng(120, 60, [200, 30, 40]);
+  await insertImageFromMenu(page, image);
+  // Die Engine schickt Änderungen etwa einmal je Sekunde ans Relay; ohne sie dort lehnt der Server das späte Speichern ab.
+  await page.waitForTimeout(1_800);
+  await page.keyboard.press("Control+s");
+  await page.keyboard.press("Control+s");
+  await page.evaluate(() => history.back());
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // So lange braucht ein Speichern, das nach dem Schließen noch liefe.
+  await page.waitForTimeout(3_000);
+  await openDocument(page, "preise.xlsx", errors);
+  await expect(async () => expect(await storedMedia(page, fileId)).toContainEqual(image)).toPass({
+    timeout: 20_000,
+  });
 });
