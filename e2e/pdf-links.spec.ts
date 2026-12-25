@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { devices, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { devices, expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument, PDFName, PDFString } from "pdf-lib";
 import {
   collectErrors,
@@ -13,6 +13,7 @@ import {
   upload,
 } from "./app";
 import { pagePoint } from "./pdf-page";
+import { test } from "./test";
 
 /** Links und Knöpfe mit Aktionen im PDF (#469). */
 
@@ -190,7 +191,6 @@ test("a button resets the fields that are there, also for others and in the file
   await save(page);
   const stored = await PDFDocument.load(await storedDocx(page, openFileId(page)));
   expect(stored.getForm().getTextField("ort").getText() ?? "").toBe("");
-  await ben.page.context().close();
 });
 
 test("after a click on a link, changes still reach the others", async ({ page, browser }, testInfo) => {
@@ -207,7 +207,6 @@ test("after a click on a link, changes still reach the others", async ({ page, b
       return Asc.editor.getPDFDoc().Viewer.file.pages[0]?.Rotate;
     });
   await expect.poll(turnedForBen).toBe(90);
-  await ben.page.context().close();
 });
 
 test("opens links in an older version as well, which is only shown", async ({ page }, testInfo) => {
