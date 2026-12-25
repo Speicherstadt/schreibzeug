@@ -326,6 +326,8 @@ the copy as it is. If someone types, saves and undoes within that second, the en
 the relay never hears of it, while the newest version still holds the text. So a copy notes where the
 log stood if it was ahead of it (`unsentAt` in `session-progress.ts`); if the engine then has nothing
 to send and the log has not moved, the document counts as changed and is saved again.
+The same holds if the answer to the save is lost: the server may have stored the copy
+(`markMaybeSaved` in `document.ts`).
 
 One case is open: whoever joins in the second between an undo and the engine sending it gets the log
 with the change in it and keeps it in their copy, because the relay does not make them wait
