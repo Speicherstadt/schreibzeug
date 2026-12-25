@@ -71,6 +71,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
   (`editor/engine-failed-notice.tsx`, `role="alert"`, auch am Handy) mit „Kopie herunterladen“ und „Neu laden“; die
   Knöpfe zum Bearbeiten und Speichern fehlen dann. Er nimmt den Fokus nicht, damit Tippen nichts auslöst;
   F6 führt hin. Dialoge zum Bearbeiten gehen zu, ein angefangener Kommentar bleibt zum Kopieren stehen.
+  Die Statuszeile neben dem Namen ist kurz, damit er sichtbar bleibt; warum etwas nicht gespeichert, nicht offen
+  oder beendet ist, steht ganz in einer umbrechenden Zeile unter der Kopfzeile (`SaveNotice`, `role="status"`).
   Nimmt das Dokument nichts an, weil Bilder eines Einfügens noch unterwegs sind, steht nach 0,7 s unter der Menüleiste
   „Bilder werden eingefügt … Tippen geht gleich wieder.“ (`editor/pasting-notice.tsx`, `role="status"`), bis es
   weitergeht. Will jemand dann gehen, sagt die Zeile sofort, dass sich das Dokument danach schließt. Kurze Meldungen

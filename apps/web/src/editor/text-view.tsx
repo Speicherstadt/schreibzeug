@@ -166,7 +166,7 @@ export const TextView = ({
       <EditorHeader
         name={name}
         format={markdown ? "md" : "txt"}
-        document={textStatus(editor !== null, state.modified)}
+        document={textStatus(editor !== null, state.modified || saving.unsure)}
         failure={null}
         saving={saving}
         ready={editor !== null}

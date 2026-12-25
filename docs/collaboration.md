@@ -266,8 +266,8 @@ The channel reconnects on its own, after 0.5, 1 and 2 seconds. If the third try 
 3.5 seconds after the break, it gives up (`maxAttempts` in
 `apps/web/src/editor/use-session-file.ts`), and the page has to be reloaded. While the
 connection is gone, the engine starts its `Disconnect` action and accepts no edits
-(`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Connection
-lost” until the action ends. The engine comes back with its old session ID. The relay
+(`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Reconnecting…”
+until the action ends. The engine comes back with its old session ID. The relay
 restores the session if it issued that ID or the file's previous session,
 which ended with everything saved at the version the new session opens, and the client was there up to
 its last change (a session that started fresh because the previous one waited an hour with
@@ -285,9 +285,9 @@ sends an engine away with `drop`, the engine stays in view mode for good
 that fails, the person can save by hand; once it is stored, nothing more is saved. The relay refuses
 the save with 409 if it knows the copy to be old ([Saving](#saving)): always after a new session at a
 different version, otherwise mostly because it lacks a change of the others. Once nothing is left to
-save, the status line says that the page has to be reloaded and, except on a phone, that editing (for a
-viewer: the connection) has ended; until then, or if the save fails, it shows the
-unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
+save, the status line says that the page has to be reloaded, and the line under the header that editing
+(for a viewer: the connection) has ended; until then the status line shows the unsaved changes, and if
+the save fails, the line under the header says why. After 4004 or a `drop`, the engine signs off with
 `close` and may leave its socket open; the relay sends it no more changes, because its editor would
 count them as part of its copy when it saves (`forOutsider`,
 [Undo after a save](#undo-after-a-save)). That editor also keeps the length of the log its copy holds
@@ -433,7 +433,7 @@ Each editor counts the log from the relay's messages
 (`packages/editor-core/src/session-progress.ts`): `authChanges` carries the whole log,
 `saveChanges` and `unSaveLock` the length of the log after the newest change. The engine's own
 “modified” flag does not help here: in fast co-editing it drops
-as soon as the relay has a change. “Unsaved changes” and the warning before
+as soon as the relay has a change. “Not saved yet” and the warning before
 closing the tab therefore mean: the engine has changes it has not sent, or
 the log is ahead of the saved version.
 
@@ -521,6 +521,8 @@ So a copy notes where the log stood if it was ahead of it (`unsentAt` in `sessio
 engine then has nothing to send and the log has not moved, the document counts as changed and is
 saved again. The same goes if the engine has sent the text meanwhile and then cuts it again: the log is
 back where the copy noted it, only with one more cut.
+Both hold too if the answer to the save is lost: the server may have stored the copy
+(`markMaybeSaved` in `document.ts`).
 
 ## Restarting the server { #restarting-the-server }
 

@@ -19,6 +19,7 @@ import {
   withSvgStandIns,
 } from "@schreibzeug/ooxml";
 import { m } from "../paraglide/messages";
+import { withoutBitmaps } from "./bitmaps";
 
 /**
  * Where the engine is served: a folder named after the prepared engine, which browsers keep for
@@ -64,7 +65,9 @@ const convertToOdt =
 
 /** A converter (x2t in a worker) from the engine the app was built with, for one document. */
 export const newConverter = (): Converter => {
-  const converter = createConverter(() => new Worker(converterPath(ENGINE_PATH)) as unknown as WorkerLike);
+  const converter = withoutBitmaps(
+    createConverter(() => new Worker(converterPath(ENGINE_PATH)) as unknown as WorkerLike),
+  );
   /** Aus der geöffneten Datei; x2t gibt sie nicht heraus, und beim Speichern werden sie gebraucht. */
   const fallbacks: SvgFallbacks = new Map();
   const closed = new AbortController();
