@@ -118,7 +118,15 @@ export const createApp = ({
     .use(requireTrustedOrigin(trustedOrigins))
     .route("/", tokenRoutes(deps))
     .route("/", accountRoutes(accountDeps(deps.db, auth, sockets)))
-    .route("/", filesRoutes({ ...deps, relay: collab?.hub, onAccessChange: sockets.accessChanged }))
+    .route(
+      "/",
+      filesRoutes({
+        ...deps,
+        relay: collab?.hub,
+        baseVersion: (fileId) => collab?.hub.session(fileId)?.baseVersion,
+        onAccessChange: sockets.accessChanged,
+      }),
+    )
     .route("/", trashRoutes({ db: deps.db, onAccessChange: sockets.accessChanged }))
     .route(
       "/",

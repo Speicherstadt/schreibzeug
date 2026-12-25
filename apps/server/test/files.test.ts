@@ -479,6 +479,7 @@ describe("a save from a shared session", () => {
       },
       stored: (...args: [string, number, SessionSave]) => stored.push(args),
       abandon: () => {},
+      session: () => undefined,
     } as unknown as Hub;
     const upgradeWebSocket = (() => () => new Response(null, { status: 426 })) as unknown as UpgradeWebSocket;
     const relayed = await startServer({ collab: { hub, upgradeWebSocket } });
