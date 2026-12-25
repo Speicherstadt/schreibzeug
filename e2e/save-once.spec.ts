@@ -30,8 +30,8 @@ const versionsOf = async (page: Page) =>
   ((await (await page.request.get(`/api/files/${openFileId(page)}/versions`)).json()) as unknown[]).length;
 
 /** Der Text in der neuesten Version: eines Dokuments, sonst einer Tabelle. */
-const storedText = async (page: Page): Promise<string> => {
-  const bytes = await storedDocx(page, openFileId(page));
+const storedText = async (page: Page, fileId = openFileId(page)): Promise<string> => {
+  const bytes = await storedDocx(page, fileId);
   for (const part of ["word/document.xml", "xl/sharedStrings.xml"]) {
     try {
       return partXml(bytes, part);
@@ -184,6 +184,24 @@ const slowRelay = (page: Page) =>
     const server = socket.connectToServer();
     socket.onMessage((message) => void setTimeout(() => server.send(message), 150));
     server.onMessage((message) => void setTimeout(() => socket.send(message), 150));
+  });
+
+for (const [name, open, change, expected] of [
+  ["Text", openWord, (page: Page) => typeText(page, "Neu"), "Neu"],
+  ["Tabelle", openSheet, typeCell, "Miete"],
+] as const)
+  test(`${name}, Strg+S und gleich zurück zum Ordner: Die Änderung ist gespeichert`, async ({
+    page,
+  }, testInfo) => {
+    await slowRelay(page);
+    await openOwnFolder(page, testInfo);
+    await open(page);
+    const fileId = openFileId(page);
+    await change(page);
+    await page.keyboard.press("Control+s");
+    await page.getByRole("button", { name: "Zurück", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Neuer Ordner" })).toBeVisible();
+    await expect.poll(() => storedText(page, fileId)).toContain(expected);
   });
 
 test("Speichern schneidet kein PDF-Feld ab, das inzwischen offen ist", async ({ page }, testInfo) => {
