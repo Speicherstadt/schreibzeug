@@ -67,7 +67,10 @@ export const returnFocusToSheet = (win: CellWindow, api: CellEngineApi, phone: b
  * getippte Text bliebe im Feld stehen (#483). `canEdit` (common/apiBase.js) hängt an zweierlei: am Ansichtsmodus
  * (`asc_setViewMode`, auch nach einem Fehler und nach der endgültigen Trennung) und an den Einschränkungen
  * (`asc_onChangeRestrictions`, während die Verbindung unterbrochen ist).
- * Eine offene Eingabe schreibt weiter, sonst fehlte ihr Text aus der Unterbrechung; gesperrt wird nach ihrem Ende.
+ * Eine offene Eingabe schreibt während einer Unterbrechung weiter, sonst fehlte ihr Text; gesperrt wird nach ihrem
+ * Ende. Im Ansichtsmodus verwirft die Engine sie (cell/view/CellEditorView.js `close`), also ist das Feld gleich
+ * gesperrt. Das gilt auch für die Eingabe, die `follow` beginnt, wenn die Verbindung endgültig endet: Dabei hebt die
+ * Engine erst die Einschränkung auf und stellt gleich danach auf Ansehen um (common/apiBase.js `onDisconnect`).
  */
 export const lockFormulaBarWhileViewing = (win: CellWindow, api: CellEngineApi): void => {
   const bar = win.document.getElementById(FORMULA_INPUT_ID) as HTMLTextAreaElement | null;
@@ -75,7 +78,7 @@ export const lockFormulaBarWhileViewing = (win: CellWindow, api: CellEngineApi):
   const isEditing = () => Boolean((api.wb as CellEngineApi["wb"] | null)?.cellEditor?.isOpened);
   const follow = () => {
     const isFreed = bar.readOnly && api.canEdit();
-    bar.readOnly = !api.canEdit() && !isEditing();
+    bar.readOnly = !api.canEdit() && (api.getViewMode() || !isEditing());
     // Eine Bearbeitung beginnt nur mit dem Ereignis `focus`; stand er schon hier, ginge die nächste Eingabe verloren.
     if (isFreed && win.document.activeElement === bar) {
       bar.blur();

@@ -724,6 +724,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   /** cell/api.js: the regional format (LCID), e.g. 0x0407 for German: decimal comma, ";" between arguments. */
   asc_setLocale(lcid: number): void;
   asc_Resize(): void;
+  /** common/apiBase.js: ob die Engine auf Ansehen steht; eine unterbrochene Verbindung zählt nicht dazu. */
+  getViewMode(): boolean;
   asc_Undo(): void;
   asc_Redo(): void;
   asc_getCellInfo(): EngineCellInfo;

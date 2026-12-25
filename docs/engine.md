@@ -822,7 +822,8 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   the formula, the focus goes back to the formula bar; a reference it does not know stays in the name box.
   While the engine allows no change (`canEdit`: only viewed, failed, or the connection is down), the field is
   `readonly` (`src/cell-focus.ts`): the engine starts no edit then, but typed text would stay in the field as if it
-  had been taken over. An entry already open goes on, so that nothing typed while the connection is down is lost.
+  had been taken over. An entry already open goes on while the connection is down, so that its text is not lost,
+  but not in view mode, where the engine drops it.
 - **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
   focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
   that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula
