@@ -49,6 +49,11 @@ test("the focus on the chosen colour can be seen, whatever the colour", async ({
       const colour = palette.getByRole("button", { name, exact: true });
       await expect(colour).toHaveAttribute("aria-pressed", "true");
       await expectFocusTold(page, colour, `${name}, ${colorScheme}`);
+      // Mit Fokus bleibt der Umriss außen: Gewählt und fokussiert sind zwei Zeichen.
+      await colour.focus();
+      await page.keyboard.press("Shift");
+      await expect(colour).not.toHaveCSS("box-shadow", "none");
+      await expect(colour).toHaveCSS("outline-style", "solid");
       // Außen umrandet ist nur das gewählte Feld, auch wenn der Fokus auf einem anderen steht.
       const other = palette.getByRole("button", { name: "Hellgrün", exact: true });
       await expectFocusTold(page, other, `Hellgrün beside ${name}, ${colorScheme}`);
