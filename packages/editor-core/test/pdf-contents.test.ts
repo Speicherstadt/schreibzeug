@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeContents } from "../src/pdf-contents";
+import { completeContents, keepLines } from "../src/pdf-contents";
 
 type Annotation = {
   _contents: string | undefined;
@@ -57,5 +57,43 @@ describe("completeContents", () => {
     expect(target._contents).toBe("Ort");
     receive(target, undefined);
     expect(target._contents).toBeUndefined();
+  });
+});
+
+describe("keepLines", () => {
+  /** Verlässt ein Textfeld, in dem diese Zeilen stehen, wie die Engine (pdf/src/annotations/freeText.js Blur). */
+  const leave = (contents: string | undefined, lines: string[]) => {
+    const content = {
+      GetSelectedText: (_clear: boolean, { ParaSeparator }: { ParaSeparator: string }) =>
+        lines.map((line) => line + ParaSeparator).join(""),
+    };
+    const left = { text: "" };
+    const prototype = {
+      GetDocContent: () => content,
+      GetContents: () => contents,
+      Blur: () => {
+        left.text = content.GetSelectedText(false, { ParaSeparator: "" });
+      },
+    };
+    keepLines({ AscPDF: { CAnnotationFreeText: { prototype } } } as never);
+    prototype.Blur();
+    return { ...left, after: content.GetSelectedText(false, { ParaSeparator: "" }) };
+  };
+
+  it("puts a line break between the lines, and none after the last", () => {
+    expect(leave("", ["Ort", "Tag"]).text).toBe("Ort\rTag");
+    expect(leave("", ["Ort", ""]).text).toBe("Ort\r");
+    expect(leave(undefined, [""]).text).toBe("");
+  });
+
+  // Sonst wäre schon das Verlassen eine Änderung.
+  it("leaves a text as another program broke its lines, as long as it is the same", () => {
+    expect(leave("Ort\nTag", ["Ort", "Tag"]).text).toBe("Ort\nTag");
+    expect(leave("Ort\r\nTag", ["Ort", "Tag"]).text).toBe("Ort\r\nTag");
+    expect(leave("Ort\nTag", ["Ort", "Tage"]).text).toBe("Ort\rTage");
+  });
+
+  it("reads the text outside of leaving as before", () => {
+    expect(leave("", ["Ort", "Tag"]).after).toBe("OrtTag");
   });
 });

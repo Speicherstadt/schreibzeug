@@ -16,11 +16,15 @@ import { test } from "./test";
 
 const formular = join(import.meta.dirname, "../test-files/formular.pdf");
 
-/** Schreibt „Ort“ in ein neues Textfeld und verlässt es. Langsam, weil dort Tasten verloren gehen können (#606). */
-const writeTextBox = async (page: Page) => {
+/** Schreibt diese Zeilen in ein neues Textfeld und verlässt es. Langsam, weil dort Tasten verloren gehen können (#606). */
+const writeTextBox = async (page: Page, lines = ["Ort"]) => {
   const tools = page.getByRole("toolbar", { name: "PDF-Werkzeuge" });
   await tools.getByRole("button", { name: "Textfeld", exact: true }).click();
-  await page.keyboard.type("Ort", { delay: 250 });
+  for (const [index, line] of lines.entries()) {
+    if (index > 0) await page.keyboard.press("Enter");
+    await page.waitForTimeout(250);
+    await page.keyboard.type(line, { delay: 250 });
+  }
   await page.waitForTimeout(1_000);
   await page.keyboard.press("Escape");
 };
@@ -73,4 +77,17 @@ test("a text box has the text it shows in the file after undo and redo", async (
   await page.getByRole("button", { name: "Wiederholen", exact: true }).first().click();
   await save(page);
   expect(await storedTexts(page)).toEqual(["Ort"]);
+});
+
+test("a text box keeps its lines in the file", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, formular, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  await writeTextBox(page, ["Ort", "Tag"]);
+  const beside = await pagePoint(page, 560, 820);
+  await page.mouse.click(beside.x, beside.y);
+  await save(page);
+  // Getrennt mit CR, wie die Engine es im formatierten Text (/RC) schreibt.
+  expect(await storedTexts(page)).toEqual(["Ort\rTag"]);
 });
