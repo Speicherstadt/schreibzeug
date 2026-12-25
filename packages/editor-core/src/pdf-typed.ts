@@ -47,17 +47,19 @@ export const keepTyped = (doc: PdfDocument): void => {
   // Damit ersetzt die Engine den Text; im Kombifeld ruft SetCurIdxs auch `SelectOption` auf
   // (pdf/src/forms/combobox.js).
   const replacing = ["UpdateDisplayValue", "SelectOption"] as const;
+  // Damit schließt sie das offene Feld, auch wenn jemand anderes eine Seite entfernt (pdf/src/document.js
+  // RemovePage) oder eine Auswahl trifft, die sofort gilt (CommitOnSelChange), und sei es in einem anderen
+  // Feld. Was dabei übernommen wird, bekommen die anderen nie: Beim Einspielen hält sie nichts fest.
+  const closing = ["BlurActiveObject", "EnterDownActiveField"] as const;
   const applyOthers = together.Apply_OtherChanges;
   together.Apply_OtherChanges = function () {
     const field = doc.activeForm;
     // Nur Text- und Kombifelder haben `UpdateDisplayValue`. Ein Listenfeld hat zwar `SelectOption`, aber
     // nichts Getipptes (pdf/src/forms/listbox.js).
     if (!field?.IsInForm() || !field.UpdateDisplayValue) return applyOthers.call(this);
-    // Gilt eine Auswahl sofort (CommitOnSelChange), schließt `SelectOption` das offene Feld, auch ein anderes
-    // und auch, wenn jemand anderes gewählt hat: Was darin getippt war, sahen die anderen nie.
-    const closeField = doc.EnterDownActiveField;
-    doc.EnterDownActiveField = () => {};
     const needsCommit = field.IsNeedCommit();
+    const close = closing.map((name) => [name, doc[name]] as const);
+    for (const name of closing) doc[name] = () => {};
     const replaced = replacing.filter((name) => field[name]);
     for (const name of replaced)
       field[name] = () => {
@@ -66,11 +68,18 @@ export const keepTyped = (doc: PdfDocument): void => {
     try {
       applyOthers.call(this);
     } finally {
-      doc.EnterDownActiveField = closeField;
+      for (const [name, method] of close) doc[name] = method;
       for (const name of replaced) Reflect.deleteProperty(field, name);
       // Eine fremde Auswahl gilt im Kombifeld als übernommen (SetCurIdxs): Was getippt ist, bliebe hier.
       if (needsCommit) field.SetNeedCommit(true);
     }
+  };
+
+  /** Ist die Seite des offenen Felds weg, gilt darin für alle der Wert, auch wenn sie zurückkommt. */
+  const leaveIfRemoved = (field: PdfOpenForm | null) => {
+    if (!field?.UpdateDisplayValue || field.IsUseInDocument()) return;
+    showValue(field);
+    doc.BlurActiveObject();
   };
 
   // Erst danach: Nach dem Einspielen setzt die Engine den Cursor wieder an seine alte Stelle
@@ -78,7 +87,9 @@ export const keepTyped = (doc: PdfDocument): void => {
   // kürzeren Werts, fiele der Editor beim nächsten Zeichnen aus.
   const applyChanges = together.Apply_Changes;
   together.Apply_Changes = (done) => {
+    const field = doc.activeForm;
     applyChanges.call(together, done);
+    leaveIfRemoved(field);
     showValueIfNothingTyped();
   };
 
@@ -88,11 +99,13 @@ export const keepTyped = (doc: PdfDocument): void => {
     showValueIfNothingTyped();
   };
 
-  // Beim Verlassen gilt das Getippte: Öffnet jemand das Feld wieder, ist nichts mehr nachzuholen.
   const leave = doc.BlurActiveObject;
   doc.BlurActiveObject = () => {
     showValueIfNothingTyped();
     leave.call(doc);
+    // Beim Verlassen gilt das Getippte: Öffnet jemand das Feld wieder, ist nichts mehr nachzuholen.
     state.overtaken = null;
+    // Ist das Feld nicht mehr im Dokument, ließ die Engine dessen Verlauf offen: Was danach kam, bekam niemand.
+    doc.SetGlobalHistory();
   };
 };

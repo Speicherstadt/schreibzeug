@@ -4,6 +4,8 @@
 export interface PdfOpenForm {
   /** Ob es gerade ausgefüllt wird (pdf/src/forms/base/base.js). */
   IsInForm(): boolean;
+  /** Ob es auf einer Seite des Dokuments steht; nicht, wenn sie entfernt ist. */
+  IsUseInDocument(): boolean;
   GetType(): number;
   /** Nur bei Textfeldern (pdf/src/forms/text.js). */
   IsPassword?(): boolean;

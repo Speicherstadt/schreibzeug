@@ -26,8 +26,8 @@ const LINES: Field = { name: "text", at: [270, 655] };
 const LIST: Field = { name: "note", at: [100, 520] };
 const EMPTY = [500, 560] as const;
 
-/** Das Formular; mit `value` steht das schon in jedem Feld. */
-const form = async (value = "") => {
+/** Das Formular; mit `value` steht das schon in jedem Feld, mit `isLong` folgt eine leere Seite. */
+const form = async (value = "", isLong = false) => {
   const pdf = await PDFDocument.create();
   const sheet = pdf.addPage([595, 842]);
   const fields = pdf.getForm();
@@ -49,12 +49,19 @@ const form = async (value = "") => {
   list.addOptions(["1", "2", "3", "4"]);
   list.addToPage(sheet, { x: 60, y: 480, width: 100, height: 80 });
   list.setFontSize(12);
+  if (isLong) pdf.addPage([595, 842]);
   return pdf.save();
 };
 
-const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo, value?: string) => {
+const openTogether = async (
+  page: Page,
+  browser: Browser,
+  testInfo: TestInfo,
+  value?: string,
+  isLong?: boolean,
+) => {
   const path = testInfo.outputPath("formular.pdf");
-  await writeFile(path, await form(value));
+  await writeFile(path, await form(value, isLong));
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   await upload(page, path, "formular.pdf");
@@ -255,6 +262,41 @@ for (const { key, name } of [
     await page.getByRole("button", { name: "Seite nach rechts drehen" }).click();
     await expect.poll(() => pagesOf(page)).toContain(90);
     await expect.poll(() => pagesOf(ben)).toEqual(await pagesOf(page));
+    expect(errors()).toEqual([]);
+  });
+
+/** Entfernt eine Seite; sie muss dafür nicht im Bild sein (pdf/api.js). */
+const removePage = async (page: Page, index: number) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  await frame?.evaluate((at) => {
+    const { Asc } = window as unknown as { Asc: { editor: { asc_RemovePage(pages: number[]): void } } };
+    Asc.editor.asc_RemovePage([at]);
+  }, index);
+};
+
+for (const { which, index, end } of [
+  // Das Feld ist weg: Kommt es zurück, gilt für alle, was darin stand.
+  { which: "its page", index: 0, end: "Ben" },
+  { which: "another page", index: 1, end: "Anna Berger" },
+])
+  test(`everyone has the same after ${which} was removed while someone types, and brought back`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { ben, errors } = await openTogether(page, browser, testInfo, "", true);
+    await openField(page, TEXT);
+    await typeIntoField(page, TEXT.name, "Anna");
+    await fillIn(ben, TEXT, "Ben");
+    await save(ben);
+    await removePage(ben, index);
+    await expect.poll(async () => (await pagesOf(page))?.length).toBe(1);
+    if (index === 1) await typeIntoField(page, TEXT.name, " Berger", "Anna");
+    await ben.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+    await expect.poll(async () => (await pagesOf(page))?.length).toBe(2);
+    await click(page, EMPTY);
+    for (const who of [page, ben]) await expectText(who, TEXT, end);
+    await save(page);
+    expect(await storedText(page)).toBe(end);
     expect(errors()).toEqual([]);
   });
 

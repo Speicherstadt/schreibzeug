@@ -596,6 +596,8 @@ In a field that is open but holds nothing typed, the other value shows up at onc
 put the cursor back: a cursor behind the end of a shorter value would make the editor fail too. The same goes for an
 option someone else chooses. If the combo box takes a choice over at once, the engine would also close the field
 being typed into here, even another one, and the others would never get what was typed; `editor-core` keeps it open.
+It does the same when someone removes a page. If the field is on that page, what was typed is dropped, so that
+everyone has the same value when the page comes back.
 A word the input method has not confirmed yet counts as typed. When everything in the field is selected, it stays
 so, and the next key replaces the other value too. A list box holds nothing typed and shows the other choice at once.
 A text box on the page is not covered yet (#606).
@@ -680,7 +682,8 @@ two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` wi
 open. `e2e/pdf-same-field.spec.ts` has one person type into a text field, a combo box and a field with several lines
 while the other one fills it in, takes the typing back with undo and Escape, and has a shorter value arrive in a
 field that is only open; the other person also chooses options from the list.
-It also turns and adds pages after leaving the field with Enter or Escape, and has a list box open. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
+It also turns and adds pages after leaving the field with Enter or Escape, has a list box open, and goes on
+typing while the other person removes a page and brings it back. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
 two people in the PDF and on a rectangle; it checks the order, text, state and place in the saved file.
 `e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows

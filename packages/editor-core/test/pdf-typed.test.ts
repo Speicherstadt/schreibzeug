@@ -28,7 +28,9 @@ const typingInto = ({
         this.cursor = this.text.length;
       },
     });
+    isUsed = true;
     IsInForm = () => this.isOpen;
+    IsUseInDocument = () => this.isUsed;
     GetValue = () => this.text;
     GetParentValue = () => this.value;
     IsNeedCommit = () => this.needCommit;
@@ -70,7 +72,7 @@ const typingInto = ({
       typed.undone += 1;
       field.text = "";
     },
-    BlurActiveObject: () => {},
+    BlurActiveObject: switches("blur"),
     EnterDownActiveField: switches("close"),
     CollaborativeEditing: {
       received: "Ben",
@@ -82,6 +84,7 @@ const typingInto = ({
       },
       /** Wie bei einer gewählten Option, die den Text auf beiden Wegen setzt. */
       Apply_OtherChanges() {
+        doc.BlurActiveObject();
         doc.EnterDownActiveField();
         field.value = this.received;
         field.SelectOption?.();
@@ -104,12 +107,20 @@ describe("keepTyped", () => {
     expect(field.text).toBe("Ben");
   });
 
-  it("does not close the open field because of what someone else chooses", () => {
+  it("does not close the open field because of what someone else chooses or removes", () => {
     const { doc, steps, receive } = typingInto();
     receive();
     expect(steps).toEqual([]);
     doc.EnterDownActiveField();
     expect(steps).toEqual(["close"]);
+  });
+
+  it("drops what was typed if the field has been removed, and writes into the document again", () => {
+    const { field, steps, receive } = typingInto();
+    field.isUsed = false;
+    receive();
+    expect(field).toMatchObject({ text: "Ben", needCommit: false });
+    expect(steps.slice(-2)).toEqual(["blur", "document"]);
   });
 
   it("goes on after an error while applying", () => {
@@ -135,7 +146,7 @@ describe("keepTyped", () => {
     doc.CollaborativeEditing.Apply_Changes();
     // Bei geschlossenem Feld setzt die Engine den Text selbst.
     expect(field.text).toBe("Ben");
-    expect(steps).toEqual(["close"]);
+    expect(steps).not.toContain("field");
   });
 
   it("goes on writing into the history that was in use, not always into the field's", () => {
