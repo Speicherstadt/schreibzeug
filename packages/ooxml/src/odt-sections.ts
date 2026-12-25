@@ -1,6 +1,6 @@
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8 } from "fflate";
 import { withParts } from "./repack";
-import { boundedUnzip, MAX_UNZIPPED_BYTES } from "./unzip";
+import { boundedUnzip } from "./unzip";
 
 /*
  * Kopf- und Fußzeilen jedes Abschnitts einer .odt (#571). Ein Abschnitt ist in OpenDocument eine Seitenvorlage
@@ -13,6 +13,17 @@ import { boundedUnzip, MAX_UNZIPPED_BYTES } from "./unzip";
  */
 
 const STYLES = "styles.xml";
+const CONTENT = "content.xml";
+/** XML-Kommentare, CDATA und Verarbeitungsanweisungen: Darin stünden Tags, die keine sind. */
+const OPAQUE = /<!|<\?(?!xml\s)/;
+/** Mehr Zeichen haben die Kopien in keinem echten Text; je Million braucht x2t bis zu 1 s und 200 MB. */
+const MAX_COPIES = 1_000_000;
+/**
+ * Abschnitte mal Zeichen aller Kopf- und Fußzeilen: So wächst die Zeit von x2t, wenn es sie zu jedem schreibt. Darüber
+ * rechnet es viele Sekunden oder stürzt ab.
+ */
+const MAX_WORK = 500_000_000;
+const HEADER_PART = /^word\/(?:header|footer)\d*\.xml$/;
 const DOCUMENT = "word/document.xml";
 // Kein Ausdruck läuft über das nächste `<` oder das nächste Format hinaus: Sonst brauchte eine kleine bösartige
 // Datei beim Öffnen Minuten, und so lange stünde die Seite.
@@ -39,11 +50,11 @@ const layoutOf = (masterPage: string) => / style:page-layout-name="([^"]*)"/.exe
 const separateLayouts = (styles: string): string => {
   // Steht ein Kommentar in der Kopfzeile mehrerer Abschnitte, stürzt die Engine beim Tippen ab (sdkjs,
   // word/Editor/Comments.js, ParaComment.SaveRecalculateObject). Ohne eigenes Format bleibt es ein Abschnitt.
-  if (styles.includes("<office:annotation")) return styles;
+  if (styles.includes("<office:annotation") || OPAQUE.test(styles)) return styles;
   const layouts = new Map([...styles.matchAll(LAYOUT)].map(([xml]) => [nameOf(xml), xml]));
   const longest = Math.max(0, ...[...layouts.values()].map((xml) => xml.length));
   // Die Datei kann von Fremden kommen: Tausende Vorlagen mit einem riesigen Format sind keine echte.
-  if (longest * [...styles.matchAll(MASTER_PAGE)].length > MAX_UNZIPPED_BYTES) return styles;
+  if (longest * ([...styles.matchAll(MASTER_PAGE)].length - 1) > MAX_COPIES) return styles;
   // Länger als jeder vorhandene Name, also noch frei.
   const digits = Math.max(0, ...[...layouts.keys()].map((name) => name.length));
   const used = new Set<string>();
@@ -66,16 +77,38 @@ const separateLayouts = (styles: string): string => {
 };
 
 const partOf = (file: Uint8Array, part: string): string =>
-  strFromU8(unzipSync(file, { filter: ({ name }) => name === part })[part] ?? new Uint8Array());
+  strFromU8(boundedUnzip(file, (name) => name === part)[part] ?? new Uint8Array());
+
+const PARAGRAPH_STYLE = /<style:style [^<>]*>/g;
+const USED_STYLE = / (?:text|table):style-name="([^"]*)"/g;
+
+/** Wie oft der Text eine Seitenvorlage beginnt, auch über die Formatvorlage, auf der die des Absatzes beruht. */
+const pageStartsIn = (content: string, styles: string): number => {
+  const tags = [styles, content].flatMap((xml) => xml.match(PARAGRAPH_STYLE) ?? []);
+  const starting = new Set(tags.filter((tag) => / style:master-page-name="[^"]/.test(tag)).map(nameOf));
+  const based = tags.filter((tag) => starting.has(/ style:parent-style-name="([^"]*)"/.exec(tag)?.[1] ?? ""));
+  const names = new Set([...starting, ...based.map(nameOf)]);
+  return [...content.matchAll(USED_STYLE)].filter(([, name = ""]) => names.has(name)).length;
+};
+
+/** Ob x2t die Datei mit getrennten Abschnitten noch speichern kann: Jeder bekommt dabei eigene Kopf- und Fußzeilen. */
+const canBeSaved = (content: string, styles: string): boolean => {
+  const longest = styles
+    .split("<style:master-page ")
+    .slice(1)
+    .reduce((most, page) => Math.max(most, page.length), 0);
+  return pageStartsIn(content, styles) ** 2 * longest <= MAX_WORK;
+};
 
 /** Die .odt, deren Abschnitte im Editor alle ankommen; sonst dieselben Bytes. */
 export const separateOdtSections = (odt: Uint8Array): Uint8Array => {
   try {
-    const styles = strFromU8(boundedUnzip(odt, (name) => name === STYLES)[STYLES] ?? new Uint8Array());
+    const styles = partOf(odt, STYLES);
     const separated = separateLayouts(styles);
     if (separated === styles) return odt;
-    boundedUnzip(odt);
-    return withParts(odt, { [STYLES]: separated });
+    const parts = boundedUnzip(odt);
+    const content = strFromU8(parts[CONTENT] ?? new Uint8Array());
+    return canBeSaved(content, styles) ? withParts(odt, { [STYLES]: separated }, parts) : odt;
   } catch (error) {
     // Lieber mit den Kopfzeilen nur eines Abschnitts geöffnet als gar nicht.
     console.warn("The sections of the .odt could not be prepared for the editor.", error);
@@ -85,7 +118,7 @@ export const separateOdtSections = (odt: Uint8Array): Uint8Array => {
 
 /**
  * Eine .docx auf dem Weg zur .odt und je Abschnitt, ob seine erste Seite wirklich anders ist: `undefined`, wenn er
- * keine Seitenvorlage bekommt, und leer bei nur einem Abschnitt, an dem nichts zu ändern ist.
+ * keine Seitenvorlage bekommt, und leer, wenn nichts zu ändern ist.
  */
 export type SectionHeaders = { docx: Uint8Array; firstPages: (boolean | undefined)[] };
 
@@ -124,9 +157,14 @@ export const withSectionHeaders = (docx: Uint8Array): SectionHeaders => {
     isInText(xml, sections[at - 1]) ? undefined : TITLE_PAGE.test(xml),
   );
   if (sections.every((xml, at) => xml === found[at]?.[0])) return { docx, firstPages };
+  const parts = boundedUnzip(docx);
+  const headers = Object.entries(parts).filter(([name]) => HEADER_PART.test(name));
+  const length = headers.reduce((sum, [, bytes]) => sum + bytes.length, 0);
+  // Lieber wie bisher gespeichert, als dass x2t eine Minute rechnet und dann abstürzt.
+  if (length * found.length > MAX_WORK) return { docx, firstPages: [] };
   const next = sections.values();
   const complete = document.replace(SECTION, (xml) => next.next().value ?? xml);
-  return { docx: withParts(docx, { [DOCUMENT]: complete }), firstPages };
+  return { docx: withParts(docx, { [DOCUMENT]: complete }, parts), firstPages };
 };
 
 /** Die .odt ohne die leeren ersten Seiten, die x2t auch zu einem ausgeschalteten `w:titlePg` schreibt. */
@@ -142,10 +180,9 @@ export const withoutEmptyFirstPages = (
     .filter((it) => it !== "Standard");
   if (expected.includes(true) && pages.length !== expected.length)
     throw new Error(`The .odt has ${pages.length} page styles for ${expected.length} sections.`);
+  const isFirst = new Map(pages.map((name, at) => [name, expected[at]]));
   const cleaned = styles.replace(SECTION_PAGE, (page, name: string) =>
-    (name === "Standard" ? firstPages.at(-1) : expected[pages.indexOf(name)])
-      ? page
-      : page.replace(FIRST_PAGE, ""),
+    (name === "Standard" ? firstPages.at(-1) : isFirst.get(name)) ? page : page.replace(FIRST_PAGE, ""),
   );
-  return cleaned === styles ? odt : withParts(odt, { [STYLES]: cleaned });
+  return cleaned === styles ? odt : withParts(odt, { [STYLES]: cleaned }, boundedUnzip(odt));
 };
