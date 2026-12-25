@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { collectErrors, createFile, openDocument, openOwnFolder, upload } from "./app";
+import { collectErrors, createFile, openAs, openDocument, openFileId, openOwnFolder, upload } from "./app";
 import { violations } from "./axe";
 import { formulaBar, goTo } from "./sheet";
+import { test } from "./test";
 
 /** F6 führt aus Notizen und zur Blattleiste, die Pfeiltasten gehen durch die Reiter (#377). */
 
@@ -43,6 +44,36 @@ for (const { kind, stops } of [
     await page.keyboard.press("Shift+F6");
     await expect(text).toBeFocused();
   });
+
+for (const kind of ["Notiz (Markdown)", "Textdatei"] as const)
+  test(`F6 goes on through an older version, which can only be read (${kind})`, async ({
+    page,
+  }, testInfo) => {
+    await openOwnFolder(page, testInfo);
+    await createFile(page, kind, "Neu");
+    const text = page.getByTestId("text-editor").locator(".cm-content");
+    await expect(text).toBeVisible();
+    await page.goto(`/edit/${openFileId(page)}?version=1`);
+    await expect(text).toHaveAttribute("contenteditable", "false");
+    await page.keyboard.press("F6");
+    await expect(menuTitle(page)).toBeFocused();
+    await page.keyboard.press("Shift+F6");
+    await expect(text).toBeFocused();
+    // Ohne Schreibmarke zeigt nur ein Ring, wo man ist.
+    await expect(text).toHaveCSS("outline-style", "solid");
+    await page.keyboard.press("F6");
+    await expect(menuTitle(page)).toBeFocused();
+  });
+
+test("F6 closes an open menu of a note", async ({ page }, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Notiz (Markdown)", "Neu");
+  await menuTitle(page).click();
+  await expect(page.getByRole("menu", { name: "Datei" })).toBeVisible();
+  await page.keyboard.press("F6");
+  await expect(page.getByRole("menu", { name: "Datei" })).toHaveCount(0);
+  await expect(page.getByRole("toolbar").locator(":focus")).toHaveCount(1);
+});
 
 test("the keys of a note are listed with F6", async ({ page }, testInfo) => {
   await openOwnFolder(page, testInfo);
@@ -130,6 +161,76 @@ test("the tabs are one stop for Tab, beside adding and editing a sheet", async (
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Shift+Tab");
   await expect(page.getByRole("button", { name: "Blatt hinzufügen" })).toBeFocused();
+});
+
+const addSheets = async (page: Page, count: number) => {
+  const tabs = page.getByRole("tab");
+  for (let added = 0; added < count; added++) {
+    const before = await tabs.count();
+    await page.getByRole("button", { name: "Blatt hinzufügen" }).click();
+    await expect(tabs).toHaveCount(before + 1);
+  }
+};
+
+test("the tab with the focus is in view in a narrow window, afterwards the one of the sheet shown", async ({
+  page,
+}, testInfo) => {
+  await openSheets(page, testInfo);
+  await addSheets(page, 6);
+  const tabs = page.getByRole("tab");
+  await tabs.first().click();
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await tabs.first().focus();
+  for (const [key, step] of [
+    ["ArrowRight", 1],
+    ["ArrowLeft", -1],
+  ] as const)
+    for (let moved = 1; moved < 8; moved++) {
+      await page.keyboard.press(key);
+      const tab = tabs.nth(step === 1 ? moved : 7 - moved);
+      await expect(tab).toBeFocused();
+      await expect(tab).toBeInViewport({ ratio: 0.98 });
+    }
+  await page.keyboard.press("End");
+  await expect(tabs.last()).toBeInViewport({ ratio: 0.98 });
+  await page.setViewportSize({ width: 340, height: 640 });
+  await expect(tabs.last()).toBeInViewport({ ratio: 0.98 });
+  await page.keyboard.press("F6");
+  await expect(engineInput(page)).toBeFocused();
+  await expect(tabs.first()).toBeInViewport({ ratio: 0.98 });
+});
+
+test("another person changing the sheets leaves F6 on the tab of the sheet shown", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openSheets(page, testInfo);
+  await addSheets(page, 1);
+  const tabs = page.getByRole("tab");
+  await tabs.last().click();
+  await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+  const other = await openAs(browser, page.url(), testInfo);
+  const theirs = other.page.getByRole("tab");
+  await expect(theirs).toHaveCount(3);
+
+  // Umbenannt behält der Reiter den Fokus.
+  await tabs.last().focus();
+  await page.keyboard.press("Home");
+  await theirs.first().dblclick();
+  await other.page.getByRole("dialog").getByRole("textbox").fill("Fremd");
+  await other.page.keyboard.press("Enter");
+  await expect(tabs.first()).toHaveText("Fremd");
+  await expect(tabs.first()).toBeFocused();
+
+  // Gelöscht rückt ein anderes Blatt nach; ein Halt für Tab bleibt, und F6 führt zum gezeigten Blatt.
+  await other.page.getByRole("button", { name: "Blatt bearbeiten" }).click();
+  await other.page.getByRole("menuitem", { name: "Löschen" }).click();
+  await expect(tabs).toHaveCount(2);
+  await expect(page.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+  await page.getByTestId("engine-frame").click({ position: { x: 300, y: 300 } });
+  await page.keyboard.press("Shift+F6");
+  await expect(page.getByRole("tab", { selected: true })).toBeFocused();
 });
 
 /** preise.xlsx mit verborgenem zweitem Blatt. */
