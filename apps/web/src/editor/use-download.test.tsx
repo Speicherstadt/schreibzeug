@@ -78,6 +78,15 @@ describe("useDownload", () => {
     expect(alert()).not.toBe(first);
   });
 
+  it("takes the failure away as soon as a later download gave the file", async () => {
+    const onDownload = vi.fn().mockRejectedValueOnce(new Error("Kein Speicher")).mockResolvedValue(undefined);
+    await show(onDownload);
+    await click();
+    expect(alert()).not.toBeNull();
+    await click();
+    expect(alert()).toBeNull();
+  });
+
   it("does not report an earlier failure after a later download gave the file", async () => {
     const first = Promise.withResolvers<void>();
     const onDownload = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
