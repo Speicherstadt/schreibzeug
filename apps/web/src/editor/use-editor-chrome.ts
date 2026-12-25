@@ -1,6 +1,5 @@
 import type {
   AppShortcut,
-  ContextMenuArea,
   ContextMenuListener,
   ContextMenuRequest,
   CoreState,
@@ -43,6 +42,7 @@ const isFrameHandlingKey = (container: HTMLElement | null) =>
 const toWindow = (container: HTMLElement | null, request: ContextMenuRequest) => ({
   ...frameToWindow(container, request),
   area: request.area,
+  page: request.page,
   byKeys: isFrameHandlingKey(container),
 });
 
@@ -66,12 +66,7 @@ export const useEditorChrome = (
   const insertImage = useInsertImage(editor, readOnly, notify);
   useMissingImages(editor, notify);
   const leaving = useStayWhilePasting(editor?.store ?? null, save);
-  const [menuAt, setMenuAt] = useState<{
-    x: number;
-    y: number;
-    area: ContextMenuArea;
-    byKeys: boolean;
-  } | null>(null);
+  const [menuAt, setMenuAt] = useState<ReturnType<typeof toWindow> | null>(null);
 
   useDocumentFocus(editor?.focus ?? null);
 

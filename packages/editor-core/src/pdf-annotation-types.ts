@@ -18,6 +18,7 @@ export interface PdfAnnotation {
 export interface PdfClickedAnnotation {
   IsTextMarkup(): boolean;
   IsFreeText(): boolean;
+  IsLink(): boolean;
   IsInTextBox?(): boolean;
   GetContents(): string | undefined;
 }
