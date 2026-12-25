@@ -35,8 +35,8 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
       them is right isn't guessed. Without a net total in the line there is nothing to compare, and the price
       is taken as it is.
     - The line's total is a net amount: a “Netto” column goes before “Gesamt”, and columns with the VAT
-      (“USt-Betrag”), a gross amount (“Brutto”, “Gesamt inkl. MwSt.”), a discount (“Rabattbetrag”), a weight
-      or hours don't count. With only a gross amount and no unit price, the price stays empty. “Netto” is the
+      (“USt-Betrag”, “zzgl. USt-Betrag”), a gross amount (“Brutto”, “Gesamt inkl. MwSt.”), a discount
+      (“Rabattbetrag”), a weight or hours don't count. With only a gross amount and no unit price, the price stays empty. “Netto” is the
       unit price if quantity × “Netto” gives exactly “Gesamt”.
     - A price with VAT stays empty, because net amounts can't be calculated from rounded gross prices to the
       cent: a heading with “brutto” or “inkl. MwSt.”, or a sentence that says it of the prices (“Alle Preise
@@ -56,6 +56,12 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
     - A line item's own rate comes from a column such as “USt”: a cell with a percent sign, or a number
       without “€” under a heading such as “USt %” or “USt-Satz”. Under “USt 19 %”, “Umsatzsteuer” or
       “USt-Betrag”, numbers without a percent sign are amounts, so the document's rate applies.
+    - A small business is recognized by “Kleinunternehmer” or by
+      [§ 19 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html), alone or with paragraph 1 or 4
+      (“§ 19 Abs. 1 Satz 1 UStG”, “§ 19 (1) UStG”); paragraph 4 extends the exemption to businesses from other
+      EU countries. The other paragraphs and “§ 19a UStG” don't count, nor does a sentence that says the rule
+      doesn't apply (“kein Kleinunternehmer”, “§ 19 UStG findet keine Anwendung”, “Verzicht auf die
+      Kleinunternehmerregelung”).
     - For a small business the rate stays empty, to be entered by whoever switches to regular VAT.
     - The country isn't read: it starts as Germany, the seller's as remembered.
 3. The dialog (`e-invoice-dialog.tsx`) shows this as a form and calculates the totals the way the

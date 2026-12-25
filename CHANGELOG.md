@@ -23,6 +23,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, text boxes for other programs**: the text of a text box stays in the file for programs that list
   comments, also when another person saves, and undo changes it there, too. Several lines no longer stick
   together.
+- **E-invoice from a document**: "§ 19 Abs. 1 UStG" is recognized as a small business, so the dialog no
+  longer starts with 19 % VAT. A note that § 19 UStG does not apply is no longer taken for one.
+  A VAT amount under "U.St.-Betrag", "VAT-Betrag" or "zzgl. USt-Betrag" is no longer taken as the price.
 
 ## 0.1.40 – 2026-12-25
 
