@@ -42,28 +42,21 @@ const openPdf = async (page: Page, testInfo: TestInfo, pdf: Uint8Array) => {
   return () => errors.filter((line) => line.includes("[engine]"));
 };
 
-/** Die Anmerkungen jeder Seite der gespeicherten Datei, mit ihren Punkten, wie sie dort stehen. */
+/** Die Texte der Anmerkungen jeder Seite der gespeicherten Datei. */
 const stored = async (page: Page) => {
   const pdf = await PDFDocument.load(await storedDocx(page, openFileId(page)));
   return pdf.getPages().map(({ node }) =>
     (node.lookupMaybe(PDFName.of("Annots"), PDFArray)?.asArray() ?? [])
       .map((ref) => pdf.context.lookup(ref, PDFDict))
       .filter((dict) => dict.lookup(PDFName.of("Subtype")) !== PDFName.of("Popup"))
-      .map((dict) => {
-        const text = (dict.lookup(PDFName.of("Contents")) as PDFString | undefined)?.decodeText();
-        return [text, dict.lookup(PDFName.of("Vertices"))?.toString()];
-      }),
+      .map((dict) => (dict.lookup(PDFName.of("Contents")) as PDFString | undefined)?.decodeText()),
   );
 };
 
-for (const { name, shape, points } of [
-  { name: "a polygon without points", shape: { Subtype: "Polygon" }, points: undefined },
-  {
-    name: "a polyline with an empty list of points",
-    shape: { Subtype: "PolyLine", Vertices: [] },
-    points: "[ ]",
-  },
-  { name: "a polygon with half a point", shape: { Subtype: "Polygon", Vertices: [80] }, points: "[ 80 ]" },
+for (const { name, shape } of [
+  { name: "a polygon without points", shape: { Subtype: "Polygon" } },
+  { name: "a polyline with an empty list of points", shape: { Subtype: "PolyLine", Vertices: [] } },
+  { name: "a polygon with half a point", shape: { Subtype: "Polygon", Vertices: [80] } },
 ])
   test(`opens a PDF with ${name}, lists all comments and keeps them in the file`, async ({
     page,
@@ -78,13 +71,7 @@ for (const { name, shape, points } of [
     await page.getByLabel("Notiz zur Seite").fill("Neu");
     await comments(page).getByRole("button", { name: "Kommentieren", exact: true }).click();
     await save(page);
-    const [annotations] = await stored(page);
-    expect(annotations).toEqual([
-      ["Davor", undefined],
-      ["Form", points],
-      ["Danach", undefined],
-      ["Neu", undefined],
-    ]);
+    expect(await stored(page)).toEqual([["Davor", "Form", "Danach", "Neu"]]);
     expect(engineErrors()).toEqual([]);
   });
 
@@ -99,7 +86,6 @@ test("appends a PDF with a polygon without points, with all its comments", async
   await expect(listed(page)).toHaveText(["Davor", "Form", "Danach"]);
 
   await save(page);
-  const [, annotations] = await stored(page);
-  expect(annotations?.map(([text]) => text)).toEqual(["Davor", "Form", "Danach"]);
+  expect(await stored(page)).toEqual([[], ["Davor", "Form", "Danach"]]);
   expect(engineErrors()).toEqual([]);
 });

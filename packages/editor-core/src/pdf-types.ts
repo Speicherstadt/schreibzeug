@@ -71,6 +71,10 @@ export interface PdfAnnotationInfo {
   type: number;
   /** `i` ist die Nummer der Anmerkung in der Datei. */
   AP: { i: number };
+  /** Der Rahmen auf der Seite, ab der Ecke oben links. */
+  rect: { x1: number; y1: number; x2: number; y2: number };
+  /** Die Punkte eines Vielecks oder Linienzugs, je x und y (pdf-shapes.ts). */
+  Vertices?: number[];
   /** Die Nummer der Anmerkung, auf die sie sich bezieht (`IRT`). */
   RefTo?: number | undefined;
   /** `TEXT_ANNOT_STATE_MODEL` */
@@ -320,7 +324,16 @@ export interface PdfWindow extends EngineWindow {
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
   AscPDF: {
     ANNOTATIONS_TYPES: Record<
-      "Text" | "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
+      | "Text"
+      | "Highlight"
+      | "Underline"
+      | "Strikeout"
+      | "Square"
+      | "Circle"
+      | "Line"
+      | "Ink"
+      | "Polygon"
+      | "PolyLine",
       number
     >;
     /** pdf/src/defines.js */

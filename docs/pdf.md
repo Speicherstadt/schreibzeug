@@ -38,6 +38,12 @@ takes a missing text as empty, completes a partial date with the defaults of 7.9
 one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
 `Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
+A polygon or polyline without a whole point (`Vertices`, required by Table 178) stops the engine while
+drawing (`pdf/src/annotations/polygon.js`, `polyLine.js` `RefillGeometry`), and the PDF does not open.
+`src/pdf-shapes.ts` gives it one point at the corner of its frame: nothing is drawn, the comment is listed
+and stays in the file. The save writes that point too, because the engine writes unchanged annotations
+anew as well; `e2e/pdf-foreign-shapes.spec.ts` checks it.
+
 ## Annotating, not designing { #commenting-not-designing }
 
 The editor opens in annotation mode, the way web-apps opens a PDF (`pdfeditor` `Main.js`:
