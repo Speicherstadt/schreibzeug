@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import type { UpgradeWebSocket, WSEvents } from "hono/ws";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Hub } from "../src/collab/hub";
 import { collabRoutes } from "../src/collab/routes";
+import { createTurns, MAX_WAITING } from "../src/collab/turns";
 import type { AuthEnv } from "../src/session/context";
 
 /** Ein Hub, dessen Nachrichten je `cost` ms rechnen; er merkt sich, wer wann an der Reihe war. */
@@ -71,4 +72,77 @@ describe("someone whose messages keep the server busy", () => {
     expect(seen).toEqual([...types, "close"].map((entry) => `anna-0 ${entry}`));
     expect(anna.closed).toEqual([]);
   }, 90_000);
+});
+
+/** Dasselbe mit einer Uhr, die nur beim Rechnen und Warten läuft. */
+describe("the turns of an account", () => {
+  const setup = () => {
+    const clock = { ms: 0 };
+    const sleeps: number[] = [];
+    const take = createTurns({
+      now: () => clock.ms,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        clock.ms += ms;
+      },
+    });
+    const works = (cost: number) => () => {
+      clock.ms += cost;
+    };
+    return { clock, sleeps, take, works };
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("are a quarter of the time at most, over a longer while", async () => {
+    const { clock, take, works } = setup();
+    for (let i = 0; i < 500; i++) take({ account: "anna", connectionId: "a", size: 1, work: works(100) });
+    await settle();
+    expect(clock.ms).toBeGreaterThan(4 * 500 * 100 - 5_000);
+  });
+
+  it("never wait for someone who edits: hours of messages, each longer than they really take", async () => {
+    const { clock, sleeps, take, works } = setup();
+    for (let i = 0; i < 5_000; i++) {
+      take({ account: "anna", connectionId: "a", size: 500, work: works(5) });
+      await Promise.resolve();
+      if (i % 10 === 0) await settle();
+      clock.ms += 40;
+    }
+    // Ein sehr langer Text, ganz markiert, dazu ein großes Einfügen.
+    take({ account: "anna", connectionId: "a", size: 8_000_000, work: works(900) });
+    await settle();
+    expect(sleeps).toEqual([]);
+  });
+
+  it("take no more once too much is waiting, but still the end of the connection", async () => {
+    const { take, works } = setup();
+    const done: string[] = [];
+    const add = (size: number, name: string) =>
+      take({ account: "anna", connectionId: "a", size, work: () => void done.push(name) });
+    expect(add(MAX_WAITING, "first")).toBe(true);
+    expect(add(1, "second")).toBe(false);
+    expect(add(0, "end")).toBe(true);
+    expect(take({ account: "ben", connectionId: "b", size: 1, work: works(1) })).toBe(true);
+    await settle();
+    expect(done).toEqual(["first", "end"]);
+    expect(add(1, "later")).toBe(true);
+  });
+
+  it("go on after a message that failed", async () => {
+    const { take } = setup();
+    const done: string[] = [];
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    take({
+      account: "anna",
+      connectionId: "a",
+      size: 1,
+      work: () => {
+        throw new Error("broken");
+      },
+    });
+    take({ account: "anna", connectionId: "a", size: 1, work: () => void done.push("next") });
+    await settle();
+    quiet.mockRestore();
+    expect(done).toEqual(["next"]);
+  });
 });
