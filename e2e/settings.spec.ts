@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { credentialsFor, signUp } from "./app";
+import { makeAdmin } from "./managed-accounts";
 
 /** Die Abfragen der Seite, jede später als die vorige: So träfe jede einzeln ein, was schon dasteht. */
 const SLOW = [
@@ -51,6 +52,22 @@ test("the password can be changed while the storage does not load", async ({ pag
   // Vor dem letzten Versuch der Abfrage (nach 1, 2 und 4 Sekunden).
   await expect(page.getByLabel("Aktuelles Passwort")).toBeVisible({ timeout: 5_000 });
 });
+
+for (const [what, url] of [
+  ["storage", "**/api/storage"],
+  ["account's sign-ins", "**/api/auth/list-accounts"],
+  ["tokens", "**/api/tokens"],
+] as const)
+  test(`the sections below can be used while the ${what} get no answer`, async ({ page }, testInfo) => {
+    const credentials = credentialsFor(testInfo);
+    await signUp(page, credentials);
+    makeAdmin(credentials.email);
+    // Nie beantwortet, etwa weil das Laufwerk der Daten hängt (apps/server src/disk.ts).
+    await page.route(url, () => {});
+    await page.goto("/settings");
+    await expect(page.getByRole("button", { name: "Schlüssel anlegen" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Konten" })).toBeVisible();
+  });
 
 /** Beantwortet das Lesen mit einem Fehler, bis die Abfrage aufgibt und ihre Meldung im Abschnitt steht. */
 const failToLoad = async (page: Page, url: string, section: string) => {
