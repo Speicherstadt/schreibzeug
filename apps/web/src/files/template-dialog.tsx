@@ -57,8 +57,8 @@ const ChoiceOption = ({
 
 export type TemplateDialogProps = {
   open: boolean;
-  /** Puts the new file where it goes. */
-  create: (file: File) => Promise<FileNode>;
+  /** Puts the new file where it goes; it starts before `load`, as an own template has to be fetched first. */
+  create: (load: () => Promise<File>) => Promise<FileNode>;
   /** `isOpen`: ob der Dialog noch offen war, als die Datei da war; nur dann darf sie sich öffnen. */
   onCreated: (fileId: string, isOpen: boolean) => Promise<unknown>;
   /** Es scheiterte, als der Dialog schon zu war. */
@@ -97,11 +97,14 @@ const TemplateForm = ({ create, onCreated, onLateFailure, onClose }: TemplateDia
     const parsed = nodeNameSchema.safeParse(fileNameFor(name, formatOf(choice)));
     if (!parsed.success)
       return fail(refusedInput(parsed.error.issues[0]?.message ?? m.template_dialog_invalid()));
-    setBusy(true);
-    try {
+    const load = async () => {
       const bytes =
         choice.kind === "builtin" ? choice.template.bytes() : await commands.content(choice.node.id);
-      const created = await create(new File([bytes as BlobPart], parsed.data));
+      return new File([bytes as BlobPart], parsed.data);
+    };
+    setBusy(true);
+    try {
+      const created = await create(load);
       const isOpen = shown.current;
       if (isOpen) onClose();
       await onCreated(created.id, isOpen);

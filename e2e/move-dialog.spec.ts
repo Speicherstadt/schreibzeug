@@ -1,5 +1,14 @@
 import { expect, type Page, type Route, type TestInfo, test } from "@playwright/test";
-import { createFolder, openOwnFolder, row, rowAction, rowMenuButton, upload } from "./app";
+import {
+  createFolder,
+  credentialsFor,
+  openOwnFolder,
+  row,
+  rowAction,
+  rowMenuButton,
+  signUp,
+  upload,
+} from "./app";
 
 /**
  * Der Dialog „Verschieben“ (#387, files/move-dialog.tsx): Er nennt immer den Ordner, in den es ginge, sagt, wenn
@@ -495,6 +504,45 @@ for (const { what, open, field, confirm, url } of CREATING)
       await expect(page.getByRole("dialog").getByRole("alert")).toHaveCount(0);
       await expect(page.getByLabel(field)).toBeEnabled();
     });
+
+test("a file from an own template does not take away a failure that came while the template was loading", async ({
+  page,
+}, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await createFolder(page, "Vorlagen");
+  await page.getByRole("link", { name: "Vorlagen", exact: true }).click();
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await page.getByRole("navigation", { name: "Pfad" }).getByRole("link", { name: "Meine Dateien" }).click();
+  const folders: Route[] = [];
+  await page.route("**/api/folders", (route) => {
+    folders.push(route);
+  });
+  const contents: Route[] = [];
+  await page.route("**/api/files/*/content*", (route) => {
+    contents.push(route);
+  });
+  await press(page, "Neuer Ordner");
+  await page.getByLabel("Name des Ordners").fill("Belege");
+  await press(page, "Anlegen");
+  await expect.poll(() => folders.length).toBe(1);
+  await press(page, "Abbrechen");
+  await press(page, "Neu");
+  await page.getByRole("menuitem", { name: "Aus Vorlage …" }).click();
+  await page.getByRole("radio", { name: /^hello/ }).check({ force: true });
+  await page.getByLabel("Name der neuen Datei").fill("Entwurf");
+  await press(page, "Anlegen und öffnen");
+  await expect.poll(() => contents.length).toBe(1);
+  await press(page, "Abbrechen");
+  // Erst jetzt scheitert der Ordner: nach dem Absenden der Vorlage, aber bevor deren Datei hinausgeht.
+  await folders[0]?.abort("connectionrefused");
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText(/^„Belege“ nicht angelegt/);
+  await contents[0]?.continue();
+  await expect(row(page, "Entwurf.docx")).toBeVisible();
+  // Weg wäre sie mit der Antwort, also vor der neuen Zeile.
+  await expect(alert).toHaveText(/^„Belege“ nicht angelegt/, { timeout: 2_000 });
+});
 
 test("a new folder closes its dialog at once, even if the list cannot be loaded again", async ({
   page,

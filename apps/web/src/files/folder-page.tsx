@@ -90,7 +90,10 @@ const useCreate = (folderId: string | null) => {
       (format: BlankFormat, name: string) => commands.createBlank(folderId, name, format),
       atOnce,
     ),
-    uploadFile: useFileMutation((file: File) => commands.upload(folderId, file), atOnce),
+    uploadFile: useFileMutation(
+      async (load: () => Promise<File>) => commands.upload(folderId, await load()),
+      atOnce,
+    ),
   };
 };
 
@@ -156,7 +159,7 @@ const CreateDialogs = ({
       ))}
       <TemplateDialog
         open={creating === "template"}
-        create={(file) => settling(uploadFile.mutateAsync([file]))}
+        create={(load) => settling(uploadFile.mutateAsync([load]))}
         onCreated={async (fileId, isOpen) => {
           if (isOpen) await edit(fileId);
         }}
