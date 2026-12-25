@@ -60,7 +60,7 @@ const valueAt = async (page: Page, reference: string): Promise<string> =>
     reference,
   );
 
-/** Während die Engine speichert, überhört sie Strg+Z (common/apiBase.js `canSave`). */
+/** Während die Engine speichert, überhört sie Strg+Z (cell/view/WorkbookView.js `undo`). */
 const saveEnded = async (page: Page) => {
   const engine = await engineOf(page);
   await expect
