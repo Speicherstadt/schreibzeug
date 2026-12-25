@@ -56,6 +56,8 @@ const emptyPlace = ({
   };
   const document: CommentDocument = Object.assign(Object.create(engineCheck), {
     GetCurrentParagraph: () => paragraph,
+    GetLocalTrackRevisions: () => null,
+    SetLocalTrackRevisions: () => {},
     GetSelectedElementsInfo: () => ({
       GetInlineLevelSdt: () => (control === "inline" ? {} : null),
       GetBlockLevelSdt: () => (control === "block" ? {} : null),

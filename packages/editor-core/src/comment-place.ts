@@ -13,6 +13,9 @@ export type CommentDocument = CanAddComment & {
   GetCurrentParagraph(): CommentParagraph | null;
   GetSelectedElementsInfo(): { GetInlineLevelSdt(): object | null; GetBlockLevelSdt(): object | null };
   DrawingObjects: { getMajorParaDrawing(): CommentDrawing | null };
+  /** Ob diese Person Änderungen verfolgt; bei `null` gilt die Einstellung des Dokuments. */
+  GetLocalTrackRevisions(): boolean | null;
+  SetLocalTrackRevisions(isTracking: boolean | null): void;
   /** Auswahl und Cursor, auch im Text eines Textfelds. */
   GetSelectionState(): unknown[];
   SetSelectionState(state: unknown[]): void;
@@ -68,6 +71,20 @@ const replacing = <O extends object, K extends keyof O, T>(
     return run();
   } finally {
     Reflect.deleteProperty(target, method);
+  }
+};
+
+/**
+ * Führt `run` aus, ohne Änderungen zu verfolgen. Neben die Marken setzt die Engine leere Läufe (Paragraph.js
+ * Correct_Content); verfolgt stünden sie als Einfügung in der Datei, und LibreOffice zeigt sie an.
+ */
+const untracked = <T>(document: CommentDocument, run: () => T): T => {
+  const isTracking = document.GetLocalTrackRevisions();
+  document.SetLocalTrackRevisions(false);
+  try {
+    return run();
+  } finally {
+    document.SetLocalTrackRevisions(isTracking);
   }
 };
 
@@ -162,9 +179,9 @@ export const addAtPlace = (
   const drawing =
     document.GetDocPosType() === DRAWING ? inMainText(document.DrawingObjects.getMajorParaDrawing()) : null;
   const paragraph = document.GetDocPosType() === MAIN_TEXT ? document.GetCurrentParagraph() : null;
-  const id = drawing
-    ? addToDrawing(document, drawing, Mark, add)
-    : paragraph && addAtCursor(paragraph, Mark, add);
+  const id = untracked(document, () =>
+    drawing ? addToDrawing(document, drawing, Mark, add) : paragraph && addAtCursor(paragraph, Mark, add),
+  );
   // Hat gerade jemand anderes den Absatz gesperrt, lehnt die Engine ab (word/api.js asc_addComment). Zum
   // ganzen Dokument nimmt sie den Kommentar auch dann.
   return id ?? answering(document, false, add);

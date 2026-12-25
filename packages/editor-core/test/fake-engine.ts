@@ -154,6 +154,8 @@ export const fakeCommentPlace: CommentDocument = {
   SetSelectionState: () => {},
   UpdateInterface: () => {},
   UpdateSelection: () => {},
+  GetLocalTrackRevisions: () => null,
+  SetLocalTrackRevisions: () => {},
 };
 
 export const createFakeEngine = (): FakeEngine => {
