@@ -10,6 +10,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
+import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotationInfo, PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
 import type { PdfRenderer } from "./pdf-renderer-types";
@@ -353,8 +354,8 @@ export interface PdfWindow extends EngineWindow {
     historydescription_Pdf_RemoveComment: number;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
-  AscFonts: {
-    FontPickerByCharacter: { getFontsByString(text: string): void; getFontBySymbol(char: number): string };
+  AscFonts: FallbackFontWindow["AscFonts"] & {
+    FontPickerByCharacter: { getFontsByString(text: string): void };
   };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
   AscPDF: Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {

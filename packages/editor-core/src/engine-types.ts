@@ -1,6 +1,7 @@
 import type { CellTextEditor } from "./cell-text";
 import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
+import type { FallbackFontWindow } from "./fallback-fonts";
 import type { HeaderFooterApi } from "./header-footer";
 import type { HeldInputApi, HeldInputFonts, TextInput } from "./held-input";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
@@ -21,7 +22,7 @@ import type { SlideShowApi } from "./slide-show";
 import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
-import type { PictureDocument } from "./word-picture";
+import type { PastingApi, PictureDocument } from "./word-picture";
 /**
  * The part of the sdkjs API that Schreibzeug uses, typed by hand. sdkjs has no type definitions; every
  * member here is traceable to Euro-Office/sdkjs (file named per member). Only this package touches
@@ -367,6 +368,7 @@ export interface CharacterApi {
 export interface WordEngineApi
   extends EngineApiBase<WordEventArgs>,
     HeldInputApi,
+    PastingApi,
     SpellingApi,
     CharacterApi,
     ViewApi,
@@ -532,7 +534,8 @@ export interface EngineWindow extends Window {
     c_oAscAsyncAction: { Disconnect: number; LoadImage: number };
     c_oAscAsyncActionType: { BlockInteraction: number };
   };
-  AscCommon: {
+  AscFonts: FallbackFontWindow["AscFonts"];
+  AscCommon: FallbackFontWindow["AscCommon"] & {
     /** common/commonDefines.js `offlineMode`: a document URL that switches off the server connection. */
     offlineMode: string;
     g_clipboardBase?: ClipboardBase;
@@ -581,7 +584,8 @@ export interface EngineWindow extends Window {
 }
 
 /** The text editor's frame (engine/frame/editor/word/main). */
-export interface WordWindow extends EngineWindow, HeldInputFonts {
+export interface WordWindow extends EngineWindow {
+  AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => WordEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
@@ -1148,7 +1152,8 @@ export interface SlideEngineApi
 }
 
 /** The presentation editor's frame (engine/frame/editor/slide/main). */
-export interface SlideWindow extends EngineWindow, HeldInputFonts {
+export interface SlideWindow extends EngineWindow {
+  AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => SlideEngineApi;
     /** slide/apiDefines.js: in the slide, or in the slide list. */

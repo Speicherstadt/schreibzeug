@@ -508,12 +508,14 @@ be removed; the toolbar says so.
 
 ## Typing into forms { #typing-into-forms }
 
-The editor looks up a font for every new character and loads it while you type. Until it is there,
-a form field accepts no keys (`pdf/src/document.js` `getTextController` →
-`checkFieldFont`), so with fast typing the second key got lost. When a PDF
-opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
-English texts and loads them, as the first key would. For a line break the engine
-looked for a font as well and loaded a Korean one of 9 MB, so `skipFontsForControlCharacters` has it look for none.
+The editor looks up a font for every new character and loads it while you type. Until it is there, the engine
+drops every further key (`common/text_input2.js` `checkTextInput`, `onKeyDown`), so with fast typing the second
+key got lost. When a PDF opens, `preloadTypingFonts` has the font selection collect the fonts for the characters
+of German and English texts and loads them, as the first key would; any other character that needs a font still
+costs the keys after it. For a line break and to measure a space, the engine looked for Korean fonts as well, and
+the form field could drop the one key at which it noticed (`pdf/src/document.js` `getTextController` →
+`checkFieldFont`). `skipFontsForControlCharacters` and [`skipFontsForMeasuring`](engine.md#opening-fast-on-a-phone-too)
+have it look for none.
 Tab jumps to the next field.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
@@ -651,6 +653,9 @@ engine draws, waits for the relay or has no connection.
 with two people, and with two people also a confirmed one. `e2e/pdf-composed-word.spec.ts` replaces a
 value with such a word, exceeds the length of a field, cancels the word, and writes one
 after the undo of a note.
+`e2e/pdf-lines.spec.ts` types across the first line break in a field and the
+first space in one that does not scroll, while fonts load slowly, `e2e/pdf-search.spec.ts` finds text with
+Ctrl+F and goes from match to match.
 `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
