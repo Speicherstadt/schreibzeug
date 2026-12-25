@@ -52,7 +52,7 @@ export type Session = {
   key: string;
   changes: StoredChange[];
   locks: Locks;
-  /** Which editor the session's document is in (locks.ts EDITOR_TYPE), from the first `auth`. */
+  /** Which editor the session's document is in (locks.ts EDITOR_TYPE), from the `auth` of its editors. */
   editorType: number;
   participants: Participant[];
   nextIndexUser: number;
@@ -156,6 +156,17 @@ const readUser = (data: Incoming): { idOriginal: string; username: string } => {
 
 const isViewer = (data: Incoming): boolean => data.mode === "view";
 
+const editorTypeOf = (session: Session, data: Incoming): number =>
+  typeof data.editorType === "number" ? data.editorType : session.editorType;
+
+/**
+ * The editor type that decides about locks. DocsCoServer keeps it per connection; one file is always
+ * in one editor. A viewer's does not count: naming another editor, it would loosen the locks of
+ * those who edit.
+ */
+const lockingTypeOf = (session: Session, data: Incoming): number =>
+  isViewer(data) ? session.editorType : editorTypeOf(session, data);
+
 /** DocsCoServer's code for a session that cannot be restored (Common/sources/constants.js RESTORE_CODE). */
 export const RESTORE_CODE = 4004;
 
@@ -202,7 +213,8 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   // bIsRestore): someone else's lock stays theirs, and a refused one ends the restore. A viewer
   // takes no locks, so its blocks are ignored (DocsCoServer checks them only if !conn.user.view).
   const blocks = Array.isArray(data.block) && !isViewer(data) ? data.block : [];
-  const locks = blocks.length ? tryLocks(session.locks, blocks, id, now, session.editorType) : session.locks;
+  const editorType = lockingTypeOf(session, data);
+  const locks = blocks.length ? tryLocks(session.locks, blocks, id, now, editorType) : session.locks;
   if (!locks) {
     return {
       session,
@@ -213,6 +225,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
     ...session,
     issued: issue(session, { sessionId: connectionId, account: idOriginal, indexUser }),
     locks,
+    editorType,
     participants: [...session.participants.filter((p) => p.id !== id), participant],
   };
   return {
@@ -223,7 +236,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
         result: 1,
         sessionId: connectionId,
         participants: next.participants,
-        locks: locksForAuth(next.locks, next.editorType),
+        locks: locksForAuth(next.locks, editorTypeOf(session, data)),
         indexUser,
         licenseType: 3,
         ...BUILD,
@@ -258,8 +271,7 @@ export const authenticate = (session: Session, connectionId: string, data: Incom
     nextIndexUser: indexUser + 1,
     issued: issue(session, { sessionId: connectionId, account: idOriginal, indexUser }),
     participants: [...session.participants.filter((p) => p.connectionId !== connectionId), participant],
-    // DocsCoServer keeps the editor type per connection; one file is always in one editor.
-    editorType: typeof data.editorType === "number" ? data.editorType : session.editorType,
+    editorType: lockingTypeOf(session, data),
   };
   const openCmd = data.openCmd as { url?: unknown } | undefined;
   const out: Outgoing[] = [
@@ -270,7 +282,7 @@ export const authenticate = (session: Session, connectionId: string, data: Incom
       sessionId: connectionId,
       sessionTimeConnect: now,
       participants: next.participants,
-      locks: locksForAuth(session.locks, next.editorType),
+      locks: locksForAuth(session.locks, editorTypeOf(session, data)),
       indexUser,
       licenseType: 3,
       ...BUILD,
