@@ -64,8 +64,19 @@ get the log (`src/collab/joining.ts`).
   viewers, and a `connectState` with everyone and `waitAuth: true` follows. Until it answers, whoever
   was waiting for its old connection waits for the new one (the 20 seconds start again, the 45 do not),
   and otherwise it counts as late. If it comes back as a viewer, nobody waits for it.
+- An engine that is not late can still take back something of its own that another editor already has, for example if
+  both had lost the connection and it came back first. It has to open the document again (error 4004): whoever edits
+  ignores a cut.
 - If several lose access at the same moment, those who wait go first (`waitingFirst`). Otherwise the
   first editor's leaving would let them in, and they would get the log.
+
+Two gaps are left, both only when a connection breaks at the wrong moment. Nobody is told, and the copies differ:
+
+- The first editor's answer is lost on its way. The engine has already forgotten what it was taking back
+  (`word/Editor/History.js` `RemovePointsByDeleteIndex`) and, once it is back, answers without a `deleteIndex`: the
+  second editor gets the log with the undone change in it.
+- Someone is away while the log is cut and comes back. The relay checks only the time of the last change by someone
+  else, which can be the same as before the cut, and their copy keeps the undone change. That also holds for viewers.
 
 ## The engine side { #the-engine-side }
 
@@ -557,6 +568,7 @@ locks, `collab-limits.test.ts` the log's upper limit and the end of idle session
 `collab-session-key.test.ts` the key that tells a session's saves from another's,
 `collab-save-lock.test.ts` who may save when, `collab-save-refused.test.ts` what follows a save too late,
 `collab-undo.test.ts` a log cut by an undo, `collab-join.test.ts` waiting for the first editor,
+`collab-join-late.test.ts` who counts as late, `collab-join-taken-back.test.ts` an undo others already have,
 `collab-journal.test.ts` the log across a restart (restore, two tabs, cleaning up, the upper
 limit), `collab-journal-gespeichert.test.ts` the same for a session with everything saved,
 `collab-journal-ausgeduennt.test.ts` the same once its starting version has been thinned out,
