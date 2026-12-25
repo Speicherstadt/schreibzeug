@@ -143,7 +143,7 @@ test("the formula bar stays locked when editing is over after the connection was
   });
   expect(stored.ok(), await stored.text()).toBe(true);
   connection.allow();
-  await expect(page.getByTestId("editor-status")).toContainText("Bearbeiten beendet", { timeout: 40_000 });
+  await expect(page.getByTestId("save-notice")).toContainText("Bearbeiten beendet", { timeout: 40_000 });
   await page.keyboard.type("xyz");
   await expect(formulaBar(page)).toHaveValue("Artikel");
   await expect(formulaBar(page)).not.toBeEditable();
