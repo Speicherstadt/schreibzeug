@@ -12,6 +12,7 @@ export type CommentsState = {
 
 export type CommentEvent =
   | { type: "commentSet"; comment: Comment }
+  | { type: "commentChanged"; comment: Comment }
   | { type: "commentsSet"; comments: Comment[] }
   | { type: "commentsRemoved"; ids: string[] }
   | { type: "commentRemoved"; id: string }
@@ -21,6 +22,7 @@ export const initialCommentsState: CommentsState = { comments: [], activeComment
 
 const COMMENT_EVENTS = new Set<string>([
   "commentSet",
+  "commentChanged",
   "commentsSet",
   "commentRemoved",
   "commentsRemoved",
@@ -30,16 +32,22 @@ const COMMENT_EVENTS = new Set<string>([
 export const isCommentEvent = (event: { type: string }): event is CommentEvent =>
   COMMENT_EVENTS.has(event.type);
 
+/** Replaces the comment with the same id in place. */
+const changeComment = (comments: Comment[], comment: Comment): Comment[] =>
+  comments.map((existing) => (existing.id === comment.id ? comment : existing));
+
 /** Replaces the comment with the same id in place, or adds it at the end. */
 const setComment = (comments: Comment[], comment: Comment): Comment[] =>
   comments.some((existing) => existing.id === comment.id)
-    ? comments.map((existing) => (existing.id === comment.id ? comment : existing))
+    ? changeComment(comments, comment)
     : [...comments, comment];
 
 export const reduceComments = <S extends CommentsState>(state: S, event: CommentEvent): S => {
   switch (event.type) {
     case "commentSet":
       return { ...state, comments: setComment(state.comments, event.comment) };
+    case "commentChanged":
+      return { ...state, comments: changeComment(state.comments, event.comment) };
     case "commentsSet":
       return { ...state, comments: event.comments.reduce(setComment, state.comments) };
     case "commentRemoved":
@@ -61,10 +69,14 @@ type CommentTranslators = {
   [N in keyof CommentEventArgs]: (...args: CommentEventArgs[N]) => CommentEvent;
 };
 
-/** The engines' comment events (sync_AddComment, sync_ChangeCommentData, … in word and slide api.js). */
+/**
+ * The engines' comment events (sync_AddComment, sync_ChangeCommentData, … in word and slide api.js).
+ * „Geändert“ legt keinen Kommentar an: Neue melden Text, Tabelle und Präsentation mit
+ * asc_onAddComment. Fürs PDF siehe pdf-comments.ts.
+ */
 export const commentEvents = (): CommentTranslators => ({
   asc_onAddComment: (id, data) => ({ type: "commentSet", comment: readComment(id, data) }),
-  asc_onChangeCommentData: (id, data) => ({ type: "commentSet", comment: readComment(id, data) }),
+  asc_onChangeCommentData: (id, data) => ({ type: "commentChanged", comment: readComment(id, data) }),
   asc_onRemoveComment: (id) => ({ type: "commentRemoved", id }),
   asc_onShowComment: (ids) => ({ type: "activeComments", ids: [...ids] }),
   asc_onHideComment: () => ({ type: "activeComments", ids: [] }),

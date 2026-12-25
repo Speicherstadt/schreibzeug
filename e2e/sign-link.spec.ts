@@ -4,6 +4,7 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { collectErrors, credentialsFor, signUp } from "./app";
 import { violations } from "./axe";
+import { openSignDialog } from "./signing";
 
 /**
  * Unterschreiben über einen Link, ohne Konto (docs/pdf.md, „Signatures from others“): Die Person,
@@ -137,6 +138,32 @@ test("someone without an account signs the PDF in their fields through their lin
   await guest.reload();
   await expect(guest.getByRole("alert")).toHaveText(INVALID);
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText("Link nicht gültig");
+});
+
+test("a used link says that there is nothing more to do, and any other link that does not hold the same", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const { dialog, finish } = await openSignDialog(page, testInfo);
+  // Der Server setzt die Unterschrift, nur seine Antwort geht verloren (#362).
+  await page.route("**/api/sign/*/sign", async (route) => {
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.abort("connectionreset");
+  });
+  await finish.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.reload();
+  const hint =
+    "Hast du schon unterschrieben oder abgelehnt, ist nichts weiter zu tun. Sonst bitte die Person, die dich um die Unterschrift gebeten hat, um einen neuen Link.";
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Link nicht gültig");
+  await expect(page.getByText(hint)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  // Der Server nennt keinen Grund, also steht bei jedem anderen Link dasselbe.
+  const guest = await guestPage(browser, baseURL);
+  await guest.goto("/sign/gibt-es-nicht");
+  await expect(guest.getByText(hint)).toBeVisible();
 });
 
 test("someone declines, and the request ends for everyone", async ({ page, browser, baseURL }, testInfo) => {

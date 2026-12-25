@@ -40,6 +40,7 @@ import type { CellEngineApi, CellEventArgs, CellWindow, EngineWindow } from "./e
 import { uniqueSorted } from "./events";
 import { mobileConfig } from "./paint-loop";
 import type { SearchCommands } from "./search";
+import { restCellShortcuts } from "./shortcuts";
 import {
   type ContextMenuListener,
   type ContextMenuRequest,
@@ -249,7 +250,8 @@ const cellBinding: EditorBinding<
     };
   },
   // web-apps shows the active sheet and resizes once the document is ready (Main.jsx onDocumentContentReady).
-  contentReady: (api) => {
+  contentReady: (api, win) => {
+    restCellShortcuts(api, win.Asc);
     api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
     // The red corner of commented cells, as web-apps shows them (common/mobile Comments.jsx).
     api.asc_showComments(false);
@@ -259,6 +261,7 @@ const cellBinding: EditorBinding<
   // The spreadsheet has no SetUnchangedDocument; in a shared session its "modified" flag drops once
   // the relay has the changes (cell/api.js asc_isDocumentModified, History.Have_Changes).
   markUnchanged: () => {},
+  endInput: (api) => api.asc_closeCellEditor(),
   printCommands: cellPrintCommands,
   sheetText,
 };

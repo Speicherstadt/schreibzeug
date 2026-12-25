@@ -3,7 +3,8 @@
 const columnIndex = (letters: string): number =>
   [...letters].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1;
 
-const columnName = (index: number): string =>
+/** Der Name einer Spalte, ab 0: 27 ist „AB“. */
+export const columnName = (index: number): string =>
   index < 26
     ? String.fromCharCode(65 + index)
     : columnName(Math.floor(index / 26) - 1) + columnName(index % 26);
