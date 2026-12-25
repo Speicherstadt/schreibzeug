@@ -146,6 +146,7 @@ const CommentCard = ({
   comment,
   active,
   commands,
+  onReplied,
   target,
   readOnly,
   locked,
@@ -153,6 +154,7 @@ const CommentCard = ({
   comment: Comment;
   active: boolean;
   commands: CommentCommands;
+  onReplied: () => void;
   target: CommentTarget;
   readOnly: boolean;
   locked: boolean;
@@ -194,7 +196,14 @@ const CommentCard = ({
             disabled={locked}
             onClick={() => commands.setResolved(comment.id, !comment.resolved)}
           >
-            {comment.resolved ? <RotateCcw size={15} /> : <Check size={15} />}
+            {comment.resolved ? (
+              <>
+                <RotateCcw size={15} aria-hidden />
+                {m.comments_panel_reopen()}
+              </>
+            ) : (
+              <Check size={15} />
+            )}
           </Button>
           <Button
             variant="ghost"
@@ -214,6 +223,7 @@ const CommentCard = ({
           locked={locked}
           onSubmit={(text) => {
             commands.reply(comment.id, text);
+            onReplied();
             return true;
           }}
         />
@@ -254,7 +264,7 @@ export type CommentsPanelProps = {
   onClose: () => void;
 };
 
-/** Warum ein neuer Kommentar abgelehnt ist, wenn die Zelle schon einen hat; null, wenn der inzwischen weg ist. */
+/** Warum ein neuer Kommentar abgelehnt ist, wenn die Zelle schon einen hat; null, wenn das erledigt ist. */
 const occupiedText = (existing: Comment | undefined): string | null => {
   if (!existing) return null;
   const cell = existing.quote ?? "";
@@ -277,7 +287,7 @@ export const CommentsPanel = ({
   onClose,
 }: CommentsPanelProps) => {
   /** Der Kommentar, wegen dem ein neuer abgelehnt wurde; er steht dann direkt unter dem Feld. */
-  const [occupied, setOccupied] = useState<{ id: string; request: number } | null>(null);
+  const [occupied, setOccupied] = useState<{ id: string; request: number; answered?: boolean } | null>(null);
   const isPointedAt = composing && occupied?.request === request;
   const pointedAt = isPointedAt ? comments.find(({ id }) => id === occupied.id) : undefined;
   const rest = comments.filter((comment) => comment !== pointedAt);
@@ -307,7 +317,11 @@ export const CommentsPanel = ({
             locked={locked}
             autoFocus
             request={request}
-            refusal={isPointedAt ? occupiedText(pointedAt) : m.comments_panel_refused()}
+            refusal={
+              isPointedAt
+                ? occupiedText(occupied.answered ? undefined : pointedAt)
+                : m.comments_panel_refused()
+            }
             onSubmit={(text) => {
               const isAccepted = commands.add(text) !== null;
               const id = isAccepted ? null : commands.existing();
@@ -331,6 +345,10 @@ export const CommentsPanel = ({
             comment={comment}
             active={active.includes(comment.id) || comment === pointedAt}
             commands={commands}
+            onReplied={() => {
+              // Damit ist getan, wozu die Meldung auffordert.
+              if (isPointedAt && comment === pointedAt) setOccupied({ ...occupied, answered: true });
+            }}
             target={target}
             readOnly={readOnly}
             locked={locked}
