@@ -115,8 +115,7 @@ export interface PdfFile {
     noCache: boolean,
     background: number,
   ): HTMLCanvasElement | null;
-  /** Ob Text der Seite markiert ist, und seine Zeilen je Seite, als vier Ecken mit x und y. */
-  isSelectionUse(): boolean;
+  /** Die Zeilen des markierten Texts je Seite, als vier Ecken mit x und y. */
   getSelectionQuads(): Array<{ page: number; quads: PdfQuad[] }>;
 }
 
