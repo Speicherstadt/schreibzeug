@@ -16,8 +16,15 @@ limits that are described below.
 ## The interface { #the-interface }
 
 - Every button without text has a name (“Bold”, “Comments”), icons next to text are hidden from
-  screen readers, and messages like “Saved” or an error are read out
+  screen readers, and messages like an error are read out
   (`role="status"`, `role="alert"`). The page is marked up in the language of its texts.
+- **The tab** is named after the page (“Trash – Schreibzeug”), in an editor after the file, so tabs can be told
+  apart and a screen reader says where one is when a page loads, on switching tabs or when asked
+  (`src/ui/document-title.ts`).
+- **Saving:** a screen reader hears why a file was not saved or did not open, that the connection
+  was lost, and that the page has to be reloaded. The line for it is there from the start, also
+  empty (`SaveNotice` in `src/editor/save-status.tsx`). “Saved” is not read out: the editor saves
+  on its own a few seconds after a change.
 - **Menu bar** following the [ARIA menu bar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/):
   left and right go along the menus (and switch an open one), Enter, Space or down
   open a menu at its first item, up and down go through it, Home and End to the first
@@ -30,6 +37,8 @@ limits that are described below.
   unfolds them. From there Tab leads to *Save*, and Shift+Tab to the buttons before it, the file name and *Back*.
   After F6, and in a context menu opened with a key, the focus ring always shows, even if the mouse was
   used before.
+- **Shift+F10 and the menu key** open the context menu in every editor, where the cursor, the cell or the
+  selection is; the first item has the focus, and Escape leads back into the document.
 - **The sheet tabs** of a spreadsheet are one Tab stop, on the sheet in view, as the
   [ARIA tabs pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) with manual activation has it: left and right,
   Home and End go along the tabs, Enter or Space switches to the sheet (`src/sheets/sheet-tabs.tsx`). If someone else
@@ -77,7 +86,8 @@ limits that are described below.
   ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
   Exceptions, both with the ring: the file name in the editor has a border only on hover; a spreadsheet's name
   box and formula bar have only the lines of their bar, and the ring lies inside them.
-- **A dialog opened while the document still loads** keeps the focus when that is done.
+- **What is used while the document still loads** keeps the focus when that is done: a dialog, the file
+  name, an open menu.
 - Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
 - The engine's input carries the file's name, so a screen reader says which document
   has focus.
@@ -124,7 +134,7 @@ on every surface they appear on and of the border of fields; on the desktop app'
 errors and of the address field's border and placeholder. It allows no Tailwind
 `red-*` or `amber-*` class in the components.
 
-`e2e/field-errors.spec.ts` checks in three dialogs that an invalid field is described by its message, so
+`e2e/field-errors.spec.ts` checks in dialogs that an invalid field is described by its message, so
 that it is read out again on coming back to the field, and that main buttons and the current place in the
 navigation have a visible edge in forced colours (the contrast mode of the system). `e2e/forced-colors.spec.ts`
 checks there that what is chosen, pressed or open can be told from the rest, that the focus on the chosen

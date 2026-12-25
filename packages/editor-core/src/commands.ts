@@ -1,6 +1,7 @@
 import type { TextColor } from "./colors";
 import type { CharacterApi, EngineColor, WordEngineApi } from "./engine-types";
 import { type AlignConstants, type BaselineConstants, fromAlign, fromBaseline } from "./events";
+import { afterHeldInput } from "./held-commands";
 import { LIST_PRESETS } from "./lists";
 import type { Align, Baseline, EditorState, ListKind, TextState } from "./state";
 
@@ -69,8 +70,9 @@ export const createCharacterCommands = (
     api.put_TextPrBaseline(fromBaseline(getText().baseline === baseline ? "normal" : baseline, constants)),
   clearFormatting: () => api.ClearFormating(),
   selectAll: () => api.asc_EditSelectAll(),
-  undo: () => api.Undo(),
-  redo: () => api.Redo(),
+  // Sonst nähmen sie zurück, was vor dem Wartenden kam, und das käme danach trotzdem (locked-text.ts).
+  undo: () => afterHeldInput(api, () => api.Undo()),
+  redo: () => afterHeldInput(api, () => api.Redo()),
 });
 
 /** The text editor's commands: character formatting, styles, lists and tables. */

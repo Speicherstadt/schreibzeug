@@ -22,7 +22,7 @@ MCP client (Claude Code) ──HTTP /mcp────────▶└─ MCP to
 | `packages/einvoice` | E-invoices: finds and reads the invoice XML that a ZUGFeRD or Factur-X PDF carries (CII and UBL, via `@speicherstadt/einvoice`), and writes one: reads an invoice from a document's text, writes Factur-X XML (EN 16931, also via `@speicherstadt/einvoice`) and turns the PDF/A into a ZUGFeRD PDF/A-3. See [E-invoices](e-invoice.md). |
 | `packages/pdf-ocr` | Searchable scans: finds the pages of a PDF without text and lays recognized text invisibly over them. See [PDFs](pdf.md#text-recognition). |
 | `packages/pdf-sign` | Digital signatures in PDFs: signs with a PKCS#12 certificate (PAdES), with a timestamp on request, checks the signatures a PDF contains, and puts a drawn signature into fields. See [PDFs](pdf.md#digital-signatures). |
-| `packages/ooxml` | Builds minimal Office Open XML packages (.docx, .xlsx, .pptx): empty files for the server, test files for the tests; reads the text of a .docx (for [e-invoices](e-invoice.md) and the [MCP server](mcp.md)), the sheets of an .xlsx and the slides of a .pptx. |
+| `packages/ooxml` | Builds minimal Office Open XML packages (.docx, .xlsx, .pptx): empty files for the server, test files for the tests; reads the text of a .docx (for [e-invoices](e-invoice.md) and the [MCP server](mcp.md)), the sheets of an .xlsx and the slides of a .pptx; corrects what the converter writes ([pictures](engine.md#images), comments). |
 | `apps/server` | The files API on Bun with Hono, Drizzle and SQLite (`bun:sqlite`). See [Files](files.md); accounts with Better Auth in `src/auth/`, see [Accounts](accounts.md). The relay for collaboration in `src/collab/`, see [Collaboration](collaboration.md). |
 | `apps/local` | The desktop app's local server: the same files API over a folder on the computer, for one person, without accounts. See [the desktop app](desktop.md#files-on-this-computer). |
 | `apps/desktop` | The desktop app (Tauri 3, alpha) for Windows, macOS and Linux: the files on this computer through `apps/local`, or a window to a Schreibzeug server. See [the desktop app](desktop.md). |
@@ -144,5 +144,5 @@ screen with its reference image in `test-files/fidelity/screenshots`; then it sa
 unchanged, opens the saved version and compares again, so a round trip through the
 engine and x2t must not change how a document looks. The references are taken in the CI
 by **Update screenshots** (`bun run fidelity:update`); the CI checks them on
-every push as part of `bun run test:e2e`, which runs them in five shards at the same time. An
+every push as part of `bun run test:e2e`, which runs them in eight shards at the same time. An
 engine update only passes if they stay the same.

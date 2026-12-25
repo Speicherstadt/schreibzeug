@@ -6,12 +6,14 @@ import { nodeSchema, type Share, versionSchema } from "@schreibzeug/files-api";
 import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "../src/app";
 import { collectBlobs } from "../src/blob-collection";
 import { createBlobStore } from "../src/blobs";
 import { connect, migrateDatabase } from "../src/db/database";
 import { versions } from "../src/db/schema";
+import { diskSpace } from "../src/disk";
 import { listVersions } from "../src/files/repository";
-import { startServer, type TestServer } from "./harness";
+import { MAX_UPLOAD_BYTES, startServer, type TestServer } from "./harness";
 import { tokenFor } from "./mcp-client";
 
 let server: TestServer;
@@ -80,6 +82,30 @@ describe("versions", () => {
       [3, false],
       [1, true],
     ]);
+  });
+
+  it("keeps every version with SCHREIBZEUG_VERSIONS=all", async () => {
+    const { auth, db, dataDir, serverSignature } = server;
+    const app = createApp({
+      auth,
+      db,
+      serverSignature,
+      dataDir,
+      blobs: createBlobStore(join(dataDir, "blobs")),
+      maxUploadBytes: MAX_UPLOAD_BYTES,
+      disk: diskSpace(dataDir),
+      versionPolicy: "all",
+    });
+    const file = await upload("Alles.txt", "eins");
+    await save(file.id, "zwei");
+    for (const number of [1, 2]) age(file.id, number, 3);
+    const saved = await app.request(`/api/files/${file.id}/content`, {
+      method: "PUT",
+      headers: { cookie: owner },
+      body: "drei",
+    });
+    expect(saved.status).toBe(200);
+    expect((await numbers(file.id)).map(([number]) => number)).toEqual([3, 2, 1]);
   });
 
   it("lets only those who may edit keep a version", async () => {

@@ -1,3 +1,4 @@
+import type { LinkDraft } from "@schreibzeug/editor-core";
 import type { FileNode } from "@schreibzeug/files-api";
 import {
   ENCODING_LABEL,
@@ -100,6 +101,14 @@ const Preview = ({ text }: { text: string }) => {
   );
 };
 
+/** Ein neuer Link in einer Notiz; auch auf relative Adressen und Anker wie „#abschnitt“ (docs/text.md). */
+const noteLink = (selected: string, run: (command: TextCommand) => void): LinkDraft => ({
+  link: { url: "", text: selected },
+  existing: false,
+  accepts: () => true,
+  apply: ({ url, text }) => run(TEXT_COMMANDS.link(url, text)),
+});
+
 /** A Markdown note or a plain text file: title and menus, the toolbar, the text, its status. */
 export const TextView = ({
   file,
@@ -166,7 +175,7 @@ export const TextView = ({
       <EditorHeader
         name={name}
         format={markdown ? "md" : "txt"}
-        document={textStatus(editor !== null, state.modified)}
+        document={textStatus(editor !== null, state.modified || saving.unsure)}
         failure={null}
         saving={saving}
         ready={editor !== null}
@@ -200,15 +209,7 @@ export const TextView = ({
         note={copy.lacking}
       />
       <LinkDialog
-        draft={
-          linkText === null
-            ? null
-            : {
-                link: { url: "", text: linkText },
-                existing: false,
-                apply: ({ url, text: label }) => run(TEXT_COMMANDS.link(url, label)),
-              }
-        }
+        draft={linkText === null ? null : noteLink(linkText, run)}
         onClose={() => setLinkText(null)}
       />
       <Dialog open={tableDialog} title={m.text_view_insert_table()} onClose={() => setTableDialog(false)}>

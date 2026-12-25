@@ -72,6 +72,10 @@ asks:
   the header, and in the question when it opens again, says that the copy lacks the latest changes.
   Whoever has left the file is not taken to the copy (`apps/web/src/editor/use-text-copy.ts`).
 
+If the answer to a save is lost, the editor does not know whether its copy is in the file. The text then
+counts as not saved, even after an undo, and the next try saves over the version before or over that copy,
+whichever is the latest (`storeOver` in `apps/web/src/editor/use-text-save.ts`).
+
 So two windows on one note never overwrite each other unnoticed. Real-time editing of
 text files by several people, with the others' cursors, would need a relay of its own (Yjs over a
 WebSocket route); that isn't part of it yet.
