@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, type WebSocketRoute } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   credentialsFor,
@@ -334,37 +334,4 @@ test("someone without an account follows a link, signs up and gets the folder", 
   await page.reload();
   await page.getByRole("button", { name: `${folder} teilen` }).click();
   await expect(page.getByRole("dialog").locator(`[data-share="${email}"]`)).toContainText("Ben Krämer");
-});
-
-test("wer nur ansieht, ist nach einem kurzen Abriss wieder da, auch wenn vorher alles zurückgenommen wurde", async ({
-  page,
-  browser,
-}, testInfo) => {
-  const { folder, ben } = await shareFolderWithBen(page, browser, testInfo, "Darf ansehen");
-  const links: WebSocketRoute[] = [];
-  await ben.page.routeWebSocket(/\/api\/collab\//, (socket) => {
-    socket.connectToServer();
-    links.push(socket);
-  });
-  await ben.page.goto("/shared");
-  await ben.page.getByRole("link", { name: folder, exact: true }).click();
-  await ben.page.getByRole("link", { name: "hello.docx", exact: true }).click();
-  await expectEditorReady(ben.page, collectErrors(ben.page));
-
-  await page.goto(ben.page.url());
-  await expectEditorReady(page, collectErrors(page));
-  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
-  await page.keyboard.press("Control+Home");
-  await page.keyboard.type("X");
-  await expect.poll(() => documentText(ben.page), { timeout: 30_000 }).toContain("XHallo");
-  await page.keyboard.press("Control+z");
-  await expect.poll(() => documentText(ben.page), { timeout: 30_000 }).not.toContain("XHallo");
-
-  const status = ben.page.getByTestId("editor-status");
-  await links.at(-1)?.close();
-  await expect.poll(() => links.length, { timeout: 15_000 }).toBeGreaterThan(1);
-  await ben.page.waitForTimeout(4_000);
-  await expect(status).toHaveText("Nur ansehen");
-  await page.keyboard.type("Y");
-  await expect.poll(() => documentText(ben.page), { timeout: 30_000 }).toContain("YHallo");
 });

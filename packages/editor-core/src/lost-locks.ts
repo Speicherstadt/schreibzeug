@@ -20,9 +20,12 @@ const blockOf = (ids: unknown): unknown => {
  */
 export const followLocks = ({ CoAuthoringApi: relay }: LockApi) => {
   const { askLock } = relay;
-  const open = new Set<() => void>();
-  /** Wozu die Engine noch auf das Relay wartet: Dieselbe Frage verwirft sie so lange ohne Antwort (askLock). */
-  const unanswered = new Set<unknown>();
+  const open = new Map<() => void, unknown>();
+  /**
+   * Wozu `takeOver` Ja sagte, während die Engine noch auf das Relay wartet: Dieselbe Frage verwirft sie nach der
+   * Rückkehr ohne Antwort, bis ihre zehn Sekunden um sind.
+   */
+  const stillWaiting = new Set<unknown>();
   const state = { lost: false };
   relay.askLock = function (ids, answer) {
     if (typeof answer !== "function") return askLock.call(this, ids, answer);
@@ -31,13 +34,12 @@ export const followLocks = ({ CoAuthoringApi: relay }: LockApi) => {
       open.delete(grant);
       (answer as Answer)({ lock: ids });
     };
-    open.add(grant);
-    if (state.lost) return;
     const block = blockOf(ids);
-    if (unanswered.has(block)) return queueMicrotask(() => isOpen() && grant());
-    unanswered.add(block);
+    if (state.lost) return void open.set(grant, null);
+    open.set(grant, block);
+    if (stillWaiting.has(block)) return queueMicrotask(() => isOpen() && grant());
     askLock.call(this, ids, (...result: unknown[]) => {
-      unanswered.delete(block);
+      stillWaiting.delete(block);
       if (!isOpen()) return;
       open.delete(grant);
       answer(...result);
@@ -45,7 +47,10 @@ export const followLocks = ({ CoAuthoringApi: relay }: LockApi) => {
   };
   const grantOpen = () => {
     // Eine Antwort kann die nächste Frage auslösen; auch die steht dann hier.
-    for (const grant of open) grant();
+    for (const [grant, block] of open) {
+      if (block !== null) stillWaiting.add(block);
+      grant();
+    }
   };
   return {
     takeOver: (run: () => void): void => {

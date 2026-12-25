@@ -85,8 +85,6 @@ export type Session = {
   issued: Issued[];
   /** Die früheste gestrichene Änderung und die früheste von jemand anderem (`restore`, `strike`). */
   struck?: ReadonlyArray<Struck>;
-  /** Wer beim letzten Streichen zuschaute: Diese Engines nehmen es selbst zurück (`takenBack`). */
-  tookBack?: readonly string[];
   /**
    * Nach einem Neustart, wenn eine Version das Protokoll ganz hielt: die Kennungen von vorher. Eine
    * Kopie, deren Editor seither nicht wieder beigetreten ist, gilt als alt (restart.ts `isOld`).
@@ -240,9 +238,8 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   const seen = typeof data.lastOtherSaveTime === "number" ? data.lastOtherSaveTime : 0;
   // Auch eine, deren Speichern schon abgelehnt wurde: Sie hat es vielleicht nicht mehr gehört.
   // Kennt sie eine fremde Änderung, die inzwischen gestrichen ist, steht die noch in ihrer Kopie.
-  const holdsStruck =
-    !session.tookBack?.includes(id) &&
-    (session.struck ?? []).some(({ user, time }) => user !== id && seen >= time);
+  // Wer nur ansah, nahm es vielleicht selbst zurück (`takenBack`); ob das ankam, ist hier nicht zu sehen.
+  const holdsStruck = (session.struck ?? []).some(({ user, time }) => user !== id && seen >= time);
   const missed = lastOther ? seen !== lastOther.time : holdsStruck;
   if (missed || id in session.saveLock.refused) {
     return { session, out: [self(MODIFIED)] };
@@ -451,8 +448,7 @@ const strike = (session: Session, deleteIndex: unknown): Session => {
   const byTime = [...(session.struck ?? []), ...dropped].sort((a, b) => a.time - b.time);
   const [first] = byTime;
   const other = byTime.find(({ user }) => user !== first?.user);
-  const tookBack = session.participants.filter(({ view }) => view).map(({ id }) => id);
-  return { ...cut, struck: byTime.filter((entry) => entry === first || entry === other), tookBack };
+  return { ...cut, struck: byTime.filter((entry) => entry === first || entry === other) };
 };
 
 /** Ab wo ein Speichern das Protokoll kürzt; nur sein erster Teil tut es. */

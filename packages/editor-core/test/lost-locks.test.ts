@@ -93,3 +93,23 @@ it("answers a question the engine would drop because the same one from before th
   expect(later).not.toHaveBeenCalled();
   expect(waiting.has("feld")).toBe(true);
 });
+
+it("grants nothing itself without a break, even if the same block is asked for twice", async () => {
+  // Wie docscoapi.js askLock: Eine zweite Frage zu einem Block im Zustand „gefragt“ bekommt einen Fehler.
+  const waiting = new Map<string, (answer: object) => void>();
+  const relay = {
+    askLock: ([guid]: string[], answer: (answer: object) => void) => {
+      if (waiting.has(guid as string)) answer({ error: `${guid}-lock` });
+      else waiting.set(guid as string, answer);
+    },
+  };
+  followLocks({ CoAuthoringApi: relay } as unknown as Parameters<typeof followLocks>[0]);
+  const first = vi.fn();
+  const second = vi.fn();
+  relay.askLock(["absatz"], first);
+  relay.askLock(["absatz"], second);
+  await Promise.resolve();
+  waiting.get("absatz")?.({ error: "Already locked by ben2" });
+  expect(first).toHaveBeenCalledWith({ error: "Already locked by ben2" });
+  expect(second).not.toHaveBeenCalledWith(expect.objectContaining({ lock: expect.anything() }));
+});
