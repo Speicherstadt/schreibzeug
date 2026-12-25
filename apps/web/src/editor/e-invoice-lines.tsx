@@ -6,6 +6,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import type { LineForm } from "./e-invoice";
+import { useFieldProblems } from "./e-invoice-problems";
 
 /** Eine Auswahlliste rollt Chromium bei Tastaturfokus nicht von selbst ins Bild. */
 const showFocused = ({ currentTarget }: FocusEvent<HTMLSelectElement>) => {
@@ -24,6 +25,7 @@ type LinesProps = {
 
 /** The invoice's lines: description, quantity and unit, net unit price, VAT rate, net total. */
 export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesProps) => {
+  const problemsOf = useFieldProblems();
   const update = (index: number, patch: Partial<LineForm>) =>
     onChange(lines.map((line, at) => (at === index ? { ...line, ...patch } : line)));
   const remove = (index: number) => onChange(lines.filter((_, at) => at !== index));
@@ -61,6 +63,7 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                       className="w-full min-w-36"
                       value={line.description}
                       onChange={(event) => update(index, { description: event.target.value })}
+                      {...problemsOf(`lines.${index}.description`)}
                     />
                   </td>
                   <td className={cell}>
@@ -71,6 +74,7 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                       inputMode="decimal"
                       value={line.quantity}
                       onChange={(event) => update(index, { quantity: event.target.value })}
+                      {...problemsOf(`lines.${index}.quantity`)}
                     />
                   </td>
                   <td className={cell}>
@@ -97,6 +101,7 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                       inputMode="decimal"
                       value={line.unitPrice}
                       onChange={(event) => update(index, { unitPrice: event.target.value })}
+                      {...problemsOf(`lines.${index}.unitPrice`)}
                     />
                   </td>
                   {showRate && (
@@ -108,6 +113,7 @@ export const LinesTable = ({ lines, totals, showRate, onChange, onAdd }: LinesPr
                         inputMode="decimal"
                         value={line.taxRate}
                         onChange={(event) => update(index, { taxRate: event.target.value })}
+                        {...problemsOf(`lines.${index}.taxRate`)}
                       />
                     </td>
                   )}

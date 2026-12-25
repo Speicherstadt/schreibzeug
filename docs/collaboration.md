@@ -266,8 +266,8 @@ The channel reconnects on its own, after 0.5, 1 and 2 seconds. If the third try 
 3.5 seconds after the break, it gives up (`maxAttempts` in
 `apps/web/src/editor/use-session-file.ts`), and the page has to be reloaded. While the
 connection is gone, the engine starts its `Disconnect` action and accepts no edits
-(`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Connection
-lost” until the action ends. The engine comes back with its old session ID. The relay
+(`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Reconnecting…”
+until the action ends. The engine comes back with its old session ID. The relay
 restores the session if it issued that ID or the file's previous session,
 which ended with everything saved at the version the new session opens, and the client was there up to
 its last change (a session that started fresh because the previous one waited an hour with
@@ -285,9 +285,9 @@ sends an engine away with `drop`, the engine stays in view mode for good
 that fails, the person can save by hand; once it is stored, nothing more is saved. The relay refuses
 the save with 409 if it knows the copy to be old ([Saving](#saving)): always after a new session at a
 different version, otherwise mostly because it lacks a change of the others. Once nothing is left to
-save, the status line says that the page has to be reloaded and, except on a phone, that editing (for a
-viewer: the connection) has ended; until then, or if the save fails, it shows the
-unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
+save, the status line says that the page has to be reloaded, and the line under the header that editing
+(for a viewer: the connection) has ended; until then the status line shows the unsaved changes, and if
+the save fails, the line under the header says why. After 4004 or a `drop`, the engine signs off with
 `close` and may leave its socket open; the relay sends it no more changes, because its editor would
 count them as part of its copy when it saves (`forOutsider`,
 [Undo after a save](#undo-after-a-save)). That editor also keeps the length of the log its copy holds
@@ -305,15 +305,16 @@ the same IDs.
 
 ## Typing while the engine is busy { #typing-while-the-engine-is-busy }
 
-In a shared text document or presentation the engine repeatedly takes no input for a moment and drops
+In a text document, presentation or spreadsheet the engine repeatedly takes no input for a moment and drops
 what is typed then:
 
 - **While it applies the others' changes**, until the fonts and images they need are loaded
-  (`common/CollaborativeEditingBase.js` `Apply_Changes`; `common/text_input2.js` `onKeyDown`). That is a
-  few milliseconds, but longer whenever someone picks a font not loaded yet or types a character that needs one.
-- **While it loads a font for a character typed**, such as the first „ or € in a text document or the first
-  日 in a presentation (`common/text_input2.js` `checkTextInput`). That happens to one person alone, too: every text
-  document and presentation is edited in a session.
+  (`common/CollaborativeEditingBase.js` `Apply_Changes`, in a spreadsheet `cell/model/Workbook.js`
+  `DeserializeHistory`, for fonts only; `common/text_input2.js` `onKeyDown`). That is a few milliseconds,
+  but longer whenever someone picks a font not loaded yet or types a character that needs one.
+- **While it loads a font for a character typed**, such as the first „ or € in a text document, 野 in a cell or the
+  first 日 in a presentation (`common/text_input2.js` `checkTextInput`, `common/libfont/character.js` `loadFonts`).
+  That happens to one person alone, too: each of these files is edited in a session.
 - **While it waits for a lock from the relay**, for example after Enter or “Bold”
   (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`): it holds its global lock until the answer,
   even if others' changes arrive in between.
@@ -322,7 +323,7 @@ what is typed then:
   the [save lock](#one-saves-at-a-time) first: usually a moment, but up to a minute if their engine hangs.
 
 In a presentation, letters and Backspace get through in the last two cases
-(`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not.
+(`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not. A spreadsheet takes input in both.
 
 A font that fails to load three times would block the engine for good: it reports `LoadingFontError` and goes on
 waiting. `packages/editor-core/src/engine-errors.ts` gives the font up until the file is opened again and lets
@@ -340,10 +341,19 @@ place or replace what is selected: clicks and taps (`held-presses.ts`), a search
 meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. If
 the person has gone on to another field, the focus stays there.
 
+In a spreadsheet the engine does not refuse commands while it loads a font. A jump through the name box, switching
+sheets, a new sheet, the search, undo and redo, and inserting or deleting rows and columns wait the same way
+(`afterHeldInput`); other commands, such as “Bold”, do not. A click into the name box works at once, and
+one into the formula bar unless something still waits for the cell. Before a click into the sheet that waited, the
+sheet is scrolled back to where the person clicked (`held-view.ts`). In the formula bar the browser writes the text itself, and the engine takes all of it once the
+font is there. Only the key that ends the entry waits there, with everything typed after it, which after Enter or
+Tab goes into the next cell (`held-formula-bar.ts`).
+
 A text document holds the global lock in “Final”, “Original” and the preview of a mail merge, too, without
 asking the relay, until the person leaves them; nothing is held there. When the connection is lost or the
 engine only shows the document, as [after a failure](#when-an-engine-fails) or a [refused save](#one-saves-at-a-time), what waited is dropped and is
-not in the copy to download either.
+not in the copy to download either. One exception: if the connection is lost while a cell is open, text that only
+waited for its font, up to the first key such as Enter or click, still goes into that cell.
 
 Cutting and pasting are dropped meanwhile, as the engine does: both depend on the clipboard at the moment of
 the key, and handed over later they could bring its old content into the document. Copying takes its turn;
@@ -433,7 +443,7 @@ Each editor counts the log from the relay's messages
 (`packages/editor-core/src/session-progress.ts`): `authChanges` carries the whole log,
 `saveChanges` and `unSaveLock` the length of the log after the newest change. The engine's own
 “modified” flag does not help here: in fast co-editing it drops
-as soon as the relay has a change. “Unsaved changes” and the warning before
+as soon as the relay has a change. “Not saved yet” and the warning before
 closing the tab therefore mean: the engine has changes it has not sent, or
 the log is ahead of the saved version.
 
@@ -521,6 +531,8 @@ So a copy notes where the log stood if it was ahead of it (`unsentAt` in `sessio
 engine then has nothing to send and the log has not moved, the document counts as changed and is
 saved again. The same goes if the engine has sent the text meanwhile and then cuts it again: the log is
 back where the copy noted it, only with one more cut.
+Both hold too if the answer to the save is lost: the server may have stored the copy
+(`markMaybeSaved` in `document.ts`).
 
 ## Restarting the server { #restarting-the-server }
 

@@ -30,8 +30,11 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
    XML will have them. If the document names a total (“Rechnungsbetrag”) that differs from the sum
    of the line items, it says so: the e-invoice contains the line items as they are in the dialog,
    and a recipient's software checks the XML, not the page. `draftProblems` names
-   what an invoice needs under EN 16931 and what is missing, before anything is created. The
-   seller's details can be remembered in the browser for the next invoice (localStorage).
+   what an invoice needs under EN 16931 and what is missing, before anything is created, and which
+   fields it is about: after “Create e-invoice” those are marked, the messages are below their part of
+   the form, and the focus goes to the first, with its message in view where both fit. What belongs to
+   no field (such as an invoice without line items) is at the bottom. The seller's details can be
+   remembered in the browser for the next invoice (localStorage).
 4. `facturXml` writes the invoice as Factur-X / ZUGFeRD 2 in the EN 16931 profile (“COMFORT”):
    it translates the draft into the EN 16931 invoice model of `@speicherstadt/einvoice`
    (`factur-x.ts`), and the package's `ciiXml` writes UN/CEFACT CII D16B from it, as it does for
@@ -84,4 +87,6 @@ numbers and dates, and the ZUGFeRD PDF (attachment, `/AF`, XMP, info).
 text, field codes, non-breaking hyphens and the minus of the font Symbol, headers and footers. `e2e/e-invoice.spec.ts` opens `test-files/rechnung.docx` (the
 filled-in invoice template), checks what the dialog read, completes it, downloads the invoice
 and reads it back; a second test opens a document that isn't an invoice and
-checks what the dialog says is missing.
+checks what the dialog says is missing. Others make fields wrong and check that these are marked (in
+forced colours, too), described by their message and reached by the focus, and that dates are whole on
+a phone.

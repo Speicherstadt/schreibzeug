@@ -8,6 +8,7 @@ import {
 import {
   isPictureLost,
   prepareComments,
+  prepareOdtComments,
   repairComments,
   repairOdtComments,
   type SvgFallbacks,
@@ -15,6 +16,7 @@ import {
   withSvgStandIns,
 } from "@schreibzeug/ooxml";
 import { m } from "../paraglide/messages";
+import { withoutBitmaps } from "./bitmaps";
 
 /**
  * Where the engine is served: a folder named after the prepared engine, which browsers keep for
@@ -25,6 +27,7 @@ export const ENGINE_PATH = import.meta.env.ENGINE_PATH;
 /** Womit eine Datei vor dem Konverter mit allem im Editor ankommt. */
 const PREPARATIONS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
   docx: prepareComments,
+  odt: prepareOdtComments,
 };
 
 /** Womit eine Datei aus dem Konverter trotz ihrer Kommentare auch LibreOffice öffnet. */
@@ -47,7 +50,9 @@ const restored = (restore: (file: Uint8Array) => Uint8Array, bytes: Uint8Array):
 
 /** A converter (x2t in a worker) from the engine the app was built with, for one document. */
 export const newConverter = (): Converter => {
-  const converter = createConverter(() => new Worker(converterPath(ENGINE_PATH)) as unknown as WorkerLike);
+  const converter = withoutBitmaps(
+    createConverter(() => new Worker(converterPath(ENGINE_PATH)) as unknown as WorkerLike),
+  );
   /** Aus der geöffneten Datei; x2t gibt sie nicht heraus, und beim Speichern werden sie gebraucht. */
   const fallbacks: SvgFallbacks = new Map();
   return {
