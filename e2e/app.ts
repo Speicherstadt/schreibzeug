@@ -172,7 +172,7 @@ export const save = async (page: Page) => {
 export const storedXml = async (page: Page, fileId: string): Promise<string> =>
   documentXml(await storedDocx(page, fileId));
 
-const browserOf = (page: Page) => page.context().browser()?.browserType().name();
+export const browserOf = (page: Page) => page.context().browser()?.browserType().name();
 
 /**
  * Gibt dem Dateidialog, den `open` öffnet, ein PNG als logo.png. In Firefox ohne Playwrights

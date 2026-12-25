@@ -1,18 +1,29 @@
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedXml, upload } from "./app";
+import {
+  browserOf,
+  collectErrors,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedXml,
+  upload,
+} from "./app";
 import { pagePoint } from "./pdf-page";
 import { formulaBar, goTo } from "./sheet";
 
 /**
- * „Kopieren“ und „Ausschneiden“ in den Menüs, ohne vorab erteilte Rechte wie bei einer Person im Browser. Gelesen
- * wird die Zwischenablage deshalb durch Einfügen in ein eigenes Feld, nicht mit `navigator.clipboard`.
+ * „Kopieren“ und „Ausschneiden“ in den Menüs. Gelesen wird die Zwischenablage durch Einfügen in ein eigenes Feld,
+ * nicht mit `navigator.clipboard`, das dafür ein Recht bräuchte.
  */
 
 const testFile = (name: string) => join(import.meta.dirname, "../test-files", name);
 
 /** Öffnet die Datei; in der Zwischenablage steht „vorher“. */
 const open = async (page: Page, testInfo: TestInfo, name: string) => {
+  // Schreiben darf eine Seite in Chrome von sich aus; nur Playwrights Chromium ohne Fenster verweigert es.
+  if (browserOf(page) === "chromium") await page.context().grantPermissions(["clipboard-write"]);
   const errors = collectErrors(page);
   await openOwnFolder(page, testInfo);
   const search = page.getByRole("searchbox");
@@ -57,6 +68,19 @@ const markFirstLine = async (page: Page) => {
   await expect.poll(() => markedText(page)).toBe("Hallo Schreibzeug");
 };
 
+/** Wie Firefox und Safari: Sie schreiben mit `navigator.clipboard`, lehnen aber die Frage nach dem Recht ab. */
+const withoutClipboardPermission = (page: Page) =>
+  page.addInitScript(() => {
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (asked) =>
+      asked.name === ("clipboard-write" as PermissionName) ? Promise.reject(new TypeError()) : query(asked);
+  });
+
+const browsers = [
+  { browser: "this browser", prepare: async () => {} },
+  { browser: "a browser that does not know the permission", prepare: withoutClipboardPermission },
+];
+
 /** Der markierte Text (word/api.js asc_GetSelectedText); nur für Tests. */
 const markedText = async (page: Page) => {
   const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
@@ -75,14 +99,18 @@ test("copy in the menu of a text document puts the marked text in the clipboard"
   await expect.poll(() => pasted(page)).toBe("Hallo Schreibzeug");
 });
 
-test("cut in the menu keeps in the clipboard what it takes from the text", async ({ page }, testInfo) => {
-  await open(page, testInfo, "hello.docx");
-  await markFirstLine(page);
-  await chooseFromMenu(page, "Ausschneiden");
-  await expect.poll(() => pasted(page)).toBe("Hallo Schreibzeug");
-  await save(page);
-  expect(await storedXml(page, openFileId(page))).not.toContain("Hallo Schreibzeug");
-});
+for (const { browser, prepare } of browsers)
+  test(`cut in the menu keeps in the clipboard what it takes from the text, in ${browser}`, async ({
+    page,
+  }, testInfo) => {
+    await prepare(page);
+    await open(page, testInfo, "hello.docx");
+    await markFirstLine(page);
+    await chooseFromMenu(page, "Ausschneiden");
+    await expect.poll(() => pasted(page)).toBe("Hallo Schreibzeug");
+    await save(page);
+    expect(await storedXml(page, openFileId(page))).not.toContain("Hallo Schreibzeug");
+  });
 
 test("copy in the context menu puts the marked text in the clipboard", async ({ page }, testInfo) => {
   await open(page, testInfo, "hello.docx");
@@ -129,18 +157,7 @@ for (const name of ["preise.xlsx", "vortrag.pptx", "formular.pdf"])
     await expect(engineInput(page)).toBeFocused();
   });
 
-/** Wie Firefox und Safari: Sie schreiben mit `navigator.clipboard`, lehnen aber die Frage nach dem Recht ab. */
-const withoutClipboardPermission = (page: Page) =>
-  page.addInitScript(() => {
-    const query = navigator.permissions.query.bind(navigator.permissions);
-    navigator.permissions.query = (asked) =>
-      asked.name === ("clipboard-write" as PermissionName) ? Promise.reject(new TypeError()) : query(asked);
-  });
-
-for (const { browser, prepare } of [
-  { browser: "this browser", prepare: async () => {} },
-  { browser: "a browser that does not know the permission", prepare: withoutClipboardPermission },
-])
+for (const { browser, prepare } of browsers)
   test(`copy in the menu of a spreadsheet puts the cell in the clipboard, and what is marked in the formula bar, in ${browser}`, async ({
     page,
   }, testInfo) => {
