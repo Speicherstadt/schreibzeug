@@ -143,11 +143,13 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Inhalt bricht um, auch bei 200 % Schrift.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
-  Eintrag kopiert, verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht ist;
+  Eintrag kopiert, verschoben, nach „Abbrechen“ angelegt, in den Papierkorb gelegt, wiederhergestellt oder endgültig
+  gelöscht ist;
   Fehler darunter als `role="alert"`, ab `20rem` Fensterhöhe beim Scrollen oben festgehalten, höchstens `max-h-24`
   hoch und unter den Menüs; Kopf und Zeilen halten dann mit `scroll-mt-*` Abstand. Ist die Seite schmaler als `21rem`,
   darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/files.md`,
-  „The file list“), Ordner oben. Je Zeile höchstens ein
+  „The file list“. Liegt der Fokus darin, geht er mit zur nächsten Meldung oder in die Liste), Ordner oben. Je Zeile
+  höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
   „Endgültig löschen“), damit die Zeile auf 360 px passt. Welche Spalten da sind, richtet sich nach dem
   Platz der Seite (`@container` an `<main>`, `shell.tsx`), nicht nach dem Fenster, damit neben der Seitenleiste Platz
@@ -174,8 +176,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   `MarkText`, der aktuelle Treffer `Highlight` und `HighlightText`. Der gewählte Bereich einer Tabellengröße ist mit
   `Highlight` gefüllt, der Fokusring darin steht in `HighlightText`.
 - Was sich ohne Zutun ändert, steht in einer `role="status"`-Zeile, die vorher schon da ist; eine, die erst mit dem Text
-  kommt, bleibt oft stumm. Dateiseiten sagen Laden, „leer“ und Hochladen über die Zeile des Rahmens
-  (`files/page-status.tsx`), Fehler als `role="alert"`.
+  kommt, bleibt oft stumm. Dateiseiten sagen Laden, „leer“, Hochladen und „Liste nicht aktualisiert“ über
+  die Zeile des Rahmens (`files/page-status.tsx`), andere Fehler als `role="alert"`.
 - Gilt in einem Menü höchstens einer von mehreren Einträgen (Ausrichtung, Zoom, Sortierung), bekommt die Gruppe mit
   `choiceOf` (`ui/menu-choice.ts`) einen Namen und `menuitemradio`; Schalter wie Fett bleiben `menuitemcheckbox`, auch
   Hoch- und Tiefgestellt, die bei ihnen stehen.
