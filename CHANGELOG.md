@@ -44,6 +44,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   cell not left yet, and typing goes on in it. If the cell cannot take the text yet, such as a formula just
   begun, it counts as unsaved and the browser asks before the tab closes. An open cell no longer makes a new
   version every few seconds.
+- **Several font sizes selected**: "Schrift vergrößern" and "Schrift verkleinern" change each size on its
+  own in text documents and presentations, in steps (11, 12, 14 …), and the toolbar shows "–". Before, all
+  of the text got the same size.
 - **Fixes**: "Ersetzen", "Alle ersetzen", Enter and the arrows of the search bar no longer collide
   with the search that waits for your typing to pause; autosave also waits while you type in a text
   box on a PDF page. After an undo and a restart of the server, "Gespeichert" no longer shows while
