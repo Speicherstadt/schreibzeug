@@ -371,9 +371,10 @@ then only that key is left out. So that the refusal takes back nothing else, the
 others' changes while a change still waits for its lock (`relay-lock.ts`).
 
 What is kept this way gets into the document, but where it ends up depends on the engine: if the other person split
-the paragraph meanwhile, the text can land in the front part. If they deleted the paragraph, text that went in after
-the 10 seconds is deleted with it. Text typed while a picture or a whole text box is selected is left out after the 10
-seconds.
+the paragraph meanwhile, the text can land in the front part. With track changes on, the engine can lose it instead,
+in both copies: that happened with text added right after an earlier tracked line break behind the split. If they
+deleted the paragraph, text that went in after the 10 seconds is deleted with it. Text typed while a picture or a
+whole text box is selected is left out after the 10 seconds.
 
 In a spreadsheet the engine does not refuse commands while it loads a font. A jump through the name box, switching
 sheets, a new sheet, the search, undo and redo, and inserting or deleting rows and columns wait the same way
