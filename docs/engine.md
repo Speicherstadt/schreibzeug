@@ -256,6 +256,12 @@ x2t reads more than the Office formats, and the file list opens these files too:
     title page whose text runs on without a page break loses its header, a section without a header or footer takes
     over the previous one's ([#647](https://github.com/Speicherstadt/schreibzeug/issues/647)), and after a page
     break within a second page style x2t goes back to the page style “Standard”.
+  x2t writes a dropdown list or combo box (a content control) into an .odt as a form field with the chosen text in
+  `form:value`, as LibreOffice does, but reads that attribute as a number (`OdfFile/Reader/Format/office_forms.cpp`,
+  `form_combobox`) and crashes on any text, so the file did not open again after it was saved. Before opening,
+  `withReadableLists` (`packages/ooxml/src/odt-list-fields.ts`, also in `prepareOdt`) removes it; the chosen text is in
+  `form:current-value` too. This also opens files saved before and forms from LibreOffice. The value the form is reset to
+  is lost with the next save. An .ods or .odp with such a field still does not open.
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file
@@ -1458,6 +1464,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
+| `e2e/odt-list-fields.spec.ts` | an .odt with a dropdown list or a combo box, opened again after two saves |
 | `e2e/odt-page-styles.spec.ts` | the headers and footers of every section of an .odt |
 | `e2e/comment-libreoffice.spec.ts` | the comments of an .odt as LibreOffice writes them, in the text, header and footer, through two saves; that they start no new page style |
 | `e2e/comment-shared-header.spec.ts` | typing in an .odt with a comment in a header or footer that several sections use |
