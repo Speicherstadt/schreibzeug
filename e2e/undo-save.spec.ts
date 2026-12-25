@@ -17,6 +17,7 @@ import {
   upload,
 } from "./app";
 import { paragraphTexts, partXml } from "./docx";
+import { isInField } from "./pdf-page";
 import { goTo } from "./sheet";
 import { test } from "./test";
 
@@ -95,17 +96,6 @@ const slides: Editor = {
     await page.keyboard.type(text);
   },
   stored: async (page, fileId) => partXml(await storedDocx(page, fileId), "ppt/slides/slide1.xml"),
-};
-
-/** Ob in ein Formularfeld getippt wird (pdf/src/document.js activeForm, IsInForm); nur für Tests. */
-const isInField = async (page: Page): Promise<boolean> => {
-  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
-  if (!frame) throw new Error("No engine frame.");
-  return frame.evaluate(() => {
-    type PdfDoc = { activeForm: { IsInForm(): boolean } | null };
-    const { Asc } = window as unknown as { Asc: { editor: { getPDFDoc(): PdfDoc } } };
-    return Asc.editor.getPDFDoc().activeForm?.IsInForm() === true;
-  });
 };
 
 const pdf: Editor = {
@@ -201,16 +191,46 @@ for (const editor of [word, sheet, slides, pdf]) {
 }
 
 for (const editor of [word, sheet, pdf]) {
-  test(`${editor.name}, Rückgängig gleich nach dem Speichern, bevor die Engine gesendet hat`, async ({
-    page,
-  }, testInfo) => {
+  test(`${editor.name}, Rückgängig gleich nach dem Speichern von Hand`, async ({ page }, testInfo) => {
     const { fileId, has } = await typed(editor, page, testInfo);
-    // Die Engine sendet erst eine Sekunde nach der letzten Taste (sdkjs common/apiBase.js
-    // intervalWaitAutoSave). Ist sie auf einem langsamen Rechner schneller, greift der Fall darüber.
+    // Das Speichern lässt die Engine zuerst senden (editor-core send-pending.ts), das Rückgängig kürzt
+    // also das Protokoll. Den Fall ohne Senden prüft editor-core word.test.ts.
     const stored = page.waitForResponse((response) => response.request().method() === "PUT");
     await button(page, "Speichern");
     await stored;
     await button(page, "Rückgängig");
+    await expectStored(page, async () => !(await has("Weg")));
+    await expectQuiet(page, fileId);
+  });
+}
+
+for (const editor of [word, sheet]) {
+  test(`${editor.name}, Rückgängig nach dem Speichern, bevor die Engine senden durfte`, async ({
+    page,
+  }, testInfo) => {
+    // Das Relay erlaubt das Senden erst spät (`saveLock`), so lange wartet kein Speichern. Danach gibt es
+    // nichts mehr zu senden, und im Protokoll steht nie etwas davon, dass die Version „Weg“ enthält.
+    const held: (() => void)[] = [];
+    const relay = { holding: false };
+    await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        if (relay.holding && String(message).includes('"type":"saveLock"'))
+          held.push(() => socket.send(message));
+        else socket.send(message);
+      });
+    });
+    await openOwnFolder(page, testInfo);
+    await editor.open(page, collectErrors(page));
+    const fileId = openFileId(page);
+    const has = async (text: string) => (await editor.stored(page, fileId)).includes(text);
+    relay.holding = true;
+    await editor.type(page, "Weg");
+    await button(page, "Speichern");
+    await expect.poll(() => has("Weg")).toBe(true);
+    await button(page, "Rückgängig");
+    relay.holding = false;
+    for (const send of held) send();
     await expectStored(page, async () => !(await has("Weg")));
     await expectQuiet(page, fileId);
   });
