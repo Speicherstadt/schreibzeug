@@ -1,10 +1,9 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
 import { violations } from "./axe";
-import { goTo } from "./sheet";
+import { goTo, protectSheet } from "./sheet";
 
 const cards = (page: Page) => page.getByRole("complementary", { name: "Kommentare" }).getByRole("article");
 const field = (page: Page) => page.getByRole("textbox", { name: "Kommentar zur Zelle" });
@@ -82,16 +81,15 @@ test("on a protected sheet nobody is sent to the comment that is there", async (
   await comment(page, "B4", "Erster");
   await expect(cards(page)).toHaveCount(1);
   await save(page);
-  const files = unzipSync(await storedDocx(page, openFileId(page)));
-  const sheet = "xl/worksheets/sheet1.xml";
-  const xml = strFromU8(files[sheet] as Uint8Array);
-  const isProtected = xml.replace("</sheetData>", '</sheetData><sheetProtection sheet="1" objects="1"/>');
   const path = testInfo.outputPath("geschuetzt.xlsx");
-  writeFileSync(path, zipSync({ ...files, [sheet]: strToU8(isProtected) }));
+  const stored = await storedDocx(page, openFileId(page));
+  writeFileSync(path, protectSheet(stored, 'sheet="1" objects="1"'));
 
   await page.goBack();
   await upload(page, path, "geschuetzt.xlsx");
   await openDocument(page, "geschuetzt.xlsx", errors);
+  await page.getByRole("button", { name: "Kommentare", exact: true }).click();
+  await expect(cards(page)).toHaveCount(1);
   await comment(page, "B4", "Zweiter");
   await expect(page.getByRole("alert")).toContainText("nicht angelegt");
   await expect(field(page)).toHaveValue("Zweiter");
