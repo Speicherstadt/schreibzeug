@@ -1,7 +1,7 @@
-import { expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   FORMULA_INPUT_ID,
-  lockFormulaBarInViewMode,
+  lockFormulaBarWhileViewing,
   NAME_BOX_ID,
   returnFocusToSheet,
 } from "../src/cell-focus";
@@ -35,19 +35,63 @@ it("leaves clicks alone while the spreadsheet loads", () => {
   expect(thrown).toEqual([]);
 });
 
-it("lets the formula bar be written in only while the engine may edit", () => {
-  document.body.innerHTML = `<textarea id="${FORMULA_INPUT_ID}"></textarea>`;
-  const bar = document.querySelector("textarea");
-  const modes: boolean[] = [];
-  const api = {
-    asc_setViewMode: (isViewMode: boolean) => modes.push(isViewMode),
-  } as unknown as CellEngineApi;
-  lockFormulaBarInViewMode(window as unknown as CellWindow, api);
-  expect(bar?.readOnly).toBe(false);
-  // Wie die Engine selbst nach einem Fehler (common/apiBase.js asc_coAuthoringDisconnect).
-  api.asc_setViewMode(true);
-  expect(bar?.readOnly).toBe(true);
-  api.asc_setViewMode(false);
-  expect(bar?.readOnly).toBe(false);
-  expect(modes).toEqual([true, false]);
+describe("lockFormulaBarWhileViewing", () => {
+  /** Die Engine, so weit es die Leiste angeht: `canEdit` wie in common/apiBase.js. */
+  const engine = () => {
+    document.body.innerHTML = `<textarea id="${FORMULA_INPUT_ID}"></textarea>`;
+    const bar = document.querySelector("textarea") as HTMLTextAreaElement;
+    const listeners: Record<string, () => void> = {};
+    const now = { isViewMode: false, restrictions: 0, isOpened: false };
+    const api = {
+      wb: { cellEditor: now },
+      canEdit: () => !now.isViewMode && now.restrictions === 0,
+      asc_setViewMode: (isViewMode: boolean) => {
+        now.isViewMode = isViewMode;
+      },
+      asc_registerCallback: (name: string, listener: () => void) => {
+        listeners[name] = listener;
+      },
+    } as unknown as CellEngineApi;
+    lockFormulaBarWhileViewing(window as unknown as CellWindow, api);
+    const restrict = (restrictions: number) => {
+      now.restrictions = restrictions;
+      listeners.asc_onChangeRestrictions?.();
+    };
+    const edit = (isOpened: boolean) => {
+      now.isOpened = isOpened;
+      listeners.asc_onEditCell?.();
+    };
+    return { bar, api, restrict, edit };
+  };
+
+  it("follows the view mode, whoever sets it", () => {
+    const { bar, api } = engine();
+    expect(bar.readOnly).toBe(false);
+    // Wie die Engine selbst nach einem Fehler (common/apiBase.js asc_coAuthoringDisconnect).
+    api.asc_setViewMode(true);
+    expect(bar.readOnly).toBe(true);
+    api.asc_setViewMode(false);
+    expect(bar.readOnly).toBe(false);
+  });
+
+  it("is locked while the connection is down, and begins an entry anew once it is back", () => {
+    const { bar, restrict } = engine();
+    restrict(128);
+    expect(bar.readOnly).toBe(true);
+    bar.focus();
+    const focused = vi.fn();
+    bar.addEventListener("focus", focused);
+    restrict(0);
+    expect(bar.readOnly).toBe(false);
+    expect(focused).toHaveBeenCalledOnce();
+  });
+
+  it("lets an open entry go on, and is locked after it", () => {
+    const { bar, restrict, edit } = engine();
+    edit(true);
+    restrict(128);
+    expect(bar.readOnly).toBe(false);
+    edit(false);
+    expect(bar.readOnly).toBe(true);
+  });
 });

@@ -1,15 +1,7 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
-import {
-  credentialsFor,
-  expectEditorReady,
-  openDocument,
-  openFileId,
-  openOwnFolder,
-  save,
-  signUp,
-  upload,
-} from "./app";
+import { expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
+import { expectEditorReady, openDocument, openFileId, openOwnFolder, save, upload } from "./app";
+import { secondPerson, shareWith } from "./share";
 import { formulaBar, goTo } from "./sheet";
 
 /** Wer eine Tabelle nur ansieht, liest und kopiert in der Formelleiste, tippt dort aber nichts (#483). */
@@ -19,25 +11,6 @@ const openPreise = async (page: Page, testInfo: TestInfo): Promise<string> => {
   await upload(page, join(import.meta.dirname, "../test-files/preise.xlsx"), "preise.xlsx");
   await openDocument(page, "preise.xlsx", []);
   return openFileId(page);
-};
-
-const share = async (page: Page, email: string, right: "Darf ansehen" | "Darf bearbeiten") => {
-  await page.getByRole("banner").getByRole("button", { name: "Teilen" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("E-Mail des Kontos").fill(email);
-  await dialog.getByLabel("Recht", { exact: true }).selectOption({ label: right });
-  await dialog.getByRole("button", { name: "Teilen", exact: true }).click();
-  await expect(dialog.locator(`[data-share="${email}"]`)).toContainText("Ben Krämer");
-  await page.keyboard.press("Escape");
-};
-
-const secondPerson = async (browser: Browser, testInfo: TestInfo) => {
-  const own = credentialsFor(testInfo);
-  const email = own.email.replace("@", "-ben@");
-  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
-  const page = await context.newPage();
-  await signUp(page, { name: "Ben Krämer", email, password: own.password });
-  return { page, email };
 };
 
 const typeIntoBar = async (page: Page) => {
@@ -54,7 +27,7 @@ test("a viewer reads and copies in the formula bar but types nothing, until they
 }, testInfo) => {
   const fileId = await openPreise(page, testInfo);
   const ben = await secondPerson(browser, testInfo);
-  await share(page, ben.email, "Darf ansehen");
+  await shareWith(page, ben.email, "Darf ansehen");
   await ben.page.goto(`/edit/${fileId}`);
   await expectEditorReady(ben.page, []);
   await typeIntoBar(ben.page);
@@ -62,9 +35,10 @@ test("a viewer reads and copies in the formula bar but types nothing, until they
   await expect(formulaBar(ben.page)).not.toBeEditable();
   await formulaBar(ben.page).selectText();
   await ben.page.keyboard.press("Control+c");
+  await ben.page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   expect(await ben.page.evaluate(() => navigator.clipboard.readText())).toBe("Artikel");
 
-  await share(page, ben.email, "Darf bearbeiten");
+  await shareWith(page, ben.email, "Darf bearbeiten");
   await ben.page.reload();
   await expectEditorReady(ben.page, []);
   await typeIntoBar(ben.page);
@@ -85,4 +59,63 @@ test("in an older version nothing can be typed into the formula bar", async ({ p
   await typeIntoBar(page);
   await expect(formulaBar(page)).toHaveValue("Artikel");
   await expect(formulaBar(page)).not.toBeEditable();
+});
+
+/** Führt die Verbindung zum Relay durch den Test, der sie trennt und erst auf Wunsch wieder zulässt. */
+const cuttableConnection = async (page: Page) => {
+  const links: WebSocketRoute[] = [];
+  const network = { up: true };
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    if (!network.up) return void socket.close();
+    socket.connectToServer();
+    links.push(socket);
+  });
+  const status = page.getByTestId("editor-status");
+  return {
+    cut: async () => {
+      network.up = false;
+      await links.at(-1)?.close();
+      await expect(status).toHaveAttribute("data-connected", "false");
+    },
+    restore: async () => {
+      network.up = true;
+      await expect(status).toHaveAttribute("data-connected", "true", { timeout: 40_000 });
+    },
+  };
+};
+
+test("without a connection the formula bar takes nothing, and once it is back everything", async ({
+  page,
+}, testInfo) => {
+  const connection = await cuttableConnection(page);
+  await openPreise(page, testInfo);
+  await goTo(page, "A1");
+  await connection.cut();
+  await formulaBar(page).click();
+  await page.keyboard.type("xyz");
+  await expect(formulaBar(page)).toHaveValue("Artikel");
+
+  // Der Fokus steht noch in der Leiste: Die nächste Eingabe gehört der Zelle.
+  await connection.restore();
+  await page.keyboard.press("End");
+  await page.keyboard.type("abc");
+  await page.keyboard.press("Enter");
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("Artikelabc");
+});
+
+test("what is typed into a cell while the connection drops is not lost", async ({ page }, testInfo) => {
+  const connection = await cuttableConnection(page);
+  await openPreise(page, testInfo);
+  await goTo(page, "A1");
+  await formulaBar(page).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("eins");
+  await connection.cut();
+  await page.keyboard.type("zwei");
+  await connection.restore();
+  await page.keyboard.type("drei");
+  await page.keyboard.press("Enter");
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("Artikeleinszweidrei");
 });
