@@ -255,6 +255,36 @@ describe("collaboration session", () => {
     expect(log[2]?.out[1]?.message).toMatchObject({ indexUser: 2 });
   });
 
+  it("takes changes only once that an engine sends again after it missed the answer", () => {
+    // sdkjs common/docscoapi.js: Riss die Verbindung während `saveChanges`, schickt sie dieselben Änderungen
+    // nach dem Beitritt noch einmal (_onServerClose, _reSaveChanges), ohne zu wissen, ob sie ankamen. Zu
+    // zweit nennt sie dabei keinen `deleteIndex` (word/Editor/CollaborativeEditing.js Send_Changes).
+    const { session: two } = run([
+      ["c1", auth("anna")],
+      ["c2", auth("ben")],
+    ]);
+    const batch = (changes: string[]) => ({
+      type: "saveChanges",
+      changes: JSON.stringify(changes),
+      startSaveChanges: true,
+      endSaveChanges: true,
+      deleteIndex: null,
+      releaseLocks: true,
+    });
+    const first = receive(two, "c1", batch(["a", "b"]), NOW).session;
+    const resent = receive(first, "c1", { ...batch(["c", "d"]), reSave: 2 }, NOW).session;
+    const twice = receive(resent, "c1", { ...batch(["c", "d"]), reSave: 2 }, NOW);
+    expect(twice.session.changes.map(({ change }) => change)).toEqual(['"a"', '"b"', '"c"', '"d"']);
+    expect(twice.out.filter(({ message }) => message.type === "saveChanges")).toEqual([]);
+    expect(twice.out).toContainEqual({
+      to: "self",
+      message: { type: "unSaveLock", index: 2, time: NOW, syncChangesIndex: 4 },
+    });
+    // Dieselbe Änderung von jemand anderem, oder ohne `reSave`, ist eine neue.
+    expect(receive(resent, "c2", { ...batch(["c", "d"]), reSave: 2 }, NOW).session.changes).toHaveLength(6);
+    expect(receive(resent, "c1", batch(["c", "d"]), NOW).session.changes).toHaveLength(6);
+  });
+
   it("answers a partial save without releasing anything", () => {
     const { log } = run([
       ["a", auth("anna")],

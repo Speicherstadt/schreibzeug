@@ -228,6 +228,23 @@ describe("joinSession", () => {
     }
   });
 
+  it("sends nothing while it reconnects: a socket still connecting would throw into the engine", async () => {
+    // Zehn Sekunden nach einer Frage ohne Antwort hält die Engine sich wieder für verbunden und fragt
+    // erneut (sdkjs common/docscoapi.js askSaveChanges, errorTimeOut). WebSocket.send wirft vor `open`
+    // (WHATWG WebSockets, InvalidStateError); für die Engine wäre das ein Ausfall (EditingError).
+    const sockets = fakeSockets();
+    const timers = manualTimers();
+    const joining = joinSession("ws://x", { createSocket: sockets.create, setTimer: timers.setTimer });
+    sockets.receive(session(1));
+    const channel = await joining;
+    sockets.drop();
+    timers.runAll();
+    sockets.last().send = () => {
+      throw new DOMException("Still in CONNECTING state.", "InvalidStateError");
+    };
+    expect(() => channel.send('{"type":"isSaveLock"}')).not.toThrow();
+  });
+
   it("opens nothing any more once closed, also when a retry was already due", async () => {
     const sockets = fakeSockets();
     const timers = manualTimers();
