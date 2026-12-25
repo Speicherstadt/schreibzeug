@@ -57,13 +57,17 @@ type Entry = { name: string; size: number; originalSize: number };
 /** Mehr Text liest hier niemand; echte Dateien bleiben weit darunter, und präparierte hielten den Tab an. */
 const MAX_RELATIONS = 8 * 1024 * 1024;
 const MAX_OWNERS = 32 * 1024 * 1024;
-/** Der Ordner eines Teils steht in jedem Ziel seiner Beziehungen. */
-const MAX_PATH = 1000;
+/** Der Ordner eines Teils steht in jedem Ziel seiner Beziehungen, in der Adresse wird aus „ü“ dort „%C3%BC“. */
+const MAX_PATH = 300;
+/** Kürzer ist kein Eintrag im Verzeichnis (APPNOTE 4.3.12). */
+const MIN_ENTRY = 46;
 
 const entriesIn = (file: Uint8Array): Entry[] => {
   const entries: Entry[] = [];
   unzipSync(file, {
     filter: ({ name, size, originalSize }) => {
+      // fflate glaubt der genannten Zahl und zählt hinter dem Ende der Datei weiter.
+      if (entries.length * MIN_ENTRY > file.length) throw new Error("More entries than fit into the file.");
       entries.push({ name, size, originalSize });
       return false;
     },
@@ -80,7 +84,8 @@ const partsOf = (
 ): Unzipped => {
   const wanted = new Set(names);
   const chosen = entries.filter(({ name }) => wanted.has(name));
-  if (chosen.some(({ name }) => name.length > MAX_PATH)) throw new Error("A part has too long a name.");
+  if (chosen.some(({ name }) => encodeURI(name).length > MAX_PATH))
+    throw new Error("A part has too long a name.");
   if (chosen.reduce((sum, { size }) => sum + size, 0) > file.length)
     throw new Error("The parts are larger than the file.");
   if (chosen.reduce((sum, { originalSize }) => sum + originalSize, 0) > limit)
