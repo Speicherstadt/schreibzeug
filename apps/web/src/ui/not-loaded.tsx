@@ -28,8 +28,9 @@ export const NotLoaded = ({
   const [last, setLast] = useState(reason);
   if (reason && reason !== last) setLast(reason);
   const shown = reason ?? (data === undefined ? last : null);
+  // Mit `key` eine neue Zeile: Sonst machte React aus der Lade-Zeile in `children` die Meldung, und die bliebe oft stumm.
   return shown ? (
-    <p role="alert" className="m-0 text-sm text-[var(--danger)]">
+    <p key="reason" role="alert" className="m-0 text-sm text-[var(--danger)]">
       {about({ reason: shown })}
     </p>
   ) : (
