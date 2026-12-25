@@ -1,5 +1,5 @@
 import { edited } from "./comment-marks";
-import { repeatedPageStyles } from "./odt-page-styles";
+import { canReturnToPageStyle } from "./odt-page-styles";
 import { ATTRIBUTES, attribute, unquoted } from "./odt-tags";
 import { withPreparedParts } from "./prepared";
 
@@ -22,8 +22,11 @@ const SHAPES = new Set(
     .split(" ")
     .map((name) => `draw:${name}`),
 );
-/** XML-Kommentare, CDATA und Dokumenttyp: Darin stünden Tags, die keine sind; Textprogramme schreiben es nicht. */
-const OPAQUE = /<!/;
+/**
+ * XML-Kommentare, CDATA, Dokumenttyp und Verarbeitungsanweisungen: Darin stünden Tags, die keine sind; Textprogramme
+ * schreiben es nicht.
+ */
+const OPAQUE = /<!|<\?(?!xml\s)/;
 /** Beendet das offene Textstück und bringt x2t dazu, die Marken davor zu schreiben, auch am Ende des Absatzes. */
 const FLUSH = "<text:span></text:span>";
 /** Mehr Zeichen und Marken hat kein echter Text; sie kosten Zeit und Speicher im Hauptthread. */
@@ -34,9 +37,12 @@ const MAX_SPANS = 8;
 const MAX_REOPENED = 500;
 
 const nameOf = attribute("office:name");
-const pageStyleName = attribute("style:name");
 
-/** So steht ein offenes Element in `open`; ein Textstück steht dort mit seinem Tag. */
+/**
+ * So steht ein offenes Element in `open`; ein Textstück steht dort mit seinem Tag. In einer Form bleiben Kommentare,
+ * wie sie sind: Die Engine legt ihren Inhalt mehrfach an, aber nur einen Kommentar, und mit Marken stürzt sie ab,
+ * sobald jemand daneben tippt (sdkjs, word/Editor/Comments.js, ParaComment.SaveRecalculateObject), auch in einer .docx.
+ */
 const OTHER = "";
 const LEFT_ALONE = "!";
 const isSpan = (entry: string) => entry.length > 1;
@@ -48,10 +54,11 @@ const isSpan = (entry: string) => entry.length > 1;
 const flushIn = (open: readonly string[]): string => {
   const near = open.slice(-MAX_SPANS);
   const tags = near.slice(near.findLastIndex((entry) => !isSpan(entry)) + 1);
-  const reopened = tags.join("");
-  return tags.length === 0 || reopened.length > MAX_REOPENED
+  // Erst zählen: Lange Tags für jede Marke aneinanderzuhängen dauerte Minuten.
+  const length = tags.reduce((sum, tag) => sum + tag.length, 0);
+  return tags.length === 0 || length > MAX_REOPENED
     ? FLUSH
-    : "</text:span>".repeat(tags.length) + reopened;
+    : "</text:span>".repeat(tags.length) + tags.join("");
 };
 
 const namesWithEnd = (xml: string): Set<string | undefined> => {
@@ -64,15 +71,9 @@ const namesWithEnd = (xml: string): Set<string | undefined> => {
  * Der Teil einer .odt, in dem jeder Kommentar ein Ende hat und x2t beide Marken an ihrer Stelle liest. `part` steht
  * in den neuen Namen: x2t führt sie für alle Teile zusammen.
  *
- * In Formen und in den Seitenvorlagen `repeated` bleiben Kommentare, wie sie sind: Mit Marken stürzt die Engine ab,
- * sobald jemand dort oder daneben tippt (sdkjs, word/Editor/Comments.js, ParaComment.SaveRecalculateObject). Sie
- * legt den Inhalt mehrfach an, aber nur einen Kommentar. Das gilt auch für eine .docx.
+ * In Formen bleiben Kommentare, wie sie sind (LEFT_ALONE).
  */
-export const withReadableMarks = (
-  xml: string,
-  part: string,
-  repeated: ReadonlySet<string> = new Set(),
-): string => {
+export const withReadableMarks = (xml: string, part: string): string => {
   if (OPAQUE.test(xml)) return xml;
   const ended = namesWithEnd(xml);
   const edits: { at: number; text: string }[] = [];
@@ -80,16 +81,13 @@ export const withReadableMarks = (
   const leftAlone: string[] = [];
   // Das Ende, das dem Kommentar fehlt, dessen Text gerade kommt; ohne markierten Text schreibt LibreOffice keins.
   const missing: string[] = [];
-  const isLeftAlone = (name: string, attributes: string) =>
-    SHAPES.has(name) ||
-    (name === "style:master-page" && repeated.has(unquoted(pageStyleName(attributes)) ?? ""));
 
   for (const { 0: tag, 1: closing, 2: name = "", 3: attributes = "", index } of xml.matchAll(TAG)) {
     const after = index + tag.length;
     const isWhole = attributes.endsWith("/");
     if (closing && open.pop() === LEFT_ALONE) leftAlone.pop();
     if (!closing && !isWhole) {
-      const entry = isLeftAlone(name, attributes) ? LEFT_ALONE : name === "text:span" ? tag : OTHER;
+      const entry = SHAPES.has(name) ? LEFT_ALONE : name === "text:span" ? tag : OTHER;
       open.push(entry);
       if (entry === LEFT_ALONE) leftAlone.push(name);
     }
@@ -118,12 +116,9 @@ export const prepareOdtComments = (odt: Uint8Array): Uint8Array =>
     (name) => PARTS.includes(name),
     (xml, name, textOf) => {
       if (!xml.includes("<office:annotation")) return xml;
-      // Auch für die Kopfzeilen wird der Text gelesen.
-      if (Math.max(xml.length, textOf(CONTENT).length) > MAX_LENGTH) return xml;
-      return withReadableMarks(
-        xml,
-        name,
-        name === STYLES ? repeatedPageStyles(textOf(CONTENT), xml) : undefined,
-      );
+      const content = textOf(CONTENT);
+      if (Math.max(xml.length, content.length) > MAX_LENGTH) return xml;
+      // Steht eine Kopfzeile in mehreren Abschnitten, stürzt die Engine mit Marken darin ab wie bei Formen.
+      return name === STYLES && canReturnToPageStyle(content, xml) ? xml : withReadableMarks(xml, name);
     },
   );
