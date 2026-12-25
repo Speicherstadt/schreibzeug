@@ -15,10 +15,11 @@ export const prepareOdt = (odt: Uint8Array): Uint8Array =>
   withPreparedParts(
     odt,
     (name) => name === CONTENT || name === STYLES,
-    (xml, name, textOf) => {
-      if (name === CONTENT) return withOdtMarks(CONTENT, withReadableLists(xml), textOf(STYLES));
-      const content = textOf(CONTENT);
-      const separated = withSeparateSections(withReadableLists(xml), content);
-      return withOdtMarks(STYLES, content, separated);
+    (_, name, textOf) => {
+      const { content, styles } = withSeparateSections({
+        content: withReadableLists(textOf(CONTENT)),
+        styles: withReadableLists(textOf(STYLES)),
+      });
+      return withOdtMarks(name === CONTENT ? CONTENT : STYLES, content, styles);
     },
   );

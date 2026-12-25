@@ -58,9 +58,11 @@ const restored = (restore: (file: Uint8Array) => Uint8Array, bytes: Uint8Array):
 const convertToOdt =
   (convert: Convert): Convert =>
   async (bytes, from, to, media) => {
-    const { docx, firstPages } = withSectionHeaders((await convert(bytes, from, "docx", media)).bytes);
+    const { docx, firstPages, withoutRoom } = withSectionHeaders(
+      (await convert(bytes, from, "docx", media)).bytes,
+    );
     const converted = await convert(docx, "docx", to);
-    return { ...converted, bytes: withoutEmptyFirstPages(converted.bytes, firstPages) };
+    return { ...converted, bytes: withoutEmptyFirstPages(converted.bytes, firstPages, withoutRoom) };
   };
 
 /** A converter (x2t in a worker) from the engine the app was built with, for one document. */

@@ -230,13 +230,24 @@ x2t reads more than the Office formats, and the file list opens these files too:
   is saved as what it is: x2t reads it into the binary format (`odt → bin`) and writes it back
   (`bin → odt`), as with a .docx (`OpenOptions.openDocument`, `OPEN_DOCUMENT_FORMAT` in
   `src/converter.ts`). “Download” returns the .odt; a spreadsheet can also be downloaded as CSV.
-  x2t loses the headers and footers of an .odt with several sections in two places, so
+  x2t loses the headers and footers of an .odt with several sections in four places, so
   `apps/web/src/editor/engine.ts` helps it (`packages/ooxml/src/odt-sections.ts`, before opening with the comments
   in one step, `prepareOdt`). A page break is enough: x2t makes
   a section of what comes before it, even with a single page style.
     - When reading, x2t takes two page styles with the same page layout for one section (core v9.3.2,
       `OdfFile/Reader/Format/text_elements.cpp`, `odfcontext.cpp` `compare_page_properties`).
       `withSeparateSections` gives each a layout of its own.
+    - LibreOffice notes where a page ended (`text:soft-page-break`). When the text of a title page runs on, x2t starts
+      the page style behind it (`style:next-style-name`) at that note, but counts the section up to there as the new
+      style already (`text_elements.cpp`, `soft_page_break::docx_convert`), and the title page's header is gone.
+      `withTitlePages` (`packages/ooxml/src/odt-title-pages.ts`) removes the notes and makes the title page the
+      different first page of the page style behind it, once for each title page. Ending the section at the note
+      instead puts a fixed break into the text: The editor breaks lines differently from LibreOffice, and the title
+      page got a second, almost empty page.
+    - A page style without a header has no reference in the .docx, which there means the previous section's. If another
+      page style has one, `withOwnAreas` (`packages/ooxml/src/odt-page-areas.ts`) gives it an empty one, the same for
+      footers. When the .odt is written, `withoutAreas` takes it out again with its room, if it is still empty and
+      the text began where the header does; an empty header with room of its own stays.
     - When writing, it leaves out the headers and footers of every section but the last if the section has both,
       unless `w:titlePg` is there, even switched off (`OdfFile/Writer/Converter/DocxConverter.cpp`). x2t goes through
       a .docx anyway (`bin → docx → odt`), so Schreibzeug takes the two steps itself, adds the switched off
@@ -249,13 +260,16 @@ x2t reads more than the Office formats, and the file list opens these files too:
     OpenDocument has them only per page style ([ODF 1.3,
     16.10](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html)).
     The sections stay as x2t reads them when a header or footer has a comment and the text may come back to a page
-    style, because the engine crashes while typing when several sections share the comment; when the .odt is written
+    style, because the engine crashes while typing when several sections share the comment, and title pages and page
+    styles without a header stay as they are with any comment there; when the .odt is written
     in a way no word processor does, with XML comments, CDATA, processing instructions, another encoding than UTF-8
     or entities and line breaks in the names of styles; and
-    when there are so many sections, or such long headers, that x2t could not write them. What still goes wrong: a
-    title page whose text runs on without a page break loses its header, a section without a header or footer takes
-    over the previous one's ([#647](https://github.com/Speicherstadt/schreibzeug/issues/647)), and after a page
-    break within a second page style x2t goes back to the page style “Standard”.
+    when there are so many sections, or such long headers, that x2t could not write them. What still goes wrong:
+    a title page whose text runs on takes the paper size and margins of the pages behind it, and if only one of the two
+    has a header, x2t keeps the room for it on both; left and right page styles that follow each other still come
+    in as sections with the wrong headers; a section that ends with a list or a table can lose its header, as the
+    section does not end there; and after a page break within a second page style x2t goes
+    back to the page style “Standard”.
   x2t writes a dropdown list or combo box (a content control) into an .odt as a form field with the chosen text in
   `form:value`, where LibreOffice writes the text a form is reset to, but reads that attribute as a number
   (`OdfFile/Reader/Format/office_forms.cpp`, `form_combobox`) and crashes on any text, so the file did not open again
@@ -1469,7 +1483,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
 | `e2e/odt-list-fields.spec.ts` | an .odt with a dropdown list or a combo box, opened again after two saves |
-| `e2e/odt-page-styles.spec.ts` | the headers and footers of every section of an .odt |
+| `e2e/odt-page-styles.spec.ts` | the headers and footers of every section of an .odt, of a title page whose text runs on, and none where a page style has none |
 | `e2e/comment-libreoffice.spec.ts` | the comments of an .odt as LibreOffice writes them, in the text, header and footer, through two saves; that they start no new page style |
 | `e2e/comment-shared-header.spec.ts` | typing in an .odt with a comment in a header or footer that several sections use |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
