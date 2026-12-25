@@ -32,7 +32,7 @@ export const PageStatus = ({ children }: { children: ReactNode }) => {
   );
 };
 
-/** Sagt `text` an, solange die Seite ihn zeigt. */
+/** Sagt `text` an und nimmt ihn zurück, wenn die Seite ihn nicht mehr zeigt; nach einigen Sekunden geht er von selbst. */
 export const usePageStatus = (text: string) => {
   const say = useContext(PageStatusContext);
   useEffect(() => {
