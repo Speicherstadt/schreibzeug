@@ -780,3 +780,31 @@ test("a refusal for one folder does not take back that a move to another may hav
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(page.getByRole("alert")).toContainText("„hello.docx“ ist vielleicht schon verschoben.");
 });
+
+test("a refusal for the second of two folders leaves open what became of the first", async ({
+  page,
+}, testInfo) => {
+  await openDialog(page, testInfo);
+  await page.goto("/search?q=hello");
+  await rowAction(page, "hello.docx", "Verschieben");
+  await expect(page.getByRole("button", { name: "Ordner Ablage öffnen" })).toBeVisible();
+  let tries = 0;
+  await page.route("**/api/nodes/*", (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    tries++;
+    if (tries < 3) return route.abort("connectionreset");
+    return route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } });
+  });
+  const inDialog = page.getByRole("dialog").getByRole("alert");
+  for (const folder of ["Ablage", "Belege"]) {
+    await press(page, `Ordner ${folder} öffnen`);
+    await expect(here(page)).toBeEnabled();
+    await here(page).click();
+    await expect(inDialog).toHaveText(`${NO_ANSWER} „hello.docx“ ist vielleicht schon verschoben.`);
+  }
+  await here(page).click();
+  await expect(inDialog).toHaveText("Nicht verschoben: Gestört.");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("„hello.docx“ ist vielleicht schon verschoben.");
+});

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import {
   collectErrors,
   createDocument,
@@ -278,7 +278,7 @@ test.describe("files", () => {
     await copy();
     const failure = page.getByRole("alert");
     await expect(failure).toHaveText(
-      `Keine Antwort vom Server: Von „${name}“ gibt es vielleicht schon eine Kopie.`,
+      `Keine Antwort vom Server: Von „Rahmenvertrag_Rahm…rtrag_.docx“ gibt es vielleicht schon eine Kopie.`,
       {
         timeout: 3_000,
       },
@@ -377,6 +377,46 @@ test.describe("files", () => {
     await title.press("Escape");
     // Escape führt zum gespeicherten Namen zurück.
     await expect(title).toHaveValue("Neu");
+  });
+
+  test("a rename whose answer was lost takes its message back also while someone types on", async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await openDocument(page, "hello.docx", errors);
+    const held: Route[] = [];
+    await page.route("**/api/nodes/*", (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback();
+      held.push(route);
+    });
+    const title = page.getByRole("textbox", { name: "Dateiname" });
+    await title.fill("Neu");
+    await title.press("Enter");
+    await expect.poll(() => held.length).toBe(1);
+    await title.fill("Neu und mehr");
+    await held[0]?.fetch();
+    await held[0]?.abort("connectionreset");
+    await page.waitForTimeout(1_500);
+    await expect(page.locator("header").getByRole("alert")).toHaveCount(0);
+    await expect(title).toHaveValue("Neu und mehr");
+  });
+
+  test("a new file from the editor's menu says that it may have worked when only the answer was lost", async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await openDocument(page, "hello.docx", errors);
+    await page.route("**/api/files/blank", (route) => route.abort("connectionreset"));
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Neue Notiz" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Anlegen und öffnen" }).click();
+    await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(
+      "Keine Antwort vom Server: Vielleicht hat es trotzdem geklappt. Sieh in der Dateiliste nach.",
+    );
   });
 
   test("restoring in the version view is named once, and what it does is its description", async ({

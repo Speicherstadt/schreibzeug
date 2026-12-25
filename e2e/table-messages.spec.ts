@@ -870,7 +870,7 @@ for (const { what, open, field, confirm, url, method } of [
     await loseAnswer(page, url, method);
     await page.getByRole("dialog").getByRole("button", { name: confirm, exact: true }).click();
     await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(
-      `${NO_ANSWER} Vielleicht hat es trotzdem geklappt.`,
+      `${NO_ANSWER} Vielleicht hat es trotzdem geklappt. Sieh in der Dateiliste nach.`,
     );
     await expect(page.locator("tr[data-node]").filter({ hasText: "Neues" })).toHaveCount(1);
   });
@@ -1222,6 +1222,20 @@ test("a folder that is created while another dialog is open says so once that cl
   await expect(status(page)).toHaveText("„Belege“ angelegt");
 });
 
+test("two folders that are created while another dialog is open are both named", async ({
+  page,
+}, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  const late = await createLate(page, ["Belege", "Rechnungen"]);
+  await rowAction(page, "Eins", "Umbenennen");
+  for (const route of late) await route.continue();
+  await expect(row(page, "Belege")).toHaveCount(1);
+  await expect(row(page, "Rechnungen")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(status(page)).toContainText("„Belege“ angelegt");
+  await expect(status(page)).toContainText("„Rechnungen“ angelegt");
+});
+
 test("a folder that is created while its dialog is open closes it without a message", async ({
   page,
 }, testInfo) => {
@@ -1257,9 +1271,81 @@ test("a list from before that cannot be loaded again is a note, not a second ala
   await rowAction(page, "Eins", "In den Papierkorb");
   await expect(page.getByRole("alert")).toContainText("„Eins“ liegt vielleicht schon im Papierkorb.");
   // Nach drei Wiederholungen (1 + 2 + 4 s).
-  await expect(page.getByText("Liste nicht aktualisiert: Der Server ist nicht erreichbar.")).toBeVisible({
+  await expect(
+    page.locator("section").getByText("Liste nicht aktualisiert: Der Server ist nicht erreichbar."),
+  ).toBeVisible({
     timeout: 12_000,
   });
   await expect(page.getByRole("alert")).toHaveCount(1);
   await expect(row(page, "Eins")).toBeVisible();
+});
+
+test("the focus that a failure hands to the list is in view, also far down", async ({ page }, testInfo) => {
+  const names = Array.from({ length: 40 }, (_, at) => `Ordner ${String(at + 10)}`);
+  await openFolder(page, testInfo, names);
+  await page.setViewportSize({ width: 1000, height: 600 });
+  const held = await createLate(page, ["A"]);
+  await held[0]?.abort("connectionreset");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.unroute("**/api/folders");
+  const [late] = await createLate(page, ["Zz"]);
+  await row(page, "Ordner 49").scrollIntoViewIfNeeded();
+  await page
+    .getByRole("alert")
+    .getByRole("button", { name: "Schließen" })
+    .evaluate((button) => button.focus({ preventScroll: true }));
+  await late?.continue();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.locator("tr[data-node] a:focus")).toBeInViewport();
+});
+
+test("a list from before that the server refuses to load again is an alarm", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  await page.route(/\/api\/nodes\?parent=/, (route) =>
+    route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }),
+  );
+  const [late] = await createLate(page, ["Belege"]);
+  await late?.continue();
+  await expect(page.getByRole("alert")).toHaveText("Gestört.", { timeout: 12_000 });
+  await expect(row(page, "Eins")).toBeVisible();
+});
+
+test("without a network a list from before says that it is not up to date", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  await page.context().setOffline(true);
+  await rowAction(page, "Eins", "In den Papierkorb");
+  await expect(page.getByRole("alert")).toContainText("„Eins“ nicht in den Papierkorb gelegt");
+  const note = "Liste nicht aktualisiert: Der Server ist nicht erreichbar.";
+  await expect(page.locator("section").getByText(note)).toBeVisible();
+  // Die Zeile des Rahmens stand schon vorher da; nur so sagen Screenreader es zuverlässig an.
+  await expect(page.getByTestId("page-status")).toHaveText(note);
+  await page.context().setOffline(false);
+  await expect(page.locator("section").getByText(note)).toHaveCount(0);
+});
+
+test("in the search a list from before is a note too, not a second alarm", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Einmalig"]);
+  await page.goto("/search?q=Einmalig");
+  await expect(row(page, "Einmalig")).toBeVisible();
+  await page.route("**/api/**", (route) => route.abort("connectionrefused"));
+  await rowAction(page, "Einmalig", "In den Papierkorb");
+  await expect(
+    page.locator("section").getByText("Liste nicht aktualisiert: Der Server ist nicht erreichbar."),
+  ).toBeVisible({ timeout: 12_000 });
+  await expect(page.getByRole("alert")).toHaveCount(1);
+});
+
+test("the failure in “Neu aus Vorlage” is in view on a phone with text twice as large", async ({
+  page,
+}, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  await page.getByRole("button", { name: "Neu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Aus Vorlage …" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio").first().check({ force: true });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  await page.route("**/api/files", (route) => route.abort("connectionreset"));
+  await dialog.getByRole("button", { name: "Anlegen und öffnen" }).click();
+  await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 0.99 });
 });
