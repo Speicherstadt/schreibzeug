@@ -4,6 +4,8 @@ import { repairOdtComments } from "../src";
 
 const start = (name: string) =>
   `<office:annotation office:name="${name}"><text:p>Stimmt das?</text:p></office:annotation>`;
+/** Ein Kommentar ohne Ende, wie LibreOffice ihn schreibt. */
+const point = "<office:annotation><text:p>Stimmt das?</text:p></office:annotation>";
 const end = (name: string) => `<office:annotation-end office:name="${name}"/>`;
 /** Eine Seitenvorlage; x2t gibt den Absätzen darin je eigene Namen. */
 const page = (name: string, header: string, next = "") =>
@@ -54,6 +56,26 @@ describe("repairOdtComments", () => {
     expect(repaired(styles, "MasterPage2")).toBe(
       page("Standard", PLAIN) + page("MasterPage2", start("comment_0") + end("comment_0")),
     );
+  });
+
+  // Am selben Ort im Text, auch mitten in einem Wort; so schreibt x2t es nach einer Datei aus LibreOffice.
+  it("moves comments without an end to a page style with the same header", () => {
+    const styles = (first: string, second: string) =>
+      page("Standard", span(first)) + page("Andere", span("Rechnung")) + page("MasterPage2", span(second));
+    const named = `Ent${start("comment_0")}wu${start("comment_1")}rf`;
+    expect(repaired(styles(named, "Entwurf"), "MasterPage2")).toBe(
+      styles("Entwurf", `Ent${point}wu${point}rf`),
+    );
+  });
+
+  it.each([
+    ["the text uses its page style", "Standard", "Entwurf"],
+    ["no page style in use has the same header", "MasterPage2", "Rechnung"],
+  ])("leaves a comment without an end where it is when %s", (_, used, second) => {
+    const styles = (comment: string) =>
+      page("Standard", span(`Ent${comment}wurf`)) + page("MasterPage2", second);
+    // Mit Namen, aber ohne Ende geht seine Stelle beim nächsten Umwandeln verloren.
+    expect(repaired(styles(start("comment_0")), used)).toBe(styles(point));
   });
 
   it.each(["Standard", "Andere"])("takes only the loose end away when the text uses %s", (used) => {
