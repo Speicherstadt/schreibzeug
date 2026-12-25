@@ -51,6 +51,7 @@ const newEntry = (win: PdfWindow) => {
   return data;
 };
 
+/** Die Befehle an den Kommentaren eines PDFs. */
 export const createPdfComments = (
   win: PdfWindow,
   api: PdfEngineApi,
