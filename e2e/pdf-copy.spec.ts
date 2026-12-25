@@ -49,6 +49,19 @@ const click = async (page: Page, [x, y]: readonly [number, number]) => {
   await page.mouse.click(at.x, at.y);
 };
 
+/**
+ * Klickt, bis das Feld offen ist. Fehlt der Engine beim ersten Klick noch die Schrift des Felds, holt sie
+ * ihn später nach und verliert ihn dabei manchmal (pdf/src/document.js OnMouseDown, checkFieldFont), auch
+ * ohne dass jemand kopiert. Tasten davor träfen kein Feld.
+ */
+const openField = (page: Page, { name, at }: Field) =>
+  expect(async () => {
+    await click(page, at);
+    await expect
+      .poll(() => fieldState(page, name), { timeout: 2_000 })
+      .toMatchObject({ open: true, focused: true, clickable: true, waiting: false });
+  }).toPass({ timeout: 15_000 });
+
 /** Markiert die letzten Zeichen im offenen Feld. */
 const markLast = async (page: Page, { name }: Field, text: string) => {
   for (const _ of text) await page.keyboard.press("Shift+ArrowLeft");
@@ -57,7 +70,7 @@ const markLast = async (page: Page, { name }: Field, text: string) => {
 
 /** „Anna Berger“ steht im Feld, „Berger“ ist markiert. */
 const markInField = async (page: Page, field: Field) => {
-  await click(page, field.at);
+  await openField(page, field);
   await typeIntoField(page, field.name, "Anna Berger");
   await markLast(page, field, "Berger");
 };
@@ -107,7 +120,7 @@ test("Strg+X cuts the text marked in a form field, and Strg+Z brings it back", a
   await save(page);
   expect(await storedName(page)).toBe("Anna Berger!");
 
-  await click(page, NAME.at);
+  await openField(page, NAME);
   await page.keyboard.press("End");
   await markLast(page, NAME, "Berger!");
   await page.keyboard.press("Control+x");
@@ -171,15 +184,14 @@ test("Strg+C and Strg+X work in a combo box, and never take from a password fiel
 
 test("Strg+C takes exactly the marked text, line by line", async ({ page }, testInfo) => {
   await openFields(page, testInfo);
-  await click(page, CITY.at);
+  await openField(page, CITY);
   await typeIntoField(page, CITY.name, "Hamburg");
   await page.keyboard.press("Home");
   await page.keyboard.press("Shift+End");
   await page.keyboard.press("Control+c");
   await expect.poll(() => clipboard(page)).toBe("Hamburg");
 
-  await click(page, LINES.at);
-  await expect.poll(() => fieldState(page, LINES.name)).toMatchObject({ focused: true, clickable: true });
+  await openField(page, LINES);
   await page.keyboard.press("Control+a");
   await expect.poll(async () => (await fieldState(page, LINES.name)).selected).toContain("eins\rzwei");
   await page.keyboard.press("Control+c");
