@@ -30,9 +30,10 @@ changes is saved as it is. Saving leaves the form field or text box being typed 
 `BlurActiveObject`), so while a form's text field or combo box or a text box annotation is active for
 typing (`isTyping`), this person's editor does not save on its own; it saves once the field or box is
 left. “Save” and Ctrl+S save at once; a word that an input method has not confirmed yet is taken over first
-(`finishWordBeforeSave` in `src/pdf-keyboard.ts`). After every save the editor goes back into the form field, to
-the same place in its text and without scrolling (`src/pdf-stay.ts`); a text box stays closed. A check box, button or list is taken over on
-the click and does not hold the save back. “File → Download” downloads this PDF;
+(`finishWordBeforeSave` in `src/pdf-keyboard.ts`). With two people, the engine leaves such a word in the open
+field only; `keepComposedWord` has it taken over like typed text. After every save the editor goes back into
+the form field, to the same place in its text and without scrolling (`src/pdf-stay.ts`); a text box stays
+closed. A check box, button or list is taken over on the click and does not hold the save back. “File → Download” downloads this PDF;
 “Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
 
@@ -605,6 +606,7 @@ open. `e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.
+`e2e/pdf-unconfirmed-word.spec.ts` saves while a word of an input method is still unconfirmed, alone and with two people.
 `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.

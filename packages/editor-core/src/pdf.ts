@@ -20,6 +20,7 @@ import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-h
 import {
   finishWordBeforeSave,
   finishWordOnTouch,
+  keepComposedWord,
   openKeyboardInFields,
   takeInputOutOfCanvas,
 } from "./pdf-keyboard";
@@ -362,6 +363,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     // In dieser Reihenfolge: Das Wort muss im Feld stehen, bevor es sich die Stelle merkt.
     stayInField(win, api);
     finishWordBeforeSave(win, api.getDocumentRenderer());
+    keepComposedWord(api);
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();

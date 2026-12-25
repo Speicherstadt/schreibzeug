@@ -1,4 +1,5 @@
 import type { InputContext } from "./engine-types";
+import type { PdfEngineApi } from "./pdf-types";
 
 /**
  * Wie weit ein Finger wandern darf und noch tippt statt zu scrollen, in CSS-Pixeln je Richtung; so
@@ -47,9 +48,9 @@ export const finishWordOnTouch = (win: KeyboardWindow): void =>
 
 /**
  * Übernimmt ein unbestätigtes Wort auch vor dem Speichern (#339), hier in `Save` selbst, damit es für
- * Strg+S, das automatische Speichern und PDF/A gilt. Die Engine verlässt darin zuerst das Feld
- * (pdf/src/viewer.js Save → pdf/src/document.js BlurActiveObject) und übernähme das Wort erst mit dem Ende
- * der Eingabe: Dann steht es im Feld, fehlt aber in der Datei.
+ * Strg+S, Strg+P und PDF/A gilt. Die Engine verlässt darin zuerst das Feld (pdf/src/viewer.js Save →
+ * pdf/src/document.js BlurActiveObject) und übernähme das Wort erst mit dem Ende der Eingabe: Dann steht
+ * es im Feld, fehlt aber in der Datei.
  */
 export const finishWordBeforeSave = (
   win: Pick<KeyboardWindow, "AscCommon">,
@@ -59,6 +60,22 @@ export const finishWordBeforeSave = (
   renderer.Save = () => {
     win.AscCommon.g_inputContext?.apiCompositeEnd();
     return save.call(renderer);
+  };
+};
+
+/**
+ * Zu zweit bleibt ein mit einer Eingabemethode geschriebenes Wort im Formularfeld (#339). Allein schreibt
+ * die Engine es am Ende noch einmal mit `EnterText`, und das merkt vor, dass der Wert beim Verlassen des
+ * Felds zu übernehmen ist (pdf/src/forms/text.js, combobox.js). Zu zweit lässt sie das aus
+ * (pdf/src/document.js CPDFCompositeInput.end, canSquashChanges): Das Wort steht dann nur im offenen Feld
+ * und fehlt in der Datei und bei den anderen.
+ */
+export const keepComposedWord = (api: Pick<PdfEngineApi, "End_CompositeInput" | "getPDFDoc">): void => {
+  const end = api.End_CompositeInput;
+  api.End_CompositeInput = () => {
+    end.call(api);
+    const { activeForm } = api.getPDFDoc();
+    if (activeForm?.IsInForm()) activeForm.SetNeedCommit(true);
   };
 };
 
