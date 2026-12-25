@@ -317,10 +317,16 @@ describe("a job that takes long", () => {
 
   it("does not hold up the next ones for good when it never ends", async () => {
     const { replaced } = await twoJobs();
-    await seconds(119);
+    await seconds(10);
+    await send("3", "Drei");
+    await seconds(109);
     expect(replaced).toEqual(["Eins"]);
     await seconds(2);
-    expect(replaced).toEqual(["Eins", "Zwei"]);
+    // Der zweite kam zugleich mit dem ersten, seine Zeit ist mit um.
+    expect(replaced).toEqual(["Eins", "Drei"]);
+    expect(TestSocket.current.replies).toContainEqual(
+      expect.objectContaining({ id: "2", ok: false, text: expect.stringContaining("nichts geändert") }),
+    );
   });
 });
 
