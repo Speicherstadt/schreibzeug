@@ -97,7 +97,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                       : m.versions_dialog_keep({ number: String(version.number) })
                   }
                   aria-pressed={version.kept}
-                  disabled={busy}
+                  busy={busy}
                   onClick={() => {
                     restore.reset();
                     keep.mutate([version.number, !version.kept]);
@@ -111,7 +111,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                   variant="ghost"
                   className={TOUCH_SIZE}
                   aria-label={m.versions_dialog_restore({ number: String(version.number) })}
-                  disabled={busy}
+                  busy={busy}
                   onClick={() => {
                     keep.reset();
                     restore.mutateAsync([version.number]).then(

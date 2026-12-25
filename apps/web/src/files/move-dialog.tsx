@@ -182,9 +182,7 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
   useEffect(() => {
     if (opened > 0) list.current?.focus();
   }, [opened]);
-  const moveHere = () => {
-    if (!move.isPending && !refreshing) moveTo(folderId, here ?? "");
-  };
+  const moveHere = () => moveTo(folderId, here ?? "");
   // A folder cannot go into itself; it is left out of the choices.
   const folders = (listing.data?.children ?? []).filter(
     (child) => child.kind === "folder" && child.id !== node.id,
@@ -242,11 +240,10 @@ const FolderPicker = ({ node, onClose }: { node: FileNode; onClose: () => void }
         </Button>
         <Button
           variant="primary"
-          className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
+          className={TOUCH_SIZE}
           // Ohne geladenen Ordner stünde sein Name noch nicht fest, der hier und in der Bestätigung steht.
           disabled={!listing.data || folderId === node.parentId}
-          // Nicht `disabled`: Das nähme dem Knopf den Fokus, der nach einem Fehler und beim Neuladen hier bleiben soll.
-          aria-disabled={move.isPending || refreshing || undefined}
+          busy={move.isPending || refreshing}
           onClick={moveHere}
         >
           {m.move_dialog_move_here()}

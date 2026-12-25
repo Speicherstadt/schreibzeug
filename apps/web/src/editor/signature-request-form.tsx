@@ -79,7 +79,6 @@ export const RequestForm = ({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (pending) return;
     setTried(true);
     const first = problems.findIndex(Boolean);
     if (first < 0) return onSubmit({ signers, days, ordered: ordered && signers.length > 1 });
@@ -272,13 +271,7 @@ const FormFooter = ({ id, days, onDays, pending, failure, onCancel }: FormFooter
     <Button variant="ghost" onClick={onCancel}>
       {m.common_cancel()}
     </Button>
-    {/* Nicht `disabled` beim Senden: sonst fiele der Fokus auf die Seite. */}
-    <Button
-      type="submit"
-      variant="primary"
-      aria-disabled={pending || undefined}
-      className="aria-disabled:opacity-40"
-    >
+    <Button type="submit" variant="primary" busy={pending}>
       {m.signature_request_form_submit()}
     </Button>
   </div>

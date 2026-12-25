@@ -19,7 +19,6 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
   const table = useTableNotice();
   const restore = useFileMutation(() => commands.restore(node.id));
   const start = () => {
-    if (restore.isPending) return;
     // Vor der Anfrage: Ist die Liste neu geladen, gibt es diese Zeile nicht mehr.
     table.leaving(node.id);
     restore.mutateAsync([]).then(
@@ -31,13 +30,10 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
   return (
     <Button
       variant="ghost"
-      className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
+      className={TOUCH_SIZE}
       aria-label={m.trash_page_restore({ name: node.name })}
-      // Nicht `disabled`: Das nähme dem Knopf den Fokus, der nach einem Fehler hier bleiben soll.
-      aria-disabled={restore.isPending || undefined}
+      busy={restore.isPending}
       onClick={start}
-      // Gehalten löste die Taste nach jedem Erfolg die nächste Zeile aus, denn dorthin geht der Fokus.
-      onKeyDown={(event) => event.repeat && event.key === "Enter" && event.preventDefault()}
     >
       <RotateCcw size={15} />
     </Button>
@@ -124,7 +120,7 @@ export const TrashPage = () => {
     >
       <PageHeader title={m.trash_page_title()}>
         {trash.data && trash.data.length > 0 && (
-          <Button className={TOUCH_SIZE} disabled={clear.isPending} onClick={() => setAsked("all")}>
+          <Button className={TOUCH_SIZE} busy={clear.isPending} onClick={() => setAsked("all")}>
             <Trash2 size={15} />
             {m.trash_page_clear()}
           </Button>
