@@ -14,17 +14,19 @@ const PART = /^word\/(?:document|header|footer|footnotes|endnotes)\d*\.xml$/;
 /** Ein Tag, dessen Attribute `>` enthalten dürfen, `<` aber nie: So endet die Suche immer am nächsten Tag. */
 const ATTRIBUTES = `(?:[^<>"']|"[^<"]*"|'[^<']*')*`;
 /** Eine Marke darf ein eigenes Ende-Tag haben; es gehört zu ihr und wandert mit. */
-const MARK_END = "(?:\\s*</w:commentRange(?:Start|End)\\s*>)?";
+const MARK_END = "(?:(?<!/>)\\s*</w:commentRange(?:Start|End)\\s*>)?";
 /** Absätze, ihre Eigenschaften, was Absätze für sich hat, und die Marken. */
 const TAG = new RegExp(
   `<(/?)w:(p|pPr|body|hdr|ftr|footnote|endnote|txbxContent|commentRangeStart|commentRangeEnd)(?=[\\s/>])(${ATTRIBUTES})>${MARK_END}`,
   "g",
 );
-/** Darin stünden Tags, die keine sind; Textprogramme schreiben es nicht. */
-const OPAQUE = /<!--|<!\[CDATA\[/;
+/** XML-Kommentare, CDATA und Dokumenttyp: Darin stünden Tags, die keine sind; Textprogramme schreiben es nicht. */
+const OPAQUE = /<!/;
 /** Was seine Absätze für sich hat. */
 const STORY = /^(?:body|hdr|ftr|footnote|endnote|txbxContent)$/;
-const idOf = (tag: string) => / w:id=["']([^"']*)/.exec(tag)?.[1];
+const idOf = (tag: string) => /\sw:id\s*=\s*["']([^"']*)/.exec(tag)?.[1];
+/** Ob die Marke ganz ist; eine mit Inhalt zöge ohne ihn um, und das XML wäre kaputt. */
+const isWhole = (mark: string) => !mark.startsWith("</") && (mark.endsWith("/>") || mark.includes("</"));
 
 /** Läufe, Marken und Verweise. */
 const REFERENCE_TAG = new RegExp(
@@ -104,7 +106,7 @@ const movesIn = (xml: string): Move[] => {
     const story = stories.at(-1) ?? newStory();
     if (name.startsWith("commentRange")) {
       const mark = `${name} ${idOf(tag)}`;
-      if (open.at(-1) !== "p" && !seen.has(mark))
+      if (open.at(-1) !== "p" && isWhole(tag) && !seen.has(mark))
         place(story, { from: index, tag }, name === "commentRangeStart");
       seen.add(mark);
     } else if (closing) {
