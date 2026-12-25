@@ -285,6 +285,18 @@ const openMarked = async (page: Page, testInfo: TestInfo, marker: string) => {
   await openPdf(page, marked, "markiert.pdf");
 };
 
+test("Strg+C copies text marked from a highlight on, right after opening", async ({ page }, testInfo) => {
+  await openMarked(page, testInfo, "Text hervorheben");
+  const from = await pagePoint(page, 70, 766);
+  const to = await pagePoint(page, 230, 766);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press("Control+c");
+  await expect.poll(() => clipboard(page)).toContain("Auftragsformular");
+});
+
 const writeNote = async (page: Page, text: string) => {
   await tool(page, "Notiz").click();
   await page.getByLabel("Notiz zur Seite").fill(text);
