@@ -8,8 +8,11 @@ type LinkSource = {
   onLinkOpen: (listener: (url: string) => void) => () => void;
 };
 
-/** Only addresses a browser opens as pages or mail; a document may carry anything else. */
-const isOpenable = (url: string): boolean => /^(https?:\/\/|mailto:)/i.test(url);
+/**
+ * Nur Adressen, die der Browser als Seite oder Mail öffnet; in einem Dokument kann alles stehen. Auf eine
+ * ungültige wie „https://“ wirft `window.open` einen Fehler, und die Engine gälte als ausgefallen.
+ */
+const isOpenable = (url: string): boolean => /^(https?:\/\/|mailto:)/i.test(url) && URL.canParse(url);
 
 /** Opens an address of a link in a new tab, without giving the page a handle on Schreibzeug. */
 export const openLink = (url: string): void => {

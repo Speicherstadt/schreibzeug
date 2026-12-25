@@ -67,7 +67,17 @@ const twoSections = (margin: string, footers: [string, string]) =>
   );
 
 /** Öffnet die Datei, tippt und speichert, so oft wie `rounds`; ergibt den Text der Seitenvorlagen danach. */
-const pageTextsAfter = async (page: Page, testInfo: TestInfo, odt: Uint8Array, rounds = 1) => {
+const pageTextsAfter = async (page: Page, testInfo: TestInfo, odt: Uint8Array, rounds = 1) =>
+  (await stylesAfter(page, testInfo, odt, rounds)).replace(/<[^>]*>/g, "|");
+
+/** Wie `pageTextsAfter`, aber die ganze `styles.xml`; `look` sieht nach jedem Öffnen nach. */
+const stylesAfter = async (
+  page: Page,
+  testInfo: TestInfo,
+  odt: Uint8Array,
+  rounds: number,
+  look = async () => {},
+) => {
   const errors = collectErrors(page);
   const file = testInfo.outputPath("abschnitte.odt");
   writeFileSync(file, odt);
@@ -80,12 +90,31 @@ const pageTextsAfter = async (page: Page, testInfo: TestInfo, odt: Uint8Array, r
       await page.reload();
       await expectEditorReady(page, errors);
     }
+    await look();
     await page.getByTestId("engine-frame").click({ position: { x: 640, y: 400 } });
     await page.keyboard.type("x");
     await save(page);
   }
-  const styles = strFromU8(unzipSync(await storedDocx(page, fileId))["styles.xml"] ?? new Uint8Array());
-  return styles.replace(/<[^>]*>/g, "|");
+  return strFromU8(unzipSync(await storedDocx(page, fileId))["styles.xml"] ?? new Uint8Array());
+};
+
+/** Die Texte der Kopf- und Fußzeile auf den ersten beiden Seiten, wie der Editor sie zeigt. */
+const shownAreas = async (page: Page) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  return frame?.evaluate(() => {
+    type Area = { Content: { GetText: () => string } } | null;
+    const { editor } = window as unknown as {
+      editor: {
+        WordControl: {
+          m_oLogicDocument: { HdrFtr: { Pages: Record<number, { Header: Area; Footer: Area }> } };
+        };
+      };
+    };
+    const pages = editor.WordControl.m_oLogicDocument.HdrFtr.Pages;
+    return [pages[0], pages[1]].map((it) =>
+      [it?.Header, it?.Footer].map((shown) => shown?.Content.GetText().trim() ?? ""),
+    );
+  });
 };
 
 for (const [name, margin, footers, expected] of [
@@ -174,4 +203,96 @@ test("an .odt keeps the header of its title page and those of left pages when sa
   const texts = await pageTextsAfter(page, testInfo, odt, 2);
   for (const text of [...Object.values(title), ...Object.values(following)])
     expect.soft(texts).toContain(text);
+});
+
+/** Eine Titelseite, deren Text ohne festen Umbruch weiterläuft; die Marke schreibt LibreOffice, wo die Seite endete. */
+const runningTitle = (title: Record<string, string>, following: Record<string, string>) =>
+  odtWith(
+    pageStyle("Titel", "Mpm1", title, "Folge") + pageStyle("Folge", "Mpm1", following),
+    paragraphStyle("Titel"),
+    paragraph("InTitel", "Titel") +
+      Array.from({ length: 80 }, (_, at) =>
+        paragraph("Standard", `Zeile ${at}${at === 45 ? "<text:soft-page-break/> geht weiter" : ""}`),
+      ).join(""),
+  );
+
+for (const [name, title, following] of [
+  [
+    "its own header and footer",
+    { header: "Titelkopf", footer: "Titelfuss" },
+    { header: "Folgekopf", footer: "Folgefuss" },
+  ],
+  ["no header and footer", {}, { header: "Folgekopf", footer: "Folgefuss" }],
+  ["a header and footer that end with it", { header: "Titelkopf", footer: "Titelfuss" }, {}],
+] as [string, Record<string, string>, Record<string, string>][])
+  test(`an .odt keeps a title page with ${name} when its text runs on`, async ({ page }, testInfo) => {
+    const expected = [title, following].map(({ header = "", footer = "" }) => [header, footer]);
+    const look = () => expect.poll(() => shownAreas(page)).toEqual(expected);
+    const styles = await stylesAfter(page, testInfo, runningTitle(title, following), 2, look);
+    await page.reload();
+    await expectEditorReady(page, collectErrors(page));
+    await look();
+    for (const text of [...Object.values(title), ...Object.values(following)])
+      expect.soft(styles).toContain(`>${text}<`);
+  });
+
+test("an .odt keeps the header and footer behind a page break when the page style Standard has none", async ({
+  page,
+}, testInfo) => {
+  const odt = odtWith(
+    pageStyle("A", "Mpm1", { header: "Kopf", footer: "Fuss" }),
+    // Erst mit der Vorlage darüber, wie LibreOffice sie schreibt, geht x2t zu „Standard“ über.
+    paragraphStyle("A") +
+      BREAK.replace('family="paragraph"', 'family="paragraph" style:parent-style-name="Standard"'),
+    paragraph("InA", "Eins") + paragraph("Umbruch", "Zwei") + paragraph("Standard", "Drei"),
+  );
+  const look = () =>
+    expect
+      .poll(() => shownAreas(page))
+      .toEqual([
+        ["Kopf", "Fuss"],
+        ["Kopf", "Fuss"],
+      ]);
+  await stylesAfter(page, testInfo, odt, 2, look);
+  await page.reload();
+  await expectEditorReady(page, collectErrors(page));
+  await look();
+});
+
+test("an .odt keeps a page style without a header and footer behind one that has them", async ({
+  page,
+}, testInfo) => {
+  const odt = odtWith(
+    pageStyle("A", "Mpm1", { header: "Kopf", footer: "Fuss" }) +
+      '<style:master-page style:name="B" style:page-layout-name="Ohne"/>',
+    paragraphStyle("A") + paragraphStyle("B"),
+    paragraph("InA", "Eins") + paragraph("InB", "Zwei") + paragraph("InA", "Drei"),
+  );
+  const parts = unzipSync(odt);
+  // Ein Seitenformat ohne Platz für Kopf- und Fußzeile, wie LibreOffice es dann schreibt.
+  const layout =
+    '<style:page-layout style:name="Ohne"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="3cm" fo:margin-bottom="3cm" fo:margin-left="2cm" fo:margin-right="2cm"/></style:page-layout>';
+  const withLayout = strFromU8(parts["styles.xml"] ?? new Uint8Array()).replace(
+    "</office:automatic-styles>",
+    `${layout}</office:automatic-styles>`,
+  );
+  const styles = await stylesAfter(
+    page,
+    testInfo,
+    zipSync({ ...parts, "styles.xml": strToU8(withLayout) }),
+    2,
+  );
+  const pages = [...styles.matchAll(/<style:master-page [^>]*?(?:\/>|>[\s\S]*?<\/style:master-page>)/g)].map(
+    ([xml]) => xml,
+  );
+  const without = pages.filter((xml) => !/<style:(?:header|footer)/.test(xml));
+  expect(without).toHaveLength(1);
+  expect(pages.filter((xml) => xml.includes(">Kopf<") && xml.includes(">Fuss<")).length).toBeGreaterThan(1);
+  // Und kein leerer Platz an ihrer Stelle.
+  const name = /style:page-layout-name="([^"]*)"/.exec(without[0] ?? "")?.[1];
+  const saved = new RegExp(`<style:page-layout style:name="${name}">[\\s\\S]*?</style:page-layout>`).exec(
+    styles,
+  )?.[0];
+  expect(saved).toMatch(/fo:margin-top="3(?:\.00\d)?cm"/);
+  expect(saved).not.toMatch(/<style:(?:header|footer)-style/);
 });
