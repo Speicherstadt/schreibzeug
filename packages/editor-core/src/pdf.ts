@@ -11,6 +11,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
+import { checkWithKeys } from "./pdf-check-boxes";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
@@ -352,6 +353,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
     editFieldAfterTab(win, api);
+    checkWithKeys(win, api);
     preloadTypingFonts(win, api);
     takeInputOutOfCanvas(api.getFocusElement());
     followClicks(api.getPDFDoc());

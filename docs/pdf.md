@@ -488,7 +488,8 @@ a form field accepts no keys (`pdf/src/document.js` `getTextController` →
 opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
 English texts and loads them, as the first key would. Tab jumps to the next field;
 `editFieldAfterTab` (`src/pdf-fields.ts`) lets Delete, Backspace, Home and End work there, which the engine only
-allows after a click.
+allows after a click. On a check box or an option, Space and Enter do what a click does (`src/pdf-check-boxes.ts`); the engine alone
+takes Enter once and Space not at all.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
 run; so a field that another program formats by script shows its raw value; the

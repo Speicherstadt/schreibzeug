@@ -224,6 +224,8 @@ export interface PdfDocument {
       RecalculateCurPos(): void;
     };
   } | null;
+  /** Was ein Klick in diesem Feld auslöst, bei Kästchen und Optionsfeld samt Übernehmen. */
+  OnMouseUpField(field: NonNullable<PdfDocument["activeForm"]>): void;
   /** Entf (1) und Rücktaste (-1), mit Strg wortweise. */
   Remove(direction: number, isWord: boolean): void;
   /** Schreibt ab jetzt in den Verlauf des offenen Felds (pdf/src/document.js; pdf-history.ts). */
@@ -403,7 +405,7 @@ export interface PdfWindow extends EngineWindow {
     /** pdf/src/defines.js */
     BORDER_TYPES: { solid: number };
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
-    FIELD_TYPES: { text: number; combobox: number };
+    FIELD_TYPES: { text: number; combobox: number; checkbox: number; radiobutton: number };
     FREE_TEXT_INTENT_TYPE: { freeText: number };
     /** pdf/src/annotations/base.js: ein Datum der Datei („D:2026…“); null, wenn es nicht zu lesen ist. */
     ParsePDFDate(date: string | undefined): { getTime(): number | undefined } | null;
