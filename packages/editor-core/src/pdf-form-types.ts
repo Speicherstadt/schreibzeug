@@ -42,6 +42,7 @@ export interface PdfOpenForm {
   IsPassword?(): boolean;
   /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
   IsNeedCommit(): boolean;
+  SetNeedCommit(isNeeded: boolean): void;
   /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
   UndoNotAppliedChanges(): void;
 }

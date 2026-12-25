@@ -72,7 +72,11 @@ export const keepRelayOrder = (win: PdfWindow, doc: PdfDocument): void => {
     history.Clear_Redo();
     const own = unsent().filter((change) => isFormValue(change) && !isTypedInto(change));
     this.m_aChanges.push(...own.map((change) => ({ Apply_Data: () => change.Redo() })));
+    const typedInto = doc.activeForm?.IsNeedCommit() ? doc.activeForm : null;
     applyOthers.call(this);
+    // Eine fremde Auswahl gilt im Kombifeld als übernommen (pdf/src/forms/combobox.js SetCurIdxs). Beim
+    // Verlassen bliebe dann hier stehen, was sonst niemand hat.
+    typedInto?.SetNeedCommit(true);
   };
 };
 
