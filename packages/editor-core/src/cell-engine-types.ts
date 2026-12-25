@@ -7,6 +7,22 @@ export interface CellFragment {
   initText(): void;
 }
 
+/** cell/model/FormulaObjects/parserFormula.js `parserFormula` */
+export interface CellFormula {
+  /** The cells an array formula fills, also one that spills into its neighbours. */
+  getArrayFormulaRef(): { r1: number; c1: number; r2: number; c2: number } | null | undefined;
+  /** The same cells, if the formula spills on its own and is not entered as an array formula. */
+  getDynamicRef(): object | null | undefined;
+  /** The metadata of its cells; it marks a formula that spills. */
+  getCm(): number | null | undefined;
+  setCm(mark: number | null | undefined): void;
+  /** Both true: the formula has no room to spill and shows `#SPILL!`. */
+  aca: boolean | undefined;
+  ca: boolean | undefined;
+  /** The last result; null before it is calculated. */
+  value: { getDimensions(isRealSize: true): { row: number; col: number } | null } | null;
+}
+
 /** cell/model/Workbook.js `Cell`: a cell of the sheet, valid only inside `_getCell`. */
 export interface SheetCell {
   type: unknown;
@@ -15,7 +31,7 @@ export interface SheetCell {
   multiText: unknown;
   textIndex: unknown;
   xfs: unknown;
-  formulaParsed: { getArrayFormulaRef(): object | null } | null;
+  formulaParsed: CellFormula | null;
   isDirty: boolean;
   isCalc: boolean;
   /** Sets the content alone: no history, and formulas that depend on the cell do not hear of it. */
@@ -37,6 +53,10 @@ export interface CellSheet {
     column: number,
     row: number,
   ): { allowBlank: boolean; checkValue(cell: SheetCell, sheet: CellSheet): boolean } | null;
+  dynamicArrayManager: {
+    /** The cells the formula would fill if entered; null if it has a single result. */
+    getDynamicRangeByFormula(formula: CellFormula): { isOneCell(): boolean } | null;
+  };
   /** Formatted tables. */
   TableParts: { Ref: { r1: number; c1: number; c2: number }; isHeaderRow(): boolean }[] | null;
 }

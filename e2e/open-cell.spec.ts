@@ -58,6 +58,8 @@ const enter = async (page: Page, cell: string, text: string) => {
   await page.keyboard.type(text);
   await page.keyboard.press("Enter");
 };
+/** Wartet das Autosave ab: `saveByKey` nähme sonst dessen Antwort für die eigene. */
+const settled = (page: Page) => expect(status(page)).toHaveText("Gespeichert");
 /** Eine Zelle, wie sie in der neuesten Version steht. */
 const cellInFile = async (page: Page, cell: string) => {
   const sheet = partXml(await storedDocx(page, openFileId(page)), "xl/worksheets/sheet1.xml");
@@ -105,6 +107,7 @@ const withTable = async (page: Page, testInfo: TestInfo) => {
     editor.asc_addAutoFilter("TableStyleMedium2", editor.asc_getAddFormatTableOptions("A1:A2"));
   });
   await expect.poll(() => tables(page)).toEqual(["A1:A2"]);
+  await settled(page);
 };
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
 
@@ -269,6 +272,7 @@ test("Strg+S rechnet abhängige Formeln für die Datei mit, im Blatt bleiben sie
   await openSheet(page, testInfo);
   await enter(page, "A1", "5");
   await enter(page, "B1", "=A1*2");
+  await settled(page);
   await goTo(page, "A1");
   await page.keyboard.type("120");
   await saveByKey(page);
@@ -289,6 +293,7 @@ for (const [what, typed, content] of [
   }, testInfo) => {
     await openSheet(page, testInfo);
     await enter(page, "A1", "5");
+    await settled(page);
     await goTo(page, "B1");
     await page.keyboard.type(typed);
     await saveByKey(page);
@@ -314,6 +319,7 @@ for (const [what, typed] of [
     await enter(page, "B6", "wichtig");
     await enter(page, "B1", "=SEQUENCE(A1)");
     await expect.poll(() => shown(page, "B3")).toBe("3");
+    await settled(page);
     await goTo(page, "A1");
     await page.keyboard.type(typed);
     await saveByKey(page);
@@ -324,6 +330,24 @@ for (const [what, typed] of [
       "3",
     ]);
   });
+
+test("Eine Formel ohne Platz für ihre Ergebnisse hindert Strg+S nicht, den Text anderer Zellen mitzunehmen", async ({
+  page,
+}, testInfo) => {
+  await openSheet(page, testInfo);
+  await enter(page, "A1", "9");
+  await enter(page, "B6", "wichtig");
+  await enter(page, "B1", "=SEQUENCE(A1)");
+  await expect.poll(() => shown(page, "B1")).toBe("#SPILL!");
+  await settled(page);
+  await goTo(page, "D4");
+  await page.keyboard.type("Strom");
+  await saveByKey(page);
+  expect(await texts(page)).toContain("Strom");
+  await expect(status(page)).toHaveText("Gespeichert");
+  await page.keyboard.press("Escape");
+  expect(await shown(page, "B1")).toBe("#SPILL!");
+});
 
 test("Eine Formel mit mehreren Ergebnissen gilt bis zum Verlassen der Zelle als nicht gespeichert", async ({
   page,

@@ -568,6 +568,16 @@ const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): voi
   api.asc_setViewMode(true);
 };
 
+/** Die Kopien zum Speichern und zum Herunterladen, mit dem Text des offenen Felds (cell-saving.ts). */
+const copiesOf = <Held, Csv>(
+  input: OpenInput | undefined,
+  { held, file, csv, ...sending }: Parameters<typeof copyAfterSending<Held>>[0] & { csv: () => Csv },
+) => ({
+  save: ({ auto = false } = {}) =>
+    copyAfterSending({ ...sending, ...withOpenInput(input?.copying, auto, { held, file }) }),
+  exportAs: async () => readWithText(input, csv),
+});
+
 /** Was nach dem Hochladen einer Kopie gilt: angekommen, oder niemand weiß es (OpenedDocument). */
 const savedMarks = (
   store: { get: () => CoreState },
@@ -658,8 +668,8 @@ export const openDocument = <
       const shortcuts = followShortcuts(win);
       const pasted = followPastedImages(win, base, options, binding.format, store, dispatch);
       const input = binding.openInput?.(win, api);
-      const { readModified, stored } = followModified(api, input, store, dispatch);
-      base.asc_registerCallback("asc_onDocumentModifiedChanged", readModified);
+      const progress = followModified(api, input, store, dispatch);
+      base.asc_registerCallback("asc_onDocumentModifiedChanged", progress.readModified);
       const parts = binding.setup({ win, api, store, dispatch, options });
       const { saveFile } = binding;
       const { channel } = options.collaboration ?? {};
@@ -667,17 +677,14 @@ export const openDocument = <
       const opened: OpenedDocument<S> & Parts = {
         ...parts,
         store,
-        save: ({ auto = false } = {}) =>
-          copyAfterSending({
-            ...withOpenInput(input?.copying, auto, {
-              held: () => heldBy(channel, store.get().session, base),
-              file: () => fileOf(api, binding, options, file, withMedia),
-            }),
-            send: () => sendBeforeSave(api, channel, { store, dispatch, isTyping: input?.isOpen }),
-            early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
-          }),
-        exportAs: async () => readWithText(input, () => csvOf(api, binding.sheetText, "semicolon")),
-        ...savedMarks(store, dispatch, { readModified, stored }, api, () => binding.markUnchanged(api)),
+        ...copiesOf(input, {
+          held: () => heldBy(channel, store.get().session, base),
+          file: () => fileOf(api, binding, options, file, withMedia),
+          csv: () => csvOf(api, binding.sheetText, "semicolon"),
+          send: () => sendBeforeSave(api, channel, { store, dispatch, isTyping: input?.isOpen }),
+          early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
+        }),
+        ...savedMarks(store, dispatch, progress, api, () => binding.markUnchanged(api)),
         resize: (options) => binding.resize(api, options),
         onShortcut: shortcuts.add,
         onImagesMissing: pasted.onMissing,

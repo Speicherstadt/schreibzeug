@@ -1,3 +1,4 @@
+import { calculateInPlace, fillsNeighbours } from "./cell-arrays";
 import type { CellSheet, SheetCell } from "./cell-engine-types";
 import type { CoreEvent, CoreState } from "./core-state";
 import type { CellEngineApi, CellWindow } from "./engine-types";
@@ -57,7 +58,8 @@ const contentOf = ({
  * Nur der Inhalt dieser einen Zelle, wie die Engine ihn für eine Datenüberprüfung einsetzt (cell/view/
  * WorksheetView.js openCellEditor `temporarySetValue`): ohne Verlauf, Sperre und Ansicht. Verließe man die
  * Zelle dafür oder nähme es mit „Rückgängig“ zurück, änderte sich mehr, von der Schreibmarke bis zur Tabelle
- * darüber. Null, wenn sich der Text so nicht übernehmen lässt, etwa eine angefangene Formel.
+ * darüber. Null, wenn sich der Text so nicht übernehmen lässt: eine angefangene Formel, oder wenn sich
+ * damit ändert, wie viele Nachbarzellen eine Formel füllt (cell-arrays.ts).
  */
 const putIn = (win: CellWindow, api: CellEngineApi): (() => void) | null => {
   const { AscCommon, AscCommonExcel } = win;
@@ -68,19 +70,25 @@ const putIn = (win: CellWindow, api: CellEngineApi): (() => void) | null => {
   for (const fragment of fragments) fragment.initText();
   const text = AscCommonExcel.getFragmentsText(fragments);
 
-  /** Ändert die Zelle und rechnet nach, was von ihr abhängt. */
-  const change = (action: (cell: SheetCell) => void) => {
+  const withoutHistory = (action: () => void) => {
     AscCommon.History.TurnOff();
     try {
-      sheet._getCell(row, col, action);
-      api.wbModel.dependencyFormulas.addToChangedCell2(sheet.getId(), row, col);
-      api.wbModel.sortDependency();
+      action();
     } finally {
       AscCommon.History.TurnOn();
     }
   };
+  /** Rechnet nach, was von der Zelle abhängt. */
+  const calculate = () => {
+    api.wbModel.dependencyFormulas.addToChangedCell2(sheet.getId(), row, col);
+    api.wbModel.sortDependency();
+  };
   const before: { content?: object } = {};
-  const back = () => change((cell) => Object.assign(cell, before.content));
+  const back = () =>
+    withoutHistory(() => {
+      sheet._getCell(row, col, (cell) => Object.assign(cell, before.content));
+      calculate();
+    });
 
   const setFormula = (cell: SheetCell, formula: string): boolean => {
     const answer = { valid: true };
@@ -102,20 +110,27 @@ const putIn = (win: CellWindow, api: CellEngineApi): (() => void) | null => {
       ? setFormula(cell, text)
       : (signed && setFormula(cell, `=${text}`)) || setText(cell);
     const rule = sheet.getDataValidation(col, row);
-    return isSet && (!rule || (rule.allowBlank && !text) || rule.checkValue(cell, sheet));
+    return (
+      isSet &&
+      !fillsNeighbours(sheet, cell) &&
+      (!rule || (rule.allowBlank && !text) || rule.checkValue(cell, sheet))
+    );
   };
 
   if (isTableHead(sheet, row, col)) return null;
   const answer = { accepted: false };
-  change((cell) => {
-    before.content = contentOf(cell);
-    if (cell.formulaParsed?.getArrayFormulaRef()) return;
-    try {
-      answer.accepted = accepts(cell);
-    } catch {
-      // Ein Fehler darf nicht aus `_getCell` hinaus: Die Engine hielte die Zelle weiter für geladen. Die Kopie
-      // geht dann ohne den Text, und er gilt weiter als nicht gespeichert.
-    }
+  withoutHistory(() => {
+    sheet._getCell(row, col, (cell) => {
+      before.content = contentOf(cell);
+      if (cell.formulaParsed?.getArrayFormulaRef()) return;
+      try {
+        answer.accepted = accepts(cell);
+      } catch {
+        // Ein Fehler darf nicht aus `_getCell` hinaus: Die Engine hielte die Zelle weiter für geladen. Die Kopie
+        // geht dann ohne den Text, und er gilt weiter als nicht gespeichert.
+      }
+    });
+    if (!calculateInPlace(api.wbModel, calculate)) answer.accepted = false;
   });
   if (answer.accepted) return back;
   back();

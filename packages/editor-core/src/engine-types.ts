@@ -1,5 +1,5 @@
 import type { CollaborativeUndo, SendingHistory } from "./blocked-undo";
-import type { CellEditorView, CellFragment, CellSheet } from "./cell-engine-types";
+import type { CellEditorView, CellFormula, CellFragment, CellSheet } from "./cell-engine-types";
 import type { FontLoadingApi } from "./cell-fonts";
 import type { BarCursorEditor, CellTextEditor } from "./cell-text";
 import type { CommentWindow } from "./comment-changes";
@@ -1022,6 +1022,7 @@ export interface CellEngineApi
   wbModel: {
     dependencyFormulas: { addToChangedCell2(sheetId: string, row: number, column: number): void };
     sortDependency(): void;
+    getAllFormulas(): CellFormula[];
   };
   /** cell/api.js: whether someone is typing into a cell or the formula bar. */
   asc_getCellEditMode(): boolean;

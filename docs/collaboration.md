@@ -616,7 +616,9 @@ engine sends nothing, applies nothing of the others and calls the document modif
   others or to the screen, and the cell stays open. The others get the text once the cell is left.
 - A copy goes without the text if the cell cannot take it yet: a formula just begun, a value its data validation
   refuses, the head of a formatted table (its text also names the column), a cell of an array formula, or an input
-  method that is still composing.
+  method that is still composing. The same goes for text that changes how many neighbouring cells a formula with several
+  results fills, such as `=SEQUENCE(A1)`: the engine does not reliably make such a range large again
+  (`packages/editor-core/src/cell-arrays.ts`).
 - If the text is dropped (Esc) after such a copy, the next save follows on its own (`isLeft`).
 
 Text in an open cell that no copy has counts as unsaved (`typing` in `core-state.ts`): the status says so, and
