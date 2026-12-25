@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { reportFilledComments } from "../src/pdf-comments";
+import { completeContents } from "../src/pdf-comments";
 
 type Annotation = {
   _contents: string | undefined;
   IsFreeText(): boolean;
   IsLine(): boolean;
   IsUseContentAsComment(): boolean;
-  GetContents(): string | undefined;
 };
 
 const annotation = (kind: "note" | "textBox" | "line" | "captionedLine", contents?: string): Annotation => ({
@@ -14,9 +13,6 @@ const annotation = (kind: "note" | "textBox" | "line" | "captionedLine", content
   IsFreeText: () => kind === "textBox",
   IsLine: () => kind === "line" || kind === "captionedLine",
   IsUseContentAsComment: () => kind === "note" || kind === "line",
-  GetContents() {
-    return this._contents;
-  },
 });
 
 /** Setzt den Text wie die Engine beim Wiederholen (pdf/src/history/annotsChanges.js) und nennt, was sie meldet. */
@@ -37,12 +33,12 @@ const receive = (target: Annotation, value: string | undefined) => {
     },
   };
   const pdf = { CheckComment: (reportedAnnotation: unknown) => reported.push(reportedAnnotation) };
-  reportFilledComments(win as never, { getPDFDoc: () => pdf } as never);
+  completeContents(win as never, { getPDFDoc: () => pdf } as never);
   change.private_SetValue(value);
   return reported;
 };
 
-describe("reportFilledComments", () => {
+describe("completeContents", () => {
   it("reports a comment whose text was empty", () => {
     const note = annotation("note", "");
     expect(receive(note, "Bitte prüfen")).toEqual([note]);

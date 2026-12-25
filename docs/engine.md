@@ -348,7 +348,9 @@ keeps the text and the focus in its field and says so. Two cases need a look of 
 - A PDF engine that takes the text for a selected annotation returns `undefined` too; it is taken if the comments
   changed. For an annotation with an empty text the engine does not report the change
   (`pdf/src/annotations/base.js` `SetContents`), so `pdfCommentApi` in `src/pdf-comments.ts` has it reported,
-  and `reportFilledComments` does so on redo and for the others.
+  and `completeContents` does so on redo and for the others. There it also puts the text of a text box or of a
+  line with a caption into the annotation; the engine loses it (`pdf/src/history/annotsChanges.js`
+  `CChangesPDFAnnotContents`), and it would be missing from the file once someone else saves.
 
 For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
 (`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
@@ -1263,7 +1265,8 @@ E2E specs run the real engine in Chromium:
 | `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/comment-refused.spec.ts`, `e2e/comment-refused-reason.spec.ts`, `e2e/comment-protected-sheet.spec.ts` | a comment the engine refuses: in a locked paragraph or content control, while the engine is held or the connection is lost, on a protected sheet |
-| `e2e/pdf-empty-comment.spec.ts` | a comment on a PDF annotation with an empty text |
+| `e2e/pdf-empty-comment.spec.ts` | a comment on a PDF annotation with an empty text, also for the others |
+| `e2e/pdf-text-box.spec.ts` | the text of a PDF text box in the file, also when someone else saves |
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |

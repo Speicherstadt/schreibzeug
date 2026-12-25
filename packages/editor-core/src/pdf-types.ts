@@ -49,7 +49,12 @@ export type PdfEventArgs = CommonEventArgs &
 
 /** pdf/src/history/annotsChanges.js `CChangesPDFAnnotContents` */
 export interface PdfContentsChange {
-  Class: { GetContents(): string | undefined };
+  Class: {
+    /** Der Text selbst; `GetContents` liest bei einer Linie mit Beschriftung stattdessen diese. */
+    _contents: string | undefined;
+    /** Ob der Text ein Kommentar ist; nicht beim Textfeld und bei einer Linie mit Beschriftung. */
+    IsUseContentAsComment(): boolean;
+  };
   private_SetValue(value: string | undefined): void;
 }
 
