@@ -147,18 +147,21 @@ DocsCoServer drops such a save only while someone else holds the lock, and other
 
 The refused engine has received the others' changes but never applies them. Its editor counts them all the
 same and saves what is left once ([Losing the connection](#losing-the-connection)), so the relay remembers how much of the log the copy
-really holds (`refuseSave`): while others are editing, that save gets 409, and otherwise the session
-keeps waiting with the changes the copy lacks.
+really holds (`refuseSave`): if it lacks a change, that save gets 409 while others are editing or once a
+saved version holds the change, and otherwise the session keeps waiting with the changes the copy lacks. If the engine loses the connection and comes back, it is refused
+again.
 
 A few rare cases go unnoticed, as they did without the lock:
 
-- An engine is back and someone else saves, but the connection breaks again before the engine has the answer to
-  the changes it sent again: the next attempt is taken.
+- An engine is back and someone else saves, but the connection breaks again before the changes the engine sends
+  again arrive: the next attempt is taken.
 - An engine is overtaken after the 60 seconds, still receives the other's change, and then loses the connection:
   after it is back, its old save is taken.
 - A save in several parts stops before its last one, and someone else saves next. The engines apply the parts only
   with the last one (`common/docscoapi.js` `_onSaveChanges`), so that change does not build on the parts the
   log already holds. If the first engine goes on, it is refused.
+- An engine is back and waits for the lock again, and the person saves by hand in that moment: the version counts as
+  holding the others' changes the engine has received but not applied yet, until the next save.
 - The relay has taken a save, but the connection breaks before its answer arrives: the engine sends the same
   changes again, and the log holds them twice.
 
@@ -223,8 +226,7 @@ different version, otherwise mostly because it lacks a change of the others. Onc
 save, the status line says that the page has to be reloaded and, except on a phone, that editing (for a
 viewer: the connection) has ended; until then, or if the save fails, it shows the
 unsaved changes or why they were not saved. After 4004 or a `drop`, the engine signs off with
-`close` and may leave its socket open; if that breaks, the engine comes back with `isCloseCoAuthoring`, and the relay does not
-let it take part again. The relay sends it no more changes, because its editor would
+`close` and may leave its socket open; the relay sends it no more changes, because its editor would
 count them as part of its copy when it saves (`forOutsider`,
 [Undo after a save](#undo-after-a-save)). That editor also keeps the length of the log its copy holds
 (`session-progress.ts` `sentAway`). A session
