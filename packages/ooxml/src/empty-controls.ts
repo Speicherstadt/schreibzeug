@@ -135,7 +135,8 @@ const MAX_EMPTY_LENGTH = 1_000_000;
 const isEmptyParagraph = (inner: string) => inner.length <= MAX_EMPTY_LENGTH && EMPTY_PARAGRAPH.test(inner);
 
 /** Das Schriftformat eines leeren Laufs am Anfang; in ihm schriebe weiter, wer das Steuerelement ausfüllt. */
-const FORMAT = /^<w:r(?: [^>]*)?>(<w:rPr>(?!<\/w:rPr>)(?:(?!<\/w:rPr>)[\s\S])*<\/w:rPr>)<\/w:r>/;
+const FORMAT =
+  /^<w:r(?: [^>]*)?>(<w:rPr>(?!<\/w:rPr>)(?:(?!<\/w:rPr>)[\s\S])*<\/w:rPr>(?:<\/w:rPrChange><\/w:rPr>)?)<\/w:r>/;
 const MAX_FORMAT_LENGTH = 10_000;
 const formatAt = (xml: string, at: number) => FORMAT.exec(xml.slice(at, at + MAX_FORMAT_LENGTH))?.[1] ?? "";
 
