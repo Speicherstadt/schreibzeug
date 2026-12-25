@@ -164,8 +164,6 @@ A few rare cases go unnoticed, as they did without the lock:
 - A save in several parts stops before its last one, and someone else saves next. The engines apply the parts only
   with the last one (`common/docscoapi.js` `_onSaveChanges`), so that change does not build on the parts the
   log already holds. If the first engine goes on, it is refused.
-- An engine is back and waits for the lock again, and the person saves by hand in that moment: the version counts as
-  holding the others' changes the engine has received but not applied yet, until the next save.
 - The relay has taken a save, but the connection breaks before its answer arrives: the engine sends the same
   changes again, and the log holds them twice.
 
