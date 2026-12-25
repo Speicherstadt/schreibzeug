@@ -224,7 +224,15 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   closes when the last job waiting for it is taken back or the tab loses its connection, so a late “Allow”
   does not carry out a job the hub has taken back. The tab keeps the two minutes itself as well, by the
   clock, in case the network is gone or the computer slept and no message arrives. The next job asks
-  again; a tab that has lost its connection gets none until the document is reopened.
+  again; a tab that has lost its connection gets none until it is connected again.
+- **After a break** the tab connects again on its own, after 0.5 s, then waiting twice as long each
+  time, up to 30 s. Approval and “Pause” stay as they were. It does not come back when the server sent it away
+  (4401 signed out, 4403 access lost, 4404 unknown file). A tab that comes back counts as the one that
+  joined last. Someone who signed out during the break gets a refusal, so the tab tries on every 30 s. If
+  someone else has signed in to the browser since, the server closes with 4401: approval counts only for the
+  person who gave it. The channel for editing together gives up after three tries ([Losing the
+  connection](collaboration.md#losing-the-connection)): after a longer break the assistant can read the outline but
+  change nothing until the page is reloaded, and the error says so.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine can drop a job that comes while it still works on another. Jobs that wait for the same
   approval run once it is given; after “Pause” those still waiting are rejected.
@@ -322,8 +330,10 @@ also cells that are set in an open spreadsheet and read back as numbers and as t
 and the error when the server refuses to store the change.
 `e2e/mcp-answers.spec.ts` checks with the engine that an answer matches the document: jobs behind one
 approval, cells outside the sheet, a replacement that changes nothing, signs of the search bar, a tab and a
-line break, a placeholder, no connection, no answer about a lock, a paragraph someone else has locked, and a
-job taken back or a tab disconnected before the approval.
+line break, a placeholder, no connection, no answer about a lock, a paragraph someone else has locked, a job
+taken back or a tab disconnected before the approval, a tab that comes back after a break, and a job the
+client cancels after a break or while the tab connects again.
+`e2e/mcp-other-person.spec.ts` checks that a tab does not come back for someone else who has signed in.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
 the token.
