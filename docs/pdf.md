@@ -43,6 +43,16 @@ takes a missing text as empty, completes a partial date with the defaults of 7.9
 one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
 `Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
+A polygon or polyline without a whole point (`Vertices`, required by Table 178) stops the engine while
+drawing (`pdf/src/annotations/polygon.js`, `polyLine.js` `RefillGeometry`), and the PDF does not open.
+`src/pdf-shapes.ts` gives it one point at the corner of its frame, so that its comment is listed and stays in
+the file. If the shape has an appearance stream (`AP`), that is what one sees, and the shape stays in the file as it is
+until someone changes it; otherwise nothing is drawn, and the save writes that point too (`base.js`
+`IsNeedWriteOnSave`). A cloudy border (`BE`) fails on a repeated first point as well (`circle.js`
+`generateCloudyGeometry`), so repeated points are left out. Its strength (`I`)
+is optional; with none, the engine never finishes drawing a polygon or rectangle, so it is read as 0.5.
+`e2e/pdf-foreign-shapes.spec.ts` checks it.
+
 When someone deletes the comment on a marker or shape, the engine leaves its text out of the save, and the old
 one stayed in the file (`pdf/src/annotations/base.js` `RemoveComment`, `WriteToBinaryBase`).
 `src/pdf-removed-comments.ts` writes an empty text over every one that is still in the file, also on pages someone else

@@ -25,7 +25,17 @@ export interface PdfClickedAnnotation {
 /** `AscPDF`, so weit es Anmerkungen betrifft (pdf/src/defines.js, pdf/src/annotations). */
 export type PdfAnnotationClasses = Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {
   ANNOTATIONS_TYPES: Record<
-    "Text" | "FreeText" | "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
+    | "Text"
+    | "FreeText"
+    | "Highlight"
+    | "Underline"
+    | "Strikeout"
+    | "Square"
+    | "Circle"
+    | "Line"
+    | "Ink"
+    | "Polygon"
+    | "PolyLine",
     number
   >;
   /** pdf/src/defines.js */
@@ -40,6 +50,8 @@ export type PdfAnnotationClasses = Record<`CAnnotation${PdfAnsweredKind}`, { pro
   CAnnotationText: { prototype: PdfAnswer };
   /** pdf/src/annotations/text.js: der Stand einer Notiz; „erledigt“ heißen Accepted und Completed. */
   TEXT_ANNOT_STATE: Record<"Accepted" | "Completed" | "None" | "Unknown", number>;
+  /** pdf/src/annotations/circle.js: der wolkige Rand (`BE`) durch diese Punkte; ohne Punkte eine Ellipse. */
+  generateCloudyGeometry(points: Array<{ x: number; y: number }> | undefined, ...rest: unknown[]): unknown;
   /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
   ReadAnnotReplyJSON(
     answered: PdfAnswered,

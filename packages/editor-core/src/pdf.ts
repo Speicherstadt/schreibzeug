@@ -26,6 +26,7 @@ import { followClicks } from "./pdf-paint";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
+import { repairShapes } from "./pdf-shapes";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -292,6 +293,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       skipFontsForMeasuring(win);
       readEmptyCommentsAsNone(win);
       readForeignReplies(win);
+      repairShapes(win);
       prepareNotes(win);
       mergePdfCommentChanges(win);
       finishFailedActions(win, api);

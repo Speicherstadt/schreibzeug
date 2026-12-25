@@ -331,6 +331,8 @@ export interface PdfWindow extends EngineWindow {
   AscFonts: FallbackFontWindow["AscFonts"] & {
     FontPickerByCharacter: { getFontsByString(text: string): void };
   };
+  /** common/Drawings/Format/Geometry.js: die Linien einer Form, neu ohne eine einzige. */
+  AscFormat: { Geometry: new () => object };
   AscPDF: PdfAnnotationClasses &
     PdfActionClasses & {
       /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
