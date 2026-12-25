@@ -98,6 +98,8 @@ export const createCommentCommands = (
   author: CommentAuthor,
   create: CommentDataFactory,
   now: () => number = Date.now,
+  /** Runs once a comment is there. */
+  onAdded: () => void = () => {},
 ): CommentCommands => {
   const entry = (text: string): CommentEntry => ({
     authorId: author.id,
@@ -113,12 +115,14 @@ export const createCommentCommands = (
   return {
     add: (text) => {
       const before = getComments();
-      const id = api.asc_addComment(
+      const told = api.asc_addComment(
         writeComment(create, { ...entry(text), quote: null, resolved: false, guid: "", replies: [] }),
       );
       // Präsentation und PDF geben auch bei einer Ablehnung undefined zurück, das PDF aber auch, wenn der Text
       // eine Antwort auf die ausgewählte Notiz wurde. Dann hat die Engine die Kommentare schon neu gemeldet.
-      return id ?? (getComments() === before ? null : "");
+      const id = told ?? (getComments() === before ? null : "");
+      if (id !== null) onAdded();
+      return id;
     },
     reply: (id, text) =>
       change(id, (comment) => ({ ...comment, replies: [...comment.replies, entry(text)] })),

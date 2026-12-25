@@ -5,6 +5,7 @@ import { formatChanged } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/input";
+import { useClickFocus } from "../ui/return-focus";
 
 /** Holt eine neue Meldung ins Bild, etwa bei 200 % Zoom; eine feste Funktion, sonst liefe sie bei jedem Rendern. */
 const bringIntoView = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
@@ -212,8 +213,10 @@ export const CommentsPanel = ({
     ...comments.filter((comment) => !comment.resolved),
     ...comments.filter((comment) => comment.resolved),
   ];
+  const clickFocus = useClickFocus();
   return (
     <aside
+      {...clickFocus}
       aria-label={m.comments_panel_title()}
       className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-[var(--border)] bg-[var(--background)] p-3"
     >
