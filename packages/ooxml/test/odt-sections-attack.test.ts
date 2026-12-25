@@ -46,6 +46,51 @@ describe("separateOdtSections", () => {
     expect(separateOdtSections(small)).not.toBe(small);
   });
 
+  // Für XML und x2t ist das dieselbe Datei; die Suche nach Seitenanfängen und Rückkehr muss sie ebenso lesen oder ablehnen.
+  describe("whatever way the names are written", () => {
+    const start = (at: string, name = `s${at}`) =>
+      `<style:style style:name="${name}" style:family="paragraph" style:master-page-name="${at}"/>`;
+    const both = start("A") + start("B");
+    const COMMENT = "<office:annotation><text:p>K</text:p></office:annotation>";
+    const isSeparated = (header: string, content: string) => {
+      const pages = ["A", "B"].map(
+        (name) =>
+          `<style:master-page style:name="${name}" style:page-layout-name="G"><style:header><text:p>${header}</text:p></style:header></style:master-page>`,
+      );
+      const layout = '<style:page-layout style:name="G"><a/></style:page-layout>';
+      const odt = zipSync({
+        "styles.xml": strToU8(styles(layout, pages.join(""))),
+        "content.xml": strToU8(content),
+      });
+      return separateOdtSections(odt) !== odt && stylesOf(separateOdtSections(odt)).includes("kopie");
+    };
+    const inTurn = '<text:p text:style-name="sA"/><text:p text:style-name="sB"/>';
+
+    it.each([
+      ["double quotes", both],
+      ["single quotes", both.replace(/master-page-name="(.)"/g, "master-page-name='$1'")],
+      ["a line break before the attribute", both.replaceAll(" style:m", "\nstyle:m")],
+      ["character references", start("A", "s&#65;") + start("B", "s&#66;")],
+    ])("does not separate them with %s", (_, starts) => {
+      expect(isSeparated("k".repeat(1_000), starts + inTurn.repeat(2_000))).toBe(false);
+      expect(isSeparated(COMMENT, starts + inTurn + inTurn)).toBe(false);
+    });
+
+    it("does not take the end of the text for that of deleted text", () => {
+      const content = `${both}${inTurn}${inTurn}<!-- </text:tracked-changes> -->`;
+      expect(isSeparated(COMMENT, content)).toBe(false);
+    });
+
+    it("counts tables that begin a page", () => {
+      const table = '<table:table table:style-name="sB"></table:table>';
+      expect(isSeparated("k".repeat(1_000), both + inTurn + table.repeat(4_000))).toBe(false);
+    });
+
+    it("separates an ordinary text that comes back to a page style", () => {
+      expect(isSeparated("Kopf", both + inTurn + inTurn)).toBe(true);
+    });
+  });
+
   // Die Kopie nähme das `-->` nicht mit oder landete selbst im Kommentar: kaputtes XML, alle Kopfzeilen weg.
   it.each([
     [
