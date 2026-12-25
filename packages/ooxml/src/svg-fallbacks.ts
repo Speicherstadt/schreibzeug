@@ -1,5 +1,5 @@
 import { strFromU8, type Unzipped, unzipSync } from "fflate";
-import { boundedUnzip } from "./unzip";
+import { boundedUnzip, MAX_UNZIPPED_BYTES } from "./unzip";
 
 /** Die Bilder, die neben einem SVG liegen, für Programme ohne SVG; nach dem Inhalt des SVG (`svgKey`). */
 export type SvgFallbacks = Map<string, Uint8Array>;
@@ -52,24 +52,39 @@ const pairsIn = (xml: string): [picture: string, svg: string][] =>
 
 const isSvg = (name: string) => /\.svg$/i.test(name);
 
-type Entry = { name: string; size: number };
+type Entry = { name: string; size: number; originalSize: number };
+
+/** Mehr Text liest hier niemand; echte Dateien bleiben weit darunter, und präparierte hielten den Tab an. */
+const MAX_RELATIONS = 8 * 1024 * 1024;
+const MAX_OWNERS = 32 * 1024 * 1024;
+/** Der Ordner eines Teils steht in jedem Ziel seiner Beziehungen. */
+const MAX_PATH = 1000;
 
 const entriesIn = (file: Uint8Array): Entry[] => {
   const entries: Entry[] = [];
   unzipSync(file, {
-    filter: ({ name, size }) => {
-      entries.push({ name, size });
+    filter: ({ name, size, originalSize }) => {
+      entries.push({ name, size, originalSize });
       return false;
     },
   });
   return entries;
 };
 
-/** Diese Teile der Datei; entpackt wird nur, was gebraucht wird. */
-const partsOf = (file: Uint8Array, entries: readonly Entry[], names: Iterable<string>): Unzipped => {
+/** Diese Teile der Datei, ausgepackt zusammen höchstens `limit`; entpackt wird nur, was gebraucht wird. */
+const partsOf = (
+  file: Uint8Array,
+  entries: readonly Entry[],
+  names: Iterable<string>,
+  limit = MAX_UNZIPPED_BYTES,
+): Unzipped => {
   const wanted = new Set(names);
-  const packed = entries.filter(({ name }) => wanted.has(name)).reduce((sum, { size }) => sum + size, 0);
-  if (packed > file.length) throw new Error("The parts are larger than the file.");
+  const chosen = entries.filter(({ name }) => wanted.has(name));
+  if (chosen.some(({ name }) => name.length > MAX_PATH)) throw new Error("A part has too long a name.");
+  if (chosen.reduce((sum, { size }) => sum + size, 0) > file.length)
+    throw new Error("The parts are larger than the file.");
+  if (chosen.reduce((sum, { originalSize }) => sum + originalSize, 0) > limit)
+    throw new Error("The parts are too large.");
   return boundedUnzip(file, (name) => wanted.has(name));
 };
 
@@ -83,6 +98,7 @@ const readFallbacks = (file: Uint8Array): SvgFallbacks => {
     file,
     entries,
     entries.map(({ name }) => name).filter((name) => name.endsWith(".rels")),
+    MAX_RELATIONS,
   );
   const related = Object.entries(relations)
     .map(([path, bytes]) => ({ part: partOf(path), targets: targetsOf(path, strFromU8(bytes)) }))
@@ -91,6 +107,7 @@ const readFallbacks = (file: Uint8Array): SvgFallbacks => {
     file,
     entries,
     related.map(({ part }) => part),
+    MAX_OWNERS,
   );
   const pairs = related.flatMap(({ part, targets }) =>
     pairsIn(strFromU8(own(owners, part) ?? new Uint8Array())).map(
@@ -110,8 +127,8 @@ const readFallbacks = (file: Uint8Array): SvgFallbacks => {
 
 /**
  * Die Bilder, die in einer .docx, .xlsx oder .pptx neben einem SVG liegen, fast immer PNG. x2t gibt beim Öffnen nur das
- * SVG heraus und verliert das Bild. Keine, wenn sich die Datei hier nicht lesen lässt oder diese Bilder zusammen größer
- * sind als MAX_UNZIPPED_BYTES.
+ * SVG heraus und verliert das Bild. Keine, wenn sich die Datei hier nicht lesen lässt oder die Bilder oder die Teile
+ * dafür zu groß sind.
  */
 export const svgFallbacks = (file: Uint8Array): SvgFallbacks => {
   try {

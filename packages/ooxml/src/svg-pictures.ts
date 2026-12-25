@@ -131,13 +131,15 @@ const related = (xml: string, folder: string, { pictures, svgs }: Places) => {
 };
 
 /**
- * Das Bild in einem Diagramm einer Präsentation gibt x2t beim Öffnen nicht heraus, und beim Speichern fehlt es. Neben
- * einem SVG scheiterte das Speichern bisher daran; dabei bleibt es, statt das Bild still zu verlieren.
+ * Manches Bild einer Präsentation gibt x2t beim Öffnen nicht heraus (Füllungen in Diagrammen und SmartArt), und beim
+ * Speichern zeigt der Verweis ins Leere. Neben einem SVG scheiterte das Speichern bisher; dabei bleibt es, statt das Bild
+ * still zu verlieren.
  */
-const refuseLostChartPictures = (parts: Unzipped): void => {
-  for (const [path, bytes] of Object.entries(parts).filter(([name]) => /\/charts\/_rels\//.test(name)))
+const refuseLostPictures = (parts: Unzipped): void => {
+  for (const [path, bytes] of Object.entries(parts).filter(([name]) => name.endsWith(".rels")))
     for (const target of targetsOf(path, strFromU8(bytes)).values())
-      if (target.includes("/media/") && !parts[target]) throw new Error(`The converter left out ${target}.`);
+      if (target.includes("/media/") && !Object.hasOwn(parts, target))
+        throw new Error(`The converter left out ${target}.`);
 };
 
 /** Die Datei aus x2t mit den Originalen aus `media` an der Stelle der Ersatz-PNG mit diesem Schlüssel. */
@@ -158,7 +160,7 @@ const withOriginalPictures = (
       const part = parts[owner];
       if (part) parts[owner] = strToU8(withSvgReferences(strFromU8(part), svgIds));
     }
-    refuseLostChartPictures(parts);
+    refuseLostPictures(parts);
   });
 
 /**
