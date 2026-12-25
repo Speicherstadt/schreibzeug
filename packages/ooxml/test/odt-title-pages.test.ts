@@ -151,6 +151,15 @@ describe("a title page whose text runs on", () => {
     expect(growth(prepareOdt, chapters, 40)).toBeLessThan(24);
   });
 
+  it("takes time in proportion to the blanks in a tag", () => {
+    const blanks = (n: number) =>
+      odtOf(
+        TITLE + FOLLOWING,
+        `<text:p text:style-name="P1"${" ".repeat(n)}>Titel</text:p>${text("Standard", SOFT)}`,
+      );
+    expect(growth(prepareOdt, blanks, 5_000)).toBeLessThan(24);
+  });
+
   it("takes no longer when thousands of styles never end", () => {
     const open = (n: number) =>
       odtOf(

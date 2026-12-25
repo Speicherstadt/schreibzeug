@@ -40,7 +40,8 @@ const breakBefore = attribute("fo:break-before");
 
 /** Ein Tag mit anderen Werten für diese Attribute. */
 const withAttributes = (attributes: string, values: Record<string, string>): string => {
-  const kept = [...attributes.matchAll(/\s+([^\s=]+)\s*=\s*("[^"]*"|'[^']*')/g)].filter(
+  // Ein Leerzeichen genügt: Mit `\s+` suchte es bei vielen von jedem aus noch einmal bis zum Ende.
+  const kept = [...attributes.matchAll(/\s([^\s=]+)\s*=\s*("[^"]*"|'[^']*')/g)].filter(
     ([, name = ""]) => !Object.hasOwn(values, name),
   );
   const changed = Object.entries(values).map(([name, value]) => ` ${name}="${value}"`);
