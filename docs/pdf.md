@@ -13,6 +13,11 @@ page thumbnails beside them go away (a media query in
 assumes for a phone, `apps/web/src/editor/use-mobile-view.ts`), and rotating or removing a page acts on
 the visible page.
 
+A PDF opens with its widest page filling the frame, less a margin. A fitted zoom, to the width or to the
+whole page, never goes below 5 % (`packages/editor-core/src/pdf-zoom.ts`), also in a frame that is almost all
+margin, such as beside the comments on a phone: the engine throws when it draws form fields or notes on a page
+without size. Zooming out below 50 % ends at the zoom that fits the whole page.
+
 ## Opening and saving { #opening-and-saving }
 
 A PDF opens like any other file: from the file list to `/edit/:id`, where the
@@ -96,8 +101,8 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 `packages/pdf-sign` does the work, without the engine:
 
 1. `readIdentity` opens the PKCS#12 file with node-forge (RSA keys; a wrong password
-   is reported as such) and takes the certificate that belongs to the key, the others as
-   its chain.
+   is reported as such) and takes the certificate that belongs to the key, the others unchanged as
+   its chain, whatever keys their authorities use.
 2. `signPdf` appends an invisible signature field (in an /Annots array of the first page's own,
    for the same reason as [below](#signatures-from-others)) and a signature dictionary
    (`/Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached`, a /Contents of 16 KB of zeros, a
@@ -501,6 +506,19 @@ a link to sign, links in the PDF open nothing.
   `finishFailedActions` ends it and the next one runs. `resetKnownFields` leaves out fields that “reset”
   names but the PDF doesn't have.
 
+## Copying { #copying }
+
+`packages/editor-core/src/pdf-copy.ts` wraps the engine's functions for copying and cutting (`pdf/api.js`
+`asc_CheckCopy`, `asc_SelectionCut`):
+
+- **In a form field** it asks for the plain text only. For its HTML and internal copy the engine would draw the
+  field and stop with an error, and nothing would reach the clipboard. The text gets ordinary line breaks.
+- **A password field** gives nothing, as in a browser, and cutting leaves its text alone.
+- **Marks on the text** (highlight, underline, strikeout, an area to black out that is not applied yet) are not
+  copied or cut, nor is anything selected together with one; the engine stops with an error there.
+- **After any other error** the engine's history is switched back to what it was. The engine copies with its
+  history off, and an error left it off: what was written next was neither saved nor sent to the others.
+
 ## Together { #together }
 
 Several people edit a PDF at the same time, like an Office file: the PDF view opens
@@ -529,6 +547,9 @@ and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certifie
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 `test/pades.test.ts` and `test/timestamp.test.ts` check the format against OpenSSL, which verifies
 it as CAdES and plays the timestamp service, and swap the certificate for another one with the same key;
+`e2e/pdf-copy.spec.ts` copies and cuts in form fields, copies from a text box and the page list, presses Ctrl+C
+and Ctrl+X on marks, and checks what is saved after it; `e2e/pdf-copy-browsers.spec.ts` does the main cases in
+Firefox and WebKit too;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
@@ -587,6 +608,7 @@ checks the saved text layer and that a second pass has nothing to do;
 `apps/web/src/editor/ocr.test.ts` the pass over the pages. `e2e/pdf-a.spec.ts` downloads a
 text document and an edited PDF as PDF/A and checks the conformance in the
 XMP metadata, the output intent and that every font is embedded with a ToUnicode table.
+`e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways, and zooms out afterwards.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
 open. `e2e/pdf-long-press.spec.ts` holds a finger on a text
