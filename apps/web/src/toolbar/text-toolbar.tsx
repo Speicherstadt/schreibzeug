@@ -24,6 +24,7 @@ import {
 import { keys } from "../lib/keys";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { FOCUS_RING_ON_PRIMARY } from "../ui/focus-ring";
 import { Choice } from "./choice";
 import { UndoRedo } from "./undo-redo";
 
@@ -155,7 +156,7 @@ export const TextToolbar = ({
           onClick={() => onMode(entry.mode)}
           className={`h-7 border-l border-[var(--border)] px-3 text-xs first:border-l-0 ${
             mode === entry.mode
-              ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+              ? `bg-[var(--primary)] text-[var(--primary-foreground)] ${FOCUS_RING_ON_PRIMARY}`
               : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
           }`}
         >
