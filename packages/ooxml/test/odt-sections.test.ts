@@ -100,6 +100,47 @@ describe("withSectionHeaders", () => {
     ]);
   });
 
+  const columns = (count: number, inner = "") =>
+    section(`${inner}<w:type w:val="continuous" /><w:cols w:num="${count}" w:equalWidth="1"></w:cols>`);
+
+  // x2t schriebe ihn als Bereich im Text der vorigen Seite, und seine Kopfzeile fehlte.
+  it("starts a page for a section with headers of its own and other columns", () => {
+    const onNextPage = (count: number) =>
+      columns(count, refs)
+        .replace('"continuous" /', '"nextPage"/')
+        .replace("</w:sectPr>", `${OFF}</w:sectPr>`);
+    const first = columns(1, refs).replace("</w:sectPr>", `${OFF}</w:sectPr>`);
+    expect(headers(columns(1, refs), columns(2, refs), columns(1, refs))).toEqual({
+      sections: [first, onNextPage(2), onNextPage(1)],
+      firstPages: [false, false, false],
+    });
+  });
+
+  it("says which sections get no page style because only their columns differ", () => {
+    const on = columns(1, `${refs}<w:titlePg/>`);
+    const unequal = section(
+      '<w:type w:val="continuous"/><w:cols w:num="3" w:equalWidth="0"><w:col w:w="1"/><w:col w:w="2"/></w:cols>',
+    );
+    expect(headers(on, columns(2), unequal, columns(1), section(refs)).firstPages).toEqual([
+      true,
+      undefined,
+      false,
+      undefined,
+      false,
+    ]);
+  });
+
+  it("leaves a document with one section alone", () => {
+    const docx = pack("word/document.xml", columns(2, `${refs}<w:titlePg/>`));
+    const { docx: same, firstPages } = withSectionHeaders(docx);
+    expect(same).toBe(docx);
+    const odt = pack(
+      "styles.xml",
+      '<style:master-page style:name="Standard"><style:header-first/></style:master-page>',
+    );
+    expect(withoutEmptyFirstPages(odt, firstPages)).toBe(odt);
+  });
+
   it("does not take a tracked change of a section for a section", () => {
     const changed = section(
       `${refs}<w:sectPrChange w:id="1"><w:sectPr><w:titlePg/></w:sectPr></w:sectPrChange>`,
@@ -129,6 +170,11 @@ describe("withoutEmptyFirstPages", () => {
     const pages = (last: string) =>
       page("Standard", "") + page("MasterPage2", first) + empty + page("MasterPage4", last);
     expect(cleaned(pages(first), [true, false, false])).toBe(pages(""));
+  });
+
+  it("does not count a section that got no page style", () => {
+    const pages = (second: string) => page("MasterPage2", first) + page("MasterPage3", second);
+    expect(cleaned(pages(first), [true, undefined, false])).toBe(pages(""));
   });
 
   it("refuses to guess when page styles and sections do not match", () => {

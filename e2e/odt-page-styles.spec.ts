@@ -29,15 +29,16 @@ const BREAK =
   '<style:style style:name="Umbruch" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>';
 const paragraph = (style: string, text: string) => `<text:p text:style-name="${style}">${text}</text:p>`;
 
-/** angebot.odt mit diesen Seitenvorlagen und Absätzen; das Seitenformat `Zwei` ist `Mpm1` mit linkem Rand `margin`. */
-const odtWith = (pages: string, paragraphStyles: string, body: string, margin = "4cm") => {
+/** angebot.odt mit diesen Seitenvorlagen und Absätzen; das Seitenformat `Zwei` ist `Mpm1` mit linkem Rand `margin` und `columns`. */
+const odtWith = (pages: string, paragraphStyles: string, body: string, margin = "4cm", columns = "") => {
   const parts = unzipSync(readFileSync(join(import.meta.dirname, "../test-files/angebot.odt")));
   const text = (part: string) => strFromU8(parts[part] ?? new Uint8Array());
   const layout =
     /<style:page-layout style:name="Mpm1">[\s\S]*?<\/style:page-layout>/.exec(text("styles.xml"))?.[0] ?? "";
   const second = layout
     .replace('"Mpm1"', '"Zwei"')
-    .replace(/fo:margin-left="[^"]*"/, `fo:margin-left="${margin}"`);
+    .replace(/fo:margin-left="[^"]*"/, `fo:margin-left="${margin}"`)
+    .replace(/<style:page-layout-properties[^>]*>/, (properties) => properties + columns);
   const styles = text("styles.xml")
     .replace(layout, layout + second)
     .replace("</office:master-styles>", `${pages}</office:master-styles>`);
@@ -114,6 +115,29 @@ test("an .odt with one page style keeps its header and footer across a page brea
   );
   const texts = await pageTextsAfter(page, testInfo, odt);
   for (const text of ["|Kopf|", "|Fuss|"]) expect.soft(texts).toContain(text);
+});
+
+// Eine andere Spaltenzahl schreibt x2t sonst als Bereich im Text, und die Kopfzeile fehlt.
+test("an .odt keeps the header of a page style with columns behind a different first page", async ({
+  page,
+}, testInfo) => {
+  const first = {
+    header: "Kopf",
+    "header-first": "Kopf erste",
+    footer: "Fuss",
+    "footer-first": "Fuss erste",
+  };
+  const columns = { header: "Kopf Spalten", footer: "Fuss Spalten" };
+  const odt = odtWith(
+    pageStyle("A", "Mpm1", first) + pageStyle("B", "Zwei", columns),
+    paragraphStyle("A") + paragraphStyle("B"),
+    paragraph("InA", "Eins") + paragraph("InB", "Zwei") + paragraph("InA", "Drei"),
+    "4cm",
+    '<style:columns fo:column-count="2" fo:column-gap="1cm"/>',
+  );
+  const texts = await pageTextsAfter(page, testInfo, odt, 2);
+  for (const text of [...Object.values(first), ...Object.values(columns)])
+    expect.soft(texts).toContain(`|${text}|`);
 });
 
 test("an .odt keeps the header of its title page and those of left pages when saved twice", async ({
