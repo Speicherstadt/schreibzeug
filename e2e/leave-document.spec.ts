@@ -185,3 +185,27 @@ for (const width of [320, 1280])
     await expect(contextMenu(page)).toHaveCount(0);
     await expectRing(width < 640 ? tools(page) : menuTitle(page, "Datei"));
   });
+
+for (const key of ["Control+f", "Control+h"])
+  test(`${key} closes an open context menu`, async ({ page }, testInfo) => {
+    await open(page, testInfo, "hello.docx");
+    await frame(page).click({ position: { x: 500, y: 210 }, button: "right" });
+    await expect(contextMenu(page).getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(page.getByRole("search").getByLabel("Suchen", { exact: true })).toBeFocused();
+    await expect(contextMenu(page)).toHaveCount(0);
+  });
+
+test("a click on the edge of the context menu, beside its entries, leaves it open", async ({
+  page,
+}, testInfo) => {
+  await open(page, testInfo, "hello.docx");
+  await frame(page).click({ position: { x: 500, y: 210 }, button: "right" });
+  await expect(contextMenu(page).getByRole("menuitem").first()).toBeFocused();
+  // Der Innenabstand um die Einträge: Der Fokus verlässt den Eintrag, geht aber nirgends hin.
+  await contextMenu(page)
+    .locator("..")
+    .click({ position: { x: 40, y: 4 } });
+  await expect(page.locator("body")).toBeFocused();
+  await expect(contextMenu(page)).toBeVisible();
+});
