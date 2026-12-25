@@ -244,31 +244,26 @@ export const createHub = ({
   };
 
   /**
-   * Sends a connection away for good: its engine gets `drop` and stops reconnecting (limits.ts
-   * dropMessage), it leaves the session at once, so nothing more reaches it or comes from it, and
-   * its socket closes.
+   * Sends connections away for good, those who wait first (joining.ts `waitingFirst`): their engine gets
+   * `drop` and stops reconnecting (limits.ts dropMessage), they leave the session at once, so nothing more
+   * reaches them or comes from them, and their sockets close.
    */
-  const eject = (connectionId: string, engineCode: number, socketCode: number, reason: string) => {
-    const connection = connections.get(connectionId);
-    if (!connection) return;
-    connection.send(dropMessage(engineCode, reason));
-    leave(connectionId);
-    connection.close(socketCode, reason);
-  };
-
-  /** Schickt mehrere zugleich weg, in der Reihenfolge von `waitingFirst`. */
-  const ejectAll = (leaving: Leaving[], engineCode: number, socketCode: number) => {
-    const ordered = waitingFirst(leaving, [...sessions.values()]);
-    for (const { id, reason } of ordered) eject(id, engineCode, socketCode, reason);
+  const eject = (leaving: Leaving[], engineCode: number, socketCode: number) => {
+    for (const { id, reason } of waitingFirst(leaving, [...sessions.values()])) {
+      const connection = connections.get(id);
+      if (!connection) continue;
+      connection.send(dropMessage(engineCode, reason));
+      leave(id);
+      connection.close(socketCode, reason);
+    }
   };
 
   const joinWaits = createJoinWaits(setTimer, (fileId) => apply(fileId, "", stopWaiting));
 
   /** Sends away the connections whose sign-in ended (sdkjs shows "session expired"). */
   const signOut = (which: (connection: Connection) => boolean) => {
-    const leaving = [...connections].filter(([, connection]) => which(connection));
-    const all = leaving.map(([id]) => ({ id, reason: "Signed out" }));
-    ejectAll(all, ENGINE_CLOSE.sessionAbsolute, SOCKET_CLOSE.signedOut);
+    const leaving = [...connections].flatMap(([id, one]) => (which(one) ? { id, reason: "Signed out" } : []));
+    eject(leaving, ENGINE_CLOSE.sessionAbsolute, SOCKET_CLOSE.signedOut);
   };
 
   // Nach einem Neustart warten alle auf ihre Editoren, auch eine ganz gespeicherte: Endete sie gleich,
@@ -338,7 +333,7 @@ export const createHub = ({
       });
       // Erst alle prüfen, dann wegschicken: Die Reihenfolge zählt (`waitingFirst`).
       await Promise.allSettled(checks);
-      ejectAll(leaving, ENGINE_CLOSE.accessDeny, SOCKET_CLOSE.revoked);
+      eject(leaving, ENGINE_CLOSE.accessDeny, SOCKET_CLOSE.revoked);
       await Promise.all(checks);
     },
 
