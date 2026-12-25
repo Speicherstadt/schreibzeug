@@ -57,7 +57,7 @@ const ChoiceOption = ({
 
 export type TemplateDialogProps = {
   open: boolean;
-  /** Puts the new file where it goes; it starts before `load`, as an own template has to be fetched first. */
+  /** Puts the new file where it goes; `load` first, as an own template has to be fetched. */
   create: (load: () => Promise<File>) => Promise<FileNode>;
   /** `isOpen`: ob der Dialog noch offen war, als die Datei da war; nur dann darf sie sich öffnen. */
   onCreated: (fileId: string, isOpen: boolean) => Promise<unknown>;
