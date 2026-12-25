@@ -293,6 +293,9 @@ export const createFakeEngine = (): FakeEngine => {
             EnterText: () => true,
             AddToParagraph: record(calls, "AddToParagraph"),
             AddNewParagraph: record(calls, "AddNewParagraph"),
+            // Like word/Editor/Document.js: a comment leaves its text selected.
+            IsTextSelectionUse: () => true,
+            MoveCursorRight: record(calls, "MoveCursorRight"),
           },
           IsReaderMode: () => false,
           ReaderFontSizes: [12, 14, 16, 18, 22, 28, 36, 48, 72],
