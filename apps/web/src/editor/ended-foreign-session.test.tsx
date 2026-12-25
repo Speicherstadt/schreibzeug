@@ -1,4 +1,10 @@
-import { type CoreState, initialCoreState, joinSession, type OpenedDocument } from "@schreibzeug/editor-core";
+import {
+  type CoreState,
+  hasUnsavedChanges,
+  initialCoreState,
+  joinSession,
+  type OpenedDocument,
+} from "@schreibzeug/editor-core";
 import { act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
@@ -120,5 +126,7 @@ it("nennt weiter, dass der Rest nicht gespeichert ist, wenn andere in der neuen 
     hub.stored("f", 3, save);
   });
   expect(saving.failure ?? "").toContain(reason);
+  // Auch die Warnung beim Verlassen (save-status.tsx) hängt daran: Ihr Text steht nur in diesem Tab.
+  expect(hasUnsavedChanges(store.get())).toBe(true);
   await act(async () => root.unmount());
 });
