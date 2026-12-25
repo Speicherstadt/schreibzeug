@@ -21,8 +21,6 @@ type Neighbour = Lockable & { IsParagraph?(): boolean };
 
 /** word/Editor/Paragraph.js */
 type Paragraph = Lockable & {
-  /** word/Editor/DocumentContent.js: worin der Absatz steht, etwa ein Textfeld. */
-  Parent?: { RemoveSelection?(): void };
   IsCursorAtBegin?(): boolean;
   IsCursorAtEnd?(): boolean;
   Get_DocumentPrev?(): Neighbour | null;
@@ -39,7 +37,10 @@ type LogicDocument = {
   GetDocPosType?(): number;
   HdrFtr?: Lockable;
   /** word/Editor/GraphicObjects/GraphicObjects.js: was ausgewählt ist, auch das Textfeld um den Cursor; gesperrt ist sein `parent`. */
-  DrawingObjects?: { selectedObjects: { parent?: Lockable }[] };
+  DrawingObjects?: {
+    selectedObjects: { parent?: Lockable }[];
+    getTargetDocContent?(): { RemoveSelection?(): void } | null;
+  };
   /** common/CollaborativeEditingBase.js: Danach fragt die Engine das Relay nach `id`, wenn sie es für die Eingabe tut. */
   CollaborativeEditing?: { Add_CheckLock(id: string): void };
   GetCurrentParagraph?(ignoreSelection: false, asArray: true): Paragraph[];
@@ -175,7 +176,7 @@ const freeLock = (text: LogicDocument, lock: Lock): void => {
 /** Im Textfeld nur dort: Die Auswahl des Dokuments aufzuheben, verließe es (word/Editor/DrawingsController.js). */
 const dropSelection = (text: LogicDocument): void => {
   const isInBox = Boolean(text.DrawingObjects?.selectedObjects.length);
-  const holder = isInBox ? text.GetCurrentParagraph?.(false, true)[0]?.Parent : text;
+  const holder = isInBox ? text.DrawingObjects?.getTargetDocContent?.() : text;
   holder?.RemoveSelection?.();
 };
 
