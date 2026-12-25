@@ -18,6 +18,7 @@ import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
+import type { PdfEventArgs } from "./pdf-event-types";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { newNoteEntry, prepareNotes } from "./pdf-notes";
@@ -40,7 +41,7 @@ import {
   SHAPE_TOOLS,
   type ShapeTool,
 } from "./pdf-state";
-import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
+import type { PdfEngineApi, PdfFile, PdfWindow } from "./pdf-types";
 import { canWriteWhereTapped, isTyping } from "./pdf-typing";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
