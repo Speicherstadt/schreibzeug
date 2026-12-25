@@ -404,6 +404,86 @@ for (const action of ["Verschieben", "Umbenennen"])
       else await expect(page.getByRole("alert")).toHaveCount(0);
     });
 
+/** Was im Ordner etwas Neues anlegt: der Weg zum Dialog, das Feld für den Namen, der Knopf und die Adresse. */
+const CREATING = [
+  {
+    what: "a new folder",
+    open: (page: Page) => press(page, "Neuer Ordner"),
+    field: "Name des Ordners",
+    confirm: "Anlegen",
+    url: "**/api/folders",
+  },
+  {
+    what: "a new note",
+    open: async (page: Page) => {
+      await press(page, "Neu");
+      await page.getByRole("menuitem", { name: "Notiz (Markdown)" }).click();
+    },
+    field: "Name der Notiz",
+    confirm: "Anlegen und öffnen",
+    url: "**/api/files/blank",
+  },
+  {
+    what: "a file from a template",
+    open: async (page: Page) => {
+      await press(page, "Neu");
+      await page.getByRole("menuitem", { name: "Aus Vorlage …" }).click();
+      await page.getByRole("dialog").getByRole("radio").first().check({ force: true });
+    },
+    field: "Name der neuen Datei",
+    confirm: "Anlegen und öffnen",
+    url: "**/api/files",
+  },
+];
+for (const { what, open, field, confirm, url } of CREATING)
+  for (const outcome of ["fails", "works"] as const)
+    test(`${what} that ${outcome} after “Abbrechen” is not silent and opens nothing`, async ({
+      page,
+    }, testInfo) => {
+      await openOwnFolder(page, testInfo);
+      const folder = page.url();
+      const held: Route[] = [];
+      await page.route(url, (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        held.push(route);
+      });
+      const send = async () => {
+        await open(page);
+        await page.getByLabel(field).fill("Entwurf");
+        await press(page, confirm);
+      };
+      await send();
+      await expect.poll(() => held.length).toBe(1);
+      await press(page, "Abbrechen");
+      // Ein anderer Dialog, den die späte Antwort nicht anfassen darf.
+      await press(page, "Neuer Ordner");
+      const other = page.getByLabel("Name des Ordners");
+      await other.fill("Ablage");
+      if (outcome === "works") {
+        await held[0]?.continue();
+        await expect(page.locator("tr[data-node]").filter({ hasText: "Entwurf" })).toHaveCount(1);
+        await page.waitForTimeout(700);
+        expect(page.url()).toBe(folder);
+        await expect(other).toHaveValue("Ablage");
+        await expect(page.getByRole("alert")).toHaveCount(0);
+        return;
+      }
+      await held[0]?.abort("connectionrefused");
+      const alert = page.locator("section").getByRole("alert");
+      await expect(alert).toHaveText(new RegExp(`^„Entwurf[^“]*“ nicht angelegt: ${UNREACHABLE}`));
+      await expect(other).toHaveValue("Ablage");
+      await expect(page.getByRole("dialog").getByRole("alert")).toHaveCount(0);
+      // Gelingt danach etwas, gilt die alte Meldung nicht mehr.
+      await page.unroute(url);
+      await press(page, "Anlegen");
+      await expect(row(page, "Ablage")).toBeVisible();
+      await expect(alert).toHaveCount(0);
+      // Und der eigene Dialog beginnt von vorn.
+      await open(page);
+      await expect(page.getByRole("dialog").getByRole("alert")).toHaveCount(0);
+      await expect(page.getByLabel(field)).toBeEnabled();
+    });
+
 test("a new folder closes its dialog at once, even if the list cannot be loaded again", async ({
   page,
 }, testInfo) => {
