@@ -111,7 +111,7 @@ const ODD_NAME = /(?:style:name|style-name|page-name)\s*=\s*(?:"[^"<]*[&\t\r\n]|
 /** Anderes als UTF-8 läse die Suche falsch. */
 const OTHER_ENCODING = /\0|^\ufeff?<\?xml\s[^>]*encoding\s*=\s*["'](?!utf-8["'])/i;
 /** An so langen Tags geben die Ausdrücke in Safari still auf, statt zu treffen. */
-const HUGE_TAG = /<[^<]{100000}/;
+export const HUGE_TAG = /<[^<]{100000}/;
 const isUnclear = (xml: string): boolean =>
   HUGE_TAG.test(xml) || OPAQUE.test(xml) || OTHER_ENCODING.test(xml) || ODD_NAME.test(xml);
 
