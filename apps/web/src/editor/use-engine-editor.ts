@@ -119,7 +119,7 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
     if (!editor || !host) return;
     const onResize = () => editor.resize();
     window.addEventListener("resize", onResize);
-    // Auch eine Zeile, die in der Kopfzeile kommt oder geht (save-status.tsx SaveNotice), ändert den Platz;
+    // Auch was in der Kopfzeile kommt oder geht (save-status.tsx SaveNotice, ohne Zugriff die Werkzeugleiste), ändert den Platz;
     // sonst stünde unter dem Rand, was jemand am Ende der Seite tippt. Nur die Tabelle merkt das selbst.
     const sizes = new ResizeObserver(() => editor.resize({ keepPlace: true }));
     sizes.observe(host);
@@ -128,11 +128,6 @@ export const useEngineEditor = <E extends OpenedDocument<S>, S extends CoreState
       sizes.disconnect();
     };
   }, [editor, container]);
-
-  // Ohne Zugriff fällt die Werkzeugleiste weg; die Engine misst ihren Platz nur, wenn man es ihr sagt.
-  useEffect(() => {
-    if (noAccess) editor?.resize();
-  }, [editor, noAccess]);
 
   // Switched in the menu or with Strg+Alt+Z in the document: kept for the next document.
   useEffect(() => {
