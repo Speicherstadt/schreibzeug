@@ -236,6 +236,11 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine can drop a job that comes while it still works on another. Jobs that wait for the same
   approval run once it is given; after “Pause” those still waiting are rejected.
+- **A job that takes long** goes on, because the engine cannot stop a script. 50 seconds after it began, its
+  save included, the assistant hears that the result is open and to call `outline` before trying again; a PDF
+  gets the hub's two minutes. The next job, an outline too, waits until the long one is done, at most two
+  minutes; the `read_…` tools read the stored file and do not wait. While a script computes in
+  one go the tab stands still and cannot answer; afterwards it says what the script did.
 - **The engine** (`packages/editor-core src/agent.ts`): jobs are scripts against the
   engine's builder API (`Api.GetDocument()`, `Api.GetSheet()`, `Api.GetPresentation()`),
   run through its plugin command (`common/apiBase.js callCommand` → `common/plugins.js
@@ -325,13 +330,13 @@ was replaced.
 `apps/web/src/editor/agent-jobs.test.tsx` covers jobs whose time ran out while the computer slept, and
 an approval that stays when an allowed job is taken back.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
-without one, the order of the jobs, “Pause” with jobs still waiting, declining, jobs taken back before
-and after they begin, no version without a change, and the refusal while offline.
+without one, the order of the jobs, “Pause” with jobs still waiting, declining, a job that takes long,
+jobs taken back before and after they begin, no version without a change, and the refusal while offline.
 `e2e/mcp-edit.spec.ts` runs it with the engine: a document open in two tabs, the
 outline, replace after approval, insert, the first tab gets both through the relay,
 undo takes the insert back, “Pause”, and the answer as soon as no tab is open any more;
 also cells that are set in an open spreadsheet and read back as numbers and as the result of a formula,
-and the error when the server refuses to store the change.
+the error when the server refuses to store the change, and a job the engine computes for 35 seconds.
 `e2e/mcp-answers.spec.ts` checks with the engine that an answer matches the document: jobs behind one
 approval, cells outside the sheet, a replacement that changes nothing, signs of the search bar, a tab and a
 line break, a placeholder, no connection, no answer about a lock, a paragraph someone else has locked, a job

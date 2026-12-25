@@ -27,7 +27,7 @@ import {
 } from "./cell-view";
 import { createEngineColor } from "./colors";
 import { cellCommentEvents, commentEvents } from "./comment-state";
-import { type CommentCommands, createCommentCommands } from "./comments";
+import { type CommentCommands, cellCommentApi, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -276,7 +276,10 @@ const cellBinding: EditorBinding<
         api,
         () => store.get().comments,
         createCommentCommands(
-          api,
+          cellCommentApi(api, () => {
+            const protection = api.asc_getProtectedSheet();
+            return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
+          }),
           () => store.get().comments,
           options.user,
           () => {
@@ -308,6 +311,8 @@ const cellBinding: EditorBinding<
   endInput: (api) => api.asc_closeCellEditor(),
   printCommands: cellPrintCommands,
   sheetText,
+  // Senden schlösse die Zelle (cell/api.js _prepareSave); das Autosave der Engine lässt es dann auch.
+  readyToSend: (api) => !api.asc_getCellEditMode(),
 };
 
 /** Opens an .xlsx in the spreadsheet engine of a frame mounted with kind "cell" (see document.ts). */

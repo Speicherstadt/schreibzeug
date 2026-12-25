@@ -221,8 +221,9 @@ jobs:
         with:
           lockfile: bun.lock
 
-  # Stages 4 to 6: the real engine in a browser, user flows (Playwright), in three shards at once:
-  # every test opens the engine anew, so one runner takes about seven minutes for all of them.
+  # Stages 4 to 6: the real engine in a browser, user flows (Playwright), in four shards at once:
+  # every test opens the engine anew, so one runner would take over an hour for all of them. When a
+  # shard nears the time limit, add one.
   e2e:
     needs: [engine, playwright-image]
     runs-on: ubuntu-latest
@@ -230,7 +231,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     container:
       image: ${{ needs.playwright-image.outputs.image }}
       options: --ipc=host
@@ -245,7 +246,7 @@ jobs:
       # (as firsttris/workflows screenshots.yml does).
       - run: npm install --global "bun@$BUN_VERSION"
       - run: bun install --frozen-lockfile
-      - run: bun run test:e2e --shard=${{ matrix.shard }}/3
+      - run: bun run test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         env:
           HOME: /root
       # The ZUGFeRD invoice e2e/e-invoice.spec.ts makes, for the einvoice job to check.
