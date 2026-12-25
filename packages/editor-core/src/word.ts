@@ -1,6 +1,6 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
-import { type CommentCommands, createCommentCommands } from "./comments";
+import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
   type CursorLabelListener,
   cursorLabelSource,
@@ -32,6 +32,7 @@ import {
   useDedicatedSpellWorker,
 } from "./spelling";
 import {
+  type Comment,
   type EditorEvent,
   type EditorState,
   initialEditorState,
@@ -150,6 +151,30 @@ export const spellingFor = (
   dispatch({ type: "spellCheck", value: options.spellCheck !== false && options.mode !== "view" });
   return connectSpelling(api, onFocusObject, win.Asc.c_oAscTypeSelectElement.SpellCheck, dispatch);
 };
+
+/**
+ * Kommentare wie überall, nur setzt ein neuer den Cursor ans Ende der kommentierten Stelle: Die Engine
+ * lässt sie markiert und markiert ohne Auswahl selbst das Wort am Cursor (word/Editor/Document.js
+ * AddComment → SelectCurrentWord). Wer weitertippt, ersetzte sie samt Kommentar (#306).
+ * api.asc_RemoveSelection verließe dabei ein Textfeld (word/Editor/DrawingsController.js).
+ */
+const createWordComments = (
+  win: WordWindow,
+  api: WordEngineApi,
+  getComments: () => Comment[],
+  user: CommentAuthor,
+): CommentCommands =>
+  createCommentCommands(
+    api,
+    getComments,
+    user,
+    () => new win.Asc.asc_CCommentDataWord(null),
+    Date.now,
+    () => {
+      const document = api.WordControl.m_oLogicDocument;
+      if (document.IsTextSelectionUse()) document.MoveCursorRight(false, false);
+    },
+  );
 
 /** The text editor (word/api.js) on top of the shared opening flow (document.ts). */
 const wordBinding: EditorBinding<
@@ -299,12 +324,7 @@ const wordBinding: EditorBinding<
       insert: wordInsertCommands(win, api, focusEngine),
       layout: createLayoutCommands(api, () => new win.Asc.CDocumentSectionProps(), layoutConstants),
       commands: wordCommands(win, api, store.get, refreshList),
-      comments: createCommentCommands(
-        api,
-        () => store.get().comments,
-        options.user,
-        () => new win.Asc.asc_CCommentDataWord(null),
-      ),
+      comments: createWordComments(win, api, () => store.get().comments, options.user),
     };
   },
   contentReady: (api, win, { shared, spellCheck }) => {
