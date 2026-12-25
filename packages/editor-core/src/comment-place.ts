@@ -10,7 +10,7 @@ type CanAddComment = { CanAddComment(): boolean };
 /** word/Editor/Document.js `CDocument`, so weit es diese Datei braucht. */
 export type CommentDocument = CanAddComment & {
   GetDocPosType(): number;
-  GetCurrentParagraph(): CanAddComment | null;
+  GetCurrentParagraph(): CommentParagraph | null;
   GetSelectedElementsInfo(): { GetInlineLevelSdt(): object | null; GetBlockLevelSdt(): object | null };
   DrawingObjects: { getMajorParaDrawing(): CommentDrawing | null };
 };
@@ -24,16 +24,19 @@ type CommentDrawing = {
   GetParagraph(): CommentParagraph | null;
 };
 /** word/Editor/Paragraph.js `Paragraph`, so weit es diese Datei braucht. */
-type CommentParagraph = {
+type CommentParagraph = CanAddComment & {
   /** Läufe, Links, Marken … */
-  Content: readonly unknown[];
+  Content: readonly { Content?: readonly unknown[] }[];
   AddComment(comment: EngineComment): void;
   GetParentShape(): { GetParaDrawing(): CommentDrawing | null } | null;
-  /** Wo im Absatz die Zeichnung steht; Ebene 0 ist die Stelle in `Content`. */
-  Get_DrawingObjectContentPos(id: string): { Get(depth: number): number } | null;
+  /** Wo im Absatz der Cursor steht. */
+  Get_ParaContentPos(isSelection: boolean, isStart: boolean): ContentPosition;
+  Get_DrawingObjectContentPos(id: string): ContentPosition | null;
   Internal_Content_Add(position: number, item: CommentMark): void;
   Correct_Content(): void;
 };
+/** Auf Ebene 0 die Stelle in `Content` des Absatzes, auf Ebene 1 die in dessen Element. */
+type ContentPosition = { Get(depth: number): number };
 type CommentMark = { GetId(): string };
 /** word/Editor/Comments.js `CComment` */
 type EngineComment = { Get_Id(): string; SetRangeStart(id: string): void; SetRangeEnd(id: string): void };
@@ -77,20 +80,17 @@ const inMainText = (drawing: CommentDrawing | null): CommentDrawing | null =>
   drawing?.GetParagraph()?.GetParentShape()?.GetParaDrawing() ?? drawing;
 
 /**
- * Legt mit `add` einen Kommentar um das ganze Element des Absatzes an, in dem die Zeichnung steht, meist ein
- * Lauf und mit ihm der Text darin. Die Engine teilte den Lauf stattdessen genau an der Zeichnung und ersetzte
- * sie durch eine Kopie (Paragraph.js AddComment, Run.js Split2): Kommentare in einem Textfeld gingen verloren,
- * wer darin schrieb, fiel heraus, und kommentierten zwei zugleich, stand sie doppelt da.
+ * Legt mit `add` einen Kommentar um das ganze Element des Absatzes an der Stelle `position` an, meist ein Lauf.
+ * Die Engine teilte ihn stattdessen genau am Cursor oder an der Zeichnung und ersetzte, was dahinter steht, durch
+ * eine Kopie (Paragraph.js AddComment, Run.js Split2). Kommentierten zwei zugleich, stand es doppelt da; bei
+ * einem Textfeld gingen die Kommentare darin verloren, und wer darin schrieb, fiel heraus.
  */
-const addAroundDrawing = (
-  drawing: CommentDrawing,
+const addAroundElement = (
+  paragraph: CommentParagraph,
+  position: number,
   Mark: CommentMarkConstructor,
   add: () => string | null,
 ): string | null => {
-  const paragraph = drawing.GetParagraph();
-  const position = paragraph?.Get_DrawingObjectContentPos(drawing.GetId())?.Get(0);
-  // Nach dem letzten Element, dem Absatzende, darf nichts stehen.
-  if (!paragraph || position === undefined || position >= paragraph.Content.length - 1) return null;
   const addMarks = (comment: EngineComment): void => {
     const end = new Mark(false, comment.Get_Id());
     comment.SetRangeEnd(end.GetId());
@@ -100,11 +100,41 @@ const addAroundDrawing = (
     paragraph.Internal_Content_Add(position, start);
     paragraph.Correct_Content();
   };
+  return replacing(paragraph, "AddComment", addMarks, add);
+};
+
+/** Ob im Absatz auf das Element an der Stelle `position` noch eine Marke folgen darf; das letzte ist sein Ende. */
+const fitsMarkAfter = (paragraph: CommentParagraph, position: number): boolean =>
+  position < paragraph.Content.length - 1;
+
+const addToDrawing = (
+  drawing: CommentDrawing,
+  Mark: CommentMarkConstructor,
+  add: () => string | null,
+): string | null => {
+  const paragraph = drawing.GetParagraph();
+  const position = paragraph?.Get_DrawingObjectContentPos(drawing.GetId())?.Get(0);
+  if (!paragraph || position === undefined || !fitsMarkAfter(paragraph, position)) return null;
   drawing.SelectAsText();
-  const id = replacing(paragraph, "AddComment", addMarks, add);
+  const id = addAroundElement(paragraph, position, Mark, add);
   // Bliebe sie als Text ausgewählt, ließe die Engine den nächsten Kommentar selbst zu und teilte doch.
   drawing.SelectAsDrawing();
   return id;
+};
+
+const addAtCursor = (
+  paragraph: CommentParagraph,
+  Mark: CommentMarkConstructor,
+  add: () => string | null,
+): string | null => {
+  const cursor = paragraph.Get_ParaContentPos(false, false);
+  const position = cursor.Get(0);
+  const rest = (paragraph.Content[position]?.Content?.length ?? 0) - cursor.Get(1);
+  // Am Ende eines Laufs teilt die Engine, ohne etwas zu kopieren, und trifft genau den Cursor.
+  const isSplitSafe = rest <= 0 || !fitsMarkAfter(paragraph, position);
+  return answering(paragraph, true, () =>
+    isSplitSafe ? add() : addAroundElement(paragraph, position, Mark, add),
+  );
 };
 
 /**
@@ -124,7 +154,7 @@ export const addAtPlace = (
   const drawing =
     document.GetDocPosType() === DRAWING ? inMainText(document.DrawingObjects.getMajorParaDrawing()) : null;
   const paragraph = document.GetDocPosType() === MAIN_TEXT ? document.GetCurrentParagraph() : null;
-  const id = drawing ? addAroundDrawing(drawing, Mark, add) : paragraph && answering(paragraph, true, add);
+  const id = drawing ? addToDrawing(drawing, Mark, add) : paragraph && addAtCursor(paragraph, Mark, add);
   // Hat gerade jemand anderes den Absatz gesperrt, lehnt die Engine ab (word/api.js asc_addComment). Zum
   // ganzen Dokument nimmt sie den Kommentar auch dann.
   return id ?? answering(document, false, add);
