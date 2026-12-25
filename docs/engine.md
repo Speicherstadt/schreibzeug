@@ -735,7 +735,7 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
   reads this file under this name (`X2tConverter/src/lib/pdf_image.h` `doct_bin2pdf`, CryptPad's
   patch);
 - the fonts the document was drawn with, in `m_sFontDir`: the font files the
-  engine loaded (`AscCommon.g_font_loader`, status 0 or 1), fetched again from its font folder
+  engine loaded (`AscCommon.g_font_loader`, status 0), fetched again from its font folder
   (the browser has them in its cache) and with the obfuscation of their first 32 bytes undone,
   the way the engine does when loading (`common/Drawings/Externals.js`, `guidOdttf`); `src/print.ts`.
 
@@ -974,6 +974,9 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   on-screen keyboard closes, and likewise when the focus is on the app's page, where it stays. While a cell is
   edited in the bar, focus on the engine's input (after a menu, or a cell tapped into a formula on a phone) goes back
   to the bar, because that input takes no characters then (`cell/api.js` `asc_IsFocus`).
+- **Emojis and rare characters.** The engine turns what is typed into a cell into text one character at a time with
+  `String.fromCharCode` (`cell/view/CellEditorView.js` `EnterText`), which cuts off everything above U+FFFF: 😀 became
+  an unreadable character, 𠮷 a Tamil one. `src/cell-text.ts` hands the whole character to `_addChars` instead.
 - **German regional format.** `asc_setLocale(0x0407)` before loading: decimal comma, `;` between
   function arguments. Function names stay English (`SUM`), because without a translation file the engine
   has no German names.
