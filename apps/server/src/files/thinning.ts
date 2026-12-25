@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { Queryable } from "../db/database";
 import { nodes, versions } from "../db/schema";
+import type { Result } from "../result";
 
 /** How many versions a file keeps: thinned out with age (the default), or every one of them. */
 export type VersionPolicy = "thin" | "all";
@@ -32,9 +33,13 @@ const slotOf = (createdAt: Date, now: Date): string | null => {
 
 /**
  * The numbers of the versions to drop, newest first: in every slot all but the newest. The newest
- * version of the file and the versions someone chose to keep always stay.
+ * version of the file, the versions someone chose to keep and the `protectedNumbers` always stay.
  */
-export const versionsToThin = (stamps: readonly VersionStamp[], now: Date): number[] => {
+export const versionsToThin = (
+  stamps: readonly VersionStamp[],
+  now: Date,
+  protectedNumbers: readonly number[] = [],
+): number[] => {
   const newest = Math.max(...stamps.map((stamp) => stamp.number));
   const taken = new Set<string>();
   return [...stamps]
@@ -42,8 +47,9 @@ export const versionsToThin = (stamps: readonly VersionStamp[], now: Date): numb
     .filter((stamp) => {
       const slot = slotOf(stamp.createdAt, now);
       if (slot === null) return false;
-      // The newest and a kept version stay and stand for their slot.
-      const stays = stamp.kept || stamp.number === newest || !taken.has(slot);
+      // The newest, a kept and a protected version stay and stand for their slot.
+      const stays =
+        stamp.kept || stamp.number === newest || protectedNumbers.includes(stamp.number) || !taken.has(slot);
       taken.add(slot);
       return !stays;
     })
@@ -53,8 +59,10 @@ export const versionsToThin = (stamps: readonly VersionStamp[], now: Date): numb
 /**
  * Drops the file's versions that `versionsToThin` names. Their bytes stay in the blob store until
  * the next collection (blob-collection.ts), which removes them once nothing refers to them.
+ * `sessionBase`: die Version, an der die offene Sitzung der Datei begann. Wer beitritt, lädt sie
+ * (docs/collaboration.md), also bleibt sie, solange die Sitzung lebt (#142).
  */
-export const thinVersions = (db: Queryable, fileId: string, now: Date): number[] =>
+const thinVersions = (db: Queryable, fileId: string, now: Date, sessionBase: number | undefined): number[] =>
   db.transaction((tx) => {
     const file = tx.select({ version: nodes.version }).from(nodes).where(eq(nodes.id, fileId)).get();
     if (!file?.version) return [];
@@ -63,7 +71,8 @@ export const thinVersions = (db: Queryable, fileId: string, now: Date): number[]
       .from(versions)
       .where(eq(versions.fileId, fileId))
       .all();
-    const drop = versionsToThin(stamps, now).filter((number) => number !== file.version);
+    const protectedNumbers = sessionBase === undefined ? [file.version] : [file.version, sessionBase];
+    const drop = versionsToThin(stamps, now, protectedNumbers);
     if (drop.length)
       tx.delete(versions)
         .where(and(eq(versions.fileId, fileId), inArray(versions.number, drop)))
@@ -71,7 +80,29 @@ export const thinVersions = (db: Queryable, fileId: string, now: Date): number[]
     return drop;
   });
 
-/** Ob es eine Version noch gibt: Die Ausdünnung kann die löschen, an der eine Sitzung begann (#142). */
+/** After a new version: the older ones of the file thinned out, unless every one is kept. */
+export const thinAfterSave =
+  ({
+    db,
+    versionPolicy,
+    baseVersion,
+  }: {
+    db: Queryable;
+    versionPolicy: VersionPolicy;
+    baseVersion: (fileId: string) => number | undefined;
+  }) =>
+  <T extends { node: { id: string } }>(result: Result<T>): Result<T> => {
+    if (result.ok && versionPolicy === "thin") {
+      const { id } = result.value.node;
+      thinVersions(db, id, new Date(), baseVersion(id));
+    }
+    return result;
+  };
+
+/**
+ * Ob es eine Version noch gibt: Die, an der eine Sitzung begann, kann fehlen, wenn die Ausdünnung die
+ * Sitzung nicht kannte (docs/collaboration.md, „Restarting the server“).
+ */
 export const hasVersion =
   (db: Queryable) =>
   (fileId: string, number: number): boolean =>

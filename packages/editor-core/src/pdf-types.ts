@@ -122,6 +122,7 @@ export interface PdfHistory extends SendingHistory {
   /** Der letzte Schritt, der noch gilt; -1 ohne einen. */
   Index: number;
   Can_Undo(): boolean;
+  Can_Redo(): boolean;
   Clear_Redo(): void;
   /** Dazwischen hält er nichts fest. */
   TurnOff(): void;
@@ -167,8 +168,10 @@ export interface PdfDocument {
   GetHistory(): PdfHistory;
   /** Schreibt wieder in den gemeinsamen Verlauf und leert den des Felds. */
   SetGlobalHistory(): void;
-  /** Schreibt in den Verlauf des offenen Felds. */
+  /** Schreibt in den Verlauf des offenen Felds, den die anderen nicht bekommen. */
   SetLocalHistory(): void;
+  /** Verlässt das offene Formularfeld wie nach Enter und übernimmt, was darin steht. */
+  EnterDownActiveField(): void;
   /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
   BlurActiveObject(): void;
   CollaborativeEditing: {
@@ -181,6 +184,8 @@ export interface PdfDocument {
     Have_OtherChanges(): boolean;
     /** Spielt ein, was andere geändert haben (pdf/src/CollaborativeEditing.js). */
     Apply_Changes(done?: () => void): void;
+    /** Spielt genau das ein (common/CollaborativeEditingBase.js), innerhalb von `Apply_Changes`. */
+    Apply_OtherChanges(): void;
   };
   /** Meldet, ob es etwas zum Zurücknehmen und zum Wiederholen gibt. */
   Document_UpdateUndoRedoState(): void;
@@ -194,11 +199,7 @@ export interface PdfDocument {
   /** Ein Klick im Fenster des Frames; `mouse` ist die Maus der Engine, die weiterläuft (pdf/src/viewer.js). */
   OnMouseDown(x: number, y: number, mouse: MousePosition): void;
   OnMouseUp(x: number, y: number, mouse: MousePosition): void;
-  /**
-   * Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js); `IsInForm`, solange
-   * es ausgefüllt wird (pdf/src/forms/base/base.js). `IsPassword` haben nur Textfelder
-   * (pdf/src/forms/text.js).
-   */
+  /** Das Formularfeld, in das geklickt wurde, falls eins (pdf/src/document.js). */
   activeForm: PdfOpenForm | null;
   /** Entf (1) und Rücktaste (-1), mit Strg wortweise. */
   Remove(direction: number, isWord: boolean): void;

@@ -60,8 +60,13 @@ versions. After every save and restore, the server thins out the file's older on
 
 The newest version always stays, and so does every version someone wanted to keep (“Keep
 version” in the versions dialog, `PATCH /files/:id/versions/:number` with `{ "kept": true }`, for
-everyone who may edit), and every version that was [saved to an archive](#saving-to-an-archive): the invoice that was sent, the signed contract. With
-`SCHREIBZEUG_VERSIONS=all` every version stays ([Installation](installation.md#settings)).
+everyone who may edit), and every version that was [saved to an archive](#saving-to-an-archive):
+the invoice that was sent, the signed contract. With `SCHREIBZEUG_VERSIONS=all` every version
+stays ([Installation](installation.md#settings)).
+
+While a file has an open editing session, the version the session began at stays too: whoever
+joins loads that one ([Collaboration](collaboration.md#joining-a-session)). Once the session has
+ended, the next save thins it out like any other.
 
 The row of a thinned-out version disappears right away; its bytes stay in the blob store until
 collection (`src/blob-collection.ts`), which runs every six hours and removes the blobs
