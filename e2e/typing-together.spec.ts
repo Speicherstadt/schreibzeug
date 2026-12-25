@@ -55,21 +55,32 @@ const holdFonts = async (page: Page): Promise<() => void> => {
   return resolve;
 };
 
-const openAs = async (browser: Browser, url: string, testInfo: TestInfo) => {
+const openAs = async (
+  browser: Browser,
+  url: string,
+  testInfo: TestInfo,
+  prepare?: (page: Page) => Promise<unknown>,
+) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
+  await prepare?.(page);
   await signIn(page, credentialsFor(testInfo));
   await page.goto(url);
   await expectEditorReady(page, collectErrors(page));
   return page;
 };
 
-/** Zwei Personen in hello.docx, Annas Cursor am Anfang, Bens am Ende. */
-const openTogether = async (page: Page, browser: Browser, testInfo: TestInfo) => {
+/** Zwei Personen in hello.docx, Annas Cursor am Anfang, Bens am Ende; `prepareBen` läuft, bevor Ben öffnet. */
+const openTogether = async (
+  page: Page,
+  browser: Browser,
+  testInfo: TestInfo,
+  prepareBen?: (ben: Page) => Promise<unknown>,
+) => {
   await openOwnFolder(page, testInfo);
   await upload(page, helloDocx, "hello.docx");
   await openDocument(page, "hello.docx", collectErrors(page));
-  const ben = await openAs(browser, page.url(), testInfo);
+  const ben = await openAs(browser, page.url(), testInfo, prepareBen);
   for (const [who, key] of [
     [ben, "Control+End"],
     [page, "Control+Home"],
@@ -706,17 +717,10 @@ test("text typed where the other person has just pressed Enter is kept", async (
   await ben.keyboard.press("Enter");
   await expect.poll(() => relay.seen("getLock")).toBeGreaterThan(before);
   await page.keyboard.type("xyz", { delay: 60 });
-  // Nach kurzer Zeit steht da, worauf der Text wartet.
-  const status = page
-    .getByRole("status")
-    .filter({ hasText: "Jemand anderes bearbeitet gerade diese Stelle" });
-  await expect(status).toBeVisible();
-  // Nichts davon ist verloren, und die Pfeiltasten warten nicht auf den Absatz, sondern auf den Text.
   await page.keyboard.press("Backspace");
   relay.release("saveChanges");
   await expect.poll(async () => (await paragraphs(page))[0]).toBe("acxyHallo Schreibzeug");
   await expect.poll(() => paragraphs(ben)).toEqual(await paragraphs(page));
-  await expect(status).toBeHidden();
 });
 
 test("a refused Enter comes again once the paragraph is free, and nothing before it is lost", async ({
@@ -759,12 +763,7 @@ for (const [what, format] of [
     page,
     browser,
   }, testInfo) => {
-    const { ben } = await openTogether(page, browser, testInfo);
-    await slowRelay(ben);
-    await ben.reload();
-    await expectEditorReady(ben, []);
-    await ben.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
-    await page.bringToFront();
+    const { ben } = await openTogether(page, browser, testInfo, slowRelay);
     const typing = page.keyboard.type("Heute schreibt Anna einen ganzen Satz. ", { delay: 80 });
     await ben.keyboard.press("Control+a");
     await format(ben);
@@ -821,4 +820,55 @@ test("a shortcut in a text box waits while the other person formats it, and othe
       }),
     );
   expect(await isItalic(page)).toBe(true);
+});
+
+test("Enter and Backspace keep their place while the other person formats the paragraph (#610)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben } = await openTogether(page, browser, testInfo, slowRelay);
+  const typing = (async () => {
+    for (const line of ["abx", "cdx", "efx", "ghx", "ijx"]) {
+      await page.keyboard.type(line, { delay: 80 });
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Enter");
+    }
+  })();
+  await ben.keyboard.press("Control+a");
+  await ben.keyboard.press("Control+b");
+  await typing;
+  await expectText(page, ben, ["ab", "cd", "ef", "gh", "ij", "Hallo Schreibzeug"]);
+});
+
+test("a lock that stays does not keep the text for ever, and both copies end up the same (#610)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay: { ben?: Awaited<ReturnType<typeof holdMessages>> } = {};
+  const { ben } = await openTogether(page, browser, testInfo, async (each) => {
+    relay.ben = await holdMessages(each);
+  });
+  // Bens Leitung hängt: Die Engine bekommt keine Erlaubnis zu speichern und behält die Sperren.
+  relay.ben?.hold("isSaveLock");
+  await ben.keyboard.press("Control+a");
+  await ben.keyboard.press("Control+b");
+  await expect.poll(() => relay.ben?.waiting("isSaveLock")).toBeGreaterThan(0);
+  // Solange nichts wartet, kommt man aus dem Absatz hinaus.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.type("Anna ");
+  expect((await paragraphs(page))[0]).toBe("Hallo Schreibzeug");
+  await expect
+    .poll(async () => (await paragraphs(page))[0], { timeout: 20_000 })
+    .toBe("Anna Hallo Schreibzeug");
+  await page.keyboard.type("hier ");
+  await expect.poll(async () => (await paragraphs(page))[0]).toBe("Anna hier Hallo Schreibzeug");
+  // Ein Enter braucht die Sperre, die Ben noch hat: Es fällt aus, der Text danach nicht.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("und da ");
+  await expect
+    .poll(async () => (await paragraphs(page))[0], { timeout: 20_000 })
+    .toBe("Anna hier und da Hallo Schreibzeug");
+  relay.ben?.release("isSaveLock");
+  await expectText(page, ben, ["Anna hier und da Hallo Schreibzeug"]);
 });

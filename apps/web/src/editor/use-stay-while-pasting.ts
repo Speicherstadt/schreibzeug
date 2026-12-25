@@ -6,12 +6,9 @@ const noStore = () => () => {};
 
 type Target = { action: string; next: { pathname: string; search: unknown } };
 
-/** Eingefügtes oder Getipptes ist noch nicht im Dokument (editor-core `pasting`, `textWaiting`). */
-const isWaitingIn = ({ document }: CoreState) => document.pasting || document.textWaiting;
-
 /**
- * Wer geht, während die Bilder eines Einfügens unterwegs sind oder Getipptes auf einen Absatz wartet,
- * verlöre es: Es steht erst danach im Dokument. Deshalb wartet das Verlassen, auch das über die Zurück-Taste des Browsers, und
+ * Wer geht, während die Bilder eines Einfügens unterwegs sind, verlöre alles Eingefügte: Es steht erst
+ * danach im Dokument. Deshalb wartet das Verlassen, auch das über die Zurück-Taste des Browsers, und
  * speichert dann. Scheitert das, bleibt der Editor offen und sagt es; beim nächsten Mal geht es weiter.
  * Ist die Engine ausgefallen, gibt es nichts mehr zu speichern und nichts abzuwarten.
  *
@@ -19,12 +16,13 @@ const isWaitingIn = ({ document }: CoreState) => document.pasting || document.te
  * jedes weitere Zurück verschöbe sie (@tanstack/history `onPushPopEvent`). Ergibt, ob gerade jemand
  * darauf wartet, zu gehen.
  */
-export const useStayWhileWaiting = (
+export const useStayWhilePasting = (
   store: Pick<Store<CoreState>, "get" | "subscribe"> | null,
   save: () => Promise<boolean>,
 ): boolean => {
-  const isPending = useSyncExternalStore(store?.subscribe ?? noStore, () =>
-    store ? isWaitingIn(store.get()) : false,
+  const pasting = useSyncExternalStore(
+    store?.subscribe ?? noStore,
+    () => store?.get().document.pasting ?? false,
   );
   const { history } = useRouter();
   const navigate = useNavigate();
@@ -44,10 +42,8 @@ export const useStayWhileWaiting = (
       if (!store || isWaiting.current) return;
       isWaiting.current = true;
       setIsLeaving(true);
-      await waitFor(store, (state) => !isWaitingIn(state) || state.document.failed);
-      // Kam Getipptes nicht mehr ins Dokument, steht es nur noch hier: Dann bleibt der Editor offen.
-      const isLost = store.get().document.textLeftOut.length > 0;
-      const isDone = open.current === store && !isLost && (store.get().document.failed || (await save()));
+      await waitFor(store, ({ document }) => !document.pasting || document.failed);
+      const isDone = open.current === store && (store.get().document.failed || (await save()));
       isWaiting.current = false;
       setIsLeaving(false);
       if (!isDone || open.current !== store) return;
@@ -66,6 +62,6 @@ export const useStayWhileWaiting = (
     [store, leave],
   );
   // Vor dem Schließen des Tabs warnt save-status.tsx.
-  useBlocker({ shouldBlockFn, disabled: !(isPending || isLeaving), enableBeforeUnload: false });
+  useBlocker({ shouldBlockFn, disabled: !(pasting || isLeaving), enableBeforeUnload: false });
   return isLeaving;
 };

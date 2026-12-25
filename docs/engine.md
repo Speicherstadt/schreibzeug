@@ -825,7 +825,7 @@ the relay for the locks, once a running save is answered, for up to 10 seconds; 
 longer. Meanwhile:
 
 - After a moment the header says that images are being inserted and typing has to wait
-  (`apps/web/src/editor/waiting-notice.tsx`). In a shared text document, what is typed anyway is kept and
+  (`apps/web/src/editor/pasting-notice.tsx`). In a shared text document, what is typed anyway is kept and
   follows the pasted content (`src/held-input.ts`); elsewhere it does not arrive.
 - Content dropped meanwhile is refused. The engine checks for a running action on Ctrl+V only, but keeps one
   paste at a time (`word/api.js` `pre_Paste`), so the first would be lost and its lock would never end.
@@ -833,7 +833,7 @@ longer. Meanwhile:
   content into the one before, which may already be sent, so the others would never get it.
 - “Insert → Image…” waits, because `AddImageUrl` does nothing during an action, without saying so.
 - Leaving the editor within the app waits as well, says so, then saves
-  (`apps/web/src/editor/use-stay-while-waiting.ts`). If saving fails, the editor stays open and says why; the next
+  (`apps/web/src/editor/use-stay-while-pasting.ts`). If saving fails, the editor stays open and says why; the next
   attempt leaves without saving. If the engine has failed, nobody has to wait. Closing the tab warns.
 - When the connection is lost, the spreadsheet editor would drop the whole paste, text included
   (`cell/view/WorksheetView.js` `setSelectionInfo`). So its paste waits for the connection, for up to another

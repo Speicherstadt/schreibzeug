@@ -50,10 +50,6 @@ export type DocumentStatus = {
   failed: boolean;
   /** Bilder aus eingefügtem Inhalt sind noch unterwegs; so lange nimmt das Dokument nichts an. */
   pasting: boolean;
-  /** Getipptes wartet, weil jemand anderes den Absatz bearbeitet (editor-core `textWaiting`). */
-  textWaiting: boolean;
-  /** Getippter Text, der nicht mehr ins Dokument kam (editor-core `textLeftOut`). */
-  textLeftOut: readonly string[];
 };
 
 /** An engine editor's state as the header shows it. */
@@ -64,8 +60,6 @@ export const documentStatusOf = (state: CoreState, { finished }: { finished: boo
   ended: state.document.ended,
   failed: state.document.failed,
   pasting: state.document.pasting,
-  textWaiting: state.document.textWaiting,
-  textLeftOut: state.document.textLeftOut,
 });
 
 export type SaveStatusProps = {
@@ -98,10 +92,8 @@ export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }:
   // ausgefallene Engine trennt sich auch, dann zählt der Ausfall: Gespeichert wird nichts mehr.
   const ended = Boolean(document.ended) && !failed && !saving && !modified;
   const going = working && !ended;
-  // Text, der nicht ins Dokument kam, steht nur noch in diesem Tab (left-out-text.tsx).
-  const isUnsafe = modified || document.textLeftOut.length > 0;
-  useLeaveWarning(isUnsafe);
-  useReportUnsaved(isUnsafe);
+  useLeaveWarning(modified);
+  useReportUnsaved(modified);
   const showsEnded = ended && !failure && !saveFailure;
   const hasIcon = failed || (!failure && !saveFailure && !ended && status !== "error");
   return (

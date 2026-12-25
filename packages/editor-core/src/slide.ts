@@ -228,9 +228,9 @@ const slideBinding: EditorBinding<
   },
   // web-apps presentationeditor/mobile Main.jsx onDocumentContentReady; spell checking as in the
   // text editor (spelling.ts).
-  contentReady: (api, win, { shared, spellCheck, phone }, dispatch) => {
+  contentReady: (api, win, { shared, spellCheck, phone }) => {
     restSlideShortcuts(api, win.Asc);
-    if (shared) holdInput(win, api, dispatch);
+    if (shared) holdInput(win, api);
     keepCommentsOfMovedSlides(api.WordControl.m_oLogicDocument);
     if (api.WordControl.Thumbnails) skipThumbnailsWithoutRoom(api.WordControl.Thumbnails);
     api.SetDrawingFreeze(false);

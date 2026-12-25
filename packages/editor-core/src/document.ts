@@ -233,7 +233,7 @@ export type EditorBinding<
   /** Callbacks and commands of this editor: its part of the opened document. */
   setup: (context: KindContext<W, Api, S, E>) => Parts;
   /** What the editor sets once the document is shown (spell check, zoom, …). */
-  contentReady: (api: Api, win: W, opened: OpenedAs, dispatch: (event: CoreEvent) => void) => void;
+  contentReady: (api: Api, win: W, opened: OpenedAs) => void;
   resize: (api: Api) => void;
   /** Where typing goes on when it is not the engine's hidden input: the sheet's formula bar. */
   typingIn?: (api: Api, win: W) => HTMLElement | null;
@@ -661,7 +661,7 @@ export const openDocument = <
         // nothing; web-apps resets it to the defaults once an editor runs (common/main/lib/controller/
         // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
         base.asc_resetAllShortcutTypes();
-        binding.contentReady(api, win, openedAs(options), dispatch);
+        binding.contentReady(api, win, openedAs(options));
         settle(() => {
           dispatch({ type: "ready" });
           resolve(opened);

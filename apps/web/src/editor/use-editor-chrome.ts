@@ -14,16 +14,15 @@ import { useDocumentFocus } from "../ui/return-focus";
 import { useNotice } from "../ui/use-notice";
 import { moveRegion } from "./regions";
 import { useInsertImage } from "./use-insert-image";
-import { type LeftOutStore, useLeftOutText } from "./use-left-out-text";
 import { type PasteSource, useMissingImages } from "./use-missing-images";
 import { usePdf } from "./use-pdf";
 import { useSearchBar } from "./use-search-bar";
 import { useShortcuts } from "./use-shortcuts";
-import { useStayWhileWaiting } from "./use-stay-while-waiting";
+import { useStayWhilePasting } from "./use-stay-while-pasting";
 
 /** What an open editor offers that the parts around it use. */
 export type ChromeSource = PasteSource & {
-  store: LeftOutStore;
+  store: Pick<Store<CoreState>, "get" | "subscribe">;
   exportPdf: (() => Promise<Uint8Array>) | null;
   onShortcut: (listener: (shortcut: AppShortcut) => void) => () => void;
   onContextMenu: (listener: ContextMenuListener) => () => void;
@@ -66,8 +65,7 @@ export const useEditorChrome = (
   const pdf = usePdf(editor, name, notify);
   const insertImage = useInsertImage(editor, readOnly, notify);
   useMissingImages(editor, notify);
-  const leftOut = useLeftOutText(editor?.store ?? null);
-  const leaving = useStayWhileWaiting(editor?.store ?? null, save);
+  const leaving = useStayWhilePasting(editor?.store ?? null, save);
   const [menuAt, setMenuAt] = useState<{
     x: number;
     y: number;
@@ -97,7 +95,7 @@ export const useEditorChrome = (
 
   return {
     /** Was die Kopfzeile sagt (editor-header.tsx). */
-    messages: { notice, leaving, leftOut },
+    messages: { notice, leaving },
     notify,
     searchBar,
     pdf,

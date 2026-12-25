@@ -24,8 +24,8 @@ const focusPart = (part: HTMLElement | null): boolean => {
 };
 
 /**
- * Moves the focus `step` parts on: the menu bar or "Werkzeuge", text that did not get into the document
- * (left-out-text.tsx), the first toolbar, the document, where `focusDocument` puts it.
+ * Moves the focus `step` parts on: 0 the menu bar or "Werkzeuge", 1 the first toolbar, 2 the document,
+ * where `focusDocument` puts it.
  */
 export const moveRegion = (
   root: Document,
@@ -39,10 +39,8 @@ export const moveRegion = (
   const toolbar = firstShown('[role="toolbar"], [data-region="notice"]');
   // Die Kopfzeile hat die Menüleiste zweimal, für breite Fenster und unter „Werkzeuge“ (editor-header.tsx).
   const menus = firstShown('[role="menubar"]') ?? (toolbar ? null : firstShown('[data-region="tools"]'));
-  const leftOut = firstShown('[data-region="left-out"]');
   const parts = [
     () => focusPart(menus),
-    () => focusPart(leftOut),
     () => focusPart(toolbar),
     () => {
       focusDocument();
@@ -50,8 +48,7 @@ export const moveRegion = (
     },
   ];
   const active = root.activeElement;
-  const at = [menus, leftOut, toolbar].findIndex((part) => part?.contains(active));
-  const current = at === -1 ? parts.length - 1 : at;
+  const current = menus?.contains(active) ? 0 : toolbar?.contains(active) ? 1 : 2;
   for (let i = 1; i <= parts.length; i++) {
     const next = (current + step * i + parts.length * 2) % parts.length;
     if (parts[next]?.()) return;

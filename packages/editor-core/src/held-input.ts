@@ -23,8 +23,7 @@ import type { SearchApi } from "./engine-types";
 import { isCopy, isCutOrPaste } from "./held-clipboard";
 import { holdCommands, type MovingApi } from "./held-commands";
 import { holdPresses } from "./held-presses";
-import { changeOf, typedText, type Written } from "./held-text";
-import { type Input, isTextLocked, type LockedTextApi, type Tell, watchLockedText } from "./locked-text";
+import { freeText, type Input, isTextLocked, type LockedTextApi, watchLockedText } from "./locked-text";
 import { followRelayLock, type GlobalLock, type RelayApi, type StepHistory } from "./relay-lock";
 
 /** common/text_input2.js: das Eingabefeld der Engine und was sie von seinem Text schon kennt. */
@@ -75,7 +74,10 @@ type InputWindow = Pick<Window, "addEventListener" | "document" | "navigator" | 
     };
   };
 
-export type Held =
+/** Text, den der Browser ins Eingabefeld geschrieben hat, und wie viele Zeichen er dafür löschte. */
+type Written = { removed: number; text: string };
+
+type Held =
   /** `isDue`: Nach einer Absage kommt die Taste nur wieder, wenn die Engine sie zurückgenommen hat. */
   | { type: "key"; event: KeyboardEvent; isDue?: () => boolean }
   | ({ type: "text"; key?: KeyboardEvent; fontsAsked?: boolean } & Written)
@@ -113,6 +115,14 @@ const mayWrite = ({ key, ctrlKey, metaKey, altKey }: KeyboardEvent) =>
 /** Tasten einer Eingabemethode oder Bildschirmtastatur; was sie bedeuten, sagt erst die Komposition. */
 const isComposingKey = (event: KeyboardEvent) =>
   event.isComposing || event.key === "Process" || event.key === "Unidentified" || event.key === "Dead";
+
+/** Was sich von `before` zu `after` geändert hat; alles ab der ersten anderen Stelle gilt als neu. */
+const changeOf = (before: string, after: string): Written => {
+  const [old, now] = [[...before], [...after]];
+  const different = old.findIndex((char, index) => char !== now[index]);
+  const kept = different === -1 ? old.length : different;
+  return { removed: old.length - kept, text: now.slice(kept).join("") };
+};
 
 /** Dieselbe Taste noch einmal: Ein Ereignis, das schon lief, lässt sich nicht erneut auslösen. */
 const again = (type: "keydown" | "keyup", event: KeyboardEvent) =>
@@ -208,15 +218,15 @@ const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boole
 };
 
 /** Was davon auf einen freien Absatz wartet; Klicks und Befehle versetzen nur den Cursor. */
-const inputOf = (held: Held): Input | null => {
-  if (held.type === "key") return held.event;
-  return held.type === "text" || held.type === "composed" ? "text" : null;
+const inputOf = (held?: Held): Input | null => {
+  if (held?.type === "key") return held.event;
+  return held?.type === "text" || held?.type === "composed" ? "text" : null;
 };
 
-/** So oft kommt eine abgelehnte Taste wieder; sonst liefe sie im Kreis, wenn die Engine immer absagt. */
+/** So oft kommt eine abgelehnte Taste wieder; sonst liefe sie im Kreis, etwa wenn die andere Person hängt. */
 const MAX_REFUSALS = 10;
 
-const createQueue = (win: InputWindow, api: Api, tell: Tell): Queue => {
+const createQueue = (win: InputWindow, api: Api): Queue => {
   const queue: Held[] = [];
   const state = {
     composing: false,
@@ -229,25 +239,20 @@ const createQueue = (win: InputWindow, api: Api, tell: Tell): Queue => {
    * nichts ankommt: Dann wartet nichts, sonst erschiene viel später, was längst vergessen ist.
    */
   const isClosed = () => api.isViewMode || api.isActionWithRestriction();
-  const drop = () => {
-    const text = typedText(queue);
-    queue.length = 0;
-    watch(false);
-    if (text.trim()) tell({ type: "textLeftOut", text });
-  };
-  const isStuck = () => {
-    const input = queue[0] && inputOf(queue[0]);
-    return Boolean(input) && isTextLocked(api, input as Input);
+  /** Worauf der Anfang der Schlange wartet, wenn die Stelle jemand anderem gehört. */
+  const stuckInput = (): Input | null => {
+    const input = inputOf(queue[0]);
+    return input && isTextLocked(api, input) ? input : null;
   };
   const flush = () => {
-    if (isClosed()) drop();
+    if (isClosed()) queue.length = 0;
     const input = win.AscCommon.g_inputContext;
     if (!input || state.composing || state.replaying) return;
     state.replaying = true;
     try {
       keepingFocus(win, api.getFocusElement(), () => {
         // Enter, Einfügen oder neue Zeichen sperren selbst wieder; der Rest wartet auf dessen Ende.
-        while (queue.length > 0 && !isBlocked() && !isStuck()) {
+        while (queue.length > 0 && !isBlocked() && !stuckInput()) {
           // Vorher heraus: Wirft die Engine, käme dieselbe Eingabe sonst immer wieder.
           const held = queue.shift() as Held;
           if (!("isDue" in held)) state.refusals = 0;
@@ -264,24 +269,26 @@ const createQueue = (win: InputWindow, api: Api, tell: Tell): Queue => {
     }
     look();
   };
-  const watch = watchLockedText(tell, flush, drop);
-  const look = () => watch(isBlocked() ? null : isStuck(), queue[0]);
+  const watch = watchLockedText(flush, () => {
+    const input = stuckInput();
+    if (input) freeText(api, input);
+  });
+  const look = () => watch(isBlocked() ? null : stuckInput() !== null, queue[0]);
   const isWaiting = followRelayLock(api, win.AscCommon.CollaborativeEditing, flush, {
     asking: () => state.pressed,
     history: () => win.AscCommon.History,
     onRefuse: (event, isUndone) => {
-      // Buchstaben fragen nicht; zu ihnen gehörte noch der Text.
-      if (mayWrite(event)) return;
-      queue.unshift({ type: "key", event, isDue: isUndone });
       state.refusals += 1;
-      if (state.refusals > MAX_REFUSALS) drop();
+      // Buchstaben fragen nicht; zu ihnen gehörte noch der Text.
+      if (!mayWrite(event) && state.refusals <= MAX_REFUSALS)
+        queue.unshift({ type: "key", event, isDue: isUndone });
     },
   });
   const isBlocked = () => api.isLongAction() || isWaiting();
   // Beides meldet die Engine, bevor es gilt (common/apiBase.js sync_StartAction, sync_EndAction).
   api.asc_registerCallback("asc_onStartAction", () =>
     queueMicrotask(() => {
-      if (isClosed()) drop();
+      if (isClosed()) queue.length = 0;
     }),
   );
   api.asc_registerCallback("asc_onEndAction", () => queueMicrotask(flush));
@@ -319,16 +326,13 @@ const createQueue = (win: InputWindow, api: Api, tell: Tell): Queue => {
 };
 
 /** Hält Eingaben ins Dokument zurück, solange die Engine keine annimmt. */
-export const holdInput = (win: InputWindow, api: Api, tell: Tell): void => {
-  const queue = createQueue(win, api, tell);
+export const holdInput = (win: InputWindow, api: Api): void => {
+  const queue = createQueue(win, api);
   const state = { composing: false };
   const runLater = (run: () => void) => queue.push({ type: "command", run });
   holdCommands(api, queue.hasWaiting, runLater);
   /** Was die Engine vom Text im Eingabefeld kennt oder mit „composed“ noch bekommt. */
   const known = (input: TextInput) => queue.composed() ?? input.Text;
-
-  /** Ausschneiden und Einfügen lehnt die Engine in einem fremden Absatz selbst ab. */
-  const inputFor = (name: string) => (name === "cut" || name === "paste" ? undefined : "text");
 
   /** Hört vor der Engine zu und behält das Ereignis, wenn sie es jetzt verwerfen würde. */
   const intercept = <N extends keyof WindowEventMap>(
@@ -341,8 +345,10 @@ export const holdInput = (win: InputWindow, api: Api, tell: Tell): void => {
       (event) => {
         const input = win.AscCommon.g_inputContext;
         if (!input || event.defaultPrevented || event.target !== api.getFocusElement()) return;
+        // Ausschneiden und Einfügen lehnt die Engine in einem fremden Absatz selbst ab.
+        const isClipboard = name === "cut" || name === "paste";
         const key = "key" in event ? (event as KeyboardEvent) : null;
-        if (!queue.isHolding(key ?? inputFor(name)) || passes(event)) {
+        if (!queue.isHolding(key ?? (isClipboard ? undefined : "text")) || passes(event)) {
           if (key && name === "keydown") queue.pressing(key);
           return;
         }

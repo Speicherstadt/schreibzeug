@@ -11,7 +11,7 @@ import { isCommand, letterOf } from "./held-clipboard";
  */
 
 /** common/editorscommon.js CLock */
-type Lock = { Is_Locked(): boolean };
+type Lock = { Is_Locked(): boolean; Set_Type(type: number, redraw: boolean): void };
 type Lockable = { Lock?: Lock };
 
 /** word/Editor/Document.js oder slide/Editor/Format/Presentation.js */
@@ -29,7 +29,8 @@ export type LockedTextApi = { WordControl?: { m_oLogicDocument?: unknown } };
 /** Text ohne Taste, etwa von einer Bildschirmtastatur, oder die Taste. */
 export type Input = "text" | KeyboardEvent;
 
-const isLocked = (item: Lockable | undefined) => item?.Lock?.Is_Locked() === true;
+const foreign = (items: readonly (Lockable | undefined)[]) =>
+  items.flatMap((item) => (item?.Lock?.Is_Locked() ? [item.Lock] : []));
 
 /**
  * Fett, kursiv, unterstrichen, Ausrichtung, durchgestrichen, hoch- und tiefgestellt, Schriftgröße. Andere
@@ -48,55 +49,57 @@ const EDITING_KEYS = ["Enter", "Backspace", "Delete", "Tab", "Process", "Unident
 const isEditing = (event: KeyboardEvent) =>
   EDITING_KEYS.includes(event.key) || isFormat(event) || ([...event.key].length === 1 && !isCommand(event));
 
-/** Ob die Engine die Eingabe jetzt verwürfe, weil die Stelle jemand anderem gehört. */
-export const isTextLocked = (api: LockedTextApi, input: Input): boolean => {
+/** Die fremden Sperren, wegen denen die Engine die Eingabe jetzt verwürfe. */
+const locksAgainst = (api: LockedTextApi, input: Input): Lock[] => {
   const text = api.WordControl?.m_oLogicDocument as LogicDocument | null | undefined;
-  if (!text) return false;
+  if (!text) return [];
   if (!text.GetCurrentSlide) {
-    if (input !== "text" && !isEditing(input)) return false;
-    return text.GetCurrentParagraph?.(false, true).some(isLocked) ?? false;
+    if (input !== "text" && !isEditing(input)) return [];
+    return foreign(text.GetCurrentParagraph?.(false, true) ?? []);
   }
-  if (input === "text" || !isFormat(input)) return false;
+  if (input === "text" || !isFormat(input)) return [];
   const controller = text.GetCurrentController?.();
   // Ein ausgewähltes Objekt ohne Cursor darin ist kein Text.
-  if (!controller?.getTargetDocContent(false, true)) return false;
-  return controller.selectedObjects.some(isLocked) || isLocked(text.GetCurrentSlide()?.deleteLock);
+  if (!controller?.getTargetDocContent(false, true)) return [];
+  return foreign([...controller.selectedObjects, text.GetCurrentSlide()?.deleteLock]);
 };
 
-/** Was die Oberfläche davon zeigt. */
-export type HeldInputNews =
-  /** Ob Getipptes wartet, weil jemand anderes den Absatz bearbeitet. */
-  | { type: "textWaiting"; value: boolean }
-  /** Getippter Text, der nicht mehr ins Dokument kommt. */
-  | { type: "textLeftOut"; text: string };
+/** Ob die Stelle, für die die Eingabe ist, gerade jemand anderem gehört. */
+export const isTextLocked = (api: LockedTextApi, input: Input): boolean =>
+  locksAgainst(api, input).length > 0;
 
-export type Tell = (news: HeldInputNews) => void;
+/** common/editorscommon.js `c_oAscLockTypes.kLockTypeNone` */
+const LOCK_NONE = 1;
 
-/** Wie oft nachgesehen wird, ob der Absatz wieder frei ist; die Engine meldet es nicht. */
+/** Gibt die Stelle nur in dieser Kopie frei. Kommt die fremde Änderung doch noch, übernimmt die Engine sie wie sonst. */
+export const freeText = (api: LockedTextApi, input: Input): void => {
+  for (const lock of locksAgainst(api, input)) lock.Set_Type(LOCK_NONE, false);
+};
+
+/** Wie oft nachgesehen wird, ob die Stelle wieder frei ist; die Engine meldet es nicht immer. */
 const FREE_AGAIN_MS = 40;
 
-/** So lange behält eine hängende Engine ihre Sperren höchstens (apps/server collab/save-lock.ts). */
-const WAIT_LIMIT_MS = 60_000;
+/**
+ * So lange wartet eine Eingabe höchstens. Mit einer Sekunde Verzögerung je Richtung dauert eine Sperre rund
+ * 4 s; reißt die Leitung der anderen Person ab, ohne dass es jemand merkt, bleibt sie minutenlang stehen.
+ */
+const WAIT_LIMIT_MS = 10_000;
 
 /**
- * Sieht nach, solange der Anfang der Schlange (`first`) auf einen fremden Absatz wartet, sagt es weiter und
- * gibt irgendwann auf: Klicks und Pfeiltasten warten mit, und so lange ließe sich nichts anderes tun.
- * `isStuck` ist `null`, solange die Engine etwas übernimmt; dann bleibt es bei dem, was vorher galt.
+ * Sieht nach, solange der Anfang der Schlange (`first`) auf eine fremde Stelle wartet, und gibt sie nach der
+ * Frist in dieser Kopie frei: Klicks und Pfeiltasten warten mit, und der Text soll nicht verloren gehen.
+ * `isStuck` ist `null`, solange die Engine etwas übernimmt; dann gilt weiter, was vorher galt.
  */
-export const watchLockedText = (tell: Tell, retry: () => void, giveUp: () => void) => {
+export const watchLockedText = (retry: () => void, free: () => void) => {
   const state = { stuck: false, timer: false, first: undefined as object | undefined, since: 0 };
   return (isStuck: boolean | null, first?: object) => {
-    if (isStuck !== null && isStuck !== state.stuck) {
-      state.stuck = isStuck;
-      tell({ type: "textWaiting", value: isStuck });
-    }
+    state.stuck = isStuck ?? state.stuck;
     if (first !== state.first) Object.assign(state, { first, since: Date.now() });
-    if (!state.stuck) return;
-    if (Date.now() - state.since >= WAIT_LIMIT_MS) return giveUp();
-    if (state.timer) return;
+    if (!state.stuck || state.timer) return;
     state.timer = true;
     setTimeout(() => {
       state.timer = false;
+      if (state.stuck && Date.now() - state.since >= WAIT_LIMIT_MS) free();
       retry();
     }, FREE_AGAIN_MS);
   };

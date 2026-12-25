@@ -51,8 +51,6 @@ const textStatus = (isOpen: boolean, modified: boolean): DocumentStatus => ({
   connected: true,
   failed: false,
   pasting: false,
-  textWaiting: false,
-  textLeftOut: [],
 });
 
 /** Where the cursor is and what the file keeps of its form: encoding and line endings. */

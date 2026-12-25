@@ -72,7 +72,18 @@ const engineOf = (
     },
     CoAuthoringApi: { askLock },
     WordControl: {
-      m_oLogicDocument: { GetCurrentParagraph: () => [{ Lock: { Is_Locked: () => flags.taken } }] },
+      m_oLogicDocument: {
+        GetCurrentParagraph: () => [
+          {
+            Lock: {
+              Is_Locked: () => flags.taken,
+              Set_Type: (type: number) => {
+                flags.taken = type !== 1;
+              },
+            },
+          },
+        ],
+      },
     },
     forceSaveUndoRequest: false,
   };
@@ -110,11 +121,9 @@ const engineOf = (
     AscCommon: { g_inputContext: input, CollaborativeEditing: lock, History: history },
     AscFonts: { FontPickerByCharacter: fonts },
   });
-  const news: unknown[] = [];
-  holdInput(window as unknown as Parameters<typeof holdInput>[0], api, (told) => news.push(told));
+  holdInput(window as unknown as Parameters<typeof holdInput>[0], api);
   return {
     log,
-    news,
     /** Der Absatz gehört jemand anderem, oder nicht mehr. */
     setTaken: (isTaken: boolean) => {
       flags.taken = isTaken;
@@ -612,20 +621,18 @@ describe("holdInput", () => {
     beforeEach(() => void vi.useFakeTimers());
     afterEach(() => void vi.useRealTimers());
 
-    it("keeps text and Enter until it is free, says so, and hands them over in order", async () => {
+    it("keeps text and Enter until it is free and hands them over in order", async () => {
       engine.setTaken(true);
       engine.press("a", "a");
       engine.press("Enter");
       engine.press("b", "b");
       expect(engine.log).toEqual([]);
-      expect(engine.news).toEqual([{ type: "textWaiting", value: true }]);
       engine.setTaken(false);
       vi.advanceTimersByTime(40);
       // Enter fragt das Relay; bis zur Antwort wartet der Rest wie sonst.
       expect(engine.log).toEqual(["a", "Text a", "Enter"]);
       await engine.answer();
       expect(engine.log.slice(3)).toEqual(["b", "Text b"]);
-      expect(engine.news.at(-1)).toEqual({ type: "textWaiting", value: false });
     });
 
     it("lets the person move, copy, save and undo there", () => {
@@ -645,7 +652,6 @@ describe("holdInput", () => {
       engine.press("b", "", { ctrlKey: true });
       engine.press("ArrowLeft");
       expect(engine.log).toHaveLength(8);
-      expect(engine.news).toEqual([{ type: "textWaiting", value: true }]);
     });
 
     it("keeps what an on-screen keyboard or an input method writes", () => {
@@ -659,40 +665,28 @@ describe("holdInput", () => {
       expect(engine.log).toEqual(["Text Wort", "Text 你"]);
     });
 
-    it("does not say it is over while others' changes arrive in between", async () => {
+    it("goes on looking while others' changes arrive in between", async () => {
       engine.setTaken(true);
       engine.press("a", "a");
       await engine.setBusy(true);
       vi.advanceTimersByTime(200);
-      await engine.setBusy(false);
-      expect(engine.news).toEqual([{ type: "textWaiting", value: true }]);
+      engine.flags.busy = false;
+      engine.setTaken(false);
+      vi.advanceTimersByTime(40);
+      expect(engine.log).toEqual(["a", "Text a"]);
     });
 
-    it("gives up after a minute, hands the text back and takes input again", () => {
+    it("frees it in this copy after ten seconds, so the text is not lost", () => {
       engine.setTaken(true);
       engine.press("a", "a");
-      engine.press("x", "x");
-      engine.press("Backspace");
-      engine.press("Enter");
+      vi.advanceTimersByTime(5_000);
       engine.press("b", "b");
-      engine.press("ArrowDown");
-      vi.advanceTimersByTime(59_000);
-      expect(engine.news).toHaveLength(1);
-      vi.advanceTimersByTime(1_100);
-      expect(engine.news.slice(1)).toEqual([
-        { type: "textWaiting", value: false },
-        { type: "textLeftOut", text: "a\nb" },
-      ]);
-      engine.press("ArrowUp");
-      expect(engine.log).toEqual(["ArrowUp"]);
-    });
-
-    it("hands the text back as well when the connection is lost", async () => {
-      engine.setTaken(true);
-      engine.press("a", "a");
-      engine.flags.offline = true;
-      await engine.setBusy(false);
-      expect(engine.news.at(-1)).toEqual({ type: "textLeftOut", text: "a" });
+      vi.advanceTimersByTime(4_900);
+      expect(engine.log).toEqual([]);
+      vi.advanceTimersByTime(200);
+      expect(engine.log).toEqual(["a", "Text a", "b", "Text b"]);
+      engine.press("c", "c");
+      expect(engine.log.slice(4)).toEqual(["c"]);
     });
   });
 
@@ -730,14 +724,13 @@ describe("holdInput", () => {
       engine.api.isViewMode = true;
     });
 
-    it("gives up a key that is refused every time, and hands back what came after it", async () => {
+    it("gives up a key that is refused every time, and goes on with what came after it", async () => {
       await refusedWith("12-lock", true);
       for (let i = 0; i < 20; i++) {
         refuseNext("12-lock");
         await Promise.resolve();
       }
-      expect(engine.log).toHaveLength(11);
-      expect(engine.news.at(-1)).toEqual({ type: "textLeftOut", text: "\nb" });
+      expect(engine.log).toEqual([...Array(11).fill("Enter"), "b", "Text b"]);
     });
 
     it("does not press it twice if the engine kept it, or if nobody answered", async () => {

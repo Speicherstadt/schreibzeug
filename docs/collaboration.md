@@ -279,23 +279,23 @@ the person has gone on to another field, the focus stays there.
 
 In someone else's paragraph the person can still move the cursor, select, copy, save and undo; only what
 would change the text waits (`locked-text.ts`). The engine does not tell when the paragraph is free again, so
-this is checked every 40 ms. After a moment the header says what the text is waiting for
-(`apps/web/src/editor/waiting-notice.tsx`), and leaving the editor waits too. After 60 seconds, the longest a
-hanging engine keeps the save lock, the editor stops waiting: the text is shown above the document, to be
-copied (`left-out-text.tsx`), and the editor takes input again. Leaving or reloading asks first while it is there.
+this is checked every 40 ms. The lock usually lasts well under a second, and about 4 seconds with a second of delay
+each way. If the other person's connection breaks without anyone noticing, it can last for minutes. So after 10
+seconds the editor frees the paragraph in this copy, and the text goes in. If the other person's change still
+arrives later, both copies end up the same.
 
 If two people ask for the same paragraph at once, the relay refuses one of them, and that engine takes the key
 back. The key is then pressed again as soon as the paragraph is free, before anything typed after it, at most
-ten times. So that the refusal takes back nothing else, the engine neither saves nor applies others' changes
-while a change still waits for its lock (`relay-lock.ts`).
+ten times; then only that key is left out. So that the refusal takes back nothing else, the engine neither saves
+nor applies others' changes while a change still waits for its lock (`relay-lock.ts`).
 
 What is kept this way is complete, but where it ends up depends on the engine: if the other person split the
 paragraph meanwhile, the text can land in the front part.
 
 A text document holds the global lock in “Final”, “Original” and the preview of a mail merge, too, without
 asking the relay, until the person leaves them; nothing is held there. When the connection is lost or the
-engine only shows the document, as [after a failure](#when-an-engine-fails) or a [refused save](#one-saves-at-a-time), what waited does not
-get into the document or the copy to download; typed text is shown above the document to be copied.
+engine only shows the document, as [after a failure](#when-an-engine-fails) or a [refused save](#one-saves-at-a-time), what waited is dropped and is
+not in the copy to download either.
 
 Cutting and pasting are dropped meanwhile, as the engine does: both depend on the clipboard at the moment of
 the key, and handed over later they could bring its old content into the document. Copying takes its turn;

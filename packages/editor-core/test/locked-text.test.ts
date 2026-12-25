@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { isTextLocked } from "../src/locked-text";
 
-const lockable = (isLocked: boolean) => ({ Lock: { Is_Locked: () => isLocked } });
+const lockable = (isLocked: boolean) => ({ Lock: { Is_Locked: () => isLocked, Set_Type: () => {} } });
 
 /** Eine Folie mit einem ausgewählten Textfeld, der Cursor darin oder nicht. */
 const slideWith = ({ box = false, slide = false, cursor = true }) => ({
