@@ -405,7 +405,8 @@ The mobile view scales text and indents, and the engine takes these values for t
 `editor-core` corrects that in `word-mobile-view.ts`: It has the engine work out the font size once more
 for the page (`documentFontSize`), so the toolbar shows and changes the document's size. Where the engine
 reckons the next indent or font size itself (the indent commands, Ctrl+] and Ctrl+[, Tab, Backspace at
-the start of a paragraph, and lists), `changeDocumentSizes` has it reckon for the page meanwhile.
+the start of a paragraph, and lists), `changeDocumentSizes` has it reckon for the page meanwhile, and
+`changeTableIndent` does the same for a table whose cells are selected.
 Commands that read widths or page numbers off the laid out document (a new table, adding and removing
 columns, the table of contents) run with the pages laid out, as a PDF does (`changeOnPages`). Dragging a
 column border still takes the width on the screen.
