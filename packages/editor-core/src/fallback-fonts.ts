@@ -32,8 +32,8 @@ export type FallbackFontWindow = {
 
 /**
  * Sucht für einen Zeilenumbruch und andere Steuerzeichen keine Schrift. Die Engine holte dafür nach dem ersten
- * Enter in einem Formularfeld eine koreanische, 9 MB. Solange nahm das Feld keine Tasten an, und der nächste
- * Buchstabe fehlte (#551).
+ * Enter in einem Formularfeld eine koreanische, 9 MB, und die Taste, bei der das Feld das bemerkte, ging
+ * verloren (#551).
  */
 export const skipFontsForControlCharacters = ({
   AscFonts,

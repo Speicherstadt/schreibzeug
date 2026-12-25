@@ -245,9 +245,9 @@ export const savePdf = async (
 
 /**
  * The characters people type into forms and notes: printable ASCII, German letters and the usual
- * punctuation. The PDF editor finds a font for every new character and loads it while typing; until
- * it is there, a form field takes no keys (pdf/src/document.js getTextController → checkFieldFont
- * with the picker's fonts), so the second key of a fast typist went missing.
+ * punctuation. The PDF editor finds a font for every new character and loads it while typing. The key
+ * at which a form field notices the missing font went missing (pdf/src/document.js getTextController →
+ * checkFieldFont, common/libfont/character.js extendFonts).
  */
 export const TYPED_CHARACTERS =
   " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" +

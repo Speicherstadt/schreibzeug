@@ -480,9 +480,9 @@ be removed; the toolbar says so.
 
 ## Typing into forms { #typing-into-forms }
 
-The editor looks up a font for every new character and loads it while you type. Until it is there,
-a form field accepts no keys (`pdf/src/document.js` `getTextController` →
-`checkFieldFont`), so with fast typing the second key got lost. When a PDF
+The editor looks up a font for every new character and loads it while you type. The key at which a form field
+notices that one is missing got lost (`pdf/src/document.js` `getTextController` → `checkFieldFont`,
+`common/libfont/character.js` `extendFonts`). When a PDF
 opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
 English texts and loads them, as the first key would. For a line break the engine
 looked for a font as well and loaded a Korean one of 9 MB, so `skipFontsForControlCharacters` has it look for none.
@@ -602,6 +602,8 @@ open. `e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.
+`e2e/pdf-lines.spec.ts` types across the first line break in a field, `e2e/pdf-search.spec.ts` finds text with
+Ctrl+F and goes from match to match.
 `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
