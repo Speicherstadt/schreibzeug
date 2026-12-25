@@ -217,6 +217,34 @@ for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]
   });
 }
 
+test("while a file is being saved, the last link clicked in Kontext counts", async ({ page }, testInfo) => {
+  // Eine langsame Verbindung zum Relay: So lange wartet das Speichern (editor-core send-pending.ts).
+  await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => void setTimeout(() => server.send(message), 300));
+    server.onMessage((message) => void setTimeout(() => socket.send(message), 300));
+  });
+  await signInAtKontext(page, emailFor(testInfo.title));
+  await page.goto(`${E2E_KONTEXT_URL}/host`);
+  const frame = page.frameLocator("iframe[title=Dokumente]");
+  await frame.getByRole("button", { name: "Neu", exact: true }).click();
+  await frame.getByRole("menuitem", { name: "Tabelle" }).click();
+  await frame.getByLabel("Name der Tabelle").fill("Haushalt");
+  await frame.getByRole("button", { name: "Anlegen und öffnen" }).click();
+  await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+    timeout: 90_000,
+  });
+  await frame.getByTestId("engine-frame").click({ position: { x: 300, y: 200 } });
+  await page.keyboard.type("Miete");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Control+s");
+  await tell(page, { type: "navigate", path: "/recent" });
+  await page.waitForTimeout(300);
+  await tell(page, { type: "navigate", path: "/shared" });
+  const lastRoute = async () => (await received(page)).filter(({ type }) => type === "route").at(-1);
+  await expect.poll(lastRoute).toMatchObject({ path: "/shared" });
+});
+
 test("shows the sign-in page in the frame when nobody is signed in at Kontext", async ({ page }) => {
   await page.goto(`${E2E_KONTEXT_URL}/host`);
   const frame = page.frameLocator("iframe[title=Dokumente]");
