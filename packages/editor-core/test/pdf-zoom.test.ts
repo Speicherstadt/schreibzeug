@@ -32,7 +32,7 @@ it("keeps it above zero without room, and fits again with more", () => {
 
 it("lets zooming out end at the whole page, whatever the zoom was in less room", () => {
   const smallestIn = (width: number, height: number) => {
-    const place = { zoom: 1, scrollY: 0, m_oScrollVerApi: { scrollToY: () => {} } };
+    const place = { zoom: 1, scrollY: 0, scrollMaxY: 0, m_oScrollVerApi: { scrollToY: () => {} } };
     const viewer = Object.assign(viewerIn(40, 20), place);
     // Der kleinste Zoom aus einem schmaleren Rahmen.
     const control = { m_nZoomValueMin: 5 };
@@ -48,10 +48,11 @@ it("lets zooming out end at the whole page, whatever the zoom was in less room",
 });
 
 /** Wie `resize` in pdf/src/viewer.js am Handy: Die Stelle rückt um die halbe Änderung der Höhe weiter. */
-const phoneWith = (height: number) => {
+const phoneWith = (height: number, { scrollY = 200, documentHeight = 3842 } = {}) => {
   const viewer = Object.assign(viewerIn(412, height), {
     zoom: 0.465,
-    scrollY: 200,
+    scrollY,
+    scrollMaxY: documentHeight - height,
     m_oScrollVerApi: {
       scrollToY: (y: number) => {
         viewer.scrollY = y;
@@ -59,8 +60,9 @@ const phoneWith = (height: number) => {
     },
   });
   const to = (next: { height: number; zoom?: number }) => {
-    viewer.scrollY += (viewer.height - next.height) / 2;
-    Object.assign(viewer, next);
+    const moved = viewer.scrollY + (viewer.height - next.height) / 2;
+    Object.assign(viewer, next, { scrollMaxY: documentHeight - next.height });
+    viewer.scrollY = Math.min(moved, viewer.scrollMaxY);
   };
   return { viewer, to };
 };
@@ -80,4 +82,18 @@ it("keeps the place when only the room above changes, as with the tools on a pho
   expect(viewer.scrollY).toBe(300);
   resize({ height: 549, zoom: 1 }, true);
   expect(viewer.scrollY).toBe(200);
+});
+
+it("ends at the last page when the room grows at the end of the PDF", () => {
+  // `scrollToY` begrenzt nicht selbst; darunter stünde ein leerer Streifen.
+  const { viewer, to } = phoneWith(549, { scrollY: 3293 });
+  resizePdf(
+    {
+      WordControl: { m_nZoomValueMin: 5 },
+      Resize: () => to({ height: 761 }),
+      getDocumentRenderer: () => viewer,
+    },
+    { keepPlace: true },
+  );
+  expect(viewer.scrollY).toBe(3081);
 });
