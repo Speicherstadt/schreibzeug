@@ -5,12 +5,16 @@ import { useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { fileKeys } from "../api/files";
+import { mayHaveWorked, sentOnline } from "../api/lost";
 import { formatDay } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
+import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
 import { Select } from "../ui/select";
+import { StaleList } from "../ui/stale-list";
+import { useOneAtATime } from "../ui/use-one-at-a-time";
 import { RoleSelect } from "./role-select";
 
 type Days = (typeof INVITE_DAYS)[number];
@@ -39,16 +43,22 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
   const links = useQuery(queries.invites(node.id));
   const [role, setRole] = useState<ShareRole>("view");
   const [days, setDays] = useState<Days>(7);
+  // Auch nach einem Fehler, denn ging nur die Antwort verloren, hat der Server es getan; dann ohne darauf zu warten.
   const refresh = () => queryClient.invalidateQueries({ queryKey: fileKeys.invites(node.id) });
   const create = useMutation({
     mutationFn: (input: { role: ShareRole; days: Days }) => commands.createInvite(node.id, input),
     onSuccess: refresh,
+    onError: () => void refresh(),
   });
   const remove = useMutation({
     mutationFn: (token: string) => commands.removeInvite(node.id, token),
+    onMutate: sentOnline,
     onSuccess: refresh,
+    onError: () => void refresh(),
   });
-  const failure = create.error ?? remove.error ?? links.error;
+  const once = useOneAtATime();
+  // Nur eine Aktion zugleich, sonst ginge der Fehler der ersten verloren.
+  const busy = create.isPending || remove.isPending;
 
   return (
     <section
@@ -72,18 +82,24 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
         <Button
           variant="outline"
           className={`ml-auto ${TOUCH_SIZE}`}
-          disabled={create.isPending}
-          onClick={() => create.mutate({ role, days })}
+          disabled={busy}
+          onClick={() => {
+            remove.reset();
+            once(() => create.mutateAsync({ role, days }));
+          }}
         >
           <Link2 size={15} />
           {m.invite_links_create()}
         </Button>
       </div>
-      {failure && (
+      {create.isError && <Failure>{messageOf(create.error)}</Failure>}
+      {/* Nicht `Failure`: Das Laden hat niemand ausgelöst, der Dialog soll dafür nicht springen. */}
+      {links.isError && !links.data && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {messageOf(failure)}
+          {messageOf(links.error)}
         </p>
       )}
+      <StaleList query={links} />
       {links.data && links.data.length > 0 && (
         <ul aria-label={m.invite_links_active()} className="m-0 flex list-none flex-col gap-2 p-0">
           {links.data.map((link, index) => (
@@ -111,12 +127,22 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
                 variant="ghost"
                 className={TOUCH_SIZE}
                 aria-label={m.invite_links_delete()}
-                disabled={remove.isPending}
-                onClick={() => remove.mutate(link.token)}
+                disabled={busy}
+                onClick={() => {
+                  create.reset();
+                  remove.mutate(link.token);
+                }}
               >
                 <X size={15} />
               </Button>
               <span className="w-full text-xs text-[var(--muted-foreground)]">{summaryOf(link)}</span>
+              {remove.isError && remove.variables === link.token && (
+                <Failure className="w-full">
+                  {mayHaveWorked(remove)
+                    ? m.invite_links_delete_unsure()
+                    : m.invite_links_delete_failed({ reason: messageOf(remove.error) })}
+                </Failure>
+              )}
             </li>
           ))}
         </ul>

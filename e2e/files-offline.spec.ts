@@ -4,7 +4,7 @@ import { createFolder, credentialsFor, goOffline, goOnline, row, rowAction, sign
 /**
  * Ohne Netz sagt die Dateiverwaltung gleich, dass der Server nicht erreichbar ist, und nichts geht später
  * von selbst hinaus (#361): TanStack Query hielte die Änderung sonst zurück, bis das Netz wieder da ist
- * (api/files.ts, useFileMutation).
+ * (main.tsx, `networkMode`).
  */
 
 const UNREACHABLE = "Der Server ist nicht erreichbar.";

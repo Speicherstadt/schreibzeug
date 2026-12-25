@@ -326,10 +326,10 @@ test.describe("files", () => {
       const title = page.getByRole("textbox", { name: "Dateiname" });
       await title.fill(name);
       await title.press("Enter");
-      await expect(title).toHaveValue("hello");
+      await expect(title).toHaveValue(name);
     };
     const copyFailed = "Kopie von „hello.docx“ fehlgeschlagen: Der Server ist nicht erreichbar.";
-    const renameFailed = "Der Server ist nicht erreichbar.";
+    const renameFailed = "Nicht umbenannt: Der Server ist nicht erreichbar.";
     await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
     await page.getByRole("menuitem", { name: "Kopie erstellen" }).click();
     await expect.poll(heard).toEqual([copyFailed]);
@@ -337,11 +337,12 @@ test.describe("files", () => {
     await expect.poll(heard).toEqual([copyFailed, renameFailed]);
     await renameTo("Neu");
     await expect.poll(heard).toEqual([copyFailed, renameFailed, renameFailed]);
-    // Beide stehen da; die zum Umbenennen geht zuerst, und keine kommt dabei noch einmal.
+    // Beide stehen da; die zum Umbenennen bleibt, bis der Name verworfen ist, und keine kommt dabei noch einmal.
     const alerts = page.locator("header").getByRole("alert");
     await expect(alerts).toHaveText([renameFailed, copyFailed]);
-    await expect(alerts).toHaveText([copyFailed]);
-    await expect(alerts).toHaveCount(0, { timeout: 20_000 });
+    await expect(alerts).toHaveText([renameFailed], { timeout: 20_000 });
+    await page.getByRole("textbox", { name: "Dateiname" }).press("Escape");
+    await expect(alerts).toHaveCount(0);
     expect(await heard()).toEqual([copyFailed, renameFailed, renameFailed]);
     // Gelingt das Umbenennen, ist die Meldung vom Fehlversuch davor gleich fort.
     await renameTo("Neu");
