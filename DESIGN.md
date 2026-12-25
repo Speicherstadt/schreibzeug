@@ -74,7 +74,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
   Nimmt das Dokument nichts an, weil Bilder eines Einfügens noch unterwegs sind, steht nach 0,7 s unter der Menüleiste
   „Bilder werden eingefügt … Tippen geht gleich wieder.“ (`editor/pasting-notice.tsx`, `role="status"`), bis es
   weitergeht. Will jemand dann gehen, sagt die Zeile sofort, dass sich das Dokument danach schließt. Kurze Meldungen
-  (`ui/use-notice.ts`) stehen 6 s, lange so lange, wie man zum Lesen braucht.
+  (`ui/use-notice.ts`) stehen 6 s, lange so lange, wie man zum Lesen braucht; in der Kopfzeile von Textdateien
+  mindestens 15 s, solange sie stimmen, denn dort sagen sie, was nicht gespeichert ist.
 - **Lokal / Desktop:** im lokalen Modus (`info.mode === "local"`) entfallen „Geteilt“, „Papierkorb“, Suchfeld,
   Speicheranzeige und Abmelden; im Desktop-Menü lassen sich Ordner und Server wechseln.
 
@@ -112,7 +113,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   unten festgehaltenen Zeile, ab `23rem` Fensterhöhe; was darüber den Fokus bekommt, hält mit `scroll-mb-*` Abstand
   zu ihr. „Verschieben“, der Namensdialog, „Neu aus Vorlage“ und „Versionen“ prüfen mit `useShown`
   (`ui/use-shown.ts`), ob sie noch offen sind: Ihre späte Antwort schließt keinen anderen Dialog, und eine spät
-  angelegte Datei öffnet sich nicht.
+  angelegte Datei öffnet sich nicht. „Als Kopie speichern“ in Textdateien öffnet die Kopie auch nach dem Schließen
+  des Dialogs, aber nur, solange die Datei offen und ihr Text seit dem Klick gleich ist (`editor/use-text-copy.ts`).
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“
   und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader sie beim Öffnen vorlesen
   kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die Folgen nennt (eine
@@ -122,7 +124,10 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft,
   sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
-  und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` mindestens 44 px hoch; nach
+  und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Was unter dem Knopf nicht ganz zu sehen wäre, klappt
+  nach oben, wenn dort mehr Platz ist; reicht auch der nicht, scrollt das Menü selbst und endet mitten in einem Eintrag,
+  als Hinweis, dass es weitergeht (`keepInWindow` in `ui/use-popover.ts`, der Schnitt in
+  `ui/fit-height.ts`). Menüeinträge sind unter `sm` mindestens 44 px hoch; nach
   einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit
   der Maus bedient geht der Fokus nach Menü, Werkzeugleiste, Kopfzeile, Blattleiste, Kommentaren, Serienbriefleiste
   und der Sprechblase einer Änderung ins Dokument. Nach einer Wahl im Kontextmenü oder in der Menüleiste geht er
@@ -138,7 +143,10 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
   Eintrag kopiert, verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht ist;
-  Fehler darunter als `role="alert"`, beim Scrollen oben festgehalten, höchstens `max-h-24` hoch und unter den Menüs; Kopf und Zeilen halten mit `scroll-mt-*` Abstand), Ordner oben. Je Zeile höchstens ein
+  Fehler darunter als `role="alert"`, ab `20rem` Fensterhöhe beim Scrollen oben festgehalten, höchstens `max-h-24`
+  hoch und unter den Menüs; Kopf und Zeilen halten dann mit `scroll-mt-*` Abstand. Ist die Seite schmaler als `21rem`,
+  darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/files.md`,
+  „The file list“), Ordner oben. Je Zeile höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
   „Endgültig löschen“), damit die Zeile auf 360 px passt. Welche Spalten da sind, richtet sich nach dem
   Platz der Seite (`@container` an `<main>`, `shell.tsx`), nicht nach dem Fenster, damit neben der Seitenleiste Platz

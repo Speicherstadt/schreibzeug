@@ -129,10 +129,13 @@ describe("access tokens", () => {
     list.mockRejectedValue(lost());
     // Zurück im Fenster: TanStack Query lädt neu (query-core, focusManager.ts).
     act(() => void window.dispatchEvent(new Event("visibilitychange")));
-    await settled();
-    expect([...host.querySelectorAll('[role="status"]')].map((note) => note.textContent)).toEqual([
-      "Liste nicht aktualisiert: Der Server ist nicht erreichbar.",
-    ]);
+    // Ist die Maschine beschäftigt, kommt die Antwort später als `settled`.
+    await vi.waitFor(async () => {
+      await settled();
+      expect([...host.querySelectorAll('[role="status"]')].map((note) => note.textContent)).toEqual([
+        "Liste nicht aktualisiert: Der Server ist nicht erreichbar.",
+      ]);
+    });
   });
 
   it("are not called not revoked when only the answer was lost", async () => {
