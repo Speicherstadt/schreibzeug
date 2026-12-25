@@ -90,6 +90,14 @@ describe("prepareComments", () => {
     expect(prepareComments(docx)).toBe(docx);
   });
 
+  // `<a></a>` ist in XML dasselbe wie `<a/>`; bliebe ein Ende-Tag allein stehen, verlöre die Engine den Text.
+  it("moves marks with an end tag of their own as a whole", () => {
+    const long = (mark: string) => mark.replace(/<(.*?)( .*)\/>/, "<$1$2></$1>");
+    const [start, end] = [long(START), long(END).replace('"0"', '"1"')];
+    expect(prepared(p(ONE) + start + end + p(TWO))).toBe(p(ONE + end) + p(start + TWO));
+    expect(prepared(p(REFERENCE + start + ONE))).toBe(p(REFERENCE + start + END + ONE));
+  });
+
   it("returns what is not a .docx as it is", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const broken = new Uint8Array([1, 2, 3]);
