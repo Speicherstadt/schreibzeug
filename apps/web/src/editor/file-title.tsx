@@ -38,8 +38,10 @@ const useRenaming = ({ name, onRename, onError }: Renaming) => {
   const shown = useRef(base);
   /** Der Name des letzten Versuchs. */
   const tried = useRef<string | null>(null);
-  /** Ein Versuch blieb ohne Antwort: Vielleicht heißt die Datei nicht mehr `base`. */
+  /** Ein Versuch läuft noch oder blieb ohne Antwort: Vielleicht heißt die Datei nicht mehr `base`. */
   const isOpen = useRef(false);
+  /** Ob jemand den Namen im Feld getippt hat; wer nur hinein- und hinausgeht, ändert nichts. */
+  const isTyped = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: nur wenn ein anderer Name gespeichert ist
   useEffect(() => {
     const before = shown.current;
@@ -58,18 +60,27 @@ const useRenaming = ({ name, onRename, onError }: Renaming) => {
     attempt.current += 1;
     const mine = attempt.current;
     onError(null);
-    // Ist offen, ob ein anderer Name gilt, geht auch der alte hinaus.
+    // Ist offen, ob ein anderer Name gilt, geht auch der alte hinaus, wenn ihn jemand getippt hat.
     const isBack = next === base;
-    if (!onRename || !next || (isBack && !isOpen.current)) return setDraft(base);
+    if (!onRename || !next || (isBack && !(isOpen.current && isTyped.current))) {
+      isTyped.current = false;
+      return setDraft(base);
+    }
     tried.current = next;
+    const wasOpen = isOpen.current;
+    isOpen.current = true;
     try {
       await onRename(`${next}${extension}`);
-      if (mine === attempt.current) isOpen.current = false;
+      if (mine === attempt.current) {
+        // Kam die neue Liste nicht an, zeigt das Feld beim nächsten Zurück noch den alten Namen.
+        isOpen.current = next !== shown.current;
+        isTyped.current = false;
+      }
     } catch (failure) {
       // `shown`: Ein früherer Versuch kann denselben Namen schon gespeichert haben.
       if (!isBack && next === shown.current) return;
-      if (wasLost(failure)) isOpen.current = true;
       if (mine !== attempt.current) return;
+      if (!wasLost(failure)) isOpen.current = wasOpen;
       const { message, input } = sendingFailed(failure);
       // Ohne Netz ging dieser Versuch nicht hinaus, und der davor bleibt offen.
       const isUnsure = wasLost(failure) || (isOpen.current && !isApiFailure(failure));
@@ -83,10 +94,14 @@ const useRenaming = ({ name, onRename, onError }: Renaming) => {
   };
   /** Zurück zum gespeicherten Namen, ohne etwas zu senden. */
   const discard = () => {
-    isOpen.current = false;
+    isTyped.current = false;
     setDraft(base);
   };
-  return { base, draft, setDraft, commit, discard };
+  const change = (text: string) => {
+    isTyped.current = true;
+    setDraft(text);
+  };
+  return { base, draft, change, commit, discard };
 };
 
 /**
@@ -95,7 +110,7 @@ const useRenaming = ({ name, onRename, onError }: Renaming) => {
  * stays in the field, to try again. The extension stays as it is.
  */
 export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitleProps) => {
-  const { base, draft, setDraft, commit, discard } = useRenaming({ name, onRename, onError });
+  const { base, draft, change, commit, discard } = useRenaming({ name, onRename, onError });
   const leaveToDocument = useLeaveToDocument();
 
   if (!onRename) {
@@ -107,7 +122,7 @@ export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitle
       value={draft}
       {...fieldProps(error, errorId)}
       size={Math.max(4, draft.length)}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => change(event.target.value)}
       onBlur={() => void commit()}
       onKeyDown={(event) => {
         // Wer etwa Japanisch schreibt, bestätigt damit erst ein Wort des Namens.
