@@ -118,6 +118,10 @@ export const createConverter = (
 ): Converter => {
   // At most one takes new conversions; the damaged ones only finish what they were asked before the error.
   const alive = new Set<Running>();
+  // A save still waiting for an image or for the save before it goes on after the document was closed.
+  // Nobody would stop a worker started for it, and a closed spreadsheet no longer knows its images
+  // (cell/api.js asc_CloseFile clears DocumentUrls), so it would be stored without them.
+  const closing = new AbortController();
   let nextId = 1;
 
   const stop = (running: Running, error: Error) => {
@@ -150,6 +154,7 @@ export const createConverter = (
 
   const request = (bytes: Uint8Array, message: Record<string, unknown>, transfer: Transferable[] = []) =>
     new Promise<Converted>((resolve, reject) => {
+      closing.signal.throwIfAborted();
       const id = nextId++;
       const { worker, pending } = [...alive].find(({ damaged }) => !damaged) ?? start();
       pending.set(id, { resolve, reject });
@@ -181,7 +186,8 @@ export const createConverter = (
       return (await request(original, { from: "pdf", to: "pdf", changes: copy, media }, [copy.buffer])).bytes;
     },
     terminate: () => {
-      for (const running of alive) stop(running, new Error("The converter was closed."));
+      closing.abort(new Error("The converter was closed."));
+      for (const running of alive) stop(running, closing.signal.reason);
     },
   };
 };
