@@ -29,7 +29,8 @@ a whole PDF and a new version on the server, as with Office files. A PDF without
 changes is saved as it is. Saving leaves the form field or text box being typed into (`CHtmlPage.Save` →
 `BlurActiveObject`), so while a form's text field or combo box or a text box annotation is active for
 typing (`isTyping`), this person's editor does not save on its own; it saves once the field or box is
-left. “Save” and Ctrl+S save at once and end the typing; a word that an input method has not confirmed yet is
+left. “Save” and Ctrl+S do not wait for that and end the typing, once the font of the text is there
+([Copying and pasting](#copying)); a word that an input method has not confirmed yet is
 taken over first (`finishWordBeforeSave` in `src/pdf-keyboard.ts`). With two people, the engine does not
 take over a word from an input method, confirmed or not, when a form field is left; `keepComposedWord` has
 it entered like typed text, as with one person. While the engine waits for the relay, or when
