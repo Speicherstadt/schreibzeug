@@ -270,6 +270,10 @@ const cellBinding: EditorBinding<
     api.asc_Resize();
   },
   resize: (api) => api.asc_Resize(),
+  // A cell edited in the formula bar takes no keys from the hidden input (cell/view/CellEditorView.js
+  // isTopLineActive, restoreFocus).
+  typingIn: (api, win) =>
+    api.wb.cellEditor.isTopLineActive ? win.document.getElementById(FORMULA_INPUT_ID) : null,
   // The spreadsheet has no SetUnchangedDocument; in a shared session its "modified" flag drops once
   // the relay has the changes (cell/api.js asc_isDocumentModified, History.Have_Changes).
   markUnchanged: () => {},

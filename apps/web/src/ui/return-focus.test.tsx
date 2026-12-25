@@ -1,7 +1,7 @@
 import { act, useEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DocumentFocusProvider, useDocumentFocus, useReturnFocus, useToolbarFocus } from "./return-focus";
+import { DocumentFocusProvider, useClickFocus, useDocumentFocus, useReturnFocus } from "./return-focus";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -9,7 +9,7 @@ const host = document.createElement("div");
 const opener = document.createElement("button");
 let root: Root;
 
-const Editor = ({ focus }: { focus: () => void }) => {
+const Editor = ({ focus }: { focus: (() => void) | null }) => {
   useDocumentFocus(focus);
   return null;
 };
@@ -26,11 +26,11 @@ const Over = ({ open }: { open: boolean }) => {
 };
 
 /** Rendert und wartet, bis der Fokus zurück ist: Er kommt erst nach dem Klick, der etwas schloss. */
-const show = async (open: boolean, focusDocument?: () => void) => {
+const show = async (open: boolean, focusDocument?: (() => void) | null) => {
   await act(async () =>
     root.render(
       <DocumentFocusProvider>
-        {focusDocument && <Editor focus={focusDocument} />}
+        {focusDocument !== undefined && <Editor focus={focusDocument} />}
         <Over open={open} />
       </DocumentFocusProvider>,
     ),
@@ -45,6 +45,14 @@ const clickWithMouse = () => {
     (selector) => selector !== ":focus-visible" && matches(selector),
   );
   opener.focus();
+};
+
+/** Wie der Browser nach dem Schließen eines <dialog>: Das Ereignis steigt nicht auf. */
+const closeDialog = () => {
+  const dialog = document.createElement("dialog");
+  document.body.append(dialog);
+  dialog.dispatchEvent(new Event("close"));
+  dialog.remove();
 };
 
 beforeEach(() => {
@@ -109,6 +117,61 @@ describe("useReturnFocus", () => {
     expect(focusDocument).not.toHaveBeenCalled();
   });
 
+  it("goes into the document once it is loaded, when a dialog closed before that", async () => {
+    const focusDocument = vi.fn();
+    await show(false, null);
+    closeDialog();
+    await show(false, focusDocument);
+    expect(focusDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a loaded document alone without a dialog, with the focus elsewhere and on a touch screen", async () => {
+    const focusDocument = vi.fn();
+    await show(false, null);
+    await show(false, focusDocument);
+    await show(false, null);
+    closeDialog();
+    opener.focus();
+    await show(false, focusDocument);
+    opener.blur();
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList,
+    );
+    await show(false, null);
+    closeDialog();
+    await show(false, focusDocument);
+    expect(focusDocument).not.toHaveBeenCalled();
+  });
+
+  it("leaves a loaded document alone behind another dialog", async () => {
+    const focusDocument = vi.fn();
+    await show(false, null);
+    closeDialog();
+    vi.spyOn(document, "querySelector").mockReturnValue(document.createElement("dialog"));
+    await show(false, focusDocument);
+    expect(focusDocument).not.toHaveBeenCalled();
+  });
+
+  it("leaves a loaded document alone while the person is on the host page", async () => {
+    const focusDocument = vi.fn();
+    vi.spyOn(window, "parent", "get").mockReturnValue({} as Window & typeof globalThis);
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    await show(false, null);
+    closeDialog();
+    await show(false, focusDocument);
+    expect(focusDocument).not.toHaveBeenCalled();
+  });
+
+  it("forgets the closed dialog once the document was loaded", async () => {
+    const focusDocument = vi.fn();
+    await show(false, null);
+    closeDialog();
+    await show(false, focusDocument);
+    await show(false, null);
+    await show(false, focusDocument);
+    expect(focusDocument).toHaveBeenCalledTimes(1);
+  });
+
   it("forgets the button once someone went into the document while the search bar stayed open", async () => {
     const focusDocument = vi.fn();
     const frame = document.createElement("iframe");
@@ -124,6 +187,24 @@ describe("useReturnFocus", () => {
     frame.remove();
     expect(document.activeElement).not.toBe(opener);
     expect(focusDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves it on the button the mouse opened with, once the keyboard closes there", async () => {
+    const focusDocument = vi.fn();
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    await show(false, focusDocument);
+    clickWithMouse();
+    await show(true, focusDocument);
+    // Die Kommentarspalte bleibt offen, während im Dokument getippt wird; später geht es mit Tab zurück.
+    frame.focus();
+    window.dispatchEvent(new Event("blur"));
+    await new Promise((resolve) => setTimeout(resolve));
+    opener.focus();
+    await show(false, focusDocument);
+    frame.remove();
+    expect(document.activeElement).toBe(opener);
+    expect(focusDocument).not.toHaveBeenCalled();
   });
 
   it("does not open the on-screen keyboard on a touch screen, but gives a button its focus back", async () => {
@@ -180,15 +261,15 @@ describe("useReturnFocus", () => {
 });
 
 const Bar = () => (
-  <div {...useToolbarFocus()}>
-    <div role="toolbar">
-      <button type="button">Fett</button>
+  <div {...useClickFocus()}>
+    <button type="button">Fett</button>
+    <div data-panel>
+      <button type="button">Rot</button>
     </div>
-    <button type="button">Speichern</button>
   </div>
 );
 
-describe("useToolbarFocus", () => {
+describe("useClickFocus", () => {
   const focusDocument = vi.fn();
   const press = async (name: string, by: "mouse" | "key") => {
     focusDocument.mockClear();
@@ -213,8 +294,8 @@ describe("useToolbarFocus", () => {
     expect(focusDocument).not.toHaveBeenCalled();
   });
 
-  it("leaves buttons outside a toolbar alone, and the on-screen keyboard closed", async () => {
-    await press("Speichern", "mouse");
+  it("leaves what a button opened alone, and the on-screen keyboard closed", async () => {
+    await press("Rot", "mouse");
     expect(focusDocument).not.toHaveBeenCalled();
     vi.spyOn(window, "matchMedia").mockImplementation(
       (query) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList,

@@ -187,8 +187,10 @@ that changed nothing in a document without open changes keeps its normal answer 
 If the engine did not carry the job out, the tool returns an error that says nothing was
 changed: the tab is offline or no longer takes changes because the relay ended its session, the engine
 is busy, or someone else has the place locked. If the tab loses
-its connection before it answers, the error only says that the tab was closed or did not answer in
-time; the change may be in the document all the same.
+its connection before it answers, or has begun a job and does not finish it in time, the error says that
+the outcome is open and how to find out: `outline` waits for a job that is still running, while the
+`read_…` tools read the stored file and show the old state until then; a tab that is no longer connected
+has to be reloaded first.
 
 ```
 MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent hub (src/agent/hub.ts)
@@ -203,7 +205,14 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   opening and again after every change to shares, to the trash or after a
   move; a tab that has lost it is closed with 4403). A job for a
   user and a file goes to that user's tab that joined last, and waits
-  up to two minutes for its answer. Without a tab the answer is
+  up to two minutes for its answer. Then the hub takes the job back (`withdraw`): a tab that has not
+  begun it drops it and answers that nothing was changed, one that has gets five more seconds.
+  The hub also takes a job that changes something back when the client stops waiting, which the SDK's
+  client does after 60 s by default: from protocol 2026-07-28 it drops the request, before that it sends
+  `notifications/cancelled`, which `apps/server src/mcp-calls.ts` matches to the call by the access token
+  and the request's number. A lost connection alone cancels nothing before 2026-07-28, as the
+  specification says.
+  Without a tab the answer is
   `Das Dokument ist gerade in keinem Tab geöffnet.` (the document is not open in any tab right now), and the tool adds the link to open it. A tab whose engine failed
   ([The editing engine](engine.md#when-the-engine-fails)) takes no jobs until it is reloaded, so the answer is the same.
   `POST /api/files/:id/agent` checks “edit”, `GET /api/files/:id/outline` “view”,
@@ -211,7 +220,11 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
 - **Approval**: the first job that changes something asks the person in the tab (“Claude wants
   to edit this document”: Allow, Decline), once per document and tab. After that a
   bar says “Claude may edit this document.” with “Pause”; while paused, the tab rejects every
-  job until “Allow again”. Reading the outline needs no approval.
+  job until “Allow again”. Reading the outline needs no approval. A question nobody answers
+  closes when the last job waiting for it is taken back or the tab loses its connection, so a late “Allow”
+  does not carry out a job the hub has taken back. The tab keeps the two minutes itself as well, by the
+  clock, in case the network is gone or the computer slept and no message arrives. The next job asks
+  again; a tab that has lost its connection gets none until the document is reopened.
 - **One after the other**: the tab runs the jobs in the order they came, each with its save, because
   the engine can drop a job that comes while it still works on another. Jobs that wait for the same
   approval run once it is given; after “Pause” those still waiting are rejected.
@@ -286,13 +299,19 @@ cannot be asked. `mcp.test.ts` checks the annotations of `share` and `create_lin
 the engine and finds its heading style and its table again.
 `apps/server/test/mcp-edit.test.ts` stands in for the tab at the hub: the link when nothing is open, the
 job and its answer, a refusal, only the newest tab of the same person, a tab that does not
-answer, the outline for a read-only token.
+answer, a job taken back when its time is up, the outline for a read-only token.
+`apps/server/test/mcp-give-up.test.ts` has the SDK's client give up over HTTP, with both protocol versions.
+`apps/server/test/mcp-cancel.test.ts` sends cancellations from a foreign origin, with other tokens, with odd
+numbers and across protocol versions.
 `packages/editor-core/test/agent.test.ts` covers the scripts' input and responses,
 `lock-answer.test.ts` waiting for the relay's answer about locks, `text-search.test.ts` counting what
 was replaced.
+`apps/server/test/agent-hub.test.ts` covers a tab that answers in the five seconds after the hub took the job back.
+`apps/web/src/editor/agent-jobs.test.tsx` covers jobs whose time ran out while the computer slept, and
+an approval that stays when an allowed job is taken back.
 `apps/web/src/editor/use-agent.test.tsx` covers the answer when saving fails, after a change and
-without one, the order of the jobs, “Pause” with jobs still waiting, no version without a change, and
-the refusal while offline.
+without one, the order of the jobs, “Pause” with jobs still waiting, declining, jobs taken back before
+and after they begin, no version without a change, and the refusal while offline.
 `e2e/mcp-edit.spec.ts` runs it with the engine: a document open in two tabs, the
 outline, replace after approval, insert, the first tab gets both through the relay,
 undo takes the insert back, “Pause”, and the answer as soon as no tab is open any more;
@@ -300,7 +319,8 @@ also cells that are set in an open spreadsheet and read back as numbers and as t
 and the error when the server refuses to store the change.
 `e2e/mcp-answers.spec.ts` checks with the engine that an answer matches the document: jobs behind one
 approval, cells outside the sheet, a replacement that changes nothing, a placeholder, no connection,
-no answer about a lock, and a paragraph someone else has locked.
+no answer about a lock, a paragraph someone else has locked, and a job taken back or a tab disconnected
+before the approval.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes
 the token.
