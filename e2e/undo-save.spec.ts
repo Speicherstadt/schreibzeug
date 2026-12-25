@@ -210,6 +210,38 @@ for (const editor of [word, sheet, pdf]) {
   });
 }
 
+for (const editor of [word, sheet]) {
+  test(`${editor.name}, Rückgängig nach dem Speichern, bevor die Engine senden durfte`, async ({
+    page,
+  }, testInfo) => {
+    // Das Relay erlaubt das Senden erst spät (`saveLock`), so lange wartet kein Speichern. Danach gibt es
+    // nichts mehr zu senden, und im Protokoll steht nie etwas davon, dass die Version „Weg“ enthält.
+    const held: (() => void)[] = [];
+    const relay = { holding: false };
+    await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        if (relay.holding && String(message).includes('"type":"saveLock"'))
+          held.push(() => socket.send(message));
+        else socket.send(message);
+      });
+    });
+    await openOwnFolder(page, testInfo);
+    await editor.open(page, collectErrors(page));
+    const fileId = openFileId(page);
+    const has = async (text: string) => (await editor.stored(page, fileId)).includes(text);
+    relay.holding = true;
+    await editor.type(page, "Weg");
+    await button(page, "Speichern");
+    await expect.poll(() => has("Weg")).toBe(true);
+    await button(page, "Rückgängig");
+    relay.holding = false;
+    for (const send of held) send();
+    await expectStored(page, async () => !(await has("Weg")));
+    await expectQuiet(page, fileId);
+  });
+}
+
 test("Wiederholen nach dem Rückgängig wird einmal gespeichert", async ({ page }, testInfo) => {
   const { fileId, has, version } = await typedAndStored(word, page, testInfo);
   await button(page, "Rückgängig");
