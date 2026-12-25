@@ -74,13 +74,16 @@ export const canReturnToPageStyle = (content: string, styles: string): boolean =
     // LibreOffice schreibt einen Rahmen an der Seite vor den ersten Absatz; mit ihm beginnt der Text nicht.
     if (closing || tag === "draw:frame" || (frames.length > 0 && last.length === 0)) continue;
     const family = tag === "table:table" ? "table" : "paragraph";
-    const page = pageOf(styleOf, keyOf(family, unquoted(blockStyle(attributes))));
+    const key = keyOf(family, unquoted(blockStyle(attributes)));
+    const page = pageOf(styleOf, key);
     if (last.length > 0) {
       if (page && page !== last[0]) return true;
       continue;
     }
     const end = lastFrom(nextOf, page && following.has(page) ? page : first);
-    if (end === undefined) return true;
+    // Eine von den Eltern übergeht x2t am Anfang manchmal; dann muss es auch von der ersten aus stimmen.
+    const isInherited = page !== styleOf.get(key)?.page;
+    if (end === undefined || (isInherited && lastFrom(nextOf, first) !== end)) return true;
     last.push(end);
   }
   return false;
