@@ -4,17 +4,20 @@ import { boundedUnzip } from "./unzip";
 
 /**
  * Die Datei für den Editor, die Teile nach `isPart` durch `change` geändert; dieselben Bytes, wenn sich nichts
- * ändert, sie nicht lesbar oder ausgepackt zu groß ist: Lieber mit weniger geöffnet als gar nicht.
+ * ändert, sie nicht lesbar oder ausgepackt zu groß ist: Lieber mit weniger geöffnet als gar nicht. `textOf` gibt
+ * einen anderen dieser Teile, wie er in der Datei steht.
  */
 export const withPreparedParts = (
   file: Uint8Array,
   isPart: (name: string) => boolean,
-  change: (xml: string, name: string) => string,
+  change: (xml: string, name: string, textOf: (name: string) => string) => string,
 ): Uint8Array => {
   try {
-    const changed = Object.entries(boundedUnzip(file, isPart)).flatMap(([name, bytes]) => {
-      const xml = strFromU8(bytes);
-      const prepared = change(xml, name);
+    const parts = new Map(
+      Object.entries(boundedUnzip(file, isPart)).map(([name, bytes]) => [name, strFromU8(bytes)]),
+    );
+    const changed = [...parts].flatMap(([name, xml]) => {
+      const prepared = change(xml, name, (other) => parts.get(other) ?? "");
       return prepared === xml ? [] : [[name, prepared]];
     });
     if (changed.length === 0) return file;

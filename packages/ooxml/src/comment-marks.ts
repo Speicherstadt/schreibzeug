@@ -133,7 +133,7 @@ const movesIn = (xml: string): Move[] => {
 };
 
 /** Setzt alles auf einmal ein; `skip` Zeichen an der Stelle fallen dafür weg. */
-const edited = (xml: string, edits: (Insertion & { skip?: number })[]): string => {
+export const edited = (xml: string, edits: readonly (Insertion & { skip?: number })[]): string => {
   if (edits.length === 0) return xml;
   const sorted = edits.toSorted((a, b) => a.at - b.at);
   const resume = (index: number) => {
