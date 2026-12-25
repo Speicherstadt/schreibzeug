@@ -1,8 +1,17 @@
 import { writeFile } from "node:fs/promises";
 import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
-import { collectErrors, openAs, openDocument, openFileId, openOwnFolder, storedDocx, upload } from "./app";
-import { click, type Field, fieldState, openField } from "./pdf-page";
+import {
+  collectErrors,
+  openAs,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedDocx,
+  upload,
+} from "./app";
+import { click, type Field, fieldState, openField, textIn, typeIntoField } from "./pdf-page";
 import { test } from "./test";
 
 /**
@@ -33,12 +42,18 @@ const openForm = async (page: Page, testInfo: TestInfo) => {
 
 const openWithTwo = async (page: Page, browser: Browser, testInfo: TestInfo) => {
   await openForm(page, testInfo);
-  await openAs(browser, page.url(), testInfo);
+  const ben = await openAs(browser, page.url(), testInfo);
   await page.bringToFront();
+  return ben;
 };
 
 /** Schreibt ein Wort unbestätigt und bestätigt es oder bricht ab, wie eine Eingabemethode. */
-const compose = async (page: Page, word: string, end: "confirm" | "cancel") => {
+const compose = async (
+  page: Page,
+  word: string,
+  end: "confirm" | "cancel",
+  meanwhile: () => Promise<void> = async () => {},
+) => {
   const input = await page.context().newCDPSession(page);
   for (let length = 1; length <= word.length; length++)
     await input.send("Input.imeSetComposition", {
@@ -46,6 +61,7 @@ const compose = async (page: Page, word: string, end: "confirm" | "cancel") => {
       selectionStart: length,
       selectionEnd: length,
     });
+  await meanwhile();
   if (end === "confirm") await input.send("Input.insertText", { text: word });
   else await input.send("Input.imeSetComposition", { text: "", selectionStart: 0, selectionEnd: 0 });
 };
@@ -103,6 +119,30 @@ test("with two people, a cancelled word leaves the selected value in the file", 
   await leave(page, PRESET);
   expect(await storedText(page, PRESET)).toBe("Alt");
 });
+
+for (const { end, text } of [
+  { end: "confirm", text: "AltNeu" },
+  { end: "cancel", text: "Benjamin" },
+] as const)
+  test(`someone else's value does not get into a word being composed (${end})`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const ben = await openWithTwo(page, browser, testInfo);
+    await openField(page, PRESET);
+    await page.keyboard.press("End");
+    await compose(page, "Neu", end, async () => {
+      await openField(ben.page, PRESET);
+      await ben.page.keyboard.press("Control+a");
+      await typeIntoField(ben.page, PRESET.name, "Benjamin");
+      await click(ben.page, OUTSIDE);
+      await save(ben.page);
+      await expect.poll(async () => (await fieldState(page, PRESET.name)).text).toBe("AltNeu");
+    });
+    await leave(page, PRESET);
+    for (const who of [page, ben.page]) await expect.poll(() => textIn(who, PRESET)).toBe(text);
+    expect(await storedText(page, PRESET)).toBe(text);
+  });
 
 test("a cancelled word is no change to save", async ({ page }, testInfo) => {
   await openForm(page, testInfo);

@@ -230,13 +230,26 @@ x2t reads more than the Office formats, and the file list opens these files too:
   is saved as what it is: x2t reads it into the binary format (`odt → bin`) and writes it back
   (`bin → odt`), as with a .docx (`OpenOptions.openDocument`, `OPEN_DOCUMENT_FORMAT` in
   `src/converter.ts`). “Download” returns the .odt; a spreadsheet can also be downloaded as CSV.
-  x2t loses the headers and footers of an .odt with several sections in two places, so
+  x2t loses the headers and footers of an .odt with several sections in four places, so
   `apps/web/src/editor/engine.ts` helps it (`packages/ooxml/src/odt-sections.ts`, before opening with the comments
   in one step, `prepareOdt`). A page break is enough: x2t makes
   a section of what comes before it, even with a single page style.
     - When reading, x2t takes two page styles with the same page layout for one section (core v9.3.2,
       `OdfFile/Reader/Format/text_elements.cpp`, `odfcontext.cpp` `compare_page_properties`).
       `withSeparateSections` gives each a layout of its own.
+    - LibreOffice notes where a page ended (`text:soft-page-break`). When the text of a title page runs on, x2t starts
+      the page style behind it (`style:next-style-name`) at that note, but counts the section up to there as the new
+      style already (`text_elements.cpp`, `soft_page_break::docx_convert`), and the title page's header is gone.
+      `withTitlePages` (`packages/ooxml/src/odt-title-pages.ts`) removes the notes and makes the title page the
+      different first page of the page style behind it, once for each title page. Ending the section at the note
+      instead puts a fixed break into the text: The editor breaks lines differently from LibreOffice, and the title
+      page got a second, almost empty page.
+    - A page style without a header has no reference in the .docx, which there means the previous section's. If another
+      page style has one, `withOwnAreas` (`packages/ooxml/src/odt-page-areas.ts`) gives it an empty one, the same for
+      footers. LibreOffice leaves out the next page style when it is the same one, and x2t then goes to “Standard” at a
+      page break, whose header may be the empty one. So `withOwnAreas` also writes down the next page style, and
+      `withoutPageMarks` removes the notes on such pages, or x2t would end a section at each. When the .odt is written, `withoutAreas` takes it out again with its room, if it is still empty and
+      the text began where the header does; an empty header with room of its own stays.
     - When writing, it leaves out the headers and footers of every section but the last if the section has both,
       unless `w:titlePg` is there, even switched off (`OdfFile/Writer/Converter/DocxConverter.cpp`). x2t goes through
       a .docx anyway (`bin → docx → odt`), so Schreibzeug takes the two steps itself, adds the switched off
@@ -249,13 +262,16 @@ x2t reads more than the Office formats, and the file list opens these files too:
     OpenDocument has them only per page style ([ODF 1.3,
     16.10](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html)).
     The sections stay as x2t reads them when a header or footer has a comment and the text may come back to a page
-    style, because the engine crashes while typing when several sections share the comment; when the .odt is written
+    style, because the engine crashes while typing when several sections share the comment, and title pages and page
+    styles without a header stay as they are with any comment there; when the .odt is written
     in a way no word processor does, with XML comments, CDATA, processing instructions, another encoding than UTF-8
     or entities and line breaks in the names of styles; and
-    when there are so many sections, or such long headers, that x2t could not write them. What still goes wrong: a
-    title page whose text runs on without a page break loses its header, a section without a header or footer takes
-    over the previous one's ([#647](https://github.com/Speicherstadt/schreibzeug/issues/647)), and after a page
-    break within a second page style x2t goes back to the page style “Standard”.
+    when there are so many sections, or such long headers, that x2t could not write them. What still goes wrong:
+    a title page whose text runs on takes the paper size and margins of the pages behind it, and if only one of the two
+    has a header, x2t keeps the room for it on both; left and right page styles that follow each other still come
+    in as sections with the wrong headers; a section that ends with a list or a table can lose its header, as the
+    section does not end there; and if every page style has a header and footer, x2t goes back to the page style
+    “Standard” after a page break within another one.
   x2t writes a dropdown list or combo box (a content control) into an .odt as a form field with the chosen text in
   `form:value`, where LibreOffice writes the text a form is reset to, but reads that attribute as a number
   (`OdfFile/Reader/Format/office_forms.cpp`, `form_combobox`) and crashes on any text, so the file did not open again
@@ -264,6 +280,28 @@ x2t reads more than the Office formats, and the file list opens these files too:
   value. This also opens files saved before and forms from LibreOffice. The value the form is reset to is lost with the
   next save, and x2t leaves out fields in headers and footers when it opens the file, so they are missing in the editor
   and after the next save. An .ods or .odp with such a field still does not open.
+  x2t loses the comments on the slides of an .odp (`packages/ooxml/src/odp-comments.ts`,
+  [#593](https://github.com/Speicherstadt/schreibzeug/issues/593)): it reads only `officeooo:annotation`, as LibreOffice
+  writes them, but writes `office:annotation` (`OdfFile/Reader/Format/office_annotation.cpp`). When reading, it also
+  puts their text unescaped into the XML of the .pptx in between, so after an `&` or `<` the rest and the slide's
+  other comments are gone, joins paragraphs without a break, cuts characters beyond U+FFFF, and moves a comment on
+  the notes page to the next slide, where LibreOffice does not show it at all. Before opening, `prepareOdp` writes the
+  comments so that x2t reads them whole and on their slide. When writing, x2t divides their place by ten where it was
+  multiplied by eight (`OdfFile/Writer/Converter/PptxConverter.cpp`); `repairOdpComments` puts them back and writes
+  them as LibreOffice does. That also tells apart files saved before: `prepareOdp` corrects the place only of a comment
+  exactly as x2t writes it, not of one another program saved again. A break that is lost in such a file stays lost,
+  a reply becomes a comment of its own, and “Resolved” is not saved. A file with XML comments, CDATA or a document type
+  stays as it is.
+  x2t breaks characters beyond U+FFFF, such as emoji and rare Chinese characters, when it reads an .odt, .ods or .odp
+  (`packages/ooxml/src/odf-characters.ts`): it writes the text into the Office file in between with `utf8::utf16to8`,
+  which expects UTF-16 and takes only the lower 16 bits of each character (`OdfFile/Reader/Converter/oox_package.cpp`).
+  So U+1F600 became U+F600, for good after the next save, and a file with a character such as U+2D800, whose lower
+  16 bits are half a surrogate pair, did not open. Before opening, each such character is written as two whose lower
+  16 bits are its UTF-16 halves (U+1D83D and U+1DE00), and x2t puts them together. This relies on that fault: once x2t
+  writes them itself, `odf-characters.ts` has to go, and `e2e/odf-characters.spec.ts` fails until it does. As before,
+  they break in the letters of a drop cap, in a cell's list of more than 255 characters, in a link to a file beside the
+  document (`Folder/😀.odt`), in a file with CDATA and in one of more than 128 MB unpacked, and what an earlier version
+  has saved broken stays broken.
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file
@@ -1471,7 +1509,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
 | `e2e/odt-list-fields.spec.ts` | an .odt with a dropdown list or a combo box, opened again after two saves |
-| `e2e/odt-page-styles.spec.ts` | the headers and footers of every section of an .odt |
+| `e2e/odt-page-styles.spec.ts` | the headers and footers of every section of an .odt, of a title page whose text runs on, and none where a page style has none |
 | `e2e/comment-libreoffice.spec.ts` | the comments of an .odt as LibreOffice writes them, in the text, header and footer, through two saves; that they start no new page style |
 | `e2e/comment-shared-header.spec.ts` | typing in an .odt with a comment in a header or footer that several sections use |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
@@ -1479,6 +1517,8 @@ E2E specs run the real engine in Chromium:
 | `e2e/comments-together.spec.ts` | two people answer a comment, at the same moment and with an undo in between, and answering, resolving and deleting while the engine takes no edits, in all four editors |
 | `e2e/comments-undone.spec.ts` | an answer undone before it is sent, or written while an undo waits for the relay |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
+| `e2e/odf-characters.spec.ts` | emoji and rare characters in the text of an .odt, .ods and .odp through two saves |
+| `e2e/odp-comments.spec.ts` | the comments on slides of an .odp from LibreOffice and from an earlier version through two saves, and on slides that are moved or deleted |
 | `e2e/slide-move-comments.spec.ts` | the comments of slides that are moved, alone and for two, or deleted |
 | `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |
