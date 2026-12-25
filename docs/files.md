@@ -154,12 +154,13 @@ stands in place of the empty list.
 
 A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
 alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls, and
-goes when it is closed, when an action of a row (other than *Share* and *Versions*) or *Empty trash* that was
-started after the failure succeeds, or when another folder is opened. Closing it puts the focus on the row it
-was about, or else on the first one, or on the note of an empty list; after a
+goes when it is closed, when an action of a row (other than *Share* and *Versions*), a new folder or file
+(other than an upload) or *Empty trash* that was started after the failure succeeds, or when another folder is
+opened. Closing it puts the focus on the row it was about, or else on the first one, or on the note of an empty list; after a
 failed *Empty trash*, on the trash page as a whole. A failed move or renaming says so in
 its dialog. If the entry is gone by then, or the dialog was already closed, it says so above the list, as long as
-that list is still open. When the entry is gone, the focus goes on to the next row, after a failed copy too.
+that list is still open. The same goes for a new folder or file whose dialog was closed before the answer; if it
+succeeds then, nothing opens. When an entry is gone, the focus goes on to the next row, after a failed copy too.
 
 The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
 of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
