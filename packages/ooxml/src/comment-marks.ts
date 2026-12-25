@@ -1,6 +1,4 @@
-import { strFromU8 } from "fflate";
-import { withParts } from "./repack";
-import { boundedUnzip } from "./unzip";
+import { withPreparedParts } from "./prepared";
 
 /*
  * Die Engine behält einen Kommentar nur, wenn seine Marken in Absätzen stehen. Erlaubt sind sie auch dazwischen
@@ -135,7 +133,7 @@ const movesIn = (xml: string): Move[] => {
 };
 
 /** Setzt alles auf einmal ein; `skip` Zeichen an der Stelle fallen dafür weg. */
-const edited = (xml: string, edits: (Insertion & { skip?: number })[]): string => {
+export const edited = (xml: string, edits: readonly (Insertion & { skip?: number })[]): string => {
   if (edits.length === 0) return xml;
   const sorted = edits.toSorted((a, b) => a.at - b.at);
   const resume = (index: number) => {
@@ -160,21 +158,9 @@ export const withMarksInParagraphs = (part: string): string => {
 };
 
 /** Die .docx so, dass die Engine jeden Kommentar behält; dieselben Bytes, wenn nichts zu ändern ist. */
-export const prepareComments = (docx: Uint8Array): Uint8Array => {
-  try {
-    const parts = Object.entries(boundedUnzip(docx, (name) => PART.test(name))).map(
-      ([name, bytes]) => [name, strFromU8(bytes)] as const,
-    );
-    const changed = parts.flatMap(([name, xml]) => {
-      const placed = xml.includes("<w:comment") ? withMarksInParagraphs(xml) : xml;
-      return placed === xml ? [] : [[name, placed]];
-    });
-    if (changed.length === 0) return docx;
-    // Die Datei kann von Fremden kommen: Ausgepackt darf sie nicht zu groß sein.
-    return withParts(docx, Object.fromEntries(changed), boundedUnzip(docx));
-  } catch (error) {
-    // Lieber ohne den Kommentar geöffnet als gar nicht.
-    console.warn("Comments in the .docx could not be prepared for the editor.", error);
-    return docx;
-  }
-};
+export const prepareComments = (docx: Uint8Array): Uint8Array =>
+  withPreparedParts(
+    docx,
+    (name) => PART.test(name),
+    (xml) => (xml.includes("<w:comment") ? withMarksInParagraphs(xml) : xml),
+  );

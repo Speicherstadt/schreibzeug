@@ -24,7 +24,7 @@ import { type FileActions, fileMenu, helpMenu, type PdfActions, type ScreenReade
 import { FileTitle } from "./file-title";
 import { AboutDialog, type Shortcut, ShortcutsDialog } from "./help-dialogs";
 import { PastingNotice } from "./pasting-notice";
-import { type DocumentStatus, SaveStatus } from "./save-status";
+import { type DocumentStatus, SaveNotice, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
 import { useDownload } from "./use-download";
@@ -166,6 +166,7 @@ export const EditorHeader = ({
   const clickFocus = useClickFocus();
   useLeaveAfterSave(saving);
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
+  const statusProps = { document, failure, saving, saveFailure, readOnly };
   const menuBar = (
     <MenuBar
       label={m.editor_header_menu()}
@@ -199,13 +200,7 @@ export const EditorHeader = ({
               error={renameError}
               errorId="rename-error"
             />
-            <SaveStatus
-              document={document}
-              failure={failure}
-              saving={saving}
-              saveFailure={saveFailure}
-              readOnly={readOnly}
-            />
+            <SaveStatus {...statusProps} />
           </div>
           <div className="hidden sm:block">{menuBar}</div>
         </div>
@@ -234,6 +229,7 @@ export const EditorHeader = ({
           <FileButtons ready={ready} file={file} onDownload={downloading.download} />
         </div>
       )}
+      <SaveNotice {...statusProps} />
       <Failure id="rename-error">{renameError?.message}</Failure>
       <Failure>{file.failure}</Failure>
       <Failure key={downloading.failure?.attempt}>{downloading.failure?.message}</Failure>

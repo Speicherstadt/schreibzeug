@@ -31,6 +31,7 @@ import {
 } from "./media";
 import { type MissingImage, providePlaceholder, takePastedImages } from "./pasted-images";
 import { type Pasting, trackPasting } from "./pasting";
+import type { ResizeOptions } from "./pdf-zoom";
 import { fontsForPdf, namePicturesInCommands } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
@@ -115,7 +116,12 @@ export type OpenedDocument<S extends CoreState> = {
   save: () => Promise<SavedDocument>;
   /** The copy from `save` is stored: "modified" turns false until the next change. */
   markSaved: (saved: SavedDocument) => void;
-  resize: () => void;
+  /**
+   * Ob die Kopie aus `save` ankam, weiß niemand. Nimmt ein Rückgängig zurück, was die Engine noch nicht
+   * gesendet hatte, bleibt das Dokument deshalb „geändert“: Die neueste Version enthält es vielleicht.
+   */
+  markMaybeSaved: (saved: SavedDocument) => void;
+  resize: (options?: ResizeOptions) => void;
   close: () => void;
   /**
    * The document in another format, e.g. a spreadsheet as CSV (the active sheet's values, with ";"
@@ -211,7 +217,10 @@ const openedAs = ({ collaboration, mode, spellCheck, phone }: OpenOptions) => ({
   spellCheck: spellCheck !== false && mode !== "view",
   phone: phone === true,
 });
-type OpenedAs = ReturnType<typeof openedAs>;
+type OpenedAs = ReturnType<typeof openedAs> & {
+  /** Ob gerade Getipptes wartet, das noch nicht im Dokument steht (held-input.ts). */
+  onHeld: (isHeld: boolean) => void;
+};
 
 /** What one editor's engine needs on top of the shared opening flow. */
 export type EditorBinding<
@@ -235,7 +244,7 @@ export type EditorBinding<
   setup: (context: KindContext<W, Api, S, E>) => Parts;
   /** What the editor sets once the document is shown (spell check, zoom, …). */
   contentReady: (api: Api, win: W, opened: OpenedAs) => void;
-  resize: (api: Api) => void;
+  resize: (api: Api, options?: ResizeOptions) => void;
   /** Where typing goes on when it is not the engine's hidden input: the sheet's formula bar. */
   typingIn?: (api: Api, win: W) => HTMLElement | null;
   /** Marks the current state as saved in the engine, where the editor can. */
@@ -553,6 +562,32 @@ const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): voi
   api.asc_setViewMode(true);
 };
 
+/** Was nach dem Hochladen einer Kopie gilt: angekommen, oder niemand weiß es (OpenedDocument). */
+const savedMarks = (
+  store: { get: () => CoreState },
+  dispatch: (event: CoreEvent) => void,
+  readModified: () => void,
+  api: Pick<PendingApi, "_haveChanges">,
+  markUnchanged: () => void,
+): Pick<OpenedDocument<CoreState>, "markSaved" | "markMaybeSaved"> => ({
+  markSaved: ({ seen, unsentAt }) => {
+    markUnchanged();
+    dispatch({ type: "stored", seen, unsentAt });
+    readModified();
+    // Die Kopie hielt nur Gesendetes: Was die Engine jetzt noch hat, kam danach dazu. Ihr Zeichen
+    // dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
+    if (!unsentAt && api._haveChanges()) dispatch({ type: "modified", value: true });
+  },
+  markMaybeSaved: ({ unsentAt }) => {
+    // Was schon gesendet war, weiß das Relay (`schreibzeug:saved`).
+    if (unsentAt) dispatch({ type: "stored", seen: store.get().session.saved, unsentAt });
+    // Auch dann neu lesen: Beim Senden meldet die Engine es, bevor sie fertig ist (word/api.js isDocumentModified).
+    readModified();
+    // Ihr Zeichen kann seit einem `markSaved` weg sein, obwohl sie noch etwas zu senden hat.
+    if (api._haveChanges()) dispatch({ type: "modified", value: true });
+  },
+});
+
 /** Ob das Dokument offen ist, also weder noch lädt noch beim Öffnen gescheitert ist. */
 const isOpen = (store: Pick<Store<CoreState>, "get">) => () => store.get().status === "ready";
 
@@ -636,15 +671,8 @@ export const openDocument = <
             early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
           }),
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
-        markSaved: ({ seen, unsentAt }) => {
-          binding.markUnchanged(api);
-          dispatch({ type: "stored", seen, unsentAt });
-          readModified();
-          // Die Kopie hielt nur Gesendetes: Was die Engine jetzt noch hat, kam danach dazu. Ihr Zeichen
-          // dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
-          if (!unsentAt && api._haveChanges()) dispatch({ type: "modified", value: true });
-        },
-        resize: () => binding.resize(api),
+        ...savedMarks(store, dispatch, readModified, api, () => binding.markUnchanged(api)),
+        resize: (options) => binding.resize(api, options),
         onShortcut: shortcuts.add,
         onImagesMissing: pasted.onMissing,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
@@ -679,7 +707,8 @@ export const openDocument = <
         // nothing; web-apps resets it to the defaults once an editor runs (common/main/lib/controller/
         // Shortcuts.js → common/apiBase.js asc_resetAllShortcutTypes). shortcuts.ts takes some out again.
         base.asc_resetAllShortcutTypes();
-        binding.contentReady(api, win, openedAs(options));
+        const onHeld = (value: boolean) => dispatch({ type: "held", value });
+        binding.contentReady(api, win, { ...openedAs(options), onHeld });
         settle(() => {
           dispatch({ type: "ready" });
           resolve(opened);

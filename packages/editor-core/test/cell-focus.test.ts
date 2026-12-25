@@ -15,6 +15,7 @@ it("leaves clicks alone while the spreadsheet loads", () => {
   document.body.innerHTML = `<input id="${NAME_BOX_ID}"><textarea id="${FORMULA_INPUT_ID}"></textarea><div id="editor_sdk"></div>`;
   const loading = {
     wb: null,
+    asc_registerCallback: () => {},
     getFocusElement: () => {
       throw new TypeError("no input yet");
     },
