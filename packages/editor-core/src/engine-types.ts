@@ -1,5 +1,5 @@
 import type { FontLoadingApi } from "./cell-fonts";
-import type { CellTextEditor } from "./cell-text";
+import type { BarCursorEditor, CellTextEditor } from "./cell-text";
 import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { FallbackFontWindow } from "./fallback-fonts";
@@ -931,22 +931,23 @@ export interface CellEngineApi
     /** cell/view/WorkbookView.js: the sheet shown; -1 after `showWorksheet` if the open cell could not be left. */
     wsActive: number;
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
-    cellEditor: CellTextEditor & {
-      isOpened: boolean;
-      isTopLineActive: boolean;
-      /** The steps of the open entry that can be undone; empty before anything is typed. */
-      undoList: unknown[];
-      /** true while the font for the formula bar's new text loads; the text is read after that. */
-      loadFonts: boolean;
-      input: HTMLTextAreaElement;
-      getText(): string;
-      textRender: { getEndOfText(): number };
-      replaceText(pos: number, len: number, text: string): number;
-      /** Setzt das Eingabefeld nach dem Rollen wieder über seine Zelle. */
-      move(): void;
-      /** false, also for `callback`: the cell stays open, as with a formula the engine does not accept. */
-      close(saveValue?: boolean, callback?: (isClosed: boolean) => void): boolean | undefined;
-    };
+    cellEditor: BarCursorEditor &
+      CellTextEditor & {
+        isOpened: boolean;
+        isTopLineActive: boolean;
+        /** The steps of the open entry that can be undone; empty before anything is typed. */
+        undoList: unknown[];
+        /** true while the font for the formula bar's new text loads; the text is read after that. */
+        loadFonts: boolean;
+        input: HTMLTextAreaElement;
+        getText(): string;
+        textRender: { getEndOfText(): number };
+        replaceText(pos: number, len: number, text: string): number;
+        /** Setzt das Eingabefeld nach dem Rollen wieder über seine Zelle. */
+        move(): void;
+        /** false, also for `callback`: the cell stays open, as with a formula the engine does not accept. */
+        close(saveValue?: boolean, callback?: (isClosed: boolean) => void): boolean | undefined;
+      };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
     /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */

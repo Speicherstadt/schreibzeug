@@ -20,7 +20,7 @@ import { createLockCells, type LockCells } from "./cell-lock";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
 import { createRuleCommands, type RuleCommands } from "./cell-rules";
 import { initialSheetState, reduceSheetState, type SheetEvent, type SheetState } from "./cell-state";
-import { keepWholeCharacters } from "./cell-text";
+import { keepBarCursor, keepWholeCharacters } from "./cell-text";
 import {
   cellPrintCommands,
   createCellSearchCommands,
@@ -317,6 +317,7 @@ const cellBinding: EditorBinding<
   contentReady: (api, win, { shared }) => {
     restCellShortcuts(api, win.Asc);
     keepWholeCharacters(api.wb.cellEditor);
+    keepBarCursor(api.wb.cellEditor);
     keepWaitingForFonts(api);
     if (shared) holdInput(win, api, win.document.getElementById(FORMULA_INPUT_ID));
     api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
