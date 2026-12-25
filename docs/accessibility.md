@@ -37,9 +37,12 @@ limits that are described below.
 - **After the search bar, a dialog, a menu, a new comment or a button in the header, the toolbar, the sheet
   tabs, the comments or the mail merge bar** the focus is back in the document, so typing goes on there, also
   once the comments are closed. A button or list used with the keyboard keeps the focus or gets it back,
-  unless the button is then disabled or gone, such as *Next recipient* at the last one in the mail
-  merge bar or a comment's *Delete*; an entry chosen in the menu bar leads into the document with the keyboard, too.
-  On a touch screen the document only gets the focus after Escape, because the on-screen keyboard would open.
+  unless the button is then disabled or gone, such as *Next recipient* at the last one in the mail merge bar. With
+  the keyboard, too, an entry chosen in the menu bar, Enter or Escape in the file's name and the last tracked change
+  accepted or rejected at the cursor lead into the document. Deleting a comment with the keyboard leads to the next
+  one, else the one before, after the only one to the button that closes the comments; sending an answer leads back
+  into its field, or on a touch screen to the comment. On a touch screen the document only gets the focus after
+  Escape, because the on-screen keyboard would open.
 - **Menu entries of which only one holds**, such as the alignment, the zoom or how a list is sorted, are a named
   group of `menuitemradio`; switches like bold are `menuitemcheckbox`, as
   are superscript and subscript, which stand next to them (`src/ui/menu-choice.ts`).
