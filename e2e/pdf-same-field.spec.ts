@@ -300,6 +300,30 @@ for (const { which, index, end } of [
     expect(errors()).toEqual([]);
   });
 
+test("whoever is typing keeps the text when someone else appends a PDF", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, errors } = await openTogether(page, browser, testInfo);
+  await openField(page, TEXT);
+  await typeIntoField(page, TEXT.name, "Anna");
+  // Beim Anhängen setzt die Engine alle leeren Felder noch einmal auf ihren Wert, auch für die anderen
+  // (pdf/src/document.js private_AfterFillFormsParents): Der Text war weg, und der Editor fiel aus.
+  const path = testInfo.outputPath("anlage.pdf");
+  const annex = await PDFDocument.create();
+  annex.addPage([400, 500]);
+  await writeFile(path, await annex.save());
+  await ben.getByTestId("append-pdf-input").setInputFiles(path);
+  await expect.poll(async () => (await pagesOf(page))?.length).toBe(2);
+  await page.waitForTimeout(1_000);
+  await typeIntoField(page, TEXT.name, " Berger", "Anna");
+  await click(page, EMPTY);
+  for (const who of [page, ben]) await expectText(who, TEXT, "Anna Berger");
+  await save(page);
+  expect(await storedText(page)).toBe("Anna Berger");
+  expect(errors()).toEqual([]);
+});
+
 test("a list that is open shows what someone else chooses, and the arrow keys go on from there", async ({
   page,
   browser,
