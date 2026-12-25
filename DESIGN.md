@@ -116,12 +116,13 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
   und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
   einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit
-  der Maus bedient geht der Fokus nach Menü, Werkzeugleiste, Kopfzeile, Blattleiste, Kommentaren und Serienbriefleiste
-  ins Dokument. Nach einer Wahl im Kontextmenü oder in der Menüleiste geht er immer dorthin, auch mit der Tastatur;
-  Escape bleibt in der Menüleiste auf dem Titel. Öffnet ein Eintrag etwas, bleibt der Fokus dort. Verschwindet
-  oder sperrt sich, was die Tastatur gerade bedient hat, geht er weiter: vom Dateinamen und von der letzten Änderung in
-  der Sprechblase ins Dokument, von einem gelöschten Kommentar auf die nächste Karte, nach „Antworten“ ins Feld (auf
-  Touch-Geräten auf die Karte). Auf Touch-Geräten geht er nur nach Escape ins Dokument, sonst ginge die
+  der Maus bedient geht der Fokus nach Menü, Werkzeugleiste, Kopfzeile, Blattleiste, Kommentaren, Serienbriefleiste
+  und der Sprechblase einer Änderung ins Dokument. Nach einer Wahl im Kontextmenü oder in der Menüleiste geht er immer dorthin, auch mit der Tastatur;
+  Escape bleibt in der Menüleiste auf dem Titel. Öffnet ein Eintrag etwas, bleibt der Fokus dort. Mit der
+  Tastatur geht er auch nach Enter oder Escape im Dateinamen und nach der letzten Änderung in der Sprechblase ins
+  Dokument, von einem gelöschten Kommentar auf die nächste Karte (sonst die davor, zuletzt auf „Kommentare schließen“)
+  und nach „Antworten“ ins Feld (auf Touch-Geräten auf die Karte). Andere Knöpfe, die sich danach sperren, etwa
+  „Speichern“, verlieren ihn noch (#298). Auf Touch-Geräten geht er nur nach Escape ins Dokument, sonst ginge die
   Bildschirmtastatur auf; ein angetippter Knopf behält ihn.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner

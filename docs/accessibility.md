@@ -36,7 +36,8 @@ limits that are described below.
   unless the button is then disabled, such as *Save* or *Undo*
   ([#298](https://github.com/Speicherstadt/schreibzeug/issues/298)). With the keyboard, too, an entry chosen in the
   menu bar, Enter or Escape in the file's name and the last tracked change accepted or rejected at the cursor
-  lead into the document. Deleting a comment with the keyboard leads to the next one, sending an answer back into
+  lead into the document. Deleting a comment with the keyboard leads to the next one, else the one before, after
+  the only one to the button that closes the comments; sending an answer back into
   its field, or on a touch screen to the comment. On a touch screen the document only gets
   the focus after Escape, because the on-screen keyboard would open.
 - **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
