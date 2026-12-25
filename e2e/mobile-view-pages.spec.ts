@@ -58,9 +58,13 @@ type Engine = {
   AscCommon: { History: { Index: number } };
   editor: {
     zoom(percent: number): void;
+    zoomFitToPage(): void;
     WordControl: {
       m_dScrollY: number;
+      m_dScrollX: number;
       m_nZoomValue: number;
+      m_nZoomType: number;
+      m_oScrollHorApi: { scrollToX(x: number): void };
       m_oLogicDocument: {
         Content: Paragraph[];
         RemoveSelection(): void;
@@ -206,6 +210,44 @@ test("what changes on the pages keeps the zoom, and F9 without a field changes n
   expect(await zoom()).toBe(150);
   await insertTable(page);
   expect(await zoom()).toBe(150);
+});
+
+test.describe("in a window of 900 px", () => {
+  test.use({ viewport: { width: 900, height: 800 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
+
+  test("a table keeps the scroll position and the page fitted", async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    const file = testInfo.outputPath("probe.docx");
+    await writeFile(file, docx(Array.from({ length: 20 }, (_, at) => paragraph(`Absatz ${at}`)).join("")));
+    await upload(page, file, "probe.docx");
+    await page.getByRole("link", { name: "probe.docx", exact: true }).click();
+    await expectEditorReady(page, errors);
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Ansicht", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Mobilansicht" }).click();
+    await tapText(page, 60);
+    const view = () =>
+      engine(page).evaluate(() => {
+        const { m_dScrollX, m_nZoomValue, m_nZoomType } = (window as unknown as Engine).editor.WordControl;
+        return { x: Math.round(m_dScrollX), zoom: m_nZoomValue, type: m_nZoomType };
+      });
+    // Ein Stück nach rechts, weder am Rand noch in der Mitte, wohin die Engine beim Vergrößern rückt.
+    await engine(page).evaluate(() => {
+      const { editor } = window as unknown as Engine;
+      editor.zoom(200);
+      editor.WordControl.m_oScrollHorApi.scrollToX(40);
+    });
+    expect(await view()).toEqual({ x: 40, zoom: 200, type: 0 });
+    await insertTable(page);
+    expect(await view()).toEqual({ x: 40, zoom: 200, type: 0 });
+
+    await engine(page).evaluate(() => (window as unknown as Engine).editor.zoomFitToPage());
+    const before = await view();
+    expect(before.type).toBe(2);
+    await page.getByRole("toolbar").getByRole("button", { name: "Tabelle", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Spalte rechts einfügen" }).click();
+    expect(await view()).toEqual(before);
+  });
 });
 
 test("undoing what the other person already has brings the text back at its size, too", async ({
