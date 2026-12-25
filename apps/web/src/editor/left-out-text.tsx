@@ -19,7 +19,7 @@ export const LeftOutText = ({ texts }: { texts: readonly string[] }) => {
       data-region="notice"
       className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-3 py-2 text-sm"
     >
-      <div className="min-w-0 flex-[1_1_16rem]">
+      <div className="min-w-0 flex-[1_1_10rem]">
         <p role="alert" className="m-0">
           {m.left_out_text_reason()}
         </p>
