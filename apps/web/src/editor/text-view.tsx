@@ -46,6 +46,9 @@ export type TextViewProps = {
   onOpenCopy: (fileId: string) => Promise<void>;
 };
 
+/** Beide Meldungen hier sagen, dass etwas nicht gespeichert ist; wer gerade tippt, soll sie nicht verpassen. */
+const NOTICE_MS = 15_000;
+
 const MIME = { markdown: "text/markdown", plain: "text/plain" } as const;
 
 /** Eine Textdatei hat keine Sitzung, die abreißen, und keine Engine, die ausfallen könnte. */
@@ -129,7 +132,7 @@ export const TextView = ({
     store: onStore,
   });
   saveRef.current = () => void saving.save();
-  const [notice, notify] = useNotice();
+  const [notice, notify] = useNotice(NOTICE_MS);
   const [linkText, setLinkText] = useState<string | null>(null);
   const [tableDialog, setTableDialog] = useState(false);
 
@@ -139,7 +142,7 @@ export const TextView = ({
     if (!encoded.ok) notify(encoded.message);
     return encoded.ok ? encoded.bytes : null;
   };
-  const saveCopy = useTextCopy({ editor, bytesNow, create: onCreateCopy, open: onOpenCopy, notify });
+  const copy = useTextCopy({ editor, bytesNow, create: onCreateCopy, open: onOpenCopy, notify });
   const download = () => {
     const bytes = bytesNow();
     if (bytes) downloadBytes(bytes, name, markdown ? MIME.markdown : MIME.plain);
@@ -193,7 +196,8 @@ export const TextView = ({
         open={saving.asking}
         onClose={saving.dismiss}
         onReload={onReload}
-        onSaveCopy={saveCopy}
+        onSaveCopy={copy.saveCopy}
+        note={copy.lacking}
       />
       <LinkDialog
         draft={

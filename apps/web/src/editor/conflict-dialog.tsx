@@ -9,6 +9,8 @@ export type ConflictDialogProps = {
   onReload: () => void;
   /** Keeps this text as a new file beside the original. */
   onSaveCopy: () => Promise<void>;
+  /** Was einer schon angelegten Kopie fehlt (use-text-copy.ts). */
+  note?: string | null;
   onClose: () => void;
 };
 
@@ -16,7 +18,7 @@ export type ConflictDialogProps = {
  * Someone saved the text file after it was opened here (use-text-save.ts): saving would
  * overwrite their change, so nothing is saved until the person chooses.
  */
-export const ConflictDialog = ({ open, onReload, onSaveCopy, onClose }: ConflictDialogProps) => {
+export const ConflictDialog = ({ open, onReload, onSaveCopy, note, onClose }: ConflictDialogProps) => {
   const textId = useId();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -33,6 +35,9 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, onClose }: Conflict
       <p id={textId} className="m-0 text-sm text-[var(--muted-foreground)]">
         {m.conflict_dialog_text()}
       </p>
+      <div role="status" className="empty:sr-only">
+        {note && <p className="m-0 text-sm">{note}</p>}
+      </div>
       {failure && (
         <p role="alert" className="m-0 text-sm text-[var(--danger)]">
           {failure}

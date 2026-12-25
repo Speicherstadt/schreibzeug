@@ -1058,7 +1058,7 @@
   "text_view_plain": "Plain text",
   "text_view_preview": "Preview",
   "text_view_insert_table": "Insert table",
-  "text_view_copy_without_latest": "“{name}” was created, but without what you typed after that.",
+  "text_view_copy_without_latest": "“{name}” was created. Your latest changes aren’t in it and aren’t saved yet.",
   "use_agent_stopped": "Claude is paused in this document.",
   "use_agent_working": "Claude is editing this document…",
   "use_agent_allowed": "Claude may edit this document.",

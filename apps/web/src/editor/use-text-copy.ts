@@ -1,7 +1,8 @@
 import type { FileNode } from "@schreibzeug/files-api";
 import type { TextEditor } from "@schreibzeug/text-editor";
-import { useEffect, useRef } from "react";
+import { useState } from "react";
 import { m } from "../paraglide/messages";
+import { useShown } from "../ui/use-shown";
 
 /**
  * „Als Kopie speichern“ (conflict-dialog.tsx): legt den Text als neue Datei an und öffnet sie. Die Antwort
@@ -22,21 +23,20 @@ export const useTextCopy = ({
   open: (fileId: string) => Promise<void>;
   notify: (message: string) => void;
 }) => {
-  const shown = useRef(false);
-  useEffect(() => {
-    shown.current = true;
-    return () => {
-      shown.current = false;
-    };
-  }, []);
+  const shown = useShown();
+  /** Was der letzten Kopie fehlt; bleibt für den Dialog, denn die Meldung in der Kopfzeile vergeht. */
+  const [lacking, setLacking] = useState<string | null>(null);
 
-  return async () => {
+  const saveCopy = async () => {
     const bytes = bytesNow();
     if (!bytes) return;
     const copied = editor?.text();
     const copy = await create(bytes);
     if (!shown.current) return;
-    if (editor?.text() === copied) await open(copy.id);
-    else notify(m.text_view_copy_without_latest({ name: copy.name }));
+    if (editor?.text() === copied) return open(copy.id);
+    const message = m.text_view_copy_without_latest({ name: copy.name });
+    setLacking(message);
+    notify(message);
   };
+  return { saveCopy, lacking };
 };
