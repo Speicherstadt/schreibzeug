@@ -175,6 +175,23 @@ describe("wer als Zweiter dazukommt", () => {
     expect(hub.session(FILE)?.waiting).toEqual([]);
   });
 
+  it("wartet auch neben einem Wiederkehrer mit, solange der Erste noch erwartet wird", async () => {
+    const { hub, join } = setup();
+    const carla = await join("carla");
+    hub.close(carla.id);
+    const anna = await join("anna");
+    hub.message(anna.id, change(["a1"]));
+    await join("ben");
+    // Carla kommt mit dem Stand von a1 zurück: Jetzt bearbeiten zwei, aber Anna hat noch nicht umgestellt.
+    const seen = hub.session(FILE)?.changes[0]?.time;
+    const back = await join("carla", { sessionId: carla.id, lastOtherSaveTime: seen });
+    expect(back.types()).toContain("auth");
+    const dora = await join("dora");
+    expect(dora.types()).toEqual(["waitAuth"]);
+    hub.message(anna.id, switched(0));
+    expect(logOf(dora.heard)).toEqual([]);
+  });
+
   it("wartet länger, solange der Erste sein Speichern in Teilen schickt (DocsCoServer setLockDocumentTimer)", async () => {
     const { hub, join, waits } = setup();
     const anna = await join("anna");
@@ -272,6 +289,43 @@ describe("wer als Zweiter dazukommt", () => {
       hub.message((await join("carla")).id, change(["c1"]));
       expect(anna.heard.at(-1)).toMatchObject({ type: "saveChanges", changesIndex: 5 });
       expect(last(anna.heard, "drop")).toBeUndefined();
+    });
+
+    it("streicht der Erste mit einem leeren Speichern nichts, was andere geschrieben haben", async () => {
+      // So antwortet eine Engine, die gerade speicherte und nichts zu senden hatte (CollaborativeEditing.js).
+      const { hub, anna, log } = await overdue();
+      hub.message(anna.id, change([], { deleteIndex: 2, unlock: true }));
+      expect(log()).toEqual(["a1", "a2", "b1"]);
+      expect(last(anna.heard, "drop")).toBeUndefined();
+      expect(last(anna.heard, "saveChanges")?.changes).toHaveLength(1);
+    });
+
+    it("darf der Erste in Teilen speichern: Nur der erste kürzt, die anderen wiederholen `deleteIndex`", async () => {
+      const { hub, join, waits } = setup();
+      const anna = await join("anna");
+      hub.message(anna.id, change(["a1"]));
+      await join("ben");
+      waits()[0]?.run();
+      hub.message(anna.id, change(["p1"], { deleteIndex: 1, endSaveChanges: false }));
+      hub.message(anna.id, change(["p2"], { deleteIndex: 1, startSaveChanges: false, unlock: true }));
+      expect(last(anna.heard, "drop")).toBeUndefined();
+      expect(hub.session(FILE)?.changes).toHaveLength(3);
+    });
+
+    it("steht der Erste nur einmal als verspätet da, auch wenn der Nächste wieder auf ihn wartet", async () => {
+      const { hub, join, waits } = setup();
+      const anna = await join("anna");
+      hub.message(anna.id, change(["a1"]));
+      const ben = await join("ben");
+      waits()[0]?.run();
+      hub.close(ben.id);
+      const carla = await join("carla");
+      expect(carla.types()).toEqual(["waitAuth"]);
+      waits()[0]?.run();
+      expect(carla.types()).toContain("auth");
+      expect(hub.session(FILE)?.overdue).toHaveLength(1);
+      hub.message(anna.id, switched(1));
+      expect(hub.session(FILE)?.overdue).toEqual([]);
     });
 
     it("darf der Erste vor seiner Antwort noch speichern, solange niemand sonst geschrieben hat", async () => {
@@ -533,6 +587,16 @@ describe("wer nach einem Abriss zurückkommt, während jemand auf ihn wartet", (
     const { ben, waits } = await twice({ mode: "view" });
     expect(logOf(ben.heard)).toEqual(['"a1"', '"a2"']);
     expect(waits()).toHaveLength(0);
+  });
+
+  it("nennt ihm im `auth` die Betrachter gleich: Sie ändern nichts am gemeinsamen Bearbeiten", async () => {
+    const { join, roles } = setup();
+    const anna = await join("anna");
+    roles.set("vera", "view");
+    await join("vera");
+    await join("ben");
+    const back = await join("anna", { sessionId: anna.id });
+    expect(last(back.heard, "auth")?.participants).toMatchObject([{ id: "vera2" }, { id: "anna1" }]);
   });
 
   it("nennt ihm die anderen erst nach dem `auth`: Sonst stellte seine Engine stumm um", async () => {
