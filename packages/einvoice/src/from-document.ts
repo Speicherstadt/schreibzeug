@@ -48,8 +48,11 @@ const first = <I, T>(items: I[], read: (item: I) => T | undefined): T | undefine
 
 const after = (pattern: RegExp) => (text: string) => real(pattern.exec(text)?.[1]);
 
-/** Mit einer Ziffer, sonst hieße die Rechnung nach „Bitte Rechnungsnummer angeben“ „angeben“. */
-const NUMBER = /Rechnungs(?:-?nummer|nr\.?|-Nr\.?)\s*:?\s*([^\s·|,;\d]{0,20}\d[^\s·|,;]*)/i;
+/**
+ * Mit einer Ziffer, sonst hieße die Rechnung nach „Bitte Rechnungsnummer angeben“ „angeben“. Der
+ * Leerraum nach dem Doppelpunkt zählt nur mit ihm, sonst dauert die Suche in langen Lücken zu lange.
+ */
+const NUMBER = /Rechnungs(?:-?nummer|nr\.?|-Nr\.?)\s*(?::\s*)?([^\s·|,;\d]{0,20}\d[^\s·|,;]*)/i;
 const NUMBER_IN_HEADING = /^Rechnung\s+(?:Nr\.?\s*)?([A-Z0-9][\w\-/]*\d[\w\-/]*)\s*$/i;
 const dateAfter = (label: string) => new RegExp(`${label}\\s*:?\\s*${DATE_PATTERN.source}`, "i");
 const SERVICE = new RegExp(
