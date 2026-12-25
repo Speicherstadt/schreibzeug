@@ -148,7 +148,8 @@ directly is an optional add-on (`Asc.Addons.ooxml`, `CDocument.fromZip`) that is
 Euro-Office build: setting the flag only moves the error to `fromZip is not a function`.
 So every open converts the .docx to the binary format with x2t, and every save converts back, the
 way CryptPad does it. x2t runs in a worker (`createConverter`) so that its large heap stays out of
-the page.
+the page. After an error the next conversion gets a new worker: an abort damages x2t, and after 16 to 25 of
+them in one worker no document could be saved any more.
 
 ## How a document opens without a server { #how-a-document-opens-without-a-server }
 
@@ -691,7 +692,11 @@ never sees files; it looks up every image by its name in `AscCommon.g_oDocumentU
 (`common/editorscommon.js` `DocumentUrls`), which the Document Server fills with download links.
 `src/media.ts` fills it with blob URLs (`createMediaUrls`) after the converter
 has answered, and when saving or printing turns every `media/` entry back into bytes
-(`collectMedia`), including images added while editing.
+(`withMediaOf`), including images added while editing. The map also keeps images that were removed
+again, and only x2t knows which ones the document still needs. So an image that does not load goes to x2t empty:
+if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
+(`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
+x2t skips a missing image.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
@@ -782,7 +787,8 @@ The way back out is F6: in the document, Tab belongs to the engine (a tab, the n
 next form field), and Escape and Shift+Tab stay there too. `shortcutOf` (`src/view.ts`)
 intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web app switches to the menu bar,
 to the toolbar or back into the document (`focus()`, again the engine's input, or the formula bar while a
-cell is typed there: `typingIn` in `src/cell.ts`; `src/editor/regions.ts`).
+cell is typed there: `typingIn` in `src/cell.ts`; `src/editor/regions.ts`), in a narrow window to the *Tools*
+button while menus and toolbar are folded away.
 
 When the search bar, a dialog, a menu, a toolbar's panel, the field for a new comment or the comments
 close, the focus goes back to where it was: to the element in the frame that had it (the engine's input,
@@ -807,9 +813,16 @@ the focus there. Without that a new sheet would get another one with every space
 another font in the list. A list left without a choice, or with the same one, keeps the focus, because
 the browser does not tell the page that it closed.
 
-The document does not get the focus while another dialog is still open over it (the engine takes keys
-behind a modal dialog, too), and in Kontext's frame nothing does while the person is on Kontext's page. On a
-touch screen (`pointer: coarse`) it only gets the focus after Escape, which takes a real keyboard; otherwise
+The engine also takes the focus on its own: at the end of loading (`common/text_input2.js`,
+`InitBrowserInputContext`) and whenever it wants keys again (`setInterfaceEnableKeyEvents`). A modal
+`<dialog>` makes the page behind it inert, but not the document in the frame, which would get what is typed
+unseen. So `leaveFocusToDialog` (`src/frame.ts`) makes `focus()` on the frame's elements do nothing while a modal
+dialog is open over it; once that closes, the focus goes back as after any dialog. If it closes while
+the document still loads, `useDocumentFocus` gives the document the focus once it is there, except on a touch
+screen: for a PDF the engine takes the focus only before the pages are there, when the dialog may still be open.
+
+In Kontext's frame nothing gets the focus while the person is on Kontext's page. On a
+touch screen (`pointer: coarse`) the document only gets the focus after Escape, which takes a real keyboard; otherwise
 the on-screen keyboard would open. A tapped button keeps the focus there.
 
 ## Keyboard shortcuts { #keyboard-shortcuts }
@@ -856,7 +869,18 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
 - **Formula bar.** The engine types into an input field it finds by ID in its own document
   (`config["id-input"]`, `document.getElementById`), so the formula bar belongs to the
   frame page (`engine/frame/editor/cell/main/index.html`), with the name box next to it. The name box shows
-  `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`.
+  `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`,
+  after `asc_closeCellEditor`, because the engine does not jump while a cell is edited. If it does not accept
+  the formula, the focus goes back to the formula bar; a reference it does not know stays in the name box.
+- **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
+  focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
+  that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula
+  bar has the focus. Left in the bar, the next entry would be lost: editing starts there only with a `focus` event.
+  The engine also remembers the bar's focus (`input.isFocused`) and forgets it only through an edit, which a locked
+  cell never starts, so a `blur` without an open edit resets it. On a phone the field just loses the focus, so that the
+  on-screen keyboard closes, and likewise when the focus is on the app's page, where it stays. While a cell is
+  edited in the bar, focus on the engine's input (after a menu, or a cell tapped into a formula on a phone) goes back
+  to the bar, because that input takes no characters then (`cell/api.js` `asc_IsFocus`).
 - **German regional format.** `asc_setLocale(0x0407)` before loading: decimal comma, `;` between
   function arguments. Function names stay English (`SUM`), because without a translation file the engine
   has no German names.
@@ -1030,6 +1054,11 @@ notes”) come from the `translate` map the API is created with (`OpenOptions.te
 them in the interface language (`apps/web/src/editor/engine-texts.ts`); without them the engine shows its
 own English (`common/editorscommon.js` `CTranslateManager.getValue` returns the key).
 
+In a narrow frame, such as beside the comments on a phone, the engine works out a negative width for the
+thumbnails and draws them all the same (`CThumbnailsManager.onCheckUpdate` in
+`slide/Drawing/DrawingDocument.js`). A single pass can then hang in drawing the text for many seconds, and it
+repeats, so the page stops answering. `src/slide-thumbnails.ts` leaves out that step until there is room.
+
 Character formatting is named and reported exactly as in the text editor, so both share
 `createCharacterCommands` and `textEvents` (`put_TextPrBold`, `asc_onBold`, …).
 
@@ -1162,4 +1191,5 @@ E2E specs run the real engine in Chromium:
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
+| `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |

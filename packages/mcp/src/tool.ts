@@ -8,13 +8,32 @@ export type ToolContext = {
   api: Api;
   /** The web app's origin, e.g. "https://schreibzeug.example.org", for links to open things. */
   origin: string;
+  calls?: Calls | undefined;
+};
+
+/** Die Nummer, die der Client einem Aufruf gegeben hat (JSON-RPC `id`). */
+export type CallId = string | number;
+
+/**
+ * Merkt sich laufende Aufrufe über einzelne Anfragen hinweg, damit die Absage eines Clients vor
+ * Protokoll 2026-07-28 ihren Aufruf findet: Sie kommt in einer eigenen Anfrage, und jede bekommt
+ * einen eigenen Server (server.ts).
+ */
+export type Calls = {
+  cancel: (id: CallId) => void;
+  /** Lässt `run` laufen; sein Signal endet, wenn der Client den Aufruf absagt. */
+  track: <T>(id: CallId, run: (cancelled: AbortSignal) => Promise<T>) => Promise<T>;
 };
 
 /** What the person said to a question put through MCP elicitation, or that the client cannot ask. */
 export type Confirmation = "confirmed" | "declined" | "not_asked";
 
-/** What a tool runs with: the context, and a way to ask the person (not the model) to confirm. */
-export type RunContext = ToolContext & { confirm: (message: string) => Promise<Confirmation> };
+/** Womit ein Werkzeug läuft: der Kontext, und wie es die Person (nicht das Modell) um Bestätigung bittet. */
+export type RunContext = ToolContext & {
+  confirm: (message: string) => Promise<Confirmation>;
+  /** Endet, wenn der Client nicht mehr auf das Werkzeug wartet. */
+  signal: AbortSignal;
+};
 
 /** A tool's answer: text for the model, or the message of what went wrong. */
 export type ToolOutput = Outcome<string>;
@@ -72,7 +91,11 @@ const confirmWith =
 
 /** Registers the tools; expected failures become `isError`, unexpected throws stay internal. */
 export const registerTools = (server: McpServer, options: ToolContext, tools: readonly AnyTool[]): void => {
-  const context: RunContext = { ...options, confirm: confirmWith(server) };
+  const { calls } = options;
+  if (calls)
+    server.server.setNotificationHandler("notifications/cancelled", ({ params }) => {
+      if (params.requestId !== undefined) calls.cancel(params.requestId);
+    });
   for (const tool of tools) {
     server.registerTool(
       tool.name,
@@ -87,11 +110,20 @@ export const registerTools = (server: McpServer, options: ToolContext, tools: re
           openWorldHint: tool.grantsAccess ?? false,
         },
       },
-      async (input: unknown) =>
+      // Ab Protokoll 2026-07-28 endet `mcpReq.signal`, wenn der Client die Anfrage abbricht
+      // (basic/patterns/cancellation). Davor sagt er es mit `notifications/cancelled`, siehe `Calls`.
+      async (input: unknown, { mcpReq }) =>
         runTool(async () => {
-          const output = await tool.run(context, input as never);
-          if (!output.ok) throw toolError(output.message);
-          return output.value;
+          const run = async (cancelled?: AbortSignal) => {
+            const signal = cancelled ? AbortSignal.any([mcpReq.signal, cancelled]) : mcpReq.signal;
+            const output = await tool.run(
+              { ...options, signal, confirm: confirmWith(server) },
+              input as never,
+            );
+            if (!output.ok) throw toolError(output.message);
+            return output.value;
+          };
+          return calls ? calls.track(mcpReq.id, run) : run();
         }),
     );
   }

@@ -213,8 +213,7 @@ export const PdfView = ({
       {drawnSignature.dialog}
       {chrome.menuAt && (
         <ContextMenu
-          x={chrome.menuAt.x}
-          y={chrome.menuAt.y}
+          at={chrome.menuAt}
           label={m.pdf_view_context_menu()}
           groups={pdfContextMenu(context, chrome.menuAt.area)}
           onClose={chrome.closeMenu}

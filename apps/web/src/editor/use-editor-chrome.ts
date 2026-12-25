@@ -31,9 +31,19 @@ export type ChromeSource = PasteSource & {
   search: SearchCommands | FindCommands;
 };
 
+/**
+ * Ob der Frame gerade einen Tastendruck verarbeitet. Die Engine meldet das Kontextmenü noch während des
+ * Ereignisses, das es öffnet, sagt aber nicht, welches das war: nach der Menütaste und Umschalt+F10
+ * `keydown` (sdkjs word/Editor/Document.js, slide/Editor/Format/Presentation.js,
+ * cell/view/EventsController.js), sonst ein Zeiger.
+ */
+const isFrameHandlingKey = (container: HTMLElement | null) =>
+  container?.querySelector("iframe")?.contentWindow?.event?.type === "keydown";
+
 const toWindow = (container: HTMLElement | null, request: ContextMenuRequest) => ({
   ...frameToWindow(container, request),
   area: request.area,
+  byKeys: isFrameHandlingKey(container),
 });
 
 /**
@@ -56,7 +66,12 @@ export const useEditorChrome = (
   const insertImage = useInsertImage(editor, readOnly, notify);
   useMissingImages(editor, notify);
   const leaving = useStayWhilePasting(editor?.store ?? null, save);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number; area: ContextMenuArea } | null>(null);
+  const [menuAt, setMenuAt] = useState<{
+    x: number;
+    y: number;
+    area: ContextMenuArea;
+    byKeys: boolean;
+  } | null>(null);
 
   useDocumentFocus(editor?.focus ?? null);
 

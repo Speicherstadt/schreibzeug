@@ -193,8 +193,7 @@ export const SheetView = ({
       {!readOnly && <OpenColumnFilter filter={filter} />}
       {chrome.menuAt && (
         <ContextMenu
-          x={chrome.menuAt.x}
-          y={chrome.menuAt.y}
+          at={chrome.menuAt}
           label={m.sheet_view_context_menu()}
           groups={sheetContextMenu(context)}
           onClose={chrome.closeMenu}

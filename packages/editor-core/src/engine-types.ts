@@ -13,6 +13,7 @@ import type {
   EngineThemeInfo,
 } from "./slide-design";
 import type { SlideShowApi } from "./slide-show";
+import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
 import type { PictureDocument } from "./word-picture";
@@ -352,8 +353,6 @@ export interface WordEngineApi
     LinkApi,
     MarkingApi,
     CommentApi {
-  /** word/api.js: das erste Suchzeichen im Text, das sich nur suchen, nicht einsetzen lässt; sonst null. */
-  asc_GetErrorForReplaceString(replacement: string): string | null;
   /** word/api.js: the paragraph and character properties at the cursor. */
   get_TextProps(): { get_TextPr(): { get_HighLight(): EngineHighlight } | null };
   SetFontRenderingMode(mode: number): void;
@@ -464,6 +463,7 @@ export interface EngineWindow extends Window {
   JSON: JSON;
   URL: typeof URL;
   Blob: typeof Blob;
+  HTMLElement: typeof HTMLElement;
   Asc: {
     asc_CDocInfo: new () => EngineDocInfo;
     asc_CUserInfo: new () => EngineUserInfo;
@@ -794,13 +794,14 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
   asc_selectSearchingResults(show: boolean): void;
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
-    /** cell/view/CellEditorView.js: true while a cell is edited in the formula bar. */
-    cellEditor: { isTopLineActive: boolean };
+    /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
+    cellEditor: { isOpened: boolean; isTopLineActive: boolean };
+    getWorksheet(): { model: unknown };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
   };
-  /** Leaves the cell being typed into; `cancel` drops what was typed. */
-  asc_closeCellEditor(cancel?: boolean): void;
+  /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
+  asc_closeCellEditor(cancel?: boolean): boolean | undefined;
   /** cell/apiDefines.js c_oAscSelectionSortExpand: whether sorting should take the rows around along. */
   asc_sortCellsRangeExpand(): number;
   /** Sorts the selection, or a filtered column by its button's cell id and table name. */
@@ -848,6 +849,10 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
 
 /** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
 export interface CellWindow extends EngineWindow {
+  AscCommonExcel: {
+    /** cell/model/FormulaObjects/parserFormula.js: the cells a reference or a name stands for. */
+    getRangeByRef(reference: string, sheet: unknown, onlyRanges: true, checkMultiSelection: true): unknown[];
+  };
   Asc: EngineWindow["Asc"] & {
     spreadsheet_api: new (config: Record<string, unknown>) => CellEngineApi;
     asc_CCommentData: new () => CellCommentData;
@@ -967,6 +972,8 @@ export interface SlideEngineApi
     };
     /** slide/Drawing/HtmlPage.js: the loop that draws the slides (paint-loop.ts). */
     paintMessageLoop?: PaintLoop;
+    /** Fehlt nur in den Tests von `editor-core` (slide-thumbnails.ts). */
+    Thumbnails?: SlideThumbnails;
     /** slide/Drawing/HtmlPage.js: allows the notes pane, which the mobile mode switches off (slide.ts). */
     setNotesEnable?(enabled: boolean): void;
   };
