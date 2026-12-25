@@ -1,0 +1,599 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { holdInput, type TextInput } from "../src/held-input";
+import type { GlobalLock, RelayApi } from "../src/relay-lock";
+
+const textOf = (codes: number[]) => String.fromCodePoint(...codes);
+
+/** Was die Auswahl versetzt, ohne nach der globalen Sperre zu fragen (word/api.js, slide/api.js). */
+const MOVING_COMMANDS = [
+  "asc_EditSelectAll",
+  "asc_selectComment",
+  "asc_GetNextRevisionsChange",
+  "asc_GetPrevRevisionsChange",
+  "asc_AcceptChangesBySelection",
+  "asc_RejectChangesBySelection",
+  "GoToHeader",
+  "GoToFooter",
+  "asc_CancelHdrFtrEditing",
+  "asc_UpdateTableOfContents",
+  "AddShapeOnCurrentPage",
+];
+
+/**
+ * Eine Engine, die in `log` schreibt, was bei ihr ankommt, und sich sperrt wie sdkjs: Enter fragt das
+ * Relay und leert ihr Eingabefeld samt Fokus (common/text_input2.js clear).
+ */
+const engineOf = (
+  field: HTMLElement = document.createElement("textarea"),
+  askLock: RelayApi["CoAuthoringApi"]["askLock"] = () => {},
+) => {
+  field.tabIndex = 0;
+  document.body.replaceChildren(field);
+  field.focus();
+  const log: string[] = [];
+  const listeners: Record<string, (() => void)[]> = {};
+  const flags = { busy: false, locks: 0, offline: false, missingFonts: "" };
+  const area = {
+    get: () => (field instanceof HTMLTextAreaElement ? field.value : (field.textContent ?? "")),
+    set: (value: string) => {
+      if (field instanceof HTMLTextAreaElement) field.value = value;
+      else field.textContent = value;
+    },
+  };
+  const lock: GlobalLock = {
+    Get_GlobalLock: () => flags.locks > 0,
+    Set_GlobalLock: (isLocked) => {
+      flags.locks = Math.max(0, flags.locks + (isLocked ? 1 : -1));
+    },
+  };
+  const input: TextInput = {
+    Text: "",
+    IsComposition: false,
+    getAreaValue: area.get,
+    removeText: (length) => log.push(`Rücktaste ×${length}`),
+    onInput: ({ type }) => log.push(type),
+  };
+  const api = {
+    isViewMode: false,
+    isLongAction: () => flags.busy,
+    isActionWithRestriction: () => flags.offline,
+    getFocusElement: () => field,
+    asc_enterText: (codes: number[]) => log.push(`Text ${textOf(codes)}`),
+    Copy: () => Boolean(log.push("Kopieren")),
+    asc_findText: () => log.push("Suchen"),
+    asc_replaceText: () => Boolean(log.push("Ersetzen")),
+    asc_endFindText: () => {
+      log.push("Suche beenden");
+    },
+    ...Object.fromEntries(MOVING_COMMANDS.map((name) => [name, () => log.push(name)])),
+    asc_registerCallback: (name: string, callback: () => void) => {
+      listeners[name] = [...(listeners[name] ?? []), callback];
+    },
+    CoAuthoringApi: { askLock },
+    forceSaveUndoRequest: false,
+  };
+  const tell = async (name: string) => {
+    for (const listener of listeners[name] ?? []) listener();
+    await Promise.resolve();
+  };
+  /** Wie OnEnd_CheckLock: fragen, dann sperren. */
+  const askRelay = () => {
+    api.CoAuthoringApi.askLock();
+    lock.Set_GlobalLock(true);
+  };
+  const setBusy = async (isBusy: boolean) => {
+    flags.busy = isBusy;
+    await tell(isBusy ? "asc_onStartAction" : "asc_onEndAction");
+  };
+  field.addEventListener("keydown", (event) => {
+    log.push(`${event.ctrlKey ? "Strg+" : ""}${event.key}`);
+    // Enter und Kürzel verarbeitet die Engine selbst, Buchstaben schreibt der Browser.
+    if (event.key.length > 1 || (event.ctrlKey && !event.altKey)) event.preventDefault();
+    if (event.key !== "Enter") return;
+    input.Text = "";
+    area.set("");
+    field.focus();
+    askRelay();
+  });
+  const fonts = {
+    checkTextLight: (codes: number[]) => [...textOf(codes)].some((char) => flags.missingFonts.includes(char)),
+    loadFonts: () => {
+      log.push("Schriften laden");
+      flags.busy = true;
+    },
+  };
+  Object.assign(window, {
+    AscCommon: { g_inputContext: input, CollaborativeEditing: lock },
+    AscFonts: { FontPickerByCharacter: fonts },
+  });
+  holdInput(window as unknown as Parameters<typeof holdInput>[0], api);
+  return {
+    log,
+    api,
+    flags,
+    lock,
+    input,
+    field,
+    area,
+    askRelay,
+    setBusy,
+    /** Die Antwort des Relays. */
+    answer: async () => {
+      lock.Set_GlobalLock(false);
+      await Promise.resolve();
+    },
+    /** Eine Taste, zu der der Browser `text` ins Feld schreibt, wenn niemand sie verhindert. */
+    press: (key: string, text = "", init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+      if (field.dispatchEvent(event) && text) {
+        area.set(area.get() + text);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      return event;
+    },
+    /** Ein Wort einer Eingabemethode; dazwischen steht `value` im Feld. */
+    compose: (step: "compositionstart" | "compositionend", value: string) => {
+      area.set(value);
+      field.dispatchEvent(new CompositionEvent(step, { bubbles: true }));
+    },
+    /** Was eine Bildschirmtastatur ohne Taste ändert. */
+    change: (value: string) => {
+      area.set(value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+  };
+};
+
+describe("holdInput", () => {
+  let engine: ReturnType<typeof engineOf>;
+  beforeEach(() => {
+    engine = engineOf();
+  });
+  // Alle hören am selben Fenster: Keine lässt etwas warten, wenn die nächste kommt.
+  afterEach(async () => {
+    engine.api.isViewMode = true;
+    await engine.setBusy(false);
+  });
+
+  it("leaves the input alone while the engine takes it", () => {
+    engine.press("a", "a");
+    expect(engine.log).toEqual(["a"]);
+    expect(engine.area.get()).toBe("a");
+  });
+
+  it("hands keys and text over in order once the engine takes them again", async () => {
+    await engine.setBusy(true);
+    engine.press("a", "a");
+    engine.press("Backspace");
+    engine.press("b", "", { ctrlKey: true });
+    engine.press("c", "c");
+    expect(engine.log).toEqual([]);
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["a", "Text a", "Backspace", "Strg+b", "c", "Text c"]);
+    expect(engine.area.get()).toBe("");
+  });
+
+  it("stops at a key that asks the relay, and writes nothing twice after it", async () => {
+    engine.input.Text = "ab";
+    engine.area.set("ab");
+    await engine.setBusy(true);
+    engine.press("Enter");
+    engine.press("c", "c");
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Enter"]);
+    // Was jetzt kommt, stellt sich hinten an; das Feld hat die Engine inzwischen geleert.
+    engine.press("d", "d");
+    expect(engine.area.get()).toBe("");
+    await engine.answer();
+    expect(engine.log).toEqual(["Enter", "c", "Text c", "d", "Text d"]);
+  });
+
+  it("waits for the font of a new character, but asks for it only once", async () => {
+    engine.flags.missingFonts = "你";
+    await engine.setBusy(true);
+    engine.change("你");
+    engine.press("Enter");
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Schriften laden"]);
+    // Auch wenn es sie nicht gibt, geht es danach weiter.
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Schriften laden", "Text 你", "Enter"]);
+  });
+
+  it("writes what the browser makes of a key, such as AltGr+E", async () => {
+    await engine.setBusy(true);
+    engine.press("€", "€", { ctrlKey: true, altKey: true });
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Strg+€", "Text €"]);
+  });
+
+  it("takes back what a keyboard replaces in text the engine already has", async () => {
+    engine.input.Text = "teh";
+    engine.area.set("teh");
+    await engine.setBusy(true);
+    engine.change("the");
+    expect(engine.area.get()).toBe("teh");
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Rücktaste ×2", "Text he"]);
+  });
+
+  it("reads ordinary spaces and signs from the iPhone's editable element", async () => {
+    engine = engineOf(document.createElement("div"));
+    await engine.setBusy(true);
+    engine.change("a\u00a0<b");
+    expect(engine.area.get()).toBe("");
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Text a <b"]);
+  });
+
+  it("holds nothing in a view that is locked until the person leaves it", () => {
+    // „Endgültig“, „Original“, Vorschau eines Serienbriefs: gesperrt, ohne das Relay zu fragen.
+    engine.lock.Set_GlobalLock(true);
+    engine.press("a");
+    expect(engine.log).toEqual(["a"]);
+  });
+
+  it("does not take such a view for a lock the relay was asked for before", async () => {
+    engine.api.CoAuthoringApi.askLock();
+    await Promise.resolve();
+    engine.lock.Set_GlobalLock(true);
+    engine.press("a");
+    expect(engine.log).toEqual(["a"]);
+  });
+
+  it("leaves the focus where it went meanwhile", async () => {
+    const other = document.createElement("input");
+    document.body.append(other);
+    await engine.setBusy(true);
+    engine.press("Enter");
+    other.focus();
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Enter"]);
+    expect(document.activeElement).toBe(other);
+    engine.field.focus();
+    expect(document.activeElement).toBe(engine.field);
+  });
+
+  it("copies at once while only the relay is awaited, otherwise in turn", async () => {
+    engine.askRelay();
+    engine.press("c", "", { ctrlKey: true });
+    expect(engine.log).toEqual(["Strg+c"]);
+    engine.press("a", "a");
+    engine.press("c", "", { metaKey: true });
+    await engine.answer();
+    expect(engine.log).toEqual(["Strg+c", "a", "Text a", "Kopieren"]);
+  });
+
+  it("takes Strg+Alt+V for the shortcut it is, not for a paste", async () => {
+    await engine.setBusy(true);
+    engine.press("v", "", { ctrlKey: true, altKey: true });
+    engine.press("v", "", { ctrlKey: true });
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Strg+v"]);
+  });
+
+  it("forgets what waited when the engine fails", async () => {
+    await engine.setBusy(true);
+    engine.press("a", "a");
+    engine.api.isViewMode = true;
+    engine.press("b");
+    expect(engine.log).toEqual(["b"]);
+    await engine.setBusy(false);
+    engine.api.isViewMode = false;
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["b"]);
+  });
+
+  it("forgets what waited when the connection is lost, and holds nothing until it is back", async () => {
+    engine.askRelay();
+    engine.press("a", "a");
+    // Wie sync_StartAction: erst die Meldung, dann der neue Zustand.
+    const told = engine.setBusy(false);
+    engine.flags.offline = true;
+    await told;
+    engine.press("b");
+    engine.flags.offline = false;
+    await engine.answer();
+    expect(engine.log).toEqual(["b"]);
+  });
+
+  it("goes on holding after the engine threw while taking something", async () => {
+    engine.api.asc_enterText = () => {
+      throw new Error("Absicht");
+    };
+    await engine.setBusy(true);
+    engine.press("a", "a");
+    const failed = new Promise((resolve) => process.once("uncaughtException", resolve));
+    await engine.setBusy(false);
+    await failed;
+    engine.api.asc_enterText = (codes) => engine.log.push(`Text ${textOf(codes)}`);
+    await engine.setBusy(true);
+    engine.press("b", "b");
+    expect(engine.log).toEqual(["a"]);
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["a", "b", "Text b"]);
+  });
+
+  it("keeps a click from moving the cursor before what was typed is there", async () => {
+    const click = () => {
+      const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      document.body.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    engine.askRelay();
+    expect(click()).toBe(false);
+    engine.press("a", "a");
+    expect(click()).toBe(true);
+    await engine.answer();
+    expect(click()).toBe(false);
+  });
+
+  it("does not touch the keys of another field", async () => {
+    const other = document.createElement("input");
+    document.body.append(other);
+    await engine.setBusy(true);
+    const event = new KeyboardEvent("keydown", { key: "x", bubbles: true, cancelable: true });
+    other.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  /** Ein Wort, das die Engine schon vor der Sperre kennt und das in ihr fertig wird. */
+  const finishWordWhileBusy = async () => {
+    engine.compose("compositionstart", "n");
+    engine.input.IsComposition = true;
+    await engine.setBusy(true);
+    engine.compose("compositionend", "你");
+  };
+
+  it("takes nothing back from what is typed after such a word and Enter", async () => {
+    await finishWordWhileBusy();
+    engine.press("Enter");
+    engine.press("c", "c");
+    await engine.setBusy(false);
+    // Enter hat das Feld geleert, der Rest wartet noch auf das Relay.
+    engine.press("d", "d");
+    await engine.answer();
+    expect(engine.log).toEqual(["compositionend", "Enter", "c", "Text c", "d", "Text d"]);
+  });
+
+  it("keeps a second word behind the Enter before it", async () => {
+    const words: string[] = [];
+    engine.input.onInput = () => {
+      words.push(engine.area.get());
+      engine.input.IsComposition = false;
+    };
+    await finishWordWhileBusy();
+    engine.press("Enter");
+    engine.compose("compositionstart", "你h");
+    engine.compose("compositionend", "你好");
+    await engine.setBusy(false);
+    await engine.answer();
+    expect(words).toEqual(["你"]);
+    expect(engine.log).toEqual(["Enter", "Text 好"]);
+  });
+
+  it("loads the font of such a word before the engine finishes it", async () => {
+    engine.flags.missingFonts = "你";
+    await finishWordWhileBusy();
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Schriften laden"]);
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Schriften laden", "compositionend"]);
+  });
+
+  it("tells the engine's window that it failed, and hands over the rest", async () => {
+    const { asc_enterText } = engine.api;
+    engine.api.asc_enterText = () => {
+      engine.api.asc_enterText = asc_enterText;
+      throw new Error("Absicht");
+    };
+    const reported = vi.spyOn(window, "reportError").mockImplementation(() => {});
+    await engine.setBusy(true);
+    engine.press("a", "a");
+    engine.press("b", "b");
+    await engine.setBusy(false);
+    await Promise.resolve();
+    expect(reported).toHaveBeenCalledWith(new Error("Absicht"));
+    expect(engine.log).toEqual(["a", "b", "Text b"]);
+    reported.mockRestore();
+  });
+
+  it("lets a click through once the engine only shows the document", () => {
+    engine.askRelay();
+    engine.press("a", "a");
+    engine.api.isViewMode = true;
+    const click = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    document.body.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(false);
+  });
+
+  it("searches after what was typed before", async () => {
+    await engine.setBusy(true);
+    engine.press("a", "a");
+    engine.api.asc_findText();
+    engine.api.asc_replaceText();
+    engine.api.asc_endFindText();
+    expect(engine.log).toEqual([]);
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["a", "Text a", "Suchen", "Ersetzen", "Suche beenden"]);
+    expect(engine.api.asc_findText()).toBe(6);
+  });
+
+  it("runs commands that move the selection after what was typed before", async () => {
+    const api = engine.api as unknown as Record<string, () => void>;
+    await engine.setBusy(true);
+    engine.press("a", "a");
+    for (const name of MOVING_COMMANDS) api[name]?.();
+    expect(engine.log).toEqual([]);
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["a", "Text a", ...MOVING_COMMANDS]);
+    api.asc_EditSelectAll?.();
+    expect(engine.log.at(-1)).toBe("asc_EditSelectAll");
+    expect(engine.log).toHaveLength(MOVING_COMMANDS.length + 3);
+  });
+
+  describe("presses", () => {
+    const point = (name: string, init: PointerEventInit = {}) =>
+      document.body.dispatchEvent(
+        new PointerEvent(name, { bubbles: true, cancelable: true, pointerType: "touch", ...init }),
+      );
+    beforeEach(() => {
+      for (const name of ["pointerdown", "pointerup"])
+        document.body.addEventListener(name, (event) =>
+          engine.log.push(`${name} ${(event as PointerEvent).clientX}`),
+        );
+    });
+    afterEach(() => document.body.replaceWith(document.createElement("body")));
+
+    it("gives a press its turn after what was typed before, and before what comes after", async () => {
+      engine.askRelay();
+      engine.press("a", "a");
+      point("pointerdown", { clientX: 5 });
+      point("pointerup", { clientX: 6 });
+      engine.press("b", "b");
+      expect(engine.log).toEqual([]);
+      await engine.answer();
+      expect(engine.log).toEqual(["a", "Text a", "pointerdown 5", "pointerup 6", "b", "Text b"]);
+    });
+
+    it("hands a press over at its release when nothing waits any more", async () => {
+      engine.askRelay();
+      engine.press("a", "a");
+      point("pointerdown", { clientX: 5 });
+      await engine.answer();
+      expect(engine.log).toEqual(["a", "Text a"]);
+      point("pointerup", { clientX: 5 });
+      point("pointerdown", { clientX: 7 });
+      expect(engine.log.slice(2)).toEqual(["pointerdown 5", "pointerup 5", "pointerdown 7"]);
+    });
+
+    it("takes neither a swipe nor the right button for a click", async () => {
+      engine.askRelay();
+      engine.press("a", "a");
+      point("pointerdown", { clientX: 5 });
+      point("pointerup", { clientX: 60 });
+      point("pointerdown", { pointerType: "mouse", button: 2 });
+      point("pointerup", { pointerType: "mouse", button: 2 });
+      await engine.answer();
+      expect(engine.log).toEqual(["a", "Text a"]);
+    });
+  });
+
+  it("goes on after a word whose end the browser never told", async () => {
+    engine.compose("compositionstart", "Ha");
+    // Die Engine leert ihr Feld, wenn der Finger mitten im Wort tippt (Android).
+    engine.area.set("");
+    await engine.setBusy(true);
+    engine.press("Enter");
+    engine.press("1", "1");
+    await engine.setBusy(false);
+    await engine.answer();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(engine.log).toEqual(["Enter", "1", "Text 1"]);
+  });
+
+  it("knows Strg+Einfg as copy", async () => {
+    engine.askRelay();
+    engine.press("Insert", "", { ctrlKey: true });
+    expect(engine.log).toEqual(["Strg+Insert"]);
+    engine.press("a", "a");
+    engine.press("Insert", "", { ctrlKey: true });
+    await engine.answer();
+    expect(engine.log).toEqual(["Strg+Insert", "a", "Text a", "Kopieren"]);
+  });
+
+  it("drops cutting and pasting, whichever keys or menu they come from", async () => {
+    const reached: string[] = [];
+    for (const name of ["cut", "paste"]) engine.field.addEventListener(name, () => reached.push(name));
+    await engine.setBusy(true);
+    engine.press("a", "a");
+    const keys = [
+      engine.press("x", "", { ctrlKey: true }),
+      engine.press("v", "", { metaKey: true }),
+      engine.press("Delete", "", { shiftKey: true }),
+      engine.press("Insert", "", { shiftKey: true }),
+      engine.press("м", "", { ctrlKey: true, code: "KeyV", keyCode: 86 }),
+    ];
+    // Verhindert, sonst machte der Browser ein `cut` oder `paste` daraus.
+    expect(keys.map((event) => event.defaultPrevented)).toEqual(keys.map(() => true));
+    // Aus dem Menü des Browsers kommen sie ohne Taste.
+    for (const name of ["cut", "paste"]) {
+      const event = new Event(name, { bubbles: true, cancelable: true });
+      engine.field.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    }
+    engine.press("b", "b");
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["a", "Text a", "b", "Text b"]);
+    expect(reached).toEqual([]);
+  });
+
+  it("leaves Strg+Umschalt+C to the engine", async () => {
+    await engine.setBusy(true);
+    engine.press("C", "", { ctrlKey: true, shiftKey: true });
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Strg+C"]);
+  });
+
+  it("lets the engine know at once that a key was released", () => {
+    const released: string[] = [];
+    engine.field.addEventListener("keyup", (event) => released.push(event.key));
+    engine.askRelay();
+    engine.field.dispatchEvent(new KeyboardEvent("keyup", { key: "Control", bubbles: true }));
+    expect(released).toEqual(["Control"]);
+  });
+
+  it("waits for the relay's answer although others' changes come in between", async () => {
+    const answers: (() => void)[] = [];
+    engine = engineOf(undefined, (_ids, answer) => answers.push(() => answer?.({ lock: {} })));
+    engine.api.CoAuthoringApi.askLock(["1"], () => engine.lock.Set_GlobalLock(false));
+    engine.lock.Set_GlobalLock(true);
+    engine.press("a", "a");
+    // Wie Apply_Changes vor dem Speichern, auch wie eine Trennung und ihr Ende.
+    engine.lock.Set_GlobalLock(true);
+    await engine.setBusy(true);
+    engine.lock.Set_GlobalLock(false);
+    await engine.setBusy(false);
+    engine.press("b", "b");
+    expect(engine.log).toEqual([]);
+    for (const answer of answers) answer();
+    await Promise.resolve();
+    expect(engine.log).toEqual(["a", "Text a", "b", "Text b"]);
+  });
+
+  it("holds nothing in a locked view once a lock asked for before was answered", async () => {
+    const answers: (() => void)[] = [];
+    engine = engineOf(undefined, (_ids, answer) => answers.push(() => answer?.({ lock: {} })));
+    engine.api.CoAuthoringApi.askLock(["1"], () => engine.lock.Set_GlobalLock(false));
+    engine.lock.Set_GlobalLock(true);
+    for (const answer of answers) answer();
+    await Promise.resolve();
+    engine.lock.Set_GlobalLock(true);
+    engine.press("a");
+    expect(engine.log).toEqual(["a"]);
+  });
+
+  it("waits while undoing first has to save", async () => {
+    engine.lock.Set_GlobalLock(true);
+    engine.api.forceSaveUndoRequest = true;
+    engine.press("a", "a");
+    expect(engine.log).toEqual([]);
+    await engine.answer();
+    engine.api.forceSaveUndoRequest = false;
+    expect(engine.log).toEqual(["a", "Text a"]);
+  });
+
+  it("knows copy on a keyboard that writes Cyrillic", async () => {
+    await engine.setBusy(true);
+    engine.press("с", "", { ctrlKey: true, code: "KeyC", keyCode: 67 });
+    await engine.setBusy(false);
+    expect(engine.log).toEqual(["Kopieren"]);
+  });
+
+  it("copies at once although Strg itself was pressed first", () => {
+    engine.askRelay();
+    engine.press("Control", "", { ctrlKey: true });
+    engine.press("c", "", { ctrlKey: true });
+    expect(engine.log).toEqual(["Strg+Control", "Strg+c"]);
+  });
+});

@@ -99,6 +99,33 @@ for (const end of ["withdrawn", "disconnected"] as const)
     expect(await paragraphs()).toEqual([...HELLO, "Noch einmal"]);
   });
 
+test("a job the client no longer waits for changes nothing, and is done once when repeated", async ({
+  page,
+}, testInfo) => {
+  const { id, call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
+  const token = await writeToken(page.request);
+  const headers = {
+    accept: "application/json, text/event-stream",
+    authorization: `Bearer ${token}`,
+    "mcp-protocol-version": "2025-11-25",
+  };
+  const send = (data: object) => page.request.post("/mcp", { headers, data: { jsonrpc: "2.0", ...data } });
+  const args = { id, markdown: "Von Claude", position: "end" };
+  const waiting = send({ id: 7, method: "tools/call", params: { name: "insert_content", arguments: args } });
+  const question = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
+  await expect(question).toBeVisible();
+  // So sagt ein Client vor Protokoll 2026-07-28 ab, wenn seine Frist um ist.
+  await send({ method: "notifications/cancelled", params: { requestId: 7, reason: "timed out" } });
+  await expect(question).toBeHidden();
+  await waiting;
+  expect(await versions()).toBe(1);
+
+  const again = call("insert_content", { markdown: "Von Claude", position: "end" });
+  await allow(page);
+  expect((await again).isError).toBe(false);
+  expect(await paragraphs()).toEqual([...HELLO, "Von Claude"]);
+});
+
 test("a question that closes does not decline the job that comes right after", async ({ page }, testInfo) => {
   const tabs: WebSocketRoute[] = [];
   const answers: string[] = [];
@@ -213,36 +240,57 @@ test("a replacement that changes nothing says so and stores no version", async (
     text: "„Gibt es nicht“ kommt im Dokument nicht vor; nichts ersetzt.",
     isError: false,
   });
-  const refused = await replace("Schreibzeug", "a^#b");
-  expect(refused.isError, refused.text).toBe(true);
-  expect(refused.text).toContain("„^#“");
+  // Als Sonderzeichen fände „^p“ das Ende eines Absatzes und „^#“ jede Ziffer; über zwei Absätze sucht die Engine nie.
+  for (const text of ["^p", "^#", HELLO.join("\n")])
+    expect((await replace(text, "x")).text).toContain("kommt im Dokument nicht vor; nichts ersetzt.");
   expect(await versions()).toBe(1);
   expect(await paragraphs()).toEqual(HELLO);
 });
 
-test("the end of a paragraph, which the engine finds but cannot take out, does not count", async ({
+/** Womit die Suchleiste nach Sonderzeichen sucht (sdkjs word/Editor/Search/Pattern.js). */
+const SIGNS = [..."ltp?#$nedfgm~s^w+=%vy"].map((sign) => `^${sign}`);
+
+test("signs the search bar understands are plain text for an assistant", async ({ page }, testInfo) => {
+  const { call, paragraphs } = await openForAgent(page, testInfo, "hello.docx");
+  const replace = async (search: string, text: string) => {
+    const answer = await call("replace_text", { search, replace: text });
+    expect(answer, `${search} → ${text}`).toEqual({ text: "1-mal ersetzt.", isError: false });
+  };
+  const first = replace("Schreibzeug", SIGNS.join(" "));
+  await allow(page);
+  await first;
+  expect((await paragraphs())[0]).toBe(`Hallo ${SIGNS.join(" ")}`);
+
+  for (const [index, sign] of SIGNS.entries()) await replace(sign, `<${index}>`);
+  expect((await paragraphs())[0]).toBe(`Hallo ${SIGNS.map((_, index) => `&lt;${index}&gt;`).join(" ")}`);
+  await replace("Hallo", "x^");
+  await replace("^", "²");
+  expect((await paragraphs())[0]).toMatch(/^x² /);
+});
+
+/** hello.docx, dessen erster Absatz ein Tabulator und ein Zeilenumbruch teilen. */
+const withTabAndBreak = (): Uint8Array => {
+  const parts = unzipSync(readFileSync(join(import.meta.dirname, "../test-files/hello.docx")));
+  const line = "<w:p><w:r><w:t>Name:</w:t><w:tab/><w:t>Anna</w:t><w:br/><w:t>Ort</w:t></w:r></w:p>";
+  const xml = strFromU8(parts["word/document.xml"] as Uint8Array).replace("<w:body>", `<w:body>${line}`);
+  return zipSync({ ...parts, "word/document.xml": strToU8(xml) });
+};
+
+test("a tab and a line break are found as the outline shows them, and set as such", async ({
   page,
 }, testInfo) => {
-  const { call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
-  // „^p“ sucht wie in der Suchleiste nach dem Absatzende.
-  const joining = call("replace_text", { search: "^p", replace: "" });
+  const path = testInfo.outputPath("umbruch.docx");
+  writeFileSync(path, withTabAndBreak());
+  const { id, call } = await openForAgent(page, testInfo, "umbruch.docx", path);
+  const shown = /Name:\sAnna\sOrt/.exec((await call("outline", {})).text)?.[0];
+  expect(shown).toBeDefined();
+  const replaced = call("replace_text", { search: shown, replace: "Ort:\tKiel\nLand" });
   await allow(page);
-  const answer = await joining;
-  expect(await paragraphs()).toEqual(HELLO);
-  expect(answer.isError, answer.text).toBe(true);
-  expect(answer.text).toContain("nichts geändert");
-  expect(await versions()).toBe(1);
-});
-
-test("the end of a paragraph is not replaced by text put before it", async ({ page }, testInfo) => {
-  const { call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
-  const joining = call("replace_text", { search: "^p", replace: " | " });
-  await allow(page);
-  const answer = await joining;
-  expect(answer.isError, answer.text).toBe(true);
-  expect(answer.text).toContain("nichts geändert");
-  expect(await paragraphs()).toEqual(HELLO);
-  expect(await versions()).toBe(1);
+  expect(await replaced).toEqual({ text: "1-mal ersetzt.", isError: false });
+  const first = /<w:p[ >][\s\S]*?<\/w:p>/.exec(await storedXml(page, id))?.[0] ?? "";
+  expect(
+    first.match(/<w:(?:t|tab|br)(?: [^>]*)?\/?>[^<]*/g)?.map((part) => part.replace(/ [^>/]*/, "")),
+  ).toEqual(["<w:t>Ort:", "<w:tab/>", "<w:t>Kiel", "<w:br/>", "<w:t>Land"]);
 });
 
 /** hello.docx mit einem leeren Inhaltssteuerelement am Anfang, das diesen Platzhalter zeigt. */
@@ -484,5 +532,47 @@ for (const knows of [true, false])
     expect(answer.text).toContain("nichts geändert");
     expect((await call("outline", {})).text).toContain("Hallo Schreibzeug");
     expect(await paragraphs()).toEqual(HELLO);
+    await context.close();
+  });
+
+for (const when of ["while the change waits for its lock", "after the change"])
+  test(`what the person types ${when} stays where their cursor is`, async ({ page, browser }, testInfo) => {
+    // Annas Tab bekommt vom Relay keine Antwort auf seine Sperre, bis der Test sie freigibt.
+    let holds = false;
+    const held: (() => void)[] = [];
+    await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        if (holds && isLock(message)) held.push(() => socket.send(message));
+        else socket.send(message);
+      });
+    });
+    const { call } = await openForAgent(page, testInfo, "hello.docx");
+    const context = await browser.newContext();
+    const ben = await context.newPage();
+    await signIn(ben, credentialsFor(testInfo));
+    await ben.goto(page.url());
+    await expectEditorReady(ben, collectErrors(ben));
+    // Aufträge gehen an den Tab, der zuletzt dazukam: Anna lädt neu.
+    await page.reload();
+    await expectEditorReady(page, collectErrors(page));
+    await page.bringToFront();
+    const allowing = call("replace_text", { search: "Fehlt", replace: "Claude" });
+    await allow(page);
+    await allowing;
+
+    await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+    await page.keyboard.press("Control+End");
+    holds = when.startsWith("while");
+    const replacing = call("replace_text", { search: "Schreibzeug", replace: "Claude" });
+    if (holds) await expect.poll(() => held.length).toBeGreaterThan(0);
+    else await replacing;
+    await page.keyboard.type("xy");
+    holds = false;
+    for (const send of held) send();
+    expect((await replacing).text).toBe("1-mal ersetzt.");
+    await expect
+      .poll(async () => (await call("outline", {})).text)
+      .toBe("1. Hallo Claude\n2. Zweiter Absatz mit kursivem Text.xy");
     await context.close();
   });

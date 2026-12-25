@@ -109,6 +109,57 @@ describe("createConverter", () => {
     await expect(result).rejects.toThrow("code 89");
   });
 
+  /** A converter whose workers the test plays, in the order they are started. */
+  const withWorkers = () => {
+    const fakes: ReturnType<typeof fakeWorker>[] = [];
+    const converter = createConverter(() => {
+      const fake = fakeWorker();
+      fakes.push(fake);
+      return fake.worker;
+    });
+    return { fakes, converter };
+  };
+
+  // An abort leaves x2t damaged: after 16 to 25 of them in one worker no document could be saved any more.
+  it("starts a new worker after an error", async () => {
+    const { fakes, converter } = withWorkers();
+    const failing = converter.convert(new Uint8Array([1]), "bin", "docx");
+    fakes[0]?.reply({ id: fakes[0].sent[0]?.id ?? 0, error: "x2t stopped (Aborted)" });
+    await expect(failing).rejects.toThrow("Aborted");
+    expect(fakes[0]?.terminated()).toBe(1);
+
+    const next = converter.convert(new Uint8Array([2]), "bin", "docx");
+    fakes[1]?.reply({ id: fakes[1].sent[0]?.id ?? 0, bytes: new Uint8Array([9]) });
+    await expect(next).resolves.toMatchObject({ bytes: new Uint8Array([9]) });
+    expect(fakes[1]?.terminated()).toBe(0);
+  });
+
+  it("lets a worker answer what it was asked before the error, then stops it", async () => {
+    const { fakes, converter } = withWorkers();
+    const failing = converter.convert(new Uint8Array([1]), "bin", "docx");
+    const waiting = converter.convert(new Uint8Array([2]), "bin", "docx");
+    const [first, second] = fakes[0]?.sent ?? [];
+    fakes[0]?.reply({ id: first?.id ?? 0, error: "x2t stopped (Aborted)" });
+    await expect(failing).rejects.toThrow("Aborted");
+    expect(fakes[0]?.terminated()).toBe(0);
+    fakes[0]?.reply({ id: second?.id ?? 0, bytes: new Uint8Array([22]) });
+    await expect(waiting).resolves.toMatchObject({ bytes: new Uint8Array([22]) });
+    expect(fakes[0]?.terminated()).toBe(1);
+  });
+
+  it("stops a worker that still answers after an error too when it is closed", async () => {
+    const { fakes, converter } = withWorkers();
+    const failing = converter.convert(new Uint8Array([1]), "bin", "docx");
+    const waiting = converter.convert(new Uint8Array([2]), "bin", "docx");
+    fakes[0]?.reply({ id: fakes[0].sent[0]?.id ?? 0, error: "x2t stopped (Aborted)" });
+    await expect(failing).rejects.toThrow("Aborted");
+    const next = converter.convert(new Uint8Array([3]), "bin", "docx");
+    converter.terminate();
+    await expect(waiting).rejects.toThrow("closed");
+    await expect(next).rejects.toThrow("closed");
+    expect(fakes.map((fake) => fake.terminated())).toEqual([1, 1]);
+  });
+
   it("fails open requests and stops the worker on terminate", async () => {
     const fake = fakeWorker();
     const converter = createConverter(() => fake.worker);

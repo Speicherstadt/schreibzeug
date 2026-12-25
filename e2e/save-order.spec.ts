@@ -62,7 +62,7 @@ const typeLines = async (page: Page, name: string, line: number) => {
   }
 };
 
-// Welche Tasten ankommen, prüft dieser Test nicht: Die Engine verwirft beim Übernehmen einige (#307).
+// Ob jede Taste ankommt, prüft typing-together.spec.ts; hier zählt, dass alle dasselbe sehen.
 for (const names of [
   ["Anna", "Ben"],
   ["Anna", "Ben", "Cem"],
