@@ -7,8 +7,11 @@ import {
   copyName,
   nodeNameSchema,
   numberedName,
+  readSessionSave,
   sessionSaveHeader,
+  sessionSaveHeaders,
   sessionSaveOf,
+  transferFolderName,
   updateNodeSchema,
 } from "../src";
 
@@ -119,9 +122,41 @@ describe("the header of a save from a shared session", () => {
     expect(sessionSaveOf(`5:40:${key}`)).toEqual({ baseVersion: 5, index: 40, key });
   });
 
+  it("names how often the log was cut in a header of its own, which an older server passes over", () => {
+    const save = { baseVersion: 5, index: 40, key, cuts: 0 };
+    const headers = {
+      "x-schreibzeug-session-save": `5:40:${key}`,
+      "x-schreibzeug-session-cuts": "0",
+    };
+    expect(sessionSaveHeaders(save)).toEqual(headers);
+    expect(readSessionSave((name) => headers[name as keyof typeof headers])).toEqual(save);
+    expect(sessionSaveOf(`5:40:${key}`, { cuts: "x" })).toEqual({ baseVersion: 5, index: 40, key });
+    expect(sessionSaveOf(undefined, { cuts: "2" })).toBeNull();
+  });
+
   it("reads the header of an editor from before sessions had a key", () => {
     expect(sessionSaveOf("5:40")).toEqual({ baseVersion: 5, index: 40 });
     expect(sessionSaveHeader({ baseVersion: 5, index: 40 })).toBe("5:40");
+  });
+
+  it("takes who saves from a header of its own, which an older server passes over", () => {
+    const member = "0b6e1c52-3f0d-4c8e-a1f4-5d2c7b9e8a10";
+    expect(sessionSaveOf(`5:40:${key}`, { member })).toEqual({ baseVersion: 5, index: 40, key, member });
+    expect(sessionSaveOf(`5:40:${key}`, { member: "x y" })).toEqual({ baseVersion: 5, index: 40, key });
+    expect(sessionSaveOf(undefined, { member })).toBeNull();
+    expect(sessionSaveHeaders({ baseVersion: 5, index: 40, key, member })).toEqual({
+      "x-schreibzeug-session-save": `5:40:${key}`,
+      "x-schreibzeug-session-member": member,
+    });
+    expect(sessionSaveHeaders({ baseVersion: 5, index: 40, key })).toEqual({
+      "x-schreibzeug-session-save": `5:40:${key}`,
+    });
+  });
+
+  it("reads both headers back from a request", () => {
+    const save = { baseVersion: 5, index: 40, key, member: "0b6e1c52-3f0d-4c8e-a1f4-5d2c7b9e8a10" };
+    const request = new Headers(sessionSaveHeaders(save));
+    expect(readSessionSave((name) => request.get(name) ?? undefined)).toEqual(save);
   });
 
   it.each([undefined, "", "5", "5:", "a:1", "5:40:", "5:40:KEY", `5:40:${key}:x`, `5:40:${"a".repeat(65)}`])(
@@ -130,4 +165,17 @@ describe("the header of a save from a shared session", () => {
       expect(sessionSaveOf(header)).toBeNull();
     },
   );
+});
+
+describe("transferFolderName", () => {
+  it("makes a valid folder name out of any account name", () => {
+    expect(transferFolderName("Anna Berger", "de")).toBe("Dateien von Anna Berger");
+    expect(transferFolderName("Anna Berger", "en-US,en")).toBe("Files of Anna Berger");
+    expect(transferFolderName("", undefined)).toBe("Dateien von");
+    for (const name of ['a/b\\c:d*e?f"g<h>i|j\u0007', "𝒜".repeat(300), "  "]) {
+      const folder = transferFolderName(name, undefined);
+      expect(nodeNameSchema.parse(folder)).toBe(folder);
+      expect(folder).not.toMatch(/\p{Cs}/u);
+    }
+  });
 });

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page } from "@playwright/test";
 import { degrees, PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import {
   collectErrors,
@@ -12,6 +12,7 @@ import {
 } from "./app";
 import { violations } from "./axe";
 import { drawAndFinish, openRequests } from "./signing";
+import { test } from "./test";
 
 /**
  * Unterschriften anfordern im PDF-Editor (docs/pdf.md, „Signatures from others“): Personen eintragen,
@@ -124,6 +125,12 @@ test("the owner requests signatures, passes on the links, and gets the signed PD
   expect(resultId).not.toBe(fileId);
   const signed = new Uint8Array(await (await page.request.get(`/api/files/${resultId}/content`)).body());
   expect(await inksPerPage(signed)).toEqual([1, 1]);
+  // Nach jeder Unterschrift hat der Server signiert; die Ansicht prüft es beim Öffnen.
+  const notice = page.getByTestId("signature-notice");
+  await expect(notice).toContainText("Grund: Nach der Unterschrift von Clara Diehl", { timeout: 60_000 });
+  await expect(notice.getByText("Grund: Nach der Unterschrift von Dora Engel")).toContainText(
+    /Digital signiert von Schreibzeug am .* Signatur gültig \(selbst ausgestelltes Zertifikat/,
+  );
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });
 

@@ -57,18 +57,21 @@ export const VersionBar = ({ file, number }: { file: FileNode; number: number })
       )}
       <div className="flex flex-wrap gap-2">
         {version && file.role !== "view" && number !== file.version && (
-          <Button
-            variant="primary"
-            className={TOUCH_SIZE}
-            aria-describedby={hint}
-            disabled={restore.isPending}
-            onClick={() => restore.mutate([number], { onSuccess: () => void toCurrent(number) })}
-          >
-            {m.version_bar_restore()}
-            <span id={hint} className="sr-only">
+          <>
+            <Button
+              variant="primary"
+              className={TOUCH_SIZE}
+              aria-describedby={hint}
+              busy={restore.isPending}
+              onClick={() => restore.mutate([number], { onSuccess: () => void toCurrent(number) })}
+            >
+              {m.version_bar_restore()}
+            </Button>
+            {/* Neben dem Knopf: Darin gehörte der Hinweis zu seinem Namen und käme doppelt. */}
+            <span id={hint} hidden>
               {m.version_bar_restore_hint()}
             </span>
-          </Button>
+          </>
         )}
         <Button className={TOUCH_SIZE} onClick={() => void toCurrent()}>
           {m.version_bar_current()}

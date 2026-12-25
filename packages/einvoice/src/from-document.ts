@@ -48,7 +48,11 @@ const first = <I, T>(items: I[], read: (item: I) => T | undefined): T | undefine
 
 const after = (pattern: RegExp) => (text: string) => real(pattern.exec(text)?.[1]);
 
-const NUMBER = /Rechnungs(?:nummer|nr\.?|-Nr\.?)\s*:?\s*([^\s·|,;]+)/i;
+/**
+ * Mit einer Ziffer, sonst hieße die Rechnung nach „Bitte Rechnungsnummer angeben“ „angeben“. Der
+ * Leerraum nach dem Doppelpunkt zählt nur mit ihm, sonst dauert die Suche in langen Lücken zu lange.
+ */
+const NUMBER = /Rechnungs(?:-?nummer|nr\.?|-Nr\.?)\s*(?::\s*)?([^\s·|,;\d]{0,20}\d[^\s·|,;]*)/i;
 const NUMBER_IN_HEADING = /^Rechnung\s+(?:Nr\.?\s*)?([A-Z0-9][\w\-/]*\d[\w\-/]*)\s*$/i;
 const dateAfter = (label: string) => new RegExp(`${label}\\s*:?\\s*${DATE_PATTERN.source}`, "i");
 const SERVICE = new RegExp(
@@ -64,10 +68,10 @@ const DUE_IN_DAYS = /(?:innerhalb\s+(?:von\s+)?|binnen\s+)(\d{1,3})\s+Tag/i;
 const TAX_RATE =
   /(?:Umsatzsteuer|USt\.?|MwSt\.?|Mehrwertsteuer)\s*(\d{1,2}(?:,\d+)?)\s*%|(\d{1,2}(?:,\d+)?)\s*%\s*(?:USt|MwSt|Umsatzsteuer|Mehrwertsteuer)/i;
 const SMALL_BUSINESS = /§\s*19\s*UStG|Kleinunternehmer/i;
-const TOTAL = /Rechnungsbetrag|Gesamtbetrag|Summe\s+brutto|Bruttobetrag|Gesamtsumme|Endbetrag|zu\s+zahlen/i;
+const TOTAL = /Rechnungsbetrag|Gesamt-?betrag|Summe\s+brutto|Bruttobetrag|Gesamtsumme|Endbetrag|zu\s+zahlen/i;
 /** After a space only digits go on ("DE 123 456 789"), so the next word is not taken along. */
 const VAT_ID = /USt-?Id(?:\.|-)?(?:Nr\.?)?\s*:?\s*([A-Z]{2}\s?[\dA-Z]+(?:\s\d[\dA-Z]*)*)/i;
-const TAX_NUMBER = /Steuer(?:nummer|-?Nr\.?)\s*:?\s*(\d[\d/ ]{7,}\d)/i;
+const TAX_NUMBER = /Steuer(?:-?nummer|-?Nr\.?)\s*:?\s*(\d[\d/ ]{7,}\d)/i;
 const IBAN = /IBAN\s*:?\s*([A-Z]{2}\d{2}(?:\s?[A-Z\d]){11,30})/i;
 const BIC = /BIC\s*:?\s*([A-Z]{6}[A-Z\d]{2}(?:[A-Z\d]{3})?)\b/i;
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
@@ -265,7 +269,7 @@ export const draftFromDocument = (document: DocumentText): DocumentPrefill => {
   ];
 
   const issueDate =
-    first(all, (text) => parseDate(dateAfter("Rechnungsdatum").exec(text)?.[1] ?? "")) ??
+    first(all, (text) => parseDate(dateAfter("Rechnungs-?datum").exec(text)?.[1] ?? "")) ??
     first(all, (text) => parseDate(dateAfter("(?:^|\\s)Datum").exec(text)?.[1] ?? ""));
   const service = first(all, (text) => SERVICE.exec(text) ?? undefined);
   const serviceFrom = service ? parseDate(service[1] ?? "") : undefined;

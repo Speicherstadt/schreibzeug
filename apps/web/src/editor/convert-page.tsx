@@ -2,8 +2,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { FileOutput } from "lucide-react";
 import { useState } from "react";
+import { failureText } from "../api/client";
 import { useFiles } from "../api/context";
-import { refreshFiles } from "../api/files";
+import { askNow, refreshFiles } from "../api/files";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { copyNameFor, legacyPlanOf } from "./convert";
@@ -38,7 +39,7 @@ export const ConvertPage = ({ file, name, onClose }: ConvertPageProps) => {
     const converter = newConverter();
     try {
       const converted = await converter.convert(file.bytes, plan.from, plan.to);
-      const folder = await queryClient.fetchQuery(queries.folder(parentId));
+      const folder = await askNow(queryClient, queries.folder(parentId));
       const taken = new Set(folder.children.map((child) => child.name));
       const copyName = copyNameFor(name, plan.to, taken);
       const created = await commands.upload(
@@ -48,7 +49,7 @@ export const ConvertPage = ({ file, name, onClose }: ConvertPageProps) => {
       await refreshFiles(queryClient);
       await navigate({ to: "/edit/$fileId", params: { fileId: created.id } });
     } catch (error) {
-      setFailure(m.convert_page_failed({ error: error instanceof Error ? error.message : String(error) }));
+      setFailure(m.convert_page_failed({ error: failureText(error) }));
       setBusy(false);
     } finally {
       converter.terminate();
@@ -68,7 +69,7 @@ export const ConvertPage = ({ file, name, onClose }: ConvertPageProps) => {
         </p>
       )}
       <div className="flex gap-2">
-        <Button variant="primary" disabled={busy} onClick={() => void convert()}>
+        <Button variant="primary" busy={busy} onClick={() => void convert()}>
           {busy ? m.convert_page_converting() : m.convert_page_open_as({ to: plan.to })}
         </Button>
         <Button variant="ghost" onClick={onClose}>
