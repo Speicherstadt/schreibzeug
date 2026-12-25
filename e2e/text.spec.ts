@@ -25,9 +25,9 @@ const uploadAndOpen = async (page: Page, name: string, bytes: Uint8Array) => {
 };
 
 /** Ein Text, dessen Datei inzwischen jemand gespeichert hat, und seine Kopie, auf deren Antwort er wartet. */
-const copyOnTheWay = async (page: Page, testInfo: TestInfo) => {
+const copyOnTheWay = async (page: Page, testInfo: TestInfo, name = "Geteilt.md") => {
   await openOwnFolder(page, testInfo);
-  await uploadAndOpen(page, "Geteilt.md", new TextEncoder().encode("Anfang\n"));
+  await uploadAndOpen(page, name, new TextEncoder().encode("Anfang\n"));
   await expect(text(page)).toContainText("Anfang");
   const elsewhere = await page.request.put(`/api/files/${openFileId(page)}/content`, { data: "Von nebenan" });
   expect(elsewhere.ok()).toBe(true);
@@ -219,6 +219,22 @@ test.describe("text files", () => {
     await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie 2)");
     expect(await stored(page, openFileId(page))).toBe("Anfang\nVon hier und danach");
     expect(await stored(page, original)).toBe("Von nebenan");
+  });
+
+  test("the note about a copy with a long name stays within a phone's width", async ({ page }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(
+      page,
+      testInfo,
+      `${"Mitgliederversammlung_".repeat(4)}.md`,
+    );
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await text(page).click();
+    await page.keyboard.type("Danach ");
+    await page.setViewportSize({ width: 360, height: 760 });
+    await answerCopy();
+    await expect(page.getByTestId("editor-notice")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   });
 
   test("a copy saved after the person left the file does not call them back", async ({ page }, testInfo) => {
