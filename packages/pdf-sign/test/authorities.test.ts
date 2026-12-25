@@ -16,6 +16,7 @@ import {
   objectId,
   octets,
   sequence,
+  setOf,
   toDer,
 } from "../src/asn1";
 import { fromBinary, toBinary } from "../src/bytes";
@@ -153,6 +154,7 @@ const OID = {
   data: "1.2.840.113549.1.7.1",
   certBag: "1.2.840.113549.1.12.10.1.3",
   x509: "1.2.840.113549.1.9.22.1",
+  localKeyId: "1.2.840.113549.1.9.21",
 };
 
 const readDer = (file: string): Asn1 =>
@@ -163,11 +165,12 @@ const certificateIn = (name: string): Asn1 => {
   return readDer(`${name}.der`);
 };
 
-/** SafeContents (RFC 7292, 4.2) mit einem Zertifikatsbeutel ohne Attribute, unverschlüsselt. */
-const safeWith = (inside: Asn1): Asn1 => {
+/** SafeContents (RFC 7292, 4.2) mit einem Zertifikatsbeutel, unverschlüsselt, auf Wunsch mit localKeyId. */
+const safeWith = (inside: Asn1, keyId?: string): Asn1 => {
   const bag = sequence(
     objectId(OID.certBag),
     explicit(sequence(objectId(OID.x509), explicit(octets(toDer(inside))))),
+    ...(keyId ? [setOf([sequence(objectId(OID.localKeyId), setOf([octets(keyId)]))])] : []),
   );
   return sequence(objectId(OID.data), explicit(octets(toDer(sequence(bag)))));
 };
@@ -197,11 +200,14 @@ describe("several certificates for the same key", () => {
     verify(pdf, "RSA-Wurzel");
   });
 
-  it("signs with the first one if the file ties none to the key", async () => {
-    const own = [certificateIn("Doris"), certificateIn("Doris-frueher")];
-    const pdf = await signWith(
-      changedFile(["-nocerts", "-inkey", "Doris.key"], (safes) => [...own.map(safeWith), ...safes]),
-    );
+  // Mit `-nocerts` schreibt OpenSSL den Schlüssel ohne localKeyId, sonst mit der seines Zertifikats.
+  it.each<[string, string[], string | undefined]>([
+    ["neither has a localKeyId", ["-nocerts", "-inkey", "Doris.key"], undefined],
+    ["only a certificate has one", ["-nocerts", "-inkey", "Doris.key"], "1"],
+    ["the key's names no certificate", DORIS, undefined],
+  ])("signs with the first one if the file ties none to the key: %s", async (_name, args, keyId) => {
+    const own = [safeWith(certificateIn("Doris"), keyId), safeWith(certificateIn("Doris-frueher"))];
+    const pdf = await signWith(changedFile(args, (safes) => [...own, ...safes.slice(-1)]));
     expect(checkSignatures(pdf)).toMatchObject([{ signer: "Doris", issuer: "RSA-Wurzel", intact: true }]);
   });
 });
@@ -224,7 +230,10 @@ const asVersion1 = (name: string, by: string): Asn1 => {
 it("puts X.509 v1 certificates into the signature unchanged, one's own and the root", async () => {
   const issued = [asVersion1("Anna", "EC-Wurzel"), asVersion1("EC-Wurzel", "EC-Wurzel")];
   const pdf = await signWith(
-    changedFile(["-nocerts", "-inkey", "Anna.key"], (safes) => [...issued.map(safeWith), ...safes]),
+    changedFile(["-nocerts", "-inkey", "Anna.key"], (safes) => [
+      ...issued.map((one) => safeWith(one)),
+      ...safes,
+    ]),
   );
   verify(pdf, "EC-Wurzel");
   expect(certificatesOf(pdf).sort()).toEqual(issued.flatMap((one) => blocks(pemOf(one))).sort());
