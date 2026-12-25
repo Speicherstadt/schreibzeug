@@ -100,14 +100,16 @@ test("at 320 px a menu and saving work with the keyboard alone, and typing goes 
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("menuitemcheckbox", { name: /^Fett/ })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(menuTitle(page, "Format")).toBeFocused();
+  await expect(engineInput(page)).toBeFocused();
+  await page.keyboard.type("Zwei ");
 
   // Mit offenen Werkzeugen wie am breiten Bildschirm: Menüs, Werkzeugleiste, Dokument.
+  await page.keyboard.press("F6");
+  await expect(menuTitle(page, "Datei")).toBeFocused();
   await page.keyboard.press("F6");
   await expect(page.getByRole("toolbar").first().locator("button:focus")).toHaveCount(1);
   await page.keyboard.press("F6");
   await expect(engineInput(page)).toBeFocused();
-  await page.keyboard.type("Zwei ");
 
   await page.keyboard.press("F6");
   const saveButton = page.getByRole("button", { name: "Speichern", exact: true });
