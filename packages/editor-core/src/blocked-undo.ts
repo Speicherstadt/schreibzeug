@@ -1,22 +1,37 @@
 import type { GlobalLock } from "./relay-lock";
 
-type CellSelection = { IsTableCellSelection(): boolean; RemoveSelection(): void };
+type Selectable = { RemoveSelection(): void };
+
+/** word/Editor/Table.js, in Text und Präsentation. */
+type Table = Selectable & {
+  TableGrid: unknown[];
+  Selection: { Use: boolean };
+  Content: { Content: { Content: Selectable }[] }[];
+};
 
 type UndoDocument = {
   /** word/Editor/Document.js: der Text, in dem gearbeitet wird, auch in Kopfzeile, Fußnote oder Textfeld. */
-  Controller?: { GetCurrentTopDocContent?(): Partial<CellSelection> | null };
+  Controller?: { GetCurrentTopDocContent?(): Selectable | null };
+  /** word/Editor/Document.js: die innerste Tabelle, in der der Cursor steht. */
+  GetCurrentTable?(): Table | null;
   /** slide/Editor/Format/Presentation.js: was auf der Folie bearbeitet wird; mit `orTable` die Tabelle selbst. */
   GetCurrentController?(): {
-    getTargetDocContent?(updateHistory: false, orTable: true): Partial<CellSelection> | null;
+    getTargetDocContent?(updateHistory: false, orTable: true): Partial<Table> | null;
   } | null;
 };
 
-/** Hebt ausgewählte Zellen auf; jede andere Auswahl bleibt. */
-const dropCellSelection = (document: UndoDocument | null | undefined): void => {
-  const holder =
-    document?.Controller?.GetCurrentTopDocContent?.() ??
-    document?.GetCurrentController?.()?.getTargetDocContent?.(false, true);
-  if (holder?.IsTableCellSelection?.()) holder.RemoveSelection?.();
+const isTable = (content: Partial<Table> | null | undefined): content is Table =>
+  content?.TableGrid !== undefined;
+
+/** Hebt in einer Tabelle jede Auswahl auf, auch die in den Zellen; außerhalb bleibt sie. */
+const dropTableSelection = (document: UndoDocument | null | undefined): void => {
+  const onSlide = document?.GetCurrentController?.()?.getTargetDocContent?.(false, true);
+  const table = document?.GetCurrentTable?.() ?? (isTable(onSlide) ? onSlide : null);
+  if (!table?.Selection.Use) return;
+  (document?.Controller?.GetCurrentTopDocContent?.() ?? table).RemoveSelection();
+  // RemoveSelection räumt nur in den gerade ausgewählten Zellen auf. „Zeile oberhalb“ und „Spalte links
+  // einfügen“ wählen die neuen aus und lassen die alten in sich ausgewählt: Das nächste Zeichen ersetzte sie.
+  for (const row of table.Content) for (const cell of row.Content) cell.Content.RemoveSelection();
 };
 
 /**
@@ -45,10 +60,11 @@ const dropCellSelection = (document: UndoDocument | null | undefined): void => {
  * den Rest (cell/api.js `_onSaveChanges`, cell/model/CollaborativeEditing.js `sendChanges`). Gibt es schon
  * Neues, geht es vor, und das Zurücknehmen entfällt: Der alte Wert bleibt bei allen stehen.
  *
- * Danach stellt die Engine die Auswahl wieder her. Waren Zellen ausgewählt, die es nicht mehr gibt, etwa
- * nach „Spalte einfügen“, wirft sie dabei (word/Editor/Table.js `SetContentSelection`), die Vormerkung bleibt
- * stehen, und das nächste Speichern nimmt noch etwas zurück (#579). Deshalb hebt der Editor ausgewählte
- * Zellen vorher auf und löscht die Vormerkung auch nach einem Fehler.
+ * Danach stellt die Engine die Auswahl wieder her. Waren Zellen oder Text in Zellen ausgewählt, die es nicht
+ * mehr gibt, etwa nach „Spalte einfügen“, kann sie dabei werfen (word/Editor/Table.js `SetContentSelection`
+ * nimmt die Nummer der Spalte für die der Zeile), die Vormerkung bleibt stehen, und das nächste Speichern
+ * nimmt noch etwas zurück (#579). Deshalb hebt der Editor die Auswahl in einer Tabelle vorher auf und löscht
+ * die Vormerkung auch nach einem Fehler.
  */
 type UndoApi = {
   CoAuthoringApi: { unSaveLock(): void };
@@ -99,7 +115,7 @@ export const retryBlockedUndo = (
     (history().Have_Changes(true) || api.wbModel.aCollaborativeActions.length > 0);
   const takeBack = () => {
     try {
-      dropCellSelection(api.WordControl?.m_oLogicDocument);
+      dropTableSelection(api.WordControl?.m_oLogicDocument);
       undo.call(editing);
     } finally {
       api.forceSaveUndoRequest = false;
