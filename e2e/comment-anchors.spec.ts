@@ -345,6 +345,17 @@ test("after a comment on a picture in a text box, Delete deletes only the pictur
   expect(xml.match(/<w:drawing>/g)).toHaveLength(1);
 });
 
+test("a comment with change tracking on is no tracked change", async ({ page }, testInfo) => {
+  const fileId = await openEmpty(page, testInfo);
+  await insertImageFromMenu(page, solidPng(40, 20, [200, 30, 30]));
+  await page.getByRole("button", { name: "Änderungen nachverfolgen" }).click();
+  await clickDrawing(page);
+  await comment(page, "Zum Bild");
+  await save(page);
+  const xml = strFromU8(unzipSync(await storedDocx(page, fileId))["word/document.xml"] as Uint8Array);
+  expect(xml.match(/<w:(ins|del) /g) ?? []).toEqual([]);
+});
+
 test("a comment on a picture in a text box does not land elsewhere in the text", async ({
   page,
 }, testInfo) => {
