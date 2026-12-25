@@ -3,6 +3,7 @@ import { type CommentAuthor, type CommentCommands, createCommentCommands } from 
 import type { CommentApi } from "./engine-types";
 import { commentsOfDocument } from "./pdf-history";
 import type { NotePage } from "./pdf-note-page";
+import { newNoteEntry } from "./pdf-notes";
 import type { PdfEngineApi, PdfWindow } from "./pdf-types";
 import type { Comment } from "./state";
 
@@ -44,13 +45,6 @@ export const pdfCommentApi = (api: Pick<PdfEngineApi, "getPDFDoc">, calls: Comme
   },
 });
 
-/** Ein neuer Eintrag eines Kommentars, mit einer Kennung, die für alle gilt (pdf-notes.ts shareAnswerIds). */
-const newEntry = (win: PdfWindow) => {
-  const data = new win.Asc.asc_CCommentDataWord(null);
-  data.asc_putUserData(win.AscCommon.CreateGUID());
-  return data;
-};
-
 export type PdfCommentCommands = CommentCommands & {
   /** Merkt sich die Seite, zu der die nächste Notiz gehört: diese, sonst die gelesene. */
   startNote: (page?: number) => void;
@@ -68,7 +62,7 @@ export const createPdfComments = (
     pdfCommentApi(api, notePage.adding(commentsOfDocument(win, api))),
     getComments,
     author,
-    () => newEntry(win),
+    () => newNoteEntry(win),
   ),
   startNote: notePage.choose,
 });

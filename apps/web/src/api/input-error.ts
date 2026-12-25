@@ -1,5 +1,7 @@
 import type { ApiErrorCode } from "@schreibzeug/files-api";
+import { m } from "../paraglide/messages";
 import { type ApiFailure, isApiFailure, messageOf } from "./client";
+import { wasLost } from "./lost";
 
 /**
  * Warum ein Dialog mit einem Eingabefeld nicht durchging: was da steht, und ob es an der Eingabe liegt (`input`).
@@ -25,9 +27,12 @@ export const refusedInput = (message: string): InputError => ({ message, input: 
 const refusesInput = ({ error }: ApiFailure): boolean =>
   error.code === undefined ? error.kind === "invalid" : ABOUT_INPUT.has(error.code);
 
-/** Das Senden ist gescheitert: an der Eingabe oder an etwas anderem. */
+/**
+ * Das Senden ist gescheitert: an der Eingabe oder an etwas anderem; ging nur die Antwort verloren, vielleicht gar nicht.
+ * Das weiß nur `useFileMutation` (`rememberLost`), bei anderen Mutationen bleibt es bei „nicht erreichbar“.
+ */
 export const sendingFailed = (failure: unknown): InputError => ({
-  message: messageOf(failure),
+  message: wasLost(failure) ? m.common_unsure() : messageOf(failure),
   input: isApiFailure(failure) && refusesInput(failure),
 });
 
