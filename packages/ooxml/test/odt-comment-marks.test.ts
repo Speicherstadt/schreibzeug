@@ -150,6 +150,20 @@ describe("prepareOdtComments", () => {
     );
   });
 
+  it("prepares comments in the text also when it comes back to a page style", () => {
+    const styles = '<style:master-page style:name="Hoch"/><style:master-page style:name="Quer"/>';
+    const content = ["Hoch", "Quer", "Hoch"]
+      .map(
+        (page, at) =>
+          `<style:style style:name="${at}" style:family="paragraph" style:master-page-name="${page}"/><text:p text:style-name="${at}">Ein</text:p>`,
+      )
+      .join("");
+    const odt = pack({ "content.xml": content + paragraph(start("a")), "styles.xml": styles });
+    expect(partOf(prepareOdtComments(odt), "content.xml")).toBe(
+      content + paragraph(start("a") + end("a") + FLUSH),
+    );
+  });
+
   it("leaves a long header part as it is", () => {
     const odt = pack({
       "content.xml": paragraph("Ein"),

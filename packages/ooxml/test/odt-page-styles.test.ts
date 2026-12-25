@@ -42,6 +42,7 @@ describe("canReturnToPageStyle", () => {
     ["one that comes back with the parent of a style", "Q Q K Q", true],
     // Nach „Quer“ führt schon ein Seitenumbruch zu „Standard“ zurück.
     ["one that may come back with a page break", "S Q P", true],
+    ["a break after a page style that none follows", "Q P Q", true],
     ["left and right pages in turn", "L P", true],
   ])("sees %s", (_, names, expected) => {
     expect(canReturnToPageStyle(AUTOMATIC + text(names), STYLES)).toBe(expected);
@@ -52,6 +53,24 @@ describe("canReturnToPageStyle", () => {
     const automatic = style("A", "MP0") + style("B", "MP1");
     expect(canReturnToPageStyle(automatic + text("P A"), styles)).toBe(false);
     expect(canReturnToPageStyle(automatic + text("P B"), styles)).toBe(true);
+  });
+
+  // „Standard“ gilt bei x2t nur nach einem Umbruch, am Anfang die erste Seitenvorlage der Datei.
+  it("starts with the first page style of the file, even when Standard comes later", () => {
+    const styles = page("Links", "Rechts") + page("Rechts", "Links") + page("Standard");
+    expect(canReturnToPageStyle(text("P"), styles)).toBe(true);
+    expect(canReturnToPageStyle(style("U", "Unbekannt") + text("U"), styles)).toBe(true);
+  });
+
+  it("reads the page styles of named styles, and those of the text first", () => {
+    const named = style("N", "Quer") + style("Q", "Standard");
+    expect(canReturnToPageStyle(AUTOMATIC + text("S N S"), STYLES + named)).toBe(true);
+    expect(canReturnToPageStyle(AUTOMATIC + text("S Q S"), STYLES + named)).toBe(true);
+  });
+
+  it("sees page styles behind a text box before the first paragraph", () => {
+    const box = `<draw:frame><draw:text-box>${text("P")}</draw:text-box></draw:frame>`;
+    expect(canReturnToPageStyle(AUTOMATIC + box + text("S Q S"), STYLES)).toBe(true);
   });
 
   it("does not take deleted text for the start", () => {
