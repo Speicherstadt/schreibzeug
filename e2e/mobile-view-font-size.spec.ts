@@ -252,6 +252,31 @@ test.describe("what is changed on a phone is stored as from the pages", () => {
     expect(await stored(page, INDENT)).toEqual([1417, 1417]);
   });
 
+  // 7 × 12,5 mm; auf der Seite geht Tab bis 1,5 Schritte vor den rechten Rand (sdkjs Paragraph.js Add_Tab).
+  test("the indent with Tab, also where it is wider than the screen", async ({ page }) => {
+    for (let times = 0; times < 7; times += 1) await indent(page, "Einzug vergrößern");
+    await tapText(page);
+    await page.keyboard.press("Control+Home");
+    for (let times = 0; times < 3; times += 1) await page.keyboard.press("Tab");
+    // Erst rückt die erste Zeile um 12,5 mm ein, dann der Absatz zweimal: 112,5 mm.
+    expect((await stored(page, INDENT))[0]).toBe(6378);
+    expect(await stored(page, /<w:ind [^>]*w:firstLine="(\d+)"/g)).toEqual([709]);
+  });
+
+  test("the indent of a selected table, by 12.5 mm a step like the text around it", async ({ page }) => {
+    const TABLE_INDENT = /<w:tblInd w:w="(\d+)"/g;
+    await page.keyboard.press("Control+End");
+    await page.getByRole("toolbar").getByRole("button", { name: "Tabelle", exact: true }).click();
+    await page.getByRole("button", { name: "Tabelle 2 × 2", exact: true }).click();
+    await tapText(page);
+    await page.keyboard.press("Control+a");
+    for (let times = 0; times < 3; times += 1) await indent(page, "Einzug vergrößern");
+    expect(await stored(page, TABLE_INDENT)).toEqual([2126]);
+    expect(new Set(await stored(page, INDENT))).toEqual(new Set([2126]));
+    await indent(page, "Einzug verkleinern");
+    expect(await stored(page, TABLE_INDENT)).toEqual([1417]);
+  });
+
   test("the indent that stays when a list ends on its second level", async ({ page }) => {
     const numbering = page.getByRole("button", { name: "Nummerierung", exact: true });
     await numbering.click();
