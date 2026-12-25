@@ -74,9 +74,10 @@ export const statedRate = (blocks: TextBlock[]): BasisPoints | undefined => {
     return isNamed ? undefined : 1900;
   }
   if (rate === 1900) return rate;
-  // In Zellen mit mehreren Zeilen sagt die Reihenfolge nicht, was zusammengehört: "Rabatt⏎USt · 7 %⏎1,90 €".
+  // In Zellen mit mehreren Zeilen sagt die Reihenfolge nicht, was zusammengehört: "Rabatt⏎USt · 7 %⏎19,00 €".
+  // Der Strich trennt sie, denn über einen Umbruch allein liest RATE_AFTER hinweg.
   const isClear = passages.some((passage) =>
-    CLEARLY_VAT.test(passage.includes("\n") ? passage.replaceAll("·", "\n") : passage),
+    CLEARLY_VAT.test(passage.includes("\n") ? passage.replaceAll("·", "|\n") : passage),
   );
   return GERMAN_RATES.includes(rate) && isClear ? rate : undefined;
 };
