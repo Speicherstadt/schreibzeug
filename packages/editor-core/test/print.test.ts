@@ -8,7 +8,7 @@ const loader = {
     { Id: "001", Status: -1 },
     { Id: "002", Status: 0 },
     { Id: "003", Status: 1 },
-  ].map((file) => ({ ...file, LoadingCounter: 0, GetMaxLoadingCount: () => 3 })),
+  ].map((file) => ({ ...file, LoadingCounter: 0 })),
 };
 
 describe("fonts for a PDF", () => {

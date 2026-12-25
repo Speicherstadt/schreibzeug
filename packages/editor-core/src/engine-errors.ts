@@ -4,6 +4,9 @@ import { EDITING_ERROR } from "./events";
 /** common/errorCodes.js `LoadingFontError`: eine Schriftdatei kam auch beim dritten Versuch nicht. */
 const FONT_ERROR = -26;
 
+/** So oft versucht es die Engine (common/Drawings/Externals.js CFontFileLoader `GetMaxLoadingCount`). */
+const FONT_ATTEMPTS = 3;
+
 /** common/Drawings/Externals.js CFontFileLoader: aufgegeben, die Engine wartet nicht mehr darauf. */
 const GIVEN_UP = 1;
 
@@ -29,11 +32,12 @@ const keepInput = (endInput: () => void): void => {
  * Gibt die Schriften auf, die nicht laden. Die Engine meldet den Fehler, lässt die Datei aber auf „lädt“
  * stehen und wartet ohne Ende (common/GlobalLoaders.js check_loaded_list): So lange nimmt sie keine Taste
  * an, und schon ein kurzer Aussetzer des Netzes beim ersten „ sperrte das Dokument bis zum Neuladen. Danach
- * zeichnet sie das Zeichen mit einer anderen Schrift, oder als Kästchen, wenn es keine hat.
+ * zeichnet sie das Zeichen am Bildschirm mit einer anderen Schrift oder als Kästchen; im PDF kann es fehlen.
+ * Schriften aus einem PDF selbst zählen ihre Versuche nicht, die Engine gibt sie von sich aus auf.
  */
 const giveUpFonts = ({ fontFiles }: FontLoader): void => {
   for (const file of fontFiles) {
-    if (file.LoadingCounter >= file.GetMaxLoadingCount()) file.Status = GIVEN_UP;
+    if ((file.LoadingCounter ?? 0) >= FONT_ATTEMPTS) file.Status = GIVEN_UP;
   }
 };
 

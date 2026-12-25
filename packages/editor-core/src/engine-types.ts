@@ -446,9 +446,8 @@ export interface DocumentUrls {
 export type FontFile = {
   Id: string;
   Status: number;
-  /** How often loading failed. */
-  LoadingCounter: number;
-  GetMaxLoadingCount(): number;
+  /** How often loading failed; the fonts a PDF embeds do not count it (CFontFileLoaderEmbed). */
+  LoadingCounter?: number;
 };
 
 /** common/GlobalLoaders.js `g_font_loader`: where the web fonts are and which are loaded. */

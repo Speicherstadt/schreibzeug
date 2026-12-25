@@ -203,12 +203,14 @@ what is typed then:
 - **While undo waits for a save**, when the change to undo is already with the relay
   (`word/Editor/Document.js` `Document_Undo`, `forceSaveUndoRequest`).
 
-A font that fails to load three times would block the engine for good: it reports `LoadingFontError` and goes on
-waiting. `packages/editor-core/src/engine-errors.ts` gives the font up, so the engine draws the character with
-another one, or as a box, until the file is opened again.
-
 In a presentation, letters and Backspace get through in the last two cases
 (`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not.
+
+A font that fails to load three times would block the engine for good: it reports `LoadingFontError` and goes on
+waiting. `packages/editor-core/src/engine-errors.ts` gives the font up until the file is opened again. On the
+screen, text and presentations then show the character in another font or as a box; in a spreadsheet the
+letters of a cell can overlap, and in a PDF made meanwhile the character can be missing. The document keeps the
+text. A file that needs a font to open still does not open while that font is missing.
 
 `packages/editor-core/src/held-input.ts` holds the input back at the engine's hidden input and hands it
 over afterwards in the same order: keys as keys, text as text. The browser still decides which text a key
