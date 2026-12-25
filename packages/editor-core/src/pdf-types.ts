@@ -259,9 +259,9 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_CheckCopy(clipboard: EngineClipboard, formats: number): void;
   /** Löscht das Ausgewählte, nachdem es kopiert ist. */
   asc_SelectionCut(): void;
-  /** Fügt ein: Text, ein Element mit HTML oder die Fassung der Engine; `text` ist der Text zu den letzten beiden. */
   asc_PasteData(format: number, data: string | HTMLElement, extra?: unknown, text?: string): void;
   asc_enterText(codes: number[], isFromPaste: true): boolean;
+  pre_Paste(fonts: string[], images: string[], pasteThem: () => void): void;
   WordControl: ResizeApi["WordControl"];
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;

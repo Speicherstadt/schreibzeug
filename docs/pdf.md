@@ -504,19 +504,14 @@ scripts are kept in the saved PDF
 - **After any other error** the engine's history is switched back to what it was. The engine copies with its
   history off, and an error left it off: what was written next was neither saved nor sent to the others.
 
-A form field and a text box take text only. The engine sends what is pasted through paragraphs, as on a page, and
-joins the lines without anything between them (`pdf/src/document.js` `InsertContent`). From HTML with several
-paragraphs nothing arrives: it makes a shape of each (`common/wordcopypaste.js` `htmlPasteSepParagraphs`), and shapes
-belong on the page, where nothing can be pasted here.
-`packages/editor-core/src/pdf-paste.ts` therefore wraps `asc_PasteData` and enters the text the way the engine enters
-typed text (`asc_enterText`):
+A form field and a text box take text only, but the engine sends what is pasted through paragraphs, as on a page: it
+joins lines without anything between them (`pdf/src/document.js` `InsertContent`), and HTML with several paragraphs is
+lost. `packages/editor-core/src/pdf-paste.ts` therefore wraps `asc_PasteData` and enters the plain text the way the
+engine enters typed text:
 
-- **In a multi-line field** the line breaks stay, one each for LF, CR LF and CR.
-- **In a single-line field and a text box** each becomes a space. In a text box the engine cannot keep them: it turns
-  them into spaces itself (`pdf/src/annotations/freeText.js` `EnterText`).
-- **From HTML** the plain text that comes with it is used, or the text in it if there is none. Pictures and formatting
-  are left out.
-- **One line break at the end** is dropped, as a copied cell or line ends with one.
+- **In a multi-line field** line breaks stay. If the lines do not fit into a field without scrolling, they go into one.
+- **In a single-line field and a text box** each becomes a space; in a text box the engine turns them into spaces itself.
+- **While fonts load** the engine takes no keys, so Tab cannot send the text into the next field.
 
 ## Together { #together }
 

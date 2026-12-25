@@ -27,35 +27,43 @@ export const pasteTextIntoFields = (win: PdfWindow, api: PdfEngineApi): void => 
   const paste = api.asc_PasteData.bind(api);
   const { Text, HtmlElement } = win.AscCommon.c_oAscClipboardDataFormat;
 
-  /** Der Text zum Kopierten; manche Programme geben nur HTML mit, und die Fassung der Engine ist kein Text. */
+  /**
+   * Der Text zum Kopierten. `data` ist der Text selbst, das Element mit dem HTML oder die Fassung der Engine;
+   * zu den letzten beiden ist `text` der Text. Manche Programme geben nur HTML mit.
+   */
   const textOf = (format: number, data: string | HTMLElement, text: string | undefined) => {
     // biome-ignore lint/performance/useDomNodeTextContent: Nur innerText trennt die Absätze.
     if (typeof data !== "string") return text || (format === HtmlElement ? data.innerText : "");
     return format === Text ? data : text;
   };
 
-  const enter = (text: string) => {
+  const enter = (text: string): boolean => {
     const doc = api.getPDFDoc();
     // Ein eigener Schritt, sonst nähme Strg+Z auch zurück, was davor getippt wurde. Beim Einfügen führt ihn der
     // Aufrufer; `true` am Ende verwirft ihn, wenn nichts geschah (pdf/api.js `asc_enterText`).
     doc.StartAction(win.AscDFH.historydescription_Document_PasteHotKey);
-    api.asc_enterText(
+    const isEntered = api.asc_enterText(
       Array.from(text, (character) => character.codePointAt(0) ?? 0),
       true,
     );
     doc.FinalizeAction(true);
+    return isEntered;
   };
 
   api.asc_PasteData = (format, data, extra, text) => {
-    const doc = api.getPDFDoc();
-    // Nimmt die Engine gerade nichts an, stellt sie das Einfügen zurück und ruft danach wieder hier auf. Hat
-    // die Vorschau den Fokus, geht es um Seiten, auch wenn daneben ein Feld offen ist.
-    if (!doc.Viewer.canInteract() || doc.Viewer.thumbnails?.isInFocus || !isTyping(win, api))
-      return paste(format, data, extra, text);
+    const { Viewer } = api.getPDFDoc();
+    // Hat die Vorschau den Fokus, geht es um Seiten, auch wenn daneben ein Feld offen ist.
+    if (Viewer.thumbnails?.isInFocus || !isTyping(win, api)) return paste(format, data, extra, text);
     const lines = linesOf(textOf(format, data, text) ?? "");
     if (!lines) return;
-    // Bis die Schriften da sind, nimmt ein Feld keinen Text an (pdf/src/document.js getTextController).
+    // Nimmt die Engine gerade nichts an, stellt sie das Einfügen zurück und ruft danach wieder hier auf. Aus
+    // dem HTML ist der Text dann nicht mehr zu lesen, sie blendet es gleich aus (CommonIframe_PasteEnd).
+    if (!Viewer.canInteract()) return paste(Text, lines);
+    // Lädt fehlende Schriften und nimmt so lange keine Taste an, sonst käme der Text nach Tab ins nächste Feld.
     win.AscFonts.FontPickerByCharacter.getFontsByString(lines);
-    if (doc.checkFonts([], () => enter(lines))) enter(lines);
+    api.pre_Paste([], [], () => {
+      // Ein Feld ohne Scrollen nimmt nur an, was ganz hineinpasst (pdf/src/forms/text.js `EnterText`).
+      if (!enter(lines) && lines.includes("\n")) enter(lines.replaceAll("\n", " "));
+    });
   };
 };

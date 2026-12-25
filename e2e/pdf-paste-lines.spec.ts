@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import {
   collectErrors,
@@ -13,6 +13,7 @@ import {
   upload,
 } from "./app";
 import { type Field, fieldState, openField } from "./pdf-page";
+import { test } from "./test";
 
 /**
  * Mehrere Zeilen in Felder und Textfelder eines PDFs einfügen (packages/editor-core/src/pdf-paste.ts, #519).
@@ -21,6 +22,7 @@ import { type Field, fieldState, openField } from "./pdf-page";
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 const LINES: Field = { name: "mehrzeilig", at: [200, 710] };
+const SMALL: Field = { name: "ohne-scrollen", at: [200, 520] };
 const LINE: Field = { name: "einzeilig", at: [200, 595] };
 
 const openFields = async (page: Page, testInfo: TestInfo) => {
@@ -30,6 +32,11 @@ const openFields = async (page: Page, testInfo: TestInfo) => {
   lines.enableMultiline();
   lines.addToPage(sheet, { x: 100, y: 650, width: 300, height: 120 });
   pdf.getForm().createTextField(LINE.name).addToPage(sheet, { x: 100, y: 580, width: 300, height: 30 });
+  const small = pdf.getForm().createTextField(SMALL.name);
+  small.enableMultiline();
+  small.disableScrolling();
+  small.addToPage(sheet, { x: 100, y: 500, width: 300, height: 40 });
+  small.setFontSize(14);
   const path = testInfo.outputPath("felder.pdf");
   await writeFile(path, await pdf.save());
   await openOwnFolder(page, testInfo);
@@ -85,8 +92,34 @@ for (const [name, copied] of [
 
 test("a web page without its plain text still brings its lines", async ({ page }, testInfo) => {
   await openFields(page, testInfo);
-  await pasteInto(page, LINES, { html: "<div>eins</div><div>zwei</div><div>drei</div>" });
-  expect(linesOf((await fieldState(page, LINES.name)).text)).toEqual(["eins", "zwei", "drei"]);
+  await pasteInto(page, LINES, { html: "<p>eins</p><p>zwei<br>drei</p>" });
+  expect(linesOf((await fieldState(page, LINES.name)).text)).toEqual(["eins", "", "zwei", "drei"]);
+});
+
+test("a paste that still loads its fonts goes into its field, not the next", async ({ page }, testInfo) => {
+  await openFields(page, testInfo);
+  await openField(page, LINES);
+  await page.route(/fonts/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+  const fonts = page.waitForRequest(/fonts/);
+  await copy(page, { text: "Привет\nмир" });
+  await page.keyboard.press("Control+v");
+  await fonts;
+  await page.keyboard.press("Tab");
+  await expect
+    .poll(async () => linesOf((await fieldState(page, LINES.name)).text))
+    .toEqual(["Привет", "мир"]);
+  await page.keyboard.press("Tab");
+  await save(page);
+  expect(await stored(page)).toEqual({ lines: ["Привет", "мир"], line: undefined });
+});
+
+test("lines that do not fit into a field without scrolling are put into one", async ({ page }, testInfo) => {
+  await openFields(page, testInfo);
+  await pasteInto(page, SMALL, { text: "eins\nzwei\ndrei" });
+  expect((await fieldState(page, SMALL.name)).text).toBe("eins zwei drei");
 });
 
 test("a pasted empty line stays, and Strg+Z takes back the whole paste", async ({ page }, testInfo) => {
@@ -116,7 +149,6 @@ test("the other person gets the lines too, and saves them", async ({ page, brows
     .toEqual(["eins", "zwei", "drei"]);
   await openField(other, LINES);
   expect(linesOf((await fieldState(other, LINES.name)).text)).toEqual(["eins", "zwei", "drei"]);
-  await other.context().close();
 });
 
 /** Was im Textfeld auf der Seite steht (pdf/src/annotations/freeText.js). */
