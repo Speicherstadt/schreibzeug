@@ -198,6 +198,8 @@ export const TextView = ({
             : {
                 link: { url: "", text: linkText },
                 existing: false,
+                // Auch relative Adressen und Anker wie „#abschnitt“ (docs/text.md).
+                accepts: () => true,
                 apply: ({ url, text: label }) => run(TEXT_COMMANDS.link(url, label)),
               }
         }

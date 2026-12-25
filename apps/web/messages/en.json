@@ -949,6 +949,7 @@
   "link_dialog_edit_title": "Edit link",
   "link_dialog_insert_title": "Insert link",
   "link_dialog_address": "Address",
+  "link_dialog_invalid": "Enter a web or email address, such as https://example.org.",
   "link_dialog_text": "Text to display",
   "link_dialog_change": "Change",
   "mail_merge_bar_label": "Mail merge",

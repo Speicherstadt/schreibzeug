@@ -38,7 +38,13 @@ export const completeUrl = (input: string): string => {
 };
 
 /** What the link dialog shows, and what makes or changes the link with what was entered. */
-export type LinkDraft = { link: Link; existing: boolean; apply: (link: Link) => void };
+export type LinkDraft = {
+  link: Link;
+  existing: boolean;
+  /** Ob diese Adresse ein Link werden kann. */
+  accepts: (url: string) => boolean;
+  apply: (link: Link) => void;
+};
 
 export type LinkCommands = {
   /** A new link for the selection, or the link at the cursor; null where neither is possible. */
@@ -59,6 +65,9 @@ const fill = (props: HyperlinkProps, entered: Link, before: string): HyperlinkPr
   props.put_Text(!text ? (before ? null : url) : text === before ? null : text);
   return props;
 };
+
+/** Ob der Browser die ergänzte Adresse öffnen kann; auf „https://“ wirft er einen Fehler. */
+const canBeOpened = (url: string): boolean => URL.canParse(completeUrl(url));
 
 export const readLink = (props: HyperlinkProps): Link => ({
   url: props.get_Value() ?? "",
@@ -85,6 +94,7 @@ export const createLinkCommands = (
         return {
           link: { url: "", text },
           existing: false,
+          accepts: canBeOpened,
           apply: (entered) => api.add_Hyperlink(fill(newProps(), entered, text)),
         };
       }
@@ -94,6 +104,8 @@ export const createLinkCommands = (
       return {
         link,
         existing: true,
+        // Wer nur den Text ändert, soll nicht an der Adresse scheitern, die schon im Dokument steht.
+        accepts: (url) => url === link.url || canBeOpened(url),
         apply: (entered) => api.change_Hyperlink(fill(props, entered, link.text)),
       };
     },
