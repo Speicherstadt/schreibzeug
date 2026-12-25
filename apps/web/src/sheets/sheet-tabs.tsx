@@ -6,12 +6,13 @@ import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { MenuButton } from "../ui/menu";
+import { useClickFocus } from "../ui/return-focus";
 
 export type SheetTabsProps = {
   sheets: SheetTab[];
   active: number;
   commands: SheetCommands | null;
-  /** Nur ansehen: Blätter wechseln, sonst nichts. */
+  /** Nur ansehen, oder die Engine ist ausgefallen: Blätter wechseln, sonst nichts. */
   readOnly: boolean;
 };
 
@@ -20,10 +21,12 @@ export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps
   const [renaming, setRenaming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const locked = !commands || readOnly;
+  const clickFocus = useClickFocus();
   const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
 
   return (
     <nav
+      {...clickFocus}
       aria-label={m.sheet_tabs_label()}
       className="flex h-10 shrink-0 items-center gap-1 border-t border-[var(--border)] bg-[var(--background)] px-2"
     >
@@ -68,7 +71,7 @@ export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps
               label: m.common_delete(),
               danger: true,
               onSelect: () => {
-                if (commands && !commands.remove()) setProblem(m.sheet_tabs_last_sheet());
+                if (!locked && !commands.remove()) setProblem(m.sheet_tabs_last_sheet());
               },
             },
           ],
@@ -77,7 +80,7 @@ export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps
         <EllipsisVertical size={16} />
       </MenuButton>
       <RenameDialog
-        open={renaming}
+        open={renaming && !locked}
         name={sheets[active]?.name ?? ""}
         onRename={(name) => commands?.rename(name) ?? false}
         onClose={() => setRenaming(false)}

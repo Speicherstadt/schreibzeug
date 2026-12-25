@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { createFolder, credentialsFor, row, rowAction, signUp, upload } from "./app";
+import { createFolder, credentialsFor, goOffline, goOnline, row, rowAction, signUp, upload } from "./app";
 
 /**
  * Ohne Netz sagt die Dateiverwaltung gleich, dass der Server nicht erreichbar ist, und nichts geht später
@@ -34,18 +34,6 @@ const openTrash = async (page: Page, id: string) => {
   await expect(row(page, "hello.docx")).toBeVisible();
 };
 
-const goOffline = async (page: Page) => {
-  // Braucht einen Rechner mit Netz: Ist Chromium schon vorher offline, kommt kein `offline`.
-  expect(await page.evaluate(() => navigator.onLine)).toBe(true);
-  await page.context().setOffline(true);
-  await page.waitForFunction(() => !navigator.onLine);
-};
-
-const goOnline = async (page: Page) => {
-  await page.context().setOffline(false);
-  await page.waitForFunction(() => navigator.onLine);
-};
-
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 
 type Case = {
@@ -74,7 +62,7 @@ const CASES: Case[] = [
       await expect(page.getByText("Keine Unterordner")).toBeVisible();
     },
     act: (page) => press(page, "Hierher verschieben"),
-    says: UNREACHABLE,
+    says: `Nicht verschoben: ${UNREACHABLE}`,
   },
   {
     what: "a new folder",
@@ -216,7 +204,7 @@ test("the chosen folder stays, and once the network is back the file goes there"
   await expect(page.getByText("Keine Unterordner")).toBeVisible();
   await goOffline(page);
   await press(page, "Hierher verschieben");
-  await expect(page.getByRole("alert")).toHaveText(UNREACHABLE, { timeout: 3_000 });
+  await expect(page.getByRole("alert")).toHaveText(`Nicht verschoben: ${UNREACHABLE}`, { timeout: 3_000 });
   await expect(page.getByTestId("move-target")).toHaveText("Ablage");
   await goOnline(page);
   await press(page, "Hierher verschieben");

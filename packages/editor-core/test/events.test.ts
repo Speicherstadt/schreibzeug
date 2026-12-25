@@ -74,6 +74,17 @@ describe("stateEvents", () => {
     expect(events.asc_onEndAction?.(0, DISCONNECT)).toEqual({ type: "connected", value: true });
     expect(events.asc_onStartAction?.(1, 3)).toBeNull();
   });
+
+  it("tells when the engine disconnected for good and stays in view mode", () => {
+    expect(events.asc_onCoAuthoringDisconnect?.(true)).toEqual({ type: "ended" });
+  });
+
+  // common/errorCodes.js: EditingError -25; -18 (CoAuthoringDisconnect) und 3 melden etwas anderes.
+  it("tells an error the engine did not catch from its other errors", () => {
+    expect(events.asc_onError?.(-25, 0)).toEqual({ type: "failed" });
+    expect(events.asc_onError?.(-18, 0)).toBeNull();
+    expect(events.asc_onError?.(3, 0)).toBeNull();
+  });
 });
 
 describe("stateEvents for formatting and catalogs", () => {
