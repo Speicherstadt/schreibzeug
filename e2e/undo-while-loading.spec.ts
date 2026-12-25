@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
 import {
   collectErrors,
+  createFile,
   credentialsFor,
   expectEditorReady,
   openDocument,
@@ -22,8 +23,15 @@ type LogicDocument = {
 };
 type EngineWindow = {
   editor: { WordControl: { m_oLogicDocument: LogicDocument } };
-  /** Fremde Änderungen, die angekommen, aber noch nicht übernommen sind. */
-  AscCommon: { CollaborativeEditing: { m_aChanges: unknown[] } };
+  Asc: {
+    editor: {
+      asc_Undo(): void;
+      asc_setCellFontName(name: string): void;
+      wbModel: { getActiveWs(): { getRange2(cell: string): { getValue(): string } } };
+    };
+  };
+  /** Fremde Änderungen, die angekommen, aber noch nicht übernommen sind; `m_arrChanges` in Tabellen. */
+  AscCommon: { CollaborativeEditing: { m_aChanges: unknown[]; m_arrChanges?: unknown[] } };
 };
 
 const engineOf = async (page: Page) => {
@@ -67,15 +75,24 @@ const undoOnceChangesArrive = async (page: Page) =>
   (await engineOf(page)).evaluate(
     () =>
       new Promise<void>((done) => {
-        const { editor, AscCommon } = window as unknown as EngineWindow;
+        const { editor, Asc, AscCommon } = window as unknown as EngineWindow;
         const timer = setInterval(() => {
-          if (AscCommon.CollaborativeEditing.m_aChanges.length === 0) return;
+          const { m_aChanges, m_arrChanges } = AscCommon.CollaborativeEditing;
+          if ((m_arrChanges ?? m_aChanges).length === 0) return;
           clearInterval(timer);
-          editor.WordControl.m_oLogicDocument.Document_Undo();
+          if (m_arrChanges) Asc.editor.asc_Undo();
+          else editor.WordControl.m_oLogicDocument.Document_Undo();
           done();
         }, 1);
       }),
   );
+
+/** Langsames Netz: Die erste fremde Änderung lässt die Engine Schriften nachladen. */
+const slowFonts = (page: Page, ms: number) =>
+  page.route(/\/fonts\//, async (route) => {
+    await new Promise((done) => setTimeout(done, ms));
+    await route.continue();
+  });
 
 for (const { file, part, anna, bens } of [
   { file: "hello.docx", part: "word/document.xml", anna: 0.27, bens: 0.32 },
@@ -96,11 +113,7 @@ for (const { file, part, anna, bens } of [
       await typeAt(page, anna, "Anna");
       await expect.poll(() => textOf(ben), { timeout: 15_000 }).toContain("Anna");
 
-      // Langsames Netz: Bens erste Änderung lässt Annas Engine Schriften nachladen.
-      await page.route(/\/fonts\//, async (route) => {
-        await new Promise((done) => setTimeout(done, 1_500));
-        await route.continue();
-      });
+      await slowFonts(page, 1_500);
       const undone = undoOnceChangesArrive(page);
       await typeAt(ben, bens, "Ben");
       await undone;
@@ -119,3 +132,83 @@ for (const { file, part, anna, bens } of [
     }
   });
 }
+
+test("undoing while fonts load ends for someone who is left alone meanwhile (#497)", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  const own = await browser.browserType().launch();
+  try {
+    const ben = await openInOwnBrowser(own, new URL(page.url(), baseURL).href, testInfo);
+    await typeAt(page, 0.27, "Anna");
+    await expect.poll(() => textOf(ben), { timeout: 15_000 }).toContain("Anna");
+    await slowFonts(page, 5_000);
+    const undone = undoOnceChangesArrive(page);
+    await typeAt(ben, 0.32, "B");
+    await undone;
+  } finally {
+    await own.close();
+  }
+  await expect.poll(() => textOf(page), { timeout: 20_000 }).not.toContain("Anna");
+  await typeAt(page, 0.27, "DANACH");
+  await expect.poll(() => textOf(page)).toContain("DANACH");
+  const stored = async () => partXml(await storedDocx(page, openFileId(page)), "word/document.xml");
+  await expect.poll(stored, { timeout: 20_000 }).toContain("DANACH");
+});
+
+test("undoing in a spreadsheet while fonts load takes the value back for everyone (#497)", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Tabelle", "Gemeinsam");
+  await expectEditorReady(page, errors);
+  const cell = async (who: Page, reference: string) =>
+    (await engineOf(who)).evaluate(
+      (name) =>
+        (window as unknown as EngineWindow).Asc.editor.wbModel.getActiveWs().getRange2(name).getValue(),
+      reference,
+    );
+  const enter = async (who: Page, reference: string, text: string) => {
+    const box = who.frameLocator('[data-testid="engine-frame"]').locator("#name-box");
+    await box.fill(reference);
+    await box.press("Enter");
+    await who.keyboard.type(text, { delay: 30 });
+    await who.keyboard.press("Enter");
+  };
+  const own = await browser.browserType().launch();
+  try {
+    const ben = await openInOwnBrowser(own, new URL(page.url(), baseURL).href, testInfo);
+    await enter(page, "A1", "Anna");
+    await expect.poll(() => cell(ben, "A1"), { timeout: 15_000 }).toBe("Anna");
+    await slowFonts(page, 1_500);
+    const undone = undoOnceChangesArrive(page);
+    // Eine Schrift, die Annas Engine noch nicht hat.
+    await (await engineOf(ben)).evaluate(() =>
+      (window as unknown as EngineWindow).Asc.editor.asc_setCellFontName("Courier New"),
+    );
+    await enter(ben, "B5", "Ben");
+    await undone;
+    for (const who of [page, ben]) {
+      await expect.poll(() => cell(who, "A1"), { timeout: 20_000 }).toBe("");
+      await expect.poll(() => cell(who, "B5"), { timeout: 20_000 }).toBe("Ben");
+    }
+    await enter(page, "C1", "DANACH");
+    await expect.poll(() => cell(ben, "C1"), { timeout: 20_000 }).toBe("DANACH");
+    // Solange nichts gespeichert ist, hat die Datei noch gar keine Texte.
+    await expect(async () => {
+      const strings = partXml(await storedDocx(page, openFileId(page)), "xl/sharedStrings.xml");
+      expect(strings).toContain("DANACH");
+      expect(strings).not.toContain("Anna");
+    }).toPass({ timeout: 20_000 });
+  } finally {
+    await own.close();
+  }
+});

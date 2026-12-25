@@ -280,6 +280,8 @@ export const createFakeEngine = (): FakeEngine => {
           askLock: () => {},
           unSaveLock: () => {},
         },
+        asc_Save: record(calls, "asc_Save"),
+        _autoSaveInner: () => {},
         asc_enterText: record(calls, "asc_enterText"),
         WordControl: {
           m_oDrawingDocument: {
@@ -472,6 +474,7 @@ export const createFakeEngine = (): FakeEngine => {
     },
     AscCommon: {
       offlineMode: "_offline_",
+      History: { Is_On: () => true },
       align_Right: 0,
       align_Left: 1,
       align_Center: 2,

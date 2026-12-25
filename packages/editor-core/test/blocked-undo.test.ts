@@ -2,23 +2,32 @@ import { describe, expect, it } from "vitest";
 import { type CollaborativeUndo, retryBlockedUndo } from "../src/blocked-undo";
 
 /** Die Engine, soweit es das Zurücknehmen angeht (sdkjs common/CollaborativeEditingBase.js). */
-const start = () => {
+const start = ({ isSheet = false } = {}) => {
   const calls: string[] = [];
-  const locks = { count: 0 };
+  const state = { locks: 0, isAlone: false, isRecording: true, isEditingCell: false };
   const editing: CollaborativeUndo = {
-    Get_GlobalLock: () => locks.count > 0,
+    Get_GlobalLock: () => state.locks > 0,
     Set_GlobalLock: (isLocked) => {
-      locks.count = Math.max(0, locks.count + (isLocked ? 1 : -1));
+      // In Tabellen tut es nichts (cell/model/DrawingObjects/GlobalCounters.js).
+      if (!isSheet) state.locks = Math.max(0, state.locks + (isLocked ? 1 : -1));
     },
     Undo: () => {
-      if (!editing.Get_GlobalLock()) calls.push("zurückgenommen");
+      if (editing.Get_GlobalLock()) return;
+      calls.push(state.isRecording ? "zurückgenommen" : "nur hier zurückgenommen");
     },
+    Is_SingleUser: () => state.isAlone,
   };
   const api = {
     CoAuthoringApi: { unSaveLock: () => calls.push("Speichern beendet") },
     forceSaveUndoRequest: false,
+    asc_Save: (isAutoSave: boolean) => calls.push(isAutoSave ? "speichert" : "von Hand"),
+    /** Läuft alle 40 ms; zu zweit löst es die Vormerkung ein, allein nicht (word/api.js, cell/api.js). */
+    _autoSaveInner: () => {
+      calls.push("Takt");
+    },
+    asc_getCellEditMode: () => state.isEditingCell,
   };
-  retryBlockedUndo(api, editing);
+  retryBlockedUndo(api, editing, () => state.isRecording);
   /** cell/api.js `undo`, word/Editor/Document.js `Document_Undo` */
   const requestUndo = () => {
     editing.Set_GlobalLock(true);
@@ -31,7 +40,7 @@ const start = () => {
     editing.Undo();
     api.forceSaveUndoRequest = false;
   };
-  return { calls, editing, api, requestUndo, saveNow };
+  return { calls, state, editing, api, requestUndo, saveNow };
 };
 
 describe("retryBlockedUndo", () => {
@@ -71,5 +80,45 @@ describe("retryBlockedUndo", () => {
     engine.editing.Set_GlobalLock(true);
     engine.editing.Set_GlobalLock(false);
     expect(engine.api.forceSaveUndoRequest).toBe(false);
+  });
+
+  it("nimmt auch zurück, wenn die andere Person geht, während die Schriften laden", () => {
+    const engine = start();
+    engine.requestUndo();
+    engine.saveNow({ isLoading: true });
+    engine.state.isAlone = true;
+    engine.editing.Set_GlobalLock(false);
+    // Allein speichert die Engine nur eigene Änderungen, und die Sperre bliebe für immer.
+    engine.api._autoSaveInner();
+    expect(engine.calls).toEqual(["Speichern beendet", "speichert"]);
+    engine.saveNow();
+    engine.api._autoSaveInner();
+    expect(engine.calls.slice(2)).toEqual(["zurückgenommen", "Takt"]);
+    expect(engine.editing.Get_GlobalLock()).toBe(false);
+  });
+
+  it("wartet in der Tabelle, bis die Engine wieder mitschreibt: Sonst erführen es die anderen nicht", () => {
+    const engine = start({ isSheet: true });
+    engine.requestUndo();
+    engine.state.isRecording = false; // cell/model/Workbook.js DeserializeHistory, bis die Schriften da sind
+    engine.saveNow();
+    expect(engine.calls).toEqual(["Speichern beendet"]);
+    engine.api._autoSaveInner();
+    expect(engine.api.forceSaveUndoRequest).toBe(false);
+    engine.state.isRecording = true;
+    engine.api._autoSaveInner();
+    expect(engine.api.forceSaveUndoRequest).toBe(true);
+    engine.saveNow();
+    expect(engine.calls).toEqual(["Speichern beendet", "Takt", "Takt", "zurückgenommen"]);
+  });
+
+  it("schließt dafür keine Zelle, in der die Person gerade schreibt", () => {
+    const engine = start({ isSheet: true });
+    engine.requestUndo();
+    Object.assign(engine.state, { isAlone: true, isEditingCell: true });
+    engine.api._autoSaveInner();
+    engine.state.isEditingCell = false;
+    engine.api._autoSaveInner();
+    expect(engine.calls).toEqual(["Takt", "speichert"]);
   });
 });
