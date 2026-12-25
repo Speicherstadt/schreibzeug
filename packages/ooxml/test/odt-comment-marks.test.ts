@@ -46,6 +46,15 @@ describe("prepareOdtComments", () => {
     expect(partOf(prepareOdtComments(odt), "content.xml")).toBe(paragraph("Ein"));
   });
 
+  // Mit Marken im Textfeld stürzt die Engine beim Tippen daneben ab.
+  it("leaves comments in frames and shapes as they are, and prepares those around them", () => {
+    const frame = `<draw:frame><draw:text-box>${paragraph(`${start("a")}Ein${end("a")}${point}`)}</draw:text-box></draw:frame>`;
+    const line = "<draw:line/>";
+    expect(prepared(paragraph(`${frame}${line}${start("b")}Zwei${end("b")}`))).toBe(
+      paragraph(`${frame}${line}${start("b")}${FLUSH}Zwei${end("b")}${FLUSH}`),
+    );
+  });
+
   it("leaves the format as the first part, not packed", () => {
     const odt = prepareOdtComments(pack({ "content.xml": paragraph(point) }));
     expect(strFromU8(odt.subarray(30, 77))).toBe("mimetypeapplication/vnd.oasis.opendocument.text");
