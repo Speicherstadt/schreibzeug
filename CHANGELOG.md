@@ -16,6 +16,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, saving right after typing**: text you type or paste in a script whose font still loads, such as
   Chinese, Japanese or Korean, is no longer lost when you save at once. Saving waits for it; if the font
   does not come within half a minute, the editor says that the file is not saved.
+- **PDFs, text boxes for other programs**: the text of a text box stays in the file for programs that list
+  comments, also when another person saves, and undo changes it there, too. Several lines no longer stick
+  together.
 
 ## 0.1.40 – 2026-12-25
 

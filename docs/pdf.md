@@ -672,6 +672,14 @@ A word the input method has not confirmed yet counts as typed. When everything i
 so, and the next key replaces the other value too. A list box holds nothing typed and shows the other choice at once.
 A text box on the page is not covered yet (#606).
 
+A text box has its text in the file three times: formatted (`RC`), drawn (`AP`) and plain (`Contents`). Schreibzeug
+shows the first two; other programs read `Contents`, for example for a list of comments. When the engine plays in,
+undoes or redoes a change of `Contents`, it puts the text of a text box or a line with a caption on the change instead
+of the annotation (`pdf/src/history/annotsChanges.js` `CChangesPDFAnnotContents`): a save by someone else dropped it,
+and after an undo it was still there. `src/pdf-text-box.ts` sets it on the annotation. It also separates the paragraphs
+with a carriage return (ISO 32000-1, 12.5.6.2), where the engine joins them without anything
+(`pdf/src/annotations/freeText.js` `Blur`).
+
 In a text box on the page, unlike in a form field, every key still fetches the lock, and keys that come before
 the answer are lost.
 
@@ -780,6 +788,8 @@ value with such a word, exceeds the length of a field, cancels the word, and wri
 after the undo of a note.
 `e2e/pdf-save-fonts.spec.ts` saves while the font of typed or pasted text still loads, in a form field and a
 text box, alone and with two people, with a font that does not load, and when someone leaves while it hangs.
+`e2e/pdf-text-box-contents.spec.ts` reads the plain text of a text box from the file after another person's
+save, with two lines, and after undo and redo.
 `e2e/pdf-lines.spec.ts` types across the first line break in a field and the
 first space in one that does not scroll, while fonts load slowly, `e2e/pdf-search.spec.ts` finds text with
 Ctrl+F and goes from match to match.

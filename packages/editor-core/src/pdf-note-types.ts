@@ -103,4 +103,8 @@ export interface PdfReadingClasses {
 }
 
 /** common/HistoryCommon.js: die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
-export type NoteChangeTypes = { historyitem_Pdf_Text_Annot_State: number };
+export type NoteChangeTypes = {
+  historyitem_Pdf_Text_Annot_State: number;
+  /** Der Text einer Anmerkung (pdf-text-box.ts). */
+  historyitem_Pdf_Annot_Contents: number;
+};

@@ -24,8 +24,16 @@ export interface PdfClickedAnnotation extends PdfPlaced {
   GetContents(): string | undefined;
 }
 
+/** pdf/src/annotations/freeText.js: ein Textfeld zum Anmerken (pdf-text-box.ts). */
+export interface PdfTextBox {
+  /** Verlässt es und übernimmt seinen Text. */
+  Blur(): void;
+  GetDocContent(): { GetSelectedText(clear: boolean, options: { ParaSeparator: string }): string };
+}
+
 /** `AscPDF`, so weit es Anmerkungen betrifft (pdf/src/defines.js, pdf/src/annotations). */
 export type PdfAnnotationClasses = Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {
+  CAnnotationFreeText: { prototype: PdfTextBox };
   ANNOTATIONS_TYPES: Record<
     | "Text"
     | "FreeText"

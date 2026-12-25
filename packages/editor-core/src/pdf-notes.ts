@@ -1,5 +1,6 @@
 import type { EngineCommentData } from "./engine-types";
 import type { PdfAnswer, PdfAnsweredKind } from "./pdf-note-types";
+import { keepTextOfTextBoxes } from "./pdf-text-box";
 import type { PdfWindow } from "./pdf-types";
 
 /**
@@ -155,7 +156,7 @@ export const shareStateWithComment = (win: Pick<PdfWindow, "AscCommon" | "AscDFH
   };
 };
 
-/** Alles, was die Engine an Notizen und Antworten anders macht, bevor sie die Datei einliest. */
+/** Alles, was die Engine an Notizen, Antworten und Textfeldern anders macht, bevor sie die Datei einliest. */
 export const prepareNotes = (win: PdfWindow): void => {
   reportOpenNotes(win);
   reportResolvedAnswers(win);
@@ -164,6 +165,7 @@ export const prepareNotes = (win: PdfWindow): void => {
   addAnswersLast(win);
   shareAnswerIds(win);
   shareStateWithComment(win);
+  keepTextOfTextBoxes(win);
 };
 
 /** Ein neuer Eintrag eines Kommentars, mit einer Kennung, die für alle gilt (shareAnswerIds). */
