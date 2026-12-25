@@ -240,6 +240,22 @@ for (const deviceScaleFactor of [1, 2])
       expectNear(image, cell);
       expect(engineErrors()).toEqual([]);
     });
+
+    test("opens it below the chosen annotation of a PDF", async ({ page }, testInfo) => {
+      const engineErrors = await open(page, testInfo, "formular.pdf");
+      await page
+        .getByRole("toolbar", { name: "PDF-Werkzeuge" })
+        .getByRole("button", { name: "Rechteck", exact: true })
+        .click();
+      const from = await pagePoint(page, 40, 620);
+      const to = await pagePoint(page, 140, 580);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 4 });
+      await page.mouse.up();
+      expectNear(await menuPlace(page, "Shift+F10"), { x: from.x, y: to.y });
+      expect(engineErrors()).toEqual([]);
+    });
   });
 
 /** Was die Textfelder der gespeicherten Datei enthalten. */
