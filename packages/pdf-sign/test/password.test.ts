@@ -1,7 +1,20 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import forge from "node-forge";
 import { beforeAll, describe, expect, it } from "vitest";
 import { readIdentity } from "../src";
+import {
+  type Asn1,
+  child,
+  children,
+  content,
+  explicit,
+  objectId,
+  octets,
+  sequence,
+  toDer,
+} from "../src/asn1";
+import { fromBinary, toBinary } from "../src/bytes";
 import { makeP12 } from "./identity";
 import { openssl, tempDir } from "./openssl";
 
@@ -11,9 +24,14 @@ import { openssl, tempDir } from "./openssl";
  */
 
 const DES = ["-keypbe", "PBE-SHA1-3DES", "-certpbe", "PBE-SHA1-3DES"];
+const DATA = "1.2.840.113549.1.7.1";
+const SECRET_BAG = "1.2.840.113549.1.12.10.1.5";
+
 const KINDS: [string, string[]][] = [
   ["OpenSSL's defaults", []],
   ["certificates left open", ["-certpbe", "NONE"]],
+  // Hier hält nur die Prüfsumme ein falsches Passwort auf.
+  ["nothing encrypted", ["-keypbe", "NONE", "-certpbe", "NONE"]],
   ["3DES", DES],
   ["-legacy", ["-legacy"]],
 ];
@@ -65,3 +83,20 @@ it("a file without a checksum opens too", async () => {
 it("a file from node-forge, which leaves the password as it is, still opens", async () => {
   expect(await readIdentity(makeP12("Anna Berger", "Schlüssel"), "Schlüssel")).toMatchObject({ ok: true });
 }, 60_000);
+
+it.each(["geheim", "Schlüssel"])(
+  "a file it cannot read is not called a wrong password: %s",
+  async (password) => {
+    // Hinter Zertifikat und Schlüssel ein Beutel mit einem fremden Geheimnis (RFC 7292, 4.2.5), ohne Prüfsumme.
+    const data = (value: Asn1) => sequence(objectId(DATA), explicit(octets(toDer(value))));
+    const file = forge.asn1.fromDer(toBinary(exported(password, [...DES, "-nomac"])));
+    const contents = forge.asn1.fromDer(content(child(child(child(file, 1), 1), 0)));
+    const secret = sequence(objectId(SECRET_BAG), explicit(octets("geheim")));
+    const changed = sequence(child(file, 0), data(sequence(...children(contents), data(sequence(secret)))));
+    expect(await readIdentity(fromBinary(toDer(changed)), password)).toMatchObject({
+      ok: false,
+      code: "certificate_unreadable",
+      detail: "Unsupported PKCS#12 SafeBag type.",
+    });
+  },
+);
