@@ -16,8 +16,11 @@ export const JOIN_WAIT_MS = 20_000;
 
 type Editor = { connectionId: string; id: string; view: boolean };
 
-/** Ein Platz, der schon vergeben ist, und die URL, unter der die Engine ihre eigene Kopie öffnet. */
-export type Waiting<P extends Editor> = { participant: P; url: string | null };
+/**
+ * Ein Platz, der schon vergeben ist, dazu die URL, unter der die Engine ihre eigene Kopie öffnet, und ihr
+ * Editor (locks.ts EDITOR_TYPE).
+ */
+export type Waiting<P extends Editor> = { participant: P; url: string | null; editorType: number };
 
 type Joinable = { participants: readonly Editor[]; waitingFor: string | null };
 

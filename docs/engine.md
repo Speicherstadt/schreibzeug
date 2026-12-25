@@ -214,6 +214,7 @@ letter as “<Name> – Mail merge.docx” (`apps/web/src/editor/use-mail-merge.
 `test-files/empfaenger.xlsx`, adds a field, pages through the preview and reads the
 saved letters; a second test takes a Windows-1252 CSV from the computer and checks the warning for
 fields the spreadsheet lacks.
+Two more let a spreadsheet fail to load and check that the dialog says why and takes another try.
 
 ## Other formats { #other-formats }
 
@@ -263,12 +264,40 @@ The interface never calls the engine. `editor-core` translates engine events int
 | mark as saved | `SetUnchangedDocument()` | `asc_onDocumentModifiedChanged` |
 | – | – | `asc_onCountPages` |
 | – | – | `asc_onStartAction` / `asc_onEndAction` with `c_oAscAsyncAction.Disconnect`: `document.connected` |
+| – | – | `asc_onError` with `EditingError` (-25): `document.failed` ([below](#when-the-engine-fails)) |
+
+## When the engine fails { #when-the-engine-fails }
+
+The engine listens for errors in its frame that nobody caught (`common/apiBase.js`,
+`window.onerror` and `onunhandledrejection`). After the first one in an open document it reports
+`asc_onError` with `EditingError`, leaves the shared session and stays in view mode for good. While
+the document is still opening it reports the critical `ConvertationOpenError` instead, and the file
+does not open. After `EditingError` it does not start its
+`Disconnect` action, so `document.connected` stays true. Other errors that are not critical do not
+set this state; that the relay sends an engine away for good is a case of its own
+([Collaboration](collaboration.md#messages)).
+
+`document.failed` is then true until the file is opened again, and the editor becomes view-only:
+
+- It stores no version any more, on its own, with “Save” or Ctrl+S, for an assistant, or after text
+  recognition or a digital signature in a PDF. The copy lacks what others typed since, and as the
+  newest version it would take that away from them ([Collaboration](collaboration.md#when-an-engine-fails)).
+- A notice (`apps/web/src/editor/engine-failed-notice.tsx`) takes the toolbar's place, for people who
+  only view the file too. “Reload” opens the file again without loading the page; “Download copy”
+  gives what this editor holds, with what was still being typed into a cell or a field of a PDF: the
+  engine tells the error just before it goes to view mode, and `editor-core` ends that input then
+  (`src/engine-errors.ts`). Later the engine would drop it. Input the engine refuses, such as an
+  unfinished formula, is not in the copy. web-apps advises downloading a copy too, and locks editing
+  (`documenteditor/main` `Main.js`, `EditingError`).
+- The warning before closing the tab stays while something is not saved.
+- The sheet tabs still switch between the sheets; adding, renaming and deleting them is off.
 
 ## Builder scripts { #builder-scripts }
 
 `OpenedDocument.runBuilder` runs a script against the engine's Builder API (`word/apiBuilder.js`,
 `cell/apiBuilder.js`, `slide/apiBuilder.js`), via `callCommand` (`common/apiBase.js`), the way plugins
-do it: one action in the history, recalculated once at the end, with the lock check for editing together.
+do it: one action in the history, recalculated once at the end, in a text document with the lock check for
+editing together.
 The MCP server's jobs for an open document use this (`src/agent.ts`, see [the MCP server](mcp.md#editing-in-the-open-tab)).
 The script is evaluated as it is; so it is wrapped in a function to return a value,
 and only plain data comes back (`Asc.checkReturnCommand`).
@@ -282,11 +311,19 @@ in milliseconds and writes both.
 
 | Command | Call in the engine | Event back |
 |---|---|---|
-| add (to the selection) | `asc_addComment(data)` | `asc_onAddComment(id, data)` |
+| add (to the selection) | `asc_addComment(data)`, then the selection is ended (below) | `asc_onAddComment(id, data)` |
 | reply, resolve | `asc_changeComment(id, data)` with the whole comment and all replies | `asc_onChangeCommentData` |
 | delete | `asc_removeComment(id)` | `asc_onRemoveComment` |
 | go to | `asc_selectComment(id)` | – |
 | – | `asc_showComments(false)` on content ready marks commented text | `asc_onShowComment(ids)`, `asc_onHideComment` |
+
+The engine leaves the commented text selected; in a text document without a selection it selects the word at
+the cursor itself (`word/Editor/Document.js` `AddComment`). Typing on would replace it, in a text document
+together with the comment. So where text is selected, `MoveCursorRight(false, false)` ends the selection: of
+the logic document in a text document, of the text being edited in a presentation, whose logic document would
+lead from a table's fully selected cell into the next one. With several cells selected on a slide there is no
+such text, so it is the table's own, which goes to the end of the last one. `asc_RemoveSelection()` would leave
+a text box.
 
 `asc_onChangeCommentData` only updates a comment that is in the list. A PDF needs a closer look
 (`src/pdf-comments.ts`): when a note is undone, the engine reports it as removed
@@ -297,6 +334,11 @@ comment on a text box from an appended PDF reaches the others, and comes back wi
 
 On opening, the engine reports every comment in the file with `asc_onAddComment`; a comment carries
 the name of the account that wrote it.
+
+For an open note of a PDF the engine reports `undefined` instead of `false` as "resolved"
+(`pdf/src/annotations/text.js` `GetAscCommentData`), and `undefined` reaches the others as true
+(`common/Drawings/Metafile.js` `WriteBool`): a reply, or undoing a change to the note, could mark it as
+resolved for them. So `src/pdf-notes.ts` makes the engine report `false`.
 
 The presentation engine speaks the same calls and events (`slide/api.js`, `asc_CCommentDataSlide`,
 exported as `Asc.asc_CCommentData`); a new comment belongs to the current slide, and
@@ -486,9 +528,8 @@ text, a new link goes in with `add_Hyperlink`; otherwise the cursor is in a link
 `Asc.CHyperlinkProperty` from `getSelectedElements()` is changed or removed with `change_Hyperlink` and
 `remove_Hyperlink` (`src/links.ts`). An address without a scheme gets `http://` (an
 email address `mailto:`), and unchanged text is passed as null so that the linked text
-keeps its formatting. Ctrl+K reaches the app as `asc_onDialogAddHyperlink`; the engine's shortcut table
-is empty until it is reset to the defaults (`asc_resetAllShortcutTypes`, as web-apps'
-`Shortcuts.js` does), which the text editor does once as soon as the document is shown.
+keeps its formatting. Ctrl+K reaches the app as `asc_onDialogAddHyperlink`
+([Keyboard shortcuts](#keyboard-shortcuts)).
 Ctrl+click on a link sends `asc_onHyperlinkClick`; the app opens http, https and mailto addresses
 in a new tab.
 
@@ -631,7 +672,7 @@ two ways (`apps/web/src/editor/print-pages.ts`):
 
 Ctrl+P is another key the engine leaves to its interface; it goes to the same place as
 Ctrl+F (`onShortcut`), as does Ctrl+S, which saves through the app (the engine's own `asc_Save` would
-talk to the Document Server). The document's images go along as `media/`, as described below.
+talk to the Document Server) and does nothing in a file that is view-only or whose engine failed. The document's images go along as `media/`, as described below.
 
 ## Images { #images }
 
@@ -659,7 +700,8 @@ The engine receives keys through a hidden text field in its frame (`common/text_
 from the app: if a toolbar button had the focus, typing went nowhere. `editor-core`
 listens for `pointerdown` in the frame and, if nothing in the frame holds the keys, focuses the engine's
 input (`api.getFocusElement()`, `common/apiBase.js`); the engine's own `focus` handler then turns
-its key events back on (`keepFocusOnClick` in `src/frame.ts`). It checks once more when the
+its key events back on (`keepFocusOnClick` in `src/frame.ts`; a running [slide show](#slide-show) is the
+exception). It checks once more when the
 main button is released: a click into the presentation's notes leaves the focus on the page's body
 afterwards. A right-click is left alone there, because then the app's context menu has the focus.
 On release it only does so while the frame still has the focus: the filter button in a table's
@@ -678,31 +720,58 @@ engine; a `focus` on an element still does.
 The way back out is F6: in the document, Tab belongs to the engine (a tab, the next cell, the
 next form field), and Escape and Shift+Tab stay there too. `shortcutOf` (`src/view.ts`)
 intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web app switches to the menu bar,
-to the toolbar or back into the document (`focus()`, again the engine's input;
-`src/editor/regions.ts`).
+to the toolbar or back into the document (`focus()`, again the engine's input, or the formula bar while a
+cell is typed there: `typingIn` in `src/cell.ts`; `src/editor/regions.ts`).
 
-When the search bar, a dialog, a menu or a toolbar's panel closes, the focus goes back to where it was:
-to the element in the frame
-that had it (the engine's input, or the sheet's name box, where a reference would otherwise overwrite
-the selected cell), to a button used with the keyboard, otherwise into the document through the same
-`focus()`. A button clicked with the mouse
-(not `:focus-visible`) does not get it back: the space bar would press it again instead of typing.
-web-apps, too, returns to the document after a dialog (`documenteditor/main` `Main.js`, `onEditComplete`).
-The browser does none of this for a `<dialog>` opened from the frame, and a menu entry is gone by then.
-`useReturnFocus` (`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is
-open; the editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document
-while the search bar was open also ends up there.
+When the search bar, a dialog, a menu, a toolbar's panel, the field for a new comment or the comments
+close, the focus goes back to where it was: to the element in the frame that had it (the engine's input,
+or the sheet's name box, where a reference would otherwise overwrite the selected cell), to a button used
+with the keyboard, otherwise into the document through the same `focus()`. A button clicked with the mouse
+does not get it back: the space bar would press it again instead of typing. web-apps, too, returns to the
+document after a dialog (`documenteditor/main` `Main.js`, `onEditComplete`). The browser does none of this
+for a `<dialog>` opened from the frame, and a menu entry is gone by then. `useReturnFocus`
+(`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is open; the
+editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document while the
+search bar was open also ends up there.
 
-Most of a toolbar's buttons and its lists open nothing, so `useToolbarFocus` (same file, on the editor's
-header) gives the focus to the document after a click with the mouse; one that opens a dialog or the
-comments leaves the focus there. Without that the space bar would switch “Bold” off again and letters
-would pick another font in the list. A list left without a choice, or with the same one, keeps the focus,
-because the browser does not tell the page that it closed.
+An entry chosen in the menu bar leads into the document with the keyboard as well, also after a dialog it
+opened: on the menu's title the next space bar would open the menu again, and the one after that would pick
+its first entry. Only Escape goes back to the title, and a choice while no document is open or on a touch
+screen.
+
+Most buttons and lists around the document open nothing, so `useClickFocus` (same file, on the editor's
+header with its toolbar, on the sheet tabs, the comments and the mail merge bar) gives the focus
+to the document after a click with the mouse; one that opens a dialog or the field for a comment leaves
+the focus there. Without that a new sheet would get another one with every space, and letters would pick
+another font in the list. A list left without a choice, or with the same one, keeps the focus, because
+the browser does not tell the page that it closed.
 
 The document does not get the focus while another dialog is still open over it (the engine takes keys
 behind a modal dialog, too), and in Kontext's frame nothing does while the person is on Kontext's page. On a
 touch screen (`pointer: coarse`) it only gets the focus after Escape, which takes a real keyboard; otherwise
 the on-screen keyboard would open. A tapped button keeps the focus there.
+
+## Keyboard shortcuts { #keyboard-shortcuts }
+
+The engine looks up every key press in a table that is empty until its interface fills it. `document.ts`
+does so in every editor as soon as the document is shown, with the defaults (`asc_resetAllShortcutTypes`, as
+web-apps' `Shortcuts.js` does); only the actions in `c_oAscUnlockedShortcutActionTypes` get a key
+(`word/Editor/Shortcuts.js`, which PDFs share, `slide/Editor/Shortcuts.js`, `cell/model/Shortcuts.js`).
+Ctrl+F, Ctrl+H, Ctrl+P, Ctrl+S and F6 don't get there: the app takes them first (`shortcutOf`), by the
+letter, so not on a keyboard set to another script, such as Cyrillic.
+
+`src/shortcuts.ts` takes some out again or lets them rest, because the engine runs them where they are not
+allowed or where it fails on them:
+
+- **PDF:** Alt+= would put a formula on the page, whose content is to stay as it is. In a form field the
+  engine throws an error on bold, alignment, indents and the like and disconnects. So indents, which
+  otherwise exist only in the page's content, are gone, and the others do nothing while a form field is
+  selected; they still format the text of a text box.
+- **Presentation, only viewed:** Ctrl+Alt+E (€) and Ctrl+E (centered).
+- **Spreadsheet, only viewed:** F9 and Shift+F9 (recalculate).
+
+“Only viewed” is what the engine says at each key press (`canEdit`): after an error of its own it
+disconnects and only shows the document, also to someone who may edit it.
 
 ## Screen reader { #screen-reader }
 
@@ -960,9 +1029,20 @@ focus to the frame's window and takes it from any element there. The app puts th
 full screen and starts the presentation as soon as it has the size of the screen
 (`StartDemonstrationFromBeginning`, `StartDemonstrationFromCurrentSlide`). Leaving full screen
 ends the presentation (`EndDemonstration`), and the end of the presentation (`asc_onEndDemonstration`)
-leaves full screen. A start while a presentation runs or is starting starts nothing
-(`apps/web/src/editor/use-slide-show.ts`), because the engine listens for its keys once more with every
-start; a running presentation gets the focus back. If you may only view, you can present too.
+leaves full screen. If you may only view, you can present too.
+
+- **Starting twice:** A start while a presentation runs or is starting starts nothing
+  (`apps/web/src/editor/use-slide-show.ts`), because the engine listens for its keys once more with every
+  start; a running presentation gets the focus back.
+- **Held keys:** A key still held from “Present”, such as Enter, does nothing until it is released or another
+  key is pressed, or its repeats would run through the slides. The same goes for the key
+  that ends the show: Enter would add slides in the thumbnails (`slide/Drawing/DrawingDocument.js`), the
+  space bar would type into the text.
+- **No slides:** “Present” is disabled; the engine would return without reporting an end.
+- **Tap or click on a slide:** The frame's window gets the focus, not the engine's input, which would open the
+  keyboard on a touch screen (`src/frame.ts`). On a phone the tap is left to the engine, which moves no focus.
+- **After the end:** The document has the focus again, unless it has moved outside the frame meanwhile, and
+  except on a touch screen.
 
 ## PDFs { #pdfs }
 
@@ -990,6 +1070,14 @@ saved:
   `_downloadAs`), done in the browser. `createConverter().applyPdfChanges(original, changes,
   media)` requests it.
 
+After a long press that moves a little, on a phone or a tablet, the engine asks for the bounds of the
+selection to place a menu (`common/Scrolls/mobileTouchManagerBase.js` `GetContextMenuPosition`). It
+computes them from each selected object's matrix (`common/Drawings/CommonController.js`
+`getSelectedObjectsBounds`). Form fields (selected while they are open), notes, markers and redactions
+have none, and the uncaught error left the PDF view-only (`common/apiBase.js`
+`sendUnhandledError`). So `src/pdf-selection.ts` answers “none” for them, and the engine keeps the
+position it had before: in an open field, the cursor's.
+
 `e2e/pdf-engine.spec.ts` checks this contract below the app: it opens `test-files/formular.pdf` in
 the host page, rotates a page, removes one, fills in a field, saves via the worker, opens the
 result again and reads the file back with pdf-lib.
@@ -1009,5 +1097,5 @@ E2E specs run the real engine in Chromium:
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
-| `e2e/presentation.spec.ts` | the presentation editor and the slide show |
+| `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |

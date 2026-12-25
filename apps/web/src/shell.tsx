@@ -1,5 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import {
   Clock,
   EllipsisVertical,
@@ -11,8 +10,9 @@ import {
   Users,
 } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { useAccount, useUser } from "./account/context";
+import { useUser } from "./account/context";
 import { initialsOf } from "./account/initials";
+import { useSignOut } from "./account/use-sign-out";
 import { rootLabel, useFiles } from "./api/context";
 import { DemoNotice } from "./demo/demo-notice";
 import { inDesktopApp, runDesktopCommand } from "./desktop";
@@ -90,18 +90,6 @@ const Identity = ({ local }: { local: boolean }) => {
       </span>
     </span>
   );
-};
-
-/** Ends the session, drops what the last person had loaded and goes to the sign-in page. */
-const useSignOut = () => {
-  const account = useAccount();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  return async () => {
-    await account.signOut();
-    queryClient.clear();
-    await navigate({ to: "/login" });
-  };
 };
 
 /** Who is signed in, and the way out; on this computer there is nobody to sign out. */
@@ -253,7 +241,10 @@ export const Shell = () => {
           {!embedded && <AccountBox />}
         </div>
       </aside>
-      <main className="min-h-0 min-w-0 flex-1 overflow-auto">
+      {/* Der Platz, nach dem sich die Dateilisten richten (files/node-table-head.tsx). Hier, wo gescrollt wird, nicht um
+          die Liste: Vor Safari 18.4 grenzt `@container` auch das Layout ein, und die Menüs der Zeilen lägen unter der
+          Fehlermeldung und ließen sich nicht zu Ende scrollen. */}
+      <main className="@container min-h-0 min-w-0 flex-1 overflow-auto">
         <div className="mx-auto flex min-h-full max-w-5xl flex-col gap-4 p-4 md:p-8">
           {/* The local server has no search (apps/local); there the field is left out. */}
           {!local && <SearchField />}

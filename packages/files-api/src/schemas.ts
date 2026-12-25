@@ -205,11 +205,12 @@ export const folderListingSchema = z.object({
 
 /**
  * Wer eine Version gespeichert hat. `name` nur, wem das Konto auch sonst sichtbar ist (die Person
- * selbst, und solange das Konto die Datei öffnen darf); `token`: mit einem persönlichen
- * Zugangsschlüssel gespeichert, etwa von einem MCP-Client.
+ * selbst, und solange das Konto die Datei öffnen darf); `deleted`: das Konto gibt es nicht mehr;
+ * `token`: mit einem persönlichen Zugangsschlüssel gespeichert, etwa von einem MCP-Client.
  */
 export const versionAuthorSchema = z.object({
   name: z.string().optional(),
+  deleted: z.literal(true).optional(),
   token: z.boolean(),
 });
 
@@ -221,7 +222,7 @@ export const versionSchema = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   /** Chosen to keep: thinning out the older versions never drops it. */
   kept: z.boolean(),
-  /** Fehlt bei Versionen von vor Migration 0008 und wenn das Konto gelöscht ist. */
+  /** Fehlt bei Versionen von vor Migration 0008. */
   author: versionAuthorSchema.optional(),
   createdAt: z.iso.datetime({ offset: true }),
 });

@@ -56,7 +56,7 @@ export type Session = {
   key: string;
   changes: StoredChange[];
   locks: Locks;
-  /** Which editor the session's document is in (locks.ts EDITOR_TYPE), from the first `auth`. */
+  /** Which editor the session's document is in (locks.ts EDITOR_TYPE), from the `auth` of its editors. */
   editorType: number;
   participants: Participant[];
   /** Wer dazukommt, bevor der einzige Bearbeiter umgestellt hat (joining.ts), und auf wen er wartet. */
@@ -73,6 +73,11 @@ export type Session = {
    * back with it after a lost connection): a restore with another one belongs to an ended session.
    */
   issued: Issued[];
+  /**
+   * Nach einem Neustart, wenn eine Version das Protokoll ganz hielt: die Kennungen von vorher. Eine
+   * Kopie, deren Editor seither nicht wieder beigetreten ist, gilt als alt (restart.ts `isOld`).
+   */
+  before?: ReadonlySet<string>;
 };
 
 export type Recipient = { to: "self" } | { to: "others" } | { to: "all" } | { to: "one"; id: string };
@@ -173,6 +178,17 @@ const readUser = (data: Incoming): { idOriginal: string; username: string } => {
 
 const isViewer = (data: Incoming): boolean => data.mode === "view";
 
+const editorTypeOf = (session: Session, data: Incoming): number =>
+  typeof data.editorType === "number" ? data.editorType : session.editorType;
+
+/**
+ * The editor type that decides about locks. DocsCoServer keeps it per connection; one file is always
+ * in one editor. A viewer's does not count: naming another editor, it would loosen the locks of
+ * those who edit.
+ */
+const lockingTypeOf = (session: Session, data: Incoming): number =>
+  isViewer(data) ? session.editorType : editorTypeOf(session, data);
+
 /** DocsCoServer's code for a session that cannot be restored (Common/sources/constants.js RESTORE_CODE). */
 export const RESTORE_CODE = 4004;
 
@@ -181,7 +197,8 @@ export const RESTORE_CODE = 4004;
  * session gave out that id: a session that started over (the server restarted, say) has none of
  * the changes the client's copy holds, and anyone joining it would open a different document.
  * And it works only if nobody else changed the document meanwhile: the last change by someone else must be the one the
- * client last saw (`lastOtherSaveTime`, compared in whole seconds like DocsCoServer), and the
+ * client last saw (`lastOtherSaveTime`, exactly the time this relay sent: DocsCoServer compares whole seconds and
+ * so lets in a copy that lacks a change of the same second), and the
  * blocks it held may be taken again. Then it keeps its user id and its locks; otherwise it gets an
  * error and has to open the document again (DocsCoServer.js auth, "Restore error. …").
  */
@@ -203,7 +220,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   const seen = typeof data.lastOtherSaveTime === "number" ? data.lastOtherSaveTime : 0;
   const owed = session.overdue.find((late) => late.connectionId === issued.sessionId);
   const behind = owed !== undefined && knownLength(session.changes, owed, id) < session.changes.length;
-  if (behind || (lastOther && Math.trunc((seen - lastOther.time) / 1000) !== 0)) {
+  if (behind || (lastOther && seen !== lastOther.time)) {
     return {
       session,
       out: [self({ type: "error", description: "Restore error. Document modified.", code: RESTORE_CODE })],
@@ -221,7 +238,8 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   // bIsRestore): someone else's lock stays theirs, and a refused one ends the restore. A viewer
   // takes no locks, so its blocks are ignored (DocsCoServer checks them only if !conn.user.view).
   const blocks = Array.isArray(data.block) && !isViewer(data) ? data.block : [];
-  const locks = blocks.length ? tryLocks(session.locks, blocks, id, now, session.editorType) : session.locks;
+  const editorType = lockingTypeOf(session, data);
+  const locks = blocks.length ? tryLocks(session.locks, blocks, id, now, editorType) : session.locks;
   if (!locks) {
     return {
       session,
@@ -236,6 +254,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
     ...session,
     issued: issue(session, { sessionId: connectionId, account: idOriginal, indexUser }),
     locks,
+    editorType,
     participants: [...session.participants.filter((p) => p.id !== id), participant],
     waitingFor: awaited ? connectionId : waitingFor,
     overdue: [
@@ -254,7 +273,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
         result: 1,
         sessionId: connectionId,
         participants: known,
-        locks: locksForAuth(next.locks, next.editorType),
+        locks: locksForAuth(next.locks, editorTypeOf(session, data)),
         indexUser,
         licenseType: 3,
         ...BUILD,
@@ -286,20 +305,19 @@ export const authenticate = (session: Session, connectionId: string, data: Incom
   };
   const openCmd = data.openCmd as { url?: unknown } | undefined;
   const url = typeof openCmd?.url === "string" ? openCmd.url : null;
+  const entry = { participant, url, editorType: editorTypeOf(session, data) };
   const next: Session = {
     ...session,
     nextIndexUser: indexUser + 1,
-    // DocsCoServer keeps the editor type per connection; one file is always in one editor.
-    editorType: typeof data.editorType === "number" ? data.editorType : session.editorType,
+    editorType: lockingTypeOf(session, data),
   };
   const waitingFor = waitsFor(session, participant);
   if (waitingFor === null) {
-    const entry = { participant, url };
     const seated = seat(next, [entry]);
     const out = catchUp(seated, entry, now).map(self);
     return { session: seated, out: [...out, others(connectState(seated, now)), self(savedMessage(seated))] };
   }
-  const waiting = { ...next, waitingFor, waiting: [...next.waiting, { participant, url }] };
+  const waiting = { ...next, waitingFor, waiting: [...next.waiting, entry] };
   // Nur der erste Wartende sagt `waitAuth: true`: Ein zweites beantwortet die Engine sofort und ohne
   // `deleteIndex`, auch wenn ihre erste Antwort noch aussteht (docscoapi.js _onStartCoAuthoring).
   const first = session.waitingFor === null;
@@ -329,7 +347,11 @@ const seat = (session: Session, entries: readonly Waiting<Participant>[]): Sessi
  * (`authChanges`), the session (`auth`), and the file to open (`documentOpen`), whose URL is the one
  * the client put in its own open command, so each client opens the base version it converted itself.
  */
-const catchUp = (session: Session, { participant, url }: Waiting<Participant>, now: number): Message[] => [
+const catchUp = (
+  session: Session,
+  { participant, url, editorType }: Waiting<Participant>,
+  now: number,
+): Message[] => [
   { type: "authChanges", changes: session.changes },
   {
     type: "auth",
@@ -337,7 +359,7 @@ const catchUp = (session: Session, { participant, url }: Waiting<Participant>, n
     sessionId: participant.connectionId,
     sessionTimeConnect: now,
     participants: session.participants,
-    locks: locksForAuth(session.locks, session.editorType),
+    locks: locksForAuth(session.locks, editorType),
     indexUser: participant.indexUser,
     licenseType: 3,
     ...BUILD,
@@ -653,10 +675,14 @@ const answer = (session: Session, connectionId: string, data: Incoming, now: num
       return { session, out: [self(SAVE_UNLOCKED)] };
     case "rpc":
       return answerRpc(session, data);
+    case "close":
+      // The engine is done for good and leaves its socket open (docscoapi.js `disconnect`): it takes no
+      // further part (DocsCoServer closeDocument).
+      return disconnect(session, connectionId, now);
     case "getMessages":
       return { session, out: [self({ type: "message" })] };
     default:
-      // authChangesAck, clientLog, extendSession, close …: nothing to answer.
+      // authChangesAck, clientLog, extendSession …: nothing to answer.
       return { session, out: [] };
   }
 };

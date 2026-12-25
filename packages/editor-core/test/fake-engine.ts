@@ -244,6 +244,9 @@ export const createFakeEngine = (): FakeEngine => {
         AddShapeOnCurrentPage: record(calls, "AddShapeOnCurrentPage"),
         asc_AddPageCount: record(calls, "asc_AddPageCount"),
         asc_resetAllShortcutTypes: record(calls, "asc_resetAllShortcutTypes"),
+        asc_removeShortcuts: record(calls, "asc_removeShortcuts"),
+        getShortcut: () => 0,
+        canEdit: () => true,
         SetMarkerFormat: record(calls, "SetMarkerFormat"),
         SetPaintFormat: record(calls, "SetPaintFormat"),
         get_TextProps: () => ({ get_TextPr: () => ({ get_HighLight: () => ({ r: 255, g: 255, b: 0 }) }) }),
@@ -267,8 +270,10 @@ export const createFakeEngine = (): FakeEngine => {
           return true;
         },
         asc_endFindText: record(calls, "asc_endFindText"),
+        asc_GetErrorForReplaceString: () => null,
+        isLongAction: () => false,
         // common/docscoapi.js getParticipantName, from the relay's participant list.
-        CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : "") },
+        CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
         WordControl: {
           m_oDrawingDocument: {
             ToRendererPart: (noBase64, isPrint) => {
@@ -279,7 +284,13 @@ export const createFakeEngine = (): FakeEngine => {
           m_oLogicDocument: {
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
+            SearchEngine: { Replace: () => true },
+            CollaborativeEditing: { Get_GlobalLock: () => false },
+            History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
+            // Like word/Editor/Document.js: a comment leaves its text selected.
+            IsTextSelectionUse: () => true,
+            MoveCursorRight: record(calls, "MoveCursorRight"),
           },
           IsReaderMode: () => false,
           ReaderFontSizes: [12, 14, 16, 18, 22, 28, 36, 48, 72],

@@ -1,6 +1,6 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
-import { type CommentCommands, createCommentCommands } from "./comments";
+import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
   type CursorLabelListener,
   cursorLabelSource,
@@ -24,7 +24,7 @@ import { readListKind } from "./lists";
 import { createMarkingCommands, type MarkingCommands, readHighlight } from "./marking";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
 import { createReviewCommands, type ReviewCommands, readRevision, trackingOf } from "./review";
-import { createSearchCommands, type SearchCommands } from "./search";
+import type { SearchCommands } from "./search";
 import {
   connectSpelling,
   limitSpellLanguages,
@@ -32,12 +32,14 @@ import {
   useDedicatedSpellWorker,
 } from "./spelling";
 import {
+  type Comment,
   type EditorEvent,
   type EditorState,
   initialEditorState,
   reduceEditorState,
   type WordEvent,
 } from "./state";
+import { createTextSearchCommands } from "./text-search";
 import {
   type ContextMenuListener,
   contextMenuSource,
@@ -115,6 +117,30 @@ export const spellingFor = (
   dispatch({ type: "spellCheck", value: options.spellCheck !== false && options.mode !== "view" });
   return connectSpelling(api, onFocusObject, win.Asc.c_oAscTypeSelectElement.SpellCheck, dispatch);
 };
+
+/**
+ * Kommentare wie überall, nur setzt ein neuer den Cursor ans Ende der kommentierten Stelle: Die Engine
+ * lässt sie markiert und markiert ohne Auswahl selbst das Wort am Cursor (word/Editor/Document.js
+ * AddComment → SelectCurrentWord). Wer weitertippt, ersetzte sie samt Kommentar (#306).
+ * api.asc_RemoveSelection verließe dabei ein Textfeld (word/Editor/DrawingsController.js).
+ */
+const createWordComments = (
+  win: WordWindow,
+  api: WordEngineApi,
+  getComments: () => Comment[],
+  user: CommentAuthor,
+): CommentCommands =>
+  createCommentCommands(
+    api,
+    getComments,
+    user,
+    () => new win.Asc.asc_CCommentDataWord(null),
+    Date.now,
+    () => {
+      const document = api.WordControl.m_oLogicDocument;
+      if (document.IsTextSelectionUse()) document.MoveCursorRight(false, false);
+    },
+  );
 
 /** The text editor (word/api.js) on top of the shared opening flow (document.ts). */
 const wordBinding: EditorBinding<
@@ -225,7 +251,7 @@ const wordBinding: EditorBinding<
         width: win.innerWidth,
         pixelRatio: win.devicePixelRatio,
       })),
-      search: createSearchCommands(
+      search: createTextSearchCommands(
         api,
         () => new win.AscCommon.CSearchSettings(),
         () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),
@@ -260,22 +286,13 @@ const wordBinding: EditorBinding<
         createTextCommands(api, store.get, win.AscCommon, createEngineColor(win.Asc.asc_CColor)),
         refreshList,
       ),
-      comments: createCommentCommands(
-        api,
-        () => store.get().comments,
-        options.user,
-        () => new win.Asc.asc_CCommentDataWord(null),
-      ),
+      comments: createWordComments(win, api, () => store.get().comments, options.user),
     };
   },
   contentReady: (api, win, { shared, spellCheck }) => {
     // Spell checking in the engine's own worker with the dictionaries we ship (spelling.ts); web-apps
     // switches it here too (documenteditor/mobile Main.jsx).
     api.asc_setSpellCheck(spellCheck);
-    // The engine's shortcut table stays empty unless the UI fills it, so Strg+K did nothing; web-apps
-    // resets it to the defaults once the editor runs (common/main/lib/controller/Shortcuts.js →
-    // common/apiBase.js asc_resetAllShortcutTypes, word/Editor/Shortcuts.js c_oAscDefaultShortcuts).
-    api.asc_resetAllShortcutTypes();
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
     api.asc_showComments(false);

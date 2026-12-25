@@ -878,4 +878,57 @@ describe("collaboration hub", () => {
     expect(back.messages.map((m) => m.type)).toContain("auth");
     expect(hub.session(FILE)?.locks).toEqual({});
   });
+
+  it("keeps the locks of a spreadsheet strict, whatever editor a viewer names", async () => {
+    const { hub, join } = setup(["anna", "cleo"], ["ben"]);
+    const cells = (guid: string) => ({
+      guid,
+      sheetId: "1",
+      type: 1,
+      subType: null,
+      rangeOrObjectId: { c1: 0, r1: 0, c2: 3, r2: 3 },
+    });
+    const a = await join(ANNA);
+    hub.message(a.id, auth("anna", { editorType: 1 }));
+    hub.message(a.id, { type: "getLock", block: [cells("ga")] });
+    const b = await join(BEN);
+    const c = await join({ id: "cleo", name: "Cleo" });
+    hub.message(c.id, auth("cleo", { editorType: 1 }));
+    hub.message(b.id, auth("ben", { editorType: 0, mode: "edit" })); // 0: text, which grants every lock
+    // The rule decides once a block asked for is held already (DocsCoServer getLock).
+    hub.message(c.id, { type: "getLock", block: [cells("gc"), cells("ga")] });
+    expect(Object.keys(hub.session(FILE)?.locks ?? {})).toEqual(["ga"]);
+  });
+
+  it("keeps the editor type of a session when a viewer comes back naming another", async () => {
+    const { hub, join } = setup(["anna"], ["ben"]);
+    const a = await join(ANNA);
+    hub.message(a.id, auth("anna", { editorType: 1 }));
+    const b = await join(BEN);
+    hub.message(b.id, auth("ben", { editorType: 1 }));
+    hub.close(b.id);
+    const back = await join(BEN);
+    hub.message(back.id, auth("ben", { editorType: 0, sessionId: b.id, user: { indexUser: 2 } }));
+    expect(back.messages.map((m) => m.type)).toContain("auth");
+    expect(hub.session(FILE)?.editorType).toBe(1);
+  });
+
+  it("answers a viewer who comes first in the form of the editor it opened", async () => {
+    const { hub, join } = setup(["anna"], ["ben"]);
+    const b = await join(BEN);
+    hub.message(b.id, auth("ben", { editorType: 1 }));
+    expect(b.messages.find((m) => m.type === "auth")?.locks).toEqual([]);
+  });
+
+  it("keeps the locks of a spreadsheet strict after an editor comes back into a new session", async () => {
+    const { hub, join } = setup();
+    const a = await join(ANNA);
+    hub.message(a.id, auth("anna", { editorType: 1 }));
+    hub.close(a.id); // nothing unsaved: the session ends, its ids live on for a restore
+    const back = await join(ANNA);
+    hub.message(back.id, auth("anna", { editorType: 1, sessionId: a.id, user: { indexUser: 1 } }));
+    const answer = back.messages.find((m) => m.type === "auth");
+    expect(answer?.locks).toEqual([]);
+    expect(hub.session(FILE)?.editorType).toBe(1);
+  });
 });
