@@ -67,6 +67,9 @@ asks:
 
 - **Load new version** discards this text and opens the latest version;
 - **Save as copy** keeps this text as “… (Kopie).md” (in English “… (Copy).md”) next to it and opens that.
+  Whoever closes the question and types on before the copy is saved stays with their text, and a note says
+  that the copy lacks what came after; whoever has left the file is not taken to the copy
+  (`apps/web/src/editor/use-text-copy.ts`).
 
 So two windows on one note never overwrite each other unnoticed. Real-time editing of
 text files by several people, with the others' cursors, would need a relay of its own (Yjs over a

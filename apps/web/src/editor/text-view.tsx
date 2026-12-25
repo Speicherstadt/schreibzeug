@@ -1,3 +1,4 @@
+import type { FileNode } from "@schreibzeug/files-api";
 import {
   ENCODING_LABEL,
   LINE_ENDING_LABEL,
@@ -21,6 +22,7 @@ import type { FileActions } from "./file-menu";
 import { LinkDialog } from "./link-dialog";
 import type { DocumentStatus } from "./save-status";
 import { TEXT_SHORTCUTS, textMenus } from "./text-menus";
+import { useTextCopy } from "./use-text-copy";
 import { useTextEditor } from "./use-text-editor";
 import type { TextFile } from "./use-text-file";
 import { textBytes, useTextSave } from "./use-text-save";
@@ -38,8 +40,10 @@ export type TextViewProps = {
   onRename?: ((name: string) => Promise<unknown>) | undefined;
   /** Opens the newest version in place of this text. */
   onReload: () => void;
-  /** Keeps these bytes as a new file beside this one and opens it. */
-  onSaveCopy: (bytes: Uint8Array) => Promise<void>;
+  /** Keeps these bytes as a new file beside this one. */
+  onCreateCopy: (bytes: Uint8Array) => Promise<FileNode>;
+  /** Opens that file in place of this one. */
+  onOpenCopy: (fileId: string) => Promise<void>;
 };
 
 const MIME = { markdown: "text/markdown", plain: "text/plain" } as const;
@@ -103,7 +107,8 @@ export const TextView = ({
   fileActions,
   onRename,
   onReload,
-  onSaveCopy,
+  onCreateCopy,
+  onOpenCopy,
 }: TextViewProps) => {
   const container = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useViewMode(markdown);
@@ -134,6 +139,7 @@ export const TextView = ({
     if (!encoded.ok) notify(encoded.message);
     return encoded.ok ? encoded.bytes : null;
   };
+  const saveCopy = useTextCopy({ editor, bytesNow, create: onCreateCopy, open: onOpenCopy, notify });
   const download = () => {
     const bytes = bytesNow();
     if (bytes) downloadBytes(bytes, name, markdown ? MIME.markdown : MIME.plain);
@@ -187,10 +193,7 @@ export const TextView = ({
         open={saving.asking}
         onClose={saving.dismiss}
         onReload={onReload}
-        onSaveCopy={async () => {
-          const bytes = bytesNow();
-          if (bytes) await onSaveCopy(bytes);
-        }}
+        onSaveCopy={saveCopy}
       />
       <LinkDialog
         draft={

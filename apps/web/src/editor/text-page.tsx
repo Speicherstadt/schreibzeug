@@ -53,8 +53,8 @@ export const TextPage = ({
     [commands, fileId, queryClient],
   );
 
-  /** "Notiz (Kopie).md", or the next name that is free, opened in place of this file. */
-  const saveCopy = async (bytes: Uint8Array) => {
+  /** "Notiz (Kopie).md", or the next name that is free. */
+  const createCopy = async (bytes: Uint8Array) => {
     const type = kindOf(node) === "md" ? "text/markdown" : "text/plain";
     for (let attempt = 1; attempt <= MAX_COPY_ATTEMPTS; attempt++) {
       const created = await page
@@ -63,7 +63,7 @@ export const TextPage = ({
           if (isApiFailure(error) && error.error.kind === "name_taken") return null;
           throw error;
         });
-      if (created) return void (await navigate({ to: "/edit/$fileId", params: { fileId: created.id } }));
+      if (created) return created;
     }
     throw new Error(m.text_page_no_copy_name());
   };
@@ -84,7 +84,8 @@ export const TextPage = ({
         fileActions={version === undefined ? page.actions : withoutCopy(page.actions)}
         onRename={page.onRename}
         onReload={reload}
-        onSaveCopy={saveCopy}
+        onCreateCopy={createCopy}
+        onOpenCopy={(id) => navigate({ to: "/edit/$fileId", params: { fileId: id } })}
       />
     );
   };
