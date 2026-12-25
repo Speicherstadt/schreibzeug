@@ -133,3 +133,11 @@ export const joinInDocumentHistory = (
   api._unlockDocument = (isWaiting) =>
     inDocumentHistory(win, api.getPDFDoc(), () => unlock.call(api, isWaiting));
 };
+
+/** Alles hier, in der Reihenfolge, in der es sich um die Engine legt. */
+export const keepPdfHistory = (win: PdfWindow, api: PdfEngineApi): void => {
+  undoBehindField(win, api.getPDFDoc());
+  recordOnlyOwnSteps(api.getPDFDoc());
+  forgetUndoneSteps(api.getPDFDoc());
+  joinInDocumentHistory(win, api);
+};
