@@ -20,7 +20,7 @@ import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { leaveThumbnails, listenForPdfKeys } from "./pdf-context-menu";
 import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
-import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
+import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { newNoteEntry, prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
@@ -374,6 +374,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     followClicks(api.getPDFDoc());
     guardCopy(win, api);
     keepPagesVisible(api.getDocumentRenderer());
+    keepWords(win, api);
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
     removeCommentsInFile(win, api);

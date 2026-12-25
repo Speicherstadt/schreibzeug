@@ -122,6 +122,8 @@ export interface PdfFile {
 
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
 export interface PdfHistory {
+  /** Der letzte Schritt, der noch gilt; -1 ohne einen. */
+  Index: number;
   Can_Undo(): boolean;
   Clear_Redo(): void;
   /** Dazwischen hält er nichts fest. */
@@ -159,8 +161,12 @@ export interface PdfDocument {
   /** Der Verlauf, den auch die anderen bekommen, und der des offenen Felds (pdf-history.ts). */
   History: PdfHistory;
   LocalHistory: PdfHistory;
+  /** Der von beiden, in den die Engine gerade schreibt. */
+  GetHistory(): PdfHistory;
   /** Schreibt wieder in den gemeinsamen Verlauf und leert den des Felds. */
   SetGlobalHistory(): void;
+  /** Schreibt in den Verlauf des offenen Felds. */
+  SetLocalHistory(): void;
   /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
   BlurActiveObject(): void;
   CollaborativeEditing: {
@@ -234,6 +240,11 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   /** pdf/api.js: meldet ein Kontextmenü (`asc_onContextMenu`) an diesem Punkt der Ansicht. */
   sync_ContextMenuCallback(data: { Type: number; X_abs: number; Y_abs: number }): void;
   getDocumentRenderer(): PdfRenderer;
+  /** Beginn und Ende eines Worts mit einer Eingabemethode oder Bildschirmtastatur (pdf/api.js). */
+  Begin_CompositeInput(): void;
+  End_CompositeInput(): void;
+  /** Die laufende Eingabe; `canSquashChanges`: ob sie das Wort am Ende noch einmal mit `EnterText` schreibt. */
+  compositeInput?: { startPoint: number; canSquashChanges(): boolean; getMaxPos(): number } | null;
   getCountPages(): number;
   getCurrentPage(): number;
   goToPage(page: number): void;

@@ -17,6 +17,9 @@ export interface PdfField extends PdfPlaced {
   IsNeedCommit(): boolean;
   /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
   UndoNotAppliedChanges(): void;
+  SetNeedCommit(isNeeded: boolean): void;
+  /** Nur in Textfeldern und Auswahlfeldern zum Tippen. */
+  canBeginCompositeInput(): boolean;
 }
 
 /** Eine Anmerkung (pdf/src/annotations/base.js), `IsInTextBox` nur beim Textfeld (freeText.js). */
