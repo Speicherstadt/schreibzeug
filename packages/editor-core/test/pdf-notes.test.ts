@@ -35,7 +35,7 @@ const KINDS = ["Base", "FreeText", "Line", "Square", "Circle", "Ink", "Polygon",
 
 describe("reportResolvedAnswers", () => {
   /** Eine Anmerkung mit einer Antwort, die mit diesem Stand in der Datei steht. */
-  const answeredWith = (State?: number) => {
+  const answeredWith = (State?: number, on = "Square") => {
     let state: number | undefined;
     const answer = {
       GetState: () => state,
@@ -46,16 +46,16 @@ describe("reportResolvedAnswers", () => {
     const replies: Array<typeof answer> = [];
     const data = fakeCommentData();
     const kind = () => ({ prototype: { GetReplies: () => replies, GetAscCommentData: () => data } });
+    const kinds = Object.fromEntries(KINDS.map((name) => [`CAnnotation${name}`, kind()]));
     const AscPDF = {
       TEXT_ANNOT_STATE: STATES,
       ReadAnnotReplyJSON: (_answered: unknown, _reply: object) => {
         replies.push(answer);
       },
-      ...Object.fromEntries(KINDS.map((name) => [`CAnnotation${name}`, kind()])),
-      CAnnotationSquare: kind(),
+      ...kinds,
     };
     reportResolvedAnswers({ AscPDF } as never);
-    const annotation = AscPDF.CAnnotationSquare.prototype;
+    const annotation = (kinds[`CAnnotation${on}`] ?? kind()).prototype;
     if (State !== undefined) AscPDF.ReadAnnotReplyJSON(annotation, State < 0 ? {} : { State });
     return annotation.GetAscCommentData().asc_getSolved();
   };
@@ -63,6 +63,10 @@ describe("reportResolvedAnswers", () => {
   it("reports a comment as resolved whose answers stand so in the file", () => {
     expect(answeredWith(STATES.Accepted)).toBe(true);
     expect(answeredWith(STATES.Completed)).toBe(true);
+  });
+
+  it.each(KINDS)("does so for %s", (on) => {
+    expect(answeredWith(STATES.Accepted, on)).toBe(true);
   });
 
   it("reports one as open with another state, without any, and without answers", () => {
@@ -130,7 +134,7 @@ describe("shareAnswerIds", () => {
   type Data = { m_sUserData?: string; SetUserData(id: string): void };
 
   /** Legt eine Antwort mit dieser Kennung an, wie die Engine: mit einer eigenen, die nur örtlich gilt. */
-  const add = (id?: string) => {
+  const add = (id?: string, on = "Square") => {
     const replies = [{ Id: "off_1" }];
     const kind = () => ({
       prototype: {
@@ -149,12 +153,16 @@ describe("shareAnswerIds", () => {
         this.m_sUserData = value;
       },
     };
-    AscPDF.CAnnotationSquare?.prototype.AddReplyByCommentData(data);
+    AscPDF[`CAnnotation${on}`]?.prototype.AddReplyByCommentData(data);
     return { ids: replies.map(({ Id }) => Id), tag: data.m_sUserData };
   };
 
   it("keeps the id an answer came with, the same for everyone", () => {
     expect(add("guid")).toEqual({ ids: ["off_1", "guid"], tag: "guid" });
+  });
+
+  it.each(KINDS)("does so for %s", (on) => {
+    expect(add("guid", on)).toEqual({ ids: ["off_1", "guid"], tag: "guid" });
   });
 
   it("leaves the engine's own id to an answer without one", () => {

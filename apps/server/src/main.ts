@@ -16,6 +16,7 @@ import { readConfig } from "./config";
 import { connect, migrateDatabase } from "./db/database";
 import { diskSpace } from "./disk";
 import { roleOf } from "./files/access";
+import { hasVersion } from "./files/thinning";
 import { expireTrash } from "./files/trash";
 import { mcpRoutes } from "./mcp";
 import { securityHeaders } from "./security-headers";
@@ -81,6 +82,7 @@ setInterval(cleanUp, CLEANUP_MS).unref();
 // Das Protokoll offener Sitzungen steht in der Datenbank und übersteht einen Neustart (collab/journal.ts).
 const hub = createHub({
   journal: createJournal(db),
+  hasVersion: hasVersion(db),
   access: async (fileId, userId) => {
     const found = roleOf(db, userId, fileId);
     return found?.node.kind === "file" && found.node.version !== null

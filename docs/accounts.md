@@ -145,10 +145,10 @@ three from viewers as well). The web app opens the file read-only
 saving; with fast co-editing the engine is then a live viewer and shows the others' changes
 as they come.
 
-A viewer, and anyone looking at an [older version](files.md#looking-at-a-version), can still read the comments
-and every sheet that is not hidden: the comments panel lists the comments and their replies, without the fields and buttons that
-change them, and in documents and spreadsheets a click on the quoted text or cell goes there; the sheet tabs
-switch between the sheets, without adding, renaming or deleting.
+A viewer, and anyone looking at an [older version](files.md#looking-at-a-version), can still read the
+comments and every sheet that is not hidden: the comments panel lists the comments and their replies and
+leads to their places, without the fields and buttons that change them; the sheet tabs switch between the
+sheets, without adding, renaming or deleting.
 
 ## Sign-up { #sign-up }
 
@@ -244,8 +244,8 @@ files that stay, transferred or other people's, say “Deleted account”
 [backup](installation.md#backups), and backups made before still hold everything.
 
 Without a network, deleting fails at once, and the app does not send the request later on its own. If no
-answer comes back, the account may be gone all the same; the message says so, and reloading the page shows
-it.
+answer comes back, because the connection breaks or a proxy gives up, the account may be gone all the same;
+the message says so, and reloading the page shows it.
 
 Deleting does not keep the person out. Whoever signs in through Kontext again, or for whom Kontext
 sends a token, gets a new account: empty, not admin, and with none of the old shares, only what is shared

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFString } from "pdf-lib";
 import {
   collectErrors,
@@ -13,6 +13,7 @@ import {
   upload,
 } from "./app";
 import { pagePoint } from "./pdf-page";
+import { test } from "./test";
 
 /** Antworten und „Erledigt“ in einem PDF, so wie sie in der Datei stehen und wieder geöffnet werden (#405). */
 
@@ -70,6 +71,10 @@ const storedState = async (page: Page, fileId: string) => {
   const state = (await storedEntries(page, fileId))[0]?.lookup(PDFName.of("State"));
   return state === undefined ? undefined : (state as PDFString).decodeText();
 };
+
+/** Wo die Notizen und Antworten in der Datei stehen, in ihrer Reihenfolge. */
+const storedPlaces = async (page: Page, fileId: string) =>
+  (await storedEntries(page, fileId)).map((dict) => dict.lookup(PDFName.of("Rect"), PDFArray).toString());
 
 const reopen = async (page: Page, errors: string[]) => {
   const url = page.url();
@@ -132,6 +137,22 @@ test("a note without answers keeps its text once, however often it is resolved a
   await expect(cardTexts(page)).toHaveText(["Frage"]);
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
 });
+
+for (const on of ["page", "text box"] as const)
+  test(`answers on a ${on} keep their place in the file when the reopened comment is resolved`, async ({
+    page,
+  }, testInfo) => {
+    const { errors, fileId } = await askAndAnswer(page, testInfo, on);
+    await save(page);
+    const places = await storedPlaces(page, fileId);
+    expect(places).toHaveLength(THREAD.length);
+    await reopen(page, errors);
+    await cardAction(page, "Als erledigt markieren").click();
+    await expect(card(page)).toHaveAttribute("data-resolved", "true");
+    await save(page);
+    expect(await storedNotes(page, fileId)).toEqual(THREAD);
+    expect(await storedPlaces(page, fileId)).toEqual(places);
+  });
 
 /** Zeichnet ein Rechteck und wählt danach wieder „Auswählen“. */
 const drawRectangle = async (page: Page) => {

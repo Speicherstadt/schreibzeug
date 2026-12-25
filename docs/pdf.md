@@ -13,6 +13,11 @@ page thumbnails beside them go away (a media query in
 assumes for a phone, `apps/web/src/editor/use-mobile-view.ts`), and rotating or removing a page acts on
 the visible page.
 
+A PDF opens with its widest page filling the frame, less a margin. A fitted zoom, to the width or to the
+whole page, never goes below 5 % (`packages/editor-core/src/pdf-zoom.ts`), also in a frame that is almost all
+margin, such as beside the comments on a phone: the engine throws when it draws form fields or notes on a page
+without size. Zooming out below 50 % ends at the zoom that fits the whole page.
+
 ## Opening and saving { #opening-and-saving }
 
 A PDF opens like any other file: from the file list to `/edit/:id`, where the
@@ -28,6 +33,15 @@ left. “Save” and Ctrl+S save at once and end the typing. A check box, button
 the click and does not hold the save back. “File → Download” downloads this PDF;
 “Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
+
+In a PDF from another program, a note or reply may lack its text, its date or the end of the date
+(ISO 32000-1, Tables 164 and 170, 7.9.4), and a reply may answer another reply (`IRT`, Table 170). The
+engine alone stops reading at a reply without a date down to the second and at an answered annotation
+without a text; it skips a reply to a reply, or one that stands before what it answers, and the next save
+deletes it from the file. `src/pdf-replies.ts` attaches every reply to the top annotation of its thread,
+takes a missing text as empty, completes a partial date with the defaults of 7.9.4 and leaves a missing
+one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
+`Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
 ## Annotating, not designing { #commenting-not-designing }
 
@@ -55,9 +69,21 @@ The answers to a note are annotations of their own in the file. The engine knows
 id in `UserData`, so `src/comments.ts` hands it back with every change; without it the note would be stored again
 as an answer. The engine would number new answers on its own, differently for each person, and could then take
 an answer for one that is already there; so a new entry comes with a GUID, which the answer keeps for everyone
-(`shareAnswerIds`). Whether a note is resolved is in its `State`, on a text box, marker or shape in the `State` of its
-answers. The engine doesn't read those back and stores nothing for “reopened”; `src/pdf-notes.ts` makes up for
-both.
+(`shareAnswerIds`). It also reads answers without their place on the page and would write them back into its
+corner once the thread changes; `keepAnswerPlaces` hands the place over.
+
+The engine keeps whether a note is resolved in the note's own `State`, on a text box, marker or shape in the
+`State` of its answers, which it doesn't read back. For “reopened” it sets “Unknown”, which x2t leaves out, so the
+old “Accepted” would stay in the file. `src/pdf-notes.ts` reads the answers' `State` and writes “None” instead
+(ISO 32000-1, Table 171). A marker or shape without answers has no place for it: resolved there, it is open again
+after the next opening.
+
+While a form's text field or combo box or a text box is open for typing, the engine writes into a history of
+its own that the others do not get (`pdf/src/document.js` `SetLocalHistory`). `editor-core` therefore
+changes and removes comments in the document's history, and “undo” goes on there once nothing typed into
+the field is left; when several people edit, it closes a form field for that. What others change
+meanwhile stays out of the field's history, and when “undo” closes the field, it shows its value again,
+also one that someone else has written into it (`src/pdf-history.ts`).
 
 ## Signing { #signing }
 
@@ -88,8 +114,8 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 `packages/pdf-sign` does the work, without the engine:
 
 1. `readIdentity` opens the PKCS#12 file with node-forge (RSA keys; a wrong password
-   is reported as such) and takes the certificate that belongs to the key, the others as
-   its chain.
+   is reported as such) and takes the certificate that belongs to the key, the others unchanged as
+   its chain, whatever keys their authorities use.
 2. `signPdf` appends an invisible signature field (in an /Annots array of the first page's own,
    for the same reason as [below](#signatures-from-others)) and a signature dictionary
    (`/Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached`, a /Contents of 16 KB of zeros, a
@@ -478,6 +504,19 @@ run; so a field that another program formats by script shows its raw value; the
 scripts are kept in the saved PDF
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
 
+## Copying { #copying }
+
+`packages/editor-core/src/pdf-copy.ts` wraps the engine's functions for copying and cutting (`pdf/api.js`
+`asc_CheckCopy`, `asc_SelectionCut`):
+
+- **In a form field** it asks for the plain text only. For its HTML and internal copy the engine would draw the
+  field and stop with an error, and nothing would reach the clipboard. The text gets ordinary line breaks.
+- **A password field** gives nothing, as in a browser, and cutting leaves its text alone.
+- **Marks on the text** (highlight, underline, strikeout, an area to black out that is not applied yet) are not
+  copied or cut, nor is anything selected together with one; the engine stops with an error there.
+- **After any other error** the engine's history is switched back to what it was. The engine copies with its
+  history off, and an error left it off: what was written next was neither saved nor sent to the others.
+
 ## Together { #together }
 
 Several people edit a PDF at the same time, like an Office file: the PDF view opens
@@ -506,6 +545,9 @@ and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certifie
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 `test/pades.test.ts` and `test/timestamp.test.ts` check the format against OpenSSL, which verifies
 it as CAdES and plays the timestamp service, and swap the certificate for another one with the same key;
+`e2e/pdf-copy.spec.ts` copies and cuts in form fields, copies from a text box and the page list, presses Ctrl+C
+and Ctrl+X on marks, and checks what is saved after it; `e2e/pdf-copy-browsers.spec.ts` does the main cases in
+Firefox and WebKit too;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
@@ -564,8 +606,16 @@ checks the saved text layer and that a second pass has nothing to do;
 `apps/web/src/editor/ocr.test.ts` the pass over the pages. `e2e/pdf-a.spec.ts` downloads a
 text document and an edited PDF as PDF/A and checks the conformance in the
 XMP metadata, the output intent and that every font is embedded with a ToUnicode table.
+`e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways, and zooms out afterwards.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
-two people fill in and comment on the same PDF. `e2e/pdf-long-press.spec.ts` holds a finger on a text
+two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
+open. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
+two people in the PDF and on a rectangle; it checks the order, text, state and place in the saved file.
+`e2e/pdf-phone.spec.ts` writes into form fields and text
+boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
+where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
+engine draws, waits for the relay or has no connection.
+`e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
 `e2e/pdf.spec.ts` works its way through the app with

@@ -1,4 +1,6 @@
-import type { ContextMenuArgs, ViewApi } from "./engine-types";
+import { cutAfterWrite } from "./cut-after-write";
+import type { ClipboardWindow, ContextMenuArgs, CutApi, ViewApi } from "./engine-types";
+import { createStore } from "./store";
 
 /** What the clipboard commands do; the engine names them the same in every editor. */
 export type ClipboardAction = "copy" | "cut" | "paste";
@@ -8,9 +10,10 @@ export type ViewCommands = {
   /**
    * Copies, cuts or pastes as a menu entry does (common/clipboard_base.js Button_Copy, Button_Cut,
    * Button_Paste). False when the browser refused: without a key press it may not touch the
-   * clipboard, and the person has to use the keys (web-apps shows the same hint then).
+   * clipboard, and the person has to use the keys (web-apps shows the same hint then). A promise when
+   * the browser answers later.
    */
-  clipboard: (action: ClipboardAction) => boolean;
+  clipboard: (action: ClipboardAction) => boolean | Promise<boolean>;
   zoomIn: () => void;
   zoomOut: () => void;
   /** Percent, clamped to what the toolbar offers. */
@@ -27,14 +30,57 @@ export const clampZoom = (percent: number): number =>
   Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(percent)));
 
 /**
- * word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. Paste may read the
- * clipboard asynchronously and returns undefined then; only an explicit false means refused.
+ * Firefox und Safari schreiben mit `navigator.clipboard`, kennen aber den Namen `clipboard-write` nicht und lehnen die
+ * Frage danach ab. Die Engine hält das für ein Verbot (common/clipboard_base.js Check_Copy_New) und nimmt
+ * `execCommand`; davor setzt sie ihr Eingabefeld in den Fokus (Button_Copy). In Firefox kam so aus der Formelzeile
+ * die ganze Zelle statt der Markierung, in WebKit gar nichts. Beantwortet der Browser die Frage, gilt seine Antwort,
+ * und ohne `ClipboardItem` (Firefox vor 127) bleibt `execCommand` der einzige Weg.
  */
-export const createViewCommands = (api: ViewApi): ViewCommands => ({
-  clipboard: (action) => {
-    const done = action === "copy" ? api.Copy() : action === "cut" ? api.Cut() : api.Paste();
-    return done !== false;
-  },
+const withAsyncCopy = (win: ClipboardWindow) => {
+  const isUnknown = createStore(false);
+  win.navigator.permissions
+    ?.query({ name: "clipboard-write" as PermissionName })
+    .catch(() => isUnknown.set(() => "ClipboardItem" in win));
+  return <T>(action: () => T): T => {
+    const engine = win.AscCommon.g_clipboardBase;
+    if (!isUnknown.get() || !engine) return action();
+    const before = engine.canUseNewCopy;
+    engine.canUseNewCopy = true;
+    try {
+      return action();
+    } finally {
+      // Strg+C bekommt vom Browser selbst ein Ereignis und braucht den Umweg nicht.
+      engine.canUseNewCopy = before;
+    }
+  };
+};
+
+/**
+ * Führt eine Aktion der Zwischenablage aus, wie die Engine sie im jeweiligen Editor nennt. Paste may read the
+ * clipboard asynchronously and returns undefined then; only an explicit false means refused.
+ * Vorher bekommt der Frame den Fokus: Nach einem Klick ins Menü liegt er auf der Seite, der Browser lässt nur das
+ * Dokument mit Fokus in die Zwischenablage schreiben (W3C Clipboard API, 11.2). Zurück zur Eingabe der Engine
+ * bringt ihn die Oberfläche, wenn das Menü zugeht. Lehnt der Browser trotzdem ab: cut-after-write.ts.
+ */
+export const clipboardOf = (
+  win: ClipboardWindow,
+  actions: Record<ClipboardAction, () => boolean | undefined>,
+  api: CutApi,
+): ViewCommands["clipboard"] => {
+  const run = withAsyncCopy(win);
+  return (action) => {
+    win.focus();
+    return cutAfterWrite(win, api, () => run(actions[action]));
+  };
+};
+
+/** word/api.js and slide/api.js `Copy`, `Cut`, `Paste` and the zoom functions. */
+export const createViewCommands = (api: ViewApi, win: ClipboardWindow): ViewCommands => ({
+  clipboard: clipboardOf(
+    win,
+    { copy: () => api.Copy(), cut: () => api.Cut(), paste: () => api.Paste() },
+    api,
+  ),
   zoomIn: () => api.zoomIn(),
   zoomOut: () => api.zoomOut(),
   setZoom: (percent) => api.zoom(clampZoom(percent)),
@@ -119,4 +165,21 @@ export const createListeners = <T>() => {
       for (const listener of listeners) listener(value);
     },
   };
+};
+
+/**
+ * Hands the shortcuts pressed in the engine's frame to listeners, before the engine and the browser
+ * see the key.
+ */
+export const followShortcuts = (win: Window) => {
+  const listeners = createListeners<AppShortcut>();
+  const onKey = (event: KeyboardEvent) => {
+    const shortcut = shortcutOf(event);
+    if (!shortcut) return;
+    event.preventDefault();
+    event.stopPropagation();
+    listeners.emit(shortcut);
+  };
+  win.addEventListener("keydown", onKey, true);
+  return { add: listeners.add, stop: () => win.removeEventListener("keydown", onKey, true) };
 };

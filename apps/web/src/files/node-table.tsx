@@ -21,7 +21,7 @@ export type NodeTableProps<N extends FileNode> = {
   empty: ReactNode;
   /** Which list it is: each remembers its own order in the browser (sort.ts). */
   list: SortList;
-  /** Damit meldet eine Seite über der Tabelle, was die ganze Liste betrifft („Papierkorb leeren“). */
+  /** Damit meldet eine Seite über der Tabelle, was die ganze Liste betrifft („Papierkorb leeren“, Anlegen). */
   messages?: Ref<TableContext>;
 };
 
@@ -143,14 +143,14 @@ const NodeRow = <N extends FileNode>({
         </span>
       </span>
     </td>
-    <td className="hidden py-2 text-[var(--muted-foreground)] sm:table-cell">
+    <td className="hidden py-2 text-[var(--muted-foreground)] @xl:table-cell">
       {formatChanged(node.trashedAt ?? node.updatedAt)}
     </td>
-    <td className="hidden py-2 text-right text-[var(--muted-foreground)] tabular-nums sm:table-cell">
+    <td className="hidden py-2 text-right text-[var(--muted-foreground)] tabular-nums @2xl:table-cell">
       {node.kind === "folder" ? "–" : formatSize(node.size)}
     </td>
     <td className="py-2 pr-2">
-      <span className="flex justify-end gap-1 opacity-100 transition-opacity [@media(hover:hover)]:sm:opacity-0 [@media(hover:hover)]:sm:group-focus-within:opacity-100 [@media(hover:hover)]:sm:group-hover:opacity-100">
+      <span className="flex justify-end gap-1 opacity-100 @max-2xs:flex-col @max-2xs:items-end transition-opacity [@media(hover:hover)]:sm:opacity-0 [@media(hover:hover)]:sm:group-focus-within:opacity-100 [@media(hover:hover)]:sm:group-hover:opacity-100">
         {actions(node)}
       </span>
     </td>
