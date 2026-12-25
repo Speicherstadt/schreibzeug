@@ -85,8 +85,13 @@ test("Delete and Backspace work in a form field reached with Tab", async ({ page
   await typeAndDelete(page, "ort");
   await page.keyboard.press("Tab");
   await typeAndDelete(page, "farbe");
+  await save(page);
 
-  // Was man nicht ändern darf, bleibt.
+  // Was man nicht ändern darf, bleibt. Erst gespeichert, dann weiter: Jedes Speichern, auch das von selbst,
+  // verlässt das Feld, in dem man gerade ist.
+  const third = await pagePoint(page, 110, 613);
+  await page.mouse.click(third.x, third.y);
+  await expect.poll(() => field(page)).toEqual(["farbe", "al"]);
   for (const [name, value] of [
     ["anrede", "Frau"],
     ["einverstanden", "Off"],
@@ -98,7 +103,6 @@ test("Delete and Backspace work in a form field reached with Tab", async ({ page
     await expect.poll(() => field(page)).toEqual([name, value]);
   }
 
-  await save(page);
   const form = (await PDFDocument.load(await storedDocx(page, openFileId(page)))).getForm();
   expect(form.getTextField("name").getText()).toBe("al");
   expect(form.getTextField("ort").getText()).toBe("al");
