@@ -1,12 +1,13 @@
 import type { Comment, CommentCommands, CommentEntry } from "@schreibzeug/editor-core";
 import { ArrowRight, Check, MessageSquare, RotateCcw, Trash2, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import { formatChanged } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { FOCUS_RING } from "../ui/focus-ring";
 import { Textarea } from "../ui/input";
 import { useClickFocus } from "../ui/return-focus";
+import { focusAfterSend, useFocusAfterRemove } from "./comment-focus";
 
 /** Holt eine neue Meldung ins Bild, etwa bei 200 % Zoom; eine feste Funktion, sonst liefe sie bei jedem Rendern. */
 const bringIntoView = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
@@ -79,7 +80,13 @@ const Composer = ({
           {m.comments_panel_refused()}
         </p>
       )}
-      <Button variant="primary" type="submit" disabled={locked || !text.trim()} className="self-end">
+      <Button
+        variant="primary"
+        type="submit"
+        disabled={locked || !text.trim()}
+        className="self-end"
+        onClick={(event) => focusAfterSend(event, field.current)}
+      >
         {submit}
       </Button>
     </form>
@@ -146,6 +153,7 @@ const CommentCard = ({
   target,
   readOnly,
   locked,
+  onRemove,
 }: {
   comment: Comment;
   active: boolean;
@@ -153,15 +161,19 @@ const CommentCard = ({
   target: CommentTarget;
   readOnly: boolean;
   locked: boolean;
+  onRemove: (event: MouseEvent) => void;
 }) => {
   const textId = useId();
+  const stateId = useId();
   return (
     <article
+      data-comment={comment.id}
       aria-current={active || undefined}
       aria-label={m.comments_panel_comment_by({ author: comment.author || m.comments_panel_unknown() })}
+      aria-describedby={comment.resolved ? `${stateId} ${textId}` : textId}
       data-active={active}
       data-resolved={comment.resolved}
-      className={`flex flex-col gap-3 rounded-lg border p-3 ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
+      className={`flex flex-col gap-3 scroll-my-2 rounded-lg border p-3 ${FOCUS_RING} forced-colors:focus-visible:outline-4 ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
     >
       <GoToPlace
         quote={comment.quote?.trim() ?? ""}
@@ -170,7 +182,7 @@ const CommentCard = ({
         onClick={() => commands.select(comment.id)}
       />
       {comment.resolved && (
-        <p className="m-0 flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
+        <p id={stateId} className="m-0 flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
           <Check size={14} aria-hidden />
           {m.comments_panel_is_resolved()}
         </p>
@@ -198,7 +210,10 @@ const CommentCard = ({
             aria-label={m.comments_panel_delete_comment()}
             title={m.common_delete()}
             disabled={locked}
-            onClick={() => commands.remove(comment.id)}
+            onClick={(event) => {
+              onRemove(event);
+              commands.remove(comment.id);
+            }}
           >
             <Trash2 size={15} />
           </Button>
@@ -269,15 +284,17 @@ export const CommentsPanel = ({
     ...comments.filter((comment) => comment.resolved),
   ];
   const clickFocus = useClickFocus();
+  const { panel, rememberNext } = useFocusAfterRemove(ordered);
   return (
     <aside
+      ref={panel}
       {...clickFocus}
       aria-label={m.comments_panel_title()}
       className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-[var(--border)] bg-[var(--background)] p-3"
     >
       <header className="flex items-center justify-between">
         <h2 className="m-0 text-sm font-semibold">{m.comments_panel_title()}</h2>
-        <Button variant="ghost" aria-label={m.comments_panel_close()} onClick={onClose}>
+        <Button variant="ghost" data-close-comments aria-label={m.comments_panel_close()} onClick={onClose}>
           <X size={16} />
         </Button>
       </header>
@@ -313,6 +330,7 @@ export const CommentsPanel = ({
             target={target}
             readOnly={readOnly}
             locked={locked}
+            onRemove={(event) => rememberNext(comment.id, event)}
           />
         ))}
     </aside>

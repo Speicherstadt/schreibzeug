@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { messageOf } from "../api/client";
 import { useFiles } from "../api/context";
 import { useFileMutation } from "../api/files";
+import { wasLost } from "../api/lost";
 import { m } from "../paraglide/messages";
 import { Button, TOUCH_SIZE } from "../ui/button";
 import { type Confirmation, ConfirmDialog } from "../ui/confirm-dialog";
@@ -22,7 +23,8 @@ const RestoreButton = ({ node }: { node: FileNode }) => {
     table.leaving(node.id);
     restore.mutateAsync([]).then(
       () => table.announce({ look: "shown", text: m.trash_page_restored({ name: node.name }) }),
-      (error) => table.announce(rowFailure(error, node, m.trash_page_restore_failed)),
+      (error) =>
+        table.announce(rowFailure(error, node, m.trash_page_restore_failed, m.trash_page_restore_unsure)),
     );
   };
   return (
@@ -89,7 +91,9 @@ export const TrashPage = () => {
           table?.announce({
             look: "error",
             back: section,
-            text: m.trash_page_clear_failed({ reason: messageOf(error) }),
+            text: wasLost(error)
+              ? m.trash_page_clear_unsure()
+              : m.trash_page_clear_failed({ reason: messageOf(error) }),
           }),
         // Der Knopf ist solange gesperrt und geht mit der Liste: Der Fokus bleibt auf der Seite, nicht im
         // Nichts, auch wenn es scheitert.
@@ -102,7 +106,8 @@ export const TrashPage = () => {
     table.leaving(node.id);
     deleteOne.mutateAsync([node.id]).then(
       () => table.announce({ look: "shown", text: m.trash_page_deleted({ name: node.name }) }),
-      (error) => table.announce(rowFailure(error, node, m.trash_page_delete_failed)),
+      (error) =>
+        table.announce(rowFailure(error, node, m.trash_page_delete_failed, m.trash_page_delete_unsure)),
     );
   };
 

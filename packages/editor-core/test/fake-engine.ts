@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import type { CommentDocument } from "../src/comment-place";
 import type {
   EngineColor,
   EngineColorConstructor,
@@ -70,6 +71,7 @@ export const fakeCommentData = (): EngineCommentData & { replies: EngineCommentD
     userName: "",
     solved: false,
     guid: "",
+    userData: "",
   };
   const replies: EngineCommentData[] = [];
   return {
@@ -82,6 +84,7 @@ export const fakeCommentData = (): EngineCommentData & { replies: EngineCommentD
     asc_getUserName: () => fields.userName,
     asc_getSolved: () => fields.solved,
     asc_getGuid: () => fields.guid,
+    asc_getUserData: () => fields.userData,
     asc_getRepliesCount: () => replies.length,
     asc_getReply: (index) => replies[index] as EngineCommentData,
     asc_putText: (value) => {
@@ -107,6 +110,9 @@ export const fakeCommentData = (): EngineCommentData & { replies: EngineCommentD
     },
     asc_putGuid: (value) => {
       fields.guid = value;
+    },
+    asc_putUserData: (value) => {
+      fields.userData = value;
     },
     asc_addReply: (reply) => {
       replies.push(reply);
@@ -147,6 +153,21 @@ export const FakeSearchSettings = function FakeSearchSettings(): FakeSearchSetti
     },
   };
 } as unknown as new () => SearchSettings;
+
+/** Was comment-place.ts am Dokument liest, mit Text am Cursor. */
+export const fakeCommentPlace: CommentDocument = {
+  CanAddComment: () => true,
+  GetCurrentParagraph: () => null,
+  GetDocPosType: () => 0,
+  GetSelectedElementsInfo: () => ({ GetInlineLevelSdt: () => null, GetBlockLevelSdt: () => null }),
+  DrawingObjects: { getMajorParaDrawing: () => null },
+  GetSelectionState: () => [],
+  SetSelectionState: () => {},
+  UpdateInterface: () => {},
+  UpdateSelection: () => {},
+  GetLocalTrackRevisions: () => null,
+  SetLocalTrackRevisions: () => {},
+};
 
 export const createFakeEngine = (): FakeEngine => {
   let current: FakeApi | null = null;
@@ -291,6 +312,7 @@ export const createFakeEngine = (): FakeEngine => {
             },
           },
           m_oLogicDocument: {
+            ...fakeCommentPlace,
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
             SearchEngine: { Replace: () => true },
@@ -298,7 +320,7 @@ export const createFakeEngine = (): FakeEngine => {
             CollaborativeEditing: { Get_GlobalLock: () => false },
             History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
-            DrawingObjects: { selectedObjects: [] },
+            DrawingObjects: { ...fakeCommentPlace.DrawingObjects, selectedObjects: [] },
             RemoveSelection: record(calls, "RemoveSelection"),
             EnterText: () => true,
             AddToParagraph: record(calls, "AddToParagraph"),

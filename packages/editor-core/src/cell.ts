@@ -12,7 +12,7 @@ import {
   readSheetData,
   toFilterRequest,
 } from "./cell-data";
-import { FORMULA_INPUT_ID, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
+import { FORMULA_INPUT_ID, lockFormulaBarWhileViewing, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
 import { readCellFormat } from "./cell-format";
 import { createLockCells, type LockCells } from "./cell-lock";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
@@ -219,6 +219,7 @@ const cellBinding: EditorBinding<
   setup: ({ win, api, store, dispatch, options }) => {
     const showReference = connectNameBox(win, api);
     returnFocusToSheet(win, api, options.phone === true);
+    lockFormulaBarWhileViewing(win, api);
     api.asc_registerCallback("asc_onSelectionNameChanged", (name) => {
       const reference = typeof name === "string" ? name : name.asc_getName();
       showReference(reference);
