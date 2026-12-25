@@ -654,9 +654,11 @@ gives the converter three things, the way CryptPad does it (`www/common/outer/x2
 - every page as drawing commands, as `pdf.bin` next to it: `WordControl.m_oDrawingDocument
   .ToRendererPart(true, true)`, what `word/api.js` `_downloadAs` sends for a PDF for printing; x2t
   reads this file under this name (`X2tConverter/src/lib/pdf_image.h` `doct_bin2pdf`, CryptPad's
-  patch). They name a picture as the document does (`media/image1.png`), and x2t finds it there. For the
-  blob URLs of an opened file ([Images](#images)) the engine would write the URL itself, and the picture
-  became a black area, so `namePicturesInCommands` (`src/print.ts`) gives it the name first;
+  patch). They name a picture as the document does (`media/image1.png`), and x2t finds it there. For a blob
+  URL, which every picture of an opened file has ([Images](#images)) and in the
+  [demo](development.md#the-demo) an inserted one too, the engine would write the URL itself: the picture
+  became a black area, and at one used as a bullet the PDF broke off. So `namePicturesInCommands`
+  (`src/print.ts`) gives it the name first;
 - the fonts the document was drawn with, in `m_sFontDir`: the font files the
   engine loaded (`AscCommon.g_font_loader`, status 0 or 1), fetched again from its font folder
   (the browser has them in its cache) and with the obfuscation of their first 32 bytes undone,
