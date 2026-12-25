@@ -96,11 +96,15 @@ const bringsChanges = (message: string | Buffer): boolean => {
   return type === "saveChanges" && JSON.stringify(changes).length > 4;
 };
 
+const typeOf = (message: string | Buffer): string =>
+  (JSON.parse(message.toString()) as { type?: string }).type ?? "";
+
 /**
  * Was diese Person sendet, lässt sich anhalten und später zustellen. Erst anhalten, wenn sie nichts mehr sendet
- * (`canUndo`): Hat sie schon die Speichersperre, wartet das Relay mit den anderen auf sie.
+ * (`canUndo`): Hat sie schon die Speichersperre, wartet das Relay mit den anderen auf sie. `passes` nennt Arten
+ * von Nachrichten, die trotzdem gleich durchgehen, etwa die Frage nach einer Sperre.
  */
-export const slowLine = async (page: Page) => {
+export const slowLine = async (page: Page, passes: string[] = []) => {
   const held: Array<() => void> = [];
   const line = { slow: false, heard: 0 };
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
@@ -110,7 +114,7 @@ export const slowLine = async (page: Page) => {
       socket.send(message);
     });
     socket.onMessage((message) => {
-      if (line.slow) held.push(() => relay.send(message));
+      if (line.slow && !passes.includes(typeOf(message))) held.push(() => relay.send(message));
       else relay.send(message);
     });
   });

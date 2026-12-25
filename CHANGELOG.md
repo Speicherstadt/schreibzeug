@@ -39,6 +39,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   form field changes for everyone and in the file. If someone deletes the page you are typing on, your
   text is kept and is back for everyone when they undo it. A signature you put in and redactions you
   apply while a form field is open reach the others too.
+- **Presentations, comments with several people**: when two people delete different comments of a slide at
+  the same moment, the other comments stay in the file. Undoing your own comment no longer removes someone
+  else's.
 
 ## 0.1.40 – 2026-12-25
 

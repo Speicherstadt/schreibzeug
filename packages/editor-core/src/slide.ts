@@ -18,6 +18,7 @@ import type { EngineWindow, SlideEngineApi, SlideEventArgs, SlideWindow } from "
 import { textEvents } from "./events";
 import { skipFontsForMeasuring } from "./fallback-fonts";
 import { holdInput } from "./held-input";
+import { mergeSlideCommentLists } from "./list-changes";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
 import { createSearchCommands, type SearchCommands } from "./search";
 import { restSlideShortcuts } from "./shortcuts";
@@ -124,6 +125,7 @@ const slideBinding: EditorBinding<
     return beforeOpening(api, () => {
       skipFontsForMeasuring(win);
       mergeCommentChanges(win, api);
+      mergeSlideCommentLists(win);
     });
   },
   initialState: initialSlideState,
