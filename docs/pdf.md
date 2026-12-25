@@ -55,8 +55,8 @@ While a form's text field or combo box or a text box is open for typing, the eng
 its own that the others do not get (`pdf/src/document.js` `SetLocalHistory`). `editor-core` therefore
 changes and removes comments in the document's history, and “undo” goes on there once nothing typed into
 the field is left; when several people edit, it closes a form field for that. What others change
-meanwhile, also in the open field, stays out of the field's history, so “undo” does not take it back
-(`src/pdf-history.ts`).
+meanwhile stays out of the field's history, and when “undo” closes the field, it shows its value again,
+also one that someone else has written into it (`src/pdf-history.ts`).
 
 ## Signing { #signing }
 

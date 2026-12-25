@@ -42,8 +42,9 @@ export const commentsOfDocument = (win: PdfWindow, api: PdfEngineApi): CommentAp
  * Cursor hinter dem Text, und der Fehler danach sperrt den Editor. Offen sein kann es auch, wenn sie schon
  * in den Verlauf des Dokuments schreibt; nach dem „Rückgängig“ einer Notiz lässt sie es offen. Übernommen
  * wird nichts, denn vom Getippten ist nichts übrig: Das Feld zeigt wieder seinen Wert, wie nach Escape
- * (EscapeForm), auch einen, den jemand anderes inzwischen hineingeschrieben hat. Ein Textfeld bleibt offen; es zu verlassen wäre selbst ein Schritt, und bis
- * das Relay antwortet, ginge das „Rückgängig“ verloren.
+ * (EscapeForm), auch einen, den jemand anderes inzwischen hineingeschrieben hat. Ein Textfeld bleibt
+ * offen; es zu verlassen wäre selbst ein Schritt, und bis das Relay antwortet, ginge das „Rückgängig“
+ * verloren.
  *
  * Lehnt das Relay das Löschen eines Kommentars ab, nimmt die Engine ihren letzten Schritt zurück
  * (word/Editor/CollaborativeEditing.js OnCallback_AskLock). Der steht im Verlauf des Dokuments
