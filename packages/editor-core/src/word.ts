@@ -55,8 +55,10 @@ import {
   changeTableIndent,
   createMobileViewCommands,
   documentFontSize,
+  forgetSizesOnUndo,
   type MobileViewCommands,
   onPages,
+  updateFieldsOnPages,
 } from "./word-mobile-view";
 import { typeBehindPictures } from "./word-picture";
 
@@ -333,6 +335,8 @@ const wordBinding: EditorBinding<
     // switches it here too (documenteditor/mobile Main.jsx).
     api.asc_setSpellCheck(spellCheck);
     typeBehindPictures(api.WordControl.m_oLogicDocument);
+    updateFieldsOnPages(api, api.WordControl.m_oLogicDocument);
+    forgetSizesOnUndo(api.WordControl.m_oLogicDocument);
     // Marks commented text and reports the comments at the cursor (asc_onShowComment), as web-apps
     // does with live commenting on; resolved comments stay unmarked.
     api.asc_showComments(false);

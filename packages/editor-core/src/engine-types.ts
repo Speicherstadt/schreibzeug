@@ -15,7 +15,14 @@ import type {
 import type { SlideShowApi } from "./slide-show";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
-import type { LaidOutDocument, ParagraphClass, RunClass, TableClass } from "./word-mobile-view";
+import type {
+  ChangingDocument,
+  LaidOutDocument,
+  ParagraphClass,
+  RunClass,
+  ScrolledView,
+  TableClass,
+} from "./word-mobile-view";
 import type { PictureDocument } from "./word-picture";
 /**
  * The part of the sdkjs API that Schreibzeug uses, typed by hand. sdkjs has no type definitions; every
@@ -362,6 +369,7 @@ export interface WordEngineApi
     /** word/Editor/Document.js `CDocument`, as far as a mail merge, the mobile view and pictures need it. */
     m_oLogicDocument: MailMergeDocument &
       LaidOutDocument &
+      ChangingDocument &
       PictureDocument & {
         /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
         RecalculateAllAtOnce(isFromStart: boolean): void;
@@ -380,7 +388,7 @@ export interface WordEngineApi
     ReaderFontSizeCur: number;
     /** word/Drawing/HtmlPage.js: the loop that draws the pages (paint-loop.ts). */
     paintMessageLoop?: PaintLoop;
-  };
+  } & ScrolledView;
   /** word/api.js: switches between the pages and the mobile view (word-mobile-view.ts). */
   ChangeReaderMode(): void;
   /** word/api.js: shows or hides the rulers. */

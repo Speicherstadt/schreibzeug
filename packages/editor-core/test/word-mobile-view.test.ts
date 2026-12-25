@@ -5,8 +5,10 @@ import {
   changeTableIndent,
   createMobileViewCommands,
   documentFontSize,
+  forgetSizesOnUndo,
   onPages,
   readingFontSize,
+  updateFieldsOnPages,
 } from "../src/word-mobile-view";
 
 /** word/Drawing/HtmlPage.js ReaderFontSizes */
@@ -26,10 +28,16 @@ const fakeApi = (reader = false) => {
       },
       asc_SetViewRulers: (show: boolean) => calls.push(show ? "rulers" : "no rulers"),
       zoomFitToWidth: () => calls.push("fit width"),
+      zoom: (percent: number) => calls.push(`zoom to ${percent}`),
       WordControl: {
         IsReaderMode: () => mode,
         ReaderFontSizes: SIZES,
         ReaderFontSizeCur: 2,
+        m_dScrollY: 700,
+        m_nZoomValue: 150,
+        m_nZoomType: 1,
+        CalculateDocumentSize: () => calls.push("measure"),
+        m_oScrollVerApi: { scrollToY: (y: number) => calls.push(`scroll to ${y}`) },
         m_oLogicDocument: {
           RecalculateAllAtOnce: () => calls.push("lay out"),
           Layout: { IsReadMode: () => false },
@@ -39,12 +47,16 @@ const fakeApi = (reader = false) => {
           Controller: { GetCalculatedTextPr: () => null },
           GetAllParagraphs: () => [],
           GetAllTables: () => [],
+          UpdateFields: () => calls.push("update fields"),
+          GetAllFields: (): unknown[] => [],
+          GetSelectedElementsInfo: () => ({ GetComplexFields: (): unknown[] => [] }),
+          UpdateAfterUndoRedo: () => calls.push("lay out what was undone"),
           IsTextSelectionUse: () => false,
           MoveCursorRight: () => {},
           Get_MailMergedDocument: () => null,
           FieldsManager: { GetAllFieldsByType: () => [] },
           SearchEngine: { Replace: () => true },
-          CollaborativeEditing: { Get_GlobalLock: () => false },
+          CollaborativeEditing: { Get_GlobalLock: () => false, _PostUndo: () => {} },
           History: { Points: [], Index: -1 },
         },
       },
@@ -120,7 +132,67 @@ describe("mobile view", () => {
       "forget old paragraph",
       "forget runs of old paragraph",
       "forget old table",
+      "lay out",
+      "measure",
+      "scroll to 700",
     ]);
+  });
+
+  it("updates the fields on the pages with F9, too", () => {
+    const { api, calls } = fakeApi(true);
+    const document = api.WordControl.m_oLogicDocument;
+    updateFieldsOnPages(api, document);
+    document.UpdateFields();
+    // Ohne Feld ändert sich nichts, also wird auch nichts gesetzt.
+    expect(calls.splice(0)).toEqual(["update fields"]);
+    const onPagesFirst = ["pages", "lay out", "update fields", "mobile view"];
+    document.GetSelectedElementsInfo = () => ({ GetComplexFields: () => ["at the cursor"] });
+    document.UpdateFields();
+    expect(calls.splice(0).slice(0, 4)).toEqual(onPagesFirst);
+    document.GetSelectedElementsInfo = () => ({ GetComplexFields: () => [] });
+    document.GetAllFields = () => ["selected"];
+    document.UpdateFields();
+    expect(calls.slice(0, 4)).toEqual(onPagesFirst);
+  });
+
+  it("comes back at the zoom that was chosen", () => {
+    const { api, calls } = fakeApi(true);
+    api.WordControl.m_nZoomType = 0;
+    changeOnPages(api, () => {
+      api.WordControl.m_nZoomType = 1;
+      api.WordControl.m_nZoomValue = 90;
+    });
+    expect(calls.slice(-4)).toEqual(["lay out", "zoom to 150", "measure", "scroll to 700"]);
+  });
+
+  it("works out again what Undo changes in the mobile view, each paragraph once", () => {
+    const calls: string[] = [];
+    const paragraph = {
+      Content: [
+        { SetParagraph: (to: object) => calls.push(to === paragraph ? "in paragraph" : "elsewhere") },
+      ],
+      IsUseInDocument: () => true,
+      RecalcCompiledPr: (): unknown => calls.push("forget"),
+      Recalc_RunsCompiledPr: () => calls.push("forget runs"),
+    };
+    const inText = { GetClass: () => ({ GetParagraph: () => paragraph }) };
+    const changes = [inText, inText, { GetClass: () => ({}) }, { GetClass: () => null }];
+    const mode = { read: true };
+    const document = {
+      Layout: { IsReadMode: () => mode.read },
+      UpdateAfterUndoRedo: (undone: unknown[]) => void calls.push(`lay out ${undone.length}`),
+      CollaborativeEditing: {
+        _PostUndo: (_state: unknown, undone: unknown[]) => void calls.push(`lay out shared ${undone.length}`),
+      },
+    };
+    forgetSizesOnUndo(document);
+    document.UpdateAfterUndoRedo(changes);
+    expect(calls.splice(0)).toEqual(["in paragraph", "forget", "forget runs", "lay out 4"]);
+    document.CollaborativeEditing._PostUndo({}, changes);
+    expect(calls.splice(0)).toEqual(["in paragraph", "forget", "forget runs", "lay out shared 4"]);
+    mode.read = false;
+    document.UpdateAfterUndoRedo(changes);
+    expect(calls).toEqual(["lay out 4"]);
   });
 
   it("makes a change at once where the pages show", () => {
@@ -248,6 +320,10 @@ describe("mobile view", () => {
         laidOut: (25 * document.Layout.scale) as number | null,
         runs: 0,
         atBegin: true,
+        selected: false,
+        IsSelectionUse() {
+          return this.selected;
+        },
         IsCursorAtBegin() {
           return this.atBegin;
         },
@@ -281,6 +357,12 @@ describe("mobile view", () => {
     it("leave Backspace within the text as it is, for it changes no size there", () => {
       const { paragraph } = engine("Read");
       paragraph.atBegin = false;
+      expect(paragraph.Remove(0)).toBe("remove");
+      // Beim Aktualisieren eines Felds wirft die Frage nach dem Cursor (sdkjs isHiddenComplexField).
+      paragraph.selected = true;
+      paragraph.IsCursorAtBegin = () => {
+        throw new Error("Engine");
+      };
       expect(paragraph.Remove(0)).toBe("remove");
       expect(paragraph.runs).toBe(0);
     });
