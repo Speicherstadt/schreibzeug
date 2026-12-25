@@ -7,6 +7,10 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 
 ## Unreleased
 
+- **PDF forms, filled in together**: every key and every click on a box counts, also over a slow connection.
+  Before, letters and ticks could get lost, and a field could stay empty for the others. If two people fill in
+  the same field at once, both and the file have the same value. Undo after leaving a field someone else had
+  filled in meanwhile shows their value again.
 - **PDFs, appending pages together**: when two people append a PDF at the same moment, all pages are in the
   saved file, and undo takes back only your own appended PDF. Before, pages of the other person could be
   missing in the file although both saw "Gespeichert".
