@@ -28,6 +28,16 @@ it("leaves points alone that the engine can draw, and other shapes", () => {
   expect(pointsOf(TYPES.Line)).toBeUndefined();
 });
 
+it("reads the shapes of an appended PDF onto its pages", () => {
+  const firstPages: unknown[] = [];
+  const prototype = {
+    private_AddAnnotsByInfo: (_infos: never[], firstPage?: number) => firstPages.push(firstPage),
+  };
+  readShapesWithoutPoints({ AscPDF: { CPDFDoc: { prototype }, ANNOTATIONS_TYPES: TYPES } } as never);
+  prototype.private_AddAnnotsByInfo([], 3);
+  expect(firstPages).toEqual([3]);
+});
+
 it("draws a cloudy border without repeated points, and none through less than two", () => {
   const [a, b, c] = [
     { x: 1, y: 1 },
@@ -47,11 +57,12 @@ it("draws a cloudy border without repeated points, and none through less than tw
   const draw = AscPDF.generateCloudyGeometry;
   for (const points of [[], [a], [a, a, { ...a }]]) expect(draw(points)).toBeInstanceOf(Geometry);
   expect(drawn).toEqual([]);
-  for (const points of [[a, a, b, b, c], [a, b, c, a], undefined])
+  for (const points of [[a, a, b, b, c], [a, b, c, a], [a, a, b], undefined])
     expect(draw(points, "frame", 1)).toBe("cloud");
   expect(drawn).toEqual([
     [[a, b, c], "frame", 1],
     [[a, b, c, a], "frame", 1],
+    [[a, b], "frame", 1],
     [undefined, "frame", 1],
   ]);
 });
