@@ -62,6 +62,13 @@ describe("canReturnToPageStyle", () => {
     expect(canReturnToPageStyle(style("U", "Unbekannt") + text("U"), styles)).toBe(true);
   });
 
+  // x2t begann solche Dateien mit der ersten Seitenvorlage statt mit der geerbten.
+  it("does not rely on a page style that the first paragraph has from the parent of its style", () => {
+    const styles = page("Links", "Rechts") + page("Rechts", "Links") + page("Standard");
+    const automatic = style("Kapitel", "Standard") + style("K", undefined, "Kapitel");
+    expect(canReturnToPageStyle(automatic + text("K P"), styles)).toBe(true);
+  });
+
   it("reads the page styles of named styles, and those of the text first", () => {
     const named = style("N", "Quer") + style("Q", "Standard");
     expect(canReturnToPageStyle(AUTOMATIC + text("S N S"), STYLES + named)).toBe(true);
