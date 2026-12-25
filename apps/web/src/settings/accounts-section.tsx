@@ -232,14 +232,15 @@ export const AccountsSection = () => {
         </Failure>
       )}
       {/* Nicht `Failure`: Das Laden hat niemand ausgelöst, die Seite soll dafür nicht springen. */}
-      {!list.data && <NotLoaded query={list} />}
+      {!list.data && (
+        <NotLoaded query={list}>
+          <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_loading()}</p>
+        </NotLoaded>
+      )}
       <StaleList query={list} />
       {/* Solange der Dialog offen ist, steht der Fehler darin. */}
       {!deleting && remove.failure && <Failure>{remove.failure}</Failure>}
       {link && <LinkBox name={link.name} link={link.link} onClose={() => closeLink(link.email)} />}
-      {list.isLoading && (
-        <p className="m-0 text-sm text-[var(--muted-foreground)]">{m.accounts_section_loading()}</p>
-      )}
       {list.data && (
         <AccountList
           list={list.data}
