@@ -10,6 +10,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
 - **PDFs, appending pages together**: when two people append a PDF at the same moment, all pages are in the
   saved file, and undo takes back only your own appended PDF. Before, pages of the other person could be
   missing in the file although both saw "Gespeichert".
+- **Undo with several people** no longer deletes what someone else wrote. It could, in every editor, after
+  one person alone had undone something already saved and then someone joined. In a spreadsheet, entries
+  saved before that undo could also be missing for whoever joined later, and from the file.
 - **Delete an account**: admins delete an account in the settings under “Accounts” and choose what
   happens to its files: transfer them to another account, with versions, shares, links and signature
   requests, or delete them for good at once. The dialog says beforehand how many files and signature

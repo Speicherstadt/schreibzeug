@@ -70,10 +70,7 @@ get the log (`src/collab/joining.ts`).
 - If several lose access at the same moment, those who wait go first (`waitingFirst`). Otherwise the
   first editor's leaving would let them in, and they would get the log.
 
-In a spreadsheet, one case is still open: when someone joins right after an undo, entries saved earlier can be
-missing for whoever opens the file later, and from the file.
-
-Two more gaps are left, both only when a connection breaks at the wrong moment. Nobody is told, and the copies differ:
+Two gaps are left, both only when a connection breaks at the wrong moment. Nobody is told, and the copies differ:
 
 - The first editor's answer is lost on its way. The engine has already forgotten what it was taking back
   (`word/Editor/History.js` `RemovePointsByDeleteIndex`) and, once it is back, answers without a `deleteIndex` (seen in a text document): the
