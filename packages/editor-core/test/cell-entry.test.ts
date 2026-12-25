@@ -77,6 +77,14 @@ describe("keepEntryWhileDisconnected", () => {
     expect(cell.close).not.toHaveBeenCalled();
   });
 
+  it("leaves the cell open after a click into the text itself, which ends nothing in the engine", () => {
+    cell.connect(false);
+    cell.press("Enter", true);
+    document.querySelector("textarea")?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    cell.connect(true);
+    expect(cell.close).not.toHaveBeenCalled();
+  });
+
   it("waits until the engine has read the text", () => {
     vi.useFakeTimers();
     try {

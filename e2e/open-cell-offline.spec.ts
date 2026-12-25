@@ -138,6 +138,29 @@ for (const text of ["eins", "漢字"])
     await expect(formulaBar(page)).toHaveValue(`Artikel${text}`);
   });
 
+/** Ein Klick in die offene Zelle A1 selbst, oder in die Leiste. */
+const clicksIntoEntry = {
+  "the formula bar": (page: Page) => formulaBar(page).click(),
+  "the cell": (page: Page) => page.getByTestId("engine-frame").click({ position: { x: 50, y: 61 } }),
+};
+
+for (const [place, click] of Object.entries(clicksIntoEntry))
+  test(`after Enter and a click into ${place} without a connection, typing goes on there`, async ({
+    page,
+  }, testInfo) => {
+    const connection = await cutWhileTyping(page, testInfo, places[place as keyof typeof places]);
+    await page.keyboard.press("Enter");
+    await click(page);
+    await connection.restore();
+    await page.keyboard.press("End");
+    await page.keyboard.type("zwei");
+    await page.keyboard.press("Enter");
+    await goTo(page, "A2");
+    await expect(formulaBar(page)).toHaveValue("Barcode-Scanner");
+    await goTo(page, "A1");
+    await expect(formulaBar(page)).toHaveValue("Artikeleinszwei");
+  });
+
 test("if someone else changed the cell meanwhile, neither entry is lost without a word", async ({
   page,
   browser,
