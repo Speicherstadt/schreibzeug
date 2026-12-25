@@ -51,6 +51,7 @@ describe("prepareComments", () => {
   });
 
   it.each([
+    ["word/document2.xml", "body"],
     ["word/header1.xml", "hdr"],
     ["word/footnotes.xml", "footnote"],
   ])("moves them in %s", (part, root) => {
@@ -82,10 +83,41 @@ describe("prepareComments", () => {
     warn.mockRestore();
   });
 
-  it("takes a long document in one pass", () => {
-    const pages = (START + p(ONE) + END).repeat(50_000);
+  it("reads a tag to its end when an attribute contains one", () => {
+    const paragraph = `<w:p w:x="a>b" w:y='c>d'>${ONE}</w:p>`;
+    expect(prepared(START + paragraph + END)).toBe(paragraph.replace(ONE, START + ONE + END));
+  });
+
+  // Tags darin sind keine: Lieber fehlt der Kommentar als Text.
+  it.each(["<w:r><w:t><![CDATA[a</w:p>b]]></w:t></w:r>", `<!-- ${START} -->`])(
+    "leaves a part with %s as it is",
+    (inside) => {
+      expect(prepared(p(inside) + START + p(ONE) + END)).toBe(p(inside) + START + p(ONE) + END);
+    },
+  );
+
+  it("moves no mark into another footnote or out of a text box", () => {
+    const notes = (first: string) => `<w:footnote>${first}</w:footnote><w:footnote>${p(TWO)}</w:footnote>`;
+    const inFirst = notes(`${START}<w:p/>${END}`);
+    expect(prepared(inFirst, "word/footnotes.xml", "footnotes")).toBe(inFirst);
+    const box = p(ONE) + p(`<w:r><w:txbxContent>${END}${p(TWO)}</w:txbxContent></w:r>`);
+    expect(prepared(box)).toBe(box.replace(END + p(TWO), p(END + TWO)));
+  });
+
+  it.each([
+    ["commented paragraphs", (START + p(ONE) + END).repeat(50_000)],
+    [
+      "comments on the same place",
+      Array.from({ length: 20_000 }, (_, id) => `<w:commentRangeStart w:id="${id}"/>`).join("") +
+        Array.from({ length: 20_000 }, (_, id) => `<w:commentRangeEnd w:id="${id}"/>`).join("") +
+        p(ONE),
+    ],
+    ["tags that do not end", "<w:p ".repeat(80_000)],
+    ["quotes that do not end", '<w:p a="'.repeat(80_000)],
+  ])("takes many %s without delay", (_, inside) => {
+    const docx = pack("word/document.xml", `<w:body>${START}${inside}</w:body>`);
     const started = performance.now();
-    expect(prepared(pages)).toBe(p(START + ONE + END).repeat(50_000));
-    expect(performance.now() - started).toBeLessThan(5_000);
+    prepareComments(docx);
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });
