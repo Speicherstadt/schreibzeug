@@ -85,6 +85,18 @@ describe("keepEntryWhileDisconnected", () => {
     expect(cell.close).not.toHaveBeenCalled();
   });
 
+  it("leaves the cell open after Enter if a click elsewhere or an on-screen keyboard followed", () => {
+    cell.connect(false);
+    cell.press("Enter", true);
+    expect(cell.cellEditor.close(true)).toBe(false);
+    cell.connect(true);
+    cell.connect(false);
+    cell.press("Enter", true);
+    document.querySelector("textarea")?.dispatchEvent(new Event("beforeinput", { bubbles: true }));
+    cell.connect(true);
+    expect(cell.close).not.toHaveBeenCalled();
+  });
+
   it("waits until the engine has read the text", () => {
     vi.useFakeTimers();
     try {
