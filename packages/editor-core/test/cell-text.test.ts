@@ -4,8 +4,11 @@ import { type CellTextEditor, keepWholeCharacters } from "../src/cell-text";
 /** Wie sdkjs cell/view/CellEditorView.js: jedes Zeichen einzeln, danach vielleicht ein Vorschlag. */
 const editorWith = (suggestion = "") => {
   const added: string[] = [];
+  /** Die Engine merkt sich für „Rückgängig“ die Methode selbst und vergleicht sie später. */
+  const remembered = new Set<unknown>();
   const editor: CellTextEditor = {
     EnterText(codes) {
+      remembered.add(this._addChars);
       for (const code of [codes].flat()) this._addChars(String.fromCharCode(code));
       if (suggestion) this._addChars(suggestion);
       return false;
@@ -13,7 +16,7 @@ const editorWith = (suggestion = "") => {
     _addChars: (text) => added.push(text),
   };
   keepWholeCharacters(editor);
-  return { editor, added };
+  return { editor, added, remembered };
 };
 
 describe("typing into a cell", () => {
@@ -29,5 +32,14 @@ describe("typing into a cell", () => {
     editor.EnterText([0x55]);
     editor._addChars("später");
     expect(added).toEqual(["U", "hr", "später"]);
+  });
+
+  it("stays the method the engine remembers for undo", () => {
+    const { editor, remembered } = editorWith();
+    const before = editor._addChars;
+    editor.EnterText([0x1f600]);
+    editor.EnterText([0x61]);
+    expect([...remembered]).toEqual([before]);
+    expect(editor._addChars).toBe(before);
   });
 });

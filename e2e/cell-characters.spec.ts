@@ -49,3 +49,17 @@ test("Backspace removes the whole emoji, and so does undo", async ({ page }, tes
   await page.keyboard.press("Enter");
   expect(await storedTexts(page)).toEqual(["abc"]);
 });
+
+test("undo brings back what typing replaced", async ({ page }, testInfo) => {
+  await openNew(page, testInfo);
+  await page.keyboard.type("abc");
+  await page.keyboard.press("Enter");
+  await goTo(page, "B2");
+  await page.keyboard.press("F2");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.type("😀");
+  await expect(formulaBar(page)).toHaveValue("ab😀");
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await expect(formulaBar(page)).toHaveValue("abc");
+});
