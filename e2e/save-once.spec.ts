@@ -204,6 +204,30 @@ test("Speichern schneidet kein PDF-Feld ab, das inzwischen offen ist", async ({ 
   expect(await field("name")).toBe("Tristan");
 });
 
+test("Speichern schneidet keine Zelle ab, die inzwischen offen ist", async ({ page }, testInfo) => {
+  // Das Autosave der Engine sendet gerade, Strg+S wartet darauf; bis dahin ist schon die übernächste
+  // Zelle offen. Sendete das Speichern den Rest, schlösse die Engine sie (cell/api.js _prepareSave),
+  // und die nächste Taste überschriebe, was darin steht.
+  await slowRelay(page);
+  const sending = Promise.withResolvers<void>();
+  await openOwnFolder(page, testInfo);
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      if (String(payload).includes('"type":"isSaveLock"')) sending.resolve();
+    }),
+  );
+  await openSheet(page);
+  await typeCell(page);
+  await sending.promise;
+  await page.keyboard.press("Control+s");
+  await page.keyboard.type("Strom");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Heizungsrechnung", { delay: 100 });
+  await page.keyboard.press("Enter");
+  await expect.poll(() => storedText(page), { timeout: 30_000 }).toContain("rechnung");
+  expect(await storedText(page)).toContain("Heizungsrechnung");
+});
+
 /**
  * Hält Annas Änderung auf dem Weg zum Relay an, bis eine von Ben bei ihr ist: Das Protokoll zählt dann
  * beide, ihre Engine hat Bens aber noch nicht übernommen.
