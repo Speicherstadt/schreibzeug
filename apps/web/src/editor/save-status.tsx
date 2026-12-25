@@ -16,15 +16,8 @@ type StatusFacts = {
   failure: string | null;
 };
 
-const statusText = ({
-  status,
-  readOnly,
-  modified,
-  saving,
-  connected,
-  failed,
-  failure,
-}: StatusFacts): string => {
+const statusText = (facts: StatusFacts): string => {
+  const { status, readOnly, modified, saving, connected, failed, failure } = facts;
   if (failed) return m.save_status_engine_failed();
   if (failure) return failure;
   if (status === "loading") return m.save_status_opening();
@@ -51,16 +44,22 @@ export type DocumentStatus = {
   /** Changes the server does not have yet. */
   modified: boolean;
   connected: boolean;
+  /** Der Editor nimmt nichts mehr an, bis die Seite neu geladen ist (editor-core `ended`). */
+  ended?: boolean;
   /** The engine failed: nothing is edited or saved here until the file is opened again. */
   failed: boolean;
+  /** Bilder aus eingefügtem Inhalt sind noch unterwegs; so lange nimmt das Dokument nichts an. */
+  pasting: boolean;
 };
 
 /** An engine editor's state as the header shows it. */
-export const documentStatusOf = (state: CoreState): DocumentStatus => ({
+export const documentStatusOf = (state: CoreState, { finished }: { finished: boolean }): DocumentStatus => ({
   status: state.status,
-  modified: hasUnsavedChanges(state),
+  modified: !finished && hasUnsavedChanges(state),
   connected: state.document.connected,
+  ended: state.document.ended,
   failed: state.document.failed,
+  pasting: state.document.pasting,
 });
 
 export type SaveStatusProps = {
@@ -72,45 +71,64 @@ export type SaveStatusProps = {
   readOnly: boolean;
 };
 
-/** What happens to the file: opening, saving, saved, connection lost, engine failed, or only looking. */
+/** Am Handy nur, was zu tun ist, dafür immer ganz zu sehen; wer nur ansieht, hat nichts bearbeitet. */
+const EndedText = ({ readOnly }: { readOnly: boolean }) => (
+  <>
+    {m.save_status_ended()}
+    <span className="hidden sm:inline">
+      {readOnly ? m.save_status_ended_viewing() : m.save_status_ended_editing()}
+    </span>
+  </>
+);
+
+/** What happens to the file: opening, saving, saved, connection lost or ended, engine failed, or only looking. */
 export const SaveStatus = ({ document, failure, saving, saveFailure, readOnly }: SaveStatusProps) => {
   const status: Status = failure ? "error" : document.status;
   const { connected, failed } = document;
   const working = connected && !failed;
   // What a viewer sees may not be stored yet, but that is for the editors to save.
   const modified = !readOnly && document.modified;
+  // Erst speichert der Editor, was noch offen ist; vorher rät die Zeile nicht zum Neuladen. Eine
+  // ausgefallene Engine trennt sich auch, dann zählt der Ausfall: Gespeichert wird nichts mehr.
+  const ended = Boolean(document.ended) && !failed && !saving && !modified;
+  const going = working && !ended;
   useLeaveWarning(modified);
   useReportUnsaved(modified);
-  const hasIcon = failed || (!failure && !saveFailure && status !== "error");
+  const showsEnded = ended && !failure && !saveFailure;
+  const hasIcon = failed || (!failure && !saveFailure && !ended && status !== "error");
   return (
     <span
       data-testid="editor-status"
       data-status={status}
       data-modified={modified}
       data-connected={connected}
-      className={`flex ${hasIcon ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !working ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`}
+      className={`flex ${hasIcon || showsEnded ? "shrink-0" : "min-w-0"} items-center gap-1.5 text-xs ${saveFailure || !working || ended ? "text-[var(--danger)]" : "text-[var(--muted-foreground)]"}`}
     >
       {failed && <TriangleAlert size={12} />}
-      {!connected && !failed && <WifiOff size={12} />}
-      {working && (status === "loading" || saving) && <LoaderCircle size={12} className="animate-spin" />}
-      {working && status === "ready" && readOnly && <Eye size={12} />}
-      {working && status === "ready" && !readOnly && !saving && !modified && !saveFailure && (
+      {!connected && !failed && !ended && <WifiOff size={12} />}
+      {going && (status === "loading" || saving) && <LoaderCircle size={12} className="animate-spin" />}
+      {going && status === "ready" && readOnly && <Eye size={12} />}
+      {going && status === "ready" && !readOnly && !saving && !modified && !saveFailure && (
         <Check size={12} />
       )}
-      {working && status === "ready" && !readOnly && !saving && modified && !saveFailure && (
+      {going && status === "ready" && !readOnly && !saving && modified && !saveFailure && (
         <Dot size={20} className="-m-1 sm:hidden" />
       )}
       {/* On a phone the icon says it where there is one; the words stay for screen readers. */}
       <span className={hasIcon ? "sr-only sm:not-sr-only" : "truncate"}>
-        {statusText({
-          status,
-          readOnly,
-          modified,
-          saving,
-          connected,
-          failed,
-          failure: failure ?? saveFailure,
-        })}
+        {showsEnded ? (
+          <EndedText readOnly={readOnly} />
+        ) : (
+          statusText({
+            status,
+            readOnly,
+            modified,
+            saving,
+            connected,
+            failed,
+            failure: failure ?? saveFailure,
+          })
+        )}
       </span>
     </span>
   );

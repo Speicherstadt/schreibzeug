@@ -7,8 +7,11 @@ import { createApp } from "../src/app";
 import { createAuth } from "../src/auth/auth";
 import { createBlobStore } from "../src/blobs";
 import { type Connection, connect, migrateDatabase } from "../src/db/database";
+import { makeServerSignature } from "./harness";
 
 vi.mock("node:fs/promises", { spy: true });
+
+const serverSignature = await makeServerSignature();
 
 describe("GET /api/health", () => {
   let dataDir: string;
@@ -29,6 +32,7 @@ describe("GET /api/health", () => {
     const deps = {
       db,
       dataDir: healthDataDir,
+      serverSignature,
       auth: createAuth({ db, secret: "health-test-secret-that-is-long-enough", openSignup: false }),
       blobs: createBlobStore(join(dataDir, "blobs")),
       maxUploadBytes: 1024,

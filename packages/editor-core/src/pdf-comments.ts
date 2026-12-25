@@ -28,16 +28,14 @@ export const pdfCommentEvents = (api: Pick<PdfEngineApi, "getPDFDoc">) => {
  * aber nichts: Das tut sie nur, wenn der Text vorher fehlte (pdf/src/annotations/base.js SetContents).
  * Deshalb meldet sie ihn hier noch einmal, sonst sähe der angenommene Kommentar wie ein abgelehnter aus.
  */
-export const pdfCommentApi = (api: PdfEngineApi): CommentApi => ({
+export const pdfCommentApi = (api: Pick<PdfEngineApi, "getPDFDoc">, calls: CommentApi): CommentApi => ({
+  ...calls,
   asc_addComment: (data) => {
     const pdf = api.getPDFDoc();
     const annotation = pdf.mouseDownAnnot;
     const wasEmpty = annotation?.GetContents() === "";
-    const id = api.asc_addComment(data);
+    const id = calls.asc_addComment(data);
     if (annotation && wasEmpty && annotation.GetContents()) pdf.CheckComment(annotation);
     return id;
   },
-  asc_changeComment: (id, data) => api.asc_changeComment(id, data),
-  asc_removeComment: (id) => api.asc_removeComment(id),
-  asc_selectComment: (id) => api.asc_selectComment(id),
 });

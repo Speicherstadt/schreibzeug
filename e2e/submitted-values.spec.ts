@@ -1,7 +1,8 @@
-import { type Browser, expect, type Page, type Route, test } from "@playwright/test";
+import { type Browser, expect, type Page, type Route } from "@playwright/test";
 import { createFolder, credentialsFor, signUp } from "./app";
 import { runSql } from "./database";
 import { startLossyProxy } from "./lossy-proxy";
+import { test } from "./test";
 
 /**
  * Was die App sendet, ist, was abgeschickt wurde, nicht, was danach in den Feldern steht (#386): Ohne Netz
@@ -222,24 +223,25 @@ test("when the browser repeats a reset by itself, the page still leads to the si
   await context.close();
 });
 
-test("an invite link gets the right and the days it was asked for", async ({ page }, testInfo) => {
+test("an invite link asked for without a network is not made later, with another right", async ({
+  page,
+}, testInfo) => {
   await signUp(page, credentialsFor(testInfo));
   await page.goto("/");
   await createFolder(page, "Ablage");
   await page.getByRole("button", { name: "Ablage teilen" }).click();
   const links = page.getByRole("region", { name: "Links" });
   await expect(links).toBeVisible();
-  // Nicht die Voreinstellung: Sonst fiele nicht auf, wenn sie statt der Wahl hinausginge.
-  await links.getByRole("combobox").nth(1).selectOption("30");
   await goOffline(page);
   await links.getByRole("button", { name: "Link erstellen" }).click();
   await links.getByRole("combobox").first().selectOption("edit");
-  await links.getByRole("combobox").nth(1).selectOption("1");
   const sent = await sentOnceOnline(page, /\/invites$/);
-  expect(sent).toEqual([{ role: "view", days: 30 }]);
+  expect(sent).toEqual([]);
 });
 
-test("an access token gets the name and the right it was asked for", async ({ page }, testInfo) => {
+test("an access token asked for without a network is not made later, with another name", async ({
+  page,
+}, testInfo) => {
   await signUp(page, credentialsFor(testInfo));
   await page.goto("/settings");
   const create = page.getByRole("button", { name: "Schlüssel anlegen" });
@@ -247,12 +249,10 @@ test("an access token gets the name and the right it was asked for", async ({ pa
   const form = page.locator("form").filter({ has: create });
   await form.getByRole("textbox").fill("Nur lesen");
   await form.getByRole("combobox").first().selectOption("read");
-  await form.getByRole("combobox").nth(1).selectOption("365");
   await goOffline(page);
   await create.click();
   await form.getByRole("textbox").fill("Etwas anderes");
   await form.getByRole("combobox").first().selectOption("write");
-  await form.getByRole("combobox").nth(1).selectOption("30");
   const sent = await sentOnceOnline(page, /\/tokens$/);
-  expect(sent).toEqual([{ name: "Nur lesen", scope: "read", days: 365 }]);
+  expect(sent).toEqual([]);
 });

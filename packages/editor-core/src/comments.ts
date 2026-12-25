@@ -1,4 +1,4 @@
-import type { CellCommentApi, CellEngineApi, CommentApi, EngineCommentData } from "./engine-types";
+import type { CellCommentApi, CommentApi, CommentedSheet, EngineCommentData } from "./engine-types";
 import type { Comment, CommentEntry } from "./state";
 
 /**
@@ -77,11 +77,11 @@ export type CommentCommands = {
   reply: (id: string, text: string) => void;
   setResolved: (id: string, resolved: boolean) => void;
   remove: (id: string) => void;
-  /** Moves the selection to the commented text. */
+  /** Führt zur Stelle des Kommentars; in der Präsentation zu seiner Folie. */
   select: (id: string) => void;
 };
 
-type CommentedCell = { wb: Pick<CellEngineApi["wb"], "getWorksheet"> };
+type CommentedCell = { wb: { getWorksheet(): CommentedSheet } };
 
 /**
  * Die ID des Kommentars an der aktiven Zelle, auch eines erledigten. Gefragt wie in addComment; asc_getCellInfo()

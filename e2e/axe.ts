@@ -22,6 +22,10 @@ const runningAnimations = (page: Page) =>
 
 /** Was axe auf der fertig dargestellten Seite beanstandet, je Regel mit den Elementen; mit `include` nur darin. */
 export const violations = async (page: Page, include?: string): Promise<string[]> => {
+  // Nach einem Wechsel des Farbschemas beginnt der Übergang erst mit dem nächsten Bild.
+  await page.evaluate(
+    () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+  );
   await expect.poll(() => runningAnimations(page), "animations have ended").toBe(0);
   const builder = new AxeBuilder({ page }).withTags(WCAG);
   const { violations } = await (include ? builder.include(include) : builder).analyze();
