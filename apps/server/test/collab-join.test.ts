@@ -432,6 +432,14 @@ describe("wer als Zweiter dazukommt", () => {
     });
   });
 
+  it("belegt beim Warten kaum Speicher, auch mit einer riesigen Adresse für die eigene Kopie", async () => {
+    const { hub, join } = setup();
+    await join("anna");
+    await join("ben", { openCmd: { url: `blob:${"x".repeat(1_000_000)}` } });
+    expect(hub.session(FILE)?.waiting).toHaveLength(1);
+    expect(JSON.stringify(hub.session(FILE)).length).toBeLessThan(10_000);
+  });
+
   it("lässt den Ersten weiterarbeiten, wenn der Wartende geht", async () => {
     const { hub, join, waits } = setup();
     const anna = await join("anna");
