@@ -276,6 +276,21 @@ describe("docx text", () => {
     ]);
   });
 
+  it("takes an alternative whose tab, break, hyphen or symbol it reads, and none that is empty for it", () => {
+    const read = (choice: string, fallback: string) =>
+      blocksOf(
+        `<w:body ${W}><w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps">${choice}</mc:Choice><mc:Fallback><w:t>${fallback}</w:t></mc:Fallback></mc:AlternateContent></w:r></w:p></w:body>`,
+      ).map((block) => (block.type === "paragraph" ? block.text : block.rows));
+    expect(read("<w:tab/>", "alt")).toEqual(["\t"]);
+    expect(read("<w:br/>", "alt")).toEqual(["\n"]);
+    expect(read("<w:cr/>", "alt")).toEqual(["\n"]);
+    expect(read("<w:noBreakHyphen/>", "alt")).toEqual(["-"]);
+    expect(read('<w:sym w:font="Symbol" w:char="F02D"/>', "alt")).toEqual(["-"]);
+    expect(read('<w:sym w:font="Wingdings" w:char="F04A"/>', "😊")).toEqual(["😊"]);
+    expect(read("<w:t/>", "alt")).toEqual(["alt"]);
+    expect(read('<w:t xml:space="preserve"></w:t>', "alt")).toEqual(["alt"]);
+  });
+
   it("reads a package with its headers and footers", () => {
     const part = (body: string) => `<w:hdr ${W}>${body}</w:hdr>`;
     const bytes = zipSync({
