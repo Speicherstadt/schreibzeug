@@ -137,6 +137,18 @@ describe("joinSession", () => {
     expect(events.at(-1)).toBe("restarted");
   });
 
+  it("tells an engine that starts listening later that the session went on at another version meanwhile", async () => {
+    // Das Dokument lädt noch (use-session-file.ts), da nennt das Relay die neue Version (hub.ts `startOver`).
+    const sockets = fakeSockets();
+    const joining = joinSession("ws://x", { createSocket: sockets.create });
+    sockets.receive(session(6));
+    const channel = await joining;
+    sockets.receive(session(7));
+    const { events, listener } = recorder();
+    channel.listen(listener);
+    expect(events).toContain("restarted");
+  });
+
   // During an update an editor and the relay can be of different versions (docs/collaboration.md).
   it("goes on with a session when one of our own messages does not fit, and keeps it from the engine", async () => {
     const sockets = fakeSockets();

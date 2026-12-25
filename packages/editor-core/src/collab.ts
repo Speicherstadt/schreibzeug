@@ -101,6 +101,8 @@ export const joinSession = (
     let closed = false;
     let attempt = 0;
     let open = false;
+    // Kommt die neue Version, während das Dokument noch lädt, erfährt es die Engine, sobald sie zuhört.
+    let outdated = false;
 
     const deliver = (json: string) => {
       for (const observer of observers) observer(json);
@@ -113,7 +115,8 @@ export const joinSession = (
       send: (json) => socket.send(json),
       listen: (next) => {
         listener = next;
-        if (open) next.open();
+        if (outdated) next.restarted();
+        else if (open) next.open();
         for (const json of pending.splice(0)) deliver(json);
         return () => {
           if (listener === next) listener = null;
@@ -141,6 +144,7 @@ export const joinSession = (
             baseVersion = start.baseVersion;
             resolve(channel(start));
           } else if (start.baseVersion !== baseVersion) {
+            outdated = true;
             listener?.restarted();
           } else {
             listener?.open();
