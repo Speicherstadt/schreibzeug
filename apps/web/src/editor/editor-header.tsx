@@ -28,6 +28,7 @@ import { type DocumentStatus, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
 import { useDownload } from "./use-download";
+import { useLeaveAfterSave } from "./use-leave-after-save";
 
 export type EditorHeaderProps = {
   name: string;
@@ -163,6 +164,7 @@ export const EditorHeader = ({
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
+  useLeaveAfterSave(saving);
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const menuBar = (
     <MenuBar
