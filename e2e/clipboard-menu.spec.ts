@@ -90,6 +90,17 @@ const markedText = async (page: Page) => {
   );
 };
 
+/** Markiert den Titel der ersten Folie von vortrag.pptx, „Lagerverwaltung“. */
+const markTitle = async (page: Page) => {
+  const box = await page.getByTestId("engine-frame").boundingBox();
+  if (!box) throw new Error("The engine frame is not visible.");
+  const title = { x: 260 + (box.width - 260) / 2, y: box.height * 0.4 };
+  await page.getByTestId("engine-frame").click({ position: title });
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+End");
+  await expect.poll(() => markedText(page)).toBe("Lagerverwaltung");
+};
+
 test("copy in the menu of a text document puts the marked text in the clipboard", async ({
   page,
 }, testInfo) => {
@@ -110,6 +121,29 @@ for (const { browser, prepare } of browsers)
     await expect.poll(() => pasted(page)).toBe("Hallo Schreibzeug");
     await save(page);
     expect(await storedXml(page, openFileId(page))).not.toContain("Hallo Schreibzeug");
+  });
+
+/** Wie ein Browser, der das Schreiben selbst ablehnt, etwa Firefox mehr als fünf Sekunden nach dem Klick. */
+const refusingToWrite = (page: Page) =>
+  page.addInitScript(() => {
+    navigator.clipboard.write = () => Promise.reject(new DOMException("", "NotAllowedError"));
+  });
+
+for (const { name, mark } of [
+  { name: "hello.docx", mark: markFirstLine },
+  { name: "vortrag.pptx", mark: markTitle },
+])
+  test(`cut in the menu leaves the text in ${name} when the browser refuses the clipboard`, async ({
+    page,
+  }, testInfo) => {
+    await refusingToWrite(page);
+    await open(page, testInfo, name);
+    await mark(page);
+    const marked = await markedText(page);
+    await chooseFromMenu(page, "Ausschneiden");
+    await expect(page.getByText("Der Browser erlaubt das nur über die Tastatur")).toBeVisible();
+    expect(await markedText(page)).toBe(marked);
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
   });
 
 test("copy in the context menu puts the marked text in the clipboard", async ({ page }, testInfo) => {
@@ -177,13 +211,7 @@ test("copy in the menu of a presentation puts the marked text in the clipboard",
   page,
 }, testInfo) => {
   await open(page, testInfo, "vortrag.pptx");
-  const box = await page.getByTestId("engine-frame").boundingBox();
-  if (!box) throw new Error("The engine frame is not visible.");
-  const title = { x: 260 + (box.width - 260) / 2, y: box.height * 0.4 };
-  await page.getByTestId("engine-frame").click({ position: title });
-  await page.keyboard.press("Home");
-  await page.keyboard.press("Shift+End");
-  await expect.poll(() => markedText(page)).toBe("Lagerverwaltung");
+  await markTitle(page);
   await chooseFromMenu(page, "Kopieren");
   await expect.poll(() => pasted(page)).toBe("Lagerverwaltung");
 });
