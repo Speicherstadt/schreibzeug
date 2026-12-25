@@ -32,8 +32,9 @@ typing (`isTyping`), this person's editor does not save on its own; it saves onc
 left. “Save” and Ctrl+S save at once and end the typing; a word that an input method has not confirmed yet is
 taken over first (`finishWordBeforeSave` in `src/pdf-keyboard.ts`). With two people, the engine does not
 take over a word from an input method, confirmed or not, when a form field is left; `keepComposedWord` has
-it entered like typed text, as with one person. While the engine waits for the relay, the word stays as it
-is, without the check of the field's length. A check box, button or
+it entered like typed text, as with one person. While the engine waits for the relay, or writes into the
+document's history after the undo of a note, the word stays as it is, without the check of the field's
+length. A check box, button or
 list is taken over on the click and does not hold the save back. “File → Download” downloads this PDF;
 “Print” prints it through the browser, as with Office files
 ([Engine](engine.md#pdf-and-printing)).
@@ -628,7 +629,8 @@ where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec
 engine draws, waits for the relay or has no connection.
 `e2e/pdf-unconfirmed-word.spec.ts` saves while a word of an input method is still unconfirmed, alone and
 with two people, and with two people also a confirmed one. `e2e/pdf-composed-word.spec.ts` replaces a
-value with such a word, exceeds the length of a field and cancels the word.
+value with such a word, exceeds the length of a field, cancels the word, and writes one
+after the undo of a note.
 `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
