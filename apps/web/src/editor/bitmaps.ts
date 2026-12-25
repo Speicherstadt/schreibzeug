@@ -4,9 +4,10 @@ import { m } from "../paraglide/messages";
 
 /*
  * x2t kann mit keinem BMP umgehen: Sein WebAssembly-Build bricht daran ab (#486), und läse er es, verkleinerte
- * er es auf 1200 Bildpunkte (core OOXML/Binary/Presentation/imagemanager.h m_lMaxSizeImage). Ein PNG übernimmt
- * er unverändert, auch unter dem alten Namen, denn er erkennt Bilder am Inhalt. Deshalb wandelt der Browser
- * jedes BMP, bevor x2t es sieht. Die Datei auf dem Server ändert sich dadurch erst beim Speichern.
+ * er es beim Öffnen auf 1200 Bildpunkte im Textdokument und 2000 in Tabelle und Präsentation (core
+ * OOXML/Binary/Presentation/imagemanager.h Clear, imagemanager.cpp c_nMaxImageSize). Ein PNG übernimmt er
+ * unverändert, auch unter dem alten Namen, denn er erkennt Bilder am Inhalt. Deshalb wandelt der Browser jedes
+ * BMP, bevor x2t es sieht. Die Datei auf dem Server ändert sich dadurch erst beim Speichern.
  */
 
 const BMP_START = new Uint8Array([0x42, 0x4d]);
