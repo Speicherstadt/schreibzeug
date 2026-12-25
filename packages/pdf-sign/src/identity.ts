@@ -26,7 +26,8 @@ export type SigningIdentity = {
 
 /**
  * Der Name, auf den ein Zertifikat lautet: Person oder Stelle (CN), sonst die Organisation (O). node-forge gibt
- * UTF8String, wie ihn RFC 5280 (4.1.2.4) für Namen verlangt, Byte für Byte heraus: aus „Jörg“ würde „JÃ¶rg“.
+ * UTF8String, die Kodierung für Namen mit Umlauten (RFC 5280, 4.1.2.4), Byte für Byte heraus: aus „Jörg“ würde
+ * „JÃ¶rg“. Was kein UTF-8 ist, wird zu „�“ und wirft nicht: Daran scheiterte sonst die Prüfung der ganzen Datei.
  */
 export const nameOf = (attributes: forge.pki.Certificate["subject"]): string => {
   const field = attributes.getField("CN") ?? attributes.getField("O");
