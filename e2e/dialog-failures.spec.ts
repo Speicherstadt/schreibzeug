@@ -71,14 +71,20 @@ const FAILURES: { how: string; answer: (route: Route) => Promise<void>; says: st
     answer: (route) => route.fulfill({ status: 500, body: "" }),
     says: "Der Server antwortet nicht wie erwartet (HTTP 500).",
   },
-  { how: "gar nicht", answer: (route) => route.abort(), says: "Der Server ist nicht erreichbar." },
+  {
+    how: "gar nicht",
+    answer: (route) => route.abort(),
+    says: "Keine Antwort vom Server: Vielleicht hat es trotzdem geklappt.",
+  },
 ];
 
 for (const { name, open } of DIALOGS)
   test(`„${name}“ does not blame what was typed when the server fails`, async ({ page }, testInfo) => {
     await openOwnFolder(page, testInfo);
     await createFolder(page, "Angebote");
-    for (const { how, answer, says } of FAILURES) {
+    for (const { how, answer, says: usual } of FAILURES) {
+      // „Teilen“ zeigt die Liste der Freigaben gleich darunter; dort steht, ob es geklappt hat.
+      const says = name === "Teilen" && how === "gar nicht" ? "Der Server ist nicht erreichbar." : usual;
       const { dialog, field, send, value } = await open(page);
       await page.route("**/api/**", (route) =>
         route.request().method() === "GET" ? route.continue() : answer(route),

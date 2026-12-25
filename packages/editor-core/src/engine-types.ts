@@ -1,3 +1,4 @@
+import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
 import type { HeldInputApi, HeldInputFonts, TextInput } from "./held-input";
@@ -14,6 +15,7 @@ import type {
   EngineSlideTransition,
   EngineThemeInfo,
 } from "./slide-design";
+import type { SlideMoves } from "./slide-move";
 import type { SlideShowApi } from "./slide-show";
 import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
@@ -49,6 +51,8 @@ export interface EngineCommentData {
   asc_getUserName(): string;
   asc_getSolved(): boolean;
   asc_getGuid(): string;
+  /** Freier Platz für das Programm, das die Datei schreibt; im PDF die Kennung der Notiz oder Antwort. */
+  asc_getUserData(): string;
   asc_getRepliesCount(): number;
   asc_getReply(index: number): EngineCommentData;
   asc_putText(text: string): void;
@@ -59,6 +63,7 @@ export interface EngineCommentData {
   asc_putUserName(name: string): void;
   asc_putSolved(solved: boolean): void;
   asc_putGuid(guid: string): void;
+  asc_putUserData(tag: string): void;
   asc_addReply(reply: EngineCommentData): void;
 }
 
@@ -382,8 +387,12 @@ export interface WordEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isPrint: boolean): Uint8Array };
-    /** word/Editor/Document.js `CDocument`, as far as a mail merge, the mobile view and pictures need it. */
+    /**
+     * word/Editor/Document.js `CDocument`, as far as a mail merge, the mobile view, comments and pictures
+     * need it.
+     */
     m_oLogicDocument: MailMergeDocument &
+      CommentDocument &
       PictureDocument & {
         /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
         RecalculateAllAtOnce(isFromStart: boolean): void;
@@ -576,7 +585,10 @@ export interface WordWindow extends EngineWindow, HeldInputFonts {
   /** word/Editor/Paragraph/ComplexFields/types.js */
   AscWord: { fieldtype_MERGEFIELD: number };
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
-  AscCommon: EngineWindow["AscCommon"] & { CMobileDelegateEditor?: MobileScrollDelegate };
+  AscCommon: EngineWindow["AscCommon"] & {
+    CMobileDelegateEditor?: MobileScrollDelegate;
+    ParaComment: CommentMarkConstructor;
+  };
 }
 
 /** A field of the document (word/Editor/Field.js `ParaField`). */
@@ -788,6 +800,31 @@ export type EngineBuilderApi = {
   GetActiveSheet(): { GetUsedRange(): { GetText(): string | string[][] } };
 };
 
+/** cell/view/WorksheetView.js: ein Blatt, so weit cell-lock.ts es braucht. */
+export type LockableSheet = {
+  model: { getId(): string; getRange2(range: string): { bbox: object } };
+  /** cell/model/CollaborativeEditing.js */
+  collaborativeEditing: {
+    getLockInfo(type: number, subType: null, sheetId: string, range: object): object;
+    getLockIntersection(lock: object, holder: number, onlySheet: boolean): object | false;
+  };
+  _isLockedCells(range: object, type: null, callback: (isGranted: boolean) => void): void;
+};
+
+/** cell/view/WorksheetView.js: ein Blatt mit seinen Kommentaren (comments.ts). */
+export type CommentedSheet = {
+  model: { selectionRange: { activeCell: { col: number; row: number } } };
+  /** cell/model/CellComment.js `CCellCommentator` */
+  cellCommentator: {
+    getComment(
+      col: number,
+      row: number,
+      excludeHidden: boolean,
+      withoutViewCheck: boolean,
+    ): { asc_getId(): string } | null;
+  };
+};
+
 /** cell/api.js `spreadsheet_api` (with common/apiBase.js `baseEditorsApi`). */
 export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellCommentApi, CutApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
@@ -856,16 +893,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
     cellEditor: { isOpened: boolean; isTopLineActive: boolean };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
-    /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive, so weit cell-lock.ts es braucht. */
-    getWorksheet(index?: number): {
-      model: { getId(): string; getRange2(range: string): { bbox: object } };
-      /** cell/model/CollaborativeEditing.js */
-      collaborativeEditing: {
-        getLockInfo(type: number, subType: null, sheetId: string, range: object): object;
-        getLockIntersection(lock: object, holder: number, onlySheet: boolean): object | false;
-      };
-      _isLockedCells(range: object, type: null, callback: (isGranted: boolean) => void): void;
-    };
+    /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
+    getWorksheet(index?: number): LockableSheet & CommentedSheet;
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
@@ -1026,8 +1055,8 @@ export interface SlideEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isSelection: boolean): Uint8Array };
-    /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, and its cursor. */
-    m_oLogicDocument: {
+    /** slide/Editor/Format/Presentation.js `CPresentation`: the text being edited, its cursor and moving slides. */
+    m_oLogicDocument: SlideMoves & {
       GetCurrentController(): {
         /** word/Editor/DocumentContent.js: a shape's text or a table's cell; with `orTable` the table itself. */
         getTargetDocContent(

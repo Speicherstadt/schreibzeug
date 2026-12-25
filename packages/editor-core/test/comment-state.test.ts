@@ -22,6 +22,7 @@ const cellComment = (id: string, text: string) =>
     asc_getUserName: () => "Tristan",
     asc_getSolved: () => false,
     asc_getGuid: () => `g-${id}`,
+    asc_getUserData: () => "",
     asc_getRepliesCount: () => 0,
   }) as unknown as CellCommentData;
 

@@ -11,6 +11,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
+import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
@@ -22,7 +23,7 @@ import {
   openKeyboardInFields,
   takeInputOutOfCanvas,
 } from "./pdf-keyboard";
-import { reportOpenNotes } from "./pdf-notes";
+import { newNoteEntry, prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
@@ -273,6 +274,17 @@ export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
   api.getPDFDoc().checkFonts([], () => {});
 };
 
+/**
+ * Sucht für einen Zeilenumbruch und andere Steuerzeichen keine Schrift. Die Engine behandelt sie wie sichtbare
+ * Zeichen (common/libfont/character.js getFontBySymbol) und holte nach dem ersten Enter in einem Formularfeld
+ * eine koreanische, 9 MB. Solange nahm das Feld keine Tasten an, und der nächste Buchstabe fehlte (#551).
+ */
+export const skipFontsForControlCharacters = ({ AscFonts }: Pick<PdfWindow, "AscFonts">): void => {
+  const picker = AscFonts.FontPickerByCharacter;
+  const pick = picker.getFontBySymbol;
+  picker.getFontBySymbol = (char) => (char < 0x20 ? "" : pick.call(picker, char));
+};
+
 type PdfParts = Pick<
   PdfEditor,
   "commands" | "signature" | "pages" | "view" | "search" | "comments" | "onContextMenu" | "typing"
@@ -288,8 +300,9 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   createApi: (win, options) =>
     beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
       silencePdfScripts(win);
+      skipFontsForControlCharacters(win);
       readForeignReplies(win);
-      reportOpenNotes(win);
+      prepareNotes(win);
     }),
   initialState: initialPdfState,
   reduce: reducePdfState,
@@ -337,7 +350,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         pdfCommentApi(api, commentsOfDocument(win, api)),
         () => store.get().comments,
         options.user,
-        () => new win.Asc.asc_CCommentDataWord(null),
+        () => newNoteEntry(win),
       ),
       onContextMenu,
     };
@@ -351,6 +364,10 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
     preloadTypingFonts(win, api);
+    // Die Engine beginnt mit der Hand (pdf/src/viewer.js onDocumentReady, setMouseLockMode), Schreibzeug mit
+    // „Auswählen“ (initialPdfState). Nur zum Ansehen gibt es kein Werkzeug, mit dem man umschalten könnte.
+    api.asc_setViewerTargetType("select");
+    scrollOnlyWhileMarking(api.getPDFDoc().Viewer);
     takeInputOutOfCanvas(api.getFocusElement());
     followClicks(api.getPDFDoc());
     guardCopy(win, api);

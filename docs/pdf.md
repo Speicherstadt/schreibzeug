@@ -67,6 +67,24 @@ click selects the field to move it.
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
 
+The engine starts with the hand (`pdf/src/viewer.js` `onDocumentReady`), the toolbar with “select”; so
+`contentReady` sets “select” when a PDF opens, also when it is only shown and has no toolbar.
+While text is marked, the engine scrolls on when the mouse leaves the pages. After a double click it would keep doing
+so until the next single click; `src/pdf-autoscroll.ts` lets it scroll only while the mouse button is down.
+
+The answers to a note are annotations of their own in the file. The engine knows a note and its answers by the
+id in `UserData`, so `src/comments.ts` hands it back with every change; without it the note would be stored again
+as an answer. The engine would number new answers on its own, differently for each person, and could then take
+an answer for one that is already there; so a new entry comes with a GUID, which the answer keeps for everyone
+(`shareAnswerIds`). It also reads answers without their place on the page and would write them back into its
+corner once the thread changes; `keepAnswerPlaces` hands the place over.
+
+The engine keeps whether a note is resolved in the note's own `State`, on a text box, marker or shape in the
+`State` of its answers, which it doesn't read back. For “reopened” it sets “Unknown”, which x2t leaves out, so the
+old “Accepted” would stay in the file. `src/pdf-notes.ts` reads the answers' `State` and writes “None” instead
+(ISO 32000-1, Table 171). A marker or shape without answers has no place for it: resolved there, it is open again
+after the next opening.
+
 While a form's text field or combo box or a text box is open for typing, the engine writes into a history of
 its own that the others do not get (`pdf/src/document.js` `SetLocalHistory`). `editor-core` therefore
 changes and removes comments in the document's history, and “undo” goes on there once nothing typed into
@@ -486,7 +504,9 @@ The editor looks up a font for every new character and loads it while you type. 
 a form field accepts no keys (`pdf/src/document.js` `getTextController` →
 `checkFieldFont`), so with fast typing the second key got lost. When a PDF
 opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
-English texts and loads them, as the first key would. Tab jumps to the next field.
+English texts and loads them, as the first key would. For a line break the engine
+looked for a font as well and loaded a Korean one of 9 MB, so `skipFontsForControlCharacters` has it look for none.
+Tab jumps to the next field.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
 run; so a field that another program formats by script shows its raw value; the
@@ -598,7 +618,9 @@ XMP metadata, the output intent and that every font is embedded with a ToUnicode
 `e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways, and zooms out afterwards.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
-open. `e2e/pdf-phone.spec.ts` writes into form fields and text
+open. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
+two people in the PDF and on a rectangle; it checks the order, text, state and place in the saved file.
+`e2e/pdf-phone.spec.ts` writes into form fields and text
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.
