@@ -169,8 +169,11 @@ If the browser was online when a request to create, copy, move, rename, trash, r
 sent, but no answer came back, the message says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`),
 and the list loads again to show what holds. While the dialog for a new entry or for renaming is open, it says so
 there; a move says so in its dialog and above the list, because the dialog may go with its row. If the server refuses a
-second try into the same folder, the alert above the list goes. *Make a copy* and the file's name in the editor say
-it too (`sending` in the same file).
+second try into the same folder, the alert above the list goes, unless a try into another folder may have worked.
+
+*Make a copy*, a new file and the file's name in the editor say it too (`sending` in the same file), and the lists
+load again. As long as it is open which name holds, the editor also sends the old name when someone types it again;
+Escape sends nothing.
 
 An alert that appears above the list while a dialog is open is put in again when the dialog closes, because a screen
 reader does not reach the page behind it. The alert scrolls into view, unless someone is typing in a field of the
@@ -178,17 +181,8 @@ page, and shortens a long name in the middle, so that the reason stays readable 
 
 If a list that is already shown cannot be loaded again because the server is away or the browser is offline, a quiet
 note says that it is not up to date (`ListFailure` in `apps/web/src/files/page.tsx`), also in the search. A refusal by
-the server, and a list that never loaded, is an alert.
-
-If the browser was online when a request to create, copy, move, rename, trash, restore from the trash or delete was
-sent, but no answer came back, the message says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`),
-and the list loads again to show what holds. While the dialog for a new entry or for renaming is open, it says so
-there; a move says so in its dialog and above the list, because the dialog may go with its row. If the server refuses a
-second try in that dialog, the alert above the list goes.
-
-An alert that appears above the list while a dialog is open is put in again when the dialog closes, because a screen
-reader does not reach the page behind it. The alert scrolls into view, unless someone is typing in a field of the
-page, and shortens a long name in the middle, so that the reason stays readable on a phone.
+the server is an alert, and so is a list that never loaded because the server is away; while the browser is offline,
+such a list says that it is loading.
 
 The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
 of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
@@ -219,7 +213,7 @@ or, for what others shared, from “Shared with me” down to its folder (`path`
 `GET /search`, `apps/server/src/files/search.ts`, the same path as `GET /nodes` shows).
 A line under the title, which screen readers announce, says how many were found, or that only
 the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed. If the
-hits cannot be loaded again after an action, they stay below the error.
+hits cannot be loaded again after an action, they stay below the note or the alert that says so.
 Without a hit, a note in place of the list says that no name contains the term.
 A path too long for the screen is cut at its start, so the folder stays in view.
 Only names are searched, not what is in the files. The local server of the desktop app has
