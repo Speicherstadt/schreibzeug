@@ -36,11 +36,9 @@ const afterRun = (bytes: Uint8Array, { at, row, column }: Reach, compression: nu
 
 /** Ob RLE-Daten bis zur Endmarke (0, 1) oder zum letzten Bildpunkt reichen. */
 const reachesEnd = (bytes: Uint8Array, { start, width, height, compression }: Header): boolean => {
-  for (
-    let reach: Reach = { at: start, row: 0, column: 0 };
-    reach.at <= bytes.length;
-    reach = afterRun(bytes, reach, compression)
-  ) {
+  const first: Reach = { at: start, row: 0, column: 0 };
+  // let: Zeiger durch die Daten; jedes Paar sagt erst, wo das nächste beginnt.
+  for (let reach = first; reach.at <= bytes.length; reach = afterRun(bytes, reach, compression)) {
     const { at, row, column } = reach;
     if (row >= height || (row === height - 1 && column >= width)) return true;
     if (at + 1 >= bytes.length) return false;

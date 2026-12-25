@@ -171,6 +171,7 @@ const startsWith = (compressed: Uint8Array, { compression }: Entry, start: Uint8
   const take = (chunk: Uint8Array) => first.push(...chunk.subarray(0, start.length - first.length));
   if (compression === 8) {
     const inflater = new Inflate(take);
+    // let: Zeiger; wie viele Stücke es braucht, zeigt sich erst beim Auspacken.
     for (let at = 0; at < compressed.length && first.length < start.length; at += FIRST_BYTES)
       inflater.push(compressed.subarray(at, at + FIRST_BYTES), at + FIRST_BYTES >= compressed.length);
   } else take(compressed);
