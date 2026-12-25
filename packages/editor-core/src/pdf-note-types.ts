@@ -12,6 +12,10 @@ export interface PdfAnnotationInfo {
   Vertices?: number[];
   /** Die Nummer der Anmerkung, auf die sie sich bezieht (`IRT`). */
   RefTo?: number | undefined;
+  /** Der Text, an Markierung und Form der Kommentar. */
+  Contents?: string | undefined;
+  /** An einer Linie: Der Text steht als Beschriftung an ihr. */
+  Cap?: boolean;
   /** `TEXT_ANNOT_STATE_MODEL` */
   StateModel?: number;
   /** Was die Engine beim Speichern zu ihren eigenen Anmerkungen ablegt (`OMetadata`), als JSON. */

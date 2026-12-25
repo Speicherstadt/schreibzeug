@@ -51,6 +51,11 @@ until someone changes it; otherwise nothing is drawn, and the save writes that p
 `IsNeedWriteOnSave`). A cloudy border (`BE`) fails on a repeated first point as well (`circle.js`
 `generateCloudyGeometry`), so repeated points are left out; `e2e/pdf-foreign-shapes.spec.ts` checks it.
 
+When someone deletes the comment on a marker or shape, the engine leaves its text out of the save, and the old
+one stayed in the file (`pdf/src/annotations/base.js` `RemoveComment`, `WriteToBinaryBase`).
+`src/pdf-removed-comments.ts` writes an empty text over every one that is still in the file, also on pages someone else
+has appended, and takes a shape with an empty text for one without a comment; `e2e/pdf-removed-comments.spec.ts` checks it.
+
 ## Annotating, not designing { #commenting-not-designing }
 
 The editor opens in annotation mode, the way web-apps opens a PDF (`pdfeditor` `Main.js`:
@@ -72,6 +77,11 @@ click selects the field to move it.
 | redact | `SetRedactTool(true)` draws boxes; `ApplyRedact()` removes what lies beneath them from the page (`drawingfile.wasm` `RedactPage`), and on save the page is written without it. The older versions of the file still contain the original, and anyone allowed to open the file may open them too ([Files](files.md)): share a redacted PDF as a new file (download it or save the pages separately) |
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
+
+The engine starts with the hand (`pdf/src/viewer.js` `onDocumentReady`), the toolbar with “select”; so
+`contentReady` sets “select” when a PDF opens, also when it is only shown and has no toolbar.
+While text is marked, the engine scrolls on when the mouse leaves the pages. After a double click it would keep doing
+so until the next single click; `src/pdf-autoscroll.ts` lets it scroll only while the mouse button is down.
 
 The answers to a note are annotations of their own in the file. The engine knows a note and its answers by the
 id in `UserData`, so `src/comments.ts` hands it back with every change; without it the note would be stored again
@@ -505,7 +515,9 @@ The editor looks up a font for every new character and loads it while you type. 
 a form field accepts no keys (`pdf/src/document.js` `getTextController` →
 `checkFieldFont`), so with fast typing the second key got lost. When a PDF
 opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
-English texts and loads them, as the first key would. Tab jumps to the next field.
+English texts and loads them, as the first key would. For a line break the engine
+looked for a font as well and loaded a Korean one of 9 MB, so `skipFontsForControlCharacters` has it look for none.
+Tab jumps to the next field.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
 run; so a field that another program formats by script shows its raw value; the

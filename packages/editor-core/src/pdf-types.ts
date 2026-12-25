@@ -11,7 +11,8 @@ import type {
   ViewApi,
 } from "./engine-types";
 import type { PdfAnnotationInfo, PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
-import type { FittingZoom, ResizeApi } from "./pdf-zoom";
+import type { PdfRenderer } from "./pdf-renderer-types";
+import type { ResizeApi } from "./pdf-zoom";
 
 /**
  * The part of the PDF editor's API that Schreibzeug uses, typed by hand like engine-types.ts. The
@@ -89,12 +90,18 @@ export interface PdfViewer {
   thumbnails?: { isInFocus: boolean };
   /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
   IsOpenAnnotsInProgress: boolean;
+  /** Ob die Maustaste auf den Seiten gedrückt ist. */
+  isMouseDown: boolean;
+  /** Rollt beim Markieren weiter, wenn die Maus neben den Seiten ist; die Engine ruft es im Takt auf. */
+  selectWheel: () => void;
 }
 
 /** pdf/src/file.js `CFile`: the file as drawingfile.wasm reads it. */
 export interface PdfFile {
   /** The pages, without their rotation, in pixels at Dpi (pdf/src/viewer.js). */
   pages: Array<{ W: number; H: number; Dpi: number }>;
+  /** Ob Text der Seite markiert ist. */
+  isSelectionUse(): boolean;
   /** The page drawn at this size; null when it is not in the file (a page added since). */
   getPage(
     page: number,
@@ -174,6 +181,8 @@ export interface PdfDocument {
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
     UndoNotAppliedChanges(): void;
   } | null;
+  /** Die Anmerkungen aller Seiten; `GetApIdx` ist ihre Nummer in der Datei (`AP.i`), undefined bei neuen. */
+  annots: Array<{ _contents?: string | null | undefined; GetApIdx(): number | undefined }>;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
@@ -204,16 +213,6 @@ export interface PdfDocument {
   MergePagesBinary(position: number, pdf: Uint8Array): void;
   /** These pages, from 0, as a PDF of their own with the changes made to them; base64 unless false. */
   GetPagesBinary(pages: number[], base64: false): Uint8Array;
-}
-
-/** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
-export interface PdfRenderer extends FittingZoom {
-  /** The changes since the file was opened, as x2t reads them ("%PDF" + changes), or null. */
-  Save(): Uint8Array | null;
-  /** What waits until the text of all pages is read (findText, unshowTextMessage); null when nothing does. */
-  fullTextMessageCallback: (() => void) | null;
-  /** The selected match, marked on its page (drawCurrentSearchHighlight). */
-  CurrentSearchNavi: object | null;
 }
 
 /** Worin die Engine das Kopierte sammelt, je Format (common/clipboard_base.js `pushData`). */
@@ -306,7 +305,7 @@ export interface PdfWindow extends EngineWindow {
     /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
     g_oTableId: { m_bTurnOff: boolean };
     /** common/clipboard_base.js */
-    c_oAscClipboardDataFormat: { Text: number };
+    c_oAscClipboardDataFormat: { Text: number; Html: number };
   };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
@@ -329,13 +328,16 @@ export interface PdfWindow extends EngineWindow {
     historydescription_Pdf_RemoveComment: number;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
-  AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };
+  AscFonts: {
+    FontPickerByCharacter: { getFontsByString(text: string): void; getFontBySymbol(char: number): string };
+  };
   /** common/Drawings/Format/Geometry.js: die Linien einer Form, neu ohne eine einzige. */
   AscFormat: { Geometry: new () => object };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
   AscPDF: Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {
     ANNOTATIONS_TYPES: Record<
       | "Text"
+      | "FreeText"
       | "Highlight"
       | "Underline"
       | "Strikeout"
