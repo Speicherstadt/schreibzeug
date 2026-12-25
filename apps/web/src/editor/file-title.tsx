@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { fieldProps, type InputError, sendingFailed } from "../api/input-error";
 import { m } from "../paraglide/messages";
 import { FOCUS_RING } from "../ui/focus-ring";
+import { useLeaveToDocument } from "../ui/return-focus";
 
 /** "Angebot.docx" → ["Angebot", ".docx"]: people rename the part before the extension. */
 export const splitExtension = (name: string): [string, string] => {
@@ -25,8 +27,8 @@ export type FileTitleProps = {
 
 /**
  * The file's name at the top, editable in place as in Google Docs: Enter or leaving the field
- * renames, Escape goes back. A name that could not be stored stays in the field, to try again. The
- * extension stays as it is.
+ * renames, Escape goes back; after both, typing goes on in the document. A name that could not be stored
+ * stays in the field, to try again. The extension stays as it is.
  */
 export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitleProps) => {
   const [base, extension] = splitExtension(name);
@@ -43,6 +45,7 @@ export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitle
   }, [base]);
   // Nur der letzte Versuch meldet sich: Ein früherer, der später scheitert, sagt nichts über den Namen im Feld.
   const attempt = useRef(0);
+  const leaveToDocument = useLeaveToDocument();
 
   if (!onRename) {
     return <h1 className="m-0 truncate text-[15px] font-semibold">{base}</h1>;
@@ -71,11 +74,20 @@ export const FileTitle = ({ name, onRename, onError, error, errorId }: FileTitle
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => void commit()}
       onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
+        // Wer etwa Japanisch schreibt, bestätigt damit erst ein Wort des Namens.
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Enter") {
+          // Sonst käme die Taste noch im Dokument an, als neuer Absatz.
+          event.preventDefault();
+          event.currentTarget.blur();
+          leaveToDocument();
+        }
         if (event.key === "Escape") {
-          setDraft(base);
-          // The blur after Escape finds the old name and changes nothing.
-          requestAnimationFrame(() => (event.target as HTMLInputElement).blur());
+          // Sofort und nicht erst im nächsten Bild: Was gleich danach getippt wird, käme sonst noch in den Namen.
+          // Das Verlassen findet so den alten Namen und ändert nichts.
+          flushSync(() => setDraft(base));
+          event.currentTarget.blur();
+          leaveToDocument({ escaped: true });
         }
       }}
       className={`-mx-1 min-w-0 max-w-full truncate rounded-md [field-sizing:content] border border-transparent bg-transparent px-1 text-[15px] font-semibold hover:border-[var(--input)] aria-invalid:border-[var(--danger)] ${FOCUS_RING}`}
