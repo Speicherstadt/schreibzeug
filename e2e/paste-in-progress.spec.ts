@@ -1,4 +1,4 @@
-import { expect, type Page, type Request, test, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, type Request, type WebSocketRoute } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import {
   chooseImage,
@@ -22,6 +22,7 @@ import {
   takesInput,
 } from "./pasted-pictures";
 import { solidPng } from "./png";
+import { test } from "./test";
 
 /** Was geschieht, während die Bilder eines Einfügens noch unterwegs sind (pasted-images.ts, #379). */
 
