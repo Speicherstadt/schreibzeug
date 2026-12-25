@@ -130,14 +130,17 @@ refused engine its key under the name of the person who has the cell, and takes 
 in `src/collab/locks.ts`). The engine then closes the cell and drops the text.
 
 If the person pressed Enter before the refusal arrived, the value is already in the sheet, but usually not
-sent yet. `packages/editor-core/src/refused-cell.ts` takes that step back, as the text engine does itself
-(`word/Editor/CollaborativeEditing.js` `OnCallback_AskLock`), and leaves the selection where the person is by
-then, so what they type next does not land on the other person's value. If no answer comes within ten
+sent yet, and they may be typing in the next cell: in a spreadsheet the engine does not wait for the answer
+(`Set_GlobalLock` does nothing there), and a refusal closes whichever cell is open. So
+`packages/editor-core/src/refused-cell.ts` remembers which cell each question was about. A refusal closes only that
+cell and takes only its value back, as the text engine does itself (`word/Editor/CollaborativeEditing.js`
+`OnCallback_AskLock`); later values, the open cell and the selection stay. If no answer comes within ten
 seconds, nobody has refused, and the value stays.
 
 One gap is left: while an engine is saving, it asks for locks only afterwards (`common/docscoapi.js`
-`askLock`). What is typed into a cell in that moment goes out without a lock, and if someone else types
-there at the same time, both can keep seeing different values.
+`askLock`). A value that is finished before the relay's yes to the save arrives goes out without a lock, and if
+someone else types in the same cell at that moment, both can keep seeing different values. That takes typing a cell
+faster than one round trip to the server.
 
 An engine that comes back after a lost connection announces the cells it still holds. There the rule is
 DocsCoServer's, which compares only if a key is already taken: nobody has to reopen the document
