@@ -125,7 +125,12 @@ export const joinSession = (
     const channel = ({ baseVersion: version, key }: SessionStart): CollabChannel => ({
       baseVersion: version,
       key,
-      send: (json) => socket.send(json),
+      // Die Engine hält sich nach einer Frage ohne Antwort auch getrennt wieder für verbunden (sdkjs
+      // common/docscoapi.js askSaveChanges): Beim Verbindungsaufbau würfe `send` in sie hinein. Verloren
+      // geht nichts, nach dem Beitritt fragt sie erneut.
+      send: (json) => {
+        if (open) socket.send(json);
+      },
       listen: (next) => {
         listener = next;
         if (open) next.open();

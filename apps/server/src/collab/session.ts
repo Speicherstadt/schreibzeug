@@ -10,6 +10,7 @@
 import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
 import { dropMessage, ENGINE_CLOSE, withinLimits } from "./limits";
 import { acquireLocks, EDITOR_TYPE, type Locks, locksForAuth, tryLocks } from "./locks";
+import { resentAt } from "./resend";
 import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
 
 /** Why an engine is sent away whose session's log is full (limits.ts). */
@@ -359,6 +360,32 @@ const takenBack = (before: number, after: number): Outgoing[] =>
     : [];
 
 /**
+ * Die Antwort auf Änderungen, die schon im Protokoll stehen (resend.ts): dieselbe wie beim ersten Mal,
+ * nur bekommen die anderen sie nicht noch einmal, bloß die Sperren, die frei werden.
+ */
+const acknowledgeResent = (
+  session: Session,
+  participant: Participant,
+  data: Incoming,
+  index: number,
+  now: number,
+): Step => {
+  const syncChangesIndex = session.changes.length;
+  if (!data.endSaveChanges)
+    return { session, out: [self({ type: "savePartChanges", changesIndex: index, syncChangesIndex })] };
+  const { locks, released } = data.releaseLocks
+    ? releaseLocksOf(session, participant.id, now)
+    : { locks: session.locks, released: [] };
+  return {
+    session: { ...session, locks },
+    out: [
+      ...(released.length ? [others({ type: "releaseLock", locks: released })] : []),
+      self({ type: "unSaveLock", index, time: now, syncChangesIndex }),
+    ],
+  };
+};
+
+/**
  * Changes from one client go to the end of the log and to everyone else (DocsCoServer
  * `saveChanges`). A save may come in parts; only the last (`endSaveChanges`) releases locks and
  * answers with `unSaveLock`, which tells the client its changes have their place in the log.
@@ -368,8 +395,6 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
   if (!participant) return { session, out: [] };
 
   const deleteIndex = data.startSaveChanges && typeof data.deleteIndex === "number" ? data.deleteIndex : -1;
-  const kept = cutLog(session, deleteIndex);
-  const startIndex = kept.changes.length;
   const added: StoredChange[] = parseChanges(data.changes).map((change) => ({
     docid: session.fileId,
     change: JSON.stringify(change),
@@ -377,6 +402,13 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
     user: participant.id,
     useridoriginal: participant.idOriginal,
   }));
+  const heldAt = data.reSave ? resentAt(session.changes, added) : null;
+  if (heldAt !== null) {
+    const index = deleteIndex === -1 && data.startSaveChanges ? heldAt : -1;
+    return acknowledgeResent(session, participant, data, index, now);
+  }
+  const kept = cutLog(session, deleteIndex);
+  const startIndex = kept.changes.length;
   const changes = [...kept.changes, ...added];
   // A log past its ceiling takes nothing more: the engine is sent away, keeps its copy to download,
   // and whoever opens the file next starts from the newest stored version.

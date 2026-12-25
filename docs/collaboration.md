@@ -146,10 +146,17 @@ foreign text cursor only while you are in a text box yourself
 
 The channel reconnects on its own, with a growing pause of up to five seconds, 20 times in a row
 (`RECONNECT_ATTEMPTS` in `packages/editor-core/src/collab.ts`). The pauses add up to some 90 seconds, and
-the attempts themselves come on top: an update of the server may take that long. Then it gives up, or at once if the relay closed the socket for good
-(4401, 4403, 4404), and the document has to be reopened. If the rest cannot be saved
-then, the status line says to download a copy first: it is only in this tab. Opening a file gives up
-after three retries. While the connection is gone, the engine starts its `Disconnect` action and accepts no edits
+the attempts themselves come on top: an update of the server may take that long. Then it gives up, or
+at once if the relay closed the socket for good (4401, 4403, 4404), and the document has to be
+reopened. If the rest cannot be saved then, the status line says to download a copy first: it is only
+in this tab. Opening a file gives up after three retries.
+
+If the connection drops before the engine has its `unSaveLock`, it sends the same changes again once it
+is back (`reSave`, `common/docscoapi.js` `_onServerClose`), without knowing whether they arrived. If
+they are already the newest of that person in the log, the relay only acknowledges them
+(`apps/server/src/collab/resend.ts`); otherwise the others would get them twice.
+
+While the connection is gone, the engine starts its `Disconnect` action and accepts no edits
 (`common/apiBase.js` `CoAuthoringApi.onDisconnect`); the editor's status line says “Connection
 lost” until the action ends. The engine comes back with its old session ID. The relay
 restores the session if it issued that ID or the file's previous session,
