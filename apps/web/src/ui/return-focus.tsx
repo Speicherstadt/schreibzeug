@@ -89,7 +89,7 @@ export const hasLostFocus = () => {
  * In Kontexts Frame (docs/kontext.md) tippt die Person vielleicht schon auf dessen Seite, wenn ein
  * Dialog erst mit der Antwort des Servers zugeht; `focus()` holte ihr den Fokus von dort weg.
  */
-const isHostPageFocused = () => window.parent !== window && !document.hasFocus();
+export const isHostPageFocused = () => window.parent !== window && !document.hasFocus();
 
 /**
  * Ob ein modaler Dialog offen ist. Die Engine nimmt Fokus und Tasten in ihrem Frame auch dahinter an,
