@@ -60,6 +60,7 @@ const engine = (view: "Print" | "Read") => {
       Reset: (X: number, Y: number, XLimit: number, YLimit: number) =>
         Object.assign(content, { X, Y, XLimit, YLimit }),
       Recalculate_Page: () => {
+        if (content.lines) return;
         content.lines = "page";
         content.height = area / (content.XLimit - content.X);
       },
