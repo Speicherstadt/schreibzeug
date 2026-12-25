@@ -5,7 +5,8 @@ import { boundedUnzip } from "./unzip";
 /*
  * Die Engine behält einen Kommentar nur, wenn seine Marken in Absätzen stehen. Erlaubt sind sie auch dazwischen
  * (ISO/IEC 29500-1, EG_RangeMarkupElements). Dort liest x2t sie noch, die Engine lässt sie aber weg: Der
- * Kommentar steht ohne Textstelle in der Spalte und fehlt nach dem nächsten Speichern (#557).
+ * Kommentar steht ohne Textstelle in der Spalte und fehlt nach dem nächsten Speichern (#557). Ebenso, wenn
+ * Anfang oder Ende fehlen; LibreOffice schreibt für eine Stelle ohne markierten Text nur den Verweis.
  */
 
 /** Teile, in denen eine Kommentarmarke stehen kann; der Name des Hauptteils ist frei, üblich sind diese. */
@@ -22,6 +23,37 @@ const OPAQUE = /<!--|<!\[CDATA\[/;
 /** Was seine Absätze für sich hat. */
 const STORY = /^(?:body|hdr|ftr|footnote|endnote|txbxContent)$/;
 const idOf = (tag: string) => / w:id=["']([^"']*)/.exec(tag)?.[1];
+
+/** Läufe, Marken und Verweise. */
+const REFERENCE_TAG = new RegExp(
+  `<w:(r|commentRangeStart|commentRangeEnd|commentReference)(?=[\\s/>])${ATTRIBUTES}>`,
+  "g",
+);
+type Insertion = { at: number; text: string };
+
+/** Was fehlt, damit jeder Kommentar mit Verweis einen Anfang und ein Ende hat. */
+const missingMarks = (xml: string): Insertion[] => {
+  const starts = new Map<string, number>();
+  const ends = new Map<string, number>();
+  const references: { id: string; run: number }[] = [];
+  const runs: number[] = [];
+  for (const { 0: tag, 1: name, index } of xml.matchAll(REFERENCE_TAG)) {
+    const id = idOf(tag);
+    if (name === "r") runs.push(index);
+    else if (id === undefined) continue;
+    else if (name === "commentRangeStart") starts.set(id, index + tag.length);
+    else if (name === "commentRangeEnd") ends.set(id, index);
+    else references.push({ id, run: runs.at(-1) ?? index });
+  }
+  return references.flatMap(({ id, run }) => {
+    const [start, end] = [starts.get(id), ends.get(id)];
+    const [startTag, endTag] = [`<w:commentRangeStart w:id="${id}"/>`, `<w:commentRangeEnd w:id="${id}"/>`];
+    if (start !== undefined && end !== undefined) return [];
+    if (start !== undefined) return [{ at: Math.max(start, run), text: endTag }];
+    if (end !== undefined) return [{ at: end, text: startTag }];
+    return [{ at: run, text: startTag + endTag }];
+  });
+};
 
 type Mark = { from: number; tag: string };
 type Move = Mark & { to: number };
@@ -84,22 +116,29 @@ const movesIn = (xml: string): Move[] => {
   return moves;
 };
 
-/** Der Teil einer .docx, in dem jede Kommentarmarke in einem Absatz steht. */
-export const withMarksInParagraphs = (xml: string): string => {
-  const moves = OPAQUE.test(xml) ? [] : movesIn(xml);
-  if (moves.length === 0) return xml;
-  const edits = moves
-    .flatMap(({ from, to, tag }) => [
+/** Setzt alles auf einmal ein; `skip` Zeichen an der Stelle fallen dafür weg. */
+const edited = (xml: string, edits: (Insertion & { skip?: number })[]): string => {
+  if (edits.length === 0) return xml;
+  const sorted = edits.toSorted((a, b) => a.at - b.at);
+  const resume = (index: number) => {
+    const { at = 0, skip = 0 } = sorted[index] ?? {};
+    return at + skip;
+  };
+  const parts = sorted.map(({ at, text }, index) => xml.slice(resume(index - 1), at) + text);
+  return parts.join("") + xml.slice(resume(sorted.length - 1));
+};
+
+/** Der Teil einer .docx, in dem jeder Kommentar Anfang und Ende hat, beide in einem Absatz. */
+export const withMarksInParagraphs = (part: string): string => {
+  if (OPAQUE.test(part)) return part;
+  const xml = edited(part, missingMarks(part));
+  return edited(
+    xml,
+    movesIn(xml).flatMap(({ from, to, tag }) => [
       { at: from, skip: tag.length, text: "" },
-      { at: to, skip: 0, text: tag },
-    ])
-    .sort((a, b) => a.at - b.at);
-  const parts = edits.map(({ at, text }, index) => {
-    const before = edits[index - 1];
-    return xml.slice(before ? before.at + before.skip : 0, at) + text;
-  });
-  const last = edits.at(-1);
-  return parts.join("") + xml.slice(last ? last.at + last.skip : 0);
+      { at: to, text: tag },
+    ]),
+  );
 };
 
 /** Die .docx so, dass die Engine jeden Kommentar behält; dieselben Bytes, wenn nichts zu ändern ist. */
@@ -109,7 +148,7 @@ export const prepareComments = (docx: Uint8Array): Uint8Array => {
       ([name, bytes]) => [name, strFromU8(bytes)] as const,
     );
     const changed = parts.flatMap(([name, xml]) => {
-      const placed = xml.includes("<w:commentRange") ? withMarksInParagraphs(xml) : xml;
+      const placed = xml.includes("<w:comment") ? withMarksInParagraphs(xml) : xml;
       return placed === xml ? [] : [[name, placed]];
     });
     if (changed.length === 0) return docx;
