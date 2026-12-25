@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type MenuItem, MenuList } from "./menu";
 import { useReturnFocus } from "./return-focus";
+import { limitHeight } from "./use-popover";
 
 export type ContextMenuProps = {
   /** Where the click was, in the coordinates of the window; `byKeys`: opened by a key, not a click. */
@@ -11,7 +12,8 @@ export type ContextMenuProps = {
 };
 
 /**
- * A menu at the point of a right click. It moves left or up when it would leave the window, and
+ * A menu at the point of a right click. It moves left or up when it would leave the window, scrolls when it is
+ * higher than that, and
  * closes on a click elsewhere, Escape, when the focus goes elsewhere on the page (F6), or when the window
  * loses it to the document, which gets the focus back (return-focus.tsx).
  */
@@ -21,13 +23,20 @@ export const ContextMenu = ({ at: { x, y, byKeys }, label, groups, onClose }: Co
   useReturnFocus(true);
 
   useLayoutEffect(() => {
-    const box = ref.current?.getBoundingClientRect();
-    if (!box) return;
-    const margin = 8;
-    setPlace({
-      left: Math.max(margin, Math.min(x, window.innerWidth - box.width - margin)),
-      top: Math.max(margin, Math.min(y, window.innerHeight - box.height - margin)),
-    });
+    const move = () => {
+      if (!ref.current) return;
+      const margin = 8;
+      const { clientWidth, clientHeight } = document.documentElement;
+      limitHeight(ref.current, clientHeight - 2 * margin);
+      const box = ref.current.getBoundingClientRect();
+      setPlace({
+        left: Math.max(margin, Math.min(x, clientWidth - box.width - margin)),
+        top: Math.max(margin, Math.min(y, clientHeight - box.height - margin)),
+      });
+    };
+    move();
+    window.addEventListener("resize", move);
+    return () => window.removeEventListener("resize", move);
   }, [x, y]);
 
   // The first entry takes the focus: keys work in the menu, and the window holds the focus, so a
@@ -69,7 +78,7 @@ export const ContextMenu = ({ at: { x, y, byKeys }, label, groups, onClose }: Co
     <div
       ref={ref}
       style={{ left: place.left, top: place.top }}
-      className="fixed z-30 rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 shadow-lg"
+      className="fixed z-30 max-w-[calc(100vw-1rem)] rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 shadow-lg"
     >
       <MenuList label={label} groups={groups} onDone={onClose} />
     </div>

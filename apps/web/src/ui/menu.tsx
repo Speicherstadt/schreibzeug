@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button, type ButtonProps, TOUCH_SIZE } from "./button";
 import { moveFocus } from "./menu-keys";
 import { keepInWindow, popoverPanel, usePopover } from "./use-popover";
@@ -131,7 +131,7 @@ export type MenuButtonProps = Omit<ButtonProps, "onClick" | "children"> & {
   groups: MenuItem[][];
   /** Which edge the menu lines up with; "right" for buttons at the right end of a row. */
   align?: "left" | "right";
-  /** Opens upwards, for buttons at the bottom of the window. */
+  /** Opens upwards, for buttons at the bottom of the window; others do so where there is more room (`keepInWindow`). */
   up?: boolean;
   /** A finger's size on a phone (`TOUCH_SIZE`), with the menu under the taller button. */
   touch?: boolean;
@@ -141,27 +141,6 @@ export type MenuButtonProps = Omit<ButtonProps, "onClick" | "children"> & {
 
 /** Keys that open a menu button's menu at its first entry (WAI-ARIA APG, menu button). */
 const OPENING_KEYS = new Set(["Enter", " ", "ArrowDown"]);
-
-/**
- * Whether the open menu goes up: asked for, or measured after it opened, when it would end below
- * the window and fits above the button (the last row of a list on a phone). Sideways, `keepInWindow` places it.
- */
-const useUpwards = (open: boolean, up: boolean) => {
-  const panel = useRef<HTMLDivElement>(null);
-  const [flipped, setFlipped] = useState(false);
-  useLayoutEffect(() => {
-    if (!open) {
-      setFlipped(false);
-      return;
-    }
-    const leave = keepInWindow(panel.current);
-    const box = panel.current?.getBoundingClientRect();
-    const button = panel.current?.parentElement?.getBoundingClientRect();
-    if (box && button && box.bottom > window.innerHeight && button.top - box.height > 0) setFlipped(true);
-    return leave;
-  }, [open]);
-  return { panel, upwards: up || flipped };
-};
 
 /**
  * A button that opens a menu under it. Opened with Enter, Space or down, the first entry has the
@@ -184,12 +163,7 @@ export const MenuButton = ({
   const trigger = useRef<HTMLButtonElement>(null);
   const { open, toggle, close, ref } = usePopover(trigger);
   const [byKeys, setByKeys] = useState(false);
-  const { panel, upwards } = useUpwards(open, up);
-  const vertical = upwards
-    ? `top-auto bottom-9 ${touch ? "max-sm:bottom-12" : ""}`
-    : touch
-      ? "max-sm:top-12"
-      : "";
+  const vertical = up ? `top-auto bottom-9 ${touch ? "max-sm:bottom-12" : ""}` : touch ? "max-sm:top-12" : "";
   const position = `${align === "right" ? "right-0 left-auto" : ""} ${vertical}`;
   const done = () => {
     close();
@@ -218,7 +192,7 @@ export const MenuButton = ({
         {children}
       </Button>
       {open && (
-        <div ref={panel} data-panel className={`${popoverPanel} ${position}`}>
+        <div ref={keepInWindow} data-panel className={`${popoverPanel} ${position}`}>
           {header && <div className="mb-1 max-w-64 border-b border-[var(--border)] px-2 pb-2">{header}</div>}
           <MenuList label={label} groups={groups} onDone={done} focusFirst={byKeys} />
         </div>
