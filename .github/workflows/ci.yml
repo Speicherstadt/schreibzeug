@@ -221,7 +221,7 @@ jobs:
         with:
           lockfile: bun.lock
 
-  # Stages 4 to 6: the real engine in a browser, user flows (Playwright), in five shards at once:
+  # Stages 4 to 6: the real engine in a browser, user flows (Playwright), in eight shards at once:
   # every test opens the engine anew, so one runner would take over an hour for all of them. When a
   # shard nears the time limit, add one.
   e2e:
@@ -231,7 +231,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     container:
       image: ${{ needs.playwright-image.outputs.image }}
       options: --ipc=host
