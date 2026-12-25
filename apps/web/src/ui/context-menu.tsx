@@ -12,8 +12,8 @@ export type ContextMenuProps = {
 
 /**
  * A menu at the point of a right click. It moves left or up when it would leave the window, and
- * closes on a click elsewhere, Escape, or when the window loses focus to the document, which gets the
- * focus back (return-focus.tsx).
+ * closes on a click elsewhere, Escape, when the focus goes elsewhere on the page (F6), or when the window
+ * loses it to the document, which gets the focus back (return-focus.tsx).
  */
 export const ContextMenu = ({ at: { x, y, byKeys }, label, groups, onClose }: ContextMenuProps) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -40,16 +40,23 @@ export const ContextMenu = ({ at: { x, y, byKeys }, label, groups, onClose }: Co
   }, [byKeys]);
 
   useEffect(() => {
+    const menu = ref.current;
     const onPointer = (event: PointerEvent) => {
       if (!ref.current?.contains(event.target as Node)) onClose();
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
+    // Ohne Ziel verlässt der Fokus die Seite (`blur`), oder der Eintrag ist weg.
+    const onFocusOut = ({ relatedTarget }: FocusEvent) => {
+      if (relatedTarget && !menu?.contains(relatedTarget as Node)) onClose();
+    };
+    menu?.addEventListener("focusout", onFocusOut);
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
     window.addEventListener("blur", onClose);
     return () => {
+      menu?.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("blur", onClose);
