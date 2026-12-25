@@ -41,7 +41,7 @@ describe("a name in a failure", () => {
     const long = shortName(`${"Protokoll ".repeat(20)}2026.docx`);
     expect(long).toMatch(/^Protokoll .*…/);
     expect(long).toMatch(/2026\.docx$/);
-    expect(long.length).toBeLessThanOrEqual(41);
+    expect(long.length).toBeLessThanOrEqual(30);
   });
 
   it("does not cut a character in half", () => {

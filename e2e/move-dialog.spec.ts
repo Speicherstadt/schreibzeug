@@ -544,29 +544,35 @@ test("a file from an own template does not take away a failure that came while t
   await expect(alert).toContainText("„Belege“ ist vielleicht schon angelegt.", { timeout: 2_000 });
 });
 
-test("a file from an own template that could not even be loaded is not called perhaps created", async ({
-  page,
-}, testInfo) => {
-  await signUp(page, credentialsFor(testInfo));
-  await page.goto("/");
-  await createFolder(page, "Vorlagen");
-  await page.getByRole("link", { name: "Vorlagen", exact: true }).click();
-  await upload(page, "test-files/hello.docx", "hello.docx");
-  await page.getByRole("navigation", { name: "Pfad" }).getByRole("link", { name: "Meine Dateien" }).click();
-  const contents: Route[] = [];
-  await page.route("**/api/files/*/content*", (route) => {
-    contents.push(route);
+for (const how of ["could not even be loaded", "loaded, but whose copy found no network"])
+  test(`a file from an own template that ${how} is not called perhaps created`, async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    await createFolder(page, "Vorlagen");
+    await page.getByRole("link", { name: "Vorlagen", exact: true }).click();
+    await upload(page, "test-files/hello.docx", "hello.docx");
+    await page.getByRole("navigation", { name: "Pfad" }).getByRole("link", { name: "Meine Dateien" }).click();
+    const contents: Route[] = [];
+    await page.route("**/api/files/*/content*", (route) => {
+      contents.push(route);
+    });
+    await press(page, "Neu");
+    await page.getByRole("menuitem", { name: "Aus Vorlage …" }).click();
+    await page.getByRole("radio", { name: /^hello/ }).check({ force: true });
+    await page.getByLabel("Name der neuen Datei").fill("Entwurf");
+    await press(page, "Anlegen und öffnen");
+    await expect.poll(() => contents.length).toBe(1);
+    await press(page, "Abbrechen");
+    if (how === "could not even be loaded") await contents[0]?.abort("connectionreset");
+    else {
+      await page.route("**/api/files", (route) => route.abort("internetdisconnected"));
+      await page.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => false }));
+      await contents[0]?.continue();
+    }
+    await expect(page.getByRole("alert")).toContainText(`„Entwurf.docx“ nicht angelegt: ${UNREACHABLE}`);
   });
-  await press(page, "Neu");
-  await page.getByRole("menuitem", { name: "Aus Vorlage …" }).click();
-  await page.getByRole("radio", { name: /^hello/ }).check({ force: true });
-  await page.getByLabel("Name der neuen Datei").fill("Entwurf");
-  await press(page, "Anlegen und öffnen");
-  await expect.poll(() => contents.length).toBe(1);
-  await press(page, "Abbrechen");
-  await contents[0]?.abort("connectionreset");
-  await expect(page.getByRole("alert")).toContainText(`„Entwurf.docx“ nicht angelegt: ${UNREACHABLE}`);
-});
 
 test("a new folder closes its dialog at once, even if the list cannot be loaded again", async ({
   page,

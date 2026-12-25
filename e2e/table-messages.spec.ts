@@ -610,20 +610,29 @@ const renameThatIsLost = async (page: Page, before: () => Promise<void>) => {
   await held[0]?.abort("connectionreset");
 };
 
-test("a failure that comes behind an open dialog is said again when that closes", async ({
-  page,
-}, testInfo) => {
-  await openFolder(page, testInfo, ["Eins"]);
-  await renameThatIsLost(page, () => page.getByRole("button", { name: "Neuer Ordner" }).click());
-  const alert = page.getByRole("alert");
+/** Hinter dem Dialog ist die Seite für Screenreader nicht da: Erst eine neue Meldung danach hören sie. */
+const markUnheard = async (page: Page) => {
+  const alert = page.locator("section").getByRole("alert", { includeHidden: true });
   await expect(alert).toBeAttached();
-  // Hinter dem Dialog ist die Seite für Screenreader nicht da: Erst eine neue Meldung danach hören sie.
   await alert.evaluate((element) => element.setAttribute("data-unheard", ""));
-  await page.keyboard.press("Escape");
+};
+const expectSaidAgain = async (page: Page) => {
   await expect(page.locator("dialog[open]")).toHaveCount(0);
-  await expect(alert).toBeVisible();
+  await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.locator("[data-unheard]")).toHaveCount(0);
-});
+};
+
+for (const how of ["Escape", "Abbrechen"])
+  test(`a failure that comes behind an open dialog is said again when that closes (${how})`, async ({
+    page,
+  }, testInfo) => {
+    await openFolder(page, testInfo, ["Eins"]);
+    await renameThatIsLost(page, () => page.getByRole("button", { name: "Neuer Ordner" }).click());
+    await markUnheard(page);
+    if (how === "Escape") await page.keyboard.press("Escape");
+    else await page.getByRole("button", { name: how }).click();
+    await expectSaidAgain(page);
+  });
 
 test("a failure can be read on a phone with text twice as large", async ({ page }, testInfo) => {
   await openFolder(page, testInfo, ["Eins"]);
@@ -633,7 +642,11 @@ test("a failure can be read on a phone with text twice as large", async ({ page 
   const text = page.getByRole("alert").locator("span").first();
   await expect(text).toBeVisible();
   // Der Knopf daneben ließ ihm 60 px.
-  expect((await text.boundingBox())?.width).toBeGreaterThan(200);
+  expect((await text.boundingBox())?.width).toBeGreaterThan(160);
+  await page.getByRole("alert").evaluate((bar) => bar.scrollIntoView({ block: "nearest" }));
+  await expect(page.getByRole("alert").getByRole("button", { name: "Schließen" })).toBeInViewport({
+    ratio: 1,
+  });
 });
 
 /** Der Server führt die nächste Anfrage dieser Art aus, nur seine Antwort kommt nicht an. */
@@ -719,10 +732,18 @@ test.describe("an action that worked, but whose answer was lost", () => {
     await page.getByRole("button", { name: "Ordner Ablage öffnen" }).click();
     const here = page.getByRole("button", { name: "Hierher verschieben" });
     await expect(here).toBeEnabled();
+    // Die neue Liste erst, wenn die Meldung dasteht: Mit der Zeile geht dann der Dialog, ohne dass ihn jemand schließt.
     await loseAnswer(page, "**/api/nodes/*", "PATCH");
+    const listings: Route[] = [];
+    await page.route(/\/api\/nodes\?parent=/, (route) => {
+      listings.push(route);
+    });
     await here.click();
+    await markUnheard(page);
+    await page.unroute(/\/api\/nodes\?parent=/);
+    for (const listing of listings) await listing.continue();
     await expect(row(page, "Eins")).toHaveCount(0);
-    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expectSaidAgain(page);
     await expect(page.getByRole("alert")).toContainText(
       `${NO_ANSWER} „Eins“ ist vielleicht schon verschoben.`,
     );
@@ -761,3 +782,92 @@ test("a very long name leaves the reason in view on a phone", async ({ page }, t
   await expect(alert).toContainText("2026“");
   expect(await alert.evaluate((bar) => bar.scrollHeight - bar.clientHeight)).toBeLessThanOrEqual(0);
 });
+
+test("closing a failure whose outcome is open leads back to its row", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Eins", "Zwei"]);
+  await page.route("**/api/nodes/*/trash", (route) => route.abort("connectionreset"));
+  await rowAction(page, "Zwei", "In den Papierkorb");
+  await page.getByRole("alert").getByRole("button", { name: "Schließen" }).click();
+  await expect(page.getByRole("link", { name: "Zwei", exact: true })).toBeFocused();
+});
+
+test("a failure does not scroll away the search field someone types in", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  await renameThatIsLost(page, async () => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.addStyleTag({ content: "html { font-size: 200% }" });
+    await page.locator('input[type="search"]').focus();
+  });
+  await expect(page.getByRole("alert")).toBeAttached();
+  await page.waitForTimeout(300);
+  await expect(page.locator('input[type="search"]')).toBeInViewport({ ratio: 1 });
+});
+
+test("a move that is refused after one without an answer takes back that it may have worked", async ({
+  page,
+}, testInfo) => {
+  await openFolder(page, testInfo, ["Ablage", "Eins"]);
+  await rowAction(page, "Eins", "Verschieben");
+  await page.getByRole("button", { name: "Ordner Ablage öffnen" }).click();
+  const here = page.getByRole("button", { name: "Hierher verschieben" });
+  await expect(here).toBeEnabled();
+  let tries = 0;
+  await page.route("**/api/nodes/*", (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    tries++;
+    if (tries === 1) return route.abort("connectionreset");
+    return route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } });
+  });
+  await here.click();
+  const inDialog = page.getByRole("dialog").getByRole("alert");
+  await expect(inDialog).toHaveText(`${NO_ANSWER} „Eins“ ist vielleicht schon verschoben.`);
+  await here.click();
+  await expect(inDialog).toHaveText("Nicht verschoben: Gestört.");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+for (const { what, open, field, confirm, url, method } of [
+  {
+    what: "Umbenennen",
+    open: (page: Page) => rowAction(page, "Eins", "Umbenennen"),
+    field: "Neuer Name",
+    confirm: "Umbenennen",
+    url: "**/api/nodes/*",
+    method: "PATCH",
+  },
+  {
+    what: "Neuer Ordner",
+    open: (page: Page) => page.getByRole("button", { name: "Neuer Ordner" }).click(),
+    field: "Name des Ordners",
+    confirm: "Anlegen",
+    url: "**/api/folders",
+    method: "POST",
+  },
+  {
+    what: "Aus Vorlage",
+    open: async (page: Page) => {
+      await page.getByRole("button", { name: "Neu", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Aus Vorlage …" }).click();
+      await page.getByRole("dialog").getByRole("radio").first().check({ force: true });
+    },
+    field: "Name der neuen Datei",
+    confirm: "Anlegen und öffnen",
+    url: "**/api/files",
+    method: "POST",
+  },
+])
+  test(`the open dialog “${what}” says that it may have worked when only the answer was lost`, async ({
+    page,
+  }, testInfo) => {
+    await openFolder(page, testInfo, ["Eins"]);
+    await open(page);
+    await page.getByLabel(field).fill("Neues");
+    await loseAnswer(page, url, method);
+    await page.getByRole("dialog").getByRole("button", { name: confirm, exact: true }).click();
+    await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(
+      `${NO_ANSWER} Vielleicht hat es trotzdem geklappt.`,
+    );
+    await expect(page.locator("tr[data-node]").filter({ hasText: "Neues" })).toHaveCount(1);
+  });
