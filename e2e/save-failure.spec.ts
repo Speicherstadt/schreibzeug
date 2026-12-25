@@ -1,8 +1,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, expect, type Locator, type Page, test, type WebSocketRoute } from "@playwright/test";
-import { collectErrors, credentialsFor, expectEditorReady, signUp } from "./app";
+import {
+  collectErrors,
+  credentialsFor,
+  expectEditorReady,
+  openDocument,
+  openOwnFolder,
+  signUp,
+  upload,
+} from "./app";
 import { violations } from "./axe";
+import { engineFrame } from "./engine-failure";
 
 const buffer = readFileSync(join(import.meta.dirname, "../test-files/hello.docx"));
 const LONG_NAME = "Protokoll der Besprechung vom Dezember.docx";
@@ -177,3 +186,36 @@ test("the start of the file's name stays beside every status", async ({ browser 
   await expectNameBeside("beendet");
   await page.context().close();
 });
+
+/** Wie weit die Zeichenfläche der Engine über den unteren Rand ihres Rahmens ragt; negativ, wenn sie davor endet. */
+const canvasOverlap = async (page: Page) =>
+  (await engineFrame(page)).evaluate(() => {
+    const bottoms = [...document.querySelectorAll("canvas")].map(
+      (canvas) => canvas.getBoundingClientRect().bottom,
+    );
+    return Math.round(Math.max(...bottoms) - window.innerHeight);
+  });
+
+for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
+  test(`the document keeps filling its frame when a failed save comes and goes (${name})`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, join(import.meta.dirname, "../test-files", name), name);
+    await openDocument(page, name, errors);
+    // Die Präsentation rundet ihre Bereiche, ihr unterster ragt immer bis zu einem Pixel hinaus.
+    const fills = () => expect.poll(async () => Math.abs(await canvasOverlap(page))).toBeLessThanOrEqual(1);
+    await fills();
+    const line = page.getByTestId("save-notice");
+    const mend = await breakSaving(page);
+    await saveButton(page).click();
+    await expect(line).toHaveText(REASONS["de-DE"]);
+    // Sonst steht unter dem Rand, was jemand am Ende der Seite tippt.
+    await fills();
+    await mend();
+    await saveButton(page).click();
+    await expect(line).toHaveText("");
+    await fills();
+  });
+}
