@@ -15,6 +15,8 @@ export type EngineFrame = {
   window: EngineWindow;
   element: HTMLIFrameElement;
   remove: () => void;
+  /** Das Dokument ist offen: Ab jetzt bekommt es den Fokus auch aus Menüs und Werkzeugleiste. */
+  loaded: () => void;
 };
 
 /**
@@ -97,6 +99,19 @@ export const keepFocusOnFrameFocus = (win: Pick<Window, "addEventListener"> & { 
     true,
   );
 
+const DIALOG = "dialog:modal";
+/**
+ * Ein Feld, ein Knopf, den die Tastatur erreicht hat, oder ein offenes Menü, das der Fokus im Frame schlösse.
+ * Was nur das Programm fokussiert (`tabindex="-1"`, die Leiste über einer älteren Version), benutzt niemand.
+ */
+const IN_USE = `${DIALOG}, :focus-visible:not(iframe, [tabindex="-1"]), [role="menu"]`;
+
+type Page = Pick<Document, "querySelector" | "hasFocus" | "defaultView">;
+
+/** In Kontexts Frame (docs/kontext.md) tippt die Person vielleicht auf dessen Seite (#522). */
+const isHostPageInUse = (page: Page): boolean =>
+  page.defaultView !== null && page.defaultView.parent !== page.defaultView && !page.hasFocus();
+
 /**
  * Lässt den Fokus in einem modalen Dialog über dem Frame. Die Engine holt ihn mit `element.focus()` auf ihr
  * Eingabefeld, am Ende des Ladens (common/text_input2.js, InitBrowserInputContext, „send focus“) und
@@ -104,15 +119,21 @@ export const keepFocusOnFrameFocus = (win: Pick<Window, "addEventListener"> & { 
  * unbedienbar, das Dokument im Frame aber nicht: Es bekäme die Tasten ungesehen (#437). Der Aufruf bleibt
  * deshalb solange ohne Wirkung; ist der Dialog zu, gibt die App den Fokus zurück (useReturnFocus).
  * `win.focus()` hält das nicht auf; die App ruft es nur aus Menüs und für die Bildschirmpräsentation.
+ * Solange das Dokument lädt, bleibt der Fokus auch dort, wo ihn sonst jemand benutzt: Der Dateiname würde mitten
+ * im Wort gespeichert, der Rest landete im Dokument (#475).
  */
 export const leaveFocusToDialog = (
   win: { HTMLElement: { prototype: HTMLElement } },
-  page: Pick<Document, "querySelector">,
+  page: Page,
+  isLoading: () => boolean = () => false,
 ): void => {
   const { prototype } = win.HTMLElement;
   const { focus } = prototype;
   prototype.focus = function (options) {
-    if (!page.querySelector("dialog:modal")) focus.call(this, options);
+    const isInUse = isLoading()
+      ? page.querySelector(IN_USE) !== null || isHostPageInUse(page)
+      : page.querySelector(DIALOG) !== null;
+    if (!isInUse) focus.call(this, options);
   };
 };
 
@@ -147,8 +168,12 @@ export const mountEngineFrame = (container: HTMLElement, options: FrameOptions):
       clearTimeout(timer);
       const win = element.contentWindow;
       if (isEngineLoaded(win, options.kind)) {
-        leaveFocusToDialog(win, element.ownerDocument);
-        resolve({ window: win, element, remove });
+        const state = { isLoading: true };
+        const loaded = () => {
+          state.isLoading = false;
+        };
+        leaveFocusToDialog(win, element.ownerDocument, () => state.isLoading);
+        resolve({ window: win, element, remove, loaded });
       } else {
         remove();
         reject(new Error("The editor engine is missing. Run `bun run engine:prepare`."));

@@ -153,6 +153,42 @@ describe("leaveFocusToDialog", () => {
     expect(win.document.activeElement).toBe(input);
   });
 
+  it("lässt ihn beim Laden auch in einem Feld, einem Menü und auf der Wirtsseite, danach nicht mehr", () => {
+    const win = new HappyWindow() as unknown as Window & typeof globalThis;
+    const input = win.document.createElement("input");
+    win.document.body.append(input);
+    const isFocused = () => {
+      input.blur();
+      input.focus();
+      return win.document.activeElement === input;
+    };
+    const top = {} as Window;
+    const state = { isLoading: true, used: "", hasFocus: true, parent: null as Window | null };
+    const defaultView = {} as Window & typeof globalThis;
+    Object.defineProperty(defaultView, "parent", { get: () => state.parent ?? defaultView });
+    const page = {
+      querySelector: (selector: string) =>
+        state.used && selector.includes(state.used) ? document.body : null,
+      hasFocus: () => state.hasFocus,
+      defaultView,
+    } as unknown as Document;
+    leaveFocusToDialog(win, page, () => state.isLoading);
+    expect(isFocused()).toBe(true);
+    for (const used of [":focus-visible", '[role="menu"]']) {
+      Object.assign(state, { used, isLoading: true });
+      expect(isFocused(), used).toBe(false);
+      state.isLoading = false;
+      expect(isFocused(), used).toBe(true);
+    }
+    // Ohne Einbettung ist nur ein anderes Fenster vorn.
+    Object.assign(state, { used: "", isLoading: true, hasFocus: false });
+    expect(isFocused()).toBe(true);
+    state.parent = top;
+    expect(isFocused()).toBe(false);
+    state.isLoading = false;
+    expect(isFocused()).toBe(true);
+  });
+
   it("reicht die Optionen von focus() weiter", () => {
     const calls: unknown[] = [];
     const prototype = { focus: (options?: FocusOptions) => calls.push(options) } as unknown as HTMLElement;

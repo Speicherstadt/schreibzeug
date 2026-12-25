@@ -62,8 +62,9 @@ const hasLostFocus = () => document.activeElement === null || document.activeEle
 const isHostPageFocused = () => window.parent !== window && !document.hasFocus();
 
 /**
- * Ob ein modaler Dialog offen ist. Die Engine nimmt Fokus und Tasten in ihrem Frame auch dahinter an,
- * und die Ordnerseite bekäme, was man auf den Dialog zieht (files/use-upload.ts).
+ * Ob ein modaler Dialog offen ist. Der Frame der Engine nähme Fokus und Tasten mit `win.focus()` auch
+ * dahinter an (`element.focus()` hält dort leaveFocusToDialog auf), und die Ordnerseite bekäme, was man auf
+ * den Dialog zieht (files/use-upload.ts).
  */
 export const isBehindDialog = () => document.querySelector("dialog:modal") !== null;
 

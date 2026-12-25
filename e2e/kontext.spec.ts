@@ -1,4 +1,6 @@
+import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { hold } from "./app";
 import { E2E_EMBEDDED_URL, E2E_KONTEXT_URL, kontextNameOf } from "./kontext";
 
 /**
@@ -151,6 +153,43 @@ test("a dialog that closes by itself leaves the focus in Kontext's page", async 
   await page.keyboard.type("Rechnung");
   await expect(field).toHaveValue("Rechnung");
 });
+
+for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
+  test(`a document that finishes loading leaves the focus in Kontext's page (${name})`, async ({
+    page,
+  }, testInfo) => {
+    await signInAtKontext(page, emailFor(testInfo.title));
+    await page.goto(`${E2E_KONTEXT_URL}/host`);
+    await page.evaluate(() => {
+      const field = document.createElement("input");
+      field.setAttribute("aria-label", "Suche in Kontext");
+      document.body.prepend(field);
+    });
+    const field = page.getByLabel("Suche in Kontext");
+    const frame = page.frameLocator("iframe[title=Dokumente]");
+    await frame.getByTestId("upload-input").setInputFiles(join(import.meta.dirname, "../test-files", name));
+    const arrive = await hold(page, "**/sdkjs/*/sdk-all.js*");
+    await frame.getByRole("link", { name, exact: true }).click();
+    await field.click();
+    await page.keyboard.type("Rech");
+    await arrive();
+    await expect(frame.getByTestId("editor-status")).toHaveAttribute("data-status", "ready", {
+      timeout: 90_000,
+    });
+    await page.waitForTimeout(1_000);
+    await page.keyboard.type("nung");
+    await expect(field).toHaveValue("Rechnung");
+    expect(await frame.getByTestId("editor-status").getAttribute("data-modified")).toBe("false");
+
+    // Ein Klick ins Dokument holt den Fokus wie immer.
+    const engine = frame.getByTestId("engine-frame");
+    await engine.click({ position: { x: 300, y: 200 } });
+    await expect(field).not.toBeFocused();
+    await expect(engine).toBeFocused();
+    await page.keyboard.type("x");
+    await expect(field).toHaveValue("Rechnung");
+  });
+}
 
 test("shows the sign-in page in the frame when nobody is signed in at Kontext", async ({ page }) => {
   await page.goto(`${E2E_KONTEXT_URL}/host`);

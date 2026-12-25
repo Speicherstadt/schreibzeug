@@ -738,6 +738,11 @@ unseen. So `leaveFocusToDialog` (`src/frame.ts`) makes `focus()` on the frame's 
 dialog is open over it; once that closes, the focus goes back as after any dialog. If it closes while
 the document still loads, `useDocumentFocus` gives the document the focus once it is there, except on a touch
 screen: for a PDF the engine takes the focus only before the pages are there, when the dialog may still be open.
+While the document loads, `focus()` does nothing either when something in the page is in use: a field such as
+the file name (which would be saved half typed), a button reached with the keyboard, or an open menu, nor
+while the person is on Kontext's page around the frame. The
+app ends this with `loaded()` of the frame once the document is open, because from then on menus and the toolbar
+give the focus to the document on purpose.
 
 In Kontext's frame nothing gets the focus while the person is on Kontext's page. On a
 touch screen (`pointer: coarse`) the document only gets the focus after Escape, which takes a real keyboard; otherwise
