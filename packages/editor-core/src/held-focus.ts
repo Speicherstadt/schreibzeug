@@ -21,7 +21,7 @@ export const keepingFocus = (
   { document }: Pick<Window, "document">,
   api: FocusApi,
   bar: Bar,
-  run: () => void,
+  run: (takeInput: () => void) => void,
 ): void => {
   const field = api.getFocusElement();
   const { activeElement } = document;
@@ -30,12 +30,16 @@ export const keepingFocus = (
   const isInField = () =>
     document.activeElement !== field &&
     (isField(document.activeElement) || (Boolean(bar) && document.activeElement === bar));
+  // Vor jeder Eingabe neu: Nach Rücktaste und Pfeilen fokussiert die Engine ihr Eingabefeld, die Leiste holt den Fokus
+  // zurück (cell-focus.ts), und das schaltet die Eingabe wieder ab.
+  const takeInput = () => {
+    if (isInField()) api.asc_enableKeyEvents?.(true, true);
+  };
   // Aus der Formelleiste holt sie ihn nach Enter zu Recht zurück.
   const isElsewhere = !document.hasFocus() || (activeElement !== field && activeElement !== bar);
   if (isElsewhere) field.focus = () => {};
-  if (isInField()) api.asc_enableKeyEvents?.(true, true);
   try {
-    run();
+    run(takeInput);
   } finally {
     Reflect.deleteProperty(field, "focus");
     if (isInField()) api.asc_enableKeyEvents?.(false, true);

@@ -219,11 +219,12 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
     if (!input || state.composing || state.replaying) return;
     state.replaying = true;
     try {
-      keepingFocus(win, api, bar, () => {
+      keepingFocus(win, api, bar, (takeInput) => {
         // Enter, Einfügen oder neue Zeichen sperren selbst wieder; der Rest wartet auf dessen Ende.
         while (queue.length > 0 && !isBlocked()) {
           // Vorher heraus: Wirft die Engine, käme dieselbe Eingabe sonst immer wieder.
           const held = queue.shift() as Held;
+          takeInput();
           if (!replay(win, api, input, held)) queue.unshift(held);
         }
       });
