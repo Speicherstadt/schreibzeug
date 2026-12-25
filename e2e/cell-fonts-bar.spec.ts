@@ -1,0 +1,89 @@
+import { expect, type Page, type TestInfo } from "@playwright/test";
+import { collectErrors, createFile, expectEditorReady, openOwnFolder } from "./app";
+import { formulaBar, goTo, nameBox } from "./sheet";
+import { test } from "./test";
+
+/** Klicks zwischen Blatt und Formelleiste, während eine Schrift lädt (#544). */
+
+const openNew = async (page: Page, testInfo: TestInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Tabelle", "Neu");
+  await expectEditorReady(page, errors);
+};
+
+/** Hält ab jetzt jede Schriftdatei an, bis das Ergebnis sie freigibt. */
+const holdFonts = async (page: Page): Promise<() => void> => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route(/\/fonts\/\d+/, async (route) => {
+    await promise;
+    await route.continue();
+  });
+  return resolve;
+};
+
+const clickSheet = (page: Page) => page.getByTestId("engine-frame").click({ position: { x: 600, y: 400 } });
+
+test("a click into the formula bar after Enter adds to the next cell instead of replacing it", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo);
+  await goTo(page, "B3");
+  await page.keyboard.type("alt");
+  await page.keyboard.press("Enter");
+  await goTo(page, "B2");
+  const release = await holdFonts(page);
+  await page.keyboard.type("野ab");
+  await page.keyboard.press("Enter");
+  await formulaBar(page).click();
+  await page.keyboard.type(" neu");
+  release();
+  await expect(nameBox(page)).toHaveValue("B3");
+  // Die Eingabe geht in der Leiste weiter wie nach jedem Klick dorthin.
+  await expect(formulaBar(page)).toHaveValue("alt neu");
+  await page.keyboard.type("er");
+  await page.keyboard.press("Enter");
+  await goTo(page, "B3");
+  await expect(formulaBar(page)).toHaveValue("alt neuer");
+  await goTo(page, "B2");
+  await expect(formulaBar(page)).toHaveValue("野ab");
+});
+
+test("a formula in the bar goes on after a click on a cell", async ({ page }, testInfo) => {
+  await openNew(page, testInfo);
+  await clickSheet(page);
+  const reference = await nameBox(page).inputValue();
+  await goTo(page, "B2");
+  const release = await holdFonts(page);
+  await formulaBar(page).click();
+  await page.keyboard.type('="野"&');
+  await clickSheet(page);
+  await page.keyboard.type('&"x"');
+  release();
+  await expect(formulaBar(page)).toHaveValue(`="野"&${reference}&"x"`);
+  await page.keyboard.type('&"y"');
+  await page.keyboard.press("Enter");
+  await goTo(page, "B2");
+  await expect(formulaBar(page)).toHaveValue(`="野"&${reference}&"x"&"y"`);
+});
+
+test("text without a key of its own gets into the cell clicked after the formula bar", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo);
+  await clickSheet(page);
+  const clicked = await nameBox(page).inputValue();
+  await goTo(page, "B2");
+  const release = await holdFonts(page);
+  await formulaBar(page).click();
+  await page.keyboard.type("Ort 野");
+  await clickSheet(page);
+  await page.keyboard.insertText("dort");
+  release();
+  await expect(nameBox(page)).toHaveValue(clicked);
+  await page.keyboard.press("Enter");
+  await goTo(page, clicked);
+  await expect(formulaBar(page)).toHaveValue("dort");
+  await goTo(page, "B2");
+  await expect(formulaBar(page)).toHaveValue("Ort 野");
+});
