@@ -134,3 +134,15 @@ test("a formula in the bar goes on after a mistake was corrected behind a clicke
   release();
   await expect(formulaBar(page)).toHaveValue(`="野"&${reference}&"xz"`);
 });
+
+test("typing in the formula bar goes on behind an emoji that waited", async ({ page }, testInfo) => {
+  const release = await waitAbove(page, testInfo, "alt");
+  await formulaBar(page).click();
+  // So schreibt die Emoji-Auswahl: Text ohne `keydown`.
+  await page.keyboard.insertText("😀");
+  await page.keyboard.type("ab");
+  release();
+  await expect(formulaBar(page)).toHaveValue("alt😀ab");
+  await page.keyboard.type("cd");
+  await expect(formulaBar(page)).toHaveValue("alt😀abcd");
+});
