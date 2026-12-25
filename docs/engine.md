@@ -358,7 +358,8 @@ filters them. `asc_showComments(false)` marks commented cells.
 A .docx may have the marks of a comment between paragraphs instead of in one (ISO/IEC 29500-1,
 `EG_RangeMarkupElements`). x2t still reads them there, but the engine leaves them out: the comment is in the sidebar
 without its text and gone after the next save. So before a .docx is converted, `prepareComments` (`packages/ooxml`)
-moves a start into the next paragraph and an end into the one before.
+moves a start into the next paragraph and an end into the one before. The same happens to a comment without a start or
+an end, the way LibreOffice writes one on a place without marked text; `prepareComments` adds what is missing.
 
 x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
 .docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at
@@ -1170,7 +1171,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
-| `e2e/comment-between.spec.ts` | comments whose marks are between paragraphs, in the text, a table, a header and a footnote |
+| `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
