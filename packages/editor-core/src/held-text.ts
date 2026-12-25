@@ -1,5 +1,16 @@
 import type { Held } from "./held-input";
 
+/** Text, den der Browser ins Eingabefeld geschrieben hat, und wie viele Zeichen er dafür löschte. */
+export type Written = { removed: number; text: string };
+
+/** Was sich von `before` zu `after` geändert hat; alles ab der ersten anderen Stelle gilt als neu. */
+export const changeOf = (before: string, after: string): Written => {
+  const [old, now] = [[...before], [...after]];
+  const different = old.findIndex((char, index) => char !== now[index]);
+  const kept = different === -1 ? old.length : different;
+  return { removed: old.length - kept, text: now.slice(kept).join("") };
+};
+
 const KEY_TEXT: Partial<Record<string, string>> = { Enter: "\n", Tab: "\t" };
 
 /** Was jemand getippt hat, solange die Engine nichts annahm, als Text zum Kopieren (held-input.ts). */

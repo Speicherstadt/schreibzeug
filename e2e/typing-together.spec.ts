@@ -455,12 +455,13 @@ test("text after Enter waits for the lock although others' changes arrive before
   await expect.poll(() => relay.seen("saveChanges")).toBeGreaterThan(before);
   await page.keyboard.press("Enter");
   await page.keyboard.type("xy");
-  // Jetzt übernimmt sie Bens Zeichen, speichert und fragt; auf die Antwort wartet sie noch.
+  // Bens Zeichen sind schon da. Jetzt fragt sie nach der Sperre; bis zur Antwort speichert sie nicht und
+  // übernimmt nichts, sonst ginge das Enter ohne Sperre hinaus (#574).
   relay.release("isSaveLock");
-  await expect.poll(async () => (await paragraphs(page)).at(-1)).toMatch(/BC$/);
   await expect.poll(() => relay.waiting("getLock")).toBeGreaterThan(0);
   await page.keyboard.type("z");
   relay.release("getLock");
+  await expect.poll(async () => (await paragraphs(page)).at(-1)).toMatch(/BC$/);
   await expectText(page, ben, ["a", "xyzHallo Schreibzeug"]);
 });
 

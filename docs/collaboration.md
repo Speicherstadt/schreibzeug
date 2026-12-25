@@ -285,9 +285,9 @@ hanging engine keeps the save lock, the editor stops waiting: the text is shown 
 copied (`left-out-text.tsx`), and the editor takes input again.
 
 If two people ask for the same paragraph at once, the relay refuses one of them, and that engine takes the key
-back. It is then pressed again as soon as the paragraph is free, before anything typed after it. So that the
-refusal takes back nothing else, the engine does not save while a change still waits for its lock
-(`relay-lock.ts`).
+back. The key is then pressed again as soon as the paragraph is free, before anything typed after it, at most
+ten times. So that the refusal takes back nothing else, the engine neither saves nor applies others' changes
+while a change still waits for its lock (`relay-lock.ts`).
 
 What is kept this way is complete, but where it ends up depends on the engine: if the other person split the
 paragraph meanwhile, the text can land in the front part.

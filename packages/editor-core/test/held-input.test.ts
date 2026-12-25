@@ -697,6 +697,7 @@ describe("holdInput", () => {
   });
 
   describe("when the relay refuses a lock", () => {
+    let refuseNext: (error: string) => void = () => {};
     const refusedWith = async (error: string, undoes: boolean) => {
       const answers: ((result: unknown) => void)[] = [];
       engine = engineOf(undefined, (_ids, answer) => answers.push((result) => answer?.(result)));
@@ -713,7 +714,8 @@ describe("holdInput", () => {
       };
       engine.press("Enter");
       engine.press("b", "b");
-      answers[0]?.({ error });
+      refuseNext = (again) => answers.shift()?.({ error: again });
+      refuseNext(error);
       await Promise.resolve();
       return engine.log;
     };
@@ -726,6 +728,16 @@ describe("holdInput", () => {
     it("knows the refusal of a lock someone else asked for at the same time", async () => {
       expect(await refusedWith("12-lock", true)).toEqual(["Enter", "Enter"]);
       engine.api.isViewMode = true;
+    });
+
+    it("gives up a key that is refused every time, and hands back what came after it", async () => {
+      await refusedWith("12-lock", true);
+      for (let i = 0; i < 20; i++) {
+        refuseNext("12-lock");
+        await Promise.resolve();
+      }
+      expect(engine.log).toHaveLength(11);
+      expect(engine.news.at(-1)).toEqual({ type: "textLeftOut", text: "\nb" });
     });
 
     it("does not press it twice if the engine kept it, or if nobody answered", async () => {

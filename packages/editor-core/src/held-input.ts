@@ -23,7 +23,7 @@ import type { SearchApi } from "./engine-types";
 import { isCopy, isCutOrPaste } from "./held-clipboard";
 import { holdCommands, type MovingApi } from "./held-commands";
 import { holdPresses } from "./held-presses";
-import { typedText } from "./held-text";
+import { changeOf, typedText, type Written } from "./held-text";
 import { type Input, isTextLocked, type LockedTextApi, type Tell, watchLockedText } from "./locked-text";
 import { followRelayLock, type GlobalLock, type RelayApi, type StepHistory } from "./relay-lock";
 
@@ -75,9 +75,6 @@ type InputWindow = Pick<Window, "addEventListener" | "document" | "navigator" | 
     };
   };
 
-/** Text, den der Browser ins Eingabefeld geschrieben hat, und wie viele Zeichen er dafür löschte. */
-export type Written = { removed: number; text: string };
-
 export type Held =
   /** `isDue`: Nach einer Absage kommt die Taste nur wieder, wenn die Engine sie zurückgenommen hat. */
   | { type: "key"; event: KeyboardEvent; isDue?: () => boolean }
@@ -116,14 +113,6 @@ const mayWrite = ({ key, ctrlKey, metaKey, altKey }: KeyboardEvent) =>
 /** Tasten einer Eingabemethode oder Bildschirmtastatur; was sie bedeuten, sagt erst die Komposition. */
 const isComposingKey = (event: KeyboardEvent) =>
   event.isComposing || event.key === "Process" || event.key === "Unidentified" || event.key === "Dead";
-
-/** Was sich von `before` zu `after` geändert hat; alles ab der ersten anderen Stelle gilt als neu. */
-const changeOf = (before: string, after: string): Written => {
-  const [old, now] = [[...before], [...after]];
-  const different = old.findIndex((char, index) => char !== now[index]);
-  const kept = different === -1 ? old.length : different;
-  return { removed: old.length - kept, text: now.slice(kept).join("") };
-};
 
 /** Dieselbe Taste noch einmal: Ein Ereignis, das schon lief, lässt sich nicht erneut auslösen. */
 const again = (type: "keydown" | "keyup", event: KeyboardEvent) =>
@@ -224,12 +213,16 @@ const inputOf = (held: Held): Input | null => {
   return held.type === "text" || held.type === "composed" ? "text" : null;
 };
 
+/** So oft kommt eine abgelehnte Taste wieder; sonst liefe sie im Kreis, wenn die Engine immer absagt. */
+const MAX_REFUSALS = 10;
+
 const createQueue = (win: InputWindow, api: Api, tell: Tell): Queue => {
   const queue: Held[] = [];
-  const state: { composing: boolean; replaying: boolean; pressed: KeyboardEvent | null } = {
+  const state = {
     composing: false,
     replaying: false,
-    pressed: null,
+    pressed: null as KeyboardEvent | null,
+    refusals: 0,
   };
   /**
    * Nur ansehen lässt auch die ausgefallene Engine, und ohne Verbindung sagt die Statuszeile, dass
@@ -257,6 +250,7 @@ const createQueue = (win: InputWindow, api: Api, tell: Tell): Queue => {
         while (queue.length > 0 && !isBlocked() && !isStuck()) {
           // Vorher heraus: Wirft die Engine, käme dieselbe Eingabe sonst immer wieder.
           const held = queue.shift() as Held;
+          if (!("isDue" in held)) state.refusals = 0;
           if (!replay(win, api, input, held)) queue.unshift(held);
         }
       });
@@ -277,7 +271,10 @@ const createQueue = (win: InputWindow, api: Api, tell: Tell): Queue => {
     history: () => win.AscCommon.History,
     onRefuse: (event, isUndone) => {
       // Buchstaben fragen nicht; zu ihnen gehörte noch der Text.
-      if (!mayWrite(event)) queue.unshift({ type: "key", event, isDue: isUndone });
+      if (mayWrite(event)) return;
+      queue.unshift({ type: "key", event, isDue: isUndone });
+      state.refusals += 1;
+      if (state.refusals > MAX_REFUSALS) drop();
     },
   });
   const isBlocked = () => api.isLongAction() || isWaiting();

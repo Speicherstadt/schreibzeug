@@ -16,7 +16,7 @@ export type RelayApi = {
 /** word/Editor/History.js: Es gelten die Schritte bis `Index`. */
 export type StepHistory = { Points: unknown[]; readonly Index: number };
 
-/** Was zu tun ist, wenn das Relay eine Sperre ablehnt, weil jemand anderes schneller war. */
+/** Was zu tun ist, wenn die Engine eine Sperre nicht bekommt, weil jemand anderes schneller war. */
 type Refusals = {
   /** Was gerade fragt. */
   asking: () => KeyboardEvent | null;
@@ -25,7 +25,11 @@ type Refusals = {
   onRefuse: (asked: KeyboardEvent, isUndone: () => boolean) => void;
 };
 
-/** So sagt das Relay ab (apps/server collab/locks.ts); „Timed out“ von der Engine ist keine Absage. */
+/**
+ * So sagt das Relay ab (apps/server collab/locks.ts) oder die Engine selbst, wenn sie den Absatz schon als
+ * gesperrt kennt. „Timed out“ ist keine Absage: Danach sagte die Engine nur noch ab, bis das Relay sich meldet
+ * (common/docscoapi.js askLock).
+ */
 const isRefusal = (answer: unknown) => {
   const { error } = (answer ?? {}) as { error?: unknown };
   return typeof error === "string" && (error.startsWith("Already locked") || error.endsWith("-lock"));
@@ -45,7 +49,7 @@ const undoneLater = (history: StepHistory | undefined) => {
  * Lässt die Engine nicht speichern, solange eine Änderung noch auf ihre Sperre wartet. Wer speichern will,
  * fragt danach nicht nach Sperren (common/docscoapi.js askLock): Die Änderung ginge ohne ihre Sperre hinaus,
  * und nach einer Absage nähme die Engine alles aus diesem Speichern zurück. Sie gibt die Erlaubnis dann
- * zurück wie bei einer langen Aktion und fragt später wieder.
+ * zurück wie bei einer langen Aktion und fragt später wieder; so lange übernimmt sie auch nichts von anderen.
  */
 const saveAfterLock = (api: RelayApi, isWaiting: () => boolean): void => {
   const { _onSaveCallback: onAnswer, isLongAction } = api;
