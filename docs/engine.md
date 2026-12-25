@@ -148,8 +148,8 @@ directly is an optional add-on (`Asc.Addons.ooxml`, `CDocument.fromZip`) that is
 Euro-Office build: setting the flag only moves the error to `fromZip is not a function`.
 So every open converts the .docx to the binary format with x2t, and every save converts back, the
 way CryptPad does it. x2t runs in a worker (`createConverter`) so that its large heap stays out of
-the page. After an error the next conversion gets a new worker: an abort damages x2t, and after 16 to 25 of
-them in one worker no document could be saved any more.
+the page. After an error the next conversion gets a new worker: an abort damages x2t, and after some ten to
+thirty of them in one worker, depending on the document, saving fails.
 
 ## How a document opens without a server { #how-a-document-opens-without-a-server }
 
