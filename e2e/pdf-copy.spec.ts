@@ -188,6 +188,34 @@ test("Strg+C takes exactly the marked text, line by line", async ({ page }, test
   await expect.poll(() => clipboard(page)).toBe("eins\nzwei");
 });
 
+const cutFromMenu = async (page: Page) => {
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Bearbeiten", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Ausschneiden/ }).click();
+};
+
+test("cut in the menu keeps in the clipboard what it takes from a form field", async ({ page }, testInfo) => {
+  await openFormular(page, testInfo);
+  await markInField(page, NAME);
+  await cutFromMenu(page);
+  await expect.poll(() => clipboard(page)).toBe("Berger");
+  await expect.poll(async () => (await fieldState(page, "name")).text).toBe("Anna ");
+  await typeAtEnd(page, NAME, "Anna ", "Test");
+  await save(page);
+  expect(await storedName(page)).toBe("Anna Test");
+});
+
+test("cut in the menu takes nothing out of a password field", async ({ page }, testInfo) => {
+  await openFields(page, testInfo);
+  await openField(page, SECRET);
+  await typeIntoField(page, SECRET.name, "geheim");
+  for (const _ of "heim") await page.keyboard.press("Shift+ArrowLeft");
+  await cutFromMenu(page);
+  await typeAtEnd(page, SECRET, "geheim", "!");
+  expect(await clipboard(page)).toBe("vorher");
+  await save(page);
+  expect((await storedForm(page)).getTextField(SECRET.name).getText()).toBe("geheim!");
+});
+
 test("copying in a field while someone else fills in another keeps both", async ({
   page,
   browser,
