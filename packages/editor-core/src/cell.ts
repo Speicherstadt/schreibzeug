@@ -12,7 +12,7 @@ import {
   readSheetData,
   toFilterRequest,
 } from "./cell-data";
-import { FORMULA_INPUT_ID, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
+import { FORMULA_INPUT_ID, lockFormulaBarWhileViewing, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
 import { readCellFormat } from "./cell-format";
 import { createLockCells, type LockCells } from "./cell-lock";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
@@ -27,7 +27,7 @@ import {
 } from "./cell-view";
 import { createEngineColor } from "./colors";
 import { cellCommentEvents, commentEvents } from "./comment-state";
-import { type CommentCommands, createCommentCommands } from "./comments";
+import { type CommentCommands, cellCommentApi, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -224,6 +224,7 @@ const cellBinding: EditorBinding<
   setup: ({ win, api, store, dispatch, options }) => {
     const showReference = connectNameBox(win, api);
     returnFocusToSheet(win, api, options.phone === true);
+    lockFormulaBarWhileViewing(win, api);
     api.asc_registerCallback("asc_onSelectionNameChanged", (name) => {
       const reference = typeof name === "string" ? name : name.asc_getName();
       showReference(reference);
@@ -283,7 +284,10 @@ const cellBinding: EditorBinding<
         api,
         () => store.get().comments,
         createCommentCommands(
-          api,
+          cellCommentApi(api, () => {
+            const protection = api.asc_getProtectedSheet();
+            return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
+          }),
           () => store.get().comments,
           options.user,
           () => {
@@ -316,6 +320,8 @@ const cellBinding: EditorBinding<
   endInput: (api) => api.asc_closeCellEditor(),
   printCommands: cellPrintCommands,
   sheetText,
+  // Senden schlösse die Zelle (cell/api.js _prepareSave); das Autosave der Engine lässt es dann auch.
+  readyToSend: (api) => !api.asc_getCellEditMode(),
 };
 
 /** Opens an .xlsx in the spreadsheet engine of a frame mounted with kind "cell" (see document.ts). */
