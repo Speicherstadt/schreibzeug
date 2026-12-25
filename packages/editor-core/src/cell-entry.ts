@@ -29,9 +29,10 @@ const readBar = ({ wb: { cellEditor } }: CellEngineApi): void => {
  * wie bisher: Sonst hielte sie das Blatt für immer fest.
  *
  * Steht die Verbindung wieder, holt es Enter und Tab nach, samt dem Sprung zur nächsten Zelle; ohne ihn überschriebe
- * die nächste Eingabe den Text. Nach einem Klick, oder wenn die Person weitergeschrieben hat, bleibt die Zelle offen.
+ * die nächste Eingabe den Text. Nach einem Klick, oder wenn die Person weitergeschrieben hat, bleibt die Zelle offen,
+ * ebenso nach dem Aufruf der Rückgabe: Das Kontextmenü gilt der Zelle, an der es aufging.
  */
-export const keepEntryWhileDisconnected = (win: CellWindow, api: CellEngineApi): void => {
+export const keepEntryWhileDisconnected = (win: CellWindow, api: CellEngineApi): (() => void) => {
   const entry = {
     /** Holt das Verlassen der Zelle nach. */
     leave: null as (() => void) | null,
@@ -112,4 +113,7 @@ export const keepEntryWhileDisconnected = (win: CellWindow, api: CellEngineApi):
   // Lässt das Relay die Engine nicht zurück, stellt sie gleich danach auf „nur ansehen“ (common/apiBase.js
   // `setViewModeDisconnect`) und verwürfe den Text. Auf die Schrift kann er dann nicht mehr warten.
   api.asc_registerCallback("asc_onCoAuthoringDisconnect", () => entry.leave?.());
+  return () => {
+    entry.leave = null;
+  };
 };

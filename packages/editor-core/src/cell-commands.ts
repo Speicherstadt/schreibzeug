@@ -3,6 +3,7 @@ import type { NumberFormat, SheetState } from "./cell-state";
 import type { TextColor } from "./colors";
 import type { CellEngineApi, CellWindow, EngineColor } from "./engine-types";
 import { type AlignConstants, fromAlign } from "./events";
+import { afterLeavingCell } from "./open-cell";
 import type { Align } from "./state";
 
 export type CellCommands = {
@@ -61,10 +62,12 @@ export const createCellCommands = (
     setNumberFormat: (format) => api.asc_setCellFormat(NUMBER_FORMATS[format]),
     toggleMerge: () =>
       api.asc_mergeCells(cell().merged ? Asc.c_oAscMergeOptions.None : Asc.c_oAscMergeOptions.Merge),
-    insertRows: () => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertRows),
-    insertColumns: () => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertColumns),
-    deleteRows: () => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteRows),
-    deleteColumns: () => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteColumns),
+    insertRows: () => afterLeavingCell(api, () => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertRows)),
+    insertColumns: () =>
+      afterLeavingCell(api, () => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertColumns)),
+    deleteRows: () => afterLeavingCell(api, () => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteRows)),
+    deleteColumns: () =>
+      afterLeavingCell(api, () => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteColumns)),
     undo: () => api.asc_Undo(),
     redo: () => api.asc_Redo(),
   };

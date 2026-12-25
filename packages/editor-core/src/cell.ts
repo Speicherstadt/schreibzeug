@@ -223,7 +223,7 @@ const cellBinding: EditorBinding<
     const showReference = connectNameBox(win, api);
     returnFocusToSheet(win, api, options.phone === true);
     lockFormulaBarWhileViewing(win, api);
-    keepEntryWhileDisconnected(win, api);
+    const stayInCell = keepEntryWhileDisconnected(win, api);
     api.asc_registerCallback("asc_onSelectionNameChanged", (name) => {
       const reference = typeof name === "string" ? name : name.asc_getName();
       showReference(reference);
@@ -264,7 +264,11 @@ const cellBinding: EditorBinding<
     api.asc_registerCallback("asc_onContextMenu", (event) => {
       if (event) contextMenu.emit(toCellContextMenuRequest(event) ?? menuAtCell());
     });
-    onContextMenuKey(win, () => contextMenu.emit(menuAtCell()), [NAME_BOX_ID, FORMULA_INPUT_ID]);
+    const openAtCell = () => {
+      stayInCell();
+      contextMenu.emit(menuAtCell());
+    };
+    onContextMenuKey(win, openAtCell, [NAME_BOX_ID, FORMULA_INPUT_ID]);
     const isProtected = () => {
       const protection = api.asc_getProtectedSheet();
       return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
