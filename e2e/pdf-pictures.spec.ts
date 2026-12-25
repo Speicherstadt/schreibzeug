@@ -21,14 +21,15 @@ import { solidPng } from "./png";
  * hier ansehen.
  */
 
-type Shares = { blue: number; green: number; black: number };
+type Printed = { pages: number; blue: number; green: number; black: number };
 
-/** Statt des Druckdialogs: wie viel Prozent der ersten Seite blau, grün und schwarz sind. */
+/** Statt des Druckdialogs: wie viele Seiten kommen und wie viel Prozent der ersten blau, grün, schwarz sind. */
 const measurePrint = (page: Page) =>
   page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, "pdfViewerEnabled", { get: () => false });
     window.print = () => {
-      const [sheet] = document.querySelectorAll<HTMLImageElement>("#print-pages img");
+      const sheets = document.querySelectorAll<HTMLImageElement>("#print-pages img");
+      const [sheet] = sheets;
       const canvas = Object.assign(document.createElement("canvas"), { width: 400, height: 400 });
       const context = canvas.getContext("2d");
       if (!sheet || !context) return;
@@ -42,6 +43,7 @@ const measurePrint = (page: Page) =>
         if (r + g + b < 60) count.black += 1;
       }
       document.body.dataset.printed = JSON.stringify({
+        pages: sheets.length,
         blue: count.blue / 1600,
         green: count.green / 1600,
         black: count.black / 1600,
@@ -54,7 +56,7 @@ const pickFromFile = async (page: Page, item: string) => {
   await page.getByRole("menuitem", { name: item }).click();
 };
 
-const printed = async (page: Page): Promise<Shares> => {
+const printed = async (page: Page): Promise<Printed> => {
   await page.evaluate(() => delete document.body.dataset.printed);
   await pickFromFile(page, "Drucken");
   await expect(page.locator("body[data-printed]")).toHaveCount(1, { timeout: 30_000 });
@@ -131,12 +133,17 @@ const withPictureBullet = async (): Promise<Uint8Array> => {
   return zipSync({ ...files, "ppt/media/blau.png": solidPng(60, 60, [0, 0, 200]) });
 };
 
-test("a picture used as a bullet shows when printed", async ({ page }, testInfo) => {
+test("a picture used as a bullet shows when printed, and so do the slides after it", async ({
+  page,
+}, testInfo) => {
   await measurePrint(page);
   await openOwnFolder(page, testInfo);
   const path = testInfo.outputPath("punkt.pptx");
   await writeFile(path, await withPictureBullet());
   await upload(page, path, "punkt.pptx");
   await openDocument(page, "punkt.pptx", collectErrors(page));
-  expect((await printed(page)).blue).toBeGreaterThan(0.02);
+  const { pages, blue } = await printed(page);
+  expect(blue).toBeGreaterThan(0.02);
+  // Ohne den Code des Befehls brach x2t hier ab, und die Folien danach fehlten.
+  expect(pages).toBe(3);
 });
