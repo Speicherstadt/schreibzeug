@@ -216,7 +216,11 @@ export const withoutEmptyFirstPages = (
 ): Uint8Array => {
   if (firstPages.length === 0 && withoutRoom.length === 0) return odt;
   const styles = partOf(odt, STYLES);
-  const expected = [...firstPages.keys()].filter((at) => firstPages[at] !== undefined);
+  // Ein einziger Abschnitt hat keine `firstPages`, x2t schreibt aber auch zu ihm eine Vorlage.
+  const expected =
+    firstPages.length === 0
+      ? [...withoutRoom.keys()]
+      : [...firstPages.keys()].filter((at) => firstPages[at] !== undefined);
   const pages = [...styles.matchAll(SECTION_PAGE)]
     .map(([, name = ""]) => name)
     .filter((it) => it !== "Standard");

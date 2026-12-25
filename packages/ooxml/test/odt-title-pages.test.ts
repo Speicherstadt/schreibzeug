@@ -215,6 +215,22 @@ describe("a page style without a header or footer", () => {
     );
   });
 
+  // Zu „erste Seite anders“ schreibt x2t auch eine leere Kopfzeile, wenn nur die Fußzeilen Text haben.
+  it("has none after saving when the only section has footers on a different first page", () => {
+    const odt = zipSync({
+      "styles.xml": strToU8(
+        `${layout("L1")}${layout("L2")}<style:master-page style:name="Standard" style:page-layout-name="L1">${area("footer", "Fuss")}</style:master-page>` +
+          `<style:master-page style:name="MasterPage2" style:page-layout-name="L2">${area("footer", "Fuss")}${area("header", "")}${area("header-first", "")}${area("footer-first", "Titel")}</style:master-page>`,
+      ),
+    });
+    const { firstPages, withoutRoom } = roomOf(section(1000, 1000, "<w:titlePg/>"));
+    const { styles } = partsOf(withoutEmptyFirstPages(odt, firstPages, withoutRoom));
+    expect(styles).toContain(
+      `style:page-layout-name="L2">${area("footer", "Fuss")}${area("footer-first", "Titel")}</style:master-page>`,
+    );
+    expect(styles).not.toContain("<style:header-style>");
+  });
+
   it.each([
     ["an empty header that has room", EMPTY, 1200],
     ["a header someone has written in", area("header", "Neu"), 1000],
