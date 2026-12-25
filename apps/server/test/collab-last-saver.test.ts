@@ -1,0 +1,219 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SAVE_LOCK_MS } from "../src/collab/save-lock";
+import { ANNA, BEN, CARLA, change, type Journaled, last, startJournaled } from "./journal-harness";
+
+let s: Journaled;
+beforeEach(async () => {
+  s = await startJournaled();
+});
+afterEach(() => s.stop());
+
+type Save = { baseVersion: number; index: number; key: string; cuts: number; member: string };
+
+/** Speichert `save` als `version`; das ist danach die neueste. */
+const store = (file: string, version: number, save: Save) => {
+  expect(s.hub.begin(file, save, version - 1)).toBe(true);
+  s.hub.stored(file, version, save);
+  s.setAccess(() => ({ version, role: "edit" }));
+};
+
+/** Anna hat allein Version 6 gespeichert und tippt weiter; bevor das gesendet ist, reißt die Verbindung ab. */
+const annaBrokenOff = async () => {
+  const file = s.addFile();
+  const anna = await s.join(file, ANNA);
+  s.hub.message(anna.id, change(["a1"]));
+  const save: Save = { baseVersion: 5, index: 1, key: anna.key, cuts: 0, member: anna.id };
+  store(file, 6, save);
+  s.hub.close(anna.id);
+  return { file, save };
+};
+
+/** Zu zweit an Version 5, Ben hat Version 6 mit dem ganzen Protokoll gespeichert; dann reißt es beiden ab. */
+const bensVersion = async () => {
+  const file = s.addFile();
+  const anna = await s.join(file, ANNA);
+  const ben = await s.join(file, BEN);
+  s.hub.message(ben.id, change(["b1"]));
+  const from = { baseVersion: 5, index: 1, key: anna.key, cuts: 0 };
+  store(file, 6, { ...from, member: ben.id });
+  s.hub.close(ben.id);
+  s.hub.close(anna.id);
+  return { file, annas: { ...from, member: anna.id }, bens: { ...from, member: ben.id } };
+};
+
+describe("wer die neueste Version gespeichert hat, bringt seinen Rest nach einem Abriss noch hinein (#595)", () => {
+  it("solange niemand die Datei wieder geöffnet hat", async () => {
+    const { file, save } = await annaBrokenOff();
+    expect(s.hub.begin(file, save, 6)).toBe(true);
+  });
+
+  it("auch wenn sein Kanal schon wieder verbunden ist; wer danach öffnet, bekommt die neue Version", async () => {
+    const { file, save } = await annaBrokenOff();
+    const back = await s.open(file, ANNA);
+    expect(back.messages[0]).toMatchObject({ baseVersion: 6 });
+    store(file, 7, save);
+    expect(last(back.messages, "schreibzeug:session")).toMatchObject({ baseVersion: 7 });
+    expect((await s.join(file, CARLA)).messages[0]).toMatchObject({ baseVersion: 7 });
+    expect(s.hub.session(file)).toMatchObject({ baseVersion: 7, changes: [] });
+  });
+
+  it("auch wenn die Verbindung ein zweites Mal abreißt", async () => {
+    const { file, save } = await annaBrokenOff();
+    s.hub.close((await s.open(file, ANNA)).id);
+    expect(s.hub.begin(file, save, 6)).toBe(true);
+    s.hub.abandon(file);
+    await s.open(file, ANNA);
+    expect(s.hub.begin(file, save, 6)).toBe(true);
+  });
+
+  it("auch mehrmals, und unter der Kennung, die er nach einer Unterbrechung bekam", async () => {
+    const { file, save } = await annaBrokenOff();
+    store(file, 7, save);
+    store(file, 8, save);
+
+    const other = s.addFile("zweite.docx");
+    s.setAccess(() => ({ version: 5, role: "edit" }));
+    const anna = await s.join(other, ANNA);
+    s.hub.message(anna.id, change(["a1"]));
+    store(other, 6, { ...save, key: anna.key, member: anna.id });
+    s.setAccess(() => ({ version: 5, role: "edit" }));
+    const ben = await s.join(other, BEN); // hält die Sitzung offen
+    s.hub.close(anna.id);
+    const back = await s.comeBack(other, ANNA, anna.id, { lastOtherSaveTime: -1 });
+    expect(last(back.messages, "auth")).toMatchObject({ result: 1 });
+    s.hub.close(ben.id);
+    s.hub.close(back.id);
+    expect(s.hub.begin(other, { ...save, key: anna.key, member: back.id }, 6)).toBe(true);
+  });
+
+  it("auch wenn jemand die Datei inzwischen nur geöffnet und geschlossen hat oder nur ansieht", async () => {
+    const { file, save } = await annaBrokenOff();
+    s.hub.close((await s.join(file, CARLA)).id);
+    expect(s.hub.begin(file, save, 6)).toBe(true);
+    s.hub.abandon(file);
+
+    s.setAccess((_, user) => ({ version: 6, role: user === CARLA.id ? "view" : "edit" }));
+    const carla = await s.join(file, CARLA);
+    expect(s.hub.begin(file, save, 6)).toBe(true);
+    s.hub.stored(file, 7, save);
+    expect(last(carla.messages, "schreibzeug:session")).toMatchObject({ baseVersion: 7 });
+  });
+
+  it("auch wenn die Sitzung mit Ungespeichertem verfiel und seither jemand hineinsah", async () => {
+    const { file, save } = await annaBrokenOff();
+    const anna = await s.join(file, ANNA);
+    s.hub.message(anna.id, change(["a2"]));
+    const hers = { ...save, baseVersion: 6, key: anna.key, member: anna.id };
+    store(file, 7, hers);
+    s.hub.message(anna.id, change(["a3"]));
+    s.hub.close(anna.id);
+    s.fire();
+    s.hub.close((await s.join(file, CARLA)).id);
+    expect(s.hub.begin(file, { ...hers, index: 2 }, 7)).toBe(true);
+  });
+});
+
+describe("eine Kopie, die den Text anderer verdrängen könnte, bleibt draußen", () => {
+  it("wenn jemand anderes die neueste Version gespeichert hat: Sie kann nie Gesendetes halten", async () => {
+    const { file, annas, bens } = await bensVersion();
+    expect(s.hub.begin(file, annas, 6)).toBe(false);
+    const back = await s.open(file, ANNA);
+    expect(s.hub.begin(file, annas, 6)).toBe(false);
+    // Annas Kanal könnte auch ein Tab sein, der die Datei lädt: So lange bleibt auch Bens Rest draußen.
+    expect(s.hub.begin(file, bens, 6)).toBe(false);
+    s.hub.close(back.id);
+    store(file, 7, bens);
+    expect(s.hub.begin(file, annas, 7)).toBe(false);
+  });
+
+  it("auch nachdem jemand die Datei geöffnet und wieder geschlossen hat", async () => {
+    const { file, annas } = await bensVersion();
+    s.hub.close((await s.join(file, CARLA)).id);
+    expect(s.hub.begin(file, annas, 6)).toBe(false);
+  });
+
+  it("wenn sie abgelehnt wurde und ihr eine Änderung fehlt, die sie mitzählt", async () => {
+    const file = s.addFile();
+    const anna = await s.join(file, ANNA);
+    const ben = await s.join(file, BEN);
+    // Annas Engine hängt über die Zeit der Sperre; Ben speichert, Annas Speichern kommt zu spät (4004).
+    s.hub.message(anna.id, { type: "isSaveLock" });
+    s.advance(SAVE_LOCK_MS);
+    s.hub.message(ben.id, { type: "isSaveLock" });
+    s.hub.message(ben.id, change(["ben"]));
+    const bens: Save = { baseVersion: 5, index: 1, key: ben.key, cuts: 0, member: ben.id };
+    store(file, 6, bens);
+    s.hub.message(anna.id, change(["anna"]));
+    s.hub.close(ben.id);
+    s.hub.close(anna.id);
+    expect(s.hub.begin(file, { ...bens, member: anna.id }, 6)).toBe(false);
+  });
+
+  it("wenn jemand anderes die Datei gerade lädt oder bearbeitet", async () => {
+    const { file, save } = await annaBrokenOff();
+    const carla = await s.open(file, CARLA);
+    expect(s.hub.begin(file, save, 6)).toBe(false);
+    s.hub.message(carla.id, { type: "auth", user: { id: CARLA.id } });
+    expect(s.hub.begin(file, save, 6)).toBe(false);
+    s.hub.message(carla.id, change(["c1"]));
+    s.hub.close(carla.id); // Carlas Änderung wartet ungespeichert
+    expect(s.hub.begin(file, save, 6)).toBe(false);
+  });
+
+  it("wenn sie selbst in einem zweiten Tab weiterschreibt", async () => {
+    const { file, save } = await annaBrokenOff();
+    await s.join(file, ANNA);
+    expect(s.hub.begin(file, save, 6)).toBe(false);
+  });
+
+  it("wenn jemand in einer späteren Sitzung gespeichert hat, auch wenn die Datei niemand offen hat", async () => {
+    const { file, save } = await annaBrokenOff();
+    const carla = await s.join(file, CARLA);
+    s.hub.message(carla.id, change(["c1"]));
+    store(file, 7, { baseVersion: 6, index: 1, key: carla.key, cuts: 0, member: carla.id });
+    s.hub.close(carla.id);
+    expect(s.hub.session(file)).toBeUndefined();
+    expect(s.hub.begin(file, save, 7)).toBe(false);
+  });
+
+  it("wenn die Datei von außen eine neue Version bekam", async () => {
+    const { file, save } = await annaBrokenOff();
+    expect(s.hub.begin(file, save, 7)).toBe(false);
+    expect(s.hub.begin(file, save)).toBe(false);
+  });
+
+  it("wenn sie von niemandem, von jemand Fremdem oder aus einer anderen Sitzung kommt", async () => {
+    const { file, save } = await annaBrokenOff();
+    expect(s.hub.begin(file, { ...save, member: undefined }, 6)).toBe(false);
+    expect(s.hub.begin(file, { ...save, member: crypto.randomUUID() }, 6)).toBe(false);
+    expect(s.hub.begin(file, { ...save, key: crypto.randomUUID() }, 6)).toBe(false);
+  });
+
+  it("nach einem Neustart: Wer gespeichert hat, weiß das Relay dann nicht mehr", async () => {
+    const { file, save } = await annaBrokenOff();
+    s.restart();
+    expect(s.hub.begin(file, save, 6)).toBe(false);
+  });
+});
+
+it("ein gescheitertes Speichern lässt die nächste Sitzung in Ruhe", async () => {
+  const { file, save } = await annaBrokenOff();
+  await s.open(file, ANNA);
+  expect(s.hub.begin(file, save, 6)).toBe(true);
+  s.hub.abandon(file);
+  const carla = await s.join(file, CARLA);
+  s.hub.message(carla.id, change(["c1"]));
+  store(file, 7, { baseVersion: 6, index: 1, key: carla.key, cuts: 0, member: carla.id });
+  expect(s.hub.session(file)).toMatchObject({ baseVersion: 6, savedIndex: 1 });
+});
+
+it("wer noch nichts gespeichert hat, macht nach einem Abriss in seiner Sitzung weiter", async () => {
+  const file = s.addFile();
+  const anna = await s.join(file, ANNA);
+  s.hub.close(anna.id);
+  expect(s.hub.begin(file, { baseVersion: 5, index: 0, key: anna.key, cuts: 0, member: anna.id }, 5)).toBe(
+    false,
+  );
+  const back = await s.comeBack(file, ANNA, anna.id);
+  expect(last(back.messages, "auth")).toMatchObject({ result: 1 });
+});
