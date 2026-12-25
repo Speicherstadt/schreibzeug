@@ -54,6 +54,14 @@ describe("prepareComments", () => {
     expect(prepared(between + between)).toBe(p(START + ONE + END) + p(REFERENCE) + between);
   });
 
+  // Auch dann stünden zwei Anfänge desselben Kommentars in Absätzen.
+  it("moves no mark of a comment that has the same one in a paragraph further on", () => {
+    const copied = START + p(ONE) + END + p(REFERENCE) + p(START + TWO + END + REFERENCE);
+    expect(prepared(copied)).toBe(copied);
+    const onlyStart = START + p(ONE) + END + p(REFERENCE) + p(START + TWO);
+    expect(prepared(onlyStart)).toBe(START + p(ONE + END) + p(REFERENCE) + p(START + TWO));
+  });
+
   it("adds an end to a start between paragraphs", () => {
     expect(prepared(START + p(ONE) + p(TWO + REFERENCE))).toBe(p(START + END + ONE) + p(TWO + REFERENCE));
   });
@@ -142,6 +150,11 @@ describe("prepareComments", () => {
       expect(prepared(p(inside) + START + p(ONE) + END)).toBe(p(inside) + START + p(ONE) + END);
     },
   );
+
+  it("moves a mark with its end tag on the next line as a whole", () => {
+    const [start, end] = [START, END].map((mark) => mark.replace(/<(\S+)(.*)\/>/, "<$1$2>\n</$1\n>"));
+    expect(prepared(start + p(ONE) + end)).toBe(p(start + ONE + end));
+  });
 
   it("leaves a mark with something inside where it is", () => {
     const inside = `${p(ONE)}${START.replace("/>", ">")}<w:sdt>${p(TWO)}</w:sdt></w:commentRangeStart>${p(ONE)}`;
