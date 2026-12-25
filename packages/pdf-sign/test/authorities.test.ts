@@ -239,6 +239,16 @@ it("puts X.509 v1 certificates into the signature unchanged, one's own and the r
   expect(certificatesOf(pdf).sort()).toEqual(issued.flatMap((one) => blocks(pemOf(one))).sort());
 });
 
+it("puts unusual but valid certificates into the signature unchanged", async () => {
+  // Dieselbe Option noch einmal: Bei OpenSSL gilt die letzte.
+  issue("Bis-2126", EC, AUTHORITY, undefined, ["-days", "36500"]); // ab 2050 GeneralizedTime (4.1.2.5)
+  issue("Mehrwertig", EC, AUTHORITY, undefined, ["-subj", "/CN=Mehrwertig+O=Stelle/C=DE"]); // 4.1.2.4
+  issue("Namenlos", RSA, PERSON, "EC-Wurzel", ["-subj", "/"]); // 4.1.2.6
+  const unusual = ["Bis-2126", "Mehrwertig", "Namenlos"];
+  const issued = ["Anna", ...unusual].map((one) => pemOf(certificateIn(one)).trim());
+  expect(certificatesOf(await signWith(fileOf("Anna", unusual))).sort()).toEqual(issued.sort());
+});
+
 describe("a certificate bag that holds no certificate", () => {
   const { asn1 } = forge;
   const derOf = (...args: string[]) => {
@@ -296,4 +306,14 @@ describe("a second certificate with issuer and number of the signer's", () => {
     verify(pdf, "Stelle");
     expect(checkSignatures(pdf)).toMatchObject([{ signer: "Friederike", intact: true }]);
   });
+});
+
+it("keeps the authorities if each numbers its certificates from 1", async () => {
+  const first = ["-set_serial", "1"];
+  issue("Oben", EC, AUTHORITY, undefined, first);
+  issue("Mitte", EC, AUTHORITY, "Oben", first);
+  issue("Unten", RSA, PERSON, "Mitte", first);
+  const pdf = await signWith(fileOf("Unten", ["Mitte", "Oben"]));
+  verify(pdf, "Oben");
+  expect(certificatesOf(pdf)).toHaveLength(3);
 });
