@@ -77,17 +77,18 @@ export const sheet: Editor = {
   stored: async (page, fileId) => sharedStrings(await storedDocx(page, fileId)),
 };
 
-export const slides: Editor = {
+export const slides = {
   name: "Präsentation",
   open: openUploaded("vortrag.pptx"),
-  type: async (page, text) => {
+  type: async (page: Page, text: string, at: "Home" | "End" = "End") => {
     // In den Titel, rechts von der Folienliste (presentation.spec.ts editTitle).
     await clickEngine(page, ({ width, height }) => [260 + (width - 260) / 2, height * 0.4]);
-    await page.keyboard.press("End");
+    await page.keyboard.press(at);
     await page.keyboard.type(text);
   },
-  stored: async (page, fileId) => partXml(await storedDocx(page, fileId), "ppt/slides/slide1.xml"),
-};
+  stored: async (page: Page, fileId: string) =>
+    partXml(await storedDocx(page, fileId), "ppt/slides/slide1.xml"),
+} satisfies Editor;
 
 export const pdf: Editor = {
   name: "PDF",

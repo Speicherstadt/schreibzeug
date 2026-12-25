@@ -65,6 +65,8 @@ const editors: Guest[] = [
   },
   {
     ...slides,
+    // Vor dem Titel: Hinter dem Ende träfe ein zweites Zurücknehmen nichts, und niemand sähe es.
+    type: (page, text) => slides.type(page, text, "Home"),
     left: "LagerverwaltungBen|Projektstart · Oktober 2026",
     add: (page) => slides.type(page, "Ben"),
     stored: async (page, fileId) => textIn(await slides.stored(page, fileId)),
