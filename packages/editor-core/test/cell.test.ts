@@ -151,7 +151,9 @@ describe("createCellCommands", () => {
     expect(merged.calls).toEqual([["asc_mergeCells", MERGE.None]]);
     expect(plain.calls).toEqual([
       ["asc_mergeCells", MERGE.Merge],
+      ["asc_closeCellEditor"],
       ["asc_insertCells", 4],
+      ["asc_closeCellEditor"],
       ["asc_deleteCells", 3],
     ]);
   });

@@ -4,6 +4,7 @@ import type { TextColor } from "./colors";
 import type { CellEngineApi, CellWindow, EngineColor } from "./engine-types";
 import { type AlignConstants, fromAlign } from "./events";
 import { afterHeldInput } from "./held-commands";
+import { afterLeavingCell } from "./open-cell";
 import type { Align } from "./state";
 
 export type CellCommands = {
@@ -48,6 +49,7 @@ export const createCellCommands = (
   const { aligns, Asc } = constants;
   const cell = () => getState().cell;
   const later = (run: () => void) => () => afterHeldInput(api, run);
+  const moving = (run: () => void) => () => afterLeavingCell(api, run);
   return {
     toggleBold: () => api.asc_setCellBold(!cell().bold),
     toggleItalic: () => api.asc_setCellItalic(!cell().italic),
@@ -63,11 +65,11 @@ export const createCellCommands = (
     setNumberFormat: (format) => api.asc_setCellFormat(NUMBER_FORMATS[format]),
     toggleMerge: () =>
       api.asc_mergeCells(cell().merged ? Asc.c_oAscMergeOptions.None : Asc.c_oAscMergeOptions.Merge),
-    // Sie verschieben Zellen oder die Auswahl; was noch wartet, stünde sonst in einer anderen Zelle.
-    insertRows: later(() => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertRows)),
-    insertColumns: later(() => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertColumns)),
-    deleteRows: later(() => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteRows)),
-    deleteColumns: later(() => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteColumns)),
+    // Sie verschieben Zellen; was noch wartet oder offen ist, stünde sonst in einer anderen Zelle.
+    insertRows: moving(() => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertRows)),
+    insertColumns: moving(() => api.asc_insertCells(Asc.c_oAscInsertOptions.InsertColumns)),
+    deleteRows: moving(() => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteRows)),
+    deleteColumns: moving(() => api.asc_deleteCells(Asc.c_oAscDeleteOptions.DeleteColumns)),
     undo: later(() => api.asc_Undo()),
     redo: later(() => api.asc_Redo()),
   };

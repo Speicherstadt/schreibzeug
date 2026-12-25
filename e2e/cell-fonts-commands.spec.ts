@@ -53,6 +53,71 @@ for (const [item, cells] of [
     await expectCells(page, cells);
   });
 
+const contextMenu = (page: Page) => page.getByRole("menu", { name: "Kontextmenü" });
+
+/** Der untere Rand der aktiven Zelle im Fenster; dort geht das Menü mit der Taste auf. */
+const belowActiveCell = async (page: Page) => {
+  const frame = page.getByTestId("engine-frame");
+  const inFrame = await frame.evaluate((element: HTMLIFrameElement) => {
+    const { Asc, document } = element.contentWindow as unknown as Window & {
+      Asc: { editor: { asc_getActiveCellCoord(): { asc_getY(): number; asc_getHeight(): number } } };
+    };
+    const cell = Asc.editor.asc_getActiveCellCoord();
+    const grid = document.getElementById("editor_sdk")?.getBoundingClientRect().top ?? 0;
+    return grid + cell.asc_getY() + cell.asc_getHeight();
+  });
+  return ((await frame.boundingBox())?.y ?? 0) + inFrame;
+};
+
+test("„Zeile löschen“ takes what still waits for the open cell along with its row", async ({
+  page,
+}, testInfo) => {
+  await openWith(page, testInfo, { C2: "c2", B3: "b3", C4: "c4" });
+  const release = await holdFonts(page);
+  await page.keyboard.type("Ort 野ab");
+  await page.getByRole("menuitem", { name: "Einfügen", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Zeile löschen", exact: true }).click();
+  release();
+  await expect(formulaBar(page)).toHaveValue("b3");
+  await expectCells(page, { B2: "b3", C2: "", B3: "", C3: "c4" });
+});
+
+for (const { keys, menuAt, cells } of [
+  { keys: "", menuAt: "B2", cells: { B2: "b3", C2: "", B3: "", C3: "c4" } },
+  { keys: "Enter", menuAt: "B3", cells: { B2: "Ort 野ab", C2: "c2", B3: "", C3: "c4" } },
+])
+  test(`Shift+F10 comes after what was typed before${keys && ` and ${keys}`}`, async ({ page }, testInfo) => {
+    await openWith(page, testInfo, { C2: "c2", B3: "b3", C4: "c4" });
+    const release = await holdFonts(page);
+    await page.keyboard.type("Ort 野ab");
+    if (keys) await page.keyboard.press(keys);
+    await page.keyboard.press("Shift+F10");
+    release();
+    // Das Menü gilt der Zelle, an der es aufgeht.
+    await expect(contextMenu(page).getByRole("menuitem").first()).toBeFocused();
+    await expect(nameBox(page)).toHaveValue(menuAt);
+    const place = await contextMenu(page).boundingBox();
+    // Es hat einen kleinen Abstand, aber keine ganze Zeile.
+    const gap = (place?.y ?? 0) - (await belowActiveCell(page));
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(16);
+    await contextMenu(page).getByRole("menuitem", { name: "Zeile löschen" }).click();
+    await expect(contextMenu(page)).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expectCells(page, cells);
+  });
+
+test("sorting comes after what was typed before", async ({ page }, testInfo) => {
+  await openWith(page, testInfo, { B3: "b", B4: "a", B5: "c" });
+  const release = await holdFonts(page);
+  await page.keyboard.type("Ort 野ab");
+  await page.getByRole("menuitem", { name: "Daten", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Aufsteigend sortieren" }).click();
+  release();
+  await expect(formulaBar(page)).toHaveValue("a");
+  await expectCells(page, { B2: "a", B3: "b", B4: "c", B5: "Ort 野ab" });
+});
+
 test("redo comes after what was typed before", async ({ page }, testInfo) => {
   await openWith(page, testInfo, { D4: "vor" });
   await page.getByRole("button", { name: "Rückgängig", exact: true }).click();

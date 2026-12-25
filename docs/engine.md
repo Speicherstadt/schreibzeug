@@ -230,6 +230,32 @@ x2t reads more than the Office formats, and the file list opens these files too:
   is saved as what it is: x2t reads it into the binary format (`odt → bin`) and writes it back
   (`bin → odt`), as with a .docx (`OpenOptions.openDocument`, `OPEN_DOCUMENT_FORMAT` in
   `src/converter.ts`). “Download” returns the .odt; a spreadsheet can also be downloaded as CSV.
+  x2t loses the headers and footers of an .odt with several sections in two places, so
+  `apps/web/src/editor/engine.ts` helps it (`packages/ooxml/src/odt-sections.ts`, before opening with the comments
+  in one step, `prepareOdt`). A page break is enough: x2t makes
+  a section of what comes before it, even with a single page style.
+    - When reading, x2t takes two page styles with the same page layout for one section (core v9.3.2,
+      `OdfFile/Reader/Format/text_elements.cpp`, `odfcontext.cpp` `compare_page_properties`).
+      `withSeparateSections` gives each a layout of its own.
+    - When writing, it leaves out the headers and footers of every section but the last if the section has both,
+      unless `w:titlePg` is there, even switched off (`OdfFile/Writer/Converter/DocxConverter.cpp`). x2t goes through
+      a .docx anyway (`bin → docx → odt`), so Schreibzeug takes the two steps itself, adds the switched off
+      `w:titlePg` in between and removes the empty first-page headers and footers x2t makes of it. x2t also writes a
+      continuous section with other columns than the one before as an area in the text, without a page style; if it
+      has a header or footer of its own, it becomes a section on a new page.
+
+    If one of the two steps fails, the file is saved the direct way, without these headers and footers, and only the
+    console says so. A continuous section with a header or footer of its own starts a new page in the .odt, because
+    OpenDocument has them only per page style ([ODF 1.3,
+    16.10](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html)).
+    The sections stay as x2t reads them when a header or footer has a comment and the text may come back to a page
+    style, because the engine crashes while typing when several sections share the comment; when the .odt is written
+    in a way no word processor does, with XML comments, CDATA, processing instructions, another encoding than UTF-8
+    or entities and line breaks in the names of styles; and
+    when there are so many sections, or such long headers, that x2t could not write them. What still goes wrong: a
+    title page whose text runs on without a page break loses its header, a section without a header or footer takes
+    over the previous one's ([#647](https://github.com/Speicherstadt/schreibzeug/issues/647)), and after a page
+    break within a second page style x2t goes back to the page style “Standard”.
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file
@@ -420,7 +446,7 @@ mark before a footnote or endnote reference in the control, and a mark in anothe
 that the empty control ends.
 From an .odt x2t reads the marks of a comment only when a new run of text follows. LibreOffice keeps the text around a
 comment in one run, so the marks got lost, and the comment with the next save. So before an .odt is converted,
-`prepareOdtComments` ends the run after each mark, starts the spans around it again so the text keeps its styles, and
+`withOdtMarks` ends the run after each mark, starts the spans around it again so the text keeps its styles, and
 gives a comment without marked text the end it lacks. It leaves some comments as they are, and they still get lost:
 those in text boxes and shapes, and all in headers and footers when the text may come back to a page style, such as
 portrait, landscape, portrait, a page break after landscape, or left and right pages in turn. With marks there, the
@@ -438,7 +464,9 @@ content. It also loses its name, the way LibreOffice writes it: x2t alone would 
 and lose its place. A file in which x2t left a comment empty or put one inside another stays as it is.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
-the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
+the sidebar (`apps/web/src/editor/use-comments-panel.tsx`). `src/comment-changes.ts` replaces how the engine applies,
+undoes and redoes a change to a comment, and `src/comment-wait.ts` lets commands on comments wait while the engine
+takes no edits; see [Collaboration](collaboration.md#comments).
 
 `asc_onDocumentModifiedChanged` carries no value (`word/api.js` `SetDocumentModified` sends it
 without one); like web-apps (`documenteditor/mobile` `Main.jsx`), `editor-core` reads
@@ -496,6 +524,20 @@ header or footer. `editor-core` adds the position of the view element in the fra
 (`src/view.ts` `toContextMenuRequest`) and passes the request on to the `onContextMenu` listeners; the
 web app adds the position of the frame in the window and shows its own menu there, the way web-apps does
 (`DocumentHolder.js` `showPopupMenu`). If you may only view, you get no context menu.
+
+Shift+F10 and the menu key open it too. In text and presentations the engine does that itself, at the cursor or
+the selected object. In the spreadsheet it knows only the menu key and passes no point, in a PDF neither key;
+there `onContextMenuKey` (`src/view.ts`) takes them:
+
+- **Spreadsheet** (`cellContextMenuAt`): below the active cell or at the selected object, in the middle of the
+  grid if that is out of sight. The name box and the formula bar keep both keys.
+- **PDF** (`src/pdf-context-menu.ts`): on the selected thumbnail if the last click was on the thumbnails.
+  Otherwise below the field or annotation or at the end of the marked text; in the middle of the view if there
+  is none of these or it is out of sight.
+
+The PDF engine remembers a click on a thumbnail (`thumbnails.isInFocus`) until the next click on a page; Delete
+then removes the selected page. A new text box, Tab into a form field and a jump from the comments don't clear
+that by themselves, so `leaveThumbnails` does.
 
 “Help” contains the editor's keyboard shortcuts, the switch for the engine's screen reader support
 ([Accessibility](accessibility.md)) and “About Schreibzeug” with the license and the link to the
@@ -1058,7 +1100,8 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   Nothing gets into the document without the relay's lock that way. Escape still drops the entry.
 - **An open cell once the connection is back.** Enter and Tab are made up for, with their step to the next cell:
   without it, the next entry would overwrite the text. This waits until the font for text typed meanwhile has loaded,
-  because the engine reads the bar only then. After a click, or if a key was pressed since, the cell stays open;
+  because the engine reads the bar only then. After a click, or if a key was pressed since (also one that opens the context
+  menu), the cell stays open;
   scrolling does not count.
 - **An open cell when the session cannot go on**
   ([Losing the connection](collaboration.md#losing-the-connection)). If the relay refuses the engine, a text left with
@@ -1415,10 +1458,13 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
+| `e2e/odt-page-styles.spec.ts` | the headers and footers of every section of an .odt |
 | `e2e/comment-libreoffice.spec.ts` | the comments of an .odt as LibreOffice writes them, in the text, header and footer, through two saves; that they start no new page style |
 | `e2e/comment-shared-header.spec.ts` | typing in an .odt with a comment in a header or footer that several sections use |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
+| `e2e/comments-together.spec.ts` | two people answer a comment, at the same moment and with an undo in between, and answering, resolving and deleting while the engine takes no edits, in all four editors |
+| `e2e/comments-undone.spec.ts` | an answer undone before it is sent, or written while an undo waits for the relay |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
 | `e2e/slide-move-comments.spec.ts` | the comments of slides that are moved, alone and for two, or deleted |
 | `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |

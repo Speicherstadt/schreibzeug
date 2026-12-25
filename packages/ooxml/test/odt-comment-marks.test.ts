@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { prepareOdtComments } from "../src";
+import { prepareOdt as prepareOdtComments } from "../src";
 
 /** Wie x2t: Erst ein neues Textstück lässt es die Marken davor schreiben. */
 const FLUSH = "<text:span></text:span>";

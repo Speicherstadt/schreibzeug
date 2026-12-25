@@ -16,3 +16,11 @@ export interface PdfRenderer extends FittingZoom, PlaceInPdf {
   /** The selected match, marked on its page (drawCurrentSearchHighlight). */
   CurrentSearchNavi: object | null;
 }
+
+/** pdf/src/viewer.js `CHtmlPage`: die Seiten und ihr Platz im Frame (pdf-note-page.ts). */
+export interface PdfPages {
+  /** Die Seiten der Reihe nach; ein Eintrag bleibt derselbe, wenn sich seine Stelle ändert. */
+  pagesInfo: { pages: object[] };
+  /** Die Seite an diesem Punkt des Frames, von 0 gezählt, und wo auf ihr er liegt. */
+  getPageByCoords(x: number, y: number): { index: number; x: number; y: number } | null;
+}

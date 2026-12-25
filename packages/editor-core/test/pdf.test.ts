@@ -143,9 +143,13 @@ describe("pdf tools", () => {
   });
 
   it("adds a text box and blacks out what was marked", () => {
-    const { api, calls } = fakeApi({ HasRedact: true });
+    const thumbnails = { isInFocus: true };
+    const { api, calls } = fakeApi({ HasRedact: true, getPDFDoc: { Viewer: { thumbnails } } });
     const { commands } = commandsWith(api);
     commands.addTextBox();
+    // Sonst löschte Entf im Textfeld die Seite, die in der Vorschau gewählt ist.
+    expect(thumbnails.isInFocus).toBe(false);
+    expect(calls.shift()).toEqual(["getPDFDoc"]);
     commands.applyRedactions();
     expect(commands.hasRedactions()).toBe(true);
     commands.undo();
