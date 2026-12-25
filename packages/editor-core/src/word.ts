@@ -14,9 +14,11 @@ import {
   type OpenOptions,
   openDocument,
 } from "./document";
+import { beforeOpening } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
 import { stateEvents } from "./events";
+import { skipFontsForMeasuring } from "./fallback-fonts";
 import { createHeaderFooterCommands, type HeaderFooterCommands } from "./header-footer";
 import { holdInput } from "./held-input";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
@@ -182,7 +184,7 @@ const wordBinding: EditorBinding<
       ...mobileConfig(options),
     });
     api.SetFontRenderingMode(fontRenderingMode(win.devicePixelRatio));
-    return api;
+    return beforeOpening(api, () => skipFontsForMeasuring(win));
   },
   initialState: initialEditorState,
   reduce: (state, event) => reduceEditorState(state, event as EditorEvent),
