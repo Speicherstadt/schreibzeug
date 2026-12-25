@@ -569,7 +569,7 @@ a larger one; the engine splits its changes into messages of about 1.5 MiB
 
 All sessions share one process, so the relay counts how long the messages of each account take
 (`src/collab/turns.ts`). An account may use one second at once and a quarter of the time in the long run;
-beyond that its messages wait, in order, and those of others go first. Nothing is refused for it. If more
+beyond that its messages wait, in order across all its connections, and those of others go first. Nothing is refused for it. If more
 than 64 MiB of one account's messages are waiting, the relay closes the connection. An engine does not get
 there: it sends the next part of a save only after the answer to the last.
 

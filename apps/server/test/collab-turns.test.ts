@@ -95,7 +95,7 @@ describe("the turns of an account", () => {
 
   it("are a quarter of the time at most, over a longer while", async () => {
     const { clock, take, works } = setup();
-    for (let i = 0; i < 500; i++) take({ account: "anna", connectionId: "a", size: 1, work: works(100) });
+    for (let i = 0; i < 500; i++) take({ account: "anna", size: 1, work: works(100) });
     await settle();
     expect(clock.ms).toBeGreaterThan(4 * 500 * 100 - 5_000);
   });
@@ -103,13 +103,13 @@ describe("the turns of an account", () => {
   it("never wait for someone who edits: hours of messages, each longer than they really take", async () => {
     const { clock, sleeps, take, works } = setup();
     for (let i = 0; i < 5_000; i++) {
-      take({ account: "anna", connectionId: "a", size: 500, work: works(5) });
+      take({ account: "anna", size: 500, work: works(5) });
       await Promise.resolve();
       if (i % 10 === 0) await settle();
       clock.ms += 40;
     }
     // Ein sehr langer Text, ganz markiert, dazu ein großes Einfügen.
-    take({ account: "anna", connectionId: "a", size: 8_000_000, work: works(900) });
+    take({ account: "anna", size: 8_000_000, work: works(900) });
     await settle();
     expect(sleeps).toEqual([]);
   });
@@ -122,21 +122,20 @@ describe("the turns of an account", () => {
       sleep: (ms) => new Promise((resolve) => wakes.push(() => resolve(void (clock.ms += ms)))),
     });
     const done: string[] = [];
-    const add = (connectionId: string, name: string, cost: number) =>
+    const add = (name: string, cost: number) =>
       take({
         account: "anna",
-        connectionId,
         size: 1,
         work: () => {
           clock.ms += cost;
           done.push(name);
         },
       });
-    add("old", "paste", 2_000);
+    add("paste", 2_000);
     await settle();
     // Die Engine nimmt etwas zurück, die Verbindung reißt ab, und sie meldet sich auf einer neuen wieder an.
-    add("old", "undo", 1);
-    add("new", "auth", 1);
+    add("undo", 1);
+    add("auth", 1);
     await settle();
     // Welcher Timer zuerst abläuft, ist Zufall: Hier ist es immer der jüngste.
     while (wakes.length > 0) {
@@ -150,11 +149,11 @@ describe("the turns of an account", () => {
     const { take, works } = setup();
     const done: string[] = [];
     const add = (size: number, name: string) =>
-      take({ account: "anna", connectionId: "a", size, work: () => void done.push(name) });
+      take({ account: "anna", size, work: () => void done.push(name) });
     expect(add(MAX_WAITING, "first")).toBe(true);
     expect(add(1, "second")).toBe(false);
     expect(add(0, "end")).toBe(true);
-    expect(take({ account: "ben", connectionId: "b", size: 1, work: works(1) })).toBe(true);
+    expect(take({ account: "ben", size: 1, work: works(1) })).toBe(true);
     await settle();
     expect(done).toEqual(["first", "end"]);
     expect(add(1, "later")).toBe(true);
@@ -166,13 +165,13 @@ describe("the turns of an account", () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     take({
       account: "anna",
-      connectionId: "a",
+
       size: 1,
       work: () => {
         throw new Error("broken");
       },
     });
-    take({ account: "anna", connectionId: "a", size: 1, work: () => void done.push("next") });
+    take({ account: "anna", size: 1, work: () => void done.push("next") });
     await settle();
     quiet.mockRestore();
     expect(done).toEqual(["next"]);

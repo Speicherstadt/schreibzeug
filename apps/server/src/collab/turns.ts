@@ -26,7 +26,7 @@ const OVERHEAD = 1024;
 
 export type TurnDeps = { now?: () => number; sleep?: (ms: number) => Promise<void> };
 
-type Turn = { account: string; connectionId: string; size: number; work: () => void };
+type Turn = { account: string; size: number; work: () => void };
 
 export const createTurns = ({
   now = () => performance.now(),
@@ -35,14 +35,17 @@ export const createTurns = ({
   /** Je Konto, wann seine verbrauchte Zeit bei seinem Anteil abgegolten ist. */
   const settledAt = new Map<string, number>();
   const waiting = new Map<string, number>();
-  /** Je Verbindung die letzte Nachricht: Ihre Reihenfolge bleibt. */
+  /**
+   * Je Konto die letzte Nachricht: Die Reihenfolge bleibt, auch über Verbindungen hinweg. Meldete sich eine
+   * Engine nach einem Abriss wieder an, bevor zählt, was sie davor sandte, fiele das weg, etwa ein Rückgängig.
+   */
   const last = new Map<string, Promise<void>>();
 
   const untilTurn = async (account: string): Promise<void> => {
     const ms = (settledAt.get(account) ?? 0) - now() - BURST_MS / SHARE;
     if (ms <= 0) return;
     await sleep(ms);
-    // Eine andere Verbindung desselben Kontos kann schneller gewesen sein.
+    // Ein Timer kann etwas zu früh ablaufen.
     return untilTurn(account);
   };
 
@@ -52,7 +55,7 @@ export const createTurns = ({
     try {
       work();
     } catch (error) {
-      // Die nächsten Nachrichten der Verbindung zählen trotzdem.
+      // Die nächsten Nachrichten zählen trotzdem.
       console.error("A collaboration message failed:", error);
     }
     settledAt.set(account, Math.max(settledAt.get(account) ?? 0, start) + (now() - start) / SHARE);
@@ -66,14 +69,14 @@ export const createTurns = ({
    * Ende einer Verbindung, läuft es immer: Sonst blieben ihre Sperren.
    */
   return (turn: Turn): boolean => {
-    const { account, connectionId, size } = turn;
+    const { account, size } = turn;
     const before = waiting.get(account) ?? 0;
     if (size > 0 && before > MAX_WAITING) return false;
     waiting.set(account, before + size + OVERHEAD);
-    const done = (last.get(connectionId) ?? Promise.resolve()).then(() => run(turn));
-    last.set(connectionId, done);
+    const done = (last.get(account) ?? Promise.resolve()).then(() => run(turn));
+    last.set(account, done);
     done.then(() => {
-      if (last.get(connectionId) === done) last.delete(connectionId);
+      if (last.get(account) === done) last.delete(account);
     });
     return true;
   };

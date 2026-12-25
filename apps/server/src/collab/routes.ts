@@ -56,13 +56,13 @@ export const collabRoutes = ({ hub, upgradeWebSocket }: { hub: Hub; upgradeWebSo
             else ws.close(CLOSE.badMessage, "Not a message");
           };
           const size = typeof event.data === "string" ? event.data.length + 1 : 1;
-          const isTaken = takeTurn({ account: id, connectionId: connection, size, work });
+          const isTaken = takeTurn({ account: id, size, work });
           if (!isTaken) ws.close(CLOSE.badMessage, "Too many messages waiting");
         },
         onClose: async () => {
           const connection = await connectionId;
           if (connection === null) return;
-          takeTurn({ account: id, connectionId: connection, size: 0, work: () => hub.close(connection) });
+          takeTurn({ account: id, size: 0, work: () => hub.close(connection) });
         },
       };
     }),
