@@ -103,7 +103,7 @@ const CommentCard = ({
   <article
     data-comment={comment.id}
     aria-label={m.comments_panel_comment_by({ author: comment.author || m.comments_panel_unknown() })}
-    aria-describedby={`comment-text-${comment.id}`}
+    aria-describedby={`${comment.resolved ? `comment-state-${comment.id} ` : ""}comment-text-${comment.id}`}
     data-active={active}
     data-resolved={comment.resolved}
     className={`flex flex-col gap-3 scroll-my-2 rounded-lg border p-3 ${FOCUS_RING} forced-colors:focus-visible:outline-4 ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
@@ -118,7 +118,10 @@ const CommentCard = ({
       </button>
     )}
     {comment.resolved && (
-      <p className="m-0 flex items-center gap-1 text-xs text-[var(--muted-foreground)]">
+      <p
+        id={`comment-state-${comment.id}`}
+        className="m-0 flex items-center gap-1 text-xs text-[var(--muted-foreground)]"
+      >
         <Check size={14} aria-hidden />
         {m.comments_panel_is_resolved()}
       </p>
