@@ -21,6 +21,7 @@ for (const editor of EDITORS) {
   }, testInfo) => {
     const line = await slowLine(anna);
     const { ben, expectForAll } = await askTogether(anna, browser, testInfo, editor);
+    await canUndo(anna);
     line.hold();
     await write(anna, "Verworfen");
     await send(anna);
@@ -29,8 +30,8 @@ for (const editor of EDITORS) {
     await write(ben, "Von Ben");
     await send(ben);
     await expect(texts(ben)).toHaveText(["Frage", "Von Ben"]);
-    // Bis Bens Antwort beim Relay ist.
-    await ben.waitForTimeout(1_500);
+    // Bis das Relay Bens Antwort hat.
+    await line.othersFirst();
     line.release();
     for (const page of [anna, ben]) await expect(texts(page)).toHaveText(["Frage", "Von Ben"]);
     await expectForAll(["Frage", "Von Ben"]);

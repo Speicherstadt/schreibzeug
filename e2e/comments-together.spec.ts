@@ -81,6 +81,7 @@ for (const editor of EDITORS) {
     // So antwortet Anna, bevor sie von „Erledigt“ hört.
     const line = await slowLine(anna);
     const { ben, expectForAll } = await askTogether(anna, browser, testInfo, editor);
+    await canUndo(anna);
     line.hold();
     await write(anna, "Von Anna");
     await send(anna);
@@ -89,7 +90,7 @@ for (const editor of EDITORS) {
     await card(ben).getByRole("button", { name: "Als erledigt markieren" }).click();
     await expect(card(ben)).toHaveAttribute("data-resolved", "true");
     // Erst wenn das Relay „Erledigt“ hat, kommt Annas Antwort dort an.
-    await ben.waitForTimeout(1_500);
+    await line.othersFirst();
     line.release();
     const expectResolved = async (thread: string[]) => {
       for (const page of [anna, ben]) await expect(texts(page)).toHaveText(["Erledigt", ...thread]);
@@ -109,6 +110,7 @@ for (const editor of EDITORS) {
   }, testInfo) => {
     const line = await slowLine(anna);
     const { ben, expectForAll } = await askTogether(anna, browser, testInfo, editor);
+    await canUndo(anna);
     line.hold();
     await write(anna, "Von Anna");
     await send(anna);
@@ -117,7 +119,7 @@ for (const editor of EDITORS) {
     await send(ben);
     await expect(texts(ben)).toHaveText(["Frage", "Von Ben"]);
     // Erst wenn das Relay Bens Antwort hat, kommt Annas dort an.
-    await ben.waitForTimeout(1_500);
+    await line.othersFirst();
     line.release();
     // Bens rückt bei Anna über ihre eigene.
     for (const page of [anna, ben]) await expect(texts(page)).toHaveText(["Frage", "Von Ben", "Von Anna"]);

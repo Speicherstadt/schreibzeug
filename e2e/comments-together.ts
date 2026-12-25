@@ -90,12 +90,25 @@ export const canUndo = async (page: Page) => {
     .toBe(true);
 };
 
-/** Was diese Person sendet, lässt sich anhalten und später zustellen. */
+/** Ob das Relay damit etwas weitergibt, was jemand anderes geändert hat (docs/collaboration.md, saveChanges). */
+const bringsChanges = (message: string | Buffer): boolean => {
+  const { type, changes } = JSON.parse(message.toString()) as { type?: string; changes?: unknown };
+  return type === "saveChanges" && JSON.stringify(changes).length > 4;
+};
+
+/**
+ * Was diese Person sendet, lässt sich anhalten und später zustellen. Erst anhalten, wenn sie nichts mehr sendet
+ * (`canUndo`): Hat sie schon die Speichersperre, wartet das Relay mit den anderen auf sie.
+ */
 export const slowLine = async (page: Page) => {
   const held: Array<() => void> = [];
-  const line = { slow: false };
+  const line = { slow: false, heard: 0 };
   await page.routeWebSocket(/\/api\/collab\//, (socket) => {
     const relay = socket.connectToServer();
+    relay.onMessage((message) => {
+      if (bringsChanges(message)) line.heard += 1;
+      socket.send(message);
+    });
     socket.onMessage((message) => {
       if (line.slow) held.push(() => relay.send(message));
       else relay.send(message);
@@ -104,7 +117,10 @@ export const slowLine = async (page: Page) => {
   return {
     hold: () => {
       line.slow = true;
+      line.heard = 0;
     },
+    /** Bis das Relay seit `hold` die Änderung von jemand anderem hat; erst danach soll die eigene dort ankommen. */
+    othersFirst: () => expect.poll(() => line.heard).toBeGreaterThan(0),
     release: () => {
       line.slow = false;
       for (const deliver of held.splice(0)) deliver();
