@@ -277,9 +277,12 @@ test.describe("files", () => {
     };
     await copy();
     const failure = page.getByRole("alert");
-    await expect(failure).toHaveText(`Kopie von „${name}“ fehlgeschlagen: Der Server ist nicht erreichbar.`, {
-      timeout: 3_000,
-    });
+    await expect(failure).toHaveText(
+      `Keine Antwort vom Server: Von „${name}“ gibt es vielleicht schon eine Kopie.`,
+      {
+        timeout: 3_000,
+      },
+    );
     // Derselbe Text noch einmal ist eine neue Meldung, sonst sagte ein Screenreader ihn nicht an.
     await failure.evaluate((element) => element.setAttribute("data-first", ""));
     await copy();
@@ -328,8 +331,8 @@ test.describe("files", () => {
       await title.press("Enter");
       await expect(title).toHaveValue(name);
     };
-    const copyFailed = "Kopie von „hello.docx“ fehlgeschlagen: Der Server ist nicht erreichbar.";
-    const renameFailed = "Nicht umbenannt: Der Server ist nicht erreichbar.";
+    const copyFailed = "Keine Antwort vom Server: Von „hello.docx“ gibt es vielleicht schon eine Kopie.";
+    const renameFailed = "Keine Antwort vom Server: „hello.docx“ ist vielleicht schon umbenannt.";
     await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
     await page.getByRole("menuitem", { name: "Kopie erstellen" }).click();
     await expect.poll(heard).toEqual([copyFailed]);
@@ -351,6 +354,29 @@ test.describe("files", () => {
     await page.getByRole("textbox", { name: "Dateiname" }).fill("Neu");
     await page.getByRole("textbox", { name: "Dateiname" }).press("Enter");
     await expect(alerts).toHaveCount(0, { timeout: 1_000 });
+  });
+
+  test("a rename in the editor whose answer was lost shows the new name once the server has it", async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, helloDocx, "hello.docx");
+    await openDocument(page, "hello.docx", errors);
+    await page.route("**/api/nodes/*", async (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback();
+      await route.fetch();
+      await route.abort("connectionreset");
+    });
+    const title = page.getByRole("textbox", { name: "Dateiname" });
+    await title.fill("Neu");
+    await title.press("Enter");
+    // Die Meldung geht von selbst, sobald der Server den Namen bestätigt.
+    await expect(page.locator("header").getByRole("alert")).toHaveCount(0);
+    await expect(title).toHaveValue("Neu");
+    await title.press("Escape");
+    // Escape führt zum gespeicherten Namen zurück.
+    await expect(title).toHaveValue("Neu");
   });
 
   test("restoring in the version view is named once, and what it does is its description", async ({
