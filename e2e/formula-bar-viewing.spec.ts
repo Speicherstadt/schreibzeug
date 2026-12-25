@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { expectEditorReady, openDocument, openFileId, openOwnFolder, save, upload } from "./app";
+import { cuttableConnection } from "./connection";
 import { secondPerson, shareWith } from "./share";
 import { formulaBar, goTo } from "./sheet";
 
@@ -63,33 +64,6 @@ test("in an older version nothing can be typed into the formula bar", async ({ p
   await expect(formulaBar(page)).toHaveValue("Artikel");
   await expect(formulaBar(page)).not.toBeEditable();
 });
-
-/** Führt die Verbindung zum Relay durch den Test, der sie trennt und erst auf Wunsch wieder zulässt. */
-const cuttableConnection = async (page: Page) => {
-  const links: WebSocketRoute[] = [];
-  const network = { up: true };
-  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
-    if (!network.up) return void socket.close();
-    socket.connectToServer();
-    links.push(socket);
-  });
-  const status = page.getByTestId("editor-status");
-  const allow = () => {
-    network.up = true;
-  };
-  return {
-    allow,
-    cut: async () => {
-      network.up = false;
-      await links.at(-1)?.close();
-      await expect(status).toHaveAttribute("data-connected", "false");
-    },
-    restore: async () => {
-      allow();
-      await expect(status).toHaveAttribute("data-connected", "true", { timeout: 40_000 });
-    },
-  };
-};
 
 test("without a connection the formula bar takes nothing, and once it is back everything", async ({
   page,

@@ -39,6 +39,15 @@ test("a second comment on a cell stays in its field and points to the first", as
   await expect(cards(page).first()).toHaveAttribute("data-active", "true");
   expect(await violations(page, "aside")).toEqual([]);
 
+  // Ist dort geantwortet, ist getan, wozu die Meldung auffordert.
+  const reply = cards(page).first().getByRole("textbox", { name: "Antworten" });
+  await reply.fill("Als Antwort");
+  await reply.press("Control+Enter");
+  await expect(cards(page).first()).toContainText("Als Antwort");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(field(page)).toHaveValue("Zweiter");
+  await expect(reply).toBeFocused();
+
   // Erledigt steht er weiter an der Zelle.
   await cards(page).first().getByRole("button", { name: "Als erledigt markieren" }).click();
   await comment(page, "B4", "Dritter");

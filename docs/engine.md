@@ -99,6 +99,11 @@ this does not happen on every open and does not hold up the first open:
   x2t.js `createWasm`), not as bytes (`wasmBinary`): it is compiled as it arrives, and Chromium
   keeps the compiled code in the cache next to the file, so the next open does not compile 35 MB
   again.
+- **No fonts just for measuring.** For every space the engine also works out the width it has beside East Asian
+  text. It measures two characters for that (`word/Editor/Paragraph/TextShaper.js` `getEastAsiaEnWidth`) and, if
+  the font lacks them, notes two Korean fonts to load, 18 MB. They came with the next missing font, in a PDF form
+  with the first space. In all four editors `skipFontsForMeasuring` (`src/fallback-fonts.ts`) measures without
+  noting a font, unless it is loaded already; Korean text still gets its own.
 
 Measured with a phone viewport, 20 Mbit/s and 4x CPU throttling (a short text document,
 the production build): the first open after a few seconds in the file list takes 2.7 s instead of
@@ -793,10 +798,14 @@ in a session get it is described under [Collaboration](collaboration.md#saving).
 
 In the text editor the engine leaves the new picture selected, as after a click on one. Typing then only
 took the selection away and dropped the letter, in a text box all of them (`common/Drawings/CommonController.js`
-`applyTextFunction`). `src/word-picture.ts` puts the cursor behind the picture first, so typing, Enter and
-line, page and column breaks go on there; a section break does nothing while a picture is selected
-(`word/Editor/Document.js` `AddSectionBreak`). Pasted text and text from an input method go in front of the
-picture, where the engine puts them.
+`applyTextFunction`). `src/word-picture.ts` puts the cursor behind the picture first, so typing, Enter,
+line, page and column breaks, text from an input method and what is pasted go on there; a section break does
+nothing while a picture is selected (`word/Editor/Document.js` `AddSectionBreak`). A paragraph pasted behind a
+picture joins the one it is in, and the engine then selected that picture as if it had been pasted
+(`common/wordcopypaste.js` `_selectShapesBeforeInsert`); it does so now only for
+pictures that are all new. In a paragraph someone else has locked none of this is written, except for Enter: with
+a picture selected the engine checks only the picture's own lock (`word/Editor/GraphicObjects/GraphicObjects.js`
+`documentIsSelectionLocked`).
 
 ### Pasted and dropped images { #pasted-images }
 
@@ -883,7 +892,8 @@ with the keyboard, otherwise into the document through the same `focus()`. A but
 does not get it back: the space bar would press it again instead of typing. web-apps, too, returns to the
 document after a dialog (`documenteditor/main` `Main.js`, `onEditComplete`). The browser does none of this
 for a `<dialog>` opened from the frame, and a menu entry is gone by then. `useReturnFocus`
-(`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is open; the
+(`apps/web/src/ui/return-focus.tsx`) does it for all of them, and only while a document is open (the menu
+bar's clicked button lets go of the focus while it still loads, too, see below); the
 editor registers its `focus()` with `useDocumentFocus`. Someone who clicked into the document while the
 search bar was open also ends up there.
 
@@ -908,10 +918,18 @@ the browser does not tell the page that it closed.
 The engine also takes the focus on its own: at the end of loading (`common/text_input2.js`,
 `InitBrowserInputContext`) and whenever it wants keys again (`setInterfaceEnableKeyEvents`). A modal
 `<dialog>` makes the page behind it inert, but not the document in the frame, which would get what is typed
-unseen. So `leaveFocusToDialog` (`src/frame.ts`) makes `focus()` on the frame's elements do nothing while a modal
-dialog is open over it; once that closes, the focus goes back as after any dialog. If it closes while
-the document still loads, `useDocumentFocus` gives the document the focus once it is there, except on a touch
-screen: for a PDF the engine takes the focus only before the pages are there, when the dialog may still be open.
+unseen. So `leaveFocusInUse` (`src/frame.ts`) makes `focus()` on the frame's elements do nothing while a modal
+dialog is open over it; once that closes, the focus goes back as after any dialog.
+
+While the document loads, `focus()` also does nothing when something else is in use: a field such as the file
+name (which would be saved half typed), an open menu, or Kontext's page around the frame. `loaded()` of the frame
+ends this once the document is open, because from then on menus and the toolbar give the focus to the document on
+purpose. If the dialog closes, the field is left or a menu opened with the mouse closes while the document still
+loads, `useDocumentFocus` gives the document the focus once it is there, unless something else in the app has it by
+then (such as the button that opened the dialog) or on a touch screen: for a PDF the engine takes it only before the
+pages are there, when something may still have been in use. In Kontext's frame, another browser tab in front looks
+the same as Kontext's page in use; if the document finishes loading then, it gets the focus when the person comes back
+to the frame and nothing else there has it.
 
 In Kontext's frame nothing gets the focus while the person is on Kontext's page. On a
 touch screen (`pointer: coarse`) the document only gets the focus after Escape, which takes a real keyboard; otherwise
@@ -968,9 +986,22 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   connection is down), the field is `readonly` (`src/cell-focus.ts`): the engine starts no edit then, but typed text
   would stay in the field as if it had been taken over. If the focus is already in it when it is free again,
   an edit begins with the first input, not before, because it locks the cell for others. An entry open in the bar goes
-  on while the connection is down, and the engine gets its text once the connection is back; ended before that, the
-  engine drops the whole entry (`cell/view/CellEditorView.js` `close`), as it does in view mode, where the field is
+  on while the connection is down, and the engine gets its text once the connection is back. In view mode the field is
   locked at once.
+- **Leaving a cell without a connection.** While no change is allowed, the engine drops what an open cell holds as soon
+  as Enter, Tab or a click leaves it (`cell/view/CellEditorView.js` `close`), and says nothing. `src/cell-entry.ts` wraps
+  that `close`: if the text was changed, the cell stays open instead, as after a formula the engine does not accept
+  (`callback(false)`), and the selection stays with it; a search only marks its matches meanwhile and scrolls to them.
+  Nothing gets into the document without the relay's lock that way. Escape still drops the entry.
+- **An open cell once the connection is back.** Enter and Tab are made up for, with their step to the next cell:
+  without it, the next entry would overwrite the text. This waits until the font for text typed meanwhile has loaded,
+  because the engine reads the bar only then. After a click, or if a key was pressed since, the cell stays open;
+  scrolling does not count.
+- **An open cell when the session cannot go on**
+  ([Losing the connection](collaboration.md#losing-the-connection)). If the relay refuses the engine, a text left with
+  Enter or Tab goes into this copy only, which counts as unsaved; after that, in view mode, an open cell closes as the
+  engine does it and drops its text. If the channel has given up reconnecting, there is no view mode: the cell stays
+  open until Escape drops its text, and reloading the page loses it too.
 - **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
   focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
   that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula
@@ -1307,10 +1338,11 @@ E2E specs run the real engine in Chromium:
 
 | Spec | What it covers |
 |---|---|
-| `e2e/word-picture.spec.ts` | typing next to a selected picture |
+| `e2e/word-picture.spec.ts`, `e2e/word-picture-input.spec.ts` | typing next to a selected picture, input methods and pasting there |
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
+| `e2e/fallback-fonts.spec.ts` | that a space makes no editor ask for Korean fonts (in a spreadsheet: in a text box), that Korean text gets its own, and that a space beside it keeps its width |
 | `e2e/comments.spec.ts`, `e2e/comment-anchors.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting, their place where no text is; tracked changes |
 | `e2e/comment-refused.spec.ts`, `e2e/comment-refused-reason.spec.ts`, `e2e/comment-protected-sheet.spec.ts` | a comment the engine refuses: in a locked paragraph or content control, while the engine is held or the connection is lost, on a protected sheet |
 | `e2e/comment-occupied.spec.ts` | a second comment on a cell that has one |

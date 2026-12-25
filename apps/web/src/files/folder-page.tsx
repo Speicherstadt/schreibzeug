@@ -1,4 +1,4 @@
-import type { BlankFormat } from "@schreibzeug/files-api";
+import type { BlankFormat, FileNode } from "@schreibzeug/files-api";
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, FilePlus2, FolderPlus, Upload } from "lucide-react";
@@ -15,10 +15,11 @@ import { NameDialog } from "./name-dialog";
 import { NEW_FILE_GROUPS, NEW_FILES } from "./new-files";
 import { NodeActions } from "./node-actions";
 import { NodeTable } from "./node-table";
-import { PageHeader, PageMessage } from "./page";
+import { ListFailure, PageHeader, PageMessage } from "./page";
 import { useListStatus } from "./page-status";
 import { shortName, type TableContext } from "./table-notice";
 import { TemplateDialog } from "./template-dialog";
+import { fileNameFor } from "./templates";
 import { useUpload } from "./use-upload";
 
 type Creating = "folder" | "template" | BlankFormat | null;
@@ -140,10 +141,12 @@ const CreateDialogs = ({
   const { createFolder, createFile, uploadFile } = useCreate(folderId);
   const edit = (fileId: string) => navigate({ to: "/edit/$fileId", params: { fileId } });
   /** Gelingt es, gilt eine Meldung nicht mehr, die beim Absenden schon dastand. */
-  const settling = async <T,>(making: Promise<T>): Promise<T> => {
+  const settling = async (making: Promise<FileNode>, isOpen: () => boolean): Promise<FileNode> => {
     const table = messages.current;
     const made = await making;
-    table?.succeeded();
+    // Ist der Dialog zu, zeigt nur noch die neue Zeile, dass es geklappt hat.
+    if (isOpen()) table?.succeeded();
+    else table?.announce({ look: "shown", text: m.node_actions_copied({ name: shortName(made.name) }) });
     return made;
   };
   const reportLate = (failure: unknown, name: string) =>
@@ -161,7 +164,7 @@ const CreateDialogs = ({
         label={m.folder_page_folder_name()}
         initialName={m.folder_page_new_folder()}
         confirm={m.folder_page_create()}
-        onSubmit={(name) => settling(createFolder.mutateAsync([name]))}
+        onSubmit={(name, isOpen) => settling(createFolder.mutateAsync([name]), isOpen)}
         onLateFailure={reportLate}
         onClose={onClose}
       />
@@ -174,17 +177,23 @@ const CreateDialogs = ({
           initialName={NEW_FILES[format].name}
           confirm={m.folder_page_create_open()}
           onSubmit={async (name, isOpen) => {
-            const created = await settling(createFile.mutateAsync([format, name]));
+            const created = await settling(createFile.mutateAsync([format, name]), isOpen);
             if (isOpen()) await edit(created.id);
           }}
-          onLateFailure={reportLate}
+          // Wie die Datei hieße: Der Server hängt die Endung an.
+          onLateFailure={(failure, name) => reportLate(failure, fileNameFor(name, format))}
           onClose={onClose}
         />
       ))}
       <TemplateDialog
         open={creating === "template"}
         // Erst laden: Was dabei scheitert, ging nicht hinaus und hat sicher nichts angelegt (api/lost.ts).
-        create={(load) => settling(load().then((file) => uploadFile.mutateAsync([file])))}
+        create={(load, isOpen) =>
+          settling(
+            load().then((file) => uploadFile.mutateAsync([file])),
+            isOpen,
+          )
+        }
         onCreated={async (fileId, isOpen) => {
           if (isOpen) await edit(fileId);
         }}
@@ -271,7 +280,7 @@ export const FolderPage = ({ folderId }: { folderId: string | null }) => {
       {state.failures.length > 0 && <UploadFailures failures={state.failures} onDismiss={dismiss} />}
 
       {listing.isPending && <PageMessage>{m.folder_page_loading()}</PageMessage>}
-      {listing.isError && <PageMessage tone="error">{messageOf(listing.error)}</PageMessage>}
+      <ListFailure query={listing} />
       {listing.data && (
         <NodeTable
           // A folder of its own: a failure from the last one does not follow into it.
