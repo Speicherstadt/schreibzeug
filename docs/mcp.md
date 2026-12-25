@@ -255,11 +255,13 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   global lock until the answer comes; a builder action around it would see that lock and
   undo itself (`private_CheckActionLock`, `StartSelectionLockCheck`). The response counts what was
   replaced, not what was found: matches the tab knows someone else has locked stay, and so does the
-  placeholder of a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself, and
-  only matches that left a change in the history: the engine finds the end of a paragraph (`^p`), but
-  cannot take it out, and would put a new text before it, so a search with `^p` is an error. A
-  new text with a sign that can only be searched for, such as `^#` for any digit, is an
-  error, because the engine refuses it.
+  placeholder of a content control. `asc_onReplaceAll` counts that one too, so `text-search.ts` counts itself.
+  Both texts are taken as they are written: `^p` or `^#`, which in the search bar stand for the end of a
+  paragraph and any digit (`word/Editor/Search/Pattern.js`), are plain text here, passed on with every `^`
+  doubled. A tab and a line break go on as `^t` and `^l`: the engine
+  finds and sets them only that way, and drops both from a new text that goes into a formula. The end of a
+  paragraph, a page break and a column break can be neither found nor set, although the outline shows such a
+  break like a line break; new paragraphs go in with `insert_content`.
 - **Cells**: `ApiRange.SetValue` writes every value as text that the sheet reads in its language
   (`checkFormat`, `Range.setValue`); so numbers go in with the document's decimal separator
   (`AscCommon.g_oDefaultCultureInfo`), true and false as `=TRUE()` and
@@ -326,10 +328,10 @@ undo takes the insert back, “Pause”, and the answer as soon as no tab is ope
 also cells that are set in an open spreadsheet and read back as numbers and as the result of a formula,
 and the error when the server refuses to store the change.
 `e2e/mcp-answers.spec.ts` checks with the engine that an answer matches the document: jobs behind one
-approval, cells outside the sheet, a replacement that changes nothing, a placeholder, no connection,
-no answer about a lock, a paragraph someone else has locked, a job taken back or a tab disconnected
-before the approval, a tab that comes back after a break, and a job the client cancels after a break or
-while the tab connects again.
+approval, cells outside the sheet, a replacement that changes nothing, signs of the search bar, a tab and a
+line break, a placeholder, no connection, no answer about a lock, a paragraph someone else has locked, a job
+taken back or a tab disconnected before the approval, a tab that comes back after a break, and a job the
+client cancels after a break or while the tab connects again.
 `e2e/mcp-other-person.spec.ts` checks that a tab does not come back for someone else who has signed in.
 `e2e/mcp.spec.ts` creates a token in the settings, calls the
 endpoint as a client would, sees the created folder in the file list and revokes

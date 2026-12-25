@@ -13,6 +13,7 @@ import type {
   EngineThemeInfo,
 } from "./slide-design";
 import type { SlideShowApi } from "./slide-show";
+import type { SlideThumbnails } from "./slide-thumbnails";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
 import type { PictureDocument } from "./word-picture";
@@ -345,8 +346,6 @@ export interface WordEngineApi
     LinkApi,
     MarkingApi,
     CommentApi {
-  /** word/api.js: das erste Suchzeichen im Text, das sich nur suchen, nicht einsetzen lässt; sonst null. */
-  asc_GetErrorForReplaceString(replacement: string): string | null;
   /** word/api.js: the paragraph and character properties at the cursor. */
   get_TextProps(): { get_TextPr(): { get_HighLight(): EngineHighlight } | null };
   SetFontRenderingMode(mode: number): void;
@@ -946,6 +945,8 @@ export interface SlideEngineApi
     };
     /** slide/Drawing/HtmlPage.js: the loop that draws the slides (paint-loop.ts). */
     paintMessageLoop?: PaintLoop;
+    /** Fehlt nur in den Tests von `editor-core` (slide-thumbnails.ts). */
+    Thumbnails?: SlideThumbnails;
     /** slide/Drawing/HtmlPage.js: allows the notes pane, which the mobile mode switches off (slide.ts). */
     setNotesEnable?(enabled: boolean): void;
   };
