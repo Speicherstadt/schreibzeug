@@ -5,40 +5,72 @@ import { repairOdtComments } from "../src";
 const start = (name: string) =>
   `<office:annotation office:name="${name}"><text:p>Stimmt das?</text:p></office:annotation>`;
 const end = (name: string) => `<office:annotation-end office:name="${name}"/>`;
-const page = (name: string, header: string) =>
-  `<style:master-page style:name="${name}"><style:header><text:p>${header}</text:p></style:header></style:master-page>`;
-const FIRST = page("Standard", `${start("comment_0")}Entwurf${end("comment_0")}`);
+/** Eine Seitenvorlage; x2t gibt den Absätzen darin je eigene Namen. */
+const page = (name: string, header: string, next = "") =>
+  `<style:master-page style:name="${name}"${next && ` style:next-style-name="${next}"`}><style:header><text:p text:style-name="${name}P">${header}</text:p></style:header></style:master-page>`;
+const span = (inner: string) => `<text:span>${inner}</text:span>`;
+const WHOLE = span("Ein") + start("comment_0") + span("Entwurf") + end("comment_0");
+const LOOSE = span("Ein") + span("Entwurf") + end("comment_0");
+const PLAIN = span("Ein") + span("Entwurf");
 
-const pack = (styles: string) =>
+const pack = (styles: string, used = "Standard") =>
   zipSync({
     mimetype: [strToU8("application/vnd.oasis.opendocument.text"), { level: 0 }],
-    "content.xml": strToU8("<office:text/>"),
+    "content.xml": strToU8(`<style:style style:name="P1" style:master-page-name="${used}"/>`),
     "styles.xml": strToU8(styles),
   });
 const stylesOf = (odt: Uint8Array) => strFromU8(unzipSync(odt)["styles.xml"] ?? new Uint8Array());
+const repaired = (styles: string, used?: string) => stylesOf(repairOdtComments(pack(styles, used)));
 
 describe("repairOdtComments", () => {
-  it("takes away the end of a comment that starts in another page style", () => {
-    const odt = repairOdtComments(pack(FIRST + page("MasterPage2", `Entwurf${end("comment_0")}`)));
-    expect(stylesOf(odt)).toBe(FIRST + page("MasterPage2", "Entwurf"));
+  // Sonst öffnet LibreOffice die Datei, zeigt den Kommentar aber nicht.
+  it("moves a comment to the same place in the page style the text uses", () => {
+    const styles = page("Standard", WHOLE) + page("MasterPage2", LOOSE);
+    expect(repaired(styles, "MasterPage2")).toBe(page("Standard", PLAIN) + page("MasterPage2", WHOLE));
   });
 
-  it("keeps the end of a comment that starts in the same page style", () => {
-    const second = (rest: string) =>
-      page("MasterPage2", `${start("comment_1")}Neu${end("comment_1")}${rest}`);
-    const odt = repairOdtComments(pack(FIRST + second(end("comment_0"))));
-    expect(stylesOf(odt)).toBe(FIRST + second(""));
+  it("moves it as well when the text reaches the page style only after another", () => {
+    const styles = (first: string, third: string) =>
+      page("Standard", first) + page("MasterPage2", "", "MasterPage3") + page("MasterPage3", third);
+    expect(repaired(styles(WHOLE, LOOSE), "MasterPage2")).toBe(styles(PLAIN, WHOLE));
+  });
+
+  it("moves two comments, one inside the other", () => {
+    const whole =
+      start("comment_0") +
+      span("Ein") +
+      start("comment_1") +
+      span("Wort") +
+      end("comment_1") +
+      end("comment_0");
+    const loose = span("Ein") + span("Wort") + end("comment_1") + end("comment_0");
+    expect(repaired(page("Standard", whole) + page("MasterPage2", loose), "MasterPage2")).toBe(
+      page("Standard", span("Ein") + span("Wort")) + page("MasterPage2", whole),
+    );
+  });
+
+  it("starts a comment right before its end when the page styles differ", () => {
+    const styles = page("Standard", WHOLE) + page("MasterPage2", end("comment_0"));
+    expect(repaired(styles, "MasterPage2")).toBe(
+      page("Standard", PLAIN) + page("MasterPage2", start("comment_0") + end("comment_0")),
+    );
+  });
+
+  it.each(["Standard", "Andere"])("takes only the loose end away when the text uses %s", (used) => {
+    expect(repaired(page("Standard", WHOLE) + page("MasterPage2", LOOSE), used)).toBe(
+      page("Standard", WHOLE) + page("MasterPage2", PLAIN),
+    );
   });
 
   // Daran erkennen andere Programme das Format (ODF 1.2 Teil 3, 3.3).
   it("leaves the format as the first part, not packed", () => {
-    const odt = repairOdtComments(pack(FIRST + page("MasterPage2", end("comment_0"))));
+    const odt = repairOdtComments(pack(page("Standard", WHOLE) + page("MasterPage2", LOOSE)));
     expect(Object.keys(unzipSync(odt))[0]).toBe("mimetype");
     expect(strFromU8(odt.subarray(30, 77))).toBe("mimetypeapplication/vnd.oasis.opendocument.text");
   });
 
   it.each([
-    ["every comment whole", FIRST + page("MasterPage2", "Entwurf")],
+    ["every comment whole", page("Standard", WHOLE) + page("MasterPage2", PLAIN)],
     ["no comments", page("Standard", "Entwurf")],
   ])("returns the same bytes with %s", (_, styles) => {
     const odt = pack(styles);
