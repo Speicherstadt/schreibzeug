@@ -57,7 +57,7 @@ const ChoiceOption = ({
 
 export type TemplateDialogProps = {
   open: boolean;
-  /** Puts the new file where it goes; it starts before `load`, as an own template has to be fetched first. */
+  /** Puts the new file where it goes; `load` first, as an own template has to be fetched. */
   create: (load: () => Promise<File>, isOpen: () => boolean) => Promise<FileNode>;
   /** `isOpen`: ob der Dialog noch offen war, als die Datei da war; nur dann darf sie sich öffnen. */
   onCreated: (fileId: string, isOpen: boolean) => Promise<unknown>;
@@ -172,7 +172,7 @@ const TemplateForm = ({ create, onCreated, onLateFailure, onClose }: TemplateDia
       )}
       <div className="flex justify-end gap-2">
         <Button onClick={onClose}>{m.common_cancel()}</Button>
-        <Button type="submit" variant="primary" disabled={!choice || busy}>
+        <Button type="submit" variant="primary" disabled={!choice} busy={busy}>
           {m.template_dialog_create_open()}
         </Button>
       </div>

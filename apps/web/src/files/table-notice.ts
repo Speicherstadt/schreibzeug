@@ -68,6 +68,8 @@ export type TableContext = {
   leaving: (id: string) => void;
   /** An action of a row, emptying the trash or creating something went through: an earlier failure no longer applies. */
   succeeded: () => void;
+  /** Der Server hat geantwortet und abgelehnt: Die Zeile bleibt, und ein „vielleicht schon“ zu ihr gilt nicht mehr. */
+  refused: (id: string) => void;
 };
 
 /**
@@ -91,6 +93,7 @@ export const TableNotice = createContext<TableContext>({
   announce: () => {},
   leaving: () => {},
   succeeded: () => {},
+  refused: () => {},
 });
 
 export const useTableNotice = () => useContext(TableNotice);

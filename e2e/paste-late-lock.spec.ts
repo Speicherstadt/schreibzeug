@@ -1,7 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { openAs, openFileId, save, storedDocx, storedMedia } from "./app";
 import { copyHtml, dropFile, EDITORS, frame, LOGO_URL, openNew } from "./pasted-pictures";
+import { test } from "./test";
 
 /**
  * Ist noch jemand im Dokument, fragt die Engine vor dem Einfügen das Relay nach den Sperren. Bis zur Antwort

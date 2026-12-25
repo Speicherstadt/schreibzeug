@@ -1,5 +1,5 @@
 import { expect, type Page, type Route, type TestInfo, test } from "@playwright/test";
-import { credentialsFor, rename, row, rowAction, signUp, upload } from "./app";
+import { credentialsFor, goOffline, rename, row, rowAction, signUp, upload } from "./app";
 
 /** Legt Ordner über die API in den Papierkorb (der letzte steht oben), öffnet ihn und gibt die Ids zurück. */
 const openTrash = async (page: Page, testInfo: TestInfo, names: string[]) => {
@@ -821,8 +821,11 @@ test("a move that is refused after one without an answer takes back that it may 
   await here.click();
   const inDialog = page.getByRole("dialog").getByRole("alert");
   await expect(inDialog).toHaveText(`${NO_ANSWER} „Eins“ ist vielleicht schon verschoben.`);
-  await here.click();
+  // Der Knopf ist nur gesperrt, solange er sendet: Der nächste Versuch geht gleich von hier.
+  await expect(here).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(inDialog).toHaveText("Nicht verschoben: Gestört.");
+  await expect(here).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -871,6 +874,286 @@ for (const { what, open, field, confirm, url, method } of [
     );
     await expect(page.locator("tr[data-node]").filter({ hasText: "Neues" })).toHaveCount(1);
   });
+
+test("at 400 % zoom a failure leaves what has the focus in view", async ({ page }, testInfo) => {
+  const names = Array.from({ length: 12 }, (_, at) => `Ordner ${String(at + 1).padStart(2, "0")}`);
+  await openFolder(page, testInfo, names);
+  await page.setViewportSize({ width: 320, height: 256 });
+  await page.route("**/api/nodes/*/trash", (route) => route.abort("connectionreset"));
+  await rowAction(page, "Ordner 12", "In den Papierkorb");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.locator("tr[data-node]").last().getByRole("button").last().focus();
+  const hidden: string[] = [];
+  for (let step = 0; step < 12; step += 1) {
+    await page.keyboard.press("Shift+Tab");
+    const found = await page.evaluate(() => {
+      const focused = document.activeElement as HTMLElement;
+      const main = document.querySelector("main")?.getBoundingClientRect();
+      const alert = document.querySelector('[role="alert"]')?.getBoundingClientRect();
+      const box = focused.getBoundingClientRect();
+      if (!main || !alert) return "nichts da";
+      const top = Math.max(box.top, main.top, alert.bottom);
+      const seen = Math.min(box.bottom, main.bottom) - top;
+      // WCAG 2.4.11: Es darf nicht ganz verdeckt sein; hier ist Platz für alles.
+      return seen >= box.height - 1
+        ? null
+        : `${focused.getAttribute("aria-label") ?? focused.textContent}: ${seen}`;
+    });
+    if (found) hidden.push(found);
+  }
+  expect(hidden).toEqual([]);
+});
+
+const broken = (route: Route) =>
+  route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } });
+
+const onlyPatch = (page: Page, answer: (route: Route, attempt: number) => Promise<void>) => {
+  let tries = 0;
+  return page.route("**/api/nodes/*", (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    tries += 1;
+    return answer(route, tries);
+  });
+};
+
+const chooseAblage = async (page: Page, name: string) => {
+  await rowAction(page, name, "Verschieben");
+  await page.getByRole("button", { name: "Ordner Ablage öffnen" }).click();
+  const here = page.getByRole("button", { name: "Hierher verschieben" });
+  await expect(here).toBeEnabled();
+  return here;
+};
+
+test("a refused move does not take away a failure of another entry", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Ablage", "Eins", "Zwei"]);
+  const held: Route[] = [];
+  await page.route("**/api/nodes/*/trash", (route) => {
+    held.push(route);
+  });
+  await rowAction(page, "Zwei", "In den Papierkorb");
+  await expect.poll(() => held.length).toBe(1);
+  const here = await chooseAblage(page, "Eins");
+  await onlyPatch(page, (route, attempt) => (attempt === 1 ? route.abort("connectionreset") : broken(route)));
+  await here.click();
+  const inDialog = page.getByRole("dialog").getByRole("alert");
+  await expect(inDialog).toContainText("vielleicht schon verschoben");
+  const behind = page.locator("section").getByRole("alert", { includeHidden: true });
+  if (held[0]) await broken(held[0]);
+  await expect(behind).toContainText("„Zwei“ nicht in den Papierkorb gelegt: Gestört.");
+  await here.click();
+  await expect(inDialog).toHaveText("Nicht verschoben: Gestört.");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("„Zwei“ nicht in den Papierkorb gelegt: Gestört.");
+});
+
+test("emptying the trash takes away a failure that came behind its question", async ({ page }, testInfo) => {
+  const ids = await openFolder(page, testInfo, ["Eins", "Zwei"]);
+  for (const id of Object.values(ids)) await page.request.post(`/api/nodes/${id}/trash`);
+  await page.goto("/trash");
+  const held: Route[] = [];
+  await page.route("**/api/nodes/*/restore", (route) => {
+    held.push(route);
+  });
+  await page.getByRole("button", { name: "Eins wiederherstellen" }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await page.getByRole("button", { name: "Papierkorb leeren" }).click();
+  if (held[0]) await broken(held[0]);
+  await expect(page.locator("section").getByRole("alert", { includeHidden: true })).toContainText("„Eins“");
+  await page.getByRole("dialog").getByRole("button", { name: "Papierkorb leeren" }).click();
+  await expect(page.getByTestId("node-table-empty")).toBeVisible();
+  await expect(page.getByTestId("node-table-status")).toHaveText("Papierkorb geleert");
+  await expect(page.getByRole("alert")).toHaveCount(0, { timeout: 2_000 });
+});
+
+test("a folder created after Abbrechen takes away a failure that stood when it was sent", async ({
+  page,
+}, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  const trash: Route[] = [];
+  const folders: Route[] = [];
+  await page.route("**/api/nodes/*/trash", (route) => {
+    trash.push(route);
+  });
+  await page.route("**/api/folders", (route) => {
+    folders.push(route);
+  });
+  await rowAction(page, "Eins", "In den Papierkorb");
+  await expect.poll(() => trash.length).toBe(1);
+  await page.getByRole("button", { name: "Neuer Ordner" }).click();
+  if (trash[0]) await broken(trash[0]);
+  await expect(page.locator("section").getByRole("alert", { includeHidden: true })).toContainText("„Eins“");
+  await page.getByLabel("Name des Ordners").fill("Neues");
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect.poll(() => folders.length).toBe(1);
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await folders[0]?.continue();
+  await expect(row(page, "Neues")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0, { timeout: 2_000 });
+});
+
+test("a second move without a network does not say that nothing was moved", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Ablage", "Eins"]);
+  const here = await chooseAblage(page, "Eins");
+  await onlyPatch(page, async (route, attempt) => {
+    if (attempt > 1) return route.abort("internetdisconnected");
+    // Der Server verschiebt, dann fällt das Netz aus.
+    await route.fetch();
+    await goOffline(page);
+    await route.abort("connectionreset");
+  });
+  await here.click();
+  const inDialog = page.getByRole("dialog").getByRole("alert");
+  await expect(inDialog).toContainText("vielleicht schon verschoben");
+  await here.click();
+  await page.waitForTimeout(500);
+  await expect.soft(inDialog).not.toContainText("Nicht verschoben", { timeout: 1_000 });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alert")).toContainText("„Eins“ ist vielleicht schon verschoben.", {
+    timeout: 2_000,
+  });
+});
+
+test("after a refused second move the row stays and does not pull the focus later", async ({
+  page,
+}, testInfo) => {
+  await page.clock.install();
+  const ids = await openFolder(page, testInfo, ["Ablage", "Eins", "Zwei"]);
+  const here = await chooseAblage(page, "Eins");
+  await onlyPatch(page, (route, attempt) => (attempt === 1 ? route.abort("connectionreset") : broken(route)));
+  await here.click();
+  const inDialog = page.getByRole("dialog").getByRole("alert");
+  await expect(inDialog).toContainText("vielleicht schon verschoben");
+  await here.click();
+  await expect(inDialog).toHaveText("Nicht verschoben: Gestört.");
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  expect((await page.request.post(`/api/nodes/${ids.Eins}/trash`)).ok()).toBe(true);
+  await comeBack(page);
+  await expect(row(page, "Eins")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(page.locator("body")).toBeFocused();
+});
+
+test("a move in the search whose answer was lost does not pull the focus later", async ({
+  page,
+}, testInfo) => {
+  await page.clock.install();
+  const ids = await openFolder(page, testInfo, ["Ablage", "Eins A", "Eins B"]);
+  await page.goto("/search?q=eins");
+  const here = await chooseAblage(page, "Eins A");
+  await onlyPatch(page, async (route) => {
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await here.click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("vielleicht schon verschoben");
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  expect((await page.request.post(`/api/nodes/${ids["Eins A"]}/trash`)).ok()).toBe(true);
+  await comeBack(page);
+  await expect(row(page, "Eins A")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(page.locator("body")).toBeFocused();
+});
+
+test("with large text nothing that has the focus lies under the message", async ({ page }, testInfo) => {
+  const names = Array.from({ length: 8 }, (_, at) => `Protokoll der Mitgliederversammlung ${at}`);
+  await openFolder(page, testInfo, names);
+  await page.route("**/api/nodes/*/trash", broken);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  await rowAction(page, names[7] ?? "", "In den Papierkorb");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await row(page, names[7] ?? "")
+    .getByRole("button")
+    .last()
+    .focus();
+  expect(await coveredOnTheWayBack(page, 24)).toEqual([]);
+});
+
+/** Zählt die Meldungen, die über der Liste neu ins DOM kommen: Jede liest ein Screenreader vor. */
+const countAlerts = (page: Page) =>
+  page.evaluate(() => {
+    const counter = window as unknown as { alerts: string[] };
+    counter.alerts = [];
+    new MutationObserver((changes) => {
+      for (const node of changes.flatMap(({ addedNodes }) => [...addedNodes]))
+        if (node instanceof HTMLElement && node.matches('section [role="alert"]'))
+          counter.alerts.push(node.textContent ?? "");
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+const alertsSeen = (page: Page) =>
+  page.evaluate(() => (window as unknown as { alerts: string[] }).alerts.length);
+
+test("a failure without a dialog is said once, also when a dialog opens and closes later", async ({
+  page,
+}, testInfo) => {
+  await openFolder(page, testInfo, ["Eins"]);
+  await page.route("**/api/nodes/*/trash", broken);
+  await countAlerts(page);
+  await rowAction(page, "Eins", "In den Papierkorb");
+  await expect(page.getByRole("alert")).toBeVisible();
+  for (let round = 0; round < 2; round += 1) {
+    await page.getByRole("button", { name: "Neuer Ordner" }).click();
+    await page.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  }
+  await page.waitForTimeout(300);
+  expect(await alertsSeen(page)).toBe(1);
+});
+
+for (const { where, width, height } of [
+  { where: "", width: 1280, height: 640 },
+  { where: " on a phone held sideways", width: 640, height: 360 },
+])
+  test(`the row of a failure stays in view with its message${where}`, async ({ page }, testInfo) => {
+    const names = Array.from({ length: 14 }, (_, at) => `Ordner ${String(at + 1).padStart(2, "0")}`);
+    await openFolder(page, testInfo, names);
+    await page.setViewportSize({ width, height });
+    await page.route("**/api/nodes/*/trash", broken);
+    await rowAction(page, "Ordner 14", "In den Papierkorb");
+    await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
+    await expect(row(page, "Ordner 14").getByRole("button").last()).toBeInViewport({ ratio: 1 });
+  });
+
+test("holding Enter sends a move that fails only once", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Ablage", "Eins"]);
+  const here = await chooseAblage(page, "Eins");
+  let sent = 0;
+  await onlyPatch(page, (route, attempt) => {
+    sent = attempt;
+    return broken(route);
+  });
+  await here.focus();
+  for (let press = 0; press < 20; press += 1) {
+    await page.keyboard.down("Enter");
+    await page.waitForTimeout(30);
+  }
+  await page.keyboard.up("Enter");
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Nicht verschoben: Gestört.");
+  await expect(here).toBeFocused();
+  expect(sent).toBe(1);
+});
+
+test("on a phone held sideways, with the browser's text twice as large, nothing that has the focus lies under the message", async ({
+  page,
+}, testInfo) => {
+  const names = Array.from({ length: 12 }, (_, at) => `Ordner ${String(at + 1).padStart(2, "0")}`);
+  await openFolder(page, testInfo, names);
+  await page.route("**/api/nodes/*/trash", broken);
+  await rowAction(page, "Ordner 12", "In den Papierkorb");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.setViewportSize({ width: 640, height: 360 });
+  // Wie in den Einstellungen des Browsers: Nur der folgt `rem` in einer Media Query, nicht der Schrift von `html`.
+  const browser = await page.context().newCDPSession(page);
+  await browser.send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+    .toBe("32px");
+  await row(page, "Ordner 12").getByRole("button").last().focus();
+  expect(await coveredOnTheWayBack(page, 24)).toEqual([]);
+});
 
 /** Schickt „Neuer Ordner“ ab und schließt den Dialog; die Antworten kommen erst, wenn der Test sie freigibt. */
 const createLate = async (page: Page, names: string[]) => {

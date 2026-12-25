@@ -153,7 +153,8 @@ When a row leaves the list this way, the focus goes on to the next row, or after
 stands in place of the empty list.
 
 A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
-alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls, and
+alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls (not in a very
+low window, as at 400 % zoom, where it would leave no room for the list), and
 goes when it is closed, when an action of a row (other than *Share* and *Versions*), a new folder or file
 (other than an upload) or *Empty trash* that was started after the failure succeeds, or when another folder is
 opened. Closing it puts the focus on the row it was about, or else on the first one, or on the note of an empty list; after a
@@ -162,11 +163,15 @@ its dialog. If the entry is gone by then, or the dialog was already closed, it s
 that list is still open. The same goes for a new folder or file whose dialog was closed before the answer; if it
 succeeds then, nothing opens and the line above the list says that it was created. When an entry is gone, the focus goes on to the next row, after a failed copy too.
 
-If a request to create, copy, move, rename, trash, restore from the trash or delete went out but no answer came back, the message
-does not claim that it failed: it says that it may have worked, also in a dialog that is still open (`wasLost` in
-`apps/web/src/api/lost.ts`), and the list loads again to show what holds. An alert that appears above the list while a dialog is open is put in again when the
-dialog closes, because a screen reader does not reach the page behind it. It scrolls into view, and a long name is
-shortened in the middle, so that the reason stays readable on a phone.
+If the browser was online when a request to create, copy, move, rename, trash, restore from the trash or delete was
+sent, but no answer came back, the message says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`),
+and the list loads again to show what holds. While the dialog for a new entry or for renaming is open, it says so
+there; a move says so in its dialog and above the list, because the dialog may go with its row. If the server refuses a
+second try in that dialog, the alert above the list goes.
+
+An alert that appears above the list while a dialog is open is put in again when the dialog closes, because a screen
+reader does not reach the page behind it. The alert scrolls into view, unless someone is typing in a field of the
+page, and shortens a long name in the middle, so that the reason stays readable on a phone.
 
 If a list that is already shown cannot be loaded again because the server is away, a quiet note says that it is not
 up to date (`ListFailure` in `apps/web/src/files/page.tsx`); any other reason, and a list that never loaded, is an alert.
@@ -175,7 +180,7 @@ The dialog for moving always names the folder it would move to. If a folder cann
 of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
 
 When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring
-(a version too) fail at once and say so; an open dialog keeps what was typed or chosen, and nothing is sent
+(a version too) do not wait for it and say so at once; an open dialog keeps what was typed or chosen, and nothing is sent
 later on its own. The same goes for downloading, keeping a version, sharing, invite links, access tokens,
 managing accounts and signing out (`networkMode` of the mutations in `apps/web/src/main.tsx`), and for converting
 an older format and saving to an archive, which first ask the server for the current state (`askNow` in

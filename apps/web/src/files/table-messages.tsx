@@ -10,8 +10,8 @@ import type { Notice, TableContext } from "./table-notice";
 
 /** `id`: jede Bestätigung ist neu, auch mit demselben Text wie die davor. */
 type Confirmed = Notice & { id: number };
-/** `unheard`: kam hinter einem Dialog; `row`: der Eintrag, um den es geht; `back`: das Ziel von „Schließen“, wenn es die ganze Liste betrifft. */
-type Failure = { text: string; id: number; row: string | undefined; back: Notice["back"]; unheard: boolean };
+/** `unheard`: kam hinter einem Dialog; `id` bleibt, wenn sie danach noch einmal kommt. */
+type Failure = Notice & { id: number; unheard: boolean };
 /** Eine Zeile, die gleich geht, und wohin der Fokus dann soll: die folgenden, dann die davor. */
 type Leaving = { id: string; next: readonly string[] };
 
@@ -45,6 +45,7 @@ export const useTableMessages = (
 ) => {
   const [notice, confirm] = useNotice<Confirmed>();
   const confirmed = useRef(0);
+  const failed = useRef(0);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
 
@@ -68,9 +69,7 @@ export const useTableMessages = (
 
   // Die Meldung steht schon da und kommt noch einmal als neue.
   useOnceUncovered(failure?.unheard === true, () =>
-    setFailure((current) =>
-      current === failure && current ? { ...current, id: current.id + 1, unheard: false } : current,
-    ),
+    setFailure((current) => (current === failure && current ? { ...current, unheard: false } : current)),
   );
   const [held, setHeld] = useState<Notice | null>(null);
   const say = (next: Notice) => {
@@ -83,19 +82,14 @@ export const useTableMessages = (
   });
 
   // Nur die Meldung, die beim Start der Aktion schon dastand: Ein Fehler, der erst danach kam, bleibt.
-  const settle = () => setFailure((current) => (current === failure ? null : current));
+  const settle = () => setFailure((current) => (current?.id === failure?.id ? null : current));
   const context: TableContext = {
     list,
     announce: (next) => {
       if (next.look === "error") {
         if (next.stays) setLeaving((last) => last.filter(({ id }) => id !== next.stays));
-        setFailure((last) => ({
-          text: next.text,
-          id: (last?.id ?? 0) + 1,
-          row: next.stays ?? next.about,
-          back: next.back,
-          unheard: isBehindDialog(),
-        }));
+        failed.current += 1;
+        setFailure({ ...next, id: failed.current, unheard: isBehindDialog() });
         return;
       }
       if (next.look === "shown") settle();
@@ -103,6 +97,10 @@ export const useTableMessages = (
       else say(next);
     },
     succeeded: settle,
+    refused: (id) => {
+      setLeaving((last) => last.filter((entry) => entry.id !== id));
+      setFailure((current) => (current?.about === id ? null : current));
+    },
     leaving: (id) => {
       const index = shown.findIndex((node) => node.id === id);
       const next = [...shown.slice(index + 1), ...shown.slice(0, index).reverse()].map((node) => node.id);
@@ -111,7 +109,7 @@ export const useTableMessages = (
   };
   /** Der Knopf geht mit der Meldung: Der Fokus geht vorher zu `back` oder ihrer Zeile, sonst an den Anfang der Liste. */
   const dismiss = (options?: FocusOptions) => {
-    const row = shown.find(({ id }) => id === failure?.row) ?? shown[0];
+    const row = shown.find(({ id }) => id === (failure?.stays ?? failure?.about)) ?? shown[0];
     if (failure?.back) failure.back.current?.focus(options);
     else if (row) focusRow(body.current, row.id, options);
     else emptyNote.current?.focus(options);
@@ -152,7 +150,7 @@ const FailureBar = ({
     <div
       ref={bar}
       role="alert"
-      className="sticky top-2 z-1 flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)]"
+      className="top-2 z-1 flex max-h-24 @max-[21rem]:max-h-32 overflow-y-auto items-start justify-between gap-3 rounded-md border border-[var(--danger)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--danger)] [@media(min-height:20rem)]:sticky"
     >
       <span className="min-w-0 grow [overflow-wrap:anywhere]">{text}</span>
       <Button
@@ -172,9 +170,11 @@ const FailureBar = ({
 
 /**
  * The line above the table: always there, so a screen reader hears each change (WCAG 4.1.3). Eine
- * Fehlermeldung haftet beim Scrollen oben, damit man sie auch von einer Zeile weit unten aus sieht.
- * Was in der Tabelle den Fokus bekommt, hält mit `scroll-mt-28` Abstand (node-table.tsx), bei wenig Platz
- * `scroll-mt-36`; `max-h-24` und `max-h-32` halten sie darunter. `z-1` liegt über der Tabelle, aber unter den Menüs (ui/use-popover.ts).
+ * Fehlermeldung haftet beim Scrollen oben, damit man sie auch von einer Zeile weit unten aus sieht; nur in sehr
+ * niedrigen Fenstern (unter `20rem`, etwa bei 400 % Zoom) nicht, dort bliebe der Liste kein Platz. Solange sie
+ * haftet, hält mit `scroll-mt-28` Abstand, was in der Tabelle den Fokus bekommt (node-table.tsx), bei wenig Platz
+ * mit `scroll-mt-36`; `max-h-24` und `max-h-32` halten sie darunter. `z-1` liegt über der Tabelle, aber unter den
+ * Menüs (ui/use-popover.ts).
  */
 export const TableMessages = ({
   notice,
@@ -211,7 +211,8 @@ export const TableMessages = ({
       </p>
       {failure && (
         <FailureBar
-          key={failure.id}
+          // Kommt sie nach einem Dialog noch einmal, ist sie für Screenreader eine neue.
+          key={`${failure.id} ${failure.unheard}`}
           text={failure.text}
           close={close}
           onDismiss={onDismiss}

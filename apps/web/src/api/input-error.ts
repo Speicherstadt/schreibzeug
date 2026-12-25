@@ -27,7 +27,10 @@ export const refusedInput = (message: string): InputError => ({ message, input: 
 const refusesInput = ({ error }: ApiFailure): boolean =>
   error.code === undefined ? error.kind === "invalid" : ABOUT_INPUT.has(error.code);
 
-/** Das Senden ist gescheitert: an der Eingabe oder an etwas anderem; ging nur die Antwort verloren, vielleicht gar nicht. */
+/**
+ * Das Senden ist gescheitert: an der Eingabe oder an etwas anderem; ging nur die Antwort verloren, vielleicht gar nicht.
+ * Das weiß nur `useFileMutation` (`rememberLost`), bei anderen Mutationen bleibt es bei „nicht erreichbar“.
+ */
 export const sendingFailed = (failure: unknown): InputError => ({
   message: wasLost(failure) ? m.common_unsure() : messageOf(failure),
   input: isApiFailure(failure) && refusesInput(failure),

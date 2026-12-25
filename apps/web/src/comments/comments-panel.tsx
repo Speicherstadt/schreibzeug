@@ -8,6 +8,9 @@ import { FOCUS_RING } from "../ui/focus-ring";
 import { Textarea } from "../ui/input";
 import { useClickFocus } from "../ui/return-focus";
 
+/** Holt eine neue Meldung ins Bild, etwa bei 200 % Zoom; eine feste Funktion, sonst liefe sie bei jedem Rendern. */
+const bringIntoView = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
+
 /** A text field with a send button; Ctrl/⌘+Enter sends, as in most comment boxes. */
 const Composer = ({
   label,
@@ -19,21 +22,32 @@ const Composer = ({
 }: {
   label: string;
   submit: string;
-  onSubmit: (text: string) => void;
+  /** Schickt den Text ab und sagt, ob er angenommen ist; ein abgelehnter bleibt im Feld. */
+  onSubmit: (text: string) => boolean;
   locked: boolean;
   autoFocus?: boolean;
   /** Changes whenever the field is asked for, also while it is open; with `autoFocus` it gets the focus. */
   request?: number;
 }) => {
   const [text, setText] = useState("");
+  /** Wie oft der Text hintereinander abgelehnt wurde, damit die Meldung jedes Mal vorgelesen wird. */
+  const [refusals, setRefusals] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: focus whenever the field is asked for again
   useEffect(() => {
     if (autoFocus) field.current?.focus();
+    // Ein neuer Aufruf kann eine andere Stelle meinen, für die die Meldung nicht gilt.
+    setRefusals(0);
   }, [autoFocus, request]);
   const send = () => {
     if (locked || !text.trim()) return;
-    onSubmit(text);
+    if (!onSubmit(text)) {
+      setRefusals(refusals + 1);
+      // Nach einem Mausklick ginge der Fokus sonst ins Dokument (ui/return-focus.tsx useClickFocus).
+      field.current?.focus();
+      return;
+    }
+    setRefusals(0);
     setText("");
   };
   return (
@@ -51,12 +65,20 @@ const Composer = ({
         value={text}
         readOnly={locked}
         rows={2}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          setRefusals(0);
+        }}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
+          if (!event.repeat && event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
         }}
         className="resize-none"
       />
+      {refusals > 0 && !locked && (
+        <p key={refusals} ref={bringIntoView} role="alert" className="m-0 text-sm text-[var(--danger)]">
+          {m.comments_panel_refused()}
+        </p>
+      )}
       <Button variant="primary" type="submit" disabled={locked || !text.trim()} className="self-end">
         {submit}
       </Button>
@@ -187,7 +209,10 @@ const CommentCard = ({
           label={m.comments_panel_reply()}
           submit={m.comments_panel_reply()}
           locked={locked}
-          onSubmit={(text) => commands.reply(comment.id, text)}
+          onSubmit={(text) => {
+            commands.reply(comment.id, text);
+            return true;
+          }}
         />
       )}
     </article>
@@ -265,8 +290,9 @@ export const CommentsPanel = ({
             autoFocus
             request={request}
             onSubmit={(text) => {
-              commands.add(text);
+              if (commands.add(text) === null) return false;
               onComposed();
+              return true;
             }}
           />
         </div>
