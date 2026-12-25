@@ -13,11 +13,9 @@ import {
   Merge,
   Minus,
   Plus,
-  Redo2,
   Rows3,
   Strikethrough,
   Underline,
-  Undo2,
   WrapText,
 } from "lucide-react";
 import { m } from "../paraglide/messages";
@@ -25,6 +23,7 @@ import { Button } from "../ui/button";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { Choice } from "./choice";
 import { ColorPicker } from "./color-picker";
+import { UndoRedo } from "./undo-redo";
 
 const aligns: Array<{ value: Align; label: string; icon: LucideIcon }> = [
   { value: "left", label: m.toolbar_align_left(), icon: AlignLeft },
@@ -90,22 +89,12 @@ export const SheetToolbar = ({ state, commands, data, chartItems }: SheetToolbar
       aria-label={m.toolbar_formatting()}
       className="flex flex-wrap items-center gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--muted)] p-1"
     >
-      <Button
-        variant="ghost"
-        aria-label={m.common_undo()}
-        disabled={disabled || !document.canUndo}
-        onClick={run((c) => c.undo())}
-      >
-        <Undo2 size={16} />
-      </Button>
-      <Button
-        variant="ghost"
-        aria-label={m.common_redo()}
-        disabled={disabled || !document.canRedo}
-        onClick={run((c) => c.redo())}
-      >
-        <Redo2 size={16} />
-      </Button>
+      <UndoRedo
+        history={document}
+        disabled={disabled}
+        onUndo={run((c) => c.undo())}
+        onRedo={run((c) => c.redo())}
+      />
       <Separator />
       <Choice
         label={m.toolbar_font()}
