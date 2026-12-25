@@ -102,7 +102,7 @@ const addComment = async (page: Page, text: string) => {
 };
 const card = (page: Page, text: string) => panel(page).getByRole("article").filter({ hasText: text });
 
-test("deleting comments with the keyboard leads to the next card, after the last to closing", async ({
+test("deleting comments with the keyboard leads to the next card, else the one before, at last to closing", async ({
   page,
 }, testInfo) => {
   await open(page, testInfo);
@@ -123,6 +123,39 @@ test("deleting comments with the keyboard leads to the next card, after the last
   await expect(card(page, first)).toBeFocused();
   await remove(first).press("Enter");
   await expect(panel(page).getByRole("button", { name: "Kommentare schließen" })).toBeFocused();
+});
+
+test("a click on a comment's text puts no ring around the card", async ({ page }, testInfo) => {
+  await open(page, testInfo);
+  await addComment(page, "Bitte prüfen");
+  await panel(page).getByText("Bitte prüfen").click();
+  await page.keyboard.press("Shift");
+  await expect(card(page, "Bitte prüfen")).not.toBeFocused();
+});
+
+test("accepting a change with Enter leads into the document, also from the comments", async ({
+  page,
+}, testInfo) => {
+  const fileId = await open(page, testInfo);
+  await menu(page, "Überprüfen", "Änderungen nachverfolgen");
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.type("Neu ");
+  await page.keyboard.press("ArrowLeft");
+  await addComment(page, "Bitte prüfen");
+  await page.keyboard.press("Control+End");
+  await expect(page.getByRole("region", { name: "Änderung" })).toHaveCount(0);
+  await card(page, "Bitte prüfen").getByRole("button").first().press("Enter");
+  await page.getByRole("button", { name: "Änderung annehmen" }).press("Enter");
+  await expect(page.getByRole("region", { name: "Änderung" })).toHaveCount(0);
+  await expect(engineInput(page)).toBeFocused();
+  await expectTypingArrives(page, fileId);
+});
+
+test("Enter that only confirms a word being composed does not leave the name", async ({ page }, testInfo) => {
+  await open(page, testInfo);
+  await title(page).fill("にほん");
+  await title(page).dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
+  await expect(title(page)).toBeFocused();
 });
 
 test("answering with the keyboard leads back into the field for the next answer", async ({
@@ -158,5 +191,8 @@ test.describe("on a phone", () => {
     await panel(page).getByRole("textbox").fill("Mache ich");
     await panel(page).getByRole("button", { name: "Antworten" }).press("Enter");
     await expect(card(page, "Bitte prüfen")).toBeFocused();
+    await card(page, "Bitte prüfen").getByRole("button", { name: "Kommentar löschen" }).tap();
+    await expect(panel(page).getByRole("article")).toHaveCount(0);
+    await expect(page.locator("body")).toBeFocused();
   });
 });

@@ -39,7 +39,11 @@ export const RevisionBalloon = ({ revisions, x, y, commands }: RevisionBalloonPr
   const ref = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
   // Mit der letzten Änderung am Cursor verschwindet sie samt dem Knopf, den die Tastatur gerade gedrückt hat.
-  useReturnFocus(true);
+  const leaveToDocument = useReturnFocus(true);
+  const decide = (command: () => void) => () => {
+    leaveToDocument();
+    command();
+  };
   const [place, setPlace] = useState({ left: x, top: y });
   // The engine puts it beside the page's right edge; in a narrow window it moves in over the page.
   useLayoutEffect(() => {
@@ -86,7 +90,7 @@ export const RevisionBalloon = ({ revisions, x, y, commands }: RevisionBalloonPr
           variant="ghost"
           aria-label={m.revision_balloon_accept_label()}
           title={m.revision_balloon_accept()}
-          onClick={commands.accept}
+          onClick={decide(commands.accept)}
         >
           <Check size={16} />
         </Button>
@@ -94,7 +98,7 @@ export const RevisionBalloon = ({ revisions, x, y, commands }: RevisionBalloonPr
           variant="ghost"
           aria-label={m.revision_balloon_reject_label()}
           title={m.revision_balloon_reject()}
-          onClick={commands.reject}
+          onClick={decide(commands.reject)}
         >
           <X size={16} />
         </Button>

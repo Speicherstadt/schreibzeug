@@ -71,7 +71,7 @@ const Composer = ({
   );
 };
 
-const Entry = ({ entry }: { entry: CommentEntry }) => (
+const Entry = ({ entry, textId }: { entry: CommentEntry; textId?: string }) => (
   <div className="flex flex-col gap-0.5">
     <div className="flex items-baseline justify-between gap-2">
       <span className="truncate text-sm font-medium">{entry.author || m.comments_panel_unknown()}</span>
@@ -79,7 +79,9 @@ const Entry = ({ entry }: { entry: CommentEntry }) => (
         {entry.time ? formatChanged(new Date(entry.time).toISOString()) : ""}
       </span>
     </div>
-    <p className="m-0 text-sm break-words whitespace-pre-wrap">{entry.text}</p>
+    <p id={textId} className="m-0 text-sm break-words whitespace-pre-wrap">
+      {entry.text}
+    </p>
   </div>
 );
 
@@ -100,11 +102,11 @@ const CommentCard = ({
 }) => (
   <article
     data-comment={comment.id}
-    tabIndex={-1}
     aria-label={m.comments_panel_comment_by({ author: comment.author || m.comments_panel_unknown() })}
+    aria-describedby={`comment-text-${comment.id}`}
     data-active={active}
     data-resolved={comment.resolved}
-    className={`flex flex-col gap-3 rounded-lg border p-3 ${FOCUS_RING} ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
+    className={`flex flex-col gap-3 scroll-my-2 rounded-lg border p-3 ${FOCUS_RING} forced-colors:focus-visible:outline-4 ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
   >
     {comment.quote && (
       <button
@@ -121,7 +123,7 @@ const CommentCard = ({
         {m.comments_panel_is_resolved()}
       </p>
     )}
-    <Entry entry={comment} />
+    <Entry entry={comment} textId={`comment-text-${comment.id}`} />
     {comment.replies.map((reply) => (
       <div key={`${reply.time}-${reply.authorId}`} className="border-l border-[var(--border)] pl-3">
         <Entry entry={reply} />

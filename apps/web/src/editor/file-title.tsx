@@ -50,6 +50,8 @@ export const FileTitle = ({ name, onRename, onError }: FileTitleProps) => {
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => void commit()}
       onKeyDown={(event) => {
+        // Wer etwa Japanisch schreibt, bestätigt damit erst ein Wort des Namens.
+        if (event.nativeEvent.isComposing) return;
         if (event.key === "Enter") {
           // Sonst käme die Taste noch im Dokument an, als neuer Absatz.
           event.preventDefault();

@@ -115,8 +115,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Escape bleibt in der Menüleiste auf dem Titel. Öffnet ein Eintrag etwas, bleibt der Fokus dort. Verschwindet
   oder sperrt sich, was die Tastatur gerade bedient hat, geht er weiter: vom Dateinamen und von der letzten Änderung in
   der Sprechblase ins Dokument, von einem gelöschten Kommentar auf die nächste Karte, nach „Antworten“ ins Feld (auf
-  Touch-Geräten auf die Karte). Auf Touch-Geräten
-  geht er nur nach Escape ins Dokument, sonst ginge die Bildschirmtastatur auf; ein angetippter Knopf behält ihn.
+  Touch-Geräten auf die Karte). Auf Touch-Geräten geht er nur nach Escape ins Dokument, sonst ginge die
+  Bildschirmtastatur auf; ein angetippter Knopf behält ihn.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
   Eintrag kopiert, verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht ist;

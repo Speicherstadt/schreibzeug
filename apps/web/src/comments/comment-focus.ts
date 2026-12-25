@@ -5,13 +5,22 @@ import { hasLostFocus, isTouchScreen } from "../ui/return-focus";
 /** Von der Tastatur ist `detail` 0; mit der Maus geht der Fokus ins Dokument (`useClickFocus`). */
 const isFromKeyboard = ({ detail }: MouseEvent) => detail === 0;
 
+/** Nur solange sie den Fokus hat, ist die Karte fokussierbar: Sonst bekäme sie ihn auch nach einem Klick auf den Text. */
+const focusCard = (card: HTMLElement) => {
+  card.tabIndex = -1;
+  card.addEventListener("blur", () => card.removeAttribute("tabindex"), { once: true });
+  card.focus();
+};
+
 /**
  * Gesendet sperrt sich der Knopf und verlöre den Fokus. Er geht in das Feld, für die nächste Antwort; auf einem
  * Touch-Gerät auf die Karte, denn im Feld ginge die Bildschirmtastatur auf.
  */
 export const focusAfterSend = (event: MouseEvent, field: HTMLElement | null) => {
   if (!isFromKeyboard(event) || !field) return;
-  (isTouchScreen() ? field.closest("article") : field)?.focus();
+  const card = field.closest("article");
+  if (!isTouchScreen()) field.focus();
+  else if (card) focusCard(card);
 };
 
 /**
@@ -29,7 +38,8 @@ export const useFocusAfterRemove = (ordered: Comment[]) => {
     const card = [...(panel.current?.querySelectorAll<HTMLElement>("[data-comment]") ?? [])].find(
       (element) => element.dataset.comment === next,
     );
-    (card ?? panel.current?.querySelector<HTMLElement>("[data-close-comments]"))?.focus();
+    if (card) focusCard(card);
+    else panel.current?.querySelector<HTMLElement>("[data-close-comments]")?.focus();
   }, [ordered]);
   const rememberNext = (id: string, event: MouseEvent) => {
     const index = ordered.findIndex((comment) => comment.id === id);
