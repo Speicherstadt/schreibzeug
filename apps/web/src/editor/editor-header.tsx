@@ -221,7 +221,7 @@ export const EditorHeader = ({
       )}
       <Failure>{renameError}</Failure>
       <Failure>{file.failure}</Failure>
-      <Failure>{downloading.failure}</Failure>
+      <Failure key={downloading.failure?.attempt}>{downloading.failure?.message}</Failure>
       {notice && (
         <p role="status" data-testid="editor-notice" className="m-0 text-xs text-[var(--muted-foreground)]">
           {notice}
