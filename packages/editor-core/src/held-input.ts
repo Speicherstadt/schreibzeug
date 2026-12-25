@@ -47,6 +47,8 @@ export type HeldInputApi = {
   isViewMode: boolean;
   /** Schreibt Text am Cursor, als Codepoints. */
   asc_enterText(codes: number[]): void;
+  /** Ob sie Eingaben annimmt; `isFromInput` lässt den Fokus, wo er ist. Nur die Tabelle hat eigene Felder im Rahmen. */
+  asc_enableKeyEvents?(isEnabled: boolean, isFromInput: true): void;
 };
 
 /** common/libfont/character.js: sucht zu Zeichen die Schrift und lädt sie. */
@@ -146,18 +148,24 @@ const takeText = (input: TextInput, field: HTMLElement, known: string): Written 
  */
 const keepingFocus = (
   win: InputWindow,
-  field: HTMLElement,
+  api: Api,
   bar: HTMLElement | null | undefined,
   run: () => void,
 ): void => {
+  const field = api.getFocusElement();
   const { activeElement } = win.document;
   // Aus der Formelleiste holt sie ihn nach Enter zu Recht zurück.
   const isElsewhere = !win.document.hasFocus() || (activeElement !== field && activeElement !== bar);
   if (isElsewhere) field.focus = () => {};
+  // Steht er im Zellbezug oder in der Leiste, nähme die Tabelle keinen Text an und verwürfe ihn
+  // (common/text_input2.js, „focus“).
+  const isInField = activeElement !== field && (isField(activeElement) || activeElement === bar);
+  if (isInField) api.asc_enableKeyEvents?.(true, true);
   try {
     run();
   } finally {
     Reflect.deleteProperty(field, "focus");
+    if (isInField && win.document.activeElement === activeElement) api.asc_enableKeyEvents?.(false, true);
   }
 };
 
@@ -230,7 +238,7 @@ const createQueue = (win: InputWindow, api: Api, bar?: HTMLElement | null): Queu
     if (!input || state.composing || state.replaying) return;
     state.replaying = true;
     try {
-      keepingFocus(win, api.getFocusElement(), bar, () => {
+      keepingFocus(win, api, bar, () => {
         // Enter, Einfügen oder neue Zeichen sperren selbst wieder; der Rest wartet auf dessen Ende.
         while (queue.length > 0 && !isBlocked()) {
           // Vorher heraus: Wirft die Engine, käme dieselbe Eingabe sonst immer wieder.
