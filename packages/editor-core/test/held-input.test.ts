@@ -817,6 +817,19 @@ describe("holdInput", () => {
       expect(engine.log).toEqual(["Text Wort"]);
     });
 
+    it("keeps text that waited for its font until the paragraph is free", async () => {
+      engine.flags.missingFonts = "„";
+      engine.change("„");
+      engine.setTaken(true);
+      engine.flags.missingFonts = "";
+      await engine.setBusy(false);
+      vi.advanceTimersByTime(200);
+      expect(engine.log).toEqual(["Schriften laden"]);
+      engine.setTaken(false);
+      vi.advanceTimersByTime(40);
+      expect(engine.log).toEqual(["Schriften laden", "Text „"]);
+    });
+
     it("goes on looking while others' changes arrive in between", async () => {
       engine.setTaken(true);
       engine.press("a", "a");
