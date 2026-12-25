@@ -44,8 +44,8 @@ const instantiateX2t = async (imports) => {
 // DesktopEditor/raster/ImageFileFormatChecker.cpp isImageFile: the BMP check is not part of the `else`
 // chain that ends with HEIF). This build has no libheif, only stubs that abort, so a document with a BMP
 // could be neither opened nor saved. Here the three functions behind that question (heif/heif.cpp isHeif)
-// answer that they could not read the file. A `heif_error` is returned through its address, passed first;
-// its code comes first, and anything but 0 is an error (libheif heif.h).
+// answer that they could not read the file. A struct is returned through its address, passed first; the
+// first field of `heif_error` is its code, and anything but 0 is an error (heif.cpp IsError).
 const NO_HEIF = {
   _heif_context_alloc: () => 0,
   _heif_context_read_from_file: (error) => {
@@ -62,7 +62,10 @@ const loadX2t = () => {
     self.Module = {
       instantiateWasm: (imports, receiveInstance) => {
         const { a, ...rest } = imports;
-        instantiateX2t({ a: withoutHeif(a), ...rest }).then(({ instance, module }) => receiveInstance(instance, module), reject);
+        instantiateX2t({ a: withoutHeif(a), ...rest }).then(
+          ({ instance, module }) => receiveInstance(instance, module),
+          reject,
+        );
         return {};
       },
       locateFile: (file) => x2tUrl(file),

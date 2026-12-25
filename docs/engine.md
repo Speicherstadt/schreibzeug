@@ -685,6 +685,10 @@ never sees files; it looks up every image by its name in `AscCommon.g_oDocumentU
 has answered, and when saving or printing turns every `media/` entry back into bytes
 (`collectMedia`), including images added while editing.
 
+x2t recognises images by their content. For a BMP it also asks whether it is HEIF, and its WebAssembly build has
+only stubs for HEIF that abort the whole conversion. The worker therefore replaces them (`withoutHeif`), and x2t
+writes a BMP into the file as a PNG or JPEG. `e2e/bmp-pictures.spec.ts` notices if a new x2t names them differently.
+
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
 then `AddImageUrl([url])` (`common/apiBase.js`) finds the URL there and passes it on to the editor's
@@ -1093,6 +1097,7 @@ E2E specs run the real engine in Chromium:
 | Spec | What it covers |
 |---|---|
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
+| `e2e/bmp-pictures.spec.ts` | inserting a BMP and saving it, and opening a .docx that holds one |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
