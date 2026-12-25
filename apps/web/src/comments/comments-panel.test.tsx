@@ -1,4 +1,3 @@
-import type { Comment } from "@schreibzeug/editor-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,40 +8,21 @@ import { CommentsPanel } from "./comments-panel";
 const host = document.createElement("div");
 let root: Root;
 
-const commands = {
-  add: vi.fn(),
-  existing: vi.fn<() => string | null>(() => null),
-  reply: vi.fn(),
-  setResolved: vi.fn(),
-  remove: vi.fn(),
-  select: vi.fn(),
-};
-
-const commentOn = (id: string, resolved: boolean): Comment => ({
-  id,
-  authorId: "u1",
-  author: "Anna",
-  text: `Kommentar ${id}`,
-  time: 0,
-  quote: id,
-  resolved,
-  guid: "",
-  replies: [],
-});
+const commands = { add: vi.fn(), reply: vi.fn(), setResolved: vi.fn(), remove: vi.fn(), select: vi.fn() };
 
 const onComposed = vi.fn();
 
-const showComposing = (readOnly: boolean, locked = false, comments: Comment[] = []) =>
+const showComposing = (readOnly: boolean, locked = false, request = 1) =>
   act(async () =>
     root.render(
       <CommentsPanel
-        comments={comments}
+        comments={[]}
         active={[]}
         commands={commands}
         readOnly={readOnly}
         locked={locked}
         composing
-        request={1}
+        request={request}
         onComposed={onComposed}
         onClose={() => {}}
       />,
@@ -90,13 +70,26 @@ describe("CommentsPanel", () => {
     await showComposing(false);
     const field = await send("Bitte prüfen");
     expect(field.value).toBe("Bitte prüfen");
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("gesperrt");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("nicht angelegt");
     expect(onComposed).not.toHaveBeenCalled();
 
     await send("Bitte prüfen");
     expect(commands.add).toHaveBeenLastCalledWith("Bitte prüfen");
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(onComposed).toHaveBeenCalledOnce();
+  });
+
+  // Ein Screenreader liest role="alert" nur vor, wenn der Knoten neu ist; derselbe Text am selben Knoten bleibt stumm.
+  it("shows the message anew each time the engine refuses again", async () => {
+    commands.add.mockReturnValue(null);
+    await showComposing(false);
+    await send("Bitte prüfen");
+    const first = host.querySelector('[role="alert"]');
+    await act(async () => host.querySelector("form")?.requestSubmit());
+    const second = host.querySelector('[role="alert"]');
+    expect(commands.add).toHaveBeenCalledTimes(2);
+    expect(second).not.toBeNull();
+    expect(second).not.toBe(first);
   });
 
   it("takes the message away once the text changes or nothing can be sent any more", async () => {
@@ -112,26 +105,28 @@ describe("CommentsPanel", () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it.each([
-    ["open", false, "Antworte dort"],
-    ["resolved", true, "Öffne ihn wieder"],
-  ])(
-    "shows the %s comment that already has the place, right below the field",
-    async (_, resolved, advice) => {
-      commands.add.mockReturnValueOnce(null).mockReturnValueOnce("");
-      commands.existing.mockReturnValueOnce("B4");
-      const comments = [commentOn("A2", false), commentOn("B4", resolved)];
-      await showComposing(false, false, comments);
-      const field = await send("Zweiter");
-      expect(field.value).toBe("Zweiter");
-      expect(host.querySelector('[role="alert"]')?.textContent).toContain(advice);
-      const [first, second] = host.querySelectorAll("article");
-      expect(first?.textContent).toContain("Kommentar B4");
-      expect(first?.dataset.active).toBe("true");
-      expect(second?.dataset.active).toBe("false");
+  it("takes the message away when a comment is asked for again, which may be for another place", async () => {
+    commands.add.mockReturnValue(null);
+    await showComposing(false);
+    const field = await send("Bitte prüfen");
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    await showComposing(false, false, 2);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(field.value).toBe("Bitte prüfen");
+  });
 
-      await send("Zweiter");
-      expect(host.querySelector("article")?.textContent).toContain("Kommentar A2");
-    },
-  );
+  it("sends once while Ctrl+Enter is held, so a refusal is not read out over and over", async () => {
+    commands.add.mockReturnValue(null);
+    await showComposing(false);
+    const field = host.querySelector("textarea");
+    if (!field) throw new Error("Kein Feld für einen Kommentar.");
+    await type(field, "Bitte prüfen");
+    for (const repeat of [false, true, true])
+      await act(async () =>
+        field.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, repeat, bubbles: true }),
+        ),
+      );
+    expect(commands.add).toHaveBeenCalledOnce();
+  });
 });

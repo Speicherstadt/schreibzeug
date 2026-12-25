@@ -12,8 +12,9 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
-import { pdfCommentEvents } from "./pdf-comments";
+import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { reportOpenNotes } from "./pdf-notes";
+import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -313,7 +314,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     ),
     typing: () => isTyping(win, api),
     comments: createCommentCommands(
-      api,
+      pdfCommentApi(api),
       () => store.get().comments,
       options.user,
       () => new win.Asc.asc_CCommentDataWord(null),
@@ -334,6 +335,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
+    skipBoundsWithoutPlace(api.getPDFDoc().GetController());
   },
   resize: (api) => api.Resize(),
   markUnchanged: (api) => api.SetUnchangedDocument(),

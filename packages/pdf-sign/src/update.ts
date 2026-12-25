@@ -195,7 +195,8 @@ const crossReference = (pdf: Uint8Array, opened: OpenedForUpdate, written: Writt
 /**
  * Das PDF mit den Objekten hinter `refs`, geändert oder neu, als inkrementelles Update angehängt.
  * `complete` füllt in den fertigen Bytes noch aus, was erst dann feststeht (beim Signieren /ByteRange
- * und /Contents), ohne die Länge zu ändern. Erst das Ergebnis wird geprüft, hier für jedes Update:
+ * und /Contents), ohne die Länge zu ändern; `offsetOf` sagt, wo ein geschriebenes Objekt beginnt.
+ * Erst das Ergebnis wird geprüft, hier für jedes Update:
  * Seine Länge lässt sich vorausberechnen, ein /L kann also erst danach stimmen und Poppler eine
  * andere Fassung lesen lassen (achte Runde von sicherheit-pruefen in #166).
  */
@@ -203,7 +204,7 @@ export const appendUpdate = (
   pdf: Uint8Array,
   opened: OpenedForUpdate,
   refs: PDFRef[],
-  complete: (updated: Uint8Array) => Uint8Array = (updated) => updated,
+  complete: (updated: Uint8Array, offsetOf: (ref: PDFRef) => number) => Uint8Array = (updated) => updated,
 ): Uint8Array => {
   const { context } = opened.doc;
   // Das Update beginnt auf einer eigenen Zeile, nach dem vorigen „%%EOF“ (7.5.5).
@@ -221,7 +222,13 @@ export const appendUpdate = (
       offset += bytes.length;
       return { ref, offset: offset - bytes.length };
     });
-  const finished = complete(concat([pdf, ...parts, ...crossReference(pdf, opened, written, offset)]));
+  const offsetOf = (ref: PDFRef): number => {
+    const found = written.find((entry) => entry.ref === ref);
+    if (!found) throw new Error(`Objekt ${ref.toString()} gehört nicht zum Update.`);
+    return found.offset;
+  };
+  const updated = concat([pdf, ...parts, ...crossReference(pdf, opened, written, offset)]);
+  const finished = complete(updated, offsetOf);
   checkLinearizedReading(finished);
   return finished;
 };

@@ -49,7 +49,6 @@ const cellInfo = (
     asc_getMerge: () => merge,
     asc_getAutoFilterInfo: () => null,
     asc_getPivotTableInfo: () => null,
-    asc_getComments: () => null,
     asc_getFormatTableInfo: () => null,
     asc_getSelectionType: () => 1,
   };

@@ -37,11 +37,18 @@ test("a comment on a paragraph someone else is writing in stays in its field unt
 
   await lockFirstParagraph(page, true);
   await page.keyboard.press("Control+Enter");
-  await expect(page.getByRole("alert")).toContainText("gerade gesperrt");
+  await expect(page.getByRole("alert")).toContainText("nicht angelegt");
   await expect(field).toHaveValue("Bitte prüfen");
   await expect(field).toBeFocused();
   await expect(page.getByRole("article")).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
+
+  // Mit der Maus gibt die Spalte den Fokus sonst ins Dokument (ui/return-focus.tsx useClickFocus).
+  await page.getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.keyboard.type("!");
+  await expect(field).toHaveValue("Bitte prüfen!");
+  await field.fill("Bitte prüfen");
 
   await lockFirstParagraph(page, false);
   await page.keyboard.press("Control+Enter");
@@ -50,6 +57,26 @@ test("a comment on a paragraph someone else is writing in stays in its field unt
   await save(page);
   expect(partXml(await storedDocx(page, fileId), "word/comments.xml")).toContain("Bitte prüfen");
   expect(errors.filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
+// 683 × 384 ist ein Bildschirm mit 1366 × 768 bei 200 % Zoom (WCAG 1.4.4).
+test("the message on a refused comment is in view at 200 % zoom", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  await page.getByTestId("engine-frame").click({ position: { x: 640, y: 210 } });
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("Control+Shift+ArrowRight");
+  await page.getByRole("button", { name: "Kommentar hinzufügen" }).click();
+  const field = page.getByRole("textbox", { name: "Kommentar zur Auswahl" });
+  await field.fill("Bitte prüfen");
+  await page.setViewportSize({ width: 683, height: 384 });
+
+  await lockFirstParagraph(page, true);
+  await field.press("Control+Enter");
+  await expect(page.getByRole("alert")).toBeInViewport({ ratio: 0.95 });
+  await expect(field).toBeFocused();
 });
 
 /** Hält die Engine an wie bei unterbrochener Verbindung (common/CollaborativeEditingBase.js), oder lässt sie weiter. */
@@ -86,7 +113,7 @@ for (const { file, label, compose } of [
 
     await holdEngine(page, true);
     await page.keyboard.press("Control+Enter");
-    await expect(page.getByRole("alert")).toContainText("gerade gesperrt");
+    await expect(page.getByRole("alert")).toContainText("nicht angelegt");
     await expect(field).toHaveValue("Bitte prüfen");
     await expect(page.getByRole("article")).toHaveCount(0);
 

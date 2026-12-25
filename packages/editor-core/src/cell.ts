@@ -25,7 +25,7 @@ import {
 } from "./cell-view";
 import { createEngineColor } from "./colors";
 import { cellCommentEvents, commentEvents } from "./comment-state";
-import { type CommentCommands, cellCommentApi, commentOfCell, createCommentCommands } from "./comments";
+import { type CommentCommands, cellCommentApi, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -232,20 +232,20 @@ const cellBinding: EditorBinding<
         createEngineColor(win.Asc.asc_CColor),
       ),
       sheets: createSheetCommands(api, store.get),
-      comments: {
-        ...createCommentCommands(
-          cellCommentApi(api),
-          () => store.get().comments,
-          options.user,
-          () => {
-            // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
-            const data = new win.Asc.asc_CCommentData();
-            data.asc_putDocumentFlag(false);
-            return data;
-          },
-        ),
-        existing: () => commentOfCell(api),
-      },
+      comments: createCommentCommands(
+        cellCommentApi(api, () => {
+          const protection = api.asc_getProtectedSheet();
+          return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
+        }),
+        () => store.get().comments,
+        options.user,
+        () => {
+          // On the active cell: the engine's comment is on the whole workbook unless told otherwise.
+          const data = new win.Asc.asc_CCommentData();
+          data.asc_putDocumentFlag(false);
+          return data;
+        },
+      ),
     };
   },
   // web-apps shows the active sheet and resizes once the document is ready (Main.jsx onDocumentContentReady).
@@ -257,6 +257,10 @@ const cellBinding: EditorBinding<
     api.asc_Resize();
   },
   resize: (api) => api.asc_Resize(),
+  // A cell edited in the formula bar takes no keys from the hidden input (cell/view/CellEditorView.js
+  // isTopLineActive, restoreFocus).
+  typingIn: (api, win) =>
+    api.wb.cellEditor.isTopLineActive ? win.document.getElementById(FORMULA_INPUT_ID) : null,
   // The spreadsheet has no SetUnchangedDocument; in a shared session its "modified" flag drops once
   // the relay has the changes (cell/api.js asc_isDocumentModified, History.Have_Changes).
   markUnchanged: () => {},

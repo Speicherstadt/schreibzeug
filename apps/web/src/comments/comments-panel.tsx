@@ -5,6 +5,10 @@ import { formatChanged } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/input";
+import { useClickFocus } from "../ui/return-focus";
+
+/** Holt eine neue Meldung ins Bild, etwa bei 200 % Zoom; eine feste Funktion, sonst liefe sie bei jedem Rendern. */
+const bringIntoView = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
 
 /** A text field with a send button; Ctrl/⌘+Enter sends, as in most comment boxes. */
 const Composer = ({
@@ -17,26 +21,32 @@ const Composer = ({
 }: {
   label: string;
   submit: string;
-  /** Schickt den Text ab. Wird er abgelehnt, sagt die Rückgabe, warum, und er bleibt im Feld. */
-  onSubmit: (text: string) => string | null;
+  /** Schickt den Text ab und sagt, ob er angenommen ist; ein abgelehnter bleibt im Feld. */
+  onSubmit: (text: string) => boolean;
   locked: boolean;
   autoFocus?: boolean;
   /** Changes whenever the field is asked for, also while it is open; with `autoFocus` it gets the focus. */
   request?: number;
 }) => {
   const [text, setText] = useState("");
-  /** Warum der Text abgelehnt wurde; `count` zählt mit, damit die Meldung jedes Mal vorgelesen wird. */
-  const [refusal, setRefusal] = useState<{ reason: string; count: number } | null>(null);
+  /** Wie oft der Text hintereinander abgelehnt wurde, damit die Meldung jedes Mal vorgelesen wird. */
+  const [refusals, setRefusals] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: focus whenever the field is asked for again
   useEffect(() => {
     if (autoFocus) field.current?.focus();
+    // Ein neuer Aufruf kann eine andere Stelle meinen, für die die Meldung nicht gilt.
+    setRefusals(0);
   }, [autoFocus, request]);
   const send = () => {
     if (locked || !text.trim()) return;
-    const reason = onSubmit(text);
-    if (reason !== null) return setRefusal({ reason, count: (refusal?.count ?? 0) + 1 });
-    setRefusal(null);
+    if (!onSubmit(text)) {
+      setRefusals(refusals + 1);
+      // Nach einem Mausklick ginge der Fokus sonst ins Dokument (ui/return-focus.tsx useClickFocus).
+      field.current?.focus();
+      return;
+    }
+    setRefusals(0);
     setText("");
   };
   return (
@@ -56,16 +66,16 @@ const Composer = ({
         rows={2}
         onChange={(event) => {
           setText(event.target.value);
-          setRefusal(null);
+          setRefusals(0);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
+          if (!event.repeat && event.key === "Enter" && (event.ctrlKey || event.metaKey)) send();
         }}
         className="resize-none"
       />
-      {refusal && !locked && (
-        <p key={refusal.count} role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {refusal.reason}
+      {refusals > 0 && !locked && (
+        <p key={refusals} ref={bringIntoView} role="alert" className="m-0 text-sm text-[var(--danger)]">
+          {m.comments_panel_refused()}
         </p>
       )}
       <Button variant="primary" type="submit" disabled={locked || !text.trim()} className="self-end">
@@ -156,7 +166,7 @@ const CommentCard = ({
         locked={locked}
         onSubmit={(text) => {
           commands.reply(comment.id, text);
-          return null;
+          return true;
         }}
       />
     )}
@@ -191,12 +201,6 @@ export type CommentsPanelProps = {
   onClose: () => void;
 };
 
-/** Warum ein neuer Kommentar nicht angelegt ist: `existing` hat den Platz schon, oder er ist gesperrt. */
-const refusalReason = (existing: Comment | undefined): string => {
-  if (!existing) return m.comments_panel_refused();
-  return existing.resolved ? m.comments_panel_cell_taken_resolved() : m.comments_panel_cell_taken();
-};
-
 /** The comments of the document beside it, open ones first; the ones at the cursor are marked. */
 export const CommentsPanel = ({
   comments,
@@ -210,17 +214,14 @@ export const CommentsPanel = ({
   onComposed,
   onClose,
 }: CommentsPanelProps) => {
-  /** Der Kommentar, wegen dem ein neuer abgelehnt wurde; er steht dann direkt unter dem Feld. */
-  const [existingId, setExistingId] = useState<string | null>(null);
-  const pointedAt = composing ? existingId : null;
-  const rest = comments.filter((comment) => comment.id !== pointedAt);
   const ordered = [
-    ...comments.filter((comment) => comment.id === pointedAt),
-    ...rest.filter((comment) => !comment.resolved),
-    ...rest.filter((comment) => comment.resolved),
+    ...comments.filter((comment) => !comment.resolved),
+    ...comments.filter((comment) => comment.resolved),
   ];
+  const clickFocus = useClickFocus();
   return (
     <aside
+      {...clickFocus}
       aria-label={m.comments_panel_title()}
       className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-[var(--border)] bg-[var(--background)] p-3"
     >
@@ -239,12 +240,9 @@ export const CommentsPanel = ({
             autoFocus
             request={request}
             onSubmit={(text) => {
-              const isRefused = commands.add(text) === null;
-              const existing = isRefused ? commands.existing() : null;
-              setExistingId(existing);
-              if (isRefused) return refusalReason(comments.find(({ id }) => id === existing));
+              if (commands.add(text) === null) return false;
               onComposed();
-              return null;
+              return true;
             }}
           />
         </div>
@@ -260,7 +258,7 @@ export const CommentsPanel = ({
           <CommentCard
             key={comment.id}
             comment={comment}
-            active={active.includes(comment.id) || comment.id === pointedAt}
+            active={active.includes(comment.id)}
             commands={commands}
             readOnly={readOnly}
             locked={locked}

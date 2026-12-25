@@ -1,11 +1,5 @@
-import { describe, expect, it } from "vitest";
-import {
-  cellCommentApi,
-  commentOfCell,
-  createCommentCommands,
-  readComment,
-  writeComment,
-} from "../src/comments";
+import { describe, expect, it, vi } from "vitest";
+import { cellCommentApi, createCommentCommands, readComment, writeComment } from "../src/comments";
 import type { CommentApi } from "../src/engine-types";
 import type { Comment } from "../src/state";
 import { fakeCommentData } from "./fake-engine";
@@ -69,15 +63,8 @@ describe("adding a comment", () => {
     createCommentCommands(api, () => state.comments, { id: "u1", name: "Tristan" }, fakeCommentData).add(
       "Bitte prüfen",
     );
-  const cellWith = (answer: undefined | false, existing: string | null = null) => {
+  const addToCell = (answer: undefined | false) => {
     const { api, state } = engine(answer);
-    const asc_getCellInfo = () => ({
-      asc_getComments: () => (existing ? [{ asc_getId: () => existing }] : null),
-    });
-    return { api: { ...api, asc_getCellInfo }, state };
-  };
-  const addToCell = (...cell: Parameters<typeof cellWith>) => {
-    const { api, state } = cellWith(...cell);
     return add({ api: cellCommentApi(api), state });
   };
 
@@ -94,16 +81,28 @@ describe("adding a comment", () => {
     expect(add(engine(undefined))).toBeNull();
   });
 
+  // Sonst läge der nächste Versuch nicht mehr auf dem markierten Text (word.ts, slide.ts).
+  it("leaves the selection to the engine until a comment is taken", () => {
+    const onAdded = vi.fn();
+    const send = ({ api, state }: ReturnType<typeof engine<string | null | undefined>>) =>
+      createCommentCommands(
+        api,
+        () => state.comments,
+        { id: "u1", name: "Tristan" },
+        fakeCommentData,
+        Date.now,
+        onAdded,
+      ).add("Bitte prüfen");
+    send(engine<string | null | undefined>(null));
+    send(engine<string | null | undefined>(undefined));
+    expect(onAdded).not.toHaveBeenCalled();
+    send(engine<string | null | undefined>("c1", true));
+    expect(onAdded).toHaveBeenCalledOnce();
+  });
+
   // Zu mehreren legt die Tabelle ihn erst an, wenn der Server die Sperre bestätigt hat.
   it("waits for no comment in the spreadsheet, which refuses with false", () => {
     expect(addToCell(undefined)).toBe("");
     expect(addToCell(false)).toBeNull();
-  });
-
-  // Je Zelle gibt es nur einen; die Engine verwirft den zweiten und sagt nichts (#482).
-  it("refuses a second comment on a cell and tells which one is there", () => {
-    expect(addToCell(undefined, "c1")).toBeNull();
-    expect(commentOfCell(cellWith(undefined, "c1").api)).toBe("c1");
-    expect(commentOfCell(cellWith(undefined).api)).toBeNull();
   });
 });
