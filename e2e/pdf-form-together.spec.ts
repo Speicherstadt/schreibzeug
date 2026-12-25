@@ -204,6 +204,19 @@ test("a pasted value reaches the others although its field is left right away", 
   expect(errors()).toEqual([]);
 });
 
+test("pasting twice in a row counts both times", async ({ page, browser }, testInfo) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { ben, errors } = await openTogether(page, browser, testInfo, 1_000);
+  await page.evaluate(() => navigator.clipboard.writeText("abc"));
+  await click(page, "name");
+  await page.keyboard.press("ControlOrMeta+v");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(() => valuesOf(page)).toMatchObject({ name: "abcabc" });
+  await page.keyboard.press("Tab");
+  for (const who of [page, ben]) await expect.poll(() => valuesOf(who)).toMatchObject({ name: "abcabc" });
+  expect(errors()).toEqual([]);
+});
+
 test("what is typed into a field again stays when someone else changes another one", async ({
   page,
   browser,
