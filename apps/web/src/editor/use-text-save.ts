@@ -117,10 +117,11 @@ export const useTextSave = ({
     return () => clearTimeout(timer);
   }, [readOnly, modified.value, modified.revision, saving, conflict, wait, save]);
 
-  // Ist nichts mehr offen, etwa nach „Rückgängig“, gilt auch der Fehler nicht mehr.
+  // Ist nichts mehr offen, etwa nach „Rückgängig“, gilt auch der Fehler nicht mehr; auch nicht der eines
+  // Versuchs, der da noch lief.
   useEffect(() => {
-    if (!modified.value) setFailure(null);
-  }, [modified.value]);
+    if (!modified.value && failure) setFailure(null);
+  }, [modified.value, failure]);
 
   // Wer selbst speichert, wartet auf eine Antwort: Auch derselbe Grund ist dann eine neue Ansage.
   const saveByHand = useCallback(() => {
