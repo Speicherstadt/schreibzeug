@@ -10,8 +10,15 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
+import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
-import type { PdfAnnotationInfo, PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
+import type {
+  PdfAnnotationInfo,
+  PdfAnswer,
+  PdfAnswered,
+  PdfAnsweredKind,
+  PdfReadingClasses,
+} from "./pdf-note-types";
 import type { PdfRenderer } from "./pdf-renderer-types";
 import type { ResizeApi } from "./pdf-zoom";
 
@@ -339,13 +346,25 @@ export interface PdfWindow extends EngineWindow {
     historydescription_Pdf_RemoveComment: number;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
-  AscFonts: {
-    FontPickerByCharacter: { getFontsByString(text: string): void; getFontBySymbol(char: number): string };
+  AscFonts: FallbackFontWindow["AscFonts"] & {
+    FontPickerByCharacter: { getFontsByString(text: string): void };
   };
+  /** common/Drawings/Format/Geometry.js: die Linien einer Form, neu ohne eine einzige. */
+  AscFormat: { Geometry: new () => object };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
   AscPDF: Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {
     ANNOTATIONS_TYPES: Record<
-      "Text" | "FreeText" | "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
+      | "Text"
+      | "FreeText"
+      | "Highlight"
+      | "Underline"
+      | "Strikeout"
+      | "Square"
+      | "Circle"
+      | "Line"
+      | "Ink"
+      | "Polygon"
+      | "PolyLine",
       number
     >;
     /** pdf/src/defines.js */
@@ -369,23 +388,8 @@ export interface PdfWindow extends EngineWindow {
         CreateStampRender(name: string, author?: string, time?: number): { m_aStack: unknown[] } | null;
       };
     };
-    /** pdf/src/annotations/stamp.js: die Zeichnung eines Stempels; ob stattdessen sein Aussehen aus der Datei gilt. */
-    CAnnotationStamp: {
-      prototype: { SetRenderStructure(drawing?: unknown): void; SetDrawFromStream(fromFile: boolean): void };
-    };
-    /** pdf/src/document.js: legt eine Anmerkung aus der Datei an. */
-    ReadAnnotFromJSON(info: PdfAnnotationInfo, doc: unknown): unknown;
-    /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
-    ReadAnnotReplyJSON(
-      answered: PdfAnswered,
-      reply: {
-        Contents?: string;
-        State?: number;
-        StateModel?: number;
-        rect?: Record<"x1" | "y1" | "x2" | "y2", number>;
-      },
-    ): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
-  } & PdfActionClasses;
+  } & PdfActionClasses &
+    PdfReadingClasses;
 }

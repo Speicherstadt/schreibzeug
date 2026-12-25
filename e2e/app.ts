@@ -191,6 +191,27 @@ export const focusStaysInDialog = (page: Page) =>
       }),
   );
 
+/**
+ * Hält Anfragen zurück, wie auf einer langsamen Leitung, bis das Ergebnis aufgerufen wird. Das prüft auch, dass
+ * eine wartete: Träfe das Muster nichts, wäre das Dokument womöglich schon zu früh fertig.
+ */
+export const hold = async (page: Page, url: string) => {
+  let arrive = () => {};
+  let isHeld = false;
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route(url, async (route) => {
+    isHeld = true;
+    await arrived;
+    await route.continue();
+  });
+  return async () => {
+    await expect.poll(() => isHeld).toBe(true);
+    arrive();
+  };
+};
+
 /** The id of the file open in the editor, from the URL /edit/<id>. */
 export const openFileId = (page: Page): string => {
   const id = new URL(page.url()).pathname.match(/^\/edit\/([0-9a-f-]{36})$/)?.[1];

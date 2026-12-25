@@ -236,6 +236,7 @@ export const createFakeEngine = (): FakeEngine => {
         zoomIn: record(calls, "zoomIn"),
         zoomOut: record(calls, "zoomOut"),
         zoom: record(calls, "zoom"),
+        asc_PasteData: record(calls, "asc_PasteData"),
         Copy: () => {
           calls.push(["Copy"]);
           return true;
@@ -325,6 +326,13 @@ export const createFakeEngine = (): FakeEngine => {
             EnterText: () => true,
             AddToParagraph: record(calls, "AddToParagraph"),
             AddNewParagraph: record(calls, "AddNewParagraph"),
+            getCompositeInput: () => ({ begin: () => true }),
+            IsViewMode: () => false,
+            GetAllDrawingObjects: () => [],
+            Endnotes: { GetAllDrawingObjects: () => [] },
+            IsDrawingSelected: () => false,
+            RemoveBeforePaste: record(calls, "RemoveBeforePaste"),
+            SelectDrawings: record(calls, "SelectDrawings"),
             // Like word/Editor/Document.js: a comment leaves its text selected.
             IsTextSelectionUse: () => true,
             MoveCursorRight: record(calls, "MoveCursorRight"),

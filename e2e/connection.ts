@@ -1,0 +1,28 @@
+import { expect, type Page, type WebSocketRoute } from "@playwright/test";
+
+/** Führt die Verbindung zum Relay durch den Test, der sie trennt und erst auf Wunsch wieder zulässt. */
+export const cuttableConnection = async (page: Page) => {
+  const links: WebSocketRoute[] = [];
+  const network = { up: true };
+  await page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    if (!network.up) return void socket.close();
+    socket.connectToServer();
+    links.push(socket);
+  });
+  const status = page.getByTestId("editor-status");
+  const allow = () => {
+    network.up = true;
+  };
+  return {
+    allow,
+    cut: async () => {
+      network.up = false;
+      await links.at(-1)?.close();
+      await expect(status).toHaveAttribute("data-connected", "false");
+    },
+    restore: async () => {
+      allow();
+      await expect(status).toHaveAttribute("data-connected", "true", { timeout: 40_000 });
+    },
+  };
+};
