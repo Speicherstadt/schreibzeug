@@ -160,3 +160,22 @@ it("lets the browser zoom, on the numeric keypad as well", () => {
   expect([zoom("-", 189), zoom("-", 109), zoom("+", 107)]).toEqual([false, false, false]);
   expect(zoom("m", 77)).toBe(true);
 });
+
+it("drops a selection in a text box there, also in a table inside it", () => {
+  const { api, state } = twoParagraphs();
+  // Die Auswahl des Dokuments aufzuheben, verließe das Textfeld; die der Zelle allein genügt nicht.
+  const box = {
+    RemoveSelection: () => {
+      state.selected = false;
+    },
+  };
+  Object.assign(api.WordControl.m_oLogicDocument, {
+    DrawingObjects: { selectedObjects: [{}], getTargetDocContent: () => box },
+    RemoveSelection: () => {
+      throw new Error("Verlässt das Textfeld");
+    },
+  });
+  state.selected = true;
+  expect(freeText(api, "text")).toBe(true);
+  expect(state.selected).toBe(false);
+});
