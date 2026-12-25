@@ -41,6 +41,11 @@ export type DocumentState = {
    * die Engine keine Eingabe an, und das Eingefügte steht noch nicht im Dokument.
    */
   pasting: boolean;
+  /**
+   * Ob Getipptes darauf wartet, dass die Engine es annimmt (held-input.ts), etwa in einem Absatz, der gerade jemand
+   * anderem gehört: Es steht noch nicht im Dokument.
+   */
+  held: boolean;
 };
 
 export type EditorStatus = "loading" | "ready" | "error";
@@ -75,6 +80,7 @@ export type CoreEvent =
   | { type: "ended" }
   | { type: "failed" }
   | { type: "pasting"; value: boolean }
+  | { type: "held"; value: boolean }
   /** A message from the collaboration relay, as JSON text. */
   | { type: "message"; json: string; hasPending?: boolean }
   /** The relay did not confirm what the engine sent before a save (send-pending.ts). */
@@ -100,6 +106,7 @@ export const initialCoreState: CoreState = {
     ended: false,
     failed: false,
     pasting: false,
+    held: false,
   },
   session: initialProgress,
   search: { current: -1, total: 0, replaced: null },
@@ -120,6 +127,7 @@ const CORE_TYPES: ReadonlySet<string> = new Set([
   "ended",
   "failed",
   "pasting",
+  "held",
   "message",
   "silent",
   "stored",
@@ -164,6 +172,8 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
       return withDocument(state, { failed: true });
     case "pasting":
       return withDocument(state, { pasting: event.value });
+    case "held":
+      return withDocument(state, { held: event.value });
     case "message": {
       const heard = state.session.silent ? { ...state.session, silent: false } : state.session;
       const session = readProgress(heard, event.json, event.hasPending);
@@ -189,10 +199,11 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
 };
 
 /**
- * Changes that are not in a stored version yet: the engine's own, what is typed into an open cell, a paste
- * under way, or the session's.
+/**
+ * Changes that are not in a stored version yet: the engine's own, the session's, a paste under way, or typed text:
+ * what stands in an open cell, or what the engine does not take yet.
  */
-export const hasUnsavedChanges = (state: CoreState): boolean => {
-  const { modified, typing, pasting } = state.document;
-  return modified || typing || pasting || isAhead(state.session);
+export const hasUnsavedChanges = ({ document, session }: CoreState): boolean => {
+  const { modified, typing, pasting, held } = document;
+  return modified || typing || pasting || held || isAhead(session);
 };

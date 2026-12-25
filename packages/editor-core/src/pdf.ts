@@ -1,4 +1,4 @@
-import { type CommentCommands, createCommentCommands } from "./comments";
+import { mergePdfCommentChanges } from "./comment-changes";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -9,19 +9,27 @@ import {
 import { beforeOpening, silencePdfScripts } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
+import { skipFontsForControlCharacters, skipFontsForMeasuring } from "./fallback-fonts";
 import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
+import { savePdfA } from "./pdf-a";
+import { finishFailedActions, pdfLinkOpens, resetKnownFields } from "./pdf-actions";
 import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
-import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
+import { createPdfComments, type PdfCommentCommands, pdfCommentEvents } from "./pdf-comments";
+import { leaveThumbnails, listenForPdfKeys } from "./pdf-context-menu";
 import { guardCopy } from "./pdf-copy";
-import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
-import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
-import { newNoteEntry, prepareNotes } from "./pdf-notes";
+import { editFieldAfterTab } from "./pdf-fields";
+import { forgetUndoneSteps, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
+import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
+import { createNotePage } from "./pdf-note-page";
+import { prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
+import { pasteTextIntoFields } from "./pdf-paste";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
+import { repairShapes } from "./pdf-shapes";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -37,7 +45,8 @@ import {
   type ShapeTool,
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
-import { canWriteWhereTapped, isTyping } from "./pdf-typing";
+import { canWriteWhereTapped, isTyping, preloadTypingFonts } from "./pdf-typing";
+import { readDespiteUnreadable, saveDespiteUnreadable } from "./pdf-unreadable";
 import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { removePdfShortcuts } from "./shortcuts";
@@ -96,19 +105,23 @@ export type SignatureCommands = { insert: (strokes: Stroke[], color?: PdfColor) 
 export { type PdfColor, rgbOf } from "./pdf-color";
 export type { Stroke } from "./pdf-signature";
 
-export type PdfEditor = OpenedDocument<PdfState> & {
+type PdfParts = {
   commands: PdfCommands;
   signature: SignatureCommands;
   pages: PageCommands;
   view: ViewCommands;
   search: FindCommands;
-  /** Notes on the pages; the engine places a new one on the page in view. */
-  comments: CommentCommands;
+  /** Notes on the pages. */
+  comments: PdfCommentCommands;
   /** A right click on a page ("body") or in the page thumbnails ("thumbnails"). */
   onContextMenu: (listener: ContextMenuListener) => () => void;
+  /** Ein Klick auf einen Link; wer zuhört, öffnet die Adresse. */
+  onLinkOpen: (listener: (url: string) => void) => () => void;
   /** Ob gerade in ein Formular- oder Textfeld getippt wird; das Autosave wartet dann (pdf-typing.ts isTyping). */
   typing: () => boolean;
 };
+
+export type PdfEditor = OpenedDocument<PdfState> & PdfParts;
 
 /** The annotation type of a marker or shape tool (pdf/src/defines.js ANNOTATIONS_TYPES). */
 const ANNOTATION_NAME = {
@@ -168,7 +181,10 @@ export const createPdfCommands = (
     startTool(win, api, tool, color);
     dispatch({ type: "tool", value: tool });
   },
-  addTextBox: () => api.AddFreeTextAnnot(win.AscPDF.FREE_TEXT_INTENT_TYPE.freeText),
+  addTextBox: () => {
+    leaveThumbnails(api);
+    api.AddFreeTextAnnot(win.AscPDF.FREE_TEXT_INTENT_TYPE.freeText);
+  },
   applyRedactions: () => api.ApplyRedact(),
   hasRedactions: () => api.HasRedact(),
   undo: () => api.Undo(),
@@ -254,52 +270,28 @@ const copyPdf = (
 };
 
 /**
- * The characters people type into forms and notes: printable ASCII, German letters and the usual
- * punctuation. The PDF editor finds a font for every new character and loads it while typing; until
- * it is there, a form field takes no keys (pdf/src/document.js getTextController → checkFieldFont
- * with the picker's fonts), so the second key of a fast typist went missing.
- */
-export const TYPED_CHARACTERS =
-  " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" +
-  "ÄÖÜäöüß€§°²³µ«»„“”‚‘’–—…•";
-
-/** Loads the fonts for TYPED_CHARACTERS before anyone types, as the picker would on the first key. */
-export const preloadTypingFonts = (win: PdfWindow, api: PdfEngineApi): void => {
-  win.AscFonts.FontPickerByCharacter.getFontsByString(TYPED_CHARACTERS);
-  api.getPDFDoc().checkFonts([], () => {});
-};
-
-/**
- * Sucht für einen Zeilenumbruch und andere Steuerzeichen keine Schrift. Die Engine behandelt sie wie sichtbare
- * Zeichen (common/libfont/character.js getFontBySymbol) und holte nach dem ersten Enter in einem Formularfeld
- * eine koreanische, 9 MB. Solange nahm das Feld keine Tasten an, und der nächste Buchstabe fehlte (#551).
- */
-export const skipFontsForControlCharacters = ({ AscFonts }: Pick<PdfWindow, "AscFonts">): void => {
-  const picker = AscFonts.FontPickerByCharacter;
-  const pick = picker.getFontBySymbol;
-  picker.getFontBySymbol = (char) => (char < 0x20 ? "" : pick.call(picker, char));
-};
-
-type PdfParts = Pick<
-  PdfEditor,
-  "commands" | "signature" | "pages" | "view" | "search" | "comments" | "onContextMenu" | "typing"
->;
-
-/**
  * The PDF editor (pdf/api.js) on top of the shared opening flow (document.ts). It reads the PDF
  * itself, draws the page thumbnails into the host page's `thumbnails-list`, and saves by writing its
  * changes into the original (savePdf).
  */
 const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState, PdfEvent, PdfParts> = {
   format: EDITOR_FORMAT.pdf,
-  createApi: (win, options) =>
-    beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
+  createApi: (win, options) => {
+    const api = new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) });
+    return beforeOpening(api, () => {
       silencePdfScripts(win);
       skipFontsForControlCharacters(win);
+      skipFontsForMeasuring(win);
       readEmptyCommentsAsNone(win);
       readForeignReplies(win);
+      repairShapes(win);
       prepareNotes(win);
-    }),
+      mergePdfCommentChanges(win);
+      readDespiteUnreadable(win);
+      finishFailedActions(win, api);
+      resetKnownFields(win);
+    });
+  },
   initialState: initialPdfState,
   reduce: reducePdfState,
   events: (_win, api) => ({
@@ -316,6 +308,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     asc_onStartAddShapeChanged: (on) => (on ? null : { type: "toolEnded", tools: SHAPE_TOOLS }),
   }),
   setup: ({ win, api, store, dispatch, options }) => {
+    const notePage = createNotePage(api);
     if (options.mode !== "view") finishWordOnTouch(win);
     const onContextMenu = contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
       thumbnails: win.Asc.c_oAscPdfContextMenuTypes.Thumbnails,
@@ -334,7 +327,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
           addInkSignature(win, api, strokes, color, textsOf(options)),
       },
       pages: createPageCommands(win, api),
-      view: createViewCommands(api, win),
+      // Text nimmt nur ein offenes Feld (pdf/api.js asc_enterText).
+      view: createViewCommands(api, win, () => Boolean(api.getPDFDoc().getTextController())),
       search: createPdfFindCommands(
         api,
         () => new win.AscCommon.CSearchSettings(),
@@ -342,13 +336,10 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         () => store.get().search.current >= 0,
       ),
       typing: () => isTyping(win, api),
-      comments: createCommentCommands(
-        pdfCommentApi(api, commentsOfDocument(win, api)),
-        () => store.get().comments,
-        options.user,
-        () => newNoteEntry(win),
-      ),
-      onContextMenu,
+      comments: createPdfComments(win, api, notePage, () => store.get().comments, options.user),
+      onContextMenu: (listener) =>
+        onContextMenu((request) => listener({ ...request, page: notePage.at(request) })),
+      onLinkOpen: pdfLinkOpens(win, api),
     };
   },
   // Commenting, not editing the page content: web-apps opens a PDF this way (pdfeditor Main.js,
@@ -359,6 +350,8 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
+    editFieldAfterTab(api);
+    listenForPdfKeys(win, api);
     preloadTypingFonts(win, api);
     // Die Engine beginnt mit der Hand (pdf/src/viewer.js onDocumentReady, setMouseLockMode), Schreibzeug mit
     // „Auswählen“ (initialPdfState). Nur zum Ansehen gibt es kein Werkzeug, mit dem man umschalten könnte.
@@ -367,10 +360,14 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     takeInputOutOfCanvas(api.getFocusElement());
     followClicks(api.getPDFDoc());
     guardCopy(win, api);
+    pasteTextIntoFields(win, api);
     keepPagesVisible(api.getDocumentRenderer());
+    keepWords(win, api);
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
+    forgetUndoneSteps(api.getPDFDoc());
     removeCommentsInFile(win, api);
+    saveDespiteUnreadable(win, api);
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
@@ -384,11 +381,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     copy: () => copyPdf(api, options, withMedia),
     cutsTyping: () => isTyping(win, api),
   }),
-  // The PDF with the changes made, drawn anew by x2t as PDF/A with the fonts the engine drew it with.
-  pdfA: async (api, options, fonts, media) => {
-    if (!options.writePdfA) throw new Error("A PDF/A needs writePdfA.");
-    return options.writePdfA(options.bytes, api.getDocumentRenderer().Save(), fonts, media);
-  },
+  pdfA: savePdfA,
 };
 
 /** Opens a PDF in the PDF editor of a frame mounted with kind "pdf" (see document.ts). */

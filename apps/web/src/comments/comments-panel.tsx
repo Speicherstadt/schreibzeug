@@ -153,6 +153,7 @@ const CommentCard = ({
   comment,
   active,
   commands,
+  onReplied,
   target,
   readOnly,
   locked,
@@ -161,6 +162,7 @@ const CommentCard = ({
   comment: Comment;
   active: boolean;
   commands: CommentCommands;
+  onReplied: (text: string) => void;
   target: CommentTarget;
   readOnly: boolean;
   locked: boolean;
@@ -206,7 +208,14 @@ const CommentCard = ({
             disabled={locked}
             onClick={() => commands.setResolved(comment.id, !comment.resolved)}
           >
-            {comment.resolved ? <RotateCcw size={15} /> : <Check size={15} />}
+            {comment.resolved ? (
+              <>
+                <RotateCcw size={15} aria-hidden />
+                {m.comments_panel_reopen()}
+              </>
+            ) : (
+              <Check size={15} />
+            )}
           </Button>
           <Button
             variant="ghost"
@@ -229,6 +238,7 @@ const CommentCard = ({
           locked={locked}
           onSubmit={(text) => {
             commands.reply(comment.id, text);
+            onReplied(text);
             return true;
           }}
         />
@@ -269,7 +279,7 @@ export type CommentsPanelProps = {
   onClose: () => void;
 };
 
-/** Warum ein neuer Kommentar abgelehnt ist, wenn die Zelle schon einen hat; null, wenn der inzwischen weg ist. */
+/** Warum ein neuer Kommentar abgelehnt ist, wenn die Zelle schon einen hat; null, wenn das erledigt ist. */
 const occupiedText = (existing: Comment | undefined): string | null => {
   if (!existing) return null;
   const cell = existing.quote ?? "";
@@ -277,6 +287,20 @@ const occupiedText = (existing: Comment | undefined): string | null => {
     ? m.comments_panel_cell_taken_resolved({ cell })
     : m.comments_panel_cell_taken({ cell });
 };
+
+/** Eine abgeschickte Antwort und wie viele mit demselben Text der Kommentar da schon hatte. */
+type SentReply = { text: string; before: number };
+
+const countReplies = ({ replies }: Comment, text: string): number =>
+  replies.filter((reply) => reply.text === text.trim()).length;
+
+/**
+ * Ob sie im Kommentar steht: Sie kann warten müssen (editor-core comment-wait.ts), und eine abgelehnte, etwa auf
+ * einem inzwischen geschützten Blatt, verwirft die Engine ohne Rückmeldung. Ihre Stelle sagt es nicht: Wird
+ * inzwischen eine andere zurückgenommen, rückt sie auf.
+ */
+const hasArrived = (comment: Comment, sent: SentReply | undefined): boolean =>
+  sent !== undefined && countReplies(comment, sent.text) > sent.before;
 
 /** The comments of the document beside it, open ones first; the ones at the cursor are marked. */
 export const CommentsPanel = ({
@@ -292,9 +316,10 @@ export const CommentsPanel = ({
   onClose,
 }: CommentsPanelProps) => {
   /** Der Kommentar, wegen dem ein neuer abgelehnt wurde; er steht dann direkt unter dem Feld. */
-  const [occupied, setOccupied] = useState<{ id: string; request: number } | null>(null);
+  const [occupied, setOccupied] = useState<{ id: string; request: number; reply?: SentReply } | null>(null);
   const isPointedAt = composing && occupied?.request === request;
   const pointedAt = isPointedAt ? comments.find(({ id }) => id === occupied.id) : undefined;
+  const isAnswered = pointedAt !== undefined && hasArrived(pointedAt, occupied?.reply);
   const rest = comments.filter((comment) => comment !== pointedAt);
   const ordered = [
     ...(pointedAt ? [pointedAt] : []),
@@ -324,7 +349,9 @@ export const CommentsPanel = ({
             locked={locked}
             autoFocus
             request={request}
-            refusal={isPointedAt ? occupiedText(pointedAt) : m.comments_panel_refused()}
+            refusal={
+              isPointedAt ? occupiedText(isAnswered ? undefined : pointedAt) : m.comments_panel_refused()
+            }
             onSubmit={(text) => {
               const isAccepted = commands.add(text) !== null;
               const id = isAccepted ? null : commands.existing();
@@ -348,6 +375,11 @@ export const CommentsPanel = ({
             comment={comment}
             active={active.includes(comment.id) || comment === pointedAt}
             commands={commands}
+            onReplied={(text) => {
+              // Steht sie im Kommentar, ist getan, wozu die Meldung auffordert.
+              if (isPointedAt && comment === pointedAt && !isAnswered)
+                setOccupied({ ...occupied, reply: { text, before: countReplies(comment, text) } });
+            }}
             target={target}
             readOnly={readOnly}
             locked={locked}

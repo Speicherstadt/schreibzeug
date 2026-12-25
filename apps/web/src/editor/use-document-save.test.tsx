@@ -25,6 +25,7 @@ const editorOf = () => {
     store: { get: () => state },
     save: vi.fn(async () => saved),
     markSaved: vi.fn(),
+    markMaybeSaved: vi.fn(),
   } as unknown as OpenedDocument<CoreState>;
   return {
     editor,

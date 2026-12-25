@@ -6,8 +6,17 @@ export { type Filled, fillPlaceholders, placeholdersOf } from "./fill";
 export { type MarkdownParagraph, markdownDocx, markdownParagraphs } from "./markdown-docx";
 export { simplifyMergeFields, simplifyMergeFieldsIn } from "./merge-fields";
 export { repairOdtComments } from "./odt-comments";
+export {
+  type SectionHeaders,
+  withoutEmptyFirstPages,
+  withSectionHeaders,
+} from "./odt-sections";
 export { blankPptx, pptx, type Slide, type SlideLayout } from "./pptx";
 export { pptxSlides, type SlideText } from "./pptx-read";
+export { prepareOdt } from "./prepare-odt";
+export { replaceStartingWith } from "./replace";
+export { type SvgFallbacks, svgFallbacks } from "./svg-fallbacks";
+export { isPictureLost, withSvgStandIns } from "./svg-pictures";
 export { TEMPLATES, type Template, type TemplateFormat } from "./templates";
 export { boundedUnzip, isArchiveTooLarge, MAX_UNZIPPED_BYTES } from "./unzip";
 export { blankXlsx, type CellStyle, type CellValue, columnName, type Sheet, xlsx } from "./xlsx";

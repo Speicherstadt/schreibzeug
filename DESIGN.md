@@ -71,6 +71,8 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
   (`editor/engine-failed-notice.tsx`, `role="alert"`, auch am Handy) mit „Kopie herunterladen“ und „Neu laden“; die
   Knöpfe zum Bearbeiten und Speichern fehlen dann. Er nimmt den Fokus nicht, damit Tippen nichts auslöst;
   F6 führt hin. Dialoge zum Bearbeiten gehen zu, ein angefangener Kommentar bleibt zum Kopieren stehen.
+  Die Statuszeile neben dem Namen ist kurz, damit er sichtbar bleibt; warum etwas nicht gespeichert, nicht offen
+  oder beendet ist, steht ganz in einer umbrechenden Zeile unter der Kopfzeile (`SaveNotice`, `role="status"`).
   Nimmt das Dokument nichts an, weil Bilder eines Einfügens noch unterwegs sind, steht nach 0,7 s unter der Menüleiste
   „Bilder werden eingefügt … Tippen geht gleich wieder.“ (`editor/pasting-notice.tsx`, `role="status"`), bis es
   weitergeht. Will jemand dann gehen, sagt die Zeile sofort, dass sich das Dokument danach schließt. Kurze Meldungen
@@ -94,7 +96,8 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   hell und dunkel zugleich, weil der Umriss außen dort „gewählt“ heißt. Auch eine Notiz oder Textdatei, die man nur
   lesen darf, zeigt ihn innen um den sichtbaren Text (`editor/text-view.css`), weil dort die Schreibmarke fehlt.
 - **`Input`, `Textarea` (`ui/input.tsx`) und `Select` (`ui/select.tsx`):** jedes Feld, mit Rand in `--input`, demselben
-  Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
+  Fokusring wie `Button` und Platzhalter in `--muted-foreground`. Ungültig (`aria-invalid`) ist der Rand `--danger`, bei
+  erzwungenen Farben 3 px dick. Höhe `md` in Formularen, `sm` neben 32 px hohen Knöpfen
   und in der E-Rechnung, beide unter `sm` 44 px mit 16 px Schrift; Auswahllisten in Werkzeugleisten (`bar`) bleiben 32 px
   hoch wie die Knöpfe daneben, in der Pivot-Leiste (`xs`) 28 px. Mit `readOnly` ein Feld zum Kopieren, immer mit 12 px
   Schrift. Ein rohes `<input>` nur für Checkbox, Radio, Datei und den Dateinamen im Editor (geprüft in
@@ -143,11 +146,13 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Inhalt bricht um, auch bei 200 % Schrift.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
-  Eintrag kopiert, verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht ist;
+  Eintrag kopiert, verschoben, nach „Abbrechen“ angelegt, in den Papierkorb gelegt, wiederhergestellt oder endgültig
+  gelöscht ist;
   Fehler darunter als `role="alert"`, ab `20rem` Fensterhöhe beim Scrollen oben festgehalten, höchstens `max-h-24`
   hoch und unter den Menüs; Kopf und Zeilen halten dann mit `scroll-mt-*` Abstand. Ist die Seite schmaler als `21rem`,
   darf die Meldung `max-h-32` hoch sein und zeigt ein X statt „Schließen“. Wann sie kommt und geht: `docs/files.md`,
-  „The file list“), Ordner oben. Je Zeile höchstens ein
+  „The file list“. Liegt der Fokus darin, geht er mit zur nächsten Meldung oder in die Liste), Ordner oben. Je Zeile
+  höchstens ein
   eigener Knopf (Teilen) und das Menü „…“ für alles Weitere (im Papierkorb ohne Menü, dafür „Wiederherstellen“ und
   „Endgültig löschen“), damit die Zeile auf 360 px passt. Welche Spalten da sind, richtet sich nach dem
   Platz der Seite (`@container` an `<main>`, `shell.tsx`), nicht nach dem Fenster, damit neben der Seitenleiste Platz
@@ -173,9 +178,12 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   und die übrigen Vorkommen eines markierten Worts Fläche und Schrift aus einem Paar statt eines Rands: `Mark` und
   `MarkText`, der aktuelle Treffer `Highlight` und `HighlightText`. Der gewählte Bereich einer Tabellengröße ist mit
   `Highlight` gefüllt, der Fokusring darin steht in `HighlightText`.
+- Jede Seite nennt sich im Tab, das Besondere zuerst: „Papierkorb – Schreibzeug“, im Editor der Dateiname
+  (`usePageTitle`, `ui/document-title.ts`). Dateiseiten bekommen das von `PageHeader`.
+  Die Gastseite zum Unterschreiben nennt nur sich, nicht die App (`useDocumentTitle`).
 - Was sich ohne Zutun ändert, steht in einer `role="status"`-Zeile, die vorher schon da ist; eine, die erst mit dem Text
-  kommt, bleibt oft stumm. Dateiseiten sagen Laden, „leer“ und Hochladen über die Zeile des Rahmens
-  (`files/page-status.tsx`), Fehler als `role="alert"`.
+  kommt, bleibt oft stumm. Dateiseiten sagen Laden, „leer“, Hochladen und „Liste nicht aktualisiert“ über
+  die Zeile des Rahmens (`files/page-status.tsx`), andere Fehler als `role="alert"`.
 - Gilt in einem Menü höchstens einer von mehreren Einträgen (Ausrichtung, Zoom, Sortierung), bekommt die Gruppe mit
   `choiceOf` (`ui/menu-choice.ts`) einen Namen und `menuitemradio`; Schalter wie Fett bleiben `menuitemcheckbox`, auch
   Hoch- und Tiefgestellt, die bei ihnen stehen.

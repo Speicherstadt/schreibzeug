@@ -1,5 +1,6 @@
+import type { CellSheet, SheetCell } from "./cell-engine-types";
 import type { CoreEvent, CoreState } from "./core-state";
-import type { CellEngineApi, CellSheet, CellWindow, SheetCell } from "./engine-types";
+import type { CellEngineApi, CellWindow } from "./engine-types";
 import { hasOpenText, isCellOpen } from "./open-cell";
 import { holdsUnsent } from "./session-progress";
 

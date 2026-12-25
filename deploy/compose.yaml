@@ -29,8 +29,16 @@ services:
       # in from its gateway, which is no proxy.
       SCHREIBZEUG_TRUSTED_PROXIES: 10.89.251.10
       SCHREIBZEUG_OPEN_SIGNUP: ${SCHREIBZEUG_OPEN_SIGNUP:-false}
+      # Optional, set in deploy/.env; empty: the default. Only what is listed here reaches the server.
+      SCHREIBZEUG_TRASH_DAYS: ${SCHREIBZEUG_TRASH_DAYS:-}
+      SCHREIBZEUG_SIGNING_P12: ${SCHREIBZEUG_SIGNING_P12:-}
+      SCHREIBZEUG_SIGNING_PASSWORD: ${SCHREIBZEUG_SIGNING_PASSWORD:-}
+      SCHREIBZEUG_TSA_URL: ${SCHREIBZEUG_TSA_URL:-}
     volumes:
       - schreibzeug-data:/data
+      # Your own certificate for signed PDFs, the file SCHREIBZEUG_SIGNING_P12 names
+      # (docs/installation.md#signing-certificate)
+      #- /etc/schreibzeug/company.p12:/run/secrets/company.p12:ro
 
   caddy:
     image: docker.io/library/caddy:2.11.9-alpine

@@ -236,6 +236,7 @@ export const createFakeEngine = (): FakeEngine => {
         zoomIn: record(calls, "zoomIn"),
         zoomOut: record(calls, "zoomOut"),
         zoom: record(calls, "zoom"),
+        asc_PasteData: record(calls, "asc_PasteData"),
         Copy: () => {
           calls.push(["Copy"]);
           return true;
@@ -302,7 +303,12 @@ export const createFakeEngine = (): FakeEngine => {
         },
         asc_endFindText: record(calls, "asc_endFindText"),
         // common/docscoapi.js getParticipantName, from the relay's participant list.
-        CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
+        CoAuthoringApi: {
+          getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""),
+          askLock: () => {},
+          unSaveLock: () => {},
+        },
+        _autoSaveInner: () => {},
         asc_enterText: record(calls, "asc_enterText"),
         WordControl: {
           m_oDrawingDocument: {
@@ -317,14 +323,34 @@ export const createFakeEngine = (): FakeEngine => {
             FieldsManager: { GetAllFieldsByType: () => [] },
             SearchEngine: { Replace: () => true },
             Search: () => ({ Count: 0 }),
-            CollaborativeEditing: { Get_GlobalLock: () => false },
+            CollaborativeEditing: { Get_GlobalLock: () => false, _PostUndo: () => {} },
             History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
+            Layout: { IsReadMode: () => false },
+            Layouts: { Print: { IsReadMode: () => false } },
+            GetCalculatedTextPr: () => null,
+            Controller: { GetCalculatedTextPr: () => null },
+            GetAllParagraphs: () => [],
+            GetAllTables: () => [],
+            UpdateFields: () => {},
+            GetAllFields: () => [],
+            GetSelectedElementsInfo: () => ({
+              ...fakeCommentPlace.GetSelectedElementsInfo(),
+              GetComplexFields: () => [],
+            }),
+            UpdateAfterUndoRedo: () => {},
             DrawingObjects: { ...fakeCommentPlace.DrawingObjects, selectedObjects: [] },
             RemoveSelection: record(calls, "RemoveSelection"),
             EnterText: () => true,
             AddToParagraph: record(calls, "AddToParagraph"),
             AddNewParagraph: record(calls, "AddNewParagraph"),
+            getCompositeInput: () => ({ begin: () => true }),
+            IsViewMode: () => false,
+            GetAllDrawingObjects: () => [],
+            Endnotes: { GetAllDrawingObjects: () => [] },
+            IsDrawingSelected: () => false,
+            RemoveBeforePaste: record(calls, "RemoveBeforePaste"),
+            SelectDrawings: record(calls, "SelectDrawings"),
             // Like word/Editor/Document.js: a comment leaves its text selected.
             IsTextSelectionUse: () => true,
             MoveCursorRight: record(calls, "MoveCursorRight"),
@@ -332,6 +358,13 @@ export const createFakeEngine = (): FakeEngine => {
           IsReaderMode: () => false,
           ReaderFontSizes: [12, 14, 16, 18, 22, 28, 36, 48, 72],
           ReaderFontSizeCur: 2,
+          m_dScrollX: 0,
+          m_dScrollY: 0,
+          m_nZoomValue: 100,
+          m_nZoomType: 1,
+          CalculateDocumentSize: () => {},
+          m_oScrollHorApi: { scrollToX: () => {} },
+          m_oScrollVerApi: { scrollToY: () => {} },
         },
         ChangeReaderMode: record(calls, "ChangeReaderMode"),
         asc_SetViewRulers: record(calls, "asc_SetViewRulers"),
@@ -515,8 +548,12 @@ export const createFakeEngine = (): FakeEngine => {
       c_oAscCollaborativeMarksShowType: { All: 0, LastChanges: 1, None: 2 },
       c_oAscFileType: { DOCX: 0x41, XLSX: 0x101, PPTX: 0x81 },
     },
+    // word/Editor/Paragraph.js, Table.js; what changes them is tested in word-mobile-view.test.ts.
+    AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, CTable: { prototype: {} } },
     AscCommon: {
       offlineMode: "_offline_",
+      History: { Is_On: () => true, Have_Changes: () => false },
+      AscBrowser: { retinaPixelRatio: 1 },
       align_Right: 0,
       align_Left: 1,
       align_Center: 2,
@@ -528,6 +565,11 @@ export const createFakeEngine = (): FakeEngine => {
       g_oDocumentUrls: {
         getUrls: () => documentUrls,
         addUrls: (urls: Record<string, string>) => Object.assign(documentUrls, urls),
+        getLocal: (url: string) => Object.keys(documentUrls).find((name) => documentUrls[name] === url),
+      },
+      CMetafile: class {
+        put_brushTexture() {}
+        drawImage() {}
       },
       // Two fonts the document drew with, one it did not.
       g_font_loader: {

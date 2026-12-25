@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OpenOptions } from "../src/document";
-import {
-  createPageCommands,
-  createPdfCommands,
-  preloadTypingFonts,
-  rgbOf,
-  savePdf,
-  skipFontsForControlCharacters,
-  TYPED_CHARACTERS,
-} from "../src/pdf";
+import { createPageCommands, createPdfCommands, rgbOf, savePdf } from "../src/pdf";
 import {
   initialPdfState,
   type PdfEvent,
@@ -17,7 +9,7 @@ import {
   reducePdfState,
 } from "../src/pdf-state";
 import type { PdfEngineApi, PdfWindow } from "../src/pdf-types";
-import { canWriteWhereTapped, isTyping } from "../src/pdf-typing";
+import { canWriteWhereTapped, isTyping, preloadTypingFonts, TYPED_CHARACTERS } from "../src/pdf-typing";
 import { FakeColor } from "./fake-engine";
 
 /** Records every call; answers come from `answers` by method name. */
@@ -144,9 +136,13 @@ describe("pdf tools", () => {
   });
 
   it("adds a text box and blacks out what was marked", () => {
-    const { api, calls } = fakeApi({ HasRedact: true });
+    const thumbnails = { isInFocus: true };
+    const { api, calls } = fakeApi({ HasRedact: true, getPDFDoc: { Viewer: { thumbnails } } });
     const { commands } = commandsWith(api);
     commands.addTextBox();
+    // Sonst löschte Entf im Textfeld die Seite, die in der Vorschau gewählt ist.
+    expect(thumbnails.isInFocus).toBe(false);
+    expect(calls.shift()).toEqual(["getPDFDoc"]);
     commands.applyRedactions();
     expect(commands.hasRedactions()).toBe(true);
     commands.undo();
@@ -259,19 +255,6 @@ describe("preloadTypingFonts", () => {
     expect(picked).toEqual([TYPED_CHARACTERS]);
     expect(TYPED_CHARACTERS).toContain("ÄÖÜäöüß€");
     expect(calls).toContainEqual(["checkFonts", []]);
-  });
-});
-
-describe("skipFontsForControlCharacters", () => {
-  it("finds a font for characters one can see, but none for a line break", () => {
-    const picker = { getFontBySymbol: (char: number) => `Schrift für ${char}` };
-    skipFontsForControlCharacters({ AscFonts: { FontPickerByCharacter: picker } } as unknown as PdfWindow);
-    expect([13, 10, 32, 65].map((char) => picker.getFontBySymbol(char))).toEqual([
-      "",
-      "",
-      "Schrift für 32",
-      "Schrift für 65",
-    ]);
   });
 });
 
