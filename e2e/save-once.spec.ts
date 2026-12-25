@@ -15,6 +15,7 @@ import {
 } from "./app";
 import { paragraphTexts, partXml } from "./docx";
 import { callTool, writeToken } from "./mcp";
+import { isInField } from "./pdf-page";
 import { goTo } from "./sheet";
 
 /*
@@ -220,9 +221,15 @@ test("Speichern schneidet kein PDF-Feld ab, das inzwischen offen ist", async ({ 
   await openPdf(page);
   await typeField(page);
   await page.keyboard.press("Control+s");
-  await clickPdf(page, 698); // „ort“, gleich darunter
+  // Einen Klick ins Feld oder hinaus nimmt die Engine nicht immer an (undo-save.spec.ts).
+  const clickUntil = (y: number, inField: boolean) =>
+    expect(async () => {
+      await clickPdf(page, y);
+      expect(await isInField(page)).toBe(inField);
+    }).toPass({ timeout: 10_000 });
+  await clickUntil(698, true); // „ort“, gleich darunter
   await page.keyboard.type("Friedrichshafen", { delay: 100 });
-  await clickPdf(page, 500);
+  await clickUntil(500, false);
   const field = async (name: string) =>
     (await PDFDocument.load(await storedDocx(page, openFileId(page)))).getForm().getTextField(name).getText();
   await expect.poll(() => field("ort"), { timeout: 30_000 }).toBeTruthy();

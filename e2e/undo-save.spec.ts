@@ -14,6 +14,7 @@ import {
   upload,
 } from "./app";
 import { paragraphTexts, partXml } from "./docx";
+import { isInField } from "./pdf-page";
 import { goTo } from "./sheet";
 
 /*
@@ -91,17 +92,6 @@ const slides: Editor = {
     await page.keyboard.type(text);
   },
   stored: async (page, fileId) => partXml(await storedDocx(page, fileId), "ppt/slides/slide1.xml"),
-};
-
-/** Ob in ein Formularfeld getippt wird (pdf/src/document.js activeForm, IsInForm); nur für Tests. */
-const isInField = async (page: Page): Promise<boolean> => {
-  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
-  if (!frame) throw new Error("No engine frame.");
-  return frame.evaluate(() => {
-    type PdfDoc = { activeForm: { IsInForm(): boolean } | null };
-    const { Asc } = window as unknown as { Asc: { editor: { getPDFDoc(): PdfDoc } } };
-    return Asc.editor.getPDFDoc().activeForm?.IsInForm() === true;
-  });
 };
 
 const pdf: Editor = {
