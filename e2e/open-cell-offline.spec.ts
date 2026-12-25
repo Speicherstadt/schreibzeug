@@ -343,3 +343,45 @@ for (const text of ["eins", "漢字"])
     await goTo(page, "A1");
     await expect(formulaBar(page)).toHaveValue(`Artikel${text}`);
   });
+
+/** Zieht den senkrechten Rollbalken der Tabelle, ohne in den Text zu klicken. */
+const dragScrollbar = async (page: Page) => {
+  const box = await page.getByTestId("engine-frame").boundingBox();
+  if (!box) throw new Error("no frame");
+  const x = box.x + box.width - 7;
+  await page.mouse.move(x, box.y + 150);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y + 300, { steps: 5 });
+  await page.mouse.up();
+};
+
+test("scrolling after Enter without a connection does not keep the cell from being left", async ({
+  page,
+}, testInfo) => {
+  const connection = await cutWhileTyping(page, testInfo, places["the formula bar"]);
+  await page.keyboard.press("Enter");
+  await dragScrollbar(page);
+  await connection.restore();
+  await expect(nameBox(page)).toHaveValue("A2");
+  await goTo(page, "A1");
+  await expect(formulaBar(page)).toHaveValue("Artikeleins");
+});
+
+test("a cell clicked into a formula after Enter without a connection leaves the formula open", async ({
+  page,
+}, testInfo) => {
+  const connection = await cuttableConnection(page);
+  await openPreise(page, testInfo);
+  await goTo(page, "A6");
+  await page.keyboard.type("=B2+");
+  await connection.cut();
+  await page.keyboard.press("Enter");
+  // C2 (Breiten aus test-files/make.ts).
+  await page.getByTestId("engine-frame").click({ position: { x: 300, y: 81 } });
+  await expect(formulaBar(page)).toHaveValue("=B2+C2");
+  await connection.restore();
+  await page.keyboard.type("+1");
+  await page.keyboard.press("Enter");
+  await goTo(page, "A6");
+  await expect(formulaBar(page)).toHaveValue("=B2+C2+1");
+});
