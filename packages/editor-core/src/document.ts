@@ -589,6 +589,9 @@ export const openDocument = <
           binding.markUnchanged(api);
           dispatch({ type: "stored", seen, unsentAt });
           readModified();
+          // Die Kopie hielt nur Gesendetes: Was die Engine jetzt noch hat, kam danach dazu. Ihr Zeichen
+          // dafür ist mit `markUnchanged` weg, und das Protokoll weiß noch nichts davon.
+          if (!unsentAt && api._haveChanges()) dispatch({ type: "modified", value: true });
         },
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,
