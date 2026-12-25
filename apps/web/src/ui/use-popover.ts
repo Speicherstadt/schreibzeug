@@ -107,7 +107,7 @@ export const keepInWindow = (panel: HTMLElement | null) => {
   const anchor = panel?.parentElement;
   if (!panel || !anchor) return;
   const update = () => place(panel, anchor);
-  // Wer den Knopf mit der Tastatur drückt, kann ihn aus dem Bild gescrollt haben.
+  // Mit der Tastatur gedrückt, kann der Knopf aus dem Bild gescrollt sein, mit der Maus halb am Rand liegen.
   anchor.scrollIntoView({ block: "nearest", inline: "nearest" });
   update();
   const sizes = new ResizeObserver(update);

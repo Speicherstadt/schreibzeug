@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import {
   collectErrors,
   createFile,
@@ -9,6 +9,7 @@ import {
   rowMenuButton,
   upload,
 } from "./app";
+import { test } from "./test";
 
 /** Ein Menü endet dort, wo man es noch sieht, und scrollt selbst, statt die Seite zu schieben (#425). */
 
@@ -148,7 +149,6 @@ test("turning the phone keeps a long menu inside, and a swipe reaches its last e
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect(panel.locator("[role^=menuitem]").last()).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  await context.close();
 });
 
 const testFile = (name: string) => join(import.meta.dirname, "../test-files", name);
