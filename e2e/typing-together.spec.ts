@@ -873,7 +873,7 @@ test("a lock that stays does not keep the text for ever, and both copies end up 
   await expectText(page, ben, ["Anna hier und da Hallo Schreibzeug"]);
 });
 
-test("at the edge of a paragraph the other person formats, Enter goes through and Backspace waits (#610)", async ({
+test("at the end of a paragraph the other person formats, Enter goes through and Shift+Enter waits (#610)", async ({
   page,
   browser,
 }, testInfo) => {
@@ -891,7 +891,35 @@ test("at the edge of a paragraph the other person formats, Enter goes through an
   await page.keyboard.press("Enter");
   await page.keyboard.type("neu");
   await expect.poll(async () => (await paragraphs(page)).slice(0, 2)).toEqual(["Hallo Schreibzeug", "neu"]);
-  // Die Rücktaste am Anfang verbände die Zeile mit Bens Absatz.
+  // Umschalt+Enter bricht nur die Zeile um und braucht die Sperre auch am Ende.
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("Zeile");
+  await page.waitForTimeout(500);
+  expect((await paragraphs(page)).slice(0, 2)).toEqual(["Hallo Schreibzeug", "neu"]);
+  relay.ben?.release("isSaveLock");
+  await expect.poll(async () => (await paragraphs(page))[0]).toMatch(/^Hallo Schreibzeug\sZeile$/);
+  await expect.poll(() => paragraphs(ben)).toEqual(await paragraphs(page));
+});
+
+test("Backspace waits for the paragraph before it that the other person formats (#610)", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const relay: { ben?: Awaited<ReturnType<typeof holdMessages>> } = {};
+  const { ben } = await openTogether(page, browser, testInfo, async (each) => {
+    relay.ben = await holdMessages(each);
+  });
+  relay.ben?.hold("isSaveLock");
+  await ben.keyboard.press("Control+Home");
+  await ben.keyboard.press("Shift+End");
+  await ben.keyboard.press("Control+b");
+  await expect.poll(() => relay.ben?.waiting("isSaveLock")).toBeGreaterThan(0);
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("neu");
+  await expect.poll(async () => (await paragraphs(page)).slice(0, 2)).toEqual(["Hallo Schreibzeug", "neu"]);
   await page.keyboard.press("Home");
   await page.keyboard.press("Backspace");
   await page.keyboard.type("X");

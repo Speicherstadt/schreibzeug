@@ -64,6 +64,9 @@ const textWith = (
 it("lets Enter through at the end of someone else's paragraph, where the engine needs no lock", () => {
   expect(isTextLocked(textWith("here", { atEnd: true }), key("Enter"))).toBe(false);
   expect(isTextLocked(textWith("here", { atEnd: true }), "text")).toBe(true);
+  // Zeilen- und Seitenumbruch brauchen die Sperre auch dort; ohne sie machte die Engine ein Enter daraus.
+  for (const init of [{ shiftKey: true }, { ctrlKey: true }, { metaKey: true }])
+    expect(isTextLocked(textWith("here", { atEnd: true }), key("Enter", init))).toBe(true);
   expect(isTextLocked(textWith("here", {}), key("Enter"))).toBe(true);
   expect(isTextLocked(textWith("here", { atEnd: true, selected: true }), key("Enter"))).toBe(true);
 });

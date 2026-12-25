@@ -62,14 +62,18 @@ const isEditing = (event: KeyboardEvent) =>
 /**
  * Welche Absätze die Engine am Cursor für eine Taste prüft (word/Editor/Paragraph.js Document_Is_SelectionLocked):
  * Rücktaste und Entf am Rand verbinden zwei. Enter am Ende braucht in einem fremden Absatz keine Sperre
- * (word/Editor/Document.js controller_IsSelectionLocked), bekäme sie nach der Freigabe aber nicht.
+ * (word/Editor/Document.js controller_IsSelectionLocked), bekäme sie nach der Freigabe aber nicht. Zeilen- und
+ * Seitenumbruch brauchen eine; ohne sie machte die Engine ein Enter daraus.
  */
-const checkedFor = (paragraph: Paragraph, key: string): Lockable[] => {
-  if (key === "Enter" && paragraph.IsCursorAtEnd?.()) return [];
-  const neighbour =
-    (key === "Backspace" && paragraph.IsCursorAtBegin?.() && paragraph.Get_DocumentPrev?.()) ||
-    (key === "Delete" && paragraph.IsCursorAtEnd?.() && paragraph.Get_DocumentNext?.());
-  return neighbour && neighbour.IsParagraph?.() ? [neighbour, paragraph] : [paragraph];
+const checkedFor = (paragraph: Paragraph, event: KeyboardEvent): Lockable[] => {
+  const { key, shiftKey, ctrlKey, metaKey } = event;
+  const isPlainEnter = key === "Enter" && !shiftKey && !ctrlKey && !metaKey;
+  if (isPlainEnter && paragraph.IsCursorAtEnd?.()) return [];
+  const before = key === "Backspace" && paragraph.IsCursorAtBegin?.() ? paragraph.Get_DocumentPrev?.() : null;
+  const after = key === "Delete" && paragraph.IsCursorAtEnd?.() ? paragraph.Get_DocumentNext?.() : null;
+  return [before, after, paragraph].flatMap((each) =>
+    each === paragraph || each?.IsParagraph?.() ? [each] : [],
+  );
 };
 
 /** Die fremden Sperren, wegen denen die Engine die Eingabe jetzt verwürfe. */
@@ -80,7 +84,7 @@ const locksAgainst = (api: LockedTextApi, input: Input): Lock[] => {
     if (input !== "text" && !isEditing(input)) return [];
     const paragraphs = text.GetCurrentParagraph?.(false, true) ?? [];
     const [cursorIn] = text.IsSelectionUse?.() ? [] : paragraphs;
-    return foreign(cursorIn && input !== "text" ? checkedFor(cursorIn, input.key) : paragraphs);
+    return foreign(cursorIn && input !== "text" ? checkedFor(cursorIn, input) : paragraphs);
   }
   if (input === "text" || !isFormat(input)) return [];
   const controller = text.GetCurrentController?.();
