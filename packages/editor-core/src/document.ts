@@ -678,8 +678,7 @@ export const openDocument = <
         });
       });
       const endInput = () => binding.endInput?.(api);
-      const leavesInputWhenLost = binding.leavesInputWhenLost;
-      takeOverInput(win, base, { onFailure, endInput, isOpen: isOpen(store), leavesInputWhenLost });
+      takeOverInput(win, base, { onFailure, endInput, isOpen: isOpen(store), binding });
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document

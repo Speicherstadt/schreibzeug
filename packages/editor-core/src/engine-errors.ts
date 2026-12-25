@@ -78,23 +78,23 @@ const engineErrorHandler =
 type InputEnd = {
   onFailure: (message: string) => void;
   endInput: () => void;
-  /** Ob das Dokument schon offen ist. */
+  /** Ob das Dokument schon offen ist (document.ts). */
   isOpen: () => boolean;
   /** document.ts `EditorBinding`. */
-  leavesInputWhenLost?: boolean | undefined;
+  binding: { leavesInputWhenLost?: boolean };
 };
 
 /** Übernimmt, was gerade getippt wird, bevor die Engine nichts mehr annimmt: bei Ausfall, Abriss und Ende. */
 export const takeOverInput = (
-  win: EngineWindow,
+  win: Pick<EngineWindow, "Asc" | "AscCommon">,
   api: EngineApiBase<CommonEventArgs>,
-  { onFailure, endInput, isOpen, leavesInputWhenLost }: InputEnd,
+  { onFailure, endInput, isOpen, binding }: InputEnd,
 ): void => {
   const locks = followLocks(api);
   const takeOver = () => locks.takeOver(endInput);
   api.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, takeOver, isOpen, win));
   api.asc_registerCallback("asc_onCoAuthoringDisconnect", () => keepInput(takeOver));
   api.asc_registerCallback("asc_onStartAction", (_type, id) => {
-    if (leavesInputWhenLost && id === win.Asc.c_oAscAsyncAction.Disconnect) keepInput(takeOver);
+    if (binding.leavesInputWhenLost && id === win.Asc.c_oAscAsyncAction.Disconnect) keepInput(takeOver);
   });
 };
