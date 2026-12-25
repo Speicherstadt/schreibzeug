@@ -1065,23 +1065,11 @@ test("with large text nothing that has the focus lies under the message", async 
   await page.addStyleTag({ content: "html { font-size: 200% }" });
   await rowAction(page, names[7] ?? "", "In den Papierkorb");
   await expect(page.getByRole("alert")).toBeVisible();
-  const covered: string[] = [];
   await row(page, names[7] ?? "")
     .getByRole("button")
     .last()
     .focus();
-  for (let step = 0; step < 24; step += 1) {
-    await page.keyboard.press("Shift+Tab");
-    const found = await page.evaluate(() => {
-      const focused = document.activeElement?.closest("table") ? document.activeElement : null;
-      const alert = document.querySelector('[role="alert"]')?.getBoundingClientRect();
-      const box = focused?.getBoundingClientRect();
-      if (!focused || !alert || !box || box.top >= alert.bottom || box.bottom <= alert.top) return null;
-      return focused.getAttribute("aria-label") ?? focused.textContent;
-    });
-    if (found) covered.push(found);
-  }
-  expect(covered).toEqual([]);
+  expect(await coveredOnTheWayBack(page, 24)).toEqual([]);
 });
 
 /** Zählt die Meldungen, die über der Liste neu ins DOM kommen: Jede liest ein Screenreader vor. */
@@ -1113,4 +1101,37 @@ test("a failure without a dialog is said once, also when a dialog opens and clos
   }
   await page.waitForTimeout(300);
   expect(await alertsSeen(page)).toBe(1);
+});
+
+for (const { where, width, height } of [
+  { where: "", width: 1280, height: 640 },
+  { where: " on a phone held sideways", width: 640, height: 360 },
+])
+  test(`the row of a failure stays in view with its message${where}`, async ({ page }, testInfo) => {
+    const names = Array.from({ length: 14 }, (_, at) => `Ordner ${String(at + 1).padStart(2, "0")}`);
+    await openFolder(page, testInfo, names);
+    await page.setViewportSize({ width, height });
+    await page.route("**/api/nodes/*/trash", broken);
+    await rowAction(page, "Ordner 14", "In den Papierkorb");
+    await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
+    await expect(row(page, "Ordner 14").getByRole("button").last()).toBeInViewport({ ratio: 1 });
+  });
+
+test("holding Enter sends a move that fails only once", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Ablage", "Eins"]);
+  const here = await chooseAblage(page, "Eins");
+  let sent = 0;
+  await onlyPatch(page, (route, attempt) => {
+    sent = attempt;
+    return broken(route);
+  });
+  await here.focus();
+  for (let press = 0; press < 20; press += 1) {
+    await page.keyboard.down("Enter");
+    await page.waitForTimeout(30);
+  }
+  await page.keyboard.up("Enter");
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Nicht verschoben: Gestört.");
+  await expect(here).toBeFocused();
+  expect(sent).toBe(1);
 });
