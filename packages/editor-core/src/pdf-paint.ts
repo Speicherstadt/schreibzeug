@@ -12,9 +12,9 @@ type PaintedDocument = Pick<PdfDocument, "CollaborativeEditing"> & {
  * Feld, gleich nachdem ein Wort übernommen wurde. Hier wird die Liste vor dem Abrufen geleert, wer
  * sich neu anstellt, bleibt darin.
  *
- * Wartet die Engine auf das Relay, verfällt er wie bei ihr: Welches Feld er trifft, fragt sie erst
- * beim Abrufen, dort, wo die Maus dann ist (viewer.js getPageFieldByMouse), und bis zur Antwort kann
- * viel Zeit vergehen. Auch ohne Verbindung hält sie die Sperre (common/apiBase.js sync_StartAction).
+ * Wartet die Engine auf das Relay, verfällt er wie bei ihr: Bis zur Antwort kann viel Zeit vergehen,
+ * und ist die Seite dann gescrollt, träfe er ein anderes Feld. Auch ohne Verbindung hält sie die
+ * Sperre (common/apiBase.js sync_StartAction).
  */
 export const keepDeferredClicks = ({ Viewer, CollaborativeEditing }: PaintedDocument): void => {
   const waiting = Viewer.onAfterPaintCallback;

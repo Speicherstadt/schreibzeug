@@ -1068,7 +1068,7 @@ Two things in `src/pdf-keyboard.ts` apply to PDFs on every touch device, not onl
 engine puts it off (`pdf/src/viewer.js` `canInteract`), but dropped it if the next drawing was already due
 (`afterPaintCallbacks`), for example when changing to the next field right after a word was taken over.
 While the engine waits for a lock from the relay, or for the connection, such a click is still dropped, as
-the engine does: it would look for the field where the mouse is by then. `e2e/pdf-clicks.spec.ts` checks
+the engine does: the answer can take long, and the page may have scrolled by then. `e2e/pdf-clicks.spec.ts` checks
 this in the running engine and fails if an engine update moves the replaced function.
 
 A click that runs later, after the drawing or once the font of the field has loaded (`pdf/src/document.js`
