@@ -15,6 +15,7 @@ const Composer = ({
   label,
   submit,
   onSubmit,
+  refusal = m.comments_panel_refused(),
   locked,
   autoFocus = false,
   request = 0,
@@ -23,6 +24,8 @@ const Composer = ({
   submit: string;
   /** Schickt den Text ab und sagt, ob er angenommen ist; ein abgelehnter bleibt im Feld. */
   onSubmit: (text: string) => boolean;
+  /** Was nach einer Ablehnung unter dem Feld steht; null, wenn ihr Grund weggefallen ist. */
+  refusal?: string | null;
   locked: boolean;
   autoFocus?: boolean;
   /** Changes whenever the field is asked for, also while it is open; with `autoFocus` it gets the focus. */
@@ -73,9 +76,9 @@ const Composer = ({
         }}
         className="resize-none"
       />
-      {refusals > 0 && !locked && (
+      {refusals > 0 && refusal !== null && !locked && (
         <p key={refusals} ref={bringIntoView} role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {m.comments_panel_refused()}
+          {refusal}
         </p>
       )}
       <Button variant="primary" type="submit" disabled={locked || !text.trim()} className="self-end">
@@ -201,6 +204,15 @@ export type CommentsPanelProps = {
   onClose: () => void;
 };
 
+/** Warum ein neuer Kommentar abgelehnt ist, wenn die Zelle schon einen hat; null, wenn der inzwischen weg ist. */
+const takenText = (existing: Comment | undefined): string | null => {
+  if (!existing) return null;
+  const cell = existing.quote ?? "";
+  return existing.resolved
+    ? m.comments_panel_cell_taken_resolved({ cell })
+    : m.comments_panel_cell_taken({ cell });
+};
+
 /** The comments of the document beside it, open ones first; the ones at the cursor are marked. */
 export const CommentsPanel = ({
   comments,
@@ -214,9 +226,15 @@ export const CommentsPanel = ({
   onComposed,
   onClose,
 }: CommentsPanelProps) => {
+  /** Der Kommentar, wegen dem ein neuer abgelehnt wurde; er steht dann direkt unter dem Feld. */
+  const [taken, setTaken] = useState<{ id: string; request: number } | null>(null);
+  const isPointedAt = composing && taken?.request === request;
+  const pointedAt = isPointedAt ? comments.find(({ id }) => id === taken.id) : undefined;
+  const rest = comments.filter((comment) => comment !== pointedAt);
   const ordered = [
-    ...comments.filter((comment) => !comment.resolved),
-    ...comments.filter((comment) => comment.resolved),
+    ...(pointedAt ? [pointedAt] : []),
+    ...rest.filter((comment) => !comment.resolved),
+    ...rest.filter((comment) => comment.resolved),
   ];
   const clickFocus = useClickFocus();
   return (
@@ -239,10 +257,13 @@ export const CommentsPanel = ({
             locked={locked}
             autoFocus
             request={request}
+            refusal={isPointedAt ? takenText(pointedAt) : m.comments_panel_refused()}
             onSubmit={(text) => {
-              if (commands.add(text) === null) return false;
-              onComposed();
-              return true;
+              const isTaken = commands.add(text) !== null;
+              const id = isTaken ? null : commands.existing();
+              setTaken(id === null ? null : { id, request });
+              if (isTaken) onComposed();
+              return isTaken;
             }}
           />
         </div>
@@ -258,7 +279,7 @@ export const CommentsPanel = ({
           <CommentCard
             key={comment.id}
             comment={comment}
-            active={active.includes(comment.id)}
+            active={active.includes(comment.id) || comment === pointedAt}
             commands={commands}
             readOnly={readOnly}
             locked={locked}

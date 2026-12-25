@@ -775,6 +775,19 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   wb: {
     /** cell/view/CellEditorView.js: true while a cell is edited in the formula bar. */
     cellEditor: { isTopLineActive: boolean };
+    /** cell/view/WorksheetView.js: das aktive Blatt. */
+    getWorksheet(): {
+      model: { selectionRange: { activeCell: { col: number; row: number } } };
+      /** cell/model/CellComment.js `CCellCommentator` */
+      cellCommentator: {
+        getComment(
+          col: number,
+          row: number,
+          excludeHidden: boolean,
+          withoutViewCheck: boolean,
+        ): { asc_getId(): string } | null;
+      };
+    };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
   };

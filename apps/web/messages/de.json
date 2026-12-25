@@ -614,6 +614,8 @@
   "comments_panel_close": "Kommentare schließen",
   "comments_panel_submit": "Kommentieren",
   "comments_panel_refused": "Der Kommentar wurde nicht angelegt. Dein Text bleibt hier stehen. Versuche es gleich noch einmal oder an einer anderen Stelle.",
+  "comments_panel_cell_taken": "{cell} hat schon einen Kommentar, er steht hier darunter. Antworte dort. Dein Text bleibt hier stehen.",
+  "comments_panel_cell_taken_resolved": "{cell} hat schon einen erledigten Kommentar, er steht hier darunter. Öffne ihn wieder und antworte dort. Dein Text bleibt hier stehen.",
   "comments_panel_empty": "Noch keine Kommentare. Markiere Text und wähle „Kommentar hinzufügen“.",
   "comments_panel_empty_read_only": "Noch keine Kommentare.",
   "file_badge_document": "Dokument",
