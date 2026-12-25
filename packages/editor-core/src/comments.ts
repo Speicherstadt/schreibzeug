@@ -32,7 +32,7 @@ const readEntry = (data: EngineCommentData, offsetMs: number): CommentEntry => {
 export const readComment = (id: string, data: EngineCommentData, offsetMs = timezoneOffsetMs()): Comment => ({
   id,
   ...readEntry(data, offsetMs),
-  quote: data.asc_getQuoteText() || null,
+  quote: data.asc_getQuoteText() ?? null,
   resolved: data.asc_getSolved(),
   guid: data.asc_getGuid(),
   replies: Array.from({ length: data.asc_getRepliesCount() }, (_, index) =>
