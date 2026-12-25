@@ -139,6 +139,11 @@ describe("repairOdpComments", () => {
 
 /* Die Datei kann von Fremden kommen und läuft im Hauptthread der Seite. */
 describe("takes time in proportion to the file", () => {
+  it("with many blanks in the tag of a comment", () => {
+    const blanks = (n: number) => odpOf(slide(comment("", undefined, " ".repeat(n))));
+    expect(growth(prepareOdp, blanks, 5_000)).toBeLessThan(24);
+  });
+
   it.each<[string, string]>([
     ["many comments", comment(`<text:p>a &amp; 😀${"<text:tab/>".repeat(20)}</text:p>`)],
     ["comments from x2t that never end", byX2t("").replace("</office:annotation>", "")],

@@ -90,7 +90,8 @@ type Comment = { from: number; attributes: string; start: number };
 
 const readable = (content: string, { attributes, start }: Comment, end: number): string => {
   const inner = content.slice(start, end);
-  const kept = attributes.replace(/\s+xmlns:officeooo\s*=\s*(?:"[^"]*"|'[^']*')/g, "");
+  // Ein Leerzeichen genügt: Mit `\s+` suchte es bei vielen von jedem aus noch einmal bis zum Ende.
+  const kept = attributes.replace(/\sxmlns:officeooo\s*=\s*(?:"[^"]*"|'[^']*')/g, "");
   const meta = [...inner.matchAll(META)].map(([xml]) => xml).join("");
   return `<${TAG_NAME}${NAMESPACE}${kept}>${meta}${inOneParagraph(inner)}</${TAG_NAME}>`;
 };
