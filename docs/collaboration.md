@@ -228,6 +228,8 @@ keeps the comment, and the text of the second becomes an answer to it (`src/comm
 that alone: a foreign comment on a cell whose own one is not sent yet came first, because everyone takes in the
 others' changes before sending ([One saves at a time](#one-saves-at-a-time)). It happens before the engine sends, so
 the others never see two.
+A new comment does not wait for the relay's lock either. The engine asks for one on the comment's own new ID, which
+nobody else can hold: without an answer the text was lost, and with a late one a second try made a second comment.
 
 ## Losing the connection { #losing-the-connection }
 
