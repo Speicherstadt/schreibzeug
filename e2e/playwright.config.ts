@@ -27,6 +27,7 @@ const chrome = {
 const otherBrowserSpecs = [
   "word-roundtrip.spec.ts",
   "spreadsheet.spec.ts",
+  "formula-bar.spec.ts",
   "presentation.spec.ts",
   "pdf.spec.ts",
   "text.spec.ts",
