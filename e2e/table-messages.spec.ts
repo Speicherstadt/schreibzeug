@@ -1349,3 +1349,27 @@ test("the failure in “Neu aus Vorlage” is in view on a phone with text twice
   await dialog.getByRole("button", { name: "Anlegen und öffnen" }).click();
   await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 0.99 });
 });
+
+const LISTS = [
+  { path: "/recent", url: /\/api\/recent/ },
+  { path: "/shared", url: /\/api\/shared/ },
+  { path: "/trash", url: /\/api\/trash/ },
+];
+for (const { path, url } of LISTS) {
+  test(`${path}: a list from before that cannot be loaded again is a note`, async ({ page }, testInfo) => {
+    await page.clock.install();
+    await signUp(page, credentialsFor(testInfo));
+    const loaded = page.waitForResponse((response) => url.test(response.url()) && response.ok());
+    await page.goto(path);
+    await loaded;
+    await page.route(url, (route) => route.abort("connectionrefused"));
+    await page.clock.fastForward(120_000);
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    const note = "Liste nicht aktualisiert: Der Server ist nicht erreichbar.";
+    await expect(async () => {
+      await page.clock.fastForward(5_000);
+      await expect(page.locator("section").getByText(note)).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 15_000 });
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+}
