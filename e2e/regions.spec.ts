@@ -59,12 +59,14 @@ for (const kind of ["Notiz (Markdown)", "Textdatei"] as const)
     await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
     await page.goto(`/edit/${openFileId(page)}?version=1`);
     await expect(text).toHaveAttribute("contenteditable", "false");
+    // Der Text steht kurz vor den Tasten der Seite da; unter Last ging F6 sonst ins Leere.
+    await expect(page.getByTestId("editor-status")).toHaveAttribute("data-status", "ready");
     await page.keyboard.press("F6");
     await expect(menuTitle(page)).toBeFocused();
     await page.keyboard.press("Shift+F6");
     await expect(text).toBeFocused();
     // Ohne Schreibmarke zeigt nur ein Ring, wo man ist.
-    await expect(text).toHaveCSS("outline-style", "solid");
+    await expect(page.locator(".cm-scroller")).toHaveCSS("outline-style", "solid");
     await page.keyboard.press("F6");
     await expect(menuTitle(page)).toBeFocused();
   });
@@ -87,7 +89,9 @@ test("a click into an older version scrolls with the arrow keys and shows neithe
   await expect(text).toHaveAttribute("contenteditable", "false");
 
   await text.getByText("Zeile 3", { exact: true }).click();
-  await expect.soft(text).toHaveCSS("outline-style", "none", { timeout: 2000 });
+  await expect(text).toBeFocused();
+  for (const part of [text, page.locator(".cm-scroller")])
+    await expect.soft(part).toHaveCSS("outline-style", "none", { timeout: 2000 });
   await expect.soft(page.locator(".cm-cursor").first()).toBeHidden({ timeout: 2000 });
   const scrolled = () => page.locator(".cm-scroller").evaluate((scroller) => scroller.scrollTop);
   await page.keyboard.press("ArrowDown");
