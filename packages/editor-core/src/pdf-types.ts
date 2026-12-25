@@ -229,6 +229,8 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   /** common/apiBase.js: marks all matches, or takes the marks away. */
   asc_selectSearchingResults(show: boolean): void;
   getPDFDoc(): PdfDocument;
+  /** Stellt auf gemeinsames Bearbeiten um, wenn jemand dazukommt (common/apiBase.js). */
+  _unlockDocument(isWaitAuth?: boolean): void;
   getDocumentRenderer(): PdfRenderer;
   getCountPages(): number;
   getCurrentPage(): number;

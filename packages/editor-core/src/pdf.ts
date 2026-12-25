@@ -16,7 +16,12 @@ import { scrollOnlyWhileMarking } from "./pdf-autoscroll";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
-import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
+import {
+  commentsOfDocument,
+  joinInDocumentHistory,
+  recordOnlyOwnSteps,
+  undoBehindField,
+} from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { newNoteEntry, prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
@@ -371,6 +376,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     keepPagesVisible(api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
+    joinInDocumentHistory(win, api);
     removeCommentsInFile(win, api);
     api.asc_showComments();
     api.Resize();

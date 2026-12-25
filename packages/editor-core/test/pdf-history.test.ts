@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "../src/pdf-history";
+import {
+  commentsOfDocument,
+  joinInDocumentHistory,
+  recordOnlyOwnSteps,
+  undoBehindField,
+} from "../src/pdf-history";
 import { fakeCommentData } from "./fake-engine";
 
 const DOCUMENT = { of: "document" };
@@ -47,6 +52,23 @@ describe("commentsOfDocument", () => {
       ["add", FIELD],
       ["select", FIELD],
     ]);
+  });
+});
+
+describe("joinInDocumentHistory", () => {
+  it("lets the engine look for undone steps in the document's history when someone joins", () => {
+    const win = { AscCommon: { History: FIELD as object } };
+    const calls: Array<[isWaitAuth: boolean | undefined, history: object]> = [];
+    const api = {
+      getPDFDoc: () => ({ History: DOCUMENT }),
+      _unlockDocument: (isWaitAuth?: boolean) => {
+        calls.push([isWaitAuth, win.AscCommon.History]);
+      },
+    };
+    joinInDocumentHistory(win as never, api as never);
+    api._unlockDocument(true);
+    expect(calls).toEqual([[true, DOCUMENT]]);
+    expect(win.AscCommon.History).toBe(FIELD);
   });
 });
 

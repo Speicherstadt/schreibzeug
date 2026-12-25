@@ -96,3 +96,14 @@ export const recordOnlyOwnSteps = ({ CollaborativeEditing: together, LocalHistor
     }
   };
 };
+
+/**
+ * Kommt jemand dazu, streicht die Engine aus dem Protokoll, was sie nach dem letzten Senden zurückgenommen
+ * hat. Sie sucht es im gerade benutzten Verlauf (common/apiBase.js _unlockDocument, GetDeleteIndex). Mit
+ * offenem Feld ist das dessen eigener: Dann behielt die andere Person das Zurückgenommene.
+ */
+export const joinInDocumentHistory = (win: PdfWindow, api: PdfEngineApi): void => {
+  const unlock = api._unlockDocument;
+  api._unlockDocument = (isWaitAuth) =>
+    inDocumentHistory(win, api.getPDFDoc(), () => unlock.call(api, isWaitAuth));
+};
