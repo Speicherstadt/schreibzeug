@@ -132,7 +132,7 @@ in `src/collab/locks.ts`). The engine then closes the cell and drops the text.
 If the person pressed Enter before the refusal arrived, the value is already in the sheet, but usually not
 sent yet, and they may be typing in the next cell: in a spreadsheet the engine does not wait for the answer
 (`Set_GlobalLock` does nothing there), and a refusal closes whichever cell is open. So
-`packages/editor-core/src/refused-cell.ts` remembers which cell each question was about. A refusal closes only that
+`packages/editor-core/src/refused-cell.ts` remembers which cell each question was about and which step of the history holds its value. A refusal closes only that
 cell and takes only its value back, as the text engine does itself (`word/Editor/CollaborativeEditing.js`
 `OnCallback_AskLock`); later values, the open cell and the selection stay. If no answer comes within ten
 seconds, nobody has refused, and the value stays.

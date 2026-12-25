@@ -21,7 +21,11 @@ type SheetStep = object;
 type LockCallback = (isGranted: boolean) => void;
 
 export type EditedWorkbook = {
-  cellEditor: { readonly isOpened: boolean };
+  cellEditor: {
+    readonly isOpened: boolean;
+    /** Schließt die Zelle; mit `isSaved` kommt der Wert vorher ins Blatt (cell/view/CellEditorView.js). */
+    close(isSaved?: boolean, ...rest: unknown[]): unknown;
+  };
   /** Öffnet die aktive Zelle zum Schreiben. */
   _onEditCell(...args: unknown[]): void;
   collaborativeEditing: {
@@ -36,15 +40,30 @@ export type EditedWorkbook = {
 export type SheetHistory = {
   Points: SheetStep[];
   readonly Index: number;
-  workbook: { handlers: { trigger(event: string, ...args: unknown[]): unknown } };
+  workbook: {
+    getActiveWs(): { getId(): unknown; getSelection(): { activeCell: { row: number; col: number } } };
+    handlers: { trigger(event: string, ...args: unknown[]): unknown };
+  };
   Create_NewPoint(...args: unknown[]): boolean;
   Undo(): void;
   Redo(): void;
   _sendCanUndoRedo(): void;
 };
 
-/** Eine geöffnete Zelle; `step`: der Schritt, mit dem ihr Wert ins Blatt kam. */
-type CellEdit = { step?: SheetStep };
+/** Eine geöffnete Zelle. */
+type CellEdit = {
+  cell: string;
+  /** Der Schritt, mit dem ihr Wert ins Blatt kam. */
+  step?: SheetStep | undefined;
+  /** Abgelehnte Schritte derselben Zelle von vorher; der spätere trägt sie als alten Wert. */
+  refused: SheetStep[];
+};
+
+const activeCell = (history: SheetHistory): string => {
+  const sheet = history.workbook.getActiveWs();
+  const { row, col } = sheet.getSelection().activeCell;
+  return `${sheet.getId()} ${row} ${col}`;
+};
 
 /** common/docscoapi.js `_onGetLock`; ohne Antwort hat niemand abgelehnt, und der Wert bleibt. */
 const isRefusal = ({ error }: { error?: unknown }): boolean =>
@@ -86,11 +105,16 @@ export const takeBackRefusedCells = (workbook: EditedWorkbook, history: SheetHis
   const { collaborativeEditing: editing, _onEditCell: openCell } = workbook;
   const { onEndCheckLock: ask, onCallbackAskLock: answer } = editing;
   const { Create_NewPoint: addStep } = history;
+  const { close: closeCell } = workbook.cellEditor;
   const asked = new Map<LockCallback, CellEdit>();
-  const state: { opening: CellEdit | null; current: CellEdit | null } = { opening: null, current: null };
+  const state: Record<"opening" | "current" | "saving", CellEdit | null> = {
+    opening: null,
+    current: null,
+    saving: null,
+  };
 
   workbook._onEditCell = (...args) => {
-    const edit: CellEdit = {};
+    const edit: CellEdit = { cell: activeCell(history), refused: [] };
     state.opening = edit;
     openCell.apply(workbook, args);
     state.opening = null;
@@ -100,12 +124,28 @@ export const takeBackRefusedCells = (workbook: EditedWorkbook, history: SheetHis
     if (state.opening && callback) asked.set(callback, state.opening);
     ask.call(editing, callback);
   };
-  // Der Wert kommt ins Blatt, solange die Zelle noch offen ist (cell/view/CellEditorView.js `close`).
+  // Der erste Schritt beim Schließen ist der Wert. Andere Schritte, etwa ein Entf, dessen Sperre erst jetzt
+  // erlaubt ist, können kommen, während die Zelle offen ist. Eine ungültige Formel hält sie offen, dann
+  // zählt der nächste Versuch.
+  workbook.cellEditor.close = (...args) => {
+    state.saving = workbook.cellEditor.isOpened ? state.current : null;
+    if (state.saving) state.saving.step = undefined;
+    const isClosed = closeCell.apply(workbook.cellEditor, args);
+    state.saving = null;
+    return isClosed;
+  };
   history.Create_NewPoint = (...args) => {
     const isAdded = addStep.apply(history, args);
-    const step = history.Points[history.Index];
-    if (isAdded && step && state.current && workbook.cellEditor.isOpened) state.current.step ??= step;
+    if (isAdded && state.saving) state.saving.step ??= history.Points[history.Index];
     return isAdded;
+  };
+  const takeBack = ({ cell, step, refused }: CellEdit): void => {
+    if (!step) return;
+    const steps = [...refused, step];
+    // Schrieb die Person noch einmal in dieselbe Zelle, entscheidet deren Antwort über beide Werte.
+    const next = [...asked.values()].find((edit) => edit.cell === cell && edit.step);
+    if (next) next.refused = steps;
+    else for (const each of steps.reverse()) removeStep(history, each);
   };
   editing.onCallbackAskLock = (result, callback) => {
     const edit = callback && asked.get(callback);
@@ -113,6 +153,6 @@ export const takeBackRefusedCells = (workbook: EditedWorkbook, history: SheetHis
     // Eine Absage schlösse die Zelle, die gerade offen ist, auch wenn es schon eine andere ist.
     const isElsewhere = edit && result.error && !(edit === state.current && workbook.cellEditor.isOpened);
     answer.call(editing, result, isElsewhere ? undefined : callback);
-    if (edit?.step && isRefusal(result)) removeStep(history, edit.step);
+    if (edit && isRefusal(result)) takeBack(edit);
   };
 };
