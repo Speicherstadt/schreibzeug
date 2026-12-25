@@ -49,17 +49,21 @@ const withAsyncCopy = (win: ClipboardWindow) => {
   };
 };
 
-/** `c_oAscClipboardDataFormat.Internal` (common/clipboard_base.js), das Format der Engine selbst. */
+/** `c_oAscClipboardDataFormat` (common/clipboard_base.js): Text und das Format der Engine selbst. */
+const TEXT = 1;
 const INTERNAL = 4;
 
 /**
- * Ob `Button_Paste` aus der letzten Kopie etwas einfügt: das Format der Engine, sonst den ersten Eintrag, den Text.
- * War beim Kopieren nichts markiert, stehen dort leere Einträge; auf Folien ist dann nur das Format der Engine voll.
+ * Ob `Button_Paste` aus der letzten Kopie etwas einfügt. Text braucht im PDF ein offenes Feld. Ohne Text sind es
+ * Bilder, Formen oder leere Zellen: Dann ist das Format der Engine gefüllt und noch ein Eintrag, meist HTML. War beim
+ * Kopieren nichts markiert, ist einer davon leer. Einen Eintrag für Text gibt es dabei immer, nur nicht bei Seiten
+ * eines PDFs, die sich hier nicht einfügen lassen, und bei einer Form in der Tabelle, in der nichts markiert ist.
  */
 const hasOwnCopy = (copy: ClipboardBase["LastCopyBinary"], canTakeText: () => boolean): boolean => {
+  const text = copy?.find(({ type }) => type === TEXT);
+  if (text?.data) return canTakeText();
   const internal = copy?.find(({ type }) => type === INTERNAL);
-  if (internal) return Boolean(internal.data && copy?.some((entry) => entry !== internal && entry.data));
-  return Boolean(copy?.[0]?.data) && canTakeText();
+  return Boolean(text && internal?.data && copy?.some((entry) => entry !== internal && entry.data));
 };
 
 /**

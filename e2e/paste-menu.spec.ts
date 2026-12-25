@@ -187,4 +187,18 @@ test.describe("on a tablet", () => {
     await expect.poll(() => wholeText(page)).toContain("Auftragsformular");
     await expect(touchHint(page)).toBeHidden();
   });
+
+  test("text copied from a text box of a PDF has no place to go once the box is closed", async ({
+    page,
+  }, testInfo) => {
+    await openWithClipboard(page, testInfo, "formular.pdf");
+    await beginTextBox(page);
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect.poll(() => markedText(page)).toBe("Feld");
+    await chooseFromMenu(page, "Kopieren");
+    const besides = await pagePoint(page, 40, 800);
+    await page.mouse.click(besides.x, besides.y);
+    await chooseFromMenu(page, "Einfügen");
+    await expect(touchHint(page)).toBeVisible();
+  });
 });

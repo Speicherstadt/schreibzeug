@@ -122,9 +122,18 @@ describe("view commands", () => {
       expect(refusing(copy).clipboard("paste", { ownCopy: true })).toBe(true);
     });
 
-    it("says that the browser refused when text has no place to go", () => {
-      const { clipboard } = refusing([{ type: 1, data: "Anna" }], () => false);
-      expect(clipboard("paste", { ownCopy: true })).toBe(false);
+    it.each([
+      { copy: [{ type: 1, data: "Anna" }], from: "a page or a form field" },
+      {
+        copy: [
+          { type: 1, data: "Anna" },
+          { type: 2, data: "<p>" },
+          { type: 4, data: "pdfData" },
+        ],
+        from: "a text box",
+      },
+    ])("says that the browser refused when text from $from of a PDF has no place to go", ({ copy }) => {
+      expect(refusing(copy, () => false).clipboard("paste", { ownCopy: true })).toBe(false);
     });
 
     it.each([
@@ -144,6 +153,14 @@ describe("view commands", () => {
           { type: 4, data: "pptData" },
         ],
         when: "nothing was marked on a slide",
+      },
+      { copy: [{ type: 32, data: new Uint8Array([137]) }], when: "nothing was marked in a shape on a sheet" },
+      {
+        copy: [
+          { type: 2, data: "<img>" },
+          { type: 4, data: "pdfData" },
+        ],
+        when: "a page of a PDF was copied, which goes nowhere",
       },
     ])("still says that the browser refused when $when", ({ copy }) => {
       expect(refusing(copy).clipboard("paste", { ownCopy: true })).toBe(false);
