@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Browser, expect, type Page, type TestInfo, test } from "@playwright/test";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFString } from "pdf-lib";
 import {
   collectErrors,
@@ -12,6 +12,7 @@ import {
   upload,
 } from "./app";
 import { pagePoint } from "./pdf-page";
+import { test } from "./test";
 
 /**
  * Kommentare in einem PDF, während jemand in ein Feld schreibt (#343). Solange es offen ist, führt die
