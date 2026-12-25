@@ -2,30 +2,17 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { repairComments } from "../src";
 import { fillControlsBeforeComments } from "../src/empty-controls";
+import { growth } from "./growth";
 
 /*
- * Die Reparatur läuft bei jedem Speichern im Hauptthread der Seite, auch für Dateien von Fremden. Die Zeiten
- * stehen im Verhältnis zur kleinen Eingabe: Das Achtfache dauert linear achtmal so lang, quadratisch 64-mal.
+ * Die Reparatur läuft bei jedem Speichern im Hauptthread der Seite, auch für Dateien von Fremden. Sie muss mit
+ * der Eingabe linear wachsen.
  */
 const CONTENT = "<w:sdt><w:sdtPr></w:sdtPr><w:sdtContent>";
 const CLOSING = "</w:sdtContent></w:sdt>";
 const EMPTY = `${CONTENT}<w:p></w:p>${CLOSING}`;
 const MARK = '<w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r>';
 const MARKER = "<w:r><w:t>\u200b</w:t></w:r>";
-
-const fastest = (xml: string): number =>
-  Math.min(
-    ...Array.from({ length: 3 }, () => {
-      const start = performance.now();
-      fillControlsBeforeComments(xml);
-      return performance.now() - start;
-    }),
-  );
-/** Wievielmal so lang die achtfache Eingabe dauert. */
-const growth = (make: (n: number) => string, n: number): number => {
-  fastest(make(n));
-  return fastest(make(8 * n)) / Math.max(fastest(make(n)), 1);
-};
 
 describe("fillControlsBeforeComments with a large part", () => {
   it.each<[string, number, (n: number) => string]>([
@@ -44,7 +31,8 @@ describe("fillControlsBeforeComments with a large part", () => {
     ],
     [
       "controls in each other, each with a comment",
-      50,
+      // Mehr als MAX_DEPTH: Bis dahin wächst die Zeit mit der Tiefe.
+      400,
       (n) => `${CONTENT}${MARK}`.repeat(n) + "a".repeat(100 * n) + CLOSING.repeat(n),
     ],
     [
@@ -54,7 +42,7 @@ describe("fillControlsBeforeComments with a large part", () => {
     ],
     ["ends of the same properties", 3_000, (n) => `<w:sdt><w:sdtPr>${"</w:sdtPr>".repeat(n)}<w:sdtContent>`],
   ])("takes linear time for %s", { timeout: 120_000 }, (_, n, make) => {
-    expect(growth(make, n)).toBeLessThan(30);
+    expect(growth(fillControlsBeforeComments, make, n)).toBeLessThan(30);
   });
 
   // Rot war das nur in V8 (Chrome, Node): Bun und Safari sparen beim letzten Aufruf den Stapel.

@@ -1,4 +1,4 @@
-import type { PdfAnnotationInfo } from "./pdf-types";
+import type { PdfAnnotationInfo } from "./pdf-note-types";
 import type { FittingZoom } from "./pdf-zoom";
 
 /** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */

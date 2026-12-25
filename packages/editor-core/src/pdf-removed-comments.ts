@@ -1,4 +1,5 @@
-import type { PdfAnnotationInfo, PdfEngineApi, PdfWindow } from "./pdf-types";
+import type { PdfAnnotationInfo } from "./pdf-note-types";
+import type { PdfEngineApi, PdfWindow } from "./pdf-types";
 
 /** Eine Notiz verschwindet ganz; am Textfeld und an der beschrifteten Linie ist der Text kein Kommentar. */
 const hasComment = ({ ANNOTATIONS_TYPES }: PdfWindow["AscPDF"], { type, Cap }: PdfAnnotationInfo): boolean =>
