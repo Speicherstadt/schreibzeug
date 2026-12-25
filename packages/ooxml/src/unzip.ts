@@ -160,22 +160,26 @@ const inflateCounted = (compressed: Uint8Array, entry: Entry): Uint8Array<ArrayB
   return length === out.length ? out : out.slice(0, length);
 };
 
+/** So viele gepackte Bytes genügen für den Anfang: Selbst die längste Huffman-Tabelle passt hinein. */
 const FIRST_BYTES = 1024;
 
 /**
- * Ob der Eintrag so beginnt. Ausgepackt wird nur, bis genug Bytes da sind: meist nach dem ersten Stück, bei
- * einem Block, den der Packer ungepackt ließ, nach dem ganzen Block (höchstens 64 KB, RFC 1951, 3.2.4).
+ * Der Anfang eines gepackten Eintrags, ohne den Rest zu lesen. Einen Block, den der Packer ungepackt ließ, gibt
+ * `Inflate` erst ganz heraus; seine Bytes stehen aber gleich hinter fünf Byte Kopf (RFC 1951, 3.2.4).
  */
+const beginningOf = (compressed: Uint8Array): Uint8Array => {
+  const [first = 0, low = 0, high = 0] = compressed;
+  const length = low | (high << 8);
+  if ((first & 0b110) === 0 && length > 0) return compressed.subarray(5, 5 + length);
+  const chunks: Uint8Array[] = [];
+  new Inflate((chunk) => chunks.push(chunk)).push(compressed.subarray(0, FIRST_BYTES));
+  return chunks[0] ?? new Uint8Array(0);
+};
+
+/** Ob der Eintrag so beginnt. */
 const startsWith = (compressed: Uint8Array, { compression }: Entry, start: Uint8Array): boolean => {
-  const first: number[] = [];
-  const take = (chunk: Uint8Array) => first.push(...chunk.subarray(0, start.length - first.length));
-  if (compression === 8) {
-    const inflater = new Inflate(take);
-    // let: Zeiger; wie viele Stücke es braucht, zeigt sich erst beim Auspacken.
-    for (let at = 0; at < compressed.length && first.length < start.length; at += FIRST_BYTES)
-      inflater.push(compressed.subarray(at, at + FIRST_BYTES), at + FIRST_BYTES >= compressed.length);
-  } else take(compressed);
-  return start.every((byte, index) => first[index] === byte);
+  const beginning = compression === 8 ? beginningOf(compressed) : compressed;
+  return start.every((byte, index) => beginning[index] === byte);
 };
 
 /** Größere Einträge packt `FoundEntry.bytes` nicht aus: Es braucht den Speicher und hält die Oberfläche an. */
