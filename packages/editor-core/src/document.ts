@@ -560,9 +560,12 @@ const savedMarks = (
     if (!unsentAt && api._haveChanges()) dispatch({ type: "modified", value: true });
   },
   markMaybeSaved: ({ unsentAt }) => {
-    if (!unsentAt) return; // Was schon gesendet war, weiß das Relay (`schreibzeug:saved`).
-    dispatch({ type: "stored", seen: store.get().session.saved, unsentAt });
+    // Was schon gesendet war, weiß das Relay (`schreibzeug:saved`).
+    if (unsentAt) dispatch({ type: "stored", seen: store.get().session.saved, unsentAt });
+    // Auch dann neu lesen: Beim Senden meldet die Engine es, bevor sie fertig ist (word/api.js isDocumentModified).
     readModified();
+    // Ihr Zeichen kann seit einem `markSaved` weg sein, obwohl sie noch etwas zu senden hat.
+    if (api._haveChanges()) dispatch({ type: "modified", value: true });
   },
 });
 
