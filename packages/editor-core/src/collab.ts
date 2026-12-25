@@ -113,7 +113,8 @@ export const joinSession = (
     const pending: string[] = [];
     let socket: SocketLike;
     let baseVersion: number | null = null;
-    let closed = false;
+    /** Warum hier nichts mehr verbindet: Die Seite ist verlassen, oder das Dokument muss neu geöffnet werden. */
+    let closed: false | "left" | "ended" = false;
     let attempt = 0;
     let open = false;
 
@@ -133,7 +134,9 @@ export const joinSession = (
       },
       listen: (next) => {
         listener = next;
-        if (open) next.open();
+        // Es endete, während die Engine noch lud: Anmelden darf sie sich dann nicht mehr.
+        if (closed === "ended") next.restarted();
+        else if (open) next.open();
         for (const json of pending.splice(0)) deliver(json);
         return () => {
           if (listener === next) listener = null;
@@ -144,10 +147,20 @@ export const joinSession = (
         return () => observers.delete(observer);
       },
       close: () => {
-        closed = true;
+        closed = "left";
         socket.close();
       },
     });
+
+    /**
+     * Endgültig vorbei. Die Verbindung geht mit: In einer neuen Sitzung hielte der Editor sonst deren
+     * Speichern für seines, und sein ungespeicherter Rest gälte als gespeichert.
+     */
+    const end = () => {
+      closed = "ended";
+      socket.close();
+      listener?.restarted();
+    };
 
     const connect = () => {
       // Die Seite ist verlassen, während ein Versuch schon anstand: Sonst bliebe seine Verbindung offen.
@@ -163,7 +176,7 @@ export const joinSession = (
             baseVersion = start.baseVersion;
             resolve(channel(start));
           } else if (start.baseVersion !== baseVersion) {
-            listener?.restarted();
+            end();
           } else {
             listener?.open();
           }
@@ -182,7 +195,7 @@ export const joinSession = (
         }
         if (wasOpen) listener?.lost();
         if (baseVersion !== null && (attempt >= RECONNECT_ATTEMPTS || FINAL_CODES.has(event?.code))) {
-          listener?.restarted();
+          end();
           return;
         }
         setTimer(connect, reconnectDelay(attempt));
