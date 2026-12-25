@@ -398,6 +398,8 @@ that the empty control ends.
 From an .odt x2t reads the marks of a comment only when a new run of text follows. LibreOffice keeps the text around
 a comment in one run, so the marks got lost, and the comment with the next save. So before an .odt is converted,
 `prepareOdtComments` ends the run after each mark and gives a comment without marked text the end it lacks.
+Comments in text boxes and shapes stay out and still get lost: with marks there, the engine crashes when someone types
+in the paragraph around the box, in a .docx too.
 In an .odt x2t writes a header or footer into several page styles, but a comment in it whole only into the first
 and just its end into the others. LibreOffice 24.2 does not open that either, and shows no comment of a page style
 the text does not use. So `repairOdtComments` moves the comment to the same place in the one the text uses and takes
