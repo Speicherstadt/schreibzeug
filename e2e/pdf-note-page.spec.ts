@@ -1,7 +1,8 @@
 import { writeFile } from "node:fs/promises";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 import { collectErrors, openDocument, openFileId, openOwnFolder, storedDocx, upload } from "./app";
+import { pagePoint } from "./pdf-page";
 
 /**
  * Auf welcher Seite eine Notiz liegt. Die Kommentarspalte verkleinert die Seiten, bevor die Notiz entsteht; an
@@ -12,10 +13,15 @@ type PdfWindow = {
   editor: { getDocumentRenderer(): { currentPage: number; navigateToPage(page: number): void } };
 };
 
-/** Öffnet ein PDF mit 20 leeren Seiten und liest Seite 10. */
+const ADDRESS = "https://example.org/";
+
+/** Öffnet ein PDF mit 20 leeren Seiten, auf der zehnten ein Link, und liest Seite 10. */
 const readPageTen = async (page: Page, testInfo: TestInfo) => {
   const blank = await PDFDocument.create();
   for (const _ of Array(20)) blank.addPage([595, 842]);
+  const action = { S: "URI", URI: PDFString.of(ADDRESS) };
+  const link = { Type: "Annot", Subtype: "Link", Rect: [72, 600, 300, 640], A: action };
+  blank.getPage(9).node.set(PDFName.of("Annots"), blank.context.obj([link]));
   const path = testInfo.outputPath("zwanzig.pdf");
   await writeFile(path, await blank.save());
   await openOwnFolder(page, testInfo);
@@ -96,4 +102,16 @@ test("a note from the context menu lands on the page that was clicked", async ({
   await page.getByRole("menuitem", { name: "Notiz hinzufügen" }).click();
   await writeNote(page);
   await expectNoteOn(page, 9);
+});
+
+test("a note after a click on a link lands on the page, not on the link", async ({ page }, testInfo) => {
+  await page.context().route(`${ADDRESS}**`, (route) => route.fulfill({ body: "Ziel" }));
+  await readPageTen(page, testInfo);
+  const { x, y } = await pagePoint(page, 120, 620);
+  const opened = page.context().waitForEvent("page");
+  await page.mouse.click(x, y);
+  await (await opened).close();
+  await beginNote(page);
+  await writeNote(page);
+  await expectNoteOn(page, 10);
 });

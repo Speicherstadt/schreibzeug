@@ -15,16 +15,21 @@ const setup = () => {
       y: 5,
     }),
   };
-  const notePage = createNotePage({ getPDFDoc: () => ({ Viewer: viewer }) } as never);
+  const pdf: { Viewer: typeof viewer; mouseDownAnnot: { IsLink: () => boolean } | null } = {
+    Viewer: viewer,
+    mouseDownAnnot: null,
+  };
+  const notePage = createNotePage({ getPDFDoc: () => pdf } as never);
   const added: (number | undefined)[] = [];
   const comments = notePage.adding({
     // Wie AddComment in pdf/src/document.js: die Seite am letzten Punkt des Zeigers.
     asc_addComment: () => {
-      added.push(viewer.getPageByCoords(0, 0)?.index);
+      // Ebenfalls dort: Ist eine Anmerkung angeklickt, wird es ein Kommentar zu ihr und keine Notiz auf der Seite.
+      if (!pdf.mouseDownAnnot) added.push(viewer.getPageByCoords(0, 0)?.index);
       return "1_1";
     },
   } as Partial<CommentApi> as CommentApi);
-  return { viewer, notePage, added, add: () => comments.asc_addComment(fakeCommentData()) };
+  return { viewer, pdf, notePage, added, add: () => comments.asc_addComment(fakeCommentData()) };
 };
 
 describe("the page of a new note", () => {
@@ -50,6 +55,19 @@ describe("the page of a new note", () => {
     viewer.pagesInfo.pages.splice(0, 1);
     viewer.currentPage = 0;
     notePage.choose(clicked);
+    add();
+    expect(added).toEqual([1]);
+  });
+
+  it("is the one read after a click on a link, and other annotations keep their comment", () => {
+    const { pdf, notePage, added, add } = setup();
+    const link = { IsLink: () => true };
+    pdf.mouseDownAnnot = link;
+    notePage.choose();
+    add();
+    expect(added).toEqual([1]);
+    expect(pdf.mouseDownAnnot, "the link stays the one clicked").toBe(link);
+    pdf.mouseDownAnnot = { IsLink: () => false };
     add();
     expect(added).toEqual([1]);
   });
