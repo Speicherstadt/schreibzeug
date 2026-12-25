@@ -3,6 +3,7 @@ import { Ellipsis, Lock, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatDay, formatSize } from "../lib/format";
 import { m } from "../paraglide/messages";
+import { Failure } from "../ui/failure";
 import { MenuButton, type MenuItem } from "../ui/menu";
 
 /** Was der Admin an einem Konto tut. */
@@ -19,6 +20,8 @@ export type RowState = {
   lastAdmin: boolean;
   /** Eine Änderung läuft: keine zweite, bis sie zurück ist. */
   busy: boolean;
+  /** Warum die letzte Aktion an diesem Konto nicht ging. */
+  failure: string | null;
 };
 
 /** Ein Merkmal, das nicht nur an der Farbe hängt: Icon und Wort. */
@@ -93,7 +96,10 @@ export const AccountRow = ({
   state: RowState;
   act: (action: AccountAction) => void;
 }) => (
-  <li data-account={entry.email} className="flex items-center gap-2 border-b border-[var(--border)] py-2">
+  <li
+    data-account={entry.email}
+    className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] py-2"
+  >
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
         <span className="truncate">
@@ -117,5 +123,6 @@ export const AccountRow = ({
     >
       <Ellipsis size={15} />
     </MenuButton>
+    {state.failure && <Failure className="w-full [overflow-wrap:anywhere]">{state.failure}</Failure>}
   </li>
 );
