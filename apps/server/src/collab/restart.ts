@@ -5,7 +5,7 @@
  */
 import type { SessionSave } from "@schreibzeug/files-api";
 import type { Ended, Journal, Loaded } from "./journal";
-import { createSession, type Session } from "./session";
+import { createSession, hasUnsavedChanges, type Session } from "./session";
 
 /** How many session ids of an ended session stay valid for a restore: the latest connections. */
 const ENDED_IDS_KEPT = 50;
@@ -39,20 +39,28 @@ export type HubState = {
   leftSinceChange: Map<string, string[]>;
   ended: Map<string, Ended>;
   generations: Map<string, number>;
+  awaiting: Set<string>;
 };
 
 /**
  * Nach einem Neustart: Was offen war, kommt zurück, als wären alle gerade gegangen; gibt die Dateien
- * der offenen Sitzungen zurück, für `settle`. Eine Sitzung, deren Protokoll eine Version ganz hält,
- * endet dort gleich; die anderen warten auf ihre Editoren.
+ * der offenen Sitzungen zurück, die nun auf ihre Editoren warten (hub.ts `settle`). Nur eine ganz
+ * gespeicherte, deren Basisversion ausgedünnt ist, wartet nicht: Wer die Datei öffnet, lädt diese
+ * Version (docs/collaboration.md) und bekäme so lange 404.
  */
-export const restoreLoaded = (loaded: Loaded, state: HubState): string[] => {
+export const restoreLoaded = (
+  loaded: Loaded,
+  state: HubState,
+  hasVersion: (fileId: string, version: number) => boolean,
+): string[] => {
   for (const { fileId, ...last } of loaded.ended) state.ended.set(fileId, last);
   for (const { session, storedAt, whole } of loaded.open) {
-    state.sessions.set(session.fileId, session);
+    const before = new Set(session.issued.map(({ sessionId }) => sessionId));
+    state.sessions.set(session.fileId, hasUnsavedChanges(session) ? session : { ...session, before });
     state.storedAt.set(session.fileId, storedAt);
     state.leftSinceChange.set(session.fileId, whole);
     state.generations.set(session.fileId, 1);
+    if (hasVersion(session.fileId, session.baseVersion)) state.awaiting.add(session.fileId);
   }
   return loaded.open.map(({ session }) => session.fileId);
 };
@@ -84,10 +92,68 @@ export const startAfter = (
 };
 
 /**
+ * Der Index, den die Sitzung mit einer Kennung ausgab: Wer nach einer Unterbrechung zurückkommt, behält
+ * ihn unter neuer Kennung (session.ts `restore`). Ein Speichern nennt noch die alte, wenn die
+ * Verbindung während des Umwandelns und Hochladens kurz weg war.
+ */
+const indexOf = ({ issued }: Session, member: string): number | undefined =>
+  issued.find(({ sessionId }) => sessionId === member)?.indexUser;
+
+/**
+ * Ob der Editor eines Speicherns nicht mehr teilnimmt und seiner Kopie eine Änderung fehlt: Was die
+ * anderen seither geschrieben haben, verdrängte sie, und er selbst holt es nicht mehr nach. Ist niemand
+ * mehr da, der bearbeiten darf, zählt nur, was schon eine Version hält: Mit dem Rest wartet die Sitzung,
+ * und kommt niemand, ist die Kopie die einzige, die bleibt. Der Index aus einer Sitzung mit einem
+ * anderen Schlüssel sagt über dieses Protokoll nichts.
+ */
+const isLeftBehind = (session: Session, { member, index, key, cuts }: SessionSave): boolean => {
+  const { participants, changes, savedIndex } = session;
+  if (member === undefined || (key !== undefined && key !== session.key)) return false;
+  const indexUser = indexOf(session, member);
+  if (participants.some((participant) => participant.indexUser === indexUser)) return false;
+  const needed = participants.some(({ view }) => !view) ? changes.length : savedIndex;
+  // Seit der Kopie ist das Protokoll gekürzt (saved-log.ts `cuts`): Ihre Länge sagt nicht, was ihr fehlt.
+  return cuts !== undefined && cuts !== session.cuts ? needed > 0 : index < needed;
+};
+
+/** Ob der Editor eines Speicherns seit dem Neustart in die Sitzung (zurück)gekommen ist. */
+const joinedSince = (session: Session, member: string | undefined): boolean => {
+  const { before, issued } = session;
+  if (before === undefined) return true;
+  const index = member === undefined ? undefined : indexOf(session, member);
+  return issued.some(({ sessionId, indexUser }) => indexUser === index && !before.has(sessionId));
+};
+
+/**
  * Ob die Kopie eines Speicherns sicher alt ist: Eine Sitzung an einer anderen Version ist offen, oder
  * die, aus der sie kommt, endete mit gespeichertem Protokoll (`last`). Ohne beides (die Sitzung
  * endete vor mehr als einer Stunde und der Server startete neu, oder die lokale App ohne Journal
  * startete neu) kann die Kopie des Editors die einzige seiner Änderungen sein.
+ *
+ * Alt ist sie auch, wenn die Sitzung beim Neustart ganz gespeichert war und ihr Editor seither nicht
+ * wieder beigetreten ist (`joinedSince`): Sie kann Text halten, der nie gesendet wurde und den das
+ * nächste Speichern der anderen überschriebe. Ein Editor von vor `SessionSave.member` sagt nicht, ob er
+ * zurück ist, und muss neu geladen werden, wie bisher, wenn beim Neustart alles gespeichert war.
+ *
+ * Ebenso die eines Editors, der nicht mehr teilnimmt und dem eine Änderung fehlt (`isLeftBehind`).
+ *
+ * Ebenso, wenn die offene Sitzung ganz gespeichert ist und nach einem Neustart noch auf ihre
+ * Editoren wartet (`awaiting`): Der Kopie kann eine Änderung fehlen, oder sie hält Ungesendetes, das
+ * nicht im Protokoll steht. Sobald jemand teilnimmt, der bearbeiten darf, zählt ihr Index wie sonst,
+ * außer die Sitzung war schon beim Neustart ganz gespeichert (`joinedSince`).
+ * Nimmt niemand sonst teil, der bearbeiten darf, ist aus einer ganz gespeicherten Sitzung auch eine
+ * Kopie alt, der eine Änderung fehlt: Niemand speicherte das ganze Protokoll danach noch einmal.
  */
-export const isOld = (open: Session | undefined, last: Ended | undefined, save: SessionSave): boolean =>
-  open ? open.baseVersion !== save.baseVersion : last?.baseVersion === save.baseVersion;
+export const isOld = (
+  open: Session | undefined,
+  last: Ended | undefined,
+  awaiting: boolean,
+  save: SessionSave,
+): boolean => {
+  if (!open) return last?.baseVersion === save.baseVersion;
+  if (open.baseVersion !== save.baseVersion) return true;
+  if (!joinedSince(open, save.member) || isLeftBehind(open, save)) return true;
+  if (hasUnsavedChanges(open)) return false;
+  const edited = open.participants.some(({ view }) => !view);
+  return awaiting || (!edited && save.index < open.changes.length);
+};

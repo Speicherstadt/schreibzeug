@@ -1,10 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { AGENT_NOT_OPEN, type AgentCommand, type AgentJob, type AgentReply } from "@schreibzeug/files-api";
+import {
+  AGENT_JOB_TIMEOUT_MS,
+  AGENT_NOT_OPEN,
+  type AgentCommand,
+  type AgentReply,
+  type AgentRequest,
+} from "@schreibzeug/files-api";
 import { SOCKET_CLOSE } from "../collab/limits";
 import { failWith, ok, type Result } from "../result";
 
-/** Sends one job to one tab. */
-export type SendJob = (job: AgentJob) => void;
+/** Sends one job to one tab, or takes it back. */
+export type SendJob = (request: AgentRequest) => void;
 
 /** Closes a tab's socket. */
 export type CloseTab = (code: number, reason: string) => void;
@@ -20,18 +26,42 @@ type Tab = {
   session: string | undefined;
   since: number;
 };
-type Pending = { tabId: string; finish: (result: Result<string>) => void };
+type Pending = {
+  tabId: string;
+  finish: (result: Result<string>) => void;
+};
 
-/** How long a tab has for a job; the engine is quick, a person may still be asked to agree. */
-export const JOB_TIMEOUT_MS = 120_000;
+/** Wie lange ein Tab nach Ablauf noch hat, um einen schon begonnenen Auftrag fertig zu beantworten. */
+const GRACE_MS = 5_000;
+
+/** Was der Assistent hört, wenn offen ist, ob der Tab den Auftrag ausgeführt hat, und wie er es herausfindet. */
+const outcomeOpen = (why: string, check: string) =>
+  `${why} Ob er den Auftrag ausgeführt hat, ist offen. ${check} Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.`;
+
+// Die Werkzeuge read_… lesen die gespeicherte Datei; nur outline fragt den Tab und kommt dort nach dem Auftrag dran.
+const NOT_IN_TIME = outcomeOpen(
+  "Der Tab hat nicht rechtzeitig geantwortet.",
+  "Ruf zuerst outline auf, das wartet auf ihn, und sieh dann mit read_… nach; bis dahin zeigt das den alten Stand.",
+);
+
+// Diesen Tab erreicht auch outline nicht mehr. Sein begonnener Auftrag kann noch fertig werden.
+const DISCONNECTED = outcomeOpen(
+  "Der Tab mit dem Dokument ist nicht mehr verbunden.",
+  "Bitte die Person, das Dokument neu zu laden, sobald es gespeichert ist, und sieh dann mit outline und read_… nach.",
+);
 
 /**
- * Jobs for open editors (plan "MCP-Server", phase 4): every tab with a document open for editing
- * says so here, and a job for that user and file goes to the tab that joined last, the one the
- * person most likely looks at. The tab answers with a text or why it did not run. Nothing is kept
- * beyond the open tabs and the jobs underway.
+ * Aufträge für offene Editoren (Plan „MCP-Server“, Phase 4): Jeder Tab, der ein Dokument zum
+ * Bearbeiten offen hat, meldet sich hier. Ein Auftrag geht an den Tab dieser Person mit dieser Datei,
+ * der zuletzt dazukam; den sieht sie am ehesten. Er antwortet mit einem Text oder warum es nicht ging.
+ * Ist die Frist um, nimmt der Server den Auftrag zurück, damit ein spätes „Erlauben“ nicht ausführt,
+ * was für den Assistenten schon gescheitert ist. Behalten werden nur offene Tabs und laufende Aufträge.
  */
-export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, now = Date.now } = {}) => {
+export const createAgentHub = ({
+  timeoutMs = AGENT_JOB_TIMEOUT_MS,
+  graceMs = GRACE_MS,
+  now = Date.now,
+} = {}) => {
   const tabs = new Map<string, Tab>();
   const pending = new Map<string, Pending>();
 
@@ -45,7 +75,7 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, now = Date.now } = 
 
   const leave = (tabId: string) => {
     tabs.delete(tabId);
-    finishAll(tabId, "Der Tab mit dem Dokument wurde geschlossen, bevor der Auftrag fertig war.");
+    finishAll(tabId, DISCONNECTED);
   };
 
   /** Sends away the tabs `which` picks: they take no more jobs, and their sockets close. */
@@ -100,14 +130,19 @@ export const createAgentHub = ({ timeoutMs = JOB_TIMEOUT_MS, now = Date.now } = 
       const [tabId, tab] = chosen;
       const id = randomUUID();
       return new Promise((resolve) => {
-        const timer = setTimeout(() => {
+        const giveUp = () => {
           pending.delete(id);
-          resolve(failWith("conflict", { message: "Der Tab hat nicht rechtzeitig geantwortet." }));
-        }, timeoutMs);
+          resolve(failWith("conflict", { message: NOT_IN_TIME }));
+        };
+        const timers = [
+          // Nur der Tab weiß, ob er schon begonnen hat; antwortet er auch in der Nachfrist nicht, bleibt es offen.
+          setTimeout(() => tab.send({ type: "withdraw", id }), timeoutMs),
+          setTimeout(giveUp, timeoutMs + graceMs),
+        ];
         pending.set(id, {
           tabId,
           finish: (result) => {
-            clearTimeout(timer);
+            for (const timer of timers) clearTimeout(timer);
             resolve(result);
           },
         });
