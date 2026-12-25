@@ -1,4 +1,5 @@
 import type { EngineWindow } from "./engine-types";
+import { SLIDE_SHOW_ELEMENT } from "./slide-show";
 
 /** The editors of the engine: text documents, spreadsheets, presentations and PDFs. */
 export type EditorKind = "word" | "cell" | "slide" | "pdf";
@@ -40,9 +41,13 @@ const isEngineLoaded = (win: Window | null, kind: EditorKind): win is EngineWind
   return Boolean(candidate?.Asc?.[API_CONSTRUCTOR[kind]] && candidate.AscCommon);
 };
 
-type FocusableWindow = Pick<Window, "addEventListener"> & {
+type FocusableWindow = Pick<Window, "addEventListener" | "focus"> & {
   document: Pick<Document, "hasFocus" | "activeElement" | "body">;
 };
+
+/** Ob in die laufende Vorführung gedrückt wurde; `instanceof` griffe für Elemente im Frame nicht. */
+const isInSlideShow = ({ target }: Event) =>
+  Boolean((target as Partial<Element> | null)?.closest?.(`#${SLIDE_SHOW_ELEMENT}`));
 
 /**
  * Gives the engine keyboard focus when someone presses the mouse in its frame. The engine cancels
@@ -54,6 +59,8 @@ type FocusableWindow = Pick<Window, "addEventListener"> & {
  * A finger is left to the engine in its mobile mode (`leaveTouch`, paint-loop.ts mobileConfig): it
  * opens the keyboard itself after a tap, and a focus at pointerdown let Safari on iOS show the
  * keyboard and close it again at once.
+ * In einer Vorführung genügt das Fenster des Frames, damit die Tasten ankommen (slide-show.ts); das
+ * Eingabefeld öffnete auf dem Tablet die Bildschirmtastatur (#395).
  */
 export const keepFocusOnClick = (
   win: FocusableWindow,
@@ -62,6 +69,7 @@ export const keepFocusOnClick = (
 ): void => {
   const refocus = (event: PointerEvent) => {
     if (leaveTouch && event.pointerType === "touch") return;
+    if (isInSlideShow(event)) return win.focus();
     const { document } = win;
     // Nothing in the frame holds the keys; an element of the engine that does keeps them.
     if (!document.hasFocus() || document.activeElement === document.body) input().focus();

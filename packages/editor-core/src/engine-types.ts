@@ -16,6 +16,7 @@ import type { SlideShowApi } from "./slide-show";
 import type { SpellLanguages } from "./spelling";
 import type { EngineTableOfContentsPr, InsertApi, InsertConstants } from "./word-insert";
 import type { LaidOutDocument, ParagraphClass, RunClass, TableClass } from "./word-mobile-view";
+import type { PictureDocument } from "./word-picture";
 /**
  * The part of the sdkjs API that Schreibzeug uses, typed by hand. sdkjs has no type definitions; every
  * member here is traceable to Euro-Office/sdkjs (file named per member). Only this package touches
@@ -73,6 +74,8 @@ export type CommonEventArgs = {
   /** common/apiBase.js sync_StartAction / sync_EndAction: c_oAscAsyncActionType, c_oAscAsyncAction. */
   asc_onStartAction: [type: number, id: number];
   asc_onEndAction: [type: number, id: number];
+  /** common/apiBase.js setViewModeDisconnect: getrennt für immer, ab jetzt nur noch Ansicht. */
+  asc_onCoAuthoringDisconnect: [enableDownload: boolean];
 };
 
 /**
@@ -356,9 +359,10 @@ export interface WordEngineApi
    */
   WordControl: {
     m_oDrawingDocument: { ToRendererPart(noBase64: true, isPrint: boolean): Uint8Array };
-    /** word/Editor/Document.js `CDocument`, as far as a mail merge and the mobile view read it. */
+    /** word/Editor/Document.js `CDocument`, as far as a mail merge, the mobile view and pictures need it. */
     m_oLogicDocument: MailMergeDocument &
-      LaidOutDocument & {
+      LaidOutDocument &
+      PictureDocument & {
         /** Lays out the whole document now instead of on a timer (word/api.js asc_Print). */
         RecalculateAllAtOnce(isFromStart: boolean): void;
         IsTextSelectionUse(): boolean;

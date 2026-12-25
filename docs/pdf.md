@@ -84,7 +84,7 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    its chain.
 2. `signPdf` appends an invisible signature field (in an /Annots array of the first page's own,
    for the same reason as [below](#signatures-from-others)) and a signature dictionary
-   (`/Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached`, a /Contents of 16 KB of zeros, a
+   (`/Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached`, a /Contents of 16 KB of zeros, a
    /ByteRange of placeholders) to the file as an incremental update (ISO 32000-1 7.5.6,
    `src/update.ts`): the new and changed objects, a cross-reference section for just them in the
    kind of the section startxref points to (a table or a cross-reference stream,
@@ -93,8 +93,12 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
    over. New objects are numbered from the previous /Size on, never above it; an update that would
    go past 8,388,607 indirect objects (Annex C, Table C.1) is refused. The bytes before stay as they
    are. It then fills in the byte range around /Contents and a
-   detached PKCS#7 signature (RFC 2315, SHA-256, with content type, message digest and signing time
-   as signed attributes) over those bytes (12.8).
+   detached CMS signature over those bytes (12.8; `src/cms.ts`). It is a PAdES signature of level
+   B-B ([ETSI EN 319 142-1](https://www.etsi.org/deliver/etsi_en/319100_319199/31914201/01.02.01_60/en_31914201v010201p.pdf),
+   6.3): SHA-256 with RSA, content type, message digest and the hash of the certificate
+   (signing-certificate-v2, RFC 5035) as signed attributes, the claimed time in /M and not in the
+   signature. With a timestamp (`src/timestamp.ts`), as [the server](#server-signature) can add
+   one, it is level B-T.
 
     It refuses:
 
@@ -150,13 +154,15 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 
 `checkSignatures` reads every signature of a PDF: the digest of the byte ranges against the signed
 message digest, the RSA signature over the signed attributes with the certificate the
-signature carries, and whether the ranges reach the end of the file. It reads a /ByteRange
+signature names (if a signed attribute holds a certificate's SHA-256, it has to be that one), and
+whether the ranges reach the end of the file. It reads PAdES and the older
+`adbe.pkcs7.detached`; it does not check a timestamp. It reads a /ByteRange
 only the way signing programs write it (from the start of the file, ordered, within the file,
 a gap of at most 128 KB of hex, in the same object as the /ByteRange), checks at most 32
 signatures and calls a signature invalid if the gap is anything other than a hex string with only zeros after the
 DER signature: nothing unsigned can ride along. /Reason and /Location are read from the signed
 bytes of the signature dictionary, never from the gap; the signing time comes from the
-signed attributes. The view shows the result above the pages, with who signed, when and why;
+signed attributes, else from /M. The view shows the result above the pages, with who signed, when and why;
 a self-signed certificate is called that, and the chain of trust of other
 certificates is not checked. As soon as a signed PDF is changed, the view warns that
 saving breaks the signature: the engine rewrites the file. A PDF can be signed several times, one
@@ -171,9 +177,9 @@ signs or opens a PDF with a signature, not with the app.
 ## Signatures from others { #signatures-from-others }
 
 The owner of a PDF asks one or more people to sign it, each through a link of their own, without
-an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). Not yet: a record
-of who opened and signed when, the server's own signature after each signature, and the API for
-Kontext; they follow in further steps of the issue.
+an account ([issue #81](https://github.com/Speicherstadt/schreibzeug/issues/81)). After each
+signature the server [signs the PDF itself](#server-signature). Not yet: a record
+of who opened and signed when, and the API for Kontext; they follow in further steps of the issue.
 
 “Annotate → Request signatures …” in the PDF editor, offered on a server to the owner of the file
 only (`apps/web/src/editor/use-signature-requests.tsx` and the `signature-*` files beside it), lists the file's requests and starts a new one. Changes not yet saved
@@ -212,7 +218,8 @@ the link is to be selected by hand.
   1, 7 or 30 days. Before it is created, the server tries a signature in every field of the frozen
   PDF and refuses the request if one would not go in (a field off its page, an encrypted PDF, one
   whose certification permits no annotation, a page without area or whose /Rotate is no number; the
-  dialog refuses the last two already when it reads the pages).
+  dialog refuses the last two already when it reads the pages), or if the server could not
+  [sign it](#server-signature) now.
 - **The link** is a random 24-byte token per person, shown to the owner with the request to pass
   on. It opens only that person's part: the PDF as the request holds it, their own fields, their
   name and the requester's; the server says nothing about the other people, though the PDF
@@ -229,7 +236,8 @@ the link is to be selected by hand.
   tries for 50,000 requests of other keys, which is not worth it); beyond the limits the answer is
   `429` with `Retry-After`.
 - **Signing** puts the drawn strokes into every field of the person (below), as an incremental
-  update to the request's copy; the link then no longer holds. If two people sign at the same time,
+  update to the request's copy, and the [server's signature](#server-signature) over it; the link
+  then no longer holds. If two people sign at the same time,
   the second signature is put onto the first one's result (the copy moves on only from the state it
   was signed on). Declining ends the whole request: no other link holds. In a request in order
   (`ordered`), a person signs only once everyone before them has (otherwise `409`, checked again in
@@ -250,9 +258,9 @@ server sends the page, as every page, with `Referrer-Policy: same-origin`
 (`apps/server/src/security-headers.ts`), so the link
 reaches no other site as a referrer. The page
 says who asks to sign which PDF, under which name and until when, on which pages the person's fields
-are (a button per page shows it), and names the level (above) and that it does not meet a written
-form the law requires, which only a qualified electronic signature replaces
-([§ 126a BGB](https://www.gesetze-im-internet.de/bgb/__126a.html)). Beside it, on a phone below it with most of the screen, the PDF opens
+are (a button per page shows it), and names the level (above) and that it does not replace written
+form ([§ 126 BGB](https://www.gesetze-im-internet.de/bgb/__126.html)), which takes a qualified
+electronic signature ([§ 126a BGB](https://www.gesetze-im-internet.de/bgb/__126a.html)). Beside it, on a phone below it with most of the screen, the PDF opens
 in the engine, read-only and without an editing session, as the request holds it, with the
 signatures before. In a request in order, someone whose turn has not come reads to open the link
 again when the person who asked says it is their turn; until then “Sign …” stays off. Otherwise it works once the PDF is open and opens the signature dialog of the
@@ -300,6 +308,36 @@ so the bytes before stay as they are and every earlier digital signature stays v
   a PDF certified with DocMDP P 1 or 2, which permit no new annotation (Table 254), and what
   [signing](#digital-signatures) refuses (step 2), the check of the finished file included.
 
+### The server's signature { #server-signature }
+
+After each person's signature the server signs the PDF with a certificate of its own, as a further
+incremental update (`apps/server/src/signing/server-signature.ts`); the signatures before stay
+valid. Whoever changes signed bytes later makes the signature invalid. Something appended later, as
+a further incremental update, leaves it valid, but readers show that it no longer covers the whole
+file (`pdfsig`: “Not total document signed”; Schreibzeug: “The PDF was extended after signing”).
+The reason names whose signature it follows (“Nach der Unterschrift von Anna Berger”). It does not
+prove who the person was, and the certificate is the server's, not theirs.
+
+- **The certificate** is the PKCS#12 file the operator sets up, otherwise a self-signed one the
+  server makes on its first start and keeps in its data folder
+  ([Installation](installation.md#signing-certificate)). Readers show a self-signed one as an
+  unknown identity: the signature still reveals a change, but no one vouches for the name
+  “Schreibzeug”.
+- **A timestamp** (RFC 3161) goes in only with `SCHREIBZEUG_TSA_URL`. Without it, the time in the
+  signature is the server's own clock. The server checks what the service must have stamped, the
+  nonce, the service's signature (RSA with PKCS#1 v1.5, or ECDSA) and its certificate against the one it
+  names (2.2; compared only if it is named by its SHA-256); whether that can be trusted is up to whoever reads the PDF. If
+  several people sign at the same moment, a signature set again on the other's result asks for a
+  further stamp.
+- **If the server cannot sign**, because its certificate has expired or the timestamp service does
+  not answer within 10 seconds or not as it must, nothing is recorded: the person reads what to do, the
+  dialog keeps the drawing, and the link still holds for another try. A PDF without the signature,
+  or without the timestamp the operator asked for, never leaves as signed. A new request is
+  refused too while the certificate is not valid; the timestamp service is not asked then, because
+  some charge for each stamp. The reason is in the server's log, without the service's address.
+- **Requests that were open before the server signed** go on: the next signature covers everything
+  in the PDF so far. PDFs completed before stay as they are.
+
 ### Signing on this device { #signing-on-this-device }
 
 Someone who signs on the spot, say a customer signing a delivery note on the owner's tablet, needs
@@ -325,9 +363,8 @@ What the result shows and what it does not:
 - The server keeps the SHA-256 of the frozen PDF and of the signed one, and when each person
   signed. No view shows the checksums yet; the API gives the SHA-256 of each version of a file
   (`GET /files/:id/versions`), the signed file's among them. A reader learns nothing of them.
-- A reader recognizes a later change only through a digital signature. To get one, open the signed
-  PDF and sign it with “Annotate → Sign digitally…” and your own certificate ([above](#digital-signatures)).
-  The server does not sign with a certificate of its own yet (issue #81).
+- A reader recognizes a later change by the [server's signature](#server-signature): changed bytes
+  make it invalid, and something appended is shown as not covered.
 - The name of the person is the one the owner typed in. Signed on the owner's device, nothing tells
   the owner's hand from the person's: the PDF shows a drawing, not an identity. The level is the
   simple electronic signature named above, not a qualified one.
@@ -459,6 +496,8 @@ the end of the file and thousands of nonsensical /ByteRange entries, and signs t
 with a cross-reference table and one with a cross-reference stream, checked with `checkSignatures`
 and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certified
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
+`test/pades.test.ts` and `test/timestamp.test.ts` check the format against OpenSSL, which verifies
+it as CAdES and plays the timestamp service, and swap the certificate for another one with the same key;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
@@ -489,7 +528,10 @@ the blobs kept from collection, and how often a link and an address may ask
 (`test/throttle.test.ts` the window itself); `test/signing-races.test.ts` what may happen while a
 signature is being put into the PDF (the file goes into the trash, the request is cancelled or
 declined, the same link signs twice, the last two people sign at once) and migration 0006 over a
-database that already holds files;
+database that already holds files; `test/server-signature.test.ts` the server's signature after each
+person's, a changed byte, something appended, a request from before it, an expired certificate and a timestamp service
+that fails in every way; `test/signing-identity.test.ts` where the certificate comes from, its
+file mode, the backup and a start with a wrong password;
 `packages/pdf-sign/test/ink.test.ts` puts a drawn signature into fields (positions worked out by
 hand, on pages turned by 0°, 90°, 180° and 270°, with a crop box, one beyond the media box and one
 with its corners the other way round), checks that an earlier signature stays valid, that
