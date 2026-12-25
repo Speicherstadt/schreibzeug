@@ -199,7 +199,7 @@ const slideBinding: EditorBinding<
           presentation.Document_UpdateSelectionState();
         },
       ),
-      view: createViewCommands(api),
+      view: createViewCommands(api, win),
       search: createSearchCommands(
         api,
         () => new win.AscCommon.CSearchSettings(),

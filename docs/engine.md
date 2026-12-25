@@ -415,8 +415,19 @@ running source code that the AGPL requires (`src/editor/help-dialogs.tsx`).
 
 Cut, copy and paste from a menu go through the engine (`common/clipboard_base.js`
 `Button_Copy`, `Button_Cut`, `Button_Paste`), which uses the asynchronous Clipboard API; the frame allows
-this (`allow="clipboard-read; clipboard-write"`). If the browser refuses, the entry answers with `false`,
-and the app tells you which keys you can use, like web-apps.
+this (`allow="clipboard-read; clipboard-write"`). The frame gets the focus first (`src/view.ts`): after a
+click in a menu it is on the page, and a browser lets only the document with the focus write. No element in the
+frame has the focus then, which `useReturnFocus` counts as lost and gives it back when the menu closes.
+
+If the browser refuses, as with paste, the entry answers with `false`, and the app tells you which keys you can
+use, like web-apps. The engine itself drops a refused write and deletes what was cut all the same (`Copy_New`,
+`Button_Cut`). `src/cut-after-write.ts` therefore holds back its deletion (`asc_SelectionCut`) until the browser
+has the content. This covers the menu entries, not Ctrl+X.
+
+Firefox and Safari can write this way too, but reject the engine's question for the `clipboard-write` permission
+(`Check_Copy_New`), and the engine then falls back to `execCommand`. In Firefox that copied the whole cell instead of
+what is marked in the formula bar, in WebKit nothing at all. When the question is rejected and the browser
+has `ClipboardItem`, `src/view.ts` therefore sets `canUseNewCopy` while a menu entry runs. Ctrl+C keeps the engine's own way.
 
 ## Scrolling on a touch screen { #touch-scrolling }
 

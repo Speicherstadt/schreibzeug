@@ -33,6 +33,7 @@ import {
   type ShapeTool,
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
+import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { removePdfShortcuts } from "./shortcuts";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
@@ -310,7 +311,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         addInkSignature(win, api, strokes, color, textsOf(options)),
     },
     pages: createPageCommands(win, api),
-    view: createViewCommands(api),
+    view: createViewCommands(api, win),
     search: createPdfFindCommands(
       api,
       () => new win.AscCommon.CSearchSettings(),
@@ -338,6 +339,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     removePdfShortcuts(api, win.Asc);
     editFieldAfterTab(win, api);
     preloadTypingFonts(win, api);
+    keepPagesVisible(api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();
@@ -345,7 +347,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.zoomFitToWidth();
     skipBoundsWithoutPlace(api.getPDFDoc().GetController());
   },
-  resize: (api) => api.Resize(),
+  resize: resizePdf,
   markUnchanged: (api) => api.SetUnchangedDocument(),
   endInput: (api) => api.getPDFDoc().BlurActiveObject(),
   saveFile: savePdf,
