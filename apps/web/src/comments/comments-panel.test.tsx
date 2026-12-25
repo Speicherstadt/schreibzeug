@@ -201,6 +201,68 @@ describe("CommentsPanel", () => {
       expect(alertText()).not.toContain("Öffne ihn wieder");
     });
 
+    const answer = async (text: string, cell = "B4") => {
+      const reply = [...host.querySelectorAll("article")]
+        .find((card) => card.textContent?.includes(`Kommentar an ${cell}`))
+        ?.querySelector("textarea");
+      if (!reply) throw new Error("Kein Feld für eine Antwort.");
+      await type(reply, text);
+      await act(async () =>
+        reply.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true })),
+      );
+      expect(commands.reply).toHaveBeenLastCalledWith(cell, text);
+    };
+    const answered = (...texts: string[]): Comment => ({
+      ...commentOn("B4"),
+      replies: texts.map((text) => ({ authorId: "u2", author: "Ben", text, time: 0 })),
+    });
+
+    it("takes the message away once that comment is answered, and keeps the text", async () => {
+      const field = await refuse(commentOn("B4"));
+      await answer("Zweiter");
+      await show(answered("Zweiter"));
+      expect(alertText()).toBeUndefined();
+      expect(field.value).toBe("Zweiter");
+      // Die nächste Antwort ist noch unterwegs: Die Meldung kommt dafür nicht zurück.
+      await answer("Dritter");
+      expect(alertText()).toBeUndefined();
+    });
+
+    // Solange „Rückgängig“ auf das Relay wartet, wartet auch die Antwort (editor-core cell.ts); ist das Blatt
+    // inzwischen geschützt, verwirft die Engine sie still (sdkjs cell/model/CellComment.js changeComment).
+    it("keeps the message while the engine has not taken the answer", async () => {
+      await refuse(answered("Ja"));
+      await answer("Ja");
+      await show(answered("Ja"));
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
+      await show(answered("Ja", "Von jemand anderem"));
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
+    });
+
+    it("takes the message away though the engine gets the answer without the space around it", async () => {
+      await refuse(commentOn("B4"));
+      await answer("  Zeile 1\n\nZeile 2 \n");
+      await show(answered("Zeile 1\n\nZeile 2"));
+      expect(alertText()).toBeUndefined();
+    });
+
+    it("waits for the answer on that comment, also when another one is answered meanwhile", async () => {
+      await refuse(commentOn("B4"), commentOn("A2"));
+      await answer("Ja");
+      await answer("Nein", "A2");
+      await show(commentOn("B4"), commentOn("A2"));
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
+      await show(answered("Ja"), commentOn("A2"));
+      expect(alertText()).toBeUndefined();
+    });
+
+    it("shows in words how to reopen a resolved one", async () => {
+      await show(commentOn("B4", true));
+      expect(host.querySelector("article button[aria-label='Wieder öffnen']")?.textContent).toBe(
+        "Wieder öffnen",
+      );
+    });
+
     it("takes the message away when that comment is gone", async () => {
       await refuse(commentOn("B4"));
       await show();

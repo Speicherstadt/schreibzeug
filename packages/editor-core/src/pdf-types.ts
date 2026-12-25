@@ -11,6 +11,7 @@ import type {
   FindApi,
   ViewApi,
 } from "./engine-types";
+import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
 import type { PdfAnnotationInfo } from "./pdf-note-types";
@@ -327,8 +328,8 @@ export interface PdfWindow extends EngineWindow {
     historyitem_Pdf_Text_Annot_State: number;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
-  AscFonts: {
-    FontPickerByCharacter: { getFontsByString(text: string): void; getFontBySymbol(char: number): string };
+  AscFonts: FallbackFontWindow["AscFonts"] & {
+    FontPickerByCharacter: { getFontsByString(text: string): void };
   };
   AscPDF: PdfAnnotationClasses &
     PdfActionClasses & {

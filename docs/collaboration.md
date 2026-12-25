@@ -341,8 +341,7 @@ what is typed then:
 
 - **While it applies the others' changes**, until the fonts and images they need are loaded
   (`common/CollaborativeEditingBase.js` `Apply_Changes`; `common/text_input2.js` `onKeyDown`). That is a
-  few milliseconds, but the first time it loads four font files of 18 MB in total, and again whenever
-  someone picks a font not loaded yet.
+  few milliseconds, but longer whenever someone picks a font not loaded yet or types a character that needs one.
 - **While it loads a font for a character typed**, such as the first „ or € in a text document or the first
   日 in a presentation (`common/text_input2.js` `checkTextInput`). That happens to one person alone, too: every text
   document and presentation is edited in a session.

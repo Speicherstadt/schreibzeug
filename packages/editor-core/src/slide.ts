@@ -15,6 +15,7 @@ import { beforeOpening } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow, SlideEngineApi, SlideEventArgs, SlideWindow } from "./engine-types";
 import { textEvents } from "./events";
+import { skipFontsForMeasuring } from "./fallback-fonts";
 import { holdInput } from "./held-input";
 import { mobileConfig, smoothTouchScrolling } from "./paint-loop";
 import { createSearchCommands, type SearchCommands } from "./search";
@@ -119,7 +120,10 @@ const slideBinding: EditorBinding<
     api.SetFontRenderingMode(fontRenderingMode(win.devicePixelRatio));
     api.SetDrawingFreeze(true);
     api.SetThemesPath("../../../../sdkjs/slide/themes/");
-    return beforeOpening(api, () => mergeCommentChanges(win, api));
+    return beforeOpening(api, () => {
+      skipFontsForMeasuring(win);
+      mergeCommentChanges(win, api);
+    });
   },
   initialState: initialSlideState,
   reduce: reduceSlideState,
