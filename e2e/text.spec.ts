@@ -205,20 +205,45 @@ test.describe("text files", () => {
     await page.keyboard.press("Control+End");
     await page.keyboard.type(" und danach");
     const original = openFileId(page);
+    // Die Live-Region ist vor dem Text da, sonst bleibt ein Screenreader oft stumm.
+    const region = page.getByTestId("editor-notices");
+    await expect(region).toHaveAttribute("role", "status");
+    await expect(region).toBeEmpty();
     await answerCopy();
 
     await expect(page.getByTestId("editor-notice")).toHaveText(
-      "„Geteilt (Kopie).md“ ist angelegt, aber ohne das, was du danach getippt hast.",
+      "„Geteilt (Kopie).md“ ist angelegt. Deine letzten Änderungen fehlen darin und sind noch nicht gespeichert.",
     );
     expect(openFileId(page)).toBe(original);
     await expect(text(page)).toHaveText("AnfangVon hier und danach");
 
-    // Der Konflikt besteht weiter; die nächste Kopie enthält alles und öffnet sich wie immer.
+    // Der Konflikt besteht weiter, und der Dialog sagt noch, was der ersten Kopie fehlt; die nächste enthält
+    // alles und öffnet sich wie immer.
     await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(dialog.getByRole("status")).toContainText("Deine letzten Änderungen fehlen darin");
     await dialog.getByRole("button", { name: "Als Kopie speichern" }).click();
     await expect(page.getByLabel("Dateiname")).toHaveValue("Geteilt (Kopie 2)");
     expect(await stored(page, openFileId(page))).toBe("Anfang\nVon hier und danach");
     expect(await stored(page, original)).toBe("Von nebenan");
+  });
+
+  test("a copy that arrives while the question is open again says there what it lacks", async ({
+    page,
+  }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await text(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" und danach");
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("status")).toBeEmpty();
+    await answerCopy();
+    await expect(dialog.getByRole("status")).toHaveText(
+      "„Geteilt (Kopie).md“ ist angelegt. Deine letzten Änderungen fehlen darin und sind noch nicht gespeichert.",
+    );
+    await expect(dialog.getByRole("button", { name: "Als Kopie speichern" })).toBeEnabled();
   });
 
   test("the note about a copy with a long name stays within a phone's width", async ({ page }, testInfo) => {
