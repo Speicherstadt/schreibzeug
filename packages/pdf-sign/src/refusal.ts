@@ -21,6 +21,8 @@ export type RefusalCode =
   | "placeholder_damaged"
   | "too_large_for_placeholder"
   | "signature_does_not_fit"
+  // Der Zeitstempel (RFC 3161)
+  | "no_timestamp"
   // Seiten und Felder einer gezeichneten Unterschrift
   | "no_media_box"
   | "empty_media_box"
@@ -34,7 +36,7 @@ export type RefusalCode =
   | "ink_too_many_points"
   | "ink_invalid_points";
 
-/** Was abgelehnt wurde; `detail` ist, was eine Bibliothek dazu sagte (certificate_unreadable). */
+/** Was abgelehnt wurde; `detail` ist, was eine Bibliothek dazu sagte (certificate_unreadable), oder der Grund fürs Protokoll (no_timestamp). */
 type Refused = { error: string; code: RefusalCode; detail?: string };
 
 /** Erwartete Fehler sind Werte: ein falsches Passwort, eine Datei ohne Schlüssel, ein zu großes PDF. */

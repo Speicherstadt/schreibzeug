@@ -69,7 +69,7 @@ const isHostPageFocused = () => window.parent !== window && !document.hasFocus()
 export const isBehindDialog = () => document.querySelector("dialog:modal") !== null;
 
 /** Der Finger ist der Hauptzeiger: Der Fokus im Dokument öffnete dort die Bildschirmtastatur. */
-const isTouchScreen = () => window.matchMedia("(pointer: coarse)").matches;
+export const isTouchScreen = () => window.matchMedia("(pointer: coarse)").matches;
 
 /**
  * Ein Knopf, den die Maus angeklickt hat und nicht die Tastatur; in einem Dialog bleibt er der Ort.

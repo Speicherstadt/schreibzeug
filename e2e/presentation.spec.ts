@@ -18,6 +18,7 @@ import {
 } from "./app";
 import { partXml } from "./docx";
 import { solidPng } from "./png";
+import { shownSlide } from "./slide-show";
 
 const vortrag = join(import.meta.dirname, "../test-files/vortrag.pptx");
 
@@ -221,21 +222,6 @@ test("puts an image on the slide and keeps it in the .pptx", async ({ page }, te
   expect(await storedMedia(page, fileId)).toContainEqual(logo);
   expect(await slideXml(page, fileId, 1)).toContain("<p:pic>");
 });
-
-/** The slide the engine's show is on (slide/Drawing/Transitions.js CDemonstrationManager); tests only. */
-const shownSlide = async (page: Page): Promise<number | null> => {
-  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
-  if (!frame) throw new Error("No engine frame.");
-  return frame.evaluate(() => {
-    const engine = (
-      window as unknown as {
-        editor?: { WordControl: { DemonstrationManager: { Mode: boolean; SlideNum: number } } };
-      }
-    ).editor;
-    const show = engine?.WordControl.DemonstrationManager;
-    return show?.Mode ? show.SlideNum : null;
-  });
-};
 
 test("presents the slides full screen and steps through them with the keys", async ({ page }, testInfo) => {
   const errors = collectErrors(page);
