@@ -244,12 +244,21 @@ export async function askNow<T, K extends QueryKey>(
 export const refreshFiles = (queryClient: QueryClient) =>
   queryClient.invalidateQueries({ queryKey: fileKeys.all });
 
-/** A write that refreshes every file list when it has gone through. */
-export const useFileMutation = <A extends unknown[], T = FileNode>(run: (...args: A) => Promise<T>) => {
+/**
+ * A write that refreshes every file list when it has gone through. It counts as under way until the lists are
+ * new, so no button of a row that is about to go works twice; `waitForLists: false` where a dialog closes with the answer.
+ */
+export const useFileMutation = <A extends unknown[], T = FileNode>(
+  run: (...args: A) => Promise<T>,
+  { waitForLists = true }: { waitForLists?: boolean } = {},
+) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (args: A) => run(...args),
-    onSuccess: () => refreshFiles(queryClient),
+    onSuccess: () => {
+      const refreshed = refreshFiles(queryClient);
+      return waitForLists ? refreshed : undefined;
+    },
     // Nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Listen (7 s).
     onError: () => {
       void refreshFiles(queryClient);

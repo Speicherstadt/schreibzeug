@@ -10,6 +10,7 @@ import { m } from "../paraglide/messages";
 import { Button, buttonClass } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { StaleList } from "../ui/stale-list";
+import { useShown } from "../ui/use-shown";
 import { authorLabel, versionParamOf } from "./version-view";
 
 export type VersionsDialogProps = {
@@ -38,6 +39,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
   const { queries, commands } = useFiles();
   const versions = useQuery(queries.versions(file.id));
   const shown = useShownVersion(file.id);
+  const stillShown = useShown();
   const restore = useFileMutation((number: number) => commands.restoreVersion(file.id, number));
   const client = useQueryClient();
   const keep = useMutation({
@@ -110,7 +112,7 @@ const VersionList = ({ file, onClose, onRestored }: Omit<VersionsDialogProps, "o
                     restore.mutateAsync([version.number]).then(
                       (restored) => {
                         onRestored?.(restored);
-                        onClose();
+                        if (stillShown.current) onClose();
                       },
                       // Steht als `restore.error` unter der Liste.
                       () => {},
