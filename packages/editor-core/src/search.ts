@@ -19,7 +19,7 @@ export type SearchCommands = FindCommands & {
   replaceAll: (query: SearchQuery, replacement: string) => void;
 };
 
-const settingsMaker =
+export const settingsMaker =
   (newSettings: () => SearchSettings) =>
   ({ text, matchCase, wholeWords }: SearchQuery): SearchSettings => {
     const settings = newSettings();

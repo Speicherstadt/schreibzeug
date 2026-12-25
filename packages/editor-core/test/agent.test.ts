@@ -23,8 +23,9 @@ const searching = ({
   replaced?: number;
   calls?: string[];
 }) => ({
-  find: (query: { text: string }) => {
-    calls.push(`find ${query.text}`);
+  find: () => matches,
+  count: (query: { text: string }) => {
+    calls.push(`count ${query.text}`);
     return matches;
   },
   replace: () => false,
@@ -33,6 +34,7 @@ const searching = ({
     calls.push(`replaceAll ${replacement}`);
     return replaced;
   },
+  isWaiting: () => false,
   end: () => calls.push("end"),
 });
 
@@ -60,7 +62,7 @@ describe("jobs for the open editor", () => {
       ok: true,
       text: "2-mal ersetzt.",
     });
-    expect(calls).toEqual(["find Alt", "replaceAll Neu", "end"]);
+    expect(calls).toEqual(["count Alt", "replaceAll Neu", "end"]);
     expect(builder.scripts).toEqual([]);
     expect(
       (await runAgentCommand({ runBuilder: builder.run, search: search(0) }, "word", command)).text,
@@ -223,10 +225,10 @@ describe("jobs for the open editor", () => {
     expect(await replace(written, "x", 1)).toMatchObject({ ok: true });
     expect(await replace("x", written, 1)).toMatchObject({ ok: true });
     expect(calls).toEqual([
-      `find ${forEngine}`,
+      `count ${forEngine}`,
       "replaceAll x",
       "end",
-      "find x",
+      "count x",
       `replaceAll ${forEngine}`,
       "end",
     ]);
