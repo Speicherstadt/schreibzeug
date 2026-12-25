@@ -46,6 +46,23 @@ describe("a question for very many locks", () => {
     300_000,
   );
 
+  it.each([
+    ["granted", range("b0", 2 * MANY)],
+    ["refused", range("b0", 0)],
+  ])("is not told to everyone again with every other question, %s", (_name, block) => {
+    const held = send(both(1), "a", { type: "getLock", block: many((index) => range(`a${index}`, index)) });
+    const { out } = send(held.session, "b", { type: "getLock", block: [block] });
+    expect(JSON.stringify(out).length).toBeLessThan(2_000);
+  });
+
+  it("is not told to everyone again when someone comes back with one of their own", () => {
+    const held = send(both(0), "a", { type: "getLock", block: many((index) => `a${index}`) });
+    const left = receive(held.session, "b", { type: "close" }, NOW).session;
+    const { out } = send(left, "b2", { ...auth("ben", 0), sessionId: "b", block: ["b0"] });
+    const news = out.filter(({ to, message }) => to === "others" && message.type === "getLock");
+    expect(news.map(({ message }) => Object.keys(message.locks as object).slice(0, 2))).toEqual([["b0"]]);
+  });
+
   it("is granted in a text, which compares nothing", () => {
     const held = send(both(0), "a", { type: "getLock", block: many((index) => `a${index}`) });
     const asked = send(held.session, "b", { type: "getLock", block: many((index) => `b${index}`) });
