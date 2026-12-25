@@ -19,6 +19,7 @@ import { readCellFormat } from "./cell-format";
 import { createLockCells, type LockCells } from "./cell-lock";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
 import { createRuleCommands, type RuleCommands } from "./cell-rules";
+import { openCell } from "./cell-saving";
 import { initialSheetState, reduceSheetState, type SheetEvent, type SheetState } from "./cell-state";
 import { keepBarCursor, keepWholeCharacters } from "./cell-text";
 import {
@@ -49,6 +50,7 @@ import { uniqueSorted } from "./events";
 import { skipFontsForMeasuring } from "./fallback-fonts";
 import { afterHeldInput, hasHeldInput } from "./held-commands";
 import { holdInput } from "./held-input";
+import { isCellOpen } from "./open-cell";
 import { mobileConfig } from "./paint-loop";
 import type { SearchCommands } from "./search";
 import { restCellShortcuts } from "./shortcuts";
@@ -80,6 +82,8 @@ export type SheetEditor = OpenedDocument<SheetState> & {
   /** A click on a column's filter button: show its values (cell-data.ts). */
   onFilter: (listener: (request: FilterRequest) => void) => () => void;
   lockCells: LockCells;
+  /** Ob eine Kopie jetzt nur weniger hätte als die neueste Version: Das Autosave wartet dann. */
+  copyLacks: () => boolean;
 };
 
 /** German regional format: decimal comma, "." between thousands, ";" between function arguments. */
@@ -196,6 +200,7 @@ const cellBinding: EditorBinding<
     | "onContextMenu"
     | "onFilter"
     | "lockCells"
+    | "copyLacks"
   >
 > = {
   format: EDITOR_FORMAT.cell,
@@ -298,6 +303,9 @@ const cellBinding: EditorBinding<
         dispatch({ type: "searchCurrent", current: -1, total: 0 }),
       ),
       lockCells: createLockCells(api),
+      // Die Änderungen der anderen übernimmt die Engine erst nach der offenen Zelle; ist das Eigene schon
+      // gespeichert, brächte dieselbe Kopie noch einmal nichts (core-state.ts `modified`).
+      copyLacks: () => isCellOpen(api) && api._haveOtherChanges() && !store.get().document.modified,
       onContextMenu: contextMenu.add,
       onFilter: filter.add,
       charts: createChartCommands(api, win.Asc),
@@ -365,8 +373,7 @@ const cellBinding: EditorBinding<
   endInput: (api) => api.asc_closeCellEditor(),
   printCommands: cellPrintCommands,
   sheetText,
-  // Senden schlösse die Zelle (cell/api.js _prepareSave); das Autosave der Engine lässt es dann auch.
-  readyToSend: (api) => !api.asc_getCellEditMode(),
+  openInput: openCell,
 };
 
 /** Opens an .xlsx in the spreadsheet engine of a frame mounted with kind "cell" (see document.ts). */

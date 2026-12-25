@@ -568,6 +568,8 @@
   "use_digital_signing_signed_changed": "The signed PDF has been changed since it was opened; only the unchanged state can be signed. Open the signed version again.",
   "use_digital_signing_save_failed": "The signed PDF could not be saved: {error}",
   "pdf_view_not_pdf": "“{name}” is not a PDF file.",
+  "pdf_view_append_waits": "“{name}” will be appended as soon as possible. Keep the file open until then.",
+  "pdf_view_append_ended": "“{name}” was not appended. Reload the page and append the file again.",
   "pdf_view_pages_saved": "{pages} saved as “{name}”.",
   "pdf_view_pages_failed": "{pages} could not be saved: {error}",
   "pdf_view_position": "Page {page} of {pages}",
