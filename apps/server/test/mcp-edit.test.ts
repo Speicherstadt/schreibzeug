@@ -180,7 +180,7 @@ describe("editing in the open tab over MCP", () => {
     const { isError, text } = await call(client, "replace_text", { id: file.id, search: "a", replace: "b" });
     expect(isError).toBe(true);
     expect(text).toBe(
-      "Der Tab mit dem Dokument ist nicht mehr verbunden. Ob er den Auftrag ausgeführt hat, ist offen. Meist verbindet er sich in höchstens einer halben Minute von selbst wieder: Ruf dann outline auf, das wartet auf ihn. Ist das Dokument in keinem Tab mehr offen, sieh mit read_… nach. Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.",
+      "Der Tab mit dem Dokument ist nicht mehr verbunden. Ob er den Auftrag ausgeführt hat, ist offen. Meist verbindet er sich in höchstens einer halben Minute von selbst wieder. Ruf so lange outline auf, auch wenn es sagt, dass das Dokument nicht offen ist: Ist der Tab zurück, wartet es auf den Auftrag. Erst wenn er danach fehlt, sieh mit read_… nach; vorher zeigt das den alten Stand. Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.",
     );
   });
 

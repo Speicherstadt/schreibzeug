@@ -36,9 +36,7 @@ const refused = (text: string): AgentOutcome => ({ ok: false, text });
 const refusedAfter = (ms: number, text: string): Promise<AgentOutcome> =>
   new Promise((resolve) => setTimeout(() => resolve(refused(text)), ms));
 
-/** Ab dieser Dauer eines Auftrags kann inzwischen eine Rücknahme gekommen sein, die der Tab noch nicht gelesen hat. */
-const LONG_MS = 1_000;
-/** Bis sie gelesen ist; gemessen sind in Chromium bis zu 3 ms. */
+/** Bis der Tab gelesen hat, was während eines Auftrags kam; gemessen sind in Chromium bis zu 3 ms. */
 const READING_MS = 50;
 
 type AgentJobs = {
@@ -62,7 +60,6 @@ const answerInTime = async (
 ): Promise<void> => {
   // Zuerst die Uhr, dann der Auftrag: Der Client wartet auch, während ein Skript am Stück rechnet und hier
   // alles stillsteht. Ist es danach gleich fertig, zählt trotzdem sein Ergebnis.
-  const began = Date.now();
   const overdue = refusedAfter(AGENT_JOB_TIMEOUT_MS, stillRunning(command.type));
   // Ein großes PDF braucht auch ohne Fehler länger, da gilt nur die Frist des Servers.
   const late = command.type === "exportPdf" ? overdue : refusedAfter(ANSWER_MS, stillRunning(command.type));
@@ -72,7 +69,7 @@ const answerInTime = async (
   // währenddessen kommt. Antwortet sie nie, geht es nach der Frist weiter.
   await Promise.race([done, overdue]);
   // Rechnet ein Skript am Stück, liest der Tab nichts, und der nächste begänne, obwohl er abgesagt ist.
-  if (Date.now() - began >= LONG_MS) await new Promise((resolve) => setTimeout(resolve, READING_MS));
+  await new Promise((resolve) => setTimeout(resolve, READING_MS));
 };
 
 /**

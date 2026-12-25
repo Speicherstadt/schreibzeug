@@ -48,7 +48,7 @@ const NOT_IN_TIME = outcomeOpen(
 // ist geschlossen oder darf nicht mehr; dann sagt outline, dass das Dokument nicht offen ist.
 const DISCONNECTED = outcomeOpen(
   "Der Tab mit dem Dokument ist nicht mehr verbunden.",
-  "Meist verbindet er sich in höchstens einer halben Minute von selbst wieder: Ruf dann outline auf, das wartet auf ihn. Ist das Dokument in keinem Tab mehr offen, sieh mit read_… nach.",
+  "Meist verbindet er sich in höchstens einer halben Minute von selbst wieder. Ruf so lange outline auf, auch wenn es sagt, dass das Dokument nicht offen ist: Ist der Tab zurück, wartet es auf den Auftrag. Erst wenn er danach fehlt, sieh mit read_… nach; vorher zeigt das den alten Stand.",
 );
 
 const CANCELLED = "Der Auftrag wurde abgesagt, bevor er beim Tab ankam; nichts geändert.";

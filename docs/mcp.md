@@ -190,8 +190,9 @@ is busy, or someone else has the place locked. If the tab loses
 its connection before it answers, or has begun a job and does not finish it in time, the error says that
 the outcome is open and how to find out: `outline` waits for a job that is still running, while the
 `read_…` tools read the stored file and show the old state until then. A tab that lost its connection goes
-on with the job and is usually back within half a minute, so `outline` finds it again; if the document is no
-longer open in any tab, the `read_…` tools show what is stored.
+on with the job and is usually back within half a minute. Until then `outline` says that the document is not
+open, and the assistant is to keep trying: once the tab is back, `outline` waits for the job. Only if it stays
+away do the `read_…` tools tell; before that they show the old state.
 
 ```
 MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent hub (src/agent/hub.ts)
@@ -242,9 +243,8 @@ MCP client ─▶ /mcp edit tool ─▶ POST /api/files/:id/agent ─▶ agent h
   outline that takes that long may simply be tried again, and a PDF gets the hub's two minutes. The next job,
   an outline too, waits until the long one is done, at most two minutes; the bar shows a job for as long.
   While a script computes in one go the tab stands still and cannot answer. Afterwards it says what the
-  script did or, if the 50 seconds are over and the save is not done, that the result is open. After a job
-  that took a second or longer the tab first reads what came meanwhile, so a job taken back in that time
-  does not begin.
+  script did or, if the 50 seconds are over and the save is not done, that the result is open. After each
+  job the tab first reads what came meanwhile (50 ms), so a job taken back in that time does not begin.
 - **The engine** (`packages/editor-core src/agent.ts`): jobs are scripts against the
   engine's builder API (`Api.GetDocument()`, `Api.GetSheet()`, `Api.GetPresentation()`),
   run through its plugin command (`common/apiBase.js callCommand` → `common/plugins.js

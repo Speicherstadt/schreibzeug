@@ -259,7 +259,7 @@ test("after a tab lost its connection during a job, the outline waits for it and
   await allow(page);
   await saving.promise;
   await links.at(-1)?.close();
-  expect((await inserting).text).toContain("Ruf dann outline auf");
+  expect((await inserting).text).toContain("Ruf so lange outline auf");
   await expect.poll(() => links.length).toBe(2);
   // Die erste Gliederung, die wieder ankommt, wartet, bis auch das Speichern fertig ist.
   await expect.poll(async () => (await call("outline", {})).isError, { timeout: 20_000 }).toBe(false);

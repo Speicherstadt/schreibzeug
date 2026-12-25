@@ -154,6 +154,7 @@ it("keeps a consent when an allowed job is taken back before its turn", async ()
   await receive({ type: "withdraw", id: "Eins" });
   await act(async () => resolve());
   await send("Zwei");
+  await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
   expect(isAsking()).toBe(false);
   expect(done).toEqual(["Zwei"]);
 });
@@ -189,7 +190,7 @@ it("does not begin a job whose withdrawal came while the one before it computed"
   await allow();
   const { promise, resolve } = Promise.withResolvers<void>();
   running = promise;
-  computing = 5_000;
+  computing = 500;
   await send("Gliederung", { type: "outline" });
   await send("Eins");
   await act(async () => resolve());
