@@ -115,13 +115,13 @@ export type { MissingImage } from "./pasted-images";
 export {
   DEFAULT_TOOL_COLORS,
   openPdfDocument,
-  type PageCommands,
   type PdfColor,
   type PdfCommands,
   type PdfEditor,
   type SignatureCommands,
   type Stroke,
 } from "./pdf";
+export type { PageCommands } from "./pdf-pages";
 export {
   initialPdfState,
   isMarkerTool,

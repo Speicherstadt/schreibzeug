@@ -13,11 +13,18 @@ import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
-import { leaveThumbnails, leaveThumbnailsWithTab, openPdfContextMenu } from "./pdf-context-menu";
+import {
+  leaveField,
+  leaveFieldWithThumbnails,
+  leaveThumbnails,
+  leaveThumbnailsWithTab,
+  openPdfContextMenu,
+} from "./pdf-context-menu";
 import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { reportOpenNotes } from "./pdf-notes";
+import { createPageCommands, type PageCommands } from "./pdf-pages";
 import { followClicks } from "./pdf-paint";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
@@ -61,27 +68,6 @@ export const DEFAULT_TOOL_COLORS: Record<MarkerTool | ShapeTool | "draw", PdfCol
 
 /** Pen widths in millimetres, as asc_CStroke takes them (web-apps pdfeditor Toolbar.js currentSize). */
 const PEN_WIDTH = { draw: 0.5, shape: 0.75 };
-
-export type PageCommands = {
-  /** The pages selected in the thumbnails, or the page in view when none is, from 0. */
-  selected: () => number[];
-  /** Turns the selected pages clockwise by 90 degrees, or the other way. */
-  rotate: (direction?: "right" | "left") => void;
-  /** Removes the selected pages; false when that would leave no page or the engine refuses. */
-  remove: () => boolean;
-  /** A blank page before or after the page in view. */
-  addBlank: (where: "before" | "after") => void;
-  /** Puts the pages of another PDF after the page in view, or at the end. */
-  append: (pdf: Uint8Array, where: "after" | "end") => void;
-  /** The selected pages as a PDF of their own, with what was changed on them. */
-  extract: () => Uint8Array;
-  /**
-   * The page, from 0, drawn at this resolution without its rotation, as the file has it (no
-   * annotations); null for a page that is not in the file yet, as a blank one added.
-   */
-  render: (page: number, dpi: number) => HTMLCanvasElement | null;
-  goTo: (page: number) => void;
-};
 
 export type PdfCommands = {
   /** Switches the tool a click on the page uses; markers and pens take a colour. */
@@ -184,58 +170,6 @@ export const createPdfCommands = (
 });
 
 /**
- * Pages: turned, added, removed (pdf/api.js), and moved between files the way pages are copied and
- * pasted in web-apps' thumbnails (pdf/src/document.js GetPagesBinary and, in InsertContent,
- * MergePagesBinary).
- */
-/**
- * drawingfile.wasm draws the page into pixels (pdf/src/file.js `CFile.getPage`: `getPagePixmap`,
- * white behind it). Page sizes are in pixels at the page's Dpi (viewer.js reads them so).
- */
-const renderPage = (file: PdfFile, page: number, dpi: number): HTMLCanvasElement | null => {
-  const info = file.pages[page];
-  if (!info) return null;
-  const scale = dpi / info.Dpi;
-  return file.getPage(page, Math.round(info.W * scale), Math.round(info.H * scale), true, 0xffffff);
-};
-
-export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageCommands => {
-  const selected = () => {
-    const pages = api.getSelectedPages();
-    return pages.length > 0 ? [...pages].sort((a, b) => a - b) : [api.getCurrentPage()];
-  };
-  return {
-    selected,
-    rotate: (direction = "right") => api.asc_RotatePage(direction === "right" ? 90 : -90, selected()),
-    remove: () => {
-      const pages = selected();
-      if (pages.length >= api.getCountPages() || !api.asc_CanRemovePages(pages)) return false;
-      api.asc_RemovePage(pages);
-      return true;
-    },
-    addBlank: (where) => api.asc_AddPage(api.getCurrentPage() + (where === "after" ? 1 : 0)),
-    append: (pdf, where) => {
-      const doc = api.getPDFDoc();
-      const position = where === "end" ? api.getCountPages() : api.getCurrentPage() + 1;
-      try {
-        doc.DoAction(
-          () => doc.MergePagesBinary(position, pdf),
-          win.AscDFH.historydescription_Pdf_AddPage,
-          doc,
-        );
-      } finally {
-        // Zur Sicherheit: Bliebe das nach einem Fehler stehen, meldete die Engine keine neuen Kommentare
-        // mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
-        doc.Viewer.IsOpenAnnotsInProgress = false;
-      }
-    },
-    extract: () => api.getPDFDoc().GetPagesBinary(selected(), false),
-    render: (page, dpi) => renderPage(api.getPDFDoc().Viewer.file, page, dpi),
-    goTo: (page) => api.goToPage(page),
-  };
-};
-
-/**
  * Saves the PDF: the editor's changes since it was opened (pdf/src/viewer.js Save, relative to the
  * file it opened), written by x2t into that same file. Without changes the file stays as it is.
  */
@@ -322,20 +256,30 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         () => canWriteWhereTapped(win, api, store.get().tool),
         onContextMenu,
       );
+    const search = createPdfFindCommands(
+      api,
+      () => new win.AscCommon.CSearchSettings(),
+      () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),
+      () => store.get().search.current >= 0,
+    );
     return {
       commands: createPdfCommands(win, api, store.get, dispatch),
       signature: {
-        insert: (strokes, color = DEFAULT_TOOL_COLORS.draw) =>
-          addInkSignature(win, api, strokes, color, textsOf(options)),
+        insert: (strokes, color = DEFAULT_TOOL_COLORS.draw) => {
+          leaveField(api);
+          leaveThumbnails(api);
+          addInkSignature(win, api, strokes, color, textsOf(options));
+        },
       },
       pages: createPageCommands(win, api),
       view: createViewCommands(api, win),
-      search: createPdfFindCommands(
-        api,
-        () => new win.AscCommon.CSearchSettings(),
-        () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),
-        () => store.get().search.current >= 0,
-      ),
+      search: {
+        ...search,
+        end: () => {
+          search.end();
+          leaveThumbnails(api);
+        },
+      },
       typing: () => isTyping(win, api),
       comments: createCommentCommands(
         pdfCommentApi(api, commentsOfDocument(win, api)),
@@ -356,6 +300,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     removePdfShortcuts(api, win.Asc);
     onContextMenuKey(win, () => openPdfContextMenu(win, api));
     leaveThumbnailsWithTab(win, api);
+    leaveFieldWithThumbnails(win, api);
     preloadTypingFonts(win, api);
     takeInputOutOfCanvas(api.getFocusElement());
     followClicks(api.getPDFDoc());

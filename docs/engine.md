@@ -453,6 +453,12 @@ The PDF engine remembers a click on a thumbnail (`thumbnails.isInFocus`) until t
 then removes the selected page. A new text box, Tab into a form field and a jump from the comments don't clear
 that by themselves, so `leaveThumbnails` does.
 
+A click on a thumbnail also leaves an open form field or text box and takes over what is in it (`leaveField`);
+otherwise typing would still go there. Commands for whole pages and the signature do the same first: while a
+field is open, the engine records every step in the field's own history (`pdf/src/document.js`
+`SetLocalHistory`), so undo could not take the step back, and it would not reach the others.
+`e2e/pdf-thumbnails.spec.ts` checks it.
+
 “Help” contains the editor's keyboard shortcuts, the switch for the engine's screen reader support
 ([Accessibility](accessibility.md)) and “About Schreibzeug” with the license and the link to the
 running source code that the AGPL requires (`src/editor/help-dialogs.tsx`).

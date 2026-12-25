@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { leaveThumbnailsWithTab, openPdfContextMenu } from "../src/pdf-context-menu";
+import {
+  leaveFieldWithThumbnails,
+  leaveThumbnailsWithTab,
+  openPdfContextMenu,
+} from "../src/pdf-context-menu";
 
 const COMMON = 0;
 const THUMBNAILS = 1;
@@ -79,6 +83,23 @@ describe("openPdfContextMenu", () => {
       getDrawingPage: (page: number) => ({ pageRect: { x: 40, y: page * 200 } }),
     };
     expect(menuIn({ thumbnails })).toEqual([{ Type: THUMBNAILS, X_abs: 20 - 180 + 20, Y_abs: 150 + 20 }]);
+  });
+});
+
+describe("leaveFieldWithThumbnails", () => {
+  it("takes over the open field with a press on a thumbnail, and with no other", () => {
+    const left: string[] = [];
+    const pressOn = (id: string) => {
+      const win = {
+        addEventListener: (type: string, listener: (event: { target: object }) => void) => {
+          if (type === "pointerdown") listener({ target: { id } });
+        },
+      };
+      const api = { getPDFDoc: () => ({ BlurActiveObject: () => left.push(id) }) };
+      leaveFieldWithThumbnails(win as never, api as never);
+    };
+    for (const id of ["id_viewer", "id_viewer_th", "id_vertical_scroll_th"]) pressOn(id);
+    expect(left).toEqual(["id_viewer_th"]);
   });
 });
 

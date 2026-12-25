@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OpenOptions } from "../src/document";
-import {
-  createPageCommands,
-  createPdfCommands,
-  preloadTypingFonts,
-  rgbOf,
-  savePdf,
-  TYPED_CHARACTERS,
-} from "../src/pdf";
+import { createPdfCommands, preloadTypingFonts, rgbOf, savePdf, TYPED_CHARACTERS } from "../src/pdf";
+import { createPageCommands } from "../src/pdf-pages";
 import {
   initialPdfState,
   type PdfEvent,
@@ -176,6 +170,7 @@ describe("page commands", () => {
   it("acts on the selected pages, or on the page in view when none is selected", () => {
     const selection: number[] = [2, 0];
     const { api, calls } = fakeApi({
+      getPDFDoc: () => ({ BlurActiveObject: () => calls.push(["leave the field"]) }),
       getSelectedPages: () => selection,
       getCurrentPage: 4,
       getCountPages: 5,
@@ -187,12 +182,16 @@ describe("page commands", () => {
     expect(pages.remove()).toBe(true);
     selection.length = 0;
     pages.rotate();
-    expect(calls.filter(([name]) => name !== "getSelectedPages" && name !== "getCurrentPage")).toEqual([
+    // Was in einem offenen Feld steht, kommt vorher in den Verlauf des Dokuments (#470).
+    const asked = ["getPDFDoc", "getSelectedPages", "getCurrentPage", "getCountPages", "asc_CanRemovePages"];
+    expect(calls.filter(([name]) => !asked.includes(name as string))).toEqual([
+      ["leave the field"],
       ["asc_RotatePage", 90, [0, 2]],
+      ["leave the field"],
       ["asc_RotatePage", -90, [0, 2]],
-      ["getCountPages"],
-      ["asc_CanRemovePages", [0, 2]],
+      ["leave the field"],
       ["asc_RemovePage", [0, 2]],
+      ["leave the field"],
       ["asc_RotatePage", 90, [4]],
     ]);
   });
@@ -206,13 +205,18 @@ describe("page commands", () => {
   });
 
   it("puts a blank page before or after the page in view", () => {
-    const { api, calls } = fakeApi({ getCurrentPage: 1 });
+    const { api, calls } = fakeApi({
+      getPDFDoc: () => ({ BlurActiveObject: () => calls.push(["leave the field"]) }),
+      getCurrentPage: 1,
+    });
     const pages = createPageCommands(fakeWindow(), api);
     pages.addBlank("before");
     pages.addBlank("after");
     pages.goTo(0);
-    expect(calls.filter(([name]) => name !== "getCurrentPage")).toEqual([
+    expect(calls.filter(([name]) => name !== "getCurrentPage" && name !== "getPDFDoc")).toEqual([
+      ["leave the field"],
       ["asc_AddPage", 1],
+      ["leave the field"],
       ["asc_AddPage", 2],
       ["goToPage", 0],
     ]);
@@ -269,6 +273,7 @@ describe("pages between files", () => {
   it("puts another PDF's pages after the page in view or at the end, as one step", () => {
     const actions: unknown[][] = [];
     const doc = {
+      BlurActiveObject: () => actions.push(["leave the field"]),
       DoAction: (action: () => void, description: number) => {
         actions.push(["DoAction", description]);
         action();
@@ -283,8 +288,10 @@ describe("pages between files", () => {
     pages.append(other, "after");
     pages.append(other, "end");
     expect(actions).toEqual([
+      ["leave the field"],
       ["DoAction", 77],
       ["MergePagesBinary", 2, other],
+      ["leave the field"],
       ["DoAction", 77],
       ["MergePagesBinary", 4, other],
     ]);
@@ -294,6 +301,7 @@ describe("pages between files", () => {
     const Viewer = { IsOpenAnnotsInProgress: false };
     const doc = {
       Viewer,
+      BlurActiveObject: () => {},
       DoAction: (action: () => void) => action(),
       MergePagesBinary: () => {
         Viewer.IsOpenAnnotsInProgress = true;

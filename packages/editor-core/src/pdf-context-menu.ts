@@ -54,6 +54,27 @@ export const leaveThumbnails = (api: Pick<PdfEngineApi, "getPDFDoc">): void => {
 };
 
 /**
+ * Schließt ein offenes Formular- oder Textfeld und übernimmt, was darin steht. Solange eins offen ist, landet
+ * jeder Schritt in dessen eigenem Verlauf (pdf/src/document.js SetLocalHistory), auch einer an der ganzen Seite:
+ * Den nähme „Rückgängig“ danach nicht zurück, und bei den anderen käme er nicht an (#470).
+ */
+export const leaveField = (api: Pick<PdfEngineApi, "getPDFDoc">): void => api.getPDFDoc().BlurActiveObject();
+
+/**
+ * Ein Klick in die Vorschau schließt ein offenes Feld wie ein Klick auf die Seite. Die Engine ließe es offen
+ * (pdf/src/thumbnails.js onMouseDown): Getipptes ginge weiter hinein, Entf aber löschte die Seite. Am Fenster,
+ * weil es die Vorschau noch nicht gibt, wenn das PDF geladen ist (pdf/api.js onDocumentContentReady).
+ */
+export const leaveFieldWithThumbnails = (win: Pick<Window, "addEventListener">, api: PdfEngineApi): void =>
+  win.addEventListener(
+    "pointerdown",
+    ({ target }) => {
+      if ((target as Element | null)?.id === "id_viewer_th") leaveField(api);
+    },
+    true,
+  );
+
+/**
  * Tab führt aus der Vorschau in ein Formularfeld (pdf/src/document.js SelectNextForm). Das gilt schon mit der
  * Taste: Aktiv wird das Feld erst, wenn seine Schrift geladen ist.
  */
