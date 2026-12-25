@@ -29,6 +29,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { type ApiClient, expectBytes, expectJson, expectOk } from "./client";
+import { rememberLost, sentOnline } from "./lost";
 
 /** Query keys: everything about files sits under "files", so one invalidation refreshes every list. */
 export const fileKeys = {
@@ -255,12 +256,14 @@ export const useFileMutation = <A extends unknown[], T = FileNode>(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (args: A) => run(...args),
+    onMutate: sentOnline,
     onSuccess: () => {
       const refreshed = refreshFiles(queryClient);
       return waitForLists ? refreshed : undefined;
     },
     // Nicht darauf warten: Ist der Server weg, käme die Meldung erst nach den Versuchen der Listen (7 s).
-    onError: () => {
+    onError: (error, _args, sent) => {
+      rememberLost(error, sent);
       void refreshFiles(queryClient);
     },
   });
