@@ -34,6 +34,11 @@ export type DocumentState = {
    * may become a version. `save` still makes a copy to download.
    */
   failed: boolean;
+  /**
+   * Ob gerade eingefügt wird und Bilder dafür noch unterwegs sind (pasted-images.ts): So lange nimmt
+   * die Engine keine Eingabe an, und das Eingefügte steht noch nicht im Dokument.
+   */
+  pasting: boolean;
 };
 
 export type EditorStatus = "loading" | "ready" | "error";
@@ -66,6 +71,7 @@ export type CoreEvent =
   | { type: "connected"; value: boolean }
   | { type: "ended" }
   | { type: "failed" }
+  | { type: "pasting"; value: boolean }
   /** A message from the collaboration relay, as JSON text. */
   | { type: "message"; json: string }
   /** A save of this copy, with the first `seen` changes of the session's log, is stored. */
@@ -87,6 +93,7 @@ export const initialCoreState: CoreState = {
     connected: true,
     ended: false,
     failed: false,
+    pasting: false,
   },
   session: initialProgress,
   search: { current: -1, total: 0, replaced: null },
@@ -105,6 +112,7 @@ const CORE_TYPES: ReadonlySet<string> = new Set([
   "connected",
   "ended",
   "failed",
+  "pasting",
   "message",
   "stored",
   "ready",
@@ -144,6 +152,8 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
       return withDocument(state, { ended: true });
     case "failed":
       return withDocument(state, { failed: true });
+    case "pasting":
+      return withDocument(state, { pasting: event.value });
     case "message": {
       const session = readProgress(state.session, event.json);
       return session === state.session ? state : { ...state, session };
@@ -165,6 +175,6 @@ export const reduceCore = <S extends CoreState>(state: S, event: CoreEvent): S =
   }
 };
 
-/** Changes that are not in a stored version yet: the engine's own, or the session's. */
+/** Changes that are not in a stored version yet: the engine's own, the session's, or a paste under way. */
 export const hasUnsavedChanges = (state: CoreState): boolean =>
-  state.document.modified || isAhead(state.session);
+  state.document.modified || state.document.pasting || isAhead(state.session);

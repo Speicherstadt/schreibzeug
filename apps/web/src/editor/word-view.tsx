@@ -89,7 +89,7 @@ export const WordView = ({
     name,
   });
   const cursorLabels = useCursorLabels(editor);
-  const chrome = useEditorChrome(editor, container, name, readOnly, () => void saving.save());
+  const chrome = useEditorChrome(editor, container, name, readOnly, saving.save);
   const comments = useCommentsPanel(editor, state, file.readOnly, state.document.failed);
   const mobileView = useMobileView(editor?.mobileView ?? null);
   const [tableDialog, setTableDialog] = useState(false);
@@ -157,7 +157,7 @@ export const WordView = ({
         menus={readOnly ? [] : wordMenus(context)}
         shortcuts={WORD_SHORTCUTS}
         screenReader={screenReaderSwitch(editor, state)}
-        notice={chrome.notice}
+        {...chrome.messages}
         actions={comments.button}
         toolbar={
           <Toolbar
