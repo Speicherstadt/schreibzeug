@@ -9,7 +9,7 @@
  */
 import type { CollabMessage, SessionSave } from "@schreibzeug/files-api";
 import { dropMessage, ENGINE_CLOSE, withinLimits } from "./limits";
-import { EDITOR_TYPE, type Locks, locksForAuth, refusal, tryLocks } from "./locks";
+import { EDITOR_TYPE, type Locks, locksForAuth, refusal, restoreLocks, tryLocks } from "./locks";
 import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
 
 /** Why an engine is sent away whose session's log is full (limits.ts). */
@@ -202,7 +202,9 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   // bIsRestore): someone else's lock stays theirs, and a refused one ends the restore. A viewer
   // takes no locks, so its blocks are ignored (DocsCoServer checks them only if !conn.user.view).
   const blocks = Array.isArray(data.block) && !isViewer(data) ? data.block : [];
-  const locks = blocks.length ? tryLocks(session.locks, blocks, id, now, session.editorType) : session.locks;
+  const locks = blocks.length
+    ? restoreLocks(session.locks, blocks, id, now, session.editorType)
+    : session.locks;
   if (!locks) {
     return {
       session,

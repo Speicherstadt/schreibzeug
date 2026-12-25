@@ -135,6 +135,11 @@ const checkFor = (editorType: number): Check => CHECKS[editorType] ?? checkTextL
 const locksOfOthers = (locks: Locks, user: string): Lock[] =>
   Object.values(locks).filter((lock) => lock.user !== user);
 
+const grant = (locks: Locks, blocks: unknown[], user: string, now: number): Locks => ({
+  ...Object.fromEntries(blocks.map((block) => [lockKey(block), { time: now, user, block }])),
+  ...locks,
+});
+
 /**
  * Wie getLock von DocsCoServer: Die Regel des Editors entscheidet, ob es alle Blöcke gibt oder keinen
  * (dann null). Ein schon vergebener behält seinen Halter.
@@ -149,9 +154,24 @@ export const tryLocks = (
   now: number,
   editorType: number,
 ): Locks | null => {
-  if (!checkFor(editorType)(locksOfOthers(locks, user), blocks)) return null;
-  const asked = blocks.map((block) => [lockKey(block), { time: now, user, block }]);
-  return { ...Object.fromEntries(asked), ...locks };
+  const isFree = checkFor(editorType)(locksOfOthers(locks, user), blocks);
+  return isFree ? grant(locks, blocks, user, now) : null;
+};
+
+/**
+ * Die Blöcke, die eine Engine nach einer Unterbrechung noch hält, oder null: Dann muss sie das Dokument
+ * neu öffnen. Deshalb gilt hier weiter die Regel von DocsCoServer (getLock mit bIsRestore), die nur
+ * vergleicht, wenn eine Kennung schon vergeben ist: Wer kurz weg war, soll nicht deshalb hinaus.
+ */
+export const restoreLocks = (
+  locks: Locks,
+  blocks: unknown[],
+  user: string,
+  now: number,
+  editorType: number,
+): Locks | null => {
+  const isTaken = blocks.some((block) => lockKey(block) in locks);
+  return isTaken ? tryLocks(locks, blocks, user, now, editorType) : grant(locks, blocks, user, now);
 };
 
 /**

@@ -127,7 +127,17 @@ in `src/collab/locks.ts`). The engine then closes the cell and drops the text.
 
 If the person pressed Enter before the refusal arrived, the value is already in the sheet, but usually not
 sent yet. `packages/editor-core/src/refused-cell.ts` takes that step back, as the text engine does itself
-(`word/Editor/CollaborativeEditing.js` `OnCallback_AskLock`).
+(`word/Editor/CollaborativeEditing.js` `OnCallback_AskLock`), and leaves the selection where the person is by
+then, so what they type next does not land on the other person's value. If no answer comes within ten
+seconds, nobody has refused, and the value stays.
+
+One gap is left: while an engine is saving, it asks for locks only afterwards (`common/docscoapi.js`
+`askLock`). What is typed into a cell in that moment goes out without a lock, and if someone else types
+there at the same time, both can keep seeing different values.
+
+An engine that comes back after a lost connection announces the cells it still holds. There the rule is
+DocsCoServer's, which compares only if a key is already taken: nobody has to reopen the document
+because someone else began in that cell meanwhile.
 
 ## The names over the cursors { #names-over-the-cursors }
 
