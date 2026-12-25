@@ -458,7 +458,8 @@ a long list, with several requests at once, after a failure is closed and after 
 `e2e/files-offline.spec.ts` takes the network away before each action: the message, and nothing sent once
 it is back. `e2e/offline.spec.ts` does the same for sharing, links, tokens, accounts, versions, downloading,
 converting, archiving, signing in and out and the name in the editor's title; `e2e/settings-offline.spec.ts`
-opens the settings without a network. `e2e/move-dialog.spec.ts` checks the dialog for moving (its target, a
+and `apps/web/src/settings/not-loaded.test.tsx` check the reason a section of the settings gives, without a
+network and when the server refuses. `e2e/move-dialog.spec.ts` checks the dialog for moving (its target, a
 folder that does not load, the focus) and what happens when a dialog is closed before the answer or the
 entry is gone.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
