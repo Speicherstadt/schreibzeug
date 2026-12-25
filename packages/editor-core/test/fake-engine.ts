@@ -1,3 +1,5 @@
+import { vi } from "vitest";
+import type { CommentDocument } from "../src/comment-place";
 import type {
   EngineColor,
   EngineColorConstructor,
@@ -30,6 +32,11 @@ export type FakeApi = WordEngineApi & {
   modified: boolean;
   /** Whether the engine has changes it has not sent (common/apiBase.js _haveChanges). */
   unsent: boolean;
+  /** Whether it has changes from others it has not applied (common/apiBase.js _haveOtherChanges). */
+  others: boolean;
+  canSave: boolean;
+  /** Whether it can send now, or something is in the way (common/apiBase.js _saveCheck). */
+  sends: boolean;
   /** The numbering format at the cursor (c_oAscNumberingFormat), or null outside a list. */
   numbering: number | null;
 };
@@ -64,6 +71,7 @@ export const fakeCommentData = (): EngineCommentData & { replies: EngineCommentD
     userName: "",
     solved: false,
     guid: "",
+    userData: "",
   };
   const replies: EngineCommentData[] = [];
   return {
@@ -76,6 +84,7 @@ export const fakeCommentData = (): EngineCommentData & { replies: EngineCommentD
     asc_getUserName: () => fields.userName,
     asc_getSolved: () => fields.solved,
     asc_getGuid: () => fields.guid,
+    asc_getUserData: () => fields.userData,
     asc_getRepliesCount: () => replies.length,
     asc_getReply: (index) => replies[index] as EngineCommentData,
     asc_putText: (value) => {
@@ -101,6 +110,9 @@ export const fakeCommentData = (): EngineCommentData & { replies: EngineCommentD
     },
     asc_putGuid: (value) => {
       fields.guid = value;
+    },
+    asc_putUserData: (value) => {
+      fields.userData = value;
     },
     asc_addReply: (reply) => {
       replies.push(reply);
@@ -141,6 +153,21 @@ export const FakeSearchSettings = function FakeSearchSettings(): FakeSearchSetti
     },
   };
 } as unknown as new () => SearchSettings;
+
+/** Was comment-place.ts am Dokument liest, mit Text am Cursor. */
+export const fakeCommentPlace: CommentDocument = {
+  CanAddComment: () => true,
+  GetCurrentParagraph: () => null,
+  GetDocPosType: () => 0,
+  GetSelectedElementsInfo: () => ({ GetInlineLevelSdt: () => null, GetBlockLevelSdt: () => null }),
+  DrawingObjects: { getMajorParaDrawing: () => null },
+  GetSelectionState: () => [],
+  SetSelectionState: () => {},
+  UpdateInterface: () => {},
+  UpdateSelection: () => {},
+  GetLocalTrackRevisions: () => null,
+  SetLocalTrackRevisions: () => {},
+};
 
 export const createFakeEngine = (): FakeEngine => {
   let current: FakeApi | null = null;
@@ -195,6 +222,9 @@ export const createFakeEngine = (): FakeEngine => {
         },
         asc_openDocumentFromBytes: record(calls, "asc_openDocumentFromBytes"),
         _openChartOrLocalDocument: record(calls, "_openChartOrLocalDocument"),
+        isLongAction: () => false,
+        isActionWithRestriction: () => false,
+        isViewMode: false,
         asc_nativeGetFile: () => {
           calls.push(["asc_nativeGetFile"]);
           return api.nativeFile;
@@ -206,6 +236,7 @@ export const createFakeEngine = (): FakeEngine => {
         zoomIn: record(calls, "zoomIn"),
         zoomOut: record(calls, "zoomOut"),
         zoom: record(calls, "zoom"),
+        asc_PasteData: record(calls, "asc_PasteData"),
         Copy: () => {
           calls.push(["Copy"]);
           return true;
@@ -214,6 +245,7 @@ export const createFakeEngine = (): FakeEngine => {
           calls.push(["Cut"]);
           return true;
         },
+        asc_SelectionCut: () => calls.push(["asc_SelectionCut"]),
         // Like a browser that refuses to read the clipboard without a key press.
         Paste: () => {
           calls.push(["Paste"]);
@@ -270,10 +302,9 @@ export const createFakeEngine = (): FakeEngine => {
           return true;
         },
         asc_endFindText: record(calls, "asc_endFindText"),
-        asc_GetErrorForReplaceString: () => null,
-        isLongAction: () => false,
         // common/docscoapi.js getParticipantName, from the relay's participant list.
         CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
+        asc_enterText: record(calls, "asc_enterText"),
         WordControl: {
           m_oDrawingDocument: {
             ToRendererPart: (noBase64, isPrint) => {
@@ -282,12 +313,39 @@ export const createFakeEngine = (): FakeEngine => {
             },
           },
           m_oLogicDocument: {
+            ...fakeCommentPlace,
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
             SearchEngine: { Replace: () => true },
-            CollaborativeEditing: { Get_GlobalLock: () => false },
+            Search: () => ({ Count: 0 }),
+            CollaborativeEditing: { Get_GlobalLock: () => false, _PostUndo: () => {} },
             History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
+            Layout: { IsReadMode: () => false },
+            Layouts: { Print: { IsReadMode: () => false } },
+            GetCalculatedTextPr: () => null,
+            Controller: { GetCalculatedTextPr: () => null },
+            GetAllParagraphs: () => [],
+            GetAllTables: () => [],
+            UpdateFields: () => {},
+            GetAllFields: () => [],
+            GetSelectedElementsInfo: () => ({
+              ...fakeCommentPlace.GetSelectedElementsInfo(),
+              GetComplexFields: () => [],
+            }),
+            UpdateAfterUndoRedo: () => {},
+            DrawingObjects: { ...fakeCommentPlace.DrawingObjects, selectedObjects: [] },
+            RemoveSelection: record(calls, "RemoveSelection"),
+            EnterText: () => true,
+            AddToParagraph: record(calls, "AddToParagraph"),
+            AddNewParagraph: record(calls, "AddNewParagraph"),
+            getCompositeInput: () => ({ begin: () => true }),
+            IsViewMode: () => false,
+            GetAllDrawingObjects: () => [],
+            Endnotes: { GetAllDrawingObjects: () => [] },
+            IsDrawingSelected: () => false,
+            RemoveBeforePaste: record(calls, "RemoveBeforePaste"),
+            SelectDrawings: record(calls, "SelectDrawings"),
             // Like word/Editor/Document.js: a comment leaves its text selected.
             IsTextSelectionUse: () => true,
             MoveCursorRight: record(calls, "MoveCursorRight"),
@@ -295,6 +353,13 @@ export const createFakeEngine = (): FakeEngine => {
           IsReaderMode: () => false,
           ReaderFontSizes: [12, 14, 16, 18, 22, 28, 36, 48, 72],
           ReaderFontSizeCur: 2,
+          m_dScrollX: 0,
+          m_dScrollY: 0,
+          m_nZoomValue: 100,
+          m_nZoomType: 1,
+          CalculateDocumentSize: () => {},
+          m_oScrollHorApi: { scrollToX: () => {} },
+          m_oScrollVerApi: { scrollToY: () => {} },
         },
         ChangeReaderMode: record(calls, "ChangeReaderMode"),
         asc_SetViewRulers: record(calls, "asc_SetViewRulers"),
@@ -360,8 +425,18 @@ export const createFakeEngine = (): FakeEngine => {
         asc_EditSelectAll: record(calls, "asc_EditSelectAll"),
         getFocusElement: () => input,
         setSpeechEnabled: record(calls, "setSpeechEnabled"),
-        isDocumentModified: () => api.modified,
+        isDocumentModified: () => api.modified || !api.canSave, // word/api.js isDocumentModified
         _haveChanges: () => api.unsent,
+        others: false,
+        _haveOtherChanges: () => api.others,
+        canSave: true,
+        sends: false,
+        asc_Save: (isAutoSave) => {
+          calls.push(["asc_Save", isAutoSave]);
+          if (!api.canSave || !api.sends) return false;
+          api.canSave = false;
+          return true;
+        },
         asc_setSpellCheck: record(calls, "asc_setSpellCheck"),
         asc_replaceMisspelledWord: record(calls, "asc_replaceMisspelledWord"),
         asc_ignoreMisspelledWord: record(calls, "asc_ignoreMisspelledWord"),
@@ -386,6 +461,8 @@ export const createFakeEngine = (): FakeEngine => {
         },
         Undo: record(calls, "Undo"),
         Redo: record(calls, "Redo"),
+        sync_StartAction: record(calls, "sync_StartAction"),
+        sync_EndAction: record(calls, "sync_EndAction"),
         asc_CloseFile: record(calls, "asc_CloseFile"),
       };
       current = api;
@@ -410,10 +487,18 @@ export const createFakeEngine = (): FakeEngine => {
       );
     };
 
+  // The app's blob URLs, which happy-dom cannot fetch.
+  const appBlobs = new Map<string, Blob>();
+  vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+    const url = `blob:app/${appBlobs.size}`;
+    appBlobs.set(url, blob as Blob);
+    return url;
+  });
   // The frame's blob URLs and the engine's map of image paths to URLs (common/editorscommon.js).
   const blobs = new Map<string, Uint8Array>();
   const documentUrls: Record<string, string> = {};
   const window = {
+    navigator: {},
     devicePixelRatio: 2,
     focus: () => {},
     URL: {
@@ -426,9 +511,8 @@ export const createFakeEngine = (): FakeEngine => {
     Blob: function FakeBlob(parts: Uint8Array[]) {
       return { bytes: parts[0] };
     },
-    fetch: async (url: string) => ({
-      arrayBuffer: async () => (blobs.get(url) ?? new Uint8Array(40)).slice().buffer,
-    }),
+    fetch: async (url: string) =>
+      new Response(appBlobs.get(url) ?? (blobs.get(url) ?? new Uint8Array(40)).slice()),
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),
@@ -454,10 +538,13 @@ export const createFakeEngine = (): FakeEngine => {
       },
       c_oAscSectionBreakType: { NextPage: 0, OddPage: 1, EvenPage: 2, Continuous: 3, Column: 4 },
       c_oAscTabLeader: { Dot: 0, None: 4 },
-      c_oAscAsyncAction: { Disconnect: 20 },
+      c_oAscAsyncAction: { Disconnect: 20, LoadImage: 7 },
+      c_oAscAsyncActionType: { BlockInteraction: 1 },
       c_oAscCollaborativeMarksShowType: { All: 0, LastChanges: 1, None: 2 },
       c_oAscFileType: { DOCX: 0x41, XLSX: 0x101, PPTX: 0x81 },
     },
+    // word/Editor/Paragraph.js, Table.js; what changes them is tested in word-mobile-view.test.ts.
+    AscWord: { Paragraph: { prototype: {} }, ParaRun: { prototype: {} }, CTable: { prototype: {} } },
     AscCommon: {
       offlineMode: "_offline_",
       align_Right: 0,
@@ -471,6 +558,11 @@ export const createFakeEngine = (): FakeEngine => {
       g_oDocumentUrls: {
         getUrls: () => documentUrls,
         addUrls: (urls: Record<string, string>) => Object.assign(documentUrls, urls),
+        getLocal: (url: string) => Object.keys(documentUrls).find((name) => documentUrls[name] === url),
+      },
+      CMetafile: class {
+        put_brushTexture() {}
+        drawImage() {}
       },
       // Two fonts the document drew with, one it did not.
       g_font_loader: {
@@ -478,8 +570,10 @@ export const createFakeEngine = (): FakeEngine => {
         fontFiles: [
           { Id: "000", Status: 0 },
           { Id: "001", Status: -1 },
-          { Id: "002", Status: 1 },
+          { Id: "002", Status: 0 },
         ],
+        fontInfos: [],
+        map_font_index: {},
       },
     },
   } as unknown as WordWindow;

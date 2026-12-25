@@ -1,0 +1,98 @@
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+import {
+  collectErrors,
+  insertImageFromMenu,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  storedMedia,
+  upload,
+} from "./app";
+import { solidPng } from "./png";
+
+/**
+ * Lädt ein Bild des Dokuments beim Speichern nicht (#462, packages/editor-core/src/media.ts), wird nichts gespeichert,
+ * und der Grund steht da. Ein Bild, das wieder entfernt wurde, hält das Speichern nicht auf: Die Engine behält seinen
+ * Namen, das Dokument braucht es nicht mehr.
+ */
+
+for (const file of ["hello.docx", "preise.xlsx", "vortrag.pptx"])
+  test(`an image in ${file} that does not load says why nothing was saved, and the next save works`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, join(import.meta.dirname, "../test-files", file), file);
+    await openDocument(page, file, errors);
+    const image = solidPng(120, 60, [200, 30, 40]);
+    await insertImageFromMenu(page, image);
+    const status = page.getByTestId("editor-status");
+    await expect(status).toHaveAttribute("data-modified", "true");
+    const stored: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "PUT" && request.url().endsWith("/content")) stored.push(request.url());
+    });
+    for (const [answer, says] of [
+      [
+        { status: 404, json: { error: { kind: "not_found", code: "image_not_found", message: "Fort." } } },
+        "Dieses Bild gibt es nicht.",
+      ],
+      [{ status: 503, body: "Wartung" }, "Der Server antwortet nicht wie erwartet (HTTP 503)."],
+    ] as const) {
+      await page.route(/\/media\//, (route) => route.fulfill(answer));
+      await page.getByRole("button", { name: "Speichern", exact: true }).click();
+      await expect(page.getByTestId("save-notice")).toHaveText(`Nicht gespeichert: ${says}`);
+      await page.unroute(/\/media\//);
+    }
+    expect(stored).toEqual([]);
+    await save(page);
+    expect(await storedMedia(page, openFileId(page))).toContainEqual(image);
+  });
+
+for (const file of ["hello.docx", "preise.xlsx", "vortrag.pptx"])
+  test(`a removed image in ${file} that no longer loads does not keep it from being saved`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, join(import.meta.dirname, "../test-files", file), file);
+    await openDocument(page, file, errors);
+    const removed = solidPng(120, 60, [200, 30, 40]);
+    await insertImageFromMenu(page, removed);
+    await page.getByRole("button", { name: "Rückgängig", exact: true }).first().click();
+    const kept = solidPng(90, 90, [30, 40, 200]);
+    await insertImageFromMenu(page, kept);
+    let refused = 0;
+    await page.route(new RegExp(`/media/${createHash("sha256").update(removed).digest("hex")}`), (route) => {
+      refused++;
+      return route.fulfill({ status: 404, body: "{}" });
+    });
+    await save(page);
+    expect(refused).toBeGreaterThan(0);
+    const media = await storedMedia(page, openFileId(page));
+    expect(media).toContainEqual(kept);
+    expect(media).not.toContainEqual(removed);
+  });
+
+test("a document can still be saved after an image did not load many times", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/hello.docx"), "hello.docx");
+  await openDocument(page, "hello.docx", errors);
+  const image = solidPng(120, 60, [200, 30, 40]);
+  await insertImageFromMenu(page, image);
+  const notice = page.getByTestId("save-notice");
+  // Every try makes x2t abort. After 16 of them in one worker saving a document failed for good.
+  for (let attempt = 0; attempt < 20; attempt++) {
+    // Each try gets an answer of its own, so the message shows that this one is over.
+    await page.route(/\/media\//, (route) => route.fulfill({ status: 500 + attempt, body: "" }));
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(notice).toContainText(`HTTP ${500 + attempt}`);
+    await page.unroute(/\/media\//);
+  }
+  await save(page);
+  expect(await storedMedia(page, openFileId(page))).toContainEqual(image);
+});

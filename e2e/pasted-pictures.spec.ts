@@ -1,0 +1,311 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
+import {
+  collectErrors,
+  createFile,
+  credentialsFor,
+  expectEditorReady,
+  insertImageFromMenu,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  save,
+  signIn,
+  signUp,
+  storedDocx,
+  storedMedia,
+  storedXml,
+  upload,
+} from "./app";
+import { FOREIGN_PICTURE } from "./csp-reports";
+import {
+  allowClipboard,
+  copyFromWebsite,
+  copyHtml,
+  copyPicture,
+  dropFile,
+  EDITORS,
+  frame,
+  knownPictures,
+  LOGO_URL,
+  logo,
+  openNew,
+  paste,
+  takesInput,
+} from "./pasted-pictures";
+import { solidBmp } from "./png";
+import { test } from "./test";
+
+/** Bilder in eingefügtem und hineingezogenem Inhalt (packages/editor-core/src/pasted-images.ts, #379). */
+
+const helloDocx = join(import.meta.dirname, "../test-files/hello.docx");
+/** Der Text der gespeicherten Datei, dort, wo der Editor ihn ablegt. */
+const storedText = async (page: Page, fileId: string, parts: RegExp): Promise<string> =>
+  Object.entries(unzipSync(await storedDocx(page, fileId)))
+    .filter(([name]) => parts.test(name))
+    .map(([, bytes]) => strFromU8(bytes))
+    .join("");
+
+const openAgain = async (browser: Browser, url: string, testInfo: TestInfo): Promise<Page> => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await signIn(page, credentialsFor(testInfo));
+  await page.goto(url);
+  await expectEditorReady(page, collectErrors(page));
+  return page;
+};
+
+test("a picture pasted into a file goes in with what is typed next", async ({ page }, testInfo) => {
+  await allowClipboard(page.context());
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", collectErrors(page));
+  await copyPicture(page);
+  await paste(page, EDITORS[0].text);
+  await expect.poll(() => knownPictures(page)).toBe(1);
+  await page.keyboard.type("danach");
+  const fileId = openFileId(page);
+  await expect.poll(() => storedXml(page, fileId), { timeout: 20_000 }).toContain("danach");
+  expect(await storedMedia(page, fileId)).toHaveLength(1);
+});
+
+for (const { kind, text, picture, parts } of EDITORS) {
+  test(`${kind} – pasted text and picture reach the other person and the file`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    const fileId = openFileId(page);
+    const other = await openAgain(browser, page.url(), testInfo);
+    await page.bringToFront();
+    await copyHtml(page, `<p>Davor</p><p><img src="${LOGO_URL}" width="60" height="40"></p><p>Danach</p>`);
+    await paste(page, text);
+
+    // Die andere Person hat beides: Ihre Kopie wird gespeichert, nachdem die erste gegangen ist.
+    await expect.poll(() => knownPictures(other)).toBe(1);
+    await page.getByRole("button", { name: "Zurück" }).click();
+    await other.bringToFront();
+    await save(other);
+    expect(await storedText(other, fileId, parts)).toMatch(/Davor[\s\S]*Danach/);
+    expect(await storedMedia(other, fileId)).toEqual([logo]);
+
+    await other.reload();
+    await expectEditorReady(other, collectErrors(other));
+    expect(await knownPictures(other)).toBe(1);
+    await other.context().close();
+  });
+
+  test(`${kind} – the picture alone goes in, and the editor takes input afterwards`, async ({
+    page,
+  }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    await copyPicture(page);
+    await paste(page, text);
+    await expect.poll(() => knownPictures(page)).toBe(1);
+    await page.keyboard.press("Escape");
+    await frame(page).click({ position: text });
+    await page.keyboard.type("Weiter geht es");
+    await page.keyboard.press("Enter");
+    await save(page);
+    expect(await storedText(page, openFileId(page), parts)).toContain("Weiter geht es");
+    expect(await storedMedia(page, openFileId(page))).toHaveLength(1);
+  });
+
+  test(`${kind} – a picture copied from a document closed since comes along`, async ({ page }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    await insertImageFromMenu(page, logo);
+    await save(page);
+    // Neu geöffnet liegt das Bild unter einer Adresse, die nur dieser Browser kennt.
+    await page.getByRole("button", { name: "Zurück" }).click();
+    await page.getByRole("link", { name: /^Ziel/ }).click();
+    await expectEditorReady(page, collectErrors(page));
+    await frame(page).click({ position: picture });
+    if (kind === "Dokument") await page.keyboard.press("Control+a");
+    await page.keyboard.press("Control+c");
+    await page.getByRole("button", { name: "Zurück" }).click();
+
+    await createFile(page, kind, "Zweites");
+    await expectEditorReady(page, collectErrors(page));
+    await paste(page, text);
+    await expect.poll(() => knownPictures(page)).toBe(1);
+    await save(page);
+    expect(await storedMedia(page, openFileId(page))).toEqual([logo]);
+  });
+
+  test(`${kind} – a picture from another website stays out, unasked, and the editor says so`, async ({
+    page,
+  }, testInfo) => {
+    const asked: string[] = [];
+    const website = createServer((request, response) => {
+      asked.push(request.url ?? "");
+      response.end();
+    });
+    await new Promise<void>((done) => website.listen(0, "127.0.0.1", done));
+    const { port } = website.address() as AddressInfo;
+    await openNew(page, testInfo, kind);
+    const foreign = `<img src="http://127.0.0.1:${port}${FOREIGN_PICTURE}" width="60" height="40">`;
+    await copyHtml(page, `<p>Davor</p><p>${foreign}</p><p>Danach</p>`);
+    await paste(page, text);
+    await expect(page.getByTestId("editor-notice")).toContainText("Bilder von fremden Adressen");
+    await takesInput(page);
+    await save(page);
+    expect(await storedText(page, openFileId(page), parts)).toMatch(/Davor[\s\S]*Danach/);
+    expect(await storedMedia(page, openFileId(page))).toEqual([]);
+    expect(asked).toEqual([]);
+    website.close();
+  });
+
+  test(`${kind} – “Copy image” on a website brings the picture itself`, async ({ page }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    await copyFromWebsite(page, `http://127.0.0.1:9${FOREIGN_PICTURE}`);
+    await paste(page, text);
+    await expect.poll(() => knownPictures(page)).toBe(1);
+    await expect(page.getByTestId("editor-notice")).toHaveCount(0);
+    await save(page);
+    expect(await storedMedia(page, openFileId(page))).toHaveLength(1);
+  });
+
+  test(`${kind} – a picture file dropped on the document goes in, another file does not`, async ({
+    page,
+  }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    await dropFile(page, "brief.pdf", "application/pdf");
+    await expect(page.getByTestId("editor-notice")).toContainText("kein Bild im Format PNG");
+    await takesInput(page);
+    await dropFile(page, "logo.png", "image/png");
+    await expect.poll(() => knownPictures(page)).toBe(1);
+    await save(page);
+    expect(await storedMedia(page, openFileId(page))).toEqual([logo]);
+  });
+
+  test(`${kind} – a BMP goes in as a PNG, because the converter cannot save one`, async ({
+    page,
+  }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    const embedded = Buffer.from(solidBmp(30, 20, [0, 0, 200])).toString("base64");
+    await copyHtml(page, `<p>Davor</p><p><img src="data:image/bmp;base64,${embedded}"></p>`);
+    await paste(page, text);
+    await expect.poll(() => knownPictures(page)).toBe(1);
+    await dropFile(page, "bild.bmp", "image/bmp", solidBmp(20, 30, [0, 200, 0]));
+    await expect.poll(() => knownPictures(page)).toBe(2);
+    await takesInput(page);
+    await save(page);
+    const stored = await storedMedia(page, openFileId(page));
+    expect(stored.map((bytes) => strFromU8(bytes.slice(1, 4)))).toEqual(["PNG", "PNG"]);
+  });
+}
+
+test("a picture the server does not take leaves the text and an editor that works", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo, "Dokument");
+  await page.route("**/api/files/*/media", (route) => route.abort());
+  await copyHtml(page, `<p>Davor</p><p><img src="${LOGO_URL}" width="60" height="40"></p><p>Danach</p>`);
+  await paste(page, EDITORS[0].text);
+  await expect(page.getByTestId("editor-notice")).toHaveText(
+    "Das Bild konnte nicht eingefügt werden: Der Server ist nicht erreichbar.",
+  );
+  await takesInput(page);
+  await page.keyboard.type("Weiter");
+  await save(page);
+  const xml = await storedText(page, openFileId(page), EDITORS[0].parts);
+  expect(xml).toMatch(/Davor[\s\S]*Danach[\s\S]*Weiter/);
+  expect(await storedMedia(page, openFileId(page))).toEqual([]);
+});
+
+for (const store of ["the server takes pictures", "the server takes none"]) {
+  test(`a copied picture that is gone leaves both people a file that is whole, ${store}`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await openNew(page, testInfo, "Dokument");
+    const source = openFileId(page);
+    await insertImageFromMenu(page, logo);
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Control+c");
+    await save(page);
+    await page.getByRole("button", { name: "Zurück" }).click();
+    await page.route(`**/api/files/${source}/media/*`, (route) => route.fulfill({ status: 404 }));
+    if (store === "the server takes none") await page.route("**/api/files/*/media", (route) => route.abort());
+
+    await createFile(page, "Dokument", "Zweites");
+    await expectEditorReady(page, collectErrors(page));
+    const fileId = openFileId(page);
+    const other = await openAgain(browser, page.url(), testInfo);
+    await page.bringToFront();
+    await paste(page, EDITORS[0].text);
+    await expect(page.getByTestId("editor-notice")).toContainText("im anderen Dokument nicht mehr lesen");
+    await takesInput(page);
+    await save(page);
+    await page.getByRole("button", { name: "Zurück" }).click();
+
+    // Auch die andere Person kann weiterschreiben und speichern.
+    await other.bringToFront();
+    await frame(other).click({ position: EDITORS[0].text });
+    await other.keyboard.press("Control+End");
+    await other.keyboard.type("Von der anderen Person");
+    await save(other);
+    const files = unzipSync(await storedDocx(other, fileId));
+    expect(strFromU8(files["word/document.xml"] as Uint8Array)).toContain("Von der anderen Person");
+    // Jeder Verweis der Datei auf ein Bild hat sein Bild.
+    const links = strFromU8(files["word/_rels/document.xml.rels"] as Uint8Array).matchAll(
+      /"(media\/[^"]+)"/g,
+    );
+    const pictures = [...links].map(([, target]) => files[`word/${target}`]);
+    expect(pictures).toHaveLength(1);
+    expect([...(pictures[0]?.slice(0, 4) ?? [])]).toEqual([...logo.slice(0, 4)]);
+    expect(pictures[0]).not.toEqual(logo);
+    await other.context().close();
+  });
+}
+
+test("an older version takes no picture and says why", async ({ page }, testInfo) => {
+  await openNew(page, testInfo, "Dokument");
+  await frame(page).click({ position: EDITORS[0].text });
+  await page.keyboard.type("Zweite Version");
+  await save(page);
+  await page.goto(`${page.url()}?version=1`);
+  await expectEditorReady(page, collectErrors(page));
+  await dropFile(page, "logo.png", "image/png");
+  await expect(page.getByTestId("editor-notice")).toContainText("Hier lässt sich nichts einfügen");
+});
+
+test("someone who may only look pastes nothing, and their editor still works", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await openNew(page, testInfo, "Dokument");
+  const fileId = openFileId(page);
+  const own = credentialsFor(testInfo);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await allowClipboard(context);
+  const viewer = await context.newPage();
+  const email = `ben-${own.email}`;
+  await signUp(viewer, { name: "Ben Krämer", email, password: own.password });
+  const shared = await page.request.put(`/api/nodes/${fileId}/shares`, { data: { email, role: "view" } });
+  expect(shared.ok()).toBe(true);
+  await viewer.goto(page.url());
+  await expectEditorReady(viewer, collectErrors(viewer));
+  await copyPicture(viewer);
+  await paste(viewer, EDITORS[0].text);
+  await dropFile(viewer, "logo.png", "image/png");
+  await expect(viewer.getByTestId("editor-notice")).toContainText("Hier lässt sich nichts einfügen");
+  expect(await knownPictures(viewer)).toBe(0);
+
+  // Was andere schreiben, kommt weiter an.
+  await page.bringToFront();
+  await frame(page).click({ position: EDITORS[0].text });
+  await page.keyboard.type("Neues von Anna");
+  await viewer.bringToFront();
+  await viewer.keyboard.press("Control+f");
+  const search = viewer.getByRole("textbox", { name: "Suchen", exact: true });
+  await expect(async () => {
+    await search.fill("");
+    await search.fill("Neues von Anna");
+    await expect(viewer.getByText("1 von 1", { exact: true })).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await context.close();
+});

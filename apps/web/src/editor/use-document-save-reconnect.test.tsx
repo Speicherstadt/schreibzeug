@@ -8,11 +8,12 @@ import { useDocumentSave } from "./use-document-save";
 
 const store = vi.fn();
 const exportDocument = vi.fn(async () => ({ bytes: new Uint8Array(), seen: 0 }));
-const engine = { failed: false };
+const engine = { failed: false, modified: false };
 const editor = {
   store: { get: () => ({ ...initialCoreState, document: { ...initialCoreState.document, ...engine } }) },
   save: () => exportDocument(),
   markSaved: () => {},
+  markMaybeSaved: () => {},
 } as unknown as OpenedDocument<CoreState>;
 const busy = vi.fn(() => false);
 let saving: ReturnType<typeof useDocumentSave>;
@@ -52,6 +53,34 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
     });
     await show(true);
     expect(saving.failure).toBe("Nicht gespeichert: voll");
+  });
+
+  it("vergisst den Fehler, wenn nichts mehr offen ist, weil jemand anderes gespeichert hat oder nach „Rückgängig“", async () => {
+    store.mockRejectedValue(new Error("voll"));
+    await act(async () => root.render(<Probe connected modified />));
+    await act(async () => {
+      await saving.save();
+    });
+    expect(saving.failure).toBe("Nicht gespeichert: voll");
+    await act(async () => root.render(<Probe connected modified={false} />));
+    expect(saving.failure).toBeNull();
+  });
+
+  it("vergisst einen Fehler, der erst kommt, wenn nichts mehr offen ist, statt ihn stehen zu lassen", async () => {
+    const answer = Promise.withResolvers<void>();
+    store.mockReturnValueOnce(answer.promise);
+    engine.modified = true;
+    await act(async () => root.render(<Probe connected modified />));
+    let attempt: Promise<unknown> | undefined;
+    await act(async () => {
+      attempt = saving.save();
+    });
+    // Während des Versuchs: „Rückgängig“, oder jemand anderes hat gespeichert.
+    engine.modified = false;
+    await act(async () => root.render(<Probe connected modified={false} />));
+    await act(async () => answer.reject(new Error("voll")));
+    expect(await attempt).toBe(false);
+    expect(saving.failure).toBeNull();
   });
 
   it("nennt ohne Netz den Grund in der Sprache der Oberfläche", async () => {

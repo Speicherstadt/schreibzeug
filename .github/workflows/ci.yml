@@ -221,8 +221,9 @@ jobs:
         with:
           lockfile: bun.lock
 
-  # Stages 4 to 6: the real engine in a browser, user flows (Playwright), in three shards at once:
-  # every test opens the engine anew, so one runner takes about seven minutes for all of them.
+  # Stages 4 to 6: the real engine in a browser, user flows (Playwright), in eight shards at once:
+  # every test opens the engine anew, so one runner would take over an hour for all of them. When a
+  # shard nears the time limit, add one.
   e2e:
     needs: [engine, playwright-image]
     runs-on: ubuntu-latest
@@ -230,7 +231,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     container:
       image: ${{ needs.playwright-image.outputs.image }}
       options: --ipc=host
@@ -245,7 +246,7 @@ jobs:
       # (as firsttris/workflows screenshots.yml does).
       - run: npm install --global "bun@$BUN_VERSION"
       - run: bun install --frozen-lockfile
-      - run: bun run test:e2e --shard=${{ matrix.shard }}/3
+      - run: bun run test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         env:
           HOME: /root
       # The ZUGFeRD invoice e2e/e-invoice.spec.ts makes, for the einvoice job to check.
@@ -290,15 +291,16 @@ jobs:
         # The SHA-256 belongs to MUSTANG_VERSION above. Maven Central publishes no .sha256, so the value
         # comes from our own download, checked against the .sha1 next to the JAR on Maven Central. Update it
         # in the same pull request whenever Renovate raises MUSTANG_VERSION.
+        # Maven Central answers 429 when many runners ask at once; --retry waits and asks again.
         run: |
-          curl -fsSL -o mustang.jar "https://repo1.maven.org/maven2/org/mustangproject/Mustang-CLI/$MUSTANG_VERSION/Mustang-CLI-$MUSTANG_VERSION.jar"
+          curl -fsSL --retry 5 -o mustang.jar "https://repo1.maven.org/maven2/org/mustangproject/Mustang-CLI/$MUSTANG_VERSION/Mustang-CLI-$MUSTANG_VERSION.jar"
           sha256sum -c <<'EOF'
           b1e6b4acc5ff0ea9458d3c57f21291f2614560a10e9ac9bb47df826b5b7641b0  mustang.jar
           EOF
       - name: KoSIT validator
         run: |
-          curl -fsSL -o validator.zip https://github.com/itplr-kosit/validator/releases/download/v1.5.0/validator-1.5.0-distribution.zip
-          curl -fsSL -o configuration.zip https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/release-2025-07-10/validator-configuration-xrechnung_3.0.2_2025-07-10.zip
+          curl -fsSL --retry 5 -o validator.zip https://github.com/itplr-kosit/validator/releases/download/v1.5.0/validator-1.5.0-distribution.zip
+          curl -fsSL --retry 5 -o configuration.zip https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/release-2025-07-10/validator-configuration-xrechnung_3.0.2_2025-07-10.zip
           sha256sum -c <<'EOF'
           ac78fb3e89d6daa81770049b004bd1408cad81100b885dd1d8da2cd169bd679f  validator.zip
           9dd3dc77919eaae5a7265f475179ae5dec889c221585def0b918e716426bc396  configuration.zip

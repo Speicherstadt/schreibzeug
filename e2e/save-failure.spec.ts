@@ -1,8 +1,20 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, expect, type Locator, type Page, test, type WebSocketRoute } from "@playwright/test";
-import { collectErrors, credentialsFor, expectEditorReady, signUp } from "./app";
+import { type Browser, expect, type Locator, type Page, type WebSocketRoute } from "@playwright/test";
+import {
+  collectErrors,
+  createFile,
+  credentialsFor,
+  expectEditorReady,
+  openDocument,
+  openOwnFolder,
+  signUp,
+  upload,
+} from "./app";
 import { violations } from "./axe";
+import { engineFrame } from "./engine-failure";
+import { goTo } from "./sheet";
+import { test } from "./test";
 
 const buffer = readFileSync(join(import.meta.dirname, "../test-files/hello.docx"));
 const LONG_NAME = "Protokoll der Besprechung vom Dezember.docx";
@@ -176,4 +188,92 @@ test("the start of the file's name stays beside every status", async ({ browser 
   await expect(status).toContainText("Seite neu laden", { timeout: 30_000 });
   await expectNameBeside("beendet");
   await page.context().close();
+});
+
+/** Wie weit die Zeichenfläche der Engine über den unteren Rand ihres Rahmens ragt; negativ, wenn sie davor endet. */
+const canvasOverlap = async (page: Page) =>
+  (await engineFrame(page)).evaluate(() => {
+    const bottoms = [...document.querySelectorAll("canvas")].map(
+      (canvas) => canvas.getBoundingClientRect().bottom,
+    );
+    return Math.round(Math.max(...bottoms) - window.innerHeight);
+  });
+
+for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
+  test(`the document keeps filling its frame when a failed save comes and goes (${name})`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, join(import.meta.dirname, "../test-files", name), name);
+    await openDocument(page, name, errors);
+    // Die Präsentation rundet ihre Bereiche, ihr unterster ragt immer bis zu einem Pixel hinaus.
+    const fills = () => expect.poll(async () => Math.abs(await canvasOverlap(page))).toBeLessThanOrEqual(1);
+    await fills();
+    const line = page.getByTestId("save-notice");
+    const mend = await breakSaving(page);
+    await saveButton(page).click();
+    await expect(line).toHaveText(REASONS["de-DE"]);
+    // Sonst steht unter dem Rand, was jemand am Ende der Seite tippt.
+    await fills();
+    await mend();
+    await saveButton(page).click();
+    await expect(line).toHaveText("");
+    await fills();
+  });
+}
+
+test("a save that fails after its change was undone leaves no error behind", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await createFile(page, "Tabelle", "Haushalt");
+  await expectEditorReady(page, errors);
+  const answer = Promise.withResolvers<void>();
+  await page.route("**/content", async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    await answer.promise;
+    await route.abort();
+  });
+  const uploading = page.waitForRequest((request) => request.method() === "PUT");
+  await goTo(page, "A1");
+  await page.keyboard.type("Weg");
+  await page.keyboard.press("Enter");
+  const failed = page.waitForEvent("requestfailed", (request) => request.method() === "PUT");
+  await uploading;
+  const status = page.getByTestId("editor-status");
+  await page.getByRole("button", { name: "Rückgängig", exact: true }).click();
+  await expect(status).toHaveAttribute("data-modified", "false");
+  await expect(status).toHaveText("Speichert …");
+  answer.resolve();
+  await failed;
+  await expect(status).toHaveText("Gespeichert");
+  await expect(page.getByTestId("save-notice")).toHaveText("");
+});
+
+/** Der Zoom der Folie in der Engine (slide/Drawing/HtmlPage.js), in Prozent; nur für Tests. */
+const slideZoom = async (page: Page, set?: number) =>
+  (await engineFrame(page)).evaluate((percent) => {
+    type SlideApi = { zoom: (value: number) => void; WordControl: { m_nZoomValue: number } };
+    const { editor } = window as unknown as { editor: SlideApi };
+    if (percent) editor.zoom(percent);
+    return editor.WordControl.m_nZoomValue;
+  }, set);
+
+test("a failed save keeps the zoom of the slide", async ({ page }, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, join(import.meta.dirname, "../test-files/vortrag.pptx"), "vortrag.pptx");
+  await openDocument(page, "vortrag.pptx", errors);
+  const height = async () => (await page.getByTestId("engine-frame").boundingBox())?.height ?? 0;
+  const before = await height();
+  const fitted = await slideZoom(page);
+  expect(await slideZoom(page, 200)).toBe(200);
+  await breakSaving(page);
+  await saveButton(page).click();
+  await expect(page.getByTestId("save-notice")).toHaveText(REASONS["de-DE"]);
+  await expect.poll(height).toBeLessThan(before);
+  // Die Engine misst ihren Rahmen erst im nächsten Bild danach.
+  await page.waitForTimeout(500);
+  expect(await slideZoom(page)).toBe(200);
+  expect(fitted).toBeLessThan(200);
 });

@@ -4,7 +4,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EmbedProvider } from "../embed/bridge";
 import { createEmbed } from "../embed/embed";
-import { documentStatusOf, SaveNotice, SaveStatus } from "./save-status";
+import {
+  type DocumentStatus,
+  documentStatusOf,
+  SaveNotice,
+  SaveStatus,
+  type SaveStatusProps,
+} from "./save-status";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -73,6 +79,15 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     expect(host.textContent).toBe("Seite neu laden");
   });
 
+  it("verspricht keine neue Verbindung, wenn danach der letzte Versuch zu speichern scheitert", async () => {
+    // Nach dem Abmelden oder Entziehen: `drop`, dann schließt das Relay den Socket für immer (hub.ts eject).
+    const closed = { ...ended, document: { ...ended.document, connected: false, modified: true } };
+    await show(closed, "Nicht gespeichert: Bitte melde dich an.");
+    expect(host.textContent).toBe("Nicht gespeichert");
+    await show(closed);
+    expect(host.textContent).toBe("Noch nicht gespeichert");
+  });
+
   it("wartet, bis ein laufendes Speichern fertig ist", async () => {
     await show(ended, null, { saving: true });
     expect(host.textContent).toBe("Speichert …");
@@ -89,6 +104,53 @@ describe("SaveStatus, wenn die Engine endgültig getrennt ist", () => {
     expect(host.textContent).toBe("Nicht gespeichert");
     await show(ended, "Nicht gespeichert: voll", { saving: true });
     expect(host.textContent).toBe("Speichert …");
+  });
+});
+
+describe("SaveStatus sagt immer das Dringendste, am Handy nur mit dem Symbol", () => {
+  const host = document.createElement("div");
+  let root: Root;
+  beforeEach(() => {
+    root = createRoot(host);
+  });
+  afterEach(() => act(async () => root.unmount()));
+
+  const ready: DocumentStatus = {
+    status: "ready",
+    modified: false,
+    connected: true,
+    failed: false,
+    pasting: false,
+  };
+  const show = (given: Partial<DocumentStatus>, props: Partial<SaveStatusProps> = {}) =>
+    act(async () =>
+      root.render(
+        <EmbedProvider embed={createEmbed(undefined, window)}>
+          <SaveStatus
+            document={{ ...ready, ...given }}
+            failure={null}
+            saving={false}
+            saveFailure={null}
+            readOnly={false}
+            {...props}
+          />
+        </EmbedProvider>,
+      ),
+    );
+  const said = () => [host.textContent, host.querySelector("svg")?.getAttribute("class")];
+
+  it("nennt einen Speicherfehler, solange die Verbindung steht, sonst die Trennung", async () => {
+    const saveFailure = "Nicht gespeichert: voll";
+    await show({ modified: true }, { saveFailure });
+    expect(said()).toEqual(["Nicht gespeichert", expect.stringContaining("lucide-triangle-alert")]);
+    // Getrennt versucht es der Editor nicht von selbst wieder; den Fehler nennt die Zeile darunter.
+    await show({ modified: true, connected: false }, { saveFailure });
+    expect(said()).toEqual(["Verbindet neu …", expect.stringContaining("lucide-wifi-off")]);
+  });
+
+  it("sagt, dass die Datei nicht aufging", async () => {
+    await show({ status: "loading" }, { failure: "Die Datei ist beschädigt." });
+    expect(said()).toEqual(["Fehler beim Öffnen", expect.stringContaining("lucide-triangle-alert")]);
   });
 });
 
@@ -172,6 +234,11 @@ describe("SaveNotice", () => {
     expect(line()?.textContent).toBe("Diese Datei gibt es nicht mehr, oder du hast keinen Zugriff mehr.");
     await show({ ended: true, modified: true }, lost);
     expect(line()?.textContent).toContain("Nicht alles ist gespeichert");
+  });
+
+  it("verspricht nach dem endgültigen Trennen keine neue Verbindung, auch wenn das Speichern scheiterte", async () => {
+    await show({ connected: false, ended: true, modified: true }, { saveFailure: "Nicht gespeichert: voll" });
+    expect(line()?.textContent).toBe("Nicht gespeichert: voll");
   });
 
   it("schweigt, wenn der Editor ausgefallen ist: Das sagt der Hinweis darunter", async () => {

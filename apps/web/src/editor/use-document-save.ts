@@ -2,11 +2,12 @@ import {
   AUTOSAVE_DELAY,
   autosaveDelay,
   type CoreState,
+  hasUnsavedChanges,
   type OpenedDocument,
   type SavedDocument,
 } from "@schreibzeug/editor-core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { failureText } from "../api/client";
+import { failureText, isLost } from "../api/client";
 import { m } from "../paraglide/messages";
 
 /** So oft fragt es mindestens nach, ob ein Textfeld verlassen ist; der letzte Rest wartet sonst gar nicht. */
@@ -86,11 +87,13 @@ export const useDocumentSave = <S extends CoreState>(
   const saveOnce = useCallback(async (): Promise<boolean> => {
     // Read from the store, not from `state`: a save may have waited here for the one before it.
     if (!editor || editor.store.get().document.failed) return false;
+    const wasOpen = hasUnsavedChanges(editor.store.get());
     try {
       const saved = await editor.save();
       // The upload tells the relay how much of the log it holds (apps/server collab/hub.ts
       // `stored`): in the order the versions are stored, also when the connection dropped meanwhile.
       await store(saved.bytes, saved.session).catch((error: unknown) => {
+        if (error instanceof Error && isLost(error)) editor.markMaybeSaved(saved);
         throw new Error(failureText(error), { cause: error });
       });
       editor.markSaved(saved);
@@ -99,6 +102,9 @@ export const useDocumentSave = <S extends CoreState>(
       setFailure(null);
       return true;
     } catch (error) {
+      // Ist inzwischen nichts mehr offen (siehe unten `open`), sagt auch dieser Fehler nichts mehr. War es
+      // das schon vorher nicht, hat jemand von Hand gespeichert und wartet auf die Antwort.
+      if (wasOpen && !hasUnsavedChanges(editor.store.get())) return false;
       setFailure(
         m.use_document_save_not_saved({ reason: error instanceof Error ? error.message : String(error) }),
       );
@@ -131,6 +137,13 @@ export const useDocumentSave = <S extends CoreState>(
 
   const ready = !readOnly && state.status === "ready" && (ended ? !tried : connected);
   const delay = autosaveDelay(state.session, state.document.modified);
+  const open = delay !== null;
+
+  // Ist nichts mehr offen, weil jemand anderes gespeichert hat oder nach „Rückgängig“, gilt auch der Fehler nicht mehr.
+  useEffect(() => {
+    if (!open) setFailure(null);
+  }, [open]);
+
   const wait = delay === null ? null : ended ? 0 : failure ? AUTOSAVE_DELAY.fallback : delay;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new change starts the wait again

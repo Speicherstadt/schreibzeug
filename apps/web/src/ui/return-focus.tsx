@@ -42,9 +42,17 @@ export const DocumentFocusProvider = ({ children }: { children: ReactNode }) => 
   );
 };
 
-/** Der Editor meldet, wie sein Dokument den Fokus bekommt, solange er offen ist. */
+/**
+ * Der Editor meldet, wie sein Dokument den Fokus bekommt, solange er offen ist; `null`, solange es lädt.
+ * Geht währenddessen ein Dialog zu oder verlässt jemand ein Feld, bekommt das Dokument ihn nach dem Laden: Beim
+ * PDF holt die Engine ihn sich nur, bevor die Seiten da sind, also vielleicht, solange ihn dort noch jemand
+ * benutzte (editor-core frame.ts, leaveFocusInUse).
+ * In Kontexts Frame heißt „ohne Fokus“ auch, dass nur ein anderer Tab vorn ist. Dann bekommt es ihn, sobald die
+ * Person zurückkommt und nichts anderes ihn hat.
+ */
 export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
   const current = useContext(DocumentFocus);
+  const isAwaited = useRef(false);
   useEffect(() => {
     if (!current) return;
     current.current = focusDocument;
@@ -52,19 +60,58 @@ export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
       current.current = null;
     };
   }, [current, focusDocument]);
+  useEffect(() => {
+    if (focusDocument) {
+      const giveFocus = () => {
+        if (hasLostFocus() && !isBehindDialog() && !isHostPageFocused() && !isTouchScreen()) focusDocument();
+      };
+      if (isAwaited.current) giveFocus();
+      isAwaited.current = false;
+      return isHostPageFocused() ? onNextWindowFocus(giveFocus) : undefined;
+    }
+    const onLeave = () => {
+      isAwaited.current = true;
+    };
+    // `close` steigt nicht auf, kommt beim Abstieg aber hier vorbei.
+    document.addEventListener("close", onLeave, true);
+    document.addEventListener("focusout", onLeave);
+    return () => {
+      document.removeEventListener("close", onLeave, true);
+      document.removeEventListener("focusout", onLeave);
+    };
+  }, [focusDocument]);
 };
 
-const hasLostFocus = () => document.activeElement === null || document.activeElement === document.body;
+/** Ruft `then` einmal auf, wenn das Fenster den Fokus bekommt; das angeklickte Element bekommt ihn erst danach. */
+const onNextWindowFocus = (then: () => void) => {
+  const stop = new AbortController();
+  const onFocus = () => setTimeout(() => !stop.signal.aborted && then());
+  window.addEventListener("focus", onFocus, { once: true, signal: stop.signal });
+  return () => stop.abort();
+};
+
+const isNowhere = ({ activeElement, body }: Document) => activeElement === null || activeElement === body;
+
+/**
+ * Ob gerade niemand die Tasten bekommt. Auch dann, wenn der Frame der Engine den Fokus hat, aber darin kein Element:
+ * So steht es nach „Kopieren“ im Menü (editor-core view.ts, `clipboardOf`).
+ */
+export const hasLostFocus = () => {
+  const active = document.activeElement;
+  const frame = active instanceof HTMLIFrameElement ? active.contentDocument : null;
+  return isNowhere(document) || (frame !== null && isNowhere(frame));
+};
 
 /**
  * In Kontexts Frame (docs/kontext.md) tippt die Person vielleicht schon auf dessen Seite, wenn ein
  * Dialog erst mit der Antwort des Servers zugeht; `focus()` holte ihr den Fokus von dort weg.
  */
-const isHostPageFocused = () => window.parent !== window && !document.hasFocus();
+export const isHostPageFocused = () => window.parent !== window && !document.hasFocus();
 
 /**
- * Ob ein modaler Dialog offen ist. Die Engine nimmt Fokus und Tasten in ihrem Frame auch dahinter an,
- * und die Ordnerseite bekäme, was man auf den Dialog zieht (files/use-upload.ts).
+ * Ob ein modaler Dialog offen ist. Der Frame der Engine nähme Fokus und Tasten mit `win.focus()` auch
+ * dahinter an (`element.focus()` hält dort leaveFocusInUse auf), und die Ordnerseite bekäme, was man auf
+ * den Dialog zieht (files/use-upload.ts).
  */
 export const isBehindDialog = () => document.querySelector("dialog:modal") !== null;
 
@@ -103,8 +150,10 @@ const focusAgain = (element: Element | null) => {
  * noch ein Dialog darüber, geht er nicht ins Dokument.
  * Die zurückgegebene Funktion lässt ihn beim nächsten Schließen ins Dokument statt auf den Knopf und
  * sagt, ob es ihn dort bekommt: nicht ohne offenes Dokument und nicht auf Touch-Geräten.
+ * Mit `isInEditor` lässt der angeklickte Knopf ihn auch los, solange das Dokument noch lädt: Dann holt ihn die
+ * Engine oder `useDocumentFocus`. In der Dateiliste, wo keins kommt, behält er ihn.
  */
-export const useReturnFocus = (open: boolean) => {
+export const useReturnFocus = (open: boolean, isInEditor = false) => {
   const focusDocument = useContext(DocumentFocus);
   const before = useRef<Element | null>(null);
   const clicked = useRef<HTMLButtonElement | null>(null);
@@ -155,21 +204,33 @@ export const useReturnFocus = (open: boolean) => {
       // Erst wenn der Dialog zu ist, davor nimmt die Seite dahinter keinen Fokus an, und erst nach
       // dem Klick, der ihn schloss: Der Browser setzt den Fokus nach `pointerdown` noch einmal.
       setTimeout(() => {
-        if (!focusDocument?.current || isHostPageFocused()) return;
+        if ((!focusDocument?.current && !isInEditor) || isHostPageFocused()) return;
         // Ein <dialog> und ein Menü geben ihn dem Knopf selbst zurück.
         if (opener && document.activeElement === opener) opener.blur();
-        if (!hasLostFocus()) return;
+        if (!focusDocument?.current || !hasLostFocus()) return;
         if (!isInDocument && !toDocument.current) focusAgain(previous);
         if (!hasLostFocus() || isBehindDialog() || mayOpenKeyboard) return;
         if (isInDocument) focusAgain(previous);
         if (hasLostFocus()) focusDocument.current();
       });
     };
-  }, [open, focusDocument]);
+  }, [open, focusDocument, isInEditor]);
 
   return () => {
     toDocument.current = Boolean(focusDocument?.current) && !isTouchScreen();
     return toDocument.current;
+  };
+};
+
+/**
+ * Gibt den Fokus ins Dokument, wenn ein Feld fertig ist, etwa der Dateiname. Auf Touch-Geräten nur nach Escape: Das
+ * kommt von einer richtigen Tastatur.
+ */
+export const useLeaveToDocument = () => {
+  const focusDocument = useContext(DocumentFocus);
+  return ({ escaped = false } = {}) => {
+    if (isHostPageFocused() || isBehindDialog() || (isTouchScreen() && !escaped)) return;
+    focusDocument?.current?.();
   };
 };
 
@@ -184,12 +245,12 @@ const OPENED = '[role="menu"], [data-panel], [role="dialog"], dialog';
  * Knöpfe.
  */
 export const useClickFocus = () => {
-  const focusDocument = useContext(DocumentFocus);
+  const leaveToDocument = useLeaveToDocument();
   const pointed = useContext(Pointed);
   const leave = (control: HTMLElement) => {
     const isHere = document.activeElement === control || hasLostFocus();
     if (!isHere || control.getAttribute("aria-expanded") === "true") return;
-    if (!isHostPageFocused() && !isBehindDialog() && !isTouchScreen()) focusDocument?.current?.();
+    leaveToDocument();
   };
   return {
     onClick: ({ target, detail }: MouseEvent) => {

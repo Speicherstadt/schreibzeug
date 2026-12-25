@@ -138,7 +138,8 @@ order in the browser (`schreibzeug.sort.folder`, `.recent`, `.shared`, `.trash`,
 - *Shared with me* keeps the server's order (the newest share first) and the search too (files
   before folders, the newest first); no column is marked.
 
-On a phone, where the date and the size have no column, a menu next to the heads chooses the column
+Where the list is narrow, as on a phone or on an upright tablet beside the navigation, the size and then the
+date have no column, so that the name keeps its room. A menu next to the heads then chooses the column
 and the direction; its button shows the order (“Size ↓”).
 
 At the end of a row, *Share* is a button of its own for the owner on a server; everything else is in the menu
@@ -152,19 +153,50 @@ When a row leaves the list this way, the focus goes on to the next row, or after
 stands in place of the empty list.
 
 A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
-alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls, and
-goes when it is closed, when an action of a row (other than *Share* and *Versions*) or *Empty trash* that was
-started after the failure succeeds, or when another folder is opened. Closing it puts the focus on the row it
-was about, or else on the first one, or on the note of an empty list; after a
-failed *Empty trash*, on the trash page as a whole. A failed move says so in its dialog, unless the entry is
-gone by then: the dialog goes with its row.
+alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls (not in a very
+low window, as at 400 % zoom, where it would leave no room for the list), and
+goes when it is closed, when an action of a row (other than *Share* and *Versions*), a new folder or file
+(other than an upload) or *Empty trash* that was started after the failure succeeds, or when another folder is
+opened. Closing it puts the focus on the row it was about, or else on the first one, or on the note of an empty list; after a
+failed *Empty trash*, on the trash page as a whole. A failed move or renaming says so in
+its dialog. If the entry is gone by then, or the dialog was already closed, it says so above the list, as long as
+that list is still open. The same goes for a new folder or file whose dialog was closed before the answer; if it
+succeeds then, nothing opens and the line above the list says that it was created (while another dialog is open, once
+that closes). When an entry is gone, the focus
+goes on to the next row, after a failed copy too.
+
+If the browser was online when a request to create, copy, move, rename, trash, restore from the trash or delete was
+sent, but no answer came back, the message says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`),
+and the list loads again to show what holds. While the dialog for a new entry or for renaming is open, it says so
+there; a move says so in its dialog and above the list, because the dialog may go with its row. If the server refuses a
+second try into the same folder, the alert above the list goes, unless a try into another folder may have worked.
+
+*Make a copy*, a new file and the file's name in the editor say it too (`sending` in the same file), and the lists
+load again. As long as it is open which name holds, the editor also sends the old name when someone types it again;
+Escape sends nothing.
+
+An alert that appears above the list while a dialog is open is put in again when the dialog closes, because a screen
+reader does not reach the page behind it. The alert scrolls into view, unless someone is typing in a field of the
+page, and shortens a long name in the middle, so that the reason stays readable on a phone.
+
+If a list that is already shown cannot be loaded again because the server is away or the browser is offline, a quiet
+note says that it is not up to date (`ListFailure` in `apps/web/src/files/page.tsx`), also in the search. A refusal by
+the server is an alert, and so is a list that never loaded because the server is away; while the browser is offline,
+such a list says that it is loading.
+
+The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
+of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
 
 When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring
-(a version too) in the list fail at once and say so; an open dialog keeps what was typed or chosen, and
-nothing is sent later on its own (`networkMode` of `useFileMutation` in `apps/web/src/api/files.ts`; an
-upload does not go through TanStack Query, `use-upload.ts`).
-Downloading, sharing and keeping a version do not: while the browser is offline they wait without a
-message and go out once the network is back. On this computer and in the demo the list needs no network.
+(a version too) do not wait for it and say so at once; an open dialog keeps what was typed or chosen, and nothing is sent
+later on its own. The same goes for downloading, keeping a version, sharing, invite links, access tokens,
+managing accounts and signing out (`networkMode` of the mutations in `apps/web/src/main.tsx`), and for converting
+an older format and saving to an archive, which first ask the server for the current state (`askNow` in
+`apps/web/src/api/files.ts`); an upload does not go through TanStack Query (`use-upload.ts`). A list of shares,
+links, tokens, accounts or versions that cannot be loaded again stays and says that it was not updated; a
+section of the settings that could not load yet gives the reason (`apps/web/src/ui/not-loaded.tsx`); “Accounts”
+is missing until the app knows that the person is an admin. On this computer and in the demo the list needs no
+network.
 
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.
@@ -181,7 +213,7 @@ or, for what others shared, from “Shared with me” down to its folder (`path`
 `GET /search`, `apps/server/src/files/search.ts`, the same path as `GET /nodes` shows).
 A line under the title, which screen readers announce, says how many were found, or that only
 the first 50 are shown (`SEARCH_LIMIT`); while the next search loads, the earlier hits are dimmed. If the
-hits cannot be loaded again after an action, they stay below the error.
+hits cannot be loaded again after an action, they stay below the note or the alert that says so.
 Without a hit, a note in place of the list says that no name contains the term.
 A path too long for the screen is cut at its start, so the folder stays in view.
 Only names are searched, not what is in the files. The local server of the desktop app has
@@ -444,9 +476,15 @@ editor). `e2e/files.spec.ts` goes through the file list the way a person does.
 The trash: `apps/server/test/trash.test.ts` (deleting for good: who may, what goes and what stays,
 very deep folders, the time limit) and `e2e/trash.spec.ts` (the question, the focus, emptying, a
 restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus: with
-a long list, with several requests at once, after a failure is closed and after a move.
+a long list, with several requests at once, after a failure is closed, after a move, behind a dialog, on a phone
+with large text and when only the answer is lost.
 `e2e/files-offline.spec.ts` takes the network away before each action: the message, and nothing sent once
-it is back.
+it is back. `e2e/offline.spec.ts` does the same for sharing, links, tokens, accounts, versions, downloading,
+converting, archiving, signing in and out and the name in the editor's title; `e2e/settings-offline.spec.ts`
+and `apps/web/src/settings/not-loaded.test.tsx` check the reason a section of the settings gives, without a
+network and when the server refuses. `e2e/move-dialog.spec.ts` checks the dialog for moving (its target, a
+folder that does not load, the focus) and what happens when a dialog is closed before the answer or the
+entry is gone.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
 of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit, the

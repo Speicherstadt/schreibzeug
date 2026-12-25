@@ -149,6 +149,17 @@ describe("editing in the open tab over MCP", () => {
     server.agent.leave(tab);
   });
 
+  it("takes a job back once, also when the client stops waiting after the tab never answered", async () => {
+    const file = await document("Verstummt");
+    const got: string[] = [];
+    const tab = server.agent.join(annaId, file.id, ({ type }) => got.push(type));
+    const client = new AbortController();
+    await server.agent.dispatch(annaId, file.id, { type: "outline" }, client.signal);
+    client.abort();
+    expect(got).toEqual(["job", "withdraw"]);
+    server.agent.leave(tab);
+  });
+
   it("takes nothing back once the tab has answered", async () => {
     const file = await document("Beantwortet");
     const got: string[] = [];
@@ -169,7 +180,7 @@ describe("editing in the open tab over MCP", () => {
     const { isError, text } = await call(client, "replace_text", { id: file.id, search: "a", replace: "b" });
     expect(isError).toBe(true);
     expect(text).toBe(
-      "Der Tab mit dem Dokument ist nicht mehr verbunden. Ob er den Auftrag ausgeführt hat, ist offen. Bitte die Person, das Dokument neu zu laden, sobald es gespeichert ist, und sieh dann mit outline und read_… nach. Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.",
+      "Der Tab mit dem Dokument ist nicht mehr verbunden. Ob er den Auftrag ausgeführt hat, ist offen. Meist verbindet er sich in höchstens einer halben Minute von selbst wieder. Ruf so lange outline auf, auch wenn es sagt, dass das Dokument nicht offen ist, oder die Änderung noch nicht zeigt: Ist der Tab zurück, wartet es auf den Auftrag; ein anderer offener Tab antwortet sofort und weiß nichts von ihm. Sieh erst danach mit read_… nach, vorher zeigt das den alten Stand. Ein PDF läge im Ordner daneben. Wiederhole ihn nur, wenn die Änderung danach fehlt.",
     );
   });
 

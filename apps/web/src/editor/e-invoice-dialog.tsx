@@ -69,7 +69,7 @@ const PartyFields = ({
       onChange={(city) => onChange({ city })}
     />
     <Field
-      className="col-span-1"
+      className="col-span-1 [&>span]:break-normal"
       label={m.e_invoice_dialog_country()}
       value={party.country}
       onChange={(country) => onChange({ country })}
@@ -263,7 +263,7 @@ const EInvoiceForm = ({
         <Button variant="ghost" onClick={onClose}>
           {m.common_cancel()}
         </Button>
-        <Button variant="primary" onClick={() => void create()} disabled={busy}>
+        <Button variant="primary" onClick={() => void create()} busy={busy}>
           {busy ? m.e_invoice_dialog_creating() : m.e_invoice_dialog_create()}
         </Button>
       </div>
