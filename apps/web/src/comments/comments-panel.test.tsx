@@ -201,6 +201,26 @@ describe("CommentsPanel", () => {
       expect(alertText()).not.toContain("Öffne ihn wieder");
     });
 
+    it("takes the message away once that comment is answered, and keeps the text", async () => {
+      const field = await refuse(commentOn("B4"));
+      const reply = host.querySelector<HTMLTextAreaElement>("article textarea");
+      if (!reply) throw new Error("Kein Feld für eine Antwort.");
+      await type(reply, "Zweiter");
+      await act(async () =>
+        reply.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true })),
+      );
+      expect(commands.reply).toHaveBeenCalledWith("B4", "Zweiter");
+      expect(alertText()).toBeUndefined();
+      expect(field.value).toBe("Zweiter");
+    });
+
+    it("shows in words how to reopen a resolved one", async () => {
+      await show(commentOn("B4", true));
+      expect(host.querySelector("article button[aria-label='Wieder öffnen']")?.textContent).toBe(
+        "Wieder öffnen",
+      );
+    });
+
     it("takes the message away when that comment is gone", async () => {
       await refuse(commentOn("B4"));
       await show();
