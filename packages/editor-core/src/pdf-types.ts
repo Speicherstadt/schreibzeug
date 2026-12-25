@@ -1,3 +1,4 @@
+import type { PdfCommentWindow } from "./comment-changes";
 import type { PdfScriptAction } from "./document-scripts";
 import type {
   CommentApi,
@@ -12,9 +13,9 @@ import type {
 } from "./engine-types";
 import type { FallbackFontWindow } from "./fallback-fonts";
 import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
-import type { PdfAnnotationClasses } from "./pdf-annotation-types";
+import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
 import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
-import type { PdfRenderer } from "./pdf-renderer-types";
+import type { PdfPages, PdfRenderer } from "./pdf-renderer-types";
 import type { ResizeApi } from "./pdf-zoom";
 
 /**
@@ -63,18 +64,8 @@ export interface EngineStroke {
   asc_putPrstDash(dash: number): void;
 }
 
-/** pdf/src/annotations/base.js and ink.js: the calls an ink signature needs (pdf-signature.ts). */
-export interface PdfAnnotation {
-  SetBorderWidth(width: number): void;
-  SetBorderStyle(style: number): void;
-  /** RGB from 0 to 1. */
-  SetBorderColor(rgb: number[]): void;
-  /** Ink only: the strokes as flat [x, y, x, y, …] in page points from the top left. */
-  SetInkPoints(paths: number[][]): void;
-}
-
 /** pdf/src/viewer.js `CHtmlPage`, as far as placing a stamp reads it. */
-export interface PdfViewer {
+export interface PdfViewer extends PdfPages {
   currentPage: number;
   getPageRotate(page: number): number;
   /** The part of the page in view, as fractions of its width and height. */
@@ -119,6 +110,8 @@ export interface PdfFile {
 
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
 export interface PdfHistory {
+  /** Hält eine Änderung fest; `Type` ist ihre Art (common/HistoryCommon.js historyitem_…). */
+  Add(change: { Type: number }): void;
   /** Der letzte Schritt, der noch gilt; -1 ohne einen. */
   Index: number;
   Can_Undo(): boolean;
@@ -202,17 +195,8 @@ export interface PdfDocument {
   } | null;
   /** Die Anmerkungen aller Seiten; `GetApIdx` ist ihre Nummer in der Datei (`AP.i`), undefined bei neuen. */
   annots: Array<{ _contents?: string | null | undefined; GetApIdx(): number | undefined }>;
-  /**
-   * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
-   * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
-   * Formen erben eine andere Fassung (pdf/src/drawings/drawingPrototype.js), Notizen keine.
-   */
-  mouseDownAnnot: {
-    IsTextMarkup(): boolean;
-    IsFreeText(): boolean;
-    IsInTextBox?(): boolean;
-    GetContents(): string | undefined;
-  } | null;
+  /** Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. */
+  mouseDownAnnot: PdfClickedAnnotation | null;
   /** Meldet die Kommentare einer Anmerkung mit asc_onAddComment (pdf/src/document.js). */
   CheckComment(annotation: object): void;
   /** Das offene Formular- oder Textfeld, in das getippter und eingefügter Text geht. */
@@ -323,19 +307,20 @@ export type PdfShortcut =
 
 /** The PDF editor's frame (engine/frame/editor/pdf/main). */
 export interface PdfWindow extends EngineWindow {
-  AscCommon: EngineWindow["AscCommon"] & {
-    /** common/apiCommon.js: the name of a new annotation. */
-    CreateGUID(): string;
-    /** common/Drawings/WorkEvents.js: der letzte Druck oder das letzte Loslassen einer Taste. */
-    global_mouseEvent: { Button: number };
-    g_mouse_button_right: number;
-    /** Der Verlauf, in den die Engine gerade schreibt: der des Dokuments oder der des offenen Felds. */
-    History: PdfHistory;
-    /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
-    g_oTableId: { m_bTurnOff: boolean };
-    /** common/clipboard_base.js */
-    c_oAscClipboardDataFormat: { Text: number; Html: number };
-  };
+  AscCommon: EngineWindow["AscCommon"] &
+    PdfCommentWindow["AscCommon"] & {
+      /** common/apiCommon.js: the name of a new annotation. */
+      CreateGUID(): string;
+      /** common/Drawings/WorkEvents.js: der letzte Druck oder das letzte Loslassen einer Taste. */
+      global_mouseEvent: { Button: number };
+      g_mouse_button_right: number;
+      /** Der Verlauf, in den die Engine gerade schreibt: der des Dokuments oder der des offenen Felds. */
+      History: PdfHistory;
+      /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
+      g_oTableId: { m_bTurnOff: boolean };
+      /** common/clipboard_base.js */
+      c_oAscClipboardDataFormat: { Text: number; Html: number };
+    };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
@@ -351,10 +336,12 @@ export interface PdfWindow extends EngineWindow {
     c_oAscRestrictionType: { View: number };
   };
   /** common/HistoryCommon.js */
-  AscDFH: {
+  AscDFH: PdfCommentWindow["AscDFH"] & {
     historydescription_Pdf_AddPage: number;
     historydescription_Pdf_AddAnnot: number;
     historydescription_Pdf_RemoveComment: number;
+    /** Die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
+    historyitem_Pdf_Text_Annot_State: number;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: FallbackFontWindow["AscFonts"] & {

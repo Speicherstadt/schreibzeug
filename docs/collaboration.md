@@ -119,7 +119,7 @@ in the form `DocService/sources/DocsCoServer.js` uses:
 | `isSaveLock` | to the sender `saveLock: false` if it may send now, `true` if someone else is saving: the engine asks again on its own. See [One saves at a time](#one-saves-at-a-time). |
 | `unSaveLock` | gives the save lock back; `unSaveLock` (-1) to the sender. |
 | `saveChanges` | to the others `saveChanges` with the new changes; to the sender `releaseLock` with the locks the save gave back, then `unSaveLock` (or only `savePartChanges` for part of a longer save). DocsCoServer leaves out that `releaseLock`: a `getLock` answer crossing the save names the sender's lock again, and the engine then refuses the sender's next Enter in that paragraph. A save too late gets error 4004 instead, and the others get nothing ([One saves at a time](#one-saves-at-a-time)); one sent again after a minute without an answer (`reSave` 1) is ignored, because the first one has arrived. `deleteIndex` cuts the log there first: the engine takes back changes it has already sent, after an undo, or sends them again after a reconnect. The others first get a `saveChanges` without changes and with the shorter length, because a viewer's engine takes back only after it has added the changes of a message (`common/docscoapi.js` `_updateChanges`). See [Undo after a save](#undo-after-a-save). |
-| `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text grants everything, spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
+| `getLock` | all locks to everyone. Blocks nobody holds are taken; if one of the requested ones is already held, the editor's rule decides (`src/collab/locks.ts`, ported from `_checkLockWord`, `_checkLockExcel`, `_checkLockPresentation`): text refuses nothing, but a block keeps its holder, and the engine of anyone else reads that as a refusal (`common/docscoapi.js` `_onGetLock`); spreadsheets refuse overlapping ranges on the same sheet, presentations the same slide or the same object. |
 | `unLockDocument` | cuts the log at `deleteIndex` (an undo not sent yet when someone else joins), but never someone else's changes ([One saves at a time](#one-saves-at-a-time)); with `releaseLocks` `releaseLock` to the sender and the others; with `isSave` `unSaveLock` (-1) to the sender, which waits for it before sending again. |
 | `cursor` | the cursor to the others. |
 | `close` | the person takes no further part, as after a disconnect; the socket stays open. |
@@ -260,6 +260,37 @@ label (its `Update_ForeignCursorPosition` does not call `Add_ForeignCursorXY`), 
 foreign text cursor only while you are in a text box yourself
 (`common/Drawings/CommonController.js` `drawingsUpdateForeignCursor`).
 
+## Comments { #comments }
+
+The engine sends a comment whole, answers included, as it was before a change and after it, and puts the new state
+in. So of two answers written at the same moment one was lost, and undoing an answer took the later ones of others
+with it. `src/comment-changes.ts` (`packages/editor-core`) applies only the difference between the two states to the
+comment as it is now, in all four editors, for changes of others as well as for undo. It recognises an answer by its
+ID in a PDF, elsewhere by person and text. A change of others goes below the own ones not sent yet, so everyone ends
+up with the order of the relay. The time does not decide, because clocks differ; only a spreadsheet shows the
+answers sorted by time once it is opened again.
+
+Two more things got in the way. In the text, presentation and PDF editors the engine drops someone else's change to
+a comment while an own one is not sent yet (`common/CollaborativeEditingBase.js` `private_AddOverallChange`). And in
+text documents, spreadsheets and presentations it refuses or takes back, without a word, a change to a comment whose
+lock someone else holds. Both are off for answers and resolving; deleting still asks for the lock. One refusal stays:
+in a presentation an answer is lost while someone else deletes its slide (`slide/Editor/Format/Presentation.js`
+`Document_Is_SelectionLocked`). Whoever deletes a comment also takes an answer with it that someone writes at the
+same moment.
+
+In a PDF the engine also sends whether a note is resolved a second time on its own, so an answer could reopen it for
+some; `src/pdf-notes.ts` leaves that out.
+
+While the engine takes in changes of others, it refuses every edit, a comment's too, and says nothing. In the text,
+presentation and PDF editors an answer, resolving and deleting therefore wait as long as it holds its global lock
+(`src/comment-wait.ts`). It also holds it while it waits for the relay, while the connection is lost, and in a text
+document in “Final”, “Original” and the preview of a mail merge: there the answer appears only afterwards, and whoever
+closes the document before loses it. The command waits, not the call to the engine: the call carries the whole comment
+and would take away an answer that came in meanwhile. A spreadsheet refuses no change to a comment then, but while an
+undo waits for the relay the commands wait too: afterwards the engine sends only the undo and clears its history
+(`cell/model/CollaborativeEditing.js` `sendChanges`). A new comment does not wait: when the engine refuses it, the panel
+says so and keeps the text.
+
 ## Losing the connection { #losing-the-connection }
 
 The channel reconnects on its own, after 0.5, 1 and 2 seconds. If the third try fails too, about
@@ -338,8 +369,8 @@ writes, so keyboard layouts, input methods and on-screen keyboards keep
 working. Whatever would move the selection waits its turn as well, or the text would end up at another
 place or replace what is selected: clicks and taps (`held-presses.ts`), a search, and commands such as
 “Select all”, “Next change” or “Edit header” (`held-commands.ts`). A swipe and a right click are ignored
-meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. If
-the person has gone on to another field, the focus stays there.
+meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. Only answering,
+resolving and deleting a comment [wait](#comments). If the person has gone on to another field, the focus stays there.
 
 In a spreadsheet the engine does not refuse commands while it loads a font. A jump through the name box, switching
 sheets, a new sheet, the search, undo and redo, and inserting or deleting rows and columns wait the same way
@@ -350,7 +381,7 @@ font is there. Only the key that ends the entry waits there, with everything typ
 Tab goes into the next cell (`held-formula-bar.ts`).
 
 A text document holds the global lock in “Final”, “Original” and the preview of a mail merge, too, without
-asking the relay, until the person leaves them; nothing is held there. When the connection is lost or the
+asking the relay, until the person leaves them; no input is held there. When the connection is lost or the
 engine only shows the document, as [after a failure](#when-an-engine-fails) or a [refused save](#one-saves-at-a-time), what waited is dropped and is
 not in the copy to download either. One exception: if the connection is lost while a cell is open, text that only
 waited for its font, up to the first key such as Enter or click, still goes into that cell.
@@ -601,7 +632,10 @@ limit), `collab-journal-gespeichert.test.ts` the same for a session with everyth
 while writing, `collab-journal-angriff.test.ts` attacks on the written log,
 `collab-journal-budget.test.ts` the memory budget on start, `collab-restart.test.ts` saves after a
 restart,
-`packages/editor-core/test` the channel, the socket stand-in, the counting of saves and the held input.
+`packages/editor-core/test` the channel, the socket stand-in, the counting of saves, the held input and changes to
+comments.
+`e2e/comments-together.spec.ts` has two people answer and resolve the same comment in every editor,
+`e2e/comments-undone.spec.ts` undoes an answer meanwhile.
 `e2e/save-order.spec.ts` lets two and three people type lines at the same time, each in their own
 browser, and compares all copies and the file.
 `e2e/undo-save.spec.ts` undoes a saved change in every editor and counts the versions, also with as

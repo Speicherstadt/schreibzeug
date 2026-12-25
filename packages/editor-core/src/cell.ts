@@ -29,7 +29,9 @@ import {
   toCellContextMenuRequest,
 } from "./cell-view";
 import { createEngineColor } from "./colors";
+import { type CellCommentWindow, mergeCellCommentChanges } from "./comment-changes";
 import { cellCommentEvents, commentEvents } from "./comment-state";
+import { waitForUnlock } from "./comment-wait";
 import { type CommentCommands, cellCommentApi, commentOfCell, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
@@ -206,7 +208,10 @@ const cellBinding: EditorBinding<
     // Stored until the full API has loaded (cell/api.js asc_setLocale, tmpLCID).
     api.asc_setLocale(GERMAN_LCID);
     keepSelectionCallbacks(api);
-    return beforeOpening(withoutCustomFunctions(api), () => skipFontsForMeasuring(win));
+    return beforeOpening(withoutCustomFunctions(api), () => {
+      skipFontsForMeasuring(win);
+      mergeCellCommentChanges(win as CellWindow & CellCommentWindow, api);
+    });
   },
   initialState: initialSheetState,
   reduce: reduceSheetState,
@@ -306,6 +311,14 @@ const cellBinding: EditorBinding<
               data.asc_putDocumentFlag(false);
               return data;
             },
+            Date.now,
+            undefined,
+            // Die Tabelle nimmt Änderungen an Kommentaren immer an. Wartet „Rückgängig“ auf das Relay, schickt sie
+            // danach aber nur dieses und leert ihren Verlauf (cell/model/CollaborativeEditing.js sendChanges).
+            waitForUnlock(
+              () => api.collaborativeEditing,
+              () => api.forceSaveUndoRequest === true,
+            ),
           ),
         ),
         // Auf einem geschützten Blatt kann man ihm nicht antworten.
