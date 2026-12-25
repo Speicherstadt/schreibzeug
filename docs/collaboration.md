@@ -327,7 +327,8 @@ what is typed then:
 
 In a presentation, letters and Backspace get through while a lock or undo is awaited
 (`slide/Editor/Format/Presentation.js` `EnterText`); Enter and “Bold” do not. The lock there covers the whole
-text box; while it belongs to someone else, only formatting such as “Bold” is dropped, Enter gets through.
+text box; while it belongs to someone else, formatting such as “Bold” and pasting are dropped, Enter and cutting
+get through.
 
 A font that fails to load three times would block the engine for good: it reports `LoadingFontError` and goes on
 waiting. `packages/editor-core/src/engine-errors.ts` gives the font up until the file is opened again and lets
@@ -345,20 +346,26 @@ place or replace what is selected: clicks and taps (`held-presses.ts`), a search
 meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. If
 the person has gone on to another field, the focus stays there.
 
-In someone else's paragraph the person can still move the cursor, select, copy, save and undo; only what would
-change the text waits (`locked-text.ts`). Enter at the end of that paragraph goes through, as the engine needs no
-lock there; a line or page break does. Backspace at the start of a paragraph and Delete at its end wait for the
-neighbour, too. The engine does not tell when the paragraph is free again, so this is checked every 40 ms. The lock
-usually lasts well under a second, and about 4 seconds with a second of delay each way. If the other person's
-connection breaks without anyone noticing, it can last for minutes. So after 10 seconds the editor frees the
-paragraph in this copy, and the text goes in. If the other person's change still arrives later, both copies end up
-the same. Keys that need the relay's lock, such as Enter after that text, are left out then: the relay still
-refuses it.
+In someone else's paragraph, keys that change the text wait, and so do the shortcuts for common formatting such as
+bold, alignment and font size (`locked-text.ts`); in a presentation only those shortcuts wait. The same goes for all
+headers and footers while someone else edits one of them, and for a text box. Until something waits, the person can
+still move the cursor, select, copy, save and undo; after that, these take their turn. Enter at the end of that
+paragraph goes through, as the engine needs no lock there; a line or page break needs one and waits. Backspace at the
+start of a paragraph and Delete at its end wait for the neighbour, too.
 
-If two people ask for the same paragraph at once, the relay refuses one of them, and that engine takes the key
-back. The key is then pressed again as soon as the paragraph is free, before anything typed after it, at most
-ten times; then only that key is left out. So that the refusal takes back nothing else, the engine neither saves
-nor applies others' changes while a change still waits for its lock (`relay-lock.ts`).
+The engine does not tell when the paragraph is free again, so this is checked every 40 ms. The lock usually lasts well
+under a second, and about 4 seconds with a second of delay each way. If the other person's connection breaks without
+anyone noticing, it can last for minutes. So after 10 seconds the editor lets text into the paragraph in this copy. If
+the other person's change still arrives later, the engine applies it as usual. Until then the paragraph takes only
+what stays inside it: Backspace and Delete do not join it with its neighbour, and text does not replace a selection
+but is added; otherwise the copies could differ once the other person's change is there. Keys that need the relay's
+lock, such as Enter in the middle of the paragraph, are left out as well: for the relay, it still belongs to the other
+person.
+
+If two people ask for the same paragraph at once, only the first gets it, and the other's engine takes the key back.
+The key is then pressed again as soon as the paragraph is free, before anything typed after it, at most ten times;
+then only that key is left out. So that the refusal takes back nothing else, the engine neither saves nor applies
+others' changes while a change still waits for its lock (`relay-lock.ts`).
 
 What is kept this way is complete, but where it ends up depends on the engine: if the other person split the
 paragraph meanwhile, the text can land in the front part.
@@ -368,9 +375,9 @@ asking the relay, until the person leaves them; nothing is held there. When the 
 engine only shows the document, as [after a failure](#when-an-engine-fails) or a [refused save](#one-saves-at-a-time), what waited is dropped and is
 not in the copy to download either.
 
-Cutting and pasting are dropped meanwhile, as the engine does: both depend on the clipboard at the moment of
-the key, and handed over later they could bring its old content into the document. Copying takes its turn;
-if the browser refuses it by then, nothing is copied.
+Cutting and pasting are dropped while something waits, and in someone else's paragraph of a text document, as the
+engine does: both depend on the clipboard at the moment of the key, and handed over later they could bring its old
+content into the document. Copying takes its turn; if the browser refuses it by then, nothing is copied.
 
 ## When an engine fails { #when-an-engine-fails }
 
