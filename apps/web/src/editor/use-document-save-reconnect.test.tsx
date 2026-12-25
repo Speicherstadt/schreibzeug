@@ -54,6 +54,17 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
     expect(saving.failure).toBe("Nicht gespeichert: voll");
   });
 
+  it("vergisst den Fehler, wenn nichts mehr offen ist, weil jemand anderes gespeichert hat oder nach „Rückgängig“", async () => {
+    store.mockRejectedValue(new Error("voll"));
+    await act(async () => root.render(<Probe connected modified />));
+    await act(async () => {
+      await saving.save();
+    });
+    expect(saving.failure).toBe("Nicht gespeichert: voll");
+    await act(async () => root.render(<Probe connected modified={false} />));
+    expect(saving.failure).toBeNull();
+  });
+
   it("nennt ohne Netz den Grund in der Sprache der Oberfläche", async () => {
     store.mockRejectedValue(new TypeError("Failed to fetch"));
     await show(true);
