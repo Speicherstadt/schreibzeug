@@ -538,10 +538,15 @@ relay last. The engine alone would often show each of them the other's value for
 what others have sent, and it protects the own value that is not sent yet only while no other field is open,
 and never among options. Only one person sends at a time
 ([Collaboration](collaboration.md#one-saves-at-a-time)), so the own value comes after all of that in the relay's log, and
-`editor-core` sets it again, except in a field that person is typing into again: there it would replace what
-they have typed. The other person's value still does (#514). Of a group of options only the last one chosen stays checked. If the options' values are
-numbers, such as a rating from 1 to 3, the engine would take the value for a position in the list, and the
-others would mostly see no option checked; `editor-core` compares the values first.
+`editor-core` sets it again, unless it has been undone before it was sent. In a field that person is typing into
+again it sets only the committed value, the one Escape brings back: the text would replace what they have typed.
+The other person's text still does (#514).
+
+- Leaving a text field unchanged sends nothing, as the engine does for a combo box. Otherwise everyone would see
+  the old text while the file has the new value.
+- Of a group of options only the last one chosen stays checked. If someone clears the group last, none is.
+- If the options' values are numbers, such as a rating from 1 to 3, the engine would take the value for a position
+  in the list, and the others would mostly see no option checked; `editor-core` compares the values first.
 
 In a text box on the page, unlike in a form field, every key still fetches the lock, and keys that come before
 the answer are lost.
@@ -625,7 +630,8 @@ XMP metadata, the output intent and that every font is embedded with a ToUnicode
 two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
 open. `e2e/pdf-form-together.spec.ts` delays the relay by up to a second while two people fill in a form: every
 key and click counts, also taps on a phone, a pasted value whose field is left right away and what is typed
-while the other one clicks; after filling in the same field at once both and the file have the same value.
+while the other one clicks; after filling in the same field at once both and the file have the same value,
+also with undo, Escape, a field left unchanged or an option cleared.
 Without a delay, a rating arrives as it was chosen. `e2e/pdf-lost-lock.spec.ts` cuts the connection while
 someone types on in a field that is already saved: the field keeps its text. `e2e/pdf-answers.spec.ts` answers, resolves and reopens a note and a comment on a text box, also with
 two people in the PDF and on a rectangle; it checks the order, text, state and place in the saved file.
