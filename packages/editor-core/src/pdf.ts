@@ -370,7 +370,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     keepPagesVisible(api.getDocumentRenderer());
     undoBehindField(win, api.getPDFDoc());
     recordOnlyOwnSteps(api.getPDFDoc());
-    keepTyped(api.getPDFDoc());
+    keepTyped(win, api.getPDFDoc());
     removeCommentsInFile(win, api);
     api.asc_showComments();
     api.Resize();

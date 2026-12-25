@@ -1,4 +1,5 @@
-import type { PdfDocument } from "./pdf-types";
+import type { PdfOpenForm } from "./pdf-form-types";
+import type { PdfDocument, PdfWindow } from "./pdf-types";
 
 /**
  * Lässt stehen, was jemand gerade in ein Formularfeld tippt, wenn jemand anderes dessen Wert ändert (#514).
@@ -9,34 +10,52 @@ import type { PdfDocument } from "./pdf-types";
  * Escape und sobald nichts Getipptes (mehr) darin steht. Sonst gilt beim Verlassen das Getippte, denn es
  * kommt zuletzt beim Relay an.
  */
-export const keepTyped = (doc: PdfDocument): void => {
+export const keepTyped = (win: PdfWindow, doc: PdfDocument): void => {
   const { CollaborativeEditing: together, History, LocalHistory } = doc;
   /** Das Feld, in dem noch etwas anderes steht als sein Wert. */
   const state: { overtaken: PdfDocument["activeForm"] } = { overtaken: null };
+
+  /** Setzt den Wert des Felds in seinen Text und den Cursor dorthin, wo weitergeschrieben wird. */
+  const showValue = (field: PdfOpenForm) => {
+    const isAllSelected = field.GetDocContent().IsSelectedAll();
+    const isInFieldHistory = win.AscCommon.History === LocalHistory;
+    // Leert den Verlauf des Felds: „Wiederholen“ passte nicht zum neuen Text.
+    doc.SetGlobalHistory();
+    History.TurnOff();
+    field.UndoNotAppliedChanges();
+    // Die Engine ließe den Cursor am Anfang. War alles markiert, ersetzt die nächste Taste auch den neuen Text.
+    if (isAllSelected) field.GetDocContent().SelectAll();
+    else field.GetDocContent().MoveCursorToEndPos(false);
+    History.TurnOn();
+    if (isInFieldHistory) doc.SetLocalHistory();
+  };
 
   /** Zeigt den fremden Wert, sobald nichts Getipptes im Feld steht. */
   const showValueIfNothingTyped = () => {
     const field = doc.activeForm;
     if (!field || field !== state.overtaken) return;
-    if (field.IsNeedCommit() && (LocalHistory.Can_Undo() || !LocalHistory.Can_Redo())) return;
+    // Mit Enter oder Escape verlassen: Es zeigt schon, was gilt. In seinen Verlauf darf nichts mehr, die
+    // anderen bekämen es nicht.
+    if (!field.IsInForm()) {
+      state.overtaken = null;
+      return;
+    }
+    const hasTyped = field.IsNeedCommit();
+    if (hasTyped && (LocalHistory.Can_Undo() || !LocalHistory.Can_Redo())) return;
     state.overtaken = null;
-    // Leert den Verlauf des Felds: „Wiederholen“ passte nicht zum neuen Text.
-    doc.SetGlobalHistory();
-    History.TurnOff();
-    field.UndoNotAppliedChanges();
-    // Die Engine ließe den Cursor am Anfang; wer weiterschreibt, meint das Ende.
-    field.GetDocContent().MoveCursorToEndPos(false);
-    History.TurnOn();
-    doc.SetLocalHistory();
+    // Kam nur derselbe Wert noch einmal, bleibt der Cursor, wo er ist.
+    if (hasTyped || field.GetValue() !== field.GetParentValue()) showValue(field);
   };
 
-  // Damit ersetzt die Engine den Text; `SelectOption` hat nur das Kombifeld (pdf/src/forms/combobox.js
-  // SetCurIdxs), Kästchen und Optionen haben keine davon.
+  // Damit ersetzt die Engine den Text; im Kombifeld ruft SetCurIdxs auch `SelectOption` auf
+  // (pdf/src/forms/combobox.js).
   const replacing = ["UpdateDisplayValue", "SelectOption"] as const;
   const applyOthers = together.Apply_OtherChanges;
   together.Apply_OtherChanges = function () {
     const field = doc.activeForm;
-    if (!field?.IsInForm()) return applyOthers.call(this);
+    // Nur Text- und Kombifelder haben `UpdateDisplayValue`. Ein Listenfeld hat zwar `SelectOption`, aber
+    // nichts Getipptes (pdf/src/forms/listbox.js).
+    if (!field?.IsInForm() || !field.UpdateDisplayValue) return applyOthers.call(this);
     // Gilt eine Auswahl sofort (CommitOnSelChange), schließt `SelectOption` das offene Feld, auch ein anderes
     // und auch, wenn jemand anderes gewählt hat: Was darin getippt war, sahen die anderen nie.
     const closeField = doc.EnterDownActiveField;

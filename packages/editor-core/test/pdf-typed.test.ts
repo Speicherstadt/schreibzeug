@@ -2,19 +2,25 @@ import { describe, expect, it } from "vitest";
 import { keepTyped } from "../src/pdf-typed";
 
 /** Eine Engine mit einem offenen Feld, in das jemand tippt; sein Wert steht hinter dem Getippten. */
-const typingInto = ({ needsCommit = true, isText = true } = {}) => {
+const typingInto = ({ needsCommit = true, isText = true, isAllSelected = false } = {}) => {
   const steps: string[] = [];
   class Field {
     text = "Anna";
     value = "";
     needCommit = needsCommit;
     cursor = 0;
+    selected = isAllSelected;
+    isOpen = true;
     GetDocContent = () => ({
+      IsSelectedAll: () => this.selected,
+      SelectAll: () => void steps.push("select all"),
       MoveCursorToEndPos: () => {
         this.cursor = this.text.length;
       },
     });
-    IsInForm = () => true;
+    IsInForm = () => this.isOpen;
+    GetValue = () => this.text;
+    GetParentValue = () => this.value;
     IsNeedCommit = () => this.needCommit;
     SetNeedCommit = (isNeeded: boolean) => {
       this.needCommit = isNeeded;
@@ -29,10 +35,13 @@ const typingInto = ({ needsCommit = true, isText = true } = {}) => {
       UpdateDisplayValue(this: Field, text: string) {
         this.text = text;
       },
-      SelectOption(this: Field) {
-        this.text = "Ben";
-      },
     });
+  // Ein Listenfeld hat nur das; sein Text sind die Optionen.
+  Object.assign(Field.prototype, {
+    SelectOption(this: Field) {
+      this.text = "Ben";
+    },
+  });
   const field = new Field() as Field & {
     UpdateDisplayValue?: (text: string) => void;
     SelectOption?: () => void;
@@ -64,14 +73,14 @@ const typingInto = ({ needsCommit = true, isText = true } = {}) => {
         doc.EnterDownActiveField();
         field.value = this.received;
         field.SelectOption?.();
-        if (field.UpdateDisplayValue) field.UpdateDisplayValue(this.received);
-        else field.text = this.received;
+        field.UpdateDisplayValue?.(this.received);
       },
     },
   };
-  keepTyped(doc as never);
+  const win = { AscCommon: { History: doc.LocalHistory as object } };
+  keepTyped(win as never, doc as never);
   const receive = () => doc.CollaborativeEditing.Apply_Changes();
-  return { doc, field, steps, receive };
+  return { win, doc, field, steps, receive };
 };
 
 describe("keepTyped", () => {
@@ -108,7 +117,39 @@ describe("keepTyped", () => {
     expect(field).toMatchObject({ text: "Ben", needCommit: false, cursor: 3 });
   });
 
-  it("leaves fields without text to the engine", () => {
+  it("shows nothing and leaves the history alone once the field has been left with Enter or Escape", () => {
+    const { doc, field, steps, receive } = typingInto();
+    receive();
+    Object.assign(field, { isOpen: false, needCommit: false, text: "An" });
+    doc.CollaborativeEditing.Apply_Changes();
+    // Bei geschlossenem Feld setzt die Engine den Text selbst.
+    expect(field.text).toBe("Ben");
+    expect(steps).toEqual(["close"]);
+  });
+
+  it("goes on writing into the history that was in use, not always into the field's", () => {
+    const { win, doc, steps, receive } = typingInto({ needsCommit: false });
+    win.AscCommon.History = doc.History;
+    receive();
+    expect(steps).toEqual(["document", "off", "on"]);
+  });
+
+  it("keeps everything selected, so that the next key replaces the new value too", () => {
+    const { field, steps, receive } = typingInto({ needsCommit: false, isAllSelected: true });
+    receive();
+    expect(steps).toContain("select all");
+    expect(field.cursor).toBe(0);
+  });
+
+  it("leaves the cursor alone when the same value comes again", () => {
+    const { field, steps, receive } = typingInto({ needsCommit: false });
+    field.text = "Ben";
+    receive();
+    expect(field.cursor).toBe(0);
+    expect(steps).toEqual([]);
+  });
+
+  it("leaves lists and other fields without text to the engine, even with an option to select", () => {
     const { doc, field } = typingInto({ isText: false });
     doc.CollaborativeEditing.Apply_OtherChanges();
     expect(field.text).toBe("Ben");

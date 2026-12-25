@@ -11,7 +11,7 @@ import {
   storedDocx,
   upload,
 } from "./app";
-import { click, type Field, openField, typeIntoField } from "./pdf-page";
+import { click, type Field, fieldState, openField, typeIntoField } from "./pdf-page";
 import { test } from "./test";
 
 /**
@@ -22,6 +22,8 @@ import { test } from "./test";
 const TEXT: Field = { name: "name", at: [270, 773] };
 const COMBO: Field = { name: "farbe", at: [160, 723] };
 const LINES: Field = { name: "text", at: [270, 655] };
+/** Ein Listenfeld: Es zeigt alle Optionen und hat keinen Text, in den man tippt. */
+const LIST: Field = { name: "note", at: [100, 520] };
 const EMPTY = [500, 560] as const;
 
 /** Das Formular; mit `value` steht das schon in jedem Feld. */
@@ -43,6 +45,10 @@ const form = async (value = "") => {
   lines.enableMultiline();
   lines.setText(value);
   lines.addToPage(sheet, { x: 60, y: 620, width: 420, height: 70 });
+  const list = fields.createOptionList(LIST.name);
+  list.addOptions(["1", "2", "3", "4"]);
+  list.addToPage(sheet, { x: 60, y: 480, width: 100, height: 80 });
+  list.setFontSize(12);
   return pdf.save();
 };
 
@@ -225,5 +231,87 @@ test("an option someone else chooses does not close the field being typed into",
   await typeIntoField(page, TEXT.name, " trocken", "Rotwein");
   await click(page, EMPTY);
   for (const who of [page, ben]) await expectText(who, TEXT, "Rotwein trocken");
+  expect(errors()).toEqual([]);
+});
+
+/** Wie jede Seite gedreht ist (pdf/src/viewer.js file.pages); so viele Einträge wie Seiten. */
+const pagesOf = async (page: Page) => {
+  const frame = await (await page.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  return frame?.evaluate(() => {
+    type Viewer = { file: { pages: Array<{ Rotate: number }> } };
+    const { editor } = (window as unknown as { Asc: { editor: { getPDFDoc(): { Viewer: Viewer } } } }).Asc;
+    return editor.getPDFDoc().Viewer.file.pages.map(({ Rotate }) => Rotate);
+  });
+};
+
+for (const { key, name } of [
+  { key: "Enter", name: "Anna" },
+  { key: "Escape", name: "Ben" },
+])
+  test(`changes to pages reach everyone after ${key} has left the field someone else filled in`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const { ben, errors } = await openTogether(page, browser, testInfo);
+    await openField(page, TEXT);
+    await typeIntoField(page, TEXT.name, "Anna");
+    await fillIn(ben, TEXT, "Ben");
+    await save(ben);
+    await page.keyboard.press(key);
+    for (const who of [page, ben]) await expectText(who, TEXT, name);
+    // Beim nächsten Einspielen schrieb die Engine wieder in den Verlauf des Felds, den niemand bekommt.
+    if (key === "Escape") await fillIn(ben, COMBO, "Blau");
+    await save(ben);
+    await page.waitForTimeout(1_000);
+    await page.getByRole("button", { name: "Leere Seite einfügen" }).click();
+    for (const who of [page, ben]) await expect.poll(async () => (await pagesOf(who))?.length).toBe(2);
+    await page.getByRole("button", { name: "Seite nach rechts drehen" }).click();
+    await expect.poll(() => pagesOf(page)).toContain(90);
+    await expect.poll(() => pagesOf(ben)).toEqual(await pagesOf(page));
+    expect(errors()).toEqual([]);
+  });
+
+test("a list that is open shows what someone else chooses, and the arrow keys go on from there", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, errors } = await openTogether(page, browser, testInfo);
+  await openField(page, LINES);
+  await page.keyboard.press("Tab");
+  await expect.poll(async () => (await fieldState(page, LIST.name)).open).toBe(true);
+  // Der oberste Eintrag, „1“.
+  await click(ben, [100, 553]);
+  await expectText(ben, LIST, "1");
+  await click(ben, EMPTY);
+  await save(ben);
+  await expectText(page, LIST, "1");
+  await page.keyboard.press("ArrowDown");
+  await click(page, EMPTY);
+  for (const who of [page, ben]) await expectText(who, LIST, "2");
+  expect(errors()).toEqual([]);
+});
+
+test("what was selected or where the cursor was still counts when someone else's value arrives", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { ben, errors } = await openTogether(page, browser, testInfo, "Rot");
+  // Alles markiert: Die nächste Taste ersetzt auch den fremden Wert.
+  await openField(page, TEXT);
+  await page.keyboard.press("ControlOrMeta+a");
+  await fillIn(ben, TEXT, "Benjamin");
+  await save(ben);
+  await expectText(page, TEXT, "Benjamin");
+  await typeIntoField(page, TEXT.name, "Anna");
+  await click(page, EMPTY);
+  for (const who of [page, ben]) await expectText(who, TEXT, "Anna");
+
+  // Kommt derselbe Wert noch einmal, bleibt der Cursor, wo er war.
+  await openField(page, TEXT);
+  await page.keyboard.press("Home");
+  await fillIn(ben, TEXT, "Anna");
+  await save(ben);
+  await page.keyboard.type("x");
+  await expectText(page, TEXT, "xAnna");
   expect(errors()).toEqual([]);
 });
