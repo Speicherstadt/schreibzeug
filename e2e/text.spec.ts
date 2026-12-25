@@ -289,9 +289,27 @@ test.describe("text files", () => {
     await text(page).click();
     await page.keyboard.press("Control+End");
     await page.keyboard.press("Backspace");
+    // Auch die Kopfzeile sagt es nicht mehr, obwohl ihre Zeit noch nicht um ist.
+    await expect(page.getByTestId("editor-notice")).toBeHidden({ timeout: 5_000 });
     await save.click();
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("status")).toBeEmpty();
+  });
+
+  test("the note stays long enough for someone who is typing", async ({ page }, testInfo) => {
+    const { dialog, answerCopy } = await copyOnTheWay(page, testInfo);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await text(page).click();
+    await page.keyboard.type("Danach ");
+    await page.clock.install();
+    await answerCopy();
+    const notice = page.getByTestId("editor-notice");
+    await expect(notice).toBeVisible();
+    await page.clock.runFor(13_000);
+    await expect(notice).toBeVisible();
+    await page.clock.runFor(3_000);
+    await expect(notice).toBeHidden();
   });
 
   test("the note about a copy with a long name stays within a phone's width", async ({ page }, testInfo) => {
