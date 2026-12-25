@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { collectErrors, createFile, expectEditorReady, openDocument, openOwnFolder, upload } from "./app";
-import { changedPixels, shareOfFirstColour } from "./pixels";
+import { expectFocusTold, shareOfFirstColour } from "./pixels";
 import { goTo } from "./sheet";
 
 /**
@@ -41,24 +41,11 @@ const expectTold = async (page: Page, chosen: Locator, other: Locator) => {
   }
 };
 
-/** Der Tastaturfokus auf Gewähltem hebt sich deutlich ab, mindestens über die Länge des halben Umfangs. */
+/** Der Tastaturfokus auf Gewähltem hebt sich deutlich ab. */
 const expectFocusSeen = async (page: Page, chosen: Locator) => {
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme, forcedColors: "active" });
-    await page.mouse.move(0, 0);
-    const box = await chosen.boundingBox();
-    if (!box) throw new Error("Das Gewählte ist nicht zu sehen.");
-    const clip = { x: box.x - 6, y: box.y - 6, width: box.width + 12, height: box.height + 12 };
-    const before = await page.screenshot({ clip, animations: "disabled" });
-    await chosen.focus();
-    // Erst nach einer Taste gilt der Fokus als Tastaturfokus.
-    await page.keyboard.press("Shift");
-    await expect.poll(() => chosen.evaluate((node) => node.matches(":focus-visible"))).toBe(true);
-    const after = await page.screenshot({ clip, animations: "disabled" });
-    await chosen.blur();
-    expect
-      .soft(await changedPixels(page, before, after), colorScheme)
-      .toBeGreaterThanOrEqual(Math.round(box.width + box.height));
+    await expectFocusTold(page, chosen, colorScheme);
   }
 };
 
@@ -107,6 +94,17 @@ test("the colours of the palette stay, with the chosen one marked", async ({ pag
   await expect(swatches.nth(2)).toHaveCSS("border-top-width", "1px");
   // Der Strich unter dem Knopf zeigt die Farbe, die gerade gilt.
   await expect(open.locator("span")).toHaveCSS("background-color", before[1] ?? "");
+});
+
+test("the keyboard focus on the chosen colour can be seen", async ({ page }, testInfo) => {
+  await newFile(page, testInfo, "Dokument");
+  const open = page.getByRole("button", { name: "Schriftfarbe", exact: true });
+  const colour = page.getByRole("group", { name: "Schriftfarben" }).getByRole("button", { name: "Gelb" });
+  await open.click();
+  await colour.click();
+  await open.click();
+  await expect(colour).toHaveAttribute("aria-pressed", "true");
+  await expectFocusSeen(page, colour);
 });
 
 test("the automatic colour can be seen in the palette and under its button", async ({ page }, testInfo) => {
