@@ -511,11 +511,19 @@ test("a known folder that loads again by itself leaves the focus on the button",
     await new Promise((done) => setTimeout(done, 300));
     await route.continue();
   });
+  const moves: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PATCH") moves.push(request.url());
+  });
   const reloaded = page.waitForResponse(LISTINGS);
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  // Solange der Name noch der alte sein kann, verschiebt auch Enter nicht.
+  await expect(here(page)).toBeDisabled();
+  await page.keyboard.press("Enter");
   await reloaded;
   await expect(here(page)).toBeEnabled();
   await expect(here(page)).toBeFocused({ timeout: 2_000 });
+  expect(moves).toEqual([]);
 });
 
 test("opened from the search, a folder that loads once the network is back leaves the focus in the dialog", async ({
