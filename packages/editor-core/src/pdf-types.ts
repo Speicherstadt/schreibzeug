@@ -156,6 +156,8 @@ export interface PdfSelection {
    * nicht jedes Objekt hat eine (pdf-selection.ts).
    */
   selectedObjects: Array<{ IsForm(): boolean; IsTextMarkup?(): boolean; transform?: object }>;
+  /** `textSelection` ist das Objekt, in dessen Text gerade getippt und gelöscht wird. */
+  selection: { textSelection: object | null };
   /** Der Rahmen um die Auswahl; mit `true` auch, während in einem Objekt getippt wird. */
   getSelectedObjectsBounds: (inText?: boolean) => object | null;
 }
@@ -205,7 +207,17 @@ export interface PdfDocument {
     IsNeedCommit(): boolean;
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
     UndoNotAppliedChanges(): void;
+    /** Der Text im Feld mit seiner Schreibmarke; mit einer Markierung steht sie nirgends (word/Editor/DocumentContent.js). */
+    GetDocContent(): {
+      IsCursorAtBegin(): boolean;
+      IsCursorAtEnd(): boolean;
+      IsSelectionEmpty(): boolean;
+      RemoveSelection(): void;
+      getAllText(): string;
+    };
   } | null;
+  /** Entf (1) und Rücktaste (-1), mit Strg wortweise. */
+  Remove(direction: number, isWord: boolean): void;
   /**
    * Die Anmerkung, in die geklickt wurde oder die eben entstand, falls eine. `IsInTextBox` heißt nur
    * beim Textfeld (`IsFreeText`), dass es zum Tippen offen ist (pdf/src/annotations/freeText.js);
@@ -252,6 +264,8 @@ export interface PdfRenderer extends FittingZoom {
 export type EngineClipboard = { pushData(format: number, data: string): void };
 
 export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, ViewApi, FindApi {
+  /** Jede Taste im Dokument kommt hier an (common/text_input2.js). */
+  onKeyDown(event: KeyboardEvent): unknown;
   /** Legt das Ausgewählte in diesen Formaten (`c_oAscClipboardDataFormat`) in die Zwischenablage. */
   asc_CheckCopy(clipboard: EngineClipboard, formats: number): void;
   /** Löscht das Ausgewählte, nachdem es kopiert ist. */

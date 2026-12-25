@@ -484,7 +484,9 @@ The editor looks up a font for every new character and loads it while you type. 
 a form field accepts no keys (`pdf/src/document.js` `getTextController` →
 `checkFieldFont`), so with fast typing the second key got lost. When a PDF
 opens, `preloadTypingFonts` has the font selection collect the fonts for the characters of German and
-English texts and loads them, as the first key would. Tab jumps to the next field.
+English texts and loads them, as the first key would. Tab jumps to the next field;
+`editFieldAfterTab` (`src/pdf-fields.ts`) lets Delete, Backspace, Home and End work there, which the engine only
+allows after a click.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
 run; so a field that another program formats by script shows its raw value; the

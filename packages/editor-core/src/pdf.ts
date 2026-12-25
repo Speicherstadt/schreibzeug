@@ -14,6 +14,7 @@ import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
+import { editFieldAfterTab } from "./pdf-fields";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { reportOpenNotes } from "./pdf-notes";
@@ -344,6 +345,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   contentReady: (api, win) => {
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
+    editFieldAfterTab(win, api);
     preloadTypingFonts(win, api);
     takeInputOutOfCanvas(api.getFocusElement());
     followClicks(api.getPDFDoc());
