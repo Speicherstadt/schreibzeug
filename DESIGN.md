@@ -73,6 +73,10 @@ Dateityp-Badges (`apps/web/src/files/file-badge.tsx`) kombinieren Farbe mit Icon
   F6 führt hin. Dialoge zum Bearbeiten gehen zu, ein angefangener Kommentar bleibt zum Kopieren stehen.
   Die Statuszeile neben dem Namen ist kurz, damit er sichtbar bleibt; warum etwas nicht gespeichert, nicht offen
   oder beendet ist, steht ganz in einer umbrechenden Zeile unter der Kopfzeile (`SaveNotice`, `role="status"`).
+  Nimmt das Dokument nichts an, weil Bilder eines Einfügens noch unterwegs sind, steht nach 0,7 s unter der Menüleiste
+  „Bilder werden eingefügt … Tippen geht gleich wieder.“ (`editor/pasting-notice.tsx`, `role="status"`), bis es
+  weitergeht. Will jemand dann gehen, sagt die Zeile sofort, dass sich das Dokument danach schließt. Kurze Meldungen
+  (`ui/use-notice.ts`) stehen 6 s, lange so lange, wie man zum Lesen braucht.
 - **Lokal / Desktop:** im lokalen Modus (`info.mode === "local"`) entfallen „Geteilt“, „Papierkorb“, Suchfeld,
   Speicheranzeige und Abmelden; im Desktop-Menü lassen sich Ordner und Server wechseln.
 
@@ -106,8 +110,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   und gibt frei. In hohen Dialogen, die auf einen Server warten, stehen Knöpfe und Fehlermeldung zusammen in einer
   unten festgehaltenen Zeile, ab `23rem` Fensterhöhe; was darüber den Fokus bekommt, hält mit `scroll-mb-*` Abstand
   zu ihr. Ein Knopf, der sendet, wird dort und in „Verschieben“ `aria-disabled` (`aria-disabled:opacity-40`), nicht
-  `disabled`, damit der Fokus bleibt. „Verschieben“, der Namensdialog und „Versionen“ prüfen mit `useShown`
-  (`ui/use-shown.ts`), ob sie noch offen sind: Ihre späte Antwort schließt keinen anderen Dialog.
+  `disabled`, damit der Fokus bleibt. „Verschieben“, der Namensdialog, „Neu aus Vorlage“ und
+  „Versionen“ prüfen mit `useShown` (`ui/use-shown.ts`), ob sie noch offen sind: Ihre späte Antwort schließt keinen
+  anderen Dialog, und eine spät angelegte Datei öffnet sich nicht.
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“
   und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader sie beim Öffnen vorlesen
   kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die Folgen nennt (eine
@@ -116,12 +121,15 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   vorgewählt (Konto löschen, `settings/delete-account-dialog.tsx`). Lässt sich nicht mehr aufhalten, was läuft,
   sagt die untere Zeile es als `role="status"`, und „Abbrechen“ heißt solange „Schließen“ (`pending`).
 - **Menüs & Werkzeugleisten:** `MenuBar`, `MenuButton`, `ContextMenu`, `Select` mit Tastatursteuerung (`ui/menu-keys.ts`)
-  und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` 44 px hoch; nach
+  und Roving Tabindex in Werkzeugleisten (`ui/roving-toolbar.ts`). Menüeinträge sind unter `sm` mindestens 44 px hoch; nach
   einer Wahl geht der Fokus zurück auf den `MenuButton`. Im Editor gilt das nur mit der Tastatur; mit
   der Maus bedient geht der Fokus nach Menü, Werkzeugleiste, Kopfzeile, Blattleiste, Kommentaren und Serienbriefleiste
   ins Dokument. Nach einer Wahl im Kontextmenü oder in der Menüleiste geht er immer dorthin, auch mit der Tastatur;
   Escape bleibt in der Menüleiste auf dem Titel. Öffnet ein Eintrag etwas, bleibt der Fokus dort. Auf Touch-Geräten
   geht er nur nach Escape ins Dokument, sonst ginge die Bildschirmtastatur auf; ein angetippter Knopf behält ihn.
+  Ein eigenes Panel unter einem Knopf nutzt `popoverPanel` und als `ref` `keepInWindow` (`ui/use-popover.ts`);
+  `MenuButton` und `MenuBar` bringen das mit. Es rückt seitlich ins Fenster, statt die Seite breiter zu machen; sein
+  Inhalt bricht um, auch bei 200 % Schrift.
 - **Dateiliste (`files/node-table.tsx`):** eine Tabelle für alle Listen; Spaltenköpfe sind Knöpfe zum Sortieren
   (`aria-sort`, Ansage über die eine `role="status"`-Zeile über der Tabelle, auch sichtbar, wenn ein einzelner
   Eintrag kopiert, verschoben, in den Papierkorb gelegt, wiederhergestellt oder endgültig gelöscht ist;
@@ -151,6 +159,12 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   und die übrigen Vorkommen eines markierten Worts Fläche und Schrift aus einem Paar statt eines Rands: `Mark` und
   `MarkText`, der aktuelle Treffer `Highlight` und `HighlightText`. Der gewählte Bereich einer Tabellengröße ist mit
   `Highlight` gefüllt, der Fokusring darin steht in `HighlightText`.
+- Was sich ohne Zutun ändert, steht in einer `role="status"`-Zeile, die vorher schon da ist; eine, die erst mit dem Text
+  kommt, bleibt oft stumm. Dateiseiten sagen Laden, „leer“ und Hochladen über die Zeile des Rahmens
+  (`files/page-status.tsx`), Fehler als `role="alert"`.
+- Gilt in einem Menü höchstens einer von mehreren Einträgen (Ausrichtung, Zoom, Sortierung), bekommt die Gruppe mit
+  `choiceOf` (`ui/menu-choice.ts`) einen Namen und `menuitemradio`; Schalter wie Fett bleiben `menuitemcheckbox`, auch
+  Hoch- und Tiefgestellt, die bei ihnen stehen.
 - Tastaturbedienung für Menüleiste, Kontextmenüs und Werkzeugleisten (Roving Tabindex); in Editoren mit
   Engine-Unterstützung gibt es im Hilfe-Menü den Screenreader-Schalter (`ScreenReaderSwitch`).
 - Ein Feld ist nur ungültig (`aria-invalid`, Rand in `--danger`, Meldung per `aria-describedby`), wenn es an der

@@ -26,6 +26,8 @@ export type DocumentStatus = {
   ended?: boolean;
   /** The engine failed: nothing is edited or saved here until the file is opened again. */
   failed: boolean;
+  /** Bilder aus eingefügtem Inhalt sind noch unterwegs; so lange nimmt das Dokument nichts an. */
+  pasting: boolean;
 };
 
 /** An engine editor's state as the header shows it. */
@@ -35,6 +37,7 @@ export const documentStatusOf = (state: CoreState, { finished }: { finished: boo
   connected: state.document.connected,
   ended: state.document.ended,
   failed: state.document.failed,
+  pasting: state.document.pasting,
 });
 
 export type SaveStatusProps = {

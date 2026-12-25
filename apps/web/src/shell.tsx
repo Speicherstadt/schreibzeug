@@ -19,6 +19,7 @@ import { DemoNotice } from "./demo/demo-notice";
 import { inDesktopApp, runDesktopCommand } from "./desktop";
 import { usePrefetchEngine } from "./editor/prefetch-engine";
 import { useEmbed } from "./embed/bridge";
+import { PageStatus } from "./files/page-status";
 import { SearchField } from "./files/search-field";
 import { m } from "./paraglide/messages";
 import { LowSpaceNotice } from "./storage/low-space-notice";
@@ -273,7 +274,9 @@ export const Shell = () => {
           {/* The local server has no search (apps/local); there the field is left out. */}
           {!local && <SearchField />}
           <LowSpaceNotice />
-          <Outlet />
+          <PageStatus>
+            <Outlet />
+          </PageStatus>
         </div>
       </main>
     </div>

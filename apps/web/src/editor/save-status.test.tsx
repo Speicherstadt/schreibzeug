@@ -108,7 +108,13 @@ describe("SaveStatus sagt immer das Dringendste, am Handy nur mit dem Symbol", (
   });
   afterEach(() => act(async () => root.unmount()));
 
-  const ready: DocumentStatus = { status: "ready", modified: false, connected: true, failed: false };
+  const ready: DocumentStatus = {
+    status: "ready",
+    modified: false,
+    connected: true,
+    failed: false,
+    pasting: false,
+  };
   const show = (given: Partial<DocumentStatus>, props: Partial<SaveStatusProps> = {}) =>
     act(async () =>
       root.render(
