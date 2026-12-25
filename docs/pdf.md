@@ -43,6 +43,11 @@ takes a missing text as empty, completes a partial date with the defaults of 7.9
 one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
 `Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
+When someone deletes the comment on a marker or shape, the engine leaves its text out of the save, and the old
+one stayed in the file (`pdf/src/annotations/base.js` `RemoveComment`, `WriteToBinaryBase`).
+`src/pdf-removed-comments.ts` writes an empty text in its place and takes a shape with an empty text for one
+without a comment; `e2e/pdf-removed-comments.spec.ts` checks it.
+
 ## Annotating, not designing { #commenting-not-designing }
 
 The editor opens in annotation mode, the way web-apps opens a PDF (`pdfeditor` `Main.js`:

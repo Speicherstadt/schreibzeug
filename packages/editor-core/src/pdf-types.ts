@@ -74,10 +74,23 @@ export interface PdfAnnotationInfo {
   AP: { i: number };
   /** Die Nummer der Anmerkung, auf die sie sich bezieht (`IRT`). */
   RefTo?: number | undefined;
+  /** Der Text, an Markierung und Form der Kommentar. */
+  Contents?: string | undefined;
+  /** An einer Linie: Der Text steht als Beschriftung an ihr. */
+  Cap?: boolean;
   /** `TEXT_ANNOT_STATE_MODEL` */
   StateModel?: number;
   /** Was die Engine beim Speichern zu ihren eigenen Anmerkungen ablegt (`OMetadata`), als JSON. */
   meta?: string | undefined;
+}
+
+/** pdf/src/annotations/base.js: eine Anmerkung aus der Datei (pdf-removed-comments.ts). */
+export interface PdfShape {
+  _contents: string | undefined;
+  /** Die Nummer der Anmerkung in der Datei (`AP.i`). */
+  GetApIdx(): number | undefined;
+  /** Schreibt, was alle Anmerkungen gemeinsam haben, für die gespeicherte Datei. */
+  WriteToBinaryBase(memory: unknown): void;
 }
 
 /** Millisekunden seit 1970, auch als Text, oder ein Datum, wie es in der Datei steht („D:2026…“). */
@@ -358,7 +371,7 @@ export interface PdfWindow extends EngineWindow {
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
   AscPDF: {
     ANNOTATIONS_TYPES: Record<
-      "Text" | "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
+      "Text" | "FreeText" | "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
       number
     >;
     /** pdf/src/defines.js */
@@ -375,7 +388,7 @@ export interface PdfWindow extends EngineWindow {
     CPDFDoc: {
       prototype: {
         /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
-        private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): unknown;
+        private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): PdfShape[];
       };
     };
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
