@@ -965,13 +965,17 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   locked at once.
 - **Leaving a cell without a connection.** While no change is allowed, the engine drops what an open cell holds as soon
   as Enter, Tab or a click leaves it (`cell/view/CellEditorView.js` `close`), and says nothing. `src/cell-entry.ts` wraps
-  that `close`: the cell stays open instead, as after a formula the engine does not accept (`callback(false)`), and the
-  selection stays with it. Nothing gets into the document without the relay's lock that way. Once the connection is back,
-  Enter and Tab are made up for, with their step to the next cell: without it, the next entry would overwrite the text.
-  This waits until the font for text typed meanwhile has loaded, because the engine reads the bar only then. After a
-  click, or if a key was pressed since, the cell stays open. Escape still drops the entry. If the session cannot go on
-  because someone else changed the file, a text left with Enter or Tab goes into this copy only, which counts as unsaved;
-  after that, in view mode, an open cell closes as the engine does it and drops its text.
+  that `close`: if the text was changed, the cell stays open instead, as after a formula the engine does not accept
+  (`callback(false)`), and the selection stays with it. Nothing gets into the document without the relay's lock that
+  way. Escape still drops the entry.
+- **An open cell once the connection is back.** Enter and Tab are made up for, with their step to the next cell:
+  without it, the next entry would overwrite the text. This waits until the font for text typed meanwhile has loaded,
+  because the engine reads the bar only then. After a click, or if a key was pressed since, the cell stays open.
+- **An open cell when the session cannot go on**
+  ([Losing the connection](collaboration.md#losing-the-connection)). If the relay refuses the engine, a text left with
+  Enter or Tab goes into this copy only, which counts as unsaved; after that, in view mode, an open cell closes as the
+  engine does it and drops its text. If the channel has given up reconnecting, there is no view mode: the cell stays
+  open until Escape drops its text, and reloading the page loses it too.
 - **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
   focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
   that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula
