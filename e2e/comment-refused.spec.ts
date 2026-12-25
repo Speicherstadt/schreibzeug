@@ -43,6 +43,13 @@ test("a comment on a paragraph someone else is writing in stays in its field unt
   await expect(page.getByRole("article")).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
 
+  // Mit der Maus gibt die Spalte den Fokus sonst ins Dokument (ui/return-focus.tsx useClickFocus).
+  await page.getByRole("button", { name: "Kommentieren", exact: true }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.keyboard.type("!");
+  await expect(field).toHaveValue("Bitte prüfen!");
+  await field.fill("Bitte prüfen");
+
   await lockFirstParagraph(page, false);
   await page.keyboard.press("Control+Enter");
   await expect(page.getByRole("article")).toContainText("Bitte prüfen");
