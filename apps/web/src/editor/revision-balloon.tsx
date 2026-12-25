@@ -5,6 +5,7 @@ import { initialsOf } from "../account/initials";
 import { m } from "../paraglide/messages";
 import { getLocale } from "../paraglide/runtime";
 import { Button } from "../ui/button";
+import { useClickFocus, useReturnFocus } from "../ui/return-focus";
 
 const KIND_LABELS: Record<RevisionKind, () => string> = {
   insert: m.revision_balloon_inserted,
@@ -36,6 +37,9 @@ type RevisionBalloonProps = {
  */
 export const RevisionBalloon = ({ revisions, x, y, commands }: RevisionBalloonProps) => {
   const ref = useRef<HTMLElement>(null);
+  const clickFocus = useClickFocus();
+  // Mit der letzten Änderung am Cursor verschwindet sie samt dem Knopf, den die Tastatur gerade gedrückt hat.
+  useReturnFocus(true);
   const [place, setPlace] = useState({ left: x, top: y });
   // The engine puts it beside the page's right edge; in a narrow window it moves in over the page.
   useLayoutEffect(() => {
@@ -50,6 +54,7 @@ export const RevisionBalloon = ({ revisions, x, y, commands }: RevisionBalloonPr
   return (
     <section
       ref={ref}
+      {...clickFocus}
       aria-label={m.revision_balloon_label()}
       style={{ left: place.left, top: place.top }}
       className="fixed z-20 flex w-72 flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-sm shadow-lg"

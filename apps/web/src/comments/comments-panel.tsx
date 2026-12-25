@@ -1,11 +1,13 @@
 import type { Comment, CommentCommands, CommentEntry } from "@schreibzeug/editor-core";
 import { Check, MessageSquare, RotateCcw, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { formatChanged } from "../lib/format";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
+import { FOCUS_RING } from "../ui/focus-ring";
 import { Textarea } from "../ui/input";
 import { useClickFocus } from "../ui/return-focus";
+import { focusAfterSend, useFocusAfterRemove } from "./comment-focus";
 
 /** A text field with a send button; Ctrl/⌘+Enter sends, as in most comment boxes. */
 const Composer = ({
@@ -56,7 +58,13 @@ const Composer = ({
         }}
         className="resize-none"
       />
-      <Button variant="primary" type="submit" disabled={locked || !text.trim()} className="self-end">
+      <Button
+        variant="primary"
+        type="submit"
+        disabled={locked || !text.trim()}
+        className="self-end"
+        onClick={(event) => focusAfterSend(event, field.current)}
+      >
         {submit}
       </Button>
     </form>
@@ -81,18 +89,22 @@ const CommentCard = ({
   commands,
   readOnly,
   locked,
+  onRemove,
 }: {
   comment: Comment;
   active: boolean;
   commands: CommentCommands;
   readOnly: boolean;
   locked: boolean;
+  onRemove: (event: MouseEvent) => void;
 }) => (
   <article
+    data-comment={comment.id}
+    tabIndex={-1}
     aria-label={m.comments_panel_comment_by({ author: comment.author || m.comments_panel_unknown() })}
     data-active={active}
     data-resolved={comment.resolved}
-    className={`flex flex-col gap-3 rounded-lg border p-3 ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
+    className={`flex flex-col gap-3 rounded-lg border p-3 ${FOCUS_RING} ${active ? "border-[var(--docx)] shadow-sm forced-colors:outline-2 forced-colors:outline-[Highlight]" : "border-[var(--border)]"}`}
   >
     {comment.quote && (
       <button
@@ -131,7 +143,10 @@ const CommentCard = ({
           aria-label={m.comments_panel_delete_comment()}
           title={m.common_delete()}
           disabled={locked}
-          onClick={() => commands.remove(comment.id)}
+          onClick={(event) => {
+            onRemove(event);
+            commands.remove(comment.id);
+          }}
         >
           <Trash2 size={15} />
         </Button>
@@ -194,15 +209,17 @@ export const CommentsPanel = ({
     ...comments.filter((comment) => comment.resolved),
   ];
   const clickFocus = useClickFocus();
+  const { panel, rememberNext } = useFocusAfterRemove(ordered);
   return (
     <aside
+      ref={panel}
       {...clickFocus}
       aria-label={m.comments_panel_title()}
       className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l border-[var(--border)] bg-[var(--background)] p-3"
     >
       <header className="flex items-center justify-between">
         <h2 className="m-0 text-sm font-semibold">{m.comments_panel_title()}</h2>
-        <Button variant="ghost" aria-label={m.comments_panel_close()} onClick={onClose}>
+        <Button variant="ghost" data-close-comments aria-label={m.comments_panel_close()} onClick={onClose}>
           <X size={16} />
         </Button>
       </header>
@@ -236,6 +253,7 @@ export const CommentsPanel = ({
             commands={commands}
             readOnly={readOnly}
             locked={locked}
+            onRemove={(event) => rememberNext(comment.id, event)}
           />
         ))}
     </aside>

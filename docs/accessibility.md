@@ -29,9 +29,11 @@ limits that are described below.
 - **After the search bar, a dialog, a menu, a new comment or a button in the header, the toolbar, the sheet
   tabs, the comments or the mail merge bar** the focus is back in the document, so typing goes on there, also
   once the comments are closed. A button or list used with the keyboard keeps the focus or gets it back,
-  unless the button is then disabled or gone, such as *Save*, *Undo*
-  ([#298](https://github.com/Speicherstadt/schreibzeug/issues/298)) or a comment's *Delete*; an entry chosen
-  in the menu bar leads into the document with the keyboard, too. On a touch screen the document only gets
+  unless the button is then disabled, such as *Save* or *Undo*
+  ([#298](https://github.com/Speicherstadt/schreibzeug/issues/298)). With the keyboard, too, an entry chosen in the
+  menu bar, Enter or Escape in the file's name and the last tracked change accepted or rejected at the cursor
+  lead into the document. Deleting a comment with the keyboard leads to the next one, sending an answer back into
+  its field, or on a touch screen to the comment. On a touch screen the document only gets
   the focus after Escape, because the on-screen keyboard would open.
 - **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
   up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
