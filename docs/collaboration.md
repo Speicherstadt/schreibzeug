@@ -249,13 +249,15 @@ the same IDs.
 
 ## Typing while the engine is busy { #typing-while-the-engine-is-busy }
 
-In a shared text document or presentation the engine repeatedly takes no input for a moment and drops
-what is typed then:
+The engine repeatedly takes no input for a moment and drops what is typed then:
 
 - **While it applies the others' changes**, until the fonts and images they need are loaded
   (`common/CollaborativeEditingBase.js` `Apply_Changes`; `common/text_input2.js` `onKeyDown`). That is a
   few milliseconds, but the first time it loads four font files of 18 MB in total, and again whenever
   someone picks a font not loaded yet.
+- **While it loads the font for a character typed**, such as the first „ in a text or 野 in a cell
+  (`common/libfont/character.js` `loadFonts`). That happens to one person alone, too: every file is edited in
+  a session.
 - **While it waits for a lock from the relay**, for example after Enter or “Bold”
   (`word/Editor/CollaborativeEditing.js` `OnEnd_CheckLock`): it holds its global lock until the answer,
   even if others' changes arrive in between.
@@ -274,6 +276,11 @@ place or replace what is selected: clicks and taps (`held-presses.ts`), a search
 “Select all”, “Next change” or “Edit header” (`held-commands.ts`). A swipe and a right click are ignored
 meanwhile, and commands that edit, such as “Bold” in the toolbar, do nothing: the engine refuses them. If
 the person has gone on to another field, the focus stays there.
+
+In a spreadsheet the name box, the sheet tabs, a new sheet and the search wait the same way
+(`afterHeldInput`). In the formula bar the browser writes the text itself, and the engine takes all of it once
+the font is there. Only the key that ends the entry waits there, with everything typed after it, which goes
+into the next cell (`held-formula-bar.ts`).
 
 A text document holds the global lock in “Final”, “Original” and the preview of a mail merge, too, without
 asking the relay, until the person leaves them; nothing is held there. When the connection is lost or the
