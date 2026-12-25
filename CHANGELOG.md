@@ -46,7 +46,9 @@ installers: the [releases](https://github.com/Speicherstadt/schreibzeug/releases
   version every few seconds.
 - **Fixes**: "Ersetzen", "Alle ersetzen", Enter and the arrows of the search bar no longer collide
   with the search that waits for your typing to pause; autosave also waits while you type in a text
-  box on a PDF page.
+  box on a PDF page. After an undo and a restart of the server, "Gespeichert" no longer shows while
+  the newest version still holds what was undone; the database gets one column on the first start
+  (migration 0012), nothing to do.
 - **Signing and requesting signatures**: an error from the server stays in view, the dialog for
   signing stays open while the signature is being sent (without an answer, for 30 seconds), and
   without a network it says so at once instead of sending later.

@@ -102,7 +102,8 @@ export const readProgress = (
     const { index: saved, length: seen = progress.seen, cuts = progress.cuts } = own;
     // Kürzer, ohne dass vorher eine Änderung kam: Das Rückgängig ist von jemandem, der schon da war.
     const lastAuthor = seen < progress.seen ? (progress.lastAuthor ?? "other") : progress.lastAuthor;
-    // Weniger Kürzungen als bisher: Der Server startete neu und zählt sie wieder ab 0, am selben Protokoll.
+    // Weniger Kürzungen als bisher: Der Server wurde aktualisiert, sein Journal hielt sie vorher nicht fest
+    // (Migration 0012), und er zählt sie ab 0, am selben Protokoll.
     // Hält die Version Gekürztes (`holdsCut`), bleibt es dabei: -1 passt zu keiner Zählung.
     const stillAt = holdsUnsent(progress) ? cuts : holdsCut(progress) ? -1 : null;
     const moved =
