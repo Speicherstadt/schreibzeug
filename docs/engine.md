@@ -352,8 +352,9 @@ a character without width instead, because the engine deletes a placeholder with
 someone types. Date, list and picture controls, checkboxes, building blocks and citations stay as they are;
 LibreOffice reads those empty. Still unreadable: a mark before a footnote in the control, and a mark in another
 part or outside the text box that the empty control ends.
-An .odt with a comment in a header or footer is not repaired: x2t leaves the end of the comment in a second page
-style, and LibreOffice fails on it; in notes it opens.
+In an .odt x2t writes a header or footer into several page styles, but a comment in it whole only into the first
+and just its end into the others. LibreOffice 24.2 does not open that either, so `repairOdtComments` takes the
+loose ends away.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
@@ -1073,6 +1074,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
 | `e2e/comment-control.spec.ts` | a comment that ends in an empty content control |
+| `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
 | `e2e/presentation.spec.ts` | the presentation editor and the slide show |
