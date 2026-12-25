@@ -292,6 +292,11 @@ export const createFakeEngine = (): FakeEngine => {
             CollaborativeEditing: { Get_GlobalLock: () => false },
             History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
+            DrawingObjects: { selectedObjects: [] },
+            RemoveSelection: record(calls, "RemoveSelection"),
+            EnterText: () => true,
+            AddToParagraph: record(calls, "AddToParagraph"),
+            AddNewParagraph: record(calls, "AddNewParagraph"),
             // Like word/Editor/Document.js: a comment leaves its text selected.
             IsTextSelectionUse: () => true,
             MoveCursorRight: record(calls, "MoveCursorRight"),
