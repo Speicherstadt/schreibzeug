@@ -16,7 +16,14 @@ import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
-import { reportOpenNotes } from "./pdf-notes";
+import {
+  addAnswersLast,
+  keepAnswerPlaces,
+  reportOpenNotes,
+  reportResolvedAnswers,
+  saveReopenedNotes,
+  shareAnswerIds,
+} from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
@@ -272,6 +279,13 @@ type PdfParts = Pick<
   "commands" | "signature" | "pages" | "view" | "search" | "comments" | "onContextMenu" | "typing"
 >;
 
+/** Ein neuer Eintrag eines Kommentars, mit einer Kennung, die für alle gilt (pdf-notes.ts shareAnswerIds). */
+const newEntry = (win: PdfWindow) => {
+  const data = new win.Asc.asc_CCommentDataWord(null);
+  data.asc_putUserData(win.AscCommon.CreateGUID());
+  return data;
+};
+
 /**
  * The PDF editor (pdf/api.js) on top of the shared opening flow (document.ts). It reads the PDF
  * itself, draws the page thumbnails into the host page's `thumbnails-list`, and saves by writing its
@@ -284,6 +298,11 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       silencePdfScripts(win);
       readForeignReplies(win);
       reportOpenNotes(win);
+      reportResolvedAnswers(win);
+      keepAnswerPlaces(win);
+      saveReopenedNotes(win);
+      addAnswersLast(win);
+      shareAnswerIds(win);
     }),
   initialState: initialPdfState,
   reduce: reducePdfState,
@@ -331,7 +350,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
         pdfCommentApi(api, commentsOfDocument(win, api)),
         () => store.get().comments,
         options.user,
-        () => new win.Asc.asc_CCommentDataWord(null),
+        () => newEntry(win),
       ),
       onContextMenu,
     };

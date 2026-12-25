@@ -178,6 +178,16 @@ page, and shortens a long name in the middle, so that the reason stays readable 
 If a list that is already shown cannot be loaded again because the server is away, a quiet note says that it is not
 up to date (`ListFailure` in `apps/web/src/files/page.tsx`); any other reason, and a list that never loaded, is an alert.
 
+If the browser was online when a request to create, copy, move, rename, trash, restore from the trash or delete was
+sent, but no answer came back, the message says that it may have worked (`wasLost` in `apps/web/src/api/lost.ts`),
+and the list loads again to show what holds. While the dialog for a new entry or for renaming is open, it says so
+there; a move says so in its dialog and above the list, because the dialog may go with its row. If the server refuses a
+second try in that dialog, the alert above the list goes.
+
+An alert that appears above the list while a dialog is open is put in again when the dialog closes, because a screen
+reader does not reach the page behind it. The alert scrolls into view, unless someone is typing in a field of the
+page, and shortens a long name in the middle, so that the reason stays readable on a phone.
+
 The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
 of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
 
@@ -187,8 +197,10 @@ later on its own. The same goes for downloading, keeping a version, sharing, inv
 managing accounts and signing out (`networkMode` of the mutations in `apps/web/src/main.tsx`), and for converting
 an older format and saving to an archive, which first ask the server for the current state (`askNow` in
 `apps/web/src/api/files.ts`); an upload does not go through TanStack Query (`use-upload.ts`). A list of shares,
-links, tokens, accounts or versions that cannot be loaded again stays and says that it was not updated. On
-this computer and in the demo the list needs no network.
+links, tokens, accounts or versions that cannot be loaded again stays and says that it was not updated; a
+section of the settings that could not load yet gives the reason (`apps/web/src/ui/not-loaded.tsx`); “Accounts”
+is missing until the app knows that the person is an admin. On this computer and in the demo the list needs no
+network.
 
 With a mouse the buttons of a row show on hover and focus; on a touch screen they are always there.
 The menu of a row near the bottom of the window opens upwards.
@@ -472,9 +484,11 @@ a long list, with several requests at once, after a failure is closed, after a m
 with large text and when only the answer is lost.
 `e2e/files-offline.spec.ts` takes the network away before each action: the message, and nothing sent once
 it is back. `e2e/offline.spec.ts` does the same for sharing, links, tokens, accounts, versions, downloading,
-converting, archiving, signing in and out and the name in the editor's title. `e2e/move-dialog.spec.ts` checks
-the dialog for moving (its target, a folder that does not load, the focus) and what happens when a dialog is
-closed before the answer or the entry is gone.
+converting, archiving, signing in and out and the name in the editor's title; `e2e/settings-offline.spec.ts`
+and `apps/web/src/settings/not-loaded.test.tsx` check the reason a section of the settings gives, without a
+network and when the server refuses. `e2e/move-dialog.spec.ts` checks the dialog for moving (its target, a
+folder that does not load, the focus) and what happens when a dialog is closed before the answer or the
+entry is gone.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
 of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit, the

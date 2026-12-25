@@ -18,6 +18,7 @@ import { Button, TOUCH_SIZE } from "../ui/button";
 import { CopyLine } from "../ui/copy-line";
 import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
+import { NotLoaded } from "../ui/not-loaded";
 import { Select } from "../ui/select";
 import { StaleList } from "../ui/stale-list";
 import { useOneAtATime } from "../ui/use-one-at-a-time";
@@ -198,11 +199,7 @@ export const AccessTokens = () => {
       ) : (
         <CreateForm onCreated={setCreated} />
       )}
-      {list.isError && !list.data && (
-        <p role="alert" className="m-0 text-sm text-[var(--danger)]">
-          {messageOf(list.error)}
-        </p>
-      )}
+      {!list.data && <NotLoaded query={list} about={m.access_tokens_not_loaded} />}
       <StaleList query={list} />
       {list.data && <TokenList list={list.data} />}
     </section>

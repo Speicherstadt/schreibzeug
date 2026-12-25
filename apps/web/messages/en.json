@@ -863,6 +863,7 @@
   "access_tokens_revoke_unsure": "No answer from the server: “{name}” may already be revoked.",
   "access_tokens_revoke": "Revoke",
   "access_tokens_title": "Access tokens",
+  "access_tokens_not_loaded": "Your tokens are not loaded: {reason}",
   "access_tokens_hint": "With these, Claude Code and other MCP programs work in Schreibzeug with your permissions. Every change becomes a new version; “Read only” allows no changes.",
   "storage_section_title": "Storage",
   "storage_section_hint": "What your files take up. All accounts share the space on the server.",
