@@ -204,8 +204,11 @@ export const mergePdfCommentChanges = ({ AscDFH, AscCommon }: PdfCommentWindow, 
     (annotation, data) => {
       // Eine Antwort für ganz vorn hängt die Engine hinten an (pdf/src/annotations/base.js AddReplyByCommentData).
       // Am Textfeld ist die erste der Kommentar selbst; er steht nicht in der Liste und bleibt vorn.
-      const ids = repliesOf(data, DOCUMENT_FIELDS).map((reply) => read(reply, DOCUMENT_FIELDS.id));
-      (annotation as AnsweredAnnotation).GetReplies().sort((a, b) => ids.indexOf(a.Id) - ids.indexOf(b.Id));
+      const places = new Map(
+        repliesOf(data, DOCUMENT_FIELDS).map((reply, index) => [read(reply, DOCUMENT_FIELDS.id), index]),
+      );
+      const placeOf = ({ Id }: { Id: string }) => places.get(Id) ?? -1;
+      (annotation as AnsweredAnnotation).GetReplies().sort((a, b) => placeOf(a) - placeOf(b));
     },
   );
 };
