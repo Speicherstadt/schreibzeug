@@ -28,15 +28,18 @@ const fakeApi = (reader = false) => {
       },
       asc_SetViewRulers: (show: boolean) => calls.push(show ? "rulers" : "no rulers"),
       zoomFitToWidth: () => calls.push("fit width"),
+      zoomFitToPage: () => calls.push("fit page"),
       zoom: (percent: number) => calls.push(`zoom to ${percent}`),
       WordControl: {
         IsReaderMode: () => mode,
         ReaderFontSizes: SIZES,
         ReaderFontSizeCur: 2,
+        m_dScrollX: 30,
         m_dScrollY: 700,
         m_nZoomValue: 150,
         m_nZoomType: 1,
         CalculateDocumentSize: () => calls.push("measure"),
+        m_oScrollHorApi: { scrollToX: (x: number) => calls.push(`scroll right to ${x}`) },
         m_oScrollVerApi: { scrollToY: (y: number) => calls.push(`scroll to ${y}`) },
         m_oLogicDocument: {
           RecalculateAllAtOnce: () => calls.push("lay out"),
@@ -134,6 +137,7 @@ describe("mobile view", () => {
       "forget old table",
       "lay out",
       "measure",
+      "scroll right to 30",
       "scroll to 700",
     ]);
   });
@@ -155,14 +159,21 @@ describe("mobile view", () => {
     expect(calls.slice(0, 4)).toEqual(onPagesFirst);
   });
 
-  it("comes back at the zoom that was chosen", () => {
-    const { api, calls } = fakeApi(true);
-    api.WordControl.m_nZoomType = 0;
-    changeOnPages(api, () => {
-      api.WordControl.m_nZoomType = 1;
-      api.WordControl.m_nZoomValue = 90;
-    });
-    expect(calls.slice(-4)).toEqual(["lay out", "zoom to 150", "measure", "scroll to 700"]);
+  it("comes back at the zoom that was chosen, or fits the page as before", () => {
+    for (const [type, zoomed] of [
+      [0, ["zoom to 150"]],
+      [1, []],
+      [2, ["fit page"]],
+    ] as const) {
+      const { api, calls } = fakeApi(true);
+      api.WordControl.m_nZoomType = type;
+      changeOnPages(api, () => {
+        api.WordControl.m_nZoomType = 1;
+        api.WordControl.m_nZoomValue = 90;
+      });
+      const shownAgain = calls.slice(calls.lastIndexOf("mobile view") + 1);
+      expect(shownAgain).toEqual(["lay out", ...zoomed, "measure", "scroll right to 30", "scroll to 700"]);
+    }
   });
 
   it("works out again what Undo changes in the mobile view, each paragraph once", () => {

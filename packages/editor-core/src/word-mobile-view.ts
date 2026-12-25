@@ -46,20 +46,22 @@ export type EngineScreen = { width: number; pixelRatio: number };
 
 /** word/Drawing/HtmlPage.js: what shows of the document. */
 export type ScrolledView = {
-  /** How far it is scrolled down, in pixels. */
+  /** How far it is scrolled to the right and down, in pixels. */
+  m_dScrollX: number;
   m_dScrollY: number;
-  /** In percent; 0 as the type means a person chose it, else it fits the width or the page. */
+  /** In percent; as the type 0 means a person chose it, 1 it fits the width, 2 the page. */
   m_nZoomValue: number;
   m_nZoomType: number;
   /** Reads the height to scroll in off the pages laid out. */
   CalculateDocumentSize(): void;
   /** common/Scrolls/scroll.js */
+  m_oScrollHorApi: { scrollToX(x: number): void };
   m_oScrollVerApi: { scrollToY(y: number): void };
 };
 
 type MobileViewApi = Pick<
   WordEngineApi,
-  "ChangeReaderMode" | "asc_SetViewRulers" | "zoom" | "zoomFitToWidth"
+  "ChangeReaderMode" | "asc_SetViewRulers" | "zoom" | "zoomFitToWidth" | "zoomFitToPage"
 > & {
   WordControl: Pick<
     WordEngineApi["WordControl"],
@@ -181,17 +183,15 @@ const forgetSizes = (paragraph: Resizable): void => {
  */
 const showAgain = (
   api: MobileViewApi,
-  {
-    m_dScrollY,
-    m_nZoomType,
-    m_nZoomValue,
-  }: Pick<ScrolledView, "m_dScrollY" | "m_nZoomType" | "m_nZoomValue">,
+  shown: Pick<ScrolledView, "m_dScrollX" | "m_dScrollY" | "m_nZoomType" | "m_nZoomValue">,
 ): void => {
   const { WordControl } = api;
   WordControl.m_oLogicDocument.RecalculateAllAtOnce(true);
-  if (m_nZoomType === 0) api.zoom(m_nZoomValue);
+  if (shown.m_nZoomType === 0) api.zoom(shown.m_nZoomValue);
+  if (shown.m_nZoomType === 2) api.zoomFitToPage();
   WordControl.CalculateDocumentSize();
-  WordControl.m_oScrollVerApi.scrollToY(m_dScrollY);
+  WordControl.m_oScrollHorApi.scrollToX(shown.m_dScrollX);
+  WordControl.m_oScrollVerApi.scrollToY(shown.m_dScrollY);
 };
 
 /**
@@ -205,14 +205,14 @@ export const changeOnPages = <T>(api: MobileViewApi, change: () => T): T => {
   const document = api.WordControl.m_oLogicDocument;
   const paragraphs = document.GetAllParagraphs({ All: true });
   const tables = document.GetAllTables();
-  const { m_dScrollY, m_nZoomType, m_nZoomValue } = api.WordControl;
+  const { m_dScrollX, m_dScrollY, m_nZoomType, m_nZoomValue } = api.WordControl;
   try {
     return onPages(api, change);
   } finally {
     const isGone = (element: InDocument) => !element.IsUseInDocument();
     for (const paragraph of paragraphs.filter(isGone)) forgetSizes(paragraph);
     for (const table of tables.filter(isGone)) table.Recalc_CompiledPr2();
-    showAgain(api, { m_dScrollY, m_nZoomType, m_nZoomValue });
+    showAgain(api, { m_dScrollX, m_dScrollY, m_nZoomType, m_nZoomValue });
   }
 };
 
