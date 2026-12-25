@@ -195,6 +195,9 @@ export const createFakeEngine = (): FakeEngine => {
         },
         asc_openDocumentFromBytes: record(calls, "asc_openDocumentFromBytes"),
         _openChartOrLocalDocument: record(calls, "_openChartOrLocalDocument"),
+        isLongAction: () => false,
+        isActionWithRestriction: () => false,
+        isViewMode: false,
         asc_nativeGetFile: () => {
           calls.push(["asc_nativeGetFile"]);
           return api.nativeFile;
@@ -271,9 +274,9 @@ export const createFakeEngine = (): FakeEngine => {
           return true;
         },
         asc_endFindText: record(calls, "asc_endFindText"),
-        isLongAction: () => false,
         // common/docscoapi.js getParticipantName, from the relay's participant list.
         CoAuthoringApi: { getParticipantName: (id) => (id === "anna-1" ? "Anna" : ""), askLock: () => {} },
+        asc_enterText: record(calls, "asc_enterText"),
         WordControl: {
           m_oDrawingDocument: {
             ToRendererPart: (noBase64, isPrint) => {
@@ -285,6 +288,7 @@ export const createFakeEngine = (): FakeEngine => {
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
             SearchEngine: { Replace: () => true },
+            Search: () => ({ Count: 0 }),
             CollaborativeEditing: { Get_GlobalLock: () => false, _PostUndo: () => {} },
             History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
