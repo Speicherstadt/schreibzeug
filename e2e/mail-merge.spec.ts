@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { collectErrors, openDocument, openOwnFolder, row, upload } from "./app";
 
@@ -106,3 +106,31 @@ test("takes recipients from a CSV on the computer and names the fields the table
   await expect(bar).toContainText("kunden.csv · 1 Empfänger");
   await expect(bar.getByRole("alert")).toContainText("«Anrede», «Straße», «PLZ»");
 });
+
+for (const [what, fail, reason] of [
+  ["no answer comes", (route: Route) => route.abort("connectionrefused"), "Der Server ist nicht erreichbar."],
+  [
+    "the server fails",
+    (route: Route) =>
+      route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }),
+    "Gestört.",
+  ],
+] as const)
+  test(`says so when ${what} for a table, and lets another try`, async ({ page }, testInfo) => {
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await upload(page, testFile("empfaenger.xlsx"), "empfaenger.xlsx");
+    await upload(page, testFile("einladung.docx"), "einladung.docx");
+    await openDocument(page, "einladung.docx", errors);
+    await menu(page, "Empfänger wählen …");
+    const dialog = page.getByRole("dialog", { name: "Empfänger wählen" });
+    const table = dialog.getByRole("button", { name: "empfaenger.xlsx wählen" });
+    await page.route(/\/api\/files\/[^/]+\/content/, fail);
+    await table.click();
+    await expect.soft(dialog.getByRole("alert")).toHaveText(`„empfaenger.xlsx“: ${reason}`);
+    await expect(dialog.getByRole("button", { name: "Vom Computer …" })).toBeEnabled();
+    await page.unroute(/\/api\/files\/[^/]+\/content/);
+    await table.click();
+    await expect(dialog.getByTestId("recipients-preview")).toContainText("3 Empfänger");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+  });

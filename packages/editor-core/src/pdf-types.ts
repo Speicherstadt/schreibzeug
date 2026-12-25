@@ -262,6 +262,8 @@ export interface PdfWindow extends EngineWindow {
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
     FIELD_TYPES: { text: number; combobox: number };
     FREE_TEXT_INTENT_TYPE: { freeText: number };
+    /** pdf/src/annotations/text.js: eine Notiz; ohne Text meldet sie nichts. */
+    CAnnotationText: { prototype: { GetAscCommentData(): EngineCommentData | undefined } };
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
   };
