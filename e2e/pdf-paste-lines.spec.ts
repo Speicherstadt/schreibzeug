@@ -104,16 +104,14 @@ test("a paste that still loads its fonts goes into its field, not the next", asy
     await route.continue();
   });
   const fonts = page.waitForRequest(/fonts/);
-  await copy(page, { text: "Привет\nмир" });
+  await copy(page, { text: "안녕\n세계" });
   await page.keyboard.press("Control+v");
   await fonts;
   await page.keyboard.press("Tab");
-  await expect
-    .poll(async () => linesOf((await fieldState(page, LINES.name)).text))
-    .toEqual(["Привет", "мир"]);
+  await expect.poll(async () => linesOf((await fieldState(page, LINES.name)).text)).toEqual(["안녕", "세계"]);
   await page.keyboard.press("Tab");
   await save(page);
-  expect(await stored(page)).toEqual({ lines: ["Привет", "мир"], line: undefined });
+  expect(await stored(page)).toEqual({ lines: ["안녕", "세계"], line: undefined });
 });
 
 test("lines that do not fit into a field without scrolling are put into one", async ({ page }, testInfo) => {
