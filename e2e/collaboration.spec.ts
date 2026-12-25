@@ -9,6 +9,8 @@ import {
   credentialsFor,
   expectEditorReady,
   openAs,
+  openDocument,
+  openFileId,
   openOwnFolder,
   save,
   signIn,
@@ -190,6 +192,39 @@ test("someone who loses the connection waits, reconnects and edits on", async ({
     )
     .toContain("Wieder da. Kurz davor. Hallo Schreibzeug");
   expect([...errors, ...benErrors].filter((line) => line.includes("[engine]"))).toEqual([]);
+});
+
+test("reißt die Verbindung vor der Antwort des Relays, steht das Getippte danach nur einmal da", async ({
+  page,
+  browser,
+}, testInfo) => {
+  // Die Änderung kommt an, die Bestätigung nicht: Die Engine schickt sie nach der Rückkehr noch einmal.
+  const answer = { lost: false };
+  await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+    const link = { cut: false };
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      if (link.cut) return;
+      if (answer.lost || !String(message).includes('"type":"unSaveLock"')) return socket.send(message);
+      answer.lost = true;
+      link.cut = true;
+      void socket.close();
+    });
+  });
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", collectErrors(page));
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await typeAtStart(page, "Einmal. ");
+  await expect.poll(() => answer.lost).toBe(true);
+  await expect(page.getByTestId("editor-status")).toHaveAttribute("data-connected", "true");
+  await page.waitForTimeout(3_000); // die Engine schickt nach dem Beitritt noch einmal
+  await ben.page.bringToFront();
+  await typeAtStart(ben.page, "Ben. ");
+  await save(ben.page);
+  const text = paragraphTexts(await storedXml(ben.page, openFileId(ben.page))).join("|");
+  expect(text).toContain("Ben. Einmal. Hallo Schreibzeug");
 });
 
 test("wird die Sitzung nach einem Neustart nicht fortgesetzt, sagt es die Statuszeile (#288)", async ({
