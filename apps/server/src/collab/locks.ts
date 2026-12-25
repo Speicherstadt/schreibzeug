@@ -130,7 +130,18 @@ const CHECKS: Record<number, Check> = {
   [EDITOR_TYPE.presentation]: checkSlideLocks,
 };
 
-const checkFor = (editorType: number): Check => CHECKS[editorType] ?? checkTextLocks;
+/**
+ * So viele Vergleiche macht eine Anfrage höchstens; mehr lehnt das Relay ab. Eine Engine fragt nach wenigen
+ * Bereichen. Alle Sitzungen teilen sich einen Prozess, und eine Nachricht darf Zehntausende Blöcke haben
+ * (limits.ts MAX_MESSAGE_BYTES).
+ */
+const MAX_COMPARISONS = 1_000_000;
+
+const checkFor = (editorType: number): Check => {
+  const check = CHECKS[editorType] ?? checkTextLocks;
+  if (check === checkTextLocks) return check;
+  return (theirs, blocks) => theirs.length * blocks.length <= MAX_COMPARISONS && check(theirs, blocks);
+};
 
 const locksOfOthers = (locks: Locks, user: string): Lock[] =>
   Object.values(locks).filter((lock) => lock.user !== user);
@@ -189,7 +200,10 @@ export const refusal = (
   editorType: number,
 ): Record<string, unknown>[] => {
   const [block] = blocks;
-  const holder = locksOfOthers(locks, user).find((lock) => !checkFor(editorType)([lock], blocks));
+  const theirs = locksOfOthers(locks, user);
+  const check = checkFor(editorType);
+  const isTooMany = theirs.length * blocks.length > MAX_COMPARISONS;
+  const holder = isTooMany ? theirs[0] : theirs.find((lock) => !check([lock], blocks));
   if (!holder || lockKey(block) in locks) return [];
   const lock: Lock = { time: now, user: holder.user, block };
   return [
