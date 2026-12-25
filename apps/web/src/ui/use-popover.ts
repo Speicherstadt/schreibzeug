@@ -107,15 +107,19 @@ export const keepInWindow = (panel: HTMLElement | null) => {
   const anchor = panel?.parentElement;
   if (!panel || !anchor) return;
   const update = () => place(panel, anchor);
-  // Mit der Tastatur gedrückt, kann der Knopf aus dem Bild gescrollt sein, mit der Maus halb am Rand liegen.
-  anchor.scrollIntoView({ block: "nearest", inline: "nearest" });
-  update();
+  // Mit der Tastatur gedrückt, kann der Knopf aus dem Bild gescrollt sein, mit der Maus halb am Rand liegen; ein
+  // gedrehtes Handy schiebt ihn hinaus.
+  const open = () => {
+    anchor.scrollIntoView({ block: "nearest", inline: "nearest" });
+    update();
+  };
+  open();
   const sizes = new ResizeObserver(update);
   for (const child of panel.children) sizes.observe(child);
-  window.addEventListener("resize", update);
+  window.addEventListener("resize", open);
   return () => {
     sizes.disconnect();
-    window.removeEventListener("resize", update);
+    window.removeEventListener("resize", open);
   };
 };
 

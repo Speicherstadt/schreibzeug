@@ -27,6 +27,9 @@ export const ContextMenu = ({ at: { x, y, byKeys }, label, groups, onClose }: Co
       const { clientWidth, clientHeight } = document.documentElement;
       Object.assign(ref.current.style, FREE);
       limitHeight(ref.current, measure(ref.current), clientHeight - EDGE);
+      // Neu gemessen, steht die Liste wieder oben: Der Eintrag mit Fokus bleibt zu sehen.
+      if (ref.current.contains(document.activeElement))
+        document.activeElement?.scrollIntoView({ block: "nearest" });
       const box = ref.current.getBoundingClientRect();
       setPlace({
         left: Math.max(EDGE, Math.min(x, clientWidth - box.width - EDGE)),
