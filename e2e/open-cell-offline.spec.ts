@@ -303,6 +303,31 @@ test("after a search without a connection, typing goes on in the open cell", asy
   await expect(formulaBar(page)).toHaveValue("Regaletiketten");
 });
 
+test("after a search without a connection, “Ersetzen” replaces the marked match once it is back", async ({
+  page,
+}, testInfo) => {
+  const connection = await cutWhileTyping(page, testInfo, places["the cell"]);
+  await page.keyboard.press("Control+h");
+  const search = page.getByRole("search");
+  const input = search.getByLabel("Suchen", { exact: true });
+  await input.fill("tiketten");
+  await expect(page.getByTestId("search-result")).toHaveText("1 von 2");
+  await input.press("Enter");
+  await expect(page.getByTestId("search-result")).toHaveText("2 von 2");
+  await search.getByLabel("Ersetzen durch").fill("X");
+  await connection.restore();
+  await search.getByRole("button", { name: "Ersetzen", exact: true }).click();
+  await expect(page.getByTestId("search-result")).toHaveText("1 ersetzt");
+  for (const [cell, text] of [
+    ["A1", "Artikeleins"],
+    ["A3", "Etikettendrucker"],
+    ["A4", "RegaleX"],
+  ] as const) {
+    await goTo(page, cell);
+    await expect(formulaBar(page)).toHaveValue(text);
+  }
+});
+
 test("if someone else changed the cell meanwhile, neither entry is lost without a word", async ({
   page,
   browser,
