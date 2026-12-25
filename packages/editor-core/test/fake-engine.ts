@@ -528,6 +528,11 @@ export const createFakeEngine = (): FakeEngine => {
       g_oDocumentUrls: {
         getUrls: () => documentUrls,
         addUrls: (urls: Record<string, string>) => Object.assign(documentUrls, urls),
+        getLocal: (url: string) => Object.keys(documentUrls).find((name) => documentUrls[name] === url),
+      },
+      CMetafile: class {
+        put_brushTexture() {}
+        drawImage() {}
       },
       // Two fonts the document drew with, one it did not.
       g_font_loader: {
@@ -535,8 +540,10 @@ export const createFakeEngine = (): FakeEngine => {
         fontFiles: [
           { Id: "000", Status: 0 },
           { Id: "001", Status: -1 },
-          { Id: "002", Status: 1 },
+          { Id: "002", Status: 0 },
         ],
+        fontInfos: [],
+        map_font_index: {},
       },
     },
   } as unknown as WordWindow;
