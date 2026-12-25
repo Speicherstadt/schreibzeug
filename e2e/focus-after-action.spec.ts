@@ -145,7 +145,6 @@ test("deleting comments with the keyboard leads to the next card, else the one b
 
 test("the card keeps the focus when the person comes back from another window", async ({
   page,
-  context,
 }, testInfo) => {
   await open(page, testInfo);
   for (const text of ["Eins", "Zwei"]) await addComment(page, text);
@@ -153,14 +152,12 @@ test("the card keeps the focus when the person comes back from another window", 
   await cards.first().getByRole("button", { name: "Kommentar löschen" }).press("Enter");
   await expect(cards).toHaveCount(1);
   await expect(cards).toBeFocused();
-  // Playwright lässt jede Seite glauben, sie habe den Fokus; hier soll sie ihn wirklich verlieren.
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
-  const other = await context.newPage();
-  await other.bringToFront();
-  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
-  await page.bringToFront();
-  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
+  // Nachgestellt: Beim Wechsel des Fensters kommt `blur`, und die Karte bleibt das aktive Element. Playwrights
+  // Chromium ohne Fenster (headless shell), wie in der CI, gibt den Fokus an einen zweiten Tab nicht ab.
+  await cards.evaluate(async (element) => {
+    element.dispatchEvent(new FocusEvent("blur"));
+    for (const _ of [1, 2]) await new Promise(requestAnimationFrame);
+  });
   await expect(cards).toBeFocused();
 });
 
