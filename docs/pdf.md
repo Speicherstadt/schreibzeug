@@ -60,7 +60,7 @@ click selects the field to move it.
 | freehand | `asc_StartDrawInk(pen)`, off: `asc_StopInkDrawer()` |
 | rectangle, ellipse, line | `StartAddAnnot(ANNOTATIONS_TYPES.Square …, pen, true)`, off: `StartAddAnnot("", undefined, false)`; ended: `asc_onStartAddShapeChanged(false)` |
 | text box | `AddFreeTextAnnot(FREE_TEXT_INTENT_TYPE.freeText)` on the visible page; the document gets the focus, so typing goes into the new box |
-| note | `asc_addComment(data)`: the comments panel, as in the other editors; a note is a text annotation on the page being read when it was begun, or on the page that was right-clicked. The engine would take whatever page lies under the last pointer position; once the panel has narrowed the pages, that is often another one (`pdf/src/document.js` `AddComment`, `src/pdf-note-page.ts`) |
+| note | `asc_addComment(data)`: the comments panel, as in the other editors; a note is a text annotation on the page being read when it was begun, or on the page that was right-clicked. The engine would take whatever page lies under the last pointer position; that is often another one once the panel has narrowed the pages, or before anyone has clicked into them (`pdf/src/document.js` `AddComment`, `src/pdf-note-page.ts`) |
 | redact | `SetRedactTool(true)` draws boxes; `ApplyRedact()` removes what lies beneath them from the page (`drawingfile.wasm` `RedactPage`), and on save the page is written without it. The older versions of the file still contain the original, and anyone allowed to open the file may open them too ([Files](files.md)): share a redacted PDF as a new file (download it or save the pages separately) |
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
@@ -622,8 +622,8 @@ two people in the PDF and on a rectangle; it checks the order, text, state and p
 boxes with a finger, on an emulated phone and tablet, also a word the keyboard has not confirmed yet; it shows
 where the keys go, not whether an on-screen keyboard opens. `e2e/pdf-clicks.spec.ts` clicks while the
 engine draws, waits for the relay or has no connection.
-`e2e/pdf-note-page.spec.ts` checks which page a note is saved on, on a phone and in windows of
-two widths. `e2e/pdf-long-press.spec.ts` holds a finger on a text
+`e2e/pdf-note-page.spec.ts` checks which page a note is saved on, on an emulated phone and in
+windows of two widths, also for a note from the context menu. `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
 `e2e/pdf.spec.ts` works its way through the app with
