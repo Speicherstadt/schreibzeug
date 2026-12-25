@@ -20,7 +20,14 @@ import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
 import { valueIfGranted } from "./lock-answer";
-import { addImage, collectMedia, type ImageStore, provideMedia } from "./media";
+import {
+  addImage,
+  type ExpectReply,
+  type ImageStore,
+  provideMedia,
+  type WithMedia,
+  withMediaOf,
+} from "./media";
 import { fontsForPdf } from "./print";
 import { followScreenReader, labelEngineInput } from "./screen-reader";
 import { copyAfterSending, type EarlyCopy, sendBeforeSave } from "./send-pending";
@@ -74,6 +81,8 @@ export type OpenOptions = {
    * participant uses for this document. `bytes` must be the session's base version.
    */
   collaboration?: { channel: CollabChannel; documentId: string };
+  /** Says in the app's words why the server did not answer with an image (media.ts). */
+  expectReply?: ExpectReply;
   /** Where inserted images are kept; without it the document offers no insertImage. */
   images?: ImageStore;
   /**
@@ -240,7 +249,7 @@ export type EditorBinding<
    * Saves the file in its own way, where it is no Office file: a PDF writes the editor's changes
    * into the original (pdf.ts). Without it the binary goes back through x2t.
    */
-  saveFile?: (api: Api, options: OpenOptions, media: () => Promise<MediaFiles>) => Promise<Uint8Array>;
+  saveFile?: (api: Api, options: OpenOptions, withMedia: WithMedia) => Promise<Uint8Array>;
   /** Whether the editor may send now, before a save: a cell being typed into would be closed. */
   readyToSend?: (api: Api) => boolean;
   /**
@@ -251,7 +260,7 @@ export type EditorBinding<
     win: W;
     api: Api;
     options: OpenOptions;
-    media: () => Promise<MediaFiles>;
+    withMedia: WithMedia;
   }) => EarlyCopy;
   /** The file as PDF/A with these fonts, where it is a PDF itself (pdf.ts). */
   pdfA?: (api: Api, options: OpenOptions, fonts: FontFile[], media: MediaFiles) => Promise<Uint8Array>;
@@ -320,9 +329,6 @@ const createDocInfo = (win: EngineWindow, options: OpenOptions, format: Document
   return info;
 };
 
-/** Reads a URL of the frame (a blob of an image, a font file) with the frame's own fetch. */
-const fetchBytes = (win: EngineWindow) => async (url: string) => (await win.fetch(url)).arrayBuffer();
-
 /**
  * The document as a PDF: the editor's print commands with the fonts it drew with, turned into a
  * PDF by x2t. The fonts come from the frame's own font folder, which the browser has cached.
@@ -332,19 +338,22 @@ const pdfExport = <Api extends { asc_nativeGetFile(): string }>(
   api: Api,
   printCommands: ((api: Api) => Uint8Array) | undefined,
   renderPdf: RenderPdf | undefined,
-  snapshot: () => Promise<Snapshot>,
+  withMedia: WithMedia,
 ): OpenedDocument<CoreState>["exportPdf"] => {
   if (!printCommands || !renderPdf) return null;
   return async (pdfa = false) => {
-    const { binary, media } = await snapshot();
+    const binary = documentBinary(api);
     const commands = printCommands(api);
-    return renderPdf(binary, commands, await engineFonts(win), media, pdfa);
+    const fonts = await engineFonts(win);
+    return withMedia((media) => renderPdf(binary, commands, fonts, media, pdfa));
   };
 };
 
-/** The fonts the engine has drawn with, as x2t embeds them (print.ts). */
+/** The fonts the engine has drawn with, as x2t embeds them (print.ts), read with the frame's own fetch. */
 const engineFonts = (win: EngineWindow) =>
-  fontsForPdf(win.AscCommon.g_font_loader, win.location.href, fetchBytes(win));
+  fontsForPdf(win.AscCommon.g_font_loader, win.location.href, async (url) =>
+    (await win.fetch(url)).arrayBuffer(),
+  );
 
 /**
  * A PDF's own export: the PDF as saved, or drawn anew as PDF/A with the fonts the engine drew it
@@ -355,20 +364,22 @@ const fileExport =
     api: Api,
     options: OpenOptions,
     win: EngineWindow,
-    media: () => Promise<MediaFiles>,
-    saveFile: (api: Api, options: OpenOptions, media: () => Promise<MediaFiles>) => Promise<Uint8Array>,
+    withMedia: WithMedia,
+    saveFile: (api: Api, options: OpenOptions, withMedia: WithMedia) => Promise<Uint8Array>,
     pdfA:
       | ((api: Api, options: OpenOptions, fonts: FontFile[], media: MediaFiles) => Promise<Uint8Array>)
       | undefined,
   ): NonNullable<OpenedDocument<CoreState>["exportPdf"]> =>
   async (pdfa = false) => {
-    if (!pdfa) return saveFile(api, options, media);
+    if (!pdfa) return saveFile(api, options, withMedia);
     if (!pdfA) throw new Error("This editor makes no PDF/A of a PDF.");
-    return pdfA(api, options, await engineFonts(win), await media());
+    const fonts = await engineFonts(win);
+    return withMedia((media) => pdfA(api, options, fonts, media));
   };
 
-/** The document in the engine's binary format and the images it refers to. */
-type Snapshot = { binary: Uint8Array; media: MediaFiles };
+/** The document in the engine's binary format. */
+const documentBinary = (api: { asc_nativeGetFile(): string }) =>
+  new TextEncoder().encode(api.asc_nativeGetFile());
 
 /**
  * An image from the user's computer, put in at the cursor: stored first, so that everyone in the
@@ -418,24 +429,25 @@ const followProgress = (
   (() => {});
 
 /** The document in the format of its file: a CSV, a PDF with the changes in it, or converted by x2t. */
-const fileOf = async <Api>(
+const fileOf = async <Api extends { asc_nativeGetFile(): string }>(
   api: Api,
   {
     sheetText,
     saveFile,
   }: {
     sheetText?: (api: Api) => string[][];
-    saveFile?: (api: Api, options: OpenOptions, media: () => Promise<MediaFiles>) => Promise<Uint8Array>;
+    saveFile?: (api: Api, options: OpenOptions, withMedia: WithMedia) => Promise<Uint8Array>;
   },
   options: OpenOptions,
   file: FileFormat,
-  { media, snapshot }: { media: () => Promise<MediaFiles>; snapshot: () => Promise<Snapshot> },
+  withMedia: WithMedia,
 ): Promise<Uint8Array> => {
   if (file.format === "csv") return csvOf(api, sheetText, file.delimiter);
-  if (saveFile) return saveFile(api, options, media);
+  if (saveFile) return saveFile(api, options, withMedia);
   if (file.format === "pdf") throw new Error("A PDF editor saves through saveFile.");
-  const { binary, media: images } = await snapshot();
-  return (await options.convert(binary, "bin", file.format, images)).bytes;
+  const { format } = file;
+  const binary = documentBinary(api);
+  return (await withMedia((media) => options.convert(binary, "bin", format, media))).bytes;
 };
 
 /**
@@ -536,11 +548,7 @@ export const openDocument = <
       const urls = win.AscCommon.g_oDocumentUrls;
       // The document with the images it holds: those it came with and those added since, by
       // anyone (others' images arrive by name, and the relay says where they are; collab.ts).
-      const documentMedia = () => collectMedia(urls, fetchBytes(win));
-      const snapshot = async (): Promise<Snapshot> => {
-        const binary = new TextEncoder().encode(api.asc_nativeGetFile());
-        return { binary, media: await documentMedia() };
-      };
+      const withMedia = withMediaOf(urls, win, options.expectReply);
       const base = api as unknown as EngineApiBase<CommonEventArgs>;
       const stopProgress = followProgress(options.collaboration?.channel, base, dispatch);
       subscribe(base, coreEvents(win.Asc.c_oAscAsyncAction.Disconnect), dispatch);
@@ -573,8 +581,8 @@ export const openDocument = <
           copyAfterSending({
             send: () => sendBeforeSave(api, channel, { store, dispatch, readyToSend: binding.readyToSend }),
             held: () => heldBy(channel, store.get().session, base),
-            file: () => fileOf(api, binding, options, file, { media: documentMedia, snapshot }),
-            early: channel && binding.copyBeforeSending?.({ win, api, options, media: documentMedia }),
+            file: () => fileOf(api, binding, options, file, withMedia),
+            early: channel && binding.copyBeforeSending?.({ win, api, options, withMedia }),
           }),
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
         markSaved: ({ seen, unsentAt }) => {
@@ -587,8 +595,8 @@ export const openDocument = <
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
         exportPdf:
           saveFile && file.format === "pdf"
-            ? fileExport(api, options, win, documentMedia, saveFile, binding.pdfA)
-            : pdfExport(win, api, binding.printCommands, options.renderPdf, snapshot),
+            ? fileExport(api, options, win, withMedia, saveFile, binding.pdfA)
+            : pdfExport(win, api, binding.printCommands, options.renderPdf, withMedia),
         insertImage: insertImage(urls, base, options.images),
         runBuilder: (script) => valueIfGranted(base, () => runBuilder(base, script)),
         setScreenReader: screenReader.set,
