@@ -155,8 +155,8 @@ stands in place of the empty list.
 A failed copy, download, move to the trash, restore or deletion for good shows above the list as an
 alert naming the entry, and so does a failed *Empty trash*. It stays in view while the list scrolls, and
 goes when it is closed, when an action of a row (other than *Share* and *Versions*), a new folder or file
-or *Empty trash* that was started after the failure succeeds, or when another folder is opened. Closing it puts the focus on the row it
-was about, or else on the first one, or on the note of an empty list; after a
+or *Empty trash* that was started after the failure succeeds, or when another folder is opened. Closing it
+puts the focus on the row it was about, or else on the first one, or on the note of an empty list; after a
 failed *Empty trash*, on the trash page as a whole. A failed move or renaming says so in
 its dialog. If the entry is gone by then, or the dialog was already closed, it says so above the list, as long as
 that list is still open. The same goes for a new folder or file whose dialog was closed before the answer; if it
