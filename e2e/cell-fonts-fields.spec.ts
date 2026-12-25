@@ -139,3 +139,20 @@ test("an Enter that only confirms a word does not end the entry in the formula b
   await expect(nameBox(page)).toHaveValue("B4");
   await expectCells(page, { B2: "野日x", B3: "unten" });
 });
+
+test("the formula bar still takes text after a font was chosen while another one loads", async ({
+  page,
+}, testInfo) => {
+  await openNew(page, testInfo);
+  const release = await holdFonts(page);
+  await formulaBar(page).click();
+  await page.keyboard.type("Ort 野");
+  await page.getByRole("combobox", { name: "Schriftart" }).selectOption("DejaVu Serif");
+  release();
+  await formulaBar(page).focus();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" neu");
+  await page.keyboard.press("Enter");
+  await expect(nameBox(page)).toHaveValue("B3");
+  await expectCells(page, { B2: "Ort 野 neu" });
+});
