@@ -81,7 +81,7 @@ IBAN), the checks, reading documents (the filled-in template, a small business's
 the footer, a document that isn't an invoice), German
 numbers and dates, and the ZUGFeRD PDF (attachment, `/AF`, XMP, info).
 `packages/ooxml/test/docx-text.test.ts`: paragraphs, tables, nested tables, deleted
-text, headers and footers. `e2e/e-invoice.spec.ts` opens `test-files/rechnung.docx` (the
+text, field codes, non-breaking hyphens and the minus of the font Symbol, headers and footers. `e2e/e-invoice.spec.ts` opens `test-files/rechnung.docx` (the
 filled-in invoice template), checks what the dialog read, completes it, downloads the invoice
 and reads it back; a second test opens a document that isn't an invoice and
 checks what the dialog says is missing.

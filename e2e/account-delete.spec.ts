@@ -1,4 +1,4 @@
-import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { credentialsFor, expectQuestion, goOffline, goOnline, row, signUp } from "./app";
 import { violations } from "./axe";
 import { runSql } from "./database";
@@ -350,30 +350,35 @@ test("without a network deleting fails at once, and nothing goes out later on it
   await expect(accountRow(page, benEmail)).toBeVisible();
 });
 
-test("when the answer gets lost, nothing claims that the account is still there", async ({
-  page,
-  browser,
-}, testInfo) => {
-  const admin = credentialsFor(testInfo);
-  await signUp(page, admin);
-  makeAdmin(admin.email);
-  const benEmail = `ben-${admin.email}`;
-  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
-  await ben.context.close();
-  // Der Server löscht, aber seine Antwort kommt nicht an.
-  await page.route("**/api/admin/accounts/*/delete", async (route) => {
-    expect((await route.fetch()).status()).toBe(200);
-    await route.abort("connectionreset");
+/** Der Server löscht, aber seine Antwort kommt nicht an. */
+const lostAnswers = [
+  { how: "the connection breaks", answer: (route: Route) => route.abort("connectionreset") },
+  {
+    how: "a proxy answers 504 in the server's place",
+    answer: (route: Route) => route.fulfill({ status: 504, contentType: "text/html", body: "<h1>504</h1>" }),
+  },
+];
+for (const { how, answer } of lostAnswers)
+  test(`when ${how}, nothing claims that the account is still there`, async ({ page, browser }, testInfo) => {
+    const admin = credentialsFor(testInfo);
+    await signUp(page, admin);
+    makeAdmin(admin.email);
+    const benEmail = `ben-${admin.email}`;
+    const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+    await ben.context.close();
+    await page.route("**/api/admin/accounts/*/delete", async (route) => {
+      expect((await route.fetch()).status()).toBe(200);
+      await answer(route);
+    });
+    await page.goto("/settings");
+    await askToDelete(page, benEmail);
+    const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+    await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
+    await dialog.getByRole("button", { name: "Alles löschen" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(noAnswer(benEmail));
+    // Die Liste hat neu geladen und zeigt, dass es geschehen ist.
+    await expect(accountRow(page, benEmail)).toHaveCount(0);
   });
-  await page.goto("/settings");
-  await askToDelete(page, benEmail);
-  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
-  await dialog.getByRole("radio", { name: "Endgültig löschen" }).check();
-  await dialog.getByRole("button", { name: "Alles löschen" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText(noAnswer(benEmail));
-  // Die Liste hat neu geladen und zeigt, dass es geschehen ist.
-  await expect(accountRow(page, benEmail)).toHaveCount(0);
-});
 
 test("of two accounts with the same name, the page says which one may still be there", async ({
   page,

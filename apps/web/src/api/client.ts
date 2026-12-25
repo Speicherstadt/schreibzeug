@@ -26,6 +26,14 @@ export type ApiFailure = Error & { status: number; error: ApiError };
 export const isApiFailure = (value: unknown): value is ApiFailure =>
   value instanceof Error && "error" in value && "status" in value;
 
+/**
+ * Ob niemand sagt, was aus der Anfrage wurde: Die Verbindung riss ab, oder statt des Servers antwortete ein
+ * Proxy, der ihn nicht mehr erreicht oder nicht länger wartet (502 bis 504, 524). Was der Server selbst
+ * ablehnt, trägt einen `code`.
+ */
+export const isLost = (error: Error): boolean =>
+  !isApiFailure(error) || (error.status > 500 && error.error.code === undefined);
+
 type Reply = {
   ok: boolean;
   status: number;

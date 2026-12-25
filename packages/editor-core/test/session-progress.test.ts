@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AUTOSAVE_DELAY,
   autosaveDelay,
+  holdsUnsent,
   initialProgress,
   isAhead,
   readProgress,
@@ -39,6 +40,29 @@ describe("readProgress", () => {
         { type: "schreibzeug:saved", index: 2 },
       ]).saved,
     ).toBe(2);
+  });
+
+  it("knows the id it last joined with: a refused restore gives none", () => {
+    const joined = read([{ type: "auth", result: 1, sessionId: "id-1" }]);
+    expect(joined.member).toBe("id-1");
+    const refused = [
+      { type: "error", code: 4004 },
+      { type: "auth", result: 0 },
+    ];
+    expect(read(refused, joined)).toEqual({ ...joined, sentAway: true });
+    expect(read([{ type: "auth", result: 1, sessionId: "id-2" }], joined).member).toBe("id-2");
+  });
+
+  it("weiß auch nach einem Neustart des Servers noch von Ungesendetem in der neuesten Version", () => {
+    // Das Relay zählt die Kürzungen dann wieder ab 0, das Protokoll ist dasselbe (docs/collaboration.md).
+    const at = { seen: 3, cuts: 2 };
+    const progress = { ...initialProgress, ...at, saved: 3, unsentAt: at };
+    const back = read([{ type: "schreibzeug:saved", index: 3, length: 3, cuts: 0 }], progress);
+    expect(back.cuts).toBe(0);
+    expect(holdsUnsent(back)).toBe(true);
+    // Eine Kürzung zählt hoch: Dann hat sich das Protokoll bewegt.
+    const cut = read([{ type: "schreibzeug:saved", index: -1, length: 2, cuts: 3 }], progress);
+    expect(holdsUnsent(cut)).toBe(false);
   });
 
   it("leaves the progress as it is for other messages and broken text", () => {
