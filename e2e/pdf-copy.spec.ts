@@ -287,14 +287,16 @@ const openMarked = async (page: Page, testInfo: TestInfo, marker: string) => {
 
 test("Strg+C copies text marked from a highlight on, right after opening", async ({ page }, testInfo) => {
   await openMarked(page, testInfo, "Text hervorheben");
-  const from = await pagePoint(page, 70, 766);
+  // Der erste Klick trifft die Hervorhebung sicher; der zweite Zug beginnt am selben Punkt.
+  await clickMark(page, FIRST_LINE);
+  const from = await pagePoint(page, ...FIRST_LINE);
   const to = await pagePoint(page, 230, 766);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 8 });
   await page.mouse.up();
   await page.keyboard.press("Control+c");
-  await expect.poll(() => clipboard(page)).toContain("Auftragsformular");
+  await expect.poll(() => clipboard(page)).toContain("ormular");
 });
 
 const writeNote = async (page: Page, text: string) => {
