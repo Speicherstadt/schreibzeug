@@ -345,6 +345,39 @@ test("after a comment on a picture in a text box, Delete deletes only the pictur
   expect(xml.match(/<w:drawing>/g)).toHaveLength(1);
 });
 
+// Beim Rückgängigmachen stellt die Engine die Auswahl her, die sie sich vor dem Kommentar gemerkt hat
+// (word/Editor/History.js Create_NewPoint, Undo).
+test("after undoing a comment on a picture, typing leaves the picture", async ({ page }, testInfo) => {
+  const fileId = await openEmpty(page, testInfo);
+  await insertImageFromMenu(page, solidPng(40, 20, [200, 30, 30]));
+  await comment(page, "Zum Bild");
+  await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).toBeFocused();
+  await page.keyboard.press("Control+z");
+  await expect(cards(page)).toHaveCount(0);
+  await page.keyboard.type("Daneben");
+  await save(page);
+  const xml = strFromU8(unzipSync(await storedDocx(page, fileId))["word/document.xml"] as Uint8Array);
+  expect(xml).toContain("Daneben");
+  expect(xml.match(/<w:drawing>/g)).toHaveLength(1);
+});
+
+test("after undoing a comment in an empty line of a text box, typing goes on there", async ({
+  page,
+}, testInfo) => {
+  const fileId = await openEmpty(page, testInfo);
+  await pick(page, "Einfügen", "Textfeld");
+  await clickDrawing(page);
+  for (const key of ["Eins", "Enter", "Enter", "Drei", "ArrowUp"])
+    await (/^(Enter|Arrow)/.test(key) ? page.keyboard.press(key) : page.keyboard.type(key));
+  await comment(page, "Hier fehlt etwas");
+  await expect(page.frameLocator('[data-testid="engine-frame"]').locator("#area_id")).toBeFocused();
+  await page.keyboard.press("Control+z");
+  await expect(cards(page)).toHaveCount(0);
+  await page.keyboard.type("Zwei");
+  await save(page);
+  expect(await boxParagraphs(page, fileId)).toEqual(["Eins", "Zwei", "Drei"]);
+});
+
 test("a comment with change tracking on is no tracked change", async ({ page }, testInfo) => {
   const fileId = await openEmpty(page, testInfo);
   await insertImageFromMenu(page, solidPng(40, 20, [200, 30, 30]));

@@ -134,6 +134,17 @@ describe("addAtPlace", () => {
     expect(document.CanAddComment()).toBe(false);
   });
 
+  it("lets undoing go back to the selection from before", () => {
+    const { document } = emptyPlace({ isDrawing: true });
+    const remembered: unknown[] = [];
+    addAtPlace(document, Mark, () => {
+      // word/Editor/History.js Create_NewPoint merkt sie sich, wenn die Aktion anfängt.
+      remembered.push(...document.GetSelectionState());
+      return "place";
+    });
+    expect(remembered).toEqual(["object"]);
+  });
+
   it("tells the comment which marks are its own, so that deleting it takes them away", () => {
     const { document, paragraph } = emptyPlace({ isDrawing: true });
     const range: Record<string, string> = {};
