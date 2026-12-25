@@ -298,6 +298,11 @@ first, as saving does anyway. The save does not wait if the connection is lost, 
 send right now (`_saveCheck`: a slide show is running, say, or a shape is being dragged in a
 spreadsheet), or while someone is typing into a cell, which sending would close.
 
+Making the copy of a PDF ends typing into a field. So a save also makes one before it sends, and keeps
+that one, with what it held then, if someone is typing into a field again afterwards
+(`copyAfterSending`). Leaving the editor ends the session, and the server would refuse a copy still
+waiting; so “Back” and “File → Close” wait for a running save, and a second click leaves at once.
+
 What others change meanwhile is in the log before the engine has applied it. So the save also waits
 until it has (`_haveOtherChanges`), and then names in `x-schreibzeug-session-save` only the changes its
 copy surely holds (`heldIndex` in `session-progress.ts`); with a cell open for typing that can be fewer
