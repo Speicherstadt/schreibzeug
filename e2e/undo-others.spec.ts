@@ -1,6 +1,17 @@
+import { writeFile } from "node:fs/promises";
 import { type Browser, expect, type Page, type TestInfo } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFString } from "pdf-lib";
-import { openAs, storedDocx } from "./app";
+import {
+  collectErrors,
+  expectEditorReady,
+  openAs,
+  openDocument,
+  openFileId,
+  openOwnFolder,
+  storedDocx,
+  upload,
+} from "./app";
+import { click, type Field, textIn as fieldText, openField, typeIntoField } from "./pdf-page";
 import { goTo } from "./sheet";
 import { test } from "./test";
 import {
@@ -10,6 +21,7 @@ import {
   engineErrors,
   expectStored,
   joinRightAfterUndo,
+  openUpToAuth,
   pdf,
   sheet,
   slides,
@@ -154,4 +166,55 @@ test("Tabelle, wer nach einem Rückgängig als Dritter dazukommt, sieht auch, wa
   for (const copy of await copiesOf([page, ben.page, carla.page], () => table.stored(page, fileId)))
     expect(copy).toBe("Eins|Ben");
   expect(engineErrors([...errors, ...ben.errors, ...carla.errors])).toEqual([]);
+});
+
+const FIRST: Field = { name: "eins", at: [270, 773] };
+const SECOND: Field = { name: "zwei", at: [270, 703] };
+const EMPTY = [500, 460] as const;
+
+const twoFields = async (testInfo: TestInfo) => {
+  const file = await PDFDocument.create();
+  const sheet = file.addPage([595, 842]);
+  for (const { name, at } of [FIRST, SECOND])
+    file
+      .getForm()
+      .createTextField(name)
+      .addToPage(sheet, { x: 60, y: at[1] - 13, width: 420, height: 26 });
+  const path = testInfo.outputPath("felder.pdf");
+  await writeFile(path, await file.save());
+  return path;
+};
+
+/* In ein offenes Feld schreibt die Engine in einem eigenen Verlauf, und solange sendet sie nichts. */
+test("PDF, wer dazukommt, solange nach einem Undo ein Feld offen ist, hat dasselbe Dokument", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, await twoFields(testInfo), "felder.pdf");
+  await openDocument(page, "felder.pdf", errors);
+  const fileId = openFileId(page);
+  await openField(page, FIRST);
+  await typeIntoField(page, FIRST.name, "Weg");
+  await click(page, EMPTY);
+  await expectStored(page, async () => {
+    const file = await PDFDocument.load(await storedDocx(page, fileId));
+    return file.getForm().getTextField(FIRST.name).getText() === "Weg";
+  });
+
+  const { enter, ...ben } = await openUpToAuth(page, browser, testInfo);
+  await page.bringToFront();
+  await button(page, "Rückgängig");
+  await openField(page, SECOND);
+  await enter();
+  await expectEditorReady(ben.page, ben.errors);
+  await page.bringToFront();
+  await typeIntoField(page, SECOND.name, "Anna");
+  await click(page, EMPTY);
+  for (const copy of [page, ben.page]) {
+    await expect.poll(() => fieldText(copy, SECOND), { timeout: 15_000 }).toBe("Anna");
+    expect((await fieldText(copy, FIRST)) ?? "").toBe("");
+  }
+  expect(engineErrors([...errors, ...ben.errors])).toEqual([]);
 });
