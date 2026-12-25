@@ -144,11 +144,11 @@ export const createJoinWaits = (
   return {
     follow: (fileId: string, waitingFor: string | null): void => {
       if ((waitedFor.get(fileId) ?? null) === waitingFor) return;
-      stop(fileId);
-      if (waitingFor === null) return;
+      if (waitingFor === null) return void stop(fileId);
+      // Kommt der Erwartete mit einer neuen Verbindung zurück, läuft die Obergrenze weiter.
+      if (!waitedFor.has(fileId)) limits.start(fileId, end(fileId));
       waitedFor.set(fileId, waitingFor);
       waits.start(fileId, end(fileId));
-      limits.start(fileId, end(fileId));
     },
     extend: (fileId: string, connectionId: string): void => {
       if (waitedFor.get(fileId) === connectionId) waits.start(fileId, end(fileId));

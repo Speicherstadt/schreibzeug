@@ -18,8 +18,9 @@ const setup = () => {
   const timers: Array<{ run: () => void; ms: number; cancelled: boolean }> = [];
   const roles = new Map<string, FileAccess["role"]>();
   const clock = { now: Date.now() };
+  const newest = { version: 3 };
   const hub = createHub({
-    access: async (_file, user) => ({ version: 3, role: roles.get(user) ?? "edit" }),
+    access: async (_file, user) => ({ ...newest, role: roles.get(user) ?? "edit" }),
     now: () => clock.now,
     setTimer: (run, ms) => {
       const timer = { run, ms, cancelled: false };
@@ -46,7 +47,7 @@ const setup = () => {
   const running = (of: number) => timers.filter(({ ms, cancelled }) => ms === of && !cancelled);
   const waits = () => running(JOIN_WAIT_MS);
   const limits = () => running(JOIN_LIMIT_MS);
-  return { hub, join, roles, waits, limits, clock };
+  return { hub, join, roles, waits, limits, clock, newest };
 };
 
 const change = (changes: string[], extra: Message = {}) => ({
@@ -234,7 +235,7 @@ describe("wer als Zweiter dazukommt", () => {
   describe("nach der Frist", () => {
     /** Anna hat a1 und a2 gesendet und antwortet nicht; Ben kam nach der Frist hinein und schrieb b1. */
     const overdue = async () => {
-      const { hub, join, waits } = setup();
+      const { hub, join, waits, newest } = setup();
       const anna = await join("anna");
       hub.message(anna.id, change(["a1", "a2"]));
       const ben = await join("ben");
@@ -248,7 +249,7 @@ describe("wer als Zweiter dazukommt", () => {
       expect(anna.types()).not.toContain("getLock");
       const log = () => hub.session(FILE)?.changes.map((entry) => JSON.parse(entry.change));
       const people = () => hub.session(FILE)?.participants.map(({ id }) => id);
-      return { hub, join, anna, ben, log, people };
+      return { hub, join, anna, ben, log, people, newest };
     };
 
     it("kommt der Zweite hinein, und der Erste bleibt, wenn er nichts zurücknimmt", async () => {
@@ -325,8 +326,9 @@ describe("wer als Zweiter dazukommt", () => {
     });
 
     it("kommt er auch nicht in die nächste Sitzung zurück, wenn diese ganz gespeichert endet", async () => {
-      const { hub, join, anna, ben } = await overdue();
+      const { hub, join, anna, ben, newest } = await overdue();
       hub.close(anna.id);
+      newest.version = 4;
       hub.stored(FILE, 4, { baseVersion: 3, index: 3, cuts: 0, member: ben.id });
       hub.close(ben.id);
       expect(hub.session(FILE)).toBeUndefined();
@@ -382,6 +384,14 @@ describe("wer als Zweiter dazukommt", () => {
       });
     });
 
+    it("zählt die Kopie dessen, der so geht, nur bis zur ersten Änderung eines anderen", async () => {
+      const { hub, anna, ben } = await overdue();
+      hub.close(anna.id);
+      hub.close(ben.id);
+      hub.stored(FILE, 4, { baseVersion: 3, index: 3, cuts: 0, member: anna.id });
+      expect(hub.session(FILE)?.savedIndex).toBe(2);
+    });
+
     it("zählt die Kopie eines Weggeschickten nicht als ganzes Protokoll: Ihr fehlt, was er zurücknahm", async () => {
       const { hub, join, waits } = setup();
       const anna = await join("anna");
@@ -407,6 +417,9 @@ describe("wer als Zweiter dazukommt", () => {
       expect(last(back.heard, "drop")).toBeDefined();
       const again = await join("anna", { sessionId: anna.id });
       expect(last(again.heard, "error")).toMatchObject({ code: RESTORE_CODE });
+      // Auch jetzt fehlt ihrer Kopie a2, obwohl sie bei der Rückkehr noch alles hatte.
+      hub.stored(FILE, 4, { baseVersion: 3, index: 2, cuts: 0, member: back.id });
+      expect(hub.session(FILE)?.savedIndex).toBe(0);
     });
 
     it("gilt nach seiner Antwort wieder jede Kürzung wie sonst", async () => {
@@ -534,4 +547,15 @@ it("wartet höchstens JOIN_LIMIT_MS, auch wenn der Erste immer weiter Teile send
   limits()[0]?.run();
   expect(last(ben.heard, "auth")).toBeDefined();
   expect(waits()).toHaveLength(0);
+});
+
+it("verlängert die Obergrenze auch nicht, wenn der Erste immer wieder die Verbindung verliert", async () => {
+  const { join, limits } = setup();
+  const anna = await join("anna");
+  const ben = await join("ben");
+  const [limit] = limits();
+  for (let n = 0; n < 3; n++) await join("anna", { sessionId: anna.id });
+  expect(limits()).toEqual([limit]);
+  limit?.run();
+  expect(last(ben.heard, "auth")).toBeDefined();
 });

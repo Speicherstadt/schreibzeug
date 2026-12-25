@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHub } from "../src/collab/hub";
 import {
-  admitWaiting,
   createSession,
   disconnect,
   markSaved,
@@ -9,7 +8,6 @@ import {
   RESTORE_CODE,
   receive,
   type Session,
-  type Step,
 } from "../src/collab/session";
 import { letIn, switchAll } from "./switching";
 
