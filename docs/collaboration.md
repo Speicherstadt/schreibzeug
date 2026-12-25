@@ -368,7 +368,8 @@ others' changes while a change still waits for its lock (`relay-lock.ts`).
 
 What is kept this way gets into the document, but where it ends up depends on the engine: if the other person split
 the paragraph meanwhile, the text can land in the front part. If they deleted the paragraph, text that went in after
-the 10 seconds is deleted with it.
+the 10 seconds is deleted with it. Text typed while a picture or a whole text box is selected is left out after the 10
+seconds.
 
 A text document holds the global lock in “Final”, “Original” and the preview of a mail merge, too, without
 asking the relay, until the person leaves them; nothing is held there. When the connection is lost or the
