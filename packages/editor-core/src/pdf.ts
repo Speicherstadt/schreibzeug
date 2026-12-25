@@ -11,6 +11,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
 import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
+import { savePdfA } from "./pdf-a";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
@@ -383,11 +384,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     copy: () => copyPdf(api, options, withMedia),
     cutsTyping: () => isTyping(win, api),
   }),
-  // The PDF with the changes made, drawn anew by x2t as PDF/A with the fonts the engine drew it with.
-  pdfA: async (api, options, fonts, media) => {
-    if (!options.writePdfA) throw new Error("A PDF/A needs writePdfA.");
-    return options.writePdfA(options.bytes, api.getDocumentRenderer().Save(), fonts, media);
-  },
+  pdfA: savePdfA,
 };
 
 /** Opens a PDF in the PDF editor of a frame mounted with kind "pdf" (see document.ts). */

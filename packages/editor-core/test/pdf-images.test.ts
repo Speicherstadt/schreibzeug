@@ -3,12 +3,15 @@ import { type CoreState, initialCoreState } from "../src/core-state";
 import { type EditorBinding, type OpenOptions, openDocument } from "../src/document";
 import type { CommonEventArgs, EngineApiBase, EngineWindow } from "../src/engine-types";
 import { savePdf } from "../src/pdf";
+import { savePdfA } from "../src/pdf-a";
 import type { PdfEngineApi } from "../src/pdf-types";
 import { createFakeEngine } from "./fake-engine";
 
 const original = new Uint8Array([0x25, 0x50, 0x44, 0x46, 1]);
 const changes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 9]);
 const picture = new Uint8Array([137, 80, 78, 71]);
+
+const pdfApi = { getDocumentRenderer: () => ({ Save: () => changes }) } as unknown as PdfEngineApi;
 
 type Binding = EditorBinding<
   EngineWindow,
@@ -33,14 +36,8 @@ const binding: Binding = {
   contentReady: () => {},
   resize: () => {},
   markUnchanged: () => {},
-  saveFile: (_api, options, withMedia) =>
-    savePdf(
-      { getDocumentRenderer: () => ({ Save: () => changes }) } as unknown as PdfEngineApi,
-      options,
-      withMedia,
-    ),
-  pdfA: async (_api, options, fonts, media) =>
-    options.writePdfA?.(options.bytes, changes, fonts, media) ?? new Uint8Array(),
+  saveFile: (_api, options, withMedia) => savePdf(pdfApi, options, withMedia),
+  pdfA: (_api, options, fonts, media) => savePdfA(pdfApi, options, fonts, media),
 };
 
 /** An open PDF with an image added to it, the server's answer for it, and a converter that may need it. */
