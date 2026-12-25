@@ -457,6 +457,25 @@ const startViewing = (api: EngineApiBase<CommonEventArgs>, shared: boolean): voi
   api.asc_setViewMode(true);
 };
 
+/** Was nach dem Hochladen einer Kopie gilt: angekommen, oder niemand weiß es (OpenedDocument). */
+const savedMarks = (
+  store: { get: () => CoreState },
+  dispatch: (event: CoreEvent) => void,
+  readModified: () => void,
+  markUnchanged: () => void,
+): Pick<OpenedDocument<CoreState>, "markSaved" | "markMaybeSaved"> => ({
+  markSaved: ({ seen, unsentAt }) => {
+    markUnchanged();
+    dispatch({ type: "stored", seen, unsentAt });
+    readModified();
+  },
+  markMaybeSaved: ({ unsentAt }) => {
+    if (!unsentAt) return; // Was schon gesendet war, weiß das Relay (`schreibzeug:saved`).
+    dispatch({ type: "stored", seen: store.get().session.saved, unsentAt });
+    readModified();
+  },
+});
+
 /**
  * Opens an Office file in the engine of an already mounted frame. The engine of this build reads
  * only its binary format — its OOXML readers are not part of Euro-Office — so the file is converted
@@ -545,16 +564,7 @@ export const openDocument = <
           return { bytes: saved.bytes, ...held };
         },
         exportAs: async () => csvOf(api, binding.sheetText, "semicolon"),
-        markSaved: ({ seen, unsentAt }) => {
-          binding.markUnchanged(api);
-          dispatch({ type: "stored", seen, unsentAt });
-          readModified();
-        },
-        markMaybeSaved: ({ unsentAt }) => {
-          if (!unsentAt) return; // Was schon gesendet war, weiß das Relay (`schreibzeug:saved`).
-          dispatch({ type: "stored", seen: store.get().session.saved, unsentAt });
-          readModified();
-        },
+        ...savedMarks(store, dispatch, readModified, () => binding.markUnchanged(api)),
         resize: () => binding.resize(api),
         onShortcut: shortcuts.add,
         // A PDF is its own PDF: exporting it is saving it, or drawing it anew as PDF/A.
