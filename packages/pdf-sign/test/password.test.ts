@@ -84,6 +84,31 @@ it("a file from node-forge, which leaves the password as it is, still opens", as
   expect(await readIdentity(makeP12("Anna Berger", "Schlüssel"), "Schlüssel")).toMatchObject({ ok: true });
 }, 60_000);
 
+/** Was node-forge mit genau diesem Passwort sagt. */
+const forgeSays = (file: Uint8Array, password: string): string => {
+  try {
+    forge.pkcs12.pkcs12FromAsn1(forge.asn1.fromDer(toBinary(file)), password);
+    return "";
+  } catch (error) {
+    return String(error);
+  }
+};
+
+it("a wrong password stays wrong when its UTF-8 decrypts to rubbish with a valid padding", async () => {
+  // Ohne Prüfsumme trifft etwa jedes 256. falsche Passwort eine gültige Auffüllung (RFC 8018, 6.1.1). Bei CBC
+  // ändert ein Byte im vorletzten Block dasselbe Byte im letzten: Eins der 256 trifft sie sicher.
+  const p12 = exported("Schlüssel", ["-iter", "1", "-nomac"]);
+  const store = forge.asn1.fromDer(content(child(child(child(forge.asn1.fromDer(toBinary(p12)), 1), 1), 0)));
+  const keyBag = child(forge.asn1.fromDer(content(child(child(child(store, 1), 1), 0))), 0);
+  const encrypted = content(child(child(child(keyBag, 1), 0), 1));
+  const at = toBinary(p12).indexOf(encrypted) + encrypted.length - 17;
+  const files = Array.from({ length: 256 }, (_, byte) => p12.with(at, byte));
+  const refused = files.filter((file) => forgeSays(file, "Schlössel").includes("wrong password"));
+  expect(refused.length).toBeGreaterThan(250);
+  const codes = await Promise.all(refused.map((file) => readIdentity(file, "Schlössel")));
+  expect(codes.filter((read) => read.ok || read.code !== "wrong_password")).toEqual([]);
+});
+
 it.each([
   ["3DES", "geheim", DES],
   ["3DES", "Schlüssel", DES],
