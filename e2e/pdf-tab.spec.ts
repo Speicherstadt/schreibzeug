@@ -1,0 +1,129 @@
+import { writeFile } from "node:fs/promises";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
+import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
+import { pagePoint } from "./pdf-page";
+
+/** Ein PDF-Formular nur mit der Tastatur ausfüllen (#525, WCAG 2.2, 2.1.1). */
+
+/** Ein Formular mit je einem Feld jeder Art, untereinander; Tab geht sie in dieser Reihenfolge durch. */
+const openForm = async (page: Page, testInfo: TestInfo) => {
+  const pdf = await PDFDocument.create();
+  const sheet = pdf.addPage([595, 842]);
+  const form = pdf.getForm();
+  const place = (row: number) => ({ x: 72, y: 700 - row * 50, width: 220, height: 26 });
+  form.createTextField("name").addToPage(sheet, place(0));
+  form.createTextField("ort").addToPage(sheet, place(1));
+  const open = form.createDropdown("farbe");
+  open.addOptions(["Rot", "Blau"]);
+  open.enableEditing();
+  open.addToPage(sheet, place(2));
+  const fixed = form.createDropdown("anrede");
+  fixed.addOptions(["Frau", "Herr"]);
+  fixed.select("Frau");
+  fixed.addToPage(sheet, place(3));
+  form.createCheckBox("einverstanden").addToPage(sheet, { ...place(4), width: 26 });
+  const locked = form.createTextField("nummer");
+  locked.setText("4711");
+  locked.enableReadOnly();
+  locked.addToPage(sheet, place(5));
+  const path = testInfo.outputPath("formular.pdf");
+  await writeFile(path, await pdf.save());
+
+  const errors = collectErrors(page);
+  await openOwnFolder(page, testInfo);
+  await upload(page, path, "formular.pdf");
+  await openDocument(page, "formular.pdf", errors);
+  return () => errors.filter((line) => line.includes("[engine]"));
+};
+
+/** Das Feld, in dem man gerade ist, und was darin steht. */
+const field = (page: Page) =>
+  page.getByTestId("engine-frame").evaluate((element: HTMLIFrameElement) => {
+    const { Asc } = element.contentWindow as unknown as {
+      Asc: {
+        editor: {
+          getPDFDoc(): { activeForm: { GetFullName(): string; GetValue(): string | undefined } | null };
+        };
+      };
+    };
+    const { activeForm } = Asc.editor.getPDFDoc();
+    return activeForm && [activeForm.GetFullName(), activeForm.GetValue() ?? ""];
+  });
+
+/** Tippt „Hallo“ in das Feld, in dem man ist, und löscht daraus mit jeder Taste ein Zeichen. */
+const typeAndDelete = async (page: Page, name: string) => {
+  await expect.poll(() => field(page)).toEqual([name, ""]);
+  await page.keyboard.type("Hallo", { delay: 30 });
+  await expect.poll(() => field(page)).toEqual([name, "Hallo"]);
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => field(page)).toEqual([name, "Hall"]);
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Delete");
+  await expect.poll(() => field(page)).toEqual([name, "all"]);
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => field(page)).toEqual([name, "al"]);
+};
+
+test("Delete and Backspace work in a form field reached with Tab", async ({ page }, testInfo) => {
+  const engineErrors = await openForm(page, testInfo);
+  const first = await pagePoint(page, 110, 713);
+  await page.mouse.click(first.x, first.y);
+  await typeAndDelete(page, "name");
+  await page.keyboard.press("Tab");
+  await typeAndDelete(page, "ort");
+  await page.keyboard.press("Tab");
+  await typeAndDelete(page, "farbe");
+
+  // Was man nicht ändern darf, bleibt.
+  for (const [name, value] of [
+    ["anrede", "Frau"],
+    ["einverstanden", "Off"],
+    ["nummer", "4711"],
+  ]) {
+    await page.keyboard.press("Tab");
+    await expect.poll(() => field(page)).toEqual([name, value]);
+    for (const key of ["x", "Backspace", "Delete"]) await page.keyboard.press(key);
+    await expect.poll(() => field(page)).toEqual([name, value]);
+  }
+
+  await save(page);
+  const form = (await PDFDocument.load(await storedDocx(page, openFileId(page)))).getForm();
+  expect(form.getTextField("name").getText()).toBe("al");
+  expect(form.getTextField("ort").getText()).toBe("al");
+  expect(form.getDropdown("farbe").getSelected()).toEqual(["al"]);
+  expect(form.getDropdown("anrede").getSelected()).toEqual(["Frau"]);
+  expect(form.getCheckBox("einverstanden").isChecked()).toBe(false);
+  expect(form.getTextField("nummer").getText()).toBe("4711");
+  expect(engineErrors()).toEqual([]);
+});
+
+test("they work with Shift+Tab as well, and Undo brings the text back", async ({ page }, testInfo) => {
+  const engineErrors = await openForm(page, testInfo);
+  const second = await pagePoint(page, 110, 663);
+  await page.mouse.click(second.x, second.y);
+  await expect.poll(() => field(page)).toEqual(["ort", ""]);
+  await page.keyboard.press("Shift+Tab");
+  await typeAndDelete(page, "name");
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => field(page)).toEqual(["name", "all"]);
+  expect(engineErrors()).toEqual([]);
+});
+
+test("a shortcut for bold text does nothing in a field reached with Tab, and typing goes on", async ({
+  page,
+}, testInfo) => {
+  const engineErrors = await openForm(page, testInfo);
+  const first = await pagePoint(page, 110, 713);
+  await page.mouse.click(first.x, first.y);
+  await page.keyboard.press("Tab");
+  await expect.poll(() => field(page)).toEqual(["ort", ""]);
+  await page.keyboard.type("Ham", { delay: 30 });
+  await page.keyboard.press("Control+b");
+  await page.keyboard.type("burg", { delay: 30 });
+  await expect.poll(() => field(page)).toEqual(["ort", "Hamburg"]);
+  await save(page);
+  expect(engineErrors()).toEqual([]);
+});
