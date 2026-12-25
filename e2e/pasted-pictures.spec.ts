@@ -36,6 +36,7 @@ import {
   paste,
   takesInput,
 } from "./pasted-pictures";
+import { solidBmp } from "./png";
 
 /** Bilder in eingefügtem und hineingezogenem Inhalt (packages/editor-core/src/pasted-images.ts, #379). */
 
@@ -180,6 +181,22 @@ for (const { kind, text, picture, parts } of EDITORS) {
     await expect.poll(() => knownPictures(page)).toBe(1);
     await save(page);
     expect(await storedMedia(page, openFileId(page))).toEqual([logo]);
+  });
+
+  test(`${kind} – a BMP goes in as a PNG, because the converter cannot save one`, async ({
+    page,
+  }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    const embedded = Buffer.from(solidBmp(30, 20, [0, 0, 200])).toString("base64");
+    await copyHtml(page, `<p>Davor</p><p><img src="data:image/bmp;base64,${embedded}"></p>`);
+    await paste(page, text);
+    await expect.poll(() => knownPictures(page)).toBe(1);
+    await dropFile(page, "bild.bmp", "image/bmp", solidBmp(20, 30, [0, 200, 0]));
+    await expect.poll(() => knownPictures(page)).toBe(2);
+    await takesInput(page);
+    await save(page);
+    const stored = await storedMedia(page, openFileId(page));
+    expect(stored.map((bytes) => strFromU8(bytes.slice(1, 4)))).toEqual(["PNG", "PNG"]);
   });
 }
 
