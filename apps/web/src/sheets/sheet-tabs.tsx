@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { m } from "../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { FOCUS_RING_INSIDE } from "../ui/focus-ring";
 import { Input } from "../ui/input";
 import { MenuButton } from "../ui/menu";
+import { moveFocus } from "../ui/menu-keys";
 import { useClickFocus } from "../ui/return-focus";
 
 export type SheetTabsProps = {
@@ -16,7 +18,11 @@ export type SheetTabsProps = {
   readOnly: boolean;
 };
 
-/** Die Reiter der sichtbaren Blätter; der des gezeigten Blatts bleibt im Bild, auch auf einem Handy. */
+/**
+ * Die Reiter der sichtbaren Blätter; der des gezeigten Blatts bleibt im Bild, auch auf einem Handy. Für Tab ein einziger
+ * Halt, auf dem gezeigten Blatt: Pfeiltasten, Pos1 und Ende gehen durch die Reiter, erst Enter oder die Leertaste
+ * wechselt das Blatt (https://www.w3.org/WAI/ARIA/apg/patterns/tabs/, „manual activation“).
+ */
 const TabList = ({
   sheets,
   active,
@@ -26,6 +32,8 @@ const TabList = ({
   const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
   const bar = useRef<HTMLDivElement>(null);
   const selected = useRef<HTMLButtonElement>(null);
+  const [focused, setFocused] = useState<number | null>(null);
+  const stop = visible.some(({ index }) => index === focused) ? focused : active;
   // Nur die Leiste scrollen: `scrollIntoView` bewegte in einem niedrigen Fenster auch die Seite.
   // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderes Blatt oder andere Reiter und Namen
   useEffect(() => {
@@ -51,6 +59,11 @@ const TabList = ({
       role="tablist"
       aria-label={m.sheet_tabs_tabs()}
       className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
+      onBlur={() => setFocused(null)}
+      onKeyDown={(event) => {
+        const tabs = [...event.currentTarget.querySelectorAll("button")];
+        if (moveFocus(event.key, tabs, "horizontal")) event.preventDefault();
+      }}
     >
       {visible.map(({ name, index }) => (
         <button
@@ -59,10 +72,12 @@ const TabList = ({
           type="button"
           role="tab"
           aria-selected={index === active}
+          tabIndex={index === stop ? 0 : -1}
+          onFocus={() => setFocused(index)}
           disabled={!commands}
           onClick={() => commands?.show(index)}
           onDoubleClick={() => index === active && onRename()}
-          className="h-8 rounded-md px-3 text-sm whitespace-nowrap text-[var(--muted-foreground)] hover:bg-[var(--muted)] aria-selected:bg-[var(--muted)] aria-selected:font-medium aria-selected:text-[var(--foreground)]"
+          className={`h-8 rounded-md px-3 text-sm whitespace-nowrap text-[var(--muted-foreground)] hover:bg-[var(--muted)] aria-selected:bg-[var(--muted)] aria-selected:font-medium aria-selected:text-[var(--foreground)] ${FOCUS_RING_INSIDE}`}
         >
           {name}
         </button>
@@ -81,6 +96,7 @@ export const SheetTabs = ({ sheets, active, commands, readOnly }: SheetTabsProps
   return (
     <nav
       {...clickFocus}
+      data-region="sheets"
       aria-label={m.sheet_tabs_label()}
       className="flex h-10 shrink-0 items-center gap-1 border-t border-[var(--border)] bg-[var(--background)] px-2"
     >

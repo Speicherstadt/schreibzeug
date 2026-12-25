@@ -125,4 +125,5 @@ export const TEXT_SHORTCUTS: Shortcut[] = [
   { keys: keys("Ctrl+B"), label: m.text_menus_shortcut_bold() },
   { keys: keys("Ctrl+I"), label: m.text_menus_shortcut_italic() },
   { keys: keys("Tab / Shift+Tab"), label: m.text_menus_shortcut_indent() },
+  { keys: keys("F6 / Shift+F6"), label: m.help_dialogs_cycle_focus() },
 ];

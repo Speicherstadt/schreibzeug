@@ -439,6 +439,7 @@
   "help_dialogs_insert_link": "Link einfügen",
   "help_dialogs_find_replace": "Suchen, Ersetzen",
   "help_dialogs_cycle_focus": "Zwischen Dokument, Menüs und Werkzeugleiste wechseln",
+  "help_dialogs_cycle_focus_sheets": "Zwischen Tabelle, Menüs, Werkzeugleiste und Blättern wechseln",
   "help_dialogs_screen_reader": "Unterstützung für Screenreader ein oder aus",
   "help_dialogs_edit_cell": "Zelle bearbeiten",
   "help_dialogs_cell_line_break": "Zeilenumbruch in der Zelle",

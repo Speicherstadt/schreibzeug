@@ -439,6 +439,7 @@
   "help_dialogs_insert_link": "Insert link",
   "help_dialogs_find_replace": "Find, replace",
   "help_dialogs_cycle_focus": "Move between document, menus and toolbar",
+  "help_dialogs_cycle_focus_sheets": "Move between spreadsheet, menus, toolbar and sheet tabs",
   "help_dialogs_screen_reader": "Turn screen reader support on or off",
   "help_dialogs_edit_cell": "Edit cell",
   "help_dialogs_cell_line_break": "Line break in cell",
