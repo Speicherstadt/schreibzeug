@@ -201,14 +201,16 @@ describe("CommentsPanel", () => {
       expect(alertText()).not.toContain("Öffne ihn wieder");
     });
 
-    const answer = async (text: string) => {
-      const reply = host.querySelector<HTMLTextAreaElement>("article textarea");
+    const answer = async (text: string, cell = "B4") => {
+      const reply = [...host.querySelectorAll("article")]
+        .find((card) => card.textContent?.includes(`Kommentar an ${cell}`))
+        ?.querySelector("textarea");
       if (!reply) throw new Error("Kein Feld für eine Antwort.");
       await type(reply, text);
       await act(async () =>
         reply.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true })),
       );
-      expect(commands.reply).toHaveBeenLastCalledWith("B4", text);
+      expect(commands.reply).toHaveBeenLastCalledWith(cell, text);
     };
     const answered = (...texts: string[]): Comment => ({
       ...commentOn("B4"),
@@ -235,6 +237,23 @@ describe("CommentsPanel", () => {
       expect(alertText()).toContain("B4 hat schon einen Kommentar");
       await show(answered("Ja", "Von jemand anderem"));
       expect(alertText()).toContain("B4 hat schon einen Kommentar");
+    });
+
+    it("takes the message away though the engine gets the answer without the space around it", async () => {
+      await refuse(commentOn("B4"));
+      await answer("  Zeile 1\n\nZeile 2 \n");
+      await show(answered("Zeile 1\n\nZeile 2"));
+      expect(alertText()).toBeUndefined();
+    });
+
+    it("waits for the answer on that comment, also when another one is answered meanwhile", async () => {
+      await refuse(commentOn("B4"), commentOn("A2"));
+      await answer("Ja");
+      await answer("Nein", "A2");
+      await show(commentOn("B4"), commentOn("A2"));
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
+      await show(answered("Ja"), commentOn("A2"));
+      expect(alertText()).toBeUndefined();
     });
 
     it("shows in words how to reopen a resolved one", async () => {
