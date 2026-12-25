@@ -102,3 +102,43 @@ for (const [name, delay] of [
     await ben.getByRole("button", { name: "Kommentare", exact: true }).click();
     await expectForAll(anna, ben, anna, 1, ["Von Anna"]);
   });
+
+/** Eine langsame Leitung: Anfragen dieser Seite ans Relay und dessen Antworten brauchen je 150 ms. */
+const slowDown = (page: Page) =>
+  page.routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => void setTimeout(() => server.send(message), 150));
+    server.onMessage((message) => void setTimeout(() => socket.send(message), 150));
+  });
+
+// Dann sendet die Engine schon, während sie die Schrift noch lädt (cell/api.js _onSaveCallbackInner).
+test("both comments stay when the first one comes with a font not loaded yet", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  await slowDown(anna);
+  const { ben } = await openTogether(anna, browser, testInfo);
+  await write(anna, "B2", "Von Anna");
+  await write(ben, "B2", "Von Ben");
+  const frame = await (await ben.getByTestId("engine-frame").elementHandle())?.contentFrame();
+  await frame?.evaluate(() => {
+    type Api = { asc_setCellFontName(name: string): void };
+    (window as unknown as { Asc: { editor: Api } }).Asc.editor.asc_setCellFontName("Caladea");
+  });
+  await Promise.all([send(ben), send(anna)]);
+  await expectForAll(anna, ben, anna, 1, ["Von Anna", "Von Ben"]);
+});
+
+test("an own comment deleted at once does not come back as an answer", async ({
+  page: anna,
+  browser,
+}, testInfo) => {
+  await slowDown(anna);
+  const { ben } = await openTogether(anna, browser, testInfo);
+  await write(anna, "B2", "Von Anna");
+  await write(ben, "B2", "Von Ben");
+  await Promise.all([send(ben), send(anna)]);
+  await card(anna).filter({ hasText: "Von Anna" }).getByRole("button", { name: "Kommentar löschen" }).click();
+  await anna.waitForTimeout(3_000);
+  await expectForAll(anna, ben, anna, 1, ["Von Ben"]);
+});
