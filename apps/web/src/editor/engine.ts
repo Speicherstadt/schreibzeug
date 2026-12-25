@@ -10,6 +10,7 @@ import {
   isPictureLost,
   prepareComments,
   prepareOdp,
+  prepareOds,
   prepareOdt,
   repairComments,
   repairOdpComments,
@@ -33,6 +34,7 @@ export const ENGINE_PATH = import.meta.env.ENGINE_PATH;
 const PREPARATIONS: Partial<Record<ConvertFormat, (bytes: Uint8Array) => Uint8Array>> = {
   docx: prepareComments,
   odp: prepareOdp,
+  ods: prepareOds,
   odt: prepareOdt,
 };
 

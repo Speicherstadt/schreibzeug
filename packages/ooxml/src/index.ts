@@ -14,6 +14,7 @@ export {
 } from "./odt-sections";
 export { blankPptx, pptx, type Slide, type SlideLayout } from "./pptx";
 export { pptxSlides, type SlideText } from "./pptx-read";
+export { prepareOds } from "./prepare-odf";
 export { prepareOdt } from "./prepare-odt";
 export { replaceStartingWith } from "./replace";
 export { type SvgFallbacks, svgFallbacks } from "./svg-fallbacks";

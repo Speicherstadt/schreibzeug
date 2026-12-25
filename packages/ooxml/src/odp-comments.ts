@@ -2,7 +2,7 @@ import { strFromU8 } from "fflate";
 import { edited } from "./comment-marks";
 import { HUGE_TAG } from "./odt-sections";
 import { ATTRIBUTES } from "./odt-tags";
-import { withPreparedParts } from "./prepared";
+import { withPreparedOdf } from "./prepare-odf";
 import { withParts } from "./repack";
 import { boundedUnzip } from "./unzip";
 
@@ -130,16 +130,13 @@ const withReadableComments = (content: string): string => {
 /**
  * Die .odp für den Editor: x2t liest alle Kommentare mit ihrem ganzen Text und auf ihrer Folie. Auch die, die
  * Schreibzeug früher gespeichert hat; ihre Stelle ist an der Schreibweise von x2t sicher zu erkennen. Dieselben Bytes,
- * wenn sie keine hat.
+ * wenn nichts zu ändern ist.
  */
 export const prepareOdp = (odp: Uint8Array): Uint8Array =>
-  withPreparedParts(
-    odp,
-    (name) => name === CONTENT,
-    (content) =>
-      !/<office(?:ooo)?:annotation[\s>]/.test(content) || OPAQUE.test(content) || HUGE_TAG.test(content)
-        ? content
-        : withReadableComments(asLibreOffice(content)),
+  withPreparedOdf(odp, (xml, name) =>
+    name !== CONTENT || !/<office(?:ooo)?:annotation[\s>]/.test(xml) || OPAQUE.test(xml) || HUGE_TAG.test(xml)
+      ? xml
+      : withReadableComments(asLibreOffice(xml)),
   );
 
 /** Die .odp aus x2t mit den Kommentaren an ihrem Platz; dieselben Bytes, wenn sie keine hat. */
