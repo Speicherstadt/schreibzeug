@@ -1,7 +1,10 @@
 /** Die ersten Bytes eines BMP: „BM“ (BITMAPFILEHEADER). */
 export const isBmp = ([first, second]: Uint8Array): boolean => first === 0x42 && second === 0x4d;
 
-/** Kompressionen (wingdi.h), bei denen jede Zeile gleich lang ist: BI_RGB, BI_BITFIELDS, BI_ALPHABITFIELDS. */
+/**
+ * Kompressionen, bei denen jede Zeile gleich lang ist: BI_RGB, BI_BITFIELDS (wingdi.h) und BI_ALPHABITFIELDS,
+ * das es nur in Windows CE gab.
+ */
 const PLAIN = new Set([0, 3, 6]);
 const RLE4 = 2;
 /** BI_RLE8 und BI_RLE4. */

@@ -735,19 +735,19 @@ if the document needs it, x2t aborts, nothing is saved and the message says what
 (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
 x2t skips a missing image.
 
-x2t cannot deal with a BMP: its WebAssembly build aborts on every one, and if it did read them, opening a file would
-shrink them: to 1200 pixels in a text document, to 2000 in a spreadsheet or presentation (core
-`OOXML/Binary/Presentation/imagemanager.cpp` `SaveImage` and `c_nMaxImageSize`; for a text document
-`imagemanager.h` `Clear` sets 1200). A PNG it copies as it is, also
-under the name of the BMP, because it recognises images by their content. So the browser turns every BMP into a PNG
-before x2t sees it (`apps/web/src/editor/bitmaps.ts` around the converter, `bmpToPng` in `src/bmp.ts`): in the archive
-of a file that is opened, beside a document that is saved, printed or exported, and before “Insert → Image…” or pasting
-stores it. In an archive only the BMPs are unpacked; the PNGs go behind the other parts, which stay packed as they
-are (`packages/ooxml/src/replace.ts`), so a large document does not block the page. The file on the server changes
-only when it is saved. A BMP that is incomplete or too large for a canvas is not inserted, and a document that holds
-one is refused with that reason. `bmpToPng` checks this itself: of a BMP without all its pixels, WebKitGTK makes an
-empty picture and Firefox, with run-length encoding, a partly black one, and a canvas that is too large can stay empty
-without an error.
+x2t cannot deal with a BMP file as a picture: its WebAssembly build aborts on every one, and if it did read them,
+opening a file would shrink them: to 1200 pixels in a text document, to 2000 in a spreadsheet or presentation (core
+`OOXML/Binary/Presentation/imagemanager.cpp` `SaveImage` and `c_nMaxImageSize`; for a text document `imagemanager.h`
+`Clear` sets 1200). A PNG it copies as it is, also under the name of the BMP, because it recognises images by their
+content. Bitmaps inside an old .doc or .ppt it reads itself, without that check. So the browser turns every other BMP
+into a PNG before x2t sees it (`apps/web/src/editor/bitmaps.ts` around the converter, `bmpToPng` in `src/bmp.ts`): in
+the archive of a file that is opened, beside a document that is saved, printed or exported, and before “Insert →
+Image…” or pasting stores it. In an archive only the BMPs are unpacked; the PNGs go behind the other parts, which stay
+packed as they are (`packages/ooxml/src/replace.ts`), so a large document does not block the page. The file on the
+server changes only when it is saved. A BMP that is incomplete or too large for a canvas is not inserted, and a
+document that holds one is refused with that reason. `bmpToPng` checks this itself: of a BMP without all its pixels,
+WebKitGTK makes an empty picture and Firefox, with run-length encoding, a partly black one, and a canvas that is too
+large can stay empty without an error.
 
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
