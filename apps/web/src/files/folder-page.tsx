@@ -78,19 +78,29 @@ const UploadFailures = ({ failures, onDismiss }: { failures: string[]; onDismiss
   </div>
 );
 
+/** Was der Ordner Neues bekommt; der Dialog schließt mit der Antwort, nicht erst mit der neuen Liste. */
+const useCreate = (folderId: string | null) => {
+  const { commands } = useFiles();
+  const atOnce = { waitForLists: false };
+  return {
+    createFolder: useFileMutation((name: string) => commands.createFolder(folderId, name), atOnce),
+    createFile: useFileMutation(
+      (format: BlankFormat, name: string) => commands.createBlank(folderId, name, format),
+      atOnce,
+    ),
+  };
+};
+
 /** One folder: what is in it, and the ways to add to it (new folder, new document, upload, drop). */
 export const FolderPage = ({ folderId }: { folderId: string | null }) => {
-  const { queries, commands, info } = useFiles();
+  const { queries, info } = useFiles();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const listing = useQuery(queries.folder(folderId));
   const [creating, setCreating] = useState<Creating>(null);
   const picker = useRef<HTMLInputElement>(null);
   const { upload, state, dragging, dropZone, dismiss } = useUpload(folderId);
-  const createFolder = useFileMutation((name: string) => commands.createFolder(folderId, name));
-  const createFile = useFileMutation((format: BlankFormat, name: string) =>
-    commands.createBlank(folderId, name, format),
-  );
+  const { createFolder, createFile } = useCreate(folderId);
 
   const title = listing.data?.folder?.name ?? rootLabel(info);
   const role = listing.data?.folder?.role ?? "owner";

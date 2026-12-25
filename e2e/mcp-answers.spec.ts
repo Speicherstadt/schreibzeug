@@ -67,6 +67,90 @@ test("jobs that wait for the same consent are all done", async ({ page }, testIn
   expect(stored.slice(2).sort()).toEqual([...texts].sort());
 });
 
+/*
+ * Der Server nimmt einen Auftrag nach zwei Minuten zurück (apps/server/src/agent/hub.ts). So lange
+ * wartet der Test nicht: Er schickt dem Tab dieselbe Nachricht, oder trennt ihn.
+ */
+for (const end of ["withdrawn", "disconnected"] as const)
+  test(`a job ${end} before the consent changes nothing any more`, async ({ page }, testInfo) => {
+    const jobs: { id: string; tab: WebSocketRoute }[] = [];
+    await page.routeWebSocket(/\/api\/agent\//, (tab) => {
+      tab.connectToServer().onMessage((message) => {
+        jobs.push({ id: (JSON.parse(String(message)) as { id: string }).id, tab });
+        tab.send(message);
+      });
+    });
+    const { call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
+    const answering = call("insert_content", { markdown: "Zu spät", position: "end" });
+    const question = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
+    await expect(question).toBeVisible();
+    if (end === "withdrawn") jobs[0]?.tab.send(JSON.stringify({ type: "withdraw", id: jobs[0].id }));
+    else await jobs[0]?.tab.close();
+    await expect(question).toBeHidden();
+    const answer = await answering;
+    expect(answer.isError, answer.text).toBe(true);
+    expect(answer.text).toContain(end === "withdrawn" ? "nichts geändert" : "nicht mehr verbunden");
+    expect(await versions()).toBe(1);
+
+    if (end === "disconnected") return;
+    const again = call("insert_content", { markdown: "Noch einmal", position: "end" });
+    await allow(page);
+    expect((await again).isError).toBe(false);
+    expect(await paragraphs()).toEqual([...HELLO, "Noch einmal"]);
+  });
+
+test("a job the client no longer waits for changes nothing, and is done once when repeated", async ({
+  page,
+}, testInfo) => {
+  const { id, call, paragraphs, versions } = await openForAgent(page, testInfo, "hello.docx");
+  const token = await writeToken(page.request);
+  const headers = {
+    accept: "application/json, text/event-stream",
+    authorization: `Bearer ${token}`,
+    "mcp-protocol-version": "2025-11-25",
+  };
+  const send = (data: object) => page.request.post("/mcp", { headers, data: { jsonrpc: "2.0", ...data } });
+  const args = { id, markdown: "Von Claude", position: "end" };
+  const waiting = send({ id: 7, method: "tools/call", params: { name: "insert_content", arguments: args } });
+  const question = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
+  await expect(question).toBeVisible();
+  // So sagt ein Client vor Protokoll 2026-07-28 ab, wenn seine Frist um ist.
+  await send({ method: "notifications/cancelled", params: { requestId: 7, reason: "timed out" } });
+  await expect(question).toBeHidden();
+  await waiting;
+  expect(await versions()).toBe(1);
+
+  const again = call("insert_content", { markdown: "Von Claude", position: "end" });
+  await allow(page);
+  expect((await again).isError).toBe(false);
+  expect(await paragraphs()).toEqual([...HELLO, "Von Claude"]);
+});
+
+test("a question that closes does not decline the job that comes right after", async ({ page }, testInfo) => {
+  const tabs: WebSocketRoute[] = [];
+  const answers: string[] = [];
+  await page.routeWebSocket(/\/api\/agent\//, (tab) => {
+    tab.connectToServer();
+    tab.onMessage((message) => void answers.push(String(message)));
+    tabs.push(tab);
+  });
+  await openForAgent(page, testInfo, "hello.docx");
+  const command = { type: "replaceText", search: "Hallo", replace: "Servus", matchCase: true };
+  const send = (request: object) => tabs[0]?.send(JSON.stringify(request));
+  const question = page.getByRole("dialog", { name: "Claude möchte dieses Dokument bearbeiten" });
+  send({ type: "job", id: "0", command });
+  await expect(question).toBeVisible();
+  for (const round of Array.from({ length: 30 }, (_, index) => index + 1)) {
+    send({ type: "withdraw", id: String(round - 1) });
+    send({ type: "job", id: String(round), command });
+    // Mal vor, mal nach dem Zeichnen: Der Browser meldet das Schließen erst danach.
+    await page.waitForTimeout(round % 7);
+  }
+  await expect.poll(() => answers.length).toBe(30);
+  expect(answers.filter((answer) => !answer.includes("nichts geändert"))).toEqual([]);
+  await expect(question).toBeVisible();
+});
+
 test("cells outside the sheet are an error, and the next job goes on", async ({ page }, testInfo) => {
   const { call, versions } = await openForAgent(page, testInfo, "preise.xlsx");
   const set = (range: string, values: unknown[][] = [["Rabatt"]]) =>

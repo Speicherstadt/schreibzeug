@@ -12,6 +12,7 @@ import {
   readSheetData,
   toFilterRequest,
 } from "./cell-data";
+import { FORMULA_INPUT_ID, NAME_BOX_ID, returnFocusToSheet } from "./cell-focus";
 import { readCellFormat } from "./cell-format";
 import { createPivotCommands, type PivotCommands } from "./cell-pivot";
 import { createRuleCommands, type RuleCommands } from "./cell-rules";
@@ -71,9 +72,6 @@ export type SheetEditor = OpenedDocument<SheetState> & {
 /** German regional format: decimal comma, "." between thousands, ";" between function arguments. */
 const GERMAN_LCID = 0x0407;
 
-/** The formula bar's input in the frame page (engine/frame/editor/cell/main/index.html). */
-const FORMULA_INPUT_ID = "ce-cell-content";
-const NAME_BOX_ID = "name-box";
 /** The element around the grid's canvas, where filter buttons are measured from (cell/view). */
 const GRID_ID = "ws-canvas-outer";
 /** When to read the frozen panes again after freezing waits for its lock (cell-data.ts). */
@@ -105,9 +103,25 @@ const keepSelectionCallbacks = (api: CellEngineApi) =>
 const connectNameBox = (win: CellWindow, api: CellEngineApi) => {
   const box = win.document.getElementById(NAME_BOX_ID) as HTMLInputElement | null;
   box?.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || !box.value.trim()) return;
+    const reference = box.value.trim();
+    if (event.key !== "Enter" || !reference) return;
     event.preventDefault();
-    api.asc_findCell(box.value.trim());
+    // Während eine Zelle bearbeitet wird, springt die Engine nicht (cell/api.js asc_findCell). Nimmt sie eine
+    // falsche Formel nicht an, geht es in der Leiste weiter.
+    if (api.asc_closeCellEditor() === false) {
+      win.document.getElementById(FORMULA_INPUT_ID)?.focus();
+      return;
+    }
+    // Das Blatt von vor dem Sprung: Ein Name kann nur dort gelten.
+    const sheet = api.wb.getWorksheet().model;
+    api.asc_findCell(reference);
+    // Ein vertippter Bezug bleibt zum Ändern stehen: Im Blatt überschriebe die nächste Eingabe die Zelle, die noch
+    // ausgewählt ist. Gefragt wird nach dem Sprung, weil die Engine aus einem neuen Namen einen Bereich macht
+    // (cell/view/WorksheetView.js findCell).
+    if (!win.AscCommonExcel.getRangeByRef(reference, sheet, true, true).length) {
+      box.select();
+      return;
+    }
     // Back to the grid, so typing goes into the cell that was jumped to.
     api.getFocusElement().focus();
   });
@@ -179,6 +193,7 @@ const cellBinding: EditorBinding<
   }),
   setup: ({ win, api, store, dispatch, options }) => {
     const showReference = connectNameBox(win, api);
+    returnFocusToSheet(win, api, options.phone === true);
     api.asc_registerCallback("asc_onSelectionNameChanged", (name) => {
       const reference = typeof name === "string" ? name : name.asc_getName();
       showReference(reference);
@@ -256,6 +271,10 @@ const cellBinding: EditorBinding<
     api.asc_Resize();
   },
   resize: (api) => api.asc_Resize(),
+  // A cell edited in the formula bar takes no keys from the hidden input (cell/view/CellEditorView.js
+  // isTopLineActive, restoreFocus).
+  typingIn: (api, win) =>
+    api.wb.cellEditor.isTopLineActive ? win.document.getElementById(FORMULA_INPUT_ID) : null,
   // The spreadsheet has no SetUnchangedDocument; in a shared session its "modified" flag drops once
   // the relay has the changes (cell/api.js asc_isDocumentModified, History.Have_Changes).
   markUnchanged: () => {},
