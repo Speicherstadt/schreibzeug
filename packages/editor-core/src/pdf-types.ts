@@ -97,12 +97,18 @@ export interface PdfViewer {
   thumbnails?: { isInFocus: boolean };
   /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
   IsOpenAnnotsInProgress: boolean;
+  /** Ob die Maustaste auf den Seiten gedrückt ist. */
+  isMouseDown: boolean;
+  /** Rollt beim Markieren weiter, wenn die Maus neben den Seiten ist; die Engine ruft es im Takt auf. */
+  selectWheel: () => void;
 }
 
 /** pdf/src/file.js `CFile`: the file as drawingfile.wasm reads it. */
 export interface PdfFile {
   /** The pages, without their rotation, in pixels at Dpi (pdf/src/viewer.js). */
   pages: Array<{ W: number; H: number; Dpi: number }>;
+  /** Ob Text der Seite markiert ist. */
+  isSelectionUse(): boolean;
   /** The page drawn at this size; null when it is not in the file (a page added since). */
   getPage(
     page: number,
@@ -197,6 +203,8 @@ export interface PdfDocument {
 
 /** pdf/src/viewer.js `CHtmlPage`: the renderer that holds the file. */
 export interface PdfRenderer extends FittingZoom {
+  /** Legt den markierten Text der Seite in `Text` ab und gibt ihn als HTML zurück. */
+  Copy(selected: { Text: string }): string;
   /** The changes since the file was opened, as x2t reads them ("%PDF" + changes), or null. */
   Save(): Uint8Array | null;
   /** What waits until the text of all pages is read (findText, unshowTextMessage); null when nothing does. */
@@ -298,7 +306,7 @@ export interface PdfWindow extends EngineWindow {
     /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
     g_oTableId: { m_bTurnOff: boolean };
     /** common/clipboard_base.js */
-    c_oAscClipboardDataFormat: { Text: number };
+    c_oAscClipboardDataFormat: { Text: number; Html: number };
   };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
@@ -333,7 +341,9 @@ export interface PdfWindow extends EngineWindow {
     historyitem_Pdf_List_Form_Parent_Cur_Idxs: number;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
-  AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };
+  AscFonts: {
+    FontPickerByCharacter: { getFontsByString(text: string): void; getFontBySymbol(char: number): string };
+  };
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
   AscPDF: Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {
     ANNOTATIONS_TYPES: Record<
