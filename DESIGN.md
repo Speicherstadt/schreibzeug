@@ -86,7 +86,10 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
 
 - **`Button` (`ui/button.tsx`):** Varianten `primary`, `outline`, `ghost`, `toggle` (`aria-pressed`), sichtbarer
   Fokusring `outline-2 outline-offset-2 outline-[var(--foreground)]`. `primary` hat dazu einen durchsichtigen Rand für
-  erzwungene Farben („Barrierefreiheit“).
+  erzwungene Farben („Barrierefreiheit“). Solange eine Anfrage läuft, sperrt `busy` den Knopf und lässt ihm den Fokus,
+  auch für den nächsten Versuch nach einem Fehler; `disabled` nimmt ihn weg und heißt nur „geht gerade nicht“ (nichts
+  ausgewählt). „Rückgängig“ und „Wiederholen“ (`toolbar/undo-redo.tsx`) werden erst `disabled`, wenn der Fokus sie
+  verlässt.
   Innen steht der Ring (`ui/focus-ring.ts`) auf der gewählten Ansicht einer Notiz, in der Schriftfarbe der Fläche, weil
   der Rahmen der Gruppe ihn außen abschneidet, und auf jedem Farbfeld, hell und dunkel zugleich, weil der Umriss außen
   dort „gewählt“ heißt.
@@ -109,10 +112,9 @@ Eigene schlanke Komponenten in `apps/web/src/ui/` ohne externe UI-Bibliothek, au
   Eingaben kosten würde (die gezeichnete Unterschrift), höchstens 30 Sekunden; dann sagt der Dialog, woran man ist,
   und gibt frei. In hohen Dialogen, die auf einen Server warten, stehen Knöpfe und Fehlermeldung zusammen in einer
   unten festgehaltenen Zeile, ab `23rem` Fensterhöhe; was darüber den Fokus bekommt, hält mit `scroll-mb-*` Abstand
-  zu ihr. Ein Knopf, der sendet, wird dort und in „Verschieben“ `aria-disabled` (`aria-disabled:opacity-40`), nicht
-  `disabled`, damit der Fokus bleibt. „Verschieben“, der Namensdialog, „Neu aus Vorlage“ und
-  „Versionen“ prüfen mit `useShown` (`ui/use-shown.ts`), ob sie noch offen sind: Ihre späte Antwort schließt keinen
-  anderen Dialog, und eine spät angelegte Datei öffnet sich nicht.
+  zu ihr. „Verschieben“, der Namensdialog, „Neu aus Vorlage“ und „Versionen“ prüfen mit `useShown`
+  (`ui/use-shown.ts`), ob sie noch offen sind: Ihre späte Antwort schließt keinen anderen Dialog, und eine spät
+  angelegte Datei öffnet sich nicht.
   Rückfragen vor einer Aktion mit Folgen: `ConfirmDialog` (`ui/confirm-dialog.tsx`), Fokus zuerst auf „Abbrechen“
   und die Folgen als Beschreibung des Dialogs (`aria-describedby`), damit ein Screenreader sie beim Öffnen vorlesen
   kann. Andere Dialoge bekommen sie (`describedBy` an `Dialog`) nur, wenn ein kurzer Text die Folgen nennt (eine

@@ -28,6 +28,7 @@ import { type DocumentStatus, SaveNotice, SaveStatus } from "./save-status";
 import type { ArchiveHandle } from "./use-archive";
 import type { DocumentSave } from "./use-document-save";
 import { useDownload } from "./use-download";
+import { useLeaveAfterSave } from "./use-leave-after-save";
 
 export type EditorHeaderProps = {
   name: string;
@@ -120,8 +121,8 @@ const FileButtons = ({ ready, file, onDownload }: FileButtonsProps) => {
   );
 };
 
-const SaveButton = ({ disabled, onClick }: { disabled: boolean; onClick: () => void }) => (
-  <Button variant="primary" disabled={disabled} onClick={onClick}>
+const SaveButton = ({ onClick, ...state }: { disabled: boolean; busy: boolean; onClick: () => void }) => (
+  <Button variant="primary" onClick={onClick} {...state}>
     <Save size={15} />
     <ButtonLabel>{m.common_save()}</ButtonLabel>
   </Button>
@@ -163,6 +164,7 @@ export const EditorHeader = ({
   // Every toolbar of the editor one stop for Tab, with the arrow keys inside (roving-toolbar.ts).
   const header = useRef<HTMLElement>(null);
   const clickFocus = useClickFocus();
+  useLeaveAfterSave(saving);
   useEffect(() => (header.current ? attachRovingToolbars(header.current) : undefined), []);
   const statusProps = { document, failure, saving, saveFailure, readOnly };
   const menuBar = (
@@ -218,7 +220,7 @@ export const EditorHeader = ({
               {toolsOpen ? <PanelTopClose size={18} /> : <PanelTopOpen size={18} />}
             </Button>
           </div>
-          {!readOnly && !document.failed && <SaveButton disabled={!ready || saving} onClick={save} />}
+          {!readOnly && !document.failed && <SaveButton disabled={!ready} busy={saving} onClick={save} />}
         </div>
       </div>
       {toolsOpen && (

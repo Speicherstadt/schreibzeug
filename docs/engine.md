@@ -371,8 +371,13 @@ deletes a placeholder with everything around it as soon as someone types. Date, 
 checkboxes, building blocks and citations stay as they are; LibreOffice reads those empty. Still unreadable: a
 mark before a footnote or endnote reference in the control, and a mark in another part or outside the text box
 that the empty control ends.
-An .odt with a comment in a header or footer is not repaired: x2t leaves the end of the comment in a second page
-style, and LibreOffice fails on it; in notes it opens.
+In an .odt x2t writes a header or footer into several page styles, but a comment in it whole only into the first
+and just its end into the others. LibreOffice 24.2 does not open that either, and shows no comment of a page style
+the text does not use. So `repairOdtComments` moves the comment to the same place in the one the text uses and takes
+the loose ends away. It compares each header and footer on its own; where they differ before the comment, it starts
+right before its end and marks no text. A comment without an end moves only to a header or footer with the same
+content. It also loses its name, the way LibreOffice writes it; with one, x2t waits for the end and loses the
+comment's place the next time. A file in which x2t left a comment empty or put one inside another stays as it is.
 
 All four editors share the commands (`src/comments.ts`), the state (`src/comment-state.ts`) and
 the sidebar (`apps/web/src/editor/use-comments-panel.tsx`).
@@ -491,6 +496,15 @@ web-apps (`documenteditor/mobile` `Main.jsx`; `common/apiBase.js` `isMobileVersi
   `showKeyboard()` turns on when the finger lifts (`word/Drawing/mobileTouchManager.js`); without the
   mode the keyboard opened and closed again right away. So on a phone `keepFocusOnClick` (`src/frame.ts`)
   leaves finger taps to the engine and only focuses for mouse and pen.
+- **PDFs** are the exception: there the engine does not open the keyboard. On the first tap into a form
+  field it finds no cursor (`GetContextMenuType`), and after that, as in a text box, `canEnterText` is
+  false because the pages may only be annotated (`pdf/api.js`). `src/pdf-keyboard.ts` gives the engine's
+  input the focus at the end of a tap (`touchend`, the last moment iOS opens a keyboard) that hits a form
+  field to write into or an open text box (`canWriteWhereTapped` in `src/pdf-typing.ts`), and takes it away
+  after a tap elsewhere; scrolling changes nothing. Neither does a long press that opens the context menu
+  (`asc_onContextMenu` comes before `touchend`): the focus in the document would close the menu again. The
+  keyboard then opens with the next tap into the field.
+  What else a finger needs in a PDF, on a tablet too, is under [PDFs](#pdfs).
 - The loop draws every frame (`common/Drawings/WorkEvents.js` `isUseInterval`).
 - Charts and shapes are easier to hit with a finger, you can zoom out to the whole page,
   and the spreadsheet's cell editing opens and closes the keyboard itself (`cell/view/CellEditorView.js`).
@@ -703,8 +717,8 @@ two ways (`apps/web/src/editor/print-pages.ts`):
   PDF made of images there; “Download as PDF” returns the real one.
 
 Ctrl+P is another key the engine leaves to its interface; it goes to the same place as
-Ctrl+F (`onShortcut`), as does Ctrl+S, which saves through the app (the engine's own `asc_Save` would
-talk to the Document Server) and does nothing in a file that is view-only or whose engine failed. The document's images go along as `media/`, as described below.
+Ctrl+F (`onShortcut`), as does Ctrl+S, which saves through the app (the engine's own `asc_Save`
+only sends the changes and stores no file; see [Saving](collaboration.md#saving)) and does nothing in a file that is view-only or whose engine failed. The document's images go along as `media/`, as described below.
 
 ## Images { #images }
 
@@ -1184,6 +1198,24 @@ saved:
   `_downloadAs`), done in the browser. `createConverter().applyPdfChanges(original, changes,
   media)` requests it.
 
+Two things in `src/pdf-keyboard.ts` apply to PDFs on every touch device, not only in the
+[mobile mode](#mobile-mode-on-a-phone):
+
+- Where the browser calls itself an iPhone or iPad (`common/browser.js` `isSafariMobile`), the engine
+  puts its input inside the PDF's `canvas` (`common/text_input2.js` `appendInputToCanvas`). A browser does
+  not render it there and no text arrives, so it is moved beside the canvas.
+- A word the on-screen keyboard has not confirmed yet is taken over when a finger comes down. The engine
+  does that only on Android, and only after it has handled the tap and left the field
+  (`common/Scrolls/mobileTouchManagerBase.js` `checkPointerMultiTouchRemove`); then the word was missing in
+  the file or the engine crashed.
+
+`src/pdf-paint.ts` keeps a click or tap that has to wait while the engine draws, on a computer too. The
+engine puts it off (`pdf/src/viewer.js` `canInteract`), but dropped it if the next drawing was already due
+(`afterPaintCallbacks`), for example when changing to the next field right after a word was taken over.
+While the engine waits for a lock from the relay, or for the connection, such a click is still dropped, as
+the engine does: the answer can take long, and the page may have scrolled by then. `e2e/pdf-clicks.spec.ts` checks
+this in the running engine and fails if an engine update moves the replaced function.
+
 After a long press that moves a little, on a phone or a tablet, the engine asks for the bounds of the
 selection to place a menu (`common/Scrolls/mobileTouchManagerBase.js` `GetContextMenuPosition`). It
 computes them from each selected object's matrix (`common/Drawings/CommonController.js`
@@ -1191,6 +1223,11 @@ computes them from each selected object's matrix (`common/Drawings/CommonControl
 have none, and the uncaught error left the PDF view-only (`common/apiBase.js`
 `sendUnhandledError`). So `src/pdf-selection.ts` answers “none” for them, and the engine keeps the
 position it had before: in an open field, the cursor's.
+
+A click that runs later, after the drawing or once the font of the field has loaded (`pdf/src/document.js`
+`checkFieldFont`), carries the place where it was made, but the engine looks for the field under the mouse
+(`pdf/src/viewer.js` `getPageFieldByMouse`), which may have moved on; the text then went into the wrong
+field. So `src/pdf-paint.ts` puts the mouse back to that place in the window while the click runs.
 
 `e2e/pdf-engine.spec.ts` checks this contract below the app: it opens `test-files/formular.pdf` in
 the host page, rotates a page, removes one, fills in a field, saves via the worker, opens the
@@ -1213,6 +1250,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
+| `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
 | `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
