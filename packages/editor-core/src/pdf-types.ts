@@ -118,6 +118,7 @@ export interface PdfFile {
 /** Ein Verlauf der Engine (word/Editor/History.js, pdf/src/history/history.js). */
 export interface PdfHistory {
   Can_Undo(): boolean;
+  Can_Redo(): boolean;
   Clear_Redo(): void;
   /** Dazwischen hält er nichts fest. */
   TurnOff(): void;
@@ -154,6 +155,10 @@ export interface PdfDocument {
   LocalHistory: PdfHistory;
   /** Schreibt wieder in den gemeinsamen Verlauf und leert den des Felds. */
   SetGlobalHistory(): void;
+  /** Schreibt in den Verlauf des offenen Felds, den die anderen nicht bekommen. */
+  SetLocalHistory(): void;
+  /** Verlässt das offene Formularfeld wie nach Enter und übernimmt, was darin steht. */
+  EnterDownActiveField(): void;
   /** Verlässt das Feld oder Textfeld, in das geschrieben wird, und übernimmt, was darin steht. */
   BlurActiveObject(): void;
   CollaborativeEditing: {
@@ -164,6 +169,8 @@ export interface PdfDocument {
     Is_SingleUser(): boolean;
     /** Spielt ein, was andere geändert haben (pdf/src/CollaborativeEditing.js). */
     Apply_Changes(done?: () => void): void;
+    /** Spielt genau das ein (common/CollaborativeEditingBase.js), innerhalb von `Apply_Changes`. */
+    Apply_OtherChanges(): void;
   };
   /** Der Schritt zurück hinter `Undo` (pdf/api.js). */
   DoUndo(): void;
@@ -186,8 +193,15 @@ export interface PdfDocument {
     IsPassword?(): boolean;
     /** Ob beim Verlassen zu übernehmen ist, was im Feld steht (pdf/src/forms/base/base.js). */
     IsNeedCommit(): boolean;
+    SetNeedCommit(isNeeded: boolean): void;
+    /** Ersetzt den Text, wenn sich der Wert ändert; nur Text- und Kombifeld. */
+    UpdateDisplayValue?(text: string): void;
+    /** Setzt den Text einer gewählten Option, auch beim Einspielen; nur Kombifeld. */
+    SelectOption?(index: number): void;
     /** Zeigt wieder den Wert des Felds; danach ist nichts mehr zu übernehmen. */
     UndoNotAppliedChanges(): void;
+    /** Sein Text; der Cursor ans Ende, ohne etwas zu markieren (pdf/src/forms/textBoxContent.js). */
+    GetDocContent(): { MoveCursorToEndPos(select: boolean): void };
   } | null;
   /** Die Anmerkungen aller Seiten; `GetApIdx` ist ihre Nummer in der Datei (`AP.i`), undefined bei neuen. */
   annots: Array<{ _contents?: string | null | undefined; GetApIdx(): number | undefined }>;
