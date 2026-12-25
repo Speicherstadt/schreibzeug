@@ -1,5 +1,6 @@
 import type { CellEngineApi, CellFindOptions, CellWindow, ClipboardWindow } from "./engine-types";
 import { afterHeldInput, hasHeldInput } from "./held-commands";
+import { isCellOpen } from "./open-cell";
 import type { SearchCommands } from "./search";
 import { type ContextMenuRequest, clampZoom, clipboardOf, type ViewCommands } from "./view";
 
@@ -32,9 +33,42 @@ export const createCellViewCommands = (api: CellEngineApi, win: ClipboardWindow)
 });
 
 /**
+ * Sucht, während eine Zelle offen bleiben muss (cell-entry.ts): zählt und markiert die Treffer und rollt zum nächsten,
+ * ohne die Auswahl zu bewegen. Sonst stünde sie beim Treffer, und was man dann tippt, käme trotzdem in die offene
+ * Zelle. Wie cell/api.js `asc_findText`, nur ohne `SelectSearchElement`; das Rollen steckt dort in der Auswahl.
+ */
+const findBesideOpenCell = (
+  { wb }: CellEngineApi,
+  win: Pick<CellWindow, "Asc">,
+  options: CellFindOptions,
+  forward: boolean,
+): number => {
+  const engine = wb.Search(options);
+  const id = wb.GetSearchElementId(forward);
+  const match = id === null ? undefined : engine.Elements[id];
+  if (id === null || !match) return engine.Count;
+  engine.SetCurrent(id);
+  const { col, row } = match;
+  wb.getWorksheet()._scrollToRange(new win.Asc.Range(col, row, col, row));
+  // Das Eingabefeld liegt über seiner Zelle und muss mit.
+  wb.cellEditor.move();
+  return engine.Count;
+};
+
+/**
+ * Verlässt eine offene Zelle und bleibt beim Treffer. Beim Ersetzen verließe die Engine sie selbst, vergäße dabei mit
+ * der Auswahl den Treffer und ersetzte nichts (cell/view/WorkbookView.js `replaceCellText`, `ResetCurrent`).
+ */
+const leaveCellForMatch = (api: CellEngineApi): void => {
+  if (!isCellOpen(api)) return;
+  const id = api.wb.SearchEngine.GetCurrent();
+  if (api.asc_closeCellEditor() !== false) api.wb.SelectSearchElement(id);
+};
+
+/**
  * Find and replace in the active sheet with an `asc_CFindOptions`, filled as web-apps does
  * (spreadsheeteditor main controller/Search.js onQuerySearch, onQueryReplace). "Whole words" is
- * "whole cell" here, the closest the spreadsheet offers. The cell being typed into is closed first.
+ * "whole cell" here, the closest the spreadsheet offers. The cell being typed into is closed first, if it can be.
  * Matches are marked while the bar is open and unmarked when it closes, as web-apps does
  * (`asc_selectSearchingResults`); the spreadsheet's `asc_endFindText` fails in this build
  * (cell/api.js calls a `_cleanFindResults` WorkbookView.js does not have).
@@ -75,11 +109,11 @@ export const createCellSearchCommands = (
       afterHeldInput(api, () => find(query, forward));
       return 0;
     }
-    api.asc_closeCellEditor();
+    const isLeft = api.asc_closeCellEditor() !== false;
     api.asc_selectSearchingResults(true);
     const options = optionsFor(text, matchCase, wholeWords);
     options.asc_setScanForward(forward);
-    const total = api.asc_findText(options) ?? 0;
+    const total = isLeft ? (api.asc_findText(options) ?? 0) : findBesideOpenCell(api, win, options, forward);
     if (total === 0) noMatches();
     return total;
   };
@@ -87,7 +121,10 @@ export const createCellSearchCommands = (
     find,
     replace: ({ text, matchCase, wholeWords }, replacement) => {
       if (!text) return false;
-      replaceWith(text, matchCase, wholeWords, replacement, false);
+      afterHeldInput(api, () => {
+        leaveCellForMatch(api);
+        replaceWith(text, matchCase, wholeWords, replacement, false);
+      });
       return true;
     },
     replaceAll: ({ text, matchCase, wholeWords }, replacement) => {

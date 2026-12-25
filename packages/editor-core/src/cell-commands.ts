@@ -108,7 +108,13 @@ export const nextSheetName = (taken: string[]): string => {
 export const createSheetCommands = (api: CellEngineApi, getState: () => SheetState): SheetCommands => {
   const names = () => getState().sheets.map((sheet) => sheet.name);
   return {
-    show: (index) => afterHeldInput(api, () => api.asc_showWorksheet(index)),
+    show: (index) =>
+      afterHeldInput(api, () => {
+        api.asc_showWorksheet(index);
+        // Bleibt die offene Zelle offen, vergisst die Engine, welches Blatt sie zeigt (cell/view/WorkbookView.js
+        // showWorksheet). Der nächste Wechsel ließe die Zelle dann offen, und Text für das neue Blatt käme in sie.
+        if (api.wb.wsActive === -1) api.asc_showWorksheet(api.asc_getActiveWorksheetIndex());
+      }),
     add: () =>
       afterHeldInput(api, () => {
         api.asc_closeCellEditor();
