@@ -82,7 +82,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
         <Button
           variant="outline"
           className={`ml-auto ${TOUCH_SIZE}`}
-          disabled={busy}
+          busy={busy}
           onClick={() => {
             remove.reset();
             once(() => create.mutateAsync({ role, days }));
@@ -127,7 +127,7 @@ export const InviteLinks = ({ node }: { node: FileNode }) => {
                 variant="ghost"
                 className={TOUCH_SIZE}
                 aria-label={m.invite_links_delete()}
-                disabled={busy}
+                busy={busy}
                 onClick={() => {
                   create.reset();
                   remove.mutate(link.token);
