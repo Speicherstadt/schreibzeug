@@ -43,7 +43,7 @@ const withFirstCell = async (page: Page, testInfo: TestInfo) => {
   await goTo(page, "A1");
   await page.keyboard.type("Miete");
   await page.keyboard.press("Enter");
-  await expect(status(page)).toHaveText("Nicht gespeicherte Änderungen");
+  await expect(status(page)).toHaveText("Noch nicht gespeichert");
   await expect(status(page)).toHaveText("Gespeichert");
 };
 
@@ -133,7 +133,7 @@ for (const [way, save] of WAYS)
     }, testInfo) => {
       await withFirstCell(page, testInfo);
       await type(page);
-      await expect(status(page)).toHaveText("Nicht gespeicherte Änderungen");
+      await expect(status(page)).toHaveText("Noch nicht gespeichert");
       await save(page);
       await expect.poll(() => texts(page)).toContain("Strom");
       await expect(status(page)).toHaveText("Gespeichert");
@@ -235,7 +235,7 @@ test("Strg+Z in der Zelle nimmt auch nach Strg+S den letzten Buchstaben zurück"
   await saveByKey(page);
   await page.keyboard.press("Control+z");
   await expect(formulaBar(page)).toHaveValue("=SUM(1;");
-  await expect(status(page)).toHaveText("Nicht gespeicherte Änderungen");
+  await expect(status(page)).toHaveText("Noch nicht gespeichert");
 });
 
 test("Fett nach dem Speichern gilt als nicht gespeichert", async ({ page }, testInfo) => {
@@ -245,7 +245,7 @@ test("Fett nach dem Speichern gilt als nicht gespeichert", async ({ page }, test
   await expect(status(page)).toHaveText("Gespeichert");
   await page.keyboard.press("Control+a");
   await page.keyboard.press("Control+b");
-  await expect(status(page)).toHaveText("Nicht gespeicherte Änderungen");
+  await expect(status(page)).toHaveText("Noch nicht gespeichert");
 });
 
 test("Wer für eine Formel ein anderes Blatt zeigt, bleibt bei Strg+S dort", async ({ page }, testInfo) => {
@@ -302,6 +302,42 @@ for (const [what, typed, content] of [
     expect(plain(open)).toBe(plain(left));
   });
 
+for (const [what, typed] of [
+  ["auf eine Zelle schrumpft", "1"],
+  ["keinen Platz mehr hat", "9"],
+] as const)
+  test(`Eine Formel mit mehreren Ergebnissen steht nach Strg+S und Escape wieder da, auch wenn sie beim Speichern ${what}`, async ({
+    page,
+  }, testInfo) => {
+    await openSheet(page, testInfo);
+    await enter(page, "A1", "3");
+    await enter(page, "B6", "wichtig");
+    await enter(page, "B1", "=SEQUENCE(A1)");
+    await expect.poll(() => shown(page, "B3")).toBe("3");
+    await goTo(page, "A1");
+    await page.keyboard.type(typed);
+    await saveByKey(page);
+    await page.keyboard.press("Escape");
+    expect([await shown(page, "B1"), await shown(page, "B2"), await shown(page, "B3")]).toEqual([
+      "1",
+      "2",
+      "3",
+    ]);
+  });
+
+test("Eine Formel mit mehreren Ergebnissen gilt bis zum Verlassen der Zelle als nicht gespeichert", async ({
+  page,
+}, testInfo) => {
+  await withFirstCell(page, testInfo);
+  await page.keyboard.type("=SEQUENCE(2;3)");
+  await saveByKey(page);
+  // Die Datei hätte nur das erste der sechs Ergebnisse.
+  expect(await cellInFile(page, "A2")).not.toContain("SEQUENCE");
+  await expect(status(page)).toHaveText("Noch nicht gespeichert");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellInFile(page, "A2")).toContain('ref="A2:C3"');
+});
+
 test("Nach Strg+S mit einer Formel, die die Spalte breiter macht, geht nichts verloren", async ({
   page,
 }, testInfo) => {
@@ -353,7 +389,7 @@ test("Im Kopf einer formatierten Tabelle gilt der Text bis zum Verlassen als nic
   await page.keyboard.type("Vorname");
   await saveByKey(page);
   expect(await texts(page)).not.toContain("Vorname");
-  await expect(status(page)).toHaveText("Nicht gespeicherte Änderungen");
+  await expect(status(page)).toHaveText("Noch nicht gespeichert");
   await page.keyboard.press("Enter");
   await expect.poll(() => texts(page)).toContain("Vorname");
 });
@@ -376,7 +412,7 @@ test("Eine angefangene Formel bleibt bei Strg+S offen und gilt als nicht gespeic
   const stored = page.waitForResponse((response) => response.request().method() === "PUT");
   await page.keyboard.press("Control+s");
   await stored;
-  await expect(status(page)).toHaveText("Nicht gespeicherte Änderungen");
+  await expect(status(page)).toHaveText("Noch nicht gespeichert");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.type("2");
   await page.keyboard.press("Enter");
@@ -405,7 +441,7 @@ test("Der Tab schließt nicht ohne Warnung, solange Text in einer offenen Zelle 
   await page.keyboard.type("Strom");
   await page.waitForTimeout(6_000); // länger als das Autosave (3 s)
   expect(await texts(page)).not.toContain("Strom");
-  await expect(status(page)).toHaveText("Nicht gespeicherte Änderungen");
+  await expect(status(page)).toHaveText("Noch nicht gespeichert");
   expect(await warnsOnClose(page)).toBe(true);
 });
 
@@ -432,10 +468,31 @@ test("Nach Strg+S mit Escape verworfen, steht der Text auch in der Datei nicht m
   await expect(status(page)).toHaveText("Gespeichert");
 });
 
+test("Ging nur die Antwort auf Strg+S verloren, steht verworfener Text danach auch nicht mehr in der Datei", async ({
+  page,
+}, testInfo) => {
+  await withFirstCell(page, testInfo);
+  await page.keyboard.type("Strom");
+  const lost = { count: 0 };
+  await page.route(/\/content$/, async (route) => {
+    if (route.request().method() !== "PUT" || lost.count > 0) return route.fallback();
+    lost.count++;
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  const failed = page.waitForEvent("requestfailed", (request) => request.method() === "PUT");
+  await page.keyboard.press("Control+s");
+  await failed;
+  expect(await texts(page)).toContain("Strom");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => texts(page), { timeout: 25_000 }).not.toContain("Strom");
+  await expect(status(page)).toHaveText("Gespeichert");
+});
+
 test("Mit Escape verworfen, gilt die Tabelle wieder als gespeichert", async ({ page }, testInfo) => {
   await withFirstCell(page, testInfo);
   await page.keyboard.type("Strom");
-  await expect(status(page)).toHaveText("Nicht gespeicherte Änderungen");
+  await expect(status(page)).toHaveText("Noch nicht gespeichert");
   await page.keyboard.press("Escape");
   await expect(status(page)).toHaveText("Gespeichert");
   await page.waitForTimeout(4_000);
