@@ -126,9 +126,9 @@ const joinedSince = (session: Session, member: string | undefined): boolean => {
 
 /**
  * Ob die Kopie eines Speicherns sicher alt ist: Eine Sitzung an einer anderen Version ist offen, oder
- * die, aus der sie kommt, endete mit gespeichertem Protokoll (`last`). Ohne beides (die Sitzung
- * endete vor mehr als einer Stunde und der Server startete neu, oder die lokale App ohne Journal
- * startete neu) kann die Kopie des Editors die einzige seiner Änderungen sein.
+ * die letzte (`last`) endete mit gespeichertem Protokoll, an derselben Version oder an einer neueren.
+ * Ohne beides (die Sitzung endete vor mehr als einer Stunde und der Server startete neu, oder die lokale
+ * App ohne Journal startete neu) kann die Kopie des Editors die einzige seiner Änderungen sein.
  *
  * Alt ist sie auch, wenn die Sitzung beim Neustart ganz gespeichert war und ihr Editor seither nicht
  * wieder beigetreten ist (`joinedSince`): Sie kann Text halten, der nie gesendet wurde und den das
@@ -150,7 +150,7 @@ export const isOld = (
   awaiting: boolean,
   save: SessionSave,
 ): boolean => {
-  if (!open) return last?.baseVersion === save.baseVersion;
+  if (!open) return last !== undefined && last.baseVersion >= save.baseVersion;
   if (open.baseVersion !== save.baseVersion) return true;
   const held = asHeld(open, save);
   if (!joinedSince(open, save.member) || isLeftBehind(open, held)) return true;

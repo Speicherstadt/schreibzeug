@@ -138,6 +138,11 @@ export const useDocumentSave = <S extends CoreState>(
     if (ended ? allSaved : connected) setFailure(null);
   }, [connected, ended]);
 
+  // Auch das Speichern anderer hält, was hier offen war (das Relay meldet es).
+  useEffect(() => {
+    if (allSaved) setFailure(null);
+  }, [allSaved]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new change starts the wait again
   useEffect(() => {
     if (!ready || saving || wait === null) return;
