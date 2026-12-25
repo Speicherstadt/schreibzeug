@@ -424,10 +424,11 @@ web app adds the position of the frame in the window and shows its own menu ther
 running source code that the AGPL requires (`src/editor/help-dialogs.tsx`).
 
 Cut, copy and paste from a menu go through the engine (`common/clipboard_base.js`
-`Button_Copy`, `Button_Cut`, `Button_Paste`), which uses the asynchronous Clipboard API; the frame allows
-this (`allow="clipboard-read; clipboard-write"`). The frame gets the focus first (`src/view.ts`): after a
-click in a menu it is on the page, and a browser lets only the document with the focus write. No element in the
-frame has the focus then, which `useReturnFocus` counts as lost and gives it back when the menu closes.
+`Button_Copy`, `Button_Cut`, `Button_Paste`). It copies and cuts with the asynchronous Clipboard API, which the frame
+allows (`allow="clipboard-read; clipboard-write"`), and pastes with `execCommand` (`isUseNewPaste`). The frame gets
+the focus first (`src/view.ts`): after a click in a menu it is on the page, and a browser lets only the document with
+the focus write. No element in the frame has the focus then, which `useReturnFocus` counts as lost and gives it back
+when the menu closes.
 
 If the browser refuses, as with paste, the entry answers with `false`, and the app tells you which keys you can
 use, like web-apps. The engine itself drops a refused write and deletes what was cut all the same (`Copy_New`,
