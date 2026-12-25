@@ -26,6 +26,7 @@
 import { isCopy, isCutOrPaste } from "./held-clipboard";
 import { type HeldSearchApi, holdCommands, type MovingApi } from "./held-commands";
 import { type FocusApi, holdPress, isField, keepingFocus } from "./held-focus";
+import { asksForFonts, codesOf, type HeldInputFonts } from "./held-fonts";
 import { holdFormulaBar } from "./held-formula-bar";
 import { again, isComposingKey, isModifier, mayWrite } from "./held-keys";
 import { holdPresses } from "./held-presses";
@@ -60,18 +61,6 @@ export type HeldInputApi = {
   isViewMode: boolean;
   /** Schreibt Text am Cursor, als Codepoints. */
   asc_enterText(codes: number[]): void;
-};
-
-/** common/libfont/character.js: sucht zu Zeichen die Schrift und lädt sie. */
-export type HeldInputFonts = {
-  AscFonts: {
-    FontPickerByCharacter: {
-      checkTextLight(codes: number[], isCodes: true): boolean;
-      loadFonts(context: null, callback: () => void): void;
-      /** Was die Engine nach dem Laden selbst nachholt, etwa den Text der Formelleiste. */
-      CallbackObj: { _callback: unknown };
-    };
-  };
 };
 
 type Api = HeldInputApi &
@@ -129,18 +118,6 @@ export type Queue = {
 
 /** Für `onInput` der Engine, die von einem Ereignis nur den Namen und diese beiden Methoden braucht. */
 const inputEvent = (type: string) => ({ type, preventDefault: () => {}, stopPropagation: () => {} });
-
-/** Lädt einmal die Schriften, die den Zeichen fehlen; true, solange die Eingabe darauf warten muss. */
-const asksForFonts = (win: InputWindow, held: { fontsAsked?: boolean }, codes: number[]): boolean => {
-  const fonts = win.AscFonts.FontPickerByCharacter;
-  if (held.fontsAsked || codes.length === 0 || !fonts.checkTextLight(codes, true)) return false;
-  held.fontsAsked = true;
-  // Das ist selbst eine Aktion, deren Ende die Engine meldet.
-  fonts.loadFonts(null, () => {});
-  return true;
-};
-
-const codesOf = (text: string) => [...text].map((char) => char.codePointAt(0) as number);
 
 /** Gibt eine Eingabe an die Engine, wie es der Browser täte; false, wenn sie dafür erst etwas lädt. */
 const replay = (win: InputWindow, api: Api, input: TextInput, held: Held): boolean => {
