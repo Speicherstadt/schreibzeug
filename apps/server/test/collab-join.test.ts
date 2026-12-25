@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createHub, type FileAccess } from "../src/collab/hub";
 import { JOIN_WAIT_MS } from "../src/collab/joining";
 import { ENGINE_CLOSE } from "../src/collab/limits";
+import { SAVE_LOCK_MS } from "../src/collab/save-lock";
 import { RESTORE_CODE } from "../src/collab/session";
 
 /*
@@ -16,8 +17,10 @@ type Message = Record<string, unknown>;
 const setup = () => {
   const timers: Array<{ run: () => void; ms: number; cancelled: boolean }> = [];
   const roles = new Map<string, FileAccess["role"]>();
+  const clock = { now: Date.now() };
   const hub = createHub({
     access: async (_file, user) => ({ version: 3, role: roles.get(user) ?? "edit" }),
+    now: () => clock.now,
     setTimer: (run, ms) => {
       const timer = { run, ms, cancelled: false };
       timers.push(timer);
@@ -41,7 +44,7 @@ const setup = () => {
     return { id, heard, closed, types: () => heard.map(({ type }) => type) };
   };
   const waits = () => timers.filter(({ ms, cancelled }) => ms === JOIN_WAIT_MS && !cancelled);
-  return { hub, join, roles, waits };
+  return { hub, join, roles, waits, clock };
 };
 
 const change = (changes: string[], extra: Message = {}) => ({
@@ -317,6 +320,26 @@ describe("wer als Zweiter dazukommt", () => {
       expect(hub.session(FILE)?.issued.map(({ sessionId }) => sessionId)).not.toContain(anna.id);
     });
 
+    it("nimmt er seine Speichersperre nicht mit: Nach ihrer Zeit speichern die anderen (save-lock.ts)", async () => {
+      const { hub, join, waits, clock } = setup();
+      const anna = await join("anna");
+      hub.message(anna.id, { type: "isSaveLock" });
+      const ben = await join("ben");
+      waits()[0]?.run();
+      const benMustWait = () => {
+        hub.message(ben.id, { type: "isSaveLock" });
+        return last(ben.heard, "saveLock")?.saveLock;
+      };
+      expect(benMustWait()).toBe(true);
+      clock.now += SAVE_LOCK_MS;
+      expect(benMustWait()).toBe(false);
+      hub.message(ben.id, change(["b1"]));
+      hub.message(anna.id, change(["a1"], { deleteIndex: 0, unlock: true }));
+      expect(last(anna.heard, "drop")).toBeDefined();
+      expect(hub.session(FILE)?.changes.map((entry) => JSON.parse(entry.change))).toEqual(["b1"]);
+      expect(benMustWait()).toBe(false);
+    });
+
     it("legt das Relay nichts für ihn zurück, wie lange er auch schweigt: Es zählt nur das Protokoll", async () => {
       const { hub, anna, ben } = await overdue();
       const before = hub.session(FILE)?.overdue;
@@ -361,5 +384,39 @@ describe("wer als Zweiter dazukommt", () => {
     expect(carla.types()).toEqual(["waitAuth"]);
     hub.message(anna.id, switched(2));
     expect(last(carla.heard, "auth")).toMatchObject({ indexUser: 3 });
+  });
+});
+
+describe("wer sich auf derselben Verbindung noch einmal neu anmeldet", () => {
+  const AGAIN = { type: "auth", user: { id: "anna" } };
+
+  it("wartet nicht auf sich selbst", async () => {
+    const { hub, join, waits } = setup();
+    const anna = await join("anna");
+    hub.message(anna.id, change(["a1"]));
+    anna.heard.splice(0);
+    hub.message(anna.id, AGAIN);
+    expect(logOf(anna.heard)).toEqual(['"a1"']);
+    expect(waits()).toHaveLength(0);
+    expect(hub.session(FILE)?.participants).toMatchObject([{ id: "anna2", connectionId: anna.id }]);
+  });
+
+  it("lässt hinein, wer auf ihn wartet: Seine Kopie ist jetzt so neu wie deren", async () => {
+    const { hub, join, waits } = setup();
+    const anna = await join("anna");
+    hub.message(anna.id, change(["a1"]));
+    const ben = await join("ben");
+    expect(ben.types()).toEqual(["waitAuth"]);
+    hub.message(anna.id, AGAIN);
+    expect(logOf(ben.heard)).toEqual(['"a1"']);
+    expect(waits()).toHaveLength(0);
+  });
+
+  it("wartet nur einmal, wie oft er sich auch anmeldet", async () => {
+    const { hub, join } = setup();
+    await join("anna");
+    const ben = await join("ben");
+    for (let n = 0; n < 20; n++) hub.message(ben.id, { type: "auth", user: { id: "ben" } });
+    expect(hub.session(FILE)?.waiting).toHaveLength(1);
   });
 });

@@ -9,6 +9,7 @@ import { keys } from "../lib/keys";
 import { m } from "../paraglide/messages";
 import { BLOCK_LABELS, MARKS, PREFIXES, VIEW_MODES } from "../toolbar/text-toolbar";
 import type { Menu } from "../ui/menu-bar";
+import { choiceOf } from "../ui/menu-choice";
 import type { Shortcut } from "./help-dialogs";
 
 export type TextMenuContext = {
@@ -69,11 +70,14 @@ export const textMenus = (context: TextMenuContext): Menu[] => {
   const view: Menu = {
     label: m.common_view(),
     groups: [
-      VIEW_MODES.map(({ mode }) => ({
-        label: VIEW_MENU_LABEL[mode](),
-        checked: context.mode === mode,
-        onSelect: () => context.onMode(mode),
-      })),
+      choiceOf(
+        m.common_view(),
+        VIEW_MODES.map(({ mode }) => ({
+          label: VIEW_MENU_LABEL[mode](),
+          checked: context.mode === mode,
+          onSelect: () => context.onMode(mode),
+        })),
+      ),
     ],
   };
   if (readOnly) return [edit, view];
@@ -96,11 +100,14 @@ export const textMenus = (context: TextMenuContext): Menu[] => {
         checked: state.marks.includes(mark),
         onSelect: () => run(TEXT_COMMANDS.inline(mark)),
       })),
-      HEADINGS.map((block) => ({
-        label: BLOCK_LABELS[block],
-        checked: state.block === block,
-        onSelect: () => run(TEXT_COMMANDS.block(block)),
-      })),
+      choiceOf(
+        m.text_toolbar_block(),
+        HEADINGS.map((block) => ({
+          label: BLOCK_LABELS[block],
+          checked: state.block === block,
+          onSelect: () => run(TEXT_COMMANDS.block(block)),
+        })),
+      ),
       PREFIXES.map(({ prefix, label }) => ({ label, onSelect: () => run(TEXT_COMMANDS.prefix(prefix)) })),
     ],
   };

@@ -1,5 +1,4 @@
 import { type CommentCommands, createCommentCommands } from "./comments";
-import type { MediaFiles } from "./converter";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -10,10 +9,16 @@ import {
 import { beforeOpening, silencePdfScripts } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { EngineWindow } from "./engine-types";
+import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentEvents } from "./pdf-comments";
+import { guardCopy } from "./pdf-copy";
+import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
+import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import { reportOpenNotes } from "./pdf-notes";
+import { followClicks } from "./pdf-paint";
+import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
@@ -30,6 +35,8 @@ import {
   type ShapeTool,
 } from "./pdf-state";
 import type { PdfEngineApi, PdfEventArgs, PdfFile, PdfWindow } from "./pdf-types";
+import { canWriteWhereTapped, isTyping } from "./pdf-typing";
+import { keepPagesVisible, resizePdf } from "./pdf-zoom";
 import { createPdfFindCommands, type FindCommands } from "./search";
 import { removePdfShortcuts } from "./shortcuts";
 import { type ContextMenuListener, contextMenuSource, createViewCommands, type ViewCommands } from "./view";
@@ -97,7 +104,7 @@ export type PdfEditor = OpenedDocument<PdfState> & {
   comments: CommentCommands;
   /** A right click on a page ("body") or in the page thumbnails ("thumbnails"). */
   onContextMenu: (listener: ContextMenuListener) => () => void;
-  /** Ob gerade in ein Formular- oder Textfeld getippt wird; das Autosave wartet dann (isTyping). */
+  /** Ob gerade in ein Formular- oder Textfeld getippt wird; das Autosave wartet dann (pdf-typing.ts isTyping). */
   typing: () => boolean;
 };
 
@@ -207,8 +214,8 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
           doc,
         );
       } finally {
-        // Bricht das Einlesen der Anmerkungen ab (#344), bliebe das stehen, und die Engine meldete keine
-        // neuen Kommentare mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
+        // Zur Sicherheit: Bliebe das nach einem Fehler stehen, meldete die Engine keine neuen Kommentare
+        // mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
         doc.Viewer.IsOpenAnnotsInProgress = false;
       }
     },
@@ -225,29 +232,14 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
 export const savePdf = async (
   api: PdfEngineApi,
   options: OpenOptions,
-  media: () => Promise<MediaFiles>,
+  withMedia: WithMedia,
 ): Promise<Uint8Array> => {
   const changes = api.getDocumentRenderer().Save();
   if (!changes) return options.bytes;
-  if (!options.applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
+  const { applyPdfChanges } = options;
+  if (!applyPdfChanges) throw new Error("Saving a PDF needs applyPdfChanges.");
   // The images the changes refer to go beside them into "media/", where x2t reads them.
-  return options.applyPdfChanges(options.bytes, changes, await media());
-};
-
-/**
- * Ob gerade ein Text- oder Kombifeld ausgefüllt oder in ein Textfeld zum Anmerken getippt wird.
- * Speichern beendet das: `Save` des Renderers verlässt zuerst das Feld (pdf/src/viewer.js
- * CHtmlPage.Save → pdf/src/document.js BlurActiveObject → pdf/src/annotations/freeText.js Blur),
- * und die Tasten danach gehen ins Leere. Tippen ins Feld ändert auch nichts, worauf das Autosave
- * wartet: Der Wert bleibt im Feld, bis es verlassen wird. Kästchen, Knöpfe und Listen sind beim
- * Klick schon übernommen (pdf/src/document.js OnMouseUpField), bei ihnen schneidet Speichern nichts
- * ab. Dieselben Zustände fragt die Engine ab, wenn sie Text markiert (CPDFDoc.SelectAll).
- */
-export const isTyping = (win: PdfWindow, api: PdfEngineApi): boolean => {
-  const { activeForm, mouseDownAnnot } = api.getPDFDoc();
-  const { text, combobox } = win.AscPDF.FIELD_TYPES;
-  const inForm = activeForm?.IsInForm() === true && [text, combobox].includes(activeForm.GetType());
-  return inForm || (mouseDownAnnot?.IsFreeText() === true && mouseDownAnnot.IsInTextBox?.() === true);
+  return withMedia((media) => applyPdfChanges(options.bytes, changes, media));
 };
 
 /**
@@ -281,6 +273,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   createApi: (win, options) =>
     beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
       silencePdfScripts(win);
+      readForeignReplies(win);
       reportOpenNotes(win);
     }),
   initialState: initialPdfState,
@@ -298,31 +291,42 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     asc_onRedactState: (on) => (on ? null : { type: "toolEnded", tools: ["redact"] }),
     asc_onStartAddShapeChanged: (on) => (on ? null : { type: "toolEnded", tools: SHAPE_TOOLS }),
   }),
-  setup: ({ win, api, store, dispatch, options }) => ({
-    commands: createPdfCommands(win, api, store.get, dispatch),
-    signature: {
-      insert: (strokes, color = DEFAULT_TOOL_COLORS.draw) =>
-        addInkSignature(win, api, strokes, color, textsOf(options)),
-    },
-    pages: createPageCommands(win, api),
-    view: createViewCommands(api),
-    search: createPdfFindCommands(
-      api,
-      () => new win.AscCommon.CSearchSettings(),
-      () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),
-      () => store.get().search.current >= 0,
-    ),
-    typing: () => isTyping(win, api),
-    comments: createCommentCommands(
-      api,
-      () => store.get().comments,
-      options.user,
-      () => new win.Asc.asc_CCommentDataWord(null),
-    ),
-    onContextMenu: contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
+  setup: ({ win, api, store, dispatch, options }) => {
+    if (options.mode !== "view") finishWordOnTouch(win);
+    const onContextMenu = contextMenuSource(api, () => win.document.getElementById("editor_sdk"), {
       thumbnails: win.Asc.c_oAscPdfContextMenuTypes.Thumbnails,
-    }),
-  }),
+    });
+    if (options.phone && options.mode !== "view")
+      openKeyboardInFields(
+        win,
+        () => api.getFocusElement(),
+        () => canWriteWhereTapped(win, api, store.get().tool),
+        onContextMenu,
+      );
+    return {
+      commands: createPdfCommands(win, api, store.get, dispatch),
+      signature: {
+        insert: (strokes, color = DEFAULT_TOOL_COLORS.draw) =>
+          addInkSignature(win, api, strokes, color, textsOf(options)),
+      },
+      pages: createPageCommands(win, api),
+      view: createViewCommands(api, win),
+      search: createPdfFindCommands(
+        api,
+        () => new win.AscCommon.CSearchSettings(),
+        () => dispatch({ type: "searchCurrent", current: -1, total: 0 }),
+        () => store.get().search.current >= 0,
+      ),
+      typing: () => isTyping(win, api),
+      comments: createCommentCommands(
+        commentsOfDocument(win, api),
+        () => store.get().comments,
+        options.user,
+        () => new win.Asc.asc_CCommentDataWord(null),
+      ),
+      onContextMenu,
+    };
+  },
   // Commenting, not editing the page content: web-apps opens a PDF this way (pdfeditor Main.js,
   // isPDFAnnotate → asc_setRestriction(View)). Annotations, form filling and page operations work;
   // without it the editor is the form designer, which shows every field's name and moves fields on
@@ -332,12 +336,18 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     api.asc_setRestriction(win.Asc.c_oAscRestrictionType.View);
     removePdfShortcuts(api, win.Asc);
     preloadTypingFonts(win, api);
+    takeInputOutOfCanvas(api.getFocusElement());
+    followClicks(api.getPDFDoc());
+    guardCopy(win, api);
+    keepPagesVisible(api.getDocumentRenderer());
+    undoBehindField(win, api.getPDFDoc());
+    recordOnlyOwnSteps(api.getPDFDoc());
     api.asc_showComments();
     api.Resize();
     api.zoomFitToWidth();
     skipBoundsWithoutPlace(api.getPDFDoc().GetController());
   },
-  resize: (api) => api.Resize(),
+  resize: resizePdf,
   markUnchanged: (api) => api.SetUnchangedDocument(),
   endInput: (api) => api.getPDFDoc().BlurActiveObject(),
   saveFile: savePdf,

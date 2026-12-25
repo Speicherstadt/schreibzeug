@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { credentialsFor, rename, row, rowAction, signUp } from "./app";
+import { credentialsFor, rename, row, rowAction, signUp, upload } from "./app";
 
 /** Legt Ordner über die API in den Papierkorb (der letzte steht oben), öffnet ihn und gibt die Ids zurück. */
 const openTrash = async (page: Page, testInfo: TestInfo, names: string[]) => {
@@ -126,7 +126,7 @@ test.describe("messages of a file list", () => {
     // Wie aus einem anderen Tab.
     expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
     await restore(page, "Eins").click();
-    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByTestId("node-table-empty")).toContainText("Der Papierkorb ist leer.");
     await expect(page.getByRole("alert")).toContainText("„Eins“ nicht wiederhergestellt");
   });
 
@@ -229,7 +229,7 @@ test.describe("messages of a file list", () => {
     await restore(page, "Eins").click();
     await page.getByRole("button", { name: "Papierkorb leeren" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Papierkorb leeren" }).click();
-    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByTestId("node-table-empty")).toContainText("Der Papierkorb ist leer.");
     release();
     await expect(page.getByRole("alert")).toContainText("„Eins“ nicht wiederhergestellt");
   });
@@ -251,7 +251,7 @@ test.describe("messages of a file list", () => {
     const alert = page.getByRole("alert");
     await expect(alert).toContainText("„Eins“ nicht wiederhergestellt");
     empty();
-    await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+    await expect(page.getByTestId("node-table-empty")).toContainText("Der Papierkorb ist leer.");
     await expect(page.getByTestId("node-table-status")).toHaveText("Papierkorb geleert");
     await expect(alert).toContainText("„Eins“ nicht wiederhergestellt");
   });
@@ -404,7 +404,7 @@ test.describe("messages of a file list", () => {
       const ids = await openTrash(page, testInfo, ["Eins"]);
       expect((await page.request.delete(`/api/nodes/${ids.Eins}`)).ok()).toBe(true);
       await restore(page, "Eins").click();
-      await expect(page.getByText("Der Papierkorb ist leer.")).toBeVisible();
+      await expect(page.getByTestId("node-table-empty")).toContainText("Der Papierkorb ist leer.");
       await close(page).press("Enter");
       await expect(page.getByTestId("node-table-empty")).toBeFocused();
     });
@@ -482,7 +482,7 @@ test.describe("messages of a file list", () => {
         route.fulfill({ status: 500, json: { error: { kind: "internal", message: "Gestört." } } }),
       );
       await move(page, "Eins", "Ablage");
-      await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Gestört.");
+      await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Nicht verschoben: Gestört.");
       await expect(page.getByTestId("node-table-status")).toHaveText("");
     });
 
@@ -581,4 +581,15 @@ test.describe("messages of a file list", () => {
       expect(await status.evaluate((line) => line.scrollWidth - line.clientWidth)).toBeLessThanOrEqual(0);
     });
   });
+});
+
+test("in the search a message keeps its distance from the table", async ({ page }, testInfo) => {
+  await openFolder(page, testInfo, ["Ablage"]);
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await page.goto("/search?q=hello");
+  await page.route("**/api/files/*/copy", (route) => route.fulfill({ status: 500, body: "kaputt" }));
+  await rowAction(page, "hello.docx", "Kopie erstellen");
+  const alert = await page.getByRole("alert").boundingBox();
+  const table = await page.getByTestId("node-table").boundingBox();
+  expect((table?.y ?? 0) - (alert?.y ?? 0) - (alert?.height ?? 0)).toBe(16);
 });
