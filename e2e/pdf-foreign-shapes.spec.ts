@@ -66,6 +66,16 @@ for (const { name, shape } of [
     name: "a cloudy polygon with its first point twice",
     shape: { Subtype: "Polygon", ...CLOUD, Vertices: [80, 710, 80, 710, 200, 710, 150, 750] },
   },
+  {
+    name: "a cloudy polygon without a strength",
+    shape: { Subtype: "Polygon", BE: { S: "C" }, Vertices: [80, 710, 200, 710, 150, 750] },
+  },
+  { name: "a cloudy rectangle without a strength", shape: { Subtype: "Square", BE: { S: "C" } } },
+  {
+    name: "a cloudy rectangle with hardly any strength",
+    shape: { Subtype: "Square", BE: { S: "C", I: 1e-9 } },
+  },
+  { name: "a cloudy circle without a strength", shape: { Subtype: "Circle", BE: { S: "C" } } },
 ])
   test(`opens a PDF with ${name}, lists all comments and keeps them in the file`, async ({
     page,

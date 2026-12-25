@@ -10,6 +10,8 @@ export interface PdfAnnotationInfo {
   rect: { x1: number; y1: number; x2: number; y2: number };
   /** Die Punkte eines Vielecks oder Linienzugs, je x und y (pdf-shapes.ts). */
   Vertices?: number[];
+  /** Der Effekt am Rand: `S` 1 ist wolkig, `I` seine Stärke (pdf-shapes.ts). */
+  BE?: { S?: number; I?: number };
   /** Die Nummer der Anmerkung, auf die sie sich bezieht (`IRT`). */
   RefTo?: number | undefined;
   /** Der Text, an Markierung und Form der Kommentar. */

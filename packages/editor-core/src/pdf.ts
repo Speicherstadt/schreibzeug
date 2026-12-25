@@ -23,7 +23,7 @@ import { followClicks } from "./pdf-paint";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
-import { drawCloudsWithRepeatedPoints, readShapesWithoutPoints } from "./pdf-shapes";
+import { repairShapes } from "./pdf-shapes";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
   initialPdfState,
@@ -300,8 +300,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       skipFontsForControlCharacters(win);
       readEmptyCommentsAsNone(win);
       readForeignReplies(win);
-      readShapesWithoutPoints(win);
-      drawCloudsWithRepeatedPoints(win);
+      repairShapes(win);
       prepareNotes(win);
     }),
   initialState: initialPdfState,

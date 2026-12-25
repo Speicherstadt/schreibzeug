@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { drawCloudsWithRepeatedPoints, readShapesWithoutPoints } from "../src/pdf-shapes";
+import {
+  drawCloudsWithRepeatedPoints,
+  readCloudsWithoutStrength,
+  readShapesWithoutPoints,
+} from "../src/pdf-shapes";
 
 const TYPES = { Polygon: 6, PolyLine: 7, Line: 3 };
 const RECT = { x1: 72, y1: 82, x2: 240, y2: 142 };
@@ -64,5 +68,33 @@ it("draws a cloudy border without repeated points, and none through less than tw
     [[a, b, c, a], "frame", 1],
     [[a, b], "frame", 1],
     [undefined, "frame", 1],
+  ]);
+});
+
+it("reads a cloudy border without a strength, or with hardly any, as a weak one", () => {
+  const read: Array<{ BE?: object }> = [];
+  const prototype = {
+    private_AddAnnotsByInfo: (infos: typeof read, _firstPage: number) => {
+      read.push(...infos);
+    },
+  };
+  readCloudsWithoutStrength({ AscPDF: { CPDFDoc: { prototype } } } as never);
+  const borders = [
+    { S: 1 },
+    { S: 1, I: 0 },
+    { S: 1, I: 1e-9 },
+    { S: 1, I: 0.5 },
+    { S: 1, I: 2 },
+    { S: 0, I: 0 },
+  ];
+  prototype.private_AddAnnotsByInfo([...borders.map((BE) => ({ BE })), {}], 0);
+  expect(read.map(({ BE }) => BE)).toEqual([
+    { S: 1, I: 0.5 },
+    { S: 1, I: 0.5 },
+    { S: 1, I: 0.5 },
+    { S: 1, I: 0.5 },
+    { S: 1, I: 2 },
+    { S: 0, I: 0 },
+    undefined,
   ]);
 });
