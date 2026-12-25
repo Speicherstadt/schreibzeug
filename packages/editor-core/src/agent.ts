@@ -1,6 +1,8 @@
+import type { LockCells } from "./cell-lock";
+import { filledRange, fitsSheet, LAST_CELL } from "./cell-range";
 import type { EditorKind } from "./frame";
 import type { SearchCommands } from "./search";
-import { CELL_SET, type CellRefusal, columnName, whyNotSet } from "./set-cells";
+import { CELL_SET, type CellRefusal, whyNotSet } from "./set-cells";
 import { isTextSearch } from "./text-search";
 
 /*
@@ -54,7 +56,12 @@ const NOTHING_DONE =
   "Die Engine hat den Auftrag nicht ausgeführt, nichts geändert. Meist ist sie gerade beschäftigt oder die Stelle gesperrt, weil dort jemand schreibt; dann hilft ein neuer Versuch.";
 
 /** What a job runs against: the builder, and the search the editor's search bar uses. */
-export type AgentEngine = { runBuilder: RunBuilder; search?: SearchCommands | null | undefined };
+export type AgentEngine = {
+  runBuilder: RunBuilder;
+  search?: SearchCommands | null | undefined;
+  /** Nur die Tabelle; im Text fragt die Engine auch für ein Skript nach den Sperren. */
+  lockCells?: LockCells | undefined;
+};
 
 /**
  * A script and how its return value becomes the answer, or a job done with the editor's own
@@ -62,6 +69,12 @@ export type AgentEngine = { runBuilder: RunBuilder; search?: SearchCommands | nu
  */
 type Job =
   | { script: string; answer: (value: unknown) => AgentOutcome }
+  | {
+      /** Die Zellen, die das Skript ändert, und das Skript für das Blatt, auf dem sie gesperrt sind. */
+      cells: { sheet: string | undefined; range: string };
+      scriptOn: (sheet: string) => string;
+      answer: (value: unknown) => AgentOutcome;
+    }
   | { direct: (engine: AgentEngine) => Promise<AgentOutcome> };
 
 /** The input as a literal the script starts with; JSON is valid JavaScript. */
@@ -182,8 +195,9 @@ const replaceAll = async (
   { search: text, replace, matchCase }: Extract<AgentCommand, { type: "replaceText" }>,
 ): Promise<AgentOutcome> => {
   if (!search || !isTextSearch(search)) return refused("Suchen und Ersetzen geht in diesem Editor nicht.");
+  if (search.isWaiting()) return refused(NOTHING_DONE);
   const query = { text: literally(text), matchCase, wholeWords: false };
-  const count = search.find(query, true);
+  const count = search.count(query);
   try {
     if (count > 0) return replacedText(count, await search.replaceCounted(query, literally(replace)));
     return { ok: true, unchanged: true, text: `„${text}“ kommt im Dokument nicht vor; nichts ersetzt.` };
@@ -220,26 +234,8 @@ const wordJob = (command: AgentCommand): Job | AgentOutcome => {
 
 // --- Spreadsheets ----------------------------------------------------------------------------------
 
-const columnIndex = (letters: string): number =>
-  [...letters].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1;
-
-/** The range the values fill, from the top left cell of `range`: "B2" with 2 × 3 values → "B2:D3". */
-export const filledRange = (range: string, values: unknown[][]): string => {
-  const [, letters = "A", row = "1"] = /^([A-Z]+)(\d+)/.exec(range.toUpperCase()) ?? [];
-  const width = Math.max(1, ...values.map((cells) => cells.length));
-  const left = columnIndex(letters);
-  const top = Number(row);
-  return `${letters}${top}:${columnName(left + width - 1)}${top + values.length - 1}`;
-};
-
-/** Die letzte Zelle eines Blatts (common/SerializeCommonWordExcel.js gc_nMaxCol, gc_nMaxRow). */
-const LAST_CELL = "XFD1048576";
-
-const fitsSheet = (range: string): boolean =>
-  [...range.matchAll(/([A-Z]+)(\d+)/g)].every(
-    ([, letters = "", row]) =>
-      columnIndex(letters) <= columnIndex("XFD") && Number(row) >= 1 && Number(row) <= 1_048_576,
-  );
+const cellsLocked = (range: string): string =>
+  `${range} ließ sich nicht sperren, meist weil dort gerade jemand schreibt; nichts geändert. Versuch es gleich noch einmal oder nimm einen anderen Bereich.`;
 
 const CELL_OUTLINE = `
 const active = Api.GetActiveSheet().GetName();
@@ -269,7 +265,8 @@ const cellJob = (command: AgentCommand): Job | AgentOutcome => {
           `${target} liegt außerhalb des Blatts, es reicht von A1 bis ${LAST_CELL}; nichts geändert.`,
         );
       return {
-        script: withInput({ ...command, target }, CELL_SET),
+        cells: { sheet: command.sheet, range: target },
+        scriptOn: (sheet) => withInput({ ...command, sheet, target }, CELL_SET),
         answer: (value) => {
           const result = value as { sheet: string; range: string } | CellRefusal;
           return "error" in result
@@ -334,6 +331,17 @@ const guarded = (script: string): string =>
 
 const failed = (reason: string): AgentOutcome => refused(`Der Auftrag ist gescheitert: ${reason}`);
 
+const runScript = async (
+  { runBuilder }: AgentEngine,
+  script: string,
+  answer: (value: unknown) => AgentOutcome,
+): Promise<AgentOutcome> => {
+  const value = await runBuilder(guarded(script));
+  if (value === undefined) return refused(NOTHING_DONE);
+  const { thrown } = value as { thrown?: string };
+  return thrown === undefined ? answer(value) : failed(thrown);
+};
+
 /** Runs a job in the open document and answers it. */
 export const runAgentCommand = async (
   engine: AgentEngine,
@@ -344,10 +352,11 @@ export const runAgentCommand = async (
   if ("ok" in job) return job;
   try {
     if ("direct" in job) return await job.direct(engine);
-    const value = await engine.runBuilder(guarded(job.script));
-    if (value === undefined) return refused(NOTHING_DONE);
-    const { thrown } = value as { thrown?: string };
-    return thrown === undefined ? job.answer(value) : failed(thrown);
+    if ("script" in job) return await runScript(engine, job.script, job.answer);
+    const { sheet, range } = job.cells;
+    const locked = (await engine.lockCells?.(sheet, range)) ?? null;
+    if (locked === null) return refused(cellsLocked(range));
+    return await runScript(engine, job.scriptOn(locked), job.answer);
   } catch (error) {
     return failed(error instanceof Error ? error.message : String(error));
   }

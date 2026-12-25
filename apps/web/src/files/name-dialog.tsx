@@ -14,9 +14,10 @@ export type NameDialogProps = {
   label: string;
   initialName: string;
   confirm: string;
-  onSubmit: (name: string) => Promise<unknown>;
+  /** `isOpen`: ob der Dialog noch offen ist, wenn die Antwort kommt; nur dann darf sie die Seite wechseln. */
+  onSubmit: (name: string, isOpen: () => boolean) => Promise<unknown>;
   /** Es scheiterte, als der Dialog schon zu war. */
-  onLateFailure?: (failure: unknown) => void;
+  onLateFailure?: (failure: unknown, name: string) => void;
   onClose: () => void;
 };
 
@@ -49,11 +50,11 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onLateFailure, onClos
       return fail(refusedInput(parsed.error.issues[0]?.message ?? m.name_dialog_invalid()));
     setBusy(true);
     try {
-      await onSubmit(parsed.data);
+      await onSubmit(parsed.data, () => shown.current);
       if (shown.current) onClose();
     } catch (failure) {
       if (shown.current) fail(sendingFailed(failure));
-      else onLateFailure?.(failure);
+      else onLateFailure?.(failure, parsed.data);
     } finally {
       setBusy(false);
     }
@@ -93,7 +94,7 @@ const NameForm = ({ label, initialName, confirm, onSubmit, onLateFailure, onClos
         <Button variant="outline" onClick={onClose}>
           {m.common_cancel()}
         </Button>
-        <Button variant="primary" type="submit" disabled={busy}>
+        <Button variant="primary" type="submit" busy={busy}>
           {confirm}
         </Button>
       </div>
