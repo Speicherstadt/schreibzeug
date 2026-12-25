@@ -65,8 +65,33 @@ export interface PdfAnnotation {
   SetInkPoints(paths: number[][]): void;
 }
 
+/** Eine Anmerkung, wie sie in der Datei steht (drawingfile.wasm `getAnnotationsInfo`; pdf-replies.ts). */
+export interface PdfAnnotationInfo {
+  /** `ANNOTATIONS_TYPES` */
+  type: number;
+  /** `i` ist die Nummer der Anmerkung in der Datei. */
+  AP: { i: number };
+  /** Die Nummer der Anmerkung, auf die sie sich bezieht (`IRT`). */
+  RefTo?: number | undefined;
+  /** `TEXT_ANNOT_STATE_MODEL` */
+  StateModel?: number;
+  /** Was die Engine beim Speichern zu ihren eigenen Anmerkungen ablegt (`OMetadata`), als JSON. */
+  meta?: string | undefined;
+}
+
+/** Millisekunden seit 1970, auch als Text, oder ein Datum, wie es in der Datei steht („D:2026…“). */
+export type PdfNoteTime = string | number | undefined;
+
+/** pdf/src/annotations/text.js, base.js: die Datumsangaben einer Notiz oder Antwort. */
+export interface PdfNote {
+  SetCreationDate(time: PdfNoteTime): void;
+  SetModDate(time: PdfNoteTime): void;
+  /** Mit `true` so, wie es in die Datei kommt. */
+  GetModDate(forFile?: boolean): string | undefined;
+}
+
 /** pdf/src/annotations/text.js: eine Notiz oder Antwort (pdf-notes.ts). */
-export interface PdfAnswer {
+export interface PdfAnswer extends PdfNote {
   /** Woran die Engine sie erkennt (pdf/src/annotations/base.js GetId). */
   Id: string;
   GetAscCommentData(): EngineCommentData | undefined;
@@ -93,10 +118,12 @@ export type PdfAnsweredKind =
   | "PolyLine"
   | "Stamp";
 
-/** pdf/src/annotations/base.js: eine Anmerkung mit ihren Antworten (pdf-notes.ts). */
+/** pdf/src/annotations/base.js: eine Anmerkung mit ihren Antworten (pdf-notes.ts, pdf-replies.ts). */
 export interface PdfAnswered {
+  GetContents(): string | null | undefined;
+  SetContents(text: string): void;
   GetReplies(): PdfAnswer[];
-  /** Ob ihr Text der Kommentar ist; bei Textfeld und beschrifteter Linie ist es die erste Antwort. */
+  /** Ob ihr Text der Kommentar ist; bei Textfeld und beschrifteter Linie ist es die erste Antwort, ihr Text steht auf der Seite. */
   IsUseContentAsComment(): boolean;
   /** Legt aus den Kommentardaten eine Antwort an, an dieser Stelle unter den Antworten im Kommentar. */
   AddReplyByCommentData(data: PdfCommentData, index?: number): void;
@@ -282,7 +309,7 @@ export interface PdfWindow extends EngineWindow {
   /** pdf/src/defines.js, pdf/src/annotations/freeText.js */
   AscPDF: Record<`CAnnotation${PdfAnsweredKind}`, { prototype: PdfAnswered }> & {
     ANNOTATIONS_TYPES: Record<
-      "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
+      "Text" | "Highlight" | "Underline" | "Strikeout" | "Square" | "Circle" | "Line" | "Ink",
       number
     >;
     /** pdf/src/defines.js */
@@ -290,12 +317,25 @@ export interface PdfWindow extends EngineWindow {
     /** pdf/src/defines.js: die Felder mit Text zum Tippen. */
     FIELD_TYPES: { text: number; combobox: number };
     FREE_TEXT_INTENT_TYPE: { freeText: number };
-    /** pdf/src/annotations/text.js: eine Notiz; ohne Text meldet sie nichts. */
+    /** pdf/src/annotations/base.js: ein Datum der Datei („D:2026…“); null, wenn es nicht zu lesen ist. */
+    ParsePDFDate(date: string | undefined): { getTime(): number | undefined } | null;
+    /** pdf/src/annotations/text.js: der Prüfstatus einer Notiz, in der Datei selbst eine Antwort. */
+    TEXT_ANNOT_STATE_MODEL: { Marked: number; Review: number };
+    /** pdf/src/annotations/text.js: Notiz und Antwort; ohne Text meldet sie nichts. */
     CAnnotationText: { prototype: PdfAnswer };
     /** pdf/src/annotations/text.js: der Stand einer Notiz; „erledigt“ heißen Accepted und Completed. */
     TEXT_ANNOT_STATE: Record<"Accepted" | "Completed" | "None" | "Unknown", number>;
+    CPDFDoc: {
+      prototype: {
+        /** pdf/src/document.js: liest die Anmerkungen einer geöffneten oder angehängten Datei ein. */
+        private_AddAnnotsByInfo(infos: PdfAnnotationInfo[], firstPage?: number): unknown;
+      };
+    };
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
-    ReadAnnotReplyJSON(answered: PdfAnswered, reply: { State?: number }): void;
+    ReadAnnotReplyJSON(
+      answered: PdfAnswered,
+      reply: { Contents?: string; State?: number; StateModel?: number },
+    ): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
   };

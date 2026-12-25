@@ -89,8 +89,9 @@ export const agentJobSchema = z.object({
 export const AGENT_JOB_TIMEOUT_MS = 120_000;
 
 /**
- * Die Frist für diesen Auftrag ist um. Hat der Tab ihn noch nicht begonnen, lässt er ihn und antwortet
- * das; sonst antwortet er wie immer, sobald er fertig ist.
+ * Der Server nimmt diesen Auftrag zurück: Die Frist ist um, oder der Assistent wartet nicht mehr. Hat
+ * der Tab ihn noch nicht begonnen, lässt er ihn und antwortet das; sonst antwortet er wie immer, sobald
+ * er fertig ist.
  */
 const agentWithdrawSchema = z.object({ type: z.literal("withdraw"), id: z.string() });
 

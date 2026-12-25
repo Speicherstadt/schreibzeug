@@ -20,6 +20,7 @@ import {
   saveReopenedNotes,
   shareAnswerIds,
 } from "./pdf-notes";
+import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
 import { addInkSignature, type Stroke } from "./pdf-signature";
 import {
@@ -213,8 +214,8 @@ export const createPageCommands = (win: PdfWindow, api: PdfEngineApi): PageComma
           doc,
         );
       } finally {
-        // Bricht das Einlesen der Anmerkungen ab (#344), bliebe das stehen, und die Engine meldete keine
-        // neuen Kommentare mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
+        // Zur Sicherheit: Bliebe das nach einem Fehler stehen, meldete die Engine keine neuen Kommentare
+        // mehr (pdf/src/document.js private_AddAnnotsByInfo, CheckComment).
         doc.Viewer.IsOpenAnnotsInProgress = false;
       }
     },
@@ -294,6 +295,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
   createApi: (win, options) =>
     beforeOpening(new win.Asc.PDFEditorApi({ "id-view": "editor_sdk", ...mobileConfig(options) }), () => {
       silencePdfScripts(win);
+      readForeignReplies(win);
       reportOpenNotes(win);
       reportResolvedAnswers(win);
       saveReopenedNotes(win);

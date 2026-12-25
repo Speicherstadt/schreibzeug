@@ -138,7 +138,8 @@ order in the browser (`schreibzeug.sort.folder`, `.recent`, `.shared`, `.trash`,
 - *Shared with me* keeps the server's order (the newest share first) and the search too (files
   before folders, the newest first); no column is marked.
 
-On a phone, where the date and the size have no column, a menu next to the heads chooses the column
+Where the list is narrow, as on a phone or on an upright tablet beside the navigation, the size and then the
+date have no column, so that the name keeps its room. A menu next to the heads then chooses the column
 and the direction; its button shows the order (“Size ↓”).
 
 At the end of a row, *Share* is a button of its own for the owner on a server; everything else is in the menu
@@ -156,8 +157,12 @@ alert naming the entry, and so does a failed *Empty trash*. It stays in view whi
 goes when it is closed, when an action of a row (other than *Share* and *Versions*) or *Empty trash* that was
 started after the failure succeeds, or when another folder is opened. Closing it puts the focus on the row it
 was about, or else on the first one, or on the note of an empty list; after a
-failed *Empty trash*, on the trash page as a whole. A failed move says so in its dialog, unless the entry is
-gone by then: the dialog goes with its row.
+failed *Empty trash*, on the trash page as a whole. A failed move or renaming says so in
+its dialog. If the entry is gone by then, or the dialog was already closed, it says so above the list, as long as
+that list is still open. When the entry is gone, the focus goes on to the next row, after a failed copy too.
+
+The dialog for moving always names the folder it would move to. If a folder cannot be loaded, it says why in place
+of the list and, unless the folder is gone, offers another try; without a network the folder loads by itself once it is back.
 
 When the server cannot be reached, uploading, creating, renaming, moving, copying, deleting and restoring
 (a version too) in the list fail at once and say so; an open dialog keeps what was typed or chosen, and
@@ -242,7 +247,7 @@ Every node in a response carries `role`, what the user may do with it: `owner`, 
 | `POST /files/import` | A copy of the file behind another app's link as a new file (`url`, optional `name`, `parentId`), [below](#opening-a-file-from-another-app) |
 | `POST /files/blank` | New file (`parentId`, `name`, `format`: `docx`, `xlsx`, `pptx`, or `md` and `txt`, which are empty) |
 | `GET /files/:id/content[?version=n]` | The bytes of the newest or a specific version, as a download (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`) |
-| `PUT /files/:id/content` | Save: the body becomes a new version; from a shared session with `x-schreibzeug-session-save` (409 if that session no longer exists; the edit role is checked first, so whoever lacks it gets 404/403, whatever state the session is in), see [Collaboration](collaboration.md#saving). With `If-Match: "<sha256>"` only as long as the content of the newest version has this SHA-256, otherwise 409 (the text editor, [Markdown and text files](text.md#saving)); a malformed one gives 400 |
+| `PUT /files/:id/content` | Save: the body becomes a new version; from a shared session with `x-schreibzeug-session-save` and `x-schreibzeug-session-member` (409 if the relay knows the copy to be old; the edit role is checked first, so whoever lacks it gets 404/403, whatever state the session is in), see [Collaboration](collaboration.md#saving). With `If-Match: "<sha256>"` only as long as the content of the newest version has this SHA-256, otherwise 409 (the text editor, [Markdown and text files](text.md#saving)); a malformed one gives 400 |
 | `GET /files/:id/versions` | All versions, newest first, each with who saved it ([above](#version-authors)) |
 | `POST /files/:id/media` | Store an image inserted into the file while editing (PNG, JPEG, GIF, BMP, by its first bytes); answers with its name, `<sha256>.<ext>`. Needs `edit` |
 | `GET /files/:id/media/:name` | That image, for everyone who may see the file; only images that were inserted into this file, never another blob by its hash; with `X-Content-Type-Options: nosniff` |
@@ -446,7 +451,8 @@ very deep folders, the time limit) and `e2e/trash.spec.ts` (the question, the fo
 restore that fails). `e2e/table-messages.spec.ts` checks the messages above a list and the focus: with
 a long list, with several requests at once, after a failure is closed and after a move.
 `e2e/files-offline.spec.ts` takes the network away before each action: the message, and nothing sent once
-it is back.
+it is back. `e2e/move-dialog.spec.ts` checks the dialog for moving (its target, a folder that does not load, the
+focus) and what happens when a dialog is closed before the answer or the entry is gone.
 Search: `apps/server/test/shares.test.ts` (what is found, for whom, and the path),
 `apps/web/src/files/search.test.ts` (from two characters, the term in the address, the place
 of a hit) and `e2e/search.spec.ts` (the field, `/`, Back and reloading, opening a hit, the

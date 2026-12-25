@@ -7,6 +7,7 @@ import {
   createFolder,
   downloadWithName,
   expectEditorReady,
+  focusStaysInDialog,
   openDocument,
   openOwnFolder,
   rename,
@@ -30,24 +31,6 @@ const readable = (target: Locator) =>
       opacity *= Number(getComputedStyle(each).opacity);
     return element.getBoundingClientRect().width > 60 && opacity > 0.9;
   });
-
-/**
- * Ob der Fokus eine ganze Sekunde im offenen Dialog bleibt, in jedem Bild geprüft: ein einzelner
- * Blick kann zu früh kommen, bevor etwas hinter dem Dialog den Fokus nimmt (#211).
- */
-const focusStaysInDialog = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<boolean>((resolve) => {
-        const end = performance.now() + 1_000;
-        const check = () => {
-          if (!document.querySelector("dialog[open]")?.contains(document.activeElement)) resolve(false);
-          else if (performance.now() > end) resolve(true);
-          else requestAnimationFrame(check);
-        };
-        check();
-      }),
-  );
 
 /** The names in the table, top to bottom. */
 const rowNames = (page: Page) =>

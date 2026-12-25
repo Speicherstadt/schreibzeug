@@ -87,7 +87,7 @@ export const SlideView = ({
       <EditorHeader
         name={name}
         format="pptx"
-        document={documentStatusOf(state)}
+        document={documentStatusOf(state, saving)}
         failure={failure}
         saving={saving}
         ready={editor !== null}
