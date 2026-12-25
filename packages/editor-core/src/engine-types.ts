@@ -271,6 +271,9 @@ export interface EngineApiBase<Events extends CommonEventArgs> {
   };
   /** common/apiBase.js: Das nächste Speichern nimmt die letzte eigene, schon gesendete Änderung zurück. */
   forceSaveUndoRequest?: boolean;
+  /** common/apiBase.js: Sendet Änderungen ans Relay; von selbst alle 40 ms über `_autoSaveInner`. */
+  asc_Save(isAutoSave: boolean): unknown;
+  _autoSaveInner(): void;
   /** common/apiBase.js: ob sie lädt oder eine Aktion läuft; Speichern zählt nicht. */
   isLongAction(): boolean;
   asc_LoadDocument(): void;
@@ -480,6 +483,8 @@ export interface EngineWindow extends Window {
     FOREIGN_CURSOR_LABEL_HIDETIME?: number;
     /** common/CollaborativeEditingBase.js: the others' cursors in a shared document (cursor-labels.ts). */
     CollaborativeEditing?: ForeignCursors & CollaborativeUndo;
+    /** Der Verlauf des Dokuments; im PDF wechselt er mit dem Feld, in dem jemand schreibt. */
+    History: { Is_On(): boolean };
     g_inputContext?: TextInput | null;
     align_Right: number;
     align_Left: number;

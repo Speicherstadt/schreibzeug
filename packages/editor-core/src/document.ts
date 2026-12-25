@@ -435,7 +435,7 @@ const connectEngine = (
  * Without the autosave gap the engine sends nothing.
  */
 const startCoEditing = (win: EngineWindow, api: EngineApiBase<CommonEventArgs>): void => {
-  retryBlockedUndo(api, win.AscCommon.CollaborativeEditing);
+  retryBlockedUndo(api, win.AscCommon.CollaborativeEditing, () => win.AscCommon.History.Is_On());
   api.asc_SetFastCollaborative(true);
   api.asc_setAutoSaveGap(1);
 };
