@@ -34,20 +34,25 @@ const openFormular = async (page: Page, testInfo: TestInfo) => {
   return errors;
 };
 
-/** Der Text in der Zwischenablage, eingefügt in ein eigenes Feld. */
-const pasted = async (page: Page): Promise<string> => {
+/** Drückt diese Tasten in einem eigenen Feld, in dem `text` steht und markiert ist; gibt zurück, was dann darin steht. */
+const pressElsewhere = async (page: Page, keys: string, text = ""): Promise<string> => {
   await page.evaluate(() => {
-    const field = Object.assign(document.createElement("textarea"), { id: "paste-here" });
+    const field = Object.assign(document.createElement("textarea"), { id: "elsewhere" });
     field.style.cssText = "position:fixed;top:0;left:0;z-index:9999";
     document.body.append(field);
   });
-  const field = page.locator("#paste-here");
-  await field.focus();
-  await page.keyboard.press("ControlOrMeta+v");
-  const text = await field.inputValue();
+  const field = page.locator("#elsewhere");
+  await field.fill(text);
+  await field.selectText();
+  await page.keyboard.press(keys);
+  const after = await field.inputValue();
   await field.evaluate((element) => element.remove());
-  return text;
+  return after;
 };
+
+/** Der Text in der Zwischenablage. */
+const pasted = (page: Page) => pressElsewhere(page, "ControlOrMeta+v");
+const copyFromElsewhere = (page: Page, text: string) => pressElsewhere(page, "ControlOrMeta+c", text);
 
 const storedPdf = async (page: Page) => PDFDocument.load(await storedDocx(page, openFileId(page)));
 
@@ -93,6 +98,16 @@ test("Strg+X in a form field cuts into the clipboard", async ({ page }, testInfo
   await save(page);
   expect(await storedName(page)).toBe("Anna ");
   expect(await pasted(page)).toBe("Berger");
+});
+
+test("lines pasted into a form field do not stick together", async ({ page }, testInfo) => {
+  await openFormular(page, testInfo);
+  await copyFromElsewhere(page, "eins\nzwei\ndrei");
+  await openField(page, { name: "name", at: [240, 716] });
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(async () => (await fieldState(page, "name")).text).toBe("eins zwei drei");
+  await save(page);
+  expect(await storedName(page)).toBe("eins zwei drei");
 });
 
 test("a note written after Strg+C on a highlight is saved", async ({ page }, testInfo) => {

@@ -256,6 +256,14 @@ x2t reads more than the Office formats, and the file list opens these files too:
     title page whose text runs on without a page break loses its header, a section without a header or footer takes
     over the previous one's ([#647](https://github.com/Speicherstadt/schreibzeug/issues/647)), and after a page
     break within a second page style x2t goes back to the page style “Standard”.
+  x2t writes a dropdown list or combo box (a content control) into an .odt as a form field with the chosen text in
+  `form:value`, where LibreOffice writes the text a form is reset to, but reads that attribute as a number
+  (`OdfFile/Reader/Format/office_forms.cpp`, `form_combobox`) and crashes on any text, so the file did not open again
+  after it was saved. Before opening, `withReadableLists` (`packages/ooxml/src/odt-list-fields.ts`, also in
+  `prepareOdt`) removes it; the chosen text is in `form:current-value`, and where that is missing, it takes over the
+  value. This also opens files saved before and forms from LibreOffice. The value the form is reset to is lost with the
+  next save, and x2t leaves out fields in headers and footers when it opens the file, so they are missing in the editor
+  and after the next save. An .ods or .odp with such a field still does not open.
 - **Older formats** (Word, Excel and PowerPoint 97–2003, RTF) are read by x2t but not written; reading a
   .doc into the binary format aborts with error 88, while `doc → docx` works. So
   Schreibzeug does what Word does with “Convert”: the page for such a file
@@ -862,7 +870,8 @@ again, and only x2t knows which ones the document still needs. So a PNG, JPG, GI
 x2t empty: if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
 (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
 x2t skips a missing image. `media/` also holds the file's embedded objects, videos and sounds, which x2t writes empty
-without an error; if one of those cannot be read, nothing is saved.
+without an error. If one of those, or a picture in another format (SVG, EMF, WMF, WebP), cannot be read, nothing is
+saved.
 
 x2t cannot deal with a BMP file as a picture: its WebAssembly build aborts on every one, and if it did read them,
 opening a file would shrink them: to 1200 pixels in a text document, to 2000 in a spreadsheet or presentation (core
@@ -1459,6 +1468,7 @@ E2E specs run the real engine in Chromium:
 | `e2e/comment-between.spec.ts` | comments whose marks are missing or between paragraphs, in the text, a table, a header and a footnote |
 | `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/comment-odt.spec.ts` | a comment in the header or footer of an .odt |
+| `e2e/odt-list-fields.spec.ts` | an .odt with a dropdown list or a combo box, opened again after two saves |
 | `e2e/odt-page-styles.spec.ts` | the headers and footers of every section of an .odt |
 | `e2e/comment-libreoffice.spec.ts` | the comments of an .odt as LibreOffice writes them, in the text, header and footer, through two saves; that they start no new page style |
 | `e2e/comment-shared-header.spec.ts` | typing in an .odt with a comment in a header or footer that several sections use |

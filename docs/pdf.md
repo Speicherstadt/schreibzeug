@@ -544,8 +544,7 @@ Tab jumps to the next field; `editFieldAfterTab` (`src/pdf-fields.ts`) lets Dele
 there if you can type in the field, which the engine only allows after a click.
 
 A form's JavaScript (format, keystroke, calculation and link actions) does not
-run; so a field that another program formats by script shows its raw value; the
-scripts are kept in the saved PDF
+run, so a field formatted by script shows its raw value; the saved PDF keeps the scripts
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
 
 ## Links { #links }
@@ -563,7 +562,7 @@ a link to sign, links in the PDF open nothing.
   `finishFailedActions` ends it and the next one runs. `resetKnownFields` leaves out fields that “reset”
   names but the PDF doesn't have.
 
-## Copying { #copying }
+## Copying and pasting { #copying }
 
 `packages/editor-core/src/pdf-copy.ts` wraps the engine's functions for copying and cutting (`pdf/api.js`
 `asc_CheckCopy`, `asc_SelectionCut`):
@@ -573,8 +572,17 @@ a link to sign, links in the PDF open nothing.
 - **A password field** gives nothing, as in a browser, and cutting leaves its text alone.
 - **Marks on the text** (highlight, underline, strikeout, an area to black out that is not applied yet) are not
   copied or cut, nor is anything selected together with one; the engine stops with an error there.
-- **After any other error** the engine's history is switched back to what it was. The engine copies with its
-  history off, and an error left it off: what was written next was neither saved nor sent to the others.
+- **After any other error** the engine's history is restored. The engine copies with it off, and an error left it
+  off: what was written next was neither saved nor sent to the others.
+
+A form field and a text box take text only, but the engine pastes it as paragraphs: it joins lines without
+anything between them (`pdf/src/document.js` `InsertContent`) and mostly loses HTML with several paragraphs.
+`packages/editor-core/src/pdf-paste.ts` therefore wraps `asc_PasteData` and enters the plain text like typed text:
+
+- **In a multi-line field** line breaks stay, unless the lines do not fit into a field without scrolling: then
+  each becomes a space.
+- **In a single-line field and a text box** the engine turns each into a space.
+- **While fonts load** the engine takes no keys, so Tab cannot send the text into the next field.
 
 ## Together { #together }
 
@@ -608,7 +616,7 @@ PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 it as CAdES and plays the timestamp service, and swap the certificate for another one with the same key;
 `e2e/pdf-copy.spec.ts` copies and cuts in form fields, copies from a text box and the page list, presses Ctrl+C
 and Ctrl+X on marks, and checks what is saved after it; `e2e/pdf-copy-browsers.spec.ts` does the main cases in
-Firefox and WebKit too;
+Firefox and WebKit too; `e2e/pdf-paste-lines.spec.ts` pastes several lines into fields and text boxes;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone

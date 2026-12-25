@@ -16,6 +16,11 @@ export interface PdfOpenForm extends PdfPlaced {
   SetNeedCommit(isNeeded: boolean): void;
   /** Nur in Textfeldern und Auswahlfeldern zum Tippen. */
   canBeginCompositeInput(): boolean;
+  /** `false`, wenn das Feld den Text nicht annimmt; dann steht darin wieder, was vorher da war. */
+  EnterText(codes: number[]): boolean;
+  /** Nur Textfelder haben das (pdf/src/forms/text.js). */
+  IsDoNotScroll?(): boolean;
+  content: { GetSelectionState(): object; SetSelectionState(state: object): void };
   /** Der Text im Feld mit seiner Schreibmarke; mit einer Markierung steht sie nirgends (word/Editor/DocumentContent.js). */
   GetDocContent(): {
     IsCursorAtBegin(): boolean;

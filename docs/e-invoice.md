@@ -29,6 +29,22 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
     - A unit price that is missing or can't be read is calculated from the line's total, if that and the
       quantity can be read and the result gives the same total again to the cent. One that only has more
       than six decimals stays empty.
+    - A unit price that doesn't fit the line's total stays empty (quantity × price differs by a cent or more,
+      as with “5,00 € je Hundert”, “Preis je 100 Stück” or a discount per line). After “Create e-invoice” the
+      message at the field names the price, the total and the quantity, until something is entered. Which of
+      them is right isn't guessed. Without a net total in the line there is nothing to compare, and the price
+      is taken as it is.
+    - The line's total is a net amount: a “Netto” column goes before “Gesamt”, and columns with the VAT
+      (“USt-Betrag”), a gross amount (“Brutto”, “Gesamt inkl. MwSt.”), a discount (“Rabattbetrag”), a weight
+      or hours don't count. With only a gross amount and no unit price, the price stays empty. “Netto” is the
+      unit price if quantity × “Netto” gives exactly “Gesamt”.
+    - A price with VAT stays empty, because net amounts can't be calculated from rounded gross prices to the
+      cent: a heading with “brutto” or “inkl. MwSt.”, or a sentence that says it of the prices (“Alle Preise
+      inkl. MwSt.”, “Im Preis ist … enthalten”) unless the heading says “netto”, or a line whose quantity ×
+      price gives exactly its gross amount. “brutto” in a cell alone isn't recognized. A net price column
+      beside it is taken instead. For a small business (§ 19 UStG) and at a rate of 0 % the price is taken as
+      it is.
+    - “Gesamtpreis” is the total of a line, not its unit price.
     - No quantity and a flat rate count as one.
     - Where the document names no VAT rate, the dialog starts from 19 %. One it names applies to every line
       item without a rate of its own, but only a German one (19 %, 7 % or 0 %) that is the only one in the whole

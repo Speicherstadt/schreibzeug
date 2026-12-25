@@ -332,7 +332,7 @@ const textBoxes = async (page: Page) => {
 };
 
 for (const { way, enter, text } of [
-  // Nach Tab löscht Entf in der Engine kein Zeichen, auch ohne die Vorschau; die Seite bleibt aber stehen.
+  // Hier geht es darum, dass die Seite stehen bleibt; was Entf im Feld löscht, prüft pdf-tab.spec.ts.
   { way: "Tab into a field", enter: (page: Page) => page.keyboard.press("Tab"), text: null },
   {
     way: "a new text box",

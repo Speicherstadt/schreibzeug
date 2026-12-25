@@ -1,4 +1,4 @@
-import { hasAllNumbers, type InvoiceDraft, totalsOf } from "@schreibzeug/einvoice/draft";
+import { draftProblems, hasAllNumbers, type InvoiceDraft, totalsOf } from "@schreibzeug/einvoice/draft";
 import { describe, expect, it } from "vitest";
 import {
   draftFromForm,
@@ -166,6 +166,48 @@ describe("the e-invoice form", () => {
     const form = formFromDraft({ ...plainDraft, lines: [line] });
     expect(form.lines[0]).toMatchObject({ quantity: "0,333333", unitPrice: "0,123456" });
     expect(draftFromForm(form).lines).toEqual([line]);
+  });
+
+  it("says why a price is open only while its field is empty", () => {
+    const openPrice = {
+      reason: "conflict" as const,
+      quantity: 250_000_000,
+      unitPrice: 5_000_000,
+      total: 1250,
+    };
+    const lines = [
+      {
+        description: "Schrauben",
+        quantity: 250_000_000,
+        unit: "H87" as const,
+        unitPrice: undefined,
+        taxRate: 1900,
+        openPrice,
+      },
+    ];
+    const form = formFromDraft({ ...plainDraft, lines });
+    const problemsWith = (unitPrice: string) =>
+      draftProblems(draftFromForm({ ...form, lines: form.lines.map((line) => ({ ...line, unitPrice })) }))
+        .filter(({ fields }) => fields.includes("lines.0.unitPrice"))
+        .map(({ text }) => text);
+    expect(problemsWith("")).toEqual([expect.stringMatching(/5,00.€.*12,50.€.*1\.250,00.€/)]);
+    expect(problemsWith("abc")).toEqual([expect.stringContaining("keinen lesbaren Einzelpreis")]);
+    expect(problemsWith("0,05")).toEqual([]);
+  });
+
+  it("does not ask a small business for a net price", () => {
+    const openPrice = { reason: "gross" as const, unitPrice: 59_500_000 };
+    const line = { description: "Buch", quantity: 2_000_000, unit: "H87" as const, unitPrice: undefined };
+    const form = formFromDraft({ ...plainDraft, lines: [{ ...line, taxRate: 1900, openPrice }] });
+    const textsFor = (taxMode: "regular" | "small-business") =>
+      draftProblems(draftFromForm({ ...form, taxMode })).map(({ text }) => text);
+    expect(textsFor("regular").join()).toContain("Nettopreis");
+    expect(textsFor("small-business").join()).not.toContain("Nettopreis");
+    // Ein Widerspruch in der Zeile bleibt auch ohne Umsatzsteuer einer.
+    const conflict = { reason: "conflict" as const, quantity: 2_000_000, unitPrice: 5_000_000, total: 900 };
+    const lines = form.lines.map((entry) => ({ ...entry, openPrice: conflict }));
+    const texts = draftProblems(draftFromForm({ ...form, lines, taxMode: "small-business" }));
+    expect(texts.map(({ text }) => text).join()).toContain("als Gesamtbetrag");
   });
 
   it("shows no amount for a line without a quantity or a price", () => {

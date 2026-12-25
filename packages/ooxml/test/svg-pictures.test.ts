@@ -307,8 +307,8 @@ describe("withSvgStandIns", () => {
     expect(withSvgStandIns({ "image2.png": png(1) }, beside())).toBeNull();
   });
 
-  // Ein Bild, das nicht lädt, kommt leer; daran bricht der Konverter ab, und nichts wird gespeichert.
-  it("does not hide an SVG that did not load", () => {
+  // An einem leeren Bild bricht der Konverter ab, und nichts wird gespeichert.
+  it("does not hide an empty SVG", () => {
     expect(withSvgStandIns({ "image1.svg": new Uint8Array() }, beside())).toBeNull();
   });
 

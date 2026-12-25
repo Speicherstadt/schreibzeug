@@ -25,6 +25,7 @@ import { finishWordOnTouch, keepWords, openKeyboardInFields, takeInputOutOfCanva
 import { createNotePage } from "./pdf-note-page";
 import { prepareNotes } from "./pdf-notes";
 import { followClicks } from "./pdf-paint";
+import { pasteTextIntoFields } from "./pdf-paste";
 import { readEmptyCommentsAsNone, removeCommentsInFile } from "./pdf-removed-comments";
 import { readForeignReplies } from "./pdf-replies";
 import { skipBoundsWithoutPlace } from "./pdf-selection";
@@ -359,6 +360,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
     takeInputOutOfCanvas(api.getFocusElement());
     followClicks(api.getPDFDoc());
     guardCopy(win, api);
+    pasteTextIntoFields(win, api);
     keepPagesVisible(api.getDocumentRenderer());
     keepWords(win, api);
     undoBehindField(win, api.getPDFDoc());

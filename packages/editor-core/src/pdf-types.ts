@@ -87,6 +87,7 @@ export interface PdfViewer extends PdfPages {
   file: PdfFile;
   /** Die Vorschau der Seiten (pdf/src/thumbnails.js); `isInFocus`, wenn Tasten dort gelten. */
   thumbnails?: PdfThumbnails;
+  canInteract(): boolean;
   /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
   IsOpenAnnotsInProgress: boolean;
   /** Ob die Maustaste auf den Seiten gedrückt ist. */
@@ -127,6 +128,9 @@ export interface PdfHistory extends SendingHistory {
   TurnOn(): void;
   /** Wie oft er gerade abgeschaltet ist; er hält nur etwas fest, solange das 0 ist. */
   TurnOffHistory: number;
+  Create_NewPoint(description: number): boolean;
+  Is_LastPointEmpty(): boolean;
+  Remove_LastPoint(): void;
 }
 
 /** Was im PDF ausgewählt ist (common/Drawings/CommonController.js, pdf/src/GraphicObjects.js). */
@@ -213,6 +217,8 @@ export interface PdfDocument {
    * already, otherwise the callback follows once they are.
    */
   checkFonts(names: string[], callback: () => void): boolean;
+  StartAction(description: number): void;
+  FinalizeAction(checkEmpty: true): void;
   /** One step of the history: the action, its description (AscDFH), `this` for it. */
   DoAction(action: () => void, description: number, self: unknown): void;
   /** Puts the pages of another PDF in at this position, from 0 (pages pasted in the thumbnails). */
@@ -231,6 +237,9 @@ export interface PdfEngineApi extends EngineApiBase<PdfEventArgs>, CommentApi, V
   asc_CheckCopy(clipboard: EngineClipboard, formats: number): void;
   /** Löscht das Ausgewählte, nachdem es kopiert ist. */
   asc_SelectionCut(): void;
+  asc_PasteData(format: number, data: string | HTMLElement, extra?: unknown, text?: string): void;
+  asc_enterText(codes: number[], isFromPaste: true): boolean;
+  pre_Paste(fonts: string[], images: string[], pasteThem: () => void): void;
   WordControl: ResizeApi["WordControl"];
   /** Selects the match with this id, from 0. */
   asc_SelectSearchElement(id: number): void;
@@ -324,7 +333,7 @@ export interface PdfWindow extends EngineWindow {
       /** common/TableId.js: vergibt die Kennungen neuer Objekte, solange es nicht abgeschaltet ist. */
       g_oTableId: { m_bTurnOff: boolean };
       /** common/clipboard_base.js */
-      c_oAscClipboardDataFormat: { Text: number; Html: number };
+      c_oAscClipboardDataFormat: { Text: number; Html: number; HtmlElement: number };
     };
   Asc: EngineWindow["Asc"] & {
     PDFEditorApi: new (config: Record<string, unknown>) => PdfEngineApi;
@@ -345,6 +354,7 @@ export interface PdfWindow extends EngineWindow {
     historydescription_Pdf_AddPage: number;
     historydescription_Pdf_AddAnnot: number;
     historydescription_Pdf_RemoveComment: number;
+    historydescription_Document_PasteHotKey: number;
     /** Die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
     historyitem_Pdf_Text_Annot_State: number;
   };
