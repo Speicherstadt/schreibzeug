@@ -86,4 +86,19 @@ describe("the column with the VAT rate", () => {
     const { draft } = draftFromDocument({ body: [{ type: "table", rows }], headers: [], footers: [] });
     expect(draft.lines[0]?.unitPrice).toBe(200_000_000);
   });
+
+  it("is not read from a discount or a commission that includes VAT", () => {
+    for (const label of ["Rabatt inkl. MwSt.", "Provision zzgl. USt"]) {
+      const rows = [
+        ["Beschreibung", "Menge", label, "Einzelpreis"],
+        ["Buch", "1", "10 %", "100,00 €"],
+      ];
+      const body = [
+        { type: "table" as const, rows },
+        { type: "paragraph" as const, text: "zzgl. 19 % MwSt." },
+      ];
+      const { draft } = draftFromDocument({ body, headers: [], footers: [] });
+      expect(draft.lines[0]?.taxRate, label).toBe(1900);
+    }
+  });
 });

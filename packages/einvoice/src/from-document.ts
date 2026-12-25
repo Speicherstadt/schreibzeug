@@ -198,8 +198,11 @@ const columnsOf = (header: string[]): Columns | undefined => {
   const total = header.findLastIndex((cell) => /gesamt|betrag|summe|netto/i.test(cell));
   if (description < 0 || (price < 0 && total < 0)) return undefined;
   const others = [description, quantity, price, total];
+  // Unter "Rabatt inkl. MwSt." und "Provision zzgl. USt" steht eine andere Prozentzahl.
   const taxColumns = header.flatMap((cell, index) =>
-    !others.includes(index) && TAX_RATE_COLUMN.test(cell) ? [index] : [],
+    !others.includes(index) && TAX_RATE_COLUMN.test(cell) && !/inkl|zzgl|rabatt|nachlass/i.test(cell)
+      ? [index]
+      : [],
   );
   const label = (at: number) => header[at] ?? "";
   const rate =

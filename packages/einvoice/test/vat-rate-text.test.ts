@@ -28,7 +28,6 @@ describe("the VAT rate in the text", () => {
   it.each([
     "Rabatt 10 % (USt 19 %)",
     "Rabatt 10 % (MwSt. 19 %)",
-    "Rabatt 5 % und 7 % MwSt.",
     "Zwischensumme\nRabatt 10 %\nUmsatzsteuer 19 %",
     "Zwischensumme\nRabatt 10 %\nMwSt. 19 %",
     "Verwaltungspauschale 10 %\nUSt 19 %",
@@ -43,6 +42,11 @@ describe("the VAT rate in the text", () => {
   });
 
   it("is read beside a small discount that says so", () => {
+    expect(rateWith("2 % Skonto, USt 7 %")).toBe(700);
+    expect(rateWith("2 % Skonto")).toBe(1900);
+    expect(rateWith("zzgl. MwSt. 2 % Skonto 10 %")).toBeUndefined();
+    expect(rateWith("Skonto 2 % MwSt. 7 %")).toBeUndefined();
+    expect(rateWith("USt 4 %\nRabatt 10 %")).toBeUndefined();
     expect(rateWith("zzgl. 7 % MwSt. 3 % Rabatt")).toBe(700);
     expect(rateWith([["2 % Skonto\n7 % USt", "2,00 €\n7,00 €"]])).toBe(700);
   });
@@ -52,15 +56,16 @@ describe("the VAT rate in the text", () => {
     expect(rateWith([["Rabatt\n7 % MwSt.\n19 % MwSt.", "-10,00 €\n3,15 €\n8,55 €"]])).toBeUndefined();
   });
 
-  it.each([
-    ["zzgl. 20 % USt", 2000],
-    ["zzgl. 27 % USt", 2700],
-  ])("can be one from another country: %j", (text, rate) => {
-    expect(rateWith(text)).toBe(rate);
-  });
+  it.each(["zzgl. 20 % USt", "MwSt. 7,7 %", "Umsatzsteuer 16 %", "MwSt. 3,8 %\nSkonto 2 %"])(
+    "stays open when it is not one of Germany's: %j",
+    (text) => {
+      expect(rateWith(text)).toBeUndefined();
+      expect(rateWith("Umsatzsteuer 19 %", text)).toBeUndefined();
+    },
+  );
 
   it("is not another percentage behind it", () => {
-    expect(rateWith([["Buch inkl. 7 % USt", "10 %", "90,00 €"]])).toBeUndefined();
+    expect(rateWith([["Buch inkl. 7 % USt", "10 %", "90,00 €"]])).toBe(700);
     expect(rateWith("zzgl. 7 % USt 50 % bei Lieferung")).toBe(700);
   });
 
@@ -93,7 +98,8 @@ describe("the VAT rate in the text", () => {
   });
 
   it("is no list with a discount", () => {
-    expect(rateWith("Umsatzsteuer 19 % und 2 % Skonto")).toBeUndefined();
+    expect(rateWith("Umsatzsteuer 19 % und 2 % Skonto")).toBe(1900);
+    expect(rateWith("Rabatt 5 % und 7 % MwSt.")).toBe(700);
     expect(rateWith("50 % Anzahlung und 19 % MwSt.")).toBe(1900);
   });
 
@@ -192,8 +198,9 @@ describe("the VAT rate in the text", () => {
       ["Netto", label, "Brutto"],
       ...rates.map((rate) => ["100,00 €", rate, "107,00 €"]),
     ];
-    expect(rateWith(sums("USt", "7 %"))).toBe(700);
-    expect(rateWith(sums("USt-Satz", "7"))).toBe(700);
+    expect(rateWith(sums("USt", "7 %"))).toBeUndefined();
+    expect(rateWith(sums("USt-Satz", "7"))).toBeUndefined();
+    expect(rateWith(sums("USt", "19 %"))).toBe(1900);
     expect(rateWith(sums("USt", "7 %", "19 %"))).toBeUndefined();
     expect(rateWith(sums("USt %", "7", "19"))).toBeUndefined();
   });
@@ -208,6 +215,34 @@ describe("the VAT rate in the text", () => {
     "zzgl. 7\u00a0% USt",
   ])("is read in %j", (text) => {
     expect(rateWith(text)).toBe(700);
+  });
+
+  it("is never 19 % while the document has another percentage that could be it", () => {
+    expect(rateWith("MwSt. 19%,7%")).toBeUndefined();
+    expect(rateWith("Umsatzsteuer 7\t %, Umsatzsteuer 19 %")).toBeUndefined();
+    expect(rateWith("MwSt. 7 v. H., MwSt. 19 %")).toBeUndefined();
+    expect(rateWith("Umsatzsteuer 19 %", "Bücher: 7 %")).toBeUndefined();
+    expect(rateWith("Umsatzsteuer", "7 %", "7,00 €")).toBeUndefined();
+    const sums = ["7", "19"].map((rate) => [`${rate} %`, "100,00 €", `${rate},00 €`]);
+    expect(rateWith([["Satz", "Netto", "MwSt."], ...sums])).toBeUndefined();
+    for (const text of [
+      "7 v. H. MwSt.",
+      "sieben Prozent MwSt.",
+      "7-prozentige MwSt.",
+      "7 % Mw.St.",
+      "zzgl. 7 %",
+    ])
+      expect(rateWith(text), text).toBeUndefined();
+  });
+
+  it.each([
+    "Provision zzgl. USt 7 %",
+    "Anzahlung inkl. MwSt.: 7 %",
+    "zzgl. 7 % USt-freie Pauschale",
+    "Provision zzgl. USt 15 %",
+    "Steuer: 15 %",
+  ])("stays open when the percentage may be of something with VAT: %j", (text) => {
+    expect(rateWith(text)).toBeUndefined();
   });
 
   it("is read in the footer, too", () => {

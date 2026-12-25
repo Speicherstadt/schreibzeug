@@ -30,13 +30,13 @@ What happens, in `apps/web/src/editor/use-e-invoice.tsx`:
       quantity can be read and the result gives the same total again to the cent. One that only has more
       than six decimals stays empty.
     - No quantity and a flat rate count as one.
-    - Where the document names no VAT rate, the dialog starts from 19 %. One it names (“Umsatzsteuer: 7 %”,
-      “USt (7.0 %)”, “MwSt.-Satz 7 %”, “zzgl. 7 % USt”) applies to every line item without a rate of its own,
-      if it is the only one and clearly the VAT's. The rate stays empty as soon as the same paragraph, table row
-      or column names a second percentage up to 27 % (the highest rate in the EU) beside the word for VAT
-      (“Rabatt 10 % (USt 19 %)”), says “ermäßigt”, or leaves open what the percentage is for (“zzgl. MwSt. 3 % bei
-      Zahlung …”): asking once too often is better than a wrong rate nobody notices. Only discounts below 5 %
-      that say so (“2 % Skonto”) are left out.
+    - Where the document names no VAT rate, the dialog starts from 19 %. One it names applies to every line
+      item without a rate of its own, but only a German one (19 %, 7 % or 0 %) that is the only one in the whole
+      document, and 7 % or 0 % only if it is clearly the VAT's (“Umsatzsteuer: 7 %”, “USt (7.0 %)”, “zzgl. 7 %
+      USt”). Otherwise the rate stays empty: with several rates, one from another country, “ermäßigt”, another
+      percentage right beside the word for VAT (“Rabatt 10 % (USt 19 %)”), or 7 % that may be something else
+      (“Provision zzgl. USt 7 %”). Asking once too often is better than a wrong rate nobody notices. A discount
+      that says so (“zzgl. MwSt. 2 % Skonto”) doesn't count.
     - A line item's own rate comes from a column such as “USt”: a cell with a percent sign, or a number
       without “€” under a heading such as “USt %” or “USt-Satz”. Under “USt 19 %”, “Umsatzsteuer” or
       “USt-Betrag”, numbers without a percent sign are amounts, so the document's rate applies.
