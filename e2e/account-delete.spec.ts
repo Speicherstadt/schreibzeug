@@ -1,8 +1,9 @@
-import { type Browser, expect, type Locator, type Page, type Route, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, type Route } from "@playwright/test";
 import { credentialsFor, expectQuestion, goOffline, goOnline, row, signUp } from "./app";
 import { violations } from "./axe";
 import { runSql } from "./database";
 import { accountMenu, accountRow, accountsSection, choose, makeAdmin } from "./managed-accounts";
+import { test } from "./test";
 
 /**
  * Ein Konto löschen (#153, docs/accounts.md „Deleting an account“): Der Dialog nennt vorher, was
