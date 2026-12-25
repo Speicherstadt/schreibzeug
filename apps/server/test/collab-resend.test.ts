@@ -346,6 +346,26 @@ describe("changes sent again before the engine has switched to editing together"
       expect(texts(server, file)).toEqual(["a1", "a2", "ben"]);
     }));
 
+  it("tell an engine that was alone where they begin, so that it takes nothing back when it switches", () =>
+    inSession(async (server, file) => {
+      const anna = await server.join(file, ANNA);
+      save(server, anna.id, 0, change(["a1"]));
+      // Nach dem ersten Speichern ist ihr Verlauf leer: Auch das zweite nennt kein `deleteIndex` (word Send_Changes).
+      save(server, anna.id, 1, change(["a2"]));
+      server.hub.close(anna.id);
+      const ben = await server.join(file, BEN);
+      const back = await returnUnswitched(server, file, ANNA, anna.id);
+      save(server, ben.id, 2, change(["ben"]));
+      save(server, back.id, 1, { ...change(["a2"]), ...AGAIN });
+      // Ihr `changesIndex`: 0 vom ersten Speichern, danach aus der Antwort, außer -1 (docscoapi.js _onUnSaveLock).
+      const { index } = last(back.messages, "unSaveLock") as { index: number };
+      // Sie zählt ihre eine Änderung im Verlauf dazu (word/Editor/History.js GetDeleteIndex).
+      switchNow(server, back.id, 1 + (index === -1 ? 0 : index));
+      expect(last(back.messages, "drop")).toBeUndefined();
+      expect(last(back.messages, "saveChanges")).toMatchObject({ changes: [{ change: '"ben"' }] });
+      expect(texts(server, file)).toEqual(["a1", "a2", "ben"]);
+    }));
+
   it("are refused when they never arrived and someone else has saved since", () =>
     inSession(async (server, file) => {
       const anna = await server.join(file, ANNA);
