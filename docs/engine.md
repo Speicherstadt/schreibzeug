@@ -748,6 +748,14 @@ if the document needs it, x2t aborts, nothing is saved and the message says what
 (`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
 x2t skips a missing image.
 
+An **SVG** made x2t crash while saving a .docx, .xlsx or .pptx, and nothing was saved: it draws a PNG of it for programs
+that read none (core v9.3.2, `OOXML/Binary/Presentation/BinaryFileReaderWriter.cpp`, `GenerateImageExec`). It looks at
+the content, not the name, so it gets a PNG the browser has drawn (`apps/web/src/editor/stand-ins.ts`) and only copies
+it. Then `withOriginalPictures` (`packages/ooxml/src/svg-pictures.ts`) puts the SVG back and names the PNG beside it
+as one (`e2e/svg-save.spec.ts`). A picture used as a bullet keeps only the PNG. Still not saved: OpenDocument files with
+an SVG and no PNG beside it, and files with an EMF or WMF, which x2t turns into an SVG when opening. Whether it survives
+that depends on the file, so a saved copy might never open again.
+
 “Insert → Image…” inserts an image from the computer at the cursor (`insertImage`): the app stores it on the server,
 which answers with its name, and the image goes into DocumentUrls under this name with its server URL;
 then `AddImageUrl([url])` (`common/apiBase.js`) finds the URL there and passes it on to the editor's
