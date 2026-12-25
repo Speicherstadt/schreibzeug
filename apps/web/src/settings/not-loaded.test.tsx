@@ -176,6 +176,24 @@ describe("in between", () => {
     expect(alerts()).toEqual(NONE);
   });
 
+  it("while asked again, the reason stays the same line, so a screen reader reads it once", async () => {
+    onlineManager.setOnline(false);
+    reply = refused;
+    await show({ retry: 3, retryDelay: 150 });
+    const lines = () => [...host.querySelectorAll('[role="alert"]')];
+    const before = lines();
+    expect(before).toHaveLength(4);
+    await act(async () => onlineManager.setOnline(true));
+    await settled();
+    expect(lines()).toEqual(before);
+    expect(lines().every((line, at) => line === before[at])).toBe(true);
+    // Der Grund steht schon da: Daneben hieße „werden geladen“ das Gegenteil.
+    expect(host.textContent).not.toContain("werden geladen");
+    reply = good;
+    await settled(300);
+    expect(alerts()).toEqual(NONE);
+  });
+
   it("an answer that is slow is no failure", async () => {
     reply = () => new Promise<Response>(() => {});
     await show();
