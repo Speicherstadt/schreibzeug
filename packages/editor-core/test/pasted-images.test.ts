@@ -45,6 +45,7 @@ const setUp = (
   const errors: Array<(id: number) => void> = [];
   const pasting: boolean[] = [];
   const added: string[] = [];
+  const undone: string[] = [];
   const frame = new EventTarget();
   const engine = { busy: false };
   document.body.innerHTML = dropped === null ? "" : `<div id="pmpastehtml">${dropped}</div>`;
@@ -88,6 +89,8 @@ const setUp = (
     asc_registerCallback: (_: string, callback: (id: number) => void) => errors.push(callback),
     isLongAction: () => engine.busy,
     AddImageUrl: (urls: string[]) => added.push(...urls),
+    Undo: () => void undone.push("Undo"),
+    asc_Redo: () => void undone.push("asc_Redo"),
     ImageLoader: { map_image_index: {} as Record<string, { Status: number }> },
   };
   const running = {
@@ -119,6 +122,8 @@ const setUp = (
     );
   return {
     win,
+    api,
+    undone,
     contentDocument,
     paste,
     drop,
@@ -359,6 +364,29 @@ describe("while pictures are on their way", () => {
     engine.busy = true;
     expect(send()).toBe(true);
     expect(reached).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes nothing back meanwhile: the engine would put the content into a step already sent", async () => {
+    const { win, api, paste, engine, undone } = setUp(createStore());
+    win.AscCommon.g_specialPasteHelper.pasteStart = true;
+    engine.busy = true;
+    const pasted = paste([png]);
+    api.Undo();
+    api.asc_Redo();
+    expect(undone).toEqual([]);
+    await vi.advanceTimersByTimeAsync(100);
+    await pasted;
+    engine.busy = false;
+    api.Undo();
+    api.asc_Redo();
+    expect(undone).toEqual(["Undo", "asc_Redo"]);
+  });
+
+  it("leaves undo alone while the engine is busy with something else", () => {
+    const { api, engine, undone } = setUp(createStore());
+    engine.busy = true;
+    api.Undo();
+    expect(undone).toEqual(["Undo"]);
   });
 
   it("holds a spreadsheet's paste back until the connection is there again", async () => {

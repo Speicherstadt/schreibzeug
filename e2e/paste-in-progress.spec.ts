@@ -4,6 +4,7 @@ import {
   chooseImage,
   collectErrors,
   expectEditorReady,
+  openAs,
   openFileId,
   save,
   storedDocx,
@@ -15,6 +16,7 @@ import {
   EDITORS,
   engineFrame,
   frame,
+  knownPictures,
   LOGO_URL,
   openNew,
   takesInput,
@@ -157,6 +159,36 @@ for (const { kind, text } of EDITORS) {
     go();
     await expect(frame(page)).toHaveCount(0, { timeout: 20_000 });
     expect(await storedMedia(page, fileId)).toContainEqual(blue);
+  });
+}
+
+for (const { kind, text } of [EDITORS[0], EDITORS[2]]) {
+  test(`${kind} – undo clicked meanwhile keeps the pasted content for everyone`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await openNew(page, testInfo, kind);
+    const fileId = openFileId(page);
+    const { page: other } = await openAs(browser, page.url(), testInfo);
+    await page.bringToFront();
+    await frame(page).click({ position: text });
+    await page.keyboard.type("Vorher");
+    await page.keyboard.press("Enter");
+    // Erst was schon gesendet ist, nimmt die Engine über das Relay zurück.
+    await expect(page.getByTestId("editor-status")).toHaveText("Gespeichert", { timeout: 20_000 });
+    const go = await pasteAndHold(page, text);
+    await page.getByRole("button", { name: "Rückgängig" }).first().click();
+    go();
+    await takesInput(page);
+
+    await expect.poll(() => knownPictures(other)).toBe(1);
+    await other.bringToFront();
+    await save(other);
+    const stored = await storedText(other, fileId);
+    expect(stored).toMatch(BOTH);
+    expect(stored).toContain("Vorher");
+    expect(await storedMedia(other, fileId)).toHaveLength(1);
+    await other.context().close();
   });
 }
 
