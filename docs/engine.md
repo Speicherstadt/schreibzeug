@@ -857,10 +857,16 @@ opened: on the menu's title the next space bar would open the menu again, and th
 its first entry. Only Escape goes back to the title, and a choice while no document is open or on a touch
 screen.
 
+Enter or Escape in the file's name (`useLeaveToDocument`, same file) and the balloon of a tracked change, once
+it is gone with the last change at the cursor, lead into the document with the keyboard as well. In the comments
+the focus stays in the column: after deleting it goes to the next card, else the one before, else to the button
+that closes the comments; after an answer to its field, on a touch screen to the card
+(`apps/web/src/comments/comment-focus.ts`).
+
 Most buttons and lists around the document open nothing, so `useClickFocus` (same file, on the editor's
-header with its toolbar, on the sheet tabs, the comments and the mail merge bar) gives the focus
-to the document after a click with the mouse; one that opens a dialog or the field for a comment leaves
-the focus there. Without that a new sheet would get another one with every space, and letters would pick
+header with its toolbar, on the sheet tabs, the comments, the mail merge bar and the balloon of a tracked
+change) gives the focus to the document after a click with the mouse; one that opens a dialog or the field
+for a comment leaves the focus there. Without that a new sheet would get another one with every space, and letters would pick
 another font in the list. A list left without a choice, or with the same one, keeps the focus, because
 the browser does not tell the page that it closed.
 
@@ -923,6 +929,13 @@ the API's `translate` map (`OpenOptions.texts`, which the app fills from its tex
   `asc_onSelectionNameChanged` and jumps with Enter via `asc_findCell`,
   after `asc_closeCellEditor`, because the engine does not jump while a cell is edited. If it does not accept
   the formula, the focus goes back to the formula bar; a reference it does not know stays in the name box.
+  While the engine allows no change (`canEdit`: only viewed, failed, sent away by the relay for good, or the
+  connection is down), the field is `readonly` (`src/cell-focus.ts`): the engine starts no edit then, but typed text
+  would stay in the field as if it had been taken over. If the focus is already in it when it is free again,
+  an edit begins with the first input, not before, because it locks the cell for others. An entry open in the bar goes
+  on while the connection is down, and the engine gets its text once the connection is back; ended before that, the
+  engine drops the whole entry (`cell/view/CellEditorView.js` `close`), as it does in view mode, where the field is
+  locked at once.
 - **Focus after the formula bar.** When a cell is no longer edited in the bar, or is locked, the engine gives the
   focus to `#editor_sdk` (`cell/view/WorkbookView.js` `_setEditorFocus`), which takes none. `src/cell-focus.ts` leads
   that call to the engine's input, and does the same when the sheet is clicked while the name box or an idle formula
