@@ -100,17 +100,20 @@ describe("a title page whose text runs on", () => {
     expect(added(styles)).toHaveLength(1);
   });
 
-  it.each<[string, string, string]>([
+  // Zuletzt, falls anders als vorher: der Text ohne die Marke, wo dieselbe Vorlage folgt (unten).
+  it.each<[string, string, string, string?]>([
     ["text that ends on the title page", TITLE + FOLLOWING, text("P1") + text("Standard")],
     [
       "a page break behind the title page",
       TITLE + FOLLOWING,
       text("P1") + text("Umbruch") + text("Standard", SOFT),
+      text("P1") + text("Umbruch") + text("Standard"),
     ],
     [
       "a page style of its own behind the title page",
       TITLE + FOLLOWING,
       text("P1") + text("P2") + text("Standard", SOFT),
+      text("P1") + text("P2") + text("Standard"),
     ],
     [
       "a first page that is already different",
@@ -132,11 +135,11 @@ describe("a title page whose text runs on", () => {
       TITLE + page("Folge", area("header", "<office:annotation><text:p>K</text:p></office:annotation>Kopf")),
       text("P1") + text("Standard", SOFT),
     ],
-  ])("leaves %s alone", (_, pages, body) => {
+  ])("leaves %s alone", (_, pages, body, expected = body) => {
     const styles = style("P1", "Titel") + style("P2", "Folge") + BREAK;
     const { content, styles: page } = prepared(pages, body, styles);
     expect(added(page)).toEqual([]);
-    expect(content).toContain(body);
+    expect(content).toContain(expected);
   });
 
   it("does not multiply a huge header", () => {
@@ -181,6 +184,31 @@ describe("a page style without a header or footer", () => {
       "<style:header><text:p/></style:header></style:master-page></office:master-styles>",
     );
     expect(styles).not.toContain("<style:footer>");
+  });
+
+  // Ohne Angabe geht es für x2t nach einem Umbruch mit „Standard“ weiter; dessen leere Kopfzeile stünde dann da.
+  it("does not take over behind a page break in another page style", () => {
+    const { styles } = prepared(page("Standard") + page("A", area("header", "Kopf")) + TITLE + FOLLOWING, "");
+    expect([...styles.matchAll(/style:next-style-name="([^"]*)"/g)].map(([, name]) => name)).toEqual([
+      "Standard",
+      "A",
+      "Folge",
+      "Folge",
+    ]);
+  });
+
+  // An einer Marke begänne x2t sonst einen neuen Abschnitt, und im Editor stünde dort ein fester Umbruch.
+  it("loses the marks where its own pages end, and keeps those between left and right pages", () => {
+    const pages =
+      page("A", area("header", "Kopf")) +
+      page("Links", "", "Rechts") +
+      page("Rechts", "", "Links") +
+      page("B");
+    const styles = style("InA", "A") + style("InLinks", "Links") + BREAK;
+    const body = text("InA", SOFT) + text("Umbruch", SOFT) + text("InLinks", SOFT) + text("Standard", SOFT);
+    expect(prepared(pages, body, styles).content).toContain(
+      text("InA") + text("Umbruch") + text("InLinks", SOFT) + text("Standard", SOFT),
+    );
   });
 
   const section = (top: number, header: number, more = "") =>

@@ -111,10 +111,19 @@ type Block = { at: number; name: string; attributes: string };
 /** Eine Titelseite im Text: der Absatz, mit dem sie beginnt, und die Marken, an denen ihr Text weiterläuft. */
 type Title = { block: Block; page: string; marks: Edit[] };
 
-const titlesIn = (parts: OdtParts, known: Styles, isTitle: (page: string) => boolean): Title[] => {
+/** Die Seitenvorlage, die ein Absatz oder eine Tabelle beginnt; "" heißt nur ein Umbruch, `undefined` nichts davon. */
+const startsIn = (parts: OdtParts, known: Styles) => {
   const breaking = breakingStyles(parts);
   const breaks = (key: string, depth = 0): boolean =>
     breaking.has(key) || (depth < 10 && known.has(key) && breaks(known.get(key)?.parent ?? "", depth + 1));
+  return (name: string, attributes: string): string | undefined => {
+    const key = keyOf(name === "table:table" ? "table" : "paragraph", unquoted(blockStyle(attributes)));
+    return pageOf(known, key) || (breaks(key) ? "" : undefined);
+  };
+};
+
+const titlesIn = (parts: OdtParts, known: Styles, isTitle: (page: string) => boolean): Title[] => {
+  const startOf = startsIn(parts, known);
   const titles: Title[] = [];
   // Die Titelseite, auf der wir gerade sind.
   const current: Title[] = [];
@@ -127,9 +136,8 @@ const titlesIn = (parts: OdtParts, known: Styles, isTitle: (page: string) => boo
       if (closing) frames.pop();
       else if (!attributes.endsWith("/")) frames.push(tag);
     } else if (!closing && frames.length === 0) {
-      const key = keyOf(name === "table:table" ? "table" : "paragraph", unquoted(blockStyle(attributes)));
-      const page = pageOf(known, key);
-      if (!page && !breaks(key)) continue;
+      const page = startOf(name, attributes);
+      if (page === undefined) continue;
       current.pop();
       if (!page || !isTitle(page)) continue;
       const title = { block: { at: index, name, attributes }, page, marks: [] };
@@ -213,4 +221,31 @@ export const withTitlePages = (parts: OdtParts): OdtParts => {
     ),
     styles: styles.replace(PAGE_STYLES_END, () => added.pages.join("") + PAGE_STYLES_END),
   };
+};
+
+/**
+ * Der Text ohne die Marken auf Seiten, denen dieselbe Vorlage folgt. Steht die ausdrücklich da (`withOwnAreas`), endete
+ * für x2t an jeder ein Abschnitt, und der Editor begänne dort eine neue Seite.
+ */
+export const withoutPageMarks = (parts: OdtParts): string => {
+  const pages = pageStylesIn(parts.styles);
+  const next = new Map(pages.map(({ name, attributes }) => [name, unquoted(nextName(attributes)) || name]));
+  const startOf = startsIn(parts, stylesIn(parts.content, parts.styles));
+  // Die Vorlage der Seite, auf der wir gerade sind; ohne Angabe beginnt der Text mit der ersten.
+  const current = [pages[0]?.name ?? ""];
+  const turn = () => next.get(current[0] ?? "") ?? "";
+  const frames: string[] = [];
+  const marks: Edit[] = [];
+  for (const { 0: tag, 1: closing, 2: name = "", 3: attributes = "", index } of parts.content.matchAll(TAG))
+    if (name === "text:soft-page-break") {
+      if (turn() === current[0]) marks.push({ at: index, skip: tag.length, text: "" });
+      else current[0] = turn();
+    } else if (name === "draw:frame") {
+      if (closing) frames.pop();
+      else if (!attributes.endsWith("/")) frames.push(tag);
+    } else if (!closing && frames.length === 0) {
+      const page = startOf(name, attributes);
+      if (page !== undefined) current[0] = page || turn();
+    }
+  return edited(parts.content, marks);
 };

@@ -246,7 +246,9 @@ x2t reads more than the Office formats, and the file list opens these files too:
       page got a second, almost empty page.
     - A page style without a header has no reference in the .docx, which there means the previous section's. If another
       page style has one, `withOwnAreas` (`packages/ooxml/src/odt-page-areas.ts`) gives it an empty one, the same for
-      footers. When the .odt is written, `withoutAreas` takes it out again with its room, if it is still empty and
+      footers. LibreOffice leaves out the next page style when it is the same one, and x2t then goes to “Standard” at a
+      page break, whose header may be the empty one. So `withOwnAreas` also writes down the next page style, and
+      `withoutPageMarks` removes the notes on such pages, or x2t would end a section at each. When the .odt is written, `withoutAreas` takes it out again with its room, if it is still empty and
       the text began where the header does; an empty header with room of its own stays.
     - When writing, it leaves out the headers and footers of every section but the last if the section has both,
       unless `w:titlePg` is there, even switched off (`OdfFile/Writer/Converter/DocxConverter.cpp`). x2t goes through
@@ -268,8 +270,8 @@ x2t reads more than the Office formats, and the file list opens these files too:
     a title page whose text runs on takes the paper size and margins of the pages behind it, and if only one of the two
     has a header, x2t keeps the room for it on both; left and right page styles that follow each other still come
     in as sections with the wrong headers; a section that ends with a list or a table can lose its header, as the
-    section does not end there; and after a page break within a second page style x2t goes
-    back to the page style “Standard”.
+    section does not end there; and if every page style has a header and footer, x2t goes back to the page style
+    “Standard” after a page break within another one.
   x2t writes a dropdown list or combo box (a content control) into an .odt as a form field with the chosen text in
   `form:value`, where LibreOffice writes the text a form is reset to, but reads that attribute as a number
   (`OdfFile/Reader/Format/office_forms.cpp`, `form_combobox`) and crashes on any text, so the file did not open again

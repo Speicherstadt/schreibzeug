@@ -12,6 +12,7 @@ const KINDS: AreaKind[] = ["header", "footer"];
 const PAGE = new RegExp(`<style:master-page(?=[\\s/>])(${ATTRIBUTES})>`, "g");
 const PAGE_END = "</style:master-page>";
 const pageName = attribute("style:name");
+const nextName = attribute("style:next-style-name");
 
 /** Eine Seitenvorlage: ihre Attribute, ihr Inhalt und wo sie in `styles.xml` steht. */
 export type PageStyle = { name: string; attributes: string; body: string; from: number; to: number };
@@ -56,16 +57,28 @@ const withPages = (styles: string, pages: PageStyle[], change: (page: PageStyle,
     ])
     .join("") + styles.slice(pages.at(-1)?.to ?? 0);
 
+/**
+ * Die Attribute mit der Vorlage der nächsten Seite. LibreOffice lässt sie weg, wenn es dieselbe ist; x2t
+ * geht dann nach einem Umbruch zu „Standard“ über, und dort stünde dessen leere Kopfzeile.
+ */
+const withNext = (attributes: string): string => {
+  const own = pageName(attributes);
+  return own === undefined || nextName(attributes) !== undefined
+    ? attributes
+    : `${attributes} style:next-style-name=${own}`;
+};
+
 /** `styles.xml`, in der jede Seitenvorlage eine Kopfzeile hat, wenn eine andere eine hat; ebenso die Fußzeile. */
 export const withOwnAreas = (styles: string): string => {
   const pages = pageStylesIn(styles);
   const kinds = KINDS.filter((kind) => pages.some((page) => areaOf(page, kind) !== undefined));
+  const missingIn = (page: PageStyle) => kinds.filter((kind) => areaOf(page, kind) === undefined);
+  if (pages.every((page) => missingIn(page).length === 0)) return styles;
   return withPages(styles, pages, (page, xml) => {
-    const missing = kinds.filter((kind) => areaOf(page, kind) === undefined);
     // Ohne Ende-Tag ist das XML kaputt; dann sagt x2t, was damit ist.
-    if (missing.length === 0 || !(xml.endsWith("/>") || xml.endsWith(PAGE_END))) return xml;
-    const added = missing.map((kind) => area(kind, EMPTY)).join("");
-    return `<style:master-page${page.attributes}>${page.body}${added}${PAGE_END}`;
+    if (!(xml.endsWith("/>") || xml.endsWith(PAGE_END))) return xml;
+    const added = missingIn(page).map((kind) => area(kind, EMPTY));
+    return `<style:master-page${withNext(page.attributes)}>${page.body}${added.join("")}${PAGE_END}`;
   });
 };
 

@@ -236,6 +236,27 @@ for (const [name, title, following] of [
       expect.soft(styles).toContain(`>${text}<`);
   });
 
+test("an .odt keeps the header and footer behind a page break when the page style Standard has none", async ({
+  page,
+}, testInfo) => {
+  const odt = odtWith(
+    pageStyle("A", "Mpm1", { header: "Kopf", footer: "Fuss" }),
+    paragraphStyle("A") + BREAK,
+    paragraph("InA", "Eins") + paragraph("Umbruch", "Zwei") + paragraph("Standard", "Drei"),
+  );
+  const look = () =>
+    expect
+      .poll(() => shownAreas(page))
+      .toEqual([
+        ["Kopf", "Fuss"],
+        ["Kopf", "Fuss"],
+      ]);
+  await stylesAfter(page, testInfo, odt, 2, look);
+  await page.reload();
+  await expectEditorReady(page, collectErrors(page));
+  await look();
+});
+
 test("an .odt keeps a page style without a header and footer behind one that has them", async ({
   page,
 }, testInfo) => {

@@ -3,7 +3,7 @@ import { MAX_LENGTH } from "./odt-comment-marks";
 import { type AreaKind, areasWithoutRoom, withOwnAreas, withoutAreas } from "./odt-page-areas";
 import { canReturnToPageStyle } from "./odt-page-styles";
 import { ATTRIBUTES, attribute, unquoted } from "./odt-tags";
-import { type OdtParts, withTitlePages } from "./odt-title-pages";
+import { type OdtParts, withoutPageMarks, withTitlePages } from "./odt-title-pages";
 import { withParts } from "./repack";
 import { boundedUnzip } from "./unzip";
 
@@ -144,7 +144,7 @@ export const withSeparateSections = (parts: OdtParts): OdtParts => {
   const isJoined = titled !== parts && styles === complete;
   return isJoined || wouldRepeatComments(parts.styles, parts.content) || !canBeSaved(titled.content, styles)
     ? parts
-    : { content: titled.content, styles };
+    : { content: complete === titled.styles ? titled.content : withoutPageMarks(titled), styles };
 };
 
 /**
