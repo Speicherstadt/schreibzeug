@@ -25,7 +25,11 @@ limits that are described below.
 - **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as
   in Word and LibreOffice; after the engine failed, the notice stands in for the toolbar
   ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
-  F6 is the way out; it leads back to the cursor where it was.
+  F6 is the way out; it leads back to the cursor where it was. In a window narrower than 640 px (a phone,
+  or 400 % zoom) the menu bar and the toolbar are folded away: F6 then goes to the *Tools* button, which
+  unfolds them. From there Tab leads to *Save*, and Shift+Tab to the buttons before it, the file name and *Back*.
+  After F6, and in a context menu opened with a key, the focus ring always shows, even if the mouse was
+  used before.
 - **After the search bar, a dialog, a menu, a new comment or a button in the header, the toolbar, the sheet
   tabs, the comments or the mail merge bar** the focus is back in the document, so typing goes on there, also
   once the comments are closed. A button or list used with the keyboard keeps the focus or gets it back,
@@ -54,6 +58,7 @@ limits that are described below.
   ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
   Exceptions, both with the ring: the file name in the editor has a border only on hover; a spreadsheet's name
   box and formula bar have only the lines of their bar, and the ring lies inside them.
+- **A dialog opened while the document still loads** keeps the focus when that is done.
 - Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
 - The engine's input carries the file's name, so a screen reader says which document
   has focus.
@@ -90,7 +95,8 @@ a single violation makes it fail. Every axe check of the interface goes through 
 which waits until animations have ended. The spec also goes through the menu bar with the keyboard
 and checks that screen reader support reads out a selection in German, is remembered and responds to
 Ctrl+Alt+Z, that F6 leads out of a document and a spreadsheet and back again, and that a toolbar is
-one Tab stop. The other end-to-end tests find elements the way a screen reader does, by role and
+one Tab stop. `e2e/leave-document.spec.ts` checks F6 in a narrow window and the focus ring after the mouse
+in all four editors. The other end-to-end tests find elements the way a screen reader does, by role and
 name.
 
 `apps/web/theme.test.ts` works out the contrast, light and dark, of the colours for errors and warnings
@@ -102,8 +108,10 @@ errors and of the address field's border and placeholder. It allows no Tailwind
 that it is read out again on coming back to the field, and that main buttons and the current place in the
 navigation have a visible edge in forced colours (the contrast mode of the system). `e2e/forced-colors.spec.ts`
 checks there that what is chosen, pressed or open can be told from the rest, that the focus on the chosen
-sheet and view can be seen, that the colours of the palette stay and that the main buttons of the desktop
-app's start page have an edge.
+sheet, view and colour can be seen, that the colours of the palette stay and that the main buttons of the desktop
+app's start page have an edge. `e2e/chosen-focus.spec.ts` checks without forced colours, light and
+dark, that the focus can be seen on every view of a note and on the chosen colour, and that chosen and focused
+colours can be told apart.
 
 `e2e/forced-colors-content.spec.ts` checks in forced colours that the signature pad keeps its white
 surface under the dark ink, that matches in a note, the caret and what is selected in them and the bullets of a list

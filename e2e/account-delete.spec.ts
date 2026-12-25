@@ -525,6 +525,82 @@ test.describe("on a phone", () => {
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
     }
   });
+
+  test("with text at 200 % the buttons neither overlap nor leave the dialog", async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const admin = credentialsFor(testInfo);
+    await signUp(page, admin);
+    makeAdmin(admin.email);
+    const benEmail = `ben-${admin.email}`;
+    const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+    await ben.context.close();
+    await page.goto("/settings");
+    await askToDelete(page, benEmail);
+    const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+    await expect(dialog.getByRole("button", { name: "Übertragen und löschen" })).toBeVisible();
+    await page.addStyleTag({ content: "html { font-size: 200% }" });
+    // Die Beschriftung selbst, nicht nur der Kasten des Knopfes: Sie kann über ihn hinausragen.
+    const { cancel, confirm, inner } = await dialog.evaluate((element) => {
+      const textOf = (label: string) => {
+        const range = document.createRange();
+        const button = [...element.querySelectorAll("button")].find((each) => each.textContent === label);
+        if (!button) throw new Error(`Kein Knopf „${label}“.`);
+        range.selectNodeContents(button);
+        const [text, box] = [range.getBoundingClientRect(), button.getBoundingClientRect()];
+        return {
+          left: Math.min(text.left, box.left),
+          right: Math.max(text.right, box.right),
+          top: Math.min(text.top, box.top),
+          bottom: Math.max(text.bottom, box.bottom),
+        };
+      };
+      const box = element.getBoundingClientRect();
+      return {
+        cancel: textOf("Abbrechen"),
+        confirm: textOf("Übertragen und löschen"),
+        inner: { left: box.left, right: box.right },
+      };
+    });
+    const apart =
+      cancel.right <= confirm.left || cancel.bottom <= confirm.top || confirm.bottom <= cancel.top;
+    expect(apart, JSON.stringify({ cancel, confirm })).toBe(true);
+    for (const button of [cancel, confirm]) {
+      expect(button.left).toBeGreaterThanOrEqual(inner.left);
+      expect(button.right).toBeLessThanOrEqual(inner.right);
+    }
+  });
+});
+
+test("in a narrow window with text at 200 % the label stays inside the button, and nothing scrolls sideways", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const admin = credentialsFor(testInfo);
+  await signUp(page, admin);
+  makeAdmin(admin.email);
+  const benEmail = `ben-${admin.email}`;
+  const ben = await otherPerson(browser, benEmail, "Ben Kurz", ["Eins.txt"]);
+  await ben.context.close();
+  await page.goto("/settings");
+  await askToDelete(page, benEmail);
+  const dialog = page.getByRole("dialog", { name: "Konto von Ben Kurz löschen?" });
+  const confirm = dialog.getByRole("button", { name: "Übertragen und löschen" });
+  await expect(confirm).toBeVisible();
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    const beyond = await confirm.evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const [text, box] = [range.getBoundingClientRect(), button.getBoundingClientRect()];
+      return Math.max(box.top - text.top, text.bottom - box.bottom);
+    });
+    expect.soft(beyond, `Beschriftung, ${width} px`).toBeLessThanOrEqual(0);
+    const sideways = await dialog.evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect.soft(sideways, `waagerecht, ${width} px`).toBe(0);
+  }
 });
 
 test("deleting for good says that versions, shares and links go too", async ({ page, browser }, testInfo) => {
