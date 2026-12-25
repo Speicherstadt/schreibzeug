@@ -22,16 +22,23 @@ const MARK = new RegExp(`<(/?)(?:office:annotation(-end)?|draw:(${SHAPES}))(?=[\
 /** XML-Kommentare, CDATA und Dokumenttyp: Darin stünden Tags, die keine sind; Textprogramme schreiben es nicht. */
 const OPAQUE = /<!/;
 /** Beendet das offene Textstück und bringt x2t dazu, die Marken davor zu schreiben, auch am Ende des Absatzes. */
-const FLUSH = "<text:span><text:soft-page-break/></text:span>";
+const FLUSH = "<text:span></text:span>";
 
+/** Der Name mit seinen Anführungszeichen. */
 const nameOf = (attributes: string): string | undefined =>
-  /\soffice:name\s*=\s*["']([^"']*)/.exec(attributes)?.[1];
+  /\soffice:name\s*=\s*("[^"]*"|'[^']*')/.exec(attributes)?.[1];
+const unquoted = (name: string | undefined) => name?.slice(1, -1);
 
-/** Der Teil einer .odt, in dem jeder Kommentar ein Ende hat und x2t beide Marken an ihrer Stelle liest. */
-export const withReadableMarks = (xml: string): string => {
+/**
+ * Der Teil einer .odt, in dem jeder Kommentar ein Ende hat und x2t beide Marken an ihrer Stelle liest. `part` steht
+ * in den neuen Namen: x2t führt sie für alle Teile zusammen.
+ */
+export const withReadableMarks = (xml: string, part: string): string => {
   if (OPAQUE.test(xml)) return xml;
   const ended = new Set(
-    [...xml.matchAll(MARK)].flatMap(([, , end, , attributes = ""]) => (end ? [nameOf(attributes)] : [])),
+    [...xml.matchAll(MARK)].flatMap(([, , end, , attributes = ""]) =>
+      end ? [unquoted(nameOf(attributes))] : [],
+    ),
   );
   // Das Ende, das dem Kommentar fehlt, dessen Text gerade kommt; ohne markierten Text schreibt LibreOffice keins.
   const missing: string[] = [];
@@ -52,9 +59,10 @@ export const withReadableMarks = (xml: string): string => {
       if (closing) return tag + (missing.pop() ?? "") + FLUSH;
       if (end) return tag + FLUSH;
       const name = nameOf(attributes);
-      if (attributes.endsWith("/") || (name !== undefined && ended.has(name))) return tag;
-      missing.push(`<office:annotation-end office:name="${name ?? `point_${at}`}"/>`);
-      return name === undefined ? `<office:annotation office:name="point_${at}"${attributes}>` : tag;
+      if (attributes.endsWith("/") || (name !== undefined && ended.has(unquoted(name)))) return tag;
+      const newName = `"${part}_${at}"`;
+      missing.push(`<office:annotation-end office:name=${name ?? newName}/>`);
+      return name === undefined ? `<office:annotation office:name=${newName}${attributes}>` : tag;
     },
   );
 };
@@ -64,5 +72,5 @@ export const prepareOdtComments = (odt: Uint8Array): Uint8Array =>
   withPreparedParts(
     odt,
     (name) => PARTS.includes(name),
-    (xml) => (xml.includes("<office:annotation") ? withReadableMarks(xml) : xml),
+    (xml, name) => (xml.includes("<office:annotation") ? withReadableMarks(xml, name) : xml),
   );
