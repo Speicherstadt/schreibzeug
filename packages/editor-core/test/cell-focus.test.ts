@@ -87,6 +87,16 @@ describe("lockFormulaBarWhileViewing", () => {
     expect(focused).toHaveBeenCalledOnce();
   });
 
+  it("takes no focus when the connection is back and the focus is elsewhere", () => {
+    const { bar, restrict } = engine();
+    const sheet = document.body.appendChild(document.createElement("textarea"));
+    restrict(128);
+    sheet.focus();
+    restrict(0);
+    expect(bar.readOnly).toBe(false);
+    expect(document.activeElement).toBe(sheet);
+  });
+
   it("lets an open entry go on, and is locked after it", () => {
     const { bar, restrict, edit } = engine();
     edit(true);
