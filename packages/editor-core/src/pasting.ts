@@ -13,12 +13,31 @@ const POLL_MS = 50;
 /** common/Drawings/Externals.js `ImageLoadStatus.Loading` */
 const IMAGE_LOADING = 0;
 
-/** So lange nach der Übergabe an die Engine gilt ein Einfügen höchstens noch als unterwegs. */
+/** So lange darf die Engine nach der Übergabe höchstens noch an den Bildern laden. */
 const SETTLE_LIMIT_MS = 30_000;
+
+/**
+ * So lange danach wartet sie höchstens auf die Antwort zu den Sperren. Lehnt die Tabelle ein Einfügen ab,
+ * etwa weil jemand in der Zelle schreibt, lässt sie `pasteStart` für immer stehen (cell/view/WorksheetView.js
+ * `setSelectionInfo`).
+ */
+const PASTE_END_LIMIT_MS = 5_000;
 
 const until = async (holds: () => boolean, limitMs: number): Promise<void> => {
   const end = Date.now() + limitMs;
   while (!holds() && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+};
+
+/**
+ * Ruft die Engine aus einer Promise der App auf. Ihren Fehler meldete der Browser sonst im Fenster der App;
+ * sie hört nur in ihrem eigenen auf ihn (common/apiBase.js `sendUnhandledError`) und sperrte sich nicht.
+ */
+export const callEngine = (win: EngineWindow, call: () => void): void => {
+  try {
+    call();
+  } catch (error) {
+    win.reportError(error);
+  }
 };
 
 /**
@@ -38,18 +57,22 @@ export const trackPasting = ({ win, api }: Engine, tell: (pasting: boolean) => v
     const paste = {};
     running.add(paste);
     tell(true);
-    return (images = []) =>
-      void until(() => win.closed || (isPasted() && !images.some(isLoading)), SETTLE_LIMIT_MS).then(() => {
-        running.delete(paste);
-        tell(running.size > 0);
-      });
+    return (images = []) => {
+      const isFree = () => win.closed || !(api.isLongAction() || images.some(isLoading));
+      void until(isFree, SETTLE_LIMIT_MS)
+        .then(() => until(() => win.closed || isPasted(), PASTE_END_LIMIT_MS))
+        .then(() => {
+          running.delete(paste);
+          tell(running.size > 0);
+        });
+    };
   };
   /** „Bild …“, sobald die Engine wieder etwas annimmt; vorher bräche `AddImageUrl` ohne ein Wort ab (common/apiBase.js). */
   const insertWhenFree = async (url: string): Promise<void> => {
     if (!api.isLongAction()) return api.AddImageUrl([url]);
     const handedOver = begin();
     await until(() => win.closed || !api.isLongAction(), Number.POSITIVE_INFINITY);
-    if (!win.closed) api.AddImageUrl([url]);
+    if (!win.closed) callEngine(win, () => api.AddImageUrl([url]));
     handedOver([url]);
   };
   return { begin, insertWhenFree };

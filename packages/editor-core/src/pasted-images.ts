@@ -1,6 +1,6 @@
 import type { CommonEventArgs, EngineApiBase, EngineWindow, PastedImage } from "./engine-types";
 import { addImage, type ImageStore } from "./media";
-import { type Pasting, refuseDropsWhileBusy } from "./pasting";
+import { callEngine, type Pasting, refuseDropsWhileBusy } from "./pasting";
 
 /**
  * Die Bilder in eingefügtem und hineingezogenem Inhalt. Die Engine sperrt sich, schickt ihre Adressen
@@ -284,7 +284,7 @@ export const takePastedImages = (intake: ImageIntake): void => {
         const isTaken = await waitForConnection();
         if (win.closed) return;
         api.sync_EndAction(...lock);
-        callback(answers);
+        callEngine(win, () => callback(answers));
         // Ein verworfenes Einfügen beendet die Tabelle nicht selbst; es gälte für immer als unterwegs.
         if (!isTaken) win.AscCommon.g_specialPasteHelper?.Paste_Process_End();
       })
@@ -298,7 +298,8 @@ export const takePastedImages = (intake: ImageIntake): void => {
       .fromFiles([...files])
       .then(async (urls) => {
         if (urls.length > 0) await waitForConnection();
-        if (!win.closed) callback(urls.length > 0 ? ENGINE_ERROR.none : ENGINE_ERROR.imageUrl, urls);
+        const error = urls.length > 0 ? ENGINE_ERROR.none : ENGINE_ERROR.imageUrl;
+        if (!win.closed) callEngine(win, () => callback(error, urls));
         handedOver(urls);
       });
   };
