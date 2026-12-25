@@ -177,7 +177,13 @@ export const createTextEditor = ({
         presentation.of(modeExtension(markdownFile, mode)),
         EditorState.readOnly.of(readOnly),
         EditorView.editable.of(!readOnly),
-        EditorView.contentAttributes.of({ "aria-label": texts.label, spellcheck: "true", lang: texts.lang }),
+        EditorView.contentAttributes.of({
+          "aria-label": texts.label,
+          spellcheck: "true",
+          lang: texts.lang,
+          // Nur zum Lesen ist der Text nicht `contenteditable`; so bekommt er den Fokus trotzdem.
+          ...(readOnly ? { tabindex: "0" } : {}),
+        }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onText(update.state.doc.toString());
           if (update.docChanged || update.selectionSet || update.focusChanged)

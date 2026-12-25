@@ -34,7 +34,7 @@ export const EngineFailedNotice = ({ readOnly, onDownload, onReopen }: EngineFai
   };
 
   return (
-    // `data-region`: F6 führt hierher (regions.ts), am Handy der einzige Weg aus dem Dokument.
+    // `data-region`: F6 führt hierher (regions.ts), am Handy außer der Blattleiste der einzige Weg aus dem Dokument.
     <div
       data-region="notice"
       className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-[var(--border)] bg-[var(--muted)] px-3 py-2"

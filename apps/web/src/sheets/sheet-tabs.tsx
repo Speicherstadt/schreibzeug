@@ -19,9 +19,10 @@ export type SheetTabsProps = {
 };
 
 /**
- * Die Reiter der sichtbaren Blätter; der des gezeigten Blatts bleibt im Bild, auch auf einem Handy. Für Tab ein einziger
- * Halt, auf dem gezeigten Blatt: Pfeiltasten, Pos1 und Ende gehen durch die Reiter, erst Enter oder die Leertaste
- * wechselt das Blatt (https://www.w3.org/WAI/ARIA/apg/patterns/tabs/, „manual activation“).
+ * Die Reiter der sichtbaren Blätter; der des gezeigten Blatts bleibt im Bild, auch auf einem Handy, und solange die
+ * Tastatur in der Leiste ist, der mit dem Fokus. Für Tab ein einziger Halt, auf dem gezeigten Blatt: Pfeiltasten, Pos1
+ * und Ende gehen durch die Reiter, erst Enter oder die Leertaste wechselt das Blatt
+ * (https://www.w3.org/WAI/ARIA/apg/patterns/tabs/, „manual activation“).
  */
 const TabList = ({
   sheets,
@@ -31,26 +32,28 @@ const TabList = ({
 }: Pick<SheetTabsProps, "sheets" | "active" | "commands"> & { onRename: () => void }) => {
   const visible = sheets.map((sheet, index) => ({ ...sheet, index })).filter((sheet) => !sheet.hidden);
   const bar = useRef<HTMLDivElement>(null);
-  const selected = useRef<HTMLButtonElement>(null);
+  const shown = useRef<HTMLButtonElement>(null);
   const [focused, setFocused] = useState<number | null>(null);
   const stop = visible.some(({ index }) => index === focused) ? focused : active;
   // Nur die Leiste scrollen: `scrollIntoView` bewegte in einem niedrigen Fenster auch die Seite.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderes Blatt oder andere Reiter und Namen
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ein anderer Reiter oder andere Namen
   useEffect(() => {
-    const [list, tab] = [bar.current, selected.current];
+    const [list, tab] = [bar.current, shown.current];
+    // Ein Reiter mit Fokus kann verschwinden, ohne ein `blur` zu melden: Jemand anderes löscht das Blatt.
+    if (!list?.contains(document.activeElement)) setFocused(null);
     if (!list || !tab) return;
     // Meldet sich gleich einmal und danach, wenn sich die Breite ändert, etwa beim Drehen des Handys.
     const width = new ResizeObserver(() => {
-      const [view, shown] = [list.getBoundingClientRect(), tab.getBoundingClientRect()];
+      const [view, box] = [list.getBoundingClientRect(), tab.getBoundingClientRect()];
       // Ein Reiter, der breiter ist als die Leiste, zeigt seinen Anfang.
       list.scrollLeft += Math.min(
-        Math.floor(shown.left - view.left),
-        Math.max(0, Math.ceil(shown.right - view.right)),
+        Math.floor(box.left - view.left),
+        Math.max(0, Math.ceil(box.right - view.right)),
       );
     });
     width.observe(list);
     return () => width.disconnect();
-  }, [active, visible.map(({ name }) => name).join("\n")]);
+  }, [stop, visible.map(({ name }) => name).join("\n")]);
 
   // Nur die Reiter scrollen: Eine scrollende Leiste schnitte das Menü daneben ab.
   return (
@@ -67,13 +70,14 @@ const TabList = ({
     >
       {visible.map(({ name, index }) => (
         <button
-          key={`${index}-${name}`}
-          ref={index === active ? selected : undefined}
+          key={index}
+          ref={index === stop ? shown : undefined}
           type="button"
           role="tab"
           aria-selected={index === active}
           tabIndex={index === stop ? 0 : -1}
-          onFocus={() => setFocused(index)}
+          // Nicht bei der Maus: Die Leiste rückte ihr den Reiter zwischen Drücken und Loslassen weg.
+          onFocus={({ target }) => target.matches(":focus-visible") && setFocused(index)}
           disabled={!commands}
           onClick={() => commands?.show(index)}
           onDoubleClick={() => index === active && onRename()}

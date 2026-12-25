@@ -44,6 +44,7 @@ export const SHEET_SHORTCUTS: Shortcut[] = [
   { keys: keys("Ctrl+P"), label: m.common_print() },
   { keys: keys("Ctrl+S"), label: m.common_save() },
   { keys: keys("F6 / Shift+F6"), label: m.help_dialogs_cycle_focus_sheets() },
+  { keys: keys("← / → / Enter"), label: m.help_dialogs_switch_sheet() },
   { keys: keys("Ctrl+Alt+Z"), label: m.help_dialogs_screen_reader() },
 ];
 
