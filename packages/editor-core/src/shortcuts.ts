@@ -1,5 +1,5 @@
 import type { CellEngineApi, CellWindow, SlideWindow } from "./engine-types";
-import type { PdfDocument, PdfEngineApi, PdfShortcut, PdfWindow } from "./pdf-types";
+import type { PdfEngineApi, PdfSelection, PdfShortcut, PdfWindow } from "./pdf-types";
 
 /**
  * Welche Tastenkürzel der Engine Schreibzeug wieder herausnimmt oder zeitweise ruhen lässt.
@@ -13,7 +13,9 @@ type ShortcutTable = Pick<CellEngineApi, "getShortcut">;
 type EditableTable = ShortcutTable & Pick<CellEngineApi, "canEdit">;
 
 type PdfShortcutTable = ShortcutTable &
-  Pick<PdfEngineApi, "asc_removeShortcuts"> & { getPDFDoc(): Pick<PdfDocument, "GetController"> };
+  Pick<PdfEngineApi, "asc_removeShortcuts"> & {
+    getPDFDoc(): { GetController(): Pick<PdfSelection, "selectedObjects"> };
+  };
 
 /**
  * Lässt Kürzel ruhen, solange `resting` gilt: Die Engine schlägt jede Taste mit `getShortcut` nach
