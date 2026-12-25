@@ -22,5 +22,19 @@ export const rememberLost = (error: Error, sent: boolean | undefined): void => {
   if (mayHaveWorked({ error, context: sent })) lost.add(error);
 };
 
-/** `mayHaveWorked` für einen Fehler, den `rememberLost` gesehen hat. */
+/**
+ * Sendet ohne Mutation und merkt sich ebenso, ob nur die Antwort verloren ging. Keine Pfeilfunktion: `<T>(` hielte
+ * i18n.test.ts für JSX.
+ */
+export async function sending<T>(send: () => Promise<T>): Promise<T> {
+  const sent = sentOnline();
+  try {
+    return await send();
+  } catch (error) {
+    if (error instanceof Error) rememberLost(error, sent);
+    throw error;
+  }
+}
+
+/** `mayHaveWorked` für einen Fehler, den `rememberLost` oder `sending` gesehen hat. */
 export const wasLost = (error: unknown): boolean => error instanceof Error && lost.has(error);

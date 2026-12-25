@@ -1,4 +1,4 @@
-import type { FileNode } from "@schreibzeug/files-api";
+import type { BlankFormat, FileNode } from "@schreibzeug/files-api";
 import type { Template, TemplateFormat } from "@schreibzeug/ooxml";
 import { isOfficeFile, kindOf } from "../lib/format";
 
@@ -44,7 +44,7 @@ export const choiceKey = (choice: TemplateChoice): string =>
  * A name that is blank apart from the extension stays blank, so the name check refuses it instead
  * of creating a bare ".docx" that has no name and opens as nothing.
  */
-export const fileNameFor = (name: string, format: TemplateFormat): string => {
+export const fileNameFor = (name: string, format: BlankFormat): string => {
   const extension = `.${format}`;
   const typed = name.toLowerCase().endsWith(extension);
   const bare = typed ? name.slice(0, -extension.length) : name;
