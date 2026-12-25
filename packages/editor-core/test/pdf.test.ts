@@ -3,14 +3,20 @@ import type { OpenOptions } from "../src/document";
 import {
   createPageCommands,
   createPdfCommands,
-  isTyping,
   preloadTypingFonts,
   rgbOf,
   savePdf,
   TYPED_CHARACTERS,
 } from "../src/pdf";
-import { initialPdfState, type PdfEvent, type PdfState, reducePdfState } from "../src/pdf-state";
+import {
+  initialPdfState,
+  type PdfEvent,
+  type PdfState,
+  type PdfTool,
+  reducePdfState,
+} from "../src/pdf-state";
 import type { PdfEngineApi, PdfWindow } from "../src/pdf-types";
+import { canWriteWhereTapped, isTyping } from "../src/pdf-typing";
 import { FakeColor } from "./fake-engine";
 
 /** Records every call; answers come from `answers` by method name. */
@@ -363,5 +369,55 @@ describe("isTyping", () => {
     // Formen erben IsInTextBox (pdf/src/drawings/drawingPrototype.js); wahr heißt dort: Beschriftung offen.
     const shape = { IsFreeText: () => false, IsInTextBox: () => true };
     expect(isTyping(win, withAnnotation(shape))).toBe(false);
+  });
+});
+
+describe("canWriteWhereTapped", () => {
+  const FIELD_TYPES = { checkbox: 29, text: 30, combobox: 31 };
+  const win = { AscPDF: { FIELD_TYPES } } as unknown as PdfWindow;
+  const field = (type: number, { readOnly = false, editable = true } = {}) => ({
+    GetType: () => type,
+    IsReadOnly: () => readOnly,
+    IsEditable: () => editable,
+  });
+  const textBox = { IsFreeText: () => true, IsInTextBox: () => true };
+  const tapped = (
+    under: unknown,
+    tool: PdfTool = "select",
+    mouseDownAnnot: unknown = null,
+    annotUnder: unknown = mouseDownAnnot,
+  ) => {
+    // Das Feld ist noch nicht offen (activeForm): Die Engine öffnet es erst nach der Berührung.
+    const Viewer = { getPageFieldByMouse: () => under, getPageAnnotByMouse: () => annotUnder };
+    const document = { activeForm: null, mouseDownAnnot, Viewer };
+    return canWriteWhereTapped(win, fakeApi({ getPDFDoc: document }).api, tool);
+  };
+
+  it("is true on a form field to write into, open or still to open", () => {
+    expect(tapped(field(FIELD_TYPES.text))).toBe(true);
+    expect(tapped(field(FIELD_TYPES.combobox), "hand")).toBe(true);
+  });
+
+  it("is false where nothing can be written", () => {
+    expect(tapped(field(FIELD_TYPES.text, { readOnly: true }))).toBe(false);
+    expect(tapped(field(FIELD_TYPES.combobox, { editable: false }))).toBe(false);
+    expect(tapped(field(FIELD_TYPES.checkbox))).toBe(false);
+    expect(tapped(null)).toBe(false);
+  });
+
+  it("is false while a tool draws, marks or blacks out over the field", () => {
+    expect(tapped(field(FIELD_TYPES.text), "draw")).toBe(false);
+    expect(tapped(field(FIELD_TYPES.text), "highlight")).toBe(false);
+    expect(tapped(field(FIELD_TYPES.text), "redact")).toBe(false);
+  });
+
+  it("is true in a text box on the page that is open", () => {
+    expect(tapped(null, "select", textBox)).toBe(true);
+    expect(tapped(null, "select", { ...textBox, IsInTextBox: () => false })).toBe(false);
+  });
+
+  it("is false beside a text box the engine has not left yet, because it still draws", () => {
+    expect(tapped(null, "select", textBox, null)).toBe(false);
+    expect(tapped(null, "select", textBox, { IsFreeText: () => false })).toBe(false);
   });
 });

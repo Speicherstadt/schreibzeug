@@ -1,7 +1,8 @@
-import { type Browser, expect, type Page, type Route, test } from "@playwright/test";
+import { type Browser, expect, type Page, type Route } from "@playwright/test";
 import { createFolder, credentialsFor, signUp } from "./app";
 import { runSql } from "./database";
 import { startLossyProxy } from "./lossy-proxy";
+import { test } from "./test";
 
 /**
  * Was die App sendet, ist, was abgeschickt wurde, nicht, was danach in den Feldern steht (#386): Ohne Netz

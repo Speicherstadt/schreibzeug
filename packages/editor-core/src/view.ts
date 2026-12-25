@@ -190,3 +190,20 @@ export const createListeners = <T>() => {
     },
   };
 };
+
+/**
+ * Hands the shortcuts pressed in the engine's frame to listeners, before the engine and the browser
+ * see the key.
+ */
+export const followShortcuts = (win: Window) => {
+  const listeners = createListeners<AppShortcut>();
+  const onKey = (event: KeyboardEvent) => {
+    const shortcut = shortcutOf(event);
+    if (!shortcut) return;
+    event.preventDefault();
+    event.stopPropagation();
+    listeners.emit(shortcut);
+  };
+  win.addEventListener("keydown", onKey, true);
+  return { add: listeners.add, stop: () => win.removeEventListener("keydown", onKey, true) };
+};
