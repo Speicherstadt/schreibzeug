@@ -205,7 +205,7 @@ export type CommentsPanelProps = {
 };
 
 /** Warum ein neuer Kommentar abgelehnt ist, wenn die Zelle schon einen hat; null, wenn der inzwischen weg ist. */
-const takenText = (existing: Comment | undefined): string | null => {
+const occupiedText = (existing: Comment | undefined): string | null => {
   if (!existing) return null;
   const cell = existing.quote ?? "";
   return existing.resolved
@@ -227,9 +227,9 @@ export const CommentsPanel = ({
   onClose,
 }: CommentsPanelProps) => {
   /** Der Kommentar, wegen dem ein neuer abgelehnt wurde; er steht dann direkt unter dem Feld. */
-  const [taken, setTaken] = useState<{ id: string; request: number } | null>(null);
-  const isPointedAt = composing && taken?.request === request;
-  const pointedAt = isPointedAt ? comments.find(({ id }) => id === taken.id) : undefined;
+  const [occupied, setOccupied] = useState<{ id: string; request: number } | null>(null);
+  const isPointedAt = composing && occupied?.request === request;
+  const pointedAt = isPointedAt ? comments.find(({ id }) => id === occupied.id) : undefined;
   const rest = comments.filter((comment) => comment !== pointedAt);
   const ordered = [
     ...(pointedAt ? [pointedAt] : []),
@@ -257,13 +257,13 @@ export const CommentsPanel = ({
             locked={locked}
             autoFocus
             request={request}
-            refusal={isPointedAt ? takenText(pointedAt) : m.comments_panel_refused()}
+            refusal={isPointedAt ? occupiedText(pointedAt) : m.comments_panel_refused()}
             onSubmit={(text) => {
-              const isTaken = commands.add(text) !== null;
-              const id = isTaken ? null : commands.existing();
-              setTaken(id === null ? null : { id, request });
-              if (isTaken) onComposed();
-              return isTaken;
+              const isAccepted = commands.add(text) !== null;
+              const id = isAccepted ? null : commands.existing();
+              setOccupied(id === null ? null : { id, request });
+              if (isAccepted) onComposed();
+              return isAccepted;
             }}
           />
         </div>
