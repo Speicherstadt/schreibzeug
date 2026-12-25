@@ -183,7 +183,7 @@ const withBmpInside = (file: Uint8Array, picture: Uint8Array): Uint8Array => {
   return zipSync(Object.fromEntries(files.map(([name, content]) => [name, new Uint8Array(content)])));
 };
 
-// Der Konverter hätte ein BMP auf 1200 Bildpunkte verkleinert.
+// Der Konverter hätte ein BMP verkleinert: im Dokument auf 1200 Bildpunkte, sonst auf 2000.
 for (const [kind, ending] of [
   ["Dokument", "docx"],
   ["Tabelle", "xlsx"],
@@ -196,13 +196,13 @@ for (const [kind, ending] of [
     await insertImageFromMenu(page, solidPng(192, 108, [0, 0, 200]));
     await save(page);
     const path = testInfo.outputPath(`bildschirm.${ending}`);
-    const file = withBmpInside(await storedDocx(page, openFileId(page)), solidBmp(1920, 1080, [0, 0, 200]));
+    const file = withBmpInside(await storedDocx(page, openFileId(page)), solidBmp(2560, 1440, [0, 0, 200]));
     await writeFile(path, file);
     await page.getByRole("button", { name: "Zurück" }).click();
 
     await upload(page, path, `bildschirm.${ending}`);
     await openDocument(page, `bildschirm.${ending}`, collectErrors(page));
-    const full = [{ width: 1920, height: 1080, blue: true }];
+    const full = [{ width: 2560, height: 1440, blue: true }];
     expect(await shownPictures(page)).toEqual(full);
     // Nur geöffnet, bleibt die Datei, wie sie war.
     expect(Buffer.from(await storedDocx(page, openFileId(page))).equals(file)).toBe(true);
