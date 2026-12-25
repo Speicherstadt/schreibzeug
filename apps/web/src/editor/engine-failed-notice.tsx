@@ -21,7 +21,6 @@ export const EngineFailedNotice = ({ readOnly, onDownload, onReopen }: EngineFai
   const [failure, setFailure] = useState<string | null>(null);
 
   const downloadCopy = async () => {
-    if (busy) return;
     setBusy(true);
     setFailure(null);
     try {
@@ -50,19 +49,14 @@ export const EngineFailedNotice = ({ readOnly, onDownload, onReopen }: EngineFai
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        {/* aria-disabled statt disabled: sonst fiele der Fokus auf die Seite (password-section.tsx). */}
-        <Button
-          className={`${TOUCH_SIZE} aria-disabled:opacity-40`}
-          aria-disabled={busy || undefined}
-          onClick={() => void downloadCopy()}
-        >
+        <Button className={TOUCH_SIZE} busy={busy} onClick={() => void downloadCopy()}>
           {m.engine_failed_notice_copy()}
         </Button>
         {/* Über einer älteren Version ist „Wiederherstellen“ die Hauptaktion (version-bar.tsx). */}
         <Button
           variant={readOnly ? "outline" : "primary"}
           className={TOUCH_SIZE}
-          disabled={busy}
+          busy={busy}
           onClick={onReopen}
         >
           {m.engine_failed_notice_reload()}

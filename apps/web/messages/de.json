@@ -632,6 +632,7 @@
   "comments_panel_title": "Kommentare",
   "comments_panel_close": "Kommentare schließen",
   "comments_panel_submit": "Kommentieren",
+  "comments_panel_refused": "Der Kommentar wurde nicht angelegt. Dein Text bleibt hier stehen. Versuche es gleich noch einmal oder an einer anderen Stelle.",
   "comments_panel_empty": "Noch keine Kommentare. Markiere Text und wähle „Kommentar hinzufügen“.",
   "comments_panel_empty_read_only": "Noch keine Kommentare.",
   "comments_panel_empty_sheet": "Keine Kommentare auf diesem Blatt. Wähle eine Zelle und dann „Einfügen → Kommentar“.",

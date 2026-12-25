@@ -174,29 +174,21 @@ export const SignPanel = ({ token, signing, editor, onSigned, onDeclined }: Sign
         <Button
           variant={waiting ? "outline" : "primary"}
           disabled={!editor}
-          // Beim Senden nicht `disabled`: Schließt der Dialog ohne Antwort, kommt der Fokus hierher zurück.
-          aria-disabled={waiting || busy || undefined}
-          className={busy ? "opacity-40" : ""}
+          // Schließt der Dialog ohne Antwort, kommt der Fokus hierher zurück.
+          busy={busy}
+          aria-disabled={waiting || undefined}
           aria-describedby={waiting ? `${hint}-waiting` : undefined}
           onClick={() => {
-            if (waiting || busy) return;
+            if (waiting) return;
             // Kam der Fehler erst nach dem Schließen, steht er auf der Seite; im leeren Dialog spräche er von
-            // einer Zeichnung, die weg ist. Erst nach der Prüfung: Sonst ginge verloren, was unterwegs ist.
+            // einer Zeichnung, die weg ist. Solange etwas unterwegs ist, sperrt `busy`: Sonst ginge es verloren.
             sign.reset();
             setDialog("sign");
           }}
         >
           {m.sign_page_sign()}
         </Button>
-        <Button
-          variant="outline"
-          // Wie oben: Schließt der Dialog vor der Antwort, kommt der Fokus hierher zurück.
-          aria-disabled={busy || undefined}
-          className={busy ? "opacity-40" : ""}
-          onClick={() => {
-            if (!busy) setDialog("decline");
-          }}
-        >
+        <Button variant="outline" busy={busy} onClick={() => setDialog("decline")}>
           {m.sign_page_decline()}
         </Button>
         <LateAnswer
