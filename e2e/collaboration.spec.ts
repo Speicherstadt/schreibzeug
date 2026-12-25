@@ -227,6 +227,43 @@ test("reißt die Verbindung vor der Antwort des Relays, steht das Getippte danac
   expect(text).toContain("Ben. Einmal. Hallo Schreibzeug");
 });
 
+test("geht eine Änderung unterwegs verloren, zählt sie nach der Rückkehr, auch wenn sie der letzten gleicht", async ({
+  page,
+  browser,
+}, testInfo) => {
+  // Zweimal „Entf“ im „ll“ von „Hallo“ sind zwei gleiche Änderungen; nur die zweite kommt nicht an.
+  const saves: string[] = [];
+  await page.context().routeWebSocket(/\/api\/collab\//, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const data = JSON.parse(String(message));
+      if (data.type === "saveChanges" && data.changes !== "[]") saves.push(data.changes);
+      if (saves.length !== 2 || data.type !== "saveChanges") return server.send(message);
+      void server.close();
+      void socket.close();
+    });
+  });
+  await openOwnFolder(page, testInfo);
+  await upload(page, helloDocx, "hello.docx");
+  await openDocument(page, "hello.docx", collectErrors(page));
+  const ben = await openAs(browser, page.url(), testInfo);
+  await page.bringToFront();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Delete");
+  await expect.poll(() => saves.length).toBe(1);
+  await page.waitForTimeout(1_000); // die Antwort auf das erste ist da
+  await page.keyboard.press("Delete");
+  await expect.poll(() => saves.length).toBe(3); // die Engine schickt es nach dem Beitritt noch einmal
+  expect(saves[1]).toBe(saves[0]);
+  await ben.page.bringToFront();
+  await typeAtStart(ben.page, "Ben. ");
+  await save(ben.page);
+  const text = paragraphTexts(await storedXml(ben.page, openFileId(ben.page))).join("|");
+  expect(text).toContain("Ben. Hao Schreibzeug");
+});
+
 test("wird die Sitzung nach einem Neustart nicht fortgesetzt, sagt es die Statuszeile (#288)", async ({
   page,
 }, testInfo) => {

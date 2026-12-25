@@ -272,8 +272,11 @@ describe("collaboration session", () => {
       releaseLocks: true,
     });
     const first = receive(two, "c1", batch(["a", "b"]), NOW).session;
-    const resent = receive(first, "c1", { ...batch(["c", "d"]), reSave: 2 }, NOW).session;
-    const twice = receive(resent, "c1", { ...batch(["c", "d"]), reSave: 2 }, NOW);
+    const arrived = receive(first, "c1", batch(["c", "d"]), NOW).session;
+    // Vor dem Senden fragt sie und nennt die Länge, die sie zuletzt hörte (askSaveChanges).
+    const back = receive(arrived, "c3", auth("anna", { sessionId: "c1" }), NOW).session;
+    const resent = receive(back, "c3", { type: "isSaveLock", syncChangesIndex: 2 }, NOW).session;
+    const twice = receive(resent, "c3", { ...batch(["c", "d"]), reSave: 2 }, NOW);
     expect(twice.session.changes.map(({ change }) => change)).toEqual(['"a"', '"b"', '"c"', '"d"']);
     expect(twice.out.filter(({ message }) => message.type === "saveChanges")).toEqual([]);
     expect(twice.out).toContainEqual({
@@ -281,8 +284,10 @@ describe("collaboration session", () => {
       message: { type: "unSaveLock", index: 2, time: NOW, syncChangesIndex: 4 },
     });
     // Dieselbe Änderung von jemand anderem, oder ohne `reSave`, ist eine neue.
-    expect(receive(resent, "c2", { ...batch(["c", "d"]), reSave: 2 }, NOW).session.changes).toHaveLength(6);
-    expect(receive(resent, "c1", batch(["c", "d"]), NOW).session.changes).toHaveLength(6);
+    expect(
+      receive(twice.session, "c2", { ...batch(["c", "d"]), reSave: 2 }, NOW).session.changes,
+    ).toHaveLength(6);
+    expect(receive(twice.session, "c3", batch(["c", "d"]), NOW).session.changes).toHaveLength(6);
   });
 
   it("answers a partial save without releasing anything", () => {
