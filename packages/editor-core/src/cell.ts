@@ -27,7 +27,7 @@ import {
 } from "./cell-view";
 import { createEngineColor } from "./colors";
 import { cellCommentEvents, commentEvents } from "./comment-state";
-import { type CommentCommands, createCommentCommands } from "./comments";
+import { type CommentCommands, cellCommentApi, createCommentCommands } from "./comments";
 import {
   EDITOR_FORMAT,
   type EditorBinding,
@@ -276,7 +276,10 @@ const cellBinding: EditorBinding<
         api,
         () => store.get().comments,
         createCommentCommands(
-          api,
+          cellCommentApi(api, () => {
+            const protection = api.asc_getProtectedSheet();
+            return Boolean(protection?.asc_getSheet() && protection.asc_getObjects());
+          }),
           () => store.get().comments,
           options.user,
           () => {

@@ -12,7 +12,7 @@ import type { EngineWindow } from "./engine-types";
 import type { WithMedia } from "./media";
 import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
-import { pdfCommentEvents } from "./pdf-comments";
+import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
@@ -328,7 +328,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       ),
       typing: () => isTyping(win, api),
       comments: createCommentCommands(
-        commentsOfDocument(win, api),
+        pdfCommentApi(api, commentsOfDocument(win, api)),
         () => store.get().comments,
         options.user,
         () => new win.Asc.asc_CCommentDataWord(null),
