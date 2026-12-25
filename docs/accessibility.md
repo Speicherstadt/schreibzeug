@@ -29,9 +29,9 @@ limits that are described below.
 - **After the search bar, a dialog, a menu, a new comment or a button in the header, the toolbar, the sheet
   tabs, the comments or the mail merge bar** the focus is back in the document, so typing goes on there, also
   once the comments are closed. A button or list used with the keyboard keeps the focus or gets it back,
-  unless the button is then gone, such as a comment's *Delete*; an entry chosen in the menu bar leads into the
-  document with the keyboard, too. On a touch screen the document only gets the focus after Escape, because the
-  on-screen keyboard would open.
+  unless the button is then disabled or gone, such as *Next recipient* at the last one in the mail
+  merge bar or a comment's *Delete*; an entry chosen in the menu bar leads into the document with the keyboard, too.
+  On a touch screen the document only gets the focus after Escape, because the on-screen keyboard would open.
 - **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
   up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
   the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
