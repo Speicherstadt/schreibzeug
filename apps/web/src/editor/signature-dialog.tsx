@@ -188,7 +188,7 @@ const SignaturePad = ({
         data-testid="signature-pad"
         // Narrower on a phone, but in proportion: a circle stays a circle in the PDF.
         style={{ width: "100%", maxWidth: WIDTH, aspectRatio: `${WIDTH} / ${HEIGHT}`, touchAction: "none" }}
-        className="rounded-md border border-[var(--border)] bg-white"
+        className="rounded-md border border-[var(--border)] bg-white forced-color-adjust-none forced-colors:border-[CanvasText]"
         onPointerDown={start}
         onPointerMove={move}
         onPointerUp={end}
