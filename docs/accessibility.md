@@ -41,10 +41,10 @@ limits that are described below.
   up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
   the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
   [ARIA dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) suggests. Four more dialogs have
-  such a description: signing through a link, where the focus starts on “Cancel”; declining to sign, where it
-  starts in the field for the reason; the one for a text file that was changed meanwhile, where it starts on
-  “Save as copy”, which keeps the text; and the note that the last sheet cannot be deleted, where it starts
-  on “OK”.
+  their short text as the description: signing through a link, where the focus starts on “Cancel”; declining
+  to sign, where it starts in the field for the reason; the one for a text file that was changed meanwhile,
+  where it starts on “Save as copy”, which keeps the text; and the note that the last sheet cannot be deleted,
+  where it starts on “OK”.
 - **Toolbars** are one Tab stop each, as the
   [ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) intends: Tab reaches
   the last button used, the arrow keys, Home and End go along the buttons; lists like
@@ -126,8 +126,8 @@ are visible, and that the size chosen for a new table can be told from the rest,
 there, and again after a second try, but the field is marked as invalid only when what was typed is the reason.
 
 `e2e/trash.spec.ts`, `e2e/admin.spec.ts` and `e2e/account-delete.spec.ts` check the description and the focus of
-the questions, `e2e/sign-link.spec.ts`, `e2e/text.spec.ts` and `e2e/spreadsheet.spec.ts` those of the other
-dialogs.
+the questions, `e2e/sign-link.spec.ts`, `e2e/text.spec.ts` and `e2e/spreadsheet.spec.ts` those of the four
+other dialogs that have a description.
 
 A machine only finds some of the problems: whether a label makes sense and a task
 can be done with a screen reader takes a human.
