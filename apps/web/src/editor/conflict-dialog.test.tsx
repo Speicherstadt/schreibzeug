@@ -55,3 +55,14 @@ it("shows a copy that failed after closing the next time, and only once", async 
   await act(async () => reopen());
   expect(message()).toBeUndefined();
 });
+
+it("keeps a failure that arrives between the click beside the dialog and its close event", async () => {
+  await saveCopy();
+  // Der Klick daneben schließt; der Browser meldet das Schließen erst danach.
+  await act(async () => dialog()?.click());
+  await act(async () => failCopy("Gestört."));
+  await act(async () => dialog()?.dispatchEvent(new Event("close")));
+
+  await act(async () => reopen());
+  expect(message()).toBe("Gestört.");
+});
