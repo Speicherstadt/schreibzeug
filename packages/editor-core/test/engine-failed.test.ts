@@ -4,8 +4,8 @@ import { type EditorBinding, openDocument } from "../src/document";
 import type { CommonEventArgs, EngineWindow } from "../src/engine-types";
 import { createFakeEngine, type FakeApi } from "./fake-engine";
 
-/** Ein Editor auf der nachgebauten Engine, dessen offene Eingabe `endInput` abschließt. */
-const openWith = async (endInput: () => void) => {
+/** Beginnt, einen Editor auf der nachgebauten Engine zu öffnen, dessen offene Eingabe `endInput` abschließt. */
+const startOpening = (endInput: () => void) => {
   const engine = createFakeEngine();
   const binding: EditorBinding<
     EngineWindow,
@@ -36,6 +36,11 @@ const openWith = async (endInput: () => void) => {
     },
     binding,
   );
+  return { engine, opening };
+};
+
+const openWith = async (endInput: () => void) => {
+  const { engine, opening } = startOpening(endInput);
   await vi.waitFor(() => engine.api().emit("asc_onDocumentContentReady"));
   return { engine, editor: await opening };
 };
@@ -80,5 +85,15 @@ describe("a font that does not load", () => {
     expect(fonts.map(({ Status }) => Status)).toEqual([2, 2, 0, 2]);
     engine.api().emit("asc_onError", -26, -1);
     expect(fonts.map(({ Status }) => Status)).toEqual([1, 2, 0, 2]);
+  });
+  it("still blocks a document that has not opened, so that nobody types where nothing is saved", async () => {
+    const { engine, opening } = startOpening(() => {});
+    const fonts = [{ Id: "102", Status: 2, LoadingCounter: 3 }];
+    Object.assign(engine.window.AscCommon.g_font_loader, { fontFiles: fonts });
+    await vi.waitFor(() => engine.api().emit("asc_onError", -26, -1));
+    await expect(opening).rejects.toThrow("error -26");
+    // Die nächste Schrift scheitert, wenn das Öffnen schon als gescheitert gilt.
+    engine.api().emit("asc_onError", -26, -1);
+    expect(fonts.map(({ Status }) => Status)).toEqual([2]);
   });
 });
