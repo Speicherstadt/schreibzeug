@@ -1,6 +1,7 @@
 import { strFromU8 } from "fflate";
 import { MAX_LENGTH } from "./odt-comment-marks";
 import { canReturnToPageStyle } from "./odt-page-styles";
+import { ATTRIBUTES, attribute, unquoted } from "./odt-tags";
 import { withParts } from "./repack";
 import { boundedUnzip } from "./unzip";
 
@@ -78,22 +79,36 @@ const separateLayouts = (styles: string): string => {
 const partOf = (file: Uint8Array, part: string): string =>
   strFromU8(boundedUnzip(file, (name) => name === part)[part] ?? new Uint8Array());
 
-const PARAGRAPH_STYLE = /<style:style [^<>]*>/g;
-const USED_STYLE = / (?:text|table):style-name="([^"]*)"/g;
+const STYLE = new RegExp(`<style:style(?=\\s)(${ATTRIBUTES})>`, "g");
+const USED_STYLE = /\s(?:text|table):style-name\s*=\s*("[^"]*"|'[^']*')/g;
+const styleName = attribute("style:name");
+const parentName = attribute("style:parent-style-name");
+const startedPage = attribute("style:master-page-name");
 
 /** Wie oft der Text eine Seitenvorlage beginnt, auch über die Formatvorlage, auf der die des Absatzes beruht. */
 const pageStartsIn = (content: string, styles: string): number => {
-  const tags = [styles, content].flatMap((xml) => xml.match(PARAGRAPH_STYLE) ?? []);
-  const starting = new Set(tags.filter((tag) => / style:master-page-name="[^"]/.test(tag)).map(nameOf));
-  const based = tags.filter((tag) => starting.has(/ style:parent-style-name="([^"]*)"/.exec(tag)?.[1] ?? ""));
-  const names = new Set([...starting, ...based.map(nameOf)]);
-  return [...content.matchAll(USED_STYLE)].filter(([, name = ""]) => names.has(name)).length;
+  const tags = [styles, content].flatMap((xml) =>
+    [...xml.matchAll(STYLE)].map(([, attributes = ""]) => attributes),
+  );
+  const starting = new Set(
+    tags.filter((tag) => unquoted(startedPage(tag))).map((tag) => unquoted(styleName(tag))),
+  );
+  const based = tags.filter((tag) => starting.has(unquoted(parentName(tag))));
+  const names = new Set([...starting, ...based.map((tag) => unquoted(styleName(tag)))]);
+  return [...content.matchAll(USED_STYLE)].filter(([, name]) => names.has(unquoted(name))).length;
 };
+
+/**
+ * Entitäten in Namen und XML-Kommentare im Text schreibt kein Textprogramm (`style:name` ist ein NCName), und die Suche
+ * verstünde sie anders als x2t.
+ */
+const ENTITY_IN_NAME = /(?:style:name|style-name|page-name)\s*=\s*(?:"[^"<]*&|'[^'<]*&)/;
+const isUnclear = (xml: string): boolean => OPAQUE.test(xml) || ENTITY_IN_NAME.test(xml);
 
 /** Ob x2t die Datei mit getrennten Abschnitten noch speichern kann: Jeder bekommt dabei eigene Kopf- und Fußzeilen. */
 const canBeSaved = (content: string, styles: string): boolean => {
   const longest = styles
-    .split("<style:master-page ")
+    .split(/<style:master-page\s/)
     .slice(1)
     .reduce((most, page) => Math.max(most, page.length), 0);
   return pageStartsIn(content, styles) ** 2 * longest <= MAX_WORK;
@@ -110,7 +125,11 @@ const wouldRepeatComments = (styles: string, content: string): boolean =>
 /** `styles.xml`, mit der alle Abschnitte im Editor ankommen; dieselbe, wenn es nichts zu trennen gibt oder nicht geht. */
 export const withSeparateSections = (styles: string, content: string): string => {
   const separated = separateLayouts(styles);
-  return separated === styles || wouldRepeatComments(styles, content) || !canBeSaved(content, styles)
+  return separated === styles ||
+    isUnclear(content) ||
+    isUnclear(styles) ||
+    wouldRepeatComments(styles, content) ||
+    !canBeSaved(content, styles)
     ? styles
     : separated;
 };
