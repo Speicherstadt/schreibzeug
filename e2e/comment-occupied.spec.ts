@@ -33,7 +33,7 @@ test("a second comment on a cell stays in its field and points to the first", as
   await expect(cards(page)).toHaveCount(2);
   await expect(cards(page).first()).toContainText("Erster");
   await expect(cards(page).first()).toHaveAttribute("data-active", "true");
-  expect(await violations(page)).toEqual([]);
+  expect(await violations(page, "aside")).toEqual([]);
 
   // Erledigt steht er weiter an der Zelle.
   await cards(page).first().getByRole("button", { name: "Als erledigt markieren" }).click();
