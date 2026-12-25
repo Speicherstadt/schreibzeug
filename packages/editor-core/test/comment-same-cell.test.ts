@@ -3,6 +3,7 @@ import { joinCommentsOnSameCell, type SameCellWindow } from "../src/comment-same
 
 const COMMENT_CLASS = {};
 const ADD = 1;
+const CHANGE = 3;
 
 type Data = {
   id: string;
@@ -64,7 +65,7 @@ const open = (own: Data[], isLoading = false) => {
     },
   };
   joinCommentsOnSameCell({
-    AscCH: { historyitem_Comment_Add: ADD },
+    AscCH: { historyitem_Comment_Add: ADD, historyitem_Comment_Change: CHANGE },
     AscCommonExcel: { Workbook: { prototype }, g_oUndoRedoComment: COMMENT_CLASS },
   } as unknown as SameCellWindow);
   const threads = () => sheet.aComments.map(({ id, aReplies }) => [id, ...aReplies.map((reply) => reply.id)]);
@@ -88,6 +89,18 @@ describe("joinCommentsOnSameCell", () => {
     const { sheet, receive } = open([comment("Ben", 1, 1, [], place)]);
     receive([comment("Anna", 1, 1, [], null)], null);
     expect(sheet.aComments[0]?.coords).toBe(place);
+  });
+
+  // Sortieren setzt vorhandene Kommentare um, statt sie neu anzulegen (cell/model/CellComment.js sortComments).
+  it.each([
+    ["moved there", 2, [["Anna", "Ben"]]],
+    ["only answered", 1, [["Ben"], ["Anna"]]],
+  ] as const)("when an own comment, sent before, was %s", (_what, rowBefore, expected) => {
+    const { threads, prototype, receive } = open([comment("Ben", 1, 1)]);
+    const Data = { from: comment("Ben", 1, rowBefore), to: comment("Ben", 1, 1) };
+    prototype.aCollaborativeActions = [[{ Class: COMMENT_CLASS, Type: CHANGE, Data }]] as never;
+    receive([comment("Anna", 1, 1)], null);
+    expect(threads()).toEqual(expected);
   });
 
   it("leaves comments on other cells alone", () => {
