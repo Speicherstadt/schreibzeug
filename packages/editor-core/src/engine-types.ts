@@ -222,7 +222,7 @@ export type CommentEventArgs = {
   asc_onHideComment: [];
 };
 
-/** The comment calls, the same in word/api.js and slide/api.js. */
+/** The comment calls, the same in word/api.js and slide/api.js, but there asc_selectComment does nothing. */
 export interface CommentApi {
   /** Returns the new comment's id (the spreadsheet engine reports it only with asc_onAddComment). */
   asc_addComment(data: EngineCommentData): string | null | undefined;
@@ -783,6 +783,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi,
   asc_getWorksheetName(index: number): string;
   asc_isWorksheetHidden(index: number): boolean;
   asc_getActiveWorksheetIndex(): number;
+  /** common/apiBase.js: nicht im Ansichtsmodus, auch nicht, nachdem das Relay endgültig getrennt hat. */
+  canEdit(): boolean;
   asc_showWorksheet(index: number): void;
   asc_addWorksheet(name: string): void;
   asc_renameWorksheet(name: string): boolean;
@@ -805,9 +807,18 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi,
   wb: {
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
     cellEditor: { isOpened: boolean; isTopLineActive: boolean };
-    getWorksheet(): { model: unknown };
     calcPagesPrint(): unknown;
     printSheets(pages: unknown, renderer: null): { DocumentRenderer: { Memory: { GetData(): Uint8Array } } };
+    /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive, so weit cell-lock.ts es braucht. */
+    getWorksheet(index?: number): {
+      model: { getId(): string; getRange2(range: string): { bbox: object } };
+      /** cell/model/CollaborativeEditing.js */
+      collaborativeEditing: {
+        getLockInfo(type: number, subType: null, sheetId: string, range: object): object;
+        getLockIntersection(lock: object, holder: number, onlySheet: boolean): object | false;
+      };
+      _isLockedCells(range: object, type: null, callback: (isGranted: boolean) => void): void;
+    };
   };
   /** Leaves the cell being typed into; `cancel` drops what was typed. False if the formula does not hold. */
   asc_closeCellEditor(cancel?: boolean): boolean | undefined;
@@ -939,6 +950,8 @@ export interface SlideEngineApi
     SlideShowApi,
     DesignApi,
     CommentApi {
+  /** Zeigt die Folie des Kommentars und meldet ihn mit asc_onShowComment (slide/Editor/Format/Presentation.js ShowComment). */
+  asc_showComment(id: string): void;
   SetFontRenderingMode(mode: number): void;
   /** Holds back drawing while the document opens (web-apps presentationeditor/mobile Main.jsx). */
   SetDrawingFreeze(freeze: boolean): void;
