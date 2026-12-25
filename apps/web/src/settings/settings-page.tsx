@@ -43,7 +43,11 @@ const ShownAfter = ({ above, children }: { above: Loading[]; children: ReactNode
   return <div className={waiting && !shown ? "invisible contents" : "contents"}>{children}</div>;
 };
 
-const SectionsBelowStorage = () => {
+/**
+ * Was es nur auf einem Server gibt. Die Abfragen stehen über den Abschnitten, auch über „Speicher“: So zeichnet React
+ * beide mit demselben Stand. Daneben zeigte sich das Passwort manchmal ein Bild, bevor „Speicher“ gewachsen war.
+ */
+const ServerSections = () => {
   const { queries, tokens } = useFiles();
   const { hasPassword } = useAccount();
   const storage = useQuery(queries.storage());
@@ -51,6 +55,7 @@ const SectionsBelowStorage = () => {
   const tokenList = useQuery(tokens.list());
   return (
     <>
+      <StorageSection />
       <ShownAfter above={[storage, password]}>
         <PasswordSection />
         <AccessTokens />
@@ -72,12 +77,7 @@ export const SettingsPage = () => {
     <section className="flex flex-col gap-6" aria-label={m.settings_title()}>
       <PageHeader title={m.settings_title()} />
       <LanguageSection />
-      {info.mode === "server" && (
-        <>
-          <StorageSection />
-          <SectionsBelowStorage />
-        </>
-      )}
+      {info.mode === "server" && <ServerSections />}
     </section>
   );
 };
