@@ -1,5 +1,6 @@
 import type { FontLoadingApi } from "./cell-fonts";
 import type { BarCursorEditor, CellTextEditor } from "./cell-text";
+import type { CommentWindow } from "./comment-changes";
 import type { CommentDocument, CommentMarkConstructor } from "./comment-place";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { FallbackFontWindow } from "./fallback-fonts";
@@ -591,6 +592,8 @@ export interface EngineWindow extends Window {
      * while it runs, also after Strg+Alt+Z, which the engine handles itself.
      */
     EditorActionSpeaker?: { isLanched: boolean };
+    /** common/browser.js: Gerätepixel je CSS-Pixel. */
+    AscBrowser: { retinaPixelRatio: number };
     /** Erst da, wenn die Engine ihr Eingabefeld angelegt hat. */
     g_inputContext?: (TextInput & InputContext) | null;
   };
@@ -599,6 +602,7 @@ export interface EngineWindow extends Window {
 /** The text editor's frame (engine/frame/editor/word/main). */
 export interface WordWindow extends EngineWindow {
   AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
+  AscDFH: CommentWindow["AscDFH"];
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => WordEngineApi;
     asc_CCommentDataWord: new (data: null) => EngineCommentData;
@@ -632,10 +636,11 @@ export interface WordWindow extends EngineWindow {
     CTable: TableClass;
   };
   /** common/Scrolls/mobileTouchManagerBase.js: how a finger scrolls the pages (paint-loop.ts). */
-  AscCommon: EngineWindow["AscCommon"] & {
-    CMobileDelegateEditor?: MobileScrollDelegate;
-    ParaComment: CommentMarkConstructor;
-  };
+  AscCommon: EngineWindow["AscCommon"] &
+    CommentWindow["AscCommon"] & {
+      CMobileDelegateEditor?: MobileScrollDelegate;
+      ParaComment: CommentMarkConstructor;
+    };
 }
 
 /** A field of the document (word/Editor/Field.js `ParaField`). */
@@ -774,17 +779,35 @@ export interface EngineAutoFilterValue {
   asc_setVisible(visible: boolean): void;
 }
 
+/** Was `asc_onContextMenu` der Tabelle mitgibt: das Mausereignis, oder ein Tastenereignis ohne Punkt. */
+export type CellContextMenuEvent = { clientX?: number; clientY?: number } | undefined;
+
+/** cell/view/WorksheetView.js: wo das Blatt im Gitter steht, in Gerätepixeln. */
+export interface EngineSheetPlace {
+  /** Die Ecke der ersten Zelle, unter und neben den Köpfen. */
+  cellsLeft: number;
+  cellsTop: number;
+  getRightToLeft(): boolean;
+  /** So breit und hoch sind die fixierten Spalten und Zeilen, 0 ohne. */
+  getFrozenPaneOffset(): { offsetX: number; offsetY: number };
+  /** common/Charts/DrawingObjects.js: um so viel verschiebt sie Objekte; ganz oben links ist es die Ecke. */
+  objectRender: { getScrollOffset(): { getX(): number; getY(): number } };
+}
+
+/** common/commonDefines.js `asc_CRect`: ein Rechteck im Gitter. */
+export interface EngineCellRect {
+  asc_getX(): number;
+  asc_getY(): number;
+  asc_getWidth(): number;
+  asc_getHeight(): number;
+}
+
 /** cell/model/autofilters.js asc_CAutoFilterObject: what asc_onSetAFDialog hands over. */
 export interface EngineAutoFilterObject {
   asc_getCellId(): string;
   asc_getDisplayName(): string;
   /** The filter button, relative to the grid's canvas. */
-  asc_getCellCoord(): {
-    asc_getX(): number;
-    asc_getY(): number;
-    asc_getWidth(): number;
-    asc_getHeight(): number;
-  };
+  asc_getCellCoord(): EngineCellRect;
   asc_getValues(): EngineAutoFilterValue[];
   /** common/commonDefines.js c_oAscSortOptions, or something else when not sorted. */
   asc_getSortState(): number | null;
@@ -819,7 +842,7 @@ export type CellEventArgs = CommonEventArgs & {
   /** cell/view/WorkbookView.js: the zoom as a factor, 1 for 100 %. */
   asc_onZoomChanged: [zoom: number];
   /** A right click in the grid, with the mouse event (cell/view/WorkbookView.js onContextMenu). */
-  asc_onContextMenu: [event: { clientX: number; clientY: number } | undefined, type?: number];
+  asc_onContextMenu: [event: CellContextMenuEvent, type?: number];
   /** common/apiBase.js sync_setSearchCurrent, called by WorkbookView.js. */
   asc_onSetSearchCurrent: [current: number, total: number];
   /** How many cells were found and replaced (WorkbookView.js replaceCellText). */
@@ -883,6 +906,10 @@ export interface CellEngineApi
     CutApi {
   /** cell/api.js: draws the comment marks in the cells; `showResolved` includes resolved ones. */
   asc_showComments(showResolved: boolean): void;
+  /** cell/model/CollaborativeEditing.js, sobald das Dokument lädt. */
+  collaborativeEditing?: GlobalLock;
+  /** cell/view/WorkbookView.js undo: „Rückgängig“ wartet auf das Relay (cell/api.js _onSaveCallbackInner). */
+  forceSaveUndoRequest?: boolean;
   /** Der Schutz des aktiven Blatts: ob es geschützt ist und ob auch Objekte, zu denen Kommentare zählen. */
   asc_getProtectedSheet(): { asc_getSheet(): boolean; asc_getObjects(): boolean } | null | undefined;
   /** The sheet's id, which the ids of its comments carry ("sheet<id>_…", CellComment.js). */
@@ -937,6 +964,8 @@ export interface CellEngineApi
   asc_Paste(): boolean | undefined;
   /** The zoom as a factor, 1 for 100 %. */
   asc_getZoom(): number;
+  /** Die aktive Zelle in CSS-Pixeln, oder ein gewähltes Objekt als Punkt in Gerätepixeln, ab der Ecke des Gitters. */
+  asc_getActiveCellCoord(): EngineCellRect;
   asc_setZoom(zoom: number): void;
   /** The number of matches; selects the next (or previous) one. */
   asc_findText(options: CellFindOptions): number | null;
@@ -971,7 +1000,10 @@ export interface CellEngineApi
     /** cell/view/WorksheetView.js: ein Blatt, ohne `index` das aktive. */
     getWorksheet(
       index?: number,
-    ): LockableSheet & CommentedSheet & ScrolledSheet & { _scrollToRange(range: object): void };
+    ): LockableSheet &
+      CommentedSheet &
+      ScrolledSheet &
+      EngineSheetPlace & { _scrollToRange(range: object): void };
     /** cell/view/WorkbookView.js `CDocumentSearchExcel`: sucht und markiert, ohne etwas auszuwählen. */
     Search(options: CellFindOptions): {
       Count: number;
@@ -1185,6 +1217,7 @@ export interface SlideEngineApi
 /** The presentation editor's frame (engine/frame/editor/slide/main). */
 export interface SlideWindow extends EngineWindow {
   AscFonts: EngineWindow["AscFonts"] & HeldInputFonts["AscFonts"];
+  AscDFH: CommentWindow["AscDFH"];
   Asc: EngineWindow["Asc"] & {
     asc_docs_api: new (config: Record<string, unknown>) => SlideEngineApi;
     /** slide/apiDefines.js: in the slide, or in the slide list. */
@@ -1201,4 +1234,5 @@ export interface SlideWindow extends EngineWindow {
     CAscSlideProps: new () => EngineSlideProps;
     CAscSlideTransition: new () => EngineSlideTransition;
   } & DesignConstants;
+  AscCommon: EngineWindow["AscCommon"] & CommentWindow["AscCommon"];
 }

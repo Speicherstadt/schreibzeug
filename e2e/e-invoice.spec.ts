@@ -4,15 +4,9 @@ import { expect, type Locator, type Page, type TestInfo, test } from "@playwrigh
 import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 import { collectErrors, openDocument, openOwnFolder, upload } from "./app";
 import { violations } from "./axe";
-import { readEmbeddedInvoice } from "./einvoice";
+import { openDialog, readEmbeddedInvoice } from "./einvoice";
 
 const rechnung = join(import.meta.dirname, "../test-files/rechnung.docx");
-
-const openDialog = async (page: Page) => {
-  await page.getByRole("menubar").getByRole("menuitem", { name: "Datei", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Als E-Rechnung (ZUGFeRD) …" }).click();
-  return page.getByRole("dialog", { name: "Als E-Rechnung (ZUGFeRD)" });
-};
 
 const xmpOf = async (pdf: Uint8Array) => {
   const stream = (await PDFDocument.load(pdf)).catalog.lookup(PDFName.of("Metadata"));
@@ -212,6 +206,70 @@ test("connects every field that can be wrong with its message", async ({ page },
     await expect(field).toHaveAttribute("aria-invalid", "true");
     await expect(field).toHaveAccessibleDescription(message);
   }
+});
+
+test("asks for a price, a quantity and a tax rate it cannot read, and shows no sum until then", async ({
+  page,
+}, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  await dialog.getByLabel("Rechnungsnummer").fill("RE-1");
+  await dialog.getByRole("group", { name: "Empfänger" }).getByLabel("Ort").fill("Bühl");
+  await dialog.getByLabel("Beschreibung, Position 2").fill("Einrichtung");
+  const sums = dialog.getByLabel("Summen");
+  await expect(sums).toContainText("1.125,74 €");
+  for (const [label, good, message] of [
+    [
+      "Einzelpreis, Position 1",
+      "189,00",
+      "Position 1 hat keinen lesbaren Einzelpreis (z. B. 1.234,50; höchstens sechs Nachkommastellen).",
+    ],
+    [
+      "Menge, Position 1",
+      "4",
+      "Position 1 hat keine lesbare Menge (z. B. 2,5; höchstens sechs Nachkommastellen).",
+    ],
+    ["Umsatzsteuer, Position 1", "19", "Position 1 hat keinen gültigen Steuersatz."],
+  ] as const) {
+    const field = dialog.getByLabel(label, { exact: true });
+    for (const wrong of ["", "abc", "1o0"]) {
+      await field.fill(wrong);
+      await expect(sums).not.toContainText("€");
+      // Ein Strich allein sagt einem Screenreader nichts.
+      await expect(sums.getByText("noch offen")).toHaveCount(3);
+      await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
+      await expect(field).toBeFocused();
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      await expect(field).toHaveAccessibleDescription(message);
+      // Ohne Summe gibt es auch nichts, was von der im Dokument abweicht.
+      await expect(dialog.getByRole("status")).toHaveCount(0);
+    }
+    await field.fill(good);
+    await expect(sums).toContainText("1.125,74 €");
+  }
+  await dialog.getByLabel("Einzelpreis, Position 1").fill("");
+  await expect(dialog.getByRole("cell", { name: "noch offen", exact: true })).toHaveCount(1);
+  await dialog.getByLabel("Einzelpreis, Position 1").fill("0");
+  await dialog.getByLabel("Umsatzsteuer, Position 1").fill("0");
+  await expect(dialog.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await expect(sums).toContainText("190,00 €");
+});
+
+test("keeps the focus at the lines when one is removed, and says once that none is left", async ({
+  page,
+}, testInfo) => {
+  const dialog = await openIncomplete(page, testInfo);
+  const remove = (position: number) => dialog.getByRole("button", { name: `Position ${position} entfernen` });
+  const add = dialog.getByRole("button", { name: "Position", exact: true });
+  await remove(1).press("Enter");
+  await expect(remove(2)).toHaveCount(0);
+  await expect(remove(1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(remove(1)).toHaveCount(0);
+  await expect(add).toBeFocused();
+
+  await dialog.getByRole("button", { name: "E-Rechnung erstellen" }).click();
+  await expect(dialog.getByText("Die Rechnung hat keine Positionen.")).toBeVisible();
+  await expect(dialog.getByRole("status")).toHaveCount(0);
 });
 
 test("tells a wrong field from a right one in forced colours", async ({ page }, testInfo) => {

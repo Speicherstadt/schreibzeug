@@ -1,7 +1,6 @@
 import { edited } from "./comment-marks";
 import { canReturnToPageStyle } from "./odt-page-styles";
 import { ATTRIBUTES, attribute, unquoted } from "./odt-tags";
-import { withPreparedParts } from "./prepared";
 
 /*
  * x2t schreibt Anfang und Ende eines Kommentars erst, wenn danach Text kommt, und dann mitten in das offene
@@ -12,8 +11,6 @@ import { withPreparedParts } from "./prepared";
 
 const CONTENT = "content.xml";
 const STYLES = "styles.xml";
-/** Teile mit Kommentaren: der Text mit Noten und Textfeldern, dazu Kopf- und Fußzeilen. */
-const PARTS = [CONTENT, STYLES];
 const TAG = new RegExp(`<(/?)([^\\s<>/"'=!?]+)(${ATTRIBUTES})>`, "g");
 const END = new RegExp(`<office:annotation-end(?=[\\s/>])(${ATTRIBUTES})>`, "g");
 /** Was Text neben dem übrigen trägt. */
@@ -33,7 +30,7 @@ const FLUSH = "<text:span></text:span>";
  * Mehr Zeichen und Marken hat kein echter Text; sie kosten Zeit und Speicher im Hauptthread. Je Marke kommen bis zu
  * 600 Zeichen (MAX_REOPENED) und ihr Name dazu, zusammen also höchstens 30 MB und die Namen.
  */
-const MAX_LENGTH = 32 * 1024 * 1024;
+export const MAX_LENGTH = 32 * 1024 * 1024;
 const MAX_MARKS = 50_000;
 /** So viele offene Textstücke beginnen je Marke höchstens neu, und so lang sind ihre Tags zusammen. */
 const MAX_SPANS = 8;
@@ -112,16 +109,14 @@ export const withReadableMarks = (xml: string, part: string): string => {
   return edited(xml, edits);
 };
 
-/** Die .odt so, dass die Engine jeden Kommentar behält; dieselben Bytes, wenn sie keine hat. */
-export const prepareOdtComments = (odt: Uint8Array): Uint8Array =>
-  withPreparedParts(
-    odt,
-    (name) => PARTS.includes(name),
-    (xml, name, textOf) => {
-      if (!xml.includes("<office:annotation")) return xml;
-      const content = textOf(CONTENT);
-      if (Math.max(xml.length, content.length) > MAX_LENGTH) return xml;
-      // Steht eine Kopfzeile in mehreren Abschnitten, stürzt die Engine mit Marken darin ab wie bei Formen.
-      return name === STYLES && canReturnToPageStyle(content, xml) ? xml : withReadableMarks(xml, name);
-    },
-  );
+/**
+ * Ein Teil einer .odt so, dass die Engine jeden Kommentar darin behält; derselbe Text, wenn er keinen hat oder zu groß
+ * ist. `content` und `styles` sind die Teile, wie sie in der Datei stehen.
+ */
+export const withOdtMarks = (part: "content.xml" | "styles.xml", content: string, styles: string): string => {
+  const xml = part === CONTENT ? content : styles;
+  if (!xml.includes("<office:annotation")) return xml;
+  if (Math.max(xml.length, content.length) > MAX_LENGTH) return xml;
+  // Steht eine Kopfzeile in mehreren Abschnitten, stürzt die Engine mit Marken darin ab wie bei Formen.
+  return part === STYLES && canReturnToPageStyle(content, xml) ? xml : withReadableMarks(xml, part);
+};
