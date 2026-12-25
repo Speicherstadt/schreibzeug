@@ -862,6 +862,9 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
       undoList: unknown[];
       /** true while the font for the formula bar's new text loads; the text is read after that. */
       loadFonts: boolean;
+      input: HTMLTextAreaElement;
+      textRender: { getEndOfText(): number };
+      replaceText(pos: number, len: number, text: string): number;
       /** false, also for `callback`: the cell stays open, as with a formula the engine does not accept. */
       close(saveValue?: boolean, callback?: (isClosed: boolean) => void): boolean | undefined;
     };

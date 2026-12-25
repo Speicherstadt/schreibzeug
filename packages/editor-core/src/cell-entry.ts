@@ -7,6 +7,11 @@ const MODIFIERS: readonly string[] = ["Shift", "Control", "Alt", "AltGraph", "Me
 /** So oft fragt es nach, ob die Schrift für offline getippten Text geladen ist. */
 const FONT_POLL_MS = 50;
 
+/** Liest die Leiste, ohne auf die Schrift zu warten, so wie die Engine danach (CellEditorView.js `_onInputTextArea`). */
+const readBar = ({ wb: { cellEditor } }: CellEngineApi): void => {
+  cellEditor.replaceText(0, cellEditor.textRender.getEndOfText(), cellEditor.input.value);
+};
+
 /**
  * Was in einer offenen Zelle steht, übersteht eine Unterbrechung der Verbindung (#573). Solange die Engine keine
  * Änderung zulässt, verwirft sie es beim Verlassen der Zelle ohne Meldung (sdkjs cell/view/CellEditorView.js `close`
@@ -57,8 +62,9 @@ export const keepEntryWhileDisconnected = (win: CellWindow, api: CellEngineApi):
     const { close } = editor;
     editor.close = (saveValue, callback) => {
       entry.leave = null;
-      if (!saveValue || !isInterrupted() || !(hasOpenText(api) || entry.isUnread)) {
+      if (!saveValue || !isInterrupted() || !(hasOpenText(api) || entry.isUnread || editor.loadFonts)) {
         entry.isUnread = false;
+        if (saveValue && editor.loadFonts) readBar(api);
         return close.call(editor, saveValue, callback);
       }
       const { key } = entry;
@@ -84,4 +90,7 @@ export const keepEntryWhileDisconnected = (win: CellWindow, api: CellEngineApi):
     else entry.leave();
   };
   api.asc_registerCallback("asc_onChangeRestrictions", leaveOnceRead);
+  // Lässt das Relay die Engine nicht zurück, stellt sie gleich danach auf „nur ansehen“ (common/apiBase.js
+  // `setViewModeDisconnect`) und verwürfe den Text. Auf die Schrift kann er dann nicht mehr warten.
+  api.asc_registerCallback("asc_onCoAuthoringDisconnect", () => entry.leave?.());
 };
