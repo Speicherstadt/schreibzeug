@@ -63,10 +63,10 @@ export const useListStatus = (
   { loading, empty, busy = "" }: { loading: string; empty: string; busy?: string },
 ) => {
   const [opened, setOpened] = useState<"empty" | "filled" | null>(null);
-  const answered = data !== undefined && !isFetching;
+  const answered = data !== undefined && !isFetching && !isPaused && !isError;
   const isFilled = busy !== "" || (data !== undefined && data.length > 0 && (answered || opened === "empty"));
   if (opened !== "filled" && isFilled) setOpened("filled");
-  else if (opened === null && answered && !isPaused && !isError) setOpened("empty");
+  else if (opened === null && answered) setOpened("empty");
   const idle = isPending ? loading : opened === "empty" && data?.length === 0 ? empty : "";
   usePageStatus(busy || idle);
 };
