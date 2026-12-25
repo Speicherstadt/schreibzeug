@@ -1,7 +1,8 @@
+import type { Comment } from "@schreibzeug/editor-core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CommentsPanel } from "./comments-panel";
+import { CommentsPanel, type CommentTarget } from "./comments-panel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -10,7 +11,9 @@ let root: Root;
 
 const commands = { add: vi.fn(), reply: vi.fn(), setResolved: vi.fn(), remove: vi.fn(), select: vi.fn() };
 
-const showComposing = (readOnly: boolean) =>
+const onComposed = vi.fn();
+
+const showComposing = (readOnly: boolean, locked = false, request = 1) =>
   act(async () =>
     root.render(
       <CommentsPanel
@@ -18,9 +21,43 @@ const showComposing = (readOnly: boolean) =>
         active={[]}
         commands={commands}
         readOnly={readOnly}
-        locked={false}
+        locked={locked}
         composing
-        request={1}
+        request={request}
+        onComposed={onComposed}
+        onClose={() => {}}
+      />,
+    ),
+  );
+
+const type = (field: HTMLTextAreaElement, text: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+/** Schreibt einen Kommentar in das offene Feld und schickt ihn mit dem Knopf ab. */
+const send = async (text: string) => {
+  const field = host.querySelector("textarea");
+  if (!field) throw new Error("Kein Feld für einen Kommentar.");
+  await type(field, text);
+  await act(async () => host.querySelector("form")?.requestSubmit());
+  return field;
+};
+
+/** Die Spalte nur zum Ansehen, mit den Kommentaren des gezeigten Dokuments oder Blatts. */
+const showToRead = (target: CommentTarget, comments: Comment[]) =>
+  act(async () =>
+    root.render(
+      <CommentsPanel
+        comments={comments}
+        active={[]}
+        commands={commands}
+        readOnly
+        locked={false}
+        composing={false}
+        request={0}
+        target={target}
         onComposed={() => {}}
         onClose={() => {}}
       />,
@@ -28,6 +65,7 @@ const showComposing = (readOnly: boolean) =>
   );
 
 beforeEach(() => {
+  vi.clearAllMocks();
   document.body.append(host);
   root = createRoot(host);
 });
@@ -45,5 +83,130 @@ describe("CommentsPanel", () => {
   it("has no field for a new comment for someone who may only look, even when one is asked for", async () => {
     await showComposing(true);
     expect(host.querySelectorAll("textarea")).toHaveLength(0);
+  });
+
+  it("keeps the text and says why when the engine refuses a new comment, until it takes it", async () => {
+    commands.add.mockReturnValueOnce(null).mockReturnValueOnce("comment-1");
+    await showComposing(false);
+    const field = await send("Bitte prüfen");
+    expect(field.value).toBe("Bitte prüfen");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("nicht angelegt");
+    expect(onComposed).not.toHaveBeenCalled();
+
+    await send("Bitte prüfen");
+    expect(commands.add).toHaveBeenLastCalledWith("Bitte prüfen");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(onComposed).toHaveBeenCalledOnce();
+  });
+
+  // Ein Screenreader liest role="alert" nur vor, wenn der Knoten neu ist; derselbe Text am selben Knoten bleibt stumm.
+  it("shows the message anew each time the engine refuses again", async () => {
+    commands.add.mockReturnValue(null);
+    await showComposing(false);
+    await send("Bitte prüfen");
+    const first = host.querySelector('[role="alert"]');
+    await act(async () => host.querySelector("form")?.requestSubmit());
+    const second = host.querySelector('[role="alert"]');
+    expect(commands.add).toHaveBeenCalledTimes(2);
+    expect(second).not.toBeNull();
+    expect(second).not.toBe(first);
+  });
+
+  it("takes the message away once the text changes or nothing can be sent any more", async () => {
+    commands.add.mockReturnValue(null);
+    await showComposing(false);
+    await send("Bitte prüfen");
+    await showComposing(false, true);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await showComposing(false);
+    const field = await send("Bitte prüfen");
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    await type(field, "Bitte noch einmal prüfen");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("takes the message away when a comment is asked for again, which may be for another place", async () => {
+    commands.add.mockReturnValue(null);
+    await showComposing(false);
+    const field = await send("Bitte prüfen");
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    await showComposing(false, false, 2);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(field.value).toBe("Bitte prüfen");
+  });
+
+  it("sends once while Ctrl+Enter is held, so a refusal is not read out over and over", async () => {
+    commands.add.mockReturnValue(null);
+    await showComposing(false);
+    const field = host.querySelector("textarea");
+    if (!field) throw new Error("Kein Feld für einen Kommentar.");
+    await type(field, "Bitte prüfen");
+    for (const repeat of [false, true, true])
+      await act(async () =>
+        field.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, repeat, bubbles: true }),
+        ),
+      );
+    expect(commands.add).toHaveBeenCalledOnce();
+  });
+
+  it("gives no advice to add a comment on an empty sheet that one may only look at", async () => {
+    await showToRead("cell", []);
+    expect(host.querySelector("aside > p")?.textContent).toMatch(
+      /^(Keine Kommentare auf diesem Blatt\.|No comments on this sheet\.)$/,
+    );
+  });
+
+  it("leads to the place of a comment in a text whose quote is blank", async () => {
+    const author = { authorId: "a", author: "Anna", time: 1 };
+    const comment = {
+      ...author,
+      id: "k7",
+      guid: "",
+      text: "Hier",
+      quote: "  ",
+      resolved: false,
+      replies: [],
+    };
+    await showToRead("selection", [comment]);
+    const button = host.querySelector<HTMLButtonElement>("article button");
+    expect(button?.textContent).toMatch(/^(Zur Stelle springen|Show in document)$/);
+    button?.click();
+    expect(commands.select).toHaveBeenCalledWith("k7");
+  });
+
+  it("still leads to the place after the engine failed, but takes no change", async () => {
+    const author = { authorId: "a", author: "Anna", time: 1 };
+    const comment = {
+      ...author,
+      id: "k7",
+      guid: "",
+      text: "Hier",
+      quote: null,
+      resolved: false,
+      replies: [],
+    };
+    await act(async () =>
+      root.render(
+        <CommentsPanel
+          comments={[comment]}
+          active={[]}
+          commands={commands}
+          readOnly={false}
+          locked
+          composing={false}
+          request={0}
+          target="slide"
+          onComposed={() => {}}
+          onClose={() => {}}
+        />,
+      ),
+    );
+    const [place, ...others] = host.querySelectorAll<HTMLButtonElement>("article button");
+    commands.select.mockClear();
+    place?.click();
+    expect(commands.select).toHaveBeenCalledWith("k7");
+    expect(others.map((button) => button.disabled)).toEqual([true, true, true]);
+    expect(host.querySelector("textarea")?.readOnly).toBe(true);
   });
 });

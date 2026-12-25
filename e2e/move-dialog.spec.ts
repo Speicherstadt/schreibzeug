@@ -1,5 +1,14 @@
 import { expect, type Page, type Route, type TestInfo, test } from "@playwright/test";
-import { createFolder, openOwnFolder, row, rowAction, rowMenuButton, upload } from "./app";
+import {
+  createFolder,
+  credentialsFor,
+  openOwnFolder,
+  row,
+  rowAction,
+  rowMenuButton,
+  signUp,
+  upload,
+} from "./app";
 
 /**
  * Der Dialog „Verschieben“ (#387, files/move-dialog.tsx): Er nennt immer den Ordner, in den es ginge, sagt, wenn
@@ -7,6 +16,8 @@ import { createFolder, openOwnFolder, row, rowAction, rowMenuButton, upload } fr
  */
 
 const UNREACHABLE = "Der Server ist nicht erreichbar.";
+/** Ob es doch geklappt hat, weiß niemand, wenn nur die Antwort verloren ging (api/lost.ts). */
+const NO_ANSWER = "Keine Antwort vom Server:";
 const LISTINGS = /\/api\/nodes\?parent=/;
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
@@ -129,7 +140,7 @@ test("a move that fails says so, until another folder is chosen", async ({ page 
   await here(page).click();
   const alert = page.getByRole("dialog").getByRole("alert");
   await expect(alert).toBeVisible();
-  await expect.soft(alert).toHaveText(`Nicht verschoben: ${UNREACHABLE}`);
+  await expect.soft(alert).toHaveText(`${NO_ANSWER} „hello.docx“ ist vielleicht schon verschoben.`);
   await press(page, "Ordner Belege öffnen");
   await expect(target(page)).toHaveText("Belege");
   await expect(alert).toHaveCount(0);
@@ -399,10 +410,169 @@ for (const action of ["Verschieben", "Umbenennen"])
       const verb = action === "Verschieben" ? "verschoben" : "umbenannt";
       if (outcome === "fails")
         await expect(page.getByRole("alert")).toHaveText(
-          new RegExp(`^„hello.docx“ nicht ${verb}: ${UNREACHABLE}`),
+          new RegExp(`^${NO_ANSWER} „hello.docx“ ist vielleicht schon ${verb}\\.`),
         );
       else await expect(page.getByRole("alert")).toHaveCount(0);
     });
+
+/** Was im Ordner etwas Neues anlegt: der Weg zum Dialog, das Feld für den Namen, der Knopf und die Adresse. */
+const CREATING = [
+  {
+    what: "a new folder",
+    open: (page: Page) => press(page, "Neuer Ordner"),
+    field: "Name des Ordners",
+    confirm: "Anlegen",
+    url: "**/api/folders",
+  },
+  {
+    what: "a new note",
+    open: async (page: Page) => {
+      await press(page, "Neu");
+      await page.getByRole("menuitem", { name: "Notiz (Markdown)" }).click();
+    },
+    field: "Name der Notiz",
+    confirm: "Anlegen und öffnen",
+    url: "**/api/files/blank",
+  },
+  {
+    what: "a file from a template",
+    open: async (page: Page) => {
+      await press(page, "Neu");
+      await page.getByRole("menuitem", { name: "Aus Vorlage …" }).click();
+      await page.getByRole("dialog").getByRole("radio").first().check({ force: true });
+    },
+    field: "Name der neuen Datei",
+    confirm: "Anlegen und öffnen",
+    url: "**/api/files",
+  },
+];
+for (const { what, open, field, confirm, url } of CREATING)
+  for (const outcome of ["fails", "works"] as const)
+    test(`${what} that ${outcome} after “Abbrechen” is not silent and opens nothing`, async ({
+      page,
+    }, testInfo) => {
+      await openOwnFolder(page, testInfo);
+      const folder = page.url();
+      const held: Route[] = [];
+      await page.route(url, (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        held.push(route);
+      });
+      const send = async () => {
+        await open(page);
+        await page.getByLabel(field).fill("Entwurf");
+        await press(page, confirm);
+      };
+      if (outcome === "works") {
+        // Eine ältere Meldung, die danach nicht mehr gilt.
+        await send();
+        await expect.poll(() => held.length).toBe(1);
+        await press(page, "Abbrechen");
+        await held.pop()?.abort("connectionrefused");
+        await expect(page.getByRole("alert")).toBeVisible();
+      }
+      await send();
+      await expect.poll(() => held.length).toBe(1);
+      await press(page, "Abbrechen");
+      // Ein anderer Dialog, den die späte Antwort nicht anfassen darf.
+      await press(page, "Neuer Ordner");
+      const other = page.getByLabel("Name des Ordners");
+      await other.fill("Ablage");
+      if (outcome === "works") {
+        await held[0]?.continue();
+        await expect(page.locator("tr[data-node]").filter({ hasText: "Entwurf" })).toHaveCount(1);
+        await page.waitForTimeout(700);
+        expect(page.url()).toBe(folder);
+        await expect(other).toHaveValue("Ablage");
+        await expect(page.getByRole("alert")).toHaveCount(0);
+        return;
+      }
+      await held[0]?.abort("connectionrefused");
+      const alert = page.locator("section").getByRole("alert");
+      await expect(alert).toHaveText(
+        new RegExp(`^${NO_ANSWER} „Entwurf[^“]*“ ist vielleicht schon angelegt\\.`),
+      );
+      await expect(other).toHaveValue("Ablage");
+      await expect(page.getByRole("dialog").getByRole("alert")).toHaveCount(0);
+      // Gelingt danach etwas, gilt die alte Meldung nicht mehr.
+      await page.unroute(url);
+      await press(page, "Anlegen");
+      await expect(row(page, "Ablage")).toBeVisible();
+      await expect(alert).toHaveCount(0);
+      // Und der eigene Dialog beginnt von vorn.
+      await open(page);
+      await expect(page.getByRole("dialog").getByRole("alert")).toHaveCount(0);
+      await expect(page.getByLabel(field)).toBeEnabled();
+    });
+
+test("a file from an own template does not take away a failure that came while the template was loading", async ({
+  page,
+}, testInfo) => {
+  await signUp(page, credentialsFor(testInfo));
+  await page.goto("/");
+  await createFolder(page, "Vorlagen");
+  await page.getByRole("link", { name: "Vorlagen", exact: true }).click();
+  await upload(page, "test-files/hello.docx", "hello.docx");
+  await page.getByRole("navigation", { name: "Pfad" }).getByRole("link", { name: "Meine Dateien" }).click();
+  const folders: Route[] = [];
+  await page.route("**/api/folders", (route) => {
+    folders.push(route);
+  });
+  const contents: Route[] = [];
+  await page.route("**/api/files/*/content*", (route) => {
+    contents.push(route);
+  });
+  await press(page, "Neuer Ordner");
+  await page.getByLabel("Name des Ordners").fill("Belege");
+  await press(page, "Anlegen");
+  await expect.poll(() => folders.length).toBe(1);
+  await press(page, "Abbrechen");
+  await press(page, "Neu");
+  await page.getByRole("menuitem", { name: "Aus Vorlage …" }).click();
+  await page.getByRole("radio", { name: /^hello/ }).check({ force: true });
+  await page.getByLabel("Name der neuen Datei").fill("Entwurf");
+  await press(page, "Anlegen und öffnen");
+  await expect.poll(() => contents.length).toBe(1);
+  await press(page, "Abbrechen");
+  // Erst jetzt scheitert der Ordner: nach dem Absenden der Vorlage, aber bevor deren Datei hinausgeht.
+  await folders[0]?.abort("connectionrefused");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("„Belege“ ist vielleicht schon angelegt.");
+  await contents[0]?.continue();
+  await expect(row(page, "Entwurf.docx")).toBeVisible();
+  // Weg wäre sie mit der Antwort, also vor der neuen Zeile.
+  await expect(alert).toContainText("„Belege“ ist vielleicht schon angelegt.", { timeout: 2_000 });
+});
+
+for (const how of ["could not even be loaded", "loaded, but whose copy found no network"])
+  test(`a file from an own template that ${how} is not called perhaps created`, async ({
+    page,
+  }, testInfo) => {
+    await signUp(page, credentialsFor(testInfo));
+    await page.goto("/");
+    await createFolder(page, "Vorlagen");
+    await page.getByRole("link", { name: "Vorlagen", exact: true }).click();
+    await upload(page, "test-files/hello.docx", "hello.docx");
+    await page.getByRole("navigation", { name: "Pfad" }).getByRole("link", { name: "Meine Dateien" }).click();
+    const contents: Route[] = [];
+    await page.route("**/api/files/*/content*", (route) => {
+      contents.push(route);
+    });
+    await press(page, "Neu");
+    await page.getByRole("menuitem", { name: "Aus Vorlage …" }).click();
+    await page.getByRole("radio", { name: /^hello/ }).check({ force: true });
+    await page.getByLabel("Name der neuen Datei").fill("Entwurf");
+    await press(page, "Anlegen und öffnen");
+    await expect.poll(() => contents.length).toBe(1);
+    await press(page, "Abbrechen");
+    if (how === "could not even be loaded") await contents[0]?.abort("connectionreset");
+    else {
+      await page.route("**/api/files", (route) => route.abort("internetdisconnected"));
+      await page.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => false }));
+      await contents[0]?.continue();
+    }
+    await expect(page.getByRole("alert")).toContainText(`„Entwurf.docx“ nicht angelegt: ${UNREACHABLE}`);
+  });
 
 test("a new folder closes its dialog at once, even if the list cannot be loaded again", async ({
   page,
@@ -420,6 +590,17 @@ test("a new document opens at once, even if the list cannot be loaded again", as
   await press(page, "Neu");
   await page.getByRole("menuitem", { name: "Notiz (Markdown)" }).click();
   await page.getByLabel("Name der Notiz").fill("Merkzettel");
+  await page.route(LISTINGS, (route) => route.abort("connectionrefused"));
+  await press(page, "Anlegen und öffnen");
+  await expect(page).toHaveURL(/\/edit\//, { timeout: 4_000 });
+});
+
+test("a file from a template opens at once, even if the list cannot be loaded again", async ({
+  page,
+}, testInfo) => {
+  await openOwnFolder(page, testInfo);
+  await CREATING[2]?.open(page);
+  await page.getByLabel("Name der neuen Datei").fill("Entwurf");
   await page.route(LISTINGS, (route) => route.abort("connectionrefused"));
   await press(page, "Anlegen und öffnen");
   await expect(page).toHaveURL(/\/edit\//, { timeout: 4_000 });

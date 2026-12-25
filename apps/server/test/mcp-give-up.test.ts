@@ -58,7 +58,12 @@ const waitingTab = (fileId: string) => {
 const insert = (client: Client, id: string, timeout: number) =>
   client.callTool({ name: "insert_content", arguments: { id, markdown: "x" } }, { timeout });
 
-// Kürzer als die Frist des Servers im Test (harness.ts, 1 s), damit nicht sie den Auftrag zurücknimmt.
+/**
+ * Auf einem ausgelasteten Runner kommt die Absage später an. Kürzer als die Frist des Servers im Test
+ * (harness.ts, 1 s, davon 200 ms schon um), damit nicht sie den Auftrag zurücknimmt.
+ */
+const TAKEN_BACK = { timeout: 600, interval: 10 };
+
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("a client that gives up", () => {
@@ -67,8 +72,7 @@ describe("a client that gives up", () => {
     const file = await document(`Aufgegeben ${mode}`);
     const tab = waitingTab(file.id);
     await expect(insert(client, file.id, 200)).rejects.toThrow("timed out");
-    await pause(200);
-    expect(tab.got).toEqual(["job", "withdraw"]);
+    await expect.poll(() => tab.got, TAKEN_BACK).toEqual(["job", "withdraw"]);
     tab.close();
   });
 
@@ -79,6 +83,8 @@ describe("a client that gives up", () => {
     const tabs = files.map(({ id }) => waitingTab(id));
     const [giving, waiting] = [insert(first, files[0].id, 200), insert(second, files[1].id, 5_000)];
     await expect(giving).rejects.toThrow("timed out");
+    // Erst wenn der erste Auftrag zurück ist, zeigt sich, ob der zweite unberührt bleibt.
+    await expect.poll(() => tabs[0]?.got, TAKEN_BACK).toEqual(["job", "withdraw"]);
     await pause(100);
     const got = tabs.map((tab) => [...tab.got]);
     for (const tab of tabs) tab.close();
@@ -147,7 +153,7 @@ describe("a client that gives up", () => {
     await expect.poll(() => tab.got).toEqual(["job"]);
     const cancelled = { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 5 } };
     await post(JSON.stringify([cancelled]));
-    await expect.poll(() => tab.got, { timeout: 500 }).toEqual(["job", "withdraw"]);
+    await expect.poll(() => tab.got, TAKEN_BACK).toEqual(["job", "withdraw"]);
     tab.close();
     await reply;
   });

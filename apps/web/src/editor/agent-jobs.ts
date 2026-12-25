@@ -12,8 +12,29 @@ const NOT_ANSWERED =
   "Die Person hat dem Bearbeiten noch nicht zugestimmt; nichts geändert. Frag sie, bevor du es noch einmal versuchst.";
 // i18n-ignore: Antwort an den Assistenten
 const NO_TURN = "Der Auftrag kam nicht rechtzeitig an die Reihe; nichts geändert.";
+/**
+ * So lange darf ein Auftrag samt Speichern dauern, bis der Assistent etwas hört. Das SDK gibt 60 s nach
+ * seiner Anfrage auf; der Rest bleibt für die Rückfrage und das Warten auf andere Aufträge.
+ */
+const ANSWER_MS = 50_000;
+const STILL_RUNNING =
+  // i18n-ignore: Antwort an den Assistenten
+  "Der Auftrag ist noch nicht fertig und läuft weiter, sein Ergebnis ist offen. Ruf zuerst outline auf, das wartet auf ihn; die Werkzeuge read_… zeigen bis dahin den alten Stand. Wiederhole ihn nur, wenn die Änderung danach fehlt.";
+const PDF_STILL_RUNNING =
+  // i18n-ignore: Antwort an den Assistenten
+  "Das PDF ist noch nicht fertig, sein Ergebnis ist offen: Sieh im Ordner nach, bevor du den Auftrag wiederholst.";
+// i18n-ignore: Antwort an den Assistenten
+const NO_OUTLINE = "Der Editor ist noch beschäftigt. Versuch es gleich noch einmal.";
+
+const stillRunning = (type: AgentCommand["type"]): string => {
+  if (type === "outline") return NO_OUTLINE;
+  return type === "exportPdf" ? PDF_STILL_RUNNING : STILL_RUNNING;
+};
 
 const refused = (text: string): AgentOutcome => ({ ok: false, text });
+
+const refusedAfter = (ms: number, text: string): Promise<AgentOutcome> =>
+  new Promise((resolve) => setTimeout(() => resolve(refused(text)), ms));
 
 type AgentJobs = {
   url: string;
@@ -28,8 +49,15 @@ type AgentJobs = {
   execute: (command: AgentCommand) => Promise<AgentOutcome>;
 };
 
-/** Nimmt Aufträge über den WebSocket des Tabs an und beantwortet sie; gibt zurück, was das beendet. */
-export const takeJobs = ({ url, consent, decisions, answered, inTurn, execute }: AgentJobs): (() => void) => {
+/**
+ * Nimmt Aufträge über eine Verbindung an und beantwortet sie, bis sie abreißt oder `ended` sie beendet.
+ * `onClose` hört, mit welchem Code sie endete und ob sie je stand.
+ */
+const serve = (
+  { url, consent, decisions, answered, inTurn, execute }: AgentJobs,
+  ended: AbortSignal,
+  onClose: (code: number, wasOpen: boolean) => void,
+): void => {
   const socket = new WebSocket(url);
   /** Aufträge, die noch nicht begonnen haben, mit dem, was sie zurücknimmt. */
   const notBegun = new Map<string, AbortController>();
@@ -63,16 +91,65 @@ export const takeJobs = ({ url, consent, decisions, answered, inTurn, execute }:
       if (Date.now() >= deadline) withdraw(id);
       if (!notBegun.delete(id)) return;
       const mayRun = !needsConsent || (consent() === "allowed" && decisions() === decision);
-      reply(id, mayRun ? await execute(command) : refused(consent() === "declined" ? DECLINED : STOPPED));
+      if (!mayRun) {
+        reply(id, refused(consent() === "declined" ? DECLINED : STOPPED));
+        return;
+      }
+      // Zuerst der Auftrag, dann die Uhr: Rechnet sein Skript am Stück, steht hier alles still, und danach
+      // zählt sein Ergebnis, nicht die Zeit, die inzwischen vergangen ist.
+      const done = execute(command);
+      const overdue = refusedAfter(AGENT_JOB_TIMEOUT_MS, stillRunning(command.type));
+      // Ein großes PDF braucht auch ohne Fehler länger, da gilt nur die Frist des Servers.
+      const late =
+        command.type === "exportPdf" ? overdue : refusedAfter(ANSWER_MS, stillRunning(command.type));
+      reply(id, await Promise.race([done, late]));
+      // Der nächste beginnt erst, wenn dieser fertig ist: Die Engine kann einen Auftrag verwerfen, der
+      // währenddessen kommt. Antwortet sie nie, geht es nach der Frist weiter.
+      await Promise.race([done, overdue]);
     });
   };
   // Ohne Verbindung hört der Assistent, dass der Tab weg ist; was noch wartet, liefe ohne sein Wissen.
   const withdrawAll = () => {
     for (const id of [...notBegun.keys()]) withdraw(id);
   };
-  socket.onclose = withdrawAll;
-  return () => {
+  const end = () => {
     withdrawAll();
     socket.close();
   };
+  ended.addEventListener("abort", end);
+  const closed =
+    (wasOpen: boolean) =>
+    ({ code }: { code: number }) => {
+      withdrawAll();
+      ended.removeEventListener("abort", end);
+      onClose(code, wasOpen);
+    };
+  socket.onclose = closed(false);
+  socket.onopen = () => {
+    socket.onclose = closed(true);
+  };
+};
+
+/** Mit 44xx schickt der Server den Tab endgültig weg (apps/server/src/collab/limits.ts SOCKET_CLOSE). */
+const isFinal = (code: number) => code >= 4400 && code < 4500;
+
+/** Die Pause vor dem nächsten Versuch: 0,5 s, dann jedes Mal doppelt so lang, höchstens 30 s. */
+const pauseBefore = (attempt: number) => Math.min(500 * 2 ** attempt, 30_000);
+
+/**
+ * Nimmt Aufträge für das offene Dokument an und verbindet sich nach einer Unterbrechung neu, bis der
+ * Server den Tab wegschickt oder das Zurückgegebene es beendet.
+ */
+export const takeJobs = (jobs: AgentJobs): (() => void) => {
+  const ended = new AbortController();
+  const connect = (attempt: number) => {
+    if (ended.signal.aborted) return;
+    serve(jobs, ended.signal, (code, wasOpen) => {
+      if (ended.signal.aborted || isFinal(code)) return;
+      const failed = wasOpen ? 0 : attempt;
+      setTimeout(() => connect(failed + 1), pauseBefore(failed));
+    });
+  };
+  connect(0);
+  return () => ended.abort();
 };

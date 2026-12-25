@@ -1,9 +1,11 @@
-export { relateComments } from "./comment-parts";
+export { prepareComments } from "./comment-marks";
+export { repairComments } from "./comment-parts";
 export { blankDocx, type DocxExtras, docx, paragraphXml, type Run } from "./docx";
 export { blocksOf, type DocxBlock, type DocxContent, docxContent, headingStyles } from "./docx-text";
 export { type Filled, fillPlaceholders, placeholdersOf } from "./fill";
 export { type MarkdownParagraph, markdownDocx, markdownParagraphs } from "./markdown-docx";
 export { simplifyMergeFields, simplifyMergeFieldsIn } from "./merge-fields";
+export { repairOdtComments } from "./odt-comments";
 export { blankPptx, pptx, type Slide, type SlideLayout } from "./pptx";
 export { pptxSlides, type SlideText } from "./pptx-read";
 export { TEMPLATES, type Template, type TemplateFormat } from "./templates";

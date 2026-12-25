@@ -1,5 +1,6 @@
 import { createEngineColor } from "./colors";
 import { createTextCommands, type TextCommands } from "./commands";
+import { addAtPlace } from "./comment-place";
 import { type CommentAuthor, type CommentCommands, createCommentCommands } from "./comments";
 import {
   type CursorLabelListener,
@@ -18,6 +19,7 @@ import { textsOf } from "./engine-texts";
 import type { EngineWindow, WordEngineApi, WordEventArgs, WordWindow } from "./engine-types";
 import { stateEvents } from "./events";
 import { createHeaderFooterCommands, type HeaderFooterCommands } from "./header-footer";
+import { holdInput } from "./held-input";
 import { createLayoutCommands, type LayoutCommands, readLineSpacing, readSection } from "./layout";
 import { createLinkCommands, type HyperlinkProps, type LinkCommands, readLink } from "./links";
 import { readListKind } from "./lists";
@@ -130,18 +132,24 @@ const createWordComments = (
   api: WordEngineApi,
   getComments: () => Comment[],
   user: CommentAuthor,
-): CommentCommands =>
-  createCommentCommands(
+): CommentCommands => {
+  const document = () => api.WordControl.m_oLogicDocument;
+  const commands = createCommentCommands(
     api,
     getComments,
     user,
     () => new win.Asc.asc_CCommentDataWord(null),
     Date.now,
     () => {
-      const document = api.WordControl.m_oLogicDocument;
-      if (document.IsTextSelectionUse()) document.MoveCursorRight(false, false);
+      if (document().IsTextSelectionUse()) document().MoveCursorRight(false, false);
     },
   );
+  return {
+    ...commands,
+    // Auch dort, wo kein Text steht, behält er seine Stelle (comment-place.ts).
+    add: (text) => addAtPlace(document(), win.AscCommon.ParaComment, () => commands.add(text)),
+  };
+};
 
 /** The text editor (word/api.js) on top of the shared opening flow (document.ts). */
 const wordBinding: EditorBinding<
@@ -247,7 +255,7 @@ const wordBinding: EditorBinding<
       headerFooter: win.Asc.c_oAscContextMenuTypes.ChangeHdrFtr,
     });
     return {
-      view: createViewCommands(api),
+      view: createViewCommands(api, win),
       mobileView: createMobileViewCommands(api, () => ({
         width: win.innerWidth,
         pixelRatio: win.devicePixelRatio,
@@ -302,6 +310,7 @@ const wordBinding: EditorBinding<
     if (shared) {
       api.SetCollaborativeMarksShowType(win.Asc.c_oAscCollaborativeMarksShowType.None);
       keepCursorLabels(win.AscCommon);
+      holdInput(win, api);
     }
     smoothTouchScrolling(win, {
       loop: api.WordControl.paintMessageLoop,

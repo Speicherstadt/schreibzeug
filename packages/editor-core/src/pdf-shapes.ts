@@ -1,4 +1,5 @@
-import type { PdfAnnotationInfo, PdfWindow } from "./pdf-types";
+import type { PdfAnnotationInfo } from "./pdf-note-types";
+import type { PdfWindow } from "./pdf-types";
 
 /**
  * Gibt einem Vieleck oder Linienzug ohne Punkte einen an der Ecke seines Rahmens. `Vertices` ist Pflicht
