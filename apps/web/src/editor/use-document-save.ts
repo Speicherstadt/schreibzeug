@@ -131,6 +131,13 @@ export const useDocumentSave = <S extends CoreState>(
 
   const ready = !readOnly && state.status === "ready" && (ended ? !tried : connected);
   const delay = autosaveDelay(state.session, state.document.modified);
+  const open = delay !== null;
+
+  // Ist nichts mehr offen, weil jemand anderes gespeichert hat oder nach „Rückgängig“, gilt auch der Fehler nicht mehr.
+  useEffect(() => {
+    if (!open) setFailure(null);
+  }, [open]);
+
   const wait = delay === null ? null : ended ? 0 : failure ? AUTOSAVE_DELAY.fallback : delay;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: every new change starts the wait again
