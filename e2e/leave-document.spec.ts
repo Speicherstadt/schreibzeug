@@ -110,6 +110,8 @@ test("at 320 px a menu and saving work with the keyboard alone, and typing goes 
   await expect(page.getByRole("toolbar").first().locator("button:focus")).toHaveCount(1);
   await page.keyboard.press("F6");
   await expect(engineInput(page)).toBeFocused();
+  // F6 führt an den Cursor zurück, nicht nur ins Dokument.
+  await page.keyboard.type("Drei ");
 
   await page.keyboard.press("F6");
   const saveButton = page.getByRole("button", { name: "Speichern", exact: true });
@@ -119,7 +121,7 @@ test("at 320 px a menu and saving work with the keyboard alone, and typing goes 
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("editor-status")).toHaveAttribute("data-modified", "false");
   const xml = await storedXml(page, fileId);
-  expect(paragraphTexts(xml).join("|")).toContain("EinsZwei ");
+  expect(paragraphTexts(xml).join("|")).toContain("EinsZwei Drei ");
   expect(xml).toMatch(/<w:b\/>.*Zwei /s);
 });
 
