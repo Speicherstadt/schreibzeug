@@ -185,7 +185,7 @@ export const focusStaysInDialog = (page: Page) =>
 
 /**
  * Hält Anfragen zurück, wie auf einer langsamen Leitung, bis das Ergebnis aufgerufen wird. Das prüft auch, dass
- * eine wartete: Träfe das Muster nichts, wäre das Dokument womöglich schon vor dem Dialog fertig.
+ * eine wartete: Träfe das Muster nichts, wäre das Dokument womöglich schon zu früh fertig.
  */
 export const hold = async (page: Page, url: string) => {
   let arrive = () => {};

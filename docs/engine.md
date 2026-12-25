@@ -764,15 +764,14 @@ the browser does not tell the page that it closed.
 The engine also takes the focus on its own: at the end of loading (`common/text_input2.js`,
 `InitBrowserInputContext`) and whenever it wants keys again (`setInterfaceEnableKeyEvents`). A modal
 `<dialog>` makes the page behind it inert, but not the document in the frame, which would get what is typed
-unseen. So `leaveFocusToDialog` (`src/frame.ts`) makes `focus()` on the frame's elements do nothing while a modal
-dialog is open over it; once that closes, the focus goes back as after any dialog. If it closes while
-the document still loads, `useDocumentFocus` gives the document the focus once it is there, except on a touch
-screen: for a PDF the engine takes the focus only before the pages are there, when the dialog may still be open.
-While the document loads, `focus()` does nothing either when something in the page is in use: a field such as
-the file name (which would be saved half typed), a button reached with the keyboard, or an open menu, nor
-while the person is on Kontext's page around the frame. The
-app ends this with `loaded()` of the frame once the document is open, because from then on menus and the toolbar
-give the focus to the document on purpose.
+unseen. So `leaveFocusInUse` (`src/frame.ts`) makes `focus()` on the frame's elements do nothing while a modal
+dialog is open over it; once that closes, the focus goes back as after any dialog.
+
+While the document loads, `focus()` also does nothing when something else is in use: a field such as the file
+name (which would be saved half typed), an open menu, or Kontext's page around the frame. `loaded()` of the frame ends this once the document is open, because from then on menus and the
+toolbar give the focus to the document on purpose. If the dialog closes or the field is left while the document
+still loads, `useDocumentFocus` gives the document the focus once it is there, except on a touch screen: for a PDF
+the engine takes it only before the pages are there, when something may still have been in use.
 
 In Kontext's frame nothing gets the focus while the person is on Kontext's page. On a
 touch screen (`pointer: coarse`) the document only gets the focus after Escape, which takes a real keyboard; otherwise

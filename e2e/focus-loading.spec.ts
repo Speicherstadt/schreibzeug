@@ -186,16 +186,6 @@ test.describe("a document that finishes loading while the page is in use", () =>
     });
   }
 
-  test("leaves the focus to a button reached with the keyboard", async ({ page }, testInfo) => {
-    const finish = await openSlowly(page, testInfo, "hello.docx");
-    const help = page.getByRole("menubar").getByRole("menuitem", { name: "Hilfe", exact: true });
-    await page.keyboard.press("Tab");
-    await help.focus();
-    await finish();
-    await page.waitForTimeout(1_000);
-    await expect(help).toBeFocused();
-  });
-
   test("takes the focus from a button that was clicked", async ({ page }, testInfo) => {
     const finish = await openSlowly(page, testInfo, "hello.docx");
     const help = page.getByRole("menubar").getByRole("menuitem", { name: "Hilfe", exact: true });
@@ -205,6 +195,43 @@ test.describe("a document that finishes loading while the page is in use", () =>
     await finish();
     await expect(page.getByTestId("engine-frame")).toBeFocused();
   });
+
+  for (const name of ["hello.docx", "preise.xlsx", "vortrag.pptx", "formular.pdf"]) {
+    test(`leaves nothing on a button clicked open and closed with Escape (${name})`, async ({
+      page,
+    }, testInfo) => {
+      const finish = await openSlowly(page, testInfo, name);
+      await page.getByRole("menubar").getByRole("menuitem", { name: "Hilfe", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Teilen", exact: true }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await finish();
+      await expect(page.getByTestId("engine-frame")).toBeFocused();
+    });
+  }
+
+  for (const key of ["Enter", "Escape"]) {
+    test(`the PDF gets the focus when the file name is left with ${key} before the pages are there`, async ({
+      page,
+    }, testInfo) => {
+      const showPages = await hold(page, "**/sdkjs/pdf/src/engine/drawingfile.wasm*");
+      const finish = await openSlowly(page, testInfo, "formular.pdf");
+      await page.getByRole("textbox", { name: "Dateiname" }).fill("Antrag");
+      const finished = finish();
+      // In der Entwicklung hängt React den Editor zweimal ein; der erste Rahmen geht gleich wieder.
+      await expect(page.getByTestId("engine-frame")).toHaveCount(1);
+      await engineInput(page).waitFor({ state: "attached" });
+      await page.keyboard.press(key);
+      await showPages();
+      await finished;
+      await expect(page.getByTestId("engine-frame")).toBeFocused();
+      await page.keyboard.press("PageDown");
+      await page.keyboard.press("PageDown");
+      await expect(page.getByTestId("pdf-position")).toHaveText("Seite 2 von 2");
+    });
+  }
 
   test("goes back into the document from the toolbar once it is loaded", async ({ page }, testInfo) => {
     const finish = await openSlowly(page, testInfo, "hello.docx");

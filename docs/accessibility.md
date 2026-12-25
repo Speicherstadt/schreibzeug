@@ -55,7 +55,7 @@ limits that are described below.
   Exceptions, both with the ring: the file name in the editor has a border only on hover; a spreadsheet's name
   box and formula bar have only the lines of their bar, and the ring lies inside them.
 - **What is used while the document still loads** keeps the focus when that is done: a dialog, the file
-  name, an open menu, a button reached with the keyboard.
+  name, an open menu.
 - Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
 - The engine's input carries the file's name, so a screen reader says which document
   has focus.

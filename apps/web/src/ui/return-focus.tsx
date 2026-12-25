@@ -44,8 +44,9 @@ export const DocumentFocusProvider = ({ children }: { children: ReactNode }) => 
 
 /**
  * Der Editor meldet, wie sein Dokument den Fokus bekommt, solange er offen ist; `null`, solange es lädt.
- * Geht währenddessen ein Dialog zu, bekommt das Dokument ihn nach dem Laden: Beim PDF holt die Engine ihn sich
- * nur, bevor die Seiten da sind, also vielleicht noch hinter dem Dialog (editor-core frame.ts, leaveFocusToDialog).
+ * Geht währenddessen ein Dialog zu oder verlässt jemand ein Feld, bekommt das Dokument ihn nach dem Laden: Beim
+ * PDF holt die Engine ihn sich nur, bevor die Seiten da sind, also vielleicht, solange ihn dort noch jemand
+ * benutzte (editor-core frame.ts, leaveFocusInUse).
  */
 export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
   const current = useContext(DocumentFocus);
@@ -64,12 +65,16 @@ export const useDocumentFocus = (focusDocument: FocusDocument | null) => {
       isAwaited.current = false;
       return;
     }
-    const onClose = () => {
+    const onLeave = () => {
       isAwaited.current = true;
     };
     // `close` steigt nicht auf, kommt beim Abstieg aber hier vorbei.
-    document.addEventListener("close", onClose, true);
-    return () => document.removeEventListener("close", onClose, true);
+    document.addEventListener("close", onLeave, true);
+    document.addEventListener("focusout", onLeave);
+    return () => {
+      document.removeEventListener("close", onLeave, true);
+      document.removeEventListener("focusout", onLeave);
+    };
   }, [focusDocument]);
 };
 
@@ -83,7 +88,7 @@ const isHostPageFocused = () => window.parent !== window && !document.hasFocus()
 
 /**
  * Ob ein modaler Dialog offen ist. Der Frame der Engine nähme Fokus und Tasten mit `win.focus()` auch
- * dahinter an (`element.focus()` hält dort leaveFocusToDialog auf), und die Ordnerseite bekäme, was man auf
+ * dahinter an (`element.focus()` hält dort leaveFocusInUse auf), und die Ordnerseite bekäme, was man auf
  * den Dialog zieht (files/use-upload.ts).
  */
 export const isBehindDialog = () => document.querySelector("dialog:modal") !== null;

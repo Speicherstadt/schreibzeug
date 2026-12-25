@@ -108,11 +108,8 @@ export const keepFocusOnFrameFocus = (win: Pick<Window, "addEventListener"> & { 
   );
 
 const DIALOG = "dialog:modal";
-/**
- * Ein Feld, ein Knopf, den die Tastatur erreicht hat, oder ein offenes Menü, das der Fokus im Frame schlösse.
- * Was nur das Programm fokussiert (`tabindex="-1"`, die Leiste über einer älteren Version), benutzt niemand.
- */
-const IN_USE = `${DIALOG}, :focus-visible:not(iframe, [tabindex="-1"]), [role="menu"]`;
+/** Ein Feld oder ein offenes Menü, das der Fokus im Frame schlösse; ein Knopf hält ihn nicht fest. */
+const IN_USE = `${DIALOG}, :is(input, textarea, select, [contenteditable]):focus, [role="menu"]`;
 
 type Page = Pick<Document, "querySelector" | "hasFocus" | "defaultView">;
 
@@ -130,10 +127,10 @@ const isHostPageInUse = (page: Page): boolean =>
  * Solange das Dokument lädt, bleibt der Fokus auch dort, wo ihn sonst jemand benutzt: Der Dateiname würde mitten
  * im Wort gespeichert, der Rest landete im Dokument (#475).
  */
-export const leaveFocusToDialog = (
+export const leaveFocusInUse = (
   win: { HTMLElement: { prototype: HTMLElement } },
   page: Page,
-  isLoading: () => boolean = () => false,
+  isLoading: () => boolean,
 ): void => {
   const { prototype } = win.HTMLElement;
   const { focus } = prototype;
@@ -180,7 +177,7 @@ export const mountEngineFrame = (container: HTMLElement, options: FrameOptions):
         const loaded = () => {
           state.isLoading = false;
         };
-        leaveFocusToDialog(win, element.ownerDocument, () => state.isLoading);
+        leaveFocusInUse(win, element.ownerDocument, () => state.isLoading);
         resolve({ window: win, element, remove, loaded });
       } else {
         remove();

@@ -4,7 +4,7 @@ import {
   framePath,
   keepFocusOnClick,
   keepFocusOnFrameFocus,
-  leaveFocusToDialog,
+  leaveFocusInUse,
   mountEngineFrame,
 } from "../src/frame";
 import { createStore } from "../src/store";
@@ -153,7 +153,7 @@ describe("keepFocusOnFrameFocus", () => {
   });
 });
 
-describe("leaveFocusToDialog", () => {
+describe("leaveFocusInUse", () => {
   it("lässt den Fokus im Frame ruhen, solange über ihm ein modaler Dialog offen ist", () => {
     const win = new HappyWindow() as unknown as Window & typeof globalThis;
     const input = win.document.createElement("input");
@@ -162,7 +162,7 @@ describe("leaveFocusToDialog", () => {
     // happy-dom kennt `:modal` nicht.
     const querySelector = (selector: string) =>
       isOpen && selector === "dialog:modal" ? document.createElement("dialog") : null;
-    leaveFocusToDialog(win, { querySelector } as Document);
+    leaveFocusInUse(win, { querySelector } as Document, () => false);
     input.focus();
     expect(win.document.activeElement).not.toBe(input);
     isOpen = false;
@@ -189,9 +189,9 @@ describe("leaveFocusToDialog", () => {
       hasFocus: () => state.hasFocus,
       defaultView,
     } as unknown as Document;
-    leaveFocusToDialog(win, page, () => state.isLoading);
+    leaveFocusInUse(win, page, () => state.isLoading);
     expect(isFocused()).toBe(true);
-    for (const used of [":focus-visible", '[role="menu"]']) {
+    for (const used of ["input", '[role="menu"]']) {
       Object.assign(state, { used, isLoading: true });
       expect(isFocused(), used).toBe(false);
       state.isLoading = false;
@@ -209,7 +209,11 @@ describe("leaveFocusToDialog", () => {
   it("reicht die Optionen von focus() weiter", () => {
     const calls: unknown[] = [];
     const prototype = { focus: (options?: FocusOptions) => calls.push(options) } as unknown as HTMLElement;
-    leaveFocusToDialog({ HTMLElement: { prototype } }, { querySelector: () => null } as unknown as Document);
+    leaveFocusInUse(
+      { HTMLElement: { prototype } },
+      { querySelector: () => null } as unknown as Document,
+      () => false,
+    );
     prototype.focus({ preventScroll: true });
     expect(calls).toEqual([{ preventScroll: true }]);
   });

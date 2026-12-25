@@ -125,6 +125,15 @@ describe("useReturnFocus", () => {
     expect(focusDocument).toHaveBeenCalledTimes(1);
   });
 
+  it("goes into the document once it is loaded, when a field was left before that", async () => {
+    const focusDocument = vi.fn();
+    await show(false, null);
+    opener.focus();
+    opener.blur();
+    await show(false, focusDocument);
+    expect(focusDocument).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves a loaded document alone without a dialog, with the focus elsewhere and on a touch screen", async () => {
     const focusDocument = vi.fn();
     await show(false, null);
