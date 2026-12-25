@@ -30,8 +30,10 @@ const threadsOf = (infos: PdfAnnotationInfo[], isReview: (info: PdfAnnotationInf
       const [info, top] = open.pop() as (typeof open)[number];
       if (topOf.has(info)) continue;
       topOf.set(info, top);
-      for (const answer of (answers.get(info.AP.i) ?? []).toReversed())
-        open.push([answer, isReview(top) ? answer : top]);
+      // Dieselbe Anmerkung darf mehrfach in der Seite stehen; ihre Antworten zählen nur einmal.
+      const next = answers.get(info.AP.i) ?? [];
+      answers.set(info.AP.i, []);
+      for (const answer of next.toReversed()) open.push([answer, isReview(top) ? answer : top]);
     }
   };
   for (const info of infos) if (info.RefTo == null || !answers.has(info.RefTo)) follow(info);
@@ -49,7 +51,9 @@ const findAnswered = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   const add = pdf.private_AddAnnotsByInfo;
   const { Text } = AscPDF.ANNOTATIONS_TYPES;
   const { Review } = AscPDF.TEXT_ANNOT_STATE_MODEL;
-  const isReview = (info: PdfAnnotationInfo) => info.type === Text && info.StateModel === Review;
+  // Ohne Bezug ist es eine gewöhnliche Notiz, die ihren Status selbst trägt.
+  const isReview = (info: PdfAnnotationInfo) =>
+    info.type === Text && info.StateModel === Review && info.RefTo != null;
   pdf.private_AddAnnotsByInfo = function (infos, firstPage) {
     const topOf = threadsOf(infos, isReview);
     const isReply = (info: PdfAnnotationInfo) =>
@@ -68,13 +72,15 @@ const findAnswered = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
  * Eine beantwortete Anmerkung ohne Text gilt als eine mit leerem Text, sonst scheitert die Engine an ihr
  * (pdf/src/annotations/base.js AddReply), und die Antwort stünde nirgends. Bei Textfeld und beschrifteter
  * Linie ist der Text keiner, sie brauchen das nicht. Auch eine Antwort ohne Text bekommt einen leeren:
- * Sonst fehlte sie in den Kommentardaten, und die nächste Änderung am Gespräch löschte sie.
+ * Sonst fehlte sie in den Kommentardaten, und die nächste Änderung am Gespräch löschte sie. Ein Häkchen
+ * („Marked“) ohne Text ist keine Antwort und bleibt ohne.
  */
 const allowMissingText = ({ AscPDF }: Pick<PdfWindow, "AscPDF">): void => {
   const readReply = AscPDF.ReadAnnotReplyJSON;
   AscPDF.ReadAnnotReplyJSON = (answered, reply) => {
     if (answered.IsUseContentAsComment() && answered.GetContents() == null) answered.SetContents("");
-    readReply(answered, { ...reply, Contents: reply.Contents ?? "" });
+    const isMark = reply.StateModel === AscPDF.TEXT_ANNOT_STATE_MODEL.Marked;
+    readReply(answered, isMark ? reply : { ...reply, Contents: reply.Contents ?? "" });
   };
 };
 

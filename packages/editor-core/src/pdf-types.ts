@@ -105,6 +105,8 @@ export interface PdfViewer {
   /** The part of the page in view, as fractions of its width and height. */
   getViewingRect(page: number): { x: number; y: number; r: number; b: number };
   file: PdfFile;
+  /** Ob gerade Anmerkungen eingelesen werden; solange meldet die Engine keine neuen Kommentare. */
+  IsOpenAnnotsInProgress: boolean;
 }
 
 /** pdf/src/file.js `CFile`: the file as drawingfile.wasm reads it. */
@@ -278,7 +280,7 @@ export interface PdfWindow extends EngineWindow {
     /** pdf/src/annotations/base.js: ein Datum der Datei („D:2026…“); null, wenn es nicht zu lesen ist. */
     ParsePDFDate(date: string | undefined): { getTime(): number | undefined } | null;
     /** pdf/src/annotations/text.js: der Prüfstatus einer Notiz, in der Datei selbst eine Antwort. */
-    TEXT_ANNOT_STATE_MODEL: { Review: number };
+    TEXT_ANNOT_STATE_MODEL: { Marked: number; Review: number };
     /** pdf/src/annotations/text.js: Notiz und Antwort. */
     CAnnotationText: { prototype: PdfNote };
     CPDFDoc: {
@@ -288,7 +290,7 @@ export interface PdfWindow extends EngineWindow {
       };
     };
     /** pdf/src/document.js: hängt eine Antwort aus der Datei an ihre Anmerkung. */
-    ReadAnnotReplyJSON(answered: PdfAnswered, reply: { Contents?: string }): void;
+    ReadAnnotReplyJSON(answered: PdfAnswered, reply: { Contents?: string; StateModel?: number }): void;
     /** pdf/src/forms/formActions.js: present once sdk-all.js has loaded (document-scripts.ts). */
     CActionRunScript?: { prototype: PdfScriptAction };
   };
