@@ -203,6 +203,11 @@ describe("the e-invoice form", () => {
       draftProblems(draftFromForm({ ...form, taxMode })).map(({ text }) => text);
     expect(textsFor("regular").join()).toContain("Nettopreis");
     expect(textsFor("small-business").join()).not.toContain("Nettopreis");
+    // Ein Widerspruch in der Zeile bleibt auch ohne Umsatzsteuer einer.
+    const conflict = { reason: "conflict" as const, quantity: 2_000_000, unitPrice: 5_000_000, total: 900 };
+    const lines = form.lines.map((entry) => ({ ...entry, openPrice: conflict }));
+    const texts = draftProblems(draftFromForm({ ...form, lines, taxMode: "small-business" }));
+    expect(texts.map(({ text }) => text).join()).toContain("als Gesamtbetrag");
   });
 
   it("shows no amount for a line without a quantity or a price", () => {

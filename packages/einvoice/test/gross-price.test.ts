@@ -84,6 +84,7 @@ describe("a price with VAT in the document", () => {
     "Preise für Verbraucher verstehen sich inkl. MwSt., für Unternehmer zzgl. MwSt.",
     "Der Preis inkl. MwSt. beträgt 141,61 €",
     "Im Preis ist die MwSt. nicht enthalten.",
+    "Die Preise enthalten keine MwSt.",
     "Preise inkl. Verpackung zzgl. Versand und MwSt.",
     "Alle Beträge in Euro, zzgl. MwSt.",
   ])("is not what %j means", (text) => {
