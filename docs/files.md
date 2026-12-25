@@ -138,7 +138,8 @@ order in the browser (`schreibzeug.sort.folder`, `.recent`, `.shared`, `.trash`,
 - *Shared with me* keeps the server's order (the newest share first) and the search too (files
   before folders, the newest first); no column is marked.
 
-On a phone, where the date and the size have no column, a menu next to the heads chooses the column
+Where the list is narrow, as on a phone or on an upright tablet beside the navigation, the size and then the
+date have no column, so that the name keeps its room. A menu next to the heads then chooses the column
 and the direction; its button shows the order (“Size ↓”).
 
 At the end of a row, *Share* is a button of its own for the owner on a server; everything else is in the menu
