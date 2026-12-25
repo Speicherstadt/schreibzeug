@@ -2,6 +2,7 @@ import { type CoreState, initialCoreState, type OpenedDocument } from "@schreibz
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { m } from "../paraglide/messages";
 import { useDocumentSave } from "./use-document-save";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -60,6 +61,9 @@ describe("useDocumentSave nach einer Unterbrechung", () => {
       await saving.save();
     });
     await show(true);
+    expect(saving.failure).toBe("Nicht gespeichert: voll");
+    // Tippen speichert noch nichts: Der Fehler gilt, bis es wieder klappt.
+    await act(async () => root.render(<Probe connected modified />));
     expect(saving.failure).toBe("Nicht gespeichert: voll");
   });
 
@@ -142,6 +146,34 @@ describe("useDocumentSave, wenn die Engine endgültig getrennt ist", () => {
       }
     },
   );
+
+  it("rät nur einmal, was zu tun ist: Ist die Sitzung vorbei, kommt die Kopie vor dem Neuladen", async () => {
+    engine.ended = true;
+    try {
+      store.mockRejectedValue(new Error(m.errors_session_gone()));
+      await show(true, false);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(saving.failure).toBe(
+        "Nicht gespeichert. Lade eine Kopie herunter, dann die Seite neu. Grund: Die gemeinsame Sitzung ist vorbei.",
+      );
+    } finally {
+      engine.ended = false;
+    }
+  });
+
+  it("meldet nichts als ungespeichert, wenn nach dem Aufgeben nichts offen ist und jemand Strg+S drückt", async () => {
+    engine.ended = true;
+    try {
+      store.mockRejectedValue(new TypeError("Failed to fetch"));
+      await act(async () => root.render(<Probe connected={false} ended />));
+      await act(async () => {
+        await saving.save();
+      });
+      expect(saving.failure).toBeNull();
+    } finally {
+      engine.ended = false;
+    }
+  });
 
   it("versucht es nach einer Ablehnung nicht wieder und nennt sie weiter", async () => {
     store.mockRejectedValue(new Error("Die gemeinsame Sitzung ist vorbei."));
