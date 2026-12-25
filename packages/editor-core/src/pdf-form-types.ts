@@ -6,8 +6,12 @@
 /** Eine Änderung im Verlauf (common/HistoryCommon.js `CChangesBase`); `Redo` setzt sie noch einmal. */
 export interface PdfChange {
   /** Was sie ändert, etwa ein Formularfeld (pdf/src/forms/base/base.js). */
-  Class?: { IsForm?(): boolean } | null;
+  Class?: { IsForm?(): boolean; GetAllWidgets?(): Array<Partial<PdfCheckBox>> } | null;
+  /** historyitem_… (common/HistoryCommon.js) */
+  Type: number;
   Redo(): void;
+  /** Setzt den alten oder neuen Wert beim Einspielen, Rückgängigmachen und Wiederholen. */
+  private_SetValue(value: unknown): void;
 }
 
 /** Ein Kästchen oder eine Option einer Auswahl. */
@@ -19,6 +23,16 @@ export interface PdfCheckBox {
   private_SetValue(value: unknown): void;
   /** Gleicht die anderen derselben Auswahl an dieses an, wie nach einem Klick darauf. */
   Commit2(): void;
+}
+
+/** Ein Textfeld (pdf/src/forms/text.js). */
+export interface PdfTextField {
+  /** Was im Feld steht, auch noch nicht übernommen. */
+  GetValue(): string;
+  /** Der übernommene Wert, der in die Datei kommt (pdf/src/forms/base/base.js). */
+  GetParentValue(): string | undefined;
+  SetNeedCommit(isNeeded: boolean): void;
+  Commit(): void;
 }
 
 /** Das Formularfeld, in das geklickt wurde. */

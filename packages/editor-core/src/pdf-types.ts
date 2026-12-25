@@ -16,6 +16,7 @@ import type {
   PdfCollaborativeEditing,
   PdfHistory,
   PdfOpenForm,
+  PdfTextField,
 } from "./pdf-form-types";
 import type { PdfAnnotationInfo, PdfAnswer, PdfAnswered, PdfAnsweredKind } from "./pdf-note-types";
 import type { FittingZoom, ResizeApi } from "./pdf-zoom";
@@ -325,6 +326,11 @@ export interface PdfWindow extends EngineWindow {
     historydescription_Document_PasteHotKey: number;
     /** Eine Änderung, die einen Wert durch einen anderen ersetzt. */
     CChangesBaseProperty: abstract new () => PdfChange;
+    /** Die Klasse je Art einer Änderung (historyitem_…). */
+    changesFactory: Record<number, { prototype: PdfChange } | undefined>;
+    /** Der übernommene Wert eines Felds und die übernommene Auswahl eines Kombifelds oder einer Liste. */
+    historyitem_Pdf_Form_Parent_Value: number;
+    historyitem_Pdf_List_Form_Parent_Cur_Idxs: number;
   };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: { FontPickerByCharacter: { getFontsByString(text: string): void } };
@@ -340,6 +346,7 @@ export interface PdfWindow extends EngineWindow {
     FIELD_TYPES: { text: number; combobox: number };
     /** pdf/src/forms/base/basecheckbox.js: Kästchen und Optionsfeld, je eines auf der Seite. */
     CBaseCheckBoxField: { prototype: PdfCheckBox };
+    CTextField: { prototype: PdfTextField };
     FREE_TEXT_INTENT_TYPE: { freeText: number };
     /** pdf/src/annotations/base.js: ein Datum der Datei („D:2026…“); null, wenn es nicht zu lesen ist. */
     ParsePDFDate(date: string | undefined): { getTime(): number | undefined } | null;

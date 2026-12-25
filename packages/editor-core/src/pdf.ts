@@ -14,7 +14,7 @@ import { mobileConfig } from "./paint-loop";
 import { type PdfColor, rgbOf } from "./pdf-color";
 import { pdfCommentApi, pdfCommentEvents } from "./pdf-comments";
 import { guardCopy } from "./pdf-copy";
-import { fillFormsWithoutWaiting, keepOneOptionChecked, keepRelayOrder } from "./pdf-form-together";
+import { fillFormsWithoutWaiting, keepFormValuesEqual, keepRelayOrder } from "./pdf-form-together";
 import { commentsOfDocument, recordOnlyOwnSteps, undoBehindField } from "./pdf-history";
 import { finishWordOnTouch, openKeyboardInFields, takeInputOutOfCanvas } from "./pdf-keyboard";
 import {
@@ -299,7 +299,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       silencePdfScripts(win);
       readForeignReplies(win);
       reportOpenNotes(win);
-      keepOneOptionChecked(win);
+      keepFormValuesEqual(win);
       reportResolvedAnswers(win);
       keepAnswerPlaces(win);
       saveReopenedNotes(win);

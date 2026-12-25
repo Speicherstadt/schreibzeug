@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { fillFormsWithoutWaiting, keepOneOptionChecked, keepRelayOrder } from "../src/pdf-form-together";
+import {
+  commitOnlyChanges,
+  fillFormsWithoutWaiting,
+  keepOneOptionChecked,
+  keepRelayOrder,
+  uncheckEmptyChoice,
+} from "../src/pdf-form-together";
 
 describe("fillFormsWithoutWaiting", () => {
   const [PROPS, DELETE, COMMENT] = [1, 2, 3];
@@ -253,5 +259,67 @@ describe("keepOneOptionChecked", () => {
     for (const box of group) box.private_SetValue("Yes");
     expect(group.every((box) => box.checked)).toBe(true);
     expect(seen.compared).toBeLessThanOrEqual(group.length);
+  });
+});
+
+describe("uncheckEmptyChoice", () => {
+  it("unchecks every option when the choice becomes empty, and only then", () => {
+    const COMMITTED = 1;
+    class Choice {
+      readonly Class: object;
+      constructor(field: object) {
+        this.Class = field;
+      }
+      private_SetValue(_value: unknown) {}
+    }
+    uncheckEmptyChoice({
+      AscDFH: { historyitem_Pdf_Form_Parent_Value: COMMITTED, changesFactory: { [COMMITTED]: Choice } },
+    } as never);
+    const option = {
+      checked: true,
+      SetChecked(isChecked: boolean) {
+        this.checked = isChecked;
+      },
+    };
+    // Auch ein Textfeld kann „Off“ enthalten; es hat kein Kreuz.
+    const change = new Choice({ GetAllWidgets: () => [option, {}] });
+    change.private_SetValue("nein");
+    expect(option.checked).toBe(true);
+    change.private_SetValue("Off");
+    expect(option.checked).toBe(false);
+  });
+});
+
+describe("commitOnlyChanges", () => {
+  it("commits a text field only if its value has changed", () => {
+    class Field {
+      shown = "Kiel";
+      commits = 0;
+      needsCommit = true;
+      GetValue() {
+        return this.shown;
+      }
+      committed: string | undefined = "Kiel";
+      GetParentValue() {
+        return this.committed;
+      }
+      SetNeedCommit(isNeeded: boolean) {
+        this.needsCommit = isNeeded;
+      }
+      Commit() {
+        this.commits += 1;
+      }
+    }
+    commitOnlyChanges({ AscPDF: { CTextField: Field } } as never);
+    const field = new Field();
+    field.Commit();
+    expect([field.commits, field.needsCommit]).toEqual([0, false]);
+    field.shown = "Lübeck";
+    field.Commit();
+    expect(field.commits).toBe(1);
+    // Ein Feld, das noch nie ausgefüllt war, hat keinen Wert, und getippt und wieder gelöscht ist darin nichts.
+    Object.assign(field, { shown: "", committed: undefined });
+    field.Commit();
+    expect(field.commits).toBe(1);
   });
 });
