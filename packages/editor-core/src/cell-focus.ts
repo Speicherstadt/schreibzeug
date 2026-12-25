@@ -95,16 +95,15 @@ export const lockFormulaBarWhileViewing = (win: CellWindow, api: CellEngineApi):
  * Eine Bearbeitung beginnt nur mit dem Ereignis `focus` (cell/view/WorkbookView.js). Steht der Fokus schon in der
  * Leiste, wenn sie wieder frei wird, ginge die nächste Eingabe verloren. Die Bearbeitung beginnt deshalb mit ihr und
  * nicht schon beim Freigeben: Von selbst sperrte sie die Zelle für andere und rückte das Blatt zu ihr. Lässt die
- * Engine sie nicht zu (geschützte Zelle), bleibt auch kein Text im Feld stehen.
+ * Engine sie nicht zu (geschützte Zelle), bleibt auch kein Text im Feld stehen. Enter beendet sonst eine Bearbeitung;
+ * ohne offene käme ein Zeilenumbruch in die Zelle.
  */
 const beginEntryOnInput = (bar: HTMLTextAreaElement, api: CellEngineApi, isEditing: () => boolean): void => {
   bar.addEventListener("beforeinput", (event) => {
     if (isEditing() || !api.canEdit()) return;
-    const { selectionStart, selectionEnd } = bar;
-    bar.dispatchEvent(new Event("focus"));
-    if (!isEditing()) return event.preventDefault();
-    // Die Engine setzt beim Öffnen nur die Schreibmarke (cell/view/CellEditorView.js `open`).
-    bar.setSelectionRange(selectionStart, selectionEnd);
+    const isEnter = event.inputType === "insertLineBreak" || event.inputType === "insertParagraph";
+    if (!isEnter) bar.dispatchEvent(new Event("focus"));
+    if (!isEditing()) event.preventDefault();
   });
 };
 
