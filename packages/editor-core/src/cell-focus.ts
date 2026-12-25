@@ -67,29 +67,60 @@ export const returnFocusToSheet = (win: CellWindow, api: CellEngineApi, phone: b
  * getippte Text bliebe im Feld stehen (#483). `canEdit` (common/apiBase.js) hängt an zweierlei: am Ansichtsmodus
  * (`asc_setViewMode`, auch nach einem Fehler und nach der endgültigen Trennung) und an den Einschränkungen
  * (`asc_onChangeRestrictions`, während die Verbindung unterbrochen ist).
- * Eine offene Eingabe schreibt während einer Unterbrechung weiter, sonst fehlte ihr Text; gesperrt wird nach ihrem
- * Ende. Im Ansichtsmodus verwirft die Engine sie (cell/view/CellEditorView.js `close`), also ist das Feld gleich
- * gesperrt. Das gilt auch für die Eingabe, die `follow` beginnt, wenn die Verbindung endgültig endet: Dabei hebt die
- * Engine erst die Einschränkung auf und stellt gleich danach auf Ansehen um (common/apiBase.js `onDisconnect`).
+ * Eine offene Eingabe schreibt während einer Unterbrechung weiter; gesperrt wird nach ihrem Ende. Im Ansichtsmodus
+ * verwirft die Engine sie (cell/view/CellEditorView.js `close`), also ist das Feld gleich gesperrt.
  */
 export const lockFormulaBarWhileViewing = (win: CellWindow, api: CellEngineApi): void => {
   const bar = win.document.getElementById(FORMULA_INPUT_ID) as HTMLTextAreaElement | null;
   if (!bar) return;
   const isEditing = () => Boolean((api.wb as CellEngineApi["wb"] | null)?.cellEditor?.isOpened);
   const follow = () => {
-    const isFreed = bar.readOnly && api.canEdit();
     bar.readOnly = !api.canEdit() && (api.getViewMode() || !isEditing());
-    // Eine Bearbeitung beginnt nur mit dem Ereignis `focus`; stand er schon hier, ginge die nächste Eingabe verloren.
-    if (isFreed && win.document.activeElement === bar) {
-      bar.blur();
-      bar.focus();
-    }
   };
   const setViewMode = api.asc_setViewMode;
   api.asc_setViewMode = (isViewMode) => {
     setViewMode.call(api, isViewMode);
     follow();
   };
-  api.asc_registerCallback("asc_onChangeRestrictions", follow);
+  const handOver = unreadInput(bar, api, isEditing);
+  api.asc_registerCallback("asc_onChangeRestrictions", () => {
+    follow();
+    handOver();
+  });
   api.asc_registerCallback("asc_onEditCell", follow);
+  beginEntryOnInput(bar, api, isEditing);
+};
+
+/**
+ * Eine Bearbeitung beginnt nur mit dem Ereignis `focus` (cell/view/WorkbookView.js). Steht der Fokus schon in der
+ * Leiste, wenn sie wieder frei wird, ginge die nächste Eingabe verloren. Die Bearbeitung beginnt deshalb mit ihr und
+ * nicht schon beim Freigeben: Von selbst sperrte sie die Zelle für andere und rückte das Blatt zu ihr. Lässt die
+ * Engine sie nicht zu (geschützte Zelle), bleibt auch kein Text im Feld stehen.
+ */
+const beginEntryOnInput = (bar: HTMLTextAreaElement, api: CellEngineApi, isEditing: () => boolean): void => {
+  bar.addEventListener("beforeinput", (event) => {
+    if (isEditing() || !api.canEdit()) return;
+    const { selectionStart, selectionEnd } = bar;
+    bar.dispatchEvent(new Event("focus"));
+    if (!isEditing()) return event.preventDefault();
+    // Die Engine setzt beim Öffnen nur die Schreibmarke (cell/view/CellEditorView.js `open`).
+    bar.setSelectionRange(selectionStart, selectionEnd);
+  });
+};
+
+/**
+ * Während einer Unterbrechung liest die Engine eine offene Eingabe nicht (cell/view/CellEditorView.js
+ * `_onInputTextArea` mit `canEdit`). Danach bekommt sie das Ereignis noch einmal, sonst fehlte der Text, wenn nur noch
+ * Enter kommt. Ohne neuen Text nicht: Sie ersetzt dabei den ganzen Inhalt.
+ */
+const unreadInput = (bar: HTMLTextAreaElement, api: CellEngineApi, isEditing: () => boolean) => {
+  const entry = { isUnread: false };
+  bar.addEventListener("input", () => {
+    entry.isUnread = !api.canEdit();
+  });
+  return (): void => {
+    if (!api.canEdit()) return;
+    if (entry.isUnread && isEditing()) bar.dispatchEvent(new Event("input"));
+    entry.isUnread = false;
+  };
 };
