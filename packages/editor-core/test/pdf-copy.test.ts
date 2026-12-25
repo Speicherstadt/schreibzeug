@@ -32,7 +32,10 @@ type Active = {
  * Eine Engine, die `text` kopiert; ohne `text` schaltet sie den Verlauf ab und bricht dann ab. Was in
  * einem Feld markiert ist, weiß immer das Dokument, `asc_CheckCopy` nur nach einem Klick ins Feld.
  */
-const setUp = ({ field, mark, added, pages = false, pageText = false }: Active, text: string | null = "Berger") => {
+const setUp = (
+  { field, mark, added, pages = false, pageText = false }: Active,
+  text: string | null = "Berger",
+) => {
   const selected = [mark, added].flatMap((type) => (type === undefined ? [] : [annotation(type)]));
   const asked: number[] = [];
   const copied: string[] = [];
