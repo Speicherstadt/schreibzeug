@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { cellCommentApi, createCommentCommands, readComment, writeComment } from "../src/comments";
+import {
+  cellCommentApi,
+  commentOfCell,
+  createCommentCommands,
+  readComment,
+  writeComment,
+} from "../src/comments";
 import type { CommentApi } from "../src/engine-types";
 import type { Comment } from "../src/state";
 import { fakeCommentData } from "./fake-engine";
@@ -37,10 +43,10 @@ describe("comments as data", () => {
     expect(readComment("c1", data, BERLIN_SUMMER).time).toBe(NOON_UTC);
   });
 
-  it("treats an empty quote as a comment at the cursor", () => {
-    const data = fakeCommentData();
-    data.asc_putQuoteText("");
-    expect(readComment("c1", data).quote).toBeNull();
+  it.each(["", null])("tells a place without text from the whole document (%j)", (quote) => {
+    const data = writeComment(fakeCommentData, { ...comment, quote });
+    expect(data.asc_getQuoteText()).toBe(quote);
+    expect(readComment("c1", data).quote).toBe(quote);
   });
 
   it("gives the engine back what it knows a comment and its replies by, and nothing for a new reply", () => {
@@ -76,8 +82,21 @@ describe("adding a comment", () => {
     createCommentCommands(api, () => state.comments, { id: "u1", name: "Tristan" }, fakeCommentData).add(
       "Bitte prüfen",
     );
-  const addToCell = (answer: undefined | false) => {
+  /** Die Tabelle, deren aktive Zelle den Kommentar `existing` hat; so fragt die Engine selbst danach. */
+  const cellWith = (answer: undefined | false, existing: string | null = null) => {
     const { api, state } = engine(answer);
+    const getComment = (col: number, row: number, excludeHidden: boolean, withoutViewCheck: boolean) =>
+      existing && col === 1 && row === 3 && !excludeHidden && withoutViewCheck
+        ? { asc_getId: () => existing }
+        : null;
+    const sheet = {
+      model: { selectionRange: { activeCell: { col: 1, row: 3 } } },
+      cellCommentator: { getComment },
+    };
+    return { api: { ...api, wb: { getWorksheet: () => sheet } }, state };
+  };
+  const addToCell = (...cell: Parameters<typeof cellWith>) => {
+    const { api, state } = cellWith(...cell);
     return add({ api: cellCommentApi(api), state });
   };
 
@@ -117,5 +136,12 @@ describe("adding a comment", () => {
   it("waits for no comment in the spreadsheet, which refuses with false", () => {
     expect(addToCell(undefined)).toBe("");
     expect(addToCell(false)).toBeNull();
+  });
+
+  // Je Zelle gibt es nur einen; die Engine verwirft den zweiten und sagt nichts (#482).
+  it("refuses a second comment on a cell and tells which one is there", () => {
+    expect(addToCell(undefined, "c1")).toBeNull();
+    expect(commentOfCell(cellWith(undefined, "c1").api)).toBe("c1");
+    expect(commentOfCell(cellWith(undefined).api)).toBeNull();
   });
 });

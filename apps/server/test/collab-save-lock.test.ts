@@ -5,12 +5,17 @@ import { LOG_LIMITS } from "../src/collab/limits";
 import { SAVE_LOCK_MS } from "../src/collab/save-lock";
 import { createSession, disconnect, RESTORE_CODE, receive, type Session } from "../src/collab/session";
 import { ANNA, BEN, last, startJournaled } from "./journal-harness";
+import { letIn, switchAll } from "./switching";
 
 const NOW = 1_800_000_000_000;
 type Data = { type: string } & Record<string, unknown>;
 type Step = ReturnType<typeof receive>;
 
-const send = (session: Session, who: string, data: Data, now = NOW) => receive(session, who, data, now);
+/** Nach einer Anmeldung stellen die Engines gleich um; ums Warten geht es in collab-join.test.ts. */
+const send = (session: Session, who: string, data: Data, now = NOW) => {
+  const step = receive(session, who, data, now);
+  return data.type === "auth" ? switchAll(step, now) : step;
+};
 const auth = (id: string, extra: Record<string, unknown> = {}): Data => ({
   type: "auth",
   user: { id, username: id },
@@ -121,6 +126,7 @@ describe("save lock", () => {
     const ben = (await hub.open("file", { id: "ben", name: "Ben" }, (m) => heard.push(m))) as string;
     hub.message(anna, auth("anna"));
     hub.message(ben, auth("ben"));
+    letIn(hub, "file");
     hub.message(anna, ASK);
     hub.message(anna, save(["x"]));
     hub.message(ben, ASK);

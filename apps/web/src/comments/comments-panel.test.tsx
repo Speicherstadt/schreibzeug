@@ -9,15 +9,34 @@ import { CommentsPanel, type CommentTarget } from "./comments-panel";
 const host = document.createElement("div");
 let root: Root;
 
-const commands = { add: vi.fn(), reply: vi.fn(), setResolved: vi.fn(), remove: vi.fn(), select: vi.fn() };
+const commands = {
+  add: vi.fn(),
+  existing: vi.fn<() => string | null>(() => null),
+  reply: vi.fn(),
+  setResolved: vi.fn(),
+  remove: vi.fn(),
+  select: vi.fn(),
+};
+
+const commentOn = (cell: string, resolved = false): Comment => ({
+  id: cell,
+  authorId: "u1",
+  author: "Anna",
+  text: `Kommentar an ${cell}`,
+  time: 0,
+  quote: cell,
+  resolved,
+  guid: "",
+  replies: [],
+});
 
 const onComposed = vi.fn();
 
-const showComposing = (readOnly: boolean, locked = false, request = 1) =>
+const showComposing = (readOnly: boolean, locked = false, request = 1, comments: Comment[] = []) =>
   act(async () =>
     root.render(
       <CommentsPanel
-        comments={[]}
+        comments={comments}
         active={[]}
         commands={commands}
         readOnly={readOnly}
@@ -148,6 +167,115 @@ describe("CommentsPanel", () => {
         ),
       );
     expect(commands.add).toHaveBeenCalledOnce();
+  });
+
+  describe("on a cell that has a comment", () => {
+    const alertText = () => host.querySelector('[role="alert"]')?.textContent;
+    const show = (...comments: Comment[]) => showComposing(false, false, 1, comments);
+    const refuse = async (...comments: Comment[]) => {
+      commands.add.mockReturnValueOnce(null);
+      commands.existing.mockReturnValueOnce("B4");
+      await show(...comments);
+      return send("Zweiter");
+    };
+
+    it("names the cell and shows its comment right below the field, until the text is taken", async () => {
+      const comments = [commentOn("A2"), commentOn("B4")];
+      const field = await refuse(...comments);
+      expect(field.value).toBe("Zweiter");
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
+      const [first, second] = host.querySelectorAll("article");
+      expect(first?.textContent).toContain("Kommentar an B4");
+      expect(first?.dataset.active).toBe("true");
+      expect(second?.dataset.active).toBe("false");
+
+      commands.add.mockReturnValueOnce("");
+      await send("Zweiter");
+      expect(host.querySelector("article")?.textContent).toContain("Kommentar an A2");
+    });
+
+    it("says to reopen a resolved one first, and no longer once it is open", async () => {
+      await refuse(commentOn("B4", true));
+      expect(alertText()).toContain("Öffne ihn wieder");
+      await show(commentOn("B4"));
+      expect(alertText()).not.toContain("Öffne ihn wieder");
+    });
+
+    const answer = async (text: string, cell = "B4") => {
+      const reply = [...host.querySelectorAll("article")]
+        .find((card) => card.textContent?.includes(`Kommentar an ${cell}`))
+        ?.querySelector("textarea");
+      if (!reply) throw new Error("Kein Feld für eine Antwort.");
+      await type(reply, text);
+      await act(async () =>
+        reply.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true })),
+      );
+      expect(commands.reply).toHaveBeenLastCalledWith(cell, text);
+    };
+    const answered = (...texts: string[]): Comment => ({
+      ...commentOn("B4"),
+      replies: texts.map((text) => ({ authorId: "u2", author: "Ben", text, time: 0 })),
+    });
+
+    it("takes the message away once that comment is answered, and keeps the text", async () => {
+      const field = await refuse(commentOn("B4"));
+      await answer("Zweiter");
+      await show(answered("Zweiter"));
+      expect(alertText()).toBeUndefined();
+      expect(field.value).toBe("Zweiter");
+      // Die nächste Antwort ist noch unterwegs: Die Meldung kommt dafür nicht zurück.
+      await answer("Dritter");
+      expect(alertText()).toBeUndefined();
+    });
+
+    // Hält jemand anderes die Sperre oder schweigt das Relay, verwirft die Engine die Antwort still
+    // (sdkjs cell/model/CellComment.js changeComment).
+    it("keeps the message while the engine has not taken the answer", async () => {
+      await refuse(answered("Ja"));
+      await answer("Ja");
+      await show(answered("Ja"));
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
+      await show(answered("Ja", "Von jemand anderem"));
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
+    });
+
+    it("takes the message away though the engine gets the answer without the space around it", async () => {
+      await refuse(commentOn("B4"));
+      await answer("  Zeile 1\n\nZeile 2 \n");
+      await show(answered("Zeile 1\n\nZeile 2"));
+      expect(alertText()).toBeUndefined();
+    });
+
+    it("waits for the answer on that comment, also when another one is answered meanwhile", async () => {
+      await refuse(commentOn("B4"), commentOn("A2"));
+      await answer("Ja");
+      await answer("Nein", "A2");
+      await show(commentOn("B4"), commentOn("A2"));
+      expect(alertText()).toContain("B4 hat schon einen Kommentar");
+      await show(answered("Ja"), commentOn("A2"));
+      expect(alertText()).toBeUndefined();
+    });
+
+    it("shows in words how to reopen a resolved one", async () => {
+      await show(commentOn("B4", true));
+      expect(host.querySelector("article button[aria-label='Wieder öffnen']")?.textContent).toBe(
+        "Wieder öffnen",
+      );
+    });
+
+    it("takes the message away when that comment is gone", async () => {
+      await refuse(commentOn("B4"));
+      await show();
+      expect(alertText()).toBeUndefined();
+    });
+
+    it("starts anew when the field is asked for again", async () => {
+      const comments = [commentOn("A2"), commentOn("B4")];
+      await refuse(...comments);
+      await showComposing(false, false, 2, comments);
+      expect(alertText()).toBeUndefined();
+      expect(host.querySelector("article")?.textContent).toContain("Kommentar an A2");
+    });
   });
 
   it("gives no advice to add a comment on an empty sheet that one may only look at", async () => {

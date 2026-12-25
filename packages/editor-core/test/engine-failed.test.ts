@@ -4,8 +4,8 @@ import { type EditorBinding, openDocument } from "../src/document";
 import type { CommonEventArgs, EngineWindow } from "../src/engine-types";
 import { createFakeEngine, type FakeApi } from "./fake-engine";
 
-/** Ein Editor auf der nachgebauten Engine, dessen offene Eingabe `endInput` abschließt. */
-const openWith = async (endInput: () => void) => {
+/** Beginnt, einen Editor auf der nachgebauten Engine zu öffnen, dessen offene Eingabe `endInput` abschließt. */
+const startOpening = (endInput: () => void) => {
   const engine = createFakeEngine();
   const binding: EditorBinding<
     EngineWindow,
@@ -36,6 +36,11 @@ const openWith = async (endInput: () => void) => {
     },
     binding,
   );
+  return { engine, opening };
+};
+
+const openWith = async (endInput: () => void) => {
+  const { engine, opening } = startOpening(endInput);
   await vi.waitFor(() => engine.api().emit("asc_onDocumentContentReady"));
   return { engine, editor: await opening };
 };
@@ -61,5 +66,68 @@ describe("a document whose engine fails while someone types", () => {
     expect(editor.store.get().document.failed).toBe(true);
     expect(report).toHaveBeenCalledTimes(1);
     report.mockRestore();
+  });
+});
+
+// sdkjs common/errorCodes.js: LoadingFontError -26; Externals.js lässt den Status dann auf 2 („lädt“).
+describe("a font that does not load", () => {
+  it("is given up once the engine has, so that it stops waiting for it", async () => {
+    const { engine } = await openWith(() => {});
+    const fonts = [
+      { Id: "102", Status: 2, LoadingCounter: 3 },
+      { Id: "103", Status: 2, LoadingCounter: 1 },
+      { Id: "014", Status: 0, LoadingCounter: 0 },
+      // Externals.js CFontFileLoaderEmbed: eine Schrift aus dem PDF, sie zählt keine Versuche.
+      { Id: "Embedded: Helvetica", Status: 2 },
+    ];
+    Object.assign(engine.window.AscCommon.g_font_loader, { fontFiles: fonts });
+    engine.api().emit("asc_onError", 3, 0);
+    expect(fonts.map(({ Status }) => Status)).toEqual([2, 2, 0, 2]);
+    engine.api().emit("asc_onError", -26, -1);
+    expect(fonts.map(({ Status }) => Status)).toEqual([1, 2, 0, 2]);
+  });
+  it("is drawn with the regular style of Arial, so that its letters do not overlap", async () => {
+    const { engine } = await openWith(() => {});
+    const failed = { Id: "027", Status: 2, LoadingCounter: 3, stream_index: -1 };
+    Object.assign(engine.window.AscCommon.g_font_loader, {
+      fontFiles: [
+        { Id: "079", Status: 0, stream_index: 4 },
+        { Id: "082", Status: 0, stream_index: 7 },
+        failed,
+      ],
+      fontInfos: [{ indexR: 2 }, { indexR: 1 }],
+      map_font_index: { "DejaVu Serif": 0, "Liberation Sans": 1 },
+    });
+    engine.api().emit("asc_onError", -26, -1);
+    expect(failed).toMatchObject({ Status: 1, stream_index: 7 });
+  });
+
+  it("is drawn with it as well where it is not the first font in its file", async () => {
+    const { engine } = await openWith(() => {});
+    const second = { indexR: 0, faceIndexR: 1 };
+    const loaded = { indexR: 2, faceIndexR: 1 };
+    Object.assign(engine.window.AscCommon.g_font_loader, {
+      fontFiles: [
+        { Id: "187", Status: 2, LoadingCounter: 3, stream_index: -1 },
+        { Id: "082", Status: 0, stream_index: 7 },
+        { Id: "004", Status: 0, stream_index: 8 },
+      ],
+      fontInfos: [second, { indexR: 1, faceIndexR: 0 }, loaded],
+      map_font_index: { "WenQuanYi Zen Hei Mono": 0, "Liberation Sans": 1, "Asana Math": 2 },
+    });
+    engine.api().emit("asc_onError", -26, -1);
+    expect(second.faceIndexR).toBe(0);
+    expect(loaded.faceIndexR).toBe(1);
+  });
+
+  it("still blocks a document that has not opened, so that nobody types where nothing is saved", async () => {
+    const { engine, opening } = startOpening(() => {});
+    const fonts = [{ Id: "102", Status: 2, LoadingCounter: 3 }];
+    Object.assign(engine.window.AscCommon.g_font_loader, { fontFiles: fonts });
+    await vi.waitFor(() => engine.api().emit("asc_onError", -26, -1));
+    await expect(opening).rejects.toThrow("error -26");
+    // Die nächste Schrift scheitert, wenn das Öffnen schon als gescheitert gilt.
+    engine.api().emit("asc_onError", -26, -1);
+    expect(fonts.map(({ Status }) => Status)).toEqual([2]);
   });
 });

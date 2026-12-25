@@ -6,8 +6,18 @@ export interface PdfAnnotationInfo {
   type: number;
   /** `i` ist die Nummer der Anmerkung in der Datei. */
   AP: { i: number };
+  /** Der Rahmen auf der Seite, ab der Ecke oben links. */
+  rect: { x1: number; y1: number; x2: number; y2: number };
+  /** Die Punkte eines Vielecks oder Linienzugs, je x und y (pdf-shapes.ts). */
+  Vertices?: number[];
+  /** Der Effekt am Rand: `S` 1 ist wolkig, `I` seine Stärke (pdf-shapes.ts). */
+  BE?: { S?: number; I?: number };
   /** Die Nummer der Anmerkung, auf die sie sich bezieht (`IRT`). */
   RefTo?: number | undefined;
+  /** Der Text, an Markierung und Form der Kommentar. */
+  Contents?: string | undefined;
+  /** An einer Linie: Der Text steht als Beschriftung an ihr. */
+  Cap?: boolean;
   /** `TEXT_ANNOT_STATE_MODEL` */
   StateModel?: number;
   /** Was die Engine beim Speichern zu ihren eigenen Anmerkungen ablegt (`OMetadata`), als JSON. */

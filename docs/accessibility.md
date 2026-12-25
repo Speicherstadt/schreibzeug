@@ -22,14 +22,18 @@ limits that are described below.
   left and right go along the menus (and switch an open one), Enter, Space or down
   open a menu at its first item, up and down go through it, Home and End to the first
   and last, Escape back to the menu bar (`src/ui/menu-bar.tsx`, `src/ui/menu-keys.ts`).
-- **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as
-  in Word and LibreOffice; after the engine failed, the notice stands in for the toolbar
+- **F6 and Shift+F6** switch between the document, the menu bar and the toolbar, as in Word and LibreOffice, and in a
+  spreadsheet also the sheet tabs. They work in notes and text files, too; after the engine failed, the notice stands in for the toolbar
   ([The editing engine](engine.md#when-the-engine-fails)). In the document, Tab is a tab (a cell, a form field), so
   F6 is the way out; it leads back to the cursor where it was. In a window narrower than 640 px (a phone,
   or 400 % zoom) the menu bar and the toolbar are folded away: F6 then goes to the *Tools* button, which
   unfolds them. From there Tab leads to *Save*, and Shift+Tab to the buttons before it, the file name and *Back*.
   After F6, and in a context menu opened with a key, the focus ring always shows, even if the mouse was
   used before.
+- **The sheet tabs** of a spreadsheet are one Tab stop, on the sheet in view, as the
+  [ARIA tabs pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) with manual activation has it: left and right,
+  Home and End go along the tabs, Enter or Space switches to the sheet (`src/sheets/sheet-tabs.tsx`). If someone else
+  deletes the sheet whose tab has the focus, it goes to the tab of the sheet in view.
 - **After the search bar, a dialog, a menu, a new comment or a button in the header, the toolbar, the sheet
   tabs, the comments or the mail merge bar** the focus is back in the document, so typing goes on there, also
   once the comments are closed. A button or list used with the keyboard keeps the focus or gets it back,
@@ -42,9 +46,9 @@ limits that are described below.
 - **Menu entries of which only one holds**, such as the alignment, the zoom or how a list is sorted, are a named
   group of `menuitemradio`; switches like bold are `menuitemcheckbox`, as
   are superscript and subscript, which stand next to them (`src/ui/menu-choice.ts`).
-- **File pages** say that they load, that a folder or list is empty and how many files are uploading in one
-  `role="status"` line of the frame, which stays when the page changes (`src/files/page-status.tsx`); the search has
-  a line of its own.
+- **File pages** say that they load, that a folder or list is empty, how many files are uploading and that a list
+  already shown is not up to date in one `role="status"` line of the frame, which stays when the page changes
+  (`src/files/page-status.tsx`); the search has a line of its own for loading and the number of hits.
 - **The questions** before emptying the trash, deleting for good, locking or deleting an account and giving
   up the admin role have the consequences as the dialog's description, so a screen reader can read them out when
   the dialog opens, and start with the focus on “Cancel” (`src/ui/confirm-dialog.tsx`), as the
@@ -64,14 +68,17 @@ limits that are described below.
   Enter, Space or down open the menu at its first entry, and after a choice or Escape the focus
   goes back to the button (`src/ui/menu.tsx`); in an editor, used with the mouse, it goes into the document.
 - On a phone, buttons in the file list and in the dialog for moving, and the entries of menus, are at least 44 px high.
-- A menu under its button never runs past the left or right edge of the window, also at 320 px and after a phone is
-  turned; with type twice as large, its entries wrap (`src/ui/use-popover.ts`). A long menu can still run past the
-  bottom of a small window.
+- A menu never runs past the left or right edge of the window, also at 320 px and after a phone is turned; with type
+  twice as large, its entries wrap (`src/ui/use-popover.ts`). Where it does not fit under its button, it opens above
+  it if there is more room, and a menu that is still too long scrolls by itself, without moving the page. It then ends
+  in the middle of an entry, which shows that more follow (`src/ui/fit-height.ts`). Only where not even one entry would
+  fit does the page scroll instead.
 - **Text fields and lists to choose from** have a border of at least 3:1 against the page, the same focus
   ring as buttons, and in forms on a phone a height of 44 px (`src/ui/input.tsx`, `src/ui/select.tsx`).
   Exceptions, both with the ring: the file name in the editor has a border only on hover; a spreadsheet's name
   box and formula bar have only the lines of their bar, and the ring lies inside them.
-- **A dialog opened while the document still loads** keeps the focus when that is done.
+- **What is used while the document still loads** keeps the focus when that is done: a dialog, the file
+  name, an open menu.
 - Each editor's **keyboard shortcuts** are under *Help → Keyboard shortcuts*.
 - The engine's input carries the file's name, so a screen reader says which document
   has focus.
@@ -108,7 +115,8 @@ a single violation makes it fail. Every axe check of the interface goes through 
 which waits until animations have ended. The spec also goes through the menu bar with the keyboard
 and checks that screen reader support reads out a selection in German, is remembered and responds to
 Ctrl+Alt+Z, that F6 leads out of a document and a spreadsheet and back again, and that a toolbar is
-one Tab stop. `e2e/leave-document.spec.ts` checks F6 in a narrow window and the focus ring after the mouse
+one Tab stop. `e2e/regions.spec.ts` checks F6 in notes, text files and to the sheet tabs, and the arrow keys there.
+`e2e/leave-document.spec.ts` checks F6 in a narrow window and the focus ring after the mouse
 in all four editors. The other end-to-end tests find elements the way a screen reader does, by role and
 name.
 

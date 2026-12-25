@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import type { CommentDocument } from "../src/comment-place";
 import type {
   EngineColor,
   EngineColorConstructor,
@@ -153,6 +154,21 @@ export const FakeSearchSettings = function FakeSearchSettings(): FakeSearchSetti
   };
 } as unknown as new () => SearchSettings;
 
+/** Was comment-place.ts am Dokument liest, mit Text am Cursor. */
+export const fakeCommentPlace: CommentDocument = {
+  CanAddComment: () => true,
+  GetCurrentParagraph: () => null,
+  GetDocPosType: () => 0,
+  GetSelectedElementsInfo: () => ({ GetInlineLevelSdt: () => null, GetBlockLevelSdt: () => null }),
+  DrawingObjects: { getMajorParaDrawing: () => null },
+  GetSelectionState: () => [],
+  SetSelectionState: () => {},
+  UpdateInterface: () => {},
+  UpdateSelection: () => {},
+  GetLocalTrackRevisions: () => null,
+  SetLocalTrackRevisions: () => {},
+};
+
 export const createFakeEngine = (): FakeEngine => {
   let current: FakeApi | null = null;
   const events = new EventTarget();
@@ -220,6 +236,7 @@ export const createFakeEngine = (): FakeEngine => {
         zoomIn: record(calls, "zoomIn"),
         zoomOut: record(calls, "zoomOut"),
         zoom: record(calls, "zoom"),
+        asc_PasteData: record(calls, "asc_PasteData"),
         Copy: () => {
           calls.push(["Copy"]);
           return true;
@@ -296,6 +313,7 @@ export const createFakeEngine = (): FakeEngine => {
             },
           },
           m_oLogicDocument: {
+            ...fakeCommentPlace,
             Get_MailMergedDocument: () => null,
             FieldsManager: { GetAllFieldsByType: () => [] },
             SearchEngine: { Replace: () => true },
@@ -303,11 +321,18 @@ export const createFakeEngine = (): FakeEngine => {
             CollaborativeEditing: { Get_GlobalLock: () => false },
             History: { Points: [], Index: -1 },
             RecalculateAllAtOnce: record(calls, "RecalculateAllAtOnce"),
-            DrawingObjects: { selectedObjects: [] },
+            DrawingObjects: { ...fakeCommentPlace.DrawingObjects, selectedObjects: [] },
             RemoveSelection: record(calls, "RemoveSelection"),
             EnterText: () => true,
             AddToParagraph: record(calls, "AddToParagraph"),
             AddNewParagraph: record(calls, "AddNewParagraph"),
+            getCompositeInput: () => ({ begin: () => true }),
+            IsViewMode: () => false,
+            GetAllDrawingObjects: () => [],
+            Endnotes: { GetAllDrawingObjects: () => [] },
+            IsDrawingSelected: () => false,
+            RemoveBeforePaste: record(calls, "RemoveBeforePaste"),
+            SelectDrawings: record(calls, "SelectDrawings"),
             // Like word/Editor/Document.js: a comment leaves its text selected.
             IsTextSelectionUse: () => true,
             MoveCursorRight: record(calls, "MoveCursorRight"),
@@ -511,6 +536,11 @@ export const createFakeEngine = (): FakeEngine => {
       g_oDocumentUrls: {
         getUrls: () => documentUrls,
         addUrls: (urls: Record<string, string>) => Object.assign(documentUrls, urls),
+        getLocal: (url: string) => Object.keys(documentUrls).find((name) => documentUrls[name] === url),
+      },
+      CMetafile: class {
+        put_brushTexture() {}
+        drawImage() {}
       },
       // Two fonts the document drew with, one it did not.
       g_font_loader: {
@@ -518,8 +548,10 @@ export const createFakeEngine = (): FakeEngine => {
         fontFiles: [
           { Id: "000", Status: 0 },
           { Id: "001", Status: -1 },
-          { Id: "002", Status: 1 },
+          { Id: "002", Status: 0 },
         ],
+        fontInfos: [],
+        map_font_index: {},
       },
     },
   } as unknown as WordWindow;

@@ -5,7 +5,7 @@ description: "Prüfungen von Schreibzeug ausführen (Typen, Texte der Oberfläch
 
 # Prüfungen
 
-Vor jedem Push grün, danach die CI prüfen. Die volle E2E-Suite läuft in der CI (vier Shards); vor dem Push nur die
+Vor jedem Push grün, danach die CI prüfen. Die volle E2E-Suite läuft in der CI (acht Shards); vor dem Push nur die
 Specs, die die Änderung abdecken, und das Projekt `fidelity`, wenn sich die Engine, die Frame-Seiten oder der
 Konverter geändert haben.
 
