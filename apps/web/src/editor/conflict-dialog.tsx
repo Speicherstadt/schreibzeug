@@ -21,6 +21,8 @@ export const ConflictDialog = ({ open, onReload, onSaveCopy, onClose }: Conflict
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const close = () => {
+    // Nach einem Klick daneben meldet der Browser das Schließen noch einmal.
+    if (!open) return;
     // Eine gelesene Meldung stünde beim nächsten Öffnen sonst noch da; scheitert die Kopie erst nach dem
     // Schließen, hat sie noch niemand gelesen, und sie bleibt.
     setFailure(null);
