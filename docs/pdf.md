@@ -13,6 +13,11 @@ page thumbnails beside them go away (a media query in
 assumes for a phone, `apps/web/src/editor/use-mobile-view.ts`), and rotating or removing a page acts on
 the visible page.
 
+A PDF opens with its widest page filling the frame, less a margin. A fitted zoom, to the width or to the
+whole page, never goes below 5 % (`packages/editor-core/src/pdf-zoom.ts`), also in a frame that is almost all
+margin, such as beside the comments on a phone: the engine throws when it draws form fields or notes on a page
+without size. Zooming out below 50 % ends at the zoom that fits the whole page.
+
 ## Opening and saving { #opening-and-saving }
 
 A PDF opens like any other file: from the file list to `/edit/:id`, where the
@@ -60,6 +65,13 @@ click selects the field to move it.
 | rotate, insert, remove pages | `asc_RotatePage(±90, pages)`, `asc_AddPage(position)`, `asc_RemovePage(pages)` after `asc_CanRemovePages`; on the pages selected in the thumbnails (`getSelectedPages`) or the visible page |
 | undo, redo | `Undo()`, `Redo()`; `asc_onCanUndo`, `asc_onCanRedo` |
 
+While a form's text field or combo box or a text box is open for typing, the engine writes into a history of
+its own that the others do not get (`pdf/src/document.js` `SetLocalHistory`). `editor-core` therefore
+changes and removes comments in the document's history, and “undo” goes on there once nothing typed into
+the field is left; when several people edit, it closes a form field for that. What others change
+meanwhile stays out of the field's history, and when “undo” closes the field, it shows its value again,
+also one that someone else has written into it (`src/pdf-history.ts`).
+
 ## Signing { #signing }
 
 “Sign” opens a dialog (`apps/web/src/editor/signature-dialog.tsx`) to draw the
@@ -89,8 +101,8 @@ PKCS#12 file (.p12, .pfx) and its password, in the browser; the certificate neve
 `packages/pdf-sign` does the work, without the engine:
 
 1. `readIdentity` opens the PKCS#12 file with node-forge (RSA keys; a wrong password
-   is reported as such) and takes the certificate that belongs to the key, the others as
-   its chain.
+   is reported as such) and takes the certificate that belongs to the key, the others unchanged as
+   its chain, whatever keys their authorities use.
 2. `signPdf` appends an invisible signature field (in an /Annots array of the first page's own,
    for the same reason as [below](#signatures-from-others)) and a signature dictionary
    (`/Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached`, a /Contents of 16 KB of zeros, a
@@ -479,6 +491,19 @@ run; so a field that another program formats by script shows its raw value; the
 scripts are kept in the saved PDF
 ([Code in documents](engine.md#code-in-documents-does-not-run)).
 
+## Copying { #copying }
+
+`packages/editor-core/src/pdf-copy.ts` wraps the engine's functions for copying and cutting (`pdf/api.js`
+`asc_CheckCopy`, `asc_SelectionCut`):
+
+- **In a form field** it asks for the plain text only. For its HTML and internal copy the engine would draw the
+  field and stop with an error, and nothing would reach the clipboard. The text gets ordinary line breaks.
+- **A password field** gives nothing, as in a browser, and cutting leaves its text alone.
+- **Marks on the text** (highlight, underline, strikeout, an area to black out that is not applied yet) are not
+  copied or cut, nor is anything selected together with one; the engine stops with an error there.
+- **After any other error** the engine's history is switched back to what it was. The engine copies with its
+  history off, and an error left it off: what was written next was neither saved nor sent to the others.
+
 ## Together { #together }
 
 Several people edit a PDF at the same time, like an Office file: the PDF view opens
@@ -507,6 +532,9 @@ and Poppler's `pdfsig` ([Checks](development.md#checks)), and refuses a certifie
 PDF with DocMDP P 1, an encrypted one and one whose startxref leads nowhere;
 `test/pades.test.ts` and `test/timestamp.test.ts` check the format against OpenSSL, which verifies
 it as CAdES and plays the timestamp service, and swap the certificate for another one with the same key;
+`e2e/pdf-copy.spec.ts` copies and cuts in form fields, copies from a text box and the page list, presses Ctrl+C
+and Ctrl+X on marks, and checks what is saved after it; `e2e/pdf-copy-browsers.spec.ts` does the main cases in
+Firefox and WebKit too;
 `e2e/sign-request.spec.ts` goes through the dialog: two people, a field placed by a click and one
 by the keyboard, the links, both signing, the signed PDF as a new file; a turned and cropped page
 shown as a reader shows it; cancelling; axe on the dialog, light and dark; and no entry for someone
@@ -565,8 +593,10 @@ checks the saved text layer and that a second pass has nothing to do;
 `apps/web/src/editor/ocr.test.ts` the pass over the pages. `e2e/pdf-a.spec.ts` downloads a
 text document and an edited PDF as PDF/A and checks the conformance in the
 XMP metadata, the output intent and that every font is embedded with a ToUnicode table.
+`e2e/pdf-narrow.spec.ts` opens the comments in a narrowing window and on a phone, also held sideways, and zooms out afterwards.
 `e2e/pdf-engine.spec.ts` checks the engine below the app; in `e2e/pdf-together.spec.ts`
-two people fill in and comment on the same PDF. `e2e/pdf-long-press.spec.ts` holds a finger on a text
+two people fill in and comment on the same PDF, in `e2e/pdf-comments.spec.ts` with a field still
+open. `e2e/pdf-long-press.spec.ts` holds a finger on a text
 field, a combo box and a note on a phone, and on a text field on a tablet, and moves it a little: the
 PDF stays editable, and on the tablet the next field is filled in and saved.
 `e2e/pdf.spec.ts` works its way through the app with

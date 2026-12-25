@@ -54,3 +54,18 @@ export const tempFile = (pdf: Uint8Array, name: string) => {
   writeFileSync(file, pdf);
   return file;
 };
+
+/** Die Lücke in /ByteRange und was sie umgibt, unabhängig von pdf-sign gelesen. */
+export const signatureParts = (pdf: Uint8Array) => {
+  const text = new TextDecoder("latin1").decode(pdf);
+  const [, start = 0, end = 0] = (/\/ByteRange \[0 (\d+) (\d+) \d+\]/.exec(text) ?? []).map(Number);
+  const hex = text.slice(start + 1, end - 1);
+  // Die Länge nennt der äußere Kopf: 30 82 LL LL.
+  const length = 4 + Number.parseInt(hex.slice(4, 8), 16);
+  return {
+    cms: new Uint8Array(Buffer.from(hex.slice(0, 2 * length), "hex")),
+    data: Buffer.concat([pdf.subarray(0, start), pdf.subarray(end)]),
+    start,
+    end,
+  };
+};

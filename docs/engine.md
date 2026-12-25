@@ -148,7 +148,8 @@ directly is an optional add-on (`Asc.Addons.ooxml`, `CDocument.fromZip`) that is
 Euro-Office build: setting the flag only moves the error to `fromZip is not a function`.
 So every open converts the .docx to the binary format with x2t, and every save converts back, the
 way CryptPad does it. x2t runs in a worker (`createConverter`) so that its large heap stays out of
-the page.
+the page. After an error the next conversion gets a new worker: an abort damages x2t, and after 16 to 25 of
+them in one worker no document could be saved any more.
 
 ## How a document opens without a server { #how-a-document-opens-without-a-server }
 
@@ -314,7 +315,7 @@ in milliseconds and writes both.
 | add (to the selection) | `asc_addComment(data)`, then the selection is ended (below) | `asc_onAddComment(id, data)` |
 | reply, resolve | `asc_changeComment(id, data)` with the whole comment and all replies | `asc_onChangeCommentData` |
 | delete | `asc_removeComment(id)` | `asc_onRemoveComment` |
-| go to | `asc_selectComment(id)` | – |
+| go to | `asc_selectComment(id)`; in a presentation `asc_showComment(id)` | – (in a presentation `asc_onShowComment`) |
 | – | `asc_showComments(false)` on content ready marks commented text | `asc_onShowComment(ids)`, `asc_onHideComment` |
 
 The engine leaves the commented text selected; in a text document without a selection it selects the word at
@@ -341,8 +342,9 @@ For an open note of a PDF the engine reports `undefined` instead of `false` as "
 resolved for them. So `src/pdf-notes.ts` makes the engine report `false`.
 
 The presentation engine speaks the same calls and events (`slide/api.js`, `asc_CCommentDataSlide`,
-exported as `Asc.asc_CCommentData`); a new comment belongs to the current slide, and
-`asc_showComments()` on content ready shows the comment markers on the slides.
+exported as `Asc.asc_CCommentData`), but its `asc_selectComment` does nothing; `asc_showComment` goes to the
+comment's slide. A new comment belongs to the current slide, and `asc_showComments()` on content ready
+shows the comment markers on the slides.
 
 The spreadsheet engine has the same comment fields (`cell/model/CellComment.js`
 `asc_CCommentData`), but puts a new comment on the whole workbook as long as its
@@ -352,13 +354,23 @@ the ID comes with `asc_onAddComment`. Besides the single events it reports lists
 sheet on opening and when it is shown (`asc_onAddComments`), moved ones (`asc_onChangeComments`)
 and removed ones (`asc_onRemoveComments`). A comment's ID starts with `sheet<id>_` for its sheet
 (`asc_getWorksheetId`), and the sidebar shows the comments of the sheet on display, the way web-apps
-filters them. `asc_showComments(false)` marks commented cells.
+filters them. `asc_showComments(false)` marks commented cells. The engine does not go to a
+resolved comment, which it does not mark, so `src/cell.ts` shows resolved ones for the jump.
 
 x2t writes the marks of a comment on text in a header, footer, footnote or endnote into that part of the
 .docx, but no relationship from there to `word/comments.xml`, and LibreOffice 24.2 does not open such a file at
-all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes through `relateComments`
+all. So every .docx from the converter (`apps/web/src/editor/engine.ts`) goes through `repairComments`
 (`packages/ooxml`), which adds it. The standard allows comments in these parts; Word ignores their marks
 ([MS-OI29500, 2.1.316](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/84a35ef3-9c12-4b59-ab4c-4a88f520d06c)).
+LibreOffice 24.2 does not open a .docx either in which a comment mark follows an empty content control around
+paragraphs before any other text. If such a control holds a single empty paragraph, `repairComments` puts four
+no-break spaces into it, the engine's placeholder for controls without a prompt text of their own, so it still
+counts as empty. If it holds more, such as a comment mark, a picture, a table, a section break, several empty
+paragraphs or a font format, it gets a character without width instead, in that format, because the engine
+deletes a placeholder with everything around it as soon as someone types. Date, list and picture controls,
+checkboxes, building blocks and citations stay as they are; LibreOffice reads those empty. Still unreadable: a
+mark before a footnote or endnote reference in the control, and a mark in another part or outside the text box
+that the empty control ends.
 An .odt with a comment in a header or footer is not repaired: x2t leaves the end of the comment in a second page
 style, and LibreOffice fails on it; in notes it opens.
 
@@ -381,6 +393,7 @@ The engine takes target values, not toggles; so a toggle command first reads the
 The editor's title bar carries a menu bar like a desktop office suite (`apps/web/src/ui/menu-bar.tsx`).
 “File” and “Help” are the same in every editor (`src/editor/file-menu.ts`); the editor inserts its
 own menus in between (`src/editor/word-menus.ts`), built from the state and the commands above.
+When “Download” can't make the file, the header says why, in every editor (`src/editor/use-download.ts`).
 The entries follow the desktop editors of web-apps (`documenteditor/main` `Toolbar.js`,
 `DocumentHolder.js`); the keyboard shortcuts shown are the engine's own (`word/Editor/Shortcuts.js`).
 On a phone the document gets the space: the header is one row (back, name, the
@@ -414,8 +427,19 @@ running source code that the AGPL requires (`src/editor/help-dialogs.tsx`).
 
 Cut, copy and paste from a menu go through the engine (`common/clipboard_base.js`
 `Button_Copy`, `Button_Cut`, `Button_Paste`), which uses the asynchronous Clipboard API; the frame allows
-this (`allow="clipboard-read; clipboard-write"`). If the browser refuses, the entry answers with `false`,
-and the app tells you which keys you can use, like web-apps.
+this (`allow="clipboard-read; clipboard-write"`). The frame gets the focus first (`src/view.ts`): after a
+click in a menu it is on the page, and a browser lets only the document with the focus write. No element in the
+frame has the focus then, which `useReturnFocus` counts as lost and gives it back when the menu closes.
+
+If the browser refuses, as with paste, the entry answers with `false`, and the app tells you which keys you can
+use, like web-apps. The engine itself drops a refused write and deletes what was cut all the same (`Copy_New`,
+`Button_Cut`). `src/cut-after-write.ts` therefore holds back its deletion (`asc_SelectionCut`) until the browser
+has the content. This covers the menu entries, not Ctrl+X.
+
+Firefox and Safari can write this way too, but reject the engine's question for the `clipboard-write` permission
+(`Check_Copy_New`), and the engine then falls back to `execCommand`. In Firefox that copied the whole cell instead of
+what is marked in the formula bar, in WebKit nothing at all. When the question is rejected and the browser
+has `ClipboardItem`, `src/view.ts` therefore sets `canUseNewCopy` while a menu entry runs. Ctrl+C keeps the engine's own way.
 
 ## Scrolling on a touch screen { #touch-scrolling }
 
@@ -689,9 +713,13 @@ x2t writes them to `media/` next to the output, and when saving or printing it r
 (`engine/frame/x2t/worker.js`; CryptPad does the same in `www/common/outer/x2t.js`). The engine itself
 never sees files; it looks up every image by its name in `AscCommon.g_oDocumentUrls`
 (`common/editorscommon.js` `DocumentUrls`), which the Document Server fills with download links.
-`src/media.ts` fills it with blob URLs created in the frame (`provideMedia`) after the converter
+`src/media.ts` fills it with blob URLs (`createMediaUrls`) after the converter
 has answered, and when saving or printing turns every `media/` entry back into bytes
-(`collectMedia`), including images added while editing.
+(`withMediaOf`), including images added while editing. The map also keeps images that were removed
+again, and only x2t knows which ones the document still needs. So an image that does not load goes to x2t empty:
+if the document needs it, x2t aborts, nothing is saved and the message says what the server answered
+(`expectReply`); if not, saving works (`e2e/image-save.spec.ts`). Leaving it out would lose it silently, because
+x2t skips a missing image.
 
 x2t recognises images by their content. For a BMP file it also asks whether it is HEIF, as for a format it does
 not know, and its WebAssembly build has only stubs for HEIF that abort the whole conversion. The worker therefore
@@ -713,6 +741,53 @@ took the selection away and dropped the letter, in a text box all of them (`comm
 line, page and column breaks go on there; a section break does nothing while a picture is selected
 (`word/Editor/Document.js` `AddSectionBreak`). Pasted text and text from an input method go in front of the
 picture, where the engine puts them.
+
+### Pasted and dropped images { #pasted-images }
+
+When pasted content has images, the engine locks itself, sends their addresses to the Document Server and
+waits for the answer, without a time limit (`common/wordcopypaste.js` `sendImgUrls`). A dropped file it
+uploads there itself (`common/editorscommon.js` `UploadImageFiles`). `src/pasted-images.ts` replaces both
+functions as soon as the document is shown; before that, `sdk-all.js` would set `sendImgUrls` again. The browser
+reads each image and stores it the way “Insert → Image…” does:
+
+- **Embedded images** (`data:`), such as a screenshot, and dropped files are stored. The server takes PNG,
+  JPEG, GIF and BMP; an SVG is refused, as from the menu. An image the browser cannot decode is not stored:
+  the server looks only at the first bytes, and x2t gives up on the whole file when it meets one. It also
+  gives up on a BMP, so a BMP is stored as a PNG.
+- **Images of another Schreibzeug document** are read from this server or from the blob URL of the document
+  they came from. That URL still works after the document was closed, as long as the tab stays open and until
+  the next document with images closes or the session ends (`forgetCopiedImages`). If such an image cannot be
+  read or stored, a grey box takes its place, because x2t would otherwise write a reference to a file that does
+  not exist. Every editor has this box from the start (`providePlaceholder`), so nobody in the session has to
+  load it.
+- **Images from any other address** are left out. The server never gets the address, so nobody can make it fetch
+  one, and the [Content-Security-Policy](installation.md#hardening) keeps the browser from loading it. “Copy
+  image” in a browser puts the image file next to such an address; then the file is stored. The spreadsheet
+  editor would still send the address to the others, so `renameSources` replaces it first.
+
+Reading and storing the images of one paste may take 30 seconds; what is not there by then counts as missing,
+and the lock ends. The editor says why images are missing (`onImagesMissing`,
+`apps/web/src/editor/use-missing-images.ts`).
+
+Until then nothing pasted is in the document, and the engine takes no input. `src/pasting.ts` keeps this time
+in the store as `document.pasting`, until the engine has put everything in place. In a shared session it first asks
+the relay for the locks, once a running save is answered, for up to 10 seconds; `document.pasting` waits 2 seconds
+longer. Meanwhile:
+
+- After a moment the header says that images are being inserted and typing has to wait
+  (`apps/web/src/editor/pasting-notice.tsx`). In a shared text document, what is typed anyway is kept and
+  follows the pasted content (`src/held-input.ts`); elsewhere it does not arrive.
+- Content dropped meanwhile is refused. The engine checks for a running action on Ctrl+V only, but keeps one
+  paste at a time (`word/api.js` `pre_Paste`), so the first would be lost and its lock would never end.
+- Undo and redo do nothing. A paste opens its history step with Ctrl+V; without that step, the engine would put the
+  content into the one before, which may already be sent, so the others would never get it.
+- “Insert → Image…” waits, because `AddImageUrl` does nothing during an action, without saying so.
+- Leaving the editor within the app waits as well, says so, then saves
+  (`apps/web/src/editor/use-stay-while-pasting.ts`). If saving fails, the editor stays open and says why; the next
+  attempt leaves without saving. If the engine has failed, nobody has to wait. Closing the tab warns.
+- When the connection is lost, the spreadsheet editor would drop the whole paste, text included
+  (`cell/view/WorksheetView.js` `setSelectionInfo`). So its paste waits for the connection, for up to another
+  30 seconds; after that the editor says that nothing was pasted.
 
 ## Keyboard focus { #keyboard-focus }
 
@@ -742,7 +817,8 @@ The way back out is F6: in the document, Tab belongs to the engine (a tab, the n
 next form field), and Escape and Shift+Tab stay there too. `shortcutOf` (`src/view.ts`)
 intercepts F6 and Shift+F6 in the frame before the engine, like Ctrl+F; the web app switches to the menu bar,
 to the toolbar or back into the document (`focus()`, again the engine's input, or the formula bar while a
-cell is typed there: `typingIn` in `src/cell.ts`; `src/editor/regions.ts`).
+cell is typed there: `typingIn` in `src/cell.ts`; `src/editor/regions.ts`), in a narrow window to the *Tools*
+button while menus and toolbar are folded away.
 
 When the search bar, a dialog, a menu, a toolbar's panel, the field for a new comment or the comments
 close, the focus goes back to where it was: to the element in the frame that had it (the engine's input,
@@ -1008,6 +1084,11 @@ notes”) come from the `translate` map the API is created with (`OpenOptions.te
 them in the interface language (`apps/web/src/editor/engine-texts.ts`); without them the engine shows its
 own English (`common/editorscommon.js` `CTranslateManager.getValue` returns the key).
 
+In a narrow frame, such as beside the comments on a phone, the engine works out a negative width for the
+thumbnails and draws them all the same (`CThumbnailsManager.onCheckUpdate` in
+`slide/Drawing/DrawingDocument.js`). A single pass can then hang in drawing the text for many seconds, and it
+repeats, so the page stops answering. `src/slide-thumbnails.ts` leaves out that step until there is room.
+
 Character formatting is named and reported exactly as in the text editor, so both share
 `createCharacterCommands` and `textEvents` (`put_TextPrBold`, `asc_onBold`, …).
 
@@ -1135,9 +1216,12 @@ E2E specs run the real engine in Chromium:
 | `e2e/word-roundtrip.spec.ts` | a .docx, opened and saved again, with content, images, comments and formatting |
 | `e2e/bmp-pictures.spec.ts` | inserting a BMP and saving it, opening a .docx that holds one, and refusing a format x2t does not know |
 | `e2e/word-formatting.spec.ts`, `e2e/word-menus.spec.ts` | the text editor's toolbar and menus: formatting, lists, layout, headers, footnotes, breaks |
+| `e2e/pasted-pictures.spec.ts`, `e2e/prepared-clipboard.spec.ts`, `e2e/paste-in-progress.spec.ts`, `e2e/paste-late-lock.spec.ts`, `e2e/paste-interrupted.spec.ts` | pasting and dropping images in the text, presentation and spreadsheet editors, also from a clipboard nobody can trust, and what happens while the images are on their way |
 | `e2e/comments.spec.ts`, `e2e/review.spec.ts` | comments with replies, resolving and deleting; tracked changes |
 | `e2e/comment-notes.spec.ts` | comments on text in headers, footers and notes, readable for other programs |
+| `e2e/comment-control.spec.ts` | comments that end in or behind an empty content control |
 | `e2e/spelling.spec.ts` | spell check's marks and suggestions, by language |
-| `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts` | the spreadsheet editor and pivot tables |
+| `e2e/spreadsheet.spec.ts`, `e2e/pivot.spec.ts`, `e2e/sheet-tabs.spec.ts` | the spreadsheet editor, pivot tables and the sheet tabs on a phone |
 | `e2e/presentation.spec.ts`, `e2e/slide-show.spec.ts` | the presentation editor and the slide show |
+| `e2e/presentation-narrow.spec.ts` | the presentation editor in a narrow frame |
 | `e2e/formats.fidelity.ts` | the format fidelity images ([Architecture](architecture.md#format-fidelity)) |
