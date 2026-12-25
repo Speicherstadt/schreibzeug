@@ -1,12 +1,10 @@
 type Undoable = { prototype: { CreateReverseChange(): object | null } };
 
 /** common/HistoryCommon.js: die Klasse einer Änderung zu ihrer Art. */
-export type PageLockChanges = {
-  AscDFH: {
-    historyitem_PDF_Document_PageLocks: number;
-    historyitem_PDF_PropLocker_ObjectId: number;
-    changesFactory: Record<number, Undoable | undefined>;
-  };
+export type PageLockTypes = {
+  historyitem_PDF_Document_PageLocks: number;
+  historyitem_PDF_PropLocker_ObjectId: number;
+  changesFactory: Record<number, Undoable | undefined>;
 };
 
 /**
@@ -18,14 +16,13 @@ export type PageLockChanges = {
  * ihren Sperren (pdf/src/viewer.js `IsDeleteLock`), und die Engine fällt bei allen aus. Ohne die Seite stören
  * die Sperren nicht, und dieselbe Seite bekommt keine neuen.
  */
-export const keepPageLocks = ({ AscDFH }: PageLockChanges): void => {
-  const { changesFactory } = AscDFH;
+export const keepPageLocks = (types: PageLockTypes): void => {
   for (const type of [
-    AscDFH.historyitem_PDF_Document_PageLocks,
+    types.historyitem_PDF_Document_PageLocks,
     // Zu welcher Seite die Sperre gehört; danach sucht die Engine sie (pdf/api.js onLocksAcquired).
-    AscDFH.historyitem_PDF_PropLocker_ObjectId,
+    types.historyitem_PDF_PropLocker_ObjectId,
   ]) {
-    const change = changesFactory[type]?.prototype;
+    const change = types.changesFactory[type]?.prototype;
     // Ohne Gegenänderung lässt „Rückgängig“ zu zweit sie aus (common/collaborativeHistory.js GetReverseOwnChanges).
     if (change) change.CreateReverseChange = () => null;
   }

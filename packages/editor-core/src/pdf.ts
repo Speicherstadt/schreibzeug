@@ -291,7 +291,7 @@ const pdfBinding: EditorBinding<PdfWindow, PdfEventArgs, PdfEngineApi, PdfState,
       repairShapes(win);
       prepareNotes(win);
       mergePdfCommentChanges(win);
-      keepPageLocks(win);
+      keepPageLocks(win.AscDFH);
       readDespiteUnreadable(win);
       finishFailedActions(win, api);
       resetKnownFields(win);

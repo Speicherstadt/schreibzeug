@@ -17,8 +17,8 @@ import type { PdfActionClasses, PdfActionQueue } from "./pdf-action-types";
 import type { PdfAnnotation, PdfAnnotationClasses, PdfClickedAnnotation } from "./pdf-annotation-types";
 import type { KnownLocks, LockCheck, MergeLock } from "./pdf-append";
 import type { PdfOpenForm } from "./pdf-form-types";
-import type { PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
-import type { PageLockChanges } from "./pdf-page-locks";
+import type { NoteChangeTypes, PdfAnnotationInfo, PdfReadingClasses } from "./pdf-note-types";
+import type { PageLockTypes } from "./pdf-page-locks";
 import type { PdfQuad, PdfThumbnails } from "./pdf-place-types";
 import type { PdfPages, PdfRenderer } from "./pdf-renderer-types";
 import type { MergeChangeTypes, SentHistory } from "./pdf-undo-append";
@@ -366,13 +366,12 @@ export interface PdfWindow extends EngineWindow {
   /** common/HistoryCommon.js */
   AscDFH: PdfCommentWindow["AscDFH"] &
     MergeChangeTypes &
-    PageLockChanges["AscDFH"] & {
+    PageLockTypes &
+    NoteChangeTypes & {
       historydescription_Pdf_AddPage: number;
       historydescription_Pdf_AddAnnot: number;
       historydescription_Pdf_RemoveComment: number;
       historydescription_Document_PasteHotKey: number;
-      /** Die Art der Änderung, mit der eine Notiz ihren Stand für sich überträgt (pdf-notes.ts). */
-      historyitem_Pdf_Text_Annot_State: number;
     };
   /** common/libfont: the font picker that finds a font for each character typed. */
   AscFonts: FallbackFontWindow["AscFonts"] & {
