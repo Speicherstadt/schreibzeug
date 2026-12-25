@@ -269,18 +269,22 @@ describe("a certificate bag that holds no certificate", () => {
 
 describe("a second certificate with issuer and number of the signer's", () => {
   // Die Signatur nennt ihr Zertifikat mit Aussteller und Nummer (RFC 5652, 5.3); kleine eigene Stellen
-  // geben jedem die 1, auch sich selbst. Das kürzere mit EC-Schlüssel steht im SET OF vorn.
+  // geben jedem die 1, auch sich selbst. Ein kürzeres steht im SET OF vorn.
   const first = ["-set_serial", "1"];
+  const SAME = ["-key", "Friederike.key"];
 
-  it.each<[string, string[], string[]]>([
-    ["the EC root itself", first, []],
-    ["another person's, with an EC key", [], ["Gustav"]],
-  ])("does not take the signer's place: %s", async (_name, root, others) => {
-    issue("Stelle", EC, AUTHORITY, undefined, root);
-    for (const other of others) issue(other, EC, PERSON, "Stelle", first);
-    issue("Frida", RSA, PERSON, "Stelle", first);
-    const pdf = await signWith(fileOf("Frida", [...others, "Stelle"]));
+  it.each<[string, string[], string[], string[] | null]>([
+    ["the EC root itself", EC, first, null],
+    ["the RSA root itself", RSA, first, null],
+    ["another person's, with an EC key", EC, [], EC],
+    ["another person's, with an RSA key", RSA, [], RSA],
+    ["one for the same key with another name", RSA, [], SAME],
+  ])("does not take the signer's place: %s", async (_name, root, rootNumber, other) => {
+    issue("Stelle", root, AUTHORITY, undefined, rootNumber);
+    issue("Friederike", RSA, PERSON, "Stelle", first);
+    if (other) issue("Udo", other, PERSON, "Stelle", first);
+    const pdf = await signWith(fileOf("Friederike", [...(other ? ["Udo"] : []), "Stelle"]));
     verify(pdf, "Stelle");
-    expect(checkSignatures(pdf)).toMatchObject([{ signer: "Frida", intact: true }]);
+    expect(checkSignatures(pdf)).toMatchObject([{ signer: "Friederike", intact: true }]);
   });
 });
