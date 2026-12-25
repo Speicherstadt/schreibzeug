@@ -1,4 +1,6 @@
+import type { CommonEventArgs, EngineApiBase, EngineWindow } from "./engine-types";
 import { EDITING_ERROR } from "./events";
+import { followLocks } from "./lost-locks";
 
 /** common/errorCodes.js `c_oAscError.Level.Critical`: the document cannot be used. */
 const CRITICAL_ERROR_LEVEL = -1;
@@ -11,7 +13,7 @@ const CRITICAL_ERROR_LEVEL = -1;
  * für immer weg ist: `setViewModeDisconnect` meldet es vor dem Umstellen. Scheitert es, muss die
  * Engine trotzdem weiter umstellen können.
  */
-export const keepInput = (endInput: () => void): void => {
+const keepInput = (endInput: () => void): void => {
   try {
     endInput();
   } catch (error) {
@@ -20,9 +22,31 @@ export const keepInput = (endInput: () => void): void => {
 };
 
 /** Was auf `asc_onError` folgt: Ein kritischer Fehler beendet das Öffnen, ein Ausfall die Eingabe. */
-export const engineErrorHandler =
+const engineErrorHandler =
   (onFailure: (message: string) => void, endInput: () => void) =>
   (id: number, level: number): void => {
     if (level === CRITICAL_ERROR_LEVEL) onFailure(`The engine reported error ${id}.`);
     if (id === EDITING_ERROR) keepInput(endInput);
   };
+
+type InputEnd = {
+  onFailure: (message: string) => void;
+  endInput: () => void;
+  /** document.ts `EditorBinding`. */
+  leavesInputWhenLost?: boolean | undefined;
+};
+
+/** Übernimmt, was gerade getippt wird, bevor die Engine nichts mehr annimmt: bei Ausfall, Abriss und Ende. */
+export const takeOverInput = (
+  win: EngineWindow,
+  api: EngineApiBase<CommonEventArgs>,
+  { onFailure, endInput, leavesInputWhenLost }: InputEnd,
+): void => {
+  const locks = followLocks(api);
+  const takeOver = () => locks.takeOver(endInput);
+  api.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, takeOver));
+  api.asc_registerCallback("asc_onCoAuthoringDisconnect", () => keepInput(takeOver));
+  api.asc_registerCallback("asc_onStartAction", (_type, id) => {
+    if (leavesInputWhenLost && id === win.Asc.c_oAscAsyncAction.Disconnect) keepInput(takeOver);
+  });
+};

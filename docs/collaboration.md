@@ -250,7 +250,7 @@ else has taken in the meantime stays theirs, and a spreadsheet or slide block th
 refuses ends the restore (“Restore error. Locks not checked.”,
 DocsCoServer.js `auth` with `getLock(…, true)`). Otherwise it answers with error 4004, and the
 document has to be reopened. The same goes for a copy that may still hold someone else's change that has been
-taken back since (`session.ts` `struck`). If the relay has started a new session at a different version, or the
+taken back since (`struck.ts`). If the relay has started a new session at a different version, or the
 channel has given up, the channel closes and tells the engine that the reconnection failed, also an
 engine that was still loading. In all these cases, and whenever the relay
 sends an engine away with `drop`, the engine stays in view mode for good

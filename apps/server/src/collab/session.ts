@@ -26,6 +26,7 @@ import {
   takeSaveLock,
 } from "./save-lock";
 import { cutLog, savedIndexOf, savedMessage } from "./saved-log";
+import { holdsStruck, type Struck, strike } from "./struck";
 
 /** Why an engine is sent away whose session's log is full (limits.ts). */
 export const LOG_FULL = "Session log full. Save the document and open it again.";
@@ -55,8 +56,6 @@ export type StoredChange = {
  * comes back with it gets that index again, and only the same account may come back with it.
  */
 export type Issued = { sessionId: string; account: string; indexUser: number };
-
-type Struck = Pick<StoredChange, "user" | "time">;
 
 export type Session = {
   fileId: string;
@@ -239,8 +238,7 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   // Auch eine, deren Speichern schon abgelehnt wurde: Sie hat es vielleicht nicht mehr gehört.
   // Kennt sie eine fremde Änderung, die inzwischen gestrichen ist, steht die noch in ihrer Kopie.
   // Wer nur ansah, nahm es vielleicht selbst zurück (`takenBack`); ob das ankam, ist hier nicht zu sehen.
-  const holdsStruck = (session.struck ?? []).some(({ user, time }) => user !== id && seen >= time);
-  const missed = lastOther ? seen !== lastOther.time : holdsStruck;
+  const missed = lastOther ? seen !== lastOther.time : holdsStruck(session, id, seen);
   if (missed || id in session.saveLock.refused) {
     return { session, out: [self(MODIFIED)] };
   }
@@ -436,20 +434,6 @@ const storedChanges = (session: Session, participant: Participant, data: Incomin
       useridoriginal: participant.idOriginal,
     }),
   );
-
-/**
- * Das Protokoll gekürzt (saved-log.ts `cutLog`); gemerkt wird, was davon zuerst kam. Zwei Einträge
- * reichen `restore` für jede Kennung: Ist der früheste ihr eigener, zählt der früheste von jemand anderem.
- */
-const strike = (session: Session, deleteIndex: unknown): Session => {
-  const cut = cutLog(session, deleteIndex);
-  if (cut === session) return session;
-  const dropped = session.changes.slice(cut.changes.length).map(({ user, time }): Struck => ({ user, time }));
-  const byTime = [...(session.struck ?? []), ...dropped].sort((a, b) => a.time - b.time);
-  const [first] = byTime;
-  const other = byTime.find(({ user }) => user !== first?.user);
-  return { ...cut, struck: byTime.filter((entry) => entry === first || entry === other) };
-};
 
 /** Ab wo ein Speichern das Protokoll kürzt; nur sein erster Teil tut es. */
 const cutsAt = (data: Incoming): number =>

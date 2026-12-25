@@ -13,14 +13,13 @@ import {
 } from "./converter";
 import { type CoreEvent, type CoreState, isCoreEvent, reduceCore } from "./core-state";
 import { CSV_DELIMITER_CODES, type CsvDelimiter, detectDelimiter, encodeCsv } from "./csv";
-import { engineErrorHandler, keepInput } from "./engine-errors";
+import { takeOverInput } from "./engine-errors";
 import type { EngineTexts } from "./engine-texts";
 import type { CommonEventArgs, DocumentUrls, EngineApiBase, EngineWindow } from "./engine-types";
 import { coreEvents, type Translators } from "./events";
 import { type EditorKind, keepEngineFocus } from "./frame";
 import { createFrameSocketIO } from "./frame-socket";
 import { valueIfGranted } from "./lock-answer";
-import { followLocks } from "./lost-locks";
 import {
   addImage,
   createMediaUrls,
@@ -675,13 +674,8 @@ export const openDocument = <
           resolve(opened);
         });
       });
-      const locks = followLocks(base);
-      const endInput = () => locks.takeOver(() => binding.endInput?.(api));
-      base.asc_registerCallback("asc_onError", engineErrorHandler(onFailure, endInput));
-      base.asc_registerCallback("asc_onCoAuthoringDisconnect", () => keepInput(endInput));
-      base.asc_registerCallback("asc_onStartAction", (_type, id) => {
-        if (binding.leavesInputWhenLost && id === win.Asc.c_oAscAsyncAction.Disconnect) keepInput(endInput);
-      });
+      const endInput = () => binding.endInput?.(api);
+      takeOverInput(win, base, { onFailure, endInput, leavesInputWhenLost: binding.leavesInputWhenLost });
 
       // The API loads the rest of the engine (sdk-all.js, 18 MB) as soon as it exists
       // (common/apiBase.js _init → loadSdk), so that runs while x2t still converts. The document
