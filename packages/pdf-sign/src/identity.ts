@@ -162,7 +162,8 @@ const identityOf = (p12: Uint8Array, password: string): SigningIdentity => {
   if (!key) refuse("Die Zertifikatsdatei enthält keinen RSA-Schlüssel.", "no_rsa_key");
   // Zum selben Schlüssel kann es mehrere geben, etwa ein früheres; ohne Zuordnung gilt das erste.
   const matching = certificates.filter((one) => one.certificate && sameKey(key, one.certificate));
-  const own = matching.find((one) => one.keyId === localKeyId(keyBag)) ?? matching[0];
+  const keyId = localKeyId(keyBag);
+  const own = matching.find((one) => keyId !== undefined && one.keyId === keyId) ?? matching[0];
   const certificate = own?.certificate;
   if (!certificate) refuse("Die Zertifikatsdatei enthält kein Zertifikat zum Schlüssel.", "no_certificate");
   const ownId = toDer(issuerAndSerial(certificateAsn1(certificate)));
