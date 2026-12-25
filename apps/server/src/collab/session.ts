@@ -81,6 +81,8 @@ export type Session = {
    * back with it after a lost connection): a restore with another one belongs to an ended session.
    */
   issued: Issued[];
+  /** Von wem Änderungen gestrichen sind, und wann die erste davon kam (`restore`). */
+  struck?: Readonly<Record<string, number>>;
   /**
    * Nach einem Neustart, wenn eine Version das Protokoll ganz hielt: die Kennungen von vorher. Eine
    * Kopie, deren Editor seither nicht wieder beigetreten ist, gilt als alt (restart.ts `isOld`).
@@ -233,7 +235,12 @@ const restore = (session: Session, connectionId: string, data: Incoming, now: nu
   const lastOther = [...session.changes].reverse().find((change) => change.user !== id);
   const seen = typeof data.lastOtherSaveTime === "number" ? data.lastOtherSaveTime : 0;
   // Auch eine, deren Speichern schon abgelehnt wurde: Sie hat es vielleicht nicht mehr gehört.
-  if ((lastOther && seen !== lastOther.time) || id in session.saveLock.refused) {
+  // Kennt sie eine fremde Änderung, die inzwischen gestrichen ist, steht die noch in ihrer Kopie.
+  const holdsStruck = Object.entries(session.struck ?? {}).some(
+    ([user, time]) => user !== id && seen >= time,
+  );
+  const missed = lastOther ? seen !== lastOther.time : holdsStruck;
+  if (missed || id in session.saveLock.refused) {
     return { session, out: [self(MODIFIED)] };
   }
   const participant: Participant = {
@@ -308,7 +315,9 @@ export const authenticate = (session: Session, connectionId: string, data: Incom
     nextIndexUser: indexUser + 1,
     issued: issue(session, { sessionId: connectionId, account: idOriginal, indexUser }),
     participants: [...session.participants.filter((p) => p.connectionId !== connectionId), participant],
-    saveLock: replaced ? leaveSaveLock(session.saveLock, replaced.id) : session.saveLock,
+    saveLock: replaced
+      ? answerSave(leaveSaveLock(session.saveLock, replaced.id), replaced.id)
+      : session.saveLock,
     editorType: lockingTypeOf(session, data),
   };
   const openCmd = data.openCmd as { url?: unknown } | undefined;
@@ -427,6 +436,15 @@ const storedChanges = (session: Session, participant: Participant, data: Incomin
     }),
   );
 
+/** Das Protokoll gekürzt (saved-log.ts `cutLog`); gemerkt wird, von wem etwas gestrichen ist. */
+const strike = (session: Session, deleteIndex: unknown): Session => {
+  const cut = cutLog(session, deleteIndex);
+  if (cut === session) return session;
+  const dropped = session.changes.slice(cut.changes.length).reverse();
+  const times = Object.fromEntries(dropped.map(({ user, time }) => [user, time]));
+  return { ...cut, struck: { ...times, ...session.struck } };
+};
+
 /** Ab wo ein Speichern das Protokoll kürzt; nur sein erster Teil tut es. */
 const cutsAt = (data: Incoming): number =>
   data.startSaveChanges && typeof data.deleteIndex === "number" ? data.deleteIndex : -1;
@@ -442,7 +460,7 @@ export const saveChanges = (session: Session, connectionId: string, data: Incomi
 
   const deleteIndex = cutsAt(data);
   const added = storedChanges(session, participant, data, now);
-  const kept = cutLog(session, deleteIndex);
+  const kept = strike(session, deleteIndex);
   const startIndex = kept.changes.length;
   const changes = [...kept.changes, ...added];
   // A log past its ceiling takes nothing more: the engine is sent away, keeps its copy to download,
@@ -515,7 +533,7 @@ const SAVE_UNLOCKED = { type: "unSaveLock", index: -1, time: -1, syncChangesInde
 export const unlockDocument = (session: Session, connectionId: string, data: Incoming, now: number): Step => {
   const participant = participantOf(session, connectionId);
   if (!participant) return { session, out: [] };
-  const cut = cutLog(session, data.deleteIndex);
+  const cut = strike(session, data.deleteIndex);
   const dropped = session.changes.slice(cut.changes.length);
   // Hat inzwischen jemand anderes gespeichert, bleibt es. Nahm sie dabei etwas zurück, fehlt ihrer Kopie,
   // worauf es aufbaut; sonst nannte sie nur das Ende ihrer eigenen Änderungen (GetDeleteIndex) und macht weiter.
@@ -526,7 +544,9 @@ export const unlockDocument = (session: Session, connectionId: string, data: Inc
   const { locks, released } = data.releaseLocks
     ? releaseLocksOf(session, participant.id, now)
     : { locks: session.locks, released: [] };
-  const out: Outgoing[] = takenBack(session.changes.length, kept.changes.length);
+  // Auch ihr selbst: Sonst nennt sie beim Fragen weiter die alte Länge (save-lock.ts `noteUnanswered`).
+  const cutAway = takenBack(session.changes.length, kept.changes.length);
+  const out: Outgoing[] = cutAway.map(({ message }) => ({ to: "all", message }));
   if (released.length) {
     out.push(
       self({ type: "releaseLock", locks: released }),
@@ -543,7 +563,7 @@ const askToSave = (session: Session, connectionId: string, data: Incoming, now: 
   if (!participant) return { session, out: [] };
   const { id } = participant;
   const { length } = session.changes;
-  const noted = noteUnanswered(session.saveLock, id, length, data.syncChangesIndex);
+  const noted = noteUnanswered(session.saveLock, id, session.changes, data.syncChangesIndex);
   const saveLock = takeSaveLock(noted, id, length, now);
   return {
     session: { ...session, saveLock: saveLock ?? noted },
@@ -581,7 +601,9 @@ const acknowledged = (
   if (at === null) return null;
   const last = Boolean(data.endSaveChanges);
   if (!last && session.changes.length > at + changes.length) return refuse(session, user);
-  const index = deleteIndex < 0 && data.startSaveChanges ? at : -1;
+  // Kam danach Fremdes, zählt die Engine schon weiter: Mit dem alten Index kürzte ihr nächstes Speichern es weg.
+  const newest = session.changes.length === at + changes.length;
+  const index = deleteIndex < 0 && data.startSaveChanges && newest ? at : -1;
   const step = acknowledgeResent(session, participant, data, index, now);
   // Nach einem Teil fragt sie nicht noch einmal: Der nächste ist neu, auch wenn er unterwegs verloren geht.
   const noted = last ? session.saveLock : answerSave(session.saveLock, user);

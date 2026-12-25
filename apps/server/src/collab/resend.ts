@@ -24,12 +24,15 @@ export const arrivedAt = (
   { user, changes, deleteIndex, unanswered }: Resent,
 ): number | null => {
   const lastOwn = log.findLastIndex((entry) => entry.user === user);
-  const start = deleteIndex ?? (unanswered && changes.length > 0 ? lastOwn + 1 - changes.length : -1);
-  if (start < 0 || lastOwn >= start + changes.length) return null;
-  return changes.every(({ change }, at) => {
-    const held = log[start + at];
-    return held?.user === user && held.change === change;
-  })
-    ? start
-    : null;
+  const holds = (start: number): boolean =>
+    start >= 0 &&
+    lastOwn < start + changes.length &&
+    changes.every(({ change }, at) => {
+      const held = log[start + at];
+      return held?.user === user && held.change === change;
+    });
+  if (deleteIndex !== null && holds(deleteIndex)) return deleteIndex;
+  // Ein `deleteIndex` hinter dem Ende kürzte nichts: Dann stehen sie wie ohne an ihrem Ende.
+  const newest = lastOwn + 1 - changes.length;
+  return unanswered && changes.length > 0 && holds(newest) ? newest : null;
 };

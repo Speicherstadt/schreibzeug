@@ -95,9 +95,12 @@ export const answerSave = (lock: SaveLock, user: string): SaveLock =>
  * solange niemand etwas anhängt, denn dann zählt er wieder mit. Gemerkt bleibt es, bis neue Änderungen
  * kommen oder er ohne Unterbrechung wieder fragt: Das tut eine Engine erst nach der Antwort.
  */
-export const noteUnanswered = (lock: SaveLock, user: string, length: number, heard: unknown): SaveLock => {
+export const noteUnanswered = (lock: SaveLock, user: string, log: Log, heard: unknown): SaveLock => {
   const since = lock.behind[user];
-  if (since === undefined) return answerSave(lock, user);
+  const { length } = log;
+  // Steht am Ende seine eigene Änderung, kennt er die ganze Länge nur aus der Antwort darauf.
+  const answered = heard === length && log.at(-1)?.user === user;
+  if (since === undefined || answered) return answerSave(lock, user);
   if (typeof heard !== "number" || lock.unanswered.includes(user)) return lock;
   const missed = heard < since || (heard > since && length === since);
   return missed ? { ...lock, unanswered: [...lock.unanswered, user] } : lock;
