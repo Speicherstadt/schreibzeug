@@ -1,9 +1,10 @@
 import { join } from "node:path";
-import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { expectEditorReady, openDocument, openOwnFolder, upload } from "./app";
 import { cuttableConnection } from "./connection";
 import { secondPerson, shareWith } from "./share";
 import { formulaBar, goTo } from "./sheet";
+import { test } from "./test";
 
 const openPreise = async (page: Page, testInfo: TestInfo) => {
   await openOwnFolder(page, testInfo);
