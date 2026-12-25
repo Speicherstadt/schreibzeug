@@ -67,20 +67,26 @@ const unrefTimer = (run: () => void, ms: number) => {
 };
 
 /**
- * Sendet einer Verbindung, was sie von einer Nachricht aus dem Schritt von `from` bekommt: was andere
+ * Sendet jeder Verbindung zur Datei, was sie aus einem Schritt von `from` bekommt: was andere
  * auslösen, ganz nur, wer in der Sitzung ist (saved-log.ts `forOutsider`). Eine abgewiesene Engine
  * lässt ihren Socket offen, übernimmt aber nichts mehr (docscoapi.js `_onDrop`): Zählte ihr Editor
  * fremde Änderungen mit, speicherte er seine alte Kopie als eine, die sie hält.
  */
-const telling = (session: Session | undefined, from: string) => {
-  const joined = new Set(session?.participants.map(({ connectionId }) => connectionId));
-  for (const { connectionId } of session?.overdue ?? []) joined.delete(connectionId); // joining.ts `Overdue`
-  return (next: Outgoing, id: string, send: Send): void => {
+const deliver = (
+  { participants, overdue }: Session,
+  from: string,
+  out: Outgoing[],
+  members: Array<[string, { send: Send }]>,
+): void => {
+  const joined = new Set(participants.map(({ connectionId }) => connectionId));
+  for (const { connectionId } of overdue) joined.delete(connectionId); // joining.ts `Overdue`
+  const tell = (next: Outgoing, id: string, send: Send): void => {
     const { to, message } = next;
     if (to === "one" ? id !== next.id : to === "self" ? id !== from : to === "others" && id === from) return;
     const heard = id === from || joined.has(id) || to === "one" ? message : forOutsider(message);
     if (heard) send(heard);
   };
+  for (const next of out) for (const [id, { send }] of members) tell(next, id, send);
 };
 
 /** Closes one connection's socket. */
@@ -152,11 +158,6 @@ export const createHub = ({
   const membersOf = (fileId: string) =>
     [...connections.entries()].filter(([, connection]) => connection.fileId === fileId);
 
-  const deliver = (fileId: string, from: string, out: Outgoing[]) => {
-    const tell = telling(sessions.get(fileId), from);
-    for (const next of out) for (const [id, { send }] of membersOf(fileId)) tell(next, id, send);
-  };
-
   const apply = (fileId: string, from: string, step: (session: Session) => Step | null) => {
     const session = sessions.get(fileId);
     const result = session && step(session);
@@ -167,7 +168,7 @@ export const createHub = ({
     }
     sessions.set(fileId, result.session);
     if (result.session.participants.some(({ view }) => !view)) awaiting.delete(fileId);
-    deliver(fileId, from, result.out);
+    deliver(result.session, from, result.out, membersOf(fileId));
     joinWaits.follow(fileId, result.session.waitingFor);
     // Ein eigener Schritt: Was eben an die anderen ging, haben die Neuen mit dem Protokoll.
     apply(fileId, "", (current) => admitWaiting(current, now()));
