@@ -171,4 +171,33 @@ describe("keepOneOptionChecked", () => {
     one.private_SetValue("Off");
     expect(group.map((option) => option.checked)).toEqual([false, true]);
   });
+
+  it("does not go through a box that occurs many times once for every one of its changes", () => {
+    const seen = { compared: 0 };
+    const group: Box[] = [];
+    class Box {
+      checked = false;
+      GetExportValue = () => "Yes";
+      IsChecked = () => this.checked;
+      SetChecked(isChecked: boolean) {
+        this.checked = isChecked;
+      }
+      private_SetValue(value: unknown) {
+        this.checked = value === "Yes";
+      }
+      /** Wie die Engine: Kästchen mit demselben Wert ziehen mit (pdf/src/forms/checkbox.js). */
+      Commit2() {
+        for (const other of group) {
+          seen.compared += 1;
+          other.checked = this.checked;
+        }
+      }
+    }
+    keepOneOptionChecked({ AscPDF: { CBaseCheckBoxField: Box } } as never);
+    group.push(...Array.from({ length: 300 }, () => new Box()));
+    // Ein Klick sendet eine Änderung für jedes davon.
+    for (const box of group) box.private_SetValue("Yes");
+    expect(group.every((box) => box.checked)).toBe(true);
+    expect(seen.compared).toBeLessThanOrEqual(group.length);
+  });
 });
