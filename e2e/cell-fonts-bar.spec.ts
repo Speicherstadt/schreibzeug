@@ -200,3 +200,18 @@ test("a click into the formula bar that waited does not take the focus from the 
   await goTo(page, "B3");
   await expect(formulaBar(page)).toHaveValue("alt neuer");
 });
+
+test("typing before the end of the formula bar goes on there behind an emoji", async ({ page }, testInfo) => {
+  await openNew(page, testInfo);
+  await goTo(page, "B2");
+  await formulaBar(page).click();
+  // So schreibt die Emoji-Auswahl: Text ohne `keydown`.
+  await page.keyboard.insertText("😀ab");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.type("xy", { delay: 50 });
+  await expect(formulaBar(page)).toHaveValue("😀axyb");
+  await page.keyboard.press("Enter");
+  await expect(nameBox(page)).toHaveValue("B3");
+  await goTo(page, "B2");
+  await expect(formulaBar(page)).toHaveValue("😀axyb");
+});

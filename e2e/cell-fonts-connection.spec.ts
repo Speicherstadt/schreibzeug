@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { collectErrors, createFile, expectEditorReady, openOwnFolder } from "./app";
 import { cuttableConnection } from "./connection";
 import { formulaBar, goTo, nameBox } from "./sheet";
@@ -62,3 +62,47 @@ test("the formula bar still takes text after the connection drops while Enter wa
   await goTo(page, "B8");
   await expect(formulaBar(page)).toHaveValue("Ort 野 neu");
 });
+
+const leaving = {
+  "a click on another cell": (page: Page) =>
+    page.getByTestId("engine-frame").click({ position: { x: 600, y: 400 } }),
+  "a search": async (page: Page) => {
+    await page.keyboard.press("Control+f");
+    const input = page.getByRole("search").getByLabel("Suchen", { exact: true });
+    await input.fill("unten");
+    await input.press("Enter");
+  },
+};
+for (const [what, leave] of Object.entries(leaving))
+  test(`${what} without a connection keeps text of the open cell that waits for its font`, async ({
+    page,
+  }, testInfo) => {
+    const connection = await cuttableConnection(page);
+    const errors = collectErrors(page);
+    await openOwnFolder(page, testInfo);
+    await createFile(page, "Tabelle", "Neu");
+    await expectEditorReady(page, errors);
+    await goTo(page, "B8");
+    await page.keyboard.type("alt");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("unten");
+    await page.keyboard.press("Enter");
+    await goTo(page, "B8");
+    const fonts = Promise.withResolvers<void>();
+    const asked = page.waitForRequest(/\/fonts\/\d+/);
+    await page.route(/\/fonts\/\d+/, async (route) => {
+      await fonts.promise;
+      await route.continue();
+    });
+    await page.keyboard.press("F2");
+    await page.keyboard.type("漢字");
+    await asked;
+    await connection.cut();
+    await leave(page);
+    fonts.resolve();
+    await connection.restore();
+    await goTo(page, "B9");
+    await expect(formulaBar(page)).toHaveValue("unten");
+    await goTo(page, "B8");
+    await expect(formulaBar(page)).toHaveValue("alt漢字");
+  });
