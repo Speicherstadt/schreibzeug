@@ -43,6 +43,13 @@ takes a missing text as empty, completes a partial date with the defaults of 7.9
 one empty (`pdf/src/document.js` `private_AddAnnotsByInfo`, `ReadAnnotReplyJSON`; `pdf/src/viewer.js`
 `Save`); `e2e/pdf-foreign-replies.spec.ts` checks it.
 
+If one detail of an annotation makes the engine fail, it stops reading, and the list would be missing every
+comment. `src/pdf-unreadable.ts` reads that annotation again without this detail (`pdf/src/document.js`
+`ReadAnnotFromJSON`). Three such details are known: line endings (`LE`) on a polygon, which Table 178 has for
+polylines only, a link to a page that does not exist, and a stamp that the engine wants to draw anew but does
+not know (`OMetadata`). The save leaves line endings and link targets in the file, but not that flag of the
+engine's own. `e2e/pdf-unreadable-details.spec.ts` checks it.
+
 ## Annotating, not designing { #commenting-not-designing }
 
 The editor opens in annotation mode, the way web-apps opens a PDF (`pdfeditor` `Main.js`:
