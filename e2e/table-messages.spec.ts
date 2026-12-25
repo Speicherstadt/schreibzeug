@@ -871,3 +871,32 @@ for (const { what, open, field, confirm, url, method } of [
     );
     await expect(page.locator("tr[data-node]").filter({ hasText: "Neues" })).toHaveCount(1);
   });
+
+test("at 400 % zoom a failure leaves what has the focus in view", async ({ page }, testInfo) => {
+  const names = Array.from({ length: 12 }, (_, at) => `Ordner ${String(at + 1).padStart(2, "0")}`);
+  await openFolder(page, testInfo, names);
+  await page.setViewportSize({ width: 320, height: 256 });
+  await page.route("**/api/nodes/*/trash", (route) => route.abort("connectionreset"));
+  await rowAction(page, "Ordner 12", "In den Papierkorb");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.locator("tr[data-node]").last().getByRole("button").last().focus();
+  const hidden: string[] = [];
+  for (let step = 0; step < 12; step += 1) {
+    await page.keyboard.press("Shift+Tab");
+    const found = await page.evaluate(() => {
+      const focused = document.activeElement as HTMLElement;
+      const main = document.querySelector("main")?.getBoundingClientRect();
+      const alert = document.querySelector('[role="alert"]')?.getBoundingClientRect();
+      const box = focused.getBoundingClientRect();
+      if (!main || !alert) return "nichts da";
+      const top = Math.max(box.top, main.top, alert.bottom);
+      const seen = Math.min(box.bottom, main.bottom) - top;
+      // WCAG 2.4.11: Es darf nicht ganz verdeckt sein; hier ist Platz für alles.
+      return seen >= box.height - 1
+        ? null
+        : `${focused.getAttribute("aria-label") ?? focused.textContent}: ${seen}`;
+    });
+    if (found) hidden.push(found);
+  }
+  expect(hidden).toEqual([]);
+});
