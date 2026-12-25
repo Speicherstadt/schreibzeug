@@ -1,4 +1,4 @@
-import type { CellCommentWindow, CommentWindow } from "./comment-changes";
+import type { CommentWindow } from "./comment-changes";
 import type { CursorLabelArgs, ForeignCursors } from "./cursor-labels";
 import type { HeaderFooterApi } from "./header-footer";
 import type { LayoutApi, ParagraphSpacing, SectionProps } from "./layout";
@@ -822,7 +822,7 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CommentApi 
 }
 
 /** The spreadsheet editor's frame (engine/frame/editor/cell/main). */
-export interface CellWindow extends EngineWindow, CellCommentWindow {
+export interface CellWindow extends EngineWindow {
   Asc: EngineWindow["Asc"] & {
     spreadsheet_api: new (config: Record<string, unknown>) => CellEngineApi;
     asc_CCommentData: new () => CellCommentData;
