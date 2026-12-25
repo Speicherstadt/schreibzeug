@@ -154,7 +154,8 @@ each part stops unzipping as soon as it delivers more than stated, so a small zi
 cannot block the server; the tool answers that the file is too large. The same applies
 to `list_templates`, `create_from_template` and `append_rows`. A scan without a text layer reads
 as empty; the text recognition in the app gives it one. ODT and the older formats need x2t, which
-runs in the browser: open them in Schreibzeug first.
+runs in the browser: open them in Schreibzeug first. The text of a text box in a .docx
+follows the paragraph it is anchored in.
 
 The creating tools write the file on the server, without an open editor, and save
 it as an upload from the interface would (`POST /api/files`; `append_rows` saves a new version with
