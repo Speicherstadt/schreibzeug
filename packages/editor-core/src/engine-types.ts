@@ -854,6 +854,8 @@ export interface CellEngineApi extends EngineApiBase<CellEventArgs>, CellComment
   asc_selectSearchingResults(show: boolean): void;
   /** cell/view/WorkbookView.js: the pages a print would have, and the PDF printer that draws them. */
   wb: {
+    /** cell/view/WorkbookView.js: the sheet shown; -1 after `showWorksheet` if the open cell could not be left. */
+    wsActive: number;
     /** cell/view/CellEditorView.js: whether a cell is edited, and whether in the formula bar. */
     cellEditor: {
       isOpened: boolean;
