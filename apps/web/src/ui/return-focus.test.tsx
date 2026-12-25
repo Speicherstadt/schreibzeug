@@ -152,6 +152,33 @@ describe("useReturnFocus", () => {
     parent.mockRestore();
   });
 
+  it("forgets a document that closed before the person came back or just then", async () => {
+    const closed = vi.fn();
+    vi.spyOn(window, "parent", "get").mockReturnValue({} as Window);
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    await show(false, closed);
+    await show(false, null);
+    hasFocus.mockReturnValue(true);
+    window.dispatchEvent(new Event("focus"));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+    expect(closed).not.toHaveBeenCalled();
+
+    hasFocus.mockReturnValue(false);
+    await show(false, closed);
+    hasFocus.mockReturnValue(true);
+    window.dispatchEvent(new Event("focus"));
+    await show(false, null);
+    expect(closed).not.toHaveBeenCalled();
+  });
+
+  it("waits for no window focus when the person was there while it loaded", async () => {
+    const focusDocument = vi.fn();
+    await show(false, focusDocument);
+    window.dispatchEvent(new Event("focus"));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+    expect(focusDocument).not.toHaveBeenCalled();
+  });
+
   it("leaves the focus on what the person came back to", async () => {
     const focusDocument = vi.fn();
     vi.spyOn(window, "parent", "get").mockReturnValue({} as Window);

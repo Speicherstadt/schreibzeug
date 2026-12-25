@@ -210,6 +210,18 @@ test.describe("a document that finishes loading while the page is in use", () =>
     });
   }
 
+  test("shows the screen reader support as on while loading, when it is on", async ({ page }, testInfo) => {
+    await page.addInitScript(() => localStorage.setItem("schreibzeug.screenreader", "on"));
+    const finish = await openSlowly(page, testInfo, "hello.docx");
+    await page.getByRole("menubar").getByRole("menuitem", { name: "Hilfe", exact: true }).click();
+    const entry = page.getByRole("menuitemcheckbox", { name: /Screenreader/ });
+    await expect(entry).toBeDisabled();
+    await expect(entry).toHaveAttribute("aria-checked", "true");
+    await finish();
+    await expect(entry).toBeEnabled();
+    await expect(entry).toHaveAttribute("aria-checked", "true");
+  });
+
   test("takes the focus from a button that was clicked", async ({ page }, testInfo) => {
     const finish = await openSlowly(page, testInfo, "hello.docx");
     const help = page.getByRole("menubar").getByRole("menuitem", { name: "Hilfe", exact: true });
