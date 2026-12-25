@@ -970,6 +970,7 @@
   "conflict_dialog_creating": "Wird erstellt …",
   "conflict_dialog_reload": "Neue Fassung laden",
   "edit_page_unsupported": "Diese Datei kann Schreibzeug noch nicht bearbeiten.",
+  "engine_picture_lost": "Ein Bild ginge verloren, zum Beispiel die Füllung eines Diagramms oder einer SmartArt-Grafik.",
   "engine_failed_notice_edit": "Im Editor ist ein Fehler aufgetreten. Bearbeiten und Speichern gehen hier nicht mehr. Nach „Neu laden“ geht es weiter; was du zuletzt getippt hast, kann dann fehlen. Lade dafür vorher eine Kopie herunter.",
   "engine_failed_notice_view": "Im Editor ist ein Fehler aufgetreten. Lade neu, um die Datei weiter anzusehen.",
   "engine_failed_notice_copy": "Kopie herunterladen",
