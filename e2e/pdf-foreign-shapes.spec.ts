@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib";
 import { collectErrors, openDocument, openFileId, openOwnFolder, save, storedDocx, upload } from "./app";
+import { pagePoint } from "./pdf-page";
 
 /**
  * Vielecke und Linienzüge ohne Punkte aus anderen Programmen (#512). `Vertices` ist Pflicht (ISO 32000-1,
@@ -99,5 +100,31 @@ for (const { name, shape } of [
 
     await save(page);
     expect(await stored(page)).toEqual([[], ["Davor", "Form", "Danach"]]);
+    expect(engineErrors()).toEqual([]);
+  });
+
+for (const points of ["no points", "one point twice"])
+  test(`a click on the corner of a cloudy polygon with ${points} leaves the editor working`, async ({
+    page,
+  }, testInfo) => {
+    const shape = {
+      Subtype: "Polygon",
+      ...CLOUD,
+      ...(points === "no points" ? {} : { Vertices: [72, 760, 72, 760] }),
+    };
+    const engineErrors = await openPdf(page, testInfo, await pdfWithShape(shape));
+    await expect(listed(page)).toHaveText(["Davor", "Form", "Danach"]);
+    const corner = await pagePoint(page, 74, 758);
+    await page.mouse.click(corner.x, corner.y);
+    await comments(page)
+      .getByRole("article")
+      .first()
+      .getByRole("textbox")
+      .fill("Antwort", { timeout: 10_000 });
+    await comments(page).getByRole("button", { name: "Antworten", exact: true }).first().click();
+    await save(page);
+    expect((await stored(page)).flat()).toEqual(
+      expect.arrayContaining(["Davor", "Form", "Danach", "Antwort"]),
+    );
     expect(engineErrors()).toEqual([]);
   });
