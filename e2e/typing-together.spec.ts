@@ -92,10 +92,13 @@ const openTogether = async (
   return { ben, fileId: openFileId(page) };
 };
 
-/** Ben tippt; Annas Engine übernimmt es und wartet auf ihre Schriften. Ergibt, was sie freigibt. */
+/**
+ * Ben tippt ein Zeichen, zu dem der Engine noch eine Schrift fehlt; Annas Engine übernimmt es und wartet darauf.
+ * Ergibt, was sie freigibt.
+ */
 const blockEngine = async (page: Page, ben: Page): Promise<() => void> => {
   const release = await holdFonts(page);
-  await ben.keyboard.type("B");
+  await ben.keyboard.type("가");
   await expect.poll(() => isBlocked(page), { intervals: [50] }).toBe(true);
   return release;
 };
@@ -545,7 +548,7 @@ test("going to a comment waits for what was typed before", async ({ page, browse
   await page.keyboard.type("ab");
   await quote.click();
   release();
-  await expectText(page, ben, ["abHallo Schreibzeug", "Zweiter Absatz mit kursivem Text.B"]);
+  await expectText(page, ben, ["abHallo Schreibzeug", "Zweiter Absatz mit kursivem Text.가"]);
 });
 
 /** Anna mit einem Android-Handy, langsamem Relay und dem Cursor am Anfang von hello.docx, Ben am Rechner. */
