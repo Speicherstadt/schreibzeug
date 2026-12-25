@@ -38,10 +38,11 @@ import {
   type OpenOptions,
   openDocument,
 } from "./document";
-import { withoutCustomFunctions } from "./document-scripts";
+import { beforeOpening, withoutCustomFunctions } from "./document-scripts";
 import { textsOf } from "./engine-texts";
 import type { CellEngineApi, CellEventArgs, CellWindow, EngineWindow } from "./engine-types";
 import { uniqueSorted } from "./events";
+import { skipFontsForMeasuring } from "./fallback-fonts";
 import { afterHeldInput, hasHeldInput } from "./held-commands";
 import { holdInput } from "./held-input";
 import { mobileConfig } from "./paint-loop";
@@ -205,7 +206,7 @@ const cellBinding: EditorBinding<
     // Stored until the full API has loaded (cell/api.js asc_setLocale, tmpLCID).
     api.asc_setLocale(GERMAN_LCID);
     keepSelectionCallbacks(api);
-    return withoutCustomFunctions(api);
+    return beforeOpening(withoutCustomFunctions(api), () => skipFontsForMeasuring(win));
   },
   initialState: initialSheetState,
   reduce: reduceSheetState,
